@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { BLOCK_TYPES } from 'shared/blockTypes';
-import BlockRenderer, { BLOCK_RENDERERS, rendererFor, UnknownBlock } from './registry.jsx';
+import BlockRenderer, { BLOCK_RENDERERS, loadBlockRenderers, rendererFor, UnknownBlock } from './registry.jsx';
 import ContentContext from '../../contexts/ContentContext.jsx';
 
 const venue = {
@@ -138,5 +138,34 @@ describe('block renderer registry', () => {
       <BlockRenderer block={{ blockType: 'mystery_widget' }} />,
     );
     expect(container.innerHTML).toBe('');
+  });
+
+  it('waits for no code when every block renders from the main bundle', () => {
+    expect(loadBlockRenderers(['text', 'richtext', 'image', 'cta', 'stat', 'fact', 'list_item', 'mystery_widget'])).toBeNull();
+  });
+
+  it('starts a lazy renderer once and draws its blocks at once after it arrives', async () => {
+    vi.resetModules();
+    const fresh = await import('./registry.jsx');
+    const wait = fresh.loadBlockRenderers(['quote', 'quote', 'text']);
+    expect(wait).toBeInstanceOf(Promise);
+    const [first, second] = await wait;
+    expect(first).toMatchObject({ status: 'fulfilled' });
+    expect(second.value).toBe(first.value);
+    expect(fresh.loadBlockRenderers(['quote'])).toBeNull();
+    render(<fresh.default block={{ blockType: 'quote', text: 'Said at once', attribution: 'A reader' }} />);
+    expect(screen.getByText('Said at once')).toBeInTheDocument();
+  });
+
+  it('ends the wait when a renderer fails to load, alongside one that loads', async () => {
+    vi.resetModules();
+    vi.doMock('./BannerBlock.jsx', () => { throw new Error('chunk failed'); });
+    try {
+      const fresh = await import('./registry.jsx');
+      const results = await fresh.loadBlockRenderers(['banner', 'quote']);
+      expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled']);
+    } finally {
+      vi.doUnmock('./BannerBlock.jsx');
+    }
   });
 });

@@ -22,9 +22,33 @@ import UnknownBlock from './UnknownBlock.jsx';
 export const loadLatestUpdatesBlock = () => import('./LatestUpdatesBlock.jsx');
 export const BlockRecoveryContext = createContext(false);
 
+// One import per lazy renderer, shared by the page's early start
+// (loadBlockRenderers) and React.lazy. A fulfilled thenable lets a block
+// whose code already arrived render at once, with no placeholder.
+const blockLoads = new Map();
+const LAZY_BLOCKS = {
+  map: () => import('./MapBlock.jsx'),
+  quote: () => import('./QuoteBlock.jsx'),
+  faq_item: () => import('./FaqItemBlock.jsx'),
+  link_group: () => import('./LinkGroupBlock.jsx'),
+  latest_updates: loadLatestUpdatesBlock,
+  sponsor_package: () => import('./SponsorPackageBlock.jsx'),
+  gallery: () => import('./GalleryBlock.jsx'),
+  timeline: () => import('./TimelineBlock.jsx'),
+  banner: () => import('./BannerBlock.jsx'),
+};
+for (const type in LAZY_BLOCKS) {
+  const importer = LAZY_BLOCKS[type];
+  let loaded;
+  let pending;
+  const load = () => loaded || (pending ||= importer().then((module) => (loaded = module)));
+  blockLoads.set(type, load);
+  LAZY_BLOCKS[type] = lazy(() => loaded ? { then: (resolve) => resolve(loaded) } : load());
+}
+
 export const BLOCK_RENDERERS = Object.freeze({
   // Keep the Home hero, information cards and opening copy ready for first
-  // paint. Add new block types with a dynamic import.
+  // paint. Add new block types to LAZY_BLOCKS.
   text: TextBlock,
   richtext: RichTextBlock,
   image: ImageBlock,
@@ -32,16 +56,16 @@ export const BLOCK_RENDERERS = Object.freeze({
   stat: StatBlock,
   fact: FactBlock,
   list_item: ListItemBlock,
-  map: lazy(() => import('./MapBlock.jsx')),
-  quote: lazy(() => import('./QuoteBlock.jsx')),
-  faq_item: lazy(() => import('./FaqItemBlock.jsx')),
-  link_group: lazy(() => import('./LinkGroupBlock.jsx')),
-  latest_updates: lazy(loadLatestUpdatesBlock),
-  sponsor_package: lazy(() => import('./SponsorPackageBlock.jsx')),
-  gallery: lazy(() => import('./GalleryBlock.jsx')),
-  timeline: lazy(() => import('./TimelineBlock.jsx')),
-  banner: lazy(() => import('./BannerBlock.jsx')),
+  ...LAZY_BLOCKS,
 });
+
+/** Start the code for every lazy renderer in `types` at once. The promise
+ * settles when each has loaded or failed (a failed block then draws its own
+ * error path); null when no code is outstanding. */
+export function loadBlockRenderers(types) {
+  const loads = types.map((type) => blockLoads.get(type)?.()).filter((load) => load?.then);
+  return loads.length ? Promise.allSettled(loads) : null;
+}
 
 function MapPlaceholder({ address }) {
   return (

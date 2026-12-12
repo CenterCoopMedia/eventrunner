@@ -51,7 +51,7 @@ export function AppRoutes() {
             // one shared boundary React kept the old page up until the code
             // arrived, and the late swap moved the footer (CLS 0.30, #1835).
             return {
-              path, element: <Page key={path} component={Component} shape={shape} label={label}
+              path, element: <Page key={path} component={Component} shape={shape} label={label} pagePath={pathname}
                 recover={path === '*' || /^(schedule|speakers|sponsors|updates|pitch|tickets?|registration|attendees)(\/|$)/.test(path)}
                 routeKey={(path === 'schedule/mine' || path === 'tickets/mine' || path === 'ticket/claim') && pathname} />,
             };
