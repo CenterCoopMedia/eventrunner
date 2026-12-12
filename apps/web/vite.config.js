@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveGeneratedDir } from './generatedDir.js';
 import { buildVersion } from './buildVersion.js';
 import { criticalFontTags } from './criticalFonts.js';
+import { storagePreconnectTags } from './storagePreconnect.js';
 import { snapshotHtml } from './snapshotHtml.js';
 import { specimenBoundary } from './specimenBoundary.js';
 import { isDemoModeFlag } from './src/lib/demoModeFlag.js';
@@ -98,6 +99,16 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
     transformIndexHtml: {
       order: 'pre',
       handler: () => criticalFontTags(readFileSync(path.join(generatedDir, 'theme.css'), 'utf8')),
+    },
+  }, {
+    name: 'storage-preconnect',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'pre',
+      handler() {
+        const env = loadEnv(mode, here, 'VITE_');
+        return storagePreconnectTags({ bucket: env.VITE_FIREBASE_STORAGE_BUCKET, demo: isDemoModeFlag(env.VITE_DEMO_MODE) });
+      },
     },
   }, nonBlockingEntry(), snapshotHtml(), specimenBoundary(), buildVersion(process.env.EVENT_BUILD_COMMIT),
   offlineBundle({
