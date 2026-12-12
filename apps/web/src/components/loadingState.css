@@ -297,8 +297,15 @@
   inline-size: min(60%, 9rem);
 }
 
+/* A name is one line at about a short name's width until the speakers load. */
+.page-shape__name {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 .page-shape__name .page-shape__bar {
-  inline-size: min(100%, 11em);
+  inline-size: 6em;
+  max-inline-size: 100%;
   background: rgb(var(--color-accent-rgb) / 0.18);
 }
 
