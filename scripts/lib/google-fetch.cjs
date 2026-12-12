@@ -99,9 +99,9 @@ function createGoogleFetch(fetch, {
 /** Route this process's firebase-tools requests through createGoogleFetch. */
 function installGoogleFetch() {
   const firebaseRequire = createRequire(require.resolve('firebase-tools/package.json'));
-  const fetchModule = firebaseRequire('node-fetch');
   const { functionsOrigin, functionsV2Origin, runOrigin } = firebaseRequire('./lib/api.js');
-  fetchModule.default = createGoogleFetch(fetchModule.default, {
+  // apiv2 calls the global fetch.
+  globalThis.fetch = createGoogleFetch(globalThis.fetch, {
     pacedOrigins: [functionsOrigin(), functionsV2Origin(), runOrigin()],
   });
 }
