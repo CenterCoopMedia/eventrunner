@@ -58,9 +58,9 @@ export function warmAdminEndpoints(names, {
   for (const name of names) {
     const last = lastContact.get(name);
     if (last !== undefined && now - last < IDLE_WINDOW_MS) continue;
-    lastContact.set(name, now);
     try {
-      sendBeacon(`${functionsOrigin()}/${name}?warmup=1`);
+      // A beacon the browser did not queue is tried again next time.
+      if (sendBeacon(`${functionsOrigin()}/${name}?warmup=1`)) lastContact.set(name, now);
     } catch {
       // Nothing to show: the write still works, only cold.
     }

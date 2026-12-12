@@ -548,9 +548,11 @@ function AdminDesk() {
   useRouteLoadingAttempt(refused);
   const section = adminSection(pathname);
   // Start this section's write endpoints before the first save or delete.
+  // Every navigation asks again, so an editor opened after its section sat
+  // idle is warm too; the idle window stops repeats.
   useEffect(() => {
     if (!refused) warmAdminSection(section);
-  }, [section, refused]);
+  }, [pathname, section, refused]);
   const activeSection = docket
     .flatMap((group) => group.items)
     .find((item) => item.to === section);

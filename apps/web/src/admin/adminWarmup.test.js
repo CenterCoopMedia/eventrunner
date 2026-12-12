@@ -29,9 +29,13 @@ describe('warmAdminEndpoints', () => {
     expect(sent(sendBeacon).slice(1)).toEqual([['/onceA?warmup=1', 1], ['/onceB?warmup=1', 1]]);
   });
 
-  it('never throws when a warm-up cannot be sent', () => {
+  it('never throws when a warm-up cannot be sent, and tries again next time', () => {
     expect(() => warmAdminEndpoints(['failA'], { now: 0, sendBeacon: () => { throw new TypeError('blocked'); } })).not.toThrow();
     expect(() => warmAdminEndpoints(['failB'], { now: 0, sendBeacon: undefined })).not.toThrow();
+    warmAdminEndpoints(['failC'], { now: 0, sendBeacon: () => false });
+    const sendBeacon = vi.fn(() => true);
+    warmAdminEndpoints(['failA', 'failC'], { now: 1, sendBeacon });
+    expect(sent(sendBeacon)).toEqual([['/failA?warmup=1', 1], ['/failC?warmup=1', 1]]);
   });
 
   it('warms nothing for a section it does not list', () => {
