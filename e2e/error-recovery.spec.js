@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { adminDb, adminIdToken, callFunction } from './helpers.mjs';
+import { settingsTag } from './browser-text-settings.mjs';
 
 const ROOT = process.cwd();
 const FIXTURE = path.join(ROOT, 'apps/web/test-fixtures/error-recovery');
@@ -157,6 +158,19 @@ test('a production caught error reaches the emulator once and the team reads it 
   expect(listed.body.rows.some((row) => row.id === record.id)).toBe(true);
 });
 
+// The network shell (app-shell.html) names the served build. A deploy names
+// another entry there, and a document loaded after the reload runs it.
+async function serveShell(page, routePath, { deployed = false } = {}) {
+  const html = await (await fetch(`${origin}${routePath}`)).text();
+  const entry = html.match(/<link[^>]*\bhref="([^"]+)"[^>]*data-app-entry/)[1];
+  const next = deployed ? entry.replace(/index-[\w-]+\.js$/, 'index-deployed.js') : entry;
+  const shell = html.replaceAll(entry, next);
+  await page.route('**/app-shell.html', (route) => route.fulfill({ contentType: 'text/html', body: shell }));
+  if (!deployed) return;
+  await page.route(`**${next}`, async (route) => route.fulfill({ response: await route.fetch({ url: new URL(entry, origin).href }) }));
+  await page.route((url) => url.searchParams.has('eventrunner-live'), (route) => route.fulfill({ contentType: 'text/html', body: shell }));
+}
+
 for (const persists of [false, true]) {
   test(`production chunk ${persists ? 'alerts after the reload fails' : 'recovers without a report'}`, async ({ page }) => {
     const reports = await intercept(page, async (report) => {
@@ -176,6 +190,7 @@ for (const persists of [false, true]) {
       failedChunk = new URL(route.request().url()).pathname.split('/').at(-1);
       return route.fulfill({ status: 404 });
     });
+    await serveShell(page, '/chunk-error', { deployed: true });
     const saved = persists ? page.waitForResponse(`${origin}/telemetry/logClientError`) : null;
     await page.goto(`${origin}/chunk-error`, { waitUntil: 'commit' });
     // The recovery reload asks the network for the page, past any service
@@ -190,7 +205,7 @@ for (const persists of [false, true]) {
       const entry = await page.locator('link[data-app-entry]').getAttribute('href');
       const build = entry.split('/').at(-1);
       expect(reports[0].message).toBe(
-        `A page file still failed to load after automatic reload. File ${failedChunk}. Previous build ${build}. Current build ${build}.`,
+        `A page file still failed to load. File ${failedChunk}. Build ${build}.`,
       );
     } else {
       await expect(page.getByRole('heading', { name: 'Recovered page content' })).toBeVisible();
@@ -198,3 +213,41 @@ for (const persists of [false, true]) {
     }
   });
 }
+
+// WebKit rejects an import that is in flight when the visitor leaves, and
+// iOS Safari fires no event first. The network still serves the running
+// build, so recovery starts no reload that would cancel the navigation.
+test('an import that fails while the page is leaving keeps the navigation the visitor started', settingsTag, async ({ page }) => {
+  const reports = await intercept(page);
+  let held;
+  const importStarted = new Promise((resolve) => {
+    page.route('**/assets/HeldImport-*.js', (route) => { held = route; resolve(); });
+  });
+  // The old page reports through a binding: an evaluate can wait on the
+  // pending document instead.
+  let reportRejection;
+  const rejected = new Promise((resolve) => { reportRejection = resolve; });
+  await page.exposeFunction('reportRejection', () => reportRejection());
+  await page.addInitScript(() => {
+    globalThis.addEventListener('unhandledrejection', () => globalThis.reportRejection());
+  });
+  await serveShell(page, '/import-in-effect');
+  await page.goto(`${origin}/import-in-effect`);
+  await expect(page.getByRole('heading', { name: 'Import in flight' })).toBeVisible();
+  await importStarted;
+  // Hold the next document so the import fails while its navigation is pending.
+  let next;
+  const requested = new Promise((resolve) => {
+    page.route(`${origin}/working`, (route) => { next = route; resolve(); });
+  });
+  const leaving = page.goto(`${origin}/working`);
+  await requested;
+  // WebKit has already cancelled the import when the navigation started.
+  await held.abort().catch(() => {});
+  await rejected;
+  await next.continue();
+  await leaving;
+  await expect(page).toHaveURL(`${origin}/working`);
+  await expect(page.getByRole('heading', { name: 'Working page content' })).toBeVisible();
+  expect(reports).toHaveLength(0);
+});

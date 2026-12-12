@@ -125,6 +125,7 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
       'shared/time',
       'shared/eventDateTime',
       'shared/pitch',
+      'shared/pitchCall',
       'shared/delivery',
       'shared/pitchForm',
       'shared/speakerLogistics',

@@ -3,6 +3,7 @@ import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 import { PRESET_REMAPS } from 'shared/presetRemaps';
 import { presetRemapsLoaded, registerPresetRemaps } from 'shared/theme';
+import { resetChunkRecoveryForTest } from '../lib/chunkReload.js';
 
 // The preset remaps are a lazy chunk in the app (lib/presetRemaps.js) and a
 // resolver that is asked for a style's tokens or picks before they arrive
@@ -197,4 +198,6 @@ if (typeof dialogPrototype.showModal !== 'function') {
 
 afterEach(() => {
   cleanup();
+  // A shell check that a test leaves pending must not answer the next test.
+  resetChunkRecoveryForTest();
 });

@@ -17,8 +17,9 @@ export function AsyncChunkRecovery() {
   useEffect(() => {
     const onRejection = ({ reason }) => {
       if (!isChunkLoadError(reason)) return;
-      setFailed(true);
-      void recoverChunk();
+      // The control appears once recovery has decided. It stays if a reload
+      // is cancelled (Stay on an unsaved-changes prompt).
+      void recoverChunk().then(() => setFailed(true));
     };
     window.addEventListener('unhandledrejection', onRejection);
     return () => window.removeEventListener('unhandledrejection', onRejection);

@@ -1,18 +1,29 @@
 // A stale entry bundle can request a chunk that Hosting no longer serves.
-// One automatic reload per build per tab fetches the current entry bundle.
-// If the build still fails, the reader can reload from the retry panel.
+// When the network shell names a newer entry, one automatic reload per build
+// per tab fetches it. Otherwise a reload cannot help: the entry names every
+// lazy chunk by hash, so the same entry asks for the same files. The failure
+// was the network or a navigation away (WebKit rejects an import that is in
+// flight when the page is leaving, and iOS Safari fires no event first), and
+// the reader can reload from the retry panel.
 
 import { eventStorageKey } from './eventBrowserState.js';
 import { readSavedPublicBuild, reloadPublicPageFromNetwork } from './savedPublicBuild.js';
 
 export const RELOAD_FLAG = eventStorageKey('eventrunner:chunk-reload');
+// Builds whose failure the network shell answered with the same entry. Kept
+// apart from RELOAD_FLAG, so a deploy that lands later still gets its reload.
+export const SAME_ENTRY_FLAG = eventStorageKey('eventrunner:chunk-same-entry');
 
 const CHUNK_ERROR_RE =
   /(dynamically imported module|importing a module script failed|loading chunk|failed to fetch dynamically|unable to preload css)/i;
-const RECOVERY_FAILURE = 'A page file still failed to load after automatic reload';
+const RECOVERY_FAILURE = 'A page file still failed to load';
 const ASSET_NAME_RE = /(?:^|[/\s"'(])([\w-]+\.(?:m?js|css))(?=$|[?\s#"')])/i;
 let reloadStartedFor;
 let shellCheck;
+// The shell answer whose decision is made. Callers that shared it decide once.
+let decidedCheck;
+// The build whose failure the last shell answer confirmed a second time.
+let repeatedFailure;
 const MISSING_LAZY_MODULE_RE =
   /^undefined is not an object \(evaluating ['"][\w$]+\._result\.default['"]\)$/i;
 // V8 and Firefox word a lazy module with no default like any read of
@@ -53,10 +64,10 @@ export function isChunkLoadError(error, componentStack) {
     (LAZY_DEFAULT_READ_RES.some((re) => re.test(message)) && thrownByLazyUnderSuspense(componentStack));
 }
 
-function readAttempts(storage) {
+function readAttempts(storage, key = RELOAD_FLAG) {
   try {
     if (!storage) return undefined;
-    const stored = storage.getItem(RELOAD_FLAG);
+    const stored = storage.getItem(key);
     // Each line starts with the build ID. Earlier records also include chunk names.
     return stored ? stored.split('\n').map((line) => line.split(' ', 1)[0]) : [];
   } catch {
@@ -87,8 +98,11 @@ function currentBuildId() {
   return entry?.match(ASSET_NAME_RE)?.[1] || '1';
 }
 
+// The service worker leaves app-shell.html to the network
+// (scripts/lib/offline-worker.js), and no-store skips the HTTP cache.
 function checkServedBuild() {
-  shellCheck ??= (async () => {
+  if (shellCheck) return shellCheck;
+  const check = (async () => {
     const base = new URL(import.meta.env.BASE_URL, globalThis.location.origin);
     const shell = new URL('app-shell.html', base);
     const response = await fetch(shell, { cache: 'no-store', redirect: 'error' });
@@ -96,20 +110,34 @@ function checkServedBuild() {
     const shellDocument = new DOMParser().parseFromString(await response.text(), 'text/html');
     const entry = shellDocument.querySelector('link[data-app-entry]')?.getAttribute('href');
     return entry?.match(ASSET_NAME_RE)?.[1] ?? null;
-  })().catch(() => null).finally(() => { shellCheck = undefined; });
-  return shellCheck;
+  })().catch(() => null).finally(() => {
+    // Dropped once answered, so a later failure reads the shell again and
+    // sees a newer deploy.
+    if (shellCheck === check) shellCheck = undefined;
+  });
+  shellCheck = check;
+  return check;
 }
 
+// A reload belongs to the document that started it, and it reserves the
+// served build, which is not the running one.
 export function isChunkReloadPending() {
-  return reloadStartedFor === currentBuildId() && hasReloaded();
+  return reloadStartedFor?.from === currentBuildId()
+    && Boolean(readAttempts(safeStorage())?.includes(reloadStartedFor.build));
+}
+
+export function resetChunkRecoveryForTest() {
+  reloadStartedFor = undefined;
+  shellCheck = undefined;
+  decidedCheck = undefined;
+  repeatedFailure = undefined;
 }
 
 export function chunkRecoveryFailureMessage(error) {
-  const builds = readAttempts(safeStorage());
   const build = currentBuildId();
-  if (!builds?.includes(build)) return null;
+  if (repeatedFailure !== build) return null;
   const label = build === '1' ? 'unknown' : build;
-  return `${RECOVERY_FAILURE}. File ${chunkOf(error)}. Previous build ${label}. Current build ${label}.`;
+  return `${RECOVERY_FAILURE}. File ${chunkOf(error)}. Build ${label}.`;
 }
 
 /**
@@ -129,22 +157,44 @@ export function reloadOnce({ storage = safeStorage(), reload, build = currentBui
   } catch {
     return false;
   }
-  reloadStartedFor = currentBuildId();
+  reloadStartedFor = { from: currentBuildId(), build };
   // Bypass the service worker and cache, which may still serve the old shell.
   (reload || reloadPublicPageFromNetwork)();
   return true;
 }
 
+/**
+ * Reload once when the network serves a newer build. The same entry, or no
+ * answer (offline, or a page that is leaving), starts no reload.
+ *
+ * @returns {Promise<boolean>} true when a reload is pending
+ */
 export async function recoverChunk({ reload } = {}) {
-  if (isChunkReloadPending() || reloadOnce({ reload })) return true;
+  if (isChunkReloadPending()) return true;
   if (readSavedPublicBuild()) return false;
+  const check = checkServedBuild();
+  const served = await check;
+  // Failures that shared one shell answer count once.
+  if (decidedCheck === check) return isChunkReloadPending();
+  decidedCheck = check;
+  repeatedFailure = undefined;
+  // No answer (offline, or a page that is leaving) records nothing.
+  if (!served) return isChunkReloadPending();
   const current = currentBuildId();
-  if (current === '1' || !readAttempts(safeStorage())?.includes(current)) return false;
-  // A tab can still run the spent build after Hosting publishes a new entry.
-  // Only the network shell can distinguish that from another broken file in
-  // the same build. Reserve the newer build before starting its reload.
-  const served = await checkServedBuild();
-  return Boolean(served && served !== current && reloadOnce({ reload, build: served })) || isChunkReloadPending();
+  // Reserve the newer build before starting its reload.
+  if (served !== current) return reloadOnce({ reload, build: served }) || isChunkReloadPending();
+  // The same entry again, or after a reload into this build, is reported.
+  const storage = safeStorage();
+  const seen = [RELOAD_FLAG, SAME_ENTRY_FLAG].some((key) => readAttempts(storage, key)?.includes(current));
+  if (seen) repeatedFailure = current;
+  else {
+    try {
+      storage?.setItem(SAME_ENTRY_FLAG, [...readAttempts(storage, SAME_ENTRY_FLAG) ?? [], current].join('\n'));
+    } catch {
+      // Without storage a repeated failure is not recognized.
+    }
+  }
+  return isChunkReloadPending();
 }
 
 /**

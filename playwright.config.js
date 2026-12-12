@@ -66,6 +66,7 @@ export default defineConfig({
   testMatch: textSettings ? [
     '**/public-language.spec.js', '**/complete-registration.spec.js',
     '**/admin-nav-layout.spec.js', '**/console-action-feedback.spec.js',
+    '**/error-recovery.spec.js',
   ] : consoleOnly ? '**/console-*.spec.js' : undefined,
   grep: textSettings ? /@browser-text-settings/ : undefined,
   outputDir: textSettings ? 'test-results/browser-text-settings' : 'test-results',

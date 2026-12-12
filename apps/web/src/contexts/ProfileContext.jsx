@@ -33,13 +33,16 @@ import {
   useState,
 } from 'react';
 import { hasAttendeeAccess } from 'shared/registration';
-import { isProfileComplete } from 'shared/profile';
 import { useAuth } from './AuthContext.jsx';
-import { saveOwnProfile, subscribeOwnProfile } from '../lib/profileSource.js';
+
+// The account document is read only after Firebase reports a signed-in user,
+// which is after first paint, so its source loads with that read.
+const loadProfileSource = () => Promise.all([import('../lib/profileSource.js'), import('shared/profile')])
+  .then(([source, { isProfileComplete }]) => ({ ...source, isProfileComplete }));
 
 const ProfileContext = createContext(null);
 
-const EMPTY_ACCOUNT = Object.freeze({ uid: null, profile: null, seeded: false, confirmed: false, ready: false });
+const EMPTY_ACCOUNT = Object.freeze({ uid: null, profile: null, seeded: false, confirmed: false, ready: false, complete: false });
 
 export function ProfileProvider({ children }) {
   const { user, isAdmin } = useAuth();
@@ -55,23 +58,29 @@ export function ProfileProvider({ children }) {
     setAccount(EMPTY_ACCOUNT);
     if (!uid) return undefined;
     let current = true;
-    const unsubscribe = subscribeOwnProfile(
-      uid,
-      (next) => {
-        // A callback that lands after this subscription ended must not
-        // overwrite the next account's document. A new document is not
-        // confirmed until the server says so.
-        if (current) setAccount((prev) => ({ uid, profile: next, seeded: next != null, confirmed: false,
-          ready: next != null && prev.uid === uid && prev.ready }));
-      },
-      (confirmed) => {
-        if (current) setAccount((prev) => {
-          if (prev.uid !== uid) return prev;
-          const ready = prev.ready || (confirmed && prev.seeded);
-          return prev.confirmed !== confirmed || prev.ready !== ready ? { ...prev, confirmed, ready } : prev;
-        });
-      },
-    );
+    let unsubscribe = () => {};
+    loadProfileSource().then(({ subscribeOwnProfile, isProfileComplete }) => {
+      if (!current) return;
+      unsubscribe = subscribeOwnProfile(
+        uid,
+        (next) => {
+          // A callback that lands after this subscription ended must not
+          // overwrite the next account's document. A new document is not
+          // confirmed until the server says so.
+          if (current) setAccount((prev) => ({ uid, profile: next, seeded: next != null, confirmed: false,
+            ready: next != null && prev.uid === uid && prev.ready, complete: isProfileComplete(next) }));
+        },
+        (confirmed) => {
+          if (current) setAccount((prev) => {
+            if (prev.uid !== uid) return prev;
+            const ready = prev.ready || (confirmed && prev.seeded);
+            return prev.confirmed !== confirmed || prev.ready !== ready ? { ...prev, confirmed, ready } : prev;
+          });
+        },
+      );
+    });
+    // A failed import stays unhandled on purpose: AsyncChunkRecovery reloads
+    // onto the current build once and then shows its reload control.
     return () => {
       current = false;
       unsubscribe();
@@ -83,13 +92,14 @@ export function ProfileProvider({ children }) {
   const seeded = own.seeded;
   const profileConfirmed = own.confirmed;
   const profileReady = own.ready;
+  const profileComplete = own.complete;
 
   const saveProfile = useCallback(
     (fields, options) => {
       if (!uid) {
         return Promise.reject(new Error('Sign in before saving a profile.'));
       }
-      return saveOwnProfile(uid, fields, options);
+      return loadProfileSource().then(({ saveOwnProfile }) => saveOwnProfile(uid, fields, options));
     },
     [uid],
   );
@@ -105,14 +115,14 @@ export function ProfileProvider({ children }) {
       attendeeAccess: hasAttendeeAccess(
         profile ? { ...profile, role: isAdmin ? 'admin' : profile.role } : null,
       ) || (Boolean(uid) && isAdmin),
-      needsProfileSetup: status === 'ready' && !isProfileComplete(profile),
+      needsProfileSetup: status === 'ready' && !profileComplete,
       // Whether the server confirmed `profile` (not a local cache answer).
       // The private attendee feed opens only on a confirmed grant.
       profileConfirmed,
       profileReady,
       saveProfile,
     };
-  }, [uid, profile, seeded, profileConfirmed, profileReady, isAdmin, saveProfile]);
+  }, [uid, profile, seeded, profileConfirmed, profileReady, profileComplete, isAdmin, saveProfile]);
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;
 }
