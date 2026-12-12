@@ -14,6 +14,7 @@ import { speakerShelf } from '@generated/scheduleData.js';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { useProfile } from '../contexts/ProfileContext.jsx';
 import SystemPage from './SystemPage.jsx';
 import EventHero from './EventHero.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
@@ -287,10 +288,17 @@ export function IndexShape({ status }) {
   );
 }
 
+const drawNoSection = () => null;
+
 function AttendeesShape({ status }) {
+  const { features } = useEventConfig();
+  const { status: profile } = useProfile();
+  // A private directory withholds its sections from a signed-out reader, as
+  // Attendees does; before auth restores, the profile reads signed-out too.
+  const withheld = !IS_DEMO && !features.publicAttendeeProfiles && profile === 'signed-out';
   return (
     <div className="grid gap-xl lg:grid-cols-[2fr_1fr]">
-      <SystemPage pageId="attendees" aboveOnly>
+      <SystemPage pageId="attendees" aboveOnly renderSection={withheld ? drawNoSection : undefined}>
         <h1 className={H1}>Attendees</h1>
         {IS_DEMO ? <p className="mt-xs text-body"><Label text="A sample of fictional attendees. These profiles show how the directory works." /></p> : null}
         <IndexShape status={status} />
@@ -302,7 +310,12 @@ function AttendeesShape({ status }) {
 
 const SHAPE_VIEWS = { 'schedule-page': ScheduleShape, speakers: SpeakersShape, speaker: SpeakerShape, attendees: AttendeesShape };
 
+// The feature each page needs. With it off, the page shows only its
+// unavailable state, so the frame draws none of the client's content.
+const SHAPE_FEATURES = { 'schedule-page': 'schedule', speakers: 'speakers', speaker: 'speakers', attendees: 'attendeeDirectory' };
+
 export default function PageShape({ shape, status }) {
+  const { features } = useEventConfig();
   const View = SHAPE_VIEWS[shape];
-  return <View status={status} />;
+  return features[SHAPE_FEATURES[shape]] ? <View status={status} /> : <div className="py-xl">{status}</div>;
 }

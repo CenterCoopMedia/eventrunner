@@ -5,10 +5,13 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { LanguageContext, englishLanguage } from '../contexts/PublicLanguageContext.jsx';
 
 let pages = {};
+let blocks = {};
+let profileStatus = 'ready';
+vi.mock('../contexts/ProfileContext.jsx', () => ({ useProfile: () => ({ status: profileStatus }) }));
 let scheduleData = [];
 let speakers = [];
 vi.mock('../contexts/ContentContext.jsx', () => ({
-  useContent: () => ({ scheduleData, speakers, getPage: (id) => pages[id] ?? null, getSectionBlocks: () => [] }),
+  useContent: () => ({ scheduleData, speakers, getPage: (id) => pages[id] ?? null, getSectionBlocks: (id) => blocks[id] ?? [] }),
 }));
 // A direct load: the speakers chunk has not arrived, and the shelf in the
 // initial snapshot says how many plates to draw.
@@ -25,7 +28,8 @@ vi.mock('@generated/scheduleData.js', () => ({
   default: [],
 }));
 let eventConfig = {};
-let features = {};
+const ALL_ON = { schedule: true, speakers: true, attendeeDirectory: true };
+let features = { ...ALL_ON };
 vi.mock('../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig, features, theme: {} }),
 }));
@@ -53,7 +57,9 @@ afterEach(() => {
   snapshotLoaded = false;
   shelf = { count: 0, photos: 0, headshots: [] };
   eventConfig = {};
-  features = {};
+  features = { ...ALL_ON };
+  blocks = {};
+  profileStatus = 'ready';
 });
 
 describe('PageShape', () => {
@@ -61,7 +67,7 @@ describe('PageShape', () => {
     pages = { schedule: { id: 'schedule', label: 'Program', systemPage: true } };
     eventConfig = { days: [{ id: 'd1', label: 'Friday', date: '2027-03-15' }], timezone: 'America/New_York' };
     scheduleData = [{ id: 's1', dayId: 'd1', visible: true }];
-    features = { sessionBookmarks: true };
+    features = { ...ALL_ON, sessionBookmarks: true };
     const { container } = draw('schedule-page');
     // One heading at any time: the gray day head is not a heading to a reader.
     expect(screen.getAllByRole('heading')).toHaveLength(1);
@@ -156,6 +162,41 @@ describe('PageShape', () => {
     expect(container.querySelector('.h-14')).not.toBeNull();
     // No pronouns: no line for them.
     expect(container.querySelectorAll('p.text-body')).toHaveLength(0);
+  });
+
+  // A client section above each page's core: one text block, so it draws.
+  const withNotice = (id) => {
+    pages = { [id]: { id, systemPage: true, sections: [{ id: 'notice', label: 'Notice', slot: 'above' }] } };
+    blocks = { notice: [{ section: 'notice', field: 'body', blockType: 'text', value: 'Client notice', order: 0 }] };
+  };
+
+  it.each([
+    ['schedule-page', 'schedule', 'schedule'],
+    ['speakers', 'speakers', 'speakers'],
+    ['speaker', 'speakers', 'speakers'],
+    ['attendees', 'attendees', 'attendeeDirectory'],
+  ])('draws only the status for %s when %s is switched off (PR 1906 review)', (shape, pageId, feature) => {
+    withNotice(pageId);
+    features = { ...ALL_ON, [feature]: false };
+    const { container } = draw(shape);
+    expect(screen.getByTestId('status')).toBeInTheDocument();
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(container.querySelector('article')).toBeNull();
+    expect(screen.queryByText('Client notice')).toBeNull();
+  });
+
+  it('leaves a private directory\u2019s sections out until the reader is signed in (PR 1906 review)', () => {
+    withNotice('attendees');
+    features = { ...ALL_ON, publicAttendeeProfiles: false };
+    profileStatus = 'signed-out';
+    const { unmount } = draw('attendees');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Attendees');
+    expect(screen.getByTestId('status')).toBeInTheDocument();
+    expect(screen.queryByText('Client notice')).toBeNull();
+    unmount();
+    profileStatus = 'ready';
+    draw('attendees');
+    expect(screen.getByText('Client notice')).toBeInTheDocument();
   });
 
   it('holds the attendee index status in its first entry', () => {
