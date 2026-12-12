@@ -110,7 +110,7 @@ export default function SharedSchedule() {
   if (share === undefined && !denied) {
     return (
       <div className="mt-lg">
-        <LoadingState shape="schedule" label="Loading the shared schedule…" phase={uid} recover onRetry={reloadPage} />
+        <LoadingState pageLoad shape="schedule" label="Loading the shared schedule…" phase={uid} recover onRetry={reloadPage} />
       </div>
     );
   }

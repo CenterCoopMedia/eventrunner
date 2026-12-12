@@ -465,7 +465,7 @@ export default function Attendees() {
 
         {loading ? (
           <div className="mt-lg">
-            <LoadingState shape="directory" label="Loading the attendee directory…" phase={directoryScope}
+            <LoadingState pageLoad shape="directory" label="Loading the attendee directory…" phase={directoryScope}
               recover onRetry={() => setReadAttempt((value) => value + 1)} />
           </div>
         ) : failed ? (

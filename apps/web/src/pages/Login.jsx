@@ -107,6 +107,7 @@ export default function Login() {
     <article className="mx-auto max-w-md">
       <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Sign in', 'Iniciar sesión')}</h1>
       <LoadingState
+        pageLoad
         active={checkingSignIn}
         label={text('Checking your sign-in…', 'Comprobando el inicio de sesión…')}
         completion={panelOnly ? '' : stalled ? stalledNotice : user

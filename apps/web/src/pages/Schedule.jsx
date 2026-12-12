@@ -469,7 +469,7 @@ export default function Schedule() {
 
       {schedulePending && !hasAnySession ? (
         <div className="mt-lg">
-          <LoadingState shape="schedule" label={text('Loading the schedule…', 'Cargando el programa…')}
+          <LoadingState pageLoad shape="schedule" label={text('Loading the schedule…', 'Cargando el programa…')}
             recover onRetry={retrySchedule} />
         </div>
       ) : !hasAnySession || !activeDay ? (

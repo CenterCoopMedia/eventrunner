@@ -114,7 +114,7 @@ export default function TicketStatus() {
 
   const heading = <h1 className="font-heading text-h1 font-semibold">Order status</h1>;
   if (demo) return <article className="space-y-md">{heading}<p>This event demo does not create orders or take payments.</p></article>;
-  if (authLoading) return <LoadingState label="Checking your sign-in…" rows={0} />;
+  if (authLoading) return <LoadingState pageLoad label="Checking your sign-in…" rows={0} />;
   if (!user) return <article className="space-y-md">{heading}<h2 className="font-heading text-h2">Sign in to view your order</h2><p>Use the purchaser’s verified email. Your order number and return link do not give other people access to your order.</p><SignInPanel /></article>;
   if (!user.emailVerified) return <article className="space-y-md">{heading}<p>A verified email is required to view an order. Sign in with an emailed code.</p><Link to="/signin" className={secondaryActionClass}>Open sign-in</Link></article>;
   if (!(orderId || requestId)) return <article className="space-y-md">{heading}<p>Open the order link from your confirmation, or view tickets assigned to your account.</p><Link to="/tickets/mine" className={secondaryActionClass}>View your tickets</Link></article>;
@@ -132,7 +132,7 @@ export default function TicketStatus() {
     <article className="ticket-print-page min-w-0 space-y-lg text-body text-text-primary">
       {heading}
       {error ? <div className="space-y-sm no-print"><p role="alert" className="text-danger">{error.message}</p><button type="button" className={secondaryActionClass} onClick={() => setRefresh((value) => value + 1)}>Retry order status</button>{error.status === 404 && isCheckoutRequest ? <><p>No order is recorded for this saved request. If you recently submitted it, let the original request finish and check again before choosing tickets.</p><button type="button" className={secondaryActionClass} onClick={startAnother}>Return to ticket selection</button></> : null}</div> : null}
-      {stalled || (!order && !error) ? <LoadingStateView label="Loading your order…" rows={0}
+      {stalled || (!order && !error) ? <LoadingStateView pageLoad label="Loading your order…" rows={0}
         stage={stage} clock={clock} recover recoveryMessage="We don’t know your order status yet."
         retryLabel="Check again" onRetry={checkAgain} /> : null}
       <section aria-label="Order status content" aria-busy={!stalled && (busy || (!order && !error))} className="space-y-lg">

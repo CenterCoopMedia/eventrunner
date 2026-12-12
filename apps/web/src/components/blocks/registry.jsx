@@ -134,7 +134,7 @@ export default function BlockRenderer({ block, run }) {
   const placeholder = block ? <BlockPlaceholder block={block} /> : null;
   return (
     <Suspense fallback={recover && placeholder ? (
-      <LoadingState recover onRetry={reloadPage} phase={Renderer} placeholder={placeholder} />
+      <LoadingState pageLoad recover onRetry={reloadPage} phase={Renderer} placeholder={placeholder} />
     ) : placeholder}>
       <Renderer block={block} run={run} />
     </Suspense>

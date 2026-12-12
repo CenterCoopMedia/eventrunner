@@ -167,7 +167,7 @@ export default function CompleteRegistration() {
 
   useFocusFirstError(formRef, errorTick);
 
-  if (loading) return <div className="mt-lg"><LoadingState label="Checking your sign-in…" /></div>;
+  if (loading) return <div className="mt-lg"><LoadingState pageLoad label="Checking your sign-in…" /></div>;
 
   if (!user) {
     // Inline, like the speaker profile: signing in re-renders this page.
@@ -196,7 +196,7 @@ export default function CompleteRegistration() {
     );
   }
   if (data.status === 'loading') return (
-    <div className="mt-lg"><LoadingState label="Loading your registration…" phase={data.form === undefined} recover onRetry={data.retry} /></div>
+    <div className="mt-lg"><LoadingState pageLoad label="Loading your registration…" phase={data.form === undefined} recover onRetry={data.retry} /></div>
   );
   if (!form || !activeQuestions(form).length) return <NothingToAnswer />;
 

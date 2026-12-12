@@ -151,7 +151,7 @@ export default function MyChangeRequests() {
 
   const heading = <h1 className="font-heading text-h1 font-semibold">Your change requests</h1>;
   if (demo) return <article className="space-y-md">{heading}<p>Change requests are off in this read-only demo.</p></article>;
-  if (loading) return <LoadingState label="Checking your sign-in…" rows={0} />;
+  if (loading) return <LoadingState pageLoad label="Checking your sign-in…" rows={0} />;
   if (!user) {
     return <article className="space-y-md">{heading}<p>Sign in to see the change requests you sent.</p><SignInPanel /></article>;
   }
@@ -182,6 +182,7 @@ export default function MyChangeRequests() {
       </div>
       {mine && !mine.ok ? <p role="alert" className="text-danger">{mine.error}</p> : null}
       <LoadingState
+        pageLoad
         active={!mine}
         label="Loading your change requests…"
         completion={mine?.ok ? 'Your change requests are ready.' : ''}

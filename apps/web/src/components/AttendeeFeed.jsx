@@ -102,7 +102,7 @@ export default function AttendeeFeed() {
 
   let body;
   if (access === 'checking') {
-    body = <LoadingState shape="rows" label="Loading the attendee feed…" />;
+    body = <LoadingState pageLoad shape="rows" label="Loading the attendee feed…" />;
   } else if (access === 'denied') {
     body = (
       <p className="text-body text-text-secondary">
@@ -122,7 +122,7 @@ export default function AttendeeFeed() {
       />
     );
   } else if (posts === null) {
-    body = <LoadingState key={feedKey} shape="rows" label="Loading the attendee feed…" recover onRetry={() => setFeedRead((value) => value + 1)} />;
+    body = <LoadingState pageLoad key={feedKey} shape="rows" label="Loading the attendee feed…" recover onRetry={() => setFeedRead((value) => value + 1)} />;
   } else if (posts.length === 0 && !(through !== null && loaded.more)) {
     body = <EmptyState title="No posts yet" description="Posts from attendees appear here." />;
   } else {

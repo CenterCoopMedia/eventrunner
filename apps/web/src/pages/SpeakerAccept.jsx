@@ -178,7 +178,7 @@ export default function SpeakerAccept() {
       <article className="mx-auto max-w-md">
         <h1 className="font-heading text-h1 font-semibold text-text-primary">Your invitation</h1>
         <div className="mt-lg">
-          <LoadingState label="Checking your invitation…" />
+          <LoadingState pageLoad label="Checking your invitation…" />
         </div>
       </article>
     );
