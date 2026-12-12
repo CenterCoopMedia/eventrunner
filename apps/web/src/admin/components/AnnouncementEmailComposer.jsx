@@ -64,7 +64,7 @@ import {
 } from './formControls.jsx';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import AnnouncementSavedMessages from './AnnouncementSavedMessages.jsx';
-import BusyLabel from '../../components/BusyLabel.jsx';
+import BusyLabel, { COUNT_STALLED_WORDS } from '../../components/BusyLabel.jsx';
 
 const EMPTY_DRAFT = { audience: '', subject: '', message: '', linkUrl: '', linkLabel: '' };
 /** A safety bound on the continue loop: far above 5,000 / 200 calls. */
@@ -325,7 +325,7 @@ function SendProgress({ send }) {
     <div className={send ? 'flex flex-col gap-2xs' : 'sr-only'}>
       <p id={lineId} role="status" className="text-admin-sm text-admin-ink">
         {send ? `Sending. ${plural(processed, 'address', 'addresses')} of ${total.toLocaleString('en-US')} handled.` : ''}
-        {send && count.stalled ? ' The count has not changed for ten seconds. Keep this page open while sending continues.' : ''}
+        {send && count.stalled ? ` ${COUNT_STALLED_WORDS} Keep this page open while sending continues.` : ''}
       </p>
       {send && total > 0 && showBar ? (
         <progress

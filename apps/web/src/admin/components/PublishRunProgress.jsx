@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { COUNT_STALLED_WORDS } from '../../components/BusyLabel.jsx';
 
 const SHOW_BAR_MS = 1_000;
 const STALLED_MS = 10_000;
@@ -47,7 +48,7 @@ export default function PublishRunProgress({ run }) {
     detail = 'A minute has passed without a final result. You can keep waiting.';
   } else if (active && stall?.attempt === active && stall.changedAt === changedAt) {
     detail = showBar
-      ? 'The count has not changed for ten seconds. You can keep waiting.'
+      ? `${COUNT_STALLED_WORDS} You can keep waiting.`
       : 'This is taking longer than usual. We’re still waiting for a response.';
   }
 

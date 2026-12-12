@@ -24,17 +24,31 @@ export function shortLateWords(pending, fits = true) {
   return `Still ${verb.charAt(0).toLowerCase()}${verb.slice(1)}…`;
 }
 
-/** True once `busy` has held for LATE_AFTER; false again the moment it ends. */
+/**
+ * True once `busy` has held for LATE_AFTER; false again the moment it ends.
+ * `busy` may be a value that names the step, such as a batch count: a new
+ * value starts the wait again, and is never late on its first render.
+ */
 export function useBusyLate(busy) {
-  const [late, setLate] = useState(false);
+  const [lateFor, setLateFor] = useState(null);
   useEffect(() => {
-    setLate(false);
-    if (!busy) return undefined;
-    const timer = setTimeout(() => setLate(true), LATE_AFTER);
+    // Cleared when the work ends, so the next press of the same control
+    // starts its own ten seconds.
+    if (!busy) {
+      setLateFor(null);
+      return undefined;
+    }
+    const timer = setTimeout(() => setLateFor(busy), LATE_AFTER);
     return () => clearTimeout(timer);
   }, [busy]);
-  return Boolean(busy) && late;
+  return Boolean(busy) && lateFor === busy;
 }
+
+/**
+ * The first words of every stalled count (a CSV batch, a publish run, an
+ * announcement send). Each caller adds what the reader can do next.
+ */
+export const COUNT_STALLED_WORDS = 'The count has not changed for ten seconds.';
 
 /**
  * The words inside a busy control. `pending` names the work ("Saving the
