@@ -10,13 +10,18 @@ import { eventStorageKey } from './eventBrowserState.js';
 import { readSavedPublicBuild, reloadPublicPageFromNetwork } from './savedPublicBuild.js';
 
 export const RELOAD_FLAG = eventStorageKey('eventrunner:chunk-reload');
+// Builds whose failure the network shell answered with the same entry. Kept
+// apart from RELOAD_FLAG, so a deploy that lands later still gets its reload.
+export const SAME_ENTRY_FLAG = eventStorageKey('eventrunner:chunk-same-entry');
 
 const CHUNK_ERROR_RE =
   /(dynamically imported module|importing a module script failed|loading chunk|failed to fetch dynamically|unable to preload css)/i;
-const RECOVERY_FAILURE = 'A page file still failed to load after automatic reload';
+const RECOVERY_FAILURE = 'A page file still failed to load';
 const ASSET_NAME_RE = /(?:^|[/\s"'(])([\w-]+\.(?:m?js|css))(?=$|[?\s#"')])/i;
 let reloadStartedFor;
 let shellCheck;
+// The build whose failure the last shell answer confirmed a second time.
+let repeatedFailure;
 const MISSING_LAZY_MODULE_RE =
   /^undefined is not an object \(evaluating ['"][\w$]+\._result\.default['"]\)$/i;
 // V8 and Firefox word a lazy module with no default like any read of
@@ -57,10 +62,10 @@ export function isChunkLoadError(error, componentStack) {
     (LAZY_DEFAULT_READ_RES.some((re) => re.test(message)) && thrownByLazyUnderSuspense(componentStack));
 }
 
-function readAttempts(storage) {
+function readAttempts(storage, key = RELOAD_FLAG) {
   try {
     if (!storage) return undefined;
-    const stored = storage.getItem(RELOAD_FLAG);
+    const stored = storage.getItem(key);
     // Each line starts with the build ID. Earlier records also include chunk names.
     return stored ? stored.split('\n').map((line) => line.split(' ', 1)[0]) : [];
   } catch {
@@ -114,11 +119,10 @@ export function isChunkReloadPending() {
 }
 
 export function chunkRecoveryFailureMessage(error) {
-  const builds = readAttempts(safeStorage());
   const build = currentBuildId();
-  if (!builds?.includes(build)) return null;
+  if (repeatedFailure !== build) return null;
   const label = build === '1' ? 'unknown' : build;
-  return `${RECOVERY_FAILURE}. File ${chunkOf(error)}. Previous build ${label}. Current build ${label}.`;
+  return `${RECOVERY_FAILURE}. File ${chunkOf(error)}. Build ${label}.`;
 }
 
 /**
@@ -154,9 +158,24 @@ export async function recoverChunk({ reload } = {}) {
   if (isChunkReloadPending()) return true;
   if (readSavedPublicBuild()) return false;
   const served = await checkServedBuild();
+  repeatedFailure = undefined;
+  // No answer (offline, or a page that is leaving) records nothing.
+  if (!served) return isChunkReloadPending();
+  const current = currentBuildId();
   // Reserve the newer build before starting its reload.
-  return Boolean(served && served !== currentBuildId() && reloadOnce({ reload, build: served }))
-    || isChunkReloadPending();
+  if (served !== current) return reloadOnce({ reload, build: served }) || isChunkReloadPending();
+  // The same entry again, or after a reload into this build, is reported.
+  const storage = safeStorage();
+  const seen = [RELOAD_FLAG, SAME_ENTRY_FLAG].some((key) => readAttempts(storage, key)?.includes(current));
+  if (seen) repeatedFailure = current;
+  else {
+    try {
+      storage?.setItem(SAME_ENTRY_FLAG, [...readAttempts(storage, SAME_ENTRY_FLAG) ?? [], current].join('\n'));
+    } catch {
+      // Without storage a repeated failure is not recognized.
+    }
+  }
+  return isChunkReloadPending();
 }
 
 /**

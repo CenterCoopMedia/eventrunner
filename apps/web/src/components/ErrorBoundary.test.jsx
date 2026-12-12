@@ -161,6 +161,43 @@ describe('installChunkReload', () => {
 describe('reload budgets across documents', () => {
   // Each import stands for a new document in one tab.
   const loadPage = async () => { vi.resetModules(); return import('../lib/chunkReload.js'); };
+  const failure = new TypeError('Importing a module script failed.');
+
+  it('keeps the reload for a later deploy after a same-entry answer', async () => {
+    const { build } = serveBuild({ current: 'index-old.js', served: 'index-old.js' });
+    const reload = vi.fn();
+    const page = await loadPage();
+    expect(await page.recoverChunk({ reload })).toBe(false);
+    expect(page.chunkRecoveryFailureMessage(failure)).toBeNull();
+    build.served = 'index-new.js';
+    expect(await page.recoverChunk({ reload })).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-new.js');
+  });
+
+  it('reports a second same-entry answer and never reloads for it', async () => {
+    serveBuild({ current: 'index-old.js', served: 'index-old.js' });
+    const reload = vi.fn();
+    const first = await loadPage();
+    expect(await first.recoverChunk({ reload })).toBe(false);
+    expect(first.chunkRecoveryFailureMessage(failure)).toBeNull();
+    const second = await loadPage();
+    expect(await second.recoverChunk({ reload })).toBe(false);
+    expect(second.chunkRecoveryFailureMessage(failure)).toBe(
+      'A page file still failed to load. File unknown. Build index-old.js.',
+    );
+    expect(reload).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(RELOAD_FLAG)).toBeNull();
+  });
+
+  it('records and reports nothing when the shell does not answer', async () => {
+    const { shell } = serveBuild({ current: 'index-old.js', served: 'index-old.js' });
+    const page = await loadPage();
+    expect(await page.recoverChunk()).toBe(false);
+    shell.mockRejectedValue(new TypeError('Failed to fetch'));
+    expect(await page.recoverChunk()).toBe(false);
+    expect(page.chunkRecoveryFailureMessage(failure)).toBeNull();
+  });
 
   it('keeps a build spent across more chunks, a new deploy and a return to the older build', async () => {
     const { entry, build } = serveBuild();
@@ -238,6 +275,18 @@ it.each([
   expect(shell).toHaveBeenCalledTimes(1);
   // reloadOnce reserves the budget before every reload it starts.
   expect(sessionStorage.getItem(RELOAD_FLAG)).toBeNull();
+});
+
+it('keeps the reload control when the recovery reload does not complete', async () => {
+  // A newer build starts a reload, which an unsaved-changes prompt can cancel.
+  serveBuild();
+  render(<><h1>Working page</h1><AsyncChunkRecovery /></>);
+  const rejection = new Event('unhandledrejection');
+  rejection.reason = new TypeError('Importing a module script failed.');
+  fireEvent(window, rejection);
+  expect(await screen.findByRole('alert')).toHaveTextContent('A page file did not load.');
+  expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-new.js');
+  expect(screen.getByRole('button', { name: 'Reload the page' })).toBeVisible();
 });
 
 describe('ErrorBoundary', () => {
@@ -318,7 +367,7 @@ describe('ErrorBoundary', () => {
       expect(reload).not.toHaveBeenCalled();
       await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
       expect(JSON.parse(fetch.mock.calls[1][1].body).message).toBe(
-        'A page file still failed to load after automatic reload. File AdminOverview. Previous build index-telemetry.js. Current build index-telemetry.js.',
+        'A page file still failed to load. File AdminOverview. Build index-telemetry.js.',
       );
     } finally {
       entry.remove();

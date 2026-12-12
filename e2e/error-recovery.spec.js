@@ -205,7 +205,7 @@ for (const persists of [false, true]) {
       const entry = await page.locator('link[data-app-entry]').getAttribute('href');
       const build = entry.split('/').at(-1);
       expect(reports[0].message).toBe(
-        `A page file still failed to load after automatic reload. File ${failedChunk}. Previous build ${build}. Current build ${build}.`,
+        `A page file still failed to load. File ${failedChunk}. Build ${build}.`,
       );
     } else {
       await expect(page.getByRole('heading', { name: 'Recovered page content' })).toBeVisible();
