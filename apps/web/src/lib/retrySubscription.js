@@ -122,5 +122,24 @@ export function afterServerConfirms(onNext) {
   };
 }
 
-/** onSnapshot options for afterServerConfirms and the fallback probe. */
+/**
+ * A snapshot guard for a listener whose answer replaces built or last-known
+ * content (#1878). An offline client with an empty cache answers at once
+ * with an empty result from the cache, which says nothing about what is
+ * published, so that answer is dropped. An empty answer the server confirms
+ * passes. Attach with SERVER_CONFIRMATION: without metadata changes, an
+ * empty server answer after an empty cache answer fires no event.
+ *
+ * @param {(snapshot: object) => void} onNext
+ * @returns {(snapshot: object) => void}
+ */
+export function skipEmptyCache(onNext) {
+  return (snapshot) => {
+    const empty = typeof snapshot?.exists === 'function' ? !snapshot.exists() : !snapshot?.docs?.length;
+    if (empty && snapshot?.metadata?.fromCache === true) return;
+    onNext(snapshot);
+  };
+}
+
+/** onSnapshot options for afterServerConfirms, skipEmptyCache and the fallback probe. */
 export const SERVER_CONFIRMATION = Object.freeze({ includeMetadataChanges: true });

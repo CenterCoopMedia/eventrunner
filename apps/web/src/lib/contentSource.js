@@ -12,7 +12,7 @@
 // This is the one seam between ContentProvider and Firebase: tests mock this
 // module instead of the SDK, and the provider stays free of Firestore types.
 import { subscribeToFirebase } from './firebaseLoader.js';
-import { SERVER_CONFIRMATION, subscribeWithRetry } from './retrySubscription.js';
+import { SERVER_CONFIRMATION, skipEmptyCache, subscribeWithRetry } from './retrySubscription.js';
 import { IS_DEMO } from './demoMode.js';
 import { recordPublicRead, readSavedPublicBuild } from './savedPublicBuild.js';
 
@@ -48,16 +48,14 @@ export function subscribeSpeakersPublic(onNext) {
   if (IS_DEMO) return NO_OVERLAY;
   const saved = Boolean(readSavedPublicBuild());
   return subscribeToFirebase(({ db, collection, onSnapshot }) => {
-    const next = (snapshot) => {
+    const next = skipEmptyCache((snapshot) => {
       if (saved) recordPublicRead('speakers_public', snapshot.metadata?.fromCache === false ? 'server' : 'cache');
       if (saved && snapshot.metadata?.fromCache === true) return;
       onNext(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-    };
+    });
     const target = collection(db, 'speakers_public');
     return subscribeWithRetry(
-      (onError) => saved
-        ? onSnapshot(target, { includeMetadataChanges: true }, next, onError)
-        : onSnapshot(target, next, onError),
+      (onError) => onSnapshot(target, SERVER_CONFIRMATION, next, onError),
       (error) => {
         if (saved) recordPublicRead('speakers_public', 'interrupted');
         console.warn('speakers_public subscription failed; keeping snapshot values and retrying.', error);
@@ -68,8 +66,8 @@ export function subscribeSpeakersPublic(onNext) {
 
 /**
  * Subscribe to one published cms collection (or its _drafts sibling).
- * Calls onNext(docs) with an array of `{ id, ...data }`. An empty public
- * schedule snapshot needs server confirmation before replacing the overlay.
+ * Calls onNext(docs) with an array of `{ id, ...data }`. An empty result
+ * replaces the overlay only once the server confirms it (skipEmptyCache).
  * A listener error leaves the committed build-time snapshot (or last-known
  * live values) in charge (fail soft — first paint already rendered from it),
  * then re-attaches a fresh listener after a delay (subscribeWithRetry) so a
@@ -95,22 +93,18 @@ export function subscribeContentCollection(name, readSource, onNext, onConfirmed
   }
   const saved = readSource === 'published' && Boolean(readSavedPublicBuild());
   return subscribeToFirebase(({ db, collection, onSnapshot, query, where }) => {
-    const publicSchedule = name === 'cmsSchedule' && readSource === 'published';
     const target =
       readSource === 'draft'
         ? collection(db, `${name}_drafts`)
         : query(collection(db, name), where('visible', '==', true));
-    const next = (snapshot) => {
+    const next = skipEmptyCache((snapshot) => {
       const fromCache = snapshot.metadata?.fromCache;
       if (saved) recordPublicRead(name, fromCache === false ? 'server' : 'cache');
-      if (publicSchedule && snapshot.docs.length === 0 && fromCache) return;
       if (!saved || fromCache !== true) onNext(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
       onConfirmed?.(fromCache === false);
-    };
+    });
     return subscribeWithRetry(
-      (onError) => onConfirmed || saved || publicSchedule
-        ? onSnapshot(target, SERVER_CONFIRMATION, next, onError)
-        : onSnapshot(target, next, onError),
+      (onError) => onSnapshot(target, SERVER_CONFIRMATION, next, onError),
       (error) => {
         if (saved) recordPublicRead(name, 'interrupted');
         onConfirmed?.(false);

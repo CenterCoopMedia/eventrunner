@@ -62,7 +62,7 @@ describe('subscribeContentCollection', () => {
 
   it('maps snapshot docs to { id, ...data } and calls onNext', () => {
     let capturedSuccess;
-    onSnapshotMock.mockImplementation((_target, onSuccess) => {
+    onSnapshotMock.mockImplementation((_target, _options, onSuccess) => {
       capturedSuccess = onSuccess;
       return vi.fn();
     });
@@ -84,7 +84,7 @@ describe('subscribeContentCollection', () => {
 
   it('fails soft: a listener error does not throw and leaves onNext uncalled', () => {
     let capturedError;
-    onSnapshotMock.mockImplementation((_target, _onSuccess, onError) => {
+    onSnapshotMock.mockImplementation((_target, _options, _onSuccess, onError) => {
       capturedError = onError;
       return vi.fn();
     });
@@ -99,7 +99,7 @@ describe('subscribeContentCollection', () => {
     let capturedSuccess;
     let capturedError;
     let attachCount = 0;
-    onSnapshotMock.mockImplementation((_target, onSuccess, onError) => {
+    onSnapshotMock.mockImplementation((_target, _options, onSuccess, onError) => {
       attachCount += 1;
       capturedSuccess = onSuccess;
       capturedError = onError;
@@ -127,7 +127,7 @@ describe('subscribeContentCollection', () => {
     let attachCount = 0;
     const detach = vi.fn();
     let capturedError;
-    onSnapshotMock.mockImplementation((_target, _onSuccess, onError) => {
+    onSnapshotMock.mockImplementation((_target, _options, _onSuccess, onError) => {
       attachCount += 1;
       capturedError = onError;
       return detach;
@@ -184,7 +184,7 @@ describe('subscribeSpeakersPublic', () => {
 
   it('maps snapshot docs to { id, ...data }', () => {
     let onSuccess;
-    onSnapshotMock.mockImplementation((_target, success) => {
+    onSnapshotMock.mockImplementation((_target, _options, success) => {
       onSuccess = success;
       return vi.fn();
     });
@@ -198,7 +198,7 @@ describe('subscribeSpeakersPublic', () => {
   it('fails soft and retries on a listener error', () => {
     let attachCount = 0;
     let capturedError;
-    onSnapshotMock.mockImplementation((_target, _success, onError) => {
+    onSnapshotMock.mockImplementation((_target, _options, _success, onError) => {
       attachCount += 1;
       capturedError = onError;
       return vi.fn();
@@ -213,5 +213,48 @@ describe('subscribeSpeakersPublic', () => {
     expect(onNext).not.toHaveBeenCalled();
     vi.runOnlyPendingTimers();
     expect(attachCount).toBeGreaterThan(1);
+  });
+});
+
+// An offline client with an empty cache answers with an empty set from the
+// cache (#1878). Built or last-known content stays until the server confirms.
+describe('an empty answer from the cache', () => {
+  beforeEach(() => {
+    onSnapshotMock.mockReset();
+  });
+
+  const doc = (id) => ({ id, data: () => ({ title: id }) });
+  const readers = [
+    ...['cmsContent', 'cmsPages', 'cmsUpdates', 'cmsOrganizations', 'cmsTimeline', 'cmsSchedule']
+      .map((name) => [name, (onNext) => subscribeContentCollection(name, 'published', onNext)]),
+    ['speakers_public', (onNext) => subscribeSpeakersPublic(onNext)],
+  ];
+
+  it.each(readers)('%s replaces content only with a result the server confirms', (_name, subscribe) => {
+    let options;
+    let answer;
+    onSnapshotMock.mockImplementation((_target, listenOptions, success) => {
+      options = listenOptions;
+      answer = success;
+      return vi.fn();
+    });
+    const onNext = vi.fn();
+    subscribe(onNext);
+
+    // Metadata changes are what carry an empty server answer after an empty cache answer.
+    expect(options).toEqual({ includeMetadataChanges: true });
+    answer({ docs: [], metadata: { fromCache: true } });
+    expect(onNext).not.toHaveBeenCalled();
+
+    answer({ docs: [doc('a')], metadata: { fromCache: false } });
+    expect(onNext).toHaveBeenLastCalledWith([{ id: 'a', title: 'a' }]);
+
+    // Offline again: the last-known set stays.
+    answer({ docs: [], metadata: { fromCache: true } });
+    expect(onNext).toHaveBeenCalledTimes(1);
+
+    // The server confirms everything was unpublished.
+    answer({ docs: [], metadata: { fromCache: false } });
+    expect(onNext).toHaveBeenLastCalledWith([]);
   });
 });
