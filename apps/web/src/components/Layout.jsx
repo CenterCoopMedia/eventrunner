@@ -76,7 +76,6 @@ import { buildNavItems, TOP_MENU_SIZE } from '../lib/siteNavigation.js';
 import { imageDimensions } from '@generated/siteContent.js';
 import { brandingSrc, storagePath, uploadedBrandingSrc } from '../lib/mediaSource.js';
 import useAccountViews from '../hooks/useAccountViews.js';
-import BackToTop from './BackToTop.jsx';
 import FooterLinkGroups, { FOOTER_SECTION_ID, footerLinkGroups } from './FooterLinkGroups.jsx';
 // The footer's page links and text load with the shell: their data is there on
 // the first render, and a footer that grew when a late chunk arrived moved on
@@ -115,6 +114,10 @@ export function optionalOnDemand(importer, label) {
 // Only multi-role accounts need this menu; keep it out of public first paint.
 const AccountMenu = optionalOnDemand(() => import('./AccountMenu.jsx'), 'account menu');
 const LanguageChoice = optionalOnDemand(() => import('./LanguageChoice.jsx'), 'language controls');
+// Fixed and absent until the visitor scrolls a screen down, so it loads
+// beside first paint instead of inside it. It sits outside the page error
+// boundary, so a failed load renders nothing.
+const BackToTop = optionalOnDemand(() => import('./BackToTop.jsx'), 'back-to-top control');
 const FeedbackModal = lazy(() => import('./FeedbackModal.jsx'));
 const ChangeRequestModal = lazy(() => import('./ChangeRequestModal.jsx'));
 // Import account code only when this signed-in reader has browser saves.
@@ -696,7 +699,9 @@ export default function Layout() {
           link scrolls the footer on screen and takes the control away.
           BackToTop.jsx states the rest. It renders fixed at the corner
           either way, so its place here is a sequential one only. */}
-      <BackToTop targetId={TOP_LANDMARK_ID} footerId={FOOTER_ID} />
+      <Suspense fallback={null}>
+        <BackToTop targetId={TOP_LANDMARK_ID} footerId={FOOTER_ID} />
+      </Suspense>
       <footer id={FOOTER_ID} className="bg-surface">
         <div className="stage">
           <div className="section-rule pb-xl pt-md font-data text-caption text-text-secondary">

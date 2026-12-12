@@ -1,7 +1,7 @@
 // ProfileProvider: the account states the UI branches on, and the attendee
 // access predicate the directory query is chosen from (issue #17).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 
 const subscriptions = new Map();
 const saveOwnProfileMock = vi.fn(() => Promise.resolve());
@@ -41,8 +41,13 @@ function renderProvider() {
   );
 }
 
-/** Push an account document through the captured subscription. */
-function pushProfile(uid, profile) {
+/**
+ * Push an account document through the captured subscription. The provider
+ * loads the profile source when a user exists, so the subscription starts
+ * after that load.
+ */
+async function pushProfile(uid, profile) {
+  await waitFor(() => expect(subscriptions.has(uid)).toBe(true));
   act(() => {
     subscriptions.get(uid).onNext(profile);
   });
@@ -55,24 +60,24 @@ beforeEach(() => {
 });
 
 describe('ProfileProvider', () => {
-  it('keeps resolved account readiness offline while live confirmation and identity remain separate', () => {
+  it('keeps resolved account readiness offline while live confirmation and identity remain separate', async () => {
     const profile = { displayName: 'Rae', profileVisibility: 'private', registrationStatus: 'approved' };
     authValue = { user: { uid: 'u1' }, isAdmin: false };
     const { rerender } = renderProvider();
-    pushProfile('u1', profile);
+    await pushProfile('u1', profile);
     expect(screen.getByText('ready:false')).toBeInTheDocument();
     act(() => subscriptions.get('u1').onConfirmed(true));
     expect(screen.getByText('ready:true')).toBeInTheDocument();
     expect(screen.getByText('confirmed:true')).toBeInTheDocument();
-    pushProfile('u1', profile);
+    await pushProfile('u1', profile);
     act(() => subscriptions.get('u1').onConfirmed(false));
     expect(screen.getByText('ready:true')).toBeInTheDocument();
     expect(screen.getByText('confirmed:false')).toBeInTheDocument();
     expect(screen.getByText('access:true')).toBeInTheDocument();
-    pushProfile('u1', null);
+    await pushProfile('u1', null);
     act(() => subscriptions.get('u1').onConfirmed(true));
     expect(screen.getByText('ready:false')).toBeInTheDocument();
-    pushProfile('u1', profile);
+    await pushProfile('u1', profile);
     act(() => subscriptions.get('u1').onConfirmed(true));
     const old = subscriptions.get('u1');
     authValue = { user: { uid: 'u2' }, isAdmin: false };
@@ -81,7 +86,7 @@ describe('ProfileProvider', () => {
     expect(screen.getByText('ready:false')).toBeInTheDocument();
     expect(screen.getByText('confirmed:false')).toBeInTheDocument();
     expect(screen.getByText('access:false')).toBeInTheDocument();
-    pushProfile('u2', profile);
+    await pushProfile('u2', profile);
     act(() => subscriptions.get('u2').onConfirmed(false));
     expect(screen.getByText('ready:false')).toBeInTheDocument();
     act(() => subscriptions.get('u2').onConfirmed(true));
@@ -99,18 +104,18 @@ describe('ProfileProvider', () => {
     expect(subscriptions.size).toBe(0);
   });
 
-  it('reports pending-account between first sign-in and the auth trigger seeding the doc', () => {
+  it('reports pending-account between first sign-in and the auth trigger seeding the doc', async () => {
     authValue = { user: { uid: 'u1' }, isAdmin: false };
     renderProvider();
-    pushProfile('u1', null);
+    await pushProfile('u1', null);
     expect(screen.getByText('status:pending-account')).toBeInTheDocument();
     expect(screen.getByText('access:false')).toBeInTheDocument();
   });
 
-  it('denies attendee access to a pending account', () => {
+  it('denies attendee access to a pending account', async () => {
     authValue = { user: { uid: 'u1' }, isAdmin: false };
     renderProvider();
-    pushProfile('u1', {
+    await pushProfile('u1', {
       displayName: 'Rae',
       profileVisibility: 'attendees_only',
       registrationStatus: 'pending',
@@ -121,7 +126,7 @@ describe('ProfileProvider', () => {
     expect(screen.getByText('setup:false')).toBeInTheDocument();
   });
 
-  it('grants attendee access to an approved account, a speaker, and an admin', () => {
+  it('grants attendee access to an approved account, a speaker, and an admin', async () => {
     for (const [profile, isAdmin] of [
       [{ registrationStatus: 'approved', speakerId: null }, false],
       [{ registrationStatus: 'pending', speakerId: 'spk-1' }, false],
@@ -129,17 +134,17 @@ describe('ProfileProvider', () => {
     ]) {
       authValue = { user: { uid: 'u1' }, isAdmin };
       const { unmount } = renderProvider();
-      pushProfile('u1', { displayName: 'Rae', profileVisibility: 'public', ...profile });
+      await pushProfile('u1', { displayName: 'Rae', profileVisibility: 'public', ...profile });
       expect(screen.getByText('access:true')).toBeInTheDocument();
       unmount();
       subscriptions.clear();
     }
   });
 
-  it('flags a seeded but unfinished profile for setup', () => {
+  it('flags a seeded but unfinished profile for setup', async () => {
     authValue = { user: { uid: 'u1' }, isAdmin: false };
     renderProvider();
-    pushProfile('u1', {
+    await pushProfile('u1', {
       displayName: '',
       profileVisibility: 'attendees_only',
       registrationStatus: 'pending',

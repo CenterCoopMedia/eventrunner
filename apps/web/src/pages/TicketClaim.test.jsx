@@ -157,6 +157,8 @@ describe('signed out', () => {
 
       act(() => vi.advanceTimersByTime(299));
       await act(async () => setAuthUser(signedInUser));
+      // ProfileContext imports its source after sign-in; let that settle.
+      await act(async () => { await import('../lib/profileSource.js'); await import('shared/profile'); });
       expect(screen.getByLabelText('Order number')).toHaveValue('group-order-123');
       expect(region).toHaveAttribute('aria-busy', 'false');
       expect(waiting).toBeEmptyDOMElement();

@@ -38,6 +38,10 @@ vi.mock('../pages/NotFound.jsx', () => ({ default: () => <p>Not found page</p> }
 const { EventConfigProvider } = await import('../contexts/EventConfigContext.jsx');
 const { AuthProvider, useAuth } = await import('../contexts/AuthContext.jsx');
 const { ProfileProvider, useProfile } = await import('../contexts/ProfileContext.jsx');
+// ProfileProvider imports its source after sign-in; loading it here keeps
+// that import inside a microtask in the tests that fake setTimeout.
+await import('../lib/profileSource.js');
+await import('shared/profile');
 const { default: AttendeeFeed } = await import('./AttendeeFeed.jsx');
 const { default: AttendeeThread } = await import('../pages/AttendeeThread.jsx');
 const { default: PostComposer } = await import('./PostComposer.jsx');
@@ -93,6 +97,18 @@ function pushDoc(path, data, options) {
   const entry = listenersFor(path).filter((item) => item.active).at(-1);
   if (!entry) throw new Error(`no live listener for ${path}`);
   act(() => entry.next(docSnap(path.split('/').at(-1), data, options)));
+}
+
+/**
+ * Push the first account document after sign-in. ProfileProvider loads its
+ * source once a user exists, so the account listener starts after that load.
+ */
+async function pushAccount(path, data, options) {
+  // Microtask flushes only: some tests fake setTimeout, so waitFor would stall.
+  for (let flush = 0; flush < 20 && !listenersFor(path).some((item) => item.active); flush += 1) {
+    await act(async () => {});
+  }
+  pushDoc(path, data, options);
 }
 
 function pushPosts(entry, posts, { fromCache = false } = {}) {
@@ -176,7 +192,7 @@ function renderThread(postId = 'root1') {
 /** Sign `user` in, seed their account document, and turn the feed on. */
 async function openFeedAs(user, account = APPROVED, features = FEED_ON) {
   publishAuth(user);
-  pushDoc(`users/${user.uid}`, { uid: user.uid, ...account });
+  await pushAccount(`users/${user.uid}`, { uid: user.uid, ...account });
   pushDoc('config/features', features);
   await act(async () => {});
 }
@@ -255,7 +271,7 @@ describe('when the feed asks for posts', () => {
   it('asks nothing while config/features is unresolved, even with the snapshot on and another config document live', async () => {
     renderFeed();
     publishAuth(makeUser('ada'));
-    pushDoc('users/ada', { uid: 'ada', ...APPROVED });
+    await pushAccount('users/ada', { uid: 'ada', ...APPROVED });
     pushDoc('config/event', { name: 'Example event' });
     await act(async () => {});
     expect(listenersFor('social_posts')).toHaveLength(0);
@@ -295,7 +311,7 @@ describe('when the feed asks for posts', () => {
     await act(async () => {});
     expect(listenersFor('social_posts')).toHaveLength(0);
     publishAuth(makeUser('bo'));
-    pushDoc('users/bo', { uid: 'bo', ...PENDING });
+    await pushAccount('users/bo', { uid: 'bo', ...PENDING });
     await act(async () => {});
     expect(listenersFor('social_posts')).toHaveLength(0);
     expect(await screen.findByText(/opens for you once your registration is approved/)).toBeInTheDocument();
@@ -321,7 +337,7 @@ describe('when the feed asks for posts', () => {
     freshTab(view);
     admins.add('staffer');
     publishAuth(makeUser('staffer'));
-    pushDoc('users/staffer', null);
+    await pushAccount('users/staffer', null);
     pushDoc('config/features', FEED_ON);
     await act(async () => {});
     expect(activeFeedListeners()).toHaveLength(1);
@@ -417,7 +433,7 @@ describe('account transitions', () => {
     publishAuth(makeUser('ada'));
     pushDoc('config/features', FEED_ON);
     // Approved at an earlier sign-in, revoked since: the cache still says approved.
-    pushDoc('users/ada', { uid: 'ada', ...APPROVED }, { fromCache: true });
+    await pushAccount('users/ada', { uid: 'ada', ...APPROVED }, { fromCache: true });
     await act(async () => {});
     expect(listenersFor('social_posts')).toHaveLength(0);
     pushDoc('users/ada', { uid: 'ada', registrationStatus: 'revoked', speakerId: null });
@@ -443,7 +459,7 @@ describe('account transitions', () => {
     admins.add('staffer');
     renderFeed();
     publishAuth(makeUser('staffer'));
-    pushDoc('users/staffer', null);
+    await pushAccount('users/staffer', null);
     pushDoc('config/features', FEED_ON);
     await act(async () => {});
     expect(activeFeedListeners()).toHaveLength(1);
@@ -810,7 +826,7 @@ describe('the post composer', () => {
     freshTab(view);
     admins.add('staffer');
     publishAuth(makeUser('staffer'));
-    pushDoc('users/staffer', null);
+    await pushAccount('users/staffer', null);
     pushDoc('config/features', FEED_ON);
     await act(async () => {});
     pushPosts(activeFeedListeners()[0], [post('p1', 'cy', 'Staff can read this')]);
@@ -1049,7 +1065,7 @@ describe('the thread page', () => {
     expect(listenersFor('social_posts/root1')).toHaveLength(0);
 
     publishAuth(makeUser('ada'));
-    pushDoc('users/ada', { uid: 'ada', ...APPROVED });
+    await pushAccount('users/ada', { uid: 'ada', ...APPROVED });
     pushDoc('config/features', FEED_ON, { fromCache: true });
     await act(async () => {});
     expect(screen.getByText('Loading the page…', { selector: '.loading-status__label' })).toBeInTheDocument();
@@ -1236,7 +1252,7 @@ describe('the thread page', () => {
     admins.add('staffer');
     renderThread();
     publishAuth(makeUser('staffer'));
-    pushDoc('users/staffer', null);
+    await pushAccount('users/staffer', null);
     pushDoc('config/features', FEED_ON);
     await act(async () => {});
     pushDoc('social_posts/root1', post('root1', 'cy', 'Root text'));

@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Suspense } from 'react';
 import { MemoryRouter } from 'react-router';
 import { installRoutePrefetch, HOVER_DWELL_MS } from './routePrefetch.js';
 import { isRoutePrefetchPending, lazyPage, routePage } from './routePage.jsx';
+import * as chunkReload from './chunkReload.js';
 import { installChunkReload, RELOAD_FLAG } from './chunkReload.js';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import { installDeferredRoutePrefetch } from './deferredRoutePrefetch.js';
@@ -46,6 +47,31 @@ function setup({ hashRouter = false, href = '/schedule' } = {}) {
   ];
   removeListeners = installRoutePrefetch(root, routes, hashRouter);
   return { root, link, target: link.firstChild };
+}
+
+// A deploy: the running document names index-old.js and the no-store network
+// shell names index-new.js. Returns the recoveries ErrorBoundary starts, so a
+// test can await them instead of waiting on time.
+function serveNewBuild() {
+  const entry = document.createElement('link');
+  entry.setAttribute('data-app-entry', '');
+  entry.href = '/assets/index-old.js';
+  document.head.append(entry);
+  const shell = vi.fn(async () => ({ ok: true, text: async () => '<link data-app-entry href="/assets/index-new.js">' }));
+  vi.stubGlobal('fetch', shell);
+  const recoveries = [];
+  const actualRecoverChunk = chunkReload.recoverChunk;
+  const recover = vi.spyOn(chunkReload, 'recoverChunk').mockImplementation((options) => {
+    const recovery = actualRecoverChunk(options);
+    recoveries.push(recovery);
+    return recovery;
+  });
+  onTestFinished(() => {
+    recover.mockRestore();
+    vi.unstubAllGlobals();
+    entry.remove();
+  });
+  return { entry, shell, recoveries };
 }
 
 function pointer(target, type, pointerType, relatedTarget = null) {
@@ -164,6 +190,7 @@ describe('route import lifecycle', () => {
     ['public', undefined], ['public', {}], ['admin', undefined], ['admin', {}],
   ])('recovers once across fresh %s loads of a missing module %j', async (kind, module) => {
     sessionStorage.removeItem(RELOAD_FLAG);
+    const { entry, shell, recoveries } = serveNewBuild();
     const reload = vi.fn();
     const quietExpectedError = vi.spyOn(console, 'error').mockImplementation(() => {});
     let view;
@@ -182,12 +209,19 @@ describe('route import lifecycle', () => {
     }
     try {
       await openPage();
+      expect(await Promise.all(recoveries)).toContain(true);
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-new.js');
       view.unmount();
+      // The reload loads the served entry.
+      entry.href = '/assets/index-new.js';
+      const firstLoad = recoveries.length;
       await openPage();
+      expect(recoveries.length).toBeGreaterThan(firstLoad);
+      await Promise.all(recoveries);
+      expect(shell.mock.calls.length).toBeGreaterThan(1);
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-new.js');
       expect(screen.getByRole('alert')).toHaveTextContent('A page file did not load.');
     } finally {
       view?.unmount();
@@ -197,6 +231,7 @@ describe('route import lifecycle', () => {
 
   it('keeps the reload budget when Vite rejects the import after starting recovery', async () => {
     sessionStorage.removeItem(RELOAD_FLAG);
+    const { recoveries } = serveNewBuild();
     const reload = vi.fn();
     restoreReload = installChunkReload(window, { reload, isPrefetching: isRoutePrefetchPending });
     const navigation = routePage(() => Promise.resolve().then(() => {
@@ -211,8 +246,10 @@ describe('route import lifecycle', () => {
       await act(async () => {
         render(<MemoryRouter><ErrorBoundary reload={reload}><Suspense fallback={<p>Loading route</p>}><navigation.Component /></Suspense></ErrorBoundary></MemoryRouter>);
       });
+      expect(recoveries).not.toHaveLength(0);
+      await Promise.all(recoveries);
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-new.js');
       expect(screen.getByRole('alert')).toHaveTextContent('A page file did not load.');
     } finally {
       quietExpectedError.mockRestore();
@@ -220,19 +257,22 @@ describe('route import lifecycle', () => {
   });
 
   it('preserves a spent reload budget when the final page fails', async () => {
-    sessionStorage.setItem(RELOAD_FLAG, '1 final-page.js');
+    const { recoveries } = serveNewBuild();
+    sessionStorage.setItem(RELOAD_FLAG, 'index-new.js');
     let fail;
     const reload = vi.fn();
     const finalPage = routePage(() => new Promise((_resolve, reject) => { fail = reject; }));
     render(<MemoryRouter><ErrorBoundary reload={reload}><Suspense fallback={<p>Loading final page</p>}><finalPage.Component /></Suspense></ErrorBoundary></MemoryRouter>);
     await act(async () => { fail(new Error('Failed to fetch dynamically imported module: /assets/final-page.js')); });
+    await act(async () => { await Promise.all(recoveries); });
     expect(screen.getByRole('button', { name: 'Reload the page' })).toBeInTheDocument();
     expect(reload).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 final-page.js');
+    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-new.js');
   });
 
   it('retains real navigation recovery while another speculative import is pending', async () => {
     sessionStorage.removeItem(RELOAD_FLAG);
+    const { recoveries } = serveNewBuild();
     let finish;
     const speculativePage = routePage(() => new Promise((resolve) => { finish = resolve; }));
     const speculation = speculativePage.prefetch();
@@ -250,8 +290,10 @@ describe('route import lifecycle', () => {
       await act(async () => {
         render(<MemoryRouter><ErrorBoundary reload={reload}><Suspense fallback={<p>Loading route</p>}><navigation.Component /></Suspense></ErrorBoundary></MemoryRouter>);
       });
+      expect(recoveries).not.toHaveLength(0);
+      await Promise.all(recoveries);
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-new.js');
     } finally {
       finish(await import('../test/fixtures/PrefetchedRoute.jsx'));
       await speculation;

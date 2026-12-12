@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isPitchCallOpen, readClosesAt } from 'shared/pitch';
+import { isPitchCallOpen, readClosesAt } from 'shared/pitchCall';
 import { subscribePitchCall } from './pitchSource.js';
 import { IS_DEMO } from './demoMode.js';
 import { pitchCall as deployedPitchCall } from '@generated/eventConfig.js';
