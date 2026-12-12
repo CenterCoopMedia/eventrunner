@@ -203,7 +203,8 @@ export function AdminGate({ children }) {
   return children;
 }
 
-export default function AdminApp({ routeAttempt }) {
+export default function AdminApp() {
+  const routeAttempt = useRouteLoadingAttempt();
   const { pathname } = useLocation();
   // The admin index redirects lead into the same pending navigation.
   const key = pathname.replace(/^\/admin(?:\/(reminders))?\/?$/, (_, reminders) =>

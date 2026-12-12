@@ -25,6 +25,7 @@ import SpeakerStatusHeader from '../components/speaker/SpeakerStatusHeader.jsx';
 import { secondaryActionClass } from '../components/controlClasses.js';
 import { getOwnSpeakerProfile } from '../lib/speakerProfileApi.js';
 import { isSpeakerDashboardEligible } from '../lib/speakerDashboardEligibility.js';
+import { useRouteResult } from '../lib/routeLoading.jsx';
 
 const SPEAKER_STATUS = Object.freeze({
   accepted: {
@@ -76,6 +77,8 @@ export default function SpeakerDashboard() {
       current = false;
     };
   }, [user, accountStatus, speakerId, scope, attempt]);
+
+  useRouteResult(Boolean(user) && Boolean(speakerId) && load.scope === scope && load.status === 'ready');
 
   if (authLoading || (user && accountStatus === 'pending-account')) {
     return (

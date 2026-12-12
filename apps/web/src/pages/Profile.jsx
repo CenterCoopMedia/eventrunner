@@ -48,6 +48,7 @@ import SectionHead from '../components/editorial/SectionHead.jsx';
 import { inputClass, primaryActionClass } from '../components/controlClasses.js';
 import { Checkbox, Radio } from '../components/forms/Choice.jsx';
 import BusyLabel from '../components/BusyLabel.jsx';
+import { useRouteResult, useRouteWait } from '../lib/routeLoading.jsx';
 
 const UNCONFIRMED_PROFILE_TOAST =
   'Your profile could not be confirmed. Reload the page to check it before you save again. Your changes are still on this form.';
@@ -174,6 +175,10 @@ export default function Profile() {
       customBadges: current.customBadges.map((badge) => removed.has(key(badge)) ? '' : badge),
     } : current);
   }, [profile]);
+
+  // Account setup holds the page; its result is the profile form.
+  useRouteWait(Boolean(user) && (status === 'pending-account' || form == null));
+  useRouteResult(Boolean(user) && status !== 'pending-account' && form != null);
 
   if (!user) {
     return (

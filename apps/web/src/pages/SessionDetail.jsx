@@ -21,6 +21,7 @@ import { formatSessionTimeRange } from '../lib/eventTime.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { useDocumentDescription } from '../lib/useDocumentDescription.js';
 import { primaryActionClass } from '../components/controlClasses.js';
+import { useRouteResult } from '../lib/routeLoading.jsx';
 
 function NotFoundState({ search }) {
   const { text } = usePublicLanguage();
@@ -66,6 +67,8 @@ export default function SessionDetail() {
   // The server refuses the same route for the same reason.
   useDocumentTitle(features.schedule ? session?.title : null);
   useDocumentDescription(eventConfig, features.schedule ? session?.description : null);
+
+  useRouteResult(features.schedule && Boolean(session));
 
   if (!features.schedule) {
     return (

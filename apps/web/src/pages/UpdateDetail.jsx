@@ -21,6 +21,7 @@ import { publishDateLabel, toPublishDate } from '../lib/updateDates.js';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
+import { useRouteResult } from '../lib/routeLoading.jsx';
 
 function NotFoundState() {
   return (
@@ -47,6 +48,8 @@ export default function UpdateDetail() {
   // renders "not available", and the tab must not name a post over it.
   const update = updates.find((u) => u.id === id && u.visible !== false);
   useDocumentTitle(features.updates ? update?.title : null);
+
+  useRouteResult(features.updates && Boolean(update));
 
   if (!features.updates) {
     return (

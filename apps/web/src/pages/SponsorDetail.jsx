@@ -23,6 +23,7 @@ import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { pageHeading } from 'shared/page';
+import { useRouteResult } from '../lib/routeLoading.jsx';
 
 function paragraphs(value) {
   return typeof value === 'string' ? value.split(/\n\s*\n/).filter(Boolean) : [];
@@ -50,6 +51,8 @@ export default function SponsorDetail() {
   const roleLabel = IS_DEMO && directoryLabel === 'Partners' ? 'Historical role' : 'Tier';
   const org = features.sponsors && visibleOrganizations(organizationsData).find((item) => item.id === slug);
   useDocumentTitle(org?.name);
+  useRouteResult(Boolean(org));
+
   if (!org) return (
     <EmptyState title="This sponsor is not available" description="It may not be published yet, or the link may be out of date."
       action={<Link to={{ pathname: "/sponsors", search }} className={primaryActionClass}>{backLabel}</Link>} />

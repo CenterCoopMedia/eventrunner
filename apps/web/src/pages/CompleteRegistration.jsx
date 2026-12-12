@@ -33,6 +33,7 @@ import useLoadingStage from '../lib/useLoadingStage.js';
 import { useRegistrationTargets } from '../lib/useRegistrationTargets.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { isUnconfirmedError } from '../lib/authedWrite.js';
+import { useRouteResult } from '../lib/routeLoading.jsx';
 
 const hrefFor = (step) => `/registration/${step.slug}`;
 const noteClass = 'border-hairline border-rule-hairline bg-surface-alt px-sm py-xs font-data text-caption text-text-primary';
@@ -166,6 +167,8 @@ export default function CompleteRegistration() {
   }, [formStale, data.form, pinnedForm]);
 
   useFocusFirstError(formRef, errorTick);
+
+  useRouteResult(Boolean(user) && data.status !== 'error' && data.status !== 'loading');
 
   if (loading) return <div className="mt-lg"><LoadingState pageLoad label="Checking your sign-in…" /></div>;
 

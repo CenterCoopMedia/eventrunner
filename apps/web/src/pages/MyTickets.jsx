@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -11,7 +11,7 @@ import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
 
-export default function MyTickets({ routeAttempt }) {
+export default function MyTickets() {
   useDocumentTitle('Your tickets');
   const { user, loading } = useAuth();
   const { eventConfig } = useEventConfig();
@@ -27,10 +27,6 @@ export default function MyTickets({ routeAttempt }) {
   const tickets = loaded && user && loaded.uid === user.uid ? loaded.tickets : null;
   const error = failure && user && failure.uid === user.uid ? failure.message : null;
   const loadingTickets = !tickets && !error;
-  const routePending = !demo && (loading || (user?.emailVerified && loadingTickets));
-  useLayoutEffect(() => {
-    if (routeAttempt && !routePending) routeAttempt.settled = true;
-  }, [routeAttempt, routePending]);
 
   useEffect(() => {
     if (demo || loading || !user?.emailVerified) return undefined;
@@ -77,7 +73,7 @@ export default function MyTickets({ routeAttempt }) {
 
   const heading = <h1 className="font-heading text-h1 font-semibold">Your tickets</h1>;
   if (demo) return <article className="space-y-md">{heading}<p>This event demo does not issue tickets.</p></article>;
-  if (loading) return <LoadingState pageLoad label="Checking your sign-in…" rows={0} routeAttempt={routeAttempt} />;
+  if (loading) return <LoadingState pageLoad label="Checking your sign-in…" rows={0} />;
   if (!user) return <article className="space-y-md">{heading}<p>Sign in with the verified email assigned to your ticket.</p><SignInPanel /></article>;
   if (!user.emailVerified) return <article className="space-y-md">{heading}<p>Sign in with an emailed code to verify your ticket email.</p><Link to="/signin" className={secondaryActionClass}>Open sign-in</Link></article>;
   return <article className="ticket-print-page min-w-0 space-y-lg text-body text-text-primary">
@@ -90,7 +86,6 @@ export default function MyTickets({ routeAttempt }) {
       label={loadingTickets ? 'Loading your tickets…' : 'Updating your tickets…'}
       completion={!error && tickets ? (tickets.length ? 'Your tickets are ready.' : 'You have no tickets for this account.') : ''}
       rows={0}
-      routeAttempt={routeAttempt}
       recover
       onRetry={retryTickets}
     />

@@ -490,6 +490,9 @@ it.each([800, 10_000])('carries a %i ms code wait through account and bookmark l
     expect(screen.getByRole('heading', { name: 'No bookmarked sessions yet' })).toBeInTheDocument();
     expect(status()).toBeNull();
     expect(view.container.querySelector('.held-figure')).toBeNull();
+    // The route settles after the commit that ends its last wait. A browser
+    // runs that check before the next event; flush it here the same way.
+    await act(async () => {});
 
     useMyBookmarksMock.mockReturnValue({ bookmarkedIds: new Set(), loading: true });
     view.rerender(myScheduleElement({ route }));

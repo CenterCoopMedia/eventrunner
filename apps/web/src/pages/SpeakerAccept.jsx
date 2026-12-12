@@ -38,6 +38,7 @@ import {
 } from '../lib/speakerInvites.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
+import { useRouteResult } from '../lib/routeLoading.jsx';
 
 const Panel = ({ children }) => (
   <div className="mt-lg space-y-md border-hairline border-rule-hairline bg-surface-alt p-lg">
@@ -160,6 +161,8 @@ export default function SpeakerAccept() {
       setAccepting(false);
     }
   }, [token, user]);
+
+  useRouteResult(!IS_DEMO && !accepted && !['checking', 'unreachable', 'expired', 'invalid'].includes(check.state));
 
   // Every hook above has run, so this early return is safe — and it must
   // come before the `checking` branch below, because the demo never leaves

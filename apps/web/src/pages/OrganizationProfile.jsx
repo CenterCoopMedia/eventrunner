@@ -28,6 +28,7 @@ import {
   validateRepresentativeForm,
 } from '../lib/organizationProfileForm.js';
 import BusyLabel from '../components/BusyLabel.jsx';
+import { useRouteResult } from '../lib/routeLoading.jsx';
 
 const FIELDS = [
   {
@@ -93,6 +94,8 @@ export default function OrganizationProfile() {
   useEffect(() => {
     if (serverError) alertRef.current?.focus();
   }, [serverError]);
+
+  useRouteResult(Boolean(user) && load.status === 'ready' && Boolean(form));
 
   if (!user) {
     return (

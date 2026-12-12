@@ -6,7 +6,7 @@ export const WAITING_DETAILS = {
   prolonged: 'We haven’t received a result after a minute. You can keep waiting.',
 };
 
-const COMPLETION_DELAY_MS = 300;
+export const COMPLETION_DELAY_MS = 300;
 
 export default function LoadingAnnouncement({
   label, stage, clock, result, resultClassName, prolongedAnnouncement, active = true, completion,
