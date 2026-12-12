@@ -101,17 +101,16 @@ test('a quota response pauses writes already waiting for their next turn', async
 test('the pinned SDK routes Functions mutations and actual invoker policies through the paced fetch', async (t) => {
   const { createRequire } = require('node:module');
   const firebaseRequire = createRequire(require.resolve('firebase-tools/package.json'));
-  const fetchModule = firebaseRequire('node-fetch');
-  const original = fetchModule.default;
+  const original = globalThis.fetch;
   const { Client } = firebaseRequire('./lib/apiv2.js');
   const { setInvokerCreate } = firebaseRequire('./lib/gcp/run.js');
   let clock = 0;
   const calls = [];
-  fetchModule.default = createPacedFetch(async (url, options) => {
+  globalThis.fetch = createPacedFetch(async (url, options) => {
     calls.push({ url, method: options.method, at: clock });
-    return new fetchModule.Response('{}', { status: 200 });
+    return new Response('{}', { status: 200 });
   }, { origins: [FUNCTIONS, RUN], now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
-  t.after(() => { fetchModule.default = original; });
+  t.after(() => { globalThis.fetch = original; });
   const functions = new Client({ urlPrefix: FUNCTIONS, auth: false });
   const run = new Client({ urlPrefix: RUN, auth: false });
   await Promise.all([
