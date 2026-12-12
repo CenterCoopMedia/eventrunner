@@ -46,7 +46,8 @@ jobs:
           cd "$RUNNER_TEMP/vo"
           npm init -y > /dev/null
           npm install --no-audit --no-fund @guidepup/guidepup @guidepup/setup
-          npx @guidepup/setup --ci
+          npx @guidepup/setup --help || true
+          npx @guidepup/setup
 
       - name: Press the busy control with VoiceOver
         run: |
