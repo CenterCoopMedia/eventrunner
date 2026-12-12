@@ -242,6 +242,27 @@ describe('ScrollReset, at a fragment the page has not drawn yet', () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
     expect(scrollTo).not.toHaveBeenCalled();
   });
+
+  it('stops waiting when the reader drags the scrollbar, which sends no input event', async () => {
+    vi.useFakeTimers();
+    const { draw } = renderHeldFooter();
+    fireEvent.click(screen.getByText('Travel, at the footer'));
+    scrollTo.mockClear();
+    // A scroll that leaves the page where it was is not the reader's.
+    fireEvent.scroll(window);
+    const scrollY = Object.getOwnPropertyDescriptor(window, 'scrollY');
+    Object.defineProperty(window, 'scrollY', { value: 400, configurable: true });
+    try {
+      fireEvent.scroll(window);
+      await draw();
+      act(() => vi.advanceTimersByTime(FRAGMENT_WINDOW_MS));
+    } finally {
+      if (scrollY) Object.defineProperty(window, 'scrollY', scrollY);
+      else delete window.scrollY;
+    }
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
 });
 
 describe('ScrollReset, at a fragment that has not rendered yet', () => {

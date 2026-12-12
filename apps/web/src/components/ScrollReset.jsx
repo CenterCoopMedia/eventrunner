@@ -226,11 +226,20 @@ export default function ScrollReset() {
     // A reader who scrolls, taps or types has chosen where to read; the
     // fragment no longer moves them, and the window ending does not either.
     const waitEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    // Dragging the scrollbar sends none of those events to the document, so a
+    // scroll counts too. Nothing here scrolls while it waits: a page that is
+    // no longer where the wait began was moved by the reader.
+    const startX = window.scrollX;
+    const startY = window.scrollY;
+    const onScroll = () => {
+      if (window.scrollX !== startX || window.scrollY !== startY) close();
+    };
     const close = () => {
       closed = true;
       observer.disconnect();
       clearTimeout(timer);
       for (const type of waitEvents) document.removeEventListener(type, close, true);
+      window.removeEventListener('scroll', onScroll);
     };
     const observer = new ObserverType(() => {
       if (closed) return;
@@ -245,6 +254,7 @@ export default function ScrollReset() {
     }, FRAGMENT_WINDOW_MS);
     observer.observe(document.documentElement, { childList: true, subtree: true });
     for (const type of waitEvents) document.addEventListener(type, close, { capture: true, passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
 
     // The next navigation cancels this one. A reader who has moved on is not
     // waiting for the previous page's fragment — and the key changes on
