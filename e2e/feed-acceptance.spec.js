@@ -120,12 +120,12 @@ test.describe.serial('attendee feed switch-on acceptance', () => {
     await db.doc('config/bootstrap').set({
       ...bootstrap, staffEmails: [...(bootstrap.staffEmails ?? []), staffEmail],
     });
-    for (const email of [staffEmail, readerEmail, authorEmail]) {
-      const uid = await ensureUser(email);
-      identities.push(uid);
+    for (const email of [staffEmail, readerEmail, authorEmail]) identities.push(await ensureUser(email));
+    [staffUid, readerUid, authorUid] = identities;
+    // A staff sign-in gets no attendee record (issue #1850); the two attendees do.
+    for (const uid of [readerUid, authorUid]) {
       await expect.poll(async () => (await db.doc(`users/${uid}`).get()).exists).toBe(true);
     }
-    [staffUid, readerUid, authorUid] = identities;
     for (const [uid, displayName] of [[readerUid, 'Fictional feed reader'], [authorUid, authorName]]) {
       await db.doc(`users/${uid}`).set({ displayName, registrationStatus: 'approved', profileVisibility: 'attendees_only' }, { merge: true });
     }

@@ -23,7 +23,7 @@ A new account gets the `account.welcome` email one time. The email has a sign-in
 ## When it is not sent
 
 - The account has no email address.
-- The address is on `config/bootstrap` `adminEmails` (Owner) or `staffEmails` (Editor). The check is `listedAdminTier`, the same check the ticket prompt uses. The account document is still written.
+- The address is on `config/bootstrap` `adminEmails` (Owner) or `staffEmails` (Editor). The check is `listedAdminTier`, the same check the ticket prompt uses. The trigger then writes no account document either (issue #1850).
 - The historical demo policy refuses writes. The trigger then writes no account document and sends nothing (as today). The send path checks the policy again.
 - The event has no public site address (`config.tierA.publicUrl`). The required sign-in link would be empty.
 - The transactional stream is the announcement stream.
@@ -35,7 +35,8 @@ Nobody calls it. Only the auth trigger sends it. No endpoint, no admin action.
 
 ## Error cases
 
-- A failure to read `config/bootstrap`, the config or the template, to render, or to send is logged. It does not throw. The trigger does not retry, so the account document is not written a second time. The email for that account is then lost; an admin resend is the recovery path (ADR 0001 section 3.1).
+- A failure to read `config/bootstrap` throws before the account document is written, so the trigger retries.
+- A failure to read the config or the template, to render, or to send is logged. It does not throw. The trigger does not retry, so the account document is not written a second time. The email for that account is then lost; an admin resend is the recovery path (ADR 0001 section 3.1).
 - A provider refusal is logged with the uid and the error code. A refusal from the demo policy at the send boundary is not an error.
 - A retried delivery after a send finds the claim and sends nothing.
 

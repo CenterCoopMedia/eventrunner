@@ -9,6 +9,8 @@
  *                           table), speakerId null, and the default
  *                           profile visibility. Then it sends the
  *                           `account.welcome` email once (ADR 0001, decision 7).
+ *                           An address on config/bootstrap gets neither
+ *                           (issue #1850).
  *   onUserDeleted          auth onDelete — removes the account document, so
  *                           a deleted sign-in does not leave an unreachable
  *                           profile or a public schedule behind.
@@ -31,6 +33,7 @@ const {
 } = require('shared/profile');
 
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
+const { listedAdminTier, loadBootstrap } = require('../core/auth.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
 const { REPRESENTATIVES, EDIT_REQUESTS } = require('../cms/organizationRepresentatives.cjs');
 
@@ -97,10 +100,6 @@ async function sendWelcomeEmail({ db, sendEmail, getConfig, uid, email, displayN
     const { render } = require('../email/render.cjs');
     const { loadTemplate } = require('../email/templates.cjs');
     const { transactionalStream } = require('../email/stream.cjs');
-    const { listedAdminTier, loadBootstrap } = require('../core/auth.cjs');
-    // Whoever runs the site is not welcomed to it: an Owner or an Editor
-    // gets no welcome, as with the ticket prompt (ticketing/registrationPrompt.cjs).
-    if (listedAdminTier(await loadBootstrap({ db }), email)) return { sent: false, reason: 'site-team' };
     // No welcome while the coming-soon page shows, before launch or after an
     // admin closes the site again (cms/launch.cjs): the same rule both times.
     // A skipped welcome is not sent later when the site opens.
@@ -174,6 +173,11 @@ function createOnUserCreated({ db, now = () => new Date(), log = console, sendEm
     const policy = await checkDemoWrites({ db });
     throwIfDemoPolicyUnavailable(policy);
     if (!policy.ok) return { created: false, reason: policy.code };
+    // Whoever runs the site (operator, staff, platform agent) signs in to
+    // reach /admin, not to attend: no attendee record and no welcome
+    // (issue #1850). Listed, end times ignored, as for the ticket prompt.
+    // A failed read throws, so the trigger retries.
+    if (listedAdminTier(await loadBootstrap({ db }), authUser.email)) return { created: false, reason: 'site-team' };
 
     const doc = buildNewUserDoc(authUser, now());
     let created = true;

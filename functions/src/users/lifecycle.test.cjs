@@ -488,18 +488,23 @@ test('real SDK emulator discovery declares no cloud runtime param and preserves 
   assert.deepEqual(result.retry, [true, true]);
 });
 
-test('an Owner or an Editor on config/bootstrap gets no welcome email, and the account is still written', async () => {
-  // The same rule as the ticket prompt: whoever runs the site is not welcomed to it.
+test('an operator or staff sign-in creates no attendee record and no welcome; an attendee sign-in still does', async () => {
+  // Issue #1850: an expired staff grant still counts as site team.
   const db = fakeDb({
-    'config/bootstrap': { adminEmails: ['Owner@Example.org'], staffEmails: ['editor@example.org'] },
+    'config/bootstrap': {
+      adminEmails: ['Owner@Example.org'],
+      staffEmails: ['editor@example.org', 'former@example.org'],
+      staffExpiry: { 'former@example.org': new Date('2026-01-01T00:00:00Z') },
+    },
   });
   const mail = fakeSend();
   const create = createOnUserCreated({ db, now: () => NOW, sendEmail: mail.send, getConfig: welcomeConfig });
-  await create({ uid: 'owner', email: 'owner@example.org' });
-  await create({ uid: 'editor', email: 'Editor@example.org' });
-  await create({ uid: 'attendee', email: 'rae@example.org' });
-  assert.equal(db.docs.get('users/owner').registrationStatus, 'pending');
-  assert.equal(db.docs.get('users/editor').registrationStatus, 'pending');
+  assert.deepEqual(await create({ uid: 'owner', email: 'owner@example.org' }), { created: false, reason: 'site-team' });
+  assert.deepEqual(await create({ uid: 'editor', email: 'Editor@example.org' }), { created: false, reason: 'site-team' });
+  assert.deepEqual(await create({ uid: 'former', email: 'former@example.org' }), { created: false, reason: 'site-team' });
+  assert.deepEqual(await create({ uid: 'attendee', email: 'rae@example.org' }), { created: true });
+  assert.deepEqual(db.writes, [{ type: 'create', path: 'users/attendee' }]);
+  assert.equal(db.docs.get('users/attendee').registrationStatus, 'pending');
   assert.deepEqual(mail.calls.map((m) => m.to), ['rae@example.org']);
 });
 
