@@ -53,7 +53,7 @@ function PitchAvailability({ checking, result, attempt, onRetry }) {
     <>
       <LoadingAnnouncement label={label} stage={stage} clock={clock}
         result={stalled ? AVAILABILITY_UNKNOWN : checking ? undefined : result} resultClassName="font-semibold" />
-      {checking ? <LoadingStateView pageLoad label={label} stage={stage} rows={0} announce={false} recover onRetry={onRetry} /> : null}
+      {checking ? <LoadingStateView label={label} stage={stage} rows={0} announce={false} recover onRetry={onRetry} /> : null}
     </>
   );
 }

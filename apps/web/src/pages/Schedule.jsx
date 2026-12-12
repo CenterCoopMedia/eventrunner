@@ -598,7 +598,7 @@ export default function Schedule() {
                 ) : null}
                 {pdfState.status === 'loading' ? (
                   <div className="basis-full">
-                    <LoadingState label={text('Downloading the schedule…', 'Descargando el programa…')} rows={0} recover onRetry={onDownloadPdf} />
+                    <LoadingState pageLoad={false} label={text('Downloading the schedule…', 'Descargando el programa…')} rows={0} recover onRetry={onDownloadPdf} />
                   </div>
                 ) : null}
                 {pdfState.status === 'error' ? (

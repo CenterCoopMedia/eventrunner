@@ -86,6 +86,7 @@ export default function MyTickets({ routeAttempt }) {
     {error ? <p role="alert" className="text-danger">{error}</p> : null}
     <LoadingState
       active={loadingTickets || busy}
+      pageLoad={loadingTickets}
       label={loadingTickets ? 'Loading your tickets…' : 'Updating your tickets…'}
       completion={!error && tickets ? (tickets.length ? 'Your tickets are ready.' : 'You have no tickets for this account.') : ''}
       rows={0}

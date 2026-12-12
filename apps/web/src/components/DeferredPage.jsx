@@ -12,7 +12,7 @@ export default function DeferredPage({ component: Component, label, shape = 'row
     <Suspense
       key={attempt ? 'route' : undefined}
       fallback={(
-        <LoadingState pageLoad label={text(`Loading ${label}…`, 'Cargando…')} shape={shape} routeAttempt={attempt} figure={figure} phase={Component}
+        <LoadingState label={text(`Loading ${label}…`, 'Cargando…')} shape={shape} routeAttempt={attempt} figure={figure} phase={Component}
           recover={recover} onRetry={recover ? reloadPage : undefined} />
       )}
     >
