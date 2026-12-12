@@ -239,7 +239,7 @@ function RequestForm({ call }) {
 }
 
 export default function AdminChangeRequests() {
-  const call = useAdminApi();
+  const call = useAdminApi({ warm: ['submitChangeRequest', 'updateChangeRequestStatus', 'deleteChangeRequest'] });
   const { isOperator } = useAuth();
   const { features, eventConfig } = useEventConfig();
   const enabled = features?.changeRequests === true;

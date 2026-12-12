@@ -76,7 +76,7 @@ function shownField(field, value) {
 }
 
 export default function AdminLiveUpdates() {
-  const call = useAdminApi();
+  const call = useAdminApi({ warm: ['saveLiveUpdate', 'deleteLiveUpdate'] });
   const { showToast } = useToast();
   const { eventConfig } = useEventConfig();
 

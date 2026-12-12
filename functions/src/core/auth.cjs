@@ -274,30 +274,40 @@ function extractBearerToken(req) {
  * `checkRevoked` is required. A deleted or disabled account keeps a valid
  * ID token until it expires, and Firebase Auth reports that only when the
  * caller asks. Security rules do not perform this check. That ask is a
- * remote lookup, so one request object remembers the result and does not
- * ask again. A copied request is a new object and is checked on its own.
+ * remote lookup, so one request asks once per Auth instance: the replay
+ * scope in core/onRequest.cjs and the endpoint's own gate share the answer
+ * (#1749). A copied request is a new object and is checked on its own.
  *
  * @param {{ auth: { verifyIdToken: (t: string, checkRevoked?: boolean) => Promise<object> } }} deps
  * @param {object} req
  * @returns {Promise<object|null>} decoded token or null
  */
-const verifiedByRequest = new WeakMap();
-
 async function verifyAuthToken({ auth }, req) {
-  if (req && typeof req === 'object' && verifiedByRequest.has(req)) {
-    return verifiedByRequest.get(req);
-  }
   const token = extractBearerToken(req);
-  let decoded = null;
-  if (token) {
-    try {
-      decoded = await auth.verifyIdToken(token, true);
-    } catch {
-      decoded = null;
-    }
+  if (!token) return null;
+  try {
+    return (await checkIdToken(auth, req, token)) ?? null;
+  } catch {
+    return null;
   }
-  if (req && typeof req === 'object') verifiedByRequest.set(req, decoded);
-  return decoded;
+}
+
+const checksByRequest = new WeakMap();
+
+/**
+ * `auth.verifyIdToken(token, true)`, asked once per request and Auth
+ * instance. Returns the check itself, so a caller can still tell a token
+ * Firebase Auth refuses from a check that failed.
+ */
+function checkIdToken(auth, req, token) {
+  if (!req || typeof req !== 'object') return auth.verifyIdToken(token, true);
+  let checks = checksByRequest.get(req);
+  if (!checks) {
+    checks = new Map();
+    checksByRequest.set(req, checks);
+  }
+  if (!checks.has(auth)) checks.set(auth, auth.verifyIdToken(token, true));
+  return checks.get(auth);
 }
 
 /**
@@ -540,6 +550,7 @@ module.exports = {
   staffExpiryOf,
   loadBootstrap,
   verifyAuthToken,
+  checkIdToken,
   requireAdmin,
   requireAttendeeAccess,
   requireAppCheck,

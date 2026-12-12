@@ -138,7 +138,7 @@ function PreviewTable({ result, type }) {
 }
 
 export default function AdminRecordImport() {
-  const call = useAdminApi();
+  const call = useAdminApi({ warm: ['importRecordsCsv'] });
   const [typeId, setTypeId] = useState(RECORD_IMPORT_TYPES[0].id);
   // Registrations take one column per registration question (ADR 0008 §7).
   const [answerForm, setAnswerForm] = useState(null);

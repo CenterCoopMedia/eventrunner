@@ -139,7 +139,7 @@ const badgesOf = (row) => (Array.isArray(row.customBadges)
   : []);
 
 export default function AdminAttendees() {
-  const call = useAdminApi();
+  const call = useAdminApi({ warm: ['deleteAttendee'] });
   const { adminTier } = useAuth();
   const { showToast } = useToast();
 
