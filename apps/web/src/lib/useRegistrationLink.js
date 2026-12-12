@@ -58,14 +58,16 @@ const LEGACY_PROVIDERS = ['eventbrite', 'manual', 'none'];
 /** How long the ticket action waits for the catalog lookup before showing. */
 export const CATALOG_WAIT_MS = 10_000;
 /**
- * The longer wait when the deploy found no published catalog. On a slow
- * phone the App Check script alone outlasts CATALOG_WAIT_MS (the "not
- * published" answer came at 22.5 s on rehearsal-nov4, 400 kbps), and the
- * fallback would draw a button that the answer then removes (#1580). A
- * lookup that never answers still ends here, so a catalog published since
- * the deploy keeps a bounded route to /tickets (#1591).
+ * When the deploy found no published catalog, the action waits for the
+ * lookup's own answer or failure, not for CATALOG_WAIT_MS: on a slow phone
+ * the App Check script alone outlasts that wait, and the fallback would draw
+ * a button that the "not published" answer then removes (#1580). This is a
+ * backstop for a lookup that hangs with neither, so a catalog published since
+ * the deploy keeps a route to /tickets (#1591); it is not a wait. Measured on
+ * rehearsal-nov4 (7f07c17d, 400 ms and 400 kbps, cold cache): 32 lookups
+ * answered 21.1 to 23.1 s after navigation, median 22.0 s.
  */
-export const UNPUBLISHED_CATALOG_WAIT_MS = 30_000;
+export const CATALOG_HANG_BACKSTOP_MS = 30_000;
 
 function nativeAction(eventConfig) {
   const registration = eventConfig?.registration;
@@ -114,11 +116,11 @@ export function useRegistrationLink() {
     // The deadline counts from the lookup's start, so route changes and
     // visibility events while it is pending do not extend it.
     const lookup = providerEntry(key);
-    // A deploy that found no published catalog waits longer before the
-    // fallback (UNPUBLISHED_CATALOG_WAIT_MS). A lookup that fails still
-    // draws the fallback at once (the catch below), so a client that opened
-    // sales after its last deploy keeps the button in an outage
-    // (coordinator ruling on #1580, Dec. 12, 2026).
+    // A deploy that found no published catalog waits for the answer or a
+    // failure; only CATALOG_HANG_BACKSTOP_MS ends a hang. A failure draws the
+    // fallback at once (the catch below), so a client that opened sales after
+    // its last deploy keeps the button in an outage (coordinator ruling on
+    // #1580, Dec. 12, 2026).
     const wait = setTimeout(() => {
       // An earlier answer stands, except a Stripe "no published catalog":
       // staff may have published since, and only this stalled lookup could
@@ -129,7 +131,7 @@ export function useRegistrationLink() {
           && (current.published !== false || LEGACY_PROVIDERS.includes(current.provider))
           ? current : { key, provider: null, published: null }));
       }
-    }, Math.max(0, lookup.at + (ticketing?.catalogPublished === false ? UNPUBLISHED_CATALOG_WAIT_MS : CATALOG_WAIT_MS) - Date.now()));
+    }, Math.max(0, lookup.at + (ticketing?.catalogPublished === false ? CATALOG_HANG_BACKSTOP_MS : CATALOG_WAIT_MS) - Date.now()));
     // An answer ends the wait, so the timer never overrides it; an answer
     // after the wait still replaces the outage state.
     lookup.promise.then((catalog) => {

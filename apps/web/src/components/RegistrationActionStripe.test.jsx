@@ -11,7 +11,7 @@ vi.mock('@generated/eventConfig.js', async (importOriginal) => ({
 vi.mock('../lib/ticketingCommerce.js', () => ({ ticketingRequest: vi.fn() }));
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
 import RegistrationAction from './RegistrationAction.jsx';
-import { CATALOG_WAIT_MS, UNPUBLISHED_CATALOG_WAIT_MS } from '../lib/useRegistrationLink.js';
+import { CATALOG_WAIT_MS, CATALOG_HANG_BACKSTOP_MS } from '../lib/useRegistrationLink.js';
 
 let endpoint = 0;
 function Navigator() {
@@ -222,12 +222,12 @@ describe('registration provider destination', () => {
     expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
   });
 
-  it('still ends a lookup that never answers after a deploy with no published catalog, at the longer wait', async () => {
+  it('ends only a hung lookup after a deploy with no published catalog, at the backstop', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     state.ticketing = { provider: 'stripe', catalogPublished: false };
     ticketingRequest.mockImplementation(() => new Promise(() => {}));
     render(surface());
-    await act(async () => { vi.advanceTimersByTime(UNPUBLISHED_CATALOG_WAIT_MS - 1); });
+    await act(async () => { vi.advanceTimersByTime(CATALOG_HANG_BACKSTOP_MS - 1); });
     expect(screen.queryAllByRole('link')).toHaveLength(0);
     await act(async () => { vi.advanceTimersByTime(1); });
     expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
