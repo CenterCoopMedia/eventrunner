@@ -2,6 +2,7 @@
 // The before bundle reads console source/assets from the PR base. This PR's
 // dependency lock is unchanged; neither bundle installs or links dependencies.
 import fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -17,6 +18,14 @@ const EVIDENCE = path.join(ROOT, 'test-results/admin-visual-evidence');
 const APP_PATH = '/organizations/visual-newsroom/applications/visual-gathering';
 const TEAM_PATH = '/organizations/visual-newsroom/team';
 const git = (args, encoding = 'utf8') => execFileSync('git', args, { cwd: ROOT, encoding });
+const existsAtBase = (base, file) => {
+  try {
+    git(['cat-file', '-e', `${base}:${path.relative(ROOT, file)}`]);
+    return true;
+  } catch {
+    return false;
+  }
+};
 let scratch;
 const previews = {};
 
@@ -76,9 +85,13 @@ test.beforeAll(async () => {
         resolve: consoleConfig.resolve,
         plugins: [{ name: 'console-design-source', enforce: 'pre',
           resolveId(source, importer) {
-            if (importer && source.startsWith('.') && path.resolve(path.dirname(importer.split('?')[0]), source) === FIREBASE) {
-              return path.join(FIXTURE, 'firebase.js');
-            }
+            if (!importer || !source.startsWith('.')) return null;
+            const target = path.resolve(path.dirname(importer.split('?')[0]), source);
+            if (target === FIREBASE) return path.join(FIXTURE, 'firebase.js');
+            // The base build loads console sources from the base commit, so a
+            // file this branch deleted or renamed must still resolve there.
+            if (phase === 'before' && target.startsWith(`${CONSOLE_SRC}${path.sep}`) && !existsSync(target)
+              && existsAtBase(base, target)) return target;
             return null;
           },
           load(id) {
