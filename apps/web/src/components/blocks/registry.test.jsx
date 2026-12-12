@@ -235,7 +235,11 @@ describe('block renderer registry', () => {
       const fresh = await import('./registry.jsx');
       await fresh.withPageBlocks(() => Promise.resolve({ default: () => null }), '*')();
       expect(fresh.loadBlockRenderers(['faq_item'])).toBeNull();
+      // A named route reads no address: the demo's snapshot renderer has none.
+      vi.stubGlobal('location', undefined);
+      await expect(fresh.withPageBlocks(() => Promise.resolve({ default: () => null }), 'sponsors')()).resolves.toBeTruthy();
     } finally {
+      vi.unstubAllGlobals();
       vi.doUnmock('../../lib/demoMode.js');
       window.history.pushState({}, '', '/');
     }

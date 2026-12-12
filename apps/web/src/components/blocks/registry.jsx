@@ -86,11 +86,11 @@ export function loadBlockRenderers(types) {
  * could. Reading live content first would hold the route on that read. */
 export function withPageBlocks(importer, path) {
   return () => {
-    // The demo routes on the hash (HashRouter), as in /demo/#/faq.
-    const opened = IS_DEMO
-      ? globalThis.location.hash.slice(1).split('?')[0] || '/'
-      : globalThis.location.pathname.slice(import.meta.env.BASE_URL.length - 1);
-    const at = path === '*' ? opened : `/${path}`;
+    // Named routes read no address (the snapshot renderer has none). The
+    // demo routes on the hash (HashRouter), as in /demo/#/faq.
+    const at = path !== '*' ? `/${path}`
+      : IS_DEMO ? globalThis.location.hash.slice(1).split('?')[0] || '/'
+        : globalThis.location.pathname.slice(import.meta.env.BASE_URL.length - 1);
     const sections = new Set(snapshotPages.find((page) => page.path === at)?.sections?.map((section) => section.id));
     return Promise.all([
       importer(),
