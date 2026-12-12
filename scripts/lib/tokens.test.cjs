@@ -163,6 +163,15 @@ test("a light deployment gets no first-paint override; dark and system do", () =
   assert.match(system, /:root:not\(\[data-mode\]\) \{/);
 });
 
+test('a fixed mode policy sets the boot screen color scheme; system leaves it to the device', () => {
+  assert.match(buildTokenCss({ ...THEME, mode: 'light' }), /\n:root #app-boot \{ color-scheme: light; \}\n/);
+  assert.match(buildTokenCss({ ...THEME, mode: 'dark' }), /\n:root #app-boot \{ color-scheme: dark; \}\n/);
+  assert.doesNotMatch(buildTokenCss({ ...THEME, mode: 'system' }), /#app-boot/);
+  // The rule must outrank the inline `#app-boot { color-scheme: light dark }`.
+  const html = fs.readFileSync(path.join(__dirname, '..', '..', 'apps', 'web', 'index.html'), 'utf8');
+  assert.match(html, /\n\s+#app-boot \{[^}]*color-scheme: light dark;/);
+});
+
 test('the admin set gets the first-paint block too, on the same policy', () => {
   // The admin renders on the same page and paints the same first frame. Its
   // only attribute-free baseline is the LIGHT one, so without this block a

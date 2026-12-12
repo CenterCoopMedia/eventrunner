@@ -840,6 +840,14 @@ function buildTokenCss(theme, { tokensDir } = {}) {
   lines.push(...rootBlock(theme, tokens));
   lines.push('}');
 
+  // The boot screen in apps/web/index.html paints system colors with
+  // `color-scheme: light dark`, so it follows the device. A fixed policy
+  // gives it the site's scheme instead; :root outranks the inline rule.
+  if (policy !== 'system') {
+    lines.push('', `/* config/theme.mode is '${policy}', so the boot screen is ${policy} too. */`);
+    lines.push(`:root #app-boot { color-scheme: ${policy}; }`);
+  }
+
   // Admin scalars that change with the pointer: 36px controls with a mouse,
   // 44px wherever touch is available, even when a trackpad is the primary
   // pointer, and on any phone-width screen (design/tokens/admin.json, coarse).
