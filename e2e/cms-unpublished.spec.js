@@ -93,7 +93,9 @@ test.describe.serial('unpublished changes', () => {
     // (b) Publish from the page: the count leaves the page and the mark.
     await page.getByRole('button', { name: 'Publish 1 content block' }).click();
     await expect(page.getByRole('heading', { name: 'Nothing is waiting to be published' })).toBeVisible();
-    await expect(page.locator('main').getByText('Published.', { exact: true })).toBeVisible();
+    // The run's last count completes the line (#1866). The total is 0
+    // because beforeAll published everything and the page counted 1 above.
+    await expect(page.locator('main').getByText('Published. No unpublished changes.', { exact: true })).toBeVisible();
     expect((await countRef.get()).data().counts.cmsContent).toBe(0);
     await expect(figure(page)).toHaveCount(0);
     await page.getByRole('link', { name: 'Pages', exact: true }).click();
