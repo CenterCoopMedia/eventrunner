@@ -15,13 +15,18 @@ let reloadStartedFor;
 let shellCheck;
 // A page that is leaving cancels its pending imports (WebKit rejects them).
 // Reloading it then would cancel the visitor's own navigation, so recovery
-// does nothing until the page shows again, on load or from the back/forward
-// cache. If the navigation is cancelled and the visitor stays, the failed
-// surface keeps its visible reload control.
+// does nothing until the page shows again (on load or from the back/forward
+// cache) or the visitor presses something on it. A navigation that was
+// cancelled (Stay on an unsaved-changes prompt, a download, a mail link)
+// fires no event, and a failure before the next press keeps its visible
+// reload control.
 let leaving = false;
+const stay = () => { leaving = false; };
 globalThis.addEventListener?.('beforeunload', () => { leaving = true; });
 globalThis.addEventListener?.('pagehide', () => { leaving = true; });
-globalThis.addEventListener?.('pageshow', () => { leaving = false; });
+globalThis.addEventListener?.('pageshow', stay);
+globalThis.addEventListener?.('pointerdown', stay, true);
+globalThis.addEventListener?.('keydown', stay, true);
 const MISSING_LAZY_MODULE_RE =
   /^undefined is not an object \(evaluating ['"][\w$]+\._result\.default['"]\)$/i;
 // V8 and Firefox word a lazy module with no default like any read of

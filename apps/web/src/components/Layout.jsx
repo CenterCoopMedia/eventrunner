@@ -95,10 +95,6 @@ import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useMediaQuery } from '../lib/viewport.js';
 import { useImageRetry } from '../lib/useImageRetry.js';
 
-// Fixed and absent until the visitor scrolls a screen down, so it loads
-// beside first paint instead of inside it.
-const BackToTop = lazy(() => import('./BackToTop.jsx'));
-
 // The feedback dialog and the change request dialog (issue #188) each sit
 // behind a flag that is off by default and open only on a press, so they
 // load on demand and stay out of the public first paint, which is at its
@@ -118,6 +114,10 @@ export function optionalOnDemand(importer, label) {
 // Only multi-role accounts need this menu; keep it out of public first paint.
 const AccountMenu = optionalOnDemand(() => import('./AccountMenu.jsx'), 'account menu');
 const LanguageChoice = optionalOnDemand(() => import('./LanguageChoice.jsx'), 'language controls');
+// Fixed and absent until the visitor scrolls a screen down, so it loads
+// beside first paint instead of inside it. It sits outside the page error
+// boundary, so a failed load renders nothing.
+const BackToTop = optionalOnDemand(() => import('./BackToTop.jsx'), 'back-to-top control');
 const FeedbackModal = lazy(() => import('./FeedbackModal.jsx'));
 const ChangeRequestModal = lazy(() => import('./ChangeRequestModal.jsx'));
 // Import account code only when this signed-in reader has browser saves.
