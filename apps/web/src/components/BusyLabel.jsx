@@ -29,21 +29,26 @@ export function useBusyLate(busy) {
  * label and the pending words hold the control's width from the start; the
  * late words wrap inside that width, so neighbours never move.
  *
+ * `measured` work states its own count in a progress line, which owns the
+ * stall message. Time alone never makes it late, so the control keeps its
+ * pending words and adds no second line for a screen reader.
+ *
  * The control itself keeps aria-busy and refuses a second press; this
  * component only owns the words.
  *
- * @param {{ busy: boolean, pending: string, late?: string, children: React.ReactNode }} props
+ * @param {{ busy: boolean, pending: string, late?: string, measured?: boolean, children: React.ReactNode }} props
  */
-export default function BusyLabel({ busy, pending, late, children }) {
+export default function BusyLabel({ busy, pending, late, measured = false, children }) {
   const ref = useRef(null);
-  const isLate = useBusyLate(busy);
+  const escalates = busy && !measured;
+  const isLate = useBusyLate(escalates);
   const lateText = late ?? lateWords(pending);
   const line = `${lateText.replace(/…$/, '.')} This is taking longer than usual.`;
 
   // The region is in place from the press, ten seconds before its line.
   useEffect(() => {
-    if (busy) prepareAnnouncer(ref.current);
-  }, [busy]);
+    if (escalates) prepareAnnouncer(ref.current);
+  }, [escalates]);
 
   useEffect(() => {
     if (!isLate) return undefined;

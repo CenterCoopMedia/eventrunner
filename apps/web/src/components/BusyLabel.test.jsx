@@ -106,6 +106,14 @@ describe('BusyLabel', () => {
     expect(screen.getByText('Save')).toHaveClass('invisible');
   });
 
+  it('keeps measured work on its pending words, with no late line for a screen reader', () => {
+    render(<button type="button" aria-busy="true"><BusyLabel busy measured pending="Sending to 3 recipients…">Send</BusyLabel></button>);
+    advance(60000);
+    expect(screen.getByRole('button')).toHaveAccessibleName('Sending to 3 recipients…');
+    expect(screen.queryByText('Still sending to 3 recipients…')).not.toBeInTheDocument();
+    expect(announcer()?.textContent ?? '').toBe('');
+  });
+
   it('starts a fresh ten seconds for the next press', async () => {
     let request = deferred();
     render(<SaveControl save={() => request.promise} />);
