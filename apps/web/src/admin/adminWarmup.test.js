@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isSiteReadCall } from 'shared/siteReadCalls';
 import { describe, expect, it, vi } from 'vitest';
-import { IDLE_WINDOW_MS, SECTION_WRITES, noteEndpointContact, warmAdminEndpoints, warmAdminSection } from './adminWarmup.js';
+import { IDLE_WINDOW_MS, SECTION_WRITES, noteEndpointContact, warmAdminEndpoints, warmAdminSection, warmAdminUrl } from './adminWarmup.js';
 
 const ADMIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const sent = (sendBeacon) => sendBeacon.mock.calls.map((args) => {
@@ -36,6 +36,17 @@ describe('warmAdminEndpoints', () => {
     const sendBeacon = vi.fn(() => true);
     warmAdminEndpoints(['failA', 'failC'], { now: 1, sendBeacon });
     expect(sent(sendBeacon)).toEqual([['/failA?warmup=1', 1], ['/failC?warmup=1', 1]]);
+  });
+
+  it('warms the section an admin URL names, and nothing for other URLs', () => {
+    const sendBeacon = vi.fn(() => true);
+    for (const url of ['/admin', '/admin/', '/speakers', '/', '/admin/overview', '/schedule/import']) warmAdminUrl(url, { now: 0, sendBeacon });
+    expect(sendBeacon).not.toHaveBeenCalled();
+    warmAdminUrl('/admin/Import/abc', { now: 0, sendBeacon });
+    expect(sent(sendBeacon)).toEqual([['/importRecordsCsv?warmup=1', 1]]);
+    warmAdminUrl('/admin/attendees', { now: 0, sendBeacon }, '/summit/');
+    warmAdminUrl('/summit/admin/attendees', { now: 0, sendBeacon }, '/summit/');
+    expect(sent(sendBeacon).slice(1).map(([url]) => url)).toEqual(['/updateAttendee?warmup=1', '/removeUserCustomBadge?warmup=1', '/deleteAttendee?warmup=1']);
   });
 
   it('warms nothing for a section it does not list', () => {

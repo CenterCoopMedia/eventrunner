@@ -71,3 +71,20 @@ export function warmAdminEndpoints(names, {
 export function warmAdminSection(section, options) {
   if (SECTION_WRITES.has(section)) warmAdminEndpoints(SECTION_WRITES.get(section), options);
 }
+
+/**
+ * Warm the section named by the page URL, read under the event's mount as
+ * the router reads it. The admin calls this when its code loads, before
+ * sign-in and before the layout: a beacon needs no token, and this start
+ * gains the time those take. The layout asks again on each navigation; the
+ * idle window keeps the first screen from sending twice. Any other URL warms
+ * nothing, so a prefetch of the admin from a public page sends nothing.
+ *
+ * @param {string} pathname
+ */
+export function warmAdminUrl(pathname, options, base = import.meta.env.BASE_URL) {
+  const path = String(pathname ?? '');
+  if (!path.startsWith(base)) return;
+  const [root, section] = path.slice(base.length).split('/');
+  if (root === 'admin' && section) warmAdminSection(section.toLowerCase(), options);
+}
