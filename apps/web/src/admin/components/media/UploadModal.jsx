@@ -31,6 +31,7 @@ import {
 } from '../formControls.jsx';
 import { mediaErrorMessage } from './mediaErrors.js';
 import ModalShell from './ModalShell.jsx';
+import BusyLabel from '../../../components/BusyLabel.jsx';
 
 export default function UploadModal({ folder, onClose, onUploaded, upload, returnFocusRef }) {
   const accepted = MEDIA_FOLDERS[folder] ?? MEDIA_FOLDERS['cms-images'];
@@ -150,7 +151,7 @@ export default function UploadModal({ folder, onClose, onUploaded, upload, retur
         <div className="flex flex-wrap gap-xs">
           <button type="submit" className={primaryButtonClass} disabled={busy || unconfirmed}>
             {busy ? <span className="admin-busy-mark" aria-hidden="true" /> : null}
-            {busy ? 'Uploading…' : 'Upload'}
+            <BusyLabel busy={busy} pending="Uploading the file…">Upload</BusyLabel>
           </button>
           <button type="button" className={secondaryButtonClass} onClick={onClose} disabled={busy}>
             Cancel

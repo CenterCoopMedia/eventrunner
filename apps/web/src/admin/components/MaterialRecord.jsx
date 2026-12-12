@@ -49,7 +49,7 @@ export function MaterialActions({ material, work = {}, onDownload, onReview }) {
           aria-busy={work.downloading ? 'true' : undefined}
           aria-disabled={work.downloading ? 'true' : undefined}
           busy={work.downloading === true}
-          label={work.downloading ? 'Downloading…' : 'Download'}
+          label={work.downloading ? 'Downloading the file…' : 'Download'}
           icon="download"
         />
       ) : isSafeUrl(material.url) ? (

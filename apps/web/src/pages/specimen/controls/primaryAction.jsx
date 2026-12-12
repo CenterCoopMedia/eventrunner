@@ -42,7 +42,7 @@ export default Object.freeze({
       aria-disabled={state === 'disabled' ? 'true' : undefined}
       aria-busy={state === 'busy' ? 'true' : undefined}
     >
-      {state === 'busy' ? 'Registering…' : 'Register'}
+      {state === 'busy' ? 'Registering you…' : 'Register'}
     </button>
   ),
 });

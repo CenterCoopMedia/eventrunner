@@ -36,7 +36,7 @@ export default Object.freeze({
       aria-disabled={state === 'disabled' ? 'true' : undefined}
       aria-busy={state === 'busy' ? 'true' : undefined}
     >
-      {state === 'busy' ? 'Opening…' : 'Add to calendar'}
+      {state === 'busy' ? 'Opening the calendar file…' : 'Add to calendar'}
     </button>
   ),
 });

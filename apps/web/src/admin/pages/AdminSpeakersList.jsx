@@ -56,6 +56,7 @@ import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from
 import RecordList from '../components/RecordList.jsx';
 import AdminSpeakerEditor from './AdminSpeakerEditor.jsx';
 import { pendingFieldsOf, speakerStatusWord } from '../speakerRecord.js';
+import BusyLabel from '../../components/BusyLabel.jsx';
 
 /** What the public profile still lacks, in the organizer's words. */
 function stillNeeded(speaker) {
@@ -217,7 +218,7 @@ export default function AdminSpeakersList({ creating = false }) {
       <button type="button" onClick={onClick} disabled={busy !== null && busy !== key}
         aria-disabled={busy !== null || undefined} aria-busy={busy === key || undefined}
         aria-label={`${label} ${nameOf(speaker)}`} className={className}>
-        {busy === key ? busyLabel : label}
+        <BusyLabel busy={busy === key} pending={busyLabel}>{label}</BusyLabel>
       </button>
     );
   }
@@ -229,7 +230,7 @@ export default function AdminSpeakersList({ creating = false }) {
         {speaker.status === 'draft' ? actionButton(speaker, 'invite', 'Invite', 'Inviting…', (event) => run(event.currentTarget, 'invite', 'sendSpeakerInvite', speaker)) : null}
         {speaker.status === 'invited' ? (
           <>
-            {actionButton(speaker, 'resend', 'Resend invite', 'Resending…', (event) => run(event.currentTarget, 'resend', 'resendSpeakerInvite', speaker, { resendsSeen: resendsSeen(speaker) }))}
+            {actionButton(speaker, 'resend', 'Resend invite', 'Resending the invite…', (event) => run(event.currentTarget, 'resend', 'resendSpeakerInvite', speaker, { resendsSeen: resendsSeen(speaker) }))}
             {actionButton(speaker, 'cancel', 'Cancel invite', 'Cancelling…', (event) => run(event.currentTarget, 'cancel', 'cancelSpeakerInvite', speaker), linkButtonClass)}
           </>
         ) : null}

@@ -563,7 +563,7 @@ export default function AdminInvoiceEditor({ mode }) {
           locked ? (
             <button type="button" className={`${secondaryButtonClass} inline-flex items-center gap-xs`} disabled={busy !== null} aria-busy={busy === 'pdf' || undefined} onClick={downloadPdf}>
               <AdminIcon name="download" />
-              <BusyLabel busy={busy === 'pdf'} pending="Downloading…">Download PDF</BusyLabel>
+              <BusyLabel busy={busy === 'pdf'} pending="Downloading the PDF…">Download PDF</BusyLabel>
             </button>
           ) : (
             <>

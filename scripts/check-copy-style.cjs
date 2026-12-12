@@ -6,6 +6,11 @@ const path = require('node:path');
 const { Linter } = require('eslint');
 
 const ROOT = path.resolve(__dirname, '..');
+// Admin files whose bare busy words wait for their own issue (see the
+// bare-busy-word rule below).
+const BARE_BUSY_ALLOWED = Object.freeze(
+  JSON.parse(fs.readFileSync(path.join(__dirname, 'bare-busy-words.json'), 'utf8')).files,
+);
 const CODE_EXTENSIONS = new Set(['.cjs', '.js', '.jsx', '.mjs']);
 const SCANNED_EXTENSIONS = new Set([...CODE_EXTENSIONS, '.html', '.json', '.md']);
 
@@ -73,14 +78,19 @@ const BLOCKED_RULES = Object.freeze([
   },
   {
     // docs/COPY_STYLE.md "Name the work in a busy control". The whole string
-    // is the bare word; "Saving the session…" passes. The web app has
-    // components/BusyLabel.jsx for this; the console does not yet.
+    // is one bare verb, such as "Saving…" or "Uploading…"; "Saving the
+    // session…" passes. The web app has components/BusyLabel.jsx for this;
+    // the console does not yet.
     id: 'bare-busy-word',
     roots: ['apps/web/src/'],
     // A sent-file list puts its state word beside the file name, which names
-    // the work (the docs/COPY_STYLE.md exception).
-    except: ['apps/web/src/components/forms/Dropzone.jsx'],
-    pattern: /^\s*(?:Saving|Loading|Sending|Working)…\s*$/gu,
+    // the work (the docs/COPY_STYLE.md exception). BusyLabel's "Waiting…" is
+    // the late fallback where "Still <verb>…" would not fit.
+    except: ['apps/web/src/components/forms/Dropzone.jsx', 'apps/web/src/components/BusyLabel.jsx'],
+    // Admin words that still need their object (#1898), listed by file in
+    // bare-busy-words.json; naming a file's words drops its entry.
+    allow: BARE_BUSY_ALLOWED,
+    pattern: /^\s*\p{Lu}\p{Ll}+ing…\s*$/gu,
     guidance: 'Name the work, such as "Saving the session…", with components/BusyLabel.jsx.',
   },
 ]);
@@ -423,6 +433,7 @@ function findFindings(source, relativePath, rules = BLOCKED_RULES) {
       rule.pattern.lastIndex = 0;
       let sourceSearchFrom = 0;
       for (const match of fragment.text.matchAll(rule.pattern)) {
+        if (rule.allow?.[file]?.includes(match[0].trim())) continue;
         let line = fragment.startLine + linesBefore(fragment.text, match.index);
         if (typeof fragment.sourceText === 'string') {
           const sourceIndex = sourceMatchIndex(

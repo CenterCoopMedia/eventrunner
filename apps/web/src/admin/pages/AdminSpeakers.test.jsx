@@ -234,7 +234,13 @@ describe('speaker editor', () => {
     await renderAt('/admin/speakers/rae-okonkwo');
     const form = screen.getByLabelText('First name').closest('form');
     expect(screen.getByRole('dialog', { name: 'Rae Okonkwo' })).toContainElement(form);
-    expect([...form.querySelectorAll('label')].map((label) => label.textContent.trim())).toEqual([
+    // The words a person sees: a busy label's hidden pending words are aria-hidden.
+    const shown = (label) => {
+      const copy = label.cloneNode(true);
+      copy.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
+      return copy.textContent.trim();
+    };
+    expect([...form.querySelectorAll('label')].map(shown)).toEqual([
       'First name', 'Last name', 'Pronouns optional', 'Job title', 'Organization',
       'Bio', 'Replace photo', 'None',
       'Default avatar 01', 'Default avatar 02', 'Default avatar 03',
@@ -244,7 +250,7 @@ describe('speaker editor', () => {
     expect(screen.queryByLabelText('Headshot path')).toBeNull();
     expect(screen.getByRole('group', { name: 'Headshot' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: /path/i })).toBeNull();
-    const upload = screen.getByText('Replace photo');
+    const upload = screen.getByText('Replace photo').closest('label');
     expect(upload).toHaveClass('border-admin-rule-strong');
     expect(upload).toHaveClass('text-admin-ink');
     expect(upload.className).not.toMatch(/text-text-primary/);

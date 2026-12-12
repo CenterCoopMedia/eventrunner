@@ -241,7 +241,7 @@ describe('AdminAttendees export', () => {
     row(),
     row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com', registrationStatus: 'approved' }),
   ];
-  const exportButton = () => screen.getByRole('button', { name: /^Download \d+ attendees?$|^Downloading…$/ });
+  const exportButton = () => screen.getByRole('button', { name: /^Download \d+ attendees?$|^Downloading the list…$/ });
 
   it('renders once the list has loaded, and counts the rows on screen', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);

@@ -25,6 +25,7 @@ import { listMyChangeRequests } from '../lib/changeRequestApi.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { eventAppPath } from '../lib/eventPath.js';
+import BusyLabel from '../components/BusyLabel.jsx';
 
 const STATUS_WORDS = Object.freeze({
   new: 'Received',
@@ -177,7 +178,7 @@ export default function MyChangeRequests() {
           aria-busy={busy || undefined}
           onClick={() => { if (!busy) load(); }}
         >
-          {busy ? 'Refreshing…' : 'Refresh'}
+          <BusyLabel busy={busy} pending="Refreshing your requests…">Refresh</BusyLabel>
         </button>
       </div>
       {mine && !mine.ok ? <p role="alert" className="text-danger">{mine.error}</p> : null}

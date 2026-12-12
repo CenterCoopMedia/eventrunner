@@ -22,6 +22,7 @@ import {
 import AssetImage from './AssetImage.jsx';
 import PhotoCrop from './PhotoCrop.jsx';
 import DefaultAvatarPicker from './DefaultAvatarPicker.jsx';
+import BusyLabel from '../BusyLabel.jsx';
 
 export default function SpeakerPhotoField({
   user,
@@ -130,7 +131,7 @@ export default function SpeakerPhotoField({
             htmlFor="speaker-photo"
             className={uploadClass}
           >
-            {busy ? 'Uploading…' : value ? 'Replace photo' : 'Upload a photo'}
+            <BusyLabel busy={busy} pending="Uploading the photo…">{value ? 'Replace photo' : 'Upload a photo'}</BusyLabel>
           </label>
           <input
             id="speaker-photo"

@@ -360,7 +360,7 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
               aria-disabled={fileState.busy ? 'true' : undefined}
               aria-busy={fileState.busy ? 'true' : undefined}
             >
-              {fileState.busy ? 'Uploading…' : 'Upload file'}
+              <BusyLabel busy={Boolean(fileState.busy)} pending="Uploading the file…">Upload file</BusyLabel>
             </button>
           </form>
         </div>

@@ -9,6 +9,7 @@ const {
   findFindings,
   isExcluded,
 } = require('./check-copy-style.cjs');
+const BARE_BUSY_LIST = require('./bare-busy-words.json');
 
 test('code extraction keeps strings and JSX text but removes comments and regexes', () => {
   const source = [
@@ -265,6 +266,34 @@ test('a bare busy word in web source is blocked and named work passes', () => {
     findings.map(({ line, rule }) => ({ line, rule })),
     [1, 3, 4].map((line) => ({ line, rule: 'bare-busy-word' })),
   );
+});
+
+test('any one-word busy verb is bare, outside BusyLabel and the listed admin words', () => {
+  const source = [
+    "const a = busy ? 'Uploading…' : 'Upload';",
+    "const b = busy ? 'Uploading your photo…' : 'Upload';",
+    "const c = 'Waiting…';",
+  ].join('\n');
+  assert.deepEqual(
+    findFindings(source, 'apps/web/src/components/Other.jsx').map(({ line, match }) => ({ line, match })),
+    [{ line: 1, match: 'Uploading…' }, { line: 3, match: 'Waiting…' }],
+  );
+  assert.deepEqual(findFindings(source, 'apps/web/src/components/BusyLabel.jsx'), []);
+
+  const listed = Object.entries(BARE_BUSY_LIST.files)[0];
+  assert.ok(listed, 'the admin list names at least one file');
+  const [file, words] = listed;
+  assert.ok(file.startsWith('apps/web/src/admin/'));
+  assert.deepEqual(findFindings(`const w = '${words[0]}';`, file), []);
+  // A word the list does not name for that file is still blocked.
+  assert.equal(findFindings("const w = 'Frobnicating…';", file).length, 1);
+});
+
+test('the bare busy word list names only admin files', () => {
+  for (const [file, words] of Object.entries(BARE_BUSY_LIST.files)) {
+    assert.ok(file.startsWith('apps/web/src/admin/'), file);
+    for (const word of words) assert.match(word, /^\p{Lu}\p{Ll}+ing…$/u, `${file}: ${word}`);
+  }
 });
 
 test('the bare busy word rule covers only web source outside its exception', () => {
