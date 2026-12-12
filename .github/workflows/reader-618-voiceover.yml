@@ -1,0 +1,72 @@
+# Temporary (#618): does VoiceOver with Safari speak a busy control's late
+# line once? A real BusyLabel stays busy for 40 s; VoiceOver presses it and
+# its spoken phrases are logged. Runs only on pushes to its own branch; never
+# merged. The branch is deleted after the results are saved.
+name: reader-618 VoiceOver (temporary)
+
+on:
+  push:
+    branches: [lgn-erfonts/reader-618-voiceover]
+
+permissions:
+  contents: read
+
+jobs:
+  voiceover:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      VITE_FIREBASE_API_KEY: ci-dummy-api-key
+      VITE_FIREBASE_AUTH_DOMAIN: ci-dummy.firebaseapp.com
+      VITE_FIREBASE_PROJECT_ID: ci-dummy
+      VITE_FIREBASE_STORAGE_BUCKET: ci-dummy.appspot.com
+      VITE_FIREBASE_MESSAGING_SENDER_ID: "000000000000"
+      VITE_FIREBASE_APP_ID: "1:000000000000:web:0000000000000000000000"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22.23.5"
+
+      - name: Build the fixture
+        run: |
+          set -e
+          npm run prepare:functions
+          npm ci --no-audit --no-fund
+          node .github/reader-618/build.mjs apps/web/test-fixtures/reader-618 "$RUNNER_TEMP/dist"
+
+      - name: Set up VoiceOver for automation
+        run: |
+          set -e
+          sw_vers
+          mkdir -p "$RUNNER_TEMP/vo"
+          cp .github/reader-618/vo.mjs "$RUNNER_TEMP/vo/"
+          cd "$RUNNER_TEMP/vo"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @guidepup/guidepup @guidepup/setup
+          npx @guidepup/setup --ci
+
+      - name: Press the busy control with VoiceOver
+        run: |
+          set -e
+          node .github/reader-618/server.mjs "$RUNNER_TEMP/dist" results > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8618/ && break; sleep 1; done
+          cd "$RUNNER_TEMP/vo"
+          node vo.mjs "$GITHUB_WORKSPACE/results" 3
+
+      - name: Print the results
+        if: always()
+        run: |
+          cat results/vo.jsonl || true
+          grep -h '"region-text"\|"press"\|"rest"' results/page.jsonl || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reader-618-voiceover
+          path: |
+            results/
+            server.log
+          retention-days: 7
