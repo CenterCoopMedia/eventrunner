@@ -228,7 +228,7 @@ export default function AdminSetup() {
             aria-busy={busy || undefined}
             aria-disabled={busy || undefined}
           >
-            <BusyLabel busy={busy} pending="Checking…" late="Still checking…">Check again</BusyLabel>
+            <BusyLabel busy={busy} pending="Checking…">Check again</BusyLabel>
           </button>
         }
       />
