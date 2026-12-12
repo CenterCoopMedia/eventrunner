@@ -472,6 +472,9 @@
   --admin-tracking-folio: 0.08em;
 }
 
+/* config/theme.mode is 'light', so the boot screen is light too. */
+:root #app-boot { color-scheme: light; }
+
 @media (any-pointer: coarse), (max-width: 639px) {
   :root {
     --admin-control-height: 2.75rem;
