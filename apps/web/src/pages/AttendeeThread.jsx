@@ -33,7 +33,7 @@ import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { THREAD_PAGE_SIZE, isPostId, subscribeReplies, subscribeThreadRoot } from '../lib/socialThreadSource.js';
 import NotFound from './NotFound.jsx';
 import { FEED_ACCESS_REFUSED_TEXT } from '../lib/ticketAccess.js';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const PostComposer = lazy(() => import('../components/PostComposer.jsx'));
 

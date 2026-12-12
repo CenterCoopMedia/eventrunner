@@ -39,22 +39,6 @@ export function useRouteWait(active) {
   return attempt;
 }
 
-/**
- * What the route shows when it settles. `content` is true only when the page
- * shows what the reader came for, not a failure, a refusal, a sign-in panel
- * or a not-found page; only then does the route say it finished loading.
- * `words` replace the route's default line.
- *
- * @param {boolean} content
- * @param {string} [words]
- */
-export function useRouteResult(content, words) {
-  const attempt = useContext(RouteLoadingContext);
-  useLayoutEffect(() => {
-    if (attempt && !attempt.settled) attempt.result = content ? { words } : null;
-  }, [attempt, content, words]);
-}
-
 /** Placed after the route's page: the page has committed. */
 export function RouteLoadingSettle() {
   const attempt = useContext(RouteLoadingContext);
@@ -64,21 +48,4 @@ export function RouteLoadingSettle() {
     settleRoute(attempt);
   }, [attempt]);
   return null;
-}
-
-// The admin's route blockers pass `ready`: false holds the route open, true
-// settles it. Called with no argument, the hook only reads the attempt.
-// Panel loaders use their own clocks.
-export function useRouteLoadingAttempt(ready) {
-  const attempt = useContext(RouteLoadingContext);
-  useRouteWait(ready === false);
-  useLayoutEffect(() => {
-    if (attempt && ready) attempt.settled = true;
-  }, [attempt, ready]);
-  return attempt;
-}
-
-export function RouteLoadingReady({ children }) {
-  useRouteLoadingAttempt(true);
-  return children;
 }

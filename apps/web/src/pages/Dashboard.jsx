@@ -17,7 +17,7 @@ import MySessionsCard from '../components/dashboard/MySessionsCard.jsx';
 import NotificationInbox from '../components/dashboard/NotificationInbox.jsx';
 import ResourceCards from '../components/dashboard/ResourceCards.jsx';
 import { primaryActionClass } from '../components/controlClasses.js';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 export default function Dashboard() {
   const accountViews = useOutletContext();

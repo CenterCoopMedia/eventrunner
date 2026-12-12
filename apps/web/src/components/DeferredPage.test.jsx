@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import DeferredPage from './DeferredPage.jsx';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 import ErrorBoundary from './ErrorBoundary.jsx';
 
 const waitStatus = () => screen.queryByRole('status');

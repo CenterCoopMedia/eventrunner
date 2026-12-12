@@ -33,7 +33,7 @@ import useLoadingStage from '../lib/useLoadingStage.js';
 import { useRegistrationTargets } from '../lib/useRegistrationTargets.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { isUnconfirmedError } from '../lib/authedWrite.js';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const hrefFor = (step) => `/registration/${step.slug}`;
 const noteClass = 'border-hairline border-rule-hairline bg-surface-alt px-sm py-xs font-data text-caption text-text-primary';

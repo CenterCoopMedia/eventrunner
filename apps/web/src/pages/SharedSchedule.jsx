@@ -36,7 +36,7 @@ import { formatDayDate } from '../lib/eventTime.js';
 import { sortSessions } from '../lib/scheduleView.js';
 import { reloadPage } from '../lib/pageReload.js';
 import { primaryActionClass } from '../components/controlClasses.js';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 export default function SharedSchedule() {
   const { language } = usePublicLanguage();

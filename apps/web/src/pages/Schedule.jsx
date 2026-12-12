@@ -60,7 +60,7 @@ import { SUPPRESS_STYLE_ID } from '../lib/modeRuntime.js';
 import { downloadSchedulePdf } from '../lib/schedulePdf.js';
 import { buildIcsCalendar, downloadIcs, icsFileName } from '../utils/calendar.js';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const NO_SESSIONS = [];
 const ScheduleResultsGrid = memo(ScheduleGrid);

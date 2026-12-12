@@ -21,7 +21,7 @@ import { publishDateLabel, toPublishDate } from '../lib/updateDates.js';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 function NotFoundState() {
   return (

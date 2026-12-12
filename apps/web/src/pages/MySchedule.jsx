@@ -30,7 +30,7 @@ import { buildIcsCalendar, downloadIcs, icsFileName } from '../utils/calendar.js
 import { downloadMySchedulePdf } from '../lib/schedulePdf.js';
 import { sessionMovement } from 'shared/venue';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 // THIS IS THE ONE LIST A TRANSFER BELONGS IN (design brief §4.6;
 // shared/venue.cjs).

@@ -25,7 +25,7 @@ import SpeakerStatusHeader from '../components/speaker/SpeakerStatusHeader.jsx';
 import { secondaryActionClass } from '../components/controlClasses.js';
 import { getOwnSpeakerProfile } from '../lib/speakerProfileApi.js';
 import { isSpeakerDashboardEligible } from '../lib/speakerDashboardEligibility.js';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const SPEAKER_STATUS = Object.freeze({
   accepted: {

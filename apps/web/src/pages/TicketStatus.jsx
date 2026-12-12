@@ -17,7 +17,8 @@ import {
   forgetCheckoutAttempt, formatTicketMoney, formatTicketTime, readCheckoutAttempt, rememberCheckoutAttempt,
   safeCheckoutUrl, paymentStatusLabel, refundStateLabel,
 } from '../lib/ticketingDetails.js';
-import { useRouteResult, useRouteWait } from '../lib/routeLoading.jsx';
+import { useRouteWait } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const COMPLETE = new Set(ORDER_COMPLETE_STATUSES);
 const TERMINAL = new Set(['failed', 'expired', 'cancelled']);

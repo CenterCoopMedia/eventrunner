@@ -28,7 +28,7 @@ import {
   validateRepresentativeForm,
 } from '../lib/organizationProfileForm.js';
 import BusyLabel from '../components/BusyLabel.jsx';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const FIELDS = [
   {
