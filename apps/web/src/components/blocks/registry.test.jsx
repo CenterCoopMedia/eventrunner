@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { BLOCK_TYPES } from 'shared/blockTypes';
-import BlockRenderer, { BLOCK_RENDERERS, rendererFor, UnknownBlock } from './registry.jsx';
+import BlockRenderer, { BLOCK_RENDERERS, loadBlockRenderers, rendererFor, UnknownBlock } from './registry.jsx';
 import ContentContext from '../../contexts/ContentContext.jsx';
 
 const venue = {
@@ -138,5 +138,85 @@ describe('block renderer registry', () => {
       <BlockRenderer block={{ blockType: 'mystery_widget' }} />,
     );
     expect(container.innerHTML).toBe('');
+  });
+
+  it('waits for no code for main-bundle blocks or a latest updates block', () => {
+    expect(loadBlockRenderers(['text', 'richtext', 'image', 'cta', 'stat', 'fact', 'list_item', 'latest_updates', 'mystery_widget'])).toBeNull();
+  });
+
+  it('starts a lazy renderer once and draws its blocks at once after it arrives', async () => {
+    vi.resetModules();
+    const fresh = await import('./registry.jsx');
+    const wait = fresh.loadBlockRenderers(['quote', 'quote', 'text']);
+    expect(wait).toBeInstanceOf(Promise);
+    const [first, second] = await wait;
+    expect(first).toMatchObject({ status: 'fulfilled' });
+    expect(second.value).toBe(first.value);
+    expect(fresh.loadBlockRenderers(['quote'])).toBeNull();
+    render(<fresh.default block={{ blockType: 'quote', text: 'Said at once', attribution: 'A reader' }} />);
+    expect(screen.getByText('Said at once')).toBeInTheDocument();
+  });
+
+  it('ends the wait when a renderer fails to load, alongside one that loads', async () => {
+    vi.resetModules();
+    vi.doMock('./BannerBlock.jsx', () => { throw new Error('chunk failed'); });
+    try {
+      const fresh = await import('./registry.jsx');
+      const results = await fresh.loadBlockRenderers(['banner', 'quote']);
+      expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled']);
+    } finally {
+      vi.doUnmock('./BannerBlock.jsx');
+    }
+  });
+
+  it('makes a route import wait for the renderers its snapshot page uses', async () => {
+    vi.resetModules();
+    const fresh = await import('./registry.jsx');
+    const page = { default: () => null };
+    const module = await fresh.withPageBlocks(() => Promise.resolve(page), 'faq')();
+    expect(module).toBe(page);
+    expect(fresh.loadBlockRenderers(['faq_item'])).toBeNull();
+    expect(fresh.loadBlockRenderers(['quote'])).toBeInstanceOf(Promise);
+  });
+
+  it('reads the catch-all route\'s page from the address it opens at', async () => {
+    vi.resetModules();
+    const fresh = await import('./registry.jsx');
+    window.history.pushState({}, '', '/faq');
+    try {
+      await fresh.withPageBlocks(() => Promise.resolve({ default: () => null }), '*')();
+      expect(fresh.loadBlockRenderers(['faq_item'])).toBeNull();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  it('draws a block type that only live content has with its placeholder, after a route open that did not wait for it', async () => {
+    vi.resetModules();
+    const fresh = await import('./registry.jsx');
+    const page = { default: () => null };
+    await expect(fresh.withPageBlocks(() => Promise.resolve(page), 'faq')()).resolves.toBe(page);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { container } = render(<fresh.default block={{ blockType: 'quote', text: 'Added after the build', attribution: 'An organizer' }} />);
+      expect(screen.queryByText('Added after the build')).toBeNull();
+      expect(container.innerHTML).not.toBe('');
+      expect(await screen.findByText('Added after the build')).toBeInTheDocument();
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it('opens the route when one of its renderers fails to load', async () => {
+    vi.resetModules();
+    vi.doMock('./FaqItemBlock.jsx', () => { throw new Error('chunk failed'); });
+    try {
+      const fresh = await import('./registry.jsx');
+      const page = { default: () => null };
+      await expect(fresh.withPageBlocks(() => Promise.resolve(page), 'faq')()).resolves.toBe(page);
+    } finally {
+      vi.doUnmock('./FaqItemBlock.jsx');
+    }
   });
 });

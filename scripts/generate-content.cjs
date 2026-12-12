@@ -146,13 +146,6 @@ async function readPublishedImages(content, storageBucket, fetchImpl, logoPaths 
 }
 
 /**
- * Read a live deployment into the emitter snapshot shape. Published
- * collections only — drafts are not what the public bundle ships.
- *
- * @param {{ db: object, storageBucket?: string, fetchImpl?: typeof fetch }} deps
- * @returns {Promise<object>}
- */
-/**
  * The deployed call for sessions in the form isPitchCallOpen reads:
  * `enabled`, and `closesAt` as a normalized RFC 3339 string or null for no
  * deadline. A deadline the rule cannot read closes the call, as it does live.
@@ -164,6 +157,13 @@ function deployedPitchCall(call) {
   return closesAt ? { enabled: true, closesAt } : { enabled: false, closesAt: null };
 }
 
+/**
+ * Read a live deployment into the emitter snapshot shape. Published
+ * collections only — drafts are not what the public bundle ships.
+ *
+ * @param {{ db: object, storageBucket?: string, fetchImpl?: typeof fetch }} deps
+ * @returns {Promise<object>}
+ */
 async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl = fetch }) {
   const configIds = ['event', 'features', 'theme'];
   // config/launch rides the same read, and is optional: a site from before
