@@ -12,8 +12,7 @@ export default function DeferredPage({ component: Component, label, shape = 'row
     <Suspense
       key={attempt ? 'route' : undefined}
       fallback={(
-        // Its loading stage holds the site footer back until the page draws (index.css).
-        <LoadingState label={text(`Loading ${label}…`, 'Cargando…')} shape={shape} routeAttempt={attempt} figure={figure} phase={Component}
+        <LoadingState pageLoad label={text(`Loading ${label}…`, 'Cargando…')} shape={shape} routeAttempt={attempt} figure={figure} phase={Component}
           recover={recover} onRetry={recover ? reloadPage : undefined} />
       )}
     >

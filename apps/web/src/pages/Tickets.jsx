@@ -874,6 +874,7 @@ export default function Tickets() {
         {stripeCatalog && catalog.mode === 'test' ? <p className="border-hairline border-rule-hairline bg-surface-alt p-sm">Test mode. These tickets do not represent a live purchase.</p> : null}
       </div>
       <LoadingState
+        pageLoad
         active={Boolean(waitLabel)}
         phase={waitLabel}
         label={waitLabel}

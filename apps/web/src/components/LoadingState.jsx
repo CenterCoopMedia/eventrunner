@@ -25,6 +25,7 @@ export function LoadingStateView({
   announce,
   active = true,
   completion,
+  pageLoad = false,
 }) {
   const layout = SHAPES.has(shape) ? shape : 'rows';
   const rowCount = Number.isFinite(rows) ? Math.max(0, Math.floor(rows)) : 3;
@@ -41,6 +42,9 @@ export function LoadingStateView({
         className={active && !showPlaceholder ? 'loading-state py-xl' : 'sr-only'}
         data-loading-stage={active ? stage : undefined}
         data-loading-shape={active ? layout : undefined}
+        // A state that stands in for the page's content holds the site footer
+        // back (index.css). An action's state on a drawn page leaves it.
+        data-page-load={active && pageLoad ? '' : undefined}
       >
         <LoadingStatus label={label} stage={stage} figure={figure} still={still} clock={clock} announce={announce} active={active && !showPlaceholder} completion={completion}
           stalledMessage={stalled ? recoveryMessage ?? text('This is taking longer than a minute. Check your connection and try again.', 'Esto está tardando más de un minuto. Comprueba tu conexión e inténtalo de nuevo.') : undefined} />

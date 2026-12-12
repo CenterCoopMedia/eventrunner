@@ -389,13 +389,14 @@
   .page-surface {
     @apply relative bg-surface;
   }
-  /* The footer follows the page, so it is drawn once the page is. Under any
-     loading state in the page, a route's (DeferredPage.jsx) or the page's own
-     (the pitch form's submissions check, the ticket catalog), it sat on the
-     first screen and the arriving content pushed it down. A stalled load
-     (the one-minute stage, with its retry) shows the footer again, for its
-     support links. */
-  .page-surface:has(> main [data-loading-stage]:not([data-loading-stage='prolonged'])) > #site-footer {
+  /* The footer follows the page, so it is drawn once the page is. Under a
+     loading state that stands in for the page's content (data-page-load: a
+     route's, or a page's own check such as the pitch form's submissions
+     check), it sat on the first screen and the arriving content pushed it
+     down. An action's loading state on a drawn page leaves the footer. A
+     stalled load (the one-minute stage, with its retry) shows the footer
+     again, for its support links. */
+  .page-surface:has(#main-content [data-page-load][data-loading-stage]:not([data-loading-stage='prolonged'])) > #site-footer {
     display: none;
   }
   :root[data-texture='paper'] .page-surface::before {
