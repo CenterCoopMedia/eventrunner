@@ -46,8 +46,12 @@ function appendFontFallbacks(lines) {
   lines.push('', '/* Local fallbacks for the Latin glyphs covered by the bundled faces. */');
   for (const [setId, [kind, range, ...faces]] of Object.entries(FONT_FALLBACKS)) {
     for (const [weight, size, ascent, descent, gap = 0] of faces) {
-      const suffix = weight >= 600 ? ' Bold' : '';
-      const sources = LOCAL_FACES[kind].map((name) => `local('${name}${suffix}')`).join(', ');
+      // Safari on iOS matches no "<family> Bold" full name, but a family name
+      // in a bold face loads the true bold there. Chromium loads the regular
+      // face for a family name, so the family names come after the full names.
+      const local = LOCAL_FACES[kind];
+      const names = weight >= 600 ? [...local.map((name) => `${name} Bold`), ...local] : local;
+      const sources = names.map((name) => `local('${name}')`).join(', ');
       lines.push(
         '@font-face {',
         `  font-family: '${setId} fallback';`,
