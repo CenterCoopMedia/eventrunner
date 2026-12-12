@@ -7,6 +7,7 @@ const SIGNED_IN_HINT = eventStorageKey('eventrunner:signed-in');
 let runtime;
 let startup;
 let loading = false;
+let releaseHeroWait = null;
 
 export function rememberSignedIn(signedIn) {
   try {
@@ -31,16 +32,36 @@ export function loadFirebase() {
     runtime = import('../firebase.js')
       .catch((error) => { runtime = null; throw error; })
       .finally(() => { loading = false; });
+    releaseHeroWait?.();
   }
   return runtime;
 }
 
-/** The next frame after a painted frame, then the hero; no timer or idle delay. */
+/**
+ * The next frame after a painted frame, then the hero; no timer or idle delay.
+ * A hero request can stall without load or error, so the wait also ends when
+ * any caller starts the SDK (sign-in, App Check, an action) or the reader
+ * first interacts. An idle reader whose hero never ends keeps the built
+ * content until the browser fails that request (#625, coordinator ruling).
+ */
 function afterPaint() {
-  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (loadingHeroes().length) heroSettled().then(resolve);
-    else resolve();
-  })));
+  return new Promise((resolve) => {
+    const cleanups = [];
+    const release = () => {
+      if (releaseHeroWait !== release) return;
+      releaseHeroWait = null;
+      for (const cleanup of cleanups) cleanup();
+      resolve();
+    };
+    releaseHeroWait = release;
+    for (const type of ['pointerdown', 'keydown', 'scroll']) {
+      addEventListener(type, release, { capture: true, passive: true });
+      cleanups.push(() => removeEventListener(type, release, { capture: true }));
+    }
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (releaseHeroWait === release) waitForHeroes(release, cleanups);
+    }));
+  });
 }
 
 /** Visible high-priority images (the hero) still loading. A lazy or unrendered one may never load. */
@@ -50,41 +71,38 @@ function loadingHeroes() {
 }
 
 /**
- * Settles once every loading hero has loaded, failed or left the document,
- * so the SDK does not share its bandwidth (#625). A hero that replaces one
- * that left (a new size set renders a new element) is waited for in turn.
- * The caller checks loadingHeroes() first.
+ * Calls release once every loading hero has loaded, failed or left the
+ * document, so the SDK does not share its bandwidth (#625). A hero that
+ * replaces one that left (a new size set renders a new element) is waited
+ * for in turn. Release runs the cleanups, which disconnect the observer.
  */
-function heroSettled() {
+function waitForHeroes(release, cleanups) {
   const pending = new Set();
   const seen = new WeakSet();
-  return new Promise((resolve) => {
-    const observer = new MutationObserver(() => {
-      watch();
-      for (const img of pending) if (!img.isConnected) settle(img);
-    });
-    function settle(img) {
-      if (!pending.delete(img) || pending.size) return;
-      observer.disconnect();
-      resolve();
-    }
-    function watch() {
-      for (const img of loadingHeroes()) {
-        if (seen.has(img)) continue;
-        seen.add(img);
-        pending.add(img);
-        img.addEventListener('load', () => settle(img), { once: true });
-        img.addEventListener('error', () => settle(img), { once: true });
-      }
-    }
+  const observer = new MutationObserver(() => {
     watch();
-    if (!pending.size) return resolve();
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    for (const img of pending) if (!img.isConnected) settle(img);
   });
+  cleanups.push(() => observer.disconnect());
+  function settle(img) {
+    if (pending.delete(img) && !pending.size) release();
+  }
+  function watch() {
+    for (const img of loadingHeroes()) {
+      if (seen.has(img)) continue;
+      seen.add(img);
+      pending.add(img);
+      img.addEventListener('load', () => settle(img), { once: true });
+      img.addEventListener('error', () => settle(img), { once: true });
+    }
+  }
+  watch();
+  if (!pending.size) return release();
+  observer.observe(document.documentElement, { childList: true, subtree: true });
 }
 
 export function firebaseReady() {
-  if (!startup) startup = (needsAuthNow() ? loadFirebase() : afterPaint().then(loadFirebase))
+  if (!startup) startup = (runtime || needsAuthNow() ? loadFirebase() : afterPaint().then(loadFirebase))
     .catch((error) => { startup = null; throw error; });
   return startup;
 }

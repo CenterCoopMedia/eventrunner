@@ -119,6 +119,61 @@ describe('Firebase startup', () => {
       expect(imported).toBe(1);
     });
 
+    it('attaches subscribers when another caller starts the SDK under a stalled hero', async () => {
+      hero();
+      const { loadFirebase, subscribeToFirebase } = await import('./firebaseLoader.js');
+      const attach = vi.fn();
+      subscribeToFirebase(attach);
+      paint();
+      await settle();
+      expect(attach).not.toHaveBeenCalled();
+      await loadFirebase();
+      await settle();
+      expect(attach).toHaveBeenCalledTimes(1);
+      expect(imported).toBe(1);
+    });
+
+    it('does not wait when the SDK started before startup was asked for', async () => {
+      hero();
+      const { firebaseReady, loadFirebase } = await import('./firebaseLoader.js');
+      await loadFirebase();
+      await firebaseReady();
+      expect(frames).toHaveLength(0);
+    });
+
+    it.each([
+      ['scroll', () => window.dispatchEvent(new Event('scroll'))],
+      ['pointerdown', () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))],
+      ['keydown', () => document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true }))],
+    ])('starts live updates on the first %s under a stalled hero', async (_, interact) => {
+      hero();
+      const { firebaseReady, subscribeToFirebase } = await import('./firebaseLoader.js');
+      const attach = vi.fn();
+      subscribeToFirebase(attach);
+      paint();
+      await settle();
+      expect(imported).toBe(0);
+      interact();
+      await firebaseReady();
+      await settle();
+      expect(attach).toHaveBeenCalledTimes(1);
+    });
+
+    it('releases once and stops listening after it settles', async () => {
+      const img = hero();
+      const removed = vi.spyOn(window, 'removeEventListener');
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      paint();
+      img.dispatchEvent(new Event('load'));
+      await ready;
+      window.dispatchEvent(new Event('scroll'));
+      img.dispatchEvent(new Event('error'));
+      await settle();
+      expect(imported).toBe(1);
+      expect(removed.mock.calls.map(([type]) => type).sort()).toEqual(['keydown', 'pointerdown', 'scroll']);
+    });
+
     it('does not wait on a signed-in route', async () => {
       hero();
       history.replaceState(null, '', '/profile');
