@@ -389,11 +389,13 @@
   .page-surface {
     @apply relative bg-surface;
   }
-  /* The footer follows the page, so it is drawn once the page is. Under a
-     route's loading state (DeferredPage.jsx) it sat on the first screen and
-     the arriving page pushed it down. A stalled load (the one-minute stage,
-     with its retry) shows the footer again, for its support links. */
-  .page-surface:has([data-route-pending] [data-loading-stage]:not([data-loading-stage='prolonged'])) > #site-footer {
+  /* The footer follows the page, so it is drawn once the page is. Under any
+     loading state in the page, a route's (DeferredPage.jsx) or the page's own
+     (the pitch form's submissions check, the ticket catalog), it sat on the
+     first screen and the arriving content pushed it down. A stalled load
+     (the one-minute stage, with its retry) shows the footer again, for its
+     support links. */
+  .page-surface:has(> main [data-loading-stage]:not([data-loading-stage='prolonged'])) > #site-footer {
     display: none;
   }
   :root[data-texture='paper'] .page-surface::before {
@@ -2041,16 +2043,27 @@
      auto with limits, so the box keeps the image's proportions when the
      width limit applies; the minimum scales a small file up. */
   .site-logo {
+    --logo-min-block: 2.75rem;
+    --logo-max-block: 3.5rem;
+    --logo-max-inline: 16rem;
     block-size: auto;
     inline-size: auto;
-    min-block-size: 2.75rem;
-    max-block-size: 3.5rem;
-    max-inline-size: 16rem;
+    min-block-size: var(--logo-min-block);
+    max-block-size: var(--logo-max-block);
+    max-inline-size: var(--logo-max-inline);
     object-fit: contain;
   }
   .site-logo--masthead {
-    max-block-size: 4rem;
-    max-inline-size: 20rem;
+    --logo-max-block: 4rem;
+    --logo-max-inline: 20rem;
+  }
+  /* With its dimensions known, a logo draws the box the loaded file takes:
+     its own height within the limits, its own proportions, then the width
+     limit. Before the file arrives an auto box has only the minimum height,
+     so the header grew when it loaded. */
+  .site-logo--sized {
+    aspect-ratio: var(--logo-ratio);
+    inline-size: min(var(--logo-max-inline), clamp(var(--logo-min-block), var(--logo-height), var(--logo-max-block)) * var(--logo-ratio));
   }
   .historical-demo-logo {
     inline-size: 13.75rem;

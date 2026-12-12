@@ -73,7 +73,8 @@ import { PublicLink as Link, PublicNavLink as NavLink } from './PublicLink.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { statedPageLayout } from '../lib/pageLayout.js';
 import { buildNavItems, TOP_MENU_SIZE } from '../lib/siteNavigation.js';
-import { brandingSrc, uploadedBrandingSrc } from '../lib/mediaSource.js';
+import { imageDimensions } from '@generated/siteContent.js';
+import { brandingSrc, storagePath, uploadedBrandingSrc } from '../lib/mediaSource.js';
 import useAccountViews from '../hooks/useAccountViews.js';
 import BackToTop from './BackToTop.jsx';
 import FooterLinkGroups, { FOOTER_SECTION_ID, footerLinkGroups } from './FooterLinkGroups.jsx';
@@ -358,6 +359,16 @@ export default function Layout() {
   // flat seeded placeholder) leads the header; the square icon is the
   // fallback, so a client who uploads only their main logo still sees it.
   const uploadedPrimary = uploadedBrandingSrc(theme?.logos?.primary);
+  // The uploaded logo's dimensions, from the publish (scripts/generate-content.cjs)
+  // or from the file once it loads. With them the logo draws its final box on
+  // the first paint (.site-logo--sized in index.css). A logo changed since the
+  // publish has none until it loads.
+  const [loadedLogo, setLoadedLogo] = useState(null);
+  const logoSize = loadedLogo?.src === uploadedPrimary ? loadedLogo
+    : uploadedPrimary ? imageDimensions[storagePath(theme.logos.primary)] : undefined;
+  // A logo at least twice as wide as tall runs on phones as a banner across
+  // the free width beside Menu (#1342).
+  const bannerLogo = logoSize?.height > 0 && logoSize.width >= 2 * logoSize.height;
   const markSrc = brandingSrc(theme?.logos?.mark);
   // The Branding tab's footer slot, falling back to the uploaded primary
   // logo as that tab promises. A flat seeded placeholder is not a client
@@ -379,9 +390,6 @@ export default function Layout() {
   const markRetry = useImageRetry(markSrc);
   const markFailed = markRetry.failed;
   const logoRetry = useImageRetry(uploadedPrimary);
-  // The address of a loaded logo at least twice as wide as tall. On phones
-  // it runs as a banner across the free width beside Menu (#1342).
-  const [bannerLogo, setBannerLogo] = useState(null);
   const footerLogoRetry = useImageRetry(footerLogo);
   // A runtime config/event doc can replace `legal` wholesale (shallow
   // overlay) with a partial or malformed object; fall back per-field so one
@@ -638,10 +646,13 @@ export default function Layout() {
                   key={logoRetry.attempt}
                   src={uploadedPrimary}
                   alt=""
-                  className={`site-logo ${headerVariant === 'masthead' ? 'site-logo--masthead' : ''}${bannerLogo === uploadedPrimary ? ' site-logo--banner' : ''}`}
+                  width={logoSize?.width}
+                  height={logoSize?.height}
+                  style={logoSize?.height > 0 ? { '--logo-ratio': logoSize.width / logoSize.height, '--logo-height': `${logoSize.height}px` } : undefined}
+                  className={`site-logo ${headerVariant === 'masthead' ? 'site-logo--masthead' : ''}${logoSize?.height > 0 ? ' site-logo--sized' : ''}${bannerLogo ? ' site-logo--banner' : ''}`}
                   onLoad={(event) => {
                     const { naturalWidth, naturalHeight } = event.currentTarget;
-                    setBannerLogo(naturalHeight > 0 && naturalWidth >= 2 * naturalHeight ? uploadedPrimary : null);
+                    setLoadedLogo({ src: uploadedPrimary, width: naturalWidth, height: naturalHeight });
                   }}
                   onError={logoRetry.onError}
                 />

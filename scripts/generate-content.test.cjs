@@ -259,6 +259,28 @@ test('publishes organization logo dimensions so the sponsor page can hold the lo
   assert.deepEqual(snapshot.imageDimensions, { [logo]: { width: 1200, height: 300 } });
 });
 
+test('publishes the header logo dimensions first, so the header holds its box on first paint', async () => {
+  const header = 'branding/brand/header.png';
+  const logo = 'cms-images/partners/logo.png';
+  const db = readFake({
+    config: { ...CONFIG, theme: { colors: {}, logos: { primary: ` ${header} ` } } },
+    collections: { cmsOrganizations: [{ __id: 'partner', name: 'Partner', visible: true, logoPath: logo }] },
+  });
+  const requested = [];
+  const snapshot = await readDeployment({
+    db,
+    storageBucket: 'demo-bucket',
+    async fetchImpl(url) {
+      const object = decodeURIComponent(new URL(url).pathname.split('/').at(-1));
+      requested.push(object);
+      const source = object.startsWith('branding/') ? header : logo;
+      return { ok: true, json: async () => ({ status: 'ready', sourceGeneration: '3', width: 480, height: 96, source, sizes: [] }) };
+    },
+  });
+  assert.deepEqual(requested, ['branding/brand/_sizes/manifest.json', 'cms-images/partners/_sizes/manifest.json']);
+  assert.deepEqual(snapshot.imageDimensions[header], { width: 480, height: 96 });
+});
+
 test('reads logo manifests after every content image, so logos never take their budget', async () => {
   const logo = 'cms-images/a-partners/logo.png';
   const photo = 'cms-images/z-gallery/photo.jpg';
