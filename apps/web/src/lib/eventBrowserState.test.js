@@ -60,7 +60,7 @@ it('isolates browser state and sign-out for the same account on one host', async
 
 it('keeps root keys readable without exposing old root state to mounted events', async () => {
   localStorage.setItem(`changeRequests.sent.${uid}`, '1');
-  sessionStorage.setItem('session-pitch-draft-v2', JSON.stringify({ title: 'Existing pitch' }));
+  sessionStorage.setItem('session-pitch-draft-v1', JSON.stringify({ title: 'Existing pitch' }));
 
   const mounted = await event('conference-first', '/conference/');
   expect(mounted.hasSentChangeRequest(uid)).toBe(false);

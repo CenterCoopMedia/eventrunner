@@ -311,8 +311,15 @@ describe('the pitch stepper', () => {
     expect(screen.queryByRole('button', { name: /Add a co-presenter/ })).toBeNull();
   });
 
-  it('asks for sign-in on the Review step', () => {
+  it('asks for sign-in on the Review step, and carries a one-page draft into the stepper', () => {
     pitchCall = NATIVE;
+    sessionStorage.setItem('session-pitch-draft-v1', JSON.stringify({
+      title: 'Old title', description: 'Old description', organization: '', format: 'Panel', submissionKey: 'legacy-key-0001',
+    }));
+    renderPitch('/pitch/session');
+    expect(screen.getByLabelText(/Session title/)).toHaveValue('Old title');
+    expect(sessionStorage.getItem('session-pitch-draft-v1')).toBeNull();
+    cleanup();
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ title: 'T', description: 'D', leadName: 'Ada' }));
     renderPitch('/pitch/review');
     expect(screen.getByText('Sign-in panel')).toBeInTheDocument();

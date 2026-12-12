@@ -101,7 +101,7 @@ function statedTrack(value) {
  * permanently unreachable as itself, because react-router always resolves
  * `/schedule/mine` to the personal-schedule route first. The admin editor
  * derives a new session's id from its title
- * (apps/web/src/admin/sessionDoc.js `sessionIdFromTitle`), so a session
+ * (apps/web/src/admin/sessionDoc.js `lockSessionId`), so a session
  * titled "Mine" is the ordinary way an operator would hit this by
  * accident, not an adversarial one — hence a clear, named error here
  * rather than a silent shadow. scripts/lib/site-manifest.cjs filters the

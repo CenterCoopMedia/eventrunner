@@ -79,7 +79,7 @@ const SYSTEM_PAGES_WITH_CHILDREN = new Set(
  * with a sitemap entry, it is unreachable as itself, because that path
  * always renders the personal schedule instead. The admin editor derives a
  * new session's id from its title (apps/web/src/admin/sessionDoc.js
- * `sessionIdFromTitle`), so a session titled "Mine" is the ordinary way an
+ * `lockSessionId`), so a session titled "Mine" is the ordinary way an
  * operator would produce this id by accident — rejected at the source in
  * functions/src/schedule/sessions.cjs `validateSessionShape`, and filtered
  * here too as a second, independent guard against a document written before
