@@ -18,13 +18,42 @@ import StatBlock from './StatBlock.jsx';
 import FactBlock from './FactBlock.jsx';
 import ListItemBlock from './ListItemBlock.jsx';
 import UnknownBlock from './UnknownBlock.jsx';
+import snapshotPages from '@generated/pagesData.js';
+import snapshotSiteContent from '@generated/siteContent.js';
+import { IS_DEMO } from '../../lib/demoMode.js';
 
 export const loadLatestUpdatesBlock = () => import('./LatestUpdatesBlock.jsx');
 export const BlockRecoveryContext = createContext(false);
 
+// One import per lazy renderer, shared by the page's early start
+// (loadBlockRenderers) and React.lazy. A fulfilled thenable lets a block
+// whose code already arrived render at once, with no placeholder.
+const LAZY_BLOCKS = {
+  map: () => import('./MapBlock.jsx'),
+  quote: () => import('./QuoteBlock.jsx'),
+  faq_item: () => import('./FaqItemBlock.jsx'),
+  link_group: () => import('./LinkGroupBlock.jsx'),
+  sponsor_package: () => import('./SponsorPackageBlock.jsx'),
+  gallery: () => import('./GalleryBlock.jsx'),
+  timeline: () => import('./TimelineBlock.jsx'),
+  banner: () => import('./BannerBlock.jsx'),
+};
+for (const type in LAZY_BLOCKS) {
+  const importer = LAZY_BLOCKS[type];
+  let loaded;
+  let pending;
+  // A failed load is forgotten, so an abandoned route prefetch cannot hand
+  // its failure to a later render (routePage clears its speculation alike).
+  const load = () => loaded || (pending ||= importer().then(
+    (module) => (loaded = module),
+    (error) => { pending = null; throw error; },
+  ));
+  LAZY_BLOCKS[type] = Object.assign(lazy(() => loaded ? { then: (resolve) => resolve(loaded) } : load()), { load });
+}
+
 export const BLOCK_RENDERERS = Object.freeze({
   // Keep the Home hero, information cards and opening copy ready for first
-  // paint. Add new block types with a dynamic import.
+  // paint. Add new block types to LAZY_BLOCKS.
   text: TextBlock,
   richtext: RichTextBlock,
   image: ImageBlock,
@@ -32,16 +61,43 @@ export const BLOCK_RENDERERS = Object.freeze({
   stat: StatBlock,
   fact: FactBlock,
   list_item: ListItemBlock,
-  map: lazy(() => import('./MapBlock.jsx')),
-  quote: lazy(() => import('./QuoteBlock.jsx')),
-  faq_item: lazy(() => import('./FaqItemBlock.jsx')),
-  link_group: lazy(() => import('./LinkGroupBlock.jsx')),
+  // Draws only once its updates subscription answers, so the page does not
+  // wait for its code.
   latest_updates: lazy(loadLatestUpdatesBlock),
-  sponsor_package: lazy(() => import('./SponsorPackageBlock.jsx')),
-  gallery: lazy(() => import('./GalleryBlock.jsx')),
-  timeline: lazy(() => import('./TimelineBlock.jsx')),
-  banner: lazy(() => import('./BannerBlock.jsx')),
+  ...LAZY_BLOCKS,
 });
+
+/** Start the code for every lazy renderer in `types` at once. The promise
+ * settles when each has loaded or failed (a failed one then goes to the
+ * page's chunk recovery, as before); null when no code is outstanding. */
+export function loadBlockRenderers(types) {
+  const loads = types.map((type) => LAZY_BLOCKS[type]?.load?.()).filter((load) => load?.then);
+  return loads.length ? Promise.allSettled(loads) : null;
+}
+
+/** A route importer that also waits for the block renderers its page uses
+ * in the built snapshot (#1580), so the page's loading state covers them
+ * and each block draws at its real height in the first frame. The
+ * catch-all route reads the address it opens at; content that arrives live,
+ * and a later page through the same importer, keep per-block placeholders.
+ * It waits on the snapshot even when a live edit has since removed a block:
+ * the renderer chunks ship with the route chunk from the same build and
+ * origin, and a failure settles, so it holds no longer than the route chunk
+ * could. Reading live content first would hold the route on that read. */
+export function withPageBlocks(importer, path) {
+  return () => {
+    // Named routes read no address (the snapshot renderer has none). The
+    // demo routes on the hash (HashRouter), as in /demo/#/faq.
+    const at = path !== '*' ? `/${path}`
+      : IS_DEMO ? globalThis.location.hash.slice(1).split('?')[0] || '/'
+        : globalThis.location.pathname.slice(import.meta.env.BASE_URL.length - 1);
+    const sections = new Set(snapshotPages.find((page) => page.path === at)?.sections?.map((section) => section.id));
+    return Promise.all([
+      importer(),
+      loadBlockRenderers(Object.values(snapshotSiteContent).filter((block) => sections.has(block?.section)).map((block) => block.blockType)),
+    ]).then(([module]) => module);
+  };
+}
 
 function MapPlaceholder({ address }) {
   return (
