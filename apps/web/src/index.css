@@ -2604,4 +2604,29 @@
     text-decoration-thickness: 2px;
     text-underline-offset: 0.2em;
   }
+
+  /* Forced colours paint backgrounds as Canvas, which erases a drawn fill,
+     and Chromium's native bar draws nothing at all. Every <progress> on the
+     site and in the admin gets a CanvasText edge and a Highlight fill. The
+     component rules for normal colours are more specific, so these win with
+     !important. */
+  progress {
+    forced-color-adjust: none;
+    appearance: none !important;
+    border: 1px solid CanvasText !important;
+    background-color: Canvas !important;
+    color: Highlight !important;
+  }
+
+  progress::-webkit-progress-bar {
+    background-color: Canvas !important;
+  }
+
+  progress::-webkit-progress-value {
+    background-color: Highlight !important;
+  }
+
+  progress::-moz-progress-bar {
+    background-color: Highlight !important;
+  }
 }

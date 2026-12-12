@@ -95,15 +95,28 @@ describe('BusyLabel', () => {
     expect(document.querySelectorAll('[data-announcer]')).toHaveLength(1);
   });
 
-  it('holds the pending words as the width while the late words wrap inside it', () => {
+  it('holds the pending width and the wrapped late height from the press', () => {
     render(
       <BusyLabel busy pending="Saving the session…">Save</BusyLabel>,
     );
-    advance(10000);
+    // At 320px the late words wrap to a second line. Their box is present,
+    // unseen, from the press, so the control does not grow at ten seconds.
     const late = screen.getByText('Still saving the session…');
-    expect(late).toHaveClass('w-0', 'min-w-full');
+    expect(late).toHaveClass('w-0', 'min-w-full', 'invisible');
+    expect(late).toHaveAttribute('aria-hidden', 'true');
+    advance(10000);
+    expect(late).not.toHaveClass('invisible');
+    expect(late).not.toHaveAttribute('aria-hidden');
     expect(screen.getByText('Saving the session…')).toHaveClass('invisible');
     expect(screen.getByText('Save')).toHaveClass('invisible');
+  });
+
+  it('keeps measured work on its pending words, with no late line for a screen reader', () => {
+    render(<button type="button" aria-busy="true"><BusyLabel busy measured pending="Sending to 3 recipients…">Send</BusyLabel></button>);
+    advance(60000);
+    expect(screen.getByRole('button')).toHaveAccessibleName('Sending to 3 recipients…');
+    expect(screen.queryByText('Still sending to 3 recipients…')).not.toBeInTheDocument();
+    expect(announcer()?.textContent ?? '').toBe('');
   });
 
   it('starts a fresh ten seconds for the next press', async () => {

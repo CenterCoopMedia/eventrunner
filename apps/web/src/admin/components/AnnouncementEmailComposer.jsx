@@ -282,7 +282,7 @@ function SendHistory({
                   aria-disabled={sending || send.busy ? 'true' : undefined}
                   onClick={() => { if (!sending && !send.busy) onContinue(send); }}
                 >
-                  <BusyLabel busy={continuingId === send.id} pending="Continuing the send…">Continue sending</BusyLabel>
+                  <BusyLabel busy={continuingId === send.id} measured pending="Continuing the send…">Continue sending</BusyLabel>
                 </button>
               ) : null}
             </div>
@@ -813,7 +813,7 @@ export default function AnnouncementEmailComposer() {
                       aria-disabled={busy || continuingId !== null ? 'true' : undefined}
                       onClick={confirmSend}
                     >
-                      <BusyLabel busy={busy === 'send'} pending={`Sending to ${recipients(count)}…`}>{`Send to ${recipients(count)}`}</BusyLabel>
+                      <BusyLabel busy={busy === 'send'} measured pending={`Sending to ${recipients(count)}…`}>{`Send to ${recipients(count)}`}</BusyLabel>
                     </button>
                     <button
                       type="button"
