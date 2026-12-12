@@ -43,10 +43,11 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { isStarterContent, publicContentDoc } from 'shared/seed';
 import snapshotSiteContent from '@generated/siteContent.js';
-import snapshotScheduleData, { speakers as snapshotSpeakers } from '@generated/scheduleData.js';
+import snapshotScheduleData from '@generated/scheduleData.js';
 import snapshotOrganizationsData from '@generated/organizationsData.js';
 import snapshotTimelineData from '@generated/timelineData.js';
 import snapshotPages from '@generated/pagesData.js';
@@ -54,6 +55,7 @@ import { updatesData as snapshotUpdates } from '@generated/updatesData.js';
 import { isPublicPage, offSectionIds } from 'shared/page';
 import { subscribeContentCollection, subscribeSpeakersPublic } from '../lib/contentSource.js';
 import { IS_DEMO } from '../lib/demoMode.js';
+import { readSpeakerSnapshot, subscribeSpeakerSnapshot } from '../lib/speakerSnapshot.js';
 import { publicSubscriptionsForRoute, RUNTIME_COLLECTIONS } from '../lib/publicSubscriptions.js';
 
 const ContentContext = createContext(null);
@@ -156,6 +158,7 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
   const [storedOverlay, setOverlay] = useState({ readSource, ...EMPTY_OVERLAY });
   const overlay = storedOverlay.readSource === readSource ? storedOverlay : EMPTY_OVERLAY;
   const [publicPagesConfirmed, setPublicPagesConfirmed] = useState(false);
+  const snapshotSpeakers = useSyncExternalStore(subscribeSpeakerSnapshot, readSpeakerSnapshot, readSpeakerSnapshot);
   const sessionRef = useRef(null);
   const requestedRef = useRef(new Set());
 
@@ -210,9 +213,10 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
     // Same != null rule as every other overlay: an empty live result is a
     // real answer (every speaker was removed or unapproved) and must empty
     // the directory; only "no result yet" or a listener error keeps the
-    // committed snapshot.
+    // committed snapshot. Routes that show speakers load the snapshot with
+    // their page (lib/speakerSnapshot.js); elsewhere it is empty.
     const speakers = prepareSpeakerDocs(
-      overlay.speakers != null ? overlay.speakers : snapshotSpeakers,
+      overlay.speakers != null ? overlay.speakers : snapshotSpeakers ?? [],
     );
     // Same != null rule: an empty live result empties the History list.
     const timeline = prepareTimelineDocs(
@@ -301,7 +305,7 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
       getPage,
       getPublicPage,
     };
-  }, [readSource, overlay, languageNeedsSchedule, publicPagesConfirmed]);
+  }, [readSource, overlay, snapshotSpeakers, languageNeedsSchedule, publicPagesConfirmed]);
 
   // Subscribe as soon as the page has a Timeline block, even while it has
   // no entries to render. The placement comes from raw content, independently

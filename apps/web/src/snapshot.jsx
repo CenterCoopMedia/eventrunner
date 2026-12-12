@@ -5,6 +5,7 @@ import { renderToPipeableStream } from 'react-dom/server';
 import { JSDOM } from 'jsdom';
 import { Router, createPath } from 'react-router';
 import AppRoot from './AppRoot.jsx';
+import { publicRoutes } from './routes.jsx';
 import { theme } from '@generated/eventConfig.js';
 import { resolveRootAttributes } from './lib/themeAttributes.js';
 import { readDemoDisplay } from './components/DemoBanner.jsx';
@@ -49,6 +50,9 @@ export async function renderSnapshots() {
   Object.assign(globalThis, { DOMParser: dom.window.DOMParser, Node: dom.window.Node });
   try {
     for (const route of ['/', '/schedule', '/speakers']) {
+      // Resolve the route's lazy branches first, as main.jsx does before it
+      // hydrates, so both render the same data.
+      await publicRoutes.find(({ path }) => `/${path}` === route)?.prefetch();
       for (const viewport of ['compact', 'standard', 'wide']) {
         routes.push({ route, viewport, html: await renderRoute(route, viewport) });
       }

@@ -14,7 +14,7 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { eventConfig, features } from '@generated/eventConfig.js';
 import { organizationsData } from '@generated/organizationsData.js';
-import { speakers } from '@generated/scheduleData.js';
+import { speakers } from '@generated/speakersData.js';
 
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig, features, theme: { preset: 'newsroom', mode: 'light' } }),

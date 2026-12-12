@@ -103,7 +103,6 @@ test('a session carries its recording link into the generated snapshot', () => {
   const [first, ...rest] = base.sessions;
   const out = emitScheduleData({
     sessions: [{ ...first, recordingUrl: 'https://video.example.org/watch?v=demo' }, ...rest],
-    speakers: base.speakers,
   });
   assert.match(out, /recordingUrl: 'https:\/\/video\.example\.org\/watch\?v=demo'/);
 });

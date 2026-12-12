@@ -187,9 +187,8 @@ async function importGenerated(dir, file) {
  * manifest built from a generated snapshot never carries `theme_color`/
  * `background_color`; that is `buildWebManifest`'s existing "only when
  * configured" behavior doing the right thing with what this path can
- * actually see, not a bug in this reader. scheduleData.js exports both
- * `scheduleData` (sessions) and `speakers` — one file, two collections,
- * because scripts/lib/emit.cjs emits them together.
+ * actually see, not a bug in this reader. scheduleData.js exports the
+ * sessions and speakersData.js the speakers.
  *
  * @param {{ generatedDir: string, importModule?: typeof importGenerated }} args
  * @returns {Promise<{ event: object, features: object, theme: object,
@@ -197,10 +196,11 @@ async function importGenerated(dir, file) {
  *                     updates: object[], blocks: object[], snapshotGeneratedAt: string|null }>}
  */
 async function readGeneratedSnapshot({ generatedDir, importModule = importGenerated }) {
-  const [eventConfigMod, pagesMod, scheduleMod, organizationsMod, updatesMod] = await Promise.all([
+  const [eventConfigMod, pagesMod, scheduleMod, speakersMod, organizationsMod, updatesMod] = await Promise.all([
     importModule(generatedDir, 'eventConfig.js'),
     importModule(generatedDir, 'pagesData.js'),
     importModule(generatedDir, 'scheduleData.js'),
+    importModule(generatedDir, 'speakersData.js'),
     importModule(generatedDir, 'organizationsData.js'),
     importModule(generatedDir, 'updatesData.js'),
   ]);
@@ -213,7 +213,7 @@ async function readGeneratedSnapshot({ generatedDir, importModule = importGenera
     theme: eventConfigMod.theme || {},
     pages: pagesMod.pagesData || [],
     sessions: scheduleMod.scheduleData || [],
-    speakers: scheduleMod.speakers || [],
+    speakers: speakersMod.speakers || [],
     organizations: organizationsMod.organizationsData || [],
     blocks: Object.values(siteContent ?? {}),
     updates: updatesMod.updatesData,

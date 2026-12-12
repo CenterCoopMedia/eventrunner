@@ -16,7 +16,8 @@ import ToastContext from '../contexts/ToastContext.jsx';
 import Schedule from './Schedule.jsx';
 import { formatSessionTimeRange, zonedDateTime } from '../lib/eventTime.js';
 
-vi.mock('@generated/scheduleData.js', () => ({ default: [], speakers: [] }));
+vi.mock('@generated/scheduleData.js', () => ({ default: [] }));
+vi.mock('@generated/speakersData.js', () => ({ speakers: [] }));
 
 // The aggregate counts (issue #165) are steered per test through this
 // holder; the hook module is replaced wholesale, so no listener attaches.
