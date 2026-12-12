@@ -71,7 +71,7 @@ describe('subscribeSessionMaterials (shared collection-wide listener)', () => {
     sub('s1', onNextB);
     expect(onSnapshotMock).toHaveBeenCalledTimes(1);
 
-    const [, onSuccess] = onSnapshotMock.mock.calls[0];
+    const [, , onSuccess] = onSnapshotMock.mock.calls[0];
     onSuccess({ docs: [{ id: 'm1', data: () => docRow('m1', 's1') }] });
 
     expect(onNextA).toHaveBeenCalledWith([docRow('m1', 's1')]);
@@ -84,7 +84,7 @@ describe('subscribeSessionMaterials (shared collection-wide listener)', () => {
     sub('s1', onNextS1);
     sub('s2', onNextS2);
 
-    const [, onSuccess] = onSnapshotMock.mock.calls[0];
+    const [, , onSuccess] = onSnapshotMock.mock.calls[0];
     onSuccess({
       docs: [
         { id: 'm1', data: () => docRow('m1', 's1') },
@@ -118,7 +118,7 @@ describe('subscribeSessionMaterials (shared collection-wide listener)', () => {
 
   it('a late subscriber immediately gets the already-known grouping for its session', () => {
     sub('s1', vi.fn());
-    const [, onSuccess] = onSnapshotMock.mock.calls[0];
+    const [, , onSuccess] = onSnapshotMock.mock.calls[0];
     onSuccess({ docs: [{ id: 'm1', data: () => docRow('m1', 's1') }] });
 
     const onNextLate = vi.fn();
@@ -132,7 +132,7 @@ describe('subscribeSessionMaterials (shared collection-wide listener)', () => {
     const onError = vi.fn();
     sub('s2', onNext, onError);
 
-    const [, , onListenerError] = onSnapshotMock.mock.calls[0];
+    const [, , , onListenerError] = onSnapshotMock.mock.calls[0];
     const err = new Error('permission denied');
     onListenerError(err);
 
