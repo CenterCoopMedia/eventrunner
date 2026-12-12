@@ -152,6 +152,11 @@ describe('SessionPitch before the call is known', () => {
       expect(status.closest('[aria-busy="true"]')).toBeNull();
       expect(status).toBeEmptyDOMElement();
       expect(screen.getByText('Checking submissions…')).toBeVisible();
+      // The check stands in the line "Submissions are open" takes, with no
+      // block padding, so the answer moves nothing below it (#615).
+      const shape = document.querySelector('.loading-state');
+      expect(shape).toContainElement(screen.getByText('Checking submissions…'));
+      expect(shape).not.toHaveClass('py-xl');
       expect(region).toHaveAttribute('aria-busy', 'true');
       expect(screen.queryByLabelText(/Session title/)).toBeNull();
       expect(screen.queryByRole('link', { name: /Open the pitch form/ })).toBeNull();
