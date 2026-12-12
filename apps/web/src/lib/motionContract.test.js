@@ -96,13 +96,14 @@ function motionProblems(stylesheet, loopAllowed = () => false, paintAllowed = ()
 }
 const stylesheetFile = (node) => path.relative(SRC, node.source.input.file);
 const controlPaint = (decl) => CONTROL_STYLES.has(stylesheetFile(decl));
-// The held-up figure (#1090): its moving part, its ampersand, and the
-// ampersand a busy public control draws.
+// The held-up figure (#1090): its moving part, its ampersand, the ampersand
+// a busy public button draws in its end padding, and the one a bookmark
+// draws in its glyph slot (#618).
 const HELD_FIGURE_LOOP = [
   '.held-figure__glyph',
   '.held-figure__part',
   ".public-action[aria-busy='true'][data-held-stage]::after",
-  ".public-text-control[aria-busy='true'][data-held-stage]::after",
+  ".public-text-control[data-held-slot][aria-busy='true'][data-held-stage] [data-held-glyph]::after",
 ];
 const pendingLoop = (decl) => {
   const selector = decl.parent.selector ?? '';

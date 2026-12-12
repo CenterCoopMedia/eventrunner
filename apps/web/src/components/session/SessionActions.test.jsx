@@ -255,7 +255,7 @@ describe('BookmarkAction', () => {
     }
   });
 
-  it('joins the one-figure queue with its own 1em glyph slot during a held write, keeping the label (#618)', async () => {
+  it('joins the one-figure queue with its own 1em glyph slot during a held write, keeping the label', async () => {
     vi.useFakeTimers();
     const uninstall = installBusyControlFigures(document.body);
     try {
