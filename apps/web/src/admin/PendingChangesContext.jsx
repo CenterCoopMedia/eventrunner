@@ -55,15 +55,14 @@ export function PendingChangesProvider({ children }) {
   // chunk, so the count line stays quiet (#1866). Each hold is released once;
   // `speak` asks the count line to say the total it ends on, for a caller
   // whose result line does not say it.
-  // hold is [holds open, speak on the last release].
-  const [hold, setHold] = useState([0, false]);
+  const [hold, setHold] = useState({ count: 0, speakOnRelease: false });
   const holdCountAnnouncements = useCallback(() => {
-    setHold(([count, speak]) => [count + 1, count > 0 && speak]);
+    setHold((current) => ({ count: current.count + 1, speakOnRelease: current.count > 0 && current.speakOnRelease }));
     let released = false;
-    return (options) => {
+    return ({ speak = false } = {}) => {
       if (released) return;
       released = true;
-      setHold(([count, speak]) => [count - 1, speak || !!options?.speak]);
+      setHold((current) => ({ count: current.count - 1, speakOnRelease: current.speakOnRelease || speak }));
     };
   }, []);
 
@@ -71,8 +70,8 @@ export function PendingChangesProvider({ children }) {
   const recount = useCallback(() => call('cmsEnsurePendingCounts', { force: true }), [call]);
 
   const value = useMemo(() => ({
-    quiet: hold[0] > 0,
-    speakOnRelease: hold[1],
+    quiet: hold.count > 0,
+    speakOnRelease: hold.speakOnRelease,
     holdCountAnnouncements,
     ready: state.counts !== null,
     counts: state.counts,
