@@ -42,13 +42,13 @@ import { isUnconfirmedError, isUnconfirmedFirestoreError } from '../lib/authedWr
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
+import LoadingState from '../components/LoadingState.jsx';
 import ProfilePhotoField from '../components/media/ProfilePhotoField.jsx';
 
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import { inputClass, primaryActionClass } from '../components/controlClasses.js';
 import { Checkbox, Radio } from '../components/forms/Choice.jsx';
 import BusyLabel from '../components/BusyLabel.jsx';
-import { useRouteWait } from '../lib/routeLoading.jsx';
 import { useRouteResult } from '../lib/routeResult.js';
 
 const UNCONFIRMED_PROFILE_TOAST =
@@ -177,8 +177,7 @@ export default function Profile() {
     } : current);
   }, [profile]);
 
-  // Account setup holds the page; its result is the profile form.
-  useRouteWait(Boolean(user) && (status === 'pending-account' || form == null));
+  // Account setup holds the page (its LoadingState); the result is the form.
   useRouteResult(Boolean(user) && status !== 'pending-account' && form != null);
 
   if (!user) {
@@ -197,10 +196,9 @@ export default function Profile() {
 
   if (status === 'pending-account' || form == null) {
     return (
-      <EmptyState
-        title="Setting up your account"
-        description="This takes a moment after your first sign-in. The form appears as soon as your account is ready."
-      />
+      <div className="mt-lg">
+        <LoadingState pageLoad label="Setting up your account…" />
+      </div>
     );
   }
 
