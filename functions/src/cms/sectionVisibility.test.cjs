@@ -7,7 +7,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { createCmsPublishHandler } = require('./publish.cjs');
-const { createGetSiteContentHandler } = require('./content.cjs');
 const { makeFakeDb } = require('./firestoreFake.cjs');
 const { writeDraft } = require('./store.cjs');
 const { visitorSectionStates, holdsBlock } = require('./sectionVisibility.cjs');
@@ -45,10 +44,10 @@ async function publish(db, collection, docIds) {
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
 }
 
+// The public read path: what firestore.rules lets a visitor read.
 async function publicContent(db) {
-  const res = { status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; }, set() { return this; } };
-  await createGetSiteContentHandler({ db })({ method: 'GET', headers: {} }, res);
-  return res.body.content.map((doc) => doc.id).sort();
+  const snap = await db.collection('cmsContent').where('visible', '==', true).get();
+  return snap.docs.map((doc) => doc.id).sort();
 }
 
 const save = (db, collection, docId, fields, visible = true) => writeDraft({ db, collection, docId, fields, visible, actor: ADMIN, now });

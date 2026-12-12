@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { makeFakeDb } = require('./firestoreFake.cjs');
 const store = require('./store.cjs');
 const { createSavePageHandler, validatePageDoc } = require('./pages.cjs');
-const { createCmsCreateContentHandler, createCmsUpdateContentHandler, createGetSiteContentHandler,
+const { createCmsCreateContentHandler, createCmsUpdateContentHandler,
   DELETE_FIELD_SENTINEL } = require('./content.cjs');
 const { publicContentDoc } = require('shared/seed');
 const { pageEditRevision } = require('shared/page');
@@ -79,9 +79,9 @@ test('authorized paired draft/publish cycles keep draft translations private acr
     assert.equal((await save(deps, entry, { ...fields, translations: { es: privateVariant } })).statusCode, 200);
     assert.deepEqual(deps.db.read(entry.collection, entry.id).translations, { es: entry.spanish });
     assert.ok(!snapshot(entry, deps.db.read(entry.collection, entry.id)).includes('PRIVATE_UNPUBLISHED_TRANSLATION'));
-    const res = response();
-    await createGetSiteContentHandler(deps)({ method: 'GET' }, res);
-    assert.ok(!JSON.stringify(res.body).includes('PRIVATE_UNPUBLISHED_TRANSLATION'));
+    const visible = await deps.db.collection('cmsContent').where('visible', '==', true).get();
+    const publicRead = visible.docs.map((doc) => ({ id: doc.id, ...publicContentDoc(doc.data()) }));
+    assert.ok(!JSON.stringify(publicRead).includes('PRIVATE_UNPUBLISHED_TRANSLATION'));
 
     // A source-only API edit merges over the paired draft, rather than erasing it.
     if (entry.collection !== 'cmsPages') {
