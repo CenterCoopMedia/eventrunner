@@ -1,6 +1,7 @@
 import { routePage } from './lib/routePage.jsx';
 import { loadSpecimenPage, SPECIMEN_PATH } from './pages/specimen/specimenRoute.js';
 import { loadPresetRemaps } from './lib/presetRemaps.js';
+import { loadSpeakerSnapshot } from './lib/speakerSnapshot.js';
 
 function pageRoute(path, importer, label, chunkName, shape) {
   return Object.assign(routePage(importer, { chunkName }), { path, label, shape });
@@ -13,16 +14,19 @@ export const adminRoute = Object.assign(routePage(
   { chunkName: 'AdminApp' },
 ), { path: 'admin/*' });
 
+// Pages that show speakers load the speakers snapshot beside their chunk.
+const withSpeakers = (importer) => () => Promise.all([importer(), loadSpeakerSnapshot()]).then(([module]) => module);
+
 // Route rendering and intent matching use these same paths and importers.
 // Reserved paths (speaker, ticket, profile, schedule) also receive links
 // from email and must take precedence over the CMS catch-all.
 export const publicRoutes = [
-  pageRoute('schedule', () => import('./pages/Schedule.jsx'), 'schedule', 'Schedule', 'schedule'),
-  pageRoute('schedule/mine', () => import('./pages/MySchedule.jsx'), 'your schedule', 'MySchedule', 'schedule'),
-  pageRoute('schedule/user/:uid', () => import('./pages/SharedSchedule.jsx'), 'shared schedule', 'SharedSchedule', 'schedule'),
-  pageRoute('schedule/:sessionId', () => import('./pages/SessionDetail.jsx'), 'session', 'SessionDetail'),
-  pageRoute('speakers', () => import('./pages/Speakers.jsx'), 'speakers', 'Speakers', 'directory'),
-  pageRoute('speakers/:slug', () => import('./pages/SpeakerDetail.jsx'), 'speaker', 'SpeakerDetail'),
+  pageRoute('schedule', withSpeakers(() => import('./pages/Schedule.jsx')), 'schedule', 'Schedule', 'schedule'),
+  pageRoute('schedule/mine', withSpeakers(() => import('./pages/MySchedule.jsx')), 'your schedule', 'MySchedule', 'schedule'),
+  pageRoute('schedule/user/:uid', withSpeakers(() => import('./pages/SharedSchedule.jsx')), 'shared schedule', 'SharedSchedule', 'schedule'),
+  pageRoute('schedule/:sessionId', withSpeakers(() => import('./pages/SessionDetail.jsx')), 'session', 'SessionDetail'),
+  pageRoute('speakers', withSpeakers(() => import('./pages/Speakers.jsx')), 'speakers', 'Speakers', 'directory'),
+  pageRoute('speakers/:slug', withSpeakers(() => import('./pages/SpeakerDetail.jsx')), 'speaker', 'SpeakerDetail'),
   pageRoute('sponsors', () => import('./pages/Sponsors.jsx'), 'sponsors', 'Sponsors', 'directory'),
   pageRoute('sponsors/:slug', () => import('./pages/SponsorDetail.jsx'), 'sponsor', 'SponsorDetail'),
   pageRoute('updates', () => import('./pages/Updates.jsx'), 'updates', 'Updates'),
@@ -31,7 +35,7 @@ export const publicRoutes = [
   pageRoute('signin', () => import('./pages/Login.jsx'), 'sign in', 'Login'),
   pageRoute('speaker/accept', () => import('./pages/SpeakerAccept.jsx'), 'speaker invitation', 'SpeakerAccept'),
   pageRoute('speaker/profile/:stepSlug?', () => import('./pages/SpeakerProfile.jsx'), 'speaker profile', 'SpeakerProfile'),
-  pageRoute('speaker/dashboard', () => import('./pages/SpeakerDashboard.jsx'), 'speaker dashboard', 'SpeakerDashboard'),
+  pageRoute('speaker/dashboard', withSpeakers(() => import('./pages/SpeakerDashboard.jsx')), 'speaker dashboard', 'SpeakerDashboard'),
   pageRoute('ticket/claim', () => import('./pages/TicketClaim.jsx'), 'ticket claim', 'TicketClaim'),
   pageRoute('tickets', () => import('./pages/Tickets.jsx'), 'tickets', 'Tickets'),
   pageRoute('tickets/status', () => import('./pages/TicketStatus.jsx'), 'order status', 'TicketStatus'),

@@ -300,18 +300,17 @@ function emitUpdatesData({ updates = [], snapshotGeneratedAt = null }) {
 }
 
 /**
- * scheduleData.js — published cmsSchedule docs plus the speaker list.
+ * scheduleData.js — published cmsSchedule docs.
  *
- * @param {{ sessions: object[], speakers: object[] }} args
+ * @param {{ sessions: object[] }} args
  * @returns {string}
  */
-function emitScheduleData({ sessions, speakers }) {
+function emitScheduleData({ sessions }) {
   const sortedSessions = [...sessions].sort(
     (a, b) => String(a.dayId).localeCompare(String(b.dayId)) ||
       (a.order ?? 0) - (b.order ?? 0) ||
       a.id.localeCompare(b.id),
   );
-  const sortedSpeakers = [...speakers].sort((a, b) => a.id.localeCompare(b.id));
   return [
     header([
       'GENERATED FILE — committed public demo copy (ADR 0001, decision 4).',
@@ -325,9 +324,33 @@ function emitScheduleData({ sessions, speakers }) {
     '',
     `export const scheduleData = ${jsValue(sortedSessions.map(stripBookkeeping))};`,
     '',
-    `export const speakers = ${jsValue(sortedSpeakers.map(stripBookkeeping))};`,
-    '',
     'export default scheduleData;',
+    '',
+  ].join('\n');
+}
+
+/**
+ * speakersData.js — the published speaker list. It is its own module so the
+ * app loads it only with the pages that show speakers.
+ *
+ * @param {{ speakers: object[] }} args
+ * @returns {string}
+ */
+function emitSpeakersData({ speakers }) {
+  const sorted = [...speakers].sort((a, b) => a.id.localeCompare(b.id));
+  return [
+    header([
+      'GENERATED FILE — committed public demo copy (ADR 0001, decision 4).',
+      '',
+      'Regenerate with:  node scripts/generate-content.cjs --demo',
+      '',
+      'Shape mirrors published speakers_public docs. The historical demo uses',
+      'only approved public speaker names and affiliations; no private contacts.',
+    ]),
+    '',
+    `export const speakers = ${jsValue(sorted.map(stripBookkeeping))};`,
+    '',
+    'export default speakers;',
     '',
   ].join('\n');
 }
@@ -442,6 +465,7 @@ function emitAll(snapshot) {
     'pagesData.js': emitPagesData(snapshot.pages),
     'updatesData.js': emitUpdatesData(snapshot),
     'scheduleData.js': emitScheduleData(snapshot),
+    'speakersData.js': emitSpeakersData(snapshot),
     'organizationsData.js': emitOrganizationsData(snapshot.organizations),
     'timelineData.js': emitTimelineData(snapshot.timeline),
     'theme.css': emitThemeCss(snapshot.theme),
@@ -454,6 +478,7 @@ module.exports = {
   emitSiteContent,
   emitPagesData,
   emitScheduleData,
+  emitSpeakersData,
   emitOrganizationsData,
   emitTimelineData,
   emitThemeCss,
