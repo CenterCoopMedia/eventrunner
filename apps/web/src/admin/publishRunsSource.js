@@ -5,20 +5,51 @@
 // non-admin's listener errors, which is the fail-soft path.
 import { collection, doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { db } from '../firebase.js';
-import { afterServerConfirms, SERVER_CONFIRMATION, subscribeWithRetry } from '../lib/retrySubscription.js';
+import { SERVER_CONFIRMATION, subscribeWithRetry } from '../lib/retrySubscription.js';
 import { listenWithRetry } from './pendingChangesSource.js';
 
-export function subscribePublishRun(id, onNext) {
+/**
+ * The row of one publish run. `onLost` hears that the listener lost the
+ * server: an error, or a snapshot from the cache after the server confirmed
+ * one. A caller waiting on the row's next server state stops waiting then.
+ *
+ * `onUnconfirmed(true)` hears a cache snapshot before the first server one,
+ * and `onUnconfirmed(false)` the first server snapshot. Firestore raises a
+ * listener's first snapshot from the cache only when the cache has the
+ * document or earlier results for it, or the client is offline
+ * (QueryListener.shouldRaiseInitialEvent, @firebase/firestore 4.17.2). A new
+ * run's row is not cached when its listener starts, so an online listener
+ * gives no such snapshot; one means offline. A resumed run's row may be
+ * cached, and its server snapshot follows one round trip later (#1866).
+ */
+export function subscribePublishRun(id, onNext, onLost, onUnconfirmed) {
   return subscribeWithRetry(
-    (onError) => onSnapshot(
-      doc(db, 'cmsPublishQueue', id),
-      SERVER_CONFIRMATION,
-      afterServerConfirms((snapshot) => {
-        if (snapshot.exists()) onNext(snapshot.data());
-      }),
-      onError,
-    ),
-    (error) => console.warn('cmsPublishQueue active admin subscription failed; retrying.', error),
+    (onError) => {
+      let confirmed = false;
+      return onSnapshot(
+        doc(db, 'cmsPublishQueue', id),
+        SERVER_CONFIRMATION,
+        (snapshot) => {
+          const fromCache = Boolean(snapshot.metadata?.fromCache);
+          if (!confirmed) {
+            if (fromCache) {
+              onUnconfirmed?.(true);
+              return;
+            }
+            confirmed = true;
+            onUnconfirmed?.(false);
+          } else if (fromCache) {
+            onLost?.();
+          }
+          if (snapshot.exists()) onNext(snapshot.data());
+        },
+        onError,
+      );
+    },
+    (error) => {
+      console.warn('cmsPublishQueue active admin subscription failed; retrying.', error);
+      onLost?.();
+    },
   );
 }
 

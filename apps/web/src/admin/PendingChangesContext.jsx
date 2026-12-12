@@ -1,9 +1,10 @@
 // The shell reads one server-maintained count document. The Unpublished
 // changes page loads its own rows only while it is open.
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAdminApi } from './adminApi.js';
 import { COLLECTION_CHOICES, pendingSentence } from './collectionWords.js';
 import { subscribePendingCounts } from './pendingCountsSource.js';
+import { PendingChangesContext, usePendingChanges } from './pendingChangesValue.js';
 import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
 
 // A count that keeps failing is ours to fix, not the organizer's: the page
@@ -29,9 +30,6 @@ function reportLastingFailure(error) {
   }).then((delivered) => { reportState = delivered ? 'sent' : 'idle'; });
 }
 
-const PendingChangesContext = createContext(null);
-const OUTSIDE = { ready: false, total: 0 };
-
 export function PendingChangesProvider({ children }) {
   const call = useAdminApi();
   const [state, setState] = useState({ counts: null, error: null });
@@ -53,22 +51,40 @@ export function PendingChangesProvider({ children }) {
     );
   }, [call]);
 
+  // While this tab's own publish runs, its progress line speaks for each
+  // chunk, so the count line stays quiet (#1866). Each hold is released once;
+  // `speak` asks the count line to say the total it ends on, for a caller
+  // whose result line does not say it.
+  const [hold, setHold] = useState({ count: 0, speakOnRelease: false });
+  const holdCountAnnouncements = useCallback(() => {
+    setHold((current) => ({ count: current.count + 1, speakOnRelease: current.count > 0 && current.speakOnRelease }));
+    let released = false;
+    return ({ speak = false } = {}) => {
+      if (released) return;
+      released = true;
+      setHold((current) => ({ count: current.count - 1, speakOnRelease: current.speakOnRelease || speak }));
+    };
+  }, []);
+
+  // Stable across holds, so a recount timer is not restarted by one.
+  const recount = useCallback(() => call('cmsEnsurePendingCounts', { force: true }), [call]);
+
   const value = useMemo(() => ({
+    quiet: hold.count > 0,
+    speakOnRelease: hold.speakOnRelease,
+    holdCountAnnouncements,
     ready: state.counts !== null,
     counts: state.counts,
-    recount: () => call('cmsEnsurePendingCounts', { force: true }),
+    recount,
     error: state.error,
     total: COLLECTION_CHOICES.reduce((total, { id }) => total + (state.counts?.[id] ?? 0), 0),
     sentence: pendingSentence(state.counts),
-  }), [state, call]);
+  }), [state, recount, hold, holdCountAnnouncements]);
 
   return <PendingChangesContext.Provider value={value}>{children}</PendingChangesContext.Provider>;
 }
 
-/** The shell's unpublished count; outside a provider it is never ready. */
-export function usePendingChanges() {
-  return useContext(PendingChangesContext) ?? OUTSIDE;
-}
+export { usePendingChanges };
 
 // Long enough for the count document and the draft listeners, which change
 // in one server transaction, to both deliver.

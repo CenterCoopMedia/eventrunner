@@ -24,7 +24,8 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { useDirtyDrafts } from '../useDirtyDrafts.js';
-import { useRecountWhenDrifted } from '../PendingChangesContext.jsx';
+import { usePendingChanges, useRecountWhenDrifted } from '../PendingChangesContext.jsx';
+import { pendingCountWords } from '../components/PendingChangesCount.jsx';
 import usePublishRun from '../usePublishRun.js';
 import { subscribeFailedPublishRuns, subscribeRecentPublishRuns } from '../publishRunsSource.js';
 import { countWords } from '../collectionWords.js';
@@ -39,6 +40,7 @@ import { useAdminPages } from '../useAdminPages.js';
 import { formatPublishedAt } from '../versionHistory.js';
 import { versionAuthor, versionRecordName } from './versionDisplay.js';
 import { useComingSoon } from '../../lib/launchSource.js';
+import { announce, prepareAnnouncer } from '../../lib/announce.js';
 import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
 import {
   Notice,
@@ -81,7 +83,24 @@ function errorText(err) {
   return 'The changes could not be published. Try again.';
 }
 
-function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice, resultRef, progressRun }) {
+// A publish's result line, said once its run has ended. The words for what
+// remains arrive after "Published.", so the line holds their box from the
+// start and nothing below it moves (#1866).
+const PUBLISHED_RESERVE = 'Published. 999 unpublished changes remain.';
+function remainingWords(total) {
+  if (total === 0) return 'No unpublished changes.';
+  return `${pendingCountWords(total)} ${total === 1 ? 'remains' : 'remain'}.`;
+}
+function PublishedLine({ rest }) {
+  return (
+    <span className="inline-grid">
+      <span className="[grid-area:1/1]">{rest ? `Published. ${rest}` : 'Published.'}</span>
+      <span aria-hidden="true" className="invisible [grid-area:1/1]">{PUBLISHED_RESERVE}</span>
+    </span>
+  );
+}
+
+function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice, resultRef, progressRun, quiet }) {
   const { choice, rows } = group;
   const key = `collection:${choice.id}`;
   // Past the server's cap the control stays, unavailable, and names why:
@@ -116,7 +135,7 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
     >
       {progressRun ? <PublishRunProgress run={progressRun} /> : null}
       <div ref={resultRef} tabIndex={-1} className="admin-row-result">
-        <ActionFeedback message={notice?.message} tone={notice?.tone} />
+        <ActionFeedback message={notice?.message} tone={notice?.tone} announce={notice?.announce !== false} />
       </div>
       {tooMany ? (
         <p id={whyId} className="px-md pb-sm text-admin-sm text-admin-ink-secondary">
@@ -126,6 +145,7 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
       {rows.length > 0 ? (
         <div role="region" aria-label={`${choice.label} with unpublished changes, newest first`} className="px-md pb-md" data-collection={choice.id}>
           <RecordList
+            quiet={quiet}
             name={`${choice.label} with unpublished changes, newest first`}
             noun={{ one: choice.singular, other: choice.plural }}
             items={rows}
@@ -204,9 +224,18 @@ export default function AdminUnpublishedChanges() {
   // same admins can put the coming-soon page back. Both ask first.
   const comingSoon = useComingSoon();
   const [launchDialog, setLaunchDialog] = useState(null);
+  const sayAfterClose = useRef(false);
   const [launchError, setLaunchError] = useState(null);
   const call = useAdminApi();
-  const { publish: publishTracked, run } = usePublishRun(call);
+  const { ready: pendingReady, total: pendingTotal, error: pendingError } = usePendingChanges();
+  // Set while "Published." waits for the run's end (#1866).
+  const awaitingRef = useRef(false);
+  // The line states what remains only after a final count from a count
+  // listener that is not failing; otherwise the count line says it.
+  const countLive = pendingReady && !pendingError;
+  const { publish: publishTracked, run, settled, holding } = usePublishRun(call, {
+    statesRemaining: (outcome) => outcome === 'final' && awaitingRef.current && countLive,
+  });
   const { showToast } = useToast();
 
   const [busyKey, setBusyKey] = useState(null);
@@ -239,6 +268,70 @@ export default function AdminUnpublishedChanges() {
     }
   });
 
+  // The run has ended: complete the line with the count the shell ends on,
+  // or, when that count is not known, leave "Published." alone and let the
+  // count line say it. The finished line is said once: focus moves to it if
+  // focus is on the pressed control or has fallen to the page; if focus is
+  // already on the line, or the organizer has moved on, the announcer says it.
+  const completed = useRef(null);
+  const takeBack = useRef(null);
+  useEffect(() => {
+    if (notice?.awaiting) prepareAnnouncer(resultRef.current);
+  }, [notice]);
+  // A modal makes the page's region inert, so a dialog opened during the run
+  // gets its own region before the line can arrive (its effect has opened it).
+  useEffect(() => {
+    if (launchDialog) prepareAnnouncer(document.querySelector('dialog[open]'));
+    else if (sayAfterClose.current) {
+      // The launch dialog has closed, so the page's region is no longer inert.
+      sayAfterClose.current = false;
+      takeBack.current?.();
+      takeBack.current = announce(resultRef.current, 'Published.');
+    }
+  }, [launchDialog]);
+  useEffect(() => {
+    if (!settled || !awaitingRef.current) return;
+    awaitingRef.current = false;
+    const rest = settled.remaining ? remainingWords(pendingTotal) : '';
+    completed.current = rest ? `Published. ${rest}` : 'Published.';
+    setNotice((current) => (current?.awaiting
+      ? { ...current, awaiting: false, message: <PublishedLine rest={rest} /> }
+      : current));
+  }, [settled, pendingTotal]);
+  useEffect(() => {
+    const text = completed.current;
+    const result = resultRef.current;
+    if (!text || notice?.awaiting || !result) return;
+    completed.current = null;
+    const active = document.activeElement;
+    if (!active || active === document.body || active === pressedRef.current) {
+      result.focus({ preventScroll: true });
+    } else {
+      // The region where focus is: an open dialog's, or the page's.
+      takeBack.current = announce(active ?? result, text);
+    }
+  });
+
+  // Another action is about to replace a "Published." that still waits for
+  // its run (a second publish, or a site-launch result). The line will not
+  // be completed: the count line says the count instead (statesRemaining is
+  // false once awaitingRef is), and "Published." is said where focus is,
+  // unless focus is on the line and the reader heard it there. A closing
+  // launch dialog defers it to the page's region, after the close.
+  function endWaitingLine(afterClose) {
+    completed.current = null;
+    if (!awaitingRef.current) return;
+    awaitingRef.current = false;
+    if (afterClose) {
+      sayAfterClose.current = true;
+      return;
+    }
+    const active = document.activeElement;
+    if (active && active === resultRef.current) return;
+    takeBack.current?.();
+    takeBack.current = announce(active ?? resultRef.current, 'Published.');
+  }
+
   const resultKey = notice?.key ?? busyKey;
   const groups = groupPending(docsByCollection).map((group) => {
     const docs = new Map((docsByCollection[group.choice.id] ?? []).map((doc) => [doc.id, doc]));
@@ -257,6 +350,12 @@ export default function AdminUnpublishedChanges() {
     busyRef.current = true;
     pressedRef.current = event.currentTarget;
     resultShownRef.current = false;
+    if (awaitingRef.current) endWaitingLine();
+    else {
+      completed.current = null;
+      takeBack.current?.();
+      takeBack.current = null;
+    }
     setBusyKey(key);
     setNotice(null);
     let result;
@@ -271,7 +370,12 @@ export default function AdminUnpublishedChanges() {
       setBusyKey(null);
     }
     const message = result.ok && !resumeRow?.mediaReplacement ? 'Published.' : result.message;
-    setNotice({ key, tone: result.ok ? 'ok' : 'error', message });
+    // "Published." shows at once. It is said, with what remains, when the
+    // run's last count arrives (the effect below).
+    awaitingRef.current = message === 'Published.';
+    setNotice(message === 'Published.'
+      ? { key, tone: 'ok', message: <PublishedLine />, announce: false, awaiting: true }
+      : { key, tone: result.ok ? 'ok' : 'error', message });
     showToast(message, result.ok ? { announce: false } : { tone: 'error', announce: false });
   }
 
@@ -289,6 +393,7 @@ export default function AdminUnpublishedChanges() {
       if (err?.code === 'unconfirmed') {
         // The change may be stored, so it is not reported as failed. The
         // shared message says how to check (lib/authedWrite.js).
+        endWaitingLine(true);
         setLaunchDialog(null);
         setNotice({ key, tone: 'error', message: err.message });
         return;
@@ -304,6 +409,7 @@ export default function AdminUnpublishedChanges() {
     const message = key === 'open'
       ? 'The site is open. Visitors now see the full site.'
       : 'Visitors now see the coming-soon page.';
+    endWaitingLine(true);
     setLaunchDialog(null);
     setNotice({ key, tone: 'ok', message });
     showToast(message, { announce: false });
@@ -381,7 +487,7 @@ export default function AdminUnpublishedChanges() {
               </Link>
             ) : null}
             {!localResult ? <div ref={resultRef} tabIndex={-1} className="basis-full empty:hidden">
-              <ActionFeedback message={notice?.message} tone={notice?.tone} />
+              <ActionFeedback message={notice?.message} tone={notice?.tone} announce={notice?.announce !== false} />
             </div> : null}
           </>
         }
@@ -453,6 +559,7 @@ export default function AdminUnpublishedChanges() {
               notice={notice?.key === `collection:${group.choice.id}` ? notice : null}
               resultRef={resultKey === `collection:${group.choice.id}` ? resultRef : undefined}
               progressRun={resultKey === `collection:${group.choice.id}` ? run : null}
+              quiet={holding}
             />
           ))}
         </>
