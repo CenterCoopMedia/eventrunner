@@ -460,7 +460,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/firebase/emulators
-          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/dev/firebase.cjs') }}
+          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: firebase-emulators-${{ runner.os }}-
       - name: Run rules tests
         run: npm run test:rules
@@ -526,7 +526,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/firebase/emulators
-          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/dev/firebase.cjs') }}
+          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: firebase-emulators-${{ runner.os }}-
       - name: Install the pinned Chromium sandbox helper
         timeout-minutes: 2
@@ -580,7 +580,9 @@ jobs:
         id: e2e_journeys
         if: ${{ !cancelled() && steps.chromium_sandbox.outcome == 'success' }}
         # Use the same emulator wrapper as npm run test:e2e for captured mail.
-        run: bash scripts/dev/run-e2e.sh
+        run: |
+          if [ "${{ matrix.shard }}" = 3 ]; then bash scripts/ci/zz-e2e-monitor.sh & fi
+          bash scripts/dev/run-e2e.sh
       - name: Build the public demo for visual evidence
         id: demo_builds
         # One shard builds the demo evidence; the other two only run specs.
