@@ -22,6 +22,7 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('../firebase.js', () => ({ db: {} }));
 
 const { subscribeContentCollection, subscribeSpeakersPublic } = await import('./contentSource.js');
+const { hasStalePublicReads } = await import('./savedPublicBuild.js');
 
 describe('subscribeContentCollection', () => {
   beforeEach(() => {
@@ -256,5 +257,30 @@ describe('an empty answer from the cache', () => {
     // The server confirms everything was unpublished.
     answer({ docs: [], metadata: { fromCache: false } });
     expect(onNext).toHaveBeenLastCalledWith([]);
+  });
+
+  it.each(readers)('%s still reports a dropped cache answer to a saved page', (name, subscribe) => {
+    const marker = document.createElement('meta');
+    marker.name = 'eventrunner-saved-build';
+    marker.content = 'revision|2026-12-12T15:00:00Z|2026-12-12T14:00:00Z';
+    document.head.append(marker);
+    try {
+      let answer;
+      onSnapshotMock.mockImplementation((_target, _options, success) => {
+        answer = success;
+        return vi.fn();
+      });
+      const onNext = vi.fn();
+      subscribe(onNext);
+
+      answer({ docs: [], metadata: { fromCache: false } });
+      expect(hasStalePublicReads([name])).toBe(false);
+      // A reattached listener answers from an empty cache: the content stays, the confirmation does not.
+      answer({ docs: [], metadata: { fromCache: true } });
+      expect(onNext).toHaveBeenCalledTimes(1);
+      expect(hasStalePublicReads([name])).toBe(true);
+    } finally {
+      marker.remove();
+    }
   });
 });
