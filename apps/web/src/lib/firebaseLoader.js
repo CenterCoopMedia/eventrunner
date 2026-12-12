@@ -35,9 +35,52 @@ export function loadFirebase() {
   return runtime;
 }
 
-/** The next frame after a painted frame; no timer or idle delay. */
+/** The next frame after a painted frame, then the hero; no timer or idle delay. */
 function afterPaint() {
-  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (loadingHeroes().length) heroSettled().then(resolve);
+    else resolve();
+  })));
+}
+
+/** Visible high-priority images (the hero) still loading. A lazy or unrendered one may never load. */
+function loadingHeroes() {
+  return [...document.querySelectorAll('img[fetchpriority="high"]')].filter((img) =>
+    !img.complete && img.loading !== 'lazy' && img.checkVisibility?.() !== false);
+}
+
+/**
+ * Settles once every loading hero has loaded, failed or left the document,
+ * so the SDK does not share its bandwidth (#625). A hero that replaces one
+ * that left (a new size set renders a new element) is waited for in turn.
+ * The caller checks loadingHeroes() first.
+ */
+function heroSettled() {
+  const pending = new Set();
+  const seen = new WeakSet();
+  return new Promise((resolve) => {
+    const observer = new MutationObserver(() => {
+      watch();
+      for (const img of pending) if (!img.isConnected) settle(img);
+    });
+    function settle(img) {
+      if (!pending.delete(img) || pending.size) return;
+      observer.disconnect();
+      resolve();
+    }
+    function watch() {
+      for (const img of loadingHeroes()) {
+        if (seen.has(img)) continue;
+        seen.add(img);
+        pending.add(img);
+        img.addEventListener('load', () => settle(img), { once: true });
+        img.addEventListener('error', () => settle(img), { once: true });
+      }
+    }
+    watch();
+    if (!pending.size) return resolve();
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  });
 }
 
 export function firebaseReady() {

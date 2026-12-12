@@ -43,6 +43,92 @@ describe('Firebase startup', () => {
     expect(loadFirebase()).toBe(loadFirebase());
   });
 
+  describe('a loading hero image', () => {
+    afterEach(() => { document.body.replaceChildren(); });
+
+    function hero({ loading, visible = true } = {}) {
+      const img = document.createElement('img');
+      img.setAttribute('fetchpriority', 'high');
+      if (loading) img.loading = loading;
+      Object.defineProperty(img, 'complete', { configurable: true, value: false });
+      img.checkVisibility = () => visible;
+      document.body.append(img);
+      return img;
+    }
+    async function settle() { for (let i = 0; i < 5; i += 1) await Promise.resolve(); }
+
+    it.each(['load', 'error'])('holds the SDK until the hero fires %s, with no timer', async (event) => {
+      const img = hero();
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      paint();
+      await settle();
+      expect(imported).toBe(0);
+      img.dispatchEvent(new Event(event));
+      await ready;
+      expect(imported).toBe(1);
+    });
+
+    it('waits for every high-priority image', async () => {
+      const first = hero();
+      const second = hero();
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      paint();
+      first.dispatchEvent(new Event('load'));
+      await settle();
+      expect(imported).toBe(0);
+      second.dispatchEvent(new Event('error'));
+      await ready;
+      expect(imported).toBe(1);
+    });
+
+    it('releases the wait when the hero is removed before it settles', async () => {
+      const img = hero();
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      paint();
+      await settle();
+      expect(imported).toBe(0);
+      img.replaceWith(document.createElement('img'));
+      await ready;
+      expect(imported).toBe(1);
+    });
+
+    it('waits for a loading hero that replaces the first one', async () => {
+      const first = hero();
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      paint();
+      const next = hero();
+      first.remove();
+      await settle();
+      expect(imported).toBe(0);
+      next.dispatchEvent(new Event('load'));
+      await ready;
+      expect(imported).toBe(1);
+    });
+
+    it('does not wait for a lazy hero or one in a hidden parent', async () => {
+      hero({ loading: 'lazy' });
+      hero({ visible: false });
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      paint();
+      await ready;
+      expect(imported).toBe(1);
+    });
+
+    it('does not wait on a signed-in route', async () => {
+      hero();
+      history.replaceState(null, '', '/profile');
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      await firebaseReady();
+      expect(frames).toHaveLength(0);
+      expect(imported).toBe(1);
+    });
+  });
+
   it.each(['/admin', '/profile', '/dashboard', '/tickets/mine', '/signin'])('loads immediately on %s', async (path) => {
     history.replaceState(null, '', path);
     const { firebaseReady } = await import('./firebaseLoader.js');
