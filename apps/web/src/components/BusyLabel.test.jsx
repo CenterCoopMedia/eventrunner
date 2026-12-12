@@ -95,15 +95,17 @@ describe('BusyLabel', () => {
     expect(document.querySelectorAll('[data-announcer]')).toHaveLength(1);
   });
 
-  it('holds the pending width and the wrapped late height from the press', () => {
-    render(
-      <BusyLabel busy pending="Saving the session…">Save</BusyLabel>,
+  it('holds the pending width and the wrapped late height from the first render', () => {
+    const { rerender } = render(
+      <BusyLabel busy={false} pending="Saving the session…">Save</BusyLabel>,
     );
     // At 320px the late words wrap to a second line. Their box is present,
-    // unseen, from the press, so the control does not grow at ten seconds.
+    // unseen, at rest and from the press, so the control never changes size.
     const late = screen.getByText('Still saving the session…');
     expect(late).toHaveClass('w-0', 'min-w-full', 'invisible');
     expect(late).toHaveAttribute('aria-hidden', 'true');
+    rerender(<BusyLabel busy pending="Saving the session…">Save</BusyLabel>);
+    expect(late).toHaveClass('invisible');
     advance(10000);
     expect(late).not.toHaveClass('invisible');
     expect(late).not.toHaveAttribute('aria-hidden');

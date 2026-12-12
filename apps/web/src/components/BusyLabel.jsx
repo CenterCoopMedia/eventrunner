@@ -27,8 +27,9 @@ export function useBusyLate(busy) {
  * session…") and shows from the press. Past ten seconds the words say the
  * work is still going, and a screen reader hears that line once. The rest
  * label and the pending words hold the control's width from the start. The
- * late words wrap inside that width and hold their height from the press,
- * so the control grows only when it is pressed and neighbours never move.
+ * late words wrap inside that width and hold their height from the first
+ * render, so the control keeps one size at rest, busy and late, and
+ * neighbours never move.
  *
  * `measured` work states its own count in a progress line, which owns the
  * stall message. Time alone never makes it late, so the control keeps its
@@ -62,11 +63,11 @@ export default function BusyLabel({ busy, pending, late, measured = false, child
       <span className={`[grid-area:1/1] ${busy && !isLate ? '' : 'invisible'}`} aria-hidden={!busy || isLate || undefined}>
         {pending}
       </span>
-      {escalates ? (
+      {measured ? null : (
         <span className={`[grid-area:1/1] w-0 min-w-full ${isLate ? '' : 'invisible'}`} aria-hidden={!isLate || undefined}>
           {lateText}
         </span>
-      ) : null}
+      )}
     </span>
   );
 }
