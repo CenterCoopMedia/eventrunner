@@ -44,6 +44,9 @@ describe('warmAdminEndpoints', () => {
     expect(sendBeacon).not.toHaveBeenCalled();
     warmAdminUrl('/admin/Import/abc', { now: 0, sendBeacon });
     expect(sent(sendBeacon)).toEqual([['/importRecordsCsv?warmup=1', 1]]);
+    warmAdminUrl('/admin/attendees', { now: 0, sendBeacon }, '/summit/');
+    warmAdminUrl('/summit/admin/attendees', { now: 0, sendBeacon }, '/summit/');
+    expect(sent(sendBeacon).slice(1).map(([url]) => url)).toEqual(['/updateAttendee?warmup=1', '/removeUserCustomBadge?warmup=1', '/deleteAttendee?warmup=1']);
   });
 
   it('warms nothing for a section it does not list', () => {

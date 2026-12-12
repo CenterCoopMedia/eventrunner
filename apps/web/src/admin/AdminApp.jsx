@@ -28,6 +28,12 @@ import AdminLiveUpdates from './pages/AdminLiveUpdates.jsx';
 import AdminFeedback from './pages/AdminFeedback.jsx';
 import AdminAccess from './pages/AdminAccess.jsx';
 import AdminWebMcpRegistration from '../webmcp/AdminWebMcpRegistration.jsx';
+import { warmAdminUrl } from './adminWarmup.js';
+
+// Start the opened section's write endpoints as soon as the admin code runs,
+// before sign-in and the layout, so the first save or delete is not cold
+// (#1749). A non-admin URL (a prefetch from a public page) warms nothing.
+warmAdminUrl(location.pathname);
 
 // The overview is the page the admin opens on (issue #179). Lazy like the
 // sessions list, so its figures and panels stay out of the admin entry chunk
