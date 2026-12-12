@@ -35,8 +35,12 @@ if (!IS_DEMO) {
 
 // An admin URL starts its section's write endpoints now, before the admin
 // loads and before sign-in, so the first save or delete is not cold (#1749).
-if (location.pathname.startsWith('/admin/')) {
-  import('./admin/adminWarmup.js').then(({ warmAdminUrl }) => warmAdminUrl(location.pathname), () => {});
+// The path is read under the event's mount, as the router reads it.
+const routePath = location.pathname.startsWith(import.meta.env.BASE_URL)
+  ? `/${location.pathname.slice(import.meta.env.BASE_URL.length)}`
+  : '';
+if (routePath.startsWith('/admin/')) {
+  import('./admin/adminWarmup.js').then(({ warmAdminUrl }) => warmAdminUrl(routePath), () => {});
 }
 
 // Recent warnings and errors ride along with a "Report a problem" report.
