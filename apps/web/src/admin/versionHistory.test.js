@@ -1,7 +1,6 @@
 // The version history words and formatters (issue #195). The collection
 // list is pinned to the server's PUBLISHABLE_COLLECTIONS, imported from the
-// functions source the way blockTypes.test.js pins the block registry, so
-// the page can never offer a collection the endpoint refuses or miss one it
+// functions source, so the page can never offer a collection the endpoint refuses or miss one it
 // serves.
 import { describe, expect, it } from 'vitest';
 import * as blockTypesCjs from '../../../../functions/src/cms/blockTypes.cjs';

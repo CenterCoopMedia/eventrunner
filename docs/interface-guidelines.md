@@ -34,7 +34,7 @@ Staff meet this system through words, not through token names. One term per flow
 | Main brand colour | `config/theme.brandColor`, and the steps derived from it |
 | Header style | the nameplate option group — `optionPicks.nameplate`; `config/theme.header`; `cmsPages.layout.header`; `resolveHeader` |
 | Schedule style | the component option group — `optionPicks.component` |
-| Page template | `cmsPages.template`, resolved by `pageTemplates.js` |
+| Page template | `cmsPages.template`, resolved by `shared/pageTemplates` |
 | Illustrations | motif set — `config/theme.motifSet`, `data-motif-set` |
 | Show a small drawing beside the event name | `config/theme.nameplateMark`, resolved by `resolveNameplateMark`; the header's `nameplate-mark` motif slot |
 | Ticket page background | `config/theme.sectionBand`, resolved by `resolveSectionBand`; the `.tone-band` inverse palette |
