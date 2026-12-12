@@ -15,7 +15,7 @@ import { blockEditorPath } from '../../lib/adminPaths.js';
 import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult, useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from './RecordRecovery.jsx';
-import { BLOCK_TYPE_IDS, blockTypeLabel } from '../blockTypes.js';
+import { BLOCK_TYPE_IDS, blockTypeLabel } from 'shared/blockTypes';
 import { contentBlockTitle, copiedContentFields } from '../contentDoc.js';
 import { uniqueEditorialId } from '../editorialId.js';
 import { byStoredOrder, nextStoredOrder, orderSaveMessage, ordersToWrite, saveOrderWrites, useDraftOrder } from '../reorder.js';

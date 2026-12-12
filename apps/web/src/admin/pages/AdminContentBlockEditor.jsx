@@ -8,7 +8,7 @@
 //   • Delete          → cmsDeleteContent, removing live + draft together.
 //
 // The value fields rendered are whatever the chosen block type's registry
-// entry (blockTypes.js) declares — switching block types swaps the field set
+// entry (shared/blockTypes) declares — switching block types swaps the field set
 // and resets their values, since a stat's `label` and a cta's `label` are
 // not the same content. allowedBlocks/maxBlocks are the section's own
 // guardrails (set in Pages): the type picker offers only what the section
@@ -41,7 +41,7 @@ import { useAdminContent } from '../useAdminContent.js';
 import {
   BLOCK_TYPE_IDS,
   blockTypeFor,
-} from '../blockTypes.js';
+} from 'shared/blockTypes';
 import { contentFieldHelp } from '../contentFieldHelp.js';
 import { mapEmbedInput } from '../mapEmbedInput.js';
 import {

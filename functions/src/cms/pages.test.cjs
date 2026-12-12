@@ -9,10 +9,9 @@ const {
   createDeletePageHandler,
   PAGE_LAYOUT_VALUES,
   SECTION_SLOTS,
-  PAGE_TEMPLATE_IDS,
   SECTION_LAYOUTS,
 } = require('./pages.cjs');
-const { PAGE_TEMPLATE_LAYOUTS } = require('./pageTemplates.cjs');
+const { PAGE_TEMPLATES, PAGE_TEMPLATE_IDS } = require('shared/pageTemplates');
 const { makeFakeDb } = require('./firestoreFake.cjs');
 const { writeDraft } = require('./store.cjs');
 
@@ -473,7 +472,7 @@ test('every template bundle states every layout variant, in accepted values', ()
   // otherwise have to. One left unstated leaves the page half-following the
   // preset, which is the state templates exist to prevent.
   for (const id of PAGE_TEMPLATE_IDS) {
-    const bundle = PAGE_TEMPLATE_LAYOUTS[id];
+    const bundle = PAGE_TEMPLATES[id].layout;
     assert.deepEqual(Object.keys(bundle).sort(), ['arrangement', 'density', 'header']);
     const { ok, errors } = validatePageDoc(validPage({ template: id, layout: { ...bundle } }));
     assert.equal(ok, true, `${id}: ${errors.join('; ')}`);

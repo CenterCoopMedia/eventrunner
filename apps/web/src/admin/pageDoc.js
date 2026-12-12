@@ -10,7 +10,7 @@ import { lockEditorialId } from './editorialId.js';
 import { builtInSectionBlockTypes, isNavigationLink } from 'shared/page';
 import { recordStateOf } from './recordState.js';
 import { DEFAULT_SECTION_SLOT, SECTION_LAYOUTS, slotOf, statedPageLayout } from '../lib/pageLayout.js';
-import { templateOf } from '../lib/pageTemplates.js';
+import { templateOf } from 'shared/pageTemplates';
 
 /** Keys a cmsPages doc may carry (mirrors PAGE_KEYS on the server). */
 export const PAGE_KEYS = Object.freeze([

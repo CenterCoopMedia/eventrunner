@@ -26,7 +26,8 @@ const { requireConfirmationWhenSent, mergeOpenedFields, ConfirmationConflict, Ed
 
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
-const { BLOCK_TYPES, draftCollectionFor, requiredBlockErrors } = require('./blockTypes.cjs');
+const { BLOCK_TYPES } = require('shared/blockTypes');
+const { draftCollectionFor, requiredBlockErrors } = require('./blockTypes.cjs');
 const { MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } = require('shared/update');
 const { builtInSectionBlockTypes, heldBlockTypes, sectionBlockTypes, sectionHasRoom } = require('shared/page');
 const { captionPlacementErrors } = require('shared/imageCaption');

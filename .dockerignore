@@ -21,3 +21,10 @@ functions/.env.*
 # the publisher image is built. COPY . would bake it into the image.
 gha-creds-*.json
 *.log
+# Nothing the publisher runs reads these: scripts/publish-site.cjs, the
+# web build it starts and the Firebase predeploy hooks stay outside them.
+docs
+video
+tasks
+changelog.d
+e2e

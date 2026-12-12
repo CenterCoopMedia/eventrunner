@@ -1,3 +1,5 @@
+'use strict';
+
 // Page templates: the operator's vocabulary for how a page is shaped.
 //
 // WHY THIS EXISTS. The layout system underneath is a design system —
@@ -21,6 +23,16 @@
 // which is not a gap — it is the fact that nobody chose one, and
 // `templateOf` reports it honestly as `null` rather than guessing.
 //
+// WHAT THE SERVER CHECKS. `validatePageDoc` (functions/src/cms/pages.cjs)
+// rejects an unknown `template` BY NAME, so a typo fails at the save rather
+// than degrading into a page with a template nothing can resolve. It does
+// not require `layout` to equal the template's bundle. A bundle is authored
+// design data and may be revised; a validator that insisted every stored
+// page still matched the CURRENT bundle would make yesterday's pages
+// unsaveable the day a bundle changes, for a mismatch the operator did not
+// create and cannot see. The bundle is applied where the operator picks the
+// template (the admin page editor).
+//
 // NAVIGATION IS NOT IN A TEMPLATE. Where the navigation sits is normally a
 // property of the SITE, not of one page: a reader who meets a top nav on
 // the home page and a side rail on the schedule has lost the shell that
@@ -34,7 +46,7 @@
 // nor clears it: a Long read with a rail beside it is still a Long read.
 
 /** The six tasks, in the order the editor offers them. */
-export const PAGE_TEMPLATE_IDS = Object.freeze([
+const PAGE_TEMPLATE_IDS = Object.freeze([
   'standard',
   'feature-first',
   'directory-intro',
@@ -52,7 +64,7 @@ export const PAGE_TEMPLATE_IDS = Object.freeze([
  * while stating the other two — which is exactly the half-configured state
  * templates exist to prevent.
  */
-export const PAGE_TEMPLATES = Object.freeze({
+const PAGE_TEMPLATES = Object.freeze({
   standard: Object.freeze({
     label: 'Standard page',
     description:
@@ -115,8 +127,15 @@ export const PAGE_TEMPLATES = Object.freeze({
   }),
 });
 
-/** @param {unknown} id @returns {boolean} */
-function isKnownTemplate(id) {
+/**
+ * Whether `id` names a template this system has. Own-property check, so
+ * prototype names and non-strings are never "known": `validatePageDoc`
+ * meets whatever arrives in a request body.
+ *
+ * @param {unknown} id
+ * @returns {boolean}
+ */
+function isKnownPageTemplate(id) {
   return typeof id === 'string' && Object.prototype.hasOwnProperty.call(PAGE_TEMPLATES, id);
 }
 
@@ -126,8 +145,8 @@ function isKnownTemplate(id) {
  * @param {unknown} id
  * @returns {{ header: string, arrangement: string, density: string } | null}
  */
-export function templateLayout(id) {
-  return isKnownTemplate(id) ? { ...PAGE_TEMPLATES[id].layout } : null;
+function templateLayout(id) {
+  return isKnownPageTemplate(id) ? { ...PAGE_TEMPLATES[id].layout } : null;
 }
 
 /**
@@ -142,6 +161,14 @@ export function templateLayout(id) {
  * @param {object|null} doc a cmsPages document
  * @returns {string|null}
  */
-export function templateOf(doc) {
-  return isKnownTemplate(doc?.template) ? doc.template : null;
+function templateOf(doc) {
+  return isKnownPageTemplate(doc?.template) ? doc.template : null;
 }
+
+module.exports = {
+  PAGE_TEMPLATE_IDS,
+  PAGE_TEMPLATES,
+  isKnownPageTemplate,
+  templateLayout,
+  templateOf,
+};

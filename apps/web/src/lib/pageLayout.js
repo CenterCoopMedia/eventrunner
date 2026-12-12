@@ -7,8 +7,7 @@
 // This module is the browser-side vocabulary: the enum values, the defaults,
 // and the readers a renderer uses. The server's copy lives in
 // functions/src/cms/pages.cjs (validatePageDoc), which rejects an unknown
-// value BY NAME on write; pageDoc.test.js pins the two lists together, the
-// same contract-by-test pattern blockTypes.js uses for the block registry.
+// value BY NAME on write; pageDoc.test.js pins the two lists together.
 //
 // The readers here are deliberately forgiving where the validator is strict.
 // A validator guards what gets written; a renderer meets what is already

@@ -8,7 +8,7 @@ const {
   RICH_TEXT_ALLOWED_SCHEMES,
   isSafeRichTextHref,
 } = require('shared/richText');
-const { BLOCK_TYPES } = require('./blockTypes.cjs');
+const { BLOCK_TYPES } = require('shared/blockTypes');
 const { richVariantFields } = require('shared/contentLanguages');
 
 const SANITIZE_OPTIONS = Object.freeze({

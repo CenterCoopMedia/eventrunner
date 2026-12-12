@@ -1,6 +1,6 @@
 // Content block editor's value-field routing (issue #76). BlockValueFields
 // (AdminContentBlockEditor.jsx) renders one control per registry field
-// (blockTypes.js), keyed off `field.type` — every `url` field used to fall
+// (shared/blockTypes), keyed off `field.type` — every `url` field used to fall
 // through to a plain TextField. Only the image block's `url` actually names
 // a Storage object path; it now routes through ImagePicker,
 // exactly as AdminBranding's logo slots do (AdminBranding.jsx). cta.url and
@@ -85,7 +85,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 import App from '../../App.jsx';
-import { BLOCK_TYPE_IDS } from '../blockTypes.js';
+import { BLOCK_TYPE_IDS } from 'shared/blockTypes';
 // Load route modules in setup so the first test measures the editor, without a cold transform.
 import '../AdminApp.jsx';
 import './AdminContentBlockEditor.jsx';

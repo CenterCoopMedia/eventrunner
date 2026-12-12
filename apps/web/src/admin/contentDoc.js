@@ -3,10 +3,10 @@
 // A cmsContent doc is keyed `<section>__<field>` (functions/src/cms/
 // content.cjs) and carries `section`, `field`, and `blockType` as ordinary
 // content fields plus whatever value fields that block type's registry
-// entry (blockTypes.js) declares. This module gives the editor a stable,
+// entry (shared/blockTypes) declares. This module gives the editor a stable,
 // typed form shape and immediate field feedback. The server repeats the
 // required-field contract at the write boundary.
-import { blockTypeFor, blockTypeLabel } from './blockTypes.js';
+import { GALLERY_MAX_IMAGES, blockTypeFor, blockTypeLabel } from 'shared/blockTypes';
 import { blockSearchText } from '../lib/blockSearchText.js';
 import { hasRichTextContent } from 'shared/richText';
 import { googleMapsEmbedUrl, safeUrlHref } from 'shared/urlSafety';
@@ -17,8 +17,7 @@ import { blockWithReplacedImage } from './imageReplacement.js';
 
 /**
  * Mirrors functions/src/cms/content.cjs's DELETE_FIELD_SENTINEL exactly (a
- * parity test in contentDoc.test.js pins the two literals together, the
- * same way blockTypes.js mirrors the backend's BLOCK_TYPES registry). A
+ * parity test in contentDoc.test.js pins the two literals together). A
  * cmsContent doc's fields are addressed generically — cmsUpdateContent
  * merges whatever `fields` a caller sends onto the prior draft/live doc's
  * fields, so a partial edit never has to resend everything — but that
@@ -28,9 +27,6 @@ import { blockWithReplacedImage } from './imageReplacement.js';
  * server to drop it instead of carrying it forward.
  */
 export const DELETE_FIELD_SENTINEL = '__cms_delete_field__';
-
-/** Mirror functions/src/cms/blockTypes.cjs gallery limits (pinned by contentDoc.test.js). */
-export const GALLERY_MAX_IMAGES = 24;
 
 const BARE_DOMAIN = /^(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+([a-z]{2,63}|xn--[a-z\d-]{1,59})(?:[/?#]|$)/i;
 const RELATIVE_FILE_EXTENSION = /^(?:html?|pdf|ics|csv|docx?|xlsx?|pptx?|txt|png|jpe?g|webp|gif|svg)$/i;

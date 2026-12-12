@@ -12,7 +12,6 @@ import * as contentBlockTypesCjs from '../../../../functions/src/cms/blockTypes.
 import * as storeCjs from '../../../../functions/src/cms/store.cjs';
 import {
   DELETE_FIELD_SENTINEL,
-  GALLERY_MAX_IMAGES,
   blankContent,
   contentBlockTitle,
   contentIdSource,
@@ -24,6 +23,7 @@ import {
   validateRequiredContent,
   valueFieldsOf,
 } from './contentDoc.js';
+import { GALLERY_MAX_IMAGES } from 'shared/blockTypes';
 import { MAX_ALT_LENGTH } from 'shared/imageCaption';
 
 describe('DELETE_FIELD_SENTINEL', () => {
@@ -417,8 +417,6 @@ describe('gallery content', () => {
   });
 
   it('refuses before the save what the server refuses: a long alt text and more than the cap', () => {
-    const { GALLERY_MAX_IMAGES: serverMax } = (contentBlockTypesCjs.default ?? contentBlockTypesCjs).internals;
-    expect(GALLERY_MAX_IMAGES).toBe(serverMax);
     const server = contentBlockTypesCjs.default ?? contentBlockTypesCjs;
     const longAlt = { url: 'cms-images/a1/hall.webp', alt: 'x'.repeat(MAX_ALT_LENGTH + 1) };
     expect(server.galleryErrors({ blockType: 'gallery', layout: 'grid', images: [longAlt] })).toHaveLength(1);

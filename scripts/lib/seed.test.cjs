@@ -11,7 +11,7 @@ const {
 const { pageHeading } = require('shared/page');
 const { buildConfigDocs } = require('./answers.cjs');
 const { validatePageDoc } = require('../../functions/src/cms/pages.cjs');
-const { BLOCK_TYPES } = require('../../functions/src/cms/blockTypes.cjs');
+const { BLOCK_TYPES } = require('shared/blockTypes');
 const { RESERVED_PATH_SEGMENTS } = require('shared/routing');
 const {
   demoEvent, DEMO_ANSWERS, DEMO_ORGANIZATIONS, DEMO_SPEAKERS, DEMO_PAGE_EXTRA_CONTENT,

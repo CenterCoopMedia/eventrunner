@@ -12,7 +12,7 @@
 // is inert unless `active`, and a page's renderer passes `active` for its
 // first section only, and only when the page states the Long read template.
 // A page whose values happen to match the template has not chosen it
-// (lib/pageTemplates.js), so no cap appears by coincidence.
+// (shared/pageTemplates), so no cap appears by coincidence.
 
 import './LongReadOpening.css';
 
