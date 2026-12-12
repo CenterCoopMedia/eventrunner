@@ -46,6 +46,7 @@ import Tag from '../components/editorial/Tag.jsx';
 import { Dateline } from '../components/editorial/Byline.jsx';
 import { groupUpdates, publishDateLabel, sortUpdates, toPublishDate } from '../lib/updateDates.js';
 import { primaryActionClass } from '../components/controlClasses.js';
+import { useRouteResult } from '../lib/routeResult.js';
 
 /** First ~200 chars of the body, word-boundary trimmed, for the list card. */
 function excerpt(body, maxLen = 200) {
@@ -103,6 +104,8 @@ export default function Updates() {
   const { features, eventConfig } = useEventConfig();
   const { updates, getPage } = useContent();
   const page = getPage?.('updates');
+
+  useRouteResult(features.updates);
 
   if (!features.updates) {
     return (

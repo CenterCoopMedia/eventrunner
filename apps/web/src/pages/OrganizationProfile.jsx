@@ -28,6 +28,7 @@ import {
   validateRepresentativeForm,
 } from '../lib/organizationProfileForm.js';
 import BusyLabel from '../components/BusyLabel.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const FIELDS = [
   {
@@ -93,6 +94,9 @@ export default function OrganizationProfile() {
   useEffect(() => {
     if (serverError) alertRef.current?.focus();
   }, [serverError]);
+
+  // An organization not yet on the site is a refusal and says nothing.
+  useRouteResult(Boolean(user) && load.status === 'ready' && Boolean(load.view?.organization) && Boolean(form));
 
   if (!user) {
     return (

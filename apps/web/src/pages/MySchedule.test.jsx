@@ -14,6 +14,7 @@ import { ToastProvider } from '../contexts/ToastContext.jsx';
 import MySchedule from './MySchedule.jsx';
 import DeferredPage from '../components/DeferredPage.jsx';
 import { getDeviceBookmarks, removeDeviceBookmarks, setDeviceBookmarked } from '../lib/deviceBookmarks.js';
+import { createRouteAttempt, RouteLoadingContext } from '../lib/routeLoading.jsx';
 import * as schedulePdf from '../lib/schedulePdf.js';
 
 const useMyBookmarksMock = vi.fn();
@@ -165,6 +166,21 @@ describe('MySchedule', () => {
   beforeEach(() => {
     removeDeviceBookmarks(getDeviceBookmarks().ids);
     clockHolder.now = new Date('2099-10-15T16:00:00Z');
+  });
+
+  it('gives the route no result for the sign-in prompt when the browser keeps no bookmarks (issue 957)', async () => {
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    try {
+      const attempt = createRouteAttempt({ startedAt: 0 });
+      renderMySchedule({
+        auth: { user: null, loading: false },
+        route: <RouteLoadingContext.Provider value={attempt}><MySchedule /></RouteLoadingContext.Provider>,
+      });
+      expect(await screen.findByText(/Sign in to see your schedule/)).toBeInTheDocument();
+      expect(attempt.result).toBeNull();
+    } finally {
+      refuse.mockRestore();
+    }
   });
 
   it('is hidden when config/features.sessionBookmarks is off', () => {
@@ -490,6 +506,9 @@ it.each([800, 10_000])('carries a %i ms code wait through account and bookmark l
     expect(screen.getByRole('heading', { name: 'No bookmarked sessions yet' })).toBeInTheDocument();
     expect(status()).toBeNull();
     expect(view.container.querySelector('.held-figure')).toBeNull();
+    // The route settles after the commit that ends its last wait. A browser
+    // runs that check before the next event; flush it here the same way.
+    await act(async () => {});
 
     useMyBookmarksMock.mockReturnValue({ bookmarkedIds: new Set(), loading: true });
     view.rerender(myScheduleElement({ route }));

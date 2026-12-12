@@ -17,6 +17,8 @@ import {
   forgetCheckoutAttempt, formatTicketMoney, formatTicketTime, readCheckoutAttempt, rememberCheckoutAttempt,
   safeCheckoutUrl, paymentStatusLabel, refundStateLabel,
 } from '../lib/ticketingDetails.js';
+import { useRouteWait } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const COMPLETE = new Set(ORDER_COMPLETE_STATUSES);
 const TERMINAL = new Set(['failed', 'expired', 'cancelled']);
@@ -47,11 +49,15 @@ export default function TicketStatus() {
   const key = `${user?.uid}:${orderId || requestId}`;
   const order = loaded?.key === key ? loaded.order : null;
   const error = failure?.key === key ? failure.error : null;
-  const { stage, clock } = useLoadingStage({ active: busy, phase: `${key}:${refresh}` });
+  // The first order read holds the page, after the sign-in check.
+  const route = useRouteWait(!demo && Boolean(user?.emailVerified) && Boolean(orderId || requestId) && !order && !error);
+  const { stage, clock, restart } = useLoadingStage({ active: busy, phase: `${key}:${refresh}`, routeAttempt: route });
+  useRouteResult(Boolean(order) && !error);
   const stalled = busy && stage === 'prolonged';
   function checkAgain() {
     setLoaded(null);
     setRefresh((value) => value + 1);
+    restart();
   }
   const complete = order && COMPLETE.has(order.status) && order.paymentStatus === 'succeeded';
   const terminal = order && TERMINAL.has(order.status);

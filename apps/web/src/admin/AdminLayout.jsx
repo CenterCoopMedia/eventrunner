@@ -72,7 +72,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { brandingSrc } from '../lib/mediaSource.js';
 import { useMediaQuery } from '../lib/viewport.js';
-import { useRouteLoadingAttempt } from '../lib/routeLoading.jsx';
+import { useRouteLoadingAttempt } from '../lib/routeLoadingReady.jsx';
 import { AdminCrumbContext, AdminEmptyState } from './components/adminChrome.jsx';
 import AdminIcon from './components/AdminIcon.jsx';
 import AdminIconControl from './components/AdminIconControl.jsx';

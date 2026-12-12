@@ -35,6 +35,7 @@ import { primaryActionClass, textControlStateClass } from '../components/control
 import AuthContext from '../contexts/AuthContext.jsx';
 import CustomBadgeReportPanel from '../components/CustomBadgeReportPanel.jsx';
 import { badgeReportContact } from '../lib/badgeReportContact.js';
+import { useRouteResult } from '../lib/routeResult.js';
 
 /**
  * Render only strings — the projection coerces these fields and the rules
@@ -54,27 +55,31 @@ export default function AttendeeProfile() {
   // differently, so the read is re-run rather than leaving "unavailable"
   // frozen on screen until a manual reload.
   const { attendeeAccess, status: accountStatus, uid: viewerUid } = useProfile();
-  const [state, setState] = useState({ status: 'loading', profile: null });
+  const [stored, setState] = useState({ uid, status: 'loading', profile: null });
+  // Moving from one profile to another keeps this page mounted. The stored
+  // read belongs to one uid; for any other it is loading, from the first
+  // render, so the new read holds the navigation open (#957).
+  const state = stored.uid === uid ? stored : { uid, status: 'loading', profile: null };
   const [selected, setSelected] = useState(null);
   const reportTriggers = useRef(new Map());
 
   useEffect(() => {
     let cancelled = false;
     let retry = null;
-    setState({ status: 'loading', profile: null });
+    setState({ uid, status: 'loading', profile: null });
     setSelected(null);
     const read = async () => {
       let checkAgain = attendeeAccess;
       try {
         const profile = await fetchPublicProfile(uid);
         if (cancelled) return;
-        setState({ status: profile ? 'found' : 'unavailable', profile });
+        setState({ uid, status: profile ? 'found' : 'unavailable', profile });
         // A grant-only change can revoke or restore a protected profile
         // while the viewer's account stays approved.
         checkAgain &&= !profile || profile.profileVisibility === 'attendees_only';
       } catch {
         if (cancelled) return;
-        setState((current) => current.status === 'loading' ? { status: 'unavailable', profile: null } : current);
+        setState((current) => current.uid !== uid || current.status === 'loading' ? { uid, status: 'unavailable', profile: null } : current);
       }
       if (checkAgain) retry = setTimeout(read, RETRY_DELAY_MS);
     };
@@ -84,6 +89,8 @@ export default function AttendeeProfile() {
       clearTimeout(retry);
     };
   }, [uid, attendeeAccess, accountStatus]);
+
+  useRouteResult(features.attendeeDirectory && !['loading', 'unavailable'].includes(state.status));
 
   if (!features.attendeeDirectory) {
     return (

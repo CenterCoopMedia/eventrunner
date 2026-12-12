@@ -39,11 +39,27 @@ vi.mock('../contexts/ContentContext.jsx', () => ({
 }));
 
 // The feed has its own boundary tests (components/AttendeeFeed.test.jsx);
-// this file covers the directory, which the feed leaves unchanged.
-vi.mock('../components/AttendeeFeed.jsx', () => ({ default: () => null }));
+// this file covers the directory, which the feed leaves unchanged, and the
+// failure the feed reports to the page's route result.
+let feedFails = false;
+vi.mock('../components/AttendeeFeed.jsx', async () => {
+  const { useLayoutEffect } = await import('react');
+  return {
+    default: function AttendeeFeed({ onFailedChange }) {
+      const failed = feedFails;
+      useLayoutEffect(() => {
+        if (!failed) return undefined;
+        onFailedChange(true);
+        return () => onFailedChange(false);
+      }, [failed, onFailedChange]);
+      return null;
+    },
+  };
+});
 
 const { default: Attendees, visibleDirectorySnapshot } = await import('./Attendees.jsx');
 const { default: AuthContext } = await import('../contexts/AuthContext.jsx');
+const { default: DeferredPage } = await import('../components/DeferredPage.jsx');
 
 function renderPage() {
   return render(
@@ -63,6 +79,7 @@ function pushProfiles(profiles) {
 
 beforeEach(() => {
   sessionStorage.clear();
+  feedFails = false;
   features = { attendeeDirectory: true, publicAttendeeProfiles: false, badges: false };
   badgesConfig = null;
   eventConfig = { legal: { conductEmail: null, supportEmail: null } };
@@ -556,6 +573,41 @@ describe('Attendees', () => {
       expect(heads[0].startsWith('A')).toBe(true);
       expect(heads[1].startsWith('Z')).toBe(true);
     });
+  });
+});
+
+describe('the route result with the attendee feed (PR 1874 review)', () => {
+  function renderRoute() {
+    return render(
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter>
+          <DeferredPage component={Attendees} label="attendees" routeKey="/attendees" />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+  }
+
+  /** The directory answers after the 300 ms below which a route says nothing. */
+  async function loadDirectory() {
+    await waitFor(() => expect(subscribeDirectoryMock).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 350); }));
+    pushProfiles([{ id: 'u1', displayName: 'Amara Diallo', badges: [] }]);
+    await screen.findByText('Amara Diallo');
+    await act(async () => {});
+  }
+
+  it('says it finished loading when the directory and the feed both load', async () => {
+    renderRoute();
+    await loadDirectory();
+    await waitFor(() => expect(document.querySelector('[data-route-result]')).toHaveTextContent('Finished loading attendees.'));
+  });
+
+  it('does not say it finished loading when the feed failed', async () => {
+    feedFails = true;
+    renderRoute();
+    await loadDirectory();
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 50); }));
+    expect(document.querySelector('[data-route-result]')?.textContent ?? '').not.toMatch(/Finished loading/);
   });
 });
 

@@ -25,12 +25,17 @@ vi.mock('./pages/Home.jsx', async (importOriginal) => {
     return <actual.default {...props} />;
   } };
 });
+let scheduleAttempt;
 vi.mock('./pages/Schedule.jsx', async (importOriginal) => {
   const actual = await importOriginal();
-  return { ...actual, default: (props) => {
+  const { useContext } = await import('react');
+  const { RouteLoadingContext } = await import('./lib/routeLoading.jsx');
+  function ScheduleProbe(props) {
     if (renderFailure === 'schedule') throw new Error('Synthetic schedule render failure');
+    scheduleAttempt = useContext(RouteLoadingContext);
     return <actual.default {...props} />;
-  } };
+  }
+  return { ...actual, default: ScheduleProbe };
 });
 vi.mock('./components/Layout.jsx', async (importOriginal) => {
   const actual = await importOriginal();
@@ -253,6 +258,13 @@ describe('app shell', () => {
     // This asserts the one a reader is looking at (Schedule.test.jsx).
     const onScreen = within(document.querySelector('.schedule-screen'));
     expect(onScreen.getByText('Keynote: NC’s AI Crossroads: Innovation, Investigation & the Public Interest.')).toBeInTheDocument();
+  });
+
+  it('gives a public route its navigation attempt, so the wait on the page continues it (issue 957)', async () => {
+    scheduleAttempt = undefined;
+    renderAt('/schedule');
+    await screen.findByRole('heading', { level: 1, name: 'Program' });
+    expect(scheduleAttempt).toEqual(expect.objectContaining({ clock: expect.objectContaining({ startedAt: expect.any(Number) }) }));
   });
 
   it('renders a designed empty state on unknown routes', async () => {

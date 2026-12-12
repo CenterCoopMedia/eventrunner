@@ -42,6 +42,7 @@ import { blockMatchesQuery } from '../lib/blockSearchText.js';
 import { fieldVitalsEnabled } from '../lib/fieldVitals.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { inputClass, primaryActionClass, quietActionClass } from '../components/controlClasses.js';
+import { useRouteResult } from '../lib/routeResult.js';
 
 // Pages seeded from the §5.5 legal templates. While
 // config/event.legal.reviewRequired is set, both carry a visible public
@@ -216,6 +217,8 @@ export default function ContentPage() {
   // of hooks require. A page that does not resolve names nothing, which
   // leaves the event name standing alone.
   useDocumentTitle(!page || page.systemPage || pageReserved ? null : pageHeading(page));
+
+  useRouteResult(Boolean(page) && !page.systemPage && !pageReserved);
 
   if (!page || page.systemPage || pageReserved) {
     return <NotFound />;

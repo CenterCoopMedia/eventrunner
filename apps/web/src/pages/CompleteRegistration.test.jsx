@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import { createRouteAttempt, RouteLoadingContext } from '../lib/routeLoading.jsx';
 
 let authValue;
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => authValue }));
@@ -138,6 +139,30 @@ describe('CompleteRegistration', () => {
     renderAt();
     expect(await screen.findByRole('heading', { name: 'You need a ticket first' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /your tickets/i })).toHaveAttribute('href', '/tickets/mine');
+  });
+
+  it('gives the route no result for the ticket refusal, and a result for the form (issue 957)', async () => {
+    const renderWithAttempt = () => {
+      const attempt = createRouteAttempt({ startedAt: 0 });
+      const view = render(
+        <RouteLoadingContext.Provider value={attempt}>
+          <MemoryRouter initialEntries={['/registration']}>
+            <Routes><Route path="/registration" element={<CompleteRegistration />} /></Routes>
+          </MemoryRouter>
+        </RouteLoadingContext.Provider>,
+      );
+      return { attempt, view };
+    };
+    tickets = [TICKETS[2]];
+    const refused = renderWithAttempt();
+    await screen.findByRole('heading', { name: 'You need a ticket first' });
+    expect(refused.attempt.result).toBeNull();
+    refused.view.unmount();
+
+    tickets = TICKETS;
+    const shown = renderWithAttempt();
+    await screen.findByLabelText('Organization (required)');
+    expect(shown.attempt.result).not.toBeNull();
   });
 
   it('retains answers and lets the original save finish after its deadline', async () => {

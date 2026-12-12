@@ -61,6 +61,7 @@ import { primaryActionClass, textControlStateClass } from '../components/control
 import AuthContext from '../contexts/AuthContext.jsx';
 import CustomBadgeReportPanel from '../components/CustomBadgeReportPanel.jsx';
 import { badgeReportContact } from '../lib/badgeReportContact.js';
+import { useRouteResult } from '../lib/routeResult.js';
 
 /**
  * Render only strings. The rules type-check these fields and the projection
@@ -322,6 +323,8 @@ export default function Attendees() {
   );
   const [snapshot, setSnapshot] = useState({ key: null, profiles: null, failed: false });
   const [readAttempt, setReadAttempt] = useState(0);
+  // A failed attendee feed keeps the route from saying it finished loading.
+  const [feedFailed, setFeedFailed] = useState(false);
 
   const directoryEnabled = features.attendeeDirectory;
   // A signed-out visitor at an event with no public profiles has nothing to
@@ -412,6 +415,8 @@ export default function Attendees() {
   // still in flight.
   const loading = profiles === null && !failed;
 
+  useRouteResult(directoryEnabled && !signedOutWithNothingToSee && !failed && !feedFailed);
+
   if (!directoryEnabled) {
     return (
       <>
@@ -461,7 +466,7 @@ export default function Attendees() {
         {/* The private feed (issue #788). It renders nothing, and asks for
             nothing, unless the feature is live and this reader has a
             current grant; the directory below is unchanged either way. */}
-        <AttendeeFeed />
+        <AttendeeFeed onFailedChange={setFeedFailed} />
 
         {loading ? (
           <div className="mt-lg">

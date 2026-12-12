@@ -12,10 +12,10 @@ export function createLoadingClock(inheritNavigation) {
   return { boot, startedAt: boot ? 0 : performance.now() };
 }
 
-function beginWait(active, shared, phase, stages, inheritNavigation) {
+function beginWait(active, shared, attempt, phase, stages, inheritNavigation) {
   const clock = shared || createLoadingClock(inheritNavigation);
   const stage = active ? stageAt(performance.now() - clock.startedAt, stages) : 'initial';
-  return { active, shared, phase, clock, stage };
+  return { active, shared, attempt, phase, clock, stage };
 }
 
 /**
@@ -26,9 +26,13 @@ function beginWait(active, shared, phase, stages, inheritNavigation) {
 export default function useLoadingStage({ active = true, routeAttempt, phase, report = true, action = false } = {}) {
   const stages = action ? ACTION_STAGES : STAGES;
   const shared = !routeAttempt?.settled && routeAttempt?.clock;
-  const [wait, setWait] = useState(() => beginWait(active, shared, phase, stages, !action));
-  if (wait.active !== active || wait.shared !== shared || wait.phase !== phase) {
-    setWait(beginWait(active, shared, phase, stages));
+  const attempt = shared ? routeAttempt : null;
+  const [wait, setWait] = useState(() => beginWait(active, shared, attempt, phase, stages, !action));
+  // A new route attempt (a navigation) begins the wait again. A wait already
+  // on this attempt's clock keeps it when a retry elsewhere gives the attempt
+  // a fresh one: only loaders that begin later take the new clock.
+  if (wait.active !== active || wait.attempt !== attempt || wait.phase !== phase) {
+    setWait(beginWait(active, shared, attempt, phase, stages));
   }
   const { clock, stage } = wait;
 
@@ -51,8 +55,9 @@ export default function useLoadingStage({ active = true, routeAttempt, phase, re
 
   function restart() {
     if (shared) routeAttempt.clock = createLoadingClock();
-    setWait(beginWait(active, shared && routeAttempt.clock, phase, stages));
+    setWait(beginWait(active, shared && routeAttempt.clock, attempt, phase, stages));
   }
 
-  return { stage, clock, restart };
+  // `shared`: this wait runs on the route's clock, so the route speaks its result.
+  return { stage, clock, restart, shared: Boolean(wait.shared) };
 }

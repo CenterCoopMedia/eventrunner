@@ -1,9 +1,13 @@
-import { lazy } from 'react';
-import { act, render, screen } from '@testing-library/react';
+import { lazy, useState } from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import DeferredPage from './DeferredPage.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 import ErrorBoundary from './ErrorBoundary.jsx';
+import LoadingState from './LoadingState.jsx';
+
+const waitStatus = () => screen.queryByRole('status');
 
 describe('DeferredPage', () => {
   it('shows the operation and renders a fast route without changing the live region', async () => {
@@ -75,15 +79,16 @@ describe('DeferredPage', () => {
     const view = render(<DeferredPage component={Slow} label="old page" routeKey="/old" />);
     try {
       act(() => vi.advanceTimersByTime(9_999));
-      expect(screen.getByRole('status').closest('.loading-status')).toHaveAttribute('data-loading-stage', 'active');
+      expect(waitStatus().closest('.loading-status')).toHaveAttribute('data-loading-stage', 'active');
       view.rerender(<DeferredPage component={Fast} label="new page" routeKey="/new" />);
       act(() => vi.advanceTimersByTime(300));
       expect(screen.getByText('Loading new page…')).toBeVisible();
-      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      expect(waitStatus()).toBeEmptyDOMElement();
       expect(view.container.querySelector('.held-figure')).toBeNull();
       await act(async () => finish());
       expect(screen.getByRole('heading', { name: 'New page' })).toBeInTheDocument();
-      expect(screen.queryByRole('status')).toBeNull();
+      expect(waitStatus()).toBeNull();
+      expect(document.querySelector('[data-route-result]')).toBeEmptyDOMElement();
       expect(vi.getTimerCount()).toBe(0);
       await act(async () => abandoned());
       expect(screen.queryByRole('heading', { name: 'Old page' })).toBeNull();
@@ -91,5 +96,173 @@ describe('DeferredPage', () => {
       view.unmount();
       vi.useRealTimers();
     }
+  });
+
+  it('settles a cached route that showed no wait, so a wait the reader starts later begins at zero (issue 957)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    let finish;
+    const Panel = lazy(() => new Promise((resolve) => { finish = () => resolve({ default: () => <p>Panel</p> }); }));
+    // The route's chunk is cached: the page renders at once, with no route wait.
+    function Cached() {
+      const [open, setOpen] = useState(false);
+      return <><h1>Cached page</h1><button type="button" onClick={() => setOpen(true)}>Open the panel</button>{open ? <Panel /> : null}</>;
+    }
+    const view = render(<DeferredPage component={Cached} label="cached page" routeKey="/cached" recover />);
+    try {
+      expect(screen.getByRole('heading', { name: 'Cached page' })).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(61_000));
+      fireEvent.click(screen.getByRole('button', { name: 'Open the panel' }));
+      const status = waitStatus();
+      expect(status.closest('.loading-state')).toHaveAttribute('data-loading-stage', 'initial');
+      expect(status).toBeEmptyDOMElement();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+      act(() => vi.advanceTimersByTime(1000));
+      expect(status.closest('.loading-state')).toHaveAttribute('data-loading-stage', 'active');
+      await act(async () => finish());
+      expect(screen.getByText('Panel')).toBeInTheDocument();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it('says a held route finished loading once, and only for content (issue 957)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    let finish;
+    let content = true;
+    function Page() {
+      useRouteResult(content);
+      return <h1>{content ? 'Speakers' : 'Page not found'}</h1>;
+    }
+    const Route = lazy(() => new Promise((resolve) => { finish = () => resolve({ default: Page }); }));
+    const view = render(<DeferredPage component={Route} label="speakers" routeKey="/speakers" />);
+    const route = document.querySelector('[data-route-result]');
+    try {
+      act(() => vi.advanceTimersByTime(12_000));
+      await act(async () => finish());
+      expect(route).toHaveTextContent('Finished loading speakers.');
+      // A new navigation that ends on a not-found page says nothing.
+      content = false;
+      let next;
+      const Missing = lazy(() => new Promise((resolve) => { next = () => resolve({ default: Page }); }));
+      view.rerender(<DeferredPage component={Missing} label="speakers" routeKey="/speakers/nobody" />);
+      act(() => vi.advanceTimersByTime(12_000));
+      await act(async () => next());
+      expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+      expect(document.querySelector('[data-route-result]')).toBeEmptyDOMElement();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  describe('a page with two waits says its result once, where the reader heard the wait (issue 957)', () => {
+    // Two page-level waits on the navigation's clock. Each is in its own
+    // section so its live region can be read apart from the other's.
+    let set;
+    function TwoWaits() {
+      const [waits, setWaits] = useState({ a: { active: true }, b: { active: false } });
+      set = (name, value) => act(() => setWaits((current) => ({ ...current, [name]: value })));
+      return (
+        <>
+          <h1>Two waits</h1>
+          {['a', 'b'].map((name) => (
+            <section key={name} aria-label={`Wait ${name}`}>
+              <LoadingState pageLoad active={waits[name].active} completion={waits[name].completion} label={`Loading ${name}…`} rows={0} />
+            </section>
+          ))}
+        </>
+      );
+    }
+    const region = (name) => within(screen.getByRole('region', { name: `Wait ${name}` })).getByRole('status');
+    const route = () => document.querySelector('[data-route-result]');
+    const advance = (ms) => act(() => vi.advanceTimersByTime(ms));
+
+    async function start() {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      const view = render(<DeferredPage component={TwoWaits} label="two waits" routeKey="/two" />);
+      // A says its label at 1 s. B starts after that on the same clock, so it
+      // shows the label without saying it, and ends before the next stage.
+      advance(1100);
+      expect(region('a')).toHaveTextContent('Loading a…');
+      set('b', { active: true });
+      advance(400);
+      return view;
+    }
+
+    it('waits for the whole route when the wait that spoke ends first', async () => {
+      const view = await start();
+      try {
+        set('a', { active: false, completion: 'Two waits are ready.' });
+        advance(400);
+        // B is still open: nothing says the page is ready yet.
+        expect(region('a')).toBeEmptyDOMElement();
+        expect(route()).toBeEmptyDOMElement();
+        set('b', { active: false, completion: 'Two waits are ready.' });
+        await act(async () => {});
+        expect(region('a')).toHaveTextContent('Two waits are ready.');
+        expect(region('b')).toBeEmptyDOMElement();
+        expect(route()).toBeEmptyDOMElement();
+      } finally {
+        view.unmount();
+        vi.useRealTimers();
+      }
+    });
+
+    it('says it where the reader heard the wait when the other wait ends first', async () => {
+      const view = await start();
+      try {
+        set('b', { active: false, completion: 'Two waits are ready.' });
+        advance(400);
+        expect(region('b')).toBeEmptyDOMElement();
+        expect(route()).toBeEmptyDOMElement();
+        set('a', { active: false, completion: 'Two waits are ready.' });
+        await act(async () => {});
+        expect(region('a')).toHaveTextContent('Two waits are ready.');
+        expect(region('b')).toBeEmptyDOMElement();
+        expect(route()).toBeEmptyDOMElement();
+      } finally {
+        view.unmount();
+        vi.useRealTimers();
+      }
+    });
+
+    it('lets the wait that spoke last say it when both spoke', async () => {
+      const view = await start();
+      try {
+        // A says the long-wait line at 10 s while B is still open, so both
+        // spoke and A spoke last.
+        advance(8600);
+        expect(region('a')).toHaveTextContent('This is taking longer than usual.');
+        set('b', { active: false, completion: 'Two waits are ready.' });
+        advance(100);
+        set('a', { active: false, completion: 'Two waits are ready.' });
+        await act(async () => {});
+        expect(region('a')).toHaveTextContent('Two waits are ready.');
+        expect(region('b')).toBeEmptyDOMElement();
+        expect(route()).toBeEmptyDOMElement();
+      } finally {
+        view.unmount();
+        vi.useRealTimers();
+      }
+    });
+
+    it('says nothing when the second wait fails after the first spoke', async () => {
+      const view = await start();
+      try {
+        set('a', { active: false, completion: 'Two waits are ready.' });
+        advance(400);
+        // An empty completion is a failure the page's own alert reports.
+        set('b', { active: false, completion: '' });
+        await act(async () => {});
+        advance(1000);
+        expect(region('a')).toBeEmptyDOMElement();
+        expect(region('b')).toBeEmptyDOMElement();
+        expect(route()).toBeEmptyDOMElement();
+      } finally {
+        view.unmount();
+        vi.useRealTimers();
+      }
+    });
   });
 });

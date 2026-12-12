@@ -17,7 +17,7 @@ const RING = (
  * @param {{ label?: string, stage?: string, figure?: 'held' | 'ring' | 'none', still?: boolean, clock?: object, announce?: boolean, prolongedAnnouncement?: string, active?: boolean, completion?: string, stalledMessage?: string }} props
  */
 export default function LoadingStatus({
-  label, stage = 'initial', figure = 'held', still = false, clock, announce = true, prolongedAnnouncement, active = true, completion, stalledMessage,
+  label, stage = 'initial', figure = 'held', still = false, clock, announce = true, prolongedAnnouncement, active = true, completion, stalledMessage, onAnnounce,
 }) {
   const detail = WAITING_DETAILS[stage];
   const waiting = stage !== 'initial';
@@ -47,7 +47,7 @@ export default function LoadingStatus({
       ) : null}
       {announce && !still ? (
         <LoadingAnnouncement label={label} stage={stage} clock={clock} prolongedAnnouncement={prolongedAnnouncement} active={active} completion={completion}
-          result={stalledMessage} resultClassName="loading-status__copy" />
+          onAnnounce={onAnnounce} result={stalledMessage} resultClassName="loading-status__copy" />
       ) : null}
     </div>
   );
