@@ -41,7 +41,7 @@ describe('the route registration in specimenRoute.js and routes.jsx', () => {
   it('puts the dynamic import behind the gate, in the gate\'s own module', () => {
     const importLine = /export const loadSpecimenPage = SPECIMEN_ENABLED \? \(\) => import\('\.\/Specimen\.jsx'\) : null;/u;
     expect(routeSource).toMatch(importLine);
-    expect(registrySource).toMatch(/loadSpecimenPage \? \[pageRoute\(SPECIMEN_PATH, loadSpecimenPage,/u);
+    expect(registrySource).toMatch(/loadSpecimenPage \? \[pageRoute\(SPECIMEN_PATH, withSpeakers\(loadSpecimenPage\),/u);
   });
 
   it('states the gate as an expression the bundler can fold, not as a call', () => {
@@ -67,7 +67,7 @@ describe('the route registration in specimenRoute.js and routes.jsx', () => {
   });
 
   it('renders the route only when the gate is open', () => {
-    expect(registrySource).toMatch(/loadSpecimenPage \? \[pageRoute\(SPECIMEN_PATH, loadSpecimenPage, 'specimen book'\)\] : \[\]/u);
+    expect(registrySource).toMatch(/loadSpecimenPage \? \[pageRoute\(SPECIMEN_PATH, withSpeakers\(loadSpecimenPage\), 'specimen book'\)\] : \[\]/u);
   });
 
   it('imports the page exactly once, and only through that gate', () => {

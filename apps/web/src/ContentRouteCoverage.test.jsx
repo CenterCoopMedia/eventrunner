@@ -13,7 +13,8 @@ import { ToastProvider } from './contexts/ToastContext.jsx';
 import { adminRoute, publicRoutes } from './routes.jsx';
 import { PUBLIC_SUBSCRIPTION_ROUTES, publicSubscriptionsForRoute } from './lib/publicSubscriptions.js';
 import { eventConfig, features } from '@generated/eventConfig.js';
-import scheduleData, { speakers } from '@generated/scheduleData.js';
+import scheduleData from '@generated/scheduleData.js';
+import { speakers } from '@generated/speakersData.js';
 import organizations from '@generated/organizationsData.js';
 import pages from '@generated/pagesData.js';
 
