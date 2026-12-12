@@ -40,6 +40,7 @@ const { emitAll } = require('./lib/emit.cjs');
 const { demoSnapshot } = require('./lib/demo-event.cjs');
 const { assertNoPitchPageCollisions } = require('./lib/pitch-route-check.cjs');
 const { imageSizePaths, readImageSizeManifest } = require('shared/imageSizes');
+const { publishedTicketCatalog } = require('shared/ticketCommerce');
 const { isPublicPage } = require('shared/page');
 const { isMediaLibraryPath, storageObjectPath } = require('shared/venueFields');
 
@@ -218,6 +219,12 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
   // collection, so carrying both would be two spellings of one value.
   const speakers = speakerProjections.map(({ speakerId: _speakerId, ...rest }) => rest);
   const logoPaths = organizations.map((organization) => organization.logoPath).filter((path) => typeof path === 'string');
+  const provider = ticketingProvider?.trim() || null;
+  // The same rule as the public catalog read (shared/ticketCommerce). A
+  // catalog published or withdrawn after this deploy is corrected by the
+  // header's live check.
+  const catalogSnap = provider === 'stripe' ? await db.collection('ticket_catalog').doc('current').get() : null;
+  const catalogPublished = catalogSnap ? Boolean(publishedTicketCatalog(catalogSnap.exists ? catalogSnap.data() : null)) : null;
   const headerLogoPath = storageObjectPath(config.theme?.logos?.primary);
   const images = await readPublishedImages(content, storageBucket, fetchImpl, logoPaths, headerLogoPath);
 
@@ -226,7 +233,8 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
     features: { coreWebVitals: true, ...config.features },
     theme: config.theme,
     launch,
-    ticketingProvider: ticketingProvider?.trim() || null,
+    ticketingProvider: provider,
+    catalogPublished,
     pages,
     content,
     ...images,

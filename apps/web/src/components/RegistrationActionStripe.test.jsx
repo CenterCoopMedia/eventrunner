@@ -200,6 +200,16 @@ describe('registration provider destination', () => {
     expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 
+  it('holds no place when the deploy found no published catalog, and still shows a catalog published since', async () => {
+    state.ticketing = { provider: 'stripe', catalogPublished: false };
+    let resolve;
+    ticketingRequest.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    const { container } = render(surface());
+    expect(container).toBeEmptyDOMElement();
+    await act(async () => resolve(PUBLISHED));
+    expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
+  });
+
   it('turns a Stripe site\'s held place into the ticket link when the catalog never answers', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     state.ticketing = { provider: 'stripe' };

@@ -6,6 +6,6 @@ export const {
   MAX_TICKET_TYPES, MAX_ADD_ONS, MAX_ORDER_SEATS, MAX_CAPACITY, MAX_AMOUNT, MAX_ANSWERS_BYTES, MAX_STRIPE_TEXT,
   CURRENCY_EXPONENTS, CURRENCY_MINIMUMS, TAX_TREATMENTS,
   isTicketTypeId, isCommerceRequestId, isCommerceOrderId, normalizeAttendee, normalizePromoCode,
-  normalizeAddOnChoices, validateTicketCatalog, validateCheckoutRequest, isSalesWindowOpen, hasOpenPaidSales,
+  normalizeAddOnChoices, validateTicketCatalog, publishedTicketCatalog, validateCheckoutRequest, isSalesWindowOpen, hasOpenPaidSales,
   MAX_EMAIL_ENDINGS, normalizeEmailEndings, emailMatchesEndings, emailEndingsText,
 } = commerce;

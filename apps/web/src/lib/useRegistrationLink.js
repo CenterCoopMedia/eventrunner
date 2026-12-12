@@ -133,9 +133,18 @@ export function useRegistrationLink() {
   // the check confirms a published catalog. The place goes only when the check
   // finds none, which happens before staff publish one. A catalog save does
   // not publish the site, so the snapshot cannot say whether one is published.
+  // The deploy records whether a catalog was published then
+  // (ticketing.catalogPublished), so a site before its sales holds no place
+  // that the check would take away. A snapshot without the field holds it.
+  // A catalog published after the deploy draws late, until the next deploy:
+  // a catalog save does not rebuild the site, and the site publisher is off
+  // on client deployments, so no publish is requested here (coordinator
+  // ruling on #1580, Dec. 12, 2026). At 390 px the button cannot share the
+  // logo and Menu row without shrinking the logo.
   if (ended) return null;
   if (enabled && resolved?.key !== key) {
-    return deployedProvider === 'stripe' ? { ...nativeAction(eventConfig), pending: true } : null;
+    return deployedProvider === 'stripe' && ticketing?.catalogPublished !== false
+      ? { ...nativeAction(eventConfig), pending: true } : null;
   }
   // Only a confirmed legacy provider may use its external destination.
   // An outage must not send a Stripe purchaser to an older checkout source;
