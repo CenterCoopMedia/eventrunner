@@ -10,3 +10,19 @@ updates:
       actions:
         patterns:
           - "*"
+  # npm: security updates only, one grouped PR per directory. Version updates
+  # stay off (limit 0) so routine bumps do not spend CI minutes.
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /console/functions
+      - /functions
+      - /video
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
