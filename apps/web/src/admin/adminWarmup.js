@@ -71,3 +71,17 @@ export function warmAdminEndpoints(names, {
 export function warmAdminSection(section, options) {
   if (SECTION_WRITES.has(section)) warmAdminEndpoints(SECTION_WRITES.get(section), options);
 }
+
+/**
+ * Warm the section named by an admin URL. The site entry calls this as soon
+ * as it reads the URL, before the admin loads and before sign-in: a beacon
+ * needs no token, and this start gains the second or so the admin takes to
+ * load. The layout asks again on each navigation; the idle window keeps the
+ * first screen from sending twice.
+ *
+ * @param {string} pathname
+ */
+export function warmAdminUrl(pathname, options) {
+  const [root, section] = String(pathname ?? '').split('/').slice(1);
+  if (root === 'admin' && section) warmAdminSection(section.toLowerCase(), options);
+}

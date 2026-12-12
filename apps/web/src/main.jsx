@@ -33,6 +33,12 @@ if (!IS_DEMO) {
   }
 }
 
+// An admin URL starts its section's write endpoints now, before the admin
+// loads and before sign-in, so the first save or delete is not cold (#1749).
+if (location.pathname.startsWith('/admin/')) {
+  import('./admin/adminWarmup.js').then(({ warmAdminUrl }) => warmAdminUrl(location.pathname), () => {});
+}
+
 // Recent warnings and errors ride along with a "Report a problem" report.
 startRecentMessages();
 
