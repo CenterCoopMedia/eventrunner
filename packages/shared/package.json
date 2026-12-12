@@ -14,6 +14,7 @@
     "./config/publicPath": { "require": "./src/config/publicPath.mjs", "import": "./src/config/publicPath.mjs" },
     "./config/socialAccounts": { "require": "./src/config/socialAccounts.cjs", "import": "./src/config/socialAccounts.mjs" },
     "./pitch": { "require": "./src/pitch.cjs", "import": "./src/pitch.mjs" },
+    "./pitchCall": { "require": "./src/pitchCall.cjs", "import": "./src/pitchCall.mjs" },
     "./socialPost": { "require": "./src/socialPost.cjs", "import": "./src/socialPost.mjs" },
     "./delivery": { "require": "./src/delivery.cjs", "import": "./src/delivery.mjs" },
     "./pitchForm": { "require": "./src/pitchForm.cjs", "import": "./src/pitchForm.mjs" },

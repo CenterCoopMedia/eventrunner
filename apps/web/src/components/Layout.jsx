@@ -76,7 +76,6 @@ import { buildNavItems, TOP_MENU_SIZE } from '../lib/siteNavigation.js';
 import { imageDimensions } from '@generated/siteContent.js';
 import { brandingSrc, storagePath, uploadedBrandingSrc } from '../lib/mediaSource.js';
 import useAccountViews from '../hooks/useAccountViews.js';
-import BackToTop from './BackToTop.jsx';
 import FooterLinkGroups, { FOOTER_SECTION_ID, footerLinkGroups } from './FooterLinkGroups.jsx';
 // The footer's page links and text load with the shell: their data is there on
 // the first render, and a footer that grew when a late chunk arrived moved on
@@ -95,6 +94,10 @@ import { IS_DEMO } from '../lib/demoMode.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useMediaQuery } from '../lib/viewport.js';
 import { useImageRetry } from '../lib/useImageRetry.js';
+
+// Fixed and absent until the visitor scrolls a screen down, so it loads
+// beside first paint instead of inside it.
+const BackToTop = lazy(() => import('./BackToTop.jsx'));
 
 // The feedback dialog and the change request dialog (issue #188) each sit
 // behind a flag that is off by default and open only on a press, so they
@@ -696,7 +699,9 @@ export default function Layout() {
           link scrolls the footer on screen and takes the control away.
           BackToTop.jsx states the rest. It renders fixed at the corner
           either way, so its place here is a sequential one only. */}
-      <BackToTop targetId={TOP_LANDMARK_ID} footerId={FOOTER_ID} />
+      <Suspense fallback={null}>
+        <BackToTop targetId={TOP_LANDMARK_ID} footerId={FOOTER_ID} />
+      </Suspense>
       <footer id={FOOTER_ID} className="bg-surface">
         <div className="stage">
           <div className="section-rule pb-xl pt-md font-data text-caption text-text-secondary">

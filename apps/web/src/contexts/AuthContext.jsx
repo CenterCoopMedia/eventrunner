@@ -52,13 +52,15 @@ import {
 import { appCheckHeaders, loadFirebase, subscribeToFirebase, rememberSignedIn } from '../lib/firebaseLoader.js';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
 import { secondaryButtonClass } from '../components/controlClasses.js';
-import { clearLocalDrafts } from '../lib/localDraft.js';
 import { clearStepperDrafts } from '../lib/stepperDraft.js';
 import { reloadPage } from '../lib/pageReload.js';
 import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
-import { ticketingRequest } from '../lib/ticketingCommerce.js';
 
 const AuthContext = createContext(null);
+
+// Sign-out clears this device's local drafts. The helper loads once someone
+// signs in (after first paint), so sign-out finds it already loaded.
+const loadLocalDrafts = () => import('../lib/localDraft.js');
 
 // Firebase reports the first auth state only after its own startup, and that
 // startup has no overall time limit: on a phone it loads Google's auth iframe
@@ -225,9 +227,14 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    if (user) loadLocalDrafts().catch(() => {});
+  }, [user]);
+
+  useEffect(() => {
     if (!user?.emailVerified) return undefined;
     const controller = new AbortController();
-    ticketingRequest('ticketingClaimOwnTickets', { user, body: {}, signal: controller.signal })
+    import('../lib/ticketingCommerce.js')
+      .then(({ ticketingRequest }) => ticketingRequest('ticketingClaimOwnTickets', { user, body: {}, signal: controller.signal }))
       .catch(() => {}); // Account access stays available while ticket linking recovers on the next sign-in.
     return () => controller.abort();
   }, [user]);
@@ -393,6 +400,7 @@ export function AuthProvider({ children }) {
     const { auth, signOut } = await loadFirebase();
     // End this tab's edit holds while the session can still delete them.
     await releaseAllEditHolds();
+    const { clearLocalDrafts } = await loadLocalDrafts();
     clearLocalDrafts(auth.currentUser?.uid ?? user?.uid);
     await signOut(auth);
     rememberSignedIn(false);
