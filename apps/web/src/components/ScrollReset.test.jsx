@@ -13,9 +13,7 @@ import ScrollReset, { FRAGMENT_WINDOW_MS } from './ScrollReset.jsx';
 
 let scrollTo;
 let scrollIntoView;
-let resizeCallbacks;
 const originalScrollIntoView = Element.prototype.scrollIntoView;
-const originalResizeObserver = globalThis.ResizeObserver;
 
 beforeEach(() => {
   scrollTo = vi.fn();
@@ -23,24 +21,24 @@ beforeEach(() => {
   // jsdom implements no layout, so the element method does not exist at all.
   scrollIntoView = vi.fn();
   Element.prototype.scrollIntoView = scrollIntoView;
-  resizeCallbacks = [];
-  globalThis.ResizeObserver = class {
-    constructor(callback) { resizeCallbacks.push(callback); }
-    observe() {}
-    disconnect() {}
-  };
 });
 
 afterEach(() => {
   Element.prototype.scrollIntoView = originalScrollIntoView;
-  globalThis.ResizeObserver = originalResizeObserver;
+  delete document.documentElement.scrollHeight;
   window.scrollY = 0;
   vi.useRealTimers();
 });
 
-/** A layout pass, as a ResizeObserver on the root reports it. */
-function layoutChanges() {
-  act(() => { for (const callback of resizeCallbacks) callback([]); });
+/**
+ * Layout moves the page to `y` and gives it a new scroll height, and the
+ * browser dispatches the scroll before any observer runs, as WebKit does for
+ * a clamp.
+ */
+function layoutScrolls(y, height) {
+  Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: height });
+  window.scrollY = y;
+  fireEvent.scroll(window);
 }
 
 /**
@@ -134,9 +132,7 @@ describe('ScrollReset, at a fragment that is already there', () => {
       renderAt('/faq');
       fireEvent.click(screen.getByText('Another page, at a heading'));
       // Layout can move the viewport while the browser is loading fonts.
-      window.scrollY = 100;
-      layoutChanges();
-      fireEvent.scroll(window);
+      layoutScrolls(100, 2400);
       act(() => { vi.advanceTimersByTime(FRAGMENT_WINDOW_MS); });
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
       await act(async () => { finishFonts(); });
@@ -295,11 +291,7 @@ describe('ScrollReset, at a fragment the page has not drawn yet', () => {
     window.scrollY = 1200;
     fireEvent.click(screen.getByText('Travel, at the footer'));
     // A placeholder gives way to a shorter block, and the offset clamps.
-    await act(async () => {
-      document.body.append(document.createElement('div'));
-      window.scrollY = 300;
-    });
-    fireEvent.scroll(window);
+    layoutScrolls(300, 1100);
     await draw();
     expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById('site-footer'));
   });
@@ -309,9 +301,7 @@ describe('ScrollReset, at a fragment the page has not drawn yet', () => {
     window.scrollY = 1200;
     fireEvent.click(screen.getByText('Travel, at the footer'));
     // An image above the reader loads, and anchoring keeps their place.
-    window.scrollY = 1500;
-    layoutChanges();
-    fireEvent.scroll(window);
+    layoutScrolls(1500, 3300);
     await draw();
     expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById('site-footer'));
   });

@@ -134,38 +134,35 @@ function focusFragmentTarget(element) {
  *
  * Dragging the scrollbar sends no wheel, touch, pointer or key event to the
  * document, so a waiting landing must also watch the scroll position. Layout
- * moves it too: content that loads above the reader can trigger scroll
- * anchoring, and a page that gets shorter clamps the offset. Those changes
- * happen in the same layout pass that a ResizeObserver on the root reports,
- * and the caller calls `rebase` after a DOM change. Either one moves the
- * recorded position to the new offset. A scroll that leaves the recorded
- * position anyway came from the reader. A drag that happens in a frame with a
- * layout change counts as layout, and the next frame of the drag cancels.
+ * moves it too: a page that gets shorter clamps the offset, and content that
+ * loads above the reader can trigger scroll anchoring. Both change the
+ * page's scroll height, and a reader's scroll does not. So a scroll that
+ * arrives with a new scroll height records the new offset and height, and a
+ * scroll at the same height cancels. The check reads the page as the scroll
+ * event finds it. A browser may dispatch a layout scroll before or after its
+ * ResizeObserver and MutationObserver callbacks (WebKit dispatches a clamp
+ * first), so this check does not use them.
  *
  * @param {() => void} onReaderScroll
- * @returns {{ rebase: () => void, stop: () => void }}
+ * @returns {() => void} stops watching
  */
 function watchReaderScroll(onReaderScroll) {
+  const root = document.documentElement;
   let x = window.scrollX;
   let y = window.scrollY;
-  const rebase = () => {
+  let height = root.scrollHeight;
+  const onScroll = () => {
+    if (window.scrollX === x && window.scrollY === y) return;
+    if (root.scrollHeight === height) {
+      onReaderScroll();
+      return;
+    }
     x = window.scrollX;
     y = window.scrollY;
+    height = root.scrollHeight;
   };
-  const onScroll = () => {
-    if (window.scrollX !== x || window.scrollY !== y) onReaderScroll();
-  };
-  const ResizeObserverType = globalThis.ResizeObserver;
-  const resizes = typeof ResizeObserverType === 'function' ? new ResizeObserverType(rebase) : null;
-  resizes?.observe(document.documentElement);
   window.addEventListener('scroll', onScroll, { passive: true });
-  return {
-    rebase,
-    stop: () => {
-      resizes?.disconnect();
-      window.removeEventListener('scroll', onScroll);
-    },
-  };
+  return () => window.removeEventListener('scroll', onScroll);
 }
 
 export default function ScrollReset() {
@@ -235,10 +232,10 @@ export default function ScrollReset() {
       const cancel = () => {
         cancelLanding = undefined;
         clearTimeout(deadline);
-        scrolls.stop();
+        stopScrollWatch();
         for (const type of interactionEvents) doc.removeEventListener(type, cancel, true);
       };
-      const scrolls = watchReaderScroll(cancel);
+      const stopScrollWatch = watchReaderScroll(cancel);
       const finish = () => {
         if (!cancelLanding) return;
         cancel();
@@ -270,14 +267,12 @@ export default function ScrollReset() {
       closed = true;
       observer.disconnect();
       clearTimeout(timer);
-      scrolls.stop();
+      stopScrollWatch();
       for (const type of waitEvents) document.removeEventListener(type, close, true);
     };
-    const scrolls = watchReaderScroll(close);
+    const stopScrollWatch = watchReaderScroll(close);
     const observer = new ObserverType(() => {
       if (closed) return;
-      // Reading the offset applies any anchoring or clamping this change caused.
-      scrolls.rebase();
       if (settle()) close();
     });
     const timer = setTimeout(() => {
