@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { adminDb, adminIdToken, callFunction } from './helpers.mjs';
+import { settingsTag } from './browser-text-settings.mjs';
 
 const ROOT = process.cwd();
 const FIXTURE = path.join(ROOT, 'apps/web/test-fixtures/error-recovery');
@@ -198,3 +199,39 @@ for (const persists of [false, true]) {
     }
   });
 }
+
+// WebKit rejects an import that is in flight when the visitor leaves. A
+// recovery reload then would cancel the visitor's own navigation.
+test('an import that fails while the page is leaving keeps the navigation the visitor started', settingsTag, async ({ page }) => {
+  const reports = await intercept(page);
+  let held;
+  const importStarted = new Promise((resolve) => {
+    page.route('**/assets/HeldImport-*.js', (route) => { held = route; resolve(); });
+  });
+  // The old page reports through a binding: an evaluate can wait on the
+  // pending document instead.
+  let reportRejection;
+  const rejected = new Promise((resolve) => { reportRejection = resolve; });
+  await page.exposeFunction('reportRejection', () => reportRejection());
+  await page.addInitScript(() => {
+    globalThis.addEventListener('unhandledrejection', () => globalThis.reportRejection());
+  });
+  await page.goto(`${origin}/import-in-effect`);
+  await expect(page.getByRole('heading', { name: 'Import in flight' })).toBeVisible();
+  await importStarted;
+  // Hold the next document so the import fails while its navigation is pending.
+  let next;
+  const requested = new Promise((resolve) => {
+    page.route(`${origin}/working`, (route) => { next = route; resolve(); });
+  });
+  const leaving = page.goto(`${origin}/working`);
+  await requested;
+  // WebKit has already cancelled the import when the navigation started.
+  await held.abort().catch(() => {});
+  await rejected;
+  await next.continue();
+  await leaving;
+  await expect(page).toHaveURL(`${origin}/working`);
+  await expect(page.getByRole('heading', { name: 'Working page content' })).toBeVisible();
+  expect(reports).toHaveLength(0);
+});

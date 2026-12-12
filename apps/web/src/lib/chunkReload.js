@@ -13,6 +13,15 @@ const RECOVERY_FAILURE = 'A page file still failed to load after automatic reloa
 const ASSET_NAME_RE = /(?:^|[/\s"'(])([\w-]+\.(?:m?js|css))(?=$|[?\s#"')])/i;
 let reloadStartedFor;
 let shellCheck;
+// A page that is leaving cancels its pending imports (WebKit rejects them).
+// Reloading it then would cancel the visitor's own navigation, so recovery
+// does nothing until the page shows again, on load or from the back/forward
+// cache. If the navigation is cancelled and the visitor stays, the failed
+// surface keeps its visible reload control.
+let leaving = false;
+globalThis.addEventListener?.('beforeunload', () => { leaving = true; });
+globalThis.addEventListener?.('pagehide', () => { leaving = true; });
+globalThis.addEventListener?.('pageshow', () => { leaving = false; });
 const MISSING_LAZY_MODULE_RE =
   /^undefined is not an object \(evaluating ['"][\w$]+\._result\.default['"]\)$/i;
 // V8 and Firefox word a lazy module with no default like any read of
@@ -121,7 +130,7 @@ export function chunkRecoveryFailureMessage(error) {
  * @returns {boolean} true when a reload was started
  */
 export function reloadOnce({ storage = safeStorage(), reload, build = currentBuildId() } = {}) {
-  if (readSavedPublicBuild()) return false;
+  if (leaving || readSavedPublicBuild()) return false;
   const attempts = readAttempts(storage);
   if (!attempts || attempts.includes(build)) return false;
   try {
@@ -135,7 +144,15 @@ export function reloadOnce({ storage = safeStorage(), reload, build = currentBui
   return true;
 }
 
+/**
+ * @returns {Promise<boolean>} true when a reload is pending or the page is
+ *   leaving; either way the failure is not reported.
+ */
 export async function recoverChunk({ reload } = {}) {
+  return await recoverStaleBuild(reload) || leaving;
+}
+
+async function recoverStaleBuild(reload) {
   if (isChunkReloadPending() || reloadOnce({ reload })) return true;
   if (readSavedPublicBuild()) return false;
   const current = currentBuildId();
