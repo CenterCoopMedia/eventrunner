@@ -48,7 +48,7 @@ export const publicRoutes = [
   pageRoute('attendees', () => import('./pages/Attendees.jsx'), 'attendees', 'Attendees', 'directory'),
   pageRoute('attendees/:uid', () => import('./pages/AttendeeProfile.jsx'), 'attendee', 'AttendeeProfile'),
   pageRoute('attendees/posts/:postId', () => import('./pages/AttendeeThread.jsx'), 'thread', 'AttendeeThread'),
-  ...(loadSpecimenPage ? [pageRoute(SPECIMEN_PATH, loadSpecimenPage, 'specimen book')] : []),
+  ...(loadSpecimenPage ? [pageRoute(SPECIMEN_PATH, withSpeakers(loadSpecimenPage), 'specimen book')] : []),
   pageRoute('*', () => import('./pages/ContentPage.jsx'), 'page', 'ContentPage'),
 ];
 
