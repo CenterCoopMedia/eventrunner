@@ -20,9 +20,16 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 await voiceOver.start();
 try {
   for (let round = 1; round <= rounds; round += 1) {
+    // A fresh Safari each round, so the VO cursor starts on this page.
+    spawnSync('osascript', ['-e', 'tell application "Safari" to quit']);
+    await sleep(2000);
     record({ round, ev: 'open' });
     spawnSync('open', ['-a', 'Safari', `http://127.0.0.1:8618/?round=${round}`]);
-    await sleep(6000);
+    const pageLog = path.join(out, 'page.jsonl');
+    const loaded = () => fs.existsSync(pageLog) && fs.readFileSync(pageLog, 'utf8').includes(`"round":"${round}","ev":"load"`);
+    for (let i = 0; i < 60 && !loaded(); i += 1) await sleep(500);
+    record({ round, ev: 'loaded', ok: loaded() });
+    await sleep(3000);
     await voiceOver.clearSpokenPhraseLog();
     // VoiceOver follows keyboard focus to the autofocused button; read it
     // once so the log shows where the VO cursor is, then press it.
@@ -30,7 +37,7 @@ try {
     await voiceOver.act();
     record({ round, ev: 'pressed' });
     let last = '';
-    const end = Date.now() + 35000;
+    const end = Date.now() + 30000;
     while (Date.now() < end) {
       const phrase = await voiceOver.lastSpokenPhrase();
       if (phrase !== last) { record({ round, ev: 'phrase', text: phrase }); last = phrase; }

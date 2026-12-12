@@ -30,6 +30,13 @@ function App() {
     log('press');
     setBusy(true);
     setTimeout(() => { setBusy(false); log('rest'); }, BUSY_MS);
+    // Control: a plain polite region, written 20 s after the press, shows
+    // whether the reader log can see live-region speech at all.
+    setTimeout(() => {
+      const control = document.getElementById('control');
+      control.textContent = 'Control line for the reader check.';
+      log('control-text', { text: control.textContent });
+    }, 20000);
   };
   return (
     <main className="stage py-md">
@@ -39,6 +46,7 @@ function App() {
       <button id="save" type="button" autoFocus aria-busy={busy || undefined} onClick={press} className="btn btn-primary">
         <BusyLabel busy={busy} pending="Saving the session…">Save the session</BusyLabel>
       </button>
+      <div id="control" aria-live="polite" aria-atomic="true" className="sr-only" />
     </main>
   );
 }
