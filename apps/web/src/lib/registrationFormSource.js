@@ -3,11 +3,11 @@
 // A missing document reads as null: no questions are asked.
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase.js';
-import { SERVER_CONFIRMATION, skipEmptyCache, subscribeWithRetry } from './retrySubscription.js';
+import { subscribeWithRetry } from './retrySubscription.js';
 
 export function subscribeRegistrationForm(onNext, onError) {
-  return subscribeWithRetry((fail) => onSnapshot(doc(db, 'config', 'registration_form'), SERVER_CONFIRMATION,
-    skipEmptyCache((snapshot) => onNext(snapshot.exists() ? snapshot.data() : null)), fail), onError);
+  return subscribeWithRetry((fail) => onSnapshot(doc(db, 'config', 'registration_form'),
+    (snapshot) => onNext(snapshot.exists() ? snapshot.data() : null), fail), onError);
 }
 
 export async function readRegistrationQuestions() {
