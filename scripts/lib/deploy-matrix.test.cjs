@@ -52,10 +52,10 @@ test('buildSmokeUrls composes the Cloud Functions domain per endpoint', () => {
   const urls = buildSmokeUrls({
     region: 'us-central1',
     projectId: 'cjs2027-prod',
-    endpoints: ['getSiteContent', 'sendOtpCode'],
+    endpoints: ['getSentEmail', 'sendOtpCode'],
   });
   assert.deepEqual(urls, [
-    'https://us-central1-cjs2027-prod.cloudfunctions.net/getSiteContent',
+    'https://us-central1-cjs2027-prod.cloudfunctions.net/getSentEmail',
     'https://us-central1-cjs2027-prod.cloudfunctions.net/sendOtpCode',
   ]);
 });

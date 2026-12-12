@@ -138,9 +138,6 @@ After it merges, check `git merge-base --is-ancestor <top head> origin/main`.
 - [x] "Create account from ticket" staff action on a ticket (01 #5).
 - [x] `account.welcome` is sent once when an account is created
       (`welcome:{uid}`), as ADR 0001 section 6 has it (02 #9).
-- [x] `getSiteContent` stays (owner, 2026-11-09). A deploy does not delete
-      a function that left the code: it stops until an operator runs the
-      delete command for each client site. Remove it when that is planned.
 - Decisions made during the build (owner, 2026-11-09): the welcome email
   skips Owners and Editors; a stopped ticket sync resumes with Continue
   sync. The date checks are at the save endpoint, not in the shared

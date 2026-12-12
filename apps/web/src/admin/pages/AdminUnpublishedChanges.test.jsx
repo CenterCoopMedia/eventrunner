@@ -666,13 +666,13 @@ describe('the Unpublished changes page', () => {
     expect(partWay).toHaveAttribute('role', 'alert');
 
     fetch.mockResolvedValueOnce(refused(409, {
-      error: { code: 'already-running', message: 'That publish is still running. If it is stranded, mark it failed via cmsUpdatePublishStatus, then resume.' },
+      error: { code: 'already-running', message: 'That publish is still running. If it is stranded, it is marked failed within 90 minutes and can then be resumed.' },
     }));
     fireEvent.click(within(main()).getByRole('button', { name: 'Publish all (1)' }));
     expect(await within(main()).findByText(
       'These changes are still publishing. Wait for the publish to finish, then try again.',
     )).toBeInTheDocument();
-    expect(within(main()).queryByText(/cmsUpdatePublishStatus/)).toBeNull();
+    expect(within(main()).queryByText(/marked failed within 90 minutes/)).toBeNull();
 
     fetch.mockResolvedValueOnce(refused(400, {
       error: { code: 'invalid-argument', message: 'cmsSchedule/child names parent opening, which is not published.' },

@@ -12,7 +12,6 @@ const { requireConfirmationWhenSent, mergeOpenedFields, ConfirmationConflict, Ed
  *   cmsDeleteContent  admin POST — removes live + draft in one transaction
  *   cmsMoveContent    admin POST — recovers and publishes a block
  *   cmsMoveContentAsDraft admin POST — recovers a block as a dirty draft
- *   getSiteContent    PUBLIC GET — published cmsContent where visible==true
  *
  * cmsContent docs are keyed section+field: the doc id is
  * `<section>__<field>` and both keys are stored as content fields, so a
@@ -25,7 +24,7 @@ const { requireConfirmationWhenSent, mergeOpenedFields, ConfirmationConflict, Ed
  */
 
 const { requireAdmin } = require('../core/auth.cjs');
-const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { sendError, badRequest, notFound, methodNotAllowed } = require('../core/errors.cjs');
 const { BLOCK_TYPES } = require('shared/blockTypes');
 const { draftCollectionFor, requiredBlockErrors } = require('./blockTypes.cjs');
 const { MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } = require('shared/update');
@@ -41,7 +40,6 @@ const {
   internals: storeInternals,
 } = require('./store.cjs');
 const { validateSpeakerReferences } = require('../speakers/references.cjs');
-const { publicContentDoc } = require('shared/seed');
 const { holdsBlock, ownVisible, sectionTokenRef, ensureSectionToken, visitorSectionStates } = require('./sectionVisibility.cjs');
 const {
   validateSessionStructure,
@@ -983,32 +981,6 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, now = Date.now, lo
   };
 }
 
-/**
- * PUBLIC GET: the published, visible content blocks. No auth — Firestore
- * rules make these docs anonymously readable anyway (ADR 0001, decision 4). Live docs
- * carry publishedBy as an actor UID (never an email — store.publishDocs
- * keeps the address on the admin-only cmsVersionHistory row); the response
- * omits it, and states `seeded` by the one public rule (shared/seed): a
- * block the seed published and nobody edited, and never a block an operator
- * published, whatever flag a deployment from before the edit cleared it
- * still carries.
- *
- * @param {{ db, log?: Console }} deps
- */
-function createGetSiteContentHandler({ db, log = console }) {
-  return async function getSiteContent(req, res) {
-    if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
-    try {
-      const snap = await db.collection('cmsContent').where('visible', '==', true).get();
-      const content = snap.docs.map((d) => ({ id: d.id, ...publicContentDoc(d.data()) }));
-      res.status(200).json({ content });
-    } catch (err) {
-      log.error('getSiteContent read failed', err);
-      internal(res, 'Content is temporarily unavailable. Keep this page open and contact support for help.');
-    }
-  };
-}
-
 /** Deployable exports. */
 function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
@@ -1043,10 +1015,6 @@ function buildHandlers() {
     cmsMoveContentAsDraft: onRequest({ region }, withCors(['POST'], async (req, res) => {
       await createCmsMoveContentHandler({ ...buildDeps(), asDraft: true })(req, res);
     })),
-    getSiteContent: onRequest({ region }, withCors(['GET'], async (req, res) => {
-      const { getDb } = require('../core/firestore.cjs');
-      await createGetSiteContentHandler({ db: getDb() })(req, res);
-    })),
   };
 }
 
@@ -1055,7 +1023,6 @@ module.exports = {
   createCmsUpdateContentHandler,
   createCmsDeleteContentHandler,
   createCmsMoveContentHandler,
-  createGetSiteContentHandler,
   // Mirrored client-side by apps/web/src/admin/contentDoc.js
   // (DELETE_FIELD_SENTINEL) — see the constant's own doc comment above for
   // why a caller needs it at all. A parity test on the web side keeps the
