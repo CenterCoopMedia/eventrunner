@@ -162,7 +162,9 @@ export default function SpeakerAccept() {
     }
   }, [token, user]);
 
-  useRouteResult(!IS_DEMO && !accepted && !['checking', 'unreachable', 'expired', 'invalid'].includes(check.state));
+  // The invitation itself is the content; the sign-in panel a signed-out
+  // visitor sees in its place says nothing.
+  useRouteResult(!IS_DEMO && Boolean(user) && !accepted && !['checking', 'unreachable', 'expired', 'invalid'].includes(check.state));
 
   // Every hook above has run, so this early return is safe — and it must
   // come before the `checking` branch below, because the demo never leaves
