@@ -38,6 +38,13 @@ Use Liberation 2 for Arial, Times New Roman and Courier New, with compatible
 metrics. For the narrow faces, use Liberation Sans Narrow Regular and Arial
 Narrow Bold. Use Z003 Medium Italic for Caveat.
 
+A bold face lists the local full names first, such as `Times New Roman
+Bold`, and then the family names, such as `Times New Roman`. Chromium and
+Safari on macOS match the full names. Safari on iOS matches none of the
+`Bold` full names, but loads the true bold for a family name in a bold face.
+Chromium loads the regular face for a family name, so the family names must
+stay last.
+
 ## The faces
 
 `Set id` is what `config/theme.fonts.<role>` names and what a preset's type map

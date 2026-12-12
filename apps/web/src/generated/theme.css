@@ -2321,7 +2321,7 @@
 @font-face {
   font-family: 'serif-editorial fallback';
   font-weight: 700;
-  src: local('Times New Roman Bold'), local('Liberation Serif Bold');
+  src: local('Times New Roman Bold'), local('Liberation Serif Bold'), local('Times New Roman'), local('Liberation Serif');
   size-adjust: 114.41%;
   ascent-override: 90.55%;
   descent-override: 29.28%;
@@ -2341,7 +2341,7 @@
 @font-face {
   font-family: 'sans-humanist fallback';
   font-weight: 700;
-  src: local('Arial Bold'), local('Liberation Sans Bold');
+  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Arial'), local('Liberation Sans');
   size-adjust: 90.61%;
   ascent-override: 113.01%;
   descent-override: 44.14%;
@@ -2381,7 +2381,7 @@
 @font-face {
   font-family: 'caslon-text fallback';
   font-weight: 700;
-  src: local('Times New Roman Bold'), local('Liberation Serif Bold');
+  src: local('Times New Roman Bold'), local('Liberation Serif Bold'), local('Times New Roman'), local('Liberation Serif');
   size-adjust: 120.6%;
   ascent-override: 80.43%;
   descent-override: 21.56%;
@@ -2401,7 +2401,7 @@
 @font-face {
   font-family: 'baskerville fallback';
   font-weight: 700;
-  src: local('Times New Roman Bold'), local('Liberation Serif Bold');
+  src: local('Times New Roman Bold'), local('Liberation Serif Bold'), local('Times New Roman'), local('Liberation Serif');
   size-adjust: 122.63%;
   ascent-override: 79.1%;
   descent-override: 22.02%;
@@ -2411,7 +2411,7 @@
 @font-face {
   font-family: 'spectral fallback';
   font-weight: 600;
-  src: local('Times New Roman Bold'), local('Liberation Serif Bold');
+  src: local('Times New Roman Bold'), local('Liberation Serif Bold'), local('Times New Roman'), local('Liberation Serif');
   size-adjust: 106.02%;
   ascent-override: 99.88%;
   descent-override: 43.67%;
@@ -2431,7 +2431,7 @@
 @font-face {
   font-family: 'fraunces fallback';
   font-weight: 700;
-  src: local('Times New Roman Bold'), local('Liberation Serif Bold');
+  src: local('Times New Roman Bold'), local('Liberation Serif Bold'), local('Times New Roman'), local('Liberation Serif');
   size-adjust: 116.31%;
   ascent-override: 84.09%;
   descent-override: 21.92%;
@@ -2451,7 +2451,7 @@
 @font-face {
   font-family: 'newsreader fallback';
   font-weight: 700;
-  src: local('Times New Roman Bold'), local('Liberation Serif Bold');
+  src: local('Times New Roman Bold'), local('Liberation Serif Bold'), local('Times New Roman'), local('Liberation Serif');
   size-adjust: 106.63%;
   ascent-override: 68.93%;
   descent-override: 24.85%;
@@ -2471,7 +2471,7 @@
 @font-face {
   font-family: 'plex-sans fallback';
   font-weight: 700;
-  src: local('Arial Bold'), local('Liberation Sans Bold');
+  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Arial'), local('Liberation Sans');
   size-adjust: 97.8%;
   ascent-override: 104.81%;
   descent-override: 28.12%;
@@ -2491,7 +2491,7 @@
 @font-face {
   font-family: 'plex-mono fallback';
   font-weight: 600;
-  src: local('Courier New Bold'), local('Liberation Mono Bold');
+  src: local('Courier New Bold'), local('Liberation Mono Bold'), local('Courier New'), local('Liberation Mono');
   size-adjust: 99.98%;
   ascent-override: 102.52%;
   descent-override: 27.5%;
@@ -2511,7 +2511,7 @@
 @font-face {
   font-family: 'archivo-condensed fallback';
   font-weight: 700;
-  src: local('Arial Narrow Bold'), local('Liberation Sans Narrow Bold');
+  src: local('Arial Narrow Bold'), local('Liberation Sans Narrow Bold'), local('Arial Narrow'), local('Liberation Sans Narrow');
   size-adjust: 94.98%;
   ascent-override: 92.44%;
   descent-override: 22.11%;
@@ -2531,7 +2531,7 @@
 @font-face {
   font-family: 'cabin fallback';
   font-weight: 700;
-  src: local('Arial Bold'), local('Liberation Sans Bold');
+  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Arial'), local('Liberation Sans');
   size-adjust: 88.61%;
   ascent-override: 108.9%;
   descent-override: 28.21%;
@@ -2551,7 +2551,7 @@
 @font-face {
   font-family: 'merriweather fallback';
   font-weight: 700;
-  src: local('Times New Roman Bold'), local('Liberation Serif Bold');
+  src: local('Times New Roman Bold'), local('Liberation Serif Bold'), local('Times New Roman'), local('Liberation Serif');
   size-adjust: 114.85%;
   ascent-override: 85.67%;
   descent-override: 23.77%;
@@ -2571,7 +2571,7 @@
 @font-face {
   font-family: 'public-sans fallback';
   font-weight: 700;
-  src: local('Arial Bold'), local('Liberation Sans Bold');
+  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Arial'), local('Liberation Sans');
   size-adjust: 98.35%;
   ascent-override: 96.59%;
   descent-override: 22.88%;
@@ -2601,7 +2601,7 @@
 @font-face {
   font-family: 'avara fallback';
   font-weight: 700;
-  src: local('Times New Roman Bold'), local('Liberation Serif Bold');
+  src: local('Times New Roman Bold'), local('Liberation Serif Bold'), local('Times New Roman'), local('Liberation Serif');
   size-adjust: 117.1%;
   ascent-override: 71.73%;
   descent-override: 27.33%;
@@ -2631,7 +2631,7 @@
 @font-face {
   font-family: 'besley fallback';
   font-weight: 700;
-  src: local('Times New Roman Bold'), local('Liberation Serif Bold');
+  src: local('Times New Roman Bold'), local('Liberation Serif Bold'), local('Times New Roman'), local('Liberation Serif');
   size-adjust: 126.14%;
   ascent-override: 99.1%;
   descent-override: 33.69%;
@@ -2651,7 +2651,7 @@
 @font-face {
   font-family: 'vollkorn fallback';
   font-weight: 700;
-  src: local('Times New Roman Bold'), local('Liberation Serif Bold');
+  src: local('Times New Roman Bold'), local('Liberation Serif Bold'), local('Times New Roman'), local('Liberation Serif');
   size-adjust: 109.05%;
   ascent-override: 87.3%;
   descent-override: 40.44%;
@@ -2671,7 +2671,7 @@
 @font-face {
   font-family: 'overpass fallback';
   font-weight: 700;
-  src: local('Arial Bold'), local('Liberation Sans Bold');
+  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Arial'), local('Liberation Sans');
   size-adjust: 96.5%;
   ascent-override: 91.51%;
   descent-override: 39.69%;
@@ -2691,7 +2691,7 @@
 @font-face {
   font-family: 'overpass-mono fallback';
   font-weight: 700;
-  src: local('Courier New Bold'), local('Liberation Mono Bold');
+  src: local('Courier New Bold'), local('Liberation Mono Bold'), local('Courier New'), local('Liberation Mono');
   size-adjust: 102.65%;
   ascent-override: 86.02%;
   descent-override: 37.31%;
@@ -2711,7 +2711,7 @@
 @font-face {
   font-family: 'libre-franklin fallback';
   font-weight: 700;
-  src: local('Arial Bold'), local('Liberation Sans Bold');
+  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Arial'), local('Liberation Sans');
   size-adjust: 98.95%;
   ascent-override: 97.63%;
   descent-override: 24.86%;
