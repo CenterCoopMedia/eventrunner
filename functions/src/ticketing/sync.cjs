@@ -581,17 +581,10 @@ function buildHandlers() {
   }
   const secrets = [...secretNames].map(defineSecret);
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   return {
-    ticketingSync: onRequest({ region, secrets, timeoutSeconds: SYNC_TIMEOUT_SECONDS }, withCors(async (req, res) => {
+    ticketingSync: onRequest({ region, secrets, timeoutSeconds: SYNC_TIMEOUT_SECONDS }, withEventCors(async (req, res) => {
       const { buildTicketingDeps } = require('./index.cjs');
       await createTicketingSyncHandler(buildTicketingDeps())(req, res);
     })),

@@ -31,8 +31,8 @@ export function startRecentMessages() {
       original(...args);
     };
   }
-  window.addEventListener('error', (event) => keep('error', [event.message || 'Script error']));
-  window.addEventListener('unhandledrejection', (event) => keep('error', ['Unhandled rejection:', event.reason]));
+  globalThis.addEventListener('error', (event) => keep('error', [event.message || 'Script error']));
+  globalThis.addEventListener('unhandledrejection', (event) => keep('error', ['Unhandled rejection:', event.reason]));
 }
 
 export function recentMessages() {

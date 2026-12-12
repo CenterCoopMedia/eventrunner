@@ -37,6 +37,3 @@ export function formatDate(iso) {
 
 /** Who a client reaches: the person the deployment names, or the team. */
 export const hostName = () => import.meta.env.VITE_CONSOLE_HELP_NAME?.trim() || 'the hosting team';
-
-/** The same, at the start of a sentence. */
-export const HostName = () => hostName().replace(/^./, (first) => first.toUpperCase());

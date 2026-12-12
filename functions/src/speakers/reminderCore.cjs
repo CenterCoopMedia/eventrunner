@@ -369,7 +369,6 @@ module.exports = {
   TEMPLATE_ID,
   REMINDER_COOLDOWN_MS,
   SENDING_STALE_MS,
-  SHIPPED_WORDING_PREFIX,
   SKIP_REASONS,
   ReminderError,
   fail,

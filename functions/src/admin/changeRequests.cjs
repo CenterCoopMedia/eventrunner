@@ -788,14 +788,7 @@ function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   const { defineSecret } = require('firebase-functions/params');
   const { SEND_SECRETS_BY_PROVIDER } = require('../email/send.cjs').internals;
@@ -818,7 +811,7 @@ function buildHandlers() {
   };
 
   const expose = (create, options = {}) =>
-    onRequest({ region, ...options }, withCors(async (req, res) => {
+    onRequest({ region, ...options }, withEventCors(async (req, res) => {
       await create(buildDeps())(req, res);
     }));
 

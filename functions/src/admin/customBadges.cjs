@@ -484,14 +484,7 @@ function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   const buildAdminDeps = () => {
     const { getDb } = require('../core/firestore.cjs');
@@ -502,15 +495,15 @@ function buildHandlers() {
   };
 
   return {
-    saveOwnCustomBadges: onRequest({ region }, withCors(async (req, res) => {
+    saveOwnCustomBadges: onRequest({ region }, withEventCors(async (req, res) => {
       const { getDb } = require('../core/firestore.cjs');
       const { getAuth } = require('firebase-admin/auth');
       await createSaveOwnCustomBadgesHandler({ db: getDb(), auth: getAuth() })(req, res);
     })),
-    removeUserCustomBadge: onRequest({ region }, withCors(async (req, res) => {
+    removeUserCustomBadge: onRequest({ region }, withEventCors(async (req, res) => {
       await createRemoveUserCustomBadgeHandler(buildAdminDeps())(req, res);
     })),
-    reverseUserCustomBadgeRemoval: onRequest({ region }, withCors(async (req, res) => {
+    reverseUserCustomBadgeRemoval: onRequest({ region }, withEventCors(async (req, res) => {
       await createReverseUserCustomBadgeRemovalHandler(buildAdminDeps())(req, res);
     })),
   };

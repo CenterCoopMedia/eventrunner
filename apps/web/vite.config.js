@@ -161,7 +161,7 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
       'shared/comingSoonPageSchema',
       'shared/buttonStyle',
       'shared/ticketCommerce',
-      'shared/ticketAccess',
+      'shared/recentMessages',
       'shared/webVitals',
       'shared/contentLanguages',
       'shared/languageUrls',

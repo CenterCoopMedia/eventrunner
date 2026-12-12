@@ -11,7 +11,7 @@ export default defineConfig({
   },
   // The dev server serves the CommonJS shared package without interop unless
   // it is prebundled. src/optimizeDeps.test.js keeps this list complete.
-  optimizeDeps: { include: ['shared/consoleRequest', 'shared/email', 'shared/requestIntent'] },
+  optimizeDeps: { include: ['shared/consoleRequest', 'shared/email', 'shared/recentMessages', 'shared/requestIntent'] },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

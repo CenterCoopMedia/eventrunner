@@ -223,15 +223,8 @@ function buildHandlers() {
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   const secrets = ticketingSecretNames(process.env).map(defineSecret);
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-      methods: ['GET', 'POST'],
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
+  const withCors = (handler) => withEventCors(handler, ['GET', 'POST']);
 
   return {
     getTicketingStatus: onRequest({ region, secrets }, withCors(async (req, res) => {

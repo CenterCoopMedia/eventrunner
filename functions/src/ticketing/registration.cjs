@@ -522,26 +522,19 @@ function buildHandlers() {
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   const secrets = ticketingSecretNames(process.env).map(defineSecret);
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   return {
-    ticketingClaimOwnTickets: onRequest({ region }, withCors(async (req, res) => {
+    ticketingClaimOwnTickets: onRequest({ region }, withEventCors(async (req, res) => {
       const { getDb } = require('../core/firestore.cjs');
       const { getAuth } = require('firebase-admin/auth');
       await createClaimOwnTicketsHandler({ db: getDb(), auth: getAuth() })(req, res);
     })),
-    ticketingVerifyOrder: onRequest({ region, secrets }, withCors(async (req, res) => {
+    ticketingVerifyOrder: onRequest({ region, secrets }, withEventCors(async (req, res) => {
       const { buildTicketingDeps } = require('./index.cjs');
       await createTicketingVerifyOrderHandler(buildTicketingDeps())(req, res);
     })),
-    createUserFromTicket: onRequest({ region, secrets }, withCors(async (req, res) => {
+    createUserFromTicket: onRequest({ region, secrets }, withEventCors(async (req, res) => {
       const { buildTicketingDeps } = require('./index.cjs');
       const { db, getConfig, auth } = buildTicketingDeps();
       await createCreateUserFromTicketHandler({ db, getConfig, auth })(req, res);

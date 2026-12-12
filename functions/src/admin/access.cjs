@@ -565,17 +565,10 @@ function buildHandlers() {
     };
   };
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   const expose = (create, options = {}) =>
-    onRequest({ region, ...options }, withCors(async (req, res) => {
+    onRequest({ region, ...options }, withEventCors(async (req, res) => {
       await create(buildDeps())(req, res);
     }));
 

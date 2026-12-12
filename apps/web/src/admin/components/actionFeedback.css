@@ -17,27 +17,3 @@
 .admin-row-result:empty { display: none; }
 /* Inside a list cell the cell already holds the padding. */
 .admin-row-result--cell { padding: 0; }
-.admin-record-edit { position: relative; inline-size: var(--admin-control-height); padding-inline: 0; flex-shrink: 0; }
-.admin-record-edit > svg { inline-size: 1.2rem; block-size: 1.2rem; }
-.admin-record-edit__hint {
-  display: none;
-  position: absolute;
-  z-index: 12;
-  inset-inline-end: 0;
-  inset-block-start: calc(100% + var(--space-3xs));
-  inline-size: max-content;
-  max-inline-size: min(30ch, 75vw);
-  padding: var(--space-2xs) var(--space-xs);
-  border: 1px solid rgb(var(--admin-rule-strong-rgb));
-  border-radius: var(--admin-radius-small);
-  background: rgb(var(--admin-ground-raised-rgb));
-  color: rgb(var(--admin-ink-rgb));
-  font-size: var(--admin-text-sm);
-  white-space: normal;
-  pointer-events: none;
-}
-.admin-record-edit:focus-visible .admin-record-edit__hint { display: block; }
-@media (hover: hover) and (pointer: fine) {
-  .admin-record-edit:hover .admin-record-edit__hint { display: block; }
-}
-.admin-record-edit[data-hint-dismissed='true'] .admin-record-edit__hint { display: none; }

@@ -16,6 +16,7 @@ const {
   THEME_COLOR_KEY_ALIASES,
   canonicalColorKey,
   configuredThemeColor,
+  hexToRgb,
   DARK_GROUND_RGB,
   DARK_MIN_CONTRAST,
   DARK_MIN_CONTRAST_UI,
@@ -485,6 +486,24 @@ test('canonical palette keys win over aliases in all shared readers', () => {
 
   assert.equal(configuredThemeColor(colors, 'accent'), canonical);
   assert.deepEqual(resolveThemePalettes({ colors }).light.accent, [17, 34, 51]);
+});
+
+test('hexToRgb reads 3, 6 and 8 digit hex with or without the hash and rejects the rest', () => {
+  const hex = (digits) => `#${digits}`;
+  assert.deepEqual(hexToRgb(hex('2A9D8F')), [42, 157, 143]);
+  assert.deepEqual(hexToRgb(`  ${hex('2C3E50')}  `), [44, 62, 80]);
+  assert.deepEqual(hexToRgb('c84b31'), [200, 75, 49]);
+  assert.deepEqual(hexToRgb(hex('09c')), [0, 153, 204]);
+  assert.deepEqual(hexToRgb(hex('2A9D8FCC')), [42, 157, 143]);
+  for (const bad of [null, undefined, 42, '', hex('12'), hex('GGGGGG'), 'teal']) assert.equal(hexToRgb(bad), null);
+});
+
+test('configuredThemeColor reads the seeded spelling and ignores unknown or empty values', () => {
+  const color = rgbToHex([18, 52, 86]);
+  assert.equal(configuredThemeColor({ brandPrimary: color }, 'primary'), color);
+  assert.equal(configuredThemeColor({ brandSurface: color }, 'surface'), color);
+  assert.equal(configuredThemeColor({ unknownRole: color }, 'primary'), '');
+  assert.equal(configuredThemeColor({ brandPrimary: '' }, 'primary'), '');
 });
 
 /* -------------------------------------------------------------------------

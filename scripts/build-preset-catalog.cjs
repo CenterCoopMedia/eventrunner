@@ -66,7 +66,6 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
 const TOKENS_DIR = path.join(ROOT, 'design', 'tokens');
-const PRESETS_DIR = path.join(TOKENS_DIR, 'presets');
 const TARGET = path.join(ROOT, 'packages', 'shared', 'src', 'presetCatalog.cjs');
 const REMAPS_TARGET = path.join(ROOT, 'packages', 'shared', 'src', 'presetRemaps.cjs');
 const APPEARANCE_TARGET = path.join(ROOT, 'packages', 'shared', 'src', 'presetAppearance.cjs');
@@ -574,10 +573,8 @@ module.exports = {
   catalogOutputs,
   PRESET_ORDER,
   TARGET,
-  REMAPS_TARGET,
   APPEARANCE_TARGET,
   COPY_TARGET,
   DOC_TARGET,
   TOKENS_DIR,
-  PRESETS_DIR,
 };

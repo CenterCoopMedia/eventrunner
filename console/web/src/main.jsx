@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import './styles.css';
-import { startRecentMessages } from './recentMessages.js';
+import { startRecentMessages } from 'shared/recentMessages';
 
 startRecentMessages();
 

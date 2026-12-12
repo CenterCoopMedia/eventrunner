@@ -42,7 +42,7 @@ export default function SharedSchedule() {
   const { uid } = useParams();
   const { user } = useAuth();
   const { eventConfig, features } = useEventConfig();
-  const { scheduleData, loading } = useContent();
+  const { scheduleData } = useContent();
   const { attendeeAccess } = useProfile();
   const { bookmarkedIds } = useMyBookmarks();
   // Same clock as the schedule list, so a shared page left open past the
@@ -175,11 +175,7 @@ export default function SharedSchedule() {
         </p>
       </header>
 
-      {loading ? (
-        <div className="mt-lg">
-          <LoadingState shape="schedule" label="Loading the shared schedule…" />
-        </div>
-      ) : sharedDays.length === 0 ? (
+      {sharedDays.length === 0 ? (
         <div className="mt-lg">
           <EmptyState
             title="No saved sessions to show"

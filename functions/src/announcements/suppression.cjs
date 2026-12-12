@@ -350,18 +350,14 @@ function buildHandlers() {
     const db = getDb();
     return { db, auth: getAuth(), getConfig: () => getEventConfig({ db }) };
   };
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env) })) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
   return {
     // Reached from a mail client and from the site's /unsubscribe rewrite,
     // never from the admin app, so it takes no CORS wrapper.
     emailUnsubscribe: onRequest({ region }, async (req, res) => {
       await createEmailUnsubscribeHandler(buildDeps())(req, res);
     }),
-    removeEmailSuppression: onRequest({ region }, withCors(async (req, res) => {
+    removeEmailSuppression: onRequest({ region }, withEventCors(async (req, res) => {
       await createRemoveEmailSuppressionHandler(buildDeps())(req, res);
     })),
   };

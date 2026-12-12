@@ -86,7 +86,6 @@ function detailElement(
     eventConfig = fixtureConfig,
     features = { schedule: true },
     scheduleData = fixtureSessions,
-    loading = false,
     auth = { user: null },
     profile = { attendeeAccess: false },
     search = '',
@@ -109,7 +108,6 @@ function detailElement(
                   scheduleData,
                   speakers: [],
                   organizationsData: [],
-                  loading,
                   getBlock: () => null,
                 }}
               >
@@ -223,11 +221,6 @@ describe('SessionDetail', () => {
     resetRouteTitleForTest();
     renderDetail('fx-hidden');
     expect(getRouteTitlePart()).toBeNull();
-  });
-
-  it('shows the loading state while runtime content is loading', () => {
-    renderDetail('fx-early', { loading: true });
-    expect(screen.getByText('Loading the session…', { selector: '.loading-status__label' })).toBeInTheDocument();
   });
 
   it('renders no pill row when every relevant feature flag is off', () => {

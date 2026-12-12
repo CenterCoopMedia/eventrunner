@@ -4,7 +4,7 @@ import HelpTooltip from './HelpTooltip.jsx';
 // passes it to the hosting team. The console adds nothing it is not sent.
 import { useId, useState } from 'react';
 import { auth } from '../../firebase.js';
-import { recentMessages } from '../../lib/recentMessages.js';
+import { recentMessages } from 'shared/recentMessages';
 import ModalShell from './media/ModalShell.jsx';
 import { Notice, TextAreaField, fieldLabelClass, primaryButtonClass, secondaryButtonClass } from './formControls.jsx';
 import { useScreenshotFiles } from '@screenshot-ui/ScreenshotField.jsx';

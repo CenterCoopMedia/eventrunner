@@ -182,4 +182,4 @@ function verifyEventPackage(buffer) {
   return { ok: problems.length === 0, manifest, problems, counts, relationships };
 }
 
-module.exports = { readEventPackage, readZipEntries, verifyEventPackage, FORMAT, SUPPORTED_SCHEMA_VERSIONS };
+module.exports = { readEventPackage, verifyEventPackage, FORMAT };

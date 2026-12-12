@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
-const { createWebhookProvider, internals } = require('./webhook.cjs');
+const { createWebhookProvider } = require('./webhook.cjs');
+const { safeEqual, retryAfterMsFrom } = require('./httpHelpers.cjs');
 
 // --- Fakes -----------------------------------------------------------------
 
@@ -237,18 +238,18 @@ test('parseDeliveryEvent drops unknown extra fields from valid entries', () => {
 
 // --- internals ----------------------------------------------------------------
 
-test('internals.retryAfterMsFrom parses seconds and rejects junk', () => {
-  assert.equal(internals.retryAfterMsFrom('30'), 30000);
-  assert.equal(internals.retryAfterMsFrom('0'), 0);
-  assert.equal(internals.retryAfterMsFrom('soon'), undefined);
-  assert.equal(internals.retryAfterMsFrom(null), undefined);
-  assert.equal(internals.retryAfterMsFrom('-5'), undefined);
+test('retryAfterMsFrom parses seconds and rejects junk', () => {
+  assert.equal(retryAfterMsFrom('30'), 30000);
+  assert.equal(retryAfterMsFrom('0'), 0);
+  assert.equal(retryAfterMsFrom('soon'), undefined);
+  assert.equal(retryAfterMsFrom(null), undefined);
+  assert.equal(retryAfterMsFrom('-5'), undefined);
 });
 
-test('internals.safeEqual compares without length throw', () => {
-  assert.equal(internals.safeEqual('abc', 'abc'), true);
-  assert.equal(internals.safeEqual('abc', 'abcd'), false);
-  assert.equal(internals.safeEqual('', 'x'), false);
+test('safeEqual compares without length throw', () => {
+  assert.equal(safeEqual('abc', 'abc'), true);
+  assert.equal(safeEqual('abc', 'abcd'), false);
+  assert.equal(safeEqual('', 'x'), false);
 });
 
 test('the webhook relay declares no attachment or copy support, so invoice email is refused with it', () => {

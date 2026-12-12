@@ -198,13 +198,10 @@ if (require.main === module) {
 }
 
 module.exports = {
-  auditTargets,
   checkAuditPolicy,
-  collectAdvisories,
   collectAdvisoryUrls,
   evaluateReport,
   isExcepted,
   loadExceptions,
   main,
-  runAudit,
 };

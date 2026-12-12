@@ -173,6 +173,5 @@ module.exports = {
   namedSlotOf,
   sameNamedSlot,
   renderConfirmation,
-  contentHashOf,
   sendSessionConfirmationEmail,
 };

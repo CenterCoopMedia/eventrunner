@@ -280,12 +280,8 @@ function buildHandlers() {
     const db = getDb();
     return { db, auth: getAuth(), getConfig: () => getEventConfig({ db }) };
   };
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env) })) return;
-    await handler(req, res);
-  };
-  const expose = (create) => onRequest({ region }, withCors(async (req, res) => create(buildDeps())(req, res)));
+  const { withEventCors } = require('../core/http.cjs');
+  const expose = (create) => onRequest({ region }, withEventCors(async (req, res) => create(buildDeps())(req, res)));
   const { onSchedule } = require('firebase-functions/v2/scheduler');
   return {
     saveAnnouncement: expose(createSaveAnnouncementHandler),

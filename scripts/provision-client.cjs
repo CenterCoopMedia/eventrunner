@@ -2728,4 +2728,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { COMPUTE_ROLES, INVOKER_PERMISSIONS, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, deployVariables, guardProvisionAttempt, main, markStopped, parseArgs, provision, requiredRecords, syncAccess, syncEventMount, syncTeams };
+module.exports = { COMPUTE_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, requiredRecords, syncAccess, syncEventMount, syncTeams };

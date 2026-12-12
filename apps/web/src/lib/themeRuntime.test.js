@@ -2,47 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   buildRuntimeThemeCss,
   fontSetFaces,
-  hexToRgbTriple,
   rgbTripleToHex,
   themeFallbackWarnings,
 } from './themeRuntime.js';
-import { recommendedConfiguration } from 'shared/theme';
+import { hexToRgb, recommendedConfiguration } from 'shared/theme';
 
 // Hex strings under test are composed at runtime so no hex color literal
 // appears in source (the ESLint hex ban applies to tests too).
 const hex = (digits) => `#${digits}`;
-
-describe('hexToRgbTriple', () => {
-  it('converts six-digit hex to a space-separated RGB triple', () => {
-    expect(hexToRgbTriple(hex('2A9D8F'))).toBe('42 157 143');
-    expect(hexToRgbTriple(hex('000000'))).toBe('0 0 0');
-    expect(hexToRgbTriple(hex('ffffff'))).toBe('255 255 255');
-  });
-
-  it('accepts lowercase, whitespace, and a missing hash', () => {
-    expect(hexToRgbTriple('c84b31')).toBe('200 75 49');
-    expect(hexToRgbTriple(`  ${hex('2C3E50')}  `)).toBe('44 62 80');
-  });
-
-  it('expands three-digit shorthand', () => {
-    expect(hexToRgbTriple(hex('fff'))).toBe('255 255 255');
-    expect(hexToRgbTriple(hex('09c'))).toBe('0 153 204');
-  });
-
-  it('ignores the alpha channel of eight-digit hex', () => {
-    expect(hexToRgbTriple(hex('2A9D8FCC'))).toBe('42 157 143');
-  });
-
-  it('returns null for anything that is not a valid hex color', () => {
-    expect(hexToRgbTriple(null)).toBeNull();
-    expect(hexToRgbTriple(undefined)).toBeNull();
-    expect(hexToRgbTriple(42)).toBeNull();
-    expect(hexToRgbTriple('')).toBeNull();
-    expect(hexToRgbTriple(hex('12'))).toBeNull();
-    expect(hexToRgbTriple(hex('GGGGGG'))).toBeNull();
-    expect(hexToRgbTriple('teal')).toBeNull();
-  });
-});
 
 // Each mode block also styles the inverse band inside the other mode.
 const LIGHT_BLOCK = ":root,\n:root[data-mode='light'],\n:root[data-theme][data-mode='light'],\n"
@@ -278,7 +245,7 @@ describe('buildRuntimeThemeCss print block', () => {
 describe('rgbTripleToHex', () => {
   it('round-trips a hex color through the triple form', () => {
     for (const digits of ['2a9d8f', '000000', 'ffffff', 'c84b31']) {
-      expect(rgbTripleToHex(hexToRgbTriple(hex(digits)))).toBe(hex(digits));
+      expect(rgbTripleToHex(hexToRgb(hex(digits)).join(' '))).toBe(hex(digits));
     }
   });
 

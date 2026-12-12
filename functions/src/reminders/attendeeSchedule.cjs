@@ -700,7 +700,6 @@ module.exports = {
   attendeeWordingVersion,
   eventFacts,
   daysUntilWords,
-  composeReminder,
   renderReminder,
   planFor,
   sendIdFor,

@@ -583,21 +583,14 @@ function buildHandlers() {
     };
   };
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   return {
-    listAllSessionMaterials: onRequest({ region }, withCors(async (req, res) => {
+    listAllSessionMaterials: onRequest({ region }, withEventCors(async (req, res) => {
       await createListAllSessionMaterialsHandler(buildDeps())(req, res);
     })),
     // 540 s: at the 9 MiB byte cap that is about 0.14 Mbit/s to the admin.
-    downloadSessionMaterialsArchive: onRequest({ region, timeoutSeconds: 540 }, withCors(async (req, res) => {
+    downloadSessionMaterialsArchive: onRequest({ region, timeoutSeconds: 540 }, withEventCors(async (req, res) => {
       await createDownloadSessionMaterialsArchiveHandler(buildDeps())(req, res);
     })),
   };

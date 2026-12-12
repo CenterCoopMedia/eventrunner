@@ -605,23 +605,15 @@ function buildHandlers() {
     return { db, auth: getAuth(), getConfig: () => getEventConfig({ db }) };
   };
 
-  const withCors = (handler, methods) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-      methods,
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   let publicHandler;
   return {
-    buildSchedulePdf: onRequest({ region, ...PUBLIC_PDF_OPTIONS }, withCors(async (req, res) => {
+    buildSchedulePdf: onRequest({ region, ...PUBLIC_PDF_OPTIONS }, withEventCors(async (req, res) => {
       publicHandler ||= createBuildSchedulePdfHandler(buildDeps());
       await publicHandler(req, res);
     }, ['GET'])),
-    buildMySchedulePdf: onRequest({ region, ...PERSONAL_PDF_OPTIONS }, withCors(async (req, res) => {
+    buildMySchedulePdf: onRequest({ region, ...PERSONAL_PDF_OPTIONS }, withEventCors(async (req, res) => {
       await createBuildMySchedulePdfHandler(buildDeps())(req, res);
     }, ['POST'])),
   };

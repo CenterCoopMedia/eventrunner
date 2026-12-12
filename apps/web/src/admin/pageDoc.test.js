@@ -8,7 +8,6 @@ import {
   DEFAULT_BLOCK_KEYS,
   assignPageIds,
   mergePageRevisions,
-  publishStateOf,
   toEditablePage,
   toPagePayload,
 } from './pageDoc.js';
@@ -19,6 +18,7 @@ import {
   SECTION_SLOTS,
 } from '../lib/pageLayout.js';
 import { PAGE_TEMPLATES, PAGE_TEMPLATE_IDS, templateLayout } from '../lib/pageTemplates.js';
+import { recordStateOf } from './recordState.js';
 import * as templatesCjs from '../../../../functions/src/cms/pageTemplates.cjs';
 
 const backend = pagesCjs.default ?? pagesCjs;
@@ -287,20 +287,20 @@ describe('toPagePayload', () => {
 // mapping from the two-revision model onto them.
 describe('publish state', () => {
   it('reads a draft with no live revision as Draft', () => {
-    const state = publishStateOf({ live: null, draft: STORED });
+    const state = recordStateOf({ live: null, draft: STORED });
     expect(state.id).toBe('draft');
     expect(state.label).toBe('Draft');
   });
 
   it('reads a dirty draft over a live revision as Live with unpublished changes', () => {
-    const state = publishStateOf({ live: { id: 'x' }, draft: STORED });
+    const state = recordStateOf({ live: { id: 'x' }, draft: STORED });
     expect(state.id).toBe('dirty');
     expect(state.label).toBe('Live with unpublished changes');
   });
 
   it('reads a clean draft, or no draft at all, as Live', () => {
-    expect(publishStateOf({ live: { id: 'x' }, draft: { status: 'clean' } }).label).toBe('Live');
-    expect(publishStateOf({ live: { id: 'x' }, draft: null }).id).toBe('live');
+    expect(recordStateOf({ live: { id: 'x' }, draft: { status: 'clean' } }).label).toBe('Live');
+    expect(recordStateOf({ live: { id: 'x' }, draft: null }).id).toBe('live');
   });
 });
 

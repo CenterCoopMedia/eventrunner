@@ -836,14 +836,7 @@ function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   const buildAdminDeps = () => {
     const { getDb } = require('../core/firestore.cjs');
@@ -855,13 +848,13 @@ function buildHandlers() {
   };
 
   return {
-    updateAttendee: onRequest({ region }, withCors(async (req, res) => {
+    updateAttendee: onRequest({ region }, withEventCors(async (req, res) => {
       await createUpdateAttendeeHandler(buildAdminDeps())(req, res);
     })),
     // The sweep can outlast the 60 second default on a large account, and a
     // gateway timeout answers the admin with nothing. The page keeps a
     // retry for any failure that may come after the directory commit.
-    deleteAttendee: onRequest({ region, timeoutSeconds: 540 }, withCors(async (req, res) => {
+    deleteAttendee: onRequest({ region, timeoutSeconds: 540 }, withEventCors(async (req, res) => {
       await createDeleteAttendeeHandler(buildAdminDeps())(req, res);
     })),
   };

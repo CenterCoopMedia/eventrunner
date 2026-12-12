@@ -43,7 +43,7 @@ import snapshotTimelineData from '@generated/timelineData.js';
 
 function Probe() {
   const {
-    source, contentSource, getBlock, getSectionBlocks, scheduleData, organizationsData, speakers, loading,
+    source, contentSource, getBlock, getSectionBlocks, scheduleData, organizationsData, speakers,
     pages, getPage, getPublicPage,
   } = useContent();
   const heroTitle = getBlock('hero', 'title');
@@ -65,7 +65,6 @@ function Probe() {
       <span data-testid="organizations-first-name">{organizationsData[0]?.name ?? ''}</span>
       <span data-testid="speakers-count">{speakers.length}</span>
       <span data-testid="speakers-names">{speakers.map((s) => s.displayName).join('|')}</span>
-      <span data-testid="loading">{String(loading)}</span>
     </>
   );
 }
@@ -261,9 +260,6 @@ describe('ContentProvider', () => {
     expect(screen.getByTestId('organizations-count')).toHaveTextContent(
       String(snapshotOrganizationsData.length),
     );
-    // Snapshot renders synchronously; loading is never true (fail soft, no
-    // spinner-trap while the live cmsSchedule listener is still connecting).
-    expect(screen.getByTestId('loading')).toHaveTextContent('false');
   });
 
   it("readSource 'draft' points subscriptions at the draft revision", () => {

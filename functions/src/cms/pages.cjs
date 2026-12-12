@@ -583,20 +583,13 @@ function buildHandlers() {
     return { db, auth: getAuth(), getConfig: () => getEventConfig({ db }), store };
   };
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   return {
-    cmsSavePage: onRequest({ region }, withCors(async (req, res) => {
+    cmsSavePage: onRequest({ region }, withEventCors(async (req, res) => {
       await createSavePageHandler(buildDeps())(req, res);
     })),
-    cmsDeletePage: onRequest({ region }, withCors(async (req, res) => {
+    cmsDeletePage: onRequest({ region }, withEventCors(async (req, res) => {
       await createDeletePageHandler(buildDeps())(req, res);
     })),
   };

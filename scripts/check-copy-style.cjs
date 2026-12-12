@@ -488,9 +488,7 @@ function run() {
 if (require.main === module) run();
 
 module.exports = {
-  BLOCKED_RULES,
   collectFiles,
-  extractPresetFragments,
   extractVisibleFragments,
   findFindings,
   isExcluded,

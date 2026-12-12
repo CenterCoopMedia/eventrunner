@@ -203,6 +203,6 @@ async function syncSectionContent({ db }) {
 }
 
 module.exports = {
-  ownVisible, liveSectionStates, holdsBlock, holdChanges, pageChangeHolds, syncSectionContent,
+  ownVisible, liveSectionStates, holdsBlock, pageChangeHolds, syncSectionContent,
   sectionTokenRef, ensureSectionToken, bindToSectionToken, visitorSectionStates,
 };

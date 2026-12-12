@@ -443,15 +443,8 @@ function buildHandlers() {
   const providerName = (process.env.EVENT_EMAIL_PROVIDER || '').trim();
   const secrets = (SEND_SECRETS_BY_PROVIDER[providerName] || []).map(defineSecret);
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-      methods: ['POST'],
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
+  const withCors = (handler) => withEventCors(handler, ['POST']);
 
   return {
     // 300 seconds: a send of MAX_RECIPIENTS messages goes one at a time.

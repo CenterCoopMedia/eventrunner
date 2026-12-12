@@ -1,7 +1,7 @@
 // Progress: a native <progress> with the fraction stated beside it.
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import Progress, { progressStatement } from './Progress.jsx';
+import Progress from './Progress.jsx';
 import { renderInEveryStyle } from '../test/everyStyle.jsx';
 
 describe('Progress', () => {
@@ -32,7 +32,6 @@ describe('Progress', () => {
   it('names what is counted and the word for a finished one', () => {
     render(<Progress value={2} max={4} unit="files" done="sent" />);
     expect(screen.getByRole('progressbar')).toHaveAccessibleName('2 of 4 files sent');
-    expect(progressStatement(1, 3, 'fields', 'complete')).toBe('1 of 3 fields complete');
   });
 
   it('clamps a value outside the range rather than drawing past the bar', () => {

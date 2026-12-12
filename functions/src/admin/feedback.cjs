@@ -401,14 +401,7 @@ function buildHandlers() {
   const providerName = (process.env.EVENT_EMAIL_PROVIDER || '').trim();
   const secrets = (SEND_SECRETS_BY_PROVIDER[providerName] || []).map(defineSecret);
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   const buildAdminDeps = () => {
     const { getDb } = require('../core/firestore.cjs');
@@ -419,7 +412,7 @@ function buildHandlers() {
   };
 
   return {
-    submitFeedback: onRequest({ region, secrets, memory: '512MiB', cpu: 1, concurrency: 2 }, withCors(async (req, res) => {
+    submitFeedback: onRequest({ region, secrets, memory: '512MiB', cpu: 1, concurrency: 2 }, withEventCors(async (req, res) => {
       const { getDb } = require('../core/firestore.cjs');
       const { getEventConfig } = require('../core/config.cjs');
       const { getEmailProvider } = require('../email/providers/index.cjs');
@@ -429,7 +422,7 @@ function buildHandlers() {
       const emailCore = createEmailCore({ db, provider: getEmailProvider({ env: process.env }), getConfig });
       await createSubmitFeedbackHandler({ db, sendEmail: emailCore.send, getConfig })(req, res);
     })),
-    updateFeedbackStatus: onRequest({ region }, withCors(async (req, res) => {
+    updateFeedbackStatus: onRequest({ region }, withEventCors(async (req, res) => {
       await createUpdateFeedbackStatusHandler(buildAdminDeps())(req, res);
     })),
   };

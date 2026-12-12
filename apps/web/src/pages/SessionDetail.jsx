@@ -11,7 +11,6 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useEventClock } from '../hooks/useEventClock.js';
 import { useMyBookmarks } from '../hooks/useMyBookmarks.js';
 import EmptyState from '../components/EmptyState.jsx';
-import LoadingState from '../components/LoadingState.jsx';
 import { SpeakerNames, useSessionSpeakerNames } from '../components/SessionCard.jsx';
 import SessionActions from '../components/session/SessionActions.jsx';
 import ShareLink from '../components/ShareLink.jsx';
@@ -45,7 +44,7 @@ export default function SessionDetail() {
   const { language, text } = usePublicLanguage();
   const { sessionId } = useParams();
   const { eventConfig, features } = useEventConfig();
-  const { scheduleData, loading } = useContent();
+  const { scheduleData } = useContent();
   const { bookmarkedIds } = useMyBookmarks();
   // The schedule list already refreshes from this clock. A detail page left
   // open past the day end has to drop its live controls on the same tick.
@@ -79,14 +78,6 @@ export default function SessionDetail() {
           </Link>
         }
       />
-    );
-  }
-
-  if (loading) {
-    return (
-      <div className="mt-lg">
-        <LoadingState label={text('Loading the session…', 'Cargando la sesión…')} />
-      </div>
     );
   }
 

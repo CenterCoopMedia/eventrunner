@@ -124,7 +124,6 @@ function renderSchedule({
   features = { schedule: true },
   scheduleData = fixtureSessions,
   speakers: speakerRows = [],
-  loading = false,
   pageDoc = null,
   auth = { user: null, isAdmin: false, loading: false },
   profile = { attendeeAccess: false },
@@ -149,7 +148,6 @@ function renderSchedule({
                   scheduleData,
                   speakers: speakerRows,
                   organizationsData: [],
-                  loading,
                   getBlock: () => null,
                   // The page shell reads the page document for its layout and
                   // its slot sections (components/SystemPage.jsx).
@@ -344,11 +342,6 @@ describe('SchedulePage', () => {
     ).toBeInTheDocument();
     // No day switcher without sessions to switch between.
     expect(screen.queryByRole('button', { name: 'Day two' })).toBeNull();
-  });
-
-  it('shows the loading state while runtime content is loading', () => {
-    renderSchedule({ loading: true });
-    expect(screen.getByText('Loading the schedule…', { selector: '.loading-status__label' })).toBeInTheDocument();
   });
 
   it('offers a retry when the public schedule listener stalls after an empty cache snapshot', () => {
@@ -1080,7 +1073,6 @@ describe('the view in the URL', () => {
                     scheduleData: fixtureSessions,
                     speakers: [],
                     organizationsData: [],
-                    loading: false,
                     getBlock: () => null,
                     getPage: () => null,
                     getSectionBlocks: () => [],

@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
-import { secondaryButtonClass } from './formControls.jsx';
+import { useEffect, useRef } from 'react';
 import './actionFeedback.css';
 
 /** One durable result, next to the action that produced it. */
@@ -60,21 +58,4 @@ export function useActionResultFocus(busy) {
       };
     },
   };
-}
-
-/** Familiar edit utility, with the full purpose on keyboard focus and hover. */
-export function EditRecordLink({ to, label }) {
-  const [hintDismissed, setHintDismissed] = useState(false);
-  return (
-    <Link to={to} aria-label={label} className={`${secondaryButtonClass} admin-record-edit`}
-      data-hint-dismissed={hintDismissed}
-      onFocus={() => setHintDismissed(false)}
-      onMouseEnter={() => setHintDismissed(false)}
-      onKeyDown={(event) => { if (event.key === 'Escape') setHintDismissed(true); }}>
-      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        <path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z" />
-      </svg>
-      <span aria-hidden="true" className="admin-record-edit__hint">{label}</span>
-    </Link>
-  );
 }

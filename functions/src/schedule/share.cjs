@@ -185,14 +185,7 @@ function buildHandlers() {
     return { db, auth: getAuth(), getConfig: () => getEventConfig({ db }) };
   };
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   // getDb runs on an event, never when the handlers are built: loading the
   // export barrel must not initialize the Admin SDK (core/firestore.cjs).
@@ -219,7 +212,7 @@ function buildHandlers() {
     // thing that can change the projection's content.
     syncScheduleShare: onDocumentWritten({ region, retry: true, document: 'users/{uid}/bookmarks/{sessionId}' }, runSync),
     syncScheduleShareOnAccountWrite: onDocumentWritten({ region, retry: true, document: 'users/{uid}' }, runSync),
-    setScheduleVisibility: onRequest({ region }, withCors(async (req, res) => {
+    setScheduleVisibility: onRequest({ region }, withEventCors(async (req, res) => {
       await createSetScheduleVisibilityHandler(buildDeps())(req, res);
     })),
   };

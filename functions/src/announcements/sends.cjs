@@ -599,14 +599,10 @@ function buildHandlers() {
     const provider = getEmailProvider({ env: process.env });
     return { db, auth: getAuth(), getConfig, provider, emailCore: createEmailCore({ db, provider, getConfig }) };
   };
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env) })) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
   const expose = (create, options = {}) => onRequest(
     { region, secrets, ...options },
-    withCors(async (req, res) => create(buildDeps())(req, res)),
+    withEventCors(async (req, res) => create(buildDeps())(req, res)),
   );
 
   return {

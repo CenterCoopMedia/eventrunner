@@ -296,9 +296,6 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
       organizationsData,
       timeline,
       pageHasTimelineBlock,
-      // The snapshot renders synchronously, so consumers never wait on the
-      // network; kept for interface stability with loading-aware pages.
-      loading: false,
       getBlock,
       getSectionBlocks,
       getPage,

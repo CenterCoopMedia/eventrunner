@@ -1122,15 +1122,8 @@ function buildHandlers() {
     return { ...deps, sendEmail: emailCore.send };
   };
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-      methods: ['POST'],
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
+  const withCors = (handler) => withEventCors(handler, ['POST']);
 
   // The two endpoints a stranger can reach get the SAME App Check gate the
   // OTP pair uses (§3.1, issue #45) — same flag, same fail-closed behavior,

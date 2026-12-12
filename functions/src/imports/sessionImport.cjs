@@ -197,7 +197,7 @@ function normalizeClock(raw) {
   return text;
 }
 
-/** The session id a title suggests (the editor's sessionIdFromTitle rule). */
+/** The session id a title suggests. */
 function sessionIdFromTitle(title) {
   return generateSlug(String(title ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, ''))
     .slice(0, MAX_SESSION_ID_LENGTH)
