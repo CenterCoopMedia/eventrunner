@@ -1,6 +1,10 @@
 // A stale entry bundle can request a chunk that Hosting no longer serves.
-// One automatic reload per build per tab fetches the current entry bundle.
-// If the build still fails, the reader can reload from the retry panel.
+// When the network shell names a newer entry, one automatic reload per build
+// per tab fetches it. Otherwise a reload cannot help: the entry names every
+// lazy chunk by hash, so the same entry asks for the same files. The failure
+// was the network or a navigation away (WebKit rejects an import that is in
+// flight when the page is leaving, and iOS Safari fires no event first), and
+// the reader can reload from the retry panel.
 
 import { eventStorageKey } from './eventBrowserState.js';
 import { readSavedPublicBuild, reloadPublicPageFromNetwork } from './savedPublicBuild.js';
@@ -13,20 +17,6 @@ const RECOVERY_FAILURE = 'A page file still failed to load after automatic reloa
 const ASSET_NAME_RE = /(?:^|[/\s"'(])([\w-]+\.(?:m?js|css))(?=$|[?\s#"')])/i;
 let reloadStartedFor;
 let shellCheck;
-// A page that is leaving cancels its pending imports (WebKit rejects them).
-// Reloading it then would cancel the visitor's own navigation, so recovery
-// does nothing until the page shows again (on load or from the back/forward
-// cache) or the visitor presses something on it. A navigation that was
-// cancelled (Stay on an unsaved-changes prompt, a download, a mail link)
-// fires no event, and a failure before the next press keeps its visible
-// reload control.
-let leaving = false;
-const stay = () => { leaving = false; };
-globalThis.addEventListener?.('beforeunload', () => { leaving = true; });
-globalThis.addEventListener?.('pagehide', () => { leaving = true; });
-globalThis.addEventListener?.('pageshow', stay);
-globalThis.addEventListener?.('pointerdown', stay, true);
-globalThis.addEventListener?.('keydown', stay, true);
 const MISSING_LAZY_MODULE_RE =
   /^undefined is not an object \(evaluating ['"][\w$]+\._result\.default['"]\)$/i;
 // V8 and Firefox word a lazy module with no default like any read of
@@ -101,6 +91,8 @@ function currentBuildId() {
   return entry?.match(ASSET_NAME_RE)?.[1] || '1';
 }
 
+// The service worker leaves app-shell.html to the network
+// (scripts/lib/offline-worker.js), and no-store skips the HTTP cache.
 function checkServedBuild() {
   shellCheck ??= (async () => {
     const base = new URL(import.meta.env.BASE_URL, globalThis.location.origin);
@@ -114,8 +106,11 @@ function checkServedBuild() {
   return shellCheck;
 }
 
+// A reload belongs to the document that started it, and it reserves the
+// served build, which is not the running one.
 export function isChunkReloadPending() {
-  return reloadStartedFor === currentBuildId() && hasReloaded();
+  return reloadStartedFor?.from === currentBuildId()
+    && Boolean(readAttempts(safeStorage())?.includes(reloadStartedFor.build));
 }
 
 export function chunkRecoveryFailureMessage(error) {
@@ -135,7 +130,7 @@ export function chunkRecoveryFailureMessage(error) {
  * @returns {boolean} true when a reload was started
  */
 export function reloadOnce({ storage = safeStorage(), reload, build = currentBuildId() } = {}) {
-  if (leaving || readSavedPublicBuild()) return false;
+  if (readSavedPublicBuild()) return false;
   const attempts = readAttempts(storage);
   if (!attempts || attempts.includes(build)) return false;
   try {
@@ -143,30 +138,25 @@ export function reloadOnce({ storage = safeStorage(), reload, build = currentBui
   } catch {
     return false;
   }
-  reloadStartedFor = currentBuildId();
+  reloadStartedFor = { from: currentBuildId(), build };
   // Bypass the service worker and cache, which may still serve the old shell.
   (reload || reloadPublicPageFromNetwork)();
   return true;
 }
 
 /**
- * @returns {Promise<boolean>} true when a reload is pending or the page is
- *   leaving; either way the failure is not reported.
+ * Reload once when the network serves a newer build. The same entry, or no
+ * answer (offline, or a page that is leaving), starts no reload.
+ *
+ * @returns {Promise<boolean>} true when a reload is pending
  */
 export async function recoverChunk({ reload } = {}) {
-  return await recoverStaleBuild(reload) || leaving;
-}
-
-async function recoverStaleBuild(reload) {
-  if (isChunkReloadPending() || reloadOnce({ reload })) return true;
+  if (isChunkReloadPending()) return true;
   if (readSavedPublicBuild()) return false;
-  const current = currentBuildId();
-  if (current === '1' || !readAttempts(safeStorage())?.includes(current)) return false;
-  // A tab can still run the spent build after Hosting publishes a new entry.
-  // Only the network shell can distinguish that from another broken file in
-  // the same build. Reserve the newer build before starting its reload.
   const served = await checkServedBuild();
-  return Boolean(served && served !== current && reloadOnce({ reload, build: served })) || isChunkReloadPending();
+  // Reserve the newer build before starting its reload.
+  return Boolean(served && served !== currentBuildId() && reloadOnce({ reload, build: served }))
+    || isChunkReloadPending();
 }
 
 /**

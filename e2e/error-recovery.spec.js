@@ -158,6 +158,19 @@ test('a production caught error reaches the emulator once and the team reads it 
   expect(listed.body.rows.some((row) => row.id === record.id)).toBe(true);
 });
 
+// The network shell (app-shell.html) names the served build. A deploy names
+// another entry there, and a document loaded after the reload runs it.
+async function serveShell(page, routePath, { deployed = false } = {}) {
+  const html = await (await fetch(`${origin}${routePath}`)).text();
+  const entry = html.match(/<link[^>]*\bhref="([^"]+)"[^>]*data-app-entry/)[1];
+  const next = deployed ? entry.replace(/index-[\w-]+\.js$/, 'index-deployed.js') : entry;
+  const shell = html.replaceAll(entry, next);
+  await page.route('**/app-shell.html', (route) => route.fulfill({ contentType: 'text/html', body: shell }));
+  if (!deployed) return;
+  await page.route(`**${next}`, async (route) => route.fulfill({ response: await route.fetch({ url: new URL(entry, origin).href }) }));
+  await page.route((url) => url.searchParams.has('eventrunner-live'), (route) => route.fulfill({ contentType: 'text/html', body: shell }));
+}
+
 for (const persists of [false, true]) {
   test(`production chunk ${persists ? 'alerts after the reload fails' : 'recovers without a report'}`, async ({ page }) => {
     const reports = await intercept(page, async (report) => {
@@ -177,6 +190,7 @@ for (const persists of [false, true]) {
       failedChunk = new URL(route.request().url()).pathname.split('/').at(-1);
       return route.fulfill({ status: 404 });
     });
+    await serveShell(page, '/chunk-error', { deployed: true });
     const saved = persists ? page.waitForResponse(`${origin}/telemetry/logClientError`) : null;
     await page.goto(`${origin}/chunk-error`, { waitUntil: 'commit' });
     // The recovery reload asks the network for the page, past any service
@@ -200,8 +214,9 @@ for (const persists of [false, true]) {
   });
 }
 
-// WebKit rejects an import that is in flight when the visitor leaves. A
-// recovery reload then would cancel the visitor's own navigation.
+// WebKit rejects an import that is in flight when the visitor leaves, and
+// iOS Safari fires no event first. The network still serves the running
+// build, so recovery starts no reload that would cancel the navigation.
 test('an import that fails while the page is leaving keeps the navigation the visitor started', settingsTag, async ({ page }) => {
   const reports = await intercept(page);
   let held;
@@ -216,6 +231,7 @@ test('an import that fails while the page is leaving keeps the navigation the vi
   await page.addInitScript(() => {
     globalThis.addEventListener('unhandledrejection', () => globalThis.reportRejection());
   });
+  await serveShell(page, '/import-in-effect');
   await page.goto(`${origin}/import-in-effect`);
   await expect(page.getByRole('heading', { name: 'Import in flight' })).toBeVisible();
   await importStarted;

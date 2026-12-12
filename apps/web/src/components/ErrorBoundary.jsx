@@ -17,8 +17,8 @@ export function AsyncChunkRecovery() {
   useEffect(() => {
     const onRejection = ({ reason }) => {
       if (!isChunkLoadError(reason)) return;
-      setFailed(true);
-      void recoverChunk();
+      // The control appears only once no reload is coming.
+      void recoverChunk().then((reloading) => { if (!reloading) setFailed(true); });
     };
     window.addEventListener('unhandledrejection', onRejection);
     return () => window.removeEventListener('unhandledrejection', onRejection);

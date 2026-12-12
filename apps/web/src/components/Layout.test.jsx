@@ -214,13 +214,29 @@ describe('optional imports during route speculation', () => {
   let speculation;
   let removeListener;
   let errors;
+  let recoveries;
+  let entry;
+  let shell;
 
   beforeEach(() => {
     sessionStorage.clear();
     reload = vi.fn();
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    recoveries = [];
     const actualRecoverChunk = chunkReload.recoverChunk;
-    vi.spyOn(chunkReload, 'recoverChunk').mockImplementation((options = {}) => actualRecoverChunk({ ...options, reload }));
+    vi.spyOn(chunkReload, 'recoverChunk').mockImplementation((options = {}) => {
+      const recovery = actualRecoverChunk({ ...options, reload });
+      recoveries.push(recovery);
+      return recovery;
+    });
+    // A deploy: the running document names index-old.js and the no-store
+    // network shell names index-new.js.
+    entry = document.createElement('link');
+    entry.setAttribute('data-app-entry', '');
+    entry.href = '/assets/index-old.js';
+    document.head.append(entry);
+    shell = vi.fn(async () => ({ ok: true, text: async () => '<link data-app-entry href="/assets/index-new.js">' }));
+    vi.stubGlobal('fetch', shell);
     const pending = routePage(() => new Promise((resolve) => { finish = resolve; }));
     speculation = pending.prefetch();
     removeListener = chunkReload.installChunkReload(window, { reload, isPrefetching: isRoutePrefetchPending });
@@ -232,6 +248,8 @@ describe('optional imports during route speculation', () => {
     finish({ default: () => null });
     await speculation;
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    entry.remove();
     sessionStorage.clear();
   });
 
@@ -247,14 +265,21 @@ describe('optional imports during route speculation', () => {
   }
 
   it.each([false, true])('keeps its fallback and respects a spent reload budget: %s', async (spent) => {
-    if (spent) sessionStorage.setItem(chunkReload.RELOAD_FLAG, '1');
+    if (spent) {
+      // Another document, still on an older cached build, after this tab
+      // spent the budget for index-new.js.
+      entry.href = '/assets/index-cached.js';
+      sessionStorage.setItem(chunkReload.RELOAD_FLAG, 'index-new.js');
+    }
     const Optional = optionalOnDemand(failedImport, 'account menu');
     render(<><p>Required shell</p><Suspense fallback={null}><Optional /></Suspense></>);
     await waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
     expect(isRoutePrefetchPending()).toBe(true);
     expect(errors[0].defaultPrevented).toBe(false);
+    expect(await Promise.all(recoveries)).toEqual([!spent]);
+    expect(shell).toHaveBeenCalledTimes(1);
     expect(reload).toHaveBeenCalledTimes(spent ? 0 : 1);
-    expect(sessionStorage.getItem(chunkReload.RELOAD_FLAG)).toBe('1');
+    expect(sessionStorage.getItem(chunkReload.RELOAD_FLAG)).toBe('index-new.js');
     expect(screen.getByText('Required shell')).toBeVisible();
   });
 
@@ -264,8 +289,10 @@ describe('optional imports during route speculation', () => {
     render(<Suspense fallback={null}><Account /><Tools /></Suspense>);
     await waitFor(() => expect(warn).toHaveBeenCalledTimes(2));
     expect(errors.every((event) => !event.defaultPrevented)).toBe(true);
+    await Promise.all(recoveries);
+    expect(recoveries).toHaveLength(2);
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(sessionStorage.getItem(chunkReload.RELOAD_FLAG)).toBe('1');
+    expect(sessionStorage.getItem(chunkReload.RELOAD_FLAG)).toBe('index-new.js');
   });
 });
 
