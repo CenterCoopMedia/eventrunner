@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { checkBudget, measureBundle, parseStaticImports } = require('./bundle-budget.cjs');
+const { checkBudget, hashedNameRewriter, measureBundle, parseStaticImports } = require('./bundle-budget.cjs');
 
 test('parseStaticImports excludes dynamic imports', () => {
   assert.deepEqual(
@@ -76,6 +76,50 @@ test('measureBundle counts only the stylesheets index.html names', () => {
   assert.deepEqual(checkBudget(measured, { ...roomy, initialCss: { raw: 1, gzip: 1000 } }), [
     `initial CSS raw: ${measured.initialCss.raw} > 1`,
   ]);
+});
+
+function writeHashedBuild(lazyNames, extraSource = '') {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bundle-budget-'));
+  fs.mkdirSync(path.join(root, 'assets'));
+  fs.writeFileSync(path.join(root, 'index.html'), '<script type="module" src="./assets/initial-Ab3_x-9Z.js"></script>');
+  const imports = lazyNames.map((name) => `()=>import("./${name}")`).join(',');
+  fs.writeFileSync(
+    path.join(root, 'assets/initial-Ab3_x-9Z.js'),
+    `const m=["assets/${lazyNames.join('","assets/')}"];export const r=[${imports}];${extraSource}`,
+  );
+  for (const name of lazyNames) fs.writeFileSync(path.join(root, 'assets', name), 'export default 1;');
+  return root;
+}
+
+const LAZY = Array.from({ length: 40 }, (_, index) => `Route${index}`);
+const hashed = (seed) => LAZY.map((name, index) => {
+  const hash = Buffer.from(`${seed}:${index}`).toString('base64url').padEnd(8, 'q').slice(-8);
+  return `${name}-${hash}.js`;
+});
+
+test('renamed lazy chunks leave the initial gzip measure unchanged', () => {
+  const before = measureBundle(writeHashedBuild(hashed('a')));
+  const after = measureBundle(writeHashedBuild(hashed('b')));
+  assert.notDeepEqual(hashed('a'), hashed('b'));
+  assert.equal(after.initial.raw, before.initial.raw);
+  assert.equal(after.initial.gzip, before.initial.gzip);
+  assert.equal(before.initial.gzipAsBuilt > before.initial.gzip, true);
+});
+
+test('a new lazy chunk and a real initial byte still count', () => {
+  const base = measureBundle(writeHashedBuild(hashed('a')));
+  const added = measureBundle(writeHashedBuild([...hashed('a'), 'Extra-Zz09_-Yy.js']));
+  assert.equal(added.initial.gzip > base.initial.gzip, true);
+  const longer = measureBundle(writeHashedBuild(hashed('a'), 'export const s="a real string";'));
+  assert.equal(longer.initial.gzip > base.initial.gzip, true);
+});
+
+test('only whole file names from the output list get a fixed hash', () => {
+  const rewrite = hashedNameRewriter(['/d/assets/a-12345678.js', '/d/assets/README.md']);
+  assert.equal(rewrite('"assets/a-12345678.js"'), '"assets/a-xxxxxxxx.js"');
+  assert.equal(rewrite('"./a-12345678.js"'), '"./a-xxxxxxxx.js"');
+  assert.equal(rewrite('data-12345678.js b-12345678.js'), 'data-12345678.js b-12345678.js');
+  assert.equal(rewrite('README.md'), 'README.md');
 });
 
 // --- Source-level guard for the initial graph -------------------------------

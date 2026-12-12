@@ -1,8 +1,9 @@
 {
+  "gzipMeasure": "Every gzip figure here is measured after each content hash in an emitted file name is replaced with fixed text of the same length (scripts/ci/bundle-budget.cjs). Raw figures are bytes as built.",
   "initialHeadroomRule": "Raise an initial limit only with the coordinator's approval recorded in the PR body, fresh public and demo measurements, and a reason. For an approved initial JS increase, add 2% to the larger measurement and round up to a multiple of 100 bytes.",
   "initial": {
     "raw": 430900,
-    "gzip": 135800
+    "gzip": 133963
   },
   "initialCss": {
     "raw": 195000,
@@ -10,10 +11,10 @@
   },
   "lazyChunk": {
     "raw": 180000,
-    "gzip": 50000
+    "gzip": 49945
   },
   "firebaseSdkChunk": {
     "raw": 560000,
-    "gzip": 165000
+    "gzip": 164979
   }
 }

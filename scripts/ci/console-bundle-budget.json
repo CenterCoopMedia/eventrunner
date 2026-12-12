@@ -1,7 +1,8 @@
 {
+  "gzipMeasure": "Every gzip figure here is measured after each content hash in an emitted file name is replaced with fixed text of the same length (scripts/ci/bundle-budget.cjs). Raw figures are bytes as built.",
   "initial": {
     "raw": 328000,
-    "gzip": 104500
+    "gzip": 104105
   },
   "initialCss": {
     "raw": 26000,
@@ -9,6 +10,6 @@
   },
   "lazyChunk": {
     "raw": 20000,
-    "gzip": 6500
+    "gzip": 6382
   }
 }

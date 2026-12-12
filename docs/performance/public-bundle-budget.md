@@ -27,12 +27,29 @@ node scripts/ci/bundle-budget.cjs --dist docs/demo
 
 The committed limits are:
 
-- 430,900 raw bytes and 135,800 gzip bytes for the initial graph.
+- 430,900 raw bytes and 133,963 gzip bytes for the initial graph.
 - 195,000 raw bytes and 29,000 gzip bytes for the stylesheets `index.html` names, which block first paint.
-- 180,000 raw bytes and 50,000 gzip bytes for each deferred chunk.
-- 560,000 raw bytes and 165,000 gzip bytes for the named `firebase-sdk` chunk. This exception covers the static dependencies of the deferred Firebase runtime. Storage, Firestore Lite and dynamic App Check remain outside that group and retain the ordinary deferred ceiling.
+- 180,000 raw bytes and 49,945 gzip bytes for each deferred chunk.
+- 560,000 raw bytes and 164,979 gzip bytes for the named `firebase-sdk` chunk. This exception covers the static dependencies of the deferred Firebase runtime. Storage, Firestore Lite and dynamic App Check remain outside that group and retain the ordinary deferred ceiling.
+
+Every gzip figure is measured after each content hash in an emitted file name is replaced with fixed text of the same length. Raw figures are bytes as built.
 
 Follow the approval and measurement rule in `scripts/ci/bundle-budget.json` when proposing a higher initial limit. The [bundle report](public-bundle-report.md) records the measurements for #1122.
+
+### 2026-12-12: gzip measured with hashes in file names fixed (#1870)
+
+The initial chunk lists the file names of about 150 lazy chunks, each with an 8-character content hash. An edit to one lazy route renames many chunks, and the initial gzip size moves by tens of bytes with no change to first-paint code. #1862 left the merge queue over 21 bytes of this. The checker now replaces each hash with fixed text of the same length before gzip, only for file names in the build's own output. Raw sizes do not change, and a new lazy chunk still adds its name. The output prints both figures.
+
+Measured with `node scripts/ci/bundle-budget.cjs` on local builds of `main` at `49f85fb7`:
+
+| Build | Initial gzip as built | Initial gzip, hashes fixed | Old limit | New limit |
+| --- | ---: | ---: | ---: | ---: |
+| Normal | 135,430 | 133,831 | 135,800 | 133,963 |
+| Demo | 135,789 | 133,952 | 135,800 | 133,963 |
+
+The demo had 11 bytes left under the old limit and has 11 under the new one; the normal build's margin falls from 370 to 132 bytes. The initial stylesheet names no hashed file, so its two figures are equal and its limits are unchanged. Each deferred ceiling dropped by the hash share of the chunk nearest to it: the rich text editor chunk for the ordinary ceiling (55 bytes in the demo) and the SDK chunk for its own (21 bytes in the demo).
+
+A demo build with one changed string in the Profile page renamed 208 files and measured 135,795 as built against 135,789 on `main`; with hashes fixed both are 133,952. A demo build with one character added to the Back to top label measured 1 raw byte and 3 fixed-hash gzip bytes more.
 
 ### 2026-11-19: held-up figure, initial and CSS limits raised (#1090)
 
