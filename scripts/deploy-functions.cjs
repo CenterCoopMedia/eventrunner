@@ -15,6 +15,8 @@
  * when their platform, codebase and trigger identity are unchanged. The
  * selectors must reach only intended creates or retry upgrades, without
  * deletions or trigger recreation. The full deploy runs without --force.
+ * So a function whose export left the code stops this deploy until an
+ * operator deletes it on that project (#1863 tracks retiring it here).
  *
  * Every CLI child paces actual Functions and Cloud Run writes, including
  * invoker policies and HTTP retries. Ordinary deploys keep the CLI's hash
