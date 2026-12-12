@@ -1,4 +1,4 @@
-import { speakers } from '@generated/scheduleData.js';
+import { speakers } from '@generated/speakersData.js';
 
 /** Fictional public profiles for the static demo. No account fields. */
 export const demoAttendees = speakers

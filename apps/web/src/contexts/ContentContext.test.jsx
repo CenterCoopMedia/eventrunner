@@ -33,11 +33,13 @@ vi.mock('../lib/contentSource.js', () => ({
 }));
 
 import { ContentProvider, useContent } from './ContentContext.jsx';
+import { loadSpeakerSnapshot } from '../lib/speakerSnapshot.js';
 import EventConfigContext from './EventConfigContext.jsx';
 import TimelineBlock from '../components/blocks/TimelineBlock.jsx';
 import snapshotSiteContent from '@generated/siteContent.js';
 import snapshotPages from '@generated/pagesData.js';
-import snapshotScheduleData, { speakers as snapshotScheduleSpeakers } from '@generated/scheduleData.js';
+import snapshotScheduleData from '@generated/scheduleData.js';
+import { speakers as snapshotScheduleSpeakers } from '@generated/speakersData.js';
 import snapshotOrganizationsData from '@generated/organizationsData.js';
 import snapshotTimelineData from '@generated/timelineData.js';
 
@@ -279,12 +281,14 @@ describe('ContentProvider', () => {
   // Without a runtime subscription the directory sat on the deploy-time
   // snapshot forever: a speaker added, edited, or removed after the last
   // build would never appear or disappear.
-  it('overlays a live speakers_public set wholesale, sorted by display name', () => {
+  it('overlays a live speakers_public set wholesale, sorted by display name', async () => {
     render(
       <ContentProvider>
         <Probe />
       </ContentProvider>,
     );
+    // A speaker route loads the snapshot beside its page (routes.jsx).
+    await act(() => loadSpeakerSnapshot());
     expect(screen.getByTestId('speakers-count')).toHaveTextContent(
       String(snapshotScheduleSpeakers.length),
     );
@@ -315,7 +319,7 @@ describe('ContentProvider', () => {
     expect(screen.getByTestId('speakers-count')).toHaveTextContent('0');
   });
 
-  it('keeps the snapshot speakers while no live result has arrived', () => {
+  it('keeps the snapshot speakers while no live result has arrived', async () => {
     // Fail soft: a rules-denied or still-connecting listener never reports,
     // so the committed snapshot keeps rendering.
     render(
@@ -323,6 +327,7 @@ describe('ContentProvider', () => {
         <Probe />
       </ContentProvider>,
     );
+    await act(() => loadSpeakerSnapshot());
     expect(screen.getByTestId('speakers-count')).toHaveTextContent(
       String(snapshotScheduleSpeakers.length),
     );

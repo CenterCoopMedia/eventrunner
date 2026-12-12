@@ -36,7 +36,8 @@ the committed **synthetic snapshot** in `src/generated/`:
 | `theme.css` | `:root` custom properties — brand/semantic colors as space-separated RGB triples, font stacks, radius, texture |
 | `siteContent.js` | published CMS blocks/sections |
 | `pagesData.js` | pages-as-data, routed at each page's own root-level `path` |
-| `scheduleData.js` | schedule sessions and public speakers |
+| `scheduleData.js` | schedule sessions |
+| `speakersData.js` | public speakers, loaded with the pages that show them |
 | `organizationsData.js` | sponsors |
 | `updatesData.js` | visible public Updates and the deployment snapshot generation time |
 | `timelineData.js` | past editions for the home page's History section |

@@ -46,10 +46,8 @@ const MODULES = {
       { id: 'travel', path: '/travel', order: 4, visible: true, systemPage: false },
     ],
   },
-  'scheduleData.js': {
-    scheduleData: [{ id: 'keynote', visible: true }],
-    speakers: [{ slug: 'rae-okonkwo' }],
-  },
+  'scheduleData.js': { scheduleData: [{ id: 'keynote', visible: true }] },
+  'speakersData.js': { speakers: [{ slug: 'rae-okonkwo' }] },
 };
 
 // --- readGeneratedSnapshot ---------------------------------------------------
@@ -67,8 +65,8 @@ test('readGeneratedSnapshot maps the generated files into buildSiteArtifacts sha
   assert.equal(snapshot.snapshotGeneratedAt, '2026-05-14T09:00:00.000Z');
 });
 
-test('readGeneratedSnapshot tolerates a scheduleData.js with no speakers export', async () => {
-  const modules = { ...MODULES, 'scheduleData.js': { scheduleData: [] } };
+test('readGeneratedSnapshot tolerates a speakersData.js with no speakers export', async () => {
+  const modules = { ...MODULES, 'speakersData.js': {} };
   const snapshot = await readGeneratedSnapshot({ generatedDir: '/fake', importModule: fakeImporter(modules) });
   assert.deepEqual(snapshot.speakers, []);
 });
@@ -136,9 +134,9 @@ function writeFixtureGeneratedDir({ theme = {} } = {}) {
   );
   fs.writeFileSync(
     path.join(dir, 'scheduleData.js'),
-    "export const scheduleData = [{ id: 'keynote', visible: true }];\n"
-    + "export const speakers = [{ slug: 'rae-okonkwo' }];\n",
+    "export const scheduleData = [{ id: 'keynote', visible: true }];\n",
   );
+  fs.writeFileSync(path.join(dir, 'speakersData.js'), "export const speakers = [{ slug: 'rae-okonkwo' }];\n");
   fs.writeFileSync(path.join(dir, 'organizationsData.js'), "export const organizationsData = [{ id: 'beacon', visible: true }];\n");
   fs.writeFileSync(path.join(dir, 'updatesData.js'),
     "export const snapshotGeneratedAt = '2026-05-14T09:00:00.000Z';\n"
@@ -355,8 +353,9 @@ test('the refusal names the reserved segment and the page that took it', async (
   );
   fs.writeFileSync(
     path.join(generatedDir, 'scheduleData.js'),
-    'export const scheduleData = [];\nexport const speakers = [];\n',
+    'export const scheduleData = [];\n',
   );
+  fs.writeFileSync(path.join(generatedDir, 'speakersData.js'), 'export const speakers = [];\n');
 
   fs.writeFileSync(path.join(generatedDir, 'organizationsData.js'), 'export const organizationsData = [];\n');
   fs.writeFileSync(path.join(generatedDir, 'updatesData.js'),

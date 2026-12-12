@@ -21,7 +21,7 @@ import AvatarArt from '../../../components/editorial/AvatarArt.jsx';
 import { profilePhotoUrl } from '../../../components/media/ProfilePhoto.jsx';
 import Figure from '../Figure.jsx';
 import SpecimenSection from '../SpecimenSection.jsx';
-import { speakers } from '@generated/scheduleData.js';
+import { speakers } from '@generated/speakersData.js';
 import { organizationsData } from '@generated/organizationsData.js';
 import { pagesData } from '@generated/pagesData.js';
 import { siteContent } from '@generated/siteContent.js';
