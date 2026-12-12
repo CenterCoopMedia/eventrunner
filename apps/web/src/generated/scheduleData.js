@@ -224,4 +224,15 @@ export const scheduleData = [
   },
 ];
 
+export const speakerShelf = {
+  count: 25,
+  photos: 0,
+  headshots: [
+    false,
+    false,
+    false,
+    false,
+  ],
+};
+
 export default scheduleData;

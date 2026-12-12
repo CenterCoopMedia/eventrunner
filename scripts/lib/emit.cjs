@@ -305,7 +305,28 @@ function emitUpdatesData({ updates = [], snapshotGeneratedAt = null }) {
  * @param {{ sessions: object[] }} args
  * @returns {string}
  */
-function emitScheduleData({ sessions }) {
+// The speakers page's loading frame draws as many plates as the page will
+// (up to four) and a frame only where a headshot will show, before the
+// speakers chunk arrives (#615). Same order as the directory
+// (ContentContext's prepareSpeakerDocs): by name, then id.
+const SHELF_PLATES = 4;
+
+function speakerShelf(speakers = []) {
+  const ordered = [...speakers].sort(
+    (a, b) => String(a.displayName ?? '').localeCompare(String(b.displayName ?? '')) ||
+      String(a.id).localeCompare(String(b.id)),
+  );
+  const headshot = (speaker) => typeof speaker.headshotPath === 'string' && speaker.headshotPath.length > 0;
+  return {
+    count: ordered.length,
+    // How many have a headshot: a speaker page loaded directly draws a photo
+    // box unless none has one.
+    photos: ordered.filter(headshot).length,
+    headshots: ordered.slice(0, SHELF_PLATES).map(headshot),
+  };
+}
+
+function emitScheduleData({ sessions, speakers }) {
   const sortedSessions = [...sessions].sort(
     (a, b) => String(a.dayId).localeCompare(String(b.dayId)) ||
       (a.order ?? 0) - (b.order ?? 0) ||
@@ -323,6 +344,8 @@ function emitScheduleData({ sessions }) {
     ]),
     '',
     `export const scheduleData = ${jsValue(sortedSessions.map(stripBookkeeping))};`,
+    '',
+    `export const speakerShelf = ${jsValue(speakerShelf(speakers))};`,
     '',
     'export default scheduleData;',
     '',

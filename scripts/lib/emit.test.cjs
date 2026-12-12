@@ -333,3 +333,18 @@ test('the theme snapshot carries the logo placement choices, issue 1167', () => 
   assert.equal(context.theme.heroLogo, 'above');
   assert.equal(context.theme.logoAlt, 'Summit logo');
 });
+
+test('scheduleData.js carries the speakers page shelf: the count and the first four headshots, in directory order (issue 615)', () => {
+  const out = emitScheduleData({
+    sessions: [],
+    speakers: [
+      { id: 'b', displayName: 'Bea', headshotPath: 'speakers/bea.jpg' },
+      { id: 'a2', displayName: 'Ann', headshotPath: '' },
+      { id: 'a1', displayName: 'Ann' },
+      { id: 'c', displayName: 'Cy', headshotPath: 'speakers/cy.jpg' },
+      { id: 'd', displayName: 'Dee', headshotPath: 'speakers/dee.jpg' },
+    ],
+  });
+  assert.match(out, /export const speakerShelf = \{\s*count: 5,\s*photos: 3,\s*headshots: \[\s*false,\s*false,\s*true,\s*true,?\s*\],?\s*\};/);
+  assert.match(emitScheduleData({ sessions: [] }), /export const speakerShelf = \{\s*count: 0,\s*photos: 0,\s*headshots: \[\],?\s*\};/);
+});

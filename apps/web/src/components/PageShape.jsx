@@ -8,6 +8,9 @@
 // is the one heading. Facets beside a wide toolbar and the track grid are
 // not drawn: they exist only where an event has formats or tracks.
 import { getEventPhase } from 'shared/config/lifecycle';
+import { resolveAvatarStyle } from 'shared/themeAppearance';
+import { useParams } from 'react-router';
+import { speakerShelf } from '@generated/scheduleData.js';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -18,12 +21,14 @@ import Marginalia from './editorial/Marginalia.jsx';
 import Rule from './editorial/Rule.jsx';
 import { PlateNumber } from './editorial/Plate.jsx';
 import { buildNameplate } from './editorial/Nameplate.jsx';
+import { useOptionalTheme } from './editorial/Motif.jsx';
 import { inputClass, quietActionClass } from './controlClasses.js';
 import { demoHero } from '../lib/demoHero.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { formatDayDate, zonedDateTime, zoneLabel } from '../lib/eventTime.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { scheduleTitle, speakersTitle } from '../lib/pageTitles.js';
+import { readSpeakerSnapshot } from '../lib/speakerSnapshot.js';
 
 export const PAGE_SHAPES = new Set(['schedule-page', 'speakers', 'speaker', 'attendees']);
 
@@ -32,6 +37,20 @@ const H1 = 'font-heading text-h1 font-semibold text-text-primary';
 /** Gray text at the real words' size and wrap; generated, so not page text. */
 const Label = ({ text }) => <span aria-hidden="true" className="page-shape__label" data-label={text} />;
 const Bar = ({ wide }) => <span aria-hidden="true" className={wide ? 'page-shape__bar' : 'page-shape__bar page-shape__bar--short'} />;
+const hasHeadshot = (speaker) => typeof speaker.headshotPath === 'string' && speaker.headshotPath.length > 0;
+const words = (value) => (typeof value === 'string' ? value : '');
+// A drawn face stands in for a missing headshot when the site picks one.
+const useDrawsFaces = () => resolveAvatarStyle(useOptionalTheme()) !== 'none';
+
+/**
+ * The loaded speakers, as on in-app navigation, or null before the speakers
+ * chunk arrives (a direct load).
+ */
+function useLoadedSpeakers() {
+  const { speakers } = usePublicContent();
+  return readSpeakerSnapshot() ? speakers : null;
+}
+
 const Control = ({ className, text }) => <span className={`${className} page-shape__control`}><Label text={text ?? ' '} /></span>;
 
 function ScheduleShape({ status }) {
@@ -173,7 +192,12 @@ function ScheduleShape({ status }) {
 function SpeakersShape({ status }) {
   const { getPage } = usePublicContent();
   const { text, language } = usePublicLanguage();
+  const drawsFaces = useDrawsFaces();
+  const loaded = useLoadedSpeakers();
   const page = getPage?.('speakers');
+  // As many plates as the page draws, up to four, from the speakers when
+  // they are loaded and otherwise from the count in the initial snapshot.
+  const headshots = loaded ? loaded.slice(0, 4).map(hasHeadshot) : speakerShelf.headshots;
   return (
     <SystemPage pageId="speakers" aboveOnly>
       {({ arrangement }) => {
@@ -181,21 +205,27 @@ function SpeakersShape({ status }) {
         return (
           <>
             <h1 lang={page?.publicLanguage} className={H1}>{speakersTitle(page, text, language)}</h1>
-            <div className={grid ? 'portrait-shelf mt-lg grid gap-x-lg sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'portrait-shelf mt-lg'}>
-              {[0, 1, 2, 3].map((index) => (
-                <div key={index} className={grid ? 'portrait-shelf__plate' : 'portrait-shelf__plate sm:grid sm:grid-cols-[14rem,1fr] sm:gap-lg'}>
-                  <div className="portrait-shelf__frame" />
-                  <div className={grid ? 'mt-xs' : 'mt-xs sm:mt-0'}>
-                    {index ? (
-                      <>
-                        <div className="font-heading text-h3 font-semibold"><Bar wide /></div>
-                        <p className="mt-2xs font-data text-caption"><Bar /></p>
-                      </>
-                    ) : status}
-                  </div>
-                </div>
-              ))}
-            </div>
+            {headshots.length === 0 ? <div className="mt-lg">{status}</div> : (
+              <div className={grid ? 'portrait-shelf mt-lg grid gap-x-lg sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'portrait-shelf mt-lg'}>
+                {headshots.map((headshot, index) => {
+                  const frame = headshot || drawsFaces;
+                  const beside = !grid && frame;
+                  return (
+                    <div key={index} className={beside ? 'portrait-shelf__plate sm:grid sm:grid-cols-[14rem,1fr] sm:gap-lg' : 'portrait-shelf__plate'}>
+                      {frame ? <div className="portrait-shelf__frame" /> : null}
+                      <div className={beside ? 'mt-xs sm:mt-0' : 'mt-xs'}>
+                        {index ? (
+                          <>
+                            <div className="font-heading text-h3 font-semibold"><Bar wide /></div>
+                            <p className="mt-2xs font-data text-caption"><Bar /></p>
+                          </>
+                        ) : status}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </>
         );
       }}
@@ -205,21 +235,34 @@ function SpeakersShape({ status }) {
 
 function SpeakerShape({ status }) {
   const { text } = usePublicLanguage();
+  const { slug } = useParams();
+  const drawsFaces = useDrawsFaces();
+  const speaker = useLoadedSpeakers()?.find((candidate) => candidate.slug === slug);
   const native = typeof globalThis.navigator?.share === 'function';
+  const affiliation = speaker ? [words(speaker.jobTitle), words(speaker.organization)].filter(Boolean).join(', ') : '';
+  const socials = speaker?.socialHandles ? Object.entries(speaker.socialHandles) : [];
   return (
     <article>
       <p className="mb-md"><span className="font-data text-caption font-semibold"><Label text="← Back to speakers" /></span></p>
       <Rule weight="hairline" />
       <div className="py-sm">
         <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
-          <span className="h-14 w-14 shrink-0 self-center rounded-brand bg-surface-alt" />
-          {/* The name is unknown until the speakers load: one line at its size. */}
-          <div className={`${H1} page-shape__name`}><Bar wide /></div>
+          {(speaker ? hasHeadshot(speaker) : speakerShelf.photos > 0) || drawsFaces ? <span className="h-14 w-14 shrink-0 self-center rounded-brand bg-surface-alt" /> : null}
+          {/* The name when the speakers are loaded, wrapping as the page's
+              does; before then one line at its size. */}
+          <div className={speaker ? H1 : `${H1} page-shape__name`}>{speaker ? <Label text={words(speaker.displayName)} /> : <Bar wide />}</div>
         </div>
-        <p className="mt-2xs text-body"><Bar /></p>
-        <p className="mt-2xs font-data text-caption"><Bar wide /></p>
+        {!speaker || words(speaker.pronouns) ? <p className="mt-2xs text-body">{speaker ? <Label text={words(speaker.pronouns)} /> : <Bar />}</p> : null}
+        {!speaker || affiliation ? <p className="mt-2xs font-data text-caption">{speaker ? <Label text={affiliation} /> : <Bar wide />}</p> : null}
+        {socials.length > 0 ? (
+          <div className="mt-xs flex flex-wrap gap-x-md gap-y-2xs">
+            {socials.map(([label, handle]) => (
+              <span key={label} className="font-data text-caption"><Label text={`${label}: ${handle}`} /></span>
+            ))}
+          </div>
+        ) : null}
         <div className="mt-sm flex flex-wrap items-center gap-xs">
-          <Control className={quietActionClass} text={native ? 'Share speaker' : text('Copy speaker link', 'Copiar enlace al perfil')} />
+          <Control className={quietActionClass} text={native ? text('Share speaker', 'Compartir perfil') : text('Copy speaker link', 'Copiar enlace al perfil')} />
         </div>
       </div>
       <Rule weight="hairline" />

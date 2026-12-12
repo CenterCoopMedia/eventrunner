@@ -1,13 +1,28 @@
 import { lazy } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { LanguageContext, englishLanguage } from '../contexts/PublicLanguageContext.jsx';
 
 let pages = {};
 let scheduleData = [];
+let speakers = [];
 vi.mock('../contexts/ContentContext.jsx', () => ({
-  useContent: () => ({ scheduleData, speakers: [], getPage: (id) => pages[id] ?? null, getSectionBlocks: () => [] }),
+  useContent: () => ({ scheduleData, speakers, getPage: (id) => pages[id] ?? null, getSectionBlocks: () => [] }),
+}));
+// A direct load: the speakers chunk has not arrived, and the shelf in the
+// initial snapshot says how many plates to draw.
+let snapshotLoaded = false;
+vi.mock('../lib/speakerSnapshot.js', () => ({
+  readSpeakerSnapshot: () => (snapshotLoaded ? [] : null),
+  subscribeSpeakerSnapshot: () => () => {},
+  loadSpeakerSnapshot: () => Promise.resolve(),
+}));
+let shelf = { count: 0, photos: 0, headshots: [] };
+vi.mock('@generated/scheduleData.js', () => ({
+  get speakerShelf() { return shelf; },
+  scheduleData: [],
+  default: [],
 }));
 let eventConfig = {};
 let features = {};
@@ -34,6 +49,9 @@ function draw(shape, language = englishLanguage) {
 afterEach(() => {
   pages = {};
   scheduleData = [];
+  speakers = [];
+  snapshotLoaded = false;
+  shelf = { count: 0, photos: 0, headshots: [] };
   eventConfig = {};
   features = {};
 });
@@ -88,9 +106,56 @@ describe('PageShape', () => {
   });
 
   it('draws an unknown speaker name as a bar, not a heading', () => {
-    draw('speaker');
+    shelf = { count: 2, photos: 1, headshots: [true, false] };
+    const { container, unmount } = draw('speaker');
     expect(screen.queryByRole('heading')).toBeNull();
     expect(screen.getByTestId('status')).toBeInTheDocument();
+    expect(container.querySelector('.page-shape__name')).not.toBeNull();
+    expect(container.querySelector('.h-14')).not.toBeNull();
+    unmount();
+    // No speaker has a photo, and the site draws no faces: no photo box.
+    shelf = { count: 2, photos: 0, headshots: [false, false] };
+    expect(draw('speaker').container.querySelector('.h-14')).toBeNull();
+  });
+
+  it('draws as many speaker plates as the shelf counts, up to four, with a frame where a headshot shows', () => {
+    shelf = { count: 2, headshots: [true, false] };
+    const { container, unmount } = draw('speakers');
+    expect(container.querySelectorAll('.portrait-shelf__plate')).toHaveLength(2);
+    expect(container.querySelectorAll('.portrait-shelf__frame')).toHaveLength(1);
+    expect(container.querySelector('.portrait-shelf__plate')).toContainElement(screen.getByTestId('status'));
+    unmount();
+    shelf = { count: 0, photos: 0, headshots: [] };
+    const empty = draw('speakers');
+    expect(empty.container.querySelector('.portrait-shelf')).toBeNull();
+    expect(screen.getByTestId('status')).toBeInTheDocument();
+  });
+
+  it('counts the loaded speakers once they are there', () => {
+    shelf = { count: 9, headshots: [true, true, true, true] };
+    snapshotLoaded = true;
+    speakers = [{ id: 'a', slug: 'ann', displayName: 'Ann', headshotPath: 'speakers/ann.jpg' }];
+    const { container } = draw('speakers');
+    expect(container.querySelectorAll('.portrait-shelf__plate')).toHaveLength(1);
+  });
+
+  it('draws a loaded speaker\u2019s name, credit and photo box, still not as a heading', () => {
+    snapshotLoaded = true;
+    speakers = [{ id: 'a', slug: 'ann', displayName: 'Ann Example', jobTitle: 'Editor', organization: 'Gazette', headshotPath: 'speakers/ann.jpg' }];
+    const { container } = render(
+      <MemoryRouter initialEntries={['/speakers/ann']}>
+        <LanguageContext.Provider value={englishLanguage}>
+          <Routes><Route path="/speakers/:slug" element={<PageShape shape="speaker" status={STATUS} />} /></Routes>
+        </LanguageContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(container.querySelector('[data-label="Ann Example"]')).not.toBeNull();
+    expect(container.querySelector('[data-label="Editor, Gazette"]')).not.toBeNull();
+    expect(container.querySelector('.page-shape__name')).toBeNull();
+    expect(container.querySelector('.h-14')).not.toBeNull();
+    // No pronouns: no line for them.
+    expect(container.querySelectorAll('p.text-body')).toHaveLength(0);
   });
 
   it('holds the attendee index status in its first entry', () => {
