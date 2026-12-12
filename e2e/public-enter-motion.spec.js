@@ -60,6 +60,63 @@ async function opensTwice(page, trigger, selector, focus, companions = []) {
   }
 }
 
+// A details disclosure animates its content slot (::details-content). That
+// animation fires no animationstart and is not in getAnimations(), so a
+// style rule holds it at its first frame instead. Nothing here reads
+// animations while the disclosure is closed, because such a read makes
+// Chromium update the closed content and hides an entrance that runs on the
+// first open only.
+const HOLD_SLOT = 'details[open]::details-content { animation-play-state: paused !important; }';
+function readSlot(details, selector) {
+  return details.evaluate((element, bodySelector) => new Promise((resolve) => {
+    globalThis.requestAnimationFrame(() => {
+      const slot = globalThis.getComputedStyle(element, '::details-content');
+      const matrix = new globalThis.DOMMatrixReadOnly(slot.transform === 'none' ? undefined : slot.transform);
+      const body = globalThis.document.querySelector(bodySelector);
+      resolve({ name: slot.animationName, duration: slot.animationDuration, opacity: slot.opacity, transform: slot.transform,
+        x: matrix.m41, y: matrix.m42, height: body.offsetHeight, nextTop: body.nextElementSibling?.offsetTop ?? null });
+    });
+  }), selector);
+}
+
+async function slotEntersTwice(page, trigger, selector, focus) {
+  const body = page.locator(selector);
+  const details = body.locator('xpath=ancestor-or-self::details[1]');
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const hold = await page.addStyleTag({ content: HOLD_SLOT });
+    await trigger.press('Enter');
+    const first = await readSlot(details, selector);
+    expect(first.name).toBe('motion-enter');
+    expect(first.duration).toBe('0.16s');
+    expect(first.opacity).toBe('0');
+    expect(first.x).toBe(0);
+    expect(first.y).toBe(8);
+    // Keyboard access while the entrance holds its first frame.
+    for (let tabs = 0; tabs < 12; tabs += 1) {
+      await page.keyboard.press('Tab');
+      if (await focus.evaluate((element) => element.ownerDocument.activeElement === element)) break;
+    }
+    await expect(focus).toBeFocused();
+    expect((await readSlot(details, selector)).opacity).toBe('0');
+    await hold.evaluate((element) => element.remove());
+    await expect.poll(async () => {
+      const { opacity, transform } = await readSlot(details, selector);
+      return { opacity, transform };
+    }).toEqual({ opacity: '1', transform: 'none' });
+    const end = await readSlot(details, selector);
+    expect({ height: end.height, nextTop: end.nextTop }).toEqual({ height: first.height, nextTop: first.nextTop });
+    await trigger.press('Enter');
+    await expect(body).toBeHidden();
+  }
+}
+
+async function slotStill(details) {
+  expect(await details.evaluate((element) => {
+    const slot = globalThis.getComputedStyle(element, '::details-content');
+    return { name: slot.animationName, opacity: slot.opacity, transform: slot.transform };
+  })).toEqual({ name: 'none', opacity: '1', transform: 'none' });
+}
+
 test('real component bodies enter on every open, keep first-frame access and leave admin still', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await observeEnters(page);
@@ -69,13 +126,17 @@ test('real component bodies enter on every open, keep first-frame access and lea
   expect(await calling.evaluate((element) => globalThis.getComputedStyle(element).animationName)).toBe('none');
   await page.locator('#calling button').press('Enter');
   for (const [id, selector, focus] of [
-    ['account', '#account .site-account-menu__content', '#account nav a:first-of-type'],
     ['calendar', '#calendar ul', '#calendar ul button'],
     ['calling', '#calling ul', '#calling ul a'],
+  ]) {
+    await opensTwice(page, page.locator(`#${id}`).locator('summary, button').first(), selector, page.locator(focus).first());
+  }
+  for (const [id, selector, focus] of [
+    ['account', '#account .site-account-menu__content', '#account nav a:first-of-type'],
     ['faq', '#faq .rich-text', '#faq .rich-text a'],
     ['public-steps', '#public-steps ol', '#public-steps ol a:first-of-type'],
   ]) {
-    await opensTwice(page, page.locator(`#${id}`).locator('summary, button').first(), selector, page.locator(focus).first());
+    await slotEntersTwice(page, page.locator(`#${id}`).locator('summary').first(), selector, page.locator(focus).first());
   }
   const admin = page.locator('#admin-steps');
   await admin.locator('summary').press('Enter');
@@ -111,14 +172,18 @@ test('actual site Menu, More, filters and plain text enter without animating a r
   await opensTwice(page, page.getByRole('button', { name: 'Menu', exact: true }), '.site-header-nav > ul:not(.site-header-account-actions)', nav.locator('a').first(), ['.site-header-account-actions']);
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(nav).toBeVisible();
-  await opensTwice(page, nav.locator('.site-nav-more > summary'), '.site-nav-more__links', nav.locator('.site-nav-more__links a').first());
+  await slotEntersTwice(page, nav.locator('.site-nav-more > summary'), '.site-nav-more__links', nav.locator('.site-nav-more__links a').first());
   await page.evaluate(() => { globalThis.enterCount = 0; globalThis.enterSelector = '.motion-enter, .motion-disclosure > :not(summary), .stepper-list'; });
   await nav.locator('a[href="/schedule"]').press('Enter');
   await expect(page.locator('.session-block').first()).toBeVisible();
   expect(await page.evaluate(() => globalThis.enterCount)).toBe(0);
+  // Nor does an open disclosure's content slot enter on the route change.
+  expect(await page.evaluate(() => [...globalThis.document.querySelectorAll('main details[open]')]
+    .map((element) => globalThis.getComputedStyle(element, '::details-content').opacity)
+    .filter((opacity) => opacity !== '1'))).toEqual([]);
   await page.setViewportSize({ width: 390, height: 844 });
   await opensTwice(page, page.getByRole('button', { name: 'Filters', exact: true }), '.schedule-facets', page.locator('.schedule-facets input').first());
-  await opensTwice(page, page.getByText('Plain text schedule', { exact: true }), 'details.motion-disclosure > pre', page.getByRole('button', { name: 'Copy the schedule as text', exact: true }));
+  await slotEntersTwice(page, page.getByText('Plain text schedule', { exact: true }), 'details.motion-disclosure > pre', page.getByRole('button', { name: 'Copy the schedule as text', exact: true }));
 });
 
 test('reduced motion leaves actual site menu and disclosure bodies instant', async ({ page }) => {
@@ -135,6 +200,8 @@ test('reduced motion leaves actual site menu and disclosure bodies instant', asy
       return { name: style.animationName, opacity: style.opacity, transform: style.transform };
     })).toEqual({ name: 'none', opacity: '1', transform: 'none' });
     expect(await page.evaluate(() => globalThis.document.getAnimations().length)).toBe(0);
+    const details = body.locator('xpath=ancestor-or-self::details[1]');
+    if (await details.count()) await slotStill(details);
     await trigger.press('Enter');
   }
   await openStill(page.getByRole('button', { name: 'Menu', exact: true }), '.site-header-nav > ul:not(.site-header-account-actions)');
@@ -162,4 +229,5 @@ test('reduced motion opens the component bodies at their end state with no anima
   }));
   expect(states).toHaveLength(6);
   expect(states.every((state) => state.opacity === '1' && state.transform === 'none' && state.name === 'none')).toBe(true);
+  for (const id of ['account', 'faq', 'public-steps']) await slotStill(page.locator(`#${id} details`).first());
 });
