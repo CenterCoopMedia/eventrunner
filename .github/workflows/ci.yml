@@ -217,7 +217,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"
           cache: npm
@@ -246,7 +246,7 @@ jobs:
     # file but can never fail this job.
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"
           cache: npm
@@ -265,7 +265,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"
           cache: npm
@@ -289,7 +289,7 @@ jobs:
         shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"
           cache: npm
@@ -322,7 +322,7 @@ jobs:
       VITE_FIREBASE_APP_ID: "1:000000000000:web:0000000000000000000000"
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"
           cache: npm
@@ -358,7 +358,7 @@ jobs:
     # never a real project, so it runs on fork PRs too.
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"
           cache: npm
@@ -387,7 +387,7 @@ jobs:
     # runs here so marketing and guide changes do not need the emulators.
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"
           cache: npm
@@ -443,7 +443,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"
           cache: npm
@@ -493,7 +493,7 @@ jobs:
           # Public demo screenshots compare the demo built at the event base
           # with the one built from the checked-out (normally merge) HEAD.
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"
           cache: npm
