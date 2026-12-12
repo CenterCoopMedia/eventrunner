@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
 
 function confirmation(props = {}) {
@@ -82,5 +82,17 @@ describe('TicketingConfirmation keyboard boundaries', () => {
     view.unmount();
     expect(opener).toHaveFocus();
     opener.remove();
+  });
+
+  it('keeps a measured batch count on the confirm button past ten seconds', () => {
+    vi.useFakeTimers();
+    try {
+      render(confirmation({ busy: true, measured: true, busyLabel: 'Issuing batch 2 of 5…' }));
+      act(() => vi.advanceTimersByTime(15_000));
+      expect(screen.getByRole('button', { name: 'Issuing batch 2 of 5…' })).toHaveAttribute('aria-busy', 'true');
+      expect(screen.queryByText(/^Still|^Waiting/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

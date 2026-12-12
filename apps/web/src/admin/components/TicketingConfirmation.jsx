@@ -16,9 +16,11 @@ function tabStops(dialog) {
 /**
  * Action-time confirmation keeps keyboard focus inside and returns it to its
  * opener. `busyLabel` names the work the confirm button is doing; there is no
- * default, so every caller says what it does.
+ * default, so every caller says what it does. `measured` work states its own
+ * count in `busyLabel` ("Issuing batch 2 of 5…"), so the count stays on the
+ * button and never gives way to late words.
  */
-export default function TicketingConfirmation({ title, children, confirmLabel, onConfirm, onClose, busy, error, destructive = false, busyLabel }) {
+export default function TicketingConfirmation({ title, children, confirmLabel, onConfirm, onClose, busy, error, destructive = false, busyLabel, measured = false }) {
   const dialogRef = useRef(null);
   const headingRef = useRef(null);
   const headingId = useId();
@@ -56,7 +58,7 @@ export default function TicketingConfirmation({ title, children, confirmLabel, o
         <div id={bodyId} className="space-y-sm">{children}</div>
         {error ? <Notice tone="error" message={error} /> : null}
         <div className="flex flex-wrap gap-sm">
-          <button type="submit" className={destructive ? dangerButtonClass : primaryButtonClass} aria-busy={busy} aria-disabled={busy}><BusyLabel busy={busy} pending={busyLabel}>{confirmLabel}</BusyLabel></button>
+          <button type="submit" className={destructive ? dangerButtonClass : primaryButtonClass} aria-busy={busy} aria-disabled={busy}><BusyLabel busy={busy} measured={measured} pending={busyLabel}>{confirmLabel}</BusyLabel></button>
           <button type="button" className={secondaryButtonClass} aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Go back</button>
         </div>
       </form>
