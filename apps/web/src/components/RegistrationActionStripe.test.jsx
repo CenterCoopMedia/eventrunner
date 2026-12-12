@@ -11,7 +11,7 @@ vi.mock('@generated/eventConfig.js', async (importOriginal) => ({
 vi.mock('../lib/ticketingCommerce.js', () => ({ ticketingRequest: vi.fn() }));
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
 import RegistrationAction from './RegistrationAction.jsx';
-import { CATALOG_WAIT_MS } from '../lib/useRegistrationLink.js';
+import { CATALOG_WAIT_MS, CATALOG_HANG_BACKSTOP_MS } from '../lib/useRegistrationLink.js';
 
 let endpoint = 0;
 function Navigator() {
@@ -208,6 +208,47 @@ describe('registration provider destination', () => {
     expect(container).toBeEmptyDOMElement();
     await act(async () => resolve(PUBLISHED));
     expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
+  });
+
+  it('draws no outage link past the wait when the deploy found no published catalog', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    state.ticketing = { provider: 'stripe', catalogPublished: false };
+    let resolve;
+    ticketingRequest.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    const { container } = render(surface());
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS + 5000); });
+    expect(container).toBeEmptyDOMElement();
+    await act(async () => resolve(PUBLISHED));
+    expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
+  });
+
+  it('ends only a hung lookup after a deploy with no published catalog, at the backstop', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    state.ticketing = { provider: 'stripe', catalogPublished: false };
+    ticketingRequest.mockImplementation(() => new Promise(() => {}));
+    render(surface());
+    await act(async () => { vi.advanceTimersByTime(CATALOG_HANG_BACKSTOP_MS - 1); });
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
+  });
+
+  it('draws nothing when a slow lookup confirms the deploy\'s unpublished catalog', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    state.ticketing = { provider: 'stripe', catalogPublished: false };
+    let resolve;
+    ticketingRequest.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    const { container } = render(surface());
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS + 5000); });
+    await act(async () => resolve(UNPUBLISHED));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('still draws the fallback link when the lookup fails after a deploy with no published catalog', async () => {
+    state.ticketing = { provider: 'stripe', catalogPublished: false };
+    ticketingRequest.mockRejectedValue(new Error('unavailable'));
+    render(surface());
+    await waitFor(() => expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2));
   });
 
   it('turns a Stripe site\'s held place into the ticket link when the catalog never answers', async () => {
