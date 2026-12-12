@@ -62,12 +62,26 @@ describe('held-up figures', () => {
   it('times a control that arrives already busy, and ignores other busy elements', async () => {
     document.body.insertAdjacentHTML(
       'beforeend',
-      '<section aria-busy="true"></section><div><button type="button" class="public-text-control" aria-busy="true">Saving</button></div>',
+      '<section aria-busy="true"></section><div><button type="button" class="public-action" aria-busy="true">Saving the session…</button></div>',
     );
     await flush();
     await tick(1000);
-    expect(document.querySelector('.public-text-control').getAttribute('data-held-stage')).toBe('active');
+    expect(document.querySelector('div > .public-action').getAttribute('data-held-stage')).toBe('active');
     expect(document.querySelector('section').hasAttribute('data-held-stage')).toBe(false);
+  });
+
+  it('gives a busy text control no figure, and leaves the figure free for a busy button', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<button type="button" class="public-text-control">Bookmark</button>');
+    const text = document.querySelector('.public-text-control');
+    await flush();
+    text.setAttribute('aria-busy', 'true');
+    await flush();
+    await tick(1000);
+    button.setAttribute('aria-busy', 'true');
+    await flush();
+    await tick(1000);
+    expect(text.hasAttribute('data-held-stage')).toBe(false);
+    expect(button.getAttribute('data-held-stage')).toBe('active');
   });
 
   it('gives the page one figure and hands it on when the owner ends', async () => {

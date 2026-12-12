@@ -14,6 +14,7 @@ import { ticketAccessState, ticketAccessText } from '../../lib/ticketAccess.js';
 import { rowActionClass } from './sessionActionClass.js';
 import TicketAccessNote from './TicketAccessNote.jsx';
 import { isUnconfirmedError } from '../../lib/authedWrite.js';
+import useLoadingStage from '../../lib/useLoadingStage.js';
 
 /**
  * @param {{ session: { id: string }, bookmarked?: boolean }} props
@@ -88,6 +89,12 @@ export default function BookmarkAction({ session, bookmarked = false }) {
     }
   }, [user, isBookmarked, session.id, showToast, pending, importing, profileLoading, deviceOnly, deviceSaved, setTicketDenial]);
 
+  // A text control has no padding for the busy figure (heldFigure.css), so
+  // past one second this control's own star turns into the ampersand, in the
+  // same 1em slot: the label and the control's width stay as they are (#618).
+  const { stage } = useLoadingStage({ active: pending || importing, action: true, report: false });
+  const held = (pending || importing) && stage !== 'initial';
+
   if (!profileLoading && deviceOnly && !device.available && !user) {
     return (
       <Link to="/signin" className={rowActionClass}>
@@ -109,7 +116,11 @@ export default function BookmarkAction({ session, bookmarked = false }) {
       aria-busy={pending || importing || profileLoading || undefined}
       aria-pressed={profileLoading ? undefined : isBookmarked}
     >
-      {!profileLoading ? <span aria-hidden="true">{isBookmarked ? '★' : '☆'}</span> : null}
+      {!profileLoading ? (
+        <span aria-hidden="true" className={`inline-block w-[1em] text-center${held ? ' font-heading' : ''}`} data-held-glyph={held ? '' : undefined}>
+          {held ? '&' : isBookmarked ? '★' : '☆'}
+        </span>
+      ) : null}
       {profileLoading ? 'Checking your saved sessions…' : isBookmarked ? 'Bookmarked' : 'Bookmark'}
     </button>
   );

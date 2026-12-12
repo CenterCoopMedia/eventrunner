@@ -7,8 +7,10 @@ import '../components/heldFigure.css';
 // waiting stage to `data-held-stage` while the control owns the figure, and
 // heldFigure.css draws the ampersand from it. React never sets that
 // attribute, so a render leaves it alone. `data-held-still` marks a control
-// whose stage its author sets, as the specimen book does.
-const BUSY = ':is(.public-action, .public-text-control)[aria-busy="true"]:not([data-held-still])';
+// whose stage its author sets, as the specimen book does. A text control has
+// no padding to draw the figure in (#618), so it never joins the queue and
+// cannot hold the figure away from a busy button.
+const BUSY = '.public-action[aria-busy="true"]:not([data-held-still])';
 const timers = new WeakMap();
 const stages = new Map();
 

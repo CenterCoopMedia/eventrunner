@@ -370,7 +370,7 @@ export default function FeedbackSection({ folio }) {
         name="Held-up figure"
         file="components/HeldFigure.jsx"
         contract={null}
-        note="A small figure in the site's own drawing, from one second of waiting. Each motif set has a body and one moving part: the seedling waves, the bird pecks, the compass needle hunts. A set with no drawing uses the ampersand, which rocks on its heel. At ten seconds the gesture reverses, and it keeps moving until the wait ends. Under reduced motion it holds still and only the words change. A busy button draws the ampersand at 12px inside its end padding, in its own text colour, so its width does not change. A busy text control shows no figure. The figure is decoration: the words carry the wait, and assistive technology does not see it."
+        note="A small figure in the site's own drawing, from one second of waiting. Each motif set has a body and one moving part: the seedling waves, the bird pecks, the compass needle hunts. A set with no drawing uses the ampersand, which rocks on its heel. At ten seconds the gesture reverses, and it keeps moving until the wait ends. Under reduced motion it holds still and only the words change. A busy button draws the ampersand centred in its end padding, in its own text colour, so its width does not change. A busy bookmark turns its star into the ampersand instead. The figure is decoration: the words carry the wait, and assistive technology does not see it."
       >
         <HeldUpSpecimen />
       </Figure>

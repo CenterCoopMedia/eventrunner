@@ -61,17 +61,28 @@
 }
 
 /* The held-up figure in a busy control (lib/busyControlFigures.js, #1090):
-   always the ampersand, whatever the motif set. It is drawn inside the
+   always the ampersand, whatever the motif set. It is drawn in the
    control's end padding and takes no inline space, so the control's box is
    the same at rest and busy, and a busy control never moves its neighbours
-   (#618). At 0.75rem it fits the smallest end padding (px-sm) beside the
-   words without touching them. A text control has no padding to hold it,
-   so it shows no figure; its busy words carry the wait. The figure is the
-   control's own text colour, so a filled button draws it in the button's
-   ink. The empty alternative text keeps it out of the accessible name; a
-   browser without that syntax keeps the empty content and shows no figure. */
+   (#618). The figure's box is the whole end padding, read from the control's
+   padding class, and the ampersand is centred in it at three quarters of
+   that width, so it keeps equal room from the words and the border even at
+   px-sm. A text control has no padding to hold it and shows no figure (see
+   BookmarkAction for its own glyph). The figure is the control's own text
+   colour, so a filled button draws it in the button's ink. The empty
+   alternative text keeps it out of the accessible name; a browser without
+   that syntax keeps the empty content and shows no figure. */
 .public-action[aria-busy='true'] {
+  --held-pad: var(--space-sm);
   position: relative;
+}
+
+.public-action.px-md[aria-busy='true'] {
+  --held-pad: var(--space-md);
+}
+
+.public-action.px-lg[aria-busy='true'] {
+  --held-pad: var(--space-lg);
 }
 
 .public-action[aria-busy='true']::after {
@@ -79,15 +90,16 @@
   position: absolute;
   inset-block-start: calc(50% - 0.5em);
   inset-inline-end: 0;
-  inline-size: 1em;
+  inline-size: var(--held-pad);
   block-size: 1em;
   font-family: var(--font-heading);
-  font-size: 0.75rem;
+  font-size: min(0.875rem, calc(var(--held-pad) * 0.75));
   font-weight: var(--weight-regular);
   line-height: 1;
   text-align: center;
   pointer-events: none;
-  transform-origin: 20% 85%;
+  /* The heel and toe of an ampersand centred in the box at 75% width. */
+  transform-origin: 30% 85%;
   --held-angle: -10deg;
 }
 
@@ -98,7 +110,7 @@
 .public-action[aria-busy='true'][data-held-stage='slow']::after,
 .public-action[aria-busy='true'][data-held-stage='prolonged']::after {
   --held-angle: 10deg;
-  transform-origin: 80% 85%;
+  transform-origin: 70% 85%;
 }
 
 @media (prefers-reduced-motion: no-preference) {

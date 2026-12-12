@@ -254,6 +254,35 @@ describe('BookmarkAction', () => {
     }
   });
 
+  it('turns the star into the ampersand from one second of a held write, keeping the label (#618)', async () => {
+    vi.useFakeTimers();
+    try {
+      let finish;
+      setSessionBookmarkedMock.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+      renderActions({
+        features: { sessionBookmarks: true },
+        auth: { user: { uid: 'u1' } },
+        profile: { attendeeAccess: true, profileReady: true, profileConfirmed: true, status: 'ready' },
+        bookmarked: false,
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Bookmark$/i }));
+      const button = screen.getByRole('button', { name: /^Bookmarked$/i });
+      const glyph = () => button.querySelector('span[aria-hidden="true"]');
+      expect(button).toHaveAttribute('aria-busy', 'true');
+      act(() => { vi.advanceTimersByTime(999); });
+      expect(glyph().textContent).toBe('★');
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(glyph().textContent).toBe('&');
+      expect(glyph()).toHaveClass('w-[1em]');
+      expect(button).toHaveAccessibleName('Bookmarked');
+      await act(async () => { finish({ bookmarked: true, count: 1 }); });
+      expect(button).not.toHaveAttribute('aria-busy');
+      expect(glyph().textContent).toBe('★');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('lets an approved attendee toggle the bookmark, optimistically', () => {
     setSessionBookmarkedMock.mockResolvedValue({ bookmarked: true, count: 1 });
     const attendee = {
