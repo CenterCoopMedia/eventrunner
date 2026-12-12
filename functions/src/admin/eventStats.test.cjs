@@ -288,6 +288,23 @@ test('getEventStats answers exactly these key paths, integers and a timestamp on
   ]);
 });
 
+test('Overview counts no site-team account with an unclaimed paid seat', async () => {
+  const orderId = `ord_${'b'.repeat(40)}`;
+  const db = makeFakeDb({
+    ...BOOTSTRAP,
+    'users/owner': { email: 'owner@example.org', registrationStatus: 'pending', role: 'site_team' },
+    'tickets/owner-seat': { provider: 'stripe', status: 'valid', orderId, email: 'owner@example.org' },
+    [`ticket_orders/${orderId}`]: {
+      inventoryState: 'sold', paymentStatus: 'succeeded', lines: [{ unitAmount: 1000 }],
+      seats: [{ externalId: 'owner-seat', lineIndex: 0 }],
+    },
+  });
+  const res = await call(db);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.registrations.total, 0);
+  assert.equal(res.body.registrations.pendingPaidClaim, 0);
+});
+
 test('Overview and Attendees count each matching account with a valid unclaimed paid seat', async () => {
   const orderId = `ord_${'a'.repeat(40)}`;
   const paidSeat = { provider: 'stripe', status: 'valid', orderId };
