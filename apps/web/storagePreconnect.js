@@ -1,25 +1,17 @@
-import { resolveHeaderLogo } from 'shared/themeAppearance';
-import { isMediaLibraryPath, storageObjectPath } from 'shared/venueFields';
-
 export const STORAGE_ORIGIN = 'https://firebasestorage.googleapis.com';
 
 /**
- * A preconnect to the Storage origin, for a build whose first screen draws a
- * Storage image: the uploaded header logo, or a media-library hero (#626).
- * Those requests start only after the app's script has run, so the connection
- * can be open by then. A build without them would open a connection it never
- * uses. Images are no-cors requests, so the hint carries no crossorigin.
+ * A preconnect to the Storage origin for a hosted build (#626). The hero,
+ * the header logo or mark, and a logo in the hero load from Storage, and
+ * those requests start only after the app's script has run, so the
+ * connection can be open by then. Which of them a page draws can change after
+ * the build (the live content and theme overlays), so the build does not
+ * guess: a build with a bucket gets the hint, a demo build has no bucket.
+ * Images are no-cors requests, so the hint carries no crossorigin.
  *
- * @param {{ siteContent?: object, theme?: object, bucket?: string }} snapshot
+ * @param {{ bucket?: string, demo?: boolean }} build
  */
-export function storagePreconnectTags({ siteContent, theme, bucket }) {
-  if (!bucket?.trim()) return [];
-  // An uploaded logo is `branding/{assetId}/{name}`; a flat path ships in the bundle.
-  const uploadedLogo = storageObjectPath(theme?.logos?.primary)?.split('/').length > 2
-    && resolveHeaderLogo(theme, true) !== 'name';
-  const libraryHero = Object.values(siteContent || {}).some((block) => block?.section === 'hero'
-    && block.blockType === 'image' && isMediaLibraryPath(storageObjectPath(block.url)));
-  return uploadedLogo || libraryHero
-    ? [{ tag: 'link', injectTo: 'head-prepend', attrs: { rel: 'preconnect', href: STORAGE_ORIGIN } }]
-    : [];
+export function storagePreconnectTags({ bucket, demo = false }) {
+  if (demo || !bucket?.trim()) return [];
+  return [{ tag: 'link', injectTo: 'head-prepend', attrs: { rel: 'preconnect', href: STORAGE_ORIGIN } }];
 }
