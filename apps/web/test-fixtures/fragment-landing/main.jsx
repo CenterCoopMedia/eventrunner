@@ -9,6 +9,7 @@ import ScrollReset from '../../src/components/ScrollReset.jsx';
 const params = new URLSearchParams(window.location.search);
 const placeholderHeight = Number(params.get('placeholder'));
 const blockHeight = Number(params.get('block'));
+const replace = params.has('replace');
 
 function Target() {
   const [swapped, setSwapped] = useState(false);
@@ -16,7 +17,14 @@ function Target() {
   window.fixture = { swap: () => setSwapped(true), draw: () => setLoaded(true) };
   return (
     <>
-      <div style={{ height: swapped ? blockHeight : placeholderHeight }} />
+      {/* replace: a lazy block takes the placeholder's place (a DOM change).
+          Otherwise the same element changes height, as an image does when
+          it loads (no DOM change). */}
+      {!replace
+        ? <div style={{ height: swapped ? blockHeight : placeholderHeight }} />
+        : swapped
+          ? <section key="block" style={{ height: blockHeight }} />
+          : <div key="placeholder" style={{ height: placeholderHeight }} />}
       {Array.from({ length: 14 }, (_, row) => <p key={row} style={{ height: 100, margin: 0 }}>Row {row}</p>)}
       {loaded ? null : <div data-page-load data-loading-stage="loading" />}
     </>

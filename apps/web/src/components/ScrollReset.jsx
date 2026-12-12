@@ -138,31 +138,41 @@ function focusFragmentTarget(element) {
  * loads above the reader can trigger scroll anchoring. Both change the
  * page's scroll height, and a reader's scroll does not. So a scroll that
  * arrives with a new scroll height records the new offset and height, and a
- * scroll at the same height cancels. The check reads the page as the scroll
- * event finds it. A browser may dispatch a layout scroll before or after its
- * ResizeObserver and MutationObserver callbacks (WebKit dispatches a clamp
- * first), so this check does not use them.
+ * scroll at the same height cancels. A browser may dispatch a layout scroll
+ * before its MutationObserver callback runs (WebKit does for a clamp), so the
+ * scroll handler makes this check itself. A caller that sees the DOM change
+ * calls `record` as well, so a later height change below the reader, which
+ * fires no scroll, does not leave a stale height that would excuse the
+ * reader's next scroll. Recording the height alone there would hide a
+ * clamp's height change from its later scroll event, so `record` takes the
+ * offset with it.
  *
  * @param {() => void} onReaderScroll
- * @returns {() => void} stops watching
+ * @returns {{ record: () => void, stop: () => void }}
  */
 function watchReaderScroll(onReaderScroll) {
   const root = document.documentElement;
-  let x = window.scrollX;
-  let y = window.scrollY;
-  let height = root.scrollHeight;
-  const onScroll = () => {
-    if (window.scrollX === x && window.scrollY === y) return;
-    if (root.scrollHeight === height) {
-      onReaderScroll();
-      return;
-    }
+  let height;
+  let x;
+  let y;
+  // Height first: reading it lays the page out, which applies any clamp or
+  // anchoring before the offset is read.
+  const record = () => {
+    height = root.scrollHeight;
     x = window.scrollX;
     y = window.scrollY;
-    height = root.scrollHeight;
   };
+  const onScroll = () => {
+    if (window.scrollX === x && window.scrollY === y) return;
+    if (root.scrollHeight === height) onReaderScroll();
+    else record();
+  };
+  record();
   window.addEventListener('scroll', onScroll, { passive: true });
-  return () => window.removeEventListener('scroll', onScroll);
+  return {
+    record,
+    stop: () => window.removeEventListener('scroll', onScroll),
+  };
 }
 
 export default function ScrollReset() {
@@ -232,10 +242,10 @@ export default function ScrollReset() {
       const cancel = () => {
         cancelLanding = undefined;
         clearTimeout(deadline);
-        stopScrollWatch();
+        scrollWatch.stop();
         for (const type of interactionEvents) doc.removeEventListener(type, cancel, true);
       };
-      const stopScrollWatch = watchReaderScroll(cancel);
+      const scrollWatch = watchReaderScroll(cancel);
       const finish = () => {
         if (!cancelLanding) return;
         cancel();
@@ -267,12 +277,13 @@ export default function ScrollReset() {
       closed = true;
       observer.disconnect();
       clearTimeout(timer);
-      stopScrollWatch();
+      scrollWatch.stop();
       for (const type of waitEvents) document.removeEventListener(type, close, true);
     };
-    const stopScrollWatch = watchReaderScroll(close);
+    const scrollWatch = watchReaderScroll(close);
     const observer = new ObserverType(() => {
       if (closed) return;
+      scrollWatch.record();
       if (settle()) close();
     });
     const timer = setTimeout(() => {

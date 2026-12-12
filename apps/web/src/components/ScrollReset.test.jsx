@@ -296,6 +296,20 @@ describe('ScrollReset, at a fragment the page has not drawn yet', () => {
     expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById('site-footer'));
   });
 
+  it('stops waiting at one scroll event after the page grew below the reader', async () => {
+    const { draw } = renderHeldFooter();
+    fireEvent.click(screen.getByText('Travel, at the footer'));
+    // A block below the reader loads: the page grows and nothing scrolls.
+    await act(async () => {
+      Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 4000 });
+      document.body.append(document.createElement('div'));
+    });
+    window.scrollY = 400;
+    fireEvent.scroll(window);
+    await draw();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it('keeps waiting when scroll anchoring moves the offset', async () => {
     const { draw } = renderHeldFooter();
     window.scrollY = 1200;
