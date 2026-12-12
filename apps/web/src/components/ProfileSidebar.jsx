@@ -15,6 +15,7 @@ import { validateCustomBadges } from 'shared/badges';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { primaryActionClass, secondaryActionClass } from './controlClasses.js';
+import LoadingState from './LoadingState.jsx';
 
 const VISIBILITY_LABELS = {
   public: 'Visible to anyone',
@@ -65,9 +66,7 @@ export default function ProfileSidebar() {
         <h2 id="profile-sidebar-heading" className={headingClass}>
           Your profile
         </h2>
-        <p role="status" className="mt-xs text-body text-text-secondary">
-          Setting up your account. This takes a moment after your first sign-in.
-        </p>
+        <LoadingState label="Setting up your account…" rows={0} />
       </aside>
     );
   }

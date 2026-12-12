@@ -46,8 +46,7 @@ const Panel = ({ children }) => (
 const PREPARING_ACCOUNT = 'Setting up your account…';
 const RELOAD_CLAIM = 'Setting up your account. Check your connection and reload this page, or contact the organizers if this continues.';
 
-function PreparingAccount({ retryPath, stage }) {
-  const retryHref = useHref(retryPath);
+function PreparingAccount({ retryHref, stage }) {
   const prolonged = stage === 'prolonged';
   return (
     <Panel>
@@ -83,14 +82,21 @@ export default function TicketClaim() {
   useRouteResult(true, readyWords);
   const { said, spoke } = useRouteSpeaker(owned, readyWords);
   const waitLabel = authLoading ? 'Checking your sign-in…' : PREPARING_ACCOUNT;
+  // Both waits reload with the order number kept. A reload only reads.
+  const retryParams = new URLSearchParams(searchParams);
+  if (orderNumber || retryParams.has('order')) retryParams.set('order', orderNumber);
+  const retryHref = useHref(`/ticket/claim?${retryParams.toString()}`);
 
   let feedback;
   if (authLoading) {
-    feedback = <LoadingStateView pageLoad label={waitLabel} rows={0} stage={stage} announce={false} />;
+    feedback = (
+      <>
+        <LoadingStateView pageLoad label={waitLabel} rows={0} stage={stage} announce={false} />
+        {stage === 'prolonged' ? <a href={retryHref} className={primaryActionClass}>Reload claim page</a> : null}
+      </>
+    );
   } else if (preparing) {
-    const retryParams = new URLSearchParams(searchParams);
-    if (orderNumber || retryParams.has('order')) retryParams.set('order', orderNumber);
-    feedback = <PreparingAccount retryPath={`/ticket/claim?${retryParams.toString()}`} stage={stage} />;
+    feedback = <PreparingAccount retryHref={retryHref} stage={stage} />;
   }
 
   return (
