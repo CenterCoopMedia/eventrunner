@@ -160,7 +160,7 @@ export default function CalendarSyncCard({ sessions, eventConfig }) {
       {state !== 'setup' ? <div className="mt-sm">
         {state === 'syncing' ? (
           <button type="button" className={primaryActionClass} disabled>
-            Syncing…
+            Syncing your sessions…
           </button>
         ) : (
           <button type="button" className={state === 'synced' ? quietActionClass : primaryActionClass} onClick={sync}>

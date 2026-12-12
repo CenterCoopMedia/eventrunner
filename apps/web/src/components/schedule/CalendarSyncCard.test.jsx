@@ -50,7 +50,7 @@ it('serializes content edits during a pass, removes the final bookmark and retai
   expect(button).toHaveClass('public-action'); // shared :focus-visible styling
   start();
   await act(async () => writing);
-  expect(screen.getByRole('button', { name: 'Syncing…' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Syncing your sessions…' })).toBeDisabled();
   const edited = { ...calendarSession, title: 'Changed title', startTime: '10:00', endTime: '10:40' };
   rerender(card([edited]));
   expect(provider.calls.some((call) => call.method === 'PUT')).toBe(false);

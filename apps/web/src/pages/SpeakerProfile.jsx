@@ -44,6 +44,7 @@ import {
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
+import BusyLabel from '../components/BusyLabel.jsx';
 
 const hrefFor = (step) => `/speaker/profile/${step.slug}`;
 const STEP_SAVES = Object.freeze(['about', 'bio', 'links', 'logistics']);
@@ -479,7 +480,7 @@ export default function SpeakerProfile() {
     </p>
   ) : (
     <button type="button" className={primaryActionClass} onClick={submit} disabled={saving} aria-busy={saving || undefined}>
-      {saving ? 'Submitting…' : 'Submit profile'}
+      <BusyLabel busy={saving} pending="Submitting your profile…">Submit profile</BusyLabel>
     </button>
   );
 

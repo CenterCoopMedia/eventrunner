@@ -149,7 +149,7 @@ describe('speaker action items', () => {
       fireEvent.click(await screen.findByRole('link', { name: `Open ${item}` }));
       expect(await screen.findByRole('heading', { level: 2, name: 'Bio and photo' })).toBeInTheDocument();
       expect(screen.getByLabelText('Biography')).toBeInTheDocument();
-      expect(screen.getByLabelText('Upload a photo')).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Upload a photo/)).toBeInTheDocument();
       expect(request).toHaveBeenCalledOnce();
       expect(request.mock.calls[0][0]).toMatch(/\/getOwnSpeakerProfile$/);
     } finally {

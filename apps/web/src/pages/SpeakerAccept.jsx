@@ -38,6 +38,7 @@ import {
 } from '../lib/speakerInvites.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
+import BusyLabel from '../components/BusyLabel.jsx';
 
 const Panel = ({ children }) => (
   <div className="mt-lg space-y-md border-hairline border-rule-hairline bg-surface-alt p-lg">
@@ -311,7 +312,7 @@ export default function SpeakerAccept() {
                 disabled={accepting}
                 className={primaryActionClass}
               >
-                {accepting ? 'Accepting…' : 'Accept the invitation'}
+                <BusyLabel busy={accepting} pending="Accepting the invitation…">Accept the invitation</BusyLabel>
               </button>
               {/* The way out of link-occupied and of "wrong account"
                   generally: the account is the thing that has to change, and

@@ -21,7 +21,7 @@ Error messages follow [the interface writing rule](interface-guidelines.md#error
 
 ## Name the work in a busy control
 
-A busy control names the work it is doing, from the press: "Saving the session…", "Sending the invoice…", "Loading more tickets…". Do not use a bare "Saving…", "Loading…", "Sending…" or "Working…". Start with the verb, name the object, and end with one ellipsis character. One exception: The state word in a list of sent files ("Sending…", "Sent", "Failed") sits beside the file name, which names the work.
+A busy control names the work it is doing, from the press: "Saving the session…", "Sending the invoice…", "Loading more tickets…". Do not use a bare "Saving…", "Uploading…", "Checking…" or any other one-word verb. Start with the verb, name the object, and end with one ellipsis character. `npm run check:copy` blocks a one-word busy verb in `apps/web/src`; `scripts/bare-busy-words.json` lists the admin words that wait for #1898. One exception: The state word in a list of sent files ("Sending…", "Sent", "Failed") sits beside the file name, which names the work.
 
 If the work is still running at ten seconds, the control shows "Still" and the verb on one line: "Still saving…". Where even that would wrap in a narrow control, it shows "Waiting…". The control never grows. A screen reader hears the full words, once: "Still saving the session. This is taking longer than usual." Do not blame the reader, the network or the server, and do not apologize. A control whose work states its own count, such as an announcement send, keeps its pending words; its count line reports a stall instead.
 

@@ -450,7 +450,7 @@ export default function AdminAttendees() {
             aria-busy={exporting ? 'true' : undefined}
           >
             <AdminIcon name="download" className="h-[18px] w-[18px] shrink-0" />
-            <BusyLabel busy={exporting} pending="Downloading…">
+            <BusyLabel busy={exporting} pending="Downloading the list…">
               Download<span className="sr-only"> {attendeeCount(view.shown.length)}</span>
             </BusyLabel>
           </button>

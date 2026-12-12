@@ -22,6 +22,7 @@ import { deleteOwnPhoto, uploadProfilePhoto } from '../../lib/photoUpload.js';
 import AssetImage from './AssetImage.jsx';
 import PhotoCrop from './PhotoCrop.jsx';
 import DefaultAvatarPicker from './DefaultAvatarPicker.jsx';
+import BusyLabel from '../BusyLabel.jsx';
 
 const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, onChange, onPendingChange }, ref) {
   const inputRef = useRef(null);
@@ -266,7 +267,7 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
             htmlFor="profile-photo"
             className="file-input-label touch-target inline-flex w-fit cursor-pointer items-center justify-center rounded-brand border border-text-primary/20 bg-surface px-4 py-2 font-semibold text-text-primary hover:bg-surface-alt"
           >
-            {busy ? 'Uploading…' : (value || pendingFile) ? 'Replace photo' : 'Upload a photo'}
+            <BusyLabel busy={busy} pending="Uploading your photo…">{(value || pendingFile) ? 'Replace photo' : 'Upload a photo'}</BusyLabel>
           </label>
           <input
             id="profile-photo"

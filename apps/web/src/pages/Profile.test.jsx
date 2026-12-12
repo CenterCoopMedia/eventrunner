@@ -520,7 +520,7 @@ describe('the profile photo lifecycle', () => {
     try {
       profileValue = { profile: { ...withPhoto, bio: 'x'.repeat(2001) }, status: 'ready', needsProfileSetup: false };
       renderPage();
-      fireEvent.change(screen.getByLabelText('Replace photo'), {
+      fireEvent.change(screen.getByLabelText(/^Replace photo/), {
         target: { files: [new File(['x'], 'me.png', { type: 'image/png' })] },
       });
       fireEvent.click(await screen.findByRole('button', { name: 'Use this crop' }));
@@ -583,7 +583,7 @@ describe('the profile photo lifecycle', () => {
     try {
       profileValue = { profile: withPhoto, status: 'ready', needsProfileSetup: false };
       renderPage();
-      fireEvent.change(screen.getByLabelText('Replace photo'), {
+      fireEvent.change(screen.getByLabelText(/^Replace photo/), {
         target: { files: [new File(['x'], 'me.png', { type: 'image/png' })] },
       });
       const save = screen.getByRole('button', { name: 'Save profile' });
@@ -602,7 +602,7 @@ describe('the profile photo lifecycle', () => {
       uploadProfilePhotoMock.mockResolvedValueOnce({ path: 'profile-photos/u1/fresh/photo.png' });
       profileValue = { profile: withPhoto, status: 'ready', needsProfileSetup: false };
       renderPage();
-      fireEvent.change(screen.getByLabelText('Replace photo'), {
+      fireEvent.change(screen.getByLabelText(/^Replace photo/), {
         target: { files: [new File(['x'], 'me.png', { type: 'image/png' })] },
       });
       fireEvent.click(await screen.findByRole('button', { name: 'Use this crop' }));
@@ -625,7 +625,7 @@ describe('the profile photo lifecycle', () => {
       saveProfileMock.mockRejectedValueOnce(new Error('permission denied'));
       profileValue = { profile: withPhoto, status: 'ready', needsProfileSetup: false };
       renderPage();
-      fireEvent.change(screen.getByLabelText('Replace photo'), {
+      fireEvent.change(screen.getByLabelText(/^Replace photo/), {
         target: { files: [new File(['x'], 'me.png', { type: 'image/png' })] },
       });
       fireEvent.click(await screen.findByRole('button', { name: 'Use this crop' }));
@@ -651,7 +651,7 @@ describe('the profile photo lifecycle', () => {
       deleteOwnPhotoMock.mockRejectedValueOnce(new Error('network'));
       profileValue = { profile: withPhoto, status: 'ready', needsProfileSetup: false };
       renderPage();
-      fireEvent.change(screen.getByLabelText('Replace photo'), {
+      fireEvent.change(screen.getByLabelText(/^Replace photo/), {
         target: { files: [new File(['x'], 'me.png', { type: 'image/png' })] },
       });
       fireEvent.click(await screen.findByRole('button', { name: 'Use this crop' }));

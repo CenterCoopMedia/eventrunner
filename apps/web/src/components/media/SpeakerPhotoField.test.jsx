@@ -74,7 +74,7 @@ describe('SpeakerPhotoField', () => {
     const image = screen.getByAltText('Your current speaker photo');
     expect(image).toHaveClass('bg-surface-alt');
     expect(image.className).not.toMatch(BRAND_UTILITY_PREFIX);
-    const upload = screen.getByText('Replace photo');
+    const upload = screen.getByText('Replace photo').closest('label');
     expect(upload).toHaveClass('bg-surface');
     expect(upload).toHaveClass('text-text-primary');
     expect(upload).toHaveClass('border-text-primary/20');
@@ -87,7 +87,7 @@ describe('SpeakerPhotoField', () => {
     // what carries the ring — index.css's
     // `.file-input-label:has(+ input:focus-visible)` rule reads this class.
     render(<SpeakerPhotoField user={user} speakerId="rae" value="" onChange={vi.fn()} />);
-    const label = screen.getByText('Upload a photo');
+    const label = screen.getByText('Upload a photo').closest('label');
     expect(label.tagName).toBe('LABEL');
     expect(label).toHaveClass('file-input-label');
   });

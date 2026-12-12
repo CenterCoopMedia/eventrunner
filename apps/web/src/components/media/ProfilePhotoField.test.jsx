@@ -82,7 +82,7 @@ describe('ProfilePhotoField', () => {
     const image = screen.getByAltText('Your current profile photo');
     expect(image).toHaveClass('bg-surface-alt');
     expect(image.className).not.toMatch(BRAND_UTILITY_PREFIX);
-    const upload = screen.getByText('Replace photo');
+    const upload = screen.getByText('Replace photo').closest('label');
     expect(upload).toHaveClass('bg-surface');
     expect(upload).toHaveClass('text-text-primary');
     expect(upload).toHaveClass('border-text-primary/20');
@@ -95,7 +95,7 @@ describe('ProfilePhotoField', () => {
     // what carries the ring — index.css's
     // `.file-input-label:has(+ input:focus-visible)` rule reads this class.
     render(<ProfilePhotoField uid="attendee-1" value="" onChange={vi.fn()} />);
-    const label = screen.getByText('Upload a photo');
+    const label = screen.getByText('Upload a photo').closest('label');
     expect(label.tagName).toBe('LABEL');
     expect(label).toHaveClass('file-input-label');
   });

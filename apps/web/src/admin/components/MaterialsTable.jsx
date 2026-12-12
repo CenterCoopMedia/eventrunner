@@ -149,7 +149,7 @@ export function MaterialRowView({ material, sessionTitle, selected, onToggle, bu
               aria-disabled={downloading ? 'true' : undefined}
               aria-describedby={downloadError ? errorId : undefined}
               busy={downloading}
-              label={downloading ? 'Downloading…' : 'Download'}
+              label={downloading ? 'Downloading the file…' : 'Download'}
               icon="download"
             />
           ) : null}

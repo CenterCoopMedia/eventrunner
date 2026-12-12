@@ -16,7 +16,7 @@ const CLASS_FOR_STATE = Object.freeze({
 
 const WORD_FOR_STATE = Object.freeze({
   selected: 'Bookmarked',
-  busy: 'Bookmarking…',
+  busy: 'Bookmarking the session…',
 });
 
 export default Object.freeze({

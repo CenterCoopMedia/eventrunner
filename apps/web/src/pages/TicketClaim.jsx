@@ -34,6 +34,7 @@ import { TicketClaimError, verifyTicketOrder } from '../lib/ticketClaim.js';
 import { inputClass, primaryActionClass } from '../components/controlClasses.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
 import { isUnconfirmedError } from '../lib/authedWrite.js';
+import BusyLabel from '../components/BusyLabel.jsx';
 
 const Panel = ({ children }) => (
   <div className="mt-lg space-y-md border-hairline border-rule-hairline bg-surface-alt p-lg">
@@ -236,7 +237,7 @@ function ClaimForm({ user, orderNumber, setOrderNumber, onRequireSignIn }) {
             </p>
           ) : null}
           <button type="submit" disabled={submitting} className={`${primaryActionClass} mt-md`}>
-            {submitting ? 'Checking…' : 'Claim ticket'}
+            <BusyLabel busy={submitting} pending="Claiming the ticket…">Claim ticket</BusyLabel>
           </button>
         </form>
       </Panel>
