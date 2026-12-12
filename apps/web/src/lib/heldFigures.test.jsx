@@ -99,6 +99,21 @@ describe('held-up figures', () => {
     expect(button.getAttribute('data-held-stage')).toBe('active');
   });
 
+  it('hands the figure on when a busy text control loses its glyph slot', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<button type="button" class="public-text-control" data-held-slot=""><span data-held-glyph="">☆</span>Bookmark</button>');
+    const text = document.querySelector('.public-text-control');
+    await flush();
+    text.setAttribute('aria-busy', 'true');
+    button.setAttribute('aria-busy', 'true');
+    await flush();
+    await tick(1000);
+    expect(text.getAttribute('data-held-stage')).toBe('active');
+    text.removeAttribute('data-held-slot');
+    await flush();
+    expect(text.hasAttribute('data-held-stage')).toBe(false);
+    expect(button.getAttribute('data-held-stage')).toBe('active');
+  });
+
   it('gives the page one figure and hands it on when the owner ends', async () => {
     document.body.insertAdjacentHTML('beforeend', '<button type="button" class="public-action">Load more</button>');
     const other = document.querySelectorAll('button')[1];

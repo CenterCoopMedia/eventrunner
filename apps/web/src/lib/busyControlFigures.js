@@ -66,7 +66,9 @@ export function installBusyControlFigures(root = document) {
       }
     }
   });
-  observer.observe(root, { subtree: true, childList: true, attributeFilter: ['aria-busy'] });
+  // A bookmark can lose its glyph slot while still busy (a new account's
+  // profile loading); watching the slot mark too lets it leave the queue.
+  observer.observe(root, { subtree: true, childList: true, attributeFilter: ['aria-busy', 'data-held-slot'] });
   return () => {
     observer.disconnect();
     unsubscribe();
