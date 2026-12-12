@@ -131,7 +131,7 @@ export default function OrganizationProfile() {
   if (load.status === 'loading' || !form) {
     return (
       <div className="mt-lg">
-        <LoadingState label="Loading your organization…" />
+        <LoadingState pageLoad label="Loading your organization…" />
       </div>
     );
   }

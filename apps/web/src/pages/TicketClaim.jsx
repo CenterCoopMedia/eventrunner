@@ -80,7 +80,7 @@ export default function TicketClaim({ routeAttempt }) {
 
   let feedback;
   if (authLoading) {
-    feedback = <LoadingStateView label={waitLabel} rows={0} stage={stage} announce={false} />;
+    feedback = <LoadingStateView pageLoad label={waitLabel} rows={0} stage={stage} announce={false} />;
   } else if (preparing) {
     const retryParams = new URLSearchParams(searchParams);
     if (orderNumber || retryParams.has('order')) retryParams.set('order', orderNumber);

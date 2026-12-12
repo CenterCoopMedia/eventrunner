@@ -131,13 +131,13 @@ export default function AttendeeThread() {
   const reports = useSocialReports(feedKey, activeKey, user);
 
   if (access === 'closed') {
-    if (resolving) return <LoadingState shape="rows" label="Loading the page…" />;
+    if (resolving) return <LoadingState pageLoad shape="rows" label="Loading the page…" />;
     return <NotFound />;
   }
 
   let content;
   if (access === 'checking') {
-    content = <LoadingState shape="rows" label="Loading the thread…" />;
+    content = <LoadingState pageLoad shape="rows" label="Loading the thread…" />;
   } else if (access === 'denied') {
     content = (
       <p className="text-body text-text-secondary">
@@ -164,7 +164,7 @@ export default function AttendeeThread() {
       />
     );
   } else if (root.root === undefined || entries === null) {
-    content = <LoadingState key={feedKey} shape="rows" label="Loading the thread…" recover onRetry={() => setThreadRead((value) => value + 1)} />;
+    content = <LoadingState pageLoad key={feedKey} shape="rows" label="Loading the thread…" recover onRetry={() => setThreadRead((value) => value + 1)} />;
   } else {
     const rootActive = root.root !== null;
     // Full for the pages it was read for: there may be more.

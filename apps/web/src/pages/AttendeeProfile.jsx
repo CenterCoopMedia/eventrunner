@@ -99,7 +99,7 @@ export default function AttendeeProfile() {
     );
   }
 
-  if (state.status === 'loading') return <LoadingState label="Loading profile…" phase={uid} recover onRetry={reloadPage} />;
+  if (state.status === 'loading') return <LoadingState pageLoad label="Loading profile…" phase={uid} recover onRetry={reloadPage} />;
 
   if (state.status === 'unavailable') {
     return (

@@ -469,7 +469,7 @@ export default function Schedule() {
 
       {schedulePending && !hasAnySession ? (
         <div className="mt-lg">
-          <LoadingState shape="schedule" label={text('Loading the schedule…', 'Cargando el programa…')}
+          <LoadingState pageLoad shape="schedule" label={text('Loading the schedule…', 'Cargando el programa…')}
             recover onRetry={retrySchedule} />
         </div>
       ) : !hasAnySession || !activeDay ? (
@@ -598,7 +598,7 @@ export default function Schedule() {
                 ) : null}
                 {pdfState.status === 'loading' ? (
                   <div className="basis-full">
-                    <LoadingState pageLoad={false} label={text('Downloading the schedule…', 'Descargando el programa…')} rows={0} recover onRetry={onDownloadPdf} />
+                    <LoadingState label={text('Downloading the schedule…', 'Descargando el programa…')} rows={0} recover onRetry={onDownloadPdf} />
                   </div>
                 ) : null}
                 {pdfState.status === 'error' ? (

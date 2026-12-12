@@ -53,7 +53,7 @@ function PitchAvailability({ checking, result, attempt, onRetry }) {
     <>
       <LoadingAnnouncement label={label} stage={stage} clock={clock}
         result={stalled ? AVAILABILITY_UNKNOWN : checking ? undefined : result} resultClassName="font-semibold" />
-      {checking ? <LoadingStateView label={label} stage={stage} rows={0} announce={false} recover onRetry={onRetry} /> : null}
+      {checking ? <LoadingStateView pageLoad label={label} stage={stage} rows={0} announce={false} recover onRetry={onRetry} /> : null}
     </>
   );
 }
@@ -256,7 +256,7 @@ export default function SessionPitch() {
           {review ? (
             <section className="space-y-sm border-t-hairline border-rule-hairline pt-sm" aria-labelledby="pitch-identity-heading">
               <h3 id="pitch-identity-heading" className="font-heading text-h3 font-semibold">Your sign-in</h3>
-              {loading ? <LoadingState label="Checking your sign-in…" rows={0} /> : null}
+              {loading ? <LoadingState pageLoad label="Checking your sign-in…" rows={0} /> : null}
               <div role="region" aria-label="Pitch account" aria-busy={loading} className="space-y-sm">
                 {loading ? null
                   : email ? <><p className="break-all text-caption text-text-secondary">Submitting as {email}</p><button type="button" className={secondaryButtonClass} onClick={signOut}>Use another account</button></>

@@ -27,7 +27,7 @@ export default function Dashboard() {
   if (authLoading || status === 'pending-account') {
     return (
       <div className="mt-lg">
-        <LoadingState label="Loading your dashboard…" />
+        <LoadingState pageLoad label="Loading your dashboard…" />
       </div>
     );
   }

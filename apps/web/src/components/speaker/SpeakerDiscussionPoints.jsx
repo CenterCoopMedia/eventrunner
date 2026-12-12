@@ -198,7 +198,7 @@ export default function SpeakerDiscussionPoints({ discussion }) {
   return (
     <>
       {phase === 'loading' ? <LoadingState label="Loading saved discussion points…" rows={0} /> : null}
-      {phase === 'saving' ? <LoadingStateView pageLoad={false} label="Saving discussion points…" rows={0} stage={saveStage} clock={saveClock} /> : null}
+      {phase === 'saving' ? <LoadingStateView label="Saving discussion points…" rows={0} stage={saveStage} clock={saveClock} /> : null}
       {form}
     </>
   );

@@ -143,7 +143,7 @@ export default function MySchedule({ routeAttempt }) {
   if (checkingAccount) {
     return (
       <div className="mt-lg">
-        <LoadingState shape="schedule" label="Loading your schedule…" routeAttempt={routeAttempt} />
+        <LoadingState pageLoad shape="schedule" label="Loading your schedule…" routeAttempt={routeAttempt} />
       </div>
     );
   }
@@ -220,7 +220,7 @@ export default function MySchedule({ routeAttempt }) {
 
       {loadingSchedule ? (
         <div className="mt-lg">
-          <LoadingState shape="schedule" label="Loading your schedule…" routeAttempt={routeAttempt} />
+          <LoadingState pageLoad shape="schedule" label="Loading your schedule…" routeAttempt={routeAttempt} />
         </div>
       ) : mySessions.length === 0 ? (
         <div className="mt-lg">

@@ -77,7 +77,7 @@ export default function MyTickets({ routeAttempt }) {
 
   const heading = <h1 className="font-heading text-h1 font-semibold">Your tickets</h1>;
   if (demo) return <article className="space-y-md">{heading}<p>This event demo does not issue tickets.</p></article>;
-  if (loading) return <LoadingState label="Checking your sign-in…" rows={0} routeAttempt={routeAttempt} />;
+  if (loading) return <LoadingState pageLoad label="Checking your sign-in…" rows={0} routeAttempt={routeAttempt} />;
   if (!user) return <article className="space-y-md">{heading}<p>Sign in with the verified email assigned to your ticket.</p><SignInPanel /></article>;
   if (!user.emailVerified) return <article className="space-y-md">{heading}<p>Sign in with an emailed code to verify your ticket email.</p><Link to="/signin" className={secondaryActionClass}>Open sign-in</Link></article>;
   return <article className="ticket-print-page min-w-0 space-y-lg text-body text-text-primary">

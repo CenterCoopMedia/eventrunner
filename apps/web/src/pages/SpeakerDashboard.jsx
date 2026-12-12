@@ -80,7 +80,7 @@ export default function SpeakerDashboard() {
   if (authLoading || (user && accountStatus === 'pending-account')) {
     return (
       <div className="mt-lg">
-        <LoadingState label="Loading your speaker dashboard…" />
+        <LoadingState pageLoad label="Loading your speaker dashboard…" />
       </div>
     );
   }
@@ -120,7 +120,7 @@ export default function SpeakerDashboard() {
   if (load.scope !== scope || load.status !== 'ready') {
     return (
       <div className="mt-lg">
-        <LoadingState label="Loading your speaker dashboard…" />
+        <LoadingState pageLoad label="Loading your speaker dashboard…" />
       </div>
     );
   }
