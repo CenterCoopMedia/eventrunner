@@ -169,6 +169,33 @@ describe('signed out', () => {
     }
   });
 
+  it('offers the order-keeping reload when the sign-in check passes a minute', async () => {
+    authPending = true;
+    profileAvailable = false;
+    await Promise.all([
+      loadFirebase(),
+      publicRoutes.find(({ path }) => path === 'ticket/claim').prefetch(),
+    ]);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      await act(async () => { renderClaim('/ticket/claim?order=group-order-123&source=confirmation'); });
+      const status = within(screen.getByRole('main')).getByRole('status');
+      act(() => vi.advanceTimersByTime(59_999));
+      expect(screen.getByText('Checking your sign-in…')).toBeVisible();
+      expect(screen.queryByRole('link', { name: 'Reload claim page' })).not.toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(1));
+      expect(status).toHaveTextContent('We haven’t received a result after a minute.');
+      expect(screen.getByRole('link', { name: 'Reload claim page' })).toHaveAttribute(
+        'href', '/ticket/claim?order=group-order-123&source=confirmation',
+      );
+      // One status region speaks for the wait.
+      expect(within(screen.getByRole('main')).getAllByRole('status')).toHaveLength(1);
+      expect(claimRequests()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the original wait deadline when sign-in hands off to account setup', async () => {
     authPending = true;
     profileAvailable = false;

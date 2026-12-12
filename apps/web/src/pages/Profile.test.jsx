@@ -88,7 +88,10 @@ describe('Profile', () => {
   it('waits, without an error, while the auth trigger seeds the account document', () => {
     profileValue = { profile: null, status: 'pending-account', needsProfileSetup: false };
     renderPage();
-    expect(screen.getByRole('heading', { name: 'Setting up your account' })).toBeInTheDocument();
+    // The shared loading stages, as on the dashboard (#614).
+    expect(screen.getByText('Setting up your account…').closest('[data-loading-stage]')).not.toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Setting up your account' })).toBeNull();
+    expect(screen.getAllByRole('status')).toHaveLength(1);
   });
 
   it('saves only self-editable fields — never registrationStatus or speakerId', async () => {
