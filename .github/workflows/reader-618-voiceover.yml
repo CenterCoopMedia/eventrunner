@@ -48,6 +48,7 @@ jobs:
           npm install --no-audit --no-fund @guidepup/guidepup @guidepup/setup
           npx @guidepup/setup setup --help || true
           npx @guidepup/setup setup --ci || npx @guidepup/setup setup
+          npx @guidepup/setup install
 
       - name: Press the busy control with VoiceOver
         run: |
