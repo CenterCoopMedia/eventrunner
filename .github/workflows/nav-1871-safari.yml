@@ -58,18 +58,21 @@ jobs:
         continue-on-error: true
         run: |
           brew tap facebook/fb
+          brew trust facebook/fb
           brew install idb-companion
           pipx install fb-idb
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Start the server
         run: |
-          node tools/.github/nav-1871/server.mjs --old dist-old --fix dist-fix --out results --runs safari-macos,ios-sim --rounds 5 > server.log 2>&1 &
+          node tools/.github/nav-1871/server.mjs --old dist-old --fix dist-fix --out results --runs ios-sim --rounds 5 > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8701/status && break; sleep 1; done
           curl -sf http://127.0.0.1:8701/status
           sw_vers
 
       - name: Safari through safaridriver
+        # Run 49022408282 has the desktop rounds; this run repeats iOS with idb taps.
+        if: false
         run: |
           set -e
           sudo safaridriver --enable
