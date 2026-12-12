@@ -303,7 +303,7 @@ test('an existing retry upgrade gets a targeted force and the pinned planner has
   });
   const have = backendOf(existing, alreadyRetrying);
   const want = backendOf(enabled, alreadyRetrying);
-  const plan = createDeploymentPlan({
+  const { regionalChangesets: plan } = await createDeploymentPlan({
     wantBackend: want, haveBackend: have, codebase: 'default',
     filters: getEndpointFilters({ only: selectors.join(',') }, config), deleteAll: false,
   });
@@ -502,9 +502,9 @@ test('a fresh deploy stays within every rolling v1 and v2 write-quota window', a
     readConfig: () => config, discoverFunctions: async () => localFunctions,
     verifyCompleteInventory: async () => inventory,
     wait: async (milliseconds) => { clock += milliseconds; },
-    run: (args) => {
+    run: async (args) => {
       calls.push(args);
-      const plan = createDeploymentPlan({
+      const { regionalChangesets: plan } = await createDeploymentPlan({
         wantBackend: backendOf(desired), haveBackend: backendOf(inventory), codebase: 'default',
         filters: getEndpointFilters({ only: args[args.indexOf('--only') + 1] }, config), deleteAll: false,
       });
@@ -563,9 +563,9 @@ test('a paced initial deploy recovers a missing create through a later unforced 
     readConfig: () => config, discoverFunctions: async () => localFunctions,
     verifyCompleteInventory: async () => inventory,
     wait: async (milliseconds) => waits.push(milliseconds),
-    run: (args) => {
+    run: async (args) => {
       calls.push({ args });
-      const plan = createDeploymentPlan({
+      const { regionalChangesets: plan } = await createDeploymentPlan({
         wantBackend: backendOf(desired), haveBackend: backendOf(inventory), codebase: 'default',
         filters: getEndpointFilters({ only: args[args.indexOf('--only') + 1] }, config), deleteAll: false,
       });
@@ -1138,7 +1138,7 @@ test('the pinned Firebase planner sees only creates under the targeted selectors
   assert.deepEqual(selectors, ['functions:onTicketOrderConfirmation']);
 
   const filters = getEndpointFilters({ only: selectors.join(',') }, config);
-  const plan = createDeploymentPlan({
+  const { regionalChangesets: plan } = await createDeploymentPlan({
     wantBackend: want, haveBackend: have, codebase: 'default', filters, deleteAll: false,
   });
   const changes = Object.values(plan);

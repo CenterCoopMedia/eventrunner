@@ -460,7 +460,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/firebase/emulators
-          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/dev/firebase.cjs') }}
+          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: firebase-emulators-${{ runner.os }}-
       - name: Run rules tests
         run: npm run test:rules
@@ -526,7 +526,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/firebase/emulators
-          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/dev/firebase.cjs') }}
+          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: firebase-emulators-${{ runner.os }}-
       - name: Install the pinned Chromium sandbox helper
         timeout-minutes: 2

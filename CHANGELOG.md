@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Select the November 2026 Node.js security releases: Node 22.23.5 for development,
   CI and publisher images, with patched minimums of 24.22.3 and 26.13.1 on the other
   supported release lines. Cloud Functions keep their provider-managed Node 22 runtime.
+- Move the Firebase CLI to `firebase-tools` 15.39.0. 15.38.0 sends emulator calls to hosts in
+  `NO_PROXY` directly, and the CLI now ships Firestore emulator v1.22.0, so the pinned jar in
+  `scripts/dev/firebase.cjs` is gone. This drops the basic-ftp, csv-parse and stream-json
+  advisories (#1436).
 
 ### Added
 
