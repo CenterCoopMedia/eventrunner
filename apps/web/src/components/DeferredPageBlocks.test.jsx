@@ -1,7 +1,7 @@
 // The page's lazy block code starts with its route code, and the page's
 // loader holds until each renderer has loaded or failed (#1580).
 import { act, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ContentContext from '../contexts/ContentContext.jsx';
 import { loadBlockRenderers } from './blocks/registry.jsx';
 import DeferredPage from './DeferredPage.jsx';
@@ -9,20 +9,26 @@ import DeferredPage from './DeferredPage.jsx';
 vi.mock('./blocks/registry.jsx', () => ({ loadBlockRenderers: vi.fn() }));
 
 const content = {
-  getPage: (path) => (path === '/sponsors' ? { sections: [{ id: 'intro' }, { id: 'tiers' }] } : null),
+  pages: [],
+  getPublicPage: (path) => (path.startsWith('/sponsors') ? { sections: [{ id: 'intro' }, { id: 'tiers' }] } : null),
   getSectionBlocks: (section) => (section === 'intro'
     ? [{ blockType: 'banner' }, { blockType: 'text' }]
     : [{ blockType: 'sponsor_package' }, { blockType: 'sponsor_package' }]),
 };
+const features = {};
+// The released path is module state; each test opens its own page.
+let pagePath;
+beforeEach(() => { pagePath = `/sponsors-${Math.random()}`; });
 const Page = () => <h1>Sponsors</h1>;
 
-function renderPage(pagePath = '/sponsors/') {
-  return render(
-    <ContentContext.Provider value={content}>
-      <DeferredPage component={Page} label="sponsors" pagePath={pagePath} />
-    </ContentContext.Provider>,
+function tree(value = content, path = pagePath, config = { features }) {
+  return (
+    <ContentContext.Provider value={value}>
+      <DeferredPage component={Page} label="sponsors" pagePath={path} features={config.features} />
+    </ContentContext.Provider>
   );
 }
+const renderPage = (path) => render(tree(content, path));
 
 afterEach(() => {
   vi.useRealTimers();
@@ -68,12 +74,24 @@ describe('DeferredPage block code', () => {
     loadBlockRenderers.mockReturnValue(null);
     const view = renderPage();
     loadBlockRenderers.mockReturnValue(new Promise(() => {}));
-    view.rerender(
-      <ContentContext.Provider value={{ ...content }}>
-        <DeferredPage component={Page} label="sponsors" pagePath="/sponsors/" />
-      </ContentContext.Provider>,
-    );
+    view.rerender(tree({ ...content }));
     expect(loadBlockRenderers).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name: 'Sponsors' })).toBeInTheDocument();
+  });
+
+  it('leaves out a block whose link leads to a switched-off section', () => {
+    loadBlockRenderers.mockReturnValue(null);
+    const linked = { ...content, getSectionBlocks: () => [{ blockType: 'link_group', group: 'More', label: 'Schedule', url: '/schedule' }] };
+    render(tree(linked, pagePath, { features: { schedule: false } }));
+    expect(loadBlockRenderers).toHaveBeenCalledWith([]);
+  });
+
+  it('releases the wait when published content no longer has the pending block', async () => {
+    loadBlockRenderers.mockImplementation((types) => (types.includes('banner') ? new Promise(() => {}) : null));
+    const view = render(tree());
+    expect(screen.queryByRole('heading', { name: 'Sponsors' })).toBeNull();
+    const published = { ...content, getSectionBlocks: () => [{ blockType: 'text' }] };
+    await act(async () => view.rerender(tree(published)));
     expect(screen.getByRole('heading', { name: 'Sponsors' })).toBeInTheDocument();
   });
 });

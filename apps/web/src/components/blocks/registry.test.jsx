@@ -140,8 +140,8 @@ describe('block renderer registry', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('waits for no code when every block renders from the main bundle', () => {
-    expect(loadBlockRenderers(['text', 'richtext', 'image', 'cta', 'stat', 'fact', 'list_item', 'mystery_widget'])).toBeNull();
+  it('waits for no code for main-bundle blocks or a latest updates block', () => {
+    expect(loadBlockRenderers(['text', 'richtext', 'image', 'cta', 'stat', 'fact', 'list_item', 'latest_updates', 'mystery_widget'])).toBeNull();
   });
 
   it('starts a lazy renderer once and draws its blocks at once after it arrives', async () => {

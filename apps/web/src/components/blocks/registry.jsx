@@ -31,7 +31,6 @@ const LAZY_BLOCKS = {
   quote: () => import('./QuoteBlock.jsx'),
   faq_item: () => import('./FaqItemBlock.jsx'),
   link_group: () => import('./LinkGroupBlock.jsx'),
-  latest_updates: loadLatestUpdatesBlock,
   sponsor_package: () => import('./SponsorPackageBlock.jsx'),
   gallery: () => import('./GalleryBlock.jsx'),
   timeline: () => import('./TimelineBlock.jsx'),
@@ -56,6 +55,9 @@ export const BLOCK_RENDERERS = Object.freeze({
   stat: StatBlock,
   fact: FactBlock,
   list_item: ListItemBlock,
+  // Draws only once its updates subscription answers, so the page does not
+  // wait for its code.
+  latest_updates: lazy(loadLatestUpdatesBlock),
   ...LAZY_BLOCKS,
 });
 
