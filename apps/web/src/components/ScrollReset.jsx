@@ -170,7 +170,9 @@ export default function ScrollReset() {
     /** @returns {boolean} whether the fragment target was found */
     const settle = () => {
       const target = typeof document === 'undefined' ? null : document.getElementById(id);
-      if (!target) return false;
+      // A target the page has not drawn yet, such as the footer held back
+      // while the page loads (index.css), is not there to land on yet.
+      if (!target || target.checkVisibility?.() === false) return false;
       const doc = target.ownerDocument;
       const land = () => {
         const current = doc.getElementById(id);
@@ -221,10 +223,14 @@ export default function ScrollReset() {
     }
 
     let closed = false;
+    // A reader who scrolls, taps or types has chosen where to read; the
+    // fragment no longer moves them, and the window ending does not either.
+    const waitEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
     const close = () => {
       closed = true;
       observer.disconnect();
       clearTimeout(timer);
+      for (const type of waitEvents) document.removeEventListener(type, close, true);
     };
     const observer = new ObserverType(() => {
       if (closed) return;
@@ -238,6 +244,7 @@ export default function ScrollReset() {
       openAtTop();
     }, FRAGMENT_WINDOW_MS);
     observer.observe(document.documentElement, { childList: true, subtree: true });
+    for (const type of waitEvents) document.addEventListener(type, close, { capture: true, passive: true });
 
     // The next navigation cancels this one. A reader who has moved on is not
     // waiting for the previous page's fragment — and the key changes on

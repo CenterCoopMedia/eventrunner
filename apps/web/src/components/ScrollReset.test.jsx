@@ -5,7 +5,7 @@
 // jsdom has no layout, so window.scrollTo and Element.scrollIntoView are the
 // seams: these assert what the shell ASKS the browser for, including that it
 // never asks for an animation.
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router';
@@ -197,6 +197,53 @@ describe('ScrollReset, at a fragment that is already there', () => {
 // ContentPage's `#section-<id>` anchors exist only after the chunk loads and
 // the content renders, so a fragment target is normally ABSENT at the moment
 // the navigation happens. A lookup done once, then, finds nothing.
+describe('ScrollReset, at a fragment the page has not drawn yet', () => {
+  /** A footer held back (display: none) until the page arrives, as index.css does. */
+  function renderHeldFooter() {
+    let drawn = false;
+    let draw;
+    function App() {
+      const [arrived, setArrived] = useState(false);
+      draw = () => { drawn = true; setArrived(true); };
+      return (
+        <MemoryRouter initialEntries={['/faq']}>
+          <ScrollReset />
+          <Link to="/travel#site-footer">Travel, at the footer</Link>
+          {arrived ? <p>Travel</p> : null}
+          <footer id="site-footer" ref={(node) => { if (node) node.checkVisibility = () => drawn; }}>Footer</footer>
+        </MemoryRouter>
+      );
+    }
+    render(<App />);
+    scrollTo.mockClear();
+    scrollIntoView.mockClear();
+    return { draw: () => act(async () => draw()) };
+  }
+
+  it('lands on the target once the page draws it, not before', async () => {
+    vi.useFakeTimers();
+    const { draw } = renderHeldFooter();
+    fireEvent.click(screen.getByText('Travel, at the footer'));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    await draw();
+    expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById('site-footer'));
+    act(() => vi.advanceTimersByTime(FRAGMENT_WINDOW_MS));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('stops waiting at the reader\'s first input, and moves them nowhere after', async () => {
+    vi.useFakeTimers();
+    const { draw } = renderHeldFooter();
+    fireEvent.click(screen.getByText('Travel, at the footer'));
+    scrollTo.mockClear();
+    fireEvent.wheel(document);
+    await draw();
+    act(() => vi.advanceTimersByTime(FRAGMENT_WINDOW_MS));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+});
+
 describe('ScrollReset, at a fragment that has not rendered yet', () => {
   /** A route whose chunk resolves only when the test says so. */
   function lateRoute() {
