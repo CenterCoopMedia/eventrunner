@@ -62,7 +62,7 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
   const contentFailed = useListenerFailureReport('content-blocks-listener', { error: contentError, hasRows: Boolean(contentReady), lastServerRead: contentServerRead });
   const pageId = page.id;
   const sectionId = section.id;
-  const call = useAdminApi({ warm: ['cmsCreateContent', 'cmsUpdateContent', 'cmsPublish', 'cmsDeleteContent'] });
+  const call = useAdminApi();
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
   const [busy, setBusy] = useState(null);

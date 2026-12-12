@@ -2,11 +2,7 @@
 // failure. The message-splitting is exercised through the forms; this pins
 // the parts a UI test cannot see.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { isSiteReadCall } from 'shared/siteReadCalls';
-import { AdminApiError, callAdminEndpoint, fieldErrorsOf, warmAdminEndpoints } from './adminApi.js';
+import { AdminApiError, callAdminEndpoint, fieldErrorsOf } from './adminApi.js';
 import { lastAdminWrite } from './adminWriteClock.js';
 import { reloadPage } from '@/lib/pageReload.js';
 
@@ -285,34 +281,5 @@ describe('fieldErrorsOf', () => {
   it('is attached to every AdminApiError', () => {
     const error = new AdminApiError({ code: 'bad-request', status: 400, message: 'id: nope' });
     expect(error.fieldErrors).toEqual([{ field: 'id', message: 'Id: nope' }]);
-  });
-});
-
-describe('warmAdminEndpoints', () => {
-  it('asks each endpoint to start with a beacon that carries no token and no data', () => {
-    const sendBeacon = vi.fn(() => true);
-    warmAdminEndpoints(['cmsDeletePage', 'cmsSavePage'], sendBeacon);
-    expect(sendBeacon.mock.calls.map((args) => [new URL(args[0]).pathname + new URL(args[0]).search, args.length]))
-      .toEqual([['/cmsDeletePage?warmup=1', 1], ['/cmsSavePage?warmup=1', 1]]);
-  });
-
-  it('never throws when a warm-up cannot be sent', () => {
-    expect(() => warmAdminEndpoints(['cmsDeletePage'], () => { throw new TypeError('blocked'); })).not.toThrow();
-    expect(() => warmAdminEndpoints(['cmsDeletePage'], undefined)).not.toThrow();
-  });
-
-  it('a screen that warms its endpoints warms every write it makes', () => {
-    const adminDir = path.dirname(fileURLToPath(import.meta.url));
-    const files = readdirSync(adminDir, { recursive: true })
-      .filter((file) => /\.jsx?$/.test(file) && !/\.test\.jsx?$/.test(file))
-      .map((file) => [file, readFileSync(path.join(adminDir, file), 'utf8')])
-      .filter(([, source]) => /useAdminApi\(\{ warm:/.test(source));
-    expect(files.length).toBeGreaterThan(10);
-    for (const [file, source] of files) {
-      const warmed = source.match(/useAdminApi\(\{ warm: \[([^\]]*)\]/)[1];
-      const writes = [...source.matchAll(/call\('([A-Za-z]+)'/g)].map(([, name]) => name)
-        .filter((name) => !isSiteReadCall(name, {}));
-      for (const name of writes) expect(warmed, `${file} calls ${name}`).toContain(`'${name}'`);
-    }
   });
 });

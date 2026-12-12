@@ -104,7 +104,7 @@ function stateOf(row, nowMs = Date.now()) {
 }
 
 export default function AdminAnnouncements() {
-  const call = useAdminApi({ warm: ['saveAnnouncement', 'deleteAnnouncement'] });
+  const call = useAdminApi();
   const { showToast } = useToast();
   const [rows, setRows] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
