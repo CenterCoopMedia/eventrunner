@@ -352,7 +352,9 @@ describe('the Unpublished changes page', () => {
       act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
       expect(resultText()).toBe('Published. No unpublished changes.');
       expect(document.activeElement).toBe(resultLine().parentElement);
-      expect(countSaid()).toBe(run.said);
+      // The result said the count: the count line says nothing new, and its
+      // region is emptied (an emptied region is not read).
+      expect(countSaid()).toBe('');
       // Released: a later change is said as usual.
       act(() => sendCounts(countDoc({ cmsPages: 1 })));
       expect(countSaid()).toBe('1 unpublished change.');
@@ -366,7 +368,8 @@ describe('the Unpublished changes page', () => {
       act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
       await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
       expect(resultText()).toBe('Published. 1 unpublished change remains.');
-      expect(countSaid()).toBe(run.said);
+      // Said once, by the result; the count line's region is emptied.
+      expect(countSaid()).toBe('');
     });
 
     it('says "Published." alone when the listener loses the server first, and lets the count line speak its next change', async () => {
@@ -428,6 +431,51 @@ describe('the Unpublished changes page', () => {
       expect(dialog.contains(document.activeElement)).toBe(true);
       const bodyRegion = [...document.querySelectorAll('[data-announcer]')].find((node) => node.parentElement === document.body);
       expect(bodyRegion?.textContent ?? '').toBe('');
+    });
+
+    it('says "Published." when the site is opened before the run ends, and lets the count line say the count', async () => {
+      launch.comingSoon = true;
+      const run = await startPublish();
+      await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
+      expect(resultText()).toBe('Published.');
+      fireEvent.click(within(main()).getByRole('button', { name: 'Open the site' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Open the site to visitors?' });
+      const region = dialog.querySelector('[data-announcer]');
+      await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Open the site' })); });
+      // The waiting line was said in the dialog before the launch replaced it.
+      expect(region.textContent).toBe('Published.');
+      expect(await within(main()).findByText('The site is open. Visitors now see the full site.')).toBeInTheDocument();
+      act(() => sendCounts(countDoc()));
+      act(() => runs.active.get(run.requestId)?.(run.row(['home', 'about'], 'done')));
+      // The run no longer completes a line; the count line says the count.
+      expect(countSaid()).toBe('No unpublished changes.');
+      expect(announced()).not.toMatch(/remain|No unpublished/);
+      expect(within(main()).queryByText(/^Published\. /)).toBeNull();
+    });
+
+    it('says the first "Published." before a second publish starts during the settle', async () => {
+      const run = await startPublish();
+      await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
+      expect(resultText()).toBe('Published.');
+      act(() => drafts.get('cmsContent').onNext([block('subtitle')]));
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Publish 1 content block' })); });
+      expect(announced()).toBe('Published.');
+      expect(fetch.mock.calls.filter(([url]) => /cmsPublish$/.test(String(url)))).toHaveLength(2);
+    });
+
+    it('says a count that returns to the total the region last held', async () => {
+      const run = await startPublish();
+      expect(run.said).toBe('2 unpublished changes.');
+      act(() => sendCounts(countDoc()));
+      await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
+      act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
+      expect(resultText()).toBe('Published. No unpublished changes.');
+      // The result line said the count, so the region is emptied, not left
+      // holding "2 unpublished changes.".
+      expect(countSaid()).toBe('');
+      // Another session saves two drafts: the same words as before are said.
+      act(() => sendCounts(countDoc({ cmsPages: 2 })));
+      expect(countSaid()).toBe('2 unpublished changes.');
     });
 
     it('leaves the remaining count to the count line when the count listener is failing', async () => {
