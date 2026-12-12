@@ -190,6 +190,19 @@ describe('reload budgets across documents', () => {
     expect(sessionStorage.getItem(RELOAD_FLAG)).toBeNull();
   });
 
+  it('counts failures that share one shell answer once and reads the shell again later', async () => {
+    const { shell } = serveBuild({ current: 'index-old.js', served: 'index-old.js' });
+    const page = await loadPage();
+    expect(await Promise.all([page.recoverChunk(), page.recoverChunk()])).toEqual([false, false]);
+    expect(shell).toHaveBeenCalledTimes(1);
+    expect(page.chunkRecoveryFailureMessage(failure)).toBeNull();
+    expect(await page.recoverChunk()).toBe(false);
+    expect(shell).toHaveBeenCalledTimes(2);
+    expect(page.chunkRecoveryFailureMessage(failure)).toBe(
+      'A page file still failed to load. File unknown. Build index-old.js.',
+    );
+  });
+
   it('records and reports nothing when the shell does not answer', async () => {
     const { shell } = serveBuild({ current: 'index-old.js', served: 'index-old.js' });
     const page = await loadPage();

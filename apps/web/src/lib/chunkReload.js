@@ -20,6 +20,8 @@ const RECOVERY_FAILURE = 'A page file still failed to load';
 const ASSET_NAME_RE = /(?:^|[/\s"'(])([\w-]+\.(?:m?js|css))(?=$|[?\s#"')])/i;
 let reloadStartedFor;
 let shellCheck;
+// The shell answer whose decision is made. Callers that shared it decide once.
+let decidedCheck;
 // The build whose failure the last shell answer confirmed a second time.
 let repeatedFailure;
 const MISSING_LAZY_MODULE_RE =
@@ -99,7 +101,8 @@ function currentBuildId() {
 // The service worker leaves app-shell.html to the network
 // (scripts/lib/offline-worker.js), and no-store skips the HTTP cache.
 function checkServedBuild() {
-  shellCheck ??= (async () => {
+  if (shellCheck) return shellCheck;
+  const check = (async () => {
     const base = new URL(import.meta.env.BASE_URL, globalThis.location.origin);
     const shell = new URL('app-shell.html', base);
     const response = await fetch(shell, { cache: 'no-store', redirect: 'error' });
@@ -107,8 +110,13 @@ function checkServedBuild() {
     const shellDocument = new DOMParser().parseFromString(await response.text(), 'text/html');
     const entry = shellDocument.querySelector('link[data-app-entry]')?.getAttribute('href');
     return entry?.match(ASSET_NAME_RE)?.[1] ?? null;
-  })().catch(() => null).finally(() => { shellCheck = undefined; });
-  return shellCheck;
+  })().catch(() => null).finally(() => {
+    // Dropped once answered, so a later failure reads the shell again and
+    // sees a newer deploy.
+    if (shellCheck === check) shellCheck = undefined;
+  });
+  shellCheck = check;
+  return check;
 }
 
 // A reload belongs to the document that started it, and it reserves the
@@ -116,6 +124,13 @@ function checkServedBuild() {
 export function isChunkReloadPending() {
   return reloadStartedFor?.from === currentBuildId()
     && Boolean(readAttempts(safeStorage())?.includes(reloadStartedFor.build));
+}
+
+export function resetChunkRecoveryForTest() {
+  reloadStartedFor = undefined;
+  shellCheck = undefined;
+  decidedCheck = undefined;
+  repeatedFailure = undefined;
 }
 
 export function chunkRecoveryFailureMessage(error) {
@@ -157,7 +172,11 @@ export function reloadOnce({ storage = safeStorage(), reload, build = currentBui
 export async function recoverChunk({ reload } = {}) {
   if (isChunkReloadPending()) return true;
   if (readSavedPublicBuild()) return false;
-  const served = await checkServedBuild();
+  const check = checkServedBuild();
+  const served = await check;
+  // Failures that shared one shell answer count once.
+  if (decidedCheck === check) return isChunkReloadPending();
+  decidedCheck = check;
   repeatedFailure = undefined;
   // No answer (offline, or a page that is leaving) records nothing.
   if (!served) return isChunkReloadPending();

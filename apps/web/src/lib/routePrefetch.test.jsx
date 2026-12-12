@@ -257,15 +257,17 @@ describe('route import lifecycle', () => {
   });
 
   it('preserves a spent reload budget when the final page fails', async () => {
-    sessionStorage.setItem(RELOAD_FLAG, '1 final-page.js');
+    const { recoveries } = serveNewBuild();
+    sessionStorage.setItem(RELOAD_FLAG, 'index-new.js');
     let fail;
     const reload = vi.fn();
     const finalPage = routePage(() => new Promise((_resolve, reject) => { fail = reject; }));
     render(<MemoryRouter><ErrorBoundary reload={reload}><Suspense fallback={<p>Loading final page</p>}><finalPage.Component /></Suspense></ErrorBoundary></MemoryRouter>);
     await act(async () => { fail(new Error('Failed to fetch dynamically imported module: /assets/final-page.js')); });
+    await act(async () => { await Promise.all(recoveries); });
     expect(screen.getByRole('button', { name: 'Reload the page' })).toBeInTheDocument();
     expect(reload).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 final-page.js');
+    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-new.js');
   });
 
   it('retains real navigation recovery while another speculative import is pending', async () => {
