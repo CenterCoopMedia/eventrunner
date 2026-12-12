@@ -18,7 +18,7 @@ import { createPortal } from 'react-dom';
 import { Link, matchPath, useLocation } from 'react-router';
 import AdminIcon from './AdminIcon.jsx';
 import useControlTooltip, { BELOW } from './useControlTooltip.js';
-import { usePendingChanges } from '../PendingChangesContext.jsx';
+import { usePendingChanges } from '../pendingChangesValue.js';
 import './pendingChangesCount.css';
 
 export const UNPUBLISHED_PATH = '/admin/unpublished';

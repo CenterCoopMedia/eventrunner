@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { publishRunCounts } from './publishRunWords.js';
 import { subscribePublishRun } from './publishRunsSource.js';
-import { usePendingChanges } from './PendingChangesContext.jsx';
+import { usePendingChanges } from './pendingChangesValue.js';
 
 /**
  * Track only the row named by this bulk publish or the row it resumes.

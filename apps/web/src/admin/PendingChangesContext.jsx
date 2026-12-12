@@ -1,9 +1,10 @@
 // The shell reads one server-maintained count document. The Unpublished
 // changes page loads its own rows only while it is open.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAdminApi } from './adminApi.js';
 import { COLLECTION_CHOICES, pendingSentence } from './collectionWords.js';
 import { subscribePendingCounts } from './pendingCountsSource.js';
+import { PendingChangesContext, usePendingChanges } from './pendingChangesValue.js';
 import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
 
 // A count that keeps failing is ours to fix, not the organizer's: the page
@@ -28,10 +29,6 @@ function reportLastingFailure(error) {
     context: { source: 'pending-count', code: typeof error?.code === 'string' ? error.code : null },
   }).then((delivered) => { reportState = delivered ? 'sent' : 'idle'; });
 }
-
-const PendingChangesContext = createContext(null);
-const NO_HOLD = () => () => {};
-const OUTSIDE = { ready: false, total: 0, quiet: false, speakOnRelease: false, holdCountAnnouncements: NO_HOLD };
 
 export function PendingChangesProvider({ children }) {
   const call = useAdminApi();
@@ -87,10 +84,7 @@ export function PendingChangesProvider({ children }) {
   return <PendingChangesContext.Provider value={value}>{children}</PendingChangesContext.Provider>;
 }
 
-/** The shell's unpublished count; outside a provider it is never ready. */
-export function usePendingChanges() {
-  return useContext(PendingChangesContext) ?? OUTSIDE;
-}
+export { usePendingChanges };
 
 // Long enough for the count document and the draft listeners, which change
 // in one server transaction, to both deliver.
