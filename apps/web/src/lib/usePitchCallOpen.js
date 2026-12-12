@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { isPitchCallOpen, readClosesAt } from 'shared/pitch';
 import { subscribePitchCall } from './pitchSource.js';
 import { IS_DEMO } from './demoMode.js';
+import { pitchCall as deployedPitchCall } from '@generated/eventConfig.js';
 
 // setTimeout stores its delay in 32 bits; a longer wait fires at once.
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -13,7 +14,10 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
  * staff turn it off.
  */
 export function usePitchCallOpen() {
-  const [settings, setSettings] = useState(null);
+  // The call as deployed draws the action on the first paint, instead of
+  // pushing the home hero down when the listener answers (#1580). The live
+  // call replaces it; a change after the deploy moves the page once.
+  const [settings, setSettings] = useState(IS_DEMO ? null : deployedPitchCall ?? null);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (IS_DEMO) return undefined;
