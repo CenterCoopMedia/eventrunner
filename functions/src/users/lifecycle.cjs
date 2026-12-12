@@ -9,9 +9,9 @@
  *                           table), speakerId null, and the default
  *                           profile visibility. Then it sends the
  *                           `account.welcome` email once (ADR 0001, decision 7).
- *                           An address on config/bootstrap gets neither
- *                           (issue #1850).
- *   onUserDeleted          auth onDelete — removes the account document, so
+ *   syncSiteTeamRoles       config/bootstrap onWrite — keeps each account's
+ *                           `role` in step with the Owner and Editor lists.
+ *   onUserDeleted         auth onDelete — removes the account document, so
  *                           a deleted sign-in does not leave an unreachable
  *                           profile or a public schedule behind.
  *   maintainProfileComplete users onWrite — recomputes the derived
@@ -33,13 +33,30 @@ const {
 } = require('shared/profile');
 
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
-const { listedAdminTier, loadBootstrap } = require('../core/auth.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
+const { listedAdminTier } = require('../core/auth.cjs');
 const { REPRESENTATIVES, EDIT_REQUESTS } = require('../cms/organizationRepresentatives.cjs');
 
 const USERS = 'users';
 const USERS_PUBLIC = 'users_public';
 const SCHEDULE_SHARES = 'schedule_shares';
+const SITE_TEAM = 'site_team';
+// Firestore's limit on the values of one `in` filter.
+const IN_FILTER_LIMIT = 30;
+
+/**
+ * The account role for an address (issue #1850). An Owner or an Editor
+ * listed on config/bootstrap (end times ignored, as for the welcome email)
+ * is 'site_team': they sign in to run the site, so the attendee list and
+ * the event stats leave them out. Everyone else is 'attendee'.
+ *
+ * @param {object|null} bootstrap the config/bootstrap document
+ * @param {string|null|undefined} email
+ * @returns {'site_team'|'attendee'}
+ */
+function accountRole(bootstrap, email) {
+  return listedAdminTier(bootstrap, email) ? SITE_TEAM : 'attendee';
+}
 
 /**
  * The server-owned shape of a brand-new account.
@@ -47,9 +64,10 @@ const SCHEDULE_SHARES = 'schedule_shares';
  *
  * @param {{ uid: string, email?: string|null, displayName?: string|null }} authUser
  * @param {Date} now
+ * @param {object|null} bootstrap the config/bootstrap document, for the role
  * @returns {object} the users/{uid} document
  */
-function buildNewUserDoc(authUser, now) {
+function buildNewUserDoc(authUser, now, bootstrap) {
   const email = typeof authUser?.email === 'string' ? authUser.email.trim().toLowerCase() : null;
   const displayName = typeof authUser?.displayName === 'string' ? authUser.displayName.trim() : '';
   return {
@@ -73,10 +91,70 @@ function buildNewUserDoc(authUser, now) {
     registrationStatus: 'pending',
     approvalSource: null,
     speakerId: null,
-    role: 'attendee',
+    role: accountRole(bootstrap, email),
     createdAt: now,
     updatedAt: now,
   };
+}
+
+/**
+ * Create `users/{uid}` unless it exists. Both account creators call this:
+ * the auth trigger below and the organizer's ticket path
+ * (ticketing/registration.cjs createUserFromTicket). The role comes from
+ * config/bootstrap read in the same transaction, so an access change that
+ * commits first is seen here, and one that commits later reaches this
+ * account through syncSiteTeamRoles. An existing document always wins: it
+ * may already carry an approval.
+ *
+ * @returns {Promise<{ created: boolean }>}
+ */
+async function createAccount({ db, authUser, now }) {
+  const ref = db.collection(USERS).doc(authUser.uid);
+  const bootstrapRef = db.collection('config').doc('bootstrap');
+  return db.runTransaction(async (tx) => {
+    const [account, bootstrap] = await Promise.all([tx.get(ref), tx.get(bootstrapRef)]);
+    if (account.exists) return { created: false };
+    tx.create(ref, buildNewUserDoc(authUser, now, bootstrap.exists ? bootstrap.data() : null));
+    return { created: true };
+  });
+}
+
+/**
+ * Bring every account whose role disagrees with config/bootstrap into line:
+ * accounts marked 'site_team' whose address is no longer listed, and
+ * accounts of listed addresses not yet marked. Each change re-reads
+ * config/bootstrap in its own transaction, so a run that overlaps a later
+ * access change cannot write a stale role. Idempotent; the trigger retries.
+ *
+ * @returns {Promise<{ updated: number }>}
+ */
+async function syncSiteTeamRoles({ db }) {
+  const bootstrapRef = db.collection('config').doc('bootstrap');
+  const snap = await bootstrapRef.get();
+  const bootstrap = snap.exists ? snap.data() : null;
+  const listed = [...new Set([bootstrap?.adminEmails, bootstrap?.staffEmails]
+    .flatMap((list) => (Array.isArray(list) ? list : []))
+    .filter((email) => typeof email === 'string' && email.trim())
+    .map((email) => email.trim().toLowerCase()))];
+  const refs = new Map();
+  for (const doc of (await db.collection(USERS).where('role', '==', SITE_TEAM).get()).docs) refs.set(doc.id, doc.ref);
+  for (let index = 0; index < listed.length; index += IN_FILTER_LIMIT) {
+    const chunk = listed.slice(index, index + IN_FILTER_LIMIT);
+    for (const doc of (await db.collection(USERS).where('email', 'in', chunk).get()).docs) refs.set(doc.id, doc.ref);
+  }
+  let updated = 0;
+  for (const ref of refs.values()) {
+    const changed = await db.runTransaction(async (tx) => {
+      const [account, current] = await Promise.all([tx.get(ref), tx.get(bootstrapRef)]);
+      if (!account.exists) return false;
+      const role = accountRole(current.exists ? current.data() : null, account.data().email);
+      if (account.data().role === role) return false;
+      tx.update(ref, { role });
+      return true;
+    });
+    if (changed) updated += 1;
+  }
+  return { updated };
 }
 
 /** First word of a display name, or 'there'. Never guessed from the email local part. */
@@ -100,6 +178,10 @@ async function sendWelcomeEmail({ db, sendEmail, getConfig, uid, email, displayN
     const { render } = require('../email/render.cjs');
     const { loadTemplate } = require('../email/templates.cjs');
     const { transactionalStream } = require('../email/stream.cjs');
+    const { listedAdminTier, loadBootstrap } = require('../core/auth.cjs');
+    // Whoever runs the site is not welcomed to it: an Owner or an Editor
+    // gets no welcome, as with the ticket prompt (ticketing/registrationPrompt.cjs).
+    if (listedAdminTier(await loadBootstrap({ db }), email)) return { sent: false, reason: 'site-team' };
     // No welcome while the coming-soon page shows, before launch or after an
     // admin closes the site again (cms/launch.cjs): the same rule both times.
     // A skipped welcome is not sent later when the site opens.
@@ -147,11 +229,10 @@ async function sendWelcomeEmail({ db, sendEmail, getConfig, uid, email, displayN
 /**
  * Core of the auth onCreate trigger.
  *
- * Uses create(), not set(): if a document already exists for the uid (a
- * retried trigger delivery, or an account re-created against a
+ * createAccount never overwrites: if a document already exists for the
+ * uid (a retried trigger delivery, or an account re-created against a
  * hand-seeded document) the existing record — which may already carry an
- * approval — must win over a fresh `pending` default. ALREADY_EXISTS is
- * therefore success, not an error.
+ * approval — wins over a fresh `pending` default.
  *
  * Then the welcome email, when `sendEmail` is given. It goes in both cases:
  * the ticket path (createUserFromTicket) can write the document before
@@ -173,23 +254,13 @@ function createOnUserCreated({ db, now = () => new Date(), log = console, sendEm
     const policy = await checkDemoWrites({ db });
     throwIfDemoPolicyUnavailable(policy);
     if (!policy.ok) return { created: false, reason: policy.code };
-    // Whoever runs the site (operator, staff, platform agent) signs in to
-    // reach /admin, not to attend: no attendee record and no welcome
-    // (issue #1850). Listed, end times ignored, as for the ticket prompt.
-    // A failed read throws, so the trigger retries.
-    if (listedAdminTier(await loadBootstrap({ db }), authUser.email)) return { created: false, reason: 'site-team' };
 
-    const doc = buildNewUserDoc(authUser, now());
-    let created = true;
-    try {
-      await db.collection(USERS).doc(authUser.uid).create(doc);
-    } catch (err) {
-      if (!(err && (err.code === 6 || err.code === 'already-exists'))) throw err;
-      created = false;
-    }
+    const { created } = await createAccount({ db, authUser, now: now() });
     if (sendEmail && getConfig) {
+      // The normalized address and name the account document stores.
+      const { email, displayName } = buildNewUserDoc(authUser, now(), null);
       await sendWelcomeEmail({
-        db, sendEmail, getConfig, uid: authUser.uid, email: doc.email, displayName: doc.displayName, now, log,
+        db, sendEmail, getConfig, uid: authUser.uid, email, displayName, now, log,
       });
     }
     return { created };
@@ -356,11 +427,21 @@ function buildHandlers() {
         });
       },
     ),
+    syncSiteTeamRoles: onDocumentWritten(
+      { region, retry: true, document: 'config/bootstrap' },
+      async () => {
+        const { getDb } = require('../core/firestore.cjs');
+        await syncSiteTeamRoles({ db: getDb() });
+      },
+    ),
   };
 }
 
 module.exports = {
+  SITE_TEAM,
   buildNewUserDoc,
+  createAccount,
+  syncSiteTeamRoles,
   createOnUserCreated,
   createOnUserDeleted,
   createMaintainProfileComplete,

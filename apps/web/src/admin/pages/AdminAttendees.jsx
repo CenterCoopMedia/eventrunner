@@ -224,7 +224,16 @@ export default function AdminAttendees() {
   useEffect(() => {
     return subscribeAdminCollection(
       'users',
-      (docs, metadata) => { rowsRef.current = docs; setRows(docs); setListError(null); if (isServerDelivery(metadata)) setLastServerRead(readStamp()); },
+      (docs, metadata) => {
+        // Owners and Editors sign in to run the site, not to attend
+        // (issue #1850): their accounts stay out of the list, its counts
+        // and the export.
+        const attendees = docs.filter((row) => row.role !== 'site_team');
+        rowsRef.current = attendees;
+        setRows(attendees);
+        setListError(null);
+        if (isServerDelivery(metadata)) setLastServerRead(readStamp());
+      },
       setListError,
     );
   }, []);

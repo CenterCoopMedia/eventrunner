@@ -136,17 +136,17 @@ test('getEventStats admits staff as well as operators', async () => {
   }
 });
 
-test('getEventStats measures the existing collection totals with twenty-nine count() aggregates', async () => {
+test('getEventStats measures the existing collection totals with thirty-five count() aggregates', async () => {
   const { db, counted } = instrument(await seeded());
   const res = await call(db);
   assert.equal(res.statusCode, 200);
-  assert.equal(counted.length, 29);
-  assert.equal(new Set(counted).size, 29);
-  // Whole collections and one == filter each: single-field indexes serve them.
-  for (const label of counted) assert.ok(label.split(' ').length <= 2, label);
+  assert.equal(counted.length, 35);
+  assert.equal(new Set(counted).size, 35);
+  // Whole collections and == filters only: single-field indexes serve them.
+  for (const label of counted) assert.ok(label.split(' ').slice(1).every((part) => part.includes('==')), label);
 });
 
-// Thirty separate queries could each see a different moment: an account
+// Separate queries could each see a different moment: an account
 // moving from ticketed to approved between two counts was counted twice,
 // and a funnel stage could exceed its total (connector review of PR 272).
 // A read-only transaction reads every aggregate at one time.
@@ -176,7 +176,7 @@ test('getEventStats reads every aggregate inside one read-only transaction', asy
   assert.equal(res.statusCode, 200);
   assert.equal(transactions.length, 1);
   assert.deepEqual(transactions[0].options, { readOnly: true });
-  assert.equal(transactions[0].reads.length, 30);
+  assert.equal(transactions[0].reads.length, 36);
 });
 
 test('getEventStats returns the counts for the seeded demo event', async () => {
@@ -187,6 +187,8 @@ test('getEventStats returns the counts for the seeded demo event', async () => {
   await addDocs(db, 'users', 'approved', 3, { registrationStatus: 'approved', profileComplete: true });
   await addDocs(db, 'users', 'revoked-done', 1, { registrationStatus: 'revoked', profileComplete: true });
   await addDocs(db, 'users', 'revoked', 3, { registrationStatus: 'revoked', profileComplete: false });
+  // Owners and Editors are not counted (issue #1850).
+  await addDocs(db, 'users', 'site-team', 2, { registrationStatus: 'pending', profileComplete: true, role: 'site_team' });
   // Ticket records: 5 valid, 6 refunded, 7 cancelled, 8 waiting for details.
   await addDocs(db, 'tickets', 'valid', 5, { status: 'valid' });
   await addDocs(db, 'tickets', 'refunded', 6, { status: 'refunded' });

@@ -376,7 +376,7 @@ async function requireAdmin({ auth, db, getConfig, now = Date.now }, req, { tier
  *
  * `users/{uid}` is seeded by the auth onCreate trigger (issue #17,
  * functions/src/users/lifecycle.cjs — every account starts `pending`,
- * `speakerId: null`, `role: 'attendee'`) and updated by the
+ * `speakerId: null`) and updated by the
  * invite/approval transactions and the profile-setup self-update path, so
  * this reads a real, populated document for every signed-in caller. The
  * read-a-missing-doc case still fails closed rather than throwing (a
@@ -389,9 +389,9 @@ async function requireAdmin({ auth, db, getConfig, now = Date.now }, req, { tier
  * direct client reads of `users_public` — one vocabulary, two enforcement
  * points that cannot drift apart.
  *
- * Bootstrap admins (either tier on `config/bootstrap`) get the SAME
- * `role: 'attendee'` default from the auth trigger as anyone else — the
- * trigger has no way to know an email is on the bootstrap list. The
+ * Bootstrap admins (either tier on `config/bootstrap`) start `pending`
+ * like anyone else; their stored `role` is 'site_team', which only keeps
+ * them out of the attendee list and figures and grants nothing. The
  * client-side counterpart (ProfileContext.jsx) papers over this by
  * overriding `role` to `'admin'` when its own `isAdmin` probe succeeds,
  * so the UI shows a working bookmark pill for an admin who isn't also an

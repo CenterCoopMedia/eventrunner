@@ -531,7 +531,7 @@ The schedule does nothing on a historical demo, and nothing after the last event
 
 ## Attendees
 
-The attendee list has registration status, search and status tabs with counts. A sign-in from an address on the Owner or Editor list makes no attendee account, so the site team does not appear in the list or its counts. The list and record show a ticket holder name when a blank profile matches a ticket. They label the name **From ticket**. Select a person's row to open their record in a side panel. The current status determines the available action.
+The attendee list has registration status, search and status tabs with counts. Accounts of addresses on the Owner or Editor list belong to the site team. They are left out of the list, its counts, the download and the overview figures. The list and record show a ticket holder name when a blank profile matches a ticket. They label the name **From ticket**. Select a person's row to open their record in a side panel. The current status determines the available action.
 
 - **Pending** → Approve
 - **Ticketed** → Approve or Revoke access

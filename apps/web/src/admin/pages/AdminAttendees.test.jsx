@@ -140,6 +140,17 @@ describe('AdminAttendees', () => {
     expect(callMock).toHaveBeenCalledWith('revokeUser', { uid: 'uid-ada' });
   });
 
+  it('leaves site-team accounts out of the list and its tab counts', async () => {
+    // Issue #1850: an Owner's or an Editor's sign-in is not an attendee.
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row(), row({ id: 'uid-owner', displayName: '', email: 'owner@example.com', role: 'site_team' })]);
+
+    expect(bodyRows()).toHaveLength(1);
+    expect(table().queryByText('owner@example.com')).toBeNull();
+    expect(filterTab(/^All/)).toHaveTextContent('1');
+    expect(filterTab(/^Pending/)).toHaveTextContent('1');
+  });
+
   it('filters by status and searches by name or email', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     await pushRows([
