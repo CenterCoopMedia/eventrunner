@@ -158,14 +158,14 @@ function Recorder() {
   return null;
 }
 
-function renderFeed() {
+function renderFeed(props = {}) {
   return render(
     <EventConfigProvider>
       <AuthProvider>
         <ProfileProvider>
           <MemoryRouter>
             <Recorder />
-            <AttendeeFeed />
+            <AttendeeFeed {...props} />
           </MemoryRouter>
         </ProfileProvider>
       </AuthProvider>
@@ -562,6 +562,20 @@ describe('what the feed shows', () => {
     // The listener retries; a granted answer opens the feed again.
     pushPosts(feed, []);
     expect(screen.getByRole('heading', { name: 'No posts yet' })).toBeInTheDocument();
+  });
+
+  it('tells the page while the feed is unavailable, and clears it when the listener recovers (PR 1874 review)', async () => {
+    const onFailedChange = vi.fn();
+    renderFeed({ onFailedChange });
+    await openFeedAs(makeUser('ada'));
+    const feed = activeFeedListeners()[0];
+    expect(onFailedChange).not.toHaveBeenCalled();
+    act(() => feed.error(Object.assign(new Error('offline'), { code: 'unavailable' })));
+    expect(screen.getByRole('heading', { name: 'The feed is unavailable right now' })).toBeInTheDocument();
+    expect(onFailedChange).toHaveBeenLastCalledWith(true);
+    pushPosts(feed, []);
+    expect(screen.getByRole('heading', { name: 'No posts yet' })).toBeInTheDocument();
+    expect(onFailedChange).toHaveBeenLastCalledWith(false);
   });
 
   // Changed for #1006: a read refusal can now be a ticket grant sweep, so the

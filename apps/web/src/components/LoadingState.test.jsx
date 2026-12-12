@@ -163,3 +163,68 @@ describe('LoadingState', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe('two page-level waits on one route (PR 1874 review)', () => {
+  it('retrying one keeps the other on its clock, and the route stays open and settles once', async () => {
+    const { createRouteAttempt, RouteLoadingContext } = await import('../lib/routeLoading.jsx');
+    const { createLoadingClock } = await import('../lib/useLoadingStage.js');
+    const attempt = createRouteAttempt(createLoadingClock());
+    attempt.committed = true;
+    attempt.onSettle = vi.fn();
+    const page = (directory, feed) => (
+      <RouteLoadingContext.Provider value={attempt}>
+        <div data-testid="directory"><LoadingState pageLoad active={directory} label="Loading the directory…" recover onRetry={() => {}} /></div>
+        <div data-testid="feed"><LoadingState pageLoad active={feed} label="Loading the feed…" recover onRetry={() => {}} /></div>
+      </RouteLoadingContext.Provider>
+    );
+    const { rerender } = render(page(true, true));
+    advance(60_000);
+    const directory = screen.getByTestId('directory');
+    const feed = screen.getByTestId('feed');
+    expect(directory.querySelector('button')).toHaveTextContent('Try again');
+    expect(feed.querySelector('button')).toHaveTextContent('Try again');
+
+    fireEvent.click(directory.querySelector('button'));
+    // The page renders again, as it does when the retried read starts.
+    rerender(page(true, true));
+    // The retried wait starts again; the feed, not retried, keeps its stalled state.
+    expect(directory).not.toHaveTextContent('Try again');
+    expect(feed.querySelector('button')).toHaveTextContent('Try again');
+    expect(screen.getByTestId('directory').querySelector('[data-loading-stage]')).toHaveAttribute('data-loading-stage', 'initial');
+    expect(feed.querySelector('[data-loading-stage]')).toHaveAttribute('data-loading-stage', 'prolonged');
+    // Both waits still hold the route open.
+    expect(attempt.open).toBe(2);
+    expect(attempt.settled).toBe(false);
+
+    rerender(page(false, true));
+    await act(async () => {});
+    expect(attempt.settled).toBe(false);
+    rerender(page(false, false));
+    await act(async () => {});
+    expect(attempt.settled).toBe(true);
+    expect(attempt.onSettle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a page-level wait across navigations (PR 1874 review)', () => {
+  it('starts on the new route attempt’s clock when the reader navigates while it is still open', async () => {
+    const { createRouteAttempt, RouteLoadingContext } = await import('../lib/routeLoading.jsx');
+    const { createLoadingClock } = await import('../lib/useLoadingStage.js');
+    const first = createRouteAttempt(createLoadingClock());
+    first.committed = true;
+    const page = (attempt) => (
+      <RouteLoadingContext.Provider value={attempt}>
+        <LoadingState pageLoad label="Loading the profile…" recover onRetry={() => {}} />
+      </RouteLoadingContext.Provider>
+    );
+    const { rerender, container } = render(page(first));
+    advance(50_000);
+    expect(container.querySelector('[data-loading-stage]')).toHaveAttribute('data-loading-stage', 'slow');
+    const second = createRouteAttempt(createLoadingClock());
+    second.committed = true;
+    rerender(page(second));
+    expect(container.querySelector('[data-loading-stage]')).toHaveAttribute('data-loading-stage', 'initial');
+    advance(10_000);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+});

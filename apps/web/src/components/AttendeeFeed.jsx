@@ -13,7 +13,7 @@
 // server (useAuthorNames). Each post has a Report action with a
 // confirmation step that sends only the post id (useSocialReports,
 // components/SocialPostEntry.jsx).
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { own, useAuthorNames, useSocialAccess, useSocialReports } from '../hooks/useSocialFeed.js';
 import { FEED_PAGE_SIZE, fetchOlderPage, subscribeRootFeed } from '../lib/socialFeedSource.js';
 import { FEED_ACCESS_REFUSED_TEXT } from '../lib/ticketAccess.js';
@@ -28,7 +28,7 @@ const PostComposer = lazy(() => import('./PostComposer.jsx'));
 const NO_OLDER = Object.freeze({ through: null, more: false, loading: false, failed: false });
 const NO_FEED = Object.freeze({ posts: null, last: null, size: 0, range: null, failed: false, denied: false });
 
-export default function AttendeeFeed() {
+export default function AttendeeFeed({ onFailedChange }) {
   const { access, compose, feedKey, user, activeKey } = useSocialAccess();
 
   // How far back the feed is loaded: `through` is the oldest loaded document
@@ -40,6 +40,15 @@ export default function AttendeeFeed() {
   const loaded = own(older, feedKey, NO_OLDER);
   const through = loaded.through;
   const feed = own(snapshot, feedKey, NO_FEED);
+  // The page's route result counts the feed: a failed feed is not a finished
+  // load. A layout effect, so the page updates its result before the route
+  // settles in a microtask.
+  const feedFailed = access !== 'closed' && access !== 'checking' && access !== 'denied' && feed.failed;
+  useLayoutEffect(() => {
+    if (!feedFailed || !onFailedChange) return undefined;
+    onFailedChange(true);
+    return () => onFailedChange(false);
+  }, [onFailedChange, feedFailed]);
 
   useEffect(() => {
     if (feedKey === null) return undefined;
