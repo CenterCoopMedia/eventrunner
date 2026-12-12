@@ -438,6 +438,24 @@ describe('the Unpublished changes page', () => {
       expect(bodyRegion?.textContent ?? '').toBe('');
     });
 
+    it('leaves focus on a launch control the organizer pressed and cancelled during the run', async () => {
+      launch.comingSoon = true;
+      const run = await startPublish();
+      await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
+      const launchButton = within(main()).getByRole('button', { name: 'Open the site' });
+      launchButton.focus();
+      fireEvent.click(launchButton);
+      const dialog = await screen.findByRole('dialog', { name: 'Open the site to visitors?' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Go back' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(launchButton);
+      act(() => sendCounts(countDoc()));
+      act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
+      expect(resultText()).toBe('Published. No unpublished changes.');
+      expect(document.activeElement).toBe(launchButton);
+      expect(announced()).toBe('Published. No unpublished changes.');
+    });
+
     async function openLaunchDialog(run, launchAnswer) {
       await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
       expect(resultText()).toBe('Published.');

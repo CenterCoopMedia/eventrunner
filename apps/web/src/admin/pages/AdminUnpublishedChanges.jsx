@@ -247,6 +247,9 @@ export default function AdminUnpublishedChanges() {
   // panel (the panel's rows were all published), focus would fall to the
   // document; it goes to the result instead.
   const pressedRef = useRef(null);
+  // The publish control of the run that is completing. A launch press since
+  // then replaces pressedRef, and focus on that launch control stays put.
+  const publishTriggerRef = useRef(null);
   const resultShownRef = useRef(false);
 
   useEffect(() => {
@@ -306,7 +309,7 @@ export default function AdminUnpublishedChanges() {
     if (!text || notice?.awaiting || !result) return;
     completed.current = null;
     const active = document.activeElement;
-    if (!active || active === document.body || active === pressedRef.current) {
+    if (!active || active === document.body || active === publishTriggerRef.current) {
       result.focus({ preventScroll: true });
     } else {
       // The region where focus is: an open dialog's, or the page's.
@@ -355,6 +358,7 @@ export default function AdminUnpublishedChanges() {
     if (busyRef.current) return;
     busyRef.current = true;
     pressedRef.current = event.currentTarget;
+    publishTriggerRef.current = event.currentTarget;
     resultShownRef.current = false;
     if (awaitingRef.current) endWaitingLine();
     else {
