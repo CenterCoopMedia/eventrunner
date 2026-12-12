@@ -51,6 +51,32 @@ function gzipBytes(buffer) {
   return zlib.gzipSync(buffer, { level: 9 }).length;
 }
 
+// Vite names each emitted file <name>-<8-character content hash>.<ext>. The
+// initial chunk lists about 150 lazy chunk file names, so an edit to one lazy
+// route renames chunks and moves the initial gzip size by tens of bytes with
+// no change to the code that runs at first paint. Before gzip, each emitted
+// file name in the text gets its hash replaced with fixed text of the same
+// length. Raw sizes do not change, a new lazy chunk still adds its name, and
+// only names in this build's own output list are touched.
+const HASHED_NAME_RE = /^(.+-)([A-Za-z0-9_-]{8})(\.[A-Za-z0-9]+)$/;
+const FIXED_HASH = 'x'.repeat(8);
+
+function hashedNameRewriter(files) {
+  const names = new Map();
+  for (const file of files) {
+    const match = HASHED_NAME_RE.exec(path.basename(file));
+    if (match) names.set(match[0], `${match[1]}${FIXED_HASH}${match[3]}`);
+  }
+  if (names.size === 0) return (text) => text;
+  const escaped = [...names.keys()]
+    .sort((left, right) => right.length - left.length || left.localeCompare(right))
+    .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  // A name counts only as a whole path segment: "a-12345678.js" inside
+  // "data-12345678.js" is a different file.
+  const pattern = new RegExp(`(?<![A-Za-z0-9_.-])(?:${escaped.join('|')})`, 'g');
+  return (text) => text.replace(pattern, (name) => names.get(name));
+}
+
 function relativeName(dist, file) {
   return path.relative(dist, file).replaceAll(path.sep, '/');
 }
@@ -90,14 +116,25 @@ function measureBundle(distInput) {
     }
   }
 
+  const outputFiles = listFiles(dist);
+  const fixHashes = hashedNameRewriter(outputFiles);
+  // gzip is the budget measure, with hashes in file names fixed; gzipAsBuilt
+  // is the file as served.
   const measureFile = (file) => {
     const buffer = fs.readFileSync(file);
-    return { file: relativeName(dist, file), raw: buffer.length, gzip: gzipBytes(buffer) };
+    const fixed = Buffer.from(fixHashes(buffer.toString('utf8')), 'utf8');
+    return {
+      file: relativeName(dist, file),
+      raw: buffer.length,
+      gzip: gzipBytes(fixed),
+      gzipAsBuilt: gzipBytes(buffer),
+    };
   };
   const bySize = (a, b) => b.raw - a.raw || a.file.localeCompare(b.file);
+  const sum = (items, metric) => items.reduce((total, item) => total + item[metric], 0);
   const details = [...initial].map(measureFile).sort(bySize);
   const cssDetails = [...stylesheets].map(measureFile).sort(bySize);
-  const allJs = listFiles(dist).filter((file) => file.endsWith('.js'));
+  const allJs = outputFiles.filter((file) => file.endsWith('.js'));
   const lazyChunks = allJs
     .filter((file) => !initial.has(path.resolve(file)))
     .map(measureFile)
@@ -105,14 +142,16 @@ function measureBundle(distInput) {
 
   return {
     initial: {
-      raw: details.reduce((total, item) => total + item.raw, 0),
-      gzip: details.reduce((total, item) => total + item.gzip, 0),
+      raw: sum(details, 'raw'),
+      gzip: sum(details, 'gzip'),
+      gzipAsBuilt: sum(details, 'gzipAsBuilt'),
       chunks: details.length,
       files: details,
     },
     initialCss: {
-      raw: cssDetails.reduce((total, item) => total + item.raw, 0),
-      gzip: cssDetails.reduce((total, item) => total + item.gzip, 0),
+      raw: sum(cssDetails, 'raw'),
+      gzip: sum(cssDetails, 'gzip'),
+      gzipAsBuilt: sum(cssDetails, 'gzipAsBuilt'),
       files: cssDetails,
     },
     lazyChunks,
@@ -165,9 +204,13 @@ function main(argv = process.argv.slice(2)) {
   const problems = checkBudget(measurement, budget);
   console.log(
     `bundle budget: ${measurement.initial.chunks} initial chunk(s), ` +
-    `${measurement.initial.raw} raw bytes, ${measurement.initial.gzip} gzip bytes`,
+    `${measurement.initial.raw} raw bytes, ${measurement.initial.gzip} gzip bytes with hashes in file names fixed ` +
+    `(${measurement.initial.gzipAsBuilt} as built)`,
   );
-  console.log(`bundle budget: initial CSS ${measurement.initialCss.raw} raw bytes, ${measurement.initialCss.gzip} gzip bytes`);
+  console.log(
+    `bundle budget: initial CSS ${measurement.initialCss.raw} raw bytes, ${measurement.initialCss.gzip} gzip bytes ` +
+    `with hashes in file names fixed (${measurement.initialCss.gzipAsBuilt} as built)`,
+  );
   const largestInitialAssets = [...measurement.initial.files, ...measurement.initialCss.files]
     .sort((left, right) => right.gzip - left.gzip)
     .slice(0, 15);
@@ -193,4 +236,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { checkBudget, main, measureBundle, parseStaticImports };
+module.exports = { checkBudget, hashedNameRewriter, main, measureBundle, parseStaticImports };
