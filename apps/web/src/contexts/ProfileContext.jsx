@@ -34,7 +34,6 @@ import {
 } from 'react';
 import { hasAttendeeAccess } from 'shared/registration';
 import { useAuth } from './AuthContext.jsx';
-import { isChunkLoadError, recoverChunk } from '../lib/chunkReload.js';
 
 // The account document is read only after Firebase reports a signed-in user,
 // which is after first paint, so its source loads with that read.
@@ -79,10 +78,9 @@ export function ProfileProvider({ children }) {
           });
         },
       );
-    }).catch((error) => {
-      // A deploy replaced this build's chunks: reload once onto the new build.
-      if (isChunkLoadError(error)) void recoverChunk();
     });
+    // A failed import stays unhandled on purpose: AsyncChunkRecovery reloads
+    // onto the current build once and then shows its reload control.
     return () => {
       current = false;
       unsubscribe();

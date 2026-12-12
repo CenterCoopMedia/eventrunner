@@ -1,45 +1,14 @@
 // Browser-only recovery copies. The server draft remains the saved record.
-import { eventStorageKey } from './eventBrowserState.js';
+import {
+  PREFIX, LOCAL_DRAFTS_CLEARED, generations, accountPrefix, signOutKey,
+} from './localDraftSignOut.js';
 
-const PREFIX = eventStorageKey('eventrunner:admin-draft:');
-const SIGN_OUT_PREFIX = eventStorageKey('eventrunner:admin-draft-signout:');
-export const LOCAL_DRAFTS_CLEARED = eventStorageKey('admin-drafts-cleared');
+export { LOCAL_DRAFTS_CLEARED, clearLocalDrafts } from './localDraftSignOut.js';
+
 const WEEK = 7 * 24 * 60 * 60 * 1000;
-const generations = new Map();
-
-function accountPrefix(accountId) {
-  return `${PREFIX}${encodeURIComponent(accountId)}:`;
-}
-
-function signOutKey(accountId) {
-  return `${SIGN_OUT_PREFIX}${encodeURIComponent(accountId)}`;
-}
 
 function marker(accountId) {
   try { return localStorage.getItem(signOutKey(accountId)); } catch { return null; }
-}
-
-export function clearLocalDrafts(accountId) {
-  if (!accountId) return;
-  generations.set(accountId, (generations.get(accountId) ?? 0) + 1);
-  const value = `${Date.now()}:${Math.random()}`;
-  let marked = false;
-  function mark() {
-    try { localStorage.setItem(signOutKey(accountId), value); marked = true; } catch { /* Still clear copies. */ }
-  }
-  function removeCopies() {
-    try {
-      for (const key of Object.keys(localStorage)) {
-        if (key.startsWith(accountPrefix(accountId))) localStorage.removeItem(key);
-      }
-    } catch { /* Storage being unavailable must not prevent sign-out. */ }
-  }
-  // Revoke first, including tabs with no copy yet. If quota blocked the small
-  // marker, deleting copies frees space; revoke and clear any intervening write.
-  mark();
-  removeCopies();
-  if (!marked) { mark(); removeCopies(); }
-  window.dispatchEvent(new Event(LOCAL_DRAFTS_CLEARED));
 }
 
 export function openLocalDraft(accountId, docPath, version) {
