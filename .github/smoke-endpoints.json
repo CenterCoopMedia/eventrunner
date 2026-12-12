@@ -1,7 +1,6 @@
 {
   "$comment": "Reviewed with the code that adds an HTTP export (spec \u00a78.1, \u00a71.3). Every deployable onRequest function name from functions/index.js's export barrel belongs here \u2014 the deploy-client.yml smoke job OPTIONS-preflights each one against https://{region}-{projectId}.cloudfunctions.net after a hosting deploy. Add a name here in the same PR that adds the export.",
   "endpoints": [
-    "getSiteContent",
     "sendOtpCode",
     "verifyOtpCode",
     "cmsCreateContent",
@@ -15,7 +14,6 @@
     "cmsPublish",
     "cmsEnsurePendingCounts",
     "cmsGetPublishQueue",
-    "cmsUpdatePublishStatus",
     "cmsSetSiteLaunch",
     "cmsSaveUpdate",
     "cmsDeleteUpdate",

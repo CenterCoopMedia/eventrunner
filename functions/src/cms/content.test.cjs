@@ -8,7 +8,6 @@ const {
   createCmsUpdateContentHandler,
   createCmsDeleteContentHandler,
   createCmsMoveContentHandler,
-  createGetSiteContentHandler,
   DELETE_FIELD_SENTINEL,
   internals,
 } = require('./content.cjs');
@@ -699,13 +698,14 @@ test('draft recovery preserves the public page until the ordinary Publish flow r
     'cmsVersionHistory/source': { docPath: 'cmsContent/removed__answer', revision: 4 },
     'config/launch': { comingSoon: true },
   });
-  const readPublic = createGetSiteContentHandler(deps(db));
+  // The public site reads the visible live docs (generate-content and the
+  // live listener), so the page holds what that read returns.
   async function publicPageBlocks() {
-    const res = fakeRes();
-    await readPublic(req({ method: 'GET', token: null }), res);
-    assert.equal(res.statusCode, 200);
+    const snap = await db.collection('cmsContent').where('visible', '==', true).get();
     const { sections } = db.read('cmsPages', 'test-page');
-    return res.body.content.filter((block) => sections.some(({ id }) => id === block.section));
+    return snap.docs
+      .map((doc) => ({ id: doc.id, ...doc.data() }))
+      .filter((block) => sections.some(({ id }) => id === block.section));
   }
   const before = await publicPageBlocks();
   let publisherCalls = 0;
@@ -1073,44 +1073,6 @@ test('cmsDeleteContent on a non-cmsSchedule collection never queries session_mat
   assert.deepEqual(db.ids('session_materials'), []);
 });
 
-// --- getSiteContent -----------------------------------------------------------
-
-test('getSiteContent is public GET: returns visible published docs, no auth required', async () => {
-  const db = makeFakeDb({
-    'cmsContent/a': { value: 'shown', visible: true, revision: 1, publishedAt: new Date(1), publishedBy: 'admin@example.org' },
-    'cmsContent/b': { value: 'hidden', visible: false, revision: 2, publishedAt: new Date(2), publishedBy: 'admin@example.org' },
-    'cmsContent_drafts/c': { value: 'draft-only', visible: true, status: 'dirty' },
-  });
-  const res = fakeRes();
-  await createGetSiteContentHandler({ db })({ method: 'GET', headers: {} }, res);
-  assert.equal(res.statusCode, 200);
-  assert.equal(res.body.content.length, 1);
-  const [doc] = res.body.content;
-  assert.equal(doc.id, 'a');
-  assert.equal(doc.value, 'shown');
-  assert.equal(doc.revision, 1);
-  // publishedBy (an admin address) is stripped from the public response.
-  assert.equal('publishedBy' in doc, false);
-});
-
-test('getSiteContent → 405 on POST', async () => {
-  const res = fakeRes();
-  await createGetSiteContentHandler({ db: makeFakeDb() })({ method: 'POST', headers: {} }, res);
-  assert.equal(res.statusCode, 405);
-});
-
-test('getSiteContent → 500 with a safe message when the read fails', async () => {
-  const db = {
-    collection() {
-      return { where: () => ({ get: async () => { throw new Error('secret internal detail'); } }) };
-    },
-  };
-  const res = fakeRes();
-  await createGetSiteContentHandler({ db, log: { error() {} } })({ method: 'GET', headers: {} }, res);
-  assert.equal(res.statusCode, 500);
-  assert.equal(res.body.error.message.includes('secret'), false);
-});
-
 // --- audit is best-effort -----------------------------------------------------
 
 test('a failed admin_logs write never fails the mutation', async () => {
@@ -1406,10 +1368,7 @@ test('a legacy stat block keeps publishing and rendering; only WRITING it that w
       blockType: 'stat', value: '420', label: 'Attendees expected', visible: true, revision: 2,
     },
   });
-  const res = fakeRes();
-  await createGetSiteContentHandler({ db })({ method: 'GET' }, res);
-  assert.equal(res.statusCode, 200);
-  assert.equal(res.body.content[0].value, '420');
+  assert.equal(db.read('cmsContent', 'stats__attendees').value, '420');
 
   // An edit of that legacy block has to bring it up to contract.
   const update = fakeRes();
@@ -1682,28 +1641,6 @@ test('an admin create never seeds, whatever the payload claims', async () => {
   const draft = db.read('cmsContent_drafts', 'hero__note');
   assert.equal('seeded' in draft, false);
   assert.equal('seededAt' in draft, false);
-});
-
-test('getSiteContent states seeded only for a block the seed published, and never the publisher', async () => {
-  // A deployment from before the edit cleared the flag holds edited blocks
-  // that still carry it; the public read judges by who published.
-  const db = makeFakeDb({
-    'cmsContent/hero__title': {
-      section: 'hero', field: 'title', blockType: 'text', value: '[Replace] Event name headline.',
-      visible: true, order: 0, seeded: true, revision: 1, publishedBy: 'init-event-script',
-    },
-    'cmsContent/hero__subtitle': {
-      section: 'hero', field: 'subtitle', blockType: 'text', value: 'Our real subtitle',
-      visible: true, order: 1, seeded: true, revision: 2, publishedBy: ADMIN.uid,
-    },
-  });
-  const res = fakeRes();
-  await createGetSiteContentHandler({ db, log: { error() {} } })({ method: 'GET' }, res);
-  assert.equal(res.statusCode, 200);
-  const byId = Object.fromEntries(res.body.content.map((doc) => [doc.id, doc]));
-  assert.equal(byId.hero__title.seeded, true);
-  assert.equal('seeded' in byId.hero__subtitle, false, 'an operator’s publish wins over the stale flag');
-  for (const doc of res.body.content) assert.equal('publishedBy' in doc, false);
 });
 
 // --- organization fields at the seam (issue #192) ---------------------------

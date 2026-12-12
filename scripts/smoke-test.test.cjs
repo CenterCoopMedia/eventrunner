@@ -113,7 +113,7 @@ test('a transient response never retries a method that can write', async (t) => 
   assert.equal(fetch.mock.calls.length, 1);
 });
 
-for (const name of [...Object.keys(webhooks), 'getSiteContent']) {
+for (const name of [...Object.keys(webhooks), 'sendOtpCode']) {
   for (const status of [404, 500, 503]) {
     test(`smoke fails when ${name} returns ${status}`, async (t) => {
       assert.equal(await runSmoke(t, { failedEndpoint: name, status }), 1);
@@ -125,7 +125,7 @@ for (const name of [...Object.keys(webhooks), 'getSiteContent']) {
 }
 
 test('smoke rejects 405 from a browser handler', async (t) => {
-  assert.equal(await runSmoke(t, { failedEndpoint: 'getSiteContent', status: 405 }), 1);
+  assert.equal(await runSmoke(t, { failedEndpoint: 'sendOtpCode', status: 405 }), 1);
 });
 
 for (const publicStatus of [200, 302, 404, 405, 500]) {
@@ -180,18 +180,18 @@ test('HTTP: immediately ready endpoints run every check once', { timeout: 5000 }
 test('HTTP: a rollout 500 then 204 becomes ready within the bound', { timeout: 5000 }, async (t) => {
   const { checks, requests, counts } = await smokeServer(t, {
     '/getSentEmail': [500, 204],
-    '/getSiteContent': [204],
+    '/sendOtpCode': [204],
   });
   assert.equal(await runChecks(checks, { timeoutMs: 1000, intervalMs: 20 }), 0);
   assert.equal(counts.get('/getSentEmail'), 3, 'two readiness requests and one check');
-  assert.equal(counts.get('/getSiteContent'), 2, 'ready endpoints leave the wait set');
+  assert.equal(counts.get('/sendOtpCode'), 2, 'ready endpoints leave the wait set');
   assert.equal(counts.get('/public'), 1);
   assert.equal(requests.indexOf('GET /public'), 3);
 });
 
 test('persistent 500s time out naming only endpoints never ready', { timeout: 5000 }, async (t) => {
   const base = 'https://smoke.example.test';
-  const statuses = new Map([['/getSentEmail', 500], ['/getSiteContent', 503], ['/emailDeliveryWebhook', 405]]);
+  const statuses = new Map([['/getSentEmail', 500], ['/sendOtpCode', 503], ['/emailDeliveryWebhook', 405]]);
   const requests = [];
   const counts = new Map();
   const checks = [
@@ -218,24 +218,24 @@ test('persistent 500s time out naming only endpoints never ready', { timeout: 50
   assert.equal(clock, 250, 'the readiness phase ends at its deadline, not after it');
   assert.ok(waits.every((ms) => ms <= 20), `waits ${JSON.stringify(waits)}`);
   assert.deepEqual(console.error.mock.calls.map(({ arguments: [line] }) => line), [
-    `smoke-test: readiness timeout; endpoints never ready: ${base}/getSentEmail, ${base}/getSiteContent`,
+    `smoke-test: readiness timeout; endpoints never ready: ${base}/getSentEmail, ${base}/sendOtpCode`,
   ]);
   assert.equal(counts.get('/emailDeliveryWebhook'), 1);
   assert.ok(!requests.includes('GET /public'), 'no checks run after readiness times out');
   assert.deepEqual(console.log.mock.calls.map(({ arguments: [line] }) => line), [
     `FAIL 500  ${base}/getSentEmail`,
-    `FAIL 503  ${base}/getSiteContent`,
+    `FAIL 503  ${base}/sendOtpCode`,
   ]);
 });
 
 test('HTTP: a real 500 after readiness fails without retrying the check', { timeout: 5000 }, async (t) => {
   const { checks, counts, base } = await smokeServer(t, {
     '/getSentEmail': [204, 500, 204],
-    '/getSiteContent': [204],
+    '/sendOtpCode': [204],
   });
   assert.equal(await runChecks(checks), 1);
   assert.equal(counts.get('/getSentEmail'), 2, 'a retry would hide the real 500');
-  assert.equal(counts.get('/getSiteContent'), 2, 'remaining checks still run once');
+  assert.equal(counts.get('/sendOtpCode'), 2, 'remaining checks still run once');
   assert.equal(counts.get('/public'), 1);
   assert.ok(console.log.mock.calls.some(({ arguments: [line] }) => line === `FAIL 500  ${base}/getSentEmail`));
 });

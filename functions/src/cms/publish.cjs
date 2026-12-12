@@ -15,15 +15,14 @@
  *                          done or failed. New requests can supply a
  *                          requestId (UUID v4) to name their new row.
  *   cmsGetPublishQueue     admin POST { queueId? , limit? }
- *   cmsUpdatePublishStatus admin POST { queueId, status, note? } — e.g.
- *                          mark a stranded 'running' row failed (the
- *                          maintenance sweep's job-level timeout does the
- *                          same, §8.4).
+ *
+ * A stranded 'running' row is marked failed by the maintenance sweep
+ * (maintenance/cleanup.cjs), after which it can be resumed.
  *
  * Queue row shape:
  *   { status: 'running'|'done'|'failed', request: { [collection]: docIds },
  *     progress: { [collection]: { published, skipped, chunksCommitted } }, plannedChunks,
- *     requestedBy, requestedAt, updatedAt, finishedAt?, error?, note? }
+ *     requestedBy, requestedAt, updatedAt, finishedAt?, error? }
  *
  * A resume keeps the published and skipped outcomes from completed chunks
  * and processes the remaining items.
@@ -43,7 +42,6 @@ const { publishMenuOrder } = require('./menuOrder.cjs');
 const MAX_DOC_IDS = 2000;
 const QUEUE_LIST_DEFAULT = 20;
 const QUEUE_LIST_MAX = 50;
-const SETTABLE_STATUSES = Object.freeze(['failed', 'done']);
 const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 function countPlannedChunks(request) {
@@ -203,13 +201,13 @@ function createCmsPublishHandler({
       if (row.status === 'running') {
         // Overlapping runs would each read the same recorded progress and
         // live revisions, double-bumping revisions and duplicating history
-        // rows. Only a failed row is resumable; a stranded 'running' row is
-        // marked failed first via cmsUpdatePublishStatus.
+        // rows. Only a failed row is resumable; the maintenance sweep marks
+        // a stranded 'running' row failed (maintenance/cleanup.cjs).
         return sendError(
           res,
           409,
           'already-running',
-          'That publish is still running. If it is stranded, mark it failed via cmsUpdatePublishStatus, then resume.',
+          'That publish is still running. If it is stranded, it is marked failed within 90 minutes and can then be resumed.',
         );
       }
       request = row.request;
@@ -379,45 +377,6 @@ function createGetPublishQueueHandler({ db, auth, getConfig }) {
   };
 }
 
-/**
- * @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps
- */
-function createUpdatePublishStatusHandler({ db, auth, getConfig, now = Date.now, log = console }) {
-  return async function cmsUpdatePublishStatus(req, res) {
-    const actor = await gateAdminPost({ auth, db, getConfig }, req, res);
-    if (!actor) return;
-
-    const { queueId, status, note } = req.body || {};
-    if (!isValidDocId(queueId)) {
-      return badRequest(res, 'queueId must be a single publish-queue doc id.');
-    }
-    if (!SETTABLE_STATUSES.includes(status)) {
-      return badRequest(res, `status must be one of: ${SETTABLE_STATUSES.join(', ')}.`);
-    }
-    const ref = db.collection('cmsPublishQueue').doc(queueId);
-    const outcome = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists) return 'missing';
-      if (!matchesConfirmationWhenSent(req.body?.expectedVersion, ref.path, snap.data())) return 'stale';
-      tx.set(ref, {
-        status,
-        note: typeof note === 'string' ? note.slice(0, 500) : null,
-        statusSetBy: actor.email,
-        updatedAt: new Date(now()),
-        ...(status === 'done' ? { finishedAt: new Date(now()) } : {}),
-      }, { merge: true });
-      return 'updated';
-    });
-    if (outcome === 'missing') return notFound(res, 'No such publish queue row.');
-    if (outcome === 'stale') {
-      const conflict = new ConfirmationConflict();
-      return sendError(res, conflict.status, conflict.code, conflict.message);
-    }
-    await logAdminAction({ db, action: 'cms-update-publish-status', docPath: ref.path, actor, now, log });
-    res.status(200).json({ queueId, status });
-  };
-}
-
 /** Deployable exports. */
 function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
@@ -441,18 +400,14 @@ function buildHandlers() {
     cmsGetPublishQueue: onRequest({ region }, withEventCors(async (req, res) => {
       await createGetPublishQueueHandler(buildDeps())(req, res);
     })),
-    cmsUpdatePublishStatus: onRequest({ region }, withEventCors(async (req, res) => {
-      await createUpdatePublishStatusHandler(buildDeps())(req, res);
-    })),
   };
 }
 
 module.exports = {
   createCmsPublishHandler,
   createGetPublishQueueHandler,
-  createUpdatePublishStatusHandler,
   get handlers() {
     return buildHandlers();
   },
-  internals: { resolveRequest, structuralRefusal, MAX_DOC_IDS, SETTABLE_STATUSES },
+  internals: { resolveRequest, structuralRefusal, MAX_DOC_IDS },
 };

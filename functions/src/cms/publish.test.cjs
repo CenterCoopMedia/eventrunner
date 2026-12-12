@@ -6,7 +6,6 @@ const assert = require('node:assert/strict');
 const {
   createCmsPublishHandler,
   createGetPublishQueueHandler,
-  createUpdatePublishStatusHandler,
 } = require('./publish.cjs');
 const { makeFakeDb: makeBareFakeDb } = require('./firestoreFake.cjs');
 const { writeDraft } = require('./store.cjs');
@@ -63,7 +62,6 @@ test('publish endpoints: 401 no token, 403 non-admin, 405 non-POST', async () =>
   for (const create of [
     createCmsPublishHandler,
     createGetPublishQueueHandler,
-    createUpdatePublishStatusHandler,
   ]) {
     const handler = create(deps(db));
     let res = fakeRes();
@@ -428,42 +426,6 @@ test('cmsGetPublishQueue lists rows newest-first with a limit', async () => {
   assert.deepEqual(res.body.rows.map((r) => r.id), ['q2', 'q3']);
 });
 
-// --- cmsUpdatePublishStatus -------------------------------------------------------
-
-test('cmsUpdatePublishStatus marks a stranded running row failed and logs the action', async () => {
-  const db = makeFakeDb({
-    'cmsPublishQueue/q1': { status: 'running', requestedAt: new Date(1000), request: {} },
-  });
-  const res = fakeRes();
-  await createUpdatePublishStatusHandler(deps(db))(
-    req({ body: { queueId: 'q1', status: 'failed', note: 'stranded > 1h' } }),
-    res,
-  );
-  assert.equal(res.statusCode, 200);
-  const row = db.read('cmsPublishQueue', 'q1');
-  assert.equal(row.status, 'failed');
-  assert.equal(row.note, 'stranded > 1h');
-  assert.equal(row.statusSetBy, ADMIN.email);
-  assert.equal(db.ids('admin_logs').length, 1);
-});
-
-test('cmsUpdatePublishStatus: 400 on a status outside failed/done, 404 on missing row', async () => {
-  const db = makeFakeDb({ 'cmsPublishQueue/q1': { status: 'running' } });
-  const handler = createUpdatePublishStatusHandler(deps(db));
-
-  let res = fakeRes();
-  await handler(req({ body: { queueId: 'q1', status: 'running' } }), res);
-  assert.equal(res.statusCode, 400);
-
-  res = fakeRes();
-  await handler(req({ body: { status: 'failed' } }), res);
-  assert.equal(res.statusCode, 400);
-
-  res = fakeRes();
-  await handler(req({ body: { queueId: 'ghost', status: 'failed' } }), res);
-  assert.equal(res.statusCode, 404);
-});
-
 test('cmsPublish resume of a still-running row → 409, no writes', async () => {
   const db = makeFakeDb({
     'cmsPublishQueue/q1': { status: 'running', request: { cmsContent: ['a'] }, progress: {} },
@@ -618,7 +580,6 @@ test('publish endpoints: 400 on a queueId the real SDK would throw on', async ()
   for (const [create, extra] of [
     [createCmsPublishHandler, {}],
     [createGetPublishQueueHandler, {}],
-    [createUpdatePublishStatusHandler, { status: 'failed' }],
   ]) {
     for (const queueId of ['', 'a/b', 'a/b/c', '.', 42]) {
       const res = fakeRes();

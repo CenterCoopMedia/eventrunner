@@ -178,10 +178,10 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
   // Every PUBLISHABLE_COLLECTIONS live doc (functions/src/cms/blockTypes.cjs)
   // carries `visible` — unpublish sets it false WITHOUT
   // deleting the live doc, so reading the live collection unfiltered would
-  // still ship an explicitly-unpublished doc into the public JS bundle. The
-  // getSiteContent HTTP endpoint filters the same way
-  // (functions/src/cms/content.cjs); this is that same filter, applied here
-  // so the build-time snapshot and the runtime read agree.
+  // still ship an explicitly-unpublished doc into the public JS bundle.
+  // firestore.rules lets a visitor read only a `visible` live doc; this is
+  // that same filter, applied here so the build-time snapshot and the
+  // runtime read agree.
   const readVisibleCollection = async (name) => {
     const snap = await db.collection(name).where('visible', '==', true).get();
     return snap.docs.map((doc) => ({ ...doc.data(), id: doc.id }));

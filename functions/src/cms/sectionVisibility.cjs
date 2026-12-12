@@ -18,7 +18,7 @@
  * longer hold it.
  *
  * Every public reader reads only `visible == true` (firestore.rules,
- * getSiteContent, scripts/publish-site.cjs). So a live block in an off
+ * scripts/publish-site.cjs). So a live block in an off
  * section has `visible: false`, and its own choice is held in
  * `blockVisible` until the section is on again. Drafts are never changed:
  * the draft `visible` stays the block's own.
