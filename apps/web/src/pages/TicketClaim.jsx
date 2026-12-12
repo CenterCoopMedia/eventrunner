@@ -35,7 +35,7 @@ import { inputClass, primaryActionClass } from '../components/controlClasses.js'
 import useLoadingStage from '../lib/useLoadingStage.js';
 import { isUnconfirmedError } from '../lib/authedWrite.js';
 import BusyLabel from '../components/BusyLabel.jsx';
-import { useRouteWait } from '../lib/routeLoading.jsx';
+import { useRouteOwner, useRouteSpeaker, useRouteWait } from '../lib/routeLoading.jsx';
 import { useRouteResult } from '../lib/routeResult.js';
 
 const Panel = ({ children }) => (
@@ -76,10 +76,13 @@ export default function TicketClaim() {
   const preparing = !authLoading && !needsSignIn && (status !== 'ready' || profile?.id !== user.uid);
   const waiting = authLoading || preparing;
   const route = useRouteWait(waiting);
-  const { stage, clock, shared } = useLoadingStage({ active: waiting, routeAttempt: route });
+  const owned = useRouteOwner(route, waiting);
+  const { stage, clock } = useLoadingStage({ active: waiting, routeAttempt: owned ?? undefined });
   const readyWords = needsSignIn ? 'Sign-in options are ready to claim your ticket.' : 'The ticket claim form is ready.';
-  // On the navigation's clock the route says these words; a later wait says them itself.
+  // A wait on the navigation's clock hands these words to the route, said
+  // here if this region said a stage line; a later wait says them itself.
   useRouteResult(true, readyWords);
+  const { said, spoke } = useRouteSpeaker(owned, readyWords);
   const waitLabel = authLoading ? 'Checking your sign-in…' : PREPARING_ACCOUNT;
 
   let feedback;
@@ -100,7 +103,8 @@ export default function TicketClaim() {
         stage={stage}
         clock={clock}
         active={waiting}
-        completion={shared ? undefined : readyWords}
+        completion={owned ? said : readyWords}
+        onAnnounce={spoke}
         prolongedAnnouncement={preparing ? RELOAD_CLAIM : undefined}
       />
       <section aria-label="Ticket claim" aria-busy={waiting}>

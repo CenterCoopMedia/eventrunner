@@ -189,6 +189,8 @@ describe('signed out', () => {
       expect(auth).toHaveTextContent('This is taking longer than usual.');
 
       await act(async () => setAuthUser(signedInUser));
+      // ProfileContext imports its source after sign-in; let that settle.
+      await act(async () => { await import('../lib/profileSource.js'); await import('shared/profile'); });
       const account = within(screen.getByRole('main')).getByRole('status');
       const accountLabel = screen.getByText('Setting up your account…');
       expect(accountLabel).toBeVisible();
@@ -204,9 +206,10 @@ describe('signed out', () => {
 
       await act(async () => profileListeners.get(signedInUser.uid)({ id: signedInUser.uid }));
       expect(screen.getByLabelText('Order number')).toHaveValue('group-order-123');
-      // The route says the page's result once, in its own region (#957).
-      expect(document.querySelector('[data-route-result]')).toHaveTextContent('The ticket claim form is ready.');
-      expect(account).toBeEmptyDOMElement();
+      // The region that said the wait says the result, once, when the route
+      // settles; the route's own region says nothing (#957).
+      expect(account).toHaveTextContent('The ticket claim form is ready.');
+      expect(document.querySelector('[data-route-result]')).toBeEmptyDOMElement();
       expect(claimRequests()).toHaveLength(0);
     } finally {
       globalThis.removeEventListener('eventrunner:held-up', heldUp);

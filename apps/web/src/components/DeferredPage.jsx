@@ -17,11 +17,15 @@ export default function DeferredPage({ component: Component, label, shape = 'row
   const attempt = useMemo(() => {
     if (!routeKey) return null;
     const next = createRouteAttempt(createLoadingClock(true));
-    // A load faster than the completion delay says nothing: the reader heard
-    // no wait. Only a page that showed its content says it finished.
-    next.onSettle = ({ clock, result }) => {
-      if (!result || performance.now() - clock.startedAt < COMPLETION_DELAY_MS) return;
-      setSpoken({ attempt: next, line: result.words || ready.current });
+    // Only a page that showed its content says it finished. A wait whose own
+    // region said a stage line says the result there; otherwise this region
+    // does, and a load faster than the completion delay says nothing: the
+    // reader heard no wait.
+    next.onSettle = ({ clock, result, speaker }) => {
+      if (!result) return;
+      const line = result.words || ready.current;
+      if (speaker) speaker.say(line);
+      else if (performance.now() - clock.startedAt >= COMPLETION_DELAY_MS) setSpoken({ attempt: next, line });
     };
     return next;
   }, [routeKey]);

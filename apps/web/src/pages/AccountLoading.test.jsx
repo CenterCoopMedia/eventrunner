@@ -26,7 +26,7 @@ const CASES = [
   { name: 'tickets', Page: MyTickets, path: '/tickets/mine', route: 'your tickets', label: 'Loading your tickets…', region: 'Tickets',
     minute: 'This is taking longer than a minute.', retry: 'Try again',
     result: { tickets: [], nextCursor: null }, ready: 'No tickets found for this account', completion: 'You have no tickets for this account.' },
-  { name: 'order', Page: TicketStatus, path: '/tickets/status?orderId=order-1', route: 'order status', label: 'Loading your order…', region: 'Order status content',
+  { name: 'order', waitLeaves: true, Page: TicketStatus, path: '/tickets/status?orderId=order-1', route: 'order status', label: 'Loading your order…', region: 'Order status content',
     minute: 'We don’t know your order status yet.', retry: 'Check again',
     result: { orderId: 'order-1', status: 'free', paymentStatus: 'succeeded', totalAmount: 0, currency: 'usd', lines: [], tickets: [] }, ready: 'Your order is confirmed',
     completion: 'Finished loading order status.' },
@@ -62,7 +62,9 @@ it('announces only the error when refreshing a loaded ticket list fails', async 
   render(tree(page));
   act(() => vi.advanceTimersByTime(1000));
   await act(async () => finish(page.result));
-  expect(routeStatus()).toHaveTextContent(page.completion);
+  // The page's region said the wait, so it says the result (#957).
+  expect(waitStatus()).toHaveTextContent(page.completion);
+  expect(routeStatus()).toBeEmptyDOMElement();
 
   let failRefresh;
   state.tickets.mockReturnValueOnce(new Promise((_, reject) => { failRefresh = reject; }));
@@ -72,7 +74,7 @@ it('announces only the error when refreshing a loaded ticket list fails', async 
 
   expect(screen.getByRole('alert')).toHaveTextContent('Could not refresh tickets.');
   expect(waitStatus()).toBeEmptyDOMElement();
-  expect(routeStatus()).toHaveTextContent(page.completion);
+  expect(routeStatus()).toBeEmptyDOMElement();
   expect(screen.getByText(page.ready, { exact: true })).toBeInTheDocument();
 });
 
@@ -99,7 +101,10 @@ describe.each(CASES)('$name loading feedback', (page) => {
     expect(routeStatus()).toBeEmptyDOMElement();
 
     await act(async () => finish(page.result));
-    expect(routeStatus()).toHaveTextContent(page.completion);
+    // The region that said the wait says the result, once; the order page
+    // removes its wait with the wait, so there the route says it (#957).
+    expect(page.waitLeaves ? routeStatus() : status).toHaveTextContent(page.completion);
+    if (!page.waitLeaves) expect(routeStatus()).toBeEmptyDOMElement();
     expect([...document.querySelectorAll('[aria-live]')].filter((element) => element.textContent === page.completion)).toHaveLength(1);
     expect(screen.queryByText(page.label)).not.toBeInTheDocument();
     expect(region).toHaveAttribute('aria-busy', 'false');
@@ -133,7 +138,11 @@ describe.each(CASES)('$name loading feedback', (page) => {
     expect(data).toHaveTextContent(page.minute);
     if (page.retry) expect(screen.getByRole('button', { name: page.retry })).toBeVisible();
     await act(async () => finish(page.result));
-    expect(routeStatus()).toHaveTextContent(page.completion);
+    // The data wait's region said the last line, so it says the result,
+    // once; on the order page that region has gone, so the route says it.
+    expect(page.waitLeaves ? routeStatus() : data).toHaveTextContent(page.completion);
+    if (!page.waitLeaves) expect(routeStatus()).toBeEmptyDOMElement();
+    expect([...document.querySelectorAll('[aria-live]')].filter((element) => element.textContent === page.completion)).toHaveLength(1);
     expect(screen.queryByText(page.label)).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: page.region })).toHaveAttribute('aria-busy', 'false');
   });
