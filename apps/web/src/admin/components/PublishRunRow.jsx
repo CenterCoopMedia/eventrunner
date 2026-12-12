@@ -53,7 +53,7 @@ export default function RunRow({ row, timeZone, busyKey, controlProps, notice, r
       ) : null}
       {progressRun ? <PublishRunProgress run={progressRun} /> : null}
       <div ref={resultRef} tabIndex={-1} className="empty:hidden">
-        <ActionFeedback message={notice?.message} tone={notice?.tone} />
+        <ActionFeedback message={notice?.message} tone={notice?.tone} announce={notice?.announce !== false} />
       </div>
     </li>
   );

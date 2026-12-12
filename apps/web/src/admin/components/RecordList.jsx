@@ -59,7 +59,7 @@ function sameRows(before, after) {
  */
 export default function RecordList({
   name, noun, items, getKey, itemName, columns, search, filters, describe, onOpen, openKey = null,
-  rowActions, bulkActions, canSelect = () => true, sortedBy, onShownChange, card, empty,
+  rowActions, bulkActions, canSelect = () => true, sortedBy, onShownChange, card, empty, quiet = false,
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
@@ -180,7 +180,9 @@ export default function RecordList({
           {filters ? <ListFilters label={`Show ${noun.other}`} filters={filters} value={filter} onChange={changeFilter} items={items} /> : null}
         </div>
       ) : null}
-      <p role="status" className="text-admin-sm text-admin-ink-secondary">{sentence}</p>
+      {/* `quiet`: another line on the page is speaking for this change, such
+          as a publish run's progress (#1866). */}
+      <p role="status" aria-live={quiet ? 'off' : undefined} className="text-admin-sm text-admin-ink-secondary">{sentence}</p>
       {shown.length === 0 ? (
         <div className="flex flex-wrap items-center gap-sm rounded-admin-panel border-admin-hairline border-admin-rule-hairline px-md py-lg">
           <p className="text-admin-base text-admin-ink">No {noun.other} match.</p>

@@ -1,0 +1,3 @@
+### Fixed
+
+- While your own publish runs, a screen reader hears its progress line for each chunk and nothing else: the unpublished-changes count and the Unpublished changes list status stay quiet. When the run ends, its result line says what remains ("Published. 1 unpublished change remains."), once, counting drafts other people saved meanwhile. "Published." shows as soon as the publish answers, and its line keeps its size when the rest arrives. If the connection drops before the last count arrives, the line says "Published." and the count line speaks its next change. On the other lists' bulk publish, the count line says the count the run ends on. (#1866)
