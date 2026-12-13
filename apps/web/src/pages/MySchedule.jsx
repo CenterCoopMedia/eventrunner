@@ -4,7 +4,7 @@
 // Editorial base restyle (design brief §2.1, §5.1): the day head is the same
 // folio-on-a-rule SectionHead device Schedule.jsx uses, and the page actions
 // are ruled rectangles rather than filled pill buttons.
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, useSyncExternalStore } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
@@ -31,6 +31,15 @@ import { downloadMySchedulePdf } from '../lib/schedulePdf.js';
 import { sessionMovement } from 'shared/venue';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
+
+function subscribeOnline(onChange) {
+  globalThis.addEventListener('online', onChange);
+  globalThis.addEventListener('offline', onChange);
+  return () => {
+    globalThis.removeEventListener('online', onChange);
+    globalThis.removeEventListener('offline', onChange);
+  };
+}
 
 // THIS IS THE ONE LIST A TRANSFER BELONGS IN (design brief §4.6;
 // shared/venue.cjs).
@@ -60,6 +69,7 @@ export default function MySchedule() {
   const deviceOnly = !user || !attendeeAccess;
   const available = features.schedule && features.sessionBookmarks;
   const checkingAccount = authLoading || profileLoading;
+  const offline = useSyncExternalStore(subscribeOnline, () => navigator.onLine === false, () => false);
   const loadingSchedule = !deviceOnly && bookmarksLoading;
   // The schedule, or the empty state that says nothing is bookmarked, is the content.
   // A signed-out reader whose browser keeps no bookmarks sees a sign-in
@@ -132,6 +142,22 @@ export default function MySchedule() {
       <EmptyState
         title="This event doesn’t have a personal schedule"
         description="Everything else about the event is on the schedule page."
+        action={
+          <Link to="/schedule" className={primaryActionClass}>
+            Go to the schedule
+          </Link>
+        }
+      />
+    );
+  }
+
+  // A saved copy opened offline cannot confirm the account (#1921): the
+  // profile waits for the server. Say so instead of loading without end.
+  if (checkingAccount && offline) {
+    return (
+      <EmptyState
+        title="Your schedule needs a connection"
+        description="Your account’s saved sessions load when this device is back online."
         action={
           <Link to="/schedule" className={primaryActionClass}>
             Go to the schedule

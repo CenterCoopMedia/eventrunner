@@ -183,6 +183,22 @@ describe('MySchedule', () => {
     }
   });
 
+  it('says a signed-in reader offline needs a connection until the account answers (issue 1921)', () => {
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      renderMySchedule({ profile: { profileReady: false, profileConfirmed: false } });
+      expect(screen.getByRole('heading', { name: 'Your schedule needs a connection' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Go to the schedule' })).toHaveAttribute('href', '/schedule');
+
+      onLine.mockReturnValue(true);
+      act(() => { globalThis.dispatchEvent(new Event('online')); });
+      expect(screen.queryByRole('heading', { name: 'Your schedule needs a connection' })).toBeNull();
+      expect(screen.getByText('Loading your schedule…')).toBeInTheDocument();
+    } finally {
+      onLine.mockRestore();
+    }
+  });
+
   it('is hidden when config/features.sessionBookmarks is off', () => {
     renderMySchedule({ features: { schedule: true, sessionBookmarks: false } });
     expect(
