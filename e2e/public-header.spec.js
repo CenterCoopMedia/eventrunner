@@ -38,6 +38,8 @@ test.beforeAll(async () => {
     plugins: [{ name: 'public-header-baseline', enforce: 'pre', load(id) { return baseline.get(id) ?? null; } }, react()],
     css: { postcss: { plugins: [tailwindcss({ ...tailwind,
       content: [`${SOURCE}/**/*.{js,jsx}`, `!${SOURCE}/**/*.test.{js,jsx}`] }), autoprefixer()] } },
+    // The Header's imports reach app modules that read the generated snapshot.
+    resolve: { alias: webConfig.resolve.alias },
     optimizeDeps: webConfig.optimizeDeps,
     define: { 'globalThis.HEADER_SOURCE': JSON.stringify(SOURCE) },
     server: { host: '127.0.0.1', port: 0, fs: { allow: [ROOT] } },
