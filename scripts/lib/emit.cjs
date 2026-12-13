@@ -326,7 +326,7 @@ function speakerShelf(speakers = []) {
   };
 }
 
-function emitScheduleData({ sessions, speakers }) {
+function emitScheduleData({ sessions, speakers, savedCounts = {} }) {
   const sortedSessions = [...sessions].sort(
     (a, b) => String(a.dayId).localeCompare(String(b.dayId)) ||
       (a.order ?? 0) - (b.order ?? 0) ||
@@ -346,6 +346,10 @@ function emitScheduleData({ sessions, speakers }) {
     `export const scheduleData = ${jsValue(sortedSessions.map(stripBookkeeping))};`,
     '',
     `export const speakerShelf = ${jsValue(speakerShelf(speakers))};`,
+    '',
+    '// Saves per session as published, so a row draws its count line on the',
+    '// first paint; the live listener replaces the figures (issue 1966).',
+    `export const savedCounts = ${jsValue(savedCounts)};`,
     '',
     'export default scheduleData;',
     '',

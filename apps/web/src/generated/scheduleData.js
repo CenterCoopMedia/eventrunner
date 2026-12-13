@@ -235,4 +235,8 @@ export const speakerShelf = {
   ],
 };
 
+// Saves per session as published, so a row draws its count line on the
+// first paint; the live listener replaces the figures (issue 1966).
+export const savedCounts = {};
+
 export default scheduleData;

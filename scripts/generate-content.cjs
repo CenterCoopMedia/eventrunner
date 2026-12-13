@@ -257,6 +257,16 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
   // the emitted snapshot addresses speakers by `id` like every other
   // collection, so carrying both would be two spellings of one value.
   const speakers = speakerProjections.map(({ speakerId: _speakerId, ...rest }) => rest);
+  // Saves per session as published (#1966): aggregates only, for the
+  // sessions this snapshot ships. The live listener replaces the figures.
+  const savedCounts = {};
+  if (config.features.sessionBookmarks) {
+    const shipped = new Set(sessions.map((session) => session.id));
+    for (const doc of (await db.collection('sessionBookmarks').get()).docs) {
+      const count = doc.data().count;
+      if (shipped.has(doc.id) && Number.isFinite(count) && count > 0) savedCounts[doc.id] = count;
+    }
+  }
   const provider = ticketingProvider?.trim() || null;
   // The same rule as the public catalog read (shared/ticketCommerce). A
   // catalog published or withdrawn after this deploy is corrected by the
@@ -285,6 +295,7 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
     content,
     ...images,
     sessions,
+    savedCounts,
     organizations,
     timeline,
     speakers,

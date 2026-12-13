@@ -4,11 +4,16 @@
 // admin's Most saved panel (issue #182) all read this instead of each owning
 // a subscription.
 import { useEffect, useState } from 'react';
+import { savedCounts } from '@generated/scheduleData.js';
 import { subscribeBookmarkCounts } from '../lib/bookmarkCountsSource.js';
+
+// The counts as published draw first, so a row's "N saved" line is there on
+// the first paint and only its figure changes when the listener answers (#1966).
+const publishedCounts = new Map(Object.entries(savedCounts ?? {}));
 
 /**
  * @returns {{ countsById: Map<string, number>, ready: boolean, error: unknown }}
- *   `countsById` is empty until the first snapshot arrives; a failed
+ *   `countsById` holds the published counts until the first snapshot arrives; a failed
  *   listener leaves the last-known map in place (the fail-soft rule
  *   bookmarkCountsSource owns). `ready` turns true with the first map and
  *   stays true. `error` is the listener's last failure, cleared by the next
@@ -16,7 +21,7 @@ import { subscribeBookmarkCounts } from '../lib/bookmarkCountsSource.js';
  *   "could not hear".
  */
 export function useBookmarkCounts() {
-  const [state, setState] = useState(() => ({ countsById: new Map(), ready: false, error: null }));
+  const [state, setState] = useState(() => ({ countsById: publishedCounts, ready: false, error: null }));
   useEffect(
     () => subscribeBookmarkCounts(
       (countsById) => setState({ countsById, ready: true, error: null }),
