@@ -24,8 +24,9 @@ import { formatImageSizeSrcSet, imageBlockSources, imageSizeSrcSet, peekImageSiz
 /** The srcset the publish read for a path, or null when it read none. */
 function publishedSrcSet(path) {
   const object = storageObjectPath(path);
-  const published = object ? imageSizes[object] : undefined;
-  if (!published) return null;
+  // Own keys only: a stored path can be any text, `constructor` included.
+  if (!object || !Object.hasOwn(imageSizes, object)) return null;
+  const published = imageSizes[object];
   // A copy whose path cannot be rebuilt names no file, so the whole set is
   // dropped (formatImageSizeSrcSet) and the manifest is read instead.
   return formatImageSizeSrcSet(object, {
