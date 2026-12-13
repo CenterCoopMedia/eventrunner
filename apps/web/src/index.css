@@ -2151,9 +2151,13 @@
     margin-inline-start: auto; min-inline-size: 0; max-inline-size: 100%;
   }
   .site-header-account-actions[hidden] { display: none; }
-  /* The account control's words in one box sized to both answers at the
-     active weight, so its states share one size (#1927). The reserved words
-     are CSS content, so they stay out of the page's text. */
+  /* Without a remembered session, the account slot's expected word sizes it
+     during the auth wait (#957). With one, the control's words sit in one box
+     sized to both answers at the active weight, so its states share one size
+     (#1927). Reserved words are CSS content, so they stay out of the page's
+     text. */
+  .site-account-slot__reserve { visibility: hidden; }
+  .site-account-slot__reserve::before { content: attr(data-reserve); }
   .site-account-label { display: inline-grid; justify-items: center; }
   .site-account-label > *,
   .site-account-label::before,

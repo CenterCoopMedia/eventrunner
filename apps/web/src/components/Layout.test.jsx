@@ -866,20 +866,45 @@ describe('Layout account control', () => {
     expect(slot.textContent).toBe('');
   });
 
-  // One box for every state (#1927): the slot and both answers reserve both
-  // labels, so auth answering, a stale hint or a stall moves nothing.
+  // With a remembered session at load, one box for every state (#1927): the
+  // slot and both answers reserve both labels, so auth answering, a stale
+  // hint or a stall moves nothing.
   it.each([
     ['the wait', { user: null, loading: true }, ''],
     ['a signed-out answer', { user: null, loading: false }, 'Sign in'],
     ['a signed-in answer', { user: { uid: 'u1' }, loading: false }, 'Dashboard'],
     ['a stalled handshake', { user: null, loading: true, authStalled: true }, 'Sign in'],
-  ])('draws the account control in the same box during %s', (_state, auth, words) => {
-    const { container } = renderShell({}, auth);
-    const labels = container.querySelectorAll('.site-header-account-actions .site-account-label');
-    expect(labels).toHaveLength(1);
-    expect(labels[0]).toHaveAttribute('data-signed-out', 'Sign in');
-    expect(labels[0]).toHaveAttribute('data-signed-in', 'Dashboard');
-    expect(labels[0].textContent).toBe(words);
+  ])('draws the account control of a remembered session in the same box during %s', (_state, auth, words) => {
+    rememberSignedIn(true);
+    try {
+      const { container } = renderShell({}, auth);
+      const labels = container.querySelectorAll('.site-header-account-actions .site-account-label');
+      expect(labels).toHaveLength(1);
+      expect(labels[0]).toHaveAttribute('data-signed-out', 'Sign in');
+      expect(labels[0]).toHaveAttribute('data-signed-in', 'Dashboard');
+      expect(labels[0].textContent).toBe(words);
+    } finally {
+      rememberSignedIn(false);
+    }
+  });
+
+  // Without one, the header keeps its width: the slot is sized for "Sign in"
+  // and each answer to its own label.
+  it('sizes the slot for sign-in without a remembered session', () => {
+    const { container } = renderShell({}, { user: null, loading: true });
+    expect(container.querySelector('[data-account-slot] [data-reserve]')).toHaveAttribute('data-reserve', 'Sign in');
+    expect(container.querySelector('.site-account-label')).toBeNull();
+  });
+
+  it('sets the slot at the active weight on the sign-in page', () => {
+    const { container } = renderShell({}, { path: '/signin', user: null, loading: true });
+    expect(container.querySelector('[data-account-slot]')).toHaveClass('font-semibold');
+  });
+
+  it('keeps the settled control sized to its own label without a remembered session', () => {
+    const { container } = renderShell({}, { user: null, loading: false });
+    expect(accountLink(container).textContent).toBe('Sign in');
+    expect(accountLink(container).querySelector('.site-account-label, [data-reserve]')).toBeNull();
   });
 
   it('holds the account menu’s place while a remembered multi-view account restores', () => {
