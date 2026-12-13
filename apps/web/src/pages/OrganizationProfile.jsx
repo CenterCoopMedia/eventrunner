@@ -17,7 +17,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import AssetImage from '../components/media/AssetImage.jsx';
 import EmptyState from '../components/EmptyState.jsx';
-import LoadingState from '../components/LoadingState.jsx';
+import { PageWait } from '../components/routeFrames.jsx';
 import SignInPanel from '../components/SignInPanel.jsx';
 import { inputClass, primaryActionClass } from '../components/controlClasses.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
@@ -135,9 +135,7 @@ export default function OrganizationProfile() {
 
   if (load.status === 'loading' || !form) {
     return (
-      <div className="mt-lg">
-        <LoadingState pageLoad label="Loading your organization…" />
-      </div>
+      <PageWait label="Loading your organization…" />
     );
   }
 

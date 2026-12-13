@@ -30,7 +30,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
-import LoadingState from '../components/LoadingState.jsx';
+import { PageWait } from '../components/routeFrames.jsx';
 import SignInPanel from '../components/SignInPanel.jsx';
 import { StepHeading, StepList, StepPager, resolveStep, useStepHeadingFocus } from '../components/forms/Stepper.jsx';
 import SpeakerProfileFields, { SPEAKER_STEPS } from '../components/speaker/SpeakerProfileFields.jsx';
@@ -310,9 +310,7 @@ export default function SpeakerProfile() {
 
   if (accountStatus === 'pending-account') {
     return (
-      <div className="mt-lg">
-        <LoadingState pageLoad label="Setting up your account…" />
-      </div>
+      <PageWait label="Setting up your account…" />
     );
   }
 
@@ -346,9 +344,7 @@ export default function SpeakerProfile() {
 
   if (load.status === 'loading' || form == null) {
     return (
-      <div className="mt-lg">
-        <LoadingState pageLoad label="Loading your speaker profile…" />
-      </div>
+      <PageWait label="Loading your speaker profile…" />
     );
   }
 

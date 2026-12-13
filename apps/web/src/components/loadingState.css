@@ -276,7 +276,10 @@
   background: rgb(var(--color-text-secondary-rgb) / 0.16);
 }
 
+/* Each line's gray is a band inside its line, so a wrapped title in tight
+   heading leading draws one stripe per line instead of overlapping boxes. */
 .page-shape__label {
+  background: linear-gradient(transparent 18%, rgb(var(--color-text-secondary-rgb) / 0.16) 18% 82%, transparent 82%);
   color: transparent;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;

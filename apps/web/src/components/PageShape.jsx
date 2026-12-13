@@ -36,8 +36,8 @@ export const PAGE_SHAPES = new Set(['schedule-page', 'speakers', 'speaker', 'att
 const H1 = 'font-heading text-h1 font-semibold text-text-primary';
 
 /** Gray text at the real words' size and wrap; generated, so not page text. */
-const Label = ({ text }) => <span aria-hidden="true" className="page-shape__label" data-label={text} />;
-const Bar = ({ wide }) => <span aria-hidden="true" className={wide ? 'page-shape__bar' : 'page-shape__bar page-shape__bar--short'} />;
+export const Label = ({ text }) => <span aria-hidden="true" className="page-shape__label" data-label={text} />;
+export const Bar = ({ wide }) => <span aria-hidden="true" className={wide ? 'page-shape__bar' : 'page-shape__bar page-shape__bar--short'} />;
 const hasHeadshot = (speaker) => typeof speaker.headshotPath === 'string' && speaker.headshotPath.length > 0;
 const words = (value) => (typeof value === 'string' ? value : '');
 // A drawn face stands in for a missing headshot when the site picks one.
@@ -52,7 +52,7 @@ function useLoadedSpeakers() {
   return readSpeakerSnapshot() ? speakers : null;
 }
 
-const Control = ({ className, text }) => <span className={`${className} page-shape__control`}><Label text={text ?? ' '} /></span>;
+export const Control = ({ className, text }) => <span className={`${className} page-shape__control`}><Label text={text ?? ' '} /></span>;
 
 function ScheduleShape({ status }) {
   const { scheduleData, getSectionBlocks, getPage } = usePublicContent();

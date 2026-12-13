@@ -26,6 +26,9 @@ vi.mock('../pages/SessionPitch.jsx', held('SessionPitch'));
 vi.mock('../pages/Tickets.jsx', held('Tickets'));
 vi.mock('../pages/Attendees.jsx', held('Attendees'));
 vi.mock('../pages/SharedSchedule.jsx', held('SharedSchedule'));
+vi.mock('../pages/Updates.jsx', held('Updates'));
+vi.mock('../pages/Sponsors.jsx', held('Sponsors'));
+vi.mock('../pages/Dashboard.jsx', held('Dashboard'));
 vi.mock('../lib/configSource.js', () => ({
   subscribeConfigDoc: (docId, onNext) => {
     if (docId === 'event') onNext({ historicalDemo: false });
@@ -114,9 +117,58 @@ describe('a route fallback in its page frame (issue 1090)', () => {
     expect(wait()).toEqual(first);
   });
 
-  it('keeps the plain fallback on a route without a frame', async () => {
-    render(<MemoryRouter initialEntries={['/tickets']}><App /></MemoryRouter>);
-    const label = await screen.findByText('Loading tickets…', {}, { timeout: 4000 });
+  // Issue 615: a route's first wait draws its page's title where the page
+  // draws it. A public page's is its chunk fallback; a signed-in page's is
+  // the auth check.
+  it.each([
+    { path: '/updates', module: 'Updates', wait: 'Loading updates…', heading: 'Updates' },
+    { path: '/sponsors', module: 'Sponsors', wait: 'Loading sponsors…', heading: 'Partners' },
+    // The test event's registration has ended, so the page is "Tickets".
+    { path: '/tickets', module: 'Tickets', wait: 'Loading tickets…', heading: 'Tickets' },
+    { path: '/dashboard', wait: 'Checking your sign-in…', heading: 'Dashboard' },
+    { path: '/profile', wait: 'Checking your sign-in…', heading: 'Your profile' },
+    { path: '/tickets/status', wait: 'Checking your sign-in…', heading: 'Order status' },
+    { path: '/tickets/mine', wait: 'Checking your sign-in…', heading: 'Your tickets' },
+    { path: '/profile/change-requests', wait: 'Checking your sign-in…', heading: 'Your change requests' },
+    { path: '/speaker/profile', wait: 'Checking your sign-in…', heading: 'Your speaker profile' },
+    { path: '/registration', wait: 'Checking your sign-in…', heading: 'Complete your registration' },
+  ])('$path draws its title over its first wait', async ({ path, module, wait, heading }) => {
+    if (module) gates.current[module] ??= gates.make();
+    render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+    await screen.findByText(wait, {}, { timeout: 4000 });
+    expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
+  });
+
+  it('/dashboard keeps one frame from the auth check through the fallback to its account wait', async () => {
+    gates.current.Dashboard ??= gates.make();
+    const { container } = render(<MemoryRouter initialEntries={['/dashboard']}><App /></MemoryRouter>);
+    await screen.findByText('Checking your sign-in…', {}, { timeout: 4000 });
+    const first = withinMain(container);
+    await act(async () => { signIn(); });
+    await screen.findByText('Loading dashboard…', {}, { timeout: 4000 });
+    expect(withinMain(container)).toEqual(first);
+    await act(async () => { gates.current.Dashboard.open(); });
+    await screen.findByText('Loading your dashboard…', {}, { timeout: 4000 });
+    expect(withinMain(container)).toEqual(first);
+  });
+
+  // With the page's feature off the page shows only its unavailable state,
+  // so the wait draws none of the page's heading or sections.
+  it.each([
+    { path: '/updates', module: 'Updates', features: { updates: false }, wait: 'Loading updates…', heading: 'Updates' },
+    { path: '/sponsors', module: 'Sponsors', features: { sponsors: false }, wait: 'Loading sponsors…', heading: 'Partners' },
+  ])('$path waits plain with its feature off', async ({ path, module, features, wait, heading }) => {
+    gates.features = features;
+    gates.current[module] ??= gates.make();
+    render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+    const label = await screen.findByText(wait, {}, { timeout: 4000 });
+    expect(screen.queryByRole('heading', { level: 1, name: heading })).toBeNull();
+    expect(label.closest('article')).toBeNull();
+  });
+
+  it('keeps the plain fallback at an address with no site page', async () => {
+    render(<MemoryRouter initialEntries={['/no-such-page']}><App /></MemoryRouter>);
+    const label = await screen.findByText('Loading page…', {}, { timeout: 4000 });
     expect(label.closest('article')).toBeNull();
     expect(label.closest('.loading-state')).toHaveClass('py-xl');
   });

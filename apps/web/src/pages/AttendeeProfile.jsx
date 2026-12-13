@@ -25,7 +25,7 @@ import { fetchPublicProfile } from '../lib/profileSource.js';
 import { RETRY_DELAY_MS } from '../lib/retrySubscription.js';
 import { badgeLabel, visibleBadgeIds } from '../lib/badgeDisplay.js';
 import EmptyState from '../components/EmptyState.jsx';
-import LoadingState from '../components/LoadingState.jsx';
+import { PageWait } from '../components/routeFrames.jsx';
 import { reloadPage } from '../lib/pageReload.js';
 import ProfileSidebar from '../components/ProfileSidebar.jsx';
 import ProfilePhoto from '../components/media/ProfilePhoto.jsx';
@@ -106,7 +106,7 @@ export default function AttendeeProfile() {
     );
   }
 
-  if (state.status === 'loading') return <LoadingState pageLoad label="Loading profile…" phase={uid} recover onRetry={reloadPage} />;
+  if (state.status === 'loading') return <PageWait label="Loading profile…" phase={uid} recover onRetry={reloadPage} />;
 
   if (state.status === 'unavailable') {
     return (
