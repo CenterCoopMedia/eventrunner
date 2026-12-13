@@ -22,8 +22,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// About 100 MB each on a hosted runner, so idle workers stay under 3.2 GB.
-const MAX_IDLE_WORKERS = 32;
+// A worker holds about 100 MB on a hosted runner, so idle workers stay under
+// 6.4 GB of the 16 GB runner. A lower cap (32) restarted the account triggers
+// often enough that specs acting right after seeding an account failed.
+const MAX_IDLE_WORKERS = 64;
 
 function isFirebaseCli(argv1) {
   if (!argv1) return false;
@@ -38,7 +40,7 @@ function capIdleWorkers(RuntimeWorkerPool, max = MAX_IDLE_WORKERS) {
   const proto = RuntimeWorkerPool?.prototype;
   if (typeof proto?.addWorker !== 'function' || typeof proto?.refresh !== 'function') {
     throw new Error('emulator-worker-cap.cjs: firebase-tools no longer has RuntimeWorkerPool.addWorker; '
-      + 'update the cap for this firebase-tools version (#1436).');
+      + 'update the cap for this firebase-tools version (issue 1436).');
   }
   let lastUse = 0;
   const addWorker = proto.addWorker;
@@ -52,6 +54,8 @@ function capIdleWorkers(RuntimeWorkerPool, max = MAX_IDLE_WORKERS) {
       for (const oldest of idle.slice(0, Math.max(0, idle.length - max))) {
         // FINISHING first, so the pool never hands this worker a call.
         oldest.state = 'FINISHING';
+        // Its next call starts cold; the log shows that when a spec times out.
+        console.error(`emulator-worker-cap: stopped the idle worker for ${oldest.triggerKey}`);
         oldest.runtime.process.kill();
       }
     });
