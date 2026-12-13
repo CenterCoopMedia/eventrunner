@@ -52,7 +52,7 @@
 // So: what the page states, then what the site states, then the default.
 // Each step is "did anyone actually say", never "is this the default value"
 // — statedPageLayout and resolveNavPlacement both report absence as absence.
-import { Suspense, lazy, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { accountMenuHinted, rememberAccountMenu, signedInHinted } from '../lib/signedInHint.js';
 import { hasSentChangeRequest } from '../lib/changeRequestMarker.js';
 import { Outlet, matchPath, useLocation } from 'react-router';
@@ -242,8 +242,6 @@ const ACCOUNT_SIGNED_OUT = Object.freeze({ to: '/signin', label: 'Sign in', end:
 // was not: the day the dashboard grows children, an end match would quietly
 // stop marking the control while the reader is inside the section it names.
 const ACCOUNT_SIGNED_IN = Object.freeze({ to: '/dashboard', label: 'Dashboard', end: false });
-const ignoreChanges = () => () => {};
-const notHinted = () => false;
 
 /**
  * Tailwind's font-weight utilities by name. Deliberately a closed list and
@@ -494,7 +492,7 @@ export default function Layout() {
   // The account menu's place, held while a remembered multi-view account
   // restores, and while the menu's code loads.
   const restoringSession = useRestoringSession();
-  const menuHinted = useSyncExternalStore(ignoreChanges, accountMenuHinted, notHinted);
+  const [menuHinted] = useState(accountMenuHinted);
   const holdAccountMenu = menuHinted && !accountViews.settled && (restoringSession || Boolean(user));
   const accountMenuPlace = <span aria-hidden="true" className={`${quietActionClass} invisible`} data-account-menu-slot="">Account</span>;
   useEffect(() => {
