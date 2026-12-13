@@ -429,7 +429,7 @@ export default function AdminPagesList() {
                   visibleLinks={visibleLinks}
                 />
                 {row.id === lastTopMenuId ? (
-                  <li role="presentation" className="border-t-admin-strong border-admin-rule-hairline px-md py-xs">
+                  <li className="border-t-admin-strong border-admin-rule-hairline px-md py-xs">
                     <p className={fieldHintClass}>On wide screens with a top menu, visible pages and links below this line appear under More.</p>
                   </li>
                 ) : null}

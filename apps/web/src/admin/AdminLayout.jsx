@@ -767,7 +767,7 @@ function AdminDesk() {
             ref={mobileMenuRef}
             type="button"
             className="admin-mobile-docket__toggle admin-target flex h-14 cursor-pointer items-center gap-2xs px-xs font-semibold text-admin-rail-ink lg:hidden"
-            aria-label={mobileDocketOpen ? 'Close menu' : 'Open menu'}
+            aria-label={`${activeSection?.label ?? 'Admin sections'}, ${mobileDocketOpen ? 'close' : 'open'} menu`}
             aria-expanded={mobileDocketOpen}
             aria-controls="admin-docket"
             onClick={() => setMobileDocketOpen((was) => !was)}

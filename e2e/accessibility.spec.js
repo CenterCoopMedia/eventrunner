@@ -1,0 +1,69 @@
+// Automated accessibility check (#1957): axe on the public pages and the
+// main signed-in pages, at phone and desktop width. A serious or critical
+// finding fails the run. This is the standing check, so a real screen-reader
+// run stays occasional and optional (#1953).
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { ADMIN_EMAIL, endTourAt, signIn } from './helpers.mjs';
+
+const WIDTHS = [390, 1440];
+const PUBLIC_ROUTES = ['/', '/schedule', '/speakers', '/sponsors', '/updates', '/attendees', '/signin', '/tickets', '/ticket/claim', '/tickets/status'];
+const SIGNED_IN_ROUTES = ['/dashboard', '/profile', '/schedule/mine', '/tickets/mine', '/admin/overview', '/admin/pages', '/admin/speakers', '/admin/sessions'];
+
+/** Serious and critical findings on the page as it stands, one line each. */
+async function blockingFindings(page) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  return violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .flatMap((violation) => violation.nodes.map((node) => `${violation.impact} ${violation.id}: ${node.target.join(' ')} (${violation.help})`));
+}
+
+// The page has drawn: its loading regions have settled.
+async function settled(page) {
+  await expect(page.locator('main, #admin-content').first()).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+}
+
+async function check(page, path) {
+  const found = [];
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(path);
+    await settled(page);
+    found.push(...(await blockingFindings(page)).map((line) => `${width}px ${line}`));
+  }
+  expect(found, `${path} has serious or critical accessibility findings`).toEqual([]);
+}
+
+test.describe('accessibility, signed out', () => {
+  for (const path of PUBLIC_ROUTES) {
+    test(`axe finds nothing serious on ${path}`, async ({ page }) => {
+      await check(page, path);
+    });
+  }
+});
+
+test.describe('accessibility, signed in', () => {
+  test.describe.configure({ mode: 'serial' });
+  let context;
+  /** @type {import('@playwright/test').Page} */
+  let page;
+
+  test.beforeAll(async ({ browser }) => {
+    // AxeBuilder needs a page from an explicit context.
+    context = await browser.newContext();
+    page = await context.newPage();
+    await signIn(page, ADMIN_EMAIL);
+    await endTourAt(page, '/admin/overview');
+  });
+
+  test.afterAll(async () => {
+    await context?.close();
+  });
+
+  for (const path of SIGNED_IN_ROUTES) {
+    test(`axe finds nothing serious on ${path}`, async () => {
+      await check(page, path);
+    });
+  }
+});

@@ -164,19 +164,19 @@ test('the phone menu uses a compact named icon and keeps the current destination
   if (await endTour.isVisible()) await endTour.click();
   const summary = page.locator('.admin-mobile-docket__toggle');
   if (!textSettings) {
-    await expect(summary).toHaveAccessibleName('Open menu');
+    await expect(summary).toHaveAccessibleName(/, open menu$/);
     await expect(summary).toContainText('Pages');
     await expect(summary.locator('svg')).toBeVisible();
     expect((await summary.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await page.screenshot({ path: await evidencePath('navigation-320.png'), animations: 'disabled' });
     await summary.click();
-    await expect(summary).toHaveAccessibleName('Close menu');
+    await expect(summary).toHaveAccessibleName(/, close menu$/);
     await expect(page.locator('#admin-content')).toHaveAttribute('inert');
     const dimensions = await pageWidth(page);
     expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client + 1);
     await page.screenshot({ path: await evidencePath('navigation-menu-320.png'), animations: 'disabled' });
     await page.keyboard.press('Escape');
-    await expect(summary).toHaveAccessibleName('Open menu');
+    await expect(summary).toHaveAccessibleName(/, open menu$/);
     await expect(summary).toBeFocused();
   }
 
@@ -185,12 +185,12 @@ test('the phone menu uses a compact named icon and keeps the current destination
     const target = Math.min(minimumTarget, await adminControlTarget(page));
     await expectPageFits(page);
     await expectTextFits(heading);
-    await expect(summary).toHaveAccessibleName('Open menu');
+    await expect(summary).toHaveAccessibleName(/, open menu$/);
     await expect(summary).toContainText('Pages');
     await expectControlFits(summary, minimumTarget);
     await expectTextFits(summary);
     await summary.press('Enter');
-    await expect(summary).toHaveAccessibleName('Close menu');
+    await expect(summary).toHaveAccessibleName(/, close menu$/);
     await expect(page.locator('#admin-content')).toHaveAttribute('inert');
     const nav = page.getByRole('navigation', { name: 'Admin sections' });
     const operations = nav.getByRole('button', { name: 'Operations', exact: true });
@@ -201,7 +201,7 @@ test('the phone menu uses a compact named icon and keeps the current destination
     await expectTextFits(feedback);
     await expectPageFits(page);
     await feedback.press('Escape');
-    await expect(summary).toHaveAccessibleName('Open menu');
+    await expect(summary).toHaveAccessibleName(/, open menu$/);
     await expect(summary).toBeFocused();
   }, summary);
 });
