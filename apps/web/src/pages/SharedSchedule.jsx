@@ -37,7 +37,8 @@ import { sortSessions } from '../lib/scheduleView.js';
 import { reloadPage } from '../lib/pageReload.js';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
-import { useContentWait } from '../components/useContentWait.jsx';
+import { useContentPending } from '../components/useContentWait.jsx';
+import LoadingState from '../components/LoadingState.jsx';
 
 export default function SharedSchedule() {
   const { language } = usePublicLanguage();
@@ -99,7 +100,7 @@ export default function SharedSchedule() {
     && (share.scheduleVisibility === 'public' || (share.scheduleVisibility === 'attendees_only' && Boolean(user) && Boolean(attendeeAccess))));
   useRouteSignIn(features.schedule && Boolean(share) && !denied && share.scheduleVisibility === 'attendees_only' && !user,
     'This schedule is shared with attendees. Sign in with your attendee account to see it.');
-  const waiting = useContentWait('cmsSchedule');
+  const { pending: schedulePending, onRetry: retrySchedule } = useContentPending('cmsSchedule');
 
   if (!features.schedule) {
     return (
@@ -170,7 +171,8 @@ export default function SharedSchedule() {
   const ownerName = typeof share.displayName === 'string' && share.displayName ? share.displayName : 'This attendee';
   const sharedDays = days.filter((day) => (byDay.get(day.id) ?? []).length > 0);
 
-  if (sharedDays.length === 0 && waiting) return waiting;
+  // Saved sessions that the schedule has not answered for yet wait for it.
+  const waitingSchedule = schedulePending && sharedDays.length === 0 && share.sessionIds?.length > 0;
 
   return (
     <article>
@@ -183,7 +185,11 @@ export default function SharedSchedule() {
         </p>
       </header>
 
-      {sharedDays.length === 0 ? (
+      {waitingSchedule ? (
+        <div className="mt-lg">
+          <LoadingState pageLoad shape="schedule" label="Loading the schedule…" recover onRetry={retrySchedule} />
+        </div>
+      ) : sharedDays.length === 0 ? (
         <div className="mt-lg">
           <EmptyState
             title="No saved sessions to show"

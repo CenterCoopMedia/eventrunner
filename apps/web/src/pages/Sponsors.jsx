@@ -18,7 +18,8 @@ import SystemPage from '../components/SystemPage.jsx';
 import SponsorWall, { visibleOrganizations } from '../components/SponsorWall.jsx';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
-import { useContentWait } from '../components/useContentWait.jsx';
+import { useContentPending } from '../components/useContentWait.jsx';
+import LoadingState from '../components/LoadingState.jsx';
 
 export default function Sponsors() {
   const { text } = usePublicLanguage();
@@ -29,7 +30,7 @@ export default function Sponsors() {
   const visible = visibleOrganizations(organizationsData);
 
   useRouteResult(features.sponsors);
-  const waiting = useContentWait('cmsOrganizations');
+  const { pending: waiting, onRetry } = useContentPending('cmsOrganizations');
 
   if (!features.sponsors) {
     return (
@@ -45,14 +46,16 @@ export default function Sponsors() {
     );
   }
 
-  if (features.sponsors && visible.length === 0 && waiting) return waiting;
-
   return (
     <SystemPage pageId="sponsors">
       {({ arrangement }) => (
         <>
           <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">{pageTitle}</h1>
-          {visible.length === 0 ? (
+          {visible.length === 0 && waiting ? (
+            <div className="mt-lg">
+              <LoadingState pageLoad label={text('Loading sponsors…', 'Cargando…')} recover onRetry={onRetry} />
+            </div>
+          ) : visible.length === 0 ? (
             <div className="mt-lg">
               <EmptyState
                 title="Sponsors have not been announced yet"

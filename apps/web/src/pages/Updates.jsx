@@ -46,8 +46,9 @@ import Tag from '../components/editorial/Tag.jsx';
 import { Dateline } from '../components/editorial/Byline.jsx';
 import { groupUpdates, publishDateLabel, sortUpdates, toPublishDate } from '../lib/updateDates.js';
 import { primaryActionClass } from '../components/controlClasses.js';
-import { useContentWait } from '../components/useContentWait.jsx';
+import { useContentPending } from '../components/useContentWait.jsx';
 import { useRouteResult } from '../lib/routeResult.js';
+import LoadingState from '../components/LoadingState.jsx';
 
 /** First ~200 chars of the body, word-boundary trimmed, for the list card. */
 function excerpt(body, maxLen = 200) {
@@ -107,7 +108,7 @@ export default function Updates() {
   const page = getPage?.('updates');
 
   useRouteResult(features.updates);
-  const waiting = useContentWait('cmsUpdates');
+  const { pending: waiting, onRetry } = useContentPending('cmsUpdates');
 
   if (!features.updates) {
     return (
@@ -127,14 +128,17 @@ export default function Updates() {
   // server-side (contentSource.js); this guards a draft-preview overlay
   // (?preview=1), which reads unfiltered.
   const visible = sortUpdates(updates.filter((u) => u?.visible !== false));
-  if (visible.length === 0 && waiting) return waiting;
 
   return (
     <SystemPage pageId="updates">
       <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">
         {language === 'es' && pageHeading(page) ? pageHeading(page) : text('Updates', 'Novedades')}
       </h1>
-      {visible.length === 0 ? (
+      {visible.length === 0 && waiting ? (
+        <div className="update-feed mt-lg">
+          <LoadingState pageLoad label={text('Loading updates…', 'Cargando…')} recover onRetry={onRetry} />
+        </div>
+      ) : visible.length === 0 ? (
         <div className="mt-lg">
           <EmptyState
             title={text('No updates yet', 'Aún no hay novedades')}

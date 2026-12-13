@@ -32,7 +32,7 @@ import { downloadMySchedulePdf } from '../lib/schedulePdf.js';
 import { sessionMovement } from 'shared/venue';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
-import { useContentWait } from '../components/useContentWait.jsx';
+import { useContentPending } from '../components/useContentWait.jsx';
 
 function subscribeOnline(onChange) {
   globalThis.addEventListener('online', onChange);
@@ -139,7 +139,7 @@ export default function MySchedule() {
   // churn without needing its own memo).
   const mySessions = useMemo(() => Array.from(myByDay.values()).flat(), [myByDay]);
   const accountSessions = useMemo(() => mySessions.filter((session) => accountBookmarkedIds.has(session.id)), [mySessions, accountBookmarkedIds]);
-  const waiting = useContentWait('cmsSchedule');
+  const { pending: schedulePending, onRetry: retrySchedule } = useContentPending('cmsSchedule');
 
   if (!available) {
     return (
@@ -191,7 +191,8 @@ export default function MySchedule() {
     );
   }
 
-  if (!loadingSchedule && mySessions.length === 0 && waiting) return waiting;
+  // Bookmarks that the schedule has not answered for yet wait for it.
+  const waitingSchedule = schedulePending && mySessions.length === 0 && bookmarkedIds.size > 0;
 
   return (
     <article>
@@ -249,9 +250,10 @@ export default function MySchedule() {
         </div>
       </header>
 
-      {loadingSchedule ? (
+      {loadingSchedule || waitingSchedule ? (
         <div className="mt-lg">
-          <LoadingState pageLoad shape="schedule" label="Loading your schedule…" />
+          <LoadingState pageLoad shape="schedule" label="Loading your schedule…"
+            recover={waitingSchedule} onRetry={waitingSchedule ? retrySchedule : undefined} />
         </div>
       ) : mySessions.length === 0 ? (
         <div className="mt-lg">

@@ -41,6 +41,19 @@ describe('useContentWait', () => {
     expect(wait).not.toHaveBeenCalled();
   });
 
+  it('waits only on the streams a page names', () => {
+    const wait = vi.fn(() => <p>route wait</p>);
+    function NotFound() {
+      return useContentWait('cmsPages') ?? <p>Page not found</p>;
+    }
+    render(
+      <ContentContext.Provider value={{ isPending: (name) => name === 'cmsContent', retry: vi.fn() }}>
+        <RouteWaitContext.Provider value={wait}><NotFound /></RouteWaitContext.Provider>
+      </ContentContext.Provider>,
+    );
+    expect(screen.getByText('Page not found')).toBeInTheDocument();
+  });
+
   it('draws the page outside a route', () => {
     renderPage(['cmsPages'], null);
     expect(screen.getByText('Nothing here yet')).toBeInTheDocument();

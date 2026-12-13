@@ -43,7 +43,8 @@ import { fieldVitalsEnabled } from '../lib/fieldVitals.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { inputClass, primaryActionClass, quietActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
-import { useContentWait } from '../components/useContentWait.jsx';
+import { useContentPending, useContentWait } from '../components/useContentWait.jsx';
+import LoadingState from '../components/LoadingState.jsx';
 
 // Pages seeded from the §5.5 legal templates. While
 // config/event.legal.reviewRequired is set, both carry a visible public
@@ -220,7 +221,8 @@ export default function ContentPage() {
   useDocumentTitle(!page || page.systemPage || pageReserved ? null : pageHeading(page));
 
   useRouteResult(Boolean(page) && !page.systemPage && !pageReserved);
-  const waiting = useContentWait('cmsPages', 'cmsContent');
+  const waiting = useContentWait('cmsPages');
+  const { pending: contentPending, onRetry: retryContent } = useContentPending('cmsContent');
 
   if (!page || page.systemPage || pageReserved) {
     return waiting ?? <NotFound />;
@@ -350,8 +352,6 @@ export default function ContentPage() {
     filterInputRef.current?.focus();
   };
 
-  if (baseSections.length === 0 && !trailingMap && missingPerformanceClauses.length === 0 && waiting) return waiting;
-
   return (
     // The page's one pull quote (expansion record §3.1) goes to the first
     // quote block in the page's section order; any later one is set plain.
@@ -411,7 +411,9 @@ export default function ContentPage() {
           <SectionIndexNav sections={indexSections} />
         </div>
       ) : null}
-      {baseSections.length === 0 && !trailingMap && missingPerformanceClauses.length === 0 ? (
+      {baseSections.length === 0 && !trailingMap && missingPerformanceClauses.length === 0 && contentPending ? (
+        <LoadingState pageLoad label={text('Loading this page…', 'Cargando…')} recover onRetry={retryContent} />
+      ) : baseSections.length === 0 && !trailingMap && missingPerformanceClauses.length === 0 ? (
         <EmptyState
           title="Nothing here yet"
           description="This page is published but has no visible content. Check back soon."
