@@ -233,6 +233,9 @@ export const speakerShelf = {
     false,
     false,
   ],
+  pronouns: false,
+  credit: true,
+  links: false,
 };
 
 export default scheduleData;

@@ -345,6 +345,18 @@ test('scheduleData.js carries the speakers page shelf: the count and the first f
       { id: 'd', displayName: 'Dee', headshotPath: 'speakers/dee.jpg' },
     ],
   });
-  assert.match(out, /export const speakerShelf = \{\s*count: 5,\s*photos: 3,\s*headshots: \[\s*false,\s*false,\s*true,\s*true,?\s*\],?\s*\};/);
-  assert.match(emitScheduleData({ sessions: [] }), /export const speakerShelf = \{\s*count: 0,\s*photos: 0,\s*headshots: \[\],?\s*\};/);
+  assert.match(out, /export const speakerShelf = \{\s*count: 5,\s*photos: 3,\s*headshots: \[\s*false,\s*false,\s*true,\s*true,?\s*\],/);
+  assert.match(emitScheduleData({ sessions: [] }), /export const speakerShelf = \{\s*count: 0,\s*photos: 0,\s*headshots: \[\],\s*pronouns: false,\s*credit: false,\s*links: false,?\s*\};/);
+});
+
+test('scheduleData.js says which lines most speaker pages draw, for the outline drawn before the speaker is known (issue 1907)', () => {
+  const out = emitScheduleData({
+    sessions: [],
+    speakers: [
+      { id: 'a', displayName: 'Ann', pronouns: 'she/her', organization: 'Gazette', socialHandles: { Bluesky: '@ann' } },
+      { id: 'b', displayName: 'Bo', pronouns: ' ', jobTitle: 'Editor' },
+      { id: 'c', displayName: 'Cy', pronouns: 'they/them', socialHandles: {} },
+    ],
+  });
+  assert.match(out, /pronouns: true,\s*credit: true,\s*links: false,?\s*\};/);
 });

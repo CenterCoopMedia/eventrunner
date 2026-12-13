@@ -125,6 +125,20 @@ describe('PageShape', () => {
     expect(draw('speaker').container.querySelector('.h-14')).toBeNull();
   });
 
+  it('draws an unknown speaker\u2019s lines as most speakers\u2019 pages do (issue 1907)', () => {
+    shelf = { count: 2, photos: 0, headshots: [false, false], pronouns: false, credit: true, links: false };
+    const { container, unmount } = draw('speaker');
+    expect(container.querySelectorAll('p.text-body')).toHaveLength(0);
+    expect(container.querySelectorAll('p.font-data.text-caption')).toHaveLength(1);
+    expect(container.querySelector('.mt-xs.flex')).toBeNull();
+    unmount();
+    shelf = { ...shelf, pronouns: true, credit: false, links: true };
+    const other = draw('speaker').container;
+    expect(other.querySelectorAll('p.text-body')).toHaveLength(1);
+    expect(other.querySelectorAll('p.font-data.text-caption')).toHaveLength(0);
+    expect(other.querySelector('.mt-xs.flex')).not.toBeNull();
+  });
+
   it('draws as many speaker plates as the shelf counts, up to four, with a frame where a headshot shows', () => {
     shelf = { count: 2, headshots: [true, false] };
     const { container, unmount } = draw('speakers');

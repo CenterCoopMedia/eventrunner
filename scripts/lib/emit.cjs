@@ -317,12 +317,20 @@ function speakerShelf(speakers = []) {
       String(a.id).localeCompare(String(b.id)),
   );
   const headshot = (speaker) => typeof speaker.headshotPath === 'string' && speaker.headshotPath.length > 0;
+  const filled = (value) => typeof value === 'string' && value.trim().length > 0;
+  // A speaker page's outline, drawn before it knows the speaker, draws a line
+  // only when at least half the speakers' pages draw it, so most pages keep
+  // their place when they replace it (#1907).
+  const most = (draws) => ordered.length > 0 && ordered.filter(draws).length * 2 >= ordered.length;
   return {
     count: ordered.length,
     // How many have a headshot: a speaker page loaded directly draws a photo
     // box unless none has one.
     photos: ordered.filter(headshot).length,
     headshots: ordered.slice(0, SHELF_PLATES).map(headshot),
+    pronouns: most((speaker) => filled(speaker.pronouns)),
+    credit: most((speaker) => filled(speaker.jobTitle) || filled(speaker.organization)),
+    links: most((speaker) => Object.keys(speaker.socialHandles ?? {}).length > 0),
   };
 }
 
