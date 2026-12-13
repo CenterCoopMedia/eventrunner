@@ -6,7 +6,8 @@ import AdminIcon from './components/AdminIcon.jsx';
 import { useFloatingBar } from './components/SaveBar.jsx';
 import './editHold.css';
 import {
-  accountName, askHold, claimHold, giveHold, holdOwner, isMine, keepHold, leaveHold, newInstance, openInstance, subscribeHold,
+  accountName, askHold, claimHold, giveHold, holdOwner, isMine, keepHold, leaveHold, newInstance, openInstance, sendHoldExit,
+  subscribeHold,
 } from './editHoldSource.js';
 
 // One editor at a time (#1708). The first staff member to open a record
@@ -16,8 +17,9 @@ import {
 // hold bar, and what they typed stays in the form so it can be copied, but
 // nothing in the form saves until they hold it again.
 // The hold ends when its editor closes, the page is left or the person
-// signs out. A dropped connection leaves the hold until someone takes it
-// over; no timer decides anything. The outdated-save refusal
+// signs out. A holder whose tab is hidden is shown as away. A dropped
+// connection leaves the hold until someone takes it over; no timer decides
+// anything. The outdated-save refusal
 // (editConflict.jsx) still guards every save.
 //
 // Cost: one write on open, one on close and one listener on the open
@@ -95,7 +97,20 @@ export function useEditHold(key) {
     setTypedEarly(false);
     setSeen(NO_HOLD);
     run(key, instance, () => claimHold(key, instance), { claim: true });
+    // A hidden tab keeps its hold; others see the holder away and may take
+    // over from the notice. The mark follows this tab's visibility on every
+    // change to either, so a hold this tab gets while hidden is marked, and
+    // a mark that lands after the tab is shown again is cleared.
+    let latest = null;
+    const matchVisibility = () => {
+      if (!isMine(latest, instance)) return;
+      const hidden = document.visibilityState === 'hidden';
+      if (hidden && latest.away !== true) sendHoldExit(key, instance, 'away');
+      else if (!hidden && latest.away === true) sendHoldExit(key, instance, 'back');
+    };
     const unsubscribe = subscribeHold(key, (hold) => {
+      latest = hold;
+      matchVisibility();
       if (hold) setConfirmedClaim((confirmed) => (confirmed === instance ? null : confirmed));
       setSeen((previous) => ({
         key, instance, hold, hadIt: (previous.instance === instance && previous.hadIt) || isMine(hold, instance),
@@ -105,16 +120,21 @@ export function useEditHold(key) {
     // snapshot is taken back too.
     const leave = () => leaveHold(key, instance);
     const unregister = registerEditHold(leave);
-    const onHide = () => { leave().catch(() => {}); };
+    // A page that is going cannot wait for a transaction; the keepalive
+    // request lands after it (#1949). The server ends only this editor's
+    // hold or ask, so one that never had either changes nothing.
+    const onHide = () => sendHoldExit(key, instance, 'release');
     // A page restored from the back-forward cache opens the editor again.
     const onShow = (event) => { if (event.persisted) run(key, instance, () => claimHold(key, instance), { claim: true }); };
     window.addEventListener('pagehide', onHide);
     window.addEventListener('pageshow', onShow);
+    document.addEventListener('visibilitychange', matchVisibility);
     return () => {
       closeInstance();
       opened.current = null;
       window.removeEventListener('pagehide', onHide);
       window.removeEventListener('pageshow', onShow);
+      document.removeEventListener('visibilitychange', matchVisibility);
       unregister();
       unsubscribe();
       leave().catch(() => {});
@@ -169,7 +189,9 @@ export function useEditHold(key) {
     state,
     lineId,
     busy: pending,
-    holder: hold ? { name: nameOf(hold), since: timeOf(hold.since), you: hold.uid === uid, given: hold.handedOver === true } : null,
+    holder: hold ? {
+      name: nameOf(hold), since: timeOf(hold.since), you: hold.uid === uid, given: hold.handedOver === true, away: hold.away === true,
+    } : null,
     // An ask the holder has not answered, shown to the holder.
     asker,
     // This tab's own ask: 'waiting' for an answer, or 'kept' when the holder kept editing.
@@ -214,7 +236,7 @@ function lineFor(hold) {
       : 'You are editing this. Anyone else who opens it can only read it.';
     case 'held': return holder.you
       ? 'Read only. You are editing this in another tab.'
-      : `Read only. ${holder.name} is editing this.`;
+      : `Read only. ${holder.name} is ${holder.away ? 'away' : 'editing this'}.`;
     case 'taken': return 'Read only. Your changes here are not saved.';
     case 'free': return 'Read only. No one is editing this now.';
     case 'failed': return 'Could not check who else is editing this.';
@@ -259,14 +281,15 @@ function barFor(hold, confirming) {
       let detail;
       if (hold.asked === 'waiting') detail = `You asked to edit. Waiting for ${them} to answer.`;
       else if (hold.asked === 'kept') detail = `${Them} is still editing.`;
+      else if (holder.away) detail = `${Them} is not on this page now. Take over to edit it; they will be told.`;
       else if (holder.you) detail = `This tab can only read it.${since ? ` That tab has had it open since ${since}.` : ''}`;
       else detail = `You can read it but not change it.${since ? ` They have had it open since ${since}.` : ''}`;
       return {
-        title: holder.you ? 'You are editing this in another tab.' : `${holder.name} is editing this.`,
+        title: holder.you ? 'You are editing this in another tab.' : `${holder.name} is ${holder.away ? 'away' : 'editing this'}.`,
         detail,
         actions: [
           ...(hold.asked ? [] : [{ label: 'Ask to edit', run: 'ask' }]),
-          { label: 'Take over', run: 'startTakeOver' },
+          { label: 'Take over', run: 'startTakeOver', ...(holder.away ? { primary: true } : {}) },
         ],
       };
     }

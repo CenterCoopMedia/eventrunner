@@ -6,7 +6,9 @@ import EditorDisclosure from './components/EditorDisclosure.jsx';
 import EditHoldAsks from './editHoldAsks.jsx';
 import { EditHold } from './editHold.jsx';
 import { useEditHoldCanSave, useEditHoldLocked } from './editHoldContext.js';
-import { accountName, askHold, claimHold, giveHold, keepHold, leaveHold, newInstance, subscribeHold } from './editHoldSource.js';
+import {
+  accountName, askHold, claimHold, giveHold, keepHold, leaveHold, newInstance, sendHoldExit, subscribeHold,
+} from './editHoldSource.js';
 
 // Made-up people: this tab's (Rowan) and another organizer (Quinn).
 const ME = { uid: 'rowan', name: 'Rowan Field', tab: 'tab-1', instance: 'editor-1' };
@@ -22,6 +24,7 @@ vi.mock('./editHoldSource.js', () => ({
   keepHold: vi.fn(),
   giveHold: vi.fn(),
   leaveHold: vi.fn(),
+  sendHoldExit: vi.fn(),
   subscribeHold: vi.fn(),
   accountName: vi.fn(),
 }));
@@ -38,6 +41,7 @@ beforeEach(() => {
     vi.mocked(write).mockReset().mockResolvedValue(undefined);
   }
   vi.mocked(newInstance).mockReset().mockReturnValue('editor-1');
+  vi.mocked(sendHoldExit).mockReset();
   vi.mocked(accountName).mockReset().mockResolvedValue(null);
   vi.mocked(subscribeHold).mockReset().mockImplementation((key, onNext) => {
     push = (hold) => act(() => onNext(hold));
@@ -431,19 +435,62 @@ describe('one editor at a time', () => {
     expect(screen.getByLabelText('Title')).toBeDisabled();
   });
 
-  it('leaves the hold on close, page exit and sign-out, and sign-out goes on when leaving fails', async () => {
+  it('leaves the hold on close and sign-out, sends a request that outlives the page on exit, and sign-out goes on when leaving fails', async () => {
     const view = await open();
     push({ ...ME, since: at(14, 14) });
     window.dispatchEvent(new Event('pagehide'));
-    expect(leaveHold).toHaveBeenCalledTimes(1);
+    expect(sendHoldExit).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1', 'release');
+    expect(leaveHold).not.toHaveBeenCalled();
     vi.mocked(leaveHold).mockRejectedValueOnce(new Error('unavailable'));
     await expect(releaseAllEditHolds()).resolves.toEqual([expect.objectContaining({ status: 'rejected' })]);
-    expect(leaveHold).toHaveBeenCalledTimes(2);
+    expect(leaveHold).toHaveBeenCalledTimes(1);
     view.unmount();
-    expect(leaveHold).toHaveBeenCalledTimes(3);
+    expect(leaveHold).toHaveBeenCalledTimes(2);
     expect(leaveHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1');
     await releaseAllEditHolds();
-    expect(leaveHold).toHaveBeenCalledTimes(3);
+    expect(leaveHold).toHaveBeenCalledTimes(2);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(sendHoldExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the holder away while its tab is hidden and back when it shows again', async () => {
+    const hidden = vi.spyOn(document, 'visibilityState', 'get');
+    try {
+      await open();
+      push({ ...QUINN, since: at(9, 5) });
+      hidden.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(sendHoldExit).not.toHaveBeenCalled();
+
+      // The record reaches this tab while it is hidden (a give, or a claim
+      // in a background tab): it is marked away at once.
+      push({ ...ME, since: at(9, 6), handedOver: true });
+      expect(sendHoldExit).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1', 'away');
+      push({ ...ME, since: at(9, 6), away: true });
+      hidden.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(sendHoldExit).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1', 'back');
+      push({ ...ME, since: at(9, 6) });
+      hidden.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      hidden.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      // That away mark lands after the tab is shown again, and is cleared.
+      push({ ...ME, since: at(9, 6), away: true });
+      expect(sendHoldExit.mock.calls.map((call) => call[2])).toEqual(['away', 'back', 'away', 'back']);
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
+  it('shows a reader that the holder is away, and the reader can take over', async () => {
+    await open();
+    push({ ...QUINN, since: at(9, 7), away: true });
+    expect(screen.getByRole('status')).toHaveTextContent('Quinn Ash is away. Quinn Ash is not on this page now. Take over to edit it; they will be told.');
+    expect(screen.getByText('Read only. Quinn Ash is away.')).toBeInTheDocument();
+    await press('Take over');
+    await press('Take over');
+    expect(claimHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1', { takeOver: true });
   });
 
   it('lets a disclosure open after the hold is lost', async () => {

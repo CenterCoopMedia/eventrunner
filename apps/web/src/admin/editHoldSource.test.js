@@ -15,12 +15,19 @@ vi.mock('firebase/firestore', () => ({
     delete: () => { stored = null; },
   })),
 }));
+const signIn = vi.hoisted(() => ({
+  user: { uid: 'rowan', getIdToken: async () => 'token-1', getIdTokenResult: async () => ({ claims: { name: 'Rowan Field' } }) },
+  listener: null,
+}));
 vi.mock('../firebase.js', () => ({
   db: {},
-  auth: { currentUser: { uid: 'rowan', getIdTokenResult: async () => ({ claims: { name: 'Rowan Field' } }) } },
+  auth: { currentUser: signIn.user },
+}));
+vi.mock('firebase/auth', () => ({
+  onIdTokenChanged: vi.fn((auth, callback) => { signIn.listener = callback; return () => {}; }),
 }));
 
-const { askHold, claimHold, leaveHold, openInstance } = await vi.importActual('./editHoldSource.js');
+const { askHold, claimHold, leaveHold, openInstance, sendHoldExit } = await vi.importActual('./editHoldSource.js');
 
 beforeEach(() => {
   stored = null;
@@ -77,5 +84,30 @@ describe('edit hold claims in one tab', () => {
     closeAsker();
     await leaveHold('cmsUpdates/u1', 'asker');
     expect(stored).toEqual({ uid: 'quinn', tab: 'other-tab', instance: 'theirs', since: 1, answer: { deleted: true }, ask: { deleted: true } });
+  });
+});
+
+describe('hold changes sent as the page goes', () => {
+  it('sends one keepalive request with the last token the sign-in issued, and none signed out', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
+    try {
+      signIn.listener(null);
+      sendHoldExit('cmsUpdates/u1', 'editor-1', 'release');
+      expect(fetch).not.toHaveBeenCalled();
+
+      signIn.listener(signIn.user);
+      await vi.waitFor(() => {
+        sendHoldExit('cmsUpdates/u1', 'editor-1', 'away');
+        expect(fetch).toHaveBeenCalled();
+      });
+      const [url, init] = fetch.mock.calls[0];
+      expect(url).toMatch(/\/releaseEditHold$/);
+      expect(init).toMatchObject({ method: 'POST', keepalive: true });
+      expect(init.headers.Authorization).toBe('Bearer token-1');
+      expect(JSON.parse(init.body)).toMatchObject({ key: 'cmsUpdates/u1', instance: 'editor-1', action: 'away' });
+      expect(JSON.parse(init.body).tab).toEqual(expect.any(String));
+    } finally {
+      fetch.mockRestore();
+    }
   });
 });

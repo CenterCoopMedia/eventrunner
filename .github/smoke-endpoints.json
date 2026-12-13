@@ -13,6 +13,7 @@
     "cmsDeletePage",
     "cmsPublish",
     "cmsEnsurePendingCounts",
+    "releaseEditHold",
     "cmsGetPublishQueue",
     "cmsSetSiteLaunch",
     "cmsSaveUpdate",

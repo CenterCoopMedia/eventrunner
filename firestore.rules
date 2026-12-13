@@ -203,8 +203,10 @@ service cloud.firestore {
     // the staff member whose open editor holds a record; everyone else reads
     // it (apps/web/src/admin/editHold.jsx). A reader may ask for it; the
     // holder answers by giving it to them or keeping it; a reader who asked
-    // may take it over. The holder deletes it on close, page exit or
-    // sign-out. A person is named only by their own display name.
+    // may take it over. The holder deletes it on close or sign-out. On page
+    // exit, and to mark a hidden tab `away`, the releaseEditHold function
+    // writes for the holder's editor. A person is named only by their own
+    // display name.
     function namedAsSelf(entry) {
       return 'name' in request.auth.token
         ? entry.get('name', null) == request.auth.token.name
