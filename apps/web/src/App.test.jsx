@@ -365,19 +365,19 @@ describe('app shell', () => {
       </MemoryRouter>,
     );
 
-    // Sign in as an admin: the isAdmin probe (mocked to succeed) resolves
-    // asynchronously inside AuthProvider's effect.
+    // Sign in as an admin: the isAdmin probe (mocked to succeed) loads and
+    // resolves asynchronously inside AuthProvider's effect.
     await act(async () => {
       authStateCallback({ uid: 'admin-1' });
-      await Promise.resolve();
-      await Promise.resolve();
     });
-    for (const [name, { readSource }] of contentSubscriptions.entries()) {
-      // speakers_public has no draft revision (ADR 0001, decision 8), so it stays on
-      // the published subscription in every mode.
-      if (name === 'speakers_public') continue;
-      expect(readSource).toBe('draft');
-    }
+    await waitFor(() => {
+      for (const [name, { readSource }] of contentSubscriptions.entries()) {
+        // speakers_public has no draft revision (ADR 0001, decision 8), so it stays on
+        // the published subscription in every mode.
+        if (name === 'speakers_public') continue;
+        expect(readSource).toBe('draft');
+      }
+    });
     // Push a draft-only headline through the live draft overlay.
     act(() => {
       contentSubscriptions.get('cmsContent').onNext([

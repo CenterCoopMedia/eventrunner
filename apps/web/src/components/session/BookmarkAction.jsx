@@ -8,7 +8,7 @@ import { useRestoringSession } from '../AuthGate.jsx';
 import { useProfile } from '../../contexts/ProfileContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { setSessionBookmarked } from '../../lib/bookmarksSource.js';
-import { setDeviceBookmarked } from '../../lib/deviceBookmarks.js';
+import { setDeviceBookmarked } from '../../lib/deviceBookmarkChanges.js';
 import { useDeviceBookmarks } from '../../hooks/useDeviceBookmarks.js';
 import { useSessionAccessRefusal } from '../../hooks/useSessionAccessRefusal.js';
 import { ticketAccessState, ticketAccessText } from '../../lib/ticketAccess.js';

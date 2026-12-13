@@ -10,7 +10,8 @@ import AuthContext from '../../contexts/AuthContext.jsx';
 import ProfileContext from '../../contexts/ProfileContext.jsx';
 import { ToastProvider } from '../../contexts/ToastContext.jsx';
 import SessionActions from './SessionActions.jsx';
-import { getDeviceBookmarks, removeDeviceBookmarks, setDeviceBookmarked } from '../../lib/deviceBookmarks.js';
+import { getDeviceBookmarks } from '../../lib/deviceBookmarks.js';
+import { removeDeviceBookmarks, setDeviceBookmarked } from '../../lib/deviceBookmarkChanges.js';
 import { installBusyControlFigures } from '../../lib/busyControlFigures.js';
 import { rememberSignedIn } from '../../lib/signedInHint.js';
 

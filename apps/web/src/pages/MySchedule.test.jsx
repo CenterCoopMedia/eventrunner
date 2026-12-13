@@ -13,7 +13,8 @@ import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageCont
 import { ToastProvider } from '../contexts/ToastContext.jsx';
 import MySchedule from './MySchedule.jsx';
 import DeferredPage from '../components/DeferredPage.jsx';
-import { getDeviceBookmarks, removeDeviceBookmarks, setDeviceBookmarked } from '../lib/deviceBookmarks.js';
+import { getDeviceBookmarks } from '../lib/deviceBookmarks.js';
+import { removeDeviceBookmarks, setDeviceBookmarked } from '../lib/deviceBookmarkChanges.js';
 import { createRouteAttempt, RouteLoadingContext } from '../lib/routeLoading.jsx';
 import * as schedulePdf from '../lib/schedulePdf.js';
 

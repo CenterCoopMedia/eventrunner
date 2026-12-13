@@ -96,3 +96,46 @@ export async function postJson(name, body) {
   }
   return payload;
 }
+
+/**
+ * signInWithGoogle while auth startup is still running: wait for startup
+ * (bounded), then ask for a new click instead of opening the popup late.
+ */
+export async function askAgainWhenReady() {
+  await startedFirebase();
+  throw new OtpRequestError({
+    code: 'auth-ready-now',
+    status: 0,
+    message: 'Sign-in is ready now. Select Continue with Google again.',
+    spanish: 'El inicio de sesión ya está listo. Vuelve a seleccionar Continuar con Google.',
+  });
+}
+
+/**
+ * Step 2 of the emailed-code flow: one failure shape for every miss (no
+ * oracle), then the custom token signs the browser in. `setUser` is
+ * AuthProvider's state setter.
+ */
+export async function verifyOtp({ challengeId, email, code }, setUser) {
+  const { auth, signInWithCustomToken } = await startedFirebase();
+  const requestUser = auth.currentUser;
+  const { token } = await postJson('verifyOtpCode', { challengeId, email, code });
+  if (auth.currentUser !== requestUser) {
+    throw new OtpRequestError({
+      code: 'auth-changed',
+      status: 0,
+      message: 'Your signed-in account changed. Request a new code to continue.',
+    });
+  }
+  const credential = await signInWithCustomToken(auth, token);
+  const refreshedUser = credential?.user;
+  if (refreshedUser?.uid) {
+    // Same-UID sign-in replaces Firebase's user without an auth-state
+    // event. Ignore a returned object once Firebase has moved on to a
+    // different user, sign-out, or newer credential.
+    setUser((currentUser) => currentUser?.uid === refreshedUser.uid && auth.currentUser === refreshedUser
+      ? refreshedUser
+      : currentUser);
+  }
+  return credential;
+}
