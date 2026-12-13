@@ -33,6 +33,7 @@
 // reader who needed it most. Presets may style this line. None may suppress
 // it.
 import WayfindingIcon from './editorial/WayfindingIcon.jsx';
+import './transferLine.css';
 
 /**
  * The walk, in words.

@@ -49,11 +49,9 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { appCheckHeaders, loadFirebase, subscribeToFirebase, rememberSignedIn } from '../lib/firebaseLoader.js';
-import { functionsOrigin } from '../lib/firebaseSettings.js';
+import { loadFirebase, subscribeToFirebase, rememberSignedIn } from '../lib/firebaseLoader.js';
 import { pageAlertClass, secondaryActionClass } from '../components/controlClasses.js';
 import { clearLocalDrafts } from '../lib/localDraftSignOut.js';
-import { clearStepperDrafts } from '../lib/stepperDraft.js';
 import { reloadPage } from '../lib/pageReload.js';
 import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
 
@@ -64,99 +62,10 @@ const AuthContext = createContext(null);
 // script first, and it waits on IndexedDB, which can stop answering (issue
 // 1357). After this wait the sign-in page offers its options and a retry.
 // The check itself goes on, and its answer replaces that view when it comes.
-const SIGN_IN_WAIT_MS = 15_000;
+export const SIGN_IN_WAIT_MS = 15_000;
 
-/**
- * Error shape every OTP endpoint failure is normalized to. `code` mirrors the
- * server's error.code ('rate-limited', 'invalid-code', …) plus 'network' for
- * a fetch that never reached the server; `retryAfterSeconds` is set on 429
- * (the server mirrors Retry-After into the body because the header is not
- * CORS-readable).
- */
-export class OtpRequestError extends Error {
-  constructor({ code, message, status, retryAfterSeconds = null, spanish = null }) {
-    super(message);
-    this.spanish = spanish;
-    this.name = 'OtpRequestError';
-    this.code = code;
-    this.status = status;
-    this.retryAfterSeconds = retryAfterSeconds;
-  }
-}
-
-// Every sign-in action waits for the Firebase module and then for its auth
-// startup, and neither has a time limit (issue 1357). Wait for both at most
-// SIGN_IN_WAIT_MS together, then fail with a reload message. The App Check
-// header uses the same wait but falls back to no header (see postJson). Verification
-// calls this before the code is sent for checking, so a stalled page does not
-// use up the emailed code.
-function withinSignInWait(promise) {
-  let timer;
-  const stalled = new Promise((resolve, reject) => {
-    timer = setTimeout(() => reject(new OtpRequestError({
-      code: 'auth-not-ready',
-      status: 0,
-      message: 'Sign-in is not ready on this page. Reload the page and try again.',
-      spanish: 'El inicio de sesión no está listo en esta página. Vuelve a cargar la página e inténtalo de nuevo.',
-    })), SIGN_IN_WAIT_MS);
-  });
-  return Promise.race([promise, stalled]).finally(() => clearTimeout(timer));
-}
-
-function startedFirebase() {
-  return withinSignInWait(loadFirebase().then(async (sdk) => {
-    await sdk.auth.authStateReady();
-    return sdk;
-  }));
-}
-
-async function postJson(name, body) {
-  let response;
-  // Empty unless App Check is configured for this deployment; the server
-  // only requires it when EVENT_APP_CHECK_ENFORCED is on (issue #45).
-  // A token that is slow to arrive gets the same fallback as a failed one:
-  // the request goes without attestation and the server applies its policy.
-  const attestation = await withinSignInWait(appCheckHeaders()).catch((error) => {
-    console.warn('App Check is slow; sending the request unattested.', error);
-    return {};
-  });
-  try {
-    response = await fetch(`${functionsOrigin()}/${name}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...attestation },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new OtpRequestError({
-      code: 'network',
-      status: 0,
-      message:
-        'We could not reach the sign-in service. Check your connection and try again.',
-    });
-  }
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null; // non-JSON body (proxy error page); fall through
-  }
-  if (!response.ok) {
-    const error = payload?.error ?? {};
-    throw new OtpRequestError({
-      code: typeof error.code === 'string' ? error.code : 'unknown',
-      status: response.status,
-      message:
-        typeof error.message === 'string'
-          ? error.message
-          : 'The sign-in request could not be confirmed. Try again.',
-      retryAfterSeconds:
-        typeof error.retryAfterSeconds === 'number'
-          ? error.retryAfterSeconds
-          : null,
-    });
-  }
-  return payload;
-}
+// The sign-in panel imports these first, so an action finds them loaded.
+const signInRequests = () => import('../lib/signInRequests.js');
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -214,7 +123,8 @@ export function AuthProvider({ children }) {
       const nextUid = nextUser?.uid ?? null;
       // Unsaved stepper text belongs to one account. A sign-out in any tab
       // reaches every tab here, so drafts never outlive the account's session.
-      clearStepperDrafts(nextUid);
+      // The module loads here rather than in the initial chunk (#1870).
+      import('../lib/stepperDraft.js').then(({ clearStepperDrafts }) => clearStepperDrafts(nextUid));
       if (switching) return;
       if (nextUid !== null && lastUid !== null && nextUid !== lastUid) {
         switching = true;
@@ -350,6 +260,7 @@ export function AuthProvider({ children }) {
   const signInWithGoogle = useCallback(
     async () => {
       if (loading) {
+        const { OtpRequestError, startedFirebase } = await signInRequests();
         await startedFirebase();
         throw new OtpRequestError({
           code: 'auth-ready-now',
@@ -368,13 +279,14 @@ export function AuthProvider({ children }) {
   // expiresInMinutes }; throws OtpRequestError (429 carries
   // retryAfterSeconds for the caller's countdown copy).
   const sendOtpCode = useCallback(
-    (email) => postJson('sendOtpCode', { email }),
+    async (email) => (await signInRequests()).postJson('sendOtpCode', { email }),
     [],
   );
 
   // Step 2: one failure shape for every miss (no oracle), then the custom
   // token signs the browser in.
   const verifyOtpCode = useCallback(async ({ challengeId, email, code }) => {
+    const { OtpRequestError, postJson, startedFirebase } = await signInRequests();
     const { auth, signInWithCustomToken } = await startedFirebase();
     const requestUser = auth.currentUser;
     const { token } = await postJson('verifyOtpCode', {

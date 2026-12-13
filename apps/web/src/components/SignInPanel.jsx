@@ -30,7 +30,8 @@
 // never an eyebrow to "fix".
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
-import { OtpRequestError, useAuth } from '../contexts/AuthContext.jsx';
+import { useAuth } from '../contexts/AuthContext.jsx';
+import { OtpRequestError } from '../lib/signInRequests.js';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';

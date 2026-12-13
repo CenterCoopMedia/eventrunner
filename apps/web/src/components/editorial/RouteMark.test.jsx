@@ -12,10 +12,10 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import RouteMark from './RouteMark.jsx';
 import WayfindingIcon, { WAYFINDING_ICONS } from './WayfindingIcon.jsx';
+import { deviceCss } from '../../test/deviceCss.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(here, '..', '..', '..', '..', '..');
-const indexCss = fs.readFileSync(path.resolve(here, '..', '..', 'index.css'), 'utf8');
 const themeCss = fs.readFileSync(
   path.resolve(here, '..', '..', 'generated', 'theme.css'),
   'utf8',
@@ -42,8 +42,8 @@ describe('RouteMark', () => {
   });
 
   it('is never a pill: the radius follows the theme scale, sharp in Atlas', () => {
-    expect(indexCss).toMatch(/\.route-mark \{[^}]*border-radius: var\(--route-mark-radius\);/);
-    expect(indexCss).not.toMatch(/\.route-mark \{[^}]*border-radius: 9999px/);
+    expect(deviceCss).toMatch(/\.route-mark \{[^}]*border-radius: var\(--route-mark-radius\);/);
+    expect(deviceCss).not.toMatch(/\.route-mark \{[^}]*border-radius: 9999px/);
     const atlas = themeCss.match(/\[data-theme='atlas'\]\[data-mode='light'\] \{[^}]*\}/)[0];
     expect(atlas).toContain('--route-mark-rgb:');
     expect(atlas).toContain('--route-mark-ink-rgb:');
@@ -66,7 +66,7 @@ describe('WayfindingIcon', () => {
         ),
         `${name}.svg exists`,
       ).toBe(true);
-      expect(indexCss).toContain(`mask-image: url('/icons/wayfinding/${name}.svg');`);
+      expect(deviceCss).toContain(`mask-image: url('/icons/wayfinding/${name}.svg');`);
     }
     expect(render(<WayfindingIcon name="rocket" />).container.firstChild).toBeNull();
   });
@@ -74,7 +74,7 @@ describe('WayfindingIcon', () => {
   it('inherits the ink of the line it sits in, in both modes', () => {
     // Masked over currentColor: one file serves both modes, and the icon
     // never carries a colour of its own.
-    expect(indexCss).toMatch(/\.wayfinding-icon \{[^}]*background-color: currentColor;/);
+    expect(deviceCss).toMatch(/\.wayfinding-icon \{[^}]*background-color: currentColor;/);
   });
 
   it('is hidden from the accessibility tree, because the label says the word', () => {
@@ -87,17 +87,17 @@ describe('WayfindingIcon', () => {
     // never reach it and the motif density rule does not apply to it.
     const { container } = render(<WayfindingIcon name="line" />);
     expect(container.firstChild.className).not.toContain('motif');
-    expect(indexCss).not.toMatch(/\.wayfinding-icon[^{]*\{[^}]*--motif-/);
+    expect(deviceCss).not.toMatch(/\.wayfinding-icon[^{]*\{[^}]*--motif-/);
   });
 });
 
 describe('map grid', () => {
   it('is faint, inert, and painted behind the sections', () => {
-    const block = indexCss.match(/\.map-grid::before \{[^}]*\}/)[0];
+    const block = deviceCss.match(/\.map-grid::before \{[^}]*\}/)[0];
     expect(block).toContain('pointer-events: none;');
     expect(block).toMatch(/rgb\(var\(--map-grid-rgb\) \/ 0\.45\)/);
     expect(block).toContain('background-size: var(--map-grid-size) var(--map-grid-size);');
-    expect(indexCss).toMatch(/\.map-grid > \* \{\s*position: relative;\s*\}/);
+    expect(deviceCss).toMatch(/\.map-grid > \* \{\s*position: relative;\s*\}/);
   });
 
   it('is off wherever the sheet is not part of the story', () => {
@@ -111,7 +111,7 @@ describe('map grid', () => {
   });
 
   it('never animates: the sheet is what the network is drawn on', () => {
-    const block = indexCss.match(/\.map-grid::before \{[^}]*\}/)[0];
+    const block = deviceCss.match(/\.map-grid::before \{[^}]*\}/)[0];
     expect(block).not.toMatch(/animation|transition/);
   });
 
@@ -140,8 +140,8 @@ describe('the paper overlay', () => {
     // under [data-texture='flat'], so any surface reaching a reader before
     // the attribute was written — or with no attribute at all — got the dot
     // pattern nobody asked for. An opt-in gate cannot leak.
-    expect(indexCss).toContain(":root[data-texture='paper'] .page-surface::before");
-    expect(indexCss).not.toMatch(/^\s*\.page-surface::before \{/m);
-    expect(indexCss).not.toContain(":root[data-texture='flat'] .page-surface::before");
+    expect(deviceCss).toContain(":root[data-texture='paper'] .page-surface::before");
+    expect(deviceCss).not.toMatch(/^\s*\.page-surface::before \{/m);
+    expect(deviceCss).not.toContain(":root[data-texture='flat'] .page-surface::before");
   });
 });

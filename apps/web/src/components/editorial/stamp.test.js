@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { THEME_PRESET_IDS } from 'shared/theme';
 import { PRESET_REMAPS } from 'shared/presetRemaps';
+import { deviceCss, motionBlocks, withoutMotionBlocks } from '../../test/deviceCss.js';
 import { ambientLoops } from '../../test/ambientLoops.js';
 
 /** What one style moves on its own: its token and component-font remaps. */
@@ -21,48 +22,19 @@ const remapsOf = (id) => PRESET_REMAPS.presets[id] || {};
 const choicesOf = (id) => Object.values(remapsOf(id).options || {}).flatMap((group) => Object.values(group));
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const indexCss = fs.readFileSync(path.resolve(here, '..', '..', 'index.css'), 'utf8');
 const themeCss = fs.readFileSync(
   path.resolve(here, '..', '..', 'generated', 'theme.css'),
   'utf8',
 );
 
-/**
- * The stylesheet with every `prefers-reduced-motion: no-preference` block
- * cut out of it — brace-aware, so a rule after one is not swallowed. What
- * is left is what a reader who asked for less motion actually gets, which
- * is the only way to check test 5 rather than assert it.
- */
-function withoutMotionBlocks(source) {
-  const marker = '@media (prefers-reduced-motion: no-preference)';
-  let out = '';
-  let rest = source;
-  for (let at = rest.indexOf(marker); at !== -1; at = rest.indexOf(marker)) {
-    out += rest.slice(0, at);
-    let depth = 0;
-    let index = rest.indexOf('{', at);
-    for (; index < rest.length; index += 1) {
-      if (rest[index] === '{') depth += 1;
-      if (rest[index] === '}') {
-        depth -= 1;
-        if (depth === 0) break;
-      }
-    }
-    rest = rest.slice(index + 1);
-  }
-  return out + rest;
-}
-
-const staticCss = withoutMotionBlocks(indexCss);
+const staticCss = withoutMotionBlocks(deviceCss);
 /** The stamp's own rules, with the reduced-motion wrapper kept out. */
 const stampRules = staticCss.match(/\.session-block(?:__face)?(?:::before)? \{[^}]*\}/g).join('\n');
 // Every no-preference block, INCLUDING the ones that carry a second
 // condition: the peek's hover half sits in
 // `… no-preference) and (hover: hover) and (pointer: fine)`, because a touch
 // screen reports a tap as a hover and would leave a row peeking.
-const noPreference = indexCss.match(
-  /@media \(prefers-reduced-motion: no-preference\)[^{]*\{[\s\S]*?\n {2}\}/g,
-);
+const noPreference = motionBlocks(deviceCss);
 
 describe('the Zine stamp', () => {
   it('1. is flat: no blur, no gradient, no grey', () => {
@@ -97,7 +69,7 @@ describe('the Zine stamp', () => {
     );
     // Nothing reads a pointer position: no custom property is written from
     // JavaScript for this device, and the offset is a token.
-    expect(indexCss).not.toMatch(/--pointer-x|--mouse-/);
+    expect(deviceCss).not.toMatch(/--pointer-x|--mouse-/);
   });
 
   it('3. ships in Zine only, and no other preset can turn it on', () => {
@@ -157,7 +129,7 @@ describe('the Zine stamp', () => {
     // (the toast and the dialog enter that way), so the refusal here is
     // `infinite` and any sequence inside the stamp's own block, apart from
     // the one opt-in loop (test/ambientLoops.js).
-    expect(ambientLoops(indexCss)).toEqual([]);
+    expect(ambientLoops(deviceCss)).toEqual([]);
     expect(block).not.toMatch(/@keyframes|animation/);
   });
 
@@ -192,10 +164,8 @@ describe('the Zine stamp', () => {
     // sits exactly under the first with nothing to reveal it, and the row
     // is the plain ruled row it always was — paper texture and map grid
     // still showing through it.
-    const face = indexCss.match(/\.session-block__face \{[^}]*\}/)[0];
-    expect(face).toContain(
-      'linear-gradient(\n      rgb(var(--session-card-surface-rgb)),',
-    );
+    const face = deviceCss.match(/\.session-block__face \{[^}]*\}/)[0];
+    expect(face).toMatch(/linear-gradient\(\s*rgb\(var\(--session-card-surface-rgb\)\),/);
     expect(face).toContain('calc(var(--session-card-stamp-offset) * 1000)');
     expect(face).not.toContain('background-color');
     // Two stops, one colour: a solid fill, never a real gradient.
@@ -207,8 +177,8 @@ describe('the Zine stamp', () => {
 
 describe('the handwritten callout', () => {
   it('runs on the component token, not a fifth font role', () => {
-    expect(indexCss).toMatch(/\.callout \{[^}]*font-family: var\(--callout-font\);/);
-    expect(indexCss).toMatch(/\.callout \{[^}]*transform: rotate\(var\(--callout-angle\)\);/);
+    expect(deviceCss).toMatch(/\.callout \{[^}]*font-family: var\(--callout-font\);/);
+    expect(deviceCss).toMatch(/\.callout \{[^}]*transform: rotate\(var\(--callout-angle\)\);/);
     expect(themeCss).toContain('--callout-font: var(--font-heading);');
     expect(themeCss).toContain('--callout-angle: 0deg;');
   });

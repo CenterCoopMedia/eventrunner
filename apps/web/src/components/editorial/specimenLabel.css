@@ -1,0 +1,22 @@
+/* Loaded with SpecimenLabel.jsx's chunk, not the initial stylesheet (#1870): no first
+   paint draws this device. It loads after index.css and its utilities, so
+   no rule here may set a property that a utility class on the same element
+   sets. */
+
+/* Specimen label: the collection tag (brief §4.5). A ruled block, never a
+   chip and never a pill — the radius stays out of this device entirely.
+   At zero rule width and zero padding it IS the caption line it replaced,
+   which is how five presets keep the page they already had. */
+.specimen-label {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  border-block: var(--specimen-label-rule-width) solid rgb(var(--specimen-label-rule-rgb));
+  padding-block: var(--specimen-label-pad);
+}
+.specimen-label__key {
+  display: var(--specimen-label-key-display);
+  padding-inline-end: var(--space-2xs);
+  font-size: var(--text-folio);
+  letter-spacing: var(--text-folio-tracking);
+  text-transform: uppercase;
+}

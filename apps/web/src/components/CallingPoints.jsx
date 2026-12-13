@@ -33,6 +33,7 @@ import { PublicLink as Link } from './PublicLink.jsx';
 import { sessionMovement } from 'shared/venue';
 import TransferLine from './TransferLine.jsx';
 import { formatSessionStart } from '../lib/eventTime.js';
+import './callingPoints.css';
 
 /**
  * @param {{

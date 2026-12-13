@@ -107,10 +107,11 @@ describe('same-account OTP credential refresh', () => {
     writeStepperDraft('speaker-profile:s1', UNVERIFIED.uid, entries);
     writeStepperDraft('registration', 'earlier-attendee', entries);
     renderAuth();
+    // The cleanup's module loads on demand, so it lands after the auth event.
+    await waitFor(() => expect(readStepperDraft('registration', 'earlier-attendee')).toEqual({}));
     expect(readStepperDraft('speaker-profile:s1', UNVERIFIED.uid)).toEqual(entries);
-    expect(readStepperDraft('registration', 'earlier-attendee')).toEqual({});
     await act(async () => publishAuth(null));
-    expect(readStepperDraft('speaker-profile:s1', UNVERIFIED.uid)).toEqual({});
+    await waitFor(() => expect(readStepperDraft('speaker-profile:s1', UNVERIFIED.uid)).toEqual({}));
   });
 
   it('updates the rendered verification state when Firebase replaces the same UID without an auth-state event', async () => {

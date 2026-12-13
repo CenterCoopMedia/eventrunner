@@ -1,0 +1,30 @@
+/* Loaded with CallingPoints.jsx's chunk, not the initial stylesheet (#1870): no first
+   paint draws this device. It loads after index.css and its utilities, so
+   no rule here may set a property that a utility class on the same element
+   sets. */
+
+/* Calling points: a parent session's children, under it and inside its
+   time (brief §4.6). The marker is the disclosure's functional motion —
+   transform only, at --motion-base, from a user action, and static for a
+   reader who asked for less motion. The list opens by default, because a
+   programme that hides half of itself is not a programme. */
+.calling-points__item {
+  border-block-start: var(--rule-hairline-width) solid rgb(var(--rule-hairline-rgb));
+  padding-block: var(--space-2xs);
+  padding-inline-start: var(--space-md);
+}
+.calling-points__marker {
+  inline-size: 0.5em;
+  block-size: 0.5em;
+  border-inline-end: var(--rule-strong-width) solid currentColor;
+  border-block-end: var(--rule-strong-width) solid currentColor;
+  transform: rotate(45deg);
+}
+.calling-points [aria-expanded='false'] .calling-points__marker {
+  transform: rotate(-45deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .calling-points__marker {
+    transition: transform var(--motion-base) var(--motion-ease);
+  }
+}

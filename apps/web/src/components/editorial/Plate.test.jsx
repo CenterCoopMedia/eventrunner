@@ -14,9 +14,9 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import Plate, { PlateNumber, romanNumeral } from './Plate.jsx';
 import SpecimenLabel from './SpecimenLabel.jsx';
+import { deviceCss } from '../../test/deviceCss.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const indexCss = fs.readFileSync(path.resolve(here, '..', '..', 'index.css'), 'utf8');
 const themeCss = fs.readFileSync(
   path.resolve(here, '..', '..', 'generated', 'theme.css'),
   'utf8',
@@ -37,10 +37,10 @@ describe('Plate', () => {
     // Border plus outline at one token width: the doubling needs no second
     // element, and an outline takes no space, so a preset that leaves the
     // width at zero keeps the block it had.
-    expect(indexCss).toMatch(
+    expect(deviceCss).toMatch(
       /\.plate \{[^}]*border: var\(--plate-frame-width\) solid rgb\(var\(--plate-frame-rgb\)\);/,
     );
-    expect(indexCss).toMatch(
+    expect(deviceCss).toMatch(
       /\.plate \{[^}]*outline: var\(--plate-frame-width\) solid rgb\(var\(--plate-frame-rgb\)\);/,
     );
     expect(themeCss).toContain('--plate-frame-width: 0;');
@@ -81,7 +81,7 @@ describe('PlateNumber', () => {
     // rather than reading a number the page never states.
     render(<PlateNumber position={2} />);
     expect(screen.queryByText(/0\d/)).toBeNull();
-    expect(indexCss).toMatch(/\.plate-number \{\s*display: var\(--plate-number-display\);\s*\}/);
+    expect(deviceCss).toMatch(/\.plate-number \{\s*display: var\(--plate-number-display\);\s*\}/);
     expect(themeCss).toContain('--plate-number-display: none;');
   });
 });
@@ -116,7 +116,7 @@ describe('SpecimenLabel', () => {
     );
     expect(container.innerHTML).not.toContain('rounded');
     expect(container.innerHTML).not.toContain('bg-');
-    expect(indexCss).toMatch(
+    expect(deviceCss).toMatch(
       /\.specimen-label \{[^}]*border-block: var\(--specimen-label-rule-width\)/,
     );
     expect(themeCss).toContain('--specimen-label-rule-width: 0;');

@@ -30,7 +30,8 @@ vi.mock('firebase/firestore', () => ({
 }));
 vi.mock('../firebase.js', () => ({ db: {} }));
 
-const { readableAudiences, subscribeLiveUpdates } = await import('./liveUpdatesSource.js');
+const { subscribeLiveUpdates } = await import('./liveUpdatesSource.js');
+const { readableAudiences } = await import('./liveUpdateAudiences.js');
 
 function doc(id, fields) {
   return { id, data: () => fields };
