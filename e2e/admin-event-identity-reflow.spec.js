@@ -20,7 +20,7 @@ test('the admin header shows the full event name and keeps the phone menu below 
     const rail = page.locator('.admin-rail');
     const identity = rail.locator('.admin-rail__job');
     const name = identity.getByText(eventName, { exact: true });
-    const summary = rail.locator('summary');
+    const summary = rail.locator('.admin-mobile-docket__toggle');
     const sheet = rail.locator('#admin-docket');
     await setReflowProfile(page, { width: 1280 });
     await expectTextFits(name);

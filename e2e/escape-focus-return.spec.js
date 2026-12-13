@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { ADMIN_EMAIL, endTourAt, signIn } from './helpers.mjs';
 
 // #1928: Escape on an open public menu puts focus on the button that opened
 // it, the button reports collapsed, and the closed list leaves the
@@ -77,5 +78,18 @@ test('Escape returns focus and removes the list in the site Menu, More and Filte
     trigger: page.getByRole('button', { name: 'Filters', exact: true }),
     list: page.locator('.schedule-facets'),
     inside: page.locator('.schedule-facets input').first(),
+  });
+});
+
+test('Escape returns focus and removes the sheet in the admin phone docket', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await signIn(page, ADMIN_EMAIL);
+  await endTourAt(page, '/admin/pages');
+  const sheet = page.locator('#admin-docket');
+  await escapeReturns(page, {
+    trigger: page.locator('.admin-mobile-docket__toggle'),
+    list: sheet,
+    inside: sheet.getByRole('link', { name: 'Pages', exact: true }),
   });
 });

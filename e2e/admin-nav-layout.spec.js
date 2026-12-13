@@ -162,7 +162,7 @@ test('the phone menu uses a compact named icon and keeps the current destination
   await expect(heading).toBeVisible();
   const endTour = page.getByRole('button', { name: 'End tour', exact: true });
   if (await endTour.isVisible()) await endTour.click();
-  const summary = page.locator('details.admin-mobile-docket > summary');
+  const summary = page.locator('.admin-mobile-docket__toggle');
   if (!textSettings) {
     await expect(summary).toHaveAccessibleName('Open menu');
     await expect(summary).toContainText('Pages');
@@ -275,7 +275,7 @@ test('the Branding bar resizes the panes by keyboard, keeps the frame width, and
     expect(widths.scroll, `no sideways scroll at ${width}`).toBeLessThanOrEqual(widths.client + 1);
   }
   // On a phone the Menu sheet holds the same folding groups.
-  await page.locator('details.admin-mobile-docket > summary').click();
+  await page.locator('.admin-mobile-docket__toggle').click();
   const sheetNav = page.getByRole('navigation', { name: 'Admin sections' });
   const operations = sheetNav.getByRole('button', { name: 'Operations', exact: true });
   await operations.focus();
