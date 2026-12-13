@@ -59,7 +59,9 @@ for (const width of [390, 1440]) {
       expect(held.count, `${path}: the SDK was held`).toBeGreaterThan(before);
       expect(seen.total, `${path}: frames recorded`).toBeGreaterThan(60);
       expect(seen.signIn, `${path}: frames asking a signed-in reader to sign in`).toBe(0);
-      await expect(page.locator('main h1').first()).not.toHaveText(/^sign in/i);
+      // Auth answered: the gate's wait has gone, and the page decided.
+      await expect(page.getByText('Checking your sign-in…')).toHaveCount(0);
+      expect(seen.checking, `${path}: the sign-in check showed while auth was unknown`).toBeGreaterThan(0);
     }
   });
 }
