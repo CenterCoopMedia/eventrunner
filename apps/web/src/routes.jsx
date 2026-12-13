@@ -25,7 +25,7 @@ const SIGNED_IN_ROUTES = new Set([
 
 function pageRoute(path, importer, label, chunkName, shape, frame) {
   const page = routePage(withPageBlocks(importer, path), { chunkName });
-  if (SIGNED_IN_ROUTES.has(path)) page.Component = withAuthGate(page.Component, page.prefetch, frame);
+  if (SIGNED_IN_ROUTES.has(path)) page.Component = withAuthGate(page.Component, page.prefetch, { shape, frame });
   return Object.assign(page, { path, label, shape, frame });
 }
 

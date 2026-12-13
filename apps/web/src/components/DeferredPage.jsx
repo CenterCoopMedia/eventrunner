@@ -8,6 +8,19 @@ import { createLoadingClock } from '../lib/useLoadingStage.js';
 import { reloadPage } from '../lib/pageReload.js';
 import { RouteLoadingContext, RouteLoadingSettle, createRouteAttempt } from '../lib/routeLoading.jsx';
 
+/**
+ * A route's wait before its page: the chunk fallback here, and the auth
+ * check on a signed-in route (AuthGate.jsx), so the boxes hold still from
+ * one to the next. A page shape draws its page's boxes and holds the status
+ * in its first item, so the status there drops its own block padding. A
+ * route frame (routeFrames.jsx) gives the status its page's rows and padding.
+ */
+export function RouteWait({ shape = 'rows', frame, ...status }) {
+  const shaped = PAGE_SHAPES.has(shape);
+  const line = <LoadingState pageLoad shape={shape} {...status} inline={shaped || frame?.inline} rows={shaped ? 0 : frame?.rows} />;
+  return shaped ? <PageShape shape={shape} status={line} /> : <InFrame frame={frame}>{line}</InFrame>;
+}
+
 // Each navigation is one attempt. The chunk's fallback and the page's own
 // page-level waits share its clock, and the route says its result once, in
 // a region outside the boundary that stays in place from the first render.
@@ -32,21 +45,14 @@ export default function DeferredPage({ component: Component, label, shape = 'row
     return next;
   }, [routeKey]);
 
-  // A page shape draws its page's boxes and holds the status in its first
-  // item, so the status there drops its own block padding. A route frame
-  // (routeFrames.jsx) gives the status its page's own rows and padding.
-  const shaped = PAGE_SHAPES.has(shape);
-  const status = (
-    <LoadingState pageLoad label={text(`Loading ${label}…`, 'Cargando…')} shape={shape} figure={figure} phase={Component}
-      recover={recover} onRetry={recover ? reloadPage : undefined}
-      inline={shaped || frame?.inline} rows={shaped ? 0 : frame?.rows} />
-  );
-
   return (
     <RouteLoadingContext.Provider value={attempt}>
       <Suspense
         key={attempt ? 'route' : undefined}
-        fallback={shaped ? <PageShape shape={shape} status={status} /> : <InFrame frame={frame}>{status}</InFrame>}
+        fallback={(
+          <RouteWait shape={shape} frame={frame} label={text(`Loading ${label}…`, 'Cargando…')} figure={figure}
+            phase={Component} recover={recover} onRetry={recover ? reloadPage : undefined} />
+        )}
       >
         <Component />
         <RouteLoadingSettle />

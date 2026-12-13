@@ -234,11 +234,26 @@ function SpeakersShape({ status }) {
   );
 }
 
+/**
+ * The speaker record that routeMeta serves in a directly opened speaker
+ * page's HTML (#1907), or null. Builds without routeMeta, such as the demo,
+ * serve none.
+ */
+function servedSpeaker(slug) {
+  try {
+    const served = JSON.parse(document.getElementById('speaker-outline')?.textContent || 'null');
+    return served?.slug === slug ? served : null;
+  } catch {
+    return null;
+  }
+}
+
 function SpeakerShape({ status }) {
   const { text } = usePublicLanguage();
   const { slug } = useParams();
   const drawsFaces = useDrawsFaces();
-  const speaker = useLoadedSpeakers()?.find((candidate) => candidate.slug === slug);
+  const loaded = useLoadedSpeakers();
+  const speaker = loaded ? loaded.find((candidate) => candidate.slug === slug) : servedSpeaker(slug);
   const native = typeof globalThis.navigator?.share === 'function';
   const affiliation = speaker ? [words(speaker.jobTitle), words(speaker.organization)].filter(Boolean).join(', ') : '';
   const socials = speaker?.socialHandles ? Object.entries(speaker.socialHandles) : [];
@@ -249,8 +264,8 @@ function SpeakerShape({ status }) {
       <div className="py-sm">
         <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
           {(speaker ? hasHeadshot(speaker) : speakerShelf.photos > 0) || drawsFaces ? <span className="h-14 w-14 shrink-0 self-center rounded-brand bg-surface-alt" /> : null}
-          {/* The name when the speakers are loaded, wrapping as the page's
-              does; before then one line at its size. */}
+          {/* The name, from the loaded or the served speaker, wrapping as the
+              page's does; with neither, one line at its size. */}
           <div className={speaker ? H1 : `${H1} page-shape__name`}>{speaker ? <Label text={words(speaker.displayName)} /> : <Bar wide />}</div>
         </div>
         {!speaker || words(speaker.pronouns) ? <p className="mt-2xs text-body">{speaker ? <Label text={words(speaker.pronouns)} /> : <Bar />}</p> : null}
