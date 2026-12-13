@@ -285,17 +285,19 @@ test('records whether a Stripe catalog is published, with the public catalog rul
   assert.equal((await read('eventbrite', { ...valid, published: true })).catalogPublished, null);
 });
 
-test('records the deployed call for sessions with the live open rule, and nothing else from it', async () => {
+test('records the deployed call for sessions with the live open rule and its public form link, and nothing else', async () => {
   const read = async (call) => (await readDeployment({
     db: readFake({ config: call === undefined ? CONFIG : { ...CONFIG, pitch_call: call }, collections: {} }),
   })).pitchCall;
-  assert.deepEqual(await read(undefined), { enabled: false, closesAt: null });
-  assert.deepEqual(await read({ enabled: false, closesAt: null, formUrl: 'https://example.org/f' }), { enabled: false, closesAt: null });
-  assert.deepEqual(await read({ enabled: true, closesAt: null, prompt: 'PRIVATE' }), { enabled: true, closesAt: null });
-  assert.deepEqual(await read({ enabled: true, closesAt: '2027-03-01T17:00:00-05:00' }), { enabled: true, closesAt: '2027-03-01T22:00:00.000Z' });
+  const none = { externalFormUrl: null };
+  assert.deepEqual(await read(undefined), { enabled: false, closesAt: null, ...none });
+  assert.deepEqual(await read({ enabled: false, closesAt: null, externalFormUrl: 'https://example.org/f' }), { enabled: false, closesAt: null, externalFormUrl: 'https://example.org/f' });
+  assert.deepEqual(await read({ enabled: true, closesAt: null, externalFormUrl: 'https://example.org/f', prompt: 'PRIVATE' }), { enabled: true, closesAt: null, externalFormUrl: 'https://example.org/f' });
+  assert.deepEqual(await read({ enabled: true, closesAt: null, externalFormUrl: 'http://example.org/f' }), { enabled: true, closesAt: null, ...none });
+  assert.deepEqual(await read({ enabled: true, closesAt: '2027-03-01T17:00:00-05:00' }), { enabled: true, closesAt: '2027-03-01T22:00:00.000Z', ...none });
   // A deadline the open rule cannot read closes the call, as it does live.
-  assert.deepEqual(await read({ enabled: true, closesAt: 'soon' }), { enabled: false, closesAt: null });
-  assert.deepEqual(await read({ enabled: true }), { enabled: false, closesAt: null });
+  assert.deepEqual(await read({ enabled: true, closesAt: 'soon' }), { enabled: false, closesAt: null, ...none });
+  assert.deepEqual(await read({ enabled: true }), { enabled: false, closesAt: null, ...none });
 });
 
 test('publishes the header logo dimensions first, so the header holds its box on first paint', async () => {
