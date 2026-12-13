@@ -51,7 +51,10 @@ import {
 } from 'react';
 import { loadFirebase, subscribeToFirebase, rememberSignedIn } from '../lib/firebaseLoader.js';
 import { pageAlertClass, secondaryActionClass } from '../components/controlClasses.js';
+import { clearLocalDrafts } from '../lib/localDraftSignOut.js';
+import { clearStepperDrafts } from '../lib/stepperDraft.js';
 import { reloadPage } from '../lib/pageReload.js';
+import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
 
 const AuthContext = createContext(null);
 
@@ -121,8 +124,7 @@ export function AuthProvider({ children }) {
       const nextUid = nextUser?.uid ?? null;
       // Unsaved stepper text belongs to one account. A sign-out in any tab
       // reaches every tab here, so drafts never outlive the account's session.
-      // The module loads here rather than in the initial chunk (#1870).
-      import('../lib/stepperDraft.js').then(({ clearStepperDrafts }) => clearStepperDrafts(nextUid));
+      clearStepperDrafts(nextUid);
       if (switching) return;
       if (nextUid !== null && lastUid !== null && nextUid !== lastUid) {
         switching = true;
@@ -313,12 +315,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    // The cleanup modules load with the sign-out, beside the SDK (#1870).
-    const [{ auth, signOut }, { releaseAllEditHolds }, { clearLocalDrafts }] = await Promise.all([
-      loadFirebase(),
-      import('../lib/editHoldRegistry.js'),
-      import('../lib/localDraftSignOut.js'),
-    ]);
+    const { auth, signOut } = await loadFirebase();
     // End this tab's edit holds while the session can still delete them.
     await releaseAllEditHolds();
     clearLocalDrafts(auth.currentUser?.uid ?? user?.uid);

@@ -29,8 +29,9 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { sortMilestones } from '../lib/milestones.js';
 import { isCalendarDate } from '../lib/eventTime.js';
 
-// A feed whose code cannot load draws nothing, like a feed with no rows.
-const LiveUpdatesFeed = lazy(() => import('./LiveUpdatesFeed.jsx').catch(() => ({ default: () => null })));
+// useLiveUpdates loads this module before it listens, so it is in memory
+// by the time a row arrives.
+const LiveUpdatesFeed = lazy(() => import('./LiveUpdatesFeed.jsx'));
 
 // A key date is a calendar date, not an instant, so it is formatted as the
 // wall date it is, in UTC, where no zone can move it to the day before. The

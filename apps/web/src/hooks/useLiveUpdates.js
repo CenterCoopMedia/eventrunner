@@ -37,12 +37,17 @@ export function useLiveUpdates() {
   // earlier account or list are never shown under a later one.
   const [snapshot, setSnapshot] = useState({ key: null, docs: [] });
 
-  // The listener's code loads with the first subscription, outside the
-  // initial chunk (#1870). Until it reports, the card shows no feed.
+  // The listener's code and the feed's load with the first subscription,
+  // outside the initial chunk (#1870). The feed's code is loaded before the
+  // listener starts, so no row can arrive that the card cannot draw. Until
+  // the listener reports, the card shows no feed.
   useEffect(() => {
     let live = true;
     let unsubscribe = () => {};
-    import('../lib/liveUpdatesSource.js').then(({ subscribeLiveUpdates }) => {
+    Promise.all([
+      import('../lib/liveUpdatesSource.js'),
+      import('../components/LiveUpdatesFeed.jsx'),
+    ]).then(([{ subscribeLiveUpdates }]) => {
       if (live) unsubscribe = subscribeLiveUpdates(audienceKey.split(','), (docs) => setSnapshot({ key, docs }));
     });
     return () => {
