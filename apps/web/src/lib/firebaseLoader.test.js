@@ -171,9 +171,11 @@ describe('Firebase startup', () => {
       expect(imported).toBe(1);
     });
 
-    it('does not wait for a lazy hero or one in a hidden parent', async () => {
+    it('does not wait for a lazy hero, one in a hidden parent, or one below the first screen', async () => {
       hero({ loading: 'lazy' });
       hero({ visible: false });
+      // A list's first photo can sit far down the page (#1938).
+      hero().getBoundingClientRect = () => ({ top: window.innerHeight + 400 });
       const { firebaseReady } = await import('./firebaseLoader.js');
       const ready = firebaseReady();
       await ready;
