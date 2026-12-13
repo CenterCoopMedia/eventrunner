@@ -12,11 +12,15 @@
 }
 /* A holder with unsaved changes who is asked sees both bars. */
 .admin-hold-bar--float { inset-block-start: var(--admin-save-bar-height, 0px); }
+/* An ask from a hidden part of the page sits after both (editHoldAsks.jsx). */
+.admin-hold-bar--ask { inset-block-start: calc(var(--admin-save-bar-height, 0px) + var(--admin-hold-bar-height, 0px)); }
 .admin-hold-bar--panel {
   padding: var(--space-sm) var(--space-lg);
   inline-size: 100%;
 }
-.admin-side-panel__foot--hold { padding: 0; border-top: 0; }
+/* Two classes, so this wins over sidePanel.css in either load order: the
+   admin shell loads this file before the side panel (editHoldAsks.jsx). */
+.admin-side-panel__foot.admin-side-panel__foot--hold { padding: 0; border-top: 0; }
 
 .admin-hold-bar__message {
   display: flex;
@@ -85,14 +89,17 @@
   .admin-hold-bar--float {
     inset-block: auto var(--admin-save-bar-height, 0px);
   }
+  .admin-hold-bar--ask {
+    inset-block: auto calc(var(--admin-save-bar-height, 0px) + var(--admin-hold-bar-height, 0px));
+  }
   .admin-hold-bar__actions { flex: 1 1 100%; }
   .admin-hold-bar__actions .admin-save-bar__button { flex: 1 1 0; }
   .admin-hold-bar--panel { padding-inline: var(--space-md); }
   html:has(.admin-hold-bar--float) .admin-room:has(#admin-content) {
-    padding-block-end: calc(var(--admin-dock-height, 0px) + var(--admin-save-bar-height, 0px) + var(--admin-hold-bar-height, 0px));
+    padding-block-end: calc(var(--admin-dock-height, 0px) + var(--admin-save-bar-height, 0px) + var(--admin-hold-bar-height, 0px) + var(--admin-hold-ask-height, 0px));
   }
   html:has(.admin-hold-bar--float):has(#admin-content) {
-    scroll-padding-block-end: calc(var(--admin-dock-height, 0px) + var(--admin-save-bar-height, 0px) + var(--admin-hold-bar-height, 0px));
+    scroll-padding-block-end: calc(var(--admin-dock-height, 0px) + var(--admin-save-bar-height, 0px) + var(--admin-hold-bar-height, 0px) + var(--admin-hold-ask-height, 0px));
   }
 }
 

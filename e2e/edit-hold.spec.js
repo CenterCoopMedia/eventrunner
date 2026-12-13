@@ -8,8 +8,9 @@
 // keeping the words they typed on screen unsaved, then takes it back after
 // the confirmation. A hold left by a browser that closed without letting go
 // is taken over in one step at phone width. On a full page, the holder is
-// asked and keeps the record, and the reader takes it over. Closing the
-// editor ends the hold.
+// asked and keeps the record, and the reader takes it over. An ask for a
+// record held in a hidden part of the page shows in the admin shell (#1910).
+// Closing the editor ends the hold.
 //
 // config/bootstrap is restored when the file is done.
 import { test, expect } from '@playwright/test';
@@ -229,5 +230,38 @@ test.describe.serial('one editor at a time', () => {
     await first.close();
     await second.close();
     await settingsHold.delete();
+  });
+
+  test('the holder of a record in a hidden part of the page sees an ask for it, at phone and desktop width', async () => {
+    test.setTimeout(240_000);
+    const heroHold = adminDb().collection('edit_holds').doc('cmsContent__hero');
+    await heroHold.delete();
+    await adminDb().collection('edit_holds').doc('config__theme').delete();
+    await adminDb().collection('edit_holds').doc('cmsPages__home').delete();
+    // The operator holds the home page image from Branding, then turns to another task.
+    const first = await operator.newPage();
+    await first.setViewportSize({ width: 390, height: 844 });
+    await first.goto('/admin/branding');
+    await expect.poll(async () => (await heroHold.get()).data()?.uid, SLOW_LOAD).toBe(operatorUid);
+    await first.getByRole('button', { name: 'Page style', exact: true }).click();
+    const request = first.getByRole('region', { name: 'Edit request' });
+
+    const second = await staff.newPage();
+    // With no image yet, the image editor sits in the hero section itself.
+    const heroPath = '/admin/pages/home?section=hero';
+    for (const [width, height, answer] of [[390, 844, 'Keep editing'], [1440, 900, `Give it to ${STAFF_NAME}`]]) {
+      await first.setViewportSize({ width, height });
+      await second.goto(heroPath);
+      await second.getByRole('button', { name: 'Ask to edit' }).click();
+      await expect(request).toContainText(`${STAFF_NAME} wants to edit the home page image.`);
+      await expect(request).toBeInViewport({ ratio: 1 });
+      await request.getByRole('button', { name: answer }).click();
+      await expect(request).toHaveCount(0);
+    }
+    await expect(bar(second).getByRole('status')).toHaveCount(0);
+    expect((await heroHold.get()).data()).toMatchObject({ uid: staffUid, handedOver: true });
+    await first.close();
+    await second.close();
+    await heroHold.delete();
   });
 });
