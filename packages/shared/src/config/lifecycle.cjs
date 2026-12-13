@@ -21,7 +21,7 @@
  * accident). Nothing here throws.
  */
 
-const { nowInZone } = require('../time.cjs');
+const { nowInZone } = require('../zoneClock.cjs');
 
 // Full naive ISO datetime, minute precision or better.
 const ISO_MINUTE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;

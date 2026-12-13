@@ -10,7 +10,7 @@
 // naming its room, so nothing scrolls sideways.
 import { useState } from 'react';
 import { sessionClockMinutes } from 'shared/time';
-import { formatSessionTimeRange } from '../../lib/eventTime.js';
+import { formatSessionTimeRange } from '../../lib/sessionTime.js';
 import { hiddenFromSite, sessionTimeText } from '../sessionDoc.js';
 import { clashWord, sessionSpan, shownRoomKey } from '../sessionWarnings.js';
 import { RecordState, StatusBadge } from './adminChrome.jsx';

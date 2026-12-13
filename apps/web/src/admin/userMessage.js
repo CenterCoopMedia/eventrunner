@@ -9,7 +9,8 @@
 // quietly; no message says the team was told, since that is not known when
 // the words appear.
 import { UNCONFIRMED_MESSAGE, isUnconfirmedError, isUnconfirmedFirestoreError } from '../lib/authedWrite.js';
-import { isClientErrorReportingEnabled, queueClientError } from '../lib/errorReporting.js';
+import { isClientErrorReportingEnabled } from '../lib/errorReporting.js';
+import { queueClientError } from '../lib/clientErrorReport.js';
 
 /** A read that got no answer. A read changes nothing. */
 export const UNREACHABLE_MESSAGE =

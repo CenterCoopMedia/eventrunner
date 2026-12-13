@@ -1,7 +1,7 @@
 // Optional calendar sync. Tokens stay in memory; only the dedicated
 // calendar id is saved locally, scoped to the Firebase account and project.
 import { GoogleAuthProvider, linkWithPopup, reauthenticateWithPopup } from 'firebase/auth';
-import { resolveSessionInstants } from './eventTime.js';
+import { resolveSessionInstants } from './sessionTime.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
 const SESSION_PROPERTY = 'eventrunner/sessionId';

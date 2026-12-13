@@ -14,7 +14,8 @@ import AuthContext from '../contexts/AuthContext.jsx';
 import ProfileContext from '../contexts/ProfileContext.jsx';
 import ToastContext from '../contexts/ToastContext.jsx';
 import Schedule from './Schedule.jsx';
-import { formatSessionTimeRange, zonedDateTime } from '../lib/eventTime.js';
+import { zonedDateTime } from '../lib/eventTime.js';
+import { formatSessionTimeRange } from '../lib/sessionTime.js';
 
 vi.mock('@generated/scheduleData.js', () => ({ default: [] }));
 vi.mock('@generated/speakersData.js', () => ({ speakers: [] }));

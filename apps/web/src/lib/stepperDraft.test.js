@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { applyDraft, clearStepperDrafts, draftEntries, readStepperDraft, writeStepperDraft } from './stepperDraft.js';
+import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from './stepperDraft.js';
+import { clearStepperDrafts } from './stepperDraftAccount.js';
 
 const accepts = (_key, value) => typeof value === 'string';
 

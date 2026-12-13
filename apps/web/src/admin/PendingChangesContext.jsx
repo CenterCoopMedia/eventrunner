@@ -5,7 +5,8 @@ import { useAdminApi } from './adminApi.js';
 import { COLLECTION_CHOICES, pendingSentence } from './collectionWords.js';
 import { subscribePendingCounts } from './pendingCountsSource.js';
 import { PendingChangesContext, usePendingChanges } from './pendingChangesValue.js';
-import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
+import { isClientErrorReportingEnabled } from '../lib/errorReporting.js';
+import { reportClientError } from '../lib/clientErrorReport.js';
 
 // A count that keeps failing is ours to fix, not the organizer's: the page
 // shows nothing for it and reports it once per browser session. One failure

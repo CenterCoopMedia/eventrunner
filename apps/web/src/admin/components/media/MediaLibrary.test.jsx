@@ -29,12 +29,12 @@ vi.mock('../../adminSource.js', () => ({
     return () => {};
   },
 }));
-vi.mock('../../../lib/mediaSource.js', async () => {
-  const actual = await vi.importActual('../../../lib/mediaSource.js');
+vi.mock('../../../lib/mediaUpload.js', async () => {
+  const actual = await vi.importActual('../../../lib/mediaUpload.js');
   return {
     ...actual,
-    // Only the file read is faked; assetUrl is a pure builder and runs for
-    // real (lib/mediaSource.test.js covers it).
+    // Only the file read is faked; the size and type checks run for real
+    // (lib/mediaSource.test.js covers them).
     fileToBase64: vi.fn(async () => 'ZmFrZQ=='),
   };
 });

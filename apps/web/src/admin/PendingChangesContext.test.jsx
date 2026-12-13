@@ -5,10 +5,13 @@ import { act, render } from '@testing-library/react';
 import { subscribeDirtyDrafts } from './pendingChangesSource.js';
 import { subscribePendingCounts } from './pendingCountsSource.js';
 import { PendingChangesProvider, resetPendingCountReportForTest, usePendingChanges } from './PendingChangesContext.jsx';
-import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
+import { isClientErrorReportingEnabled } from '../lib/errorReporting.js';
+import { reportClientError } from '../lib/clientErrorReport.js';
 
 vi.mock('../lib/errorReporting.js', () => ({
   isClientErrorReportingEnabled: vi.fn(() => true),
+}));
+vi.mock('../lib/clientErrorReport.js', () => ({
   reportClientError: vi.fn(async () => true),
 }));
 

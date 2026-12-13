@@ -36,7 +36,7 @@ import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedCha
 import { clashKey, endsAfterDay, roomClashes, roomKeys, roomWarning, rowClashes, speakerClashes } from '../sessionWarnings.js';
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import { NewTabNote } from '../../components/ExternalLink.jsx';
-import { formatSessionTimeRange } from '../../lib/eventTime.js';
+import { formatSessionTimeRange } from '../../lib/sessionTime.js';
 import {
   DestructiveConfirm,
   Notice,

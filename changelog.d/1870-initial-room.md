@@ -8,3 +8,8 @@
 - Public pages also load about 1.4 KB less compressed JavaScript before
   their first paint (#1870). The sign-in requests and the live-updates
   listener and feed now load with the code that uses them.
+- Public pages load about 2 KB less compressed JavaScript before their first
+  paint (#1870). The upload checks, the stepper draft forms, a session's time
+  formatting and the client error sender now load with the code that uses
+  them. First paint keeps the error listeners and the cleanup of another
+  account's drafts.

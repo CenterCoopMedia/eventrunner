@@ -5,7 +5,8 @@
 // volunteers, or a paste into any tool needs. It mirrors the printed
 // handout's completeness: every day, every session, every calling point,
 // the line and the room — and it adds nothing the page does not state.
-import { formatDayDate, formatSessionStart, formatSessionTimeRange } from './eventTime.js';
+import { formatDayDate } from './eventTime.js';
+import { formatSessionStart, formatSessionTimeRange } from './sessionTime.js';
 import { withCallingPoints } from './scheduleGrid.js';
 
 /** "A · Practice", or null where the session runs on no line. */

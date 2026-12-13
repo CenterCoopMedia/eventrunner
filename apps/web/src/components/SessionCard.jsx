@@ -13,7 +13,7 @@ import { useLocation } from 'react-router';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useContent } from '../contexts/ContentContext.jsx';
-import { formatSessionTimeRange } from '../lib/eventTime.js';
+import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import SpecimenLabel from './editorial/SpecimenLabel.jsx';
 import SavedCount from './session/SavedCount.jsx';
 import SessionActions from './session/SessionActions.jsx';

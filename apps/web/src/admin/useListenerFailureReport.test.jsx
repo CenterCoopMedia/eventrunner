@@ -3,10 +3,12 @@ import { act, renderHook } from '@testing-library/react';
 
 vi.mock('../lib/errorReporting.js', () => ({
   isClientErrorReportingEnabled: () => true,
+}));
+vi.mock('../lib/clientErrorReport.js', () => ({
   reportClientError: vi.fn(() => Promise.resolve(true)),
 }));
 
-const { reportClientError } = await import('../lib/errorReporting.js');
+const { reportClientError } = await import('../lib/clientErrorReport.js');
 const {
   LISTENER_REPORT_DELAY_MS,
   nothingToPublishMessage,

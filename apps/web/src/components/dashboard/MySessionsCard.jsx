@@ -15,7 +15,7 @@ import { usePublicContent as useContent } from '../../contexts/PublicLanguagePro
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useMyBookmarks } from '../../hooks/useMyBookmarks.js';
-import { formatSessionTimeRange } from '../../lib/eventTime.js';
+import { formatSessionTimeRange } from '../../lib/sessionTime.js';
 
 const SHOWN = 5;
 

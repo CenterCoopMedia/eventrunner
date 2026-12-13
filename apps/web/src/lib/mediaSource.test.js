@@ -20,18 +20,15 @@ vi.mock('../firebase.js', () => ({
 }));
 
 const {
-  PROFILE_PHOTO_MAX_BYTES,
-  PROFILE_PHOTO_TYPES,
   assetUrl,
   brandingSrc,
-  checkFile,
-  formatBytes,
   imageBlockSources,
   imageSizeSrcSet,
   peekImageSizeSrcSet,
   resetImageSizeCacheForTest,
   storagePath,
 } = await import('./mediaSource.js');
+const { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_TYPES, checkFile, formatBytes } = await import('./mediaUpload.js');
 
 const BUCKET = 'demo-run-of-show.appspot.com';
 

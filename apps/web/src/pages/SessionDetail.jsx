@@ -17,7 +17,7 @@ import ShareLink from '../components/ShareLink.jsx';
 import SessionFormat from '../components/session/SessionFormat.jsx';
 import SessionMaterialsList from '../components/SessionMaterialsList.jsx';
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
-import { formatSessionTimeRange } from '../lib/eventTime.js';
+import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { useDocumentDescription } from '../lib/useDocumentDescription.js';
 import { primaryActionClass } from '../components/controlClasses.js';

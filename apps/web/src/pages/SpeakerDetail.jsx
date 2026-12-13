@@ -33,7 +33,7 @@ import AssetImage from '../components/media/AssetImage.jsx';
 import Rule from '../components/editorial/Rule.jsx';
 import { PersonArt, useAvatarStyle } from '../components/editorial/Avatar.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
-import { formatSessionTimeRange } from '../lib/eventTime.js';
+import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { sortSessions } from '../lib/scheduleView.js';
 import { primaryActionClass } from '../components/controlClasses.js';

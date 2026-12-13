@@ -8,7 +8,7 @@ import SectionHead from '../editorial/SectionHead.jsx';
 import { SelectField } from '../forms/publicForm.jsx';
 import { Tab, TabList, TabPanel, Tabs } from '../forms/Tabs.jsx';
 import { useSessionSpeakerNames } from '../SessionCard.jsx';
-import { formatSessionTimeRange } from '../../lib/eventTime.js';
+import { formatSessionTimeRange } from '../../lib/sessionTime.js';
 import { selectOwnSpeakerSessions } from '../../lib/speakerSessions.js';
 import SpeakerSessionMaterials from './SpeakerSessionMaterials.jsx';
 import SpeakerDiscussionPoints, { useSpeakerDiscussion } from './SpeakerDiscussionPoints.jsx';

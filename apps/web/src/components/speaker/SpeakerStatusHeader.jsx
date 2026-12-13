@@ -5,7 +5,7 @@ import { getEventPhase } from 'shared/config/lifecycle';
 import EventCountdown from '../EventCountdown.jsx';
 import SectionHead from '../editorial/SectionHead.jsx';
 import { useEventClock } from '../../hooks/useEventClock.js';
-import { formatSessionTimeRange } from '../../lib/eventTime.js';
+import { formatSessionTimeRange } from '../../lib/sessionTime.js';
 import {
   nextSpeakerSession,
   selectOwnSpeakerSessions,

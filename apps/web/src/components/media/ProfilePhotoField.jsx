@@ -16,8 +16,8 @@ import {
   checkFile,
   formatBytes,
   typeLabel,
-  defaultAvatarUrl,
-} from '../../lib/mediaSource.js';
+} from '../../lib/mediaUpload.js';
+import { defaultAvatarUrl } from '../../lib/mediaSource.js';
 import { deleteOwnPhoto, uploadProfilePhoto } from '../../lib/photoUpload.js';
 import AssetImage from './AssetImage.jsx';
 import PhotoCrop from './PhotoCrop.jsx';

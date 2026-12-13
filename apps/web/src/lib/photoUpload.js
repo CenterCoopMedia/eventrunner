@@ -3,7 +3,7 @@
 import { connectStorageEmulator, deleteObject, getStorage, ref } from 'firebase/storage';
 import { app, auth } from '../firebase.js';
 import { emulatorPorts, useEmulators } from './firebaseSettings.js';
-import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_TYPES, checkFile, fileToBase64 } from './mediaSource.js';
+import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_TYPES, checkFile, fileToBase64 } from './mediaUpload.js';
 
 import { callAdminEndpoint } from '../admin/adminApi.js';
 

@@ -1,17 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  initErrorReporting,
+  isClientErrorReportingEnabled,
+  resetErrorReportingInstalledForTest,
+  resolveFunctionsOrigin,
+} from './errorReporting.js';
+import {
   DEDUPE_WINDOW_MS,
   MAX_REPORTS_PER_SESSION,
-  initErrorReporting,
   isBenignClientError,
-  isClientErrorReportingEnabled,
   reportClientError,
   reportFromRejectionEvent,
   reportFromWindowErrorEvent,
-  resetErrorReportingInstalledForTest,
   resetErrorReportingStateForTest,
-  resolveFunctionsOrigin,
-} from './errorReporting.js';
+} from './clientErrorReport.js';
 
 beforeEach(() => {
   resetErrorReportingStateForTest();

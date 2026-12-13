@@ -6,19 +6,18 @@
 // that grammar rejects by design — so display formatting lives here instead:
 // resolve day date + wall clock to a real instant in the configured IANA
 // zone, then let Intl render it back in that same zone. Nothing in this
-// module knows any event's dates or timezone (event-neutrality);
-// `getDay` is reused from the shared workspace package.
-import { getDay } from 'shared/time';
+// module knows any event's dates or timezone (event-neutrality). A session's
+// own times are in lib/sessionTime.js, which only schedule surfaces load.
 
 const DATE_RE = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 const TIME_24H_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 // The default keeps the existing English display and wall-clock arithmetic.
-const DISPLAY_LOCALE = 'en-US';
+export const DISPLAY_LOCALE = 'en-US';
 
 // Each display format keeps its last zone. A schedule usually renders one
 // zone for every row, and switching events should not grow the cache.
-function formatterForZone(locale, options) {
+export function formatterForZone(locale, options) {
   let lastZone;
   let formatter;
   return (timeZone) => {
@@ -39,17 +38,11 @@ const wallClockFormatter = formatterForZone(DISPLAY_LOCALE, {
   second: '2-digit',
   hour12: false,
 });
-const clockFormatter = formatterForZone(DISPLAY_LOCALE, {
-  hour: 'numeric',
-  minute: '2-digit',
-  hour12: true,
-});
-const spanishClockFormatter = formatterForZone('es', { hour: 'numeric', minute: '2-digit' });
 const datelineFormatter = formatterForZone(DISPLAY_LOCALE, {
   year: 'numeric', month: 'long', day: 'numeric',
 });
 
-function dateTimeFields(formatter, instant) {
+export function dateTimeFields(formatter, instant) {
   const fields = {};
   for (const { type, value } of formatter.formatToParts(instant)) {
     if (type !== 'literal') fields[type] = value;
@@ -114,11 +107,6 @@ export function zonedDateTime(dateStr, timeStr, timeZone) {
   }
 }
 
-function clockParts(instant, timeZone) {
-  const p = dateTimeFields(clockFormatter(timeZone), instant);
-  return { clock: `${p.hour}:${p.minute}`, period: p.dayPeriod ?? '' };
-}
-
 /** Short zone name ("EDT", or "GMT+5:30" where no abbreviation exists). */
 export function zoneLabel(timeZone, instant = new Date()) {
   try {
@@ -133,111 +121,6 @@ export function zoneLabel(timeZone, instant = new Date()) {
   } catch {
     return null;
   }
-}
-
-/**
- * Resolve a session's start/end to real Date instants on the event's wall
- * clock: `{ start, end, startDate, endDate }` (the last two are the
- * event-local "YYYY-MM-DD" the instant falls on — `endDate` rolls forward a
- * calendar day for a midnight-crossing session). `start`/`startDate` are
- * null when the day or start time cannot be resolved; `end`/`endDate` are
- * null when only the end is missing or malformed. This is the one place
- * that resolves a session's wall clock to instants — display formatting
- * (below) and calendar export (utils/calendar.js) both build on it, so a
- * DST or midnight-rollover fix here reaches both.
- */
-export function resolveSessionInstants(eventConfig, session) {
-  const timeZone = eventConfig?.timezone;
-  const day = getDay(eventConfig, session?.dayId);
-  if (!day || typeof timeZone !== 'string') {
-    return { start: null, end: null, startDate: null, endDate: null };
-  }
-
-  const start = zonedDateTime(day.date, session.startTime, timeZone);
-  if (!start) return { start: null, end: null, startDate: null, endDate: null };
-  let end = zonedDateTime(day.date, session.endTime, timeZone);
-  // A session ending after midnight ("23:30"–"00:15") resolves its wall
-  // clock on the *next* calendar day — roll both the instant and the ISO
-  // date forward one day so callers never see the session end before it
-  // starts.
-  let endDate = day.date;
-  if (end && end <= start) {
-    const rolled = zonedDateTime(rollDateForward(day.date), session.endTime, timeZone);
-    if (rolled) {
-      end = rolled;
-      endDate = rollDateForward(day.date);
-    }
-  }
-  return { start, end, startDate: day.date, endDate: end ? endDate : null };
-}
-
-/**
- * A session's time range on the event's wall clock, ready to render:
- * `{ startIso, startLabel, endIso, endLabel, zone, endZone }`; `zone` is
- * the start's and `endZone` the end's, which differ across a clock change. The shared AM/PM
- * period appears once, on the end ("9:30–10:00 AM"); ranges that cross
- * noon carry it on both sides ("11:30 AM–1:00 PM"). ISO strings are
- * event-local naive datetimes for <time dateTime>. Null when the session's
- * day or start time cannot be resolved; endIso/endLabel are null when only
- * the end is missing or malformed.
- */
-export function formatSessionTimeRange(eventConfig, session, language) {
-  const timeZone = eventConfig?.timezone;
-  const { start, end, startDate, endDate } = resolveSessionInstants(eventConfig, session);
-  if (!start) return null;
-
-  if (language === 'es') {
-    const clock = spanishClockFormatter(timeZone);
-    return {
-      startIso: `${startDate}T${session.startTime}`,
-      startLabel: clock.format(start),
-      endIso: end ? `${endDate}T${session.endTime}` : null,
-      endLabel: end ? clock.format(end) : null,
-      zone: zoneLabel(timeZone, start),
-      endZone: end ? zoneLabel(timeZone, end) : null,
-    };
-  }
-
-  const s = clockParts(start, timeZone);
-  const e = end ? clockParts(end, timeZone) : null;
-  const samePeriod = e !== null && s.period === e.period;
-
-  return {
-    startIso: `${startDate}T${session.startTime}`,
-    startLabel: samePeriod ? s.clock : `${s.clock} ${s.period}`.trim(),
-    endIso: end ? `${endDate}T${session.endTime}` : null,
-    endLabel: e ? `${e.clock} ${e.period}`.trim() : null,
-    zone: zoneLabel(timeZone, start),
-    endZone: end ? zoneLabel(timeZone, end) : null,
-  };
-}
-
-/**
- * A session's START on its own: `{ startIso, startLabel }`, with the AM/PM
- * always carried. Null where the session's day or start time cannot be
- * resolved.
- *
- * formatSessionTimeRange drops the period from the start of a range that
- * does not cross noon ("9:30–10:00 AM"), which is right for a range and
- * wrong for a time standing alone — a schedule-grid row header reading
- * "9:00" states half a time. Asking the same formatter for a range with no
- * end is what makes the period come back, so there is still one formatter
- * and one set of rules about how a time reads.
- *
- * @param {object} eventConfig
- * @param {object} session
- * @returns {{ startIso: string, startLabel: string }|null}
- */
-export function formatSessionStart(eventConfig, session, language) {
-  const range = formatSessionTimeRange(eventConfig, { ...session, endTime: null }, language);
-  return range ? { startIso: range.startIso, startLabel: range.startLabel } : null;
-}
-
-/** "YYYY-MM-DD" one calendar day later, UTC-safe (no local-timezone DST). */
-function rollDateForward(dateStr) {
-  const [y, mo, d] = dateStr.split('-').map(Number);
-  const next = new Date(Date.UTC(y, mo - 1, d + 1));
-  return next.toISOString().slice(0, 10);
 }
 
 /**

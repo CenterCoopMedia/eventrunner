@@ -18,7 +18,7 @@ import {
   checkFile,
   formatBytes,
   typeLabel,
-} from '../../../lib/mediaSource.js';
+} from '../../../lib/mediaUpload.js';
 import {
   FieldError,
   TextAreaField,

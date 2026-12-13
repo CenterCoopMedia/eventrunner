@@ -16,7 +16,7 @@
 // line rather than with buttons that fail.
 import { useId, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext.jsx';
-import { formatBytes } from '../../../lib/mediaSource.js';
+import { formatBytes } from '../../../lib/mediaUpload.js';
 import { AdminEmptyState, AdminLoadingState, StatusBadge } from '../adminChrome.jsx';
 import {
   Notice,

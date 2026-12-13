@@ -12,7 +12,7 @@
 // in these handlers, which check `speakers/{id}.uid === caller uid`
 // instead (functions/src/speakers/profile.cjs's gateSpeakerSelfOrAdmin).
 import { callAdminEndpoint } from '../admin/adminApi.js';
-import { checkFile, fileToBase64, formatBytes, typeLabel } from './mediaSource.js';
+import { checkFile, fileToBase64, formatBytes, typeLabel } from './mediaUpload.js';
 
 /** Mirrors functions/src/media/upload.cjs SPEAKER_PHOTO_TYPES — keep in step. */
 export const SPEAKER_PHOTO_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/webp']);

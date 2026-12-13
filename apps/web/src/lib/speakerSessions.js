@@ -4,7 +4,7 @@
 // carries the account's canonical `speakerId`. Names are display text and are
 // never identity. The public schedule projection is the source: this helper
 // neither reads nor accepts another speaker's private profile.
-import { resolveSessionInstants } from './eventTime.js';
+import { resolveSessionInstants } from './sessionTime.js';
 
 function resolvedStart(eventConfig, session) {
   return resolveSessionInstants(eventConfig, session).start?.getTime() ?? null;

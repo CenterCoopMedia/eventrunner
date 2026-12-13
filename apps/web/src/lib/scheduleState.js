@@ -10,7 +10,7 @@
 // them for a sighted reader. Reduced motion changes nothing here — there is
 // no motion to reduce; the marks are static text that arrives with the
 // render.
-import { resolveSessionInstants } from './eventTime.js';
+import { resolveSessionInstants } from './sessionTime.js';
 
 /**
  * Whether a session is running or finished at `now`.

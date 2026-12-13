@@ -32,7 +32,7 @@ import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { sessionMovement } from 'shared/venue';
 import TransferLine from './TransferLine.jsx';
-import { formatSessionStart } from '../lib/eventTime.js';
+import { formatSessionStart } from '../lib/sessionTime.js';
 
 /**
  * @param {{

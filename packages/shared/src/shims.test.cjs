@@ -13,10 +13,11 @@ const { pathToFileURL } = require('node:url');
 const SRC = __dirname;
 const PACKAGE_ROOT = path.join(SRC, '..');
 
-// Internal generated data: only theme.cjs requires the catalog and only
-// themeAppearance.cjs its first-paint subset, and the exports map names
-// neither.
-const NO_SHIM = new Set(['presetAppearance.cjs', 'presetCatalog.cjs']);
+// Internal modules the exports map does not name. Generated data: only
+// theme.cjs requires the catalog and only themeAppearance.cjs its first-paint
+// subset. zoneClock.cjs is the first-paint part of time.cjs, which
+// config/lifecycle.cjs requires without the rest.
+const NO_SHIM = new Set(['presetAppearance.cjs', 'presetCatalog.cjs', 'zoneClock.cjs']);
 
 function listModules(dir) {
   const out = [];
@@ -47,7 +48,7 @@ async function compare(cjsFile, mjsFile) {
 
 const modules = listModules(SRC);
 
-test('every module has a shim, except the internal preset catalog files', () => {
+test('every module has a shim, except the internal modules', () => {
   const withoutShim = modules
     .filter((file) => !fs.existsSync(file.replace(/\.cjs$/, '.mjs')))
     .map((file) => path.relative(SRC, file));

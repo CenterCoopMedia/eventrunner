@@ -24,10 +24,9 @@ import { submitFeedback } from './feedbackApi.js';
 import {
   initErrorReporting,
   isClientErrorReportingEnabled,
-  reportClientError,
   resetErrorReportingInstalledForTest,
-  resetErrorReportingStateForTest,
 } from './errorReporting.js';
+import { reportClientError, resetErrorReportingStateForTest } from './clientErrorReport.js';
 
 /** Stands in for a real deployment's env: an origin IS resolvable here. */
 const DEMO_ENV = {

@@ -11,7 +11,8 @@
 // ordering applies here, and SpeakerProfile.jsx is what removes the
 // replaced object after a save commits.
 import { useEffect, useId, useRef, useState } from 'react';
-import { checkFile, defaultAvatarUrl } from '../../lib/mediaSource.js';
+import { defaultAvatarUrl } from '../../lib/mediaSource.js';
+import { checkFile } from '../../lib/mediaUpload.js';
 import {
   SPEAKER_PHOTO_MAX_BYTES,
   SPEAKER_PHOTO_TYPES,

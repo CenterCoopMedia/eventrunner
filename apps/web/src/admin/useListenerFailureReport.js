@@ -6,7 +6,8 @@
 // counted only when the server accepted the report.
 import { useEffect, useRef, useState } from 'react';
 import { useLastAdminWrite } from './adminWriteClock.js';
-import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
+import { isClientErrorReportingEnabled } from '../lib/errorReporting.js';
+import { reportClientError } from '../lib/clientErrorReport.js';
 
 export const LISTENER_REPORT_DELAY_MS = 30_000;
 

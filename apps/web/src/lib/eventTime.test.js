@@ -9,11 +9,10 @@ import {
   eventDateRangeLabel,
   formatDayDate,
   formatEventDateRange,
-  formatSessionStart,
-  formatSessionTimeRange,
   resolveEventStart,
   zonedDateTime,
 } from './eventTime.js';
+import { formatSessionStart, formatSessionTimeRange } from './sessionTime.js';
 
 describe('zonedDateTime', () => {
   it('resolves a real calendar date', () => {

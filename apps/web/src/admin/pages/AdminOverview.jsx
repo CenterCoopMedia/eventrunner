@@ -36,7 +36,7 @@
 // the page, and is reported to the team.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { reportClientError } from '../../lib/errorReporting.js';
+import { reportClientError } from '../../lib/clientErrorReport.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { zoneLabel } from '../../lib/eventTime.js';
 import { useAdminApi } from '../adminApi.js';

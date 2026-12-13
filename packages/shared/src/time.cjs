@@ -16,6 +16,10 @@
  * for the whole day.
  */
 
+// The public site's first paint needs only nowInZone (config/lifecycle.cjs),
+// so it lives in its own module and the rest of this one stays out of it.
+const { nowInZone } = require('./zoneClock.cjs');
+
 // Clock shapes parseSessionDatetime accepts without failing: 12-hour clock,
 // hour 1-12, optional minutes 00-59, AM/PM. Out-of-range values ("12:99 AM",
 // "25:00 PM") are rejected rather than best-effort coerced.
@@ -26,33 +30,6 @@ const CLOCK_TIME_RE = /^(?:1[0-2]|[1-9])(?::[0-5]\d)?\s*(AM|PM)$/i;
 // deliberately rejected (fail closed) — see module doc.
 const ISO_DATETIME_RE =
   /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
-
-/**
- * Current wall-clock in an IANA timezone as a naive ISO string
- * ("YYYY-MM-DDTHH:MM:SS"), suitable for lexicographic moment compare
- * against other strings of the same shape in the same zone.
- *
- * eventDateTime.cjs `wallParts` reads the same parts. This module keeps its
- * own because it is in the public site's first paint and that one is not.
- *
- * @param {string} timezone - IANA zone, e.g. "America/New_York"
- * @param {Date} [now]
- * @returns {string}
- */
-function nowInZone(timezone, now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit',
-    hour12: false,
-  }).formatToParts(now).reduce((acc, p) => {
-    if (p.type !== 'literal') acc[p.type] = p.value;
-    return acc;
-  }, {});
-  // Some ICU builds render midnight as "24" in hour12:false mode.
-  const hour = parts.hour === '24' ? '00' : parts.hour;
-  return `${parts.year}-${parts.month}-${parts.day}T${hour}:${parts.minute}:${parts.second}`;
-}
 
 /**
  * Look up a configured event day by its stable id.
