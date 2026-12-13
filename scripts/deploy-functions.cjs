@@ -782,6 +782,8 @@ async function main({
 }
 
 if (require.main === module) {
+  // The inventory reads run in this process, outside the CLI child.
+  require('./lib/google-fetch.cjs').installGoogleFetch();
   main()
     .then((code) => { process.exitCode = code; })
     .catch((error) => {
