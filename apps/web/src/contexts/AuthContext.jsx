@@ -167,7 +167,7 @@ export function AuthProvider({ children }) {
   // Admin probes (see module comment and lib/adminProbe.js). Run once per
   // signed-in user, and again on refreshAdminStatus.
   //
-  // A failed check, including a probe module that could not load, shows
+  // A failed check shows
   // "We could not check your admin access" with a retry, never the shell.
   // The one exception is an admin this page session already confirmed with
   // the server: a failed recheck keeps that verdict, so a network blip
@@ -177,7 +177,11 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!user) return undefined;
     let cancelled = false;
-    import('../lib/adminProbe.js').then(({ probeAdmin }) => probeAdmin()).catch(() => null).then((answer) => {
+    // A failed import stays unhandled on purpose: a browser keeps a failed
+    // module load for the page, so a retry here would fail the same way.
+    // AsyncChunkRecovery reloads onto the current build once and then shows
+    // its reload control. probeAdmin itself never rejects.
+    import('../lib/adminProbe.js').then(({ probeAdmin }) => probeAdmin()).then((answer) => {
       if (cancelled) return;
       setVerdict(answer ? { user, ...answer, checkFailed: false } : (current) => (current?.user === user && current.status === 'admin'
         ? { ...current, recheckPending: true }
