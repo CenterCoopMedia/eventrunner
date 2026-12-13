@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const zlib = require('node:zlib');
 const sharp = require('sharp');
 const { readImageHeader } = require('./image-header.cjs');
 
@@ -38,6 +39,28 @@ test('reads the upright size of a turned photo, as the browser draws it', async 
   // A WebP's EXIF follows the image data; cut off before it, the size is unknown.
   const webp = files.webp;
   assert.equal(readImageHeader(webp.subarray(0, webp.indexOf('EXIF'))), null);
+});
+
+test('leaves the size unknown when the bytes read end before the EXIF orientation', async () => {
+  // A valid PNG with a 70 KB text chunk ahead of its eXIf chunk, so a 64 KB
+  // read ends before the orientation.
+  const turned = await sharp({ create: { ...SIZE, channels: 3, background: { r: 51, g: 102, b: 153 } } })
+    .png().withMetadata({ orientation: 6 }).toBuffer();
+  const ihdrEnd = 8 + 25;
+  const text = Buffer.concat([Buffer.from('Comment\0', 'latin1'), Buffer.alloc(70000, 'x')]);
+  const chunk = Buffer.alloc(12 + text.length);
+  chunk.writeUInt32BE(text.length, 0);
+  chunk.write('tEXt', 4, 'latin1');
+  text.copy(chunk, 8);
+  chunk.writeUInt32BE(zlib.crc32(chunk.subarray(4, 8 + text.length)), 8 + text.length);
+  const file = Buffer.concat([turned.subarray(0, ihdrEnd), chunk, turned.subarray(ihdrEnd)]);
+  assert.equal((await sharp(file).metadata()).orientation, 6);
+  assert.deepEqual(readImageHeader(file), { width: SIZE.height, height: SIZE.width });
+  assert.equal(readImageHeader(file.subarray(0, 65536)), null);
+  // A WebP cut inside its EXIF chunk is unknown too.
+  const webp = await sharp({ create: { ...SIZE, channels: 3, background: { r: 51, g: 102, b: 153 } } })
+    .webp().withMetadata({ orientation: 6 }).toBuffer();
+  assert.equal(readImageHeader(webp.subarray(0, webp.indexOf('EXIF') + 12)), null);
 });
 
 test('reads an SVG size in pixels, taking a missing side from the viewBox', () => {

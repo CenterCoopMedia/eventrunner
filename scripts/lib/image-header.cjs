@@ -15,37 +15,42 @@
 function readImageHeader(bytes) {
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const size = png(buf) || gif(buf) || webp(buf) || jpeg(buf) || svg(buf);
-  if (!(size?.width > 0 && size?.height > 0)) return null;
+  // A null orientation is one the bytes read could not settle: the upright
+  // size is unknown, so no size beats a wrong one.
+  if (!(size?.width > 0 && size?.height > 0) || size.orientation === null) return null;
   const turned = size.orientation >= 5 && size.orientation <= 8;
   return turned ? { width: size.height, height: size.width } : { width: size.width, height: size.height };
 }
 
 // The orientation tag (0x0112) in IFD0 of an EXIF block: the TIFF byte-order
 // mark, after an "Exif\0\0" prefix where the writer adds one. 1 (upright)
-// when it is absent or unreadable.
+// when the tag is absent or the block is not TIFF; null when the bytes read
+// end before the tag could be found.
 function exifOrientation(buf, at) {
   const start = buf.toString('latin1', at, at + 6) === 'Exif\0\0' ? at + 6 : at;
-  if (start + 8 > buf.length) return 1;
+  if (start + 8 > buf.length) return null;
   const order = buf.toString('latin1', start, start + 2);
   if (order !== 'II' && order !== 'MM') return 1;
   const u16 = (at) => (order === 'II' ? buf.readUInt16LE(at) : buf.readUInt16BE(at));
   const u32 = (at) => (order === 'II' ? buf.readUInt32LE(at) : buf.readUInt32BE(at));
   const ifd = start + u32(start + 4);
-  if (ifd + 2 > buf.length) return 1;
-  for (let entry = ifd + 2, end = entry + 12 * u16(ifd); entry < end && entry + 12 <= buf.length; entry += 12) {
+  if (ifd + 2 > buf.length) return null;
+  for (let entry = ifd + 2, end = entry + 12 * u16(ifd); entry < end; entry += 12) {
+    if (entry + 12 > buf.length) return null;
     if (u16(entry) === 0x0112) return u16(entry + 8);
   }
   return 1;
 }
 
-// A PNG's EXIF block is an eXIf chunk before the image data.
+// A PNG's EXIF block is an eXIf chunk before the image data. Until the walk
+// reaches the image data, an eXIf chunk may still follow.
 function png(buf) {
   if (buf.length < 24 || buf.readUInt32BE(0) !== 0x89504e47 || buf.toString('latin1', 12, 16) !== 'IHDR') return null;
-  let orientation = 1;
+  let orientation = null;
   for (let offset = 8; offset + 8 <= buf.length;) {
     const type = buf.toString('latin1', offset + 4, offset + 8);
     if (type === 'eXIf') { orientation = exifOrientation(buf, offset + 8); break; }
-    if (type === 'IDAT') break;
+    if (type === 'IDAT') { orientation = 1; break; }
     offset += 12 + buf.readUInt32BE(offset);
   }
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20), orientation };
@@ -61,15 +66,13 @@ function webp(buf) {
   const chunk = buf.toString('latin1', 12, 16);
   if (chunk === 'VP8X') {
     // Only an extended file carries EXIF, in a chunk after the image data.
-    // Its flag says it is there; past the bytes read, the upright size is
-    // unknown.
+    // Its flag says it is there.
     let orientation = buf[20] & 0x08 ? null : 1;
-    for (let offset = 12; offset + 8 <= buf.length;) {
+    for (let offset = 12; orientation === null && offset + 8 <= buf.length;) {
       const size = buf.readUInt32LE(offset + 4);
       if (buf.toString('latin1', offset, offset + 4) === 'EXIF') { orientation = exifOrientation(buf, offset + 8); break; }
       offset += 8 + size + (size % 2);
     }
-    if (orientation === null) return null;
     return { width: buf.readUIntLE(24, 3) + 1, height: buf.readUIntLE(27, 3) + 1, orientation };
   }
   if (chunk === 'VP8L' && buf[20] === 0x2f) {
