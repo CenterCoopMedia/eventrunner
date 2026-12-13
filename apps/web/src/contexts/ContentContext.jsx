@@ -361,7 +361,7 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
     ...value,
     isPending: (name) => neededCollections.includes(name) && streamAnswers(name)
       && overlay[overlayKey(name)] == null,
-    retry: (name) => sessionRef.current?.retry?.(name),
+    retry: (name) => sessionRef.current.retry(name),
   }), [value, neededCollections, overlay]);
 
   return <ContentContext.Provider value={contextValue}>{children}</ContentContext.Provider>;

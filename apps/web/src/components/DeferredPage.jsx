@@ -51,8 +51,7 @@ export default function DeferredPage({ component: Component, label, name, shape 
   // page whose data has not answered draws it (useContentWait.jsx).
   const shaped = PAGE_SHAPES.has(shape);
   const wait = (words, more) => {
-    const own = words == null ? { label: text(`Loading ${label}…`, 'Cargando…'), figure } : { label: words };
-    const status = <LoadingState pageLoad {...own} shape={shape} {...more} inline={shaped || frame?.inline} rows={shaped ? 0 : frame?.rows} />;
+    const status = <LoadingState pageLoad label={words || text(`Loading ${label}…`, 'Cargando…')} figure={words ? undefined : figure} shape={shape} {...more} inline={shaped || frame?.inline} rows={shaped ? 0 : frame?.rows} />;
     return shaped ? <PageShape shape={shape} status={status} /> : <InFrame frame={frame}>{status}</InFrame>;
   };
 

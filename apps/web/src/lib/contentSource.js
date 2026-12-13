@@ -28,14 +28,12 @@ import { recordPublicRead, readSavedPublicBuild } from './savedPublicBuild.js';
 // data from the demo fixture.
 const NO_OVERLAY = () => {};
 
-// The demo build answers only cmsUpdates at runtime (below); every other
-// stream there keeps its snapshot and never answers.
-const DEMO_LIVE = new Set(['cmsUpdates']);
-
-/** Whether a live answer will arrive for this stream (ContentContext's isPending). */
-export function streamAnswers(name) {
-  return !IS_DEMO || DEMO_LIVE.has(name);
-}
+/**
+ * Whether a live answer will arrive for this stream (ContentContext's
+ * isPending). The demo build answers only cmsUpdates (below); every other
+ * stream there keeps its snapshot.
+ */
+export const streamAnswers = (name) => !IS_DEMO || name === 'cmsUpdates';
 
 /**
  * Subscribe to `speakers_public`, the one-way projection of the canonical
@@ -95,7 +93,7 @@ export function subscribeSpeakersPublic(onNext) {
  */
 export function subscribeContentCollection(name, readSource, onNext, onConfirmed) {
   if (IS_DEMO) {
-    if (!DEMO_LIVE.has(name)) return NO_OVERLAY;
+    if (!streamAnswers(name)) return NO_OVERLAY;
     let active = true;
     import('../../../../scripts/lib/demo-updates.json').then(({ default: updates }) => {
       if (active) onNext(updates);
