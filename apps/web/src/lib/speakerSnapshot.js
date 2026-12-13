@@ -25,10 +25,11 @@ export function readServedSpeaker(slug) {
 
 // The served record's fields replace the snapshot's for that speaker, so a
 // name or credit edited since the deploy does not show its old text until
-// the live speakers answer (#1907).
+// the live speakers answer (#1907). Matched by id, not slug: a slug freed by
+// a rename or delete can belong to another speaker by now.
 function withServedSpeaker(list) {
   const served = readServedSpeaker();
-  return served ? list.map((speaker) => (speaker.slug === served.slug ? { ...speaker, ...served } : speaker)) : list;
+  return served?.id ? list.map((speaker) => (speaker.id === served.id ? { ...speaker, ...served } : speaker)) : list;
 }
 
 /** @returns {Promise<void>} resolves once the snapshot is available */

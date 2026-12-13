@@ -524,7 +524,7 @@ async function resolveRouteSubject({ db, config, path }) {
       // has one — presence IS publication (speakers/projection.cjs).
       const snap = await db.collection('speakers_public').where('slug', '==', second).limit(1).get();
       const doc = snap.docs[0];
-      return doc ? { kind: 'speaker', doc: doc.data() } : null;
+      return doc ? { kind: 'speaker', id: doc.id, doc: doc.data() } : null;
     }
     const snap = await db.collection('cmsSchedule').doc(second).get();
     const data = snap.exists ? snap.data() : null;
@@ -840,7 +840,7 @@ function jsonLdPayload(data) {
 // A directly opened speaker page draws its loading frame from these fields
 // of the speaker's public record, the same record the app's speakers data
 // holds, so the frame's lines match the page before that data loads (#1907).
-const SPEAKER_OUTLINE_FIELDS = ['slug', 'displayName', 'pronouns', 'jobTitle', 'organization', 'headshotPath', 'socialHandles'];
+const SPEAKER_OUTLINE_FIELDS = ['id', 'slug', 'displayName', 'pronouns', 'jobTitle', 'organization', 'headshotPath', 'socialHandles'];
 
 // Every field is present, null when the record has none: the app lays these
 // over its deploy-time snapshot, so a field cleared since the deploy must
@@ -941,7 +941,7 @@ function resolveRouteMeta({ config, subject, path, address, requestedLanguage, s
       title: titled(name),
       description: excerpt(subject.doc.bio) || role || eventDescription,
       ogType: 'profile',
-      speaker: speakerOutline(subject.doc),
+      speaker: speakerOutline({ ...subject.doc, id: subject.id }),
     };
   }
   // A page.

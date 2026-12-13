@@ -902,6 +902,7 @@ test('routeMeta: a speaker route serves the record its loading frame draws, esca
   const body = res.sent.match(/<script type="application\/json" id="speaker-outline">([^<]*)<\/script>/);
   assert.ok(body, 'one outline script, not closed early by the record');
   assert.deepEqual(JSON.parse(body[1]), {
+    id: 'sp-1',
     slug: 'rae-okonkwo',
     displayName: 'Rae Okonkwo',
     pronouns: 'she/her',

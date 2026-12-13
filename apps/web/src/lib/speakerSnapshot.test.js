@@ -26,12 +26,18 @@ describe('speaker snapshot and the served record (issue 1907)', () => {
   afterEach(() => document.getElementById('speaker-outline')?.remove());
 
   it('takes the served fields over a snapshot entry edited after the deploy', async () => {
-    serve({ slug: 'ann', displayName: 'Ann Example Edited Since The Deploy', pronouns: 'they/them', headshotPath: null });
+    serve({ id: 'a', slug: 'ann', displayName: 'Ann Example Edited Since The Deploy', pronouns: 'they/them', headshotPath: null });
     const [ann, bo] = await loadedSnapshot();
     expect(ann).toEqual({
       id: 'a', slug: 'ann', displayName: 'Ann Example Edited Since The Deploy', pronouns: 'they/them', headshotPath: null, bio: 'Snapshot bio.',
     });
     expect(bo.displayName).toBe('Bo Example');
+  });
+
+  it('leaves the snapshot entry alone when its slug now belongs to another speaker', async () => {
+    serve({ id: 'z', slug: 'ann', displayName: 'Zed Newcomer', headshotPath: 'zed.jpg' });
+    const [ann] = await loadedSnapshot();
+    expect(ann).toMatchObject({ id: 'a', displayName: 'Ann Example', headshotPath: 'old.jpg' });
   });
 
   it('keeps the snapshot when nothing is served, or the record is unreadable', async () => {
