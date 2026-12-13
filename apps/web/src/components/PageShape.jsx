@@ -254,13 +254,15 @@ function SpeakerShape({ status }) {
               page's does; with neither, one line at its size. */}
           <div className={speaker ? H1 : `${H1} page-shape__name`}>{speaker ? <Label text={words(speaker.displayName)} /> : <Bar wide />}</div>
         </div>
-        {!speaker || words(speaker.pronouns) ? <p className="mt-2xs text-body">{speaker ? <Label text={words(speaker.pronouns)} /> : <Bar />}</p> : null}
-        {!speaker || affiliation ? <p className="mt-2xs font-data text-caption">{speaker ? <Label text={affiliation} /> : <Bar wide />}</p> : null}
-        {socials.length > 0 ? (
+        {/* With no speaker, each line draws as most speakers' pages do (the
+            shelf, #1907). */}
+        {(speaker ? words(speaker.pronouns) : speakerShelf.pronouns) ? <p className="mt-2xs text-body">{speaker ? <Label text={words(speaker.pronouns)} /> : <Bar />}</p> : null}
+        {(speaker ? affiliation : speakerShelf.credit) ? <p className="mt-2xs font-data text-caption">{speaker ? <Label text={affiliation} /> : <Bar wide />}</p> : null}
+        {(speaker ? socials.length > 0 : speakerShelf.links) ? (
           <div className="mt-xs flex flex-wrap gap-x-md gap-y-2xs">
-            {socials.map(([label, handle]) => (
+            {speaker ? socials.map(([label, handle]) => (
               <span key={label} className="font-data text-caption"><Label text={`${label}: ${handle}`} /></span>
-            ))}
+            )) : <span className="font-data text-caption"><Bar /></span>}
           </div>
         ) : null}
         <div className="mt-sm flex flex-wrap items-center gap-xs">
