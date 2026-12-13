@@ -19,7 +19,7 @@ Local paired runs of `main` at `04712782` and of the change used the hosted buil
 
 Initial JavaScript grows by 49 gzip bytes in the normal build (132,947 to 132,996). The demo build measures 133,931 gzip bytes against its 133,963 limit. The demo never loads App Check.
 
-
+## 2026-11-19 – Route-only helpers leave the entry (#1122)
 
 Production builds of `5d286454` and the split used Node 22.23.5 and gzip level 9. Both modes still have three initial JavaScript chunks.
 
