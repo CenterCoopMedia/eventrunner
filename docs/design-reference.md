@@ -157,7 +157,7 @@ They take the site's own ink and never carry a colour of their own, so a set can
 
 **Header mark.** The set's nameplate mark shows beside the event name only when **Show a small drawing beside the event name** is on. It is off for every event until staff turn it on, and it never stands in for a logo. The section mark slot is drawn for every set but no public page renders it yet.
 
-**Held-up figure.** A wait past one second shows a small figure drawn in the set: The seedling waves, the bird pecks, the compass needle hunts, the cat's tail swishes. With no set, the ampersand rocks on its heel. At ten seconds the gesture turns the other way, and it moves until the wait ends. Busy buttons show the ampersand at 20px. The admin keeps its ring.
+**Held-up figure.** A wait past one second shows a small figure drawn in the set: The seedling waves, the bird pecks, the compass needle hunts, the cat's tail swishes. With no set, the ampersand rocks on its heel. At ten seconds the gesture turns the other way, and it moves until the wait ends. Busy buttons show the ampersand centred in their end padding, so their width does not change. A busy bookmark turns its star into the ampersand. The admin keeps its ring.
 
 **Engine.** `config/theme.motifSet` names the set; `data-motif-set` on the root element does the switching, because a custom property cannot rewrite the asset another custom property points at. A motif renders as a `mask-image` painted with the ink token, or as an inline SVG symbol reading `currentColor` — never as an `<img>`, never as a `url()` fill.
 

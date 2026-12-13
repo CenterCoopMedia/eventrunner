@@ -7,8 +7,11 @@ import '../components/heldFigure.css';
 // waiting stage to `data-held-stage` while the control owns the figure, and
 // heldFigure.css draws the ampersand from it. React never sets that
 // attribute, so a render leaves it alone. `data-held-still` marks a control
-// whose stage its author sets, as the specimen book does.
-const BUSY = ':is(.public-action, .public-text-control)[aria-busy="true"]:not([data-held-still])';
+// whose stage its author sets, as the specimen book does. A text control has
+// no padding to draw the figure in (#618): it joins the queue only when it
+// carries its own 1em glyph slot (`data-held-slot`, the bookmark), where
+// heldFigure.css draws the ampersand, so the owner always draws the figure.
+const BUSY = ':is(.public-action, .public-text-control[data-held-slot])[aria-busy="true"]:not([data-held-still])';
 const timers = new WeakMap();
 const stages = new Map();
 
@@ -63,7 +66,9 @@ export function installBusyControlFigures(root = document) {
       }
     }
   });
-  observer.observe(root, { subtree: true, childList: true, attributeFilter: ['aria-busy'] });
+  // A bookmark can lose its glyph slot while still busy (a new account's
+  // profile loading); watching the slot mark too lets it leave the queue.
+  observer.observe(root, { subtree: true, childList: true, attributeFilter: ['aria-busy', 'data-held-slot'] });
   return () => {
     observer.disconnect();
     unsubscribe();

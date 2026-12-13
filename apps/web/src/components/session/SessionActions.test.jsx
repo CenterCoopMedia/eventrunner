@@ -11,6 +11,7 @@ import ProfileContext from '../../contexts/ProfileContext.jsx';
 import { ToastProvider } from '../../contexts/ToastContext.jsx';
 import SessionActions from './SessionActions.jsx';
 import { getDeviceBookmarks, removeDeviceBookmarks, setDeviceBookmarked } from '../../lib/deviceBookmarks.js';
+import { installBusyControlFigures } from '../../lib/busyControlFigures.js';
 
 const setSessionBookmarkedMock = vi.fn();
 vi.mock('../../lib/bookmarksSource.js', () => ({
@@ -252,6 +253,55 @@ describe('BookmarkAction', () => {
     } finally {
       write.mockRestore();
     }
+  });
+
+  it('joins the one-figure queue with its own 1em glyph slot during a held write, keeping the label', async () => {
+    vi.useFakeTimers();
+    const uninstall = installBusyControlFigures(document.body);
+    try {
+      let finish;
+      setSessionBookmarkedMock.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+      renderActions({
+        features: { sessionBookmarks: true },
+        auth: { user: { uid: 'u1' } },
+        profile: { attendeeAccess: true, profileReady: true, profileConfirmed: true, status: 'ready' },
+        bookmarked: false,
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Bookmark$/i }));
+      const button = screen.getByRole('button', { name: /^Bookmarked$/i });
+      const glyph = button.querySelector('[data-held-glyph]');
+      expect(button).toHaveAttribute('aria-busy', 'true');
+      expect(button).toHaveAttribute('data-held-slot');
+      expect(glyph).toHaveClass('w-[1em]');
+      // Let the observer see the busy attribute before the clock moves.
+      await act(() => Promise.resolve());
+      await act(async () => { vi.advanceTimersByTime(999); });
+      expect(button).not.toHaveAttribute('data-held-stage');
+      await act(async () => { vi.advanceTimersByTime(1); });
+      // heldFigure.css draws the ampersand over the star from this stage.
+      expect(button).toHaveAttribute('data-held-stage', 'active');
+      expect(glyph.textContent).toBe('★');
+      expect(button).toHaveAccessibleName('Bookmarked');
+      await act(async () => { finish({ bookmarked: true, count: 1 }); });
+      expect(button).not.toHaveAttribute('aria-busy');
+      expect(button).not.toHaveAttribute('data-held-stage');
+    } finally {
+      uninstall();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps its glyph slot while the profile loads, so a long check still queues for the figure', () => {
+    renderActions({
+      features: { sessionBookmarks: true },
+      auth: { user: { uid: 'u1' } },
+      profile: { attendeeAccess: false, status: 'pending-account', profileConfirmed: false, profileReady: false },
+    });
+    const checking = screen.getByRole('button', { name: 'Checking your saved sessions…' });
+    expect(checking).toHaveAttribute('aria-busy', 'true');
+    expect(checking).toHaveAttribute('data-held-slot');
+    expect(checking.querySelector('[data-held-glyph]')).toHaveClass('w-[1em]');
+    expect(checking.querySelector('[data-held-glyph]').textContent).toBe('\u00a0');
   });
 
   it('lets an approved attendee toggle the bookmark, optimistically', () => {
