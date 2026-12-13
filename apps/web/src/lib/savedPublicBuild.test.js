@@ -29,13 +29,13 @@ it('tracks current server confirmation for each dataset and ages interrupted rea
   }
 });
 
-it('uses the network for account routes and keeps My schedule code usable within the saved app', () => {
+it('uses the network for account routes and keeps My schedule in the saved app', () => {
   for (const path of ['/signin', '/tickets', '/profile/organization', '/schedule/user/reader', '/admin/content']) {
     expect(needsNetworkDocument(path, '')).toBe(true);
   }
   expect(needsNetworkDocument('/schedule/session', '?preview=1')).toBe(true);
   expect(needsNetworkDocument('/schedule/session', '?lang=es')).toBe(false);
-  expect(isNetworkOnlyPath('/schedule/mine')).toBe(true);
+  expect(isNetworkOnlyPath('/schedule/mine')).toBe(false);
   expect(needsNetworkDocument('/schedule/mine', '')).toBe(false);
 });
 

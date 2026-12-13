@@ -21,6 +21,23 @@ export function networkOnlyPageModules(webRoot) {
   return modules;
 }
 
+/**
+ * Fixed app pages under a saved content page (/schedule/mine under
+ * /schedule). The content manifest does not list them, but the saved app
+ * renders them, so the worker serves its shell for them too.
+ * @param {string} webRoot apps/web
+ * @param {string[]} savedRoutes the content routes a saved build serves
+ * @returns {string[]}
+ */
+export function savedAppRoutes(webRoot, savedRoutes) {
+  const saved = new Set(savedRoutes);
+  const routes = readFileSync(path.join(webRoot, 'src', 'routes.jsx'), 'utf8');
+  return [...routes.matchAll(PAGE_ROUTE)].map(([, route]) => `/${route}`).filter((route) => {
+    const parent = route.slice(0, route.lastIndexOf('/'));
+    return /^(?:\/[\w-]+){2,}$/.test(route) && saved.has(parent) && !needsNetworkDocument(route, '');
+  });
+}
+
 /** Whether a module is the admin's, which a saved public build never runs. */
 export function isAdminModule(webRoot, id) {
   return id.startsWith(path.join(webRoot, 'src', 'admin') + path.sep);
