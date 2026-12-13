@@ -462,21 +462,22 @@ describe('one editor at a time', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       expect(sendHoldExit).not.toHaveBeenCalled();
 
-      push({ ...ME, since: at(9, 6) });
-      document.dispatchEvent(new Event('visibilitychange'));
+      // The record reaches this tab while it is hidden (a give, or a claim
+      // in a background tab): it is marked away at once.
+      push({ ...ME, since: at(9, 6), handedOver: true });
       expect(sendHoldExit).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1', 'away');
+      push({ ...ME, since: at(9, 6), away: true });
       hidden.mockReturnValue('visible');
       document.dispatchEvent(new Event('visibilitychange'));
-      expect(sendHoldExit).toHaveBeenCalledTimes(1);
-      // The away mark lands after the tab is shown again.
-      push({ ...ME, since: at(9, 6), away: true });
       expect(sendHoldExit).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1', 'back');
-      expect(sendHoldExit).toHaveBeenCalledTimes(2);
+      push({ ...ME, since: at(9, 6) });
       hidden.mockReturnValue('hidden');
       document.dispatchEvent(new Event('visibilitychange'));
       hidden.mockReturnValue('visible');
       document.dispatchEvent(new Event('visibilitychange'));
-      expect(sendHoldExit.mock.calls.slice(2).map((call) => call[2])).toEqual(['away', 'back']);
+      // That away mark lands after the tab is shown again, and is cleared.
+      push({ ...ME, since: at(9, 6), away: true });
+      expect(sendHoldExit.mock.calls.map((call) => call[2])).toEqual(['away', 'back', 'away', 'back']);
     } finally {
       hidden.mockRestore();
     }

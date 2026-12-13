@@ -97,13 +97,20 @@ export function useEditHold(key) {
     setTypedEarly(false);
     setSeen(NO_HOLD);
     run(key, instance, () => claimHold(key, instance), { claim: true });
+    // A hidden tab keeps its hold; others see the holder away and may take
+    // over from the notice. The mark follows this tab's visibility on every
+    // change to either, so a hold this tab gets while hidden is marked, and
+    // a mark that lands after the tab is shown again is cleared.
     let latest = null;
+    const matchVisibility = () => {
+      if (!isMine(latest, instance)) return;
+      const hidden = document.visibilityState === 'hidden';
+      if (hidden && latest.away !== true) sendHoldExit(key, instance, 'away');
+      else if (!hidden && latest.away === true) sendHoldExit(key, instance, 'back');
+    };
     const unsubscribe = subscribeHold(key, (hold) => {
       latest = hold;
-      // An away mark that lands after the tab was shown again is cleared.
-      if (isMine(hold, instance) && hold.away === true && document.visibilityState === 'visible') {
-        sendHoldExit(key, instance, 'back');
-      }
+      matchVisibility();
       if (hold) setConfirmedClaim((confirmed) => (confirmed === instance ? null : confirmed));
       setSeen((previous) => ({
         key, instance, hold, hadIt: (previous.instance === instance && previous.hadIt) || isMine(hold, instance),
@@ -117,24 +124,17 @@ export function useEditHold(key) {
     // request lands after it (#1949). The server ends only this editor's
     // hold or ask, so one that never had either changes nothing.
     const onHide = () => sendHoldExit(key, instance, 'release');
-    // A hidden tab keeps its hold; others see the holder away and may take
-    // over from the notice.
-    const onVisibility = () => {
-      if (!isMine(latest, instance)) return;
-      if (document.visibilityState === 'hidden') sendHoldExit(key, instance, 'away');
-      else if (latest.away === true) sendHoldExit(key, instance, 'back');
-    };
     // A page restored from the back-forward cache opens the editor again.
     const onShow = (event) => { if (event.persisted) run(key, instance, () => claimHold(key, instance), { claim: true }); };
     window.addEventListener('pagehide', onHide);
     window.addEventListener('pageshow', onShow);
-    document.addEventListener('visibilitychange', onVisibility);
+    document.addEventListener('visibilitychange', matchVisibility);
     return () => {
       closeInstance();
       opened.current = null;
       window.removeEventListener('pagehide', onHide);
       window.removeEventListener('pageshow', onShow);
-      document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('visibilitychange', matchVisibility);
       unregister();
       unsubscribe();
       leave().catch(() => {});
