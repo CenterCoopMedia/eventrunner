@@ -11,6 +11,7 @@ beforeEach(() => {
   imported = 0;
   history.replaceState(null, '', '/');
   localStorage.clear();
+  vi.stubGlobal('requestAnimationFrame', (callback) => { callback(0); return 0; });
   vi.doMock('../firebase.js', () => {
     imported += 1;
     return { auth: {}, db: {}, appCheckHeaders: async () => ({ 'X-Firebase-AppCheck': 'test-attestation' }) };
@@ -43,6 +44,19 @@ describe('Firebase startup', () => {
     expect(imported).toBe(1);
     expect(loadFirebase()).toBe(loadFirebase());
     act(() => root.unmount());
+  });
+
+  it('waits for the shown page to paint before it opens', async () => {
+    const frames = [];
+    vi.stubGlobal('requestAnimationFrame', (callback) => { frames.push(callback); return frames.length; });
+    const { firebaseReady, isFirebaseLoading } = await import('./firebaseLoader.js');
+    const ready = firebaseReady();
+    expect(frames).toHaveLength(1);
+    frames.shift()(0);
+    expect(isFirebaseLoading()).toBe(false);
+    frames.shift()(16);
+    await ready;
+    expect(imported).toBe(1);
   });
 
   it('opens when a code-split page fails to load', async () => {

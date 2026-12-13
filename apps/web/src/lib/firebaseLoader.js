@@ -32,7 +32,7 @@ export function loadFirebase() {
 }
 
 /**
- * The route's first content, then its hero; no timer, frame count or idle
+ * The route's first content, its paint, then its hero; no timer or idle
  * delay. Callers ask from effects, after the first commit; a code-split page
  * still loading is waited for until it commits (afterPagesShown). A hero request can stall without load or error, so the wait also ends when
  * sign-in or another action starts the SDK, or the reader first interacts.
@@ -53,9 +53,11 @@ function afterHero() {
       addEventListener(type, release, { capture: true, passive: true });
       cleanups.push(() => removeEventListener(type, release, { capture: true }));
     }
-    afterPagesShown(() => {
+    // Wait for the commit to paint, so the public content draws before the
+    // SDK (docs/performance/public-bundle-budget.md, 2026-11-12).
+    afterPagesShown(() => requestAnimationFrame(() => requestAnimationFrame(() => {
       if (releaseHeroWait === release) waitForHeroes(release, cleanups);
-    });
+    })));
   });
 }
 
