@@ -52,7 +52,8 @@
 // So: what the page states, then what the site states, then the default.
 // Each step is "did anyone actually say", never "is this the default value"
 // — statedPageLayout and resolveNavPlacement both report absence as absence.
-import { Suspense, lazy, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { accountMenuHinted, rememberAccountMenu } from '../lib/signedInHint.js';
 import { hasSentChangeRequest } from '../lib/changeRequestMarker.js';
 import { Outlet, matchPath, useLocation } from 'react-router';
 import {
@@ -215,12 +216,13 @@ function HeaderNavLink({ item, onClick }) {
 // (`authStalled`) offers "Sign in" again, so a reader always has a way in;
 // Login.jsx says what is wrong there.
 //
-// The slot is sized for the answer it expects, so the answer arriving moves
-// nothing: "Dashboard" when the browser remembers a signed-in session
-// (lib/signedInHint.js), "Sign in" otherwise, at the weight that answer
-// will have on this page. The word is CSS content, so it stays out of the
-// page's text. The settled control is unchanged: it is sized to its own
-// label, as before. A stale hint costs one resize when auth answers.
+// The control's words sit in one box sized to both answers at the active
+// weight (`.site-account-label`; the reserved words are CSS content, out of
+// the page's text). The slot, "Sign in" and "Dashboard" are one size, so
+// auth answering, a stalled handshake or the active state moves nothing
+// beside it (#1927). For a reader whose last account had several views
+// (lib/signedInHint.js), the account menu's place is held until the views
+// settle; the menu holds the same place while its code loads.
 //
 // `end` is the same question the nav items answer (lib/siteNavigation.js
 // `children`): does this route own a subtree the item should stay marked
@@ -236,6 +238,8 @@ const ACCOUNT_SIGNED_OUT = Object.freeze({ to: '/signin', label: 'Sign in', end:
 // was not: the day the dashboard grows children, an end match would quietly
 // stop marking the control while the reader is inside the section it names.
 const ACCOUNT_SIGNED_IN = Object.freeze({ to: '/dashboard', label: 'Dashboard', end: false });
+const ignoreChanges = () => () => {};
+const notHinted = () => false;
 
 /**
  * Tailwind's font-weight utilities by name. Deliberately a closed list and
@@ -474,11 +478,21 @@ export default function Layout() {
     ? { ...ACCOUNT_SIGNED_IN, to: accountViews.current?.to ?? '/dashboard' }
     : ACCOUNT_SIGNED_OUT;
 
+  // Both answers' words, so the control's box is the same in every state.
+  const accountWords = (label) => (
+    <span className="site-account-label" data-signed-out={text(ACCOUNT_SIGNED_OUT.label, 'Iniciar sesión')} data-signed-in={text(ACCOUNT_SIGNED_IN.label, 'Panel personal')}>
+      <span>{label}</span>
+    </span>
+  );
+  // The account menu's place, held while a remembered multi-view account
+  // restores, and while the menu's code loads.
   const restoringSession = useRestoringSession();
-  const expected = restoringSession
-    ? { ...ACCOUNT_SIGNED_IN, to: accountViews.current?.to ?? '/dashboard', words: text(ACCOUNT_SIGNED_IN.label, 'Panel personal') }
-    : { ...ACCOUNT_SIGNED_OUT, words: text(ACCOUNT_SIGNED_OUT.label, 'Iniciar sesión') };
-  const expectedActive = Boolean(matchPath({ path: expected.to, end: expected.end }, pathname));
+  const menuHinted = useSyncExternalStore(ignoreChanges, accountMenuHinted, notHinted);
+  const holdAccountMenu = menuHinted && !accountViews.settled && (restoringSession || Boolean(user));
+  const accountMenuPlace = <span aria-hidden="true" className={`${quietActionClass} invisible`} data-account-menu-slot="">Account</span>;
+  useEffect(() => {
+    if (accountViews.settled) rememberAccountMenu(accountViews.views.length > 1);
+  }, [accountViews.settled, accountViews.views.length]);
 
   const accountActions = (
     <ul
@@ -490,17 +504,21 @@ export default function Layout() {
       onKeyDown={closeMenuOnEscape}
       onClick={closeMenuOnLink}
     >
-      {!readOnlyDemo && accountViews.views.length > 1 ? (
-        <li className={compactHeader ? 'grid w-full' : undefined}><Suspense fallback={null}><AccountMenu account={accountViews} /></Suspense></li>
+      {!readOnlyDemo && (accountViews.views.length > 1 || holdAccountMenu) ? (
+        <li className={compactHeader ? 'grid w-full' : undefined}>
+          {accountViews.views.length > 1
+            ? <Suspense fallback={accountMenuPlace}><AccountMenu account={accountViews} /></Suspense>
+            : accountMenuPlace}
+        </li>
       ) : null}
       <li className={compactHeader ? 'grid w-full' : undefined}>
         {authLoading && !authStalled ? (
-          <span className={`${accountClass({ isActive: expectedActive })} pointer-events-none`} aria-hidden="true" data-account-slot="">
-            <span className="site-account-slot__reserve" data-reserve={expected.words} />
+          <span className={`${quietActionClass} pointer-events-none`} aria-hidden="true" data-account-slot="">
+            {accountWords(null)}
           </span>
         ) : (
           <NavLink to={account.to} end={account.end} className={accountClass}>
-            {user && !authLoading ? text(account.label, 'Panel personal') : text(account.label, 'Iniciar sesión')}
+            {accountWords(user && !authLoading ? text(account.label, 'Panel personal') : text(account.label, 'Iniciar sesión'))}
           </NavLink>
         )}
       </li>
