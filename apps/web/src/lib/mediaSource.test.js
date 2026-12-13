@@ -10,6 +10,13 @@ vi.mock('./firebaseSettings.js', async (importOriginal) => ({ ...await importOri
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_GENERATION, readyManifest, stubManifests } from '../test/imageSizeManifests.js';
 
+// The publish read one photo's manifest (scripts/generate-content.cjs).
+const PUBLISHED = 'speaker-photos/spk-2/d4e5f6/lead.jpg';
+vi.mock('@generated/siteContent.js', async (importOriginal) => ({
+  ...await importOriginal(),
+  imageSizes: { [PUBLISHED]: { width: 1254, generation: '7', sizes: [{ width: 320, target: 320 }] } },
+}));
+
 vi.mock('../firebase.js', () => ({
   app: {},
   auth: {},
@@ -155,6 +162,15 @@ describe('imageSizeSrcSet', () => {
     expect(first).toBe(second);
     expect(peekImageSizeSrcSet(PHOTO)).toBe(first);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('knows the copies the publish read without asking for the manifest', async () => {
+    const fetchMock = stubManifests({});
+    expect(peekImageSizeSrcSet(PUBLISHED)).toBe(
+      `${objectUrl('speaker-photos/spk-2/d4e5f6/_sizes/7/320.webp')} 320w, ${objectUrl(PUBLISHED)} 1254w`,
+    );
+    expect(await imageSizeSrcSet(PUBLISHED)).toContain(' 320w');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

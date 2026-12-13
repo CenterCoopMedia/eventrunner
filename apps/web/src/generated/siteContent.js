@@ -451,6 +451,6 @@ export const siteContent = {
 
 export const imageDimensions = {};
 
-export const heroImageSizes = {};
+export const imageSizes = {};
 
 export default siteContent;

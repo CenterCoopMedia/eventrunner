@@ -377,11 +377,12 @@ test('reads an image without a size manifest from the start of the file', async 
   });
 });
 
-test('publishes library image dimensions and gives hero copies priority', async () => {
+test('publishes image dimensions and every image\'s copies', async () => {
   const hall = 'cms-images/first/hall.jpg';
   const foyer = 'cms-images/second/foyer.webp';
   const missing = 'cms-images/third/stage.png';
   const privateImage = 'cms-images/private/draft.jpg';
+  const headshot = 'speaker-photos/ada/asset-1/ada.jpg';
   const image = (id, url, visible = true) => ({ __id: id, blockType: 'image', url, visible });
   const db = readFake({ config: CONFIG, collections: {
     cmsContent: [
@@ -395,6 +396,8 @@ test('publishes library image dimensions and gives hero copies priority', async 
       { ...image('unpublished', privateImage, false), section: 'hero' },
     ],
     cmsContent_drafts: [image('draft', privateImage)],
+    // A headshot is outside the media library and still gets its copies (#1938).
+    speakers_public: [{ __id: 'ada', speakerId: 'ada', displayName: 'Ada', headshotPath: headshot }],
   } });
   const requested = [];
   const snapshot = await readDeployment({
@@ -408,11 +411,12 @@ test('publishes library image dimensions and gives hero copies priority', async 
       const object = decodeURIComponent(parsed.pathname.split('/').at(-1));
       requested.push(object);
       if (object.startsWith('cms-images/third/')) throw new Error('Storage unavailable');
-      const source = object.startsWith('cms-images/first/') ? hall : foyer;
+      const source = object.startsWith('cms-images/first/') ? hall
+        : object.startsWith('speaker-photos/') ? headshot : foyer;
       const manifest = {
         status: 'ready', sourceGeneration: '7', width: 1200, source,
         sizes: [{ target: 320, width: 320, path: `${path.posix.dirname(source)}/_sizes/7/320.webp` }],
-        ...(source === hall ? { height: 800 } : {}),
+        ...(source === foyer ? {} : { height: 800 }),
       };
       return { ok: true, json: async () => manifest };
     },
@@ -421,19 +425,23 @@ test('publishes library image dimensions and gives hero copies priority', async 
     'cms-images/second/_sizes/manifest.json',
     'cms-images/third/_sizes/manifest.json',
     'cms-images/first/_sizes/manifest.json',
+    'speaker-photos/ada/asset-1/_sizes/manifest.json',
   ]);
   // A manifest without a height, or none at all, sends the read to the file.
   assert.deepEqual(requested.filter((object) => !object.endsWith('manifest.json')).sort(), [foyer, missing]);
-  assert.deepEqual(snapshot.imageDimensions, { [hall]: { width: 1200, height: 800 } });
-  assert.deepEqual(snapshot.heroImageSizes, {
-    [foyer]: { width: 1200, sizes: [{ width: 320, path: 'cms-images/second/_sizes/7/320.webp' }] },
+  assert.deepEqual(snapshot.imageDimensions, {
+    [hall]: { width: 1200, height: 800 },
+    [headshot]: { width: 1200, height: 800 },
   });
-  const emitted = emitSiteContent(snapshot.content, snapshot.imageDimensions, snapshot.heroImageSizes);
+  // Each copy is named by its folder width; the page rebuilds its path.
+  const copies = { width: 1200, generation: '7', sizes: [{ width: 320, target: 320 }] };
+  assert.deepEqual(snapshot.imageSizes, { [foyer]: copies, [hall]: copies, [headshot]: copies });
+  const emitted = emitSiteContent(snapshot.content, snapshot.imageDimensions, snapshot.imageSizes);
   assert.match(
     emitted,
     /export const imageDimensions = \{\s+'cms-images\/first\/hall\.jpg': \{\s+width: 1200,\s+height: 800,/,
   );
-  assert.match(emitted, /export const heroImageSizes = \{\s+'cms-images\/second\/foyer\.webp': \{\s+width: 1200,/);
+  assert.match(emitted, /export const imageSizes = \{\s+'cms-images\/second\/foyer\.webp': \{\s+width: 1200,/);
 });
 
 // Speakers come from the one-way `speakers_public` projection, never from

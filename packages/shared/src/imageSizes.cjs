@@ -126,7 +126,9 @@ function positiveInteger(value) {
  * @param {unknown} path the original
  * @param {unknown} manifest the parsed manifest.json
  * @returns {{ generation: string, width: number, height?: number,
- *             sizes: Array<{ width: number, path: string }> } | null}
+ *             sizes: Array<{ width: number, target: number, path: string }> } | null}
+ *   `target` is the copy's folder width, which names its path
+ *   (imageSizeCopyPath); `width` is the copy's real width.
  */
 function readImageSizeManifest(path, manifest) {
   if (!imageSizePaths(path)) return null;
@@ -142,7 +144,7 @@ function readImageSizeManifest(path, manifest) {
     if (!positiveInteger(width) || width >= manifest.width || width > target) continue;
     const expected = imageSizeCopyPath(path, generation, target);
     if (!expected || size.path !== expected) continue;
-    if (!byWidth.has(width)) byWidth.set(width, { width, path: expected });
+    if (!byWidth.has(width)) byWidth.set(width, { width, target, path: expected });
   }
   const sizes = [...byWidth.values()].sort((a, b) => a.width - b.width);
   return {
