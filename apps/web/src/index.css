@@ -2424,7 +2424,8 @@
     .site-header-nav a,
     .site-header-nav summary,
     .site-header-account-actions a,
-    .site-header-account-actions summary { font-size: var(--text-body); }
+    .site-header-account-actions summary,
+    .site-header-account-actions [data-account-slot] { font-size: var(--text-body); }
     .site-masthead__identity { max-inline-size: 18rem; }
     .event-hero { min-block-size: 0; display: flex; flex-direction: column; }
     .event-hero__copy {
