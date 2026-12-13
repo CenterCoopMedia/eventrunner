@@ -106,7 +106,7 @@ describe('/signin read-only demo gate', () => {
   });
 });
 
-describe('a route that ends on the demo notice (#957)', () => {
+describe('a route that ends on the demo notice (issue 957)', () => {
   it('says the notice after a wait the reader heard', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     let finish;
