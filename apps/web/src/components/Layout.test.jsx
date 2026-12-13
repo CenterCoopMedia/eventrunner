@@ -615,30 +615,35 @@ describe('Layout navigation (built from page documents)', () => {
     expect(topItems.slice(0, 5).map((item) => item.querySelector(':scope > a').textContent))
       .toEqual(['Page 1', 'Page 2', 'Page 3', 'Page 4', 'Page 5']);
 
-    const details = mainNav.querySelector('details.site-nav-more');
-    const summary = within(details).getByText('More');
-    expect(within(details).getAllByRole('link').map((link) => link.textContent))
-      .toEqual(['Page 6', 'Page 7']);
+    const more = within(mainNav).getByRole('button', { name: 'More' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(mainNav.querySelector('.site-nav-more__links')).toBeNull();
 
-    fireEvent.click(summary);
-    expect(details.open).toBe(true);
-    const overflowLink = within(details).getByRole('link', { name: 'Page 6' });
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    const list = mainNav.querySelector('.site-nav-more__links');
+    expect(within(list).getAllByRole('link').map((link) => link.textContent))
+      .toEqual(['Page 6', 'Page 7']);
+    const overflowLink = within(list).getByRole('link', { name: 'Page 6' });
     overflowLink.focus();
     fireEvent.keyDown(overflowLink, { key: 'Escape' });
-    expect(details.open).toBe(false);
-    expect(summary).toHaveFocus();
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(mainNav.querySelector('.site-nav-more__links')).toBeNull();
+    expect(more).toHaveFocus();
   });
 
   it('closes More after route selection, while the footer and side nav keep every page', async () => {
     const top = renderShell({}, { pageDocs: MANY_PAGES });
     const mainNav = top.getByRole('navigation', { name: 'Main' });
-    const details = mainNav.querySelector('details.site-nav-more');
-    fireEvent.click(within(details).getByText('More'));
-    const route = within(details).getByRole('link', { name: 'Page 7' });
-    fireEvent.click(route);
-    expect(details.open).toBe(false);
-    expect(route).toHaveAttribute('aria-current', 'page');
-    expect(within(details).getByText('More')).toHaveClass('touch-target', 'border-b-rule-strong', 'font-semibold');
+    const more = within(mainNav).getByRole('button', { name: 'More' });
+    fireEvent.click(more);
+    fireEvent.click(within(mainNav).getByRole('link', { name: 'Page 7' }));
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(mainNav.querySelector('.site-nav-more__links')).toBeNull();
+    expect(more).toHaveFocus();
+    expect(more).toHaveClass('touch-target', 'border-b-rule-strong', 'font-semibold');
+    fireEvent.click(more);
+    expect(within(mainNav).getByRole('link', { name: 'Page 7' })).toHaveAttribute('aria-current', 'page');
     expect(
       within(await top.findByRole('navigation', { name: 'Site pages' }))
         .getAllByRole('link')
@@ -651,7 +656,7 @@ describe('Layout navigation (built from page documents)', () => {
       themeDoc: { navPlacement: 'side' },
     });
     const sideNav = side.getByRole('navigation', { name: 'Main' });
-    expect(sideNav.querySelector('details.site-nav-more')).toBeNull();
+    expect(sideNav.querySelector('.site-nav-more')).toBeNull();
     expect(within(sideNav).getAllByRole('link').map((link) => link.textContent))
       .toEqual(MANY_PAGES.map((item) => item.label));
     const signIn = within(side.container.querySelector('.site-header-account-actions')).getByRole('link', {name:'Sign in'});
@@ -663,8 +668,9 @@ describe('Layout navigation (built from page documents)', () => {
     const pageDocs = [...MANY_PAGES, { id: 'help-desk', label: 'Help desk', url: 'https://example.org/help', order: 20,
       visible: true, systemPage: false }];
     const top = renderShell({}, { pageDocs });
-    const more = top.getByRole('navigation', { name: 'Main' }).querySelector('details.site-nav-more');
-    const link = within(more).getByRole('link', { name: 'Help desk' });
+    const mainNav = top.getByRole('navigation', { name: 'Main' });
+    fireEvent.click(within(mainNav).getByRole('button', { name: 'More' }));
+    const link = within(mainNav.querySelector('.site-nav-more__links')).getByRole('link', { name: 'Help desk' });
     expect(link).toHaveAttribute('href', 'https://example.org/help');
     expect(link).not.toHaveAttribute('target');
     expect(link).toHaveAttribute('rel', 'noreferrer');
@@ -673,7 +679,7 @@ describe('Layout navigation (built from page documents)', () => {
 
     const side = renderShell({}, { pageDocs, themeDoc: { navPlacement: 'side' } });
     const nav = side.getByRole('navigation', { name: 'Main' });
-    expect(nav.querySelector('details.site-nav-more')).toBeNull();
+    expect(nav.querySelector('.site-nav-more')).toBeNull();
     const sideLink = within(nav).getByRole('link', { name: 'Help desk' });
     expect(sideLink).toHaveAttribute('href', 'https://example.org/help');
     expect(sideLink).not.toHaveAttribute('target');
@@ -1983,7 +1989,7 @@ describe('mobile Menu focus across breakpoints', () => {
     expect(menu).toHaveAttribute('data-mobile-visible', 'false');
   });
 
-  it('uses the closed More summary when the current page is in that disclosure', () => {
+  it('uses the closed More button when the current page is in its list', () => {
     const resize = viewport(485);
     renderShell({}, { path: '/contact', pageDocs: [...FIXTURE_PAGES,
       { id: 'about', label: 'About', path: '/about', order: 6, visible: true },
@@ -1991,7 +1997,22 @@ describe('mobile Menu focus across breakpoints', () => {
     ] });
     screen.getByRole('button', { name: 'Menu' }).focus();
     resize(1165);
-    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByText('More')).toHaveFocus();
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'More' })).toHaveFocus();
+  });
+
+  it('returns More closed after the phone layout removes it', () => {
+    const resize = viewport(1280);
+    renderShell({}, { pageDocs: [...FIXTURE_PAGES,
+      { id: 'about', label: 'About', path: '/about', order: 6, visible: true },
+      { id: 'contact', label: 'Contact', path: '/contact', order: 7, visible: true },
+    ] });
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'More' }));
+    expect(nav.querySelector('.site-nav-more__links')).not.toBeNull();
+    resize(390);
+    resize(1280);
+    expect(within(nav).getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
+    expect(nav.querySelector('.site-nav-more__links')).toBeNull();
   });
 
   it('does not steal focus from another control when the viewport expands', () => {
@@ -2012,7 +2033,7 @@ describe('mobile Menu focus across breakpoints', () => {
     ] });
     const nav = screen.getByRole('navigation', { name: 'Main' });
     const control = navPlacement === 'top'
-      ? within(nav).getByText('More')
+      ? within(nav).getByRole('button', { name: 'More' })
       : screen.getByRole('link', { name: 'Sign in' });
     control.focus();
     resize(390);
@@ -2030,7 +2051,7 @@ describe('mobile Menu focus across breakpoints', () => {
     within(nav).getByRole('link', { name: navPlacement === 'top' ? 'Contact' : 'Sign in' }).focus();
     resize(1280);
     expect(navPlacement === 'top'
-      ? within(nav).getByText('More')
+      ? within(nav).getByRole('button', { name: 'More' })
       : screen.getByRole('link', { name: 'Sign in' })).toHaveFocus();
   });
 });

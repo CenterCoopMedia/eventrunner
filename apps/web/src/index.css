@@ -2451,15 +2451,11 @@
 
 @layer components {
   .site-nav-more { position: relative; }
-  .site-nav-more > summary {
+  .site-nav-more > button {
     display: inline-flex;
     align-items: center;
     gap: var(--space-3xs);
-    cursor: pointer;
-    list-style: none;
   }
-  .site-nav-more > summary::-webkit-details-marker { display: none; }
-  .site-nav-more[open] > summary > .disclosure-chevron { transform: rotate(180deg); }
   .site-nav-more .site-nav-more__links {
     position: absolute;
     inset: 100% 0 auto auto;

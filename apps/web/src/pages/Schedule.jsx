@@ -140,6 +140,14 @@ export default function Schedule() {
   const resultsSectionRef = useRef(null);
   const interruptedResolve = useRef(null);
   const [settledCompactFilters, setSettledCompactFilters] = useState(compactFilters);
+  // The toggle answers Escape as well as the panel: A screen reader can read
+  // the open panel while focus stays on the toggle (#1928).
+  const closeFiltersOnEscape = (event) => {
+    if (event.key !== 'Escape' || !compactFilters || !filtersExpanded) return;
+    event.stopPropagation();
+    filtersToggleRef.current?.focus();
+    setFiltersExpanded(false);
+  };
   useLayoutEffect(() => {
     if (compactFilters === settledCompactFilters) return;
     // Keep the outgoing controls present for this layout pass. Otherwise
@@ -548,6 +556,7 @@ export default function Schedule() {
                     aria-expanded={filtersExpanded}
                     aria-controls={filtersId}
                     onClick={() => setFiltersExpanded((expanded) => !expanded)}
+                    onKeyDown={closeFiltersOnEscape}
                   >
                     {text('Filters', 'Filtros')}
                     {activeFilterCount > 0 ? (
@@ -615,12 +624,7 @@ export default function Schedule() {
               <div
                 id={filtersId}
                 ref={filtersRef}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Escape' || !compactFilters || !filtersExpanded) return;
-                  event.stopPropagation();
-                  filtersToggleRef.current?.focus();
-                  setFiltersExpanded(false);
-                }}
+                onKeyDown={closeFiltersOnEscape}
                 className={`schedule-facets${compactFilters && filtersExpanded ? ' motion-enter' : ''}`}
                 hidden={compactFilters && settledCompactFilters && !filtersExpanded}
               >

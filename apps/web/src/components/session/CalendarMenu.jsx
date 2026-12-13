@@ -17,9 +17,7 @@
 // is honest, needs no z-index, and reads the same at 320px as at 1440px.
 // It is the same disclosure CallingPoints.jsx already uses.
 //
-// Escape closes it and returns focus to the control, which is what a
-// keyboard reader expects of anything that opened.
-import { useCallback, useRef, useState } from 'react';
+// Escape closes it and returns focus to the control (lib/useMenu.js).
 import {
   buildGoogleCalendarUrl,
   buildIcsCalendar,
@@ -30,21 +28,16 @@ import {
 import { rowActionClass } from './sessionActionClass.js';
 import ExternalLink from '../ExternalLink.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
+import { useMenu } from '../../lib/useMenu.js';
 
 /**
  * @param {{ eventConfig: object, session: object }} props
  */
 export default function CalendarMenu({ eventConfig, session }) {
   const { text } = usePublicLanguage();
-  const [open, setOpen] = useState(false);
-  const triggerRef = useRef(null);
+  const { open, setOpen, triggerRef, close, onKeyDown } = useMenu();
   const googleUrl = buildGoogleCalendarUrl(eventConfig, session);
   const outlookUrl = buildOutlookCalendarUrl(eventConfig, session);
-
-  const close = useCallback(() => {
-    setOpen(false);
-    triggerRef.current?.focus();
-  }, []);
 
   // The session's time could not be resolved (spec: fail soft) — nothing to
   // add to a calendar, so there is no control either.
@@ -60,12 +53,7 @@ export default function CalendarMenu({ eventConfig, session }) {
   return (
     <span
       className="session-actions__menu inline-flex flex-col items-start"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && open) {
-          event.stopPropagation();
-          close();
-        }
-      }}
+      onKeyDown={onKeyDown}
     >
       <button
         ref={triggerRef}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import RoleSwitcher from './RoleSwitcher.jsx';
 import { quietActionClass } from './controlClasses.js';
+import { useMenu } from '../lib/useMenu.js';
 import './PublicDialog.css';
 
 const PHONE_VIEWPORT = '(max-width: 767px)';
@@ -11,10 +12,8 @@ function closeSheet(sheet) {
 }
 
 export default function AccountMenu({ account }) {
-  const menu = useRef(null);
-  const trigger = useRef(null);
+  const { open, setOpen, triggerRef: trigger, close: closeMenu, onKeyDown } = useMenu();
   const dialog = useRef(null);
-  const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState(() => window.matchMedia?.(PHONE_VIEWPORT).matches ?? false);
 
   useEffect(() => {
@@ -26,10 +25,8 @@ export default function AccountMenu({ account }) {
   }, []);
 
   const close = () => {
-    setOpen(false);
-    if (menu.current) menu.current.open = false;
     closeSheet(dialog.current);
-    trigger.current?.focus();
+    closeMenu();
   };
 
   useEffect(() => {
@@ -67,7 +64,7 @@ export default function AccountMenu({ account }) {
       document.documentElement.style.overflow = previousOverflow;
       opener?.focus();
     };
-  }, [phone, open]);
+  }, [phone, open, trigger]);
 
   if (phone) {
     return (
@@ -87,13 +84,13 @@ export default function AccountMenu({ account }) {
   }
 
   return (
-    <details ref={menu} open={open} className="site-account-menu motion-disclosure" onToggle={(event) => setOpen(event.currentTarget.open)} onKeyDown={(event) => {
-      if (event.key === 'Escape') close();
-    }}>
-      <summary ref={trigger} className={`${quietActionClass} cursor-pointer`}>Account</summary>
-      <div className="site-account-menu__content">
-        <RoleSwitcher account={account} onNavigate={close} />
-      </div>
-    </details>
+    <div className="site-account-menu" onKeyDown={onKeyDown}>
+      <button ref={trigger} type="button" className={quietActionClass} aria-expanded={open} onClick={() => setOpen((was) => !was)}>Account</button>
+      {open ? (
+        <div className="site-account-menu__content motion-enter">
+          <RoleSwitcher account={account} onNavigate={close} />
+        </div>
+      ) : null}
+    </div>
   );
 }
