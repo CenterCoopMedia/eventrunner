@@ -253,7 +253,7 @@ function SpeakerShape({ status }) {
   const { slug } = useParams();
   const drawsFaces = useDrawsFaces();
   const loaded = useLoadedSpeakers();
-  const speaker = loaded ? loaded.find((candidate) => candidate.slug === slug) : servedSpeaker(slug);
+  const speaker = loaded ? loaded.find((candidate) => candidate.slug === slug) : IS_DEMO ? null : servedSpeaker(slug);
   const native = typeof globalThis.navigator?.share === 'function';
   const affiliation = speaker ? [words(speaker.jobTitle), words(speaker.organization)].filter(Boolean).join(', ') : '';
   const socials = speaker?.socialHandles ? Object.entries(speaker.socialHandles) : [];
