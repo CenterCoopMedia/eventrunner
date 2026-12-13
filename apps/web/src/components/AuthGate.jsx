@@ -11,23 +11,31 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { signedInHinted } from '../lib/signedInHint.js';
 import LoadingState from './LoadingState.jsx';
+import { InFrame } from './routeFrames.jsx';
 
-export function AuthChecking() {
+// On a route with a frame (routeFrames.jsx), the check takes the frame's rows
+// and padding too, so the figure holds still from fallback to page.
+export function AuthChecking({ frame }) {
   const { text } = usePublicLanguage();
-  return <LoadingState pageLoad label={text('Checking your sign-in…', 'Comprobando el inicio de sesión…')} rows={0} />;
+  return (
+    <InFrame frame={frame}>
+      <LoadingState pageLoad label={text('Checking your sign-in…', 'Comprobando el inicio de sesión…')}
+        rows={frame ? frame.rows : 0} inline={frame?.inline} />
+    </InFrame>
+  );
 }
 
 /**
  * The route's page, rendered once auth has answered. The page's code still
  * loads during the wait, so the gate adds no request time.
  */
-export function withAuthGate(Page, prefetch) {
+export function withAuthGate(Page, prefetch, frame) {
   function AuthGatedPage(props) {
     const { loading } = useAuth();
     useEffect(() => {
       if (loading) prefetch?.();
     }, [loading]);
-    return loading ? <AuthChecking /> : <Page {...props} />;
+    return loading ? <AuthChecking frame={frame} /> : <Page {...props} />;
   }
   return AuthGatedPage;
 }

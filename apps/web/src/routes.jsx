@@ -4,6 +4,7 @@ import { withPageBlocks } from './components/blocks/registry.jsx';
 import { loadSpecimenPage, SPECIMEN_PATH } from './pages/specimen/specimenRoute.js';
 import { loadPresetRemaps } from './lib/presetRemaps.js';
 import { loadSpeakerSnapshot } from './lib/speakerSnapshot.js';
+import { ROUTE_FRAMES } from './components/routeFrames.jsx';
 
 // Routes whose page shows a signed-in or a signed-out view. Each waits for
 // auth to answer before the page decides which (#957, components/AuthGate.jsx).
@@ -22,10 +23,10 @@ const SIGNED_IN_ROUTES = new Set([
   'attendees/:uid',
 ]);
 
-function pageRoute(path, importer, label, chunkName, shape) {
+function pageRoute(path, importer, label, chunkName, shape, frame) {
   const page = routePage(withPageBlocks(importer, path), { chunkName });
-  if (SIGNED_IN_ROUTES.has(path)) page.Component = withAuthGate(page.Component, page.prefetch);
-  return Object.assign(page, { path, label, shape });
+  if (SIGNED_IN_ROUTES.has(path)) page.Component = withAuthGate(page.Component, page.prefetch, frame);
+  return Object.assign(page, { path, label, shape, frame });
 }
 
 // The admin brings its own shell and access gate. Theme remaps are code,
@@ -52,12 +53,12 @@ export const publicRoutes = [
   pageRoute('sponsors/:slug', () => import('./pages/SponsorDetail.jsx'), 'sponsor', 'SponsorDetail'),
   pageRoute('updates', () => import('./pages/Updates.jsx'), 'updates', 'Updates'),
   pageRoute('updates/:id', () => import('./pages/UpdateDetail.jsx'), 'update', 'UpdateDetail'),
-  pageRoute('pitch/:stepSlug?', () => import('./pages/SessionPitch.jsx'), 'session pitch', 'SessionPitch'),
-  pageRoute('signin', () => import('./pages/Login.jsx'), 'sign in', 'Login'),
-  pageRoute('speaker/accept', () => import('./pages/SpeakerAccept.jsx'), 'speaker invitation', 'SpeakerAccept'),
+  pageRoute('pitch/:stepSlug?', () => import('./pages/SessionPitch.jsx'), 'session pitch', 'SessionPitch', undefined, ROUTE_FRAMES.pitch),
+  pageRoute('signin', () => import('./pages/Login.jsx'), 'sign in', 'Login', undefined, ROUTE_FRAMES.signin),
+  pageRoute('speaker/accept', () => import('./pages/SpeakerAccept.jsx'), 'speaker invitation', 'SpeakerAccept', undefined, ROUTE_FRAMES.invitation),
   pageRoute('speaker/profile/:stepSlug?', () => import('./pages/SpeakerProfile.jsx'), 'speaker profile', 'SpeakerProfile'),
-  pageRoute('speaker/dashboard', withSpeakers(() => import('./pages/SpeakerDashboard.jsx')), 'speaker dashboard', 'SpeakerDashboard'),
-  pageRoute('ticket/claim', () => import('./pages/TicketClaim.jsx'), 'ticket claim', 'TicketClaim'),
+  pageRoute('speaker/dashboard', withSpeakers(() => import('./pages/SpeakerDashboard.jsx')), 'speaker dashboard', 'SpeakerDashboard', undefined, ROUTE_FRAMES.speakerDashboard),
+  pageRoute('ticket/claim', () => import('./pages/TicketClaim.jsx'), 'ticket claim', 'TicketClaim', undefined, ROUTE_FRAMES.claim),
   pageRoute('tickets', () => import('./pages/Tickets.jsx'), 'tickets', 'Tickets'),
   pageRoute('tickets/status', () => import('./pages/TicketStatus.jsx'), 'order status', 'TicketStatus'),
   pageRoute('tickets/mine', () => import('./pages/MyTickets.jsx'), 'your tickets', 'MyTickets'),
