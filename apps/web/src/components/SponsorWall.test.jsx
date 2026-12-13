@@ -114,9 +114,10 @@ describe('SponsorWall', () => {
   });
 
   it('loads the first logo at once only on the page the wall opens (issue 1938)', () => {
+    // The first tier has no logo, so the first logo is in the next tier.
     const logos = [
       org('bare', 'No Logo', 'Presenting'),
-      org('first', 'First Logo', 'Presenting', { logoPath: 'branding/first.png' }),
+      org('first', 'First Logo', 'Partner', { logoPath: 'branding/first.png' }),
       org('second', 'Second Logo', 'Partner', { logoPath: 'branding/second.png' }),
     ];
     const page = render(<SponsorWall organizations={logos} leadsPage />).container;

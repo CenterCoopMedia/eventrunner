@@ -170,7 +170,7 @@ export default function SponsorWall({
   if (groups.length === 0) return null;
   // On /sponsors the first logo is often the page's largest paint (#1938).
   // The home strip sits below the hero, so all of its logos wait.
-  const firstLogoId = leadsPage ? groups[0].members.find((org) => org.logoPath)?.id : undefined;
+  const firstLogoId = leadsPage ? groups.flatMap((group) => group.members).find((org) => org.logoPath)?.id : undefined;
   // A name sits under its tier in the outline, never beside it: the tier
   // head is the group and the names are what is in it. So the name's level
   // follows the tier's rather than being fixed, and a wall dropped one
