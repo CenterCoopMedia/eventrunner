@@ -338,7 +338,43 @@ test('reads logo manifests after every content image, so logos never take their 
       return { ok: false };
     },
   });
-  assert.deepEqual(requested, ['cms-images/z-gallery/_sizes/manifest.json', 'cms-images/a-partners/_sizes/manifest.json']);
+  assert.deepEqual(requested.filter((object) => object.endsWith('manifest.json')), ['cms-images/z-gallery/_sizes/manifest.json', 'cms-images/a-partners/_sizes/manifest.json']);
+  // With no manifest, each file's own header is read instead.
+  assert.deepEqual(requested.filter((object) => !object.endsWith('manifest.json')).sort(), [logo, photo]);
+});
+
+test('reads an image without a size manifest from the start of the file', async () => {
+  const footer = 'branding/foot/logo.svg';
+  const map = 'cms-images/venue/plan.gif';
+  const entry = 'cms-images/timeline/old.png';
+  const db = readFake({
+    config: {
+      ...CONFIG,
+      event: { ...CONFIG.event, venue: { map: { image: map } } },
+      theme: { colors: {}, logos: { footer } },
+    },
+    collections: { cmsTimeline: [{ __id: 'one', visible: true, image: entry }] },
+  });
+  const files = {
+    [footer]: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 100"/>',
+    [map]: Buffer.from('474946383961a00078000000', 'hex'),
+  };
+  const ranges = [];
+  const snapshot = await readDeployment({
+    db,
+    storageBucket: 'demo-bucket',
+    async fetchImpl(url, options) {
+      const object = decodeURIComponent(new URL(url).pathname.split('/').at(-1));
+      if (!(object in files)) return { ok: false };
+      ranges.push(options.headers.Range);
+      return { ok: true, arrayBuffer: async () => new Uint8Array(Buffer.from(files[object])).buffer };
+    },
+  });
+  assert.deepEqual(ranges, ['bytes=0-65535', 'bytes=0-65535']);
+  assert.deepEqual(snapshot.imageDimensions, {
+    [footer]: { width: 250, height: 100 },
+    [map]: { width: 160, height: 120 },
+  });
 });
 
 test('publishes library image dimensions and gives hero copies priority', async () => {
@@ -379,11 +415,13 @@ test('publishes library image dimensions and gives hero copies priority', async 
       return { ok: true, json: async () => manifest };
     },
   });
-  assert.deepEqual(requested, [
+  assert.deepEqual(requested.filter((object) => object.endsWith('manifest.json')), [
     'cms-images/second/_sizes/manifest.json',
     'cms-images/third/_sizes/manifest.json',
     'cms-images/first/_sizes/manifest.json',
   ]);
+  // A manifest without a height, or none at all, sends the read to the file.
+  assert.deepEqual(requested.filter((object) => !object.endsWith('manifest.json')).sort(), [foyer, missing]);
   assert.deepEqual(snapshot.imageDimensions, { [hall]: { width: 1200, height: 800 } });
   assert.deepEqual(snapshot.heroImageSizes, {
     [foyer]: { width: 1200, sizes: [{ width: 320, path: 'cms-images/second/_sizes/7/320.webp' }] },

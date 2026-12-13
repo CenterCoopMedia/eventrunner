@@ -2227,6 +2227,7 @@
      image, capped at the copy column by the base img rule. Phones get the
      smaller step. */
   .event-hero__logo {
+    inline-size: auto;
     block-size: clamp(var(--space-2xl), 12vw, var(--space-3xl));
     object-fit: contain;
   }
@@ -2407,12 +2408,13 @@
     .site-header-dateline { display: none; }
     .site-header-treatment .historical-demo-logo { max-inline-size: 100%; }
     /* A banner-shaped logo fills the width left of Menu, 1.5rem to 4rem
-       tall, so its small text can be read (#1342). The image keeps its
-       proportions in its box, so a small file scales up too. Square and
-       tall logos keep the mark size. */
+       tall, so its small text can be read (#1342); a small file scales up
+       too. Square and tall logos keep the mark size. The width comes from
+       the stored proportions, not from the file, so the box is final before
+       the file arrives. */
     .site-header-treatment :has(> .site-logo--banner) { inline-size: 100%; }
     .site-logo.site-logo--banner {
-      inline-size: 100%;
+      inline-size: calc(4rem * var(--logo-ratio));
       block-size: auto;
       min-block-size: 1.5rem;
       max-block-size: 4rem;

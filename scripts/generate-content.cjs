@@ -40,6 +40,7 @@ const { emitAll } = require('./lib/emit.cjs');
 const { demoSnapshot } = require('./lib/demo-event.cjs');
 const { assertNoPitchPageCollisions } = require('./lib/pitch-route-check.cjs');
 const { imageSizePaths, readImageSizeManifest } = require('shared/imageSizes');
+const { readImageHeader } = require('./lib/image-header.cjs');
 const { publishedTicketCatalog } = require('shared/ticketCommerce');
 const { readClosesAt, readPitchFormUrl } = require('shared/pitch');
 const { isPublicPage } = require('shared/page');
@@ -51,6 +52,9 @@ const COMMITTED_DIR = path.join(ROOT, 'apps', 'web', 'src', 'generated');
 const FLAGS = ['demo', 'out', 'check', 'help'];
 const IMAGE_MANIFEST_BUDGET_MS = 4000;
 const IMAGE_MANIFEST_BATCH_SIZE = 8;
+// Enough for the size fields of every format readImageHeader reads, short of
+// a JPEG with a very large metadata block.
+const IMAGE_HEADER_BYTES = 65536;
 
 /**
  * True when `target` is the repository root or anything under it.
@@ -80,65 +84,71 @@ function usage() {
 }
 
 /**
- * Read dimensions for published Image blocks, the header logo and
- * organization logos, and responsive copies for hero artwork. A logo's
- * dimensions let its page hold the logo's final box before the image arrives
- * (components/Layout.jsx, pages/SponsorDetail.jsx).
+ * Read dimensions for every uploaded image a public page draws (Image blocks,
+ * the header and footer logos, organization logos, timeline images and the
+ * venue map), and responsive copies for hero artwork. With an image's
+ * dimensions its page draws the image's final box before the file arrives
+ * (components/media/AssetImage.jsx, components/Layout.jsx).
+ *
+ * The size manifest the image-size function writes comes first. An upload
+ * with no manifest (an SVG or GIF, or a file from before that function) has
+ * its size read from the start of the file itself, so an existing upload
+ * gets its box without a new upload.
  */
-async function readPublishedImages(content, storageBucket, fetchImpl, logoPaths = [], headerLogoPath = null) {
+async function readPublishedImages(content, storageBucket, fetchImpl, imagePaths = [], headerLogoPath = null) {
   const imageDimensions = {};
   const heroImageSizes = {};
   if (!storageBucket) return { imageDimensions, heroImageSizes };
-  const manifests = new Map();
+  // object path -> rank; lower ranks are read first.
+  const wanted = new Map();
   const heroPaths = new Set();
   for (const block of content) {
     if (block.blockType !== 'image') continue;
     const object = storageObjectPath(block.url);
-    const paths = isMediaLibraryPath(object) && imageSizePaths(object);
-    if (!paths) continue;
-    manifests.set(object, paths.manifest);
+    if (!isMediaLibraryPath(object)) continue;
     if (block.section === 'hero') heroPaths.add(object);
+    wanted.set(object, block.section === 'hero' ? 0 : 1);
   }
   // The header logo is on every page's first paint, so it ranks with the hero.
-  if (isMediaLibraryPath(headerLogoPath) && !manifests.has(headerLogoPath)) {
-    const paths = imageSizePaths(headerLogoPath);
-    if (paths) manifests.set(headerLogoPath, paths.manifest);
-  }
-  // Logos wait behind every content image, so they never take the budget
-  // that existing Image block reservations depend on.
-  const logoOnly = new Set();
-  for (const logoPath of logoPaths) {
-    const paths = !manifests.has(logoPath) && isMediaLibraryPath(logoPath) && imageSizePaths(logoPath);
-    if (!paths) continue;
-    manifests.set(logoPath, paths.manifest);
-    logoOnly.add(logoPath);
+  if (isMediaLibraryPath(headerLogoPath)) wanted.set(headerLogoPath, 0);
+  // The other images wait behind every content image, so they never take the
+  // budget that existing Image block reservations depend on.
+  for (const object of imagePaths) {
+    if (isMediaLibraryPath(object) && !wanted.has(object)) wanted.set(object, 2);
   }
 
-  // Give the first-paint artwork the first chance at the shared lookup budget.
-  const rank = (object) => (heroPaths.has(object) || object === headerLogoPath ? 0 : logoOnly.has(object) ? 2 : 1);
-  const entries = [...manifests].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
+  const entries = [...wanted].sort(([a, rankA], [b, rankB]) => rankA - rankB || a.localeCompare(b));
   const baseUrl = `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(storageBucket)}/o/`;
   // The lookup is optional. Missing copies or a slow bucket must not block publishing.
   const signal = AbortSignal.timeout(IMAGE_MANIFEST_BUDGET_MS);
+  const download = (object, headers) => fetchImpl(`${baseUrl}${encodeURIComponent(object)}?alt=media`, {
+    redirect: 'error',
+    signal,
+    ...(headers ? { headers } : {}),
+  });
+  const readManifest = async (object) => {
+    const manifest = imageSizePaths(object)?.manifest;
+    if (!manifest) return null;
+    const response = await download(manifest);
+    return response.ok ? readImageSizeManifest(object, await response.json()) : null;
+  };
+  const readOriginal = async (object) => {
+    const response = await download(object, { Range: `bytes=0-${IMAGE_HEADER_BYTES - 1}` });
+    if (!response.ok) return null;
+    return readImageHeader(new Uint8Array(await response.arrayBuffer()));
+  };
   for (let index = 0; index < entries.length && !signal.aborted; index += IMAGE_MANIFEST_BATCH_SIZE) {
     const batch = entries.slice(index, index + IMAGE_MANIFEST_BATCH_SIZE);
-    const results = await Promise.all(batch.map(async ([object, manifest]) => {
-      try {
-        const response = await fetchImpl(`${baseUrl}${encodeURIComponent(manifest)}?alt=media`, {
-          redirect: 'error',
-          signal,
-        });
-        if (!response.ok) return null;
-        return readImageSizeManifest(object, await response.json());
-      } catch {
-        return null;
-      }
+    const results = await Promise.all(batch.map(async ([object]) => {
+      const manifest = await readManifest(object).catch(() => null);
+      if (manifest?.height) return { manifest, size: manifest };
+      return { manifest, size: await readOriginal(object).catch(() => null) };
     }));
     for (const [offset, [object]] of batch.entries()) {
-      const result = results[offset];
-      if (result?.height) imageDimensions[object] = { width: result.width, height: result.height };
-      if (heroPaths.has(object) && result?.sizes.length) {
-        heroImageSizes[object] = { width: result.width, sizes: result.sizes };
+      const { manifest, size } = results[offset];
+      if (size?.height) imageDimensions[object] = { width: size.width, height: size.height };
+      if (heroPaths.has(object) && manifest?.sizes.length) {
+        heroImageSizes[object] = { width: manifest.width, sizes: manifest.sizes };
       }
     }
   }
@@ -239,7 +249,6 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
   // the emitted snapshot addresses speakers by `id` like every other
   // collection, so carrying both would be two spellings of one value.
   const speakers = speakerProjections.map(({ speakerId: _speakerId, ...rest }) => rest);
-  const logoPaths = organizations.map((organization) => organization.logoPath).filter((path) => typeof path === 'string');
   const provider = ticketingProvider?.trim() || null;
   // The same rule as the public catalog read (shared/ticketCommerce). A
   // catalog published or withdrawn after this deploy is corrected by the
@@ -247,7 +256,14 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
   const catalogSnap = provider === 'stripe' ? await db.collection('ticket_catalog').doc('current').get() : null;
   const catalogPublished = catalogSnap ? Boolean(publishedTicketCatalog(catalogSnap.exists ? catalogSnap.data() : null)) : null;
   const headerLogoPath = storageObjectPath(config.theme?.logos?.primary);
-  const images = await readPublishedImages(content, storageBucket, fetchImpl, logoPaths, headerLogoPath);
+  // Every other uploaded image a public page draws as an <img> of its own size.
+  const imagePaths = [
+    config.theme?.logos?.footer,
+    config.event?.venue?.map?.image,
+    ...organizations.map((organization) => organization.logoPath),
+    ...timeline.map((entry) => entry.image),
+  ].map(storageObjectPath);
+  const images = await readPublishedImages(content, storageBucket, fetchImpl, imagePaths, headerLogoPath);
 
   return {
     event: config.event,

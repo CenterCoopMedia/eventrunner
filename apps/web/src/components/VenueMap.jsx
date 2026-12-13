@@ -28,6 +28,7 @@
 // that a picture with no alt text does not render at all.
 import { assetUrl } from '../lib/mediaSource.js';
 import { useImageRetry } from '../lib/useImageRetry.js';
+import { storedImageSize } from '../lib/storedImageSize.js';
 import ImageFigure from './media/ImageFigure.jsx';
 import './VenueMap.css';
 
@@ -70,6 +71,7 @@ export function useVenueMapImage(map) {
 export default function VenueMap({ map, image, className = '' }) {
   if (!map || !image) return null;
   const marked = map.rooms.filter((room) => room.number !== null);
+  const size = storedImageSize(map.image);
 
   return (
     <div className={['venue-map grid gap-lg md:grid-cols-3', className].filter(Boolean).join(' ')}>
@@ -84,13 +86,20 @@ export default function VenueMap({ map, image, className = '' }) {
             a shape of its own, because the markers below are positioned
             against THIS box — a frame wider or taller than the plan inside
             it letterboxes the plan and puts every marker on the wrong room.
-            The cost is a single layout shift when the bytes arrive, which
-            nothing here can reserve against: a stored map is a path and a
-            sentence, not a width and a height. */}
+            With the map's stored size, the box the loaded plan takes (its
+            own size within the column and the height cap) is drawn before
+            the bytes arrive. A map uploaded since the publish has no stored
+            size, and the page moves once when it loads. */}
         <img
           key={image.attempt}
           src={image.src}
           alt={map.alt}
+          width={size?.width}
+          height={size?.height}
+          style={size ? {
+            inlineSize: `min(${size.width}px, calc(var(--venue-map-max-block-size) * ${size.width} / ${size.height}))`,
+            aspectRatio: `${size.width} / ${size.height}`,
+          } : undefined}
           loading="lazy"
           onError={image.onError}
           className="venue-map__image rounded-brand outline outline-1 -outline-offset-1 outline-text-primary/[0.08]"
