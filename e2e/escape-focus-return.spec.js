@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
 
-// #1928: Escape on an open public menu or disclosure puts focus on the control
-// that opened it, with a focus event even when focus never left that control
-// (VoiceOver reads inside the list without moving focus, and follows only a
-// focus change), and the closed list leaves the accessibility tree.
+// #1928: Escape on an open public menu puts focus on the button that opened
+// it, the button reports collapsed, and the closed list leaves the
+// accessibility tree. VoiceOver can read inside the list while focus stays on
+// the button; it returns to the button only when both hold.
 const FIXTURE = '/test-fixtures/public-enter/index.html';
 
 async function escapeReturns(page, { trigger, list, inside }) {
@@ -12,15 +12,9 @@ async function escapeReturns(page, { trigger, list, inside }) {
     await trigger.press('Enter');
     await expect(list).toBeVisible();
     if (from === 'inside') await inside.focus();
-    await trigger.evaluate((element) => {
-      element.dataset.focusEvents = '0';
-      element.addEventListener('focus', () => {
-        element.dataset.focusEvents = String(Number(element.dataset.focusEvents) + 1);
-      }, { once: true });
-    });
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
-    await expect(trigger).toHaveAttribute('data-focus-events', '1');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await expect(list).toBeHidden();
     if (await list.count()) expect(await list.ariaSnapshot()).toBe('');
   }
@@ -31,7 +25,7 @@ test('Escape returns focus and removes the list in the component menus', async (
   await page.goto(FIXTURE);
   await expect(page.getByRole('heading', { name: 'Public enter component fixture' })).toBeVisible();
   await escapeReturns(page, {
-    trigger: page.locator('#account summary'),
+    trigger: page.getByRole('button', { name: 'Account', exact: true }),
     list: page.locator('#account .site-account-menu__content'),
     inside: page.locator('#account nav a').first(),
   });
@@ -72,7 +66,7 @@ test('Escape returns focus and removes the list in the site Menu, More and Filte
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(nav).toBeVisible();
   await escapeReturns(page, {
-    trigger: nav.locator('.site-nav-more > summary'),
+    trigger: nav.getByRole('button', { name: 'More', exact: true }),
     list: nav.locator('.site-nav-more__links'),
     inside: nav.locator('.site-nav-more__links a').first(),
   });

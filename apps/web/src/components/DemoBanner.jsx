@@ -16,7 +16,6 @@ import { quietActionClass } from './controlClasses.js';
 import LoadingState from './LoadingState.jsx';
 import { DEMO_STYLE_IDS, isDemoStyleId } from './demoStyleIds.js';
 import { loadDemoSettings } from './demoSettingsLoader.js';
-import { returnFocus } from '../utils/returnFocus.js';
 
 const DISPLAY_MODES = Object.freeze(['light', 'dark']);
 
@@ -199,7 +198,7 @@ export function DemoBannerContent({
         if (event.key !== 'Escape' || !settingsOpen) return;
         event.stopPropagation();
         setSettingsOpen(false);
-        returnFocus(settingsButtonRef.current);
+        settingsButtonRef.current?.focus();
       }}
       className="no-print border-b-hairline border-b-rule-hairline bg-surface-alt text-text-primary"
     >

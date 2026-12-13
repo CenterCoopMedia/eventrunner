@@ -169,6 +169,8 @@ describe('ContentPage (catch-all route)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Frequently asked questions' }),
     ).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Main' });
+    // FAQ sits in the More list, which renders only while open.
+    fireEvent.click(within(nav).getByRole('button', { name: 'More' }));
     expect(within(nav).getByRole('link', { name: 'FAQ' })).toHaveAttribute('href', '/faq');
     expect(within(nav).queryByRole('link', { name: 'Frequently asked questions' })).not.toBeInTheDocument();
     const footer = await screen.findByRole('navigation', { name: 'Site pages' });

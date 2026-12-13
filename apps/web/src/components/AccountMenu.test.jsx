@@ -83,8 +83,8 @@ describe('account visibility rules (issue 340)', () => {
   });
   it('offers all three views and admin home to a multi-role admin', async () => {
     renderAccount({speaker:true,admin:true});
-    await waitFor(() => expect(screen.getByRole('link',{name:'Speaker',hidden:true})).toBeInTheDocument());
-    fireEvent.click(screen.getByText('Account',{exact:true}));
+    await screen.findByRole('button',{name:'Account',exact:true});
+    fireEvent.click(screen.getByRole('button',{name:'Account',exact:true}));
     const nav = screen.getByRole('navigation',{name:'Account views'});
     expect(within(nav).getAllByRole('link').map(link=>link.textContent)).toEqual(['Attendee','Speaker','Admin']);
     expect(within(nav).getByRole('link',{name:'Attendee'})).toHaveAttribute('aria-current','true');
@@ -93,7 +93,9 @@ describe('account visibility rules (issue 340)', () => {
   });
   it('offers two views without an admin link to an attendee and speaker', async () => {
     renderAccount({speaker:true});
-    await waitFor(() => expect(screen.getByRole('link',{name:'Speaker',hidden:true})).toBeInTheDocument());
+    await screen.findByRole('button',{name:'Account',exact:true});
+    fireEvent.click(screen.getByRole('button',{name:'Account',exact:true}));
+    expect(screen.getByRole('link',{name:'Speaker',exact:true})).toBeInTheDocument();
     expect(screen.queryByRole('link',{name:'Admin',hidden:true})).not.toBeInTheDocument();
     expect(screen.queryByRole('link',{name:'Manage event'})).not.toBeInTheDocument();
   });
@@ -174,15 +176,15 @@ describe('view selection', () => {
 
   it('switches, closes the menu, and keeps the choice on another page', async () => {
     renderAccount({speaker:true,admin:true});
-    await waitFor(() => expect(screen.getByRole('link',{name:'Speaker',hidden:true})).toBeInTheDocument());
-    fireEvent.click(screen.getByText('Account',{exact:true}));
-    fireEvent.click(screen.getByRole('link',{name:'Speaker',exact:true}));
+    await screen.findByRole('button',{name:'Account',exact:true});
+    fireEvent.click(screen.getByRole('button',{name:'Account',exact:true}));
+    fireEvent.click(await screen.findByRole('link',{name:'Speaker',exact:true}));
     expect(screen.getByText('/speaker/dashboard')).toBeInTheDocument();
-    expect(screen.getByText('Account',{exact:true}).closest('details')).not.toHaveAttribute('open');
+    expect(screen.getByRole('button',{name:'Account',exact:true})).toHaveAttribute('aria-expanded','false');
     fireEvent.click(screen.getByRole('link',{name:'Schedule'}));
-    expect(screen.getByText('View as: Speaker')).toBeInTheDocument();
     expect(screen.getByRole('link',{name:'Dashboard'})).toHaveAttribute('href','/speaker/dashboard');
-    fireEvent.click(screen.getByText('Account',{exact:true}));
+    fireEvent.click(screen.getByRole('button',{name:'Account',exact:true}));
+    expect(screen.getByText('View as: Speaker')).toBeInTheDocument();
     expect(screen.getByRole('link',{name:'Speaker',exact:true})).toHaveAttribute('aria-current','true');
     expect(screen.getByRole('link',{name:'Attendee',exact:true})).not.toHaveAttribute('aria-current');
   });
@@ -202,11 +204,12 @@ describe('view selection', () => {
   });
   it('returns focus to Account on Escape', () => {
     renderAccount({admin:true});
-    const summary=screen.getByText('Account',{exact:true});
-    fireEvent.click(summary);
+    const trigger=screen.getByRole('button',{name:'Account',exact:true});
+    fireEvent.click(trigger);
     fireEvent.keyDown(screen.getByRole('link',{name:'Admin',exact:true}),{key:'Escape'});
-    expect(summary.closest('details')).not.toHaveAttribute('open');
-    expect(summary).toHaveFocus();
+    expect(trigger).toHaveAttribute('aria-expanded','false');
+    expect(screen.queryByRole('navigation',{name:'Account views'})).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 });
 

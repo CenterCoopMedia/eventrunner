@@ -126,13 +126,13 @@ test('real component bodies enter on every open, keep first-frame access and lea
   expect(await calling.evaluate((element) => globalThis.getComputedStyle(element).animationName)).toBe('none');
   await page.locator('#calling button').press('Enter');
   for (const [id, selector, focus] of [
+    ['account', '#account .site-account-menu__content', '#account nav a:first-of-type'],
     ['calendar', '#calendar ul', '#calendar ul button'],
     ['calling', '#calling ul', '#calling ul a'],
   ]) {
     await opensTwice(page, page.locator(`#${id}`).locator('summary, button').first(), selector, page.locator(focus).first());
   }
   for (const [id, selector, focus] of [
-    ['account', '#account .site-account-menu__content', '#account nav a:first-of-type'],
     ['faq', '#faq .rich-text', '#faq .rich-text a'],
     ['public-steps', '#public-steps ol', '#public-steps ol a:first-of-type'],
   ]) {
@@ -172,7 +172,7 @@ test('actual site Menu, More, filters and plain text enter without animating a r
   await opensTwice(page, page.getByRole('button', { name: 'Menu', exact: true }), '.site-header-nav > ul:not(.site-header-account-actions)', nav.locator('a').first(), ['.site-header-account-actions']);
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(nav).toBeVisible();
-  await slotEntersTwice(page, nav.locator('.site-nav-more > summary'), '.site-nav-more__links', nav.locator('.site-nav-more__links a').first());
+  await opensTwice(page, nav.getByRole('button', { name: 'More', exact: true }), '.site-nav-more__links', nav.locator('.site-nav-more__links a').first());
   await page.evaluate(() => { globalThis.enterCount = 0; globalThis.enterSelector = '.motion-enter, .motion-disclosure > :not(summary), .stepper-list'; });
   await nav.locator('a[href="/schedule"]').press('Enter');
   await expect(page.locator('.session-block').first()).toBeVisible();
@@ -206,7 +206,7 @@ test('reduced motion leaves actual site menu and disclosure bodies instant', asy
   }
   await openStill(page.getByRole('button', { name: 'Menu', exact: true }), '.site-header-nav > ul:not(.site-header-account-actions)');
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openStill(page.locator('.site-nav-more > summary'), '.site-nav-more__links');
+  await openStill(page.getByRole('button', { name: 'More', exact: true }), '.site-nav-more__links');
   await page.getByRole('navigation', { name: 'Main' }).locator('a[href="/schedule"]').press('Enter');
   await expect(page.locator('.session-block').first()).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -229,5 +229,5 @@ test('reduced motion opens the component bodies at their end state with no anima
   }));
   expect(states).toHaveLength(6);
   expect(states.every((state) => state.opacity === '1' && state.transform === 'none' && state.name === 'none')).toBe(true);
-  for (const id of ['account', 'faq', 'public-steps']) await slotStill(page.locator(`#${id} details`).first());
+  for (const id of ['faq', 'public-steps']) await slotStill(page.locator(`#${id} details`).first());
 });

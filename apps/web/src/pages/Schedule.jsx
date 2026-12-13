@@ -61,7 +61,6 @@ import { buildIcsCalendar, downloadIcs, icsFileName } from '../utils/calendar.js
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
 import { scheduleTitle } from '../lib/pageTitles.js';
-import { returnFocus } from '../utils/returnFocus.js';
 
 const NO_SESSIONS = [];
 const ScheduleResultsGrid = memo(ScheduleGrid);
@@ -146,7 +145,7 @@ export default function Schedule() {
   const closeFiltersOnEscape = (event) => {
     if (event.key !== 'Escape' || !compactFilters || !filtersExpanded) return;
     event.stopPropagation();
-    returnFocus(filtersToggleRef.current);
+    filtersToggleRef.current?.focus();
     setFiltersExpanded(false);
   };
   useLayoutEffect(() => {

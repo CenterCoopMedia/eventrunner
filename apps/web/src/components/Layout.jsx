@@ -95,7 +95,7 @@ import { IS_DEMO } from '../lib/demoMode.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useMediaQuery } from '../lib/viewport.js';
 import { useImageRetry } from '../lib/useImageRetry.js';
-import { returnFocus } from '../utils/returnFocus.js';
+import { useMenu } from '../lib/useMenu.js';
 
 // The feedback dialog and the change request dialog (issue #188) each sit
 // behind a flag that is off by default and open only on a press, so they
@@ -306,6 +306,7 @@ export default function Layout() {
   const { user, loading: authLoading, authStalled } = useAuth();
   const { pathname, key: locationKey } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const more = useMenu();
   const menuButtonRef = useRef(null);
   const navId = useId();
   const navRef = useRef(null);
@@ -325,19 +326,22 @@ export default function Layout() {
       menu?.focus();
     } else if (!compactHeader && (activeElement === menu || lostHeaderFocus)) {
       // Both controls remain visible for this layout pass. Move focus
-      // before the next render hides Menu; More uses its visible summary.
+      // before the next render hides Menu. A link inside the closed More list
+      // is not on the page, so More takes its focus.
       const candidates = [
-        ...(navRef.current?.querySelectorAll('a[href], summary, button:not([disabled])') ?? []),
-        ...(accountActionsRef.current?.querySelectorAll('a[href], summary, button:not([disabled])') ?? []),
+        ...(navRef.current?.querySelectorAll('a[href], button:not([disabled])') ?? []),
+        ...(accountActionsRef.current?.querySelectorAll('a[href], button:not([disabled])') ?? []),
       ]
         .filter((element) => !element.closest('[hidden]'));
-      const replacement = lostHeaderFocus ? candidates.find((element) => previousControl.getAttribute('href')
-        ? element.getAttribute('href') === previousControl.getAttribute('href')
-        : element.tagName === previousControl.tagName && element.textContent === previousControl.textContent) : null;
+      const moreButton = navRef.current?.querySelector('.site-nav-more > button');
+      const href = lostHeaderFocus && previousControl.getAttribute('href');
+      const replacement = lostHeaderFocus ? candidates.find((element) => href
+        ? element.getAttribute('href') === href
+        : element.tagName === previousControl.tagName && element.textContent === previousControl.textContent)
+        ?? (href ? moreButton : null) : null;
       const current = replacement ?? candidates.find((element) => element.getAttribute('aria-current') === 'page')
-        ?? candidates[0];
-      const disclosure = current?.closest('details:not([open])');
-      (disclosure?.querySelector('summary') ?? current ?? doc?.getElementById('main-content'))?.focus();
+        ?? (moreButton?.hasAttribute('data-current') ? moreButton : null) ?? candidates[0];
+      (current ?? doc?.getElementById('main-content'))?.focus();
     }
     setMenuOpen(false);
     setSettledCompactHeader(compactHeader);
@@ -346,7 +350,7 @@ export default function Layout() {
     if (event.key !== 'Escape' || !menuOpen) return;
     event.stopPropagation();
     setMenuOpen(false);
-    returnFocus(menuButtonRef.current);
+    menuButtonRef.current?.focus();
   };
   const closeMenuOnLink = (event) => {
     if (!event.target.closest('a') || !menuOpen) return;
@@ -541,30 +545,26 @@ export default function Layout() {
         ))}
         {moreNavItems.length ? (
           <li>
-            <details className="site-nav-more motion-disclosure" onKeyDown={(event) => {
-              if (event.key !== 'Escape' || !event.currentTarget.open) return;
-              event.stopPropagation();
-              event.currentTarget.open = false;
-              returnFocus(event.currentTarget.querySelector('summary'));
-            }}>
-              <summary className={`touch-target font-data text-caption border-b-strong ${moreIsActive
-                ? 'border-b-rule-strong font-semibold text-text-primary'
-                : 'border-b-transparent text-text-secondary'}`}>
+            <div className="site-nav-more" onKeyDown={more.onKeyDown}>
+              <button ref={more.triggerRef} type="button" aria-expanded={more.open} data-current={moreIsActive || undefined} onClick={() => more.setOpen((was) => !was)}
+                className={`touch-target font-data text-caption border-b-strong ${moreIsActive
+                  ? 'border-b-rule-strong font-semibold text-text-primary'
+                  : 'border-b-transparent text-text-secondary'}`}>
                 {text('More', 'Más')}
                 <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" className="disclosure-chevron">
                   <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
                 </svg>
-              </summary>
-              <ul className="site-nav-more__links">
-                {moreNavItems.map((item) => (
-                  <li key={item.key ?? item.to}>
-                    <HeaderNavLink item={item} onClick={(event) => {
-                      event.currentTarget.closest('details').open = false;
-                    }} />
-                  </li>
-                ))}
-              </ul>
-            </details>
+              </button>
+              {more.open ? (
+                <ul className="site-nav-more__links motion-enter">
+                  {moreNavItems.map((item) => (
+                    <li key={item.key ?? item.to}>
+                      <HeaderNavLink item={item} onClick={more.close} />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
           </li>
         ) : null}
       </ul>
