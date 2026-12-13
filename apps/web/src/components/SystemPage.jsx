@@ -24,12 +24,12 @@
 //
 // A custom page has no core component, so it ignores `slot` entirely and
 // keeps full block composition (ContentPage.jsx). Nothing here reaches it.
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePageSectionBlocks } from '../lib/usePageSectionBlocks.js';
 import SectionBlocks from './blocks/SectionBlocks.jsx';
-import { blocksDrawNow } from './blocks/registry.jsx';
+import { blocksDrawNow, loadBlockRenderers } from './blocks/registry.jsx';
 import { PullQuoteBudget } from './blocks/pullQuoteBudget.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
 import SectionEditLink from './SectionEditLink.jsx';
@@ -160,6 +160,13 @@ export default function SystemPage({
   // page then draws them when it takes over.
   const [shapeDrawsAbove] = useState(() => !aboveOnly
     || slots.above.every((section) => blocksDrawNow(getSectionBlocks(section.id))));
+  // A withheld section's code still starts now, so a block added live (not in
+  // the snapshot withPageBlocks reads) is ready when the page takes over.
+  const withheldTypes = shapeDrawsAbove ? '' : [...new Set(slots.above
+    .flatMap((section) => getSectionBlocks(section.id).map((block) => block.blockType)))].join(' ');
+  useEffect(() => {
+    if (withheldTypes) loadBlockRenderers(withheldTypes.split(' '))?.catch(() => {});
+  }, [withheldTypes]);
 
   // The page's one pull quote (expansion record §3.1) goes to the first
   // quote block in READING order — above, then main, then below — which is

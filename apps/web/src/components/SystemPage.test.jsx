@@ -91,7 +91,8 @@ describe('SystemPage', () => {
     const shape = renderPage({ aboveOnly: true });
     expect(readingOrder(shape.container)).toEqual(['Core']);
     const { loadBlockRenderers } = await import('./blocks/registry.jsx');
-    await loadBlockRenderers(['quote']);
+    // The withheld section's code started with the shape: nothing is left to load.
+    await vi.waitFor(() => expect(loadBlockRenderers(['quote'])).toBeNull());
     shape.rerender(<MemoryRouter><SystemPage pageId="schedule" aboveOnly><h1>Core</h1></SystemPage></MemoryRouter>);
     expect(readingOrder(shape.container)).toEqual(['Core']);
     shape.unmount();
