@@ -16,7 +16,8 @@ vi.mock('../contexts/ContentContext.jsx', () => ({
 // A direct load: the speakers chunk has not arrived, and the shelf in the
 // initial snapshot says how many plates to draw.
 let snapshotLoaded = false;
-vi.mock('../lib/speakerSnapshot.js', () => ({
+vi.mock('../lib/speakerSnapshot.js', async (importOriginal) => ({
+  readServedSpeaker: (await importOriginal()).readServedSpeaker,
   readSpeakerSnapshot: () => (snapshotLoaded ? [] : null),
   subscribeSpeakerSnapshot: () => () => {},
   loadSpeakerSnapshot: () => Promise.resolve(),

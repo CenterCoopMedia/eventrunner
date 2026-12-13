@@ -910,6 +910,13 @@ test('routeMeta: a speaker route serves the record its loading frame draws, esca
     headshotPath: 'speakers/sp-1.jpg',
     socialHandles: { Bluesky: '@rae.example' },
   });
+  // A field the record lacks is served as null, so the app clears it over
+  // its deploy-time snapshot.
+  docs['speakers_public/sp-1'] = { ...docs['speakers_public/sp-1'], headshotPath: null, socialHandles: undefined };
+  const cleared = (await getRoute(routeHandler({}, docs), '/speakers/rae-okonkwo')).sent
+    .match(/<script type="application\/json" id="speaker-outline">([^<]*)<\/script>/);
+  assert.equal(JSON.parse(cleared[1]).headshotPath, null);
+  assert.equal(JSON.parse(cleared[1]).socialHandles, null);
   for (const path of ['/speakers', '/schedule', '/speakers/nobody-here']) {
     assert.ok(!(await getRoute(routeHandler({}, docs), path)).sent.includes('speaker-outline'), path);
   }

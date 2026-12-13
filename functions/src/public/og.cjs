@@ -842,8 +842,11 @@ function jsonLdPayload(data) {
 // holds, so the frame's lines match the page before that data loads (#1907).
 const SPEAKER_OUTLINE_FIELDS = ['slug', 'displayName', 'pronouns', 'jobTitle', 'organization', 'headshotPath', 'socialHandles'];
 
+// Every field is present, null when the record has none: the app lays these
+// over its deploy-time snapshot, so a field cleared since the deploy must
+// clear there too.
 function speakerOutline(speaker) {
-  return Object.fromEntries(SPEAKER_OUTLINE_FIELDS.filter((key) => speaker[key] != null).map((key) => [key, speaker[key]]));
+  return Object.fromEntries(SPEAKER_OUTLINE_FIELDS.map((key) => [key, speaker[key] ?? null]));
 }
 
 /** The name a speaker projection displays under, or ''. */
