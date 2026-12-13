@@ -5,27 +5,36 @@ import { InFrame } from './routeFrames.jsx';
 import { COMPLETION_DELAY_MS } from './LoadingAnnouncement.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { createLoadingClock } from '../lib/useLoadingStage.js';
+import { useRouteName } from '../lib/useDocumentTitle.js';
 import { reloadPage } from '../lib/pageReload.js';
 import { RouteLoadingContext, RouteLoadingSettle, RouteWaitContext, createRouteAttempt } from '../lib/routeLoading.jsx';
 
 // Each navigation is one attempt. The chunk's fallback and the page's own
 // page-level waits share its clock, and the route says its result once, in
 // a region outside the boundary that stays in place from the first render.
-export default function DeferredPage({ component: Component, label, shape = 'rows', frame, routeKey, figure, recover }) {
+export default function DeferredPage({ component: Component, label, name, shape = 'rows', frame, routeKey, figure, recover }) {
   const { text } = usePublicLanguage();
+  // The tab names the route from its first render, before auth or data
+  // answer (lib/routeNames.js). A page that names its own record wins.
+  useRouteName(name ? text(name[0], name[1] ?? name[0]) : null);
   const [spoken, setSpoken] = useState({ attempt: null, line: '' });
   const ready = useRef('');
   ready.current = text(`Finished loading ${label}.`, 'Carga terminada.');
+  const signInReady = useRef('');
+  signInReady.current = text('Sign-in options are ready.', 'Las opciones de inicio de sesión están listas.');
   const attempt = useMemo(() => {
     if (!routeKey) return null;
     const next = createRouteAttempt(createLoadingClock(true));
-    // Only a page that showed its content says it finished. A wait whose own
-    // region said a stage line says the result there; otherwise this region
-    // does, and a load faster than the completion delay says nothing: the
-    // reader heard no wait.
-    next.onSettle = ({ clock, result, speaker }) => {
-      if (!result) return;
-      const line = result.words || ready.current;
+    // Only a page that showed its content says it finished, and a page that
+    // ended on a way to sign in says that (lib/routeResult.js). A failure
+    // says nothing here: its alert speaks. A wait whose own region said a
+    // stage line says the result there; otherwise this region does, and a
+    // load faster than the completion delay says nothing: the reader heard
+    // no wait.
+    next.onSettle = ({ clock, result, signIn, speaker }) => {
+      const outcome = result ?? signIn;
+      if (!outcome) return;
+      const line = outcome.words || (result ? ready.current : signInReady.current);
       if (speaker) speaker.say(line);
       else if (performance.now() - clock.startedAt >= COMPLETION_DELAY_MS) setSpoken({ attempt: next, line });
     };

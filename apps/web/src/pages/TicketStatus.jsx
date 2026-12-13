@@ -18,7 +18,7 @@ import {
   safeCheckoutUrl, paymentStatusLabel, refundStateLabel,
 } from '../lib/ticketingDetails.js';
 import { useRouteWait } from '../lib/routeLoading.jsx';
-import { useRouteResult } from '../lib/routeResult.js';
+import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 
 const COMPLETE = new Set(ORDER_COMPLETE_STATUSES);
 const TERMINAL = new Set(['failed', 'expired', 'cancelled']);
@@ -53,6 +53,8 @@ export default function TicketStatus() {
   const route = useRouteWait(!demo && Boolean(user?.emailVerified) && Boolean(orderId || requestId) && !order && !error);
   const { stage, clock, restart } = useLoadingStage({ active: busy, phase: `${key}:${refresh}`, routeAttempt: route });
   useRouteResult(Boolean(order) && !error);
+  // An unverified account ends on a link to sign-in (SignInPanel says so for a signed-out reader).
+  useRouteSignIn(!demo && Boolean(user) && !user.emailVerified, 'A verified email is required to view an order. Sign in with an emailed code.');
   const stalled = busy && stage === 'prolonged';
   function checkAgain() {
     setLoaded(null);

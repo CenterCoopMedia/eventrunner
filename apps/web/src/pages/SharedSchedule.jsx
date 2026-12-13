@@ -36,7 +36,7 @@ import { formatDayDate } from '../lib/eventTime.js';
 import { sortSessions } from '../lib/scheduleView.js';
 import { reloadPage } from '../lib/pageReload.js';
 import { primaryActionClass } from '../components/controlClasses.js';
-import { useRouteResult } from '../lib/routeResult.js';
+import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 
 export default function SharedSchedule() {
   const { language } = usePublicLanguage();
@@ -96,6 +96,8 @@ export default function SharedSchedule() {
 
   useRouteResult(features.schedule && Boolean(share) && !denied
     && (share.scheduleVisibility === 'public' || (share.scheduleVisibility === 'attendees_only' && Boolean(user) && Boolean(attendeeAccess))));
+  useRouteSignIn(features.schedule && Boolean(share) && !denied && share.scheduleVisibility === 'attendees_only' && !user,
+    'This schedule is shared with attendees. Sign in with your attendee account to see it.');
 
   if (!features.schedule) {
     return (

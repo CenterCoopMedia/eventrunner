@@ -18,7 +18,7 @@ import { useEffect } from 'react';
 import { SYSTEM_PAGE_ROUTES, isCanonicalPagePath, systemPageIdForPath } from 'shared/routing';
 import { pageHeading } from 'shared/page';
 
-// TWO LAYERS, AND THE MORE SPECIFIC ONE WINS.
+// THREE LAYERS, AND THE MORE SPECIFIC ONE WINS.
 //
 // `claimed` is a page naming ITSELF — a session, a speaker, a content page.
 // It is the only one that knows what record it is showing.
@@ -30,13 +30,21 @@ import { pageHeading } from 'shared/page';
 // show the server's title and then drop to the bare event name the moment
 // the app booted. That is exactly the flicker the server-set title exists
 // to avoid.
+//
+// `named` is the route's own name (lib/routeNames.js) for the account routes,
+// which share one static shell and have no page document to derive from. It
+// holds from the route's first render, while auth and data load, and gives
+// way to either layer above. Undefined `derived` (localized text loading)
+// still keeps the served title.
 let claimedPart = null;
 let derivedPart = null;
+let namedPart = null;
 const subscribers = new Set();
 
-/** The part in force: what a page claimed, else what the route derives. */
+/** The part in force: what a page claimed, else what the route derives, else its name. */
 export function getRouteTitlePart() {
-  return claimedPart ?? derivedPart;
+  if (claimedPart) return claimedPart;
+  return derivedPart === undefined ? undefined : derivedPart ?? namedPart;
 }
 
 /**
@@ -79,10 +87,18 @@ function setDerivedPart(value) {
   return derivedPart;
 }
 
-/** Test hook: forget both parts and every listener between tests. */
+function setNamedPart(value) {
+  const before = getRouteTitlePart();
+  namedPart = normalize(value);
+  publish(before);
+  return namedPart;
+}
+
+/** Test hook: forget every part and every listener between tests. */
 export function resetRouteTitleForTest() {
   claimedPart = null;
   derivedPart = null;
+  namedPart = null;
   subscribers.clear();
 }
 
@@ -162,5 +178,20 @@ export function useDerivedDocumentTitle(part) {
   useEffect(() => {
     setDerivedPart(part);
     return () => setDerivedPart(null);
+  }, [part]);
+}
+
+/**
+ * Name the route the reader is on (DeferredPage.jsx, from lib/routeNames.js).
+ * The cleanup clears only the name this effect set, as useDocumentTitle does.
+ *
+ * @param {string|null|undefined} part
+ */
+export function useRouteName(part) {
+  useEffect(() => {
+    const applied = setNamedPart(part);
+    return () => {
+      if (namedPart === applied) setNamedPart(null);
+    };
   }, [part]);
 }

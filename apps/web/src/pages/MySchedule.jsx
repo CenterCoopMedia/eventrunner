@@ -31,7 +31,7 @@ import { buildIcsCalendar, downloadIcs, icsFileName } from '../utils/calendar.js
 import { downloadMySchedulePdf } from '../lib/schedulePdf.js';
 import { sessionMovement } from 'shared/venue';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
-import { useRouteResult } from '../lib/routeResult.js';
+import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 
 function subscribeOnline(onChange) {
   globalThis.addEventListener('online', onChange);
@@ -74,8 +74,9 @@ export default function MySchedule() {
   const loadingSchedule = !deviceOnly && bookmarksLoading;
   // The schedule, or the empty state that says nothing is bookmarked, is the content.
   // A signed-out reader whose browser keeps no bookmarks sees a sign-in
-  // prompt instead, which says nothing.
+  // prompt instead, which says so.
   useRouteResult(available && (Boolean(user) || device.available));
+  useRouteSignIn(available && !checkingAccount && !user && !device.available, 'Sign in to see your schedule.');
   const bookmarkedIds = useMemo(() => new Set([
     ...(deviceOnly ? [] : accountBookmarkedIds), ...device.ids,
   ]), [deviceOnly, accountBookmarkedIds, device.ids]);

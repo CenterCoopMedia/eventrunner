@@ -49,7 +49,7 @@ import SectionHead from '../components/editorial/SectionHead.jsx';
 import { inputClass, primaryActionClass } from '../components/controlClasses.js';
 import { Checkbox, Radio } from '../components/forms/Choice.jsx';
 import BusyLabel from '../components/BusyLabel.jsx';
-import { useRouteResult } from '../lib/routeResult.js';
+import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 
 const UNCONFIRMED_PROFILE_TOAST =
   'Your profile could not be confirmed. Reload the page to check it before you save again. Your changes are still on this form.';
@@ -179,6 +179,7 @@ export default function Profile() {
 
   // Account setup holds the page (its LoadingState); the result is the form.
   useRouteResult(Boolean(user) && status !== 'pending-account' && form != null);
+  useRouteSignIn(!user, 'Sign in to set up your profile.');
 
   if (!user) {
     return (

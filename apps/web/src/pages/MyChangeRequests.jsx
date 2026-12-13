@@ -24,6 +24,7 @@ import { secondaryActionClass } from '../components/controlClasses.js';
 import { listMyChangeRequests } from '../lib/changeRequestApi.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
+import { useRouteSignIn } from '../lib/routeResult.js';
 import { eventAppPath } from '../lib/eventPath.js';
 import BusyLabel from '../components/BusyLabel.jsx';
 
@@ -150,6 +151,8 @@ export default function MyChangeRequests() {
     };
   }, [demo, user, load]);
 
+  // An unverified account ends on a link to sign-in (SignInPanel says so for a signed-out reader).
+  useRouteSignIn(!demo && Boolean(user) && !user.emailVerified, 'Sign in with an emailed code to see your change requests.');
   const heading = <h1 className="font-heading text-h1 font-semibold">Your change requests</h1>;
   if (demo) return <article className="space-y-md">{heading}<p>Change requests are off in this read-only demo.</p></article>;
   if (!user) {

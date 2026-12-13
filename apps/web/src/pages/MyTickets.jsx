@@ -9,6 +9,7 @@ import { takeMyTicketsRead, useInitialMyTicketsRead } from '../components/MyTick
 import { secondaryActionClass } from '../components/controlClasses.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
+import { useRouteSignIn } from '../lib/routeResult.js';
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
 
 export default function MyTickets() {
@@ -71,6 +72,8 @@ export default function MyTickets() {
     else setRefresh((value) => value + 1);
   }
 
+  // An unverified account ends on a link to sign-in (SignInPanel says so for a signed-out reader).
+  useRouteSignIn(!demo && Boolean(user) && !user.emailVerified, 'Sign in with an emailed code to verify your ticket email.');
   const heading = <h1 className="font-heading text-h1 font-semibold">Your tickets</h1>;
   if (demo) return <article className="space-y-md">{heading}<p>This event demo does not issue tickets.</p></article>;
   if (!user) return <article className="space-y-md">{heading}<p>Sign in with the verified email assigned to your ticket.</p><SignInPanel /></article>;
