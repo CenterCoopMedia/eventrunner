@@ -12,6 +12,13 @@ vi.mock('../contexts/EventConfigContext.jsx', () => ({
 
 import LiveUpdatesCard from './LiveUpdatesCard.jsx';
 
+// The feed's code loads when rows arrive, so a feed test waits for it.
+async function renderFeed() {
+  const view = render(<LiveUpdatesCard />);
+  await screen.findByRole('region', { name: 'Live updates' });
+  return view;
+}
+
 describe('LiveUpdatesCard', () => {
   beforeEach(() => {
     eventConfig = {};
@@ -29,7 +36,7 @@ describe('LiveUpdatesCard', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('renders every update message', () => {
+  it('renders every update message', async () => {
     hookResult = {
       loading: false,
       updates: [
@@ -37,24 +44,24 @@ describe('LiveUpdatesCard', () => {
         { id: 'u2', message: 'Shuttle delayed 10 minutes.', pinned: true },
       ],
     };
-    render(<LiveUpdatesCard />);
+    await renderFeed();
     expect(screen.getByText('Doors open at 9am.')).toBeInTheDocument();
     expect(screen.getByText('Shuttle delayed 10 minutes.')).toBeInTheDocument();
     expect(screen.getByText('Pinned')).toBeInTheDocument();
   });
 
-  it('preserves multiline messages instead of collapsing them to one line (Codex P2)', () => {
+  it('preserves multiline messages instead of collapsing them to one line (Codex P2)', async () => {
     hookResult = {
       loading: false,
       updates: [{ id: 'u1', message: 'Line one\nLine two' }],
     };
-    const { container } = render(<LiveUpdatesCard />);
+    const { container } = await renderFeed();
     const messageEl = container.querySelector('li p');
     expect(messageEl).toHaveClass('whitespace-pre-wrap');
     expect(messageEl.textContent).toBe('Line one\nLine two');
   });
 
-  it('sorts pinned entries ahead of unpinned ones', () => {
+  it('sorts pinned entries ahead of unpinned ones', async () => {
     hookResult = {
       loading: false,
       updates: [
@@ -62,13 +69,13 @@ describe('LiveUpdatesCard', () => {
         { id: 'u2', message: 'Second (pinned)', pinned: true },
       ],
     };
-    render(<LiveUpdatesCard />);
+    await renderFeed();
     const items = screen.getAllByRole('listitem').map((li) => li.textContent);
     expect(items[0]).toContain('Second (pinned)');
     expect(items[1]).toContain('First (unpinned, newest)');
   });
 
-  it('sets the category and a non-public audience beside the timestamp, in words', () => {
+  it('sets the category and a non-public audience beside the timestamp, in words', async () => {
     hookResult = {
       loading: false,
       updates: [
@@ -77,7 +84,7 @@ describe('LiveUpdatesCard', () => {
         { id: 'u3', message: 'Doors open.', category: 'Venue', audience: 'everyone' },
       ],
     };
-    render(<LiveUpdatesCard />);
+    await renderFeed();
     const [speakers, attendees, everyone] = screen.getAllByRole('listitem');
     expect(speakers).toHaveTextContent('Rooms');
     expect(speakers).toHaveTextContent('For speakers');
@@ -86,12 +93,12 @@ describe('LiveUpdatesCard', () => {
     expect(everyone).not.toHaveTextContent(/For /);
   });
 
-  it('draws no tag for a category or an audience it does not know', () => {
+  it('draws no tag for a category or an audience it does not know', async () => {
     hookResult = {
       loading: false,
       updates: [{ id: 'u1', message: 'Hello', category: '   ', audience: 'constructor' }],
     };
-    render(<LiveUpdatesCard />);
+    await renderFeed();
     expect(screen.getByRole('listitem').textContent).toBe('Hello');
   });
 
@@ -108,10 +115,10 @@ describe('LiveUpdatesCard', () => {
       return within(section).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
     }
 
-    it('renders the event milestones in date order, then name order for a tie', () => {
+    it('renders the event milestones in date order, then name order for a tie', async () => {
       eventConfig = { timezone: 'America/New_York', milestones: MILESTONES };
       hookResult = { loading: false, updates: [{ id: 'u1', message: 'Doors open.' }] };
-      render(<LiveUpdatesCard />);
+      await renderFeed();
       expect(keyDateTitles()).toEqual(['Early rate ends', 'Agenda published', 'Speaker slides due']);
       const times = within(screen.getByRole('region', { name: 'Key dates' })).getAllByText(
         (_, el) => el?.tagName === 'TIME',
@@ -144,7 +151,7 @@ describe('LiveUpdatesCard', () => {
       expect(container).toBeEmptyDOMElement();
     });
 
-    it('keeps the pinned-first feed order beside the key dates', () => {
+    it('keeps the pinned-first feed order beside the key dates', async () => {
       eventConfig = { timezone: 'America/New_York', milestones: MILESTONES };
       hookResult = {
         loading: false,
@@ -153,7 +160,7 @@ describe('LiveUpdatesCard', () => {
           { id: 'u2', message: 'Pinned', pinned: true },
         ],
       };
-      render(<LiveUpdatesCard />);
+      await renderFeed();
       const feed = within(screen.getByRole('region', { name: 'Live updates' })).getAllByRole('listitem');
       expect(feed[0]).toHaveTextContent('Pinned');
       expect(feed[1]).toHaveTextContent('Newest, unpinned');

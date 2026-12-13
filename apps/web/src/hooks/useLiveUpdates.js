@@ -20,7 +20,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
-import { readableAudiences, subscribeLiveUpdates } from '../lib/liveUpdatesSource.js';
+import { readableAudiences } from '../lib/liveUpdateAudiences.js';
 
 /**
  * @returns {{ updates: Array<object>, loading: boolean }}
@@ -37,8 +37,23 @@ export function useLiveUpdates() {
   // earlier account or list are never shown under a later one.
   const [snapshot, setSnapshot] = useState({ key: null, docs: [] });
 
+  // The listener's code and the feed's load with the first subscription,
+  // outside the initial chunk (#1870). The feed's code is loaded before the
+  // listener starts, so no row can arrive that the card cannot draw. Until
+  // the listener reports, the card shows no feed.
   useEffect(() => {
-    return subscribeLiveUpdates(audienceKey.split(','), (docs) => setSnapshot({ key, docs }));
+    let live = true;
+    let unsubscribe = () => {};
+    Promise.all([
+      import('../lib/liveUpdatesSource.js'),
+      import('../components/LiveUpdatesFeed.jsx'),
+    ]).then(([{ subscribeLiveUpdates }]) => {
+      if (live) unsubscribe = subscribeLiveUpdates(audienceKey.split(','), (docs) => setSnapshot({ key, docs }));
+    });
+    return () => {
+      live = false;
+      unsubscribe();
+    };
   }, [key, audienceKey]);
 
   const current = snapshot.key === key;
