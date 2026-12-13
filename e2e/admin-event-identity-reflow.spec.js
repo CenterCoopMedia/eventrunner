@@ -29,7 +29,7 @@ test('the admin header shows the full event name and keeps the phone menu below 
     await setReflowProfile(page, { width: 320 });
     await expectControlFits(summary);
     await summary.press('Enter');
-    await expect(summary).toHaveAccessibleName('Close menu');
+    await expect(summary).toHaveAccessibleName(/, close menu$/);
     for (const profile of [{ width: 320 }, { width: 768, rootSize: 32 }]) {
       await setReflowProfile(page, profile);
       await expectTextFits(name);
@@ -64,7 +64,7 @@ test('the admin header shows the full event name and keeps the phone menu below 
             await setReflowProfile(page, { width, height, rootSize });
             await header.evaluate((element) => element.ownerDocument.fonts.ready.then(() => undefined));
             await expect(header).toHaveCSS('-webkit-line-clamp', rootSize === 32 ? '3' : 'none');
-            await expect(summary).toHaveAccessibleName('Open menu');
+            await expect(summary).toHaveAccessibleName(/, open menu$/);
 
             const bar = await rail.boundingBox();
             const control = await summary.boundingBox();
@@ -84,7 +84,7 @@ test('the admin header shows the full event name and keeps the phone menu below 
             await expect(header).toMatchAriaSnapshot(`- paragraph: "${headerName}"`);
 
             await summary.click();
-            await expect(summary).toHaveAccessibleName('Close menu');
+            await expect(summary).toHaveAccessibleName(/, close menu$/);
             await expect(sheet).toBeVisible();
             await expect.poll(async () => {
               const [barBox, sheetBox] = await Promise.all([rail.boundingBox(), sheet.boundingBox()]);

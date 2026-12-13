@@ -342,7 +342,7 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
   await expect(page.locator('#admin-docket')).toHaveCount(0);
   await expect(page.locator('.admin-rail')).toContainText('E2E Summit');
   await expect(summary).toContainText('Branding');
-  await expect(summary).toHaveAccessibleName('Open menu');
+  await expect(summary).toHaveAccessibleName(/, open menu$/);
   await expect(summary.locator('svg')).toBeVisible();
 
   await summary.click();

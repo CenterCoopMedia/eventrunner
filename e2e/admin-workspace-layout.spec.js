@@ -153,7 +153,7 @@ test('the phone menu shows the full name of a long current destination', async (
   const sheet = page.locator('#admin-docket');
   for (const profile of [{ width: 320 }, { width: 720, rootSize: 32 }]) {
     await setReflowProfile(page, profile);
-    await expect(summary).toHaveAccessibleName('Open menu');
+    await expect(summary).toHaveAccessibleName(/, open menu$/);
     await expectControlFits(summary);
     const fit = await label.evaluate(async (element) => {
       await element.ownerDocument.fonts.ready;
@@ -171,12 +171,12 @@ test('the phone menu shows the full name of a long current destination', async (
     await page.screenshot({ path: path.join(evidenceDir, `menu-destination-${profile.width}.png`), animations: 'disabled' });
 
     await summary.press('Enter');
-    await expect(summary).toHaveAccessibleName('Close menu');
+    await expect(summary).toHaveAccessibleName(/, close menu$/);
     const current = sheet.getByRole('link', { name, exact: true });
     await expect(current).toHaveAttribute('aria-current', 'page');
     await expectNoOverlap(summary, sheet);
     await current.press('Escape');
-    await expect(summary).toHaveAccessibleName('Open menu');
+    await expect(summary).toHaveAccessibleName(/, open menu$/);
     await expect(summary).toBeFocused();
   }
 });

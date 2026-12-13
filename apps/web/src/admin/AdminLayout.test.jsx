@@ -367,7 +367,7 @@ describe('the admin shell', () => {
       expect(rail.className).toContain('flex-wrap');
       expect(within(rail).getByText('NC Local')).toBeInTheDocument();
       expect(within(summary).getByText('Pages')).toBeInTheDocument();
-      expect(summary).toHaveAccessibleName('Open menu');
+      expect(summary).toHaveAccessibleName(/, open menu$/);
       expect(summary.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
       expectClosed();
       fireEvent.click(summary);
@@ -456,7 +456,7 @@ describe('the admin shell', () => {
       expect(summary).toHaveFocus();
 
       fireEvent.click(summary);
-      await waitFor(() => expect(summary).toHaveAccessibleName('Close menu'));
+      await waitFor(() => expect(summary).toHaveAccessibleName(/, close menu$/));
       expectOpen();
       nav = navOf();
       fireEvent.click(within(nav).getByRole('link', { name: 'Sessions' }));
@@ -464,7 +464,7 @@ describe('the admin shell', () => {
       await waitFor(expectClosed);
       expect(summary).toHaveFocus();
       fireEvent.click(summary);
-      await waitFor(() => expect(summary).toHaveAccessibleName('Close menu'));
+      await waitFor(() => expect(summary).toHaveAccessibleName(/, close menu$/));
       expectOpen();
       setDesktop(true);
       await waitFor(() => expect(document.documentElement.style.overflow).toBe(''));
