@@ -51,11 +51,13 @@ const box = (locator) => locator.evaluate((element) => {
 });
 
 // /dashboard and /signin mark the control as the current page, which sets
-// it in semibold; the box is sized for that weight too.
+// it in semibold; the box is sized for that weight too. A stale hint (this
+// browser remembers a session that is gone) must not move it either (#1927).
 const CASES = [
-  ...[true, false].flatMap((signedIn) => [390, 1440].map((width) => ({ signedIn, width, path: '/schedule' }))),
+  ...[true, false].flatMap((signedIn) => [390, 1024, 1280, 1440].map((width) => ({ signedIn, width, path: '/schedule' }))),
   { signedIn: true, width: 1440, path: '/dashboard' },
   { signedIn: false, width: 1440, path: '/signin' },
+  { signedIn: false, staleHint: true, width: 1024, path: '/schedule' },
 ];
 
 // The waiting slot's own markup, rebuilt in place of the answered link: the
@@ -75,11 +77,12 @@ const slotBoxInPlaceOf = (link, slotClass, slotHtml) => link.evaluate((anchor, {
 
 const near = (a, b) => ['x', 'y', 'width', 'height'].every((key) => Math.abs(a[key] - b[key]) < 0.5);
 
-for (const { signedIn, width, path } of CASES) {
-  test(`the account control keeps its box through the auth wait (${signedIn ? 'signed in' : 'signed out'}, ${width} px, ${path})`, async ({ page }) => {
+for (const { signedIn, staleHint, width, path } of CASES) {
+  test(`the account control keeps its box through the auth wait (${signedIn ? 'signed in' : 'signed out'}${staleHint ? ', stale hint' : ''}, ${width} px, ${path})`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height: 900 });
     if (signedIn) await signIn(page, EMAIL);
+    if (staleHint) await page.addInitScript(() => { window.localStorage.setItem('eventrunner:signed-in', '1'); });
     await holdFirebase(page);
     await page.goto(path, { waitUntil: 'commit' });
     if (width < 640) {

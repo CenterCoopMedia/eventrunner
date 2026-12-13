@@ -52,6 +52,12 @@ export default function useAccountViews({ refreshOnNavigation = true } = {}) {
   }, [identity, navigationKey, speakerId, user]);
 
   const speakerDashboardEligible = result.identity === identity && result.eligible;
+  // Whether `views` is this reader's final answer: auth has answered, and for
+  // a signed-in reader the admin probe, the account and the speaker check
+  // too. An account that never gets its record stays unsettled.
+  const settled = !authLoading && (!user || (
+    adminStatus !== 'unknown' && accountStatus === 'ready' && (!identity || result.identity === identity)
+  ));
   const views = accountViews({
     signedIn: Boolean(user) && !authLoading,
     profile,
@@ -70,5 +76,5 @@ export default function useAccountViews({ refreshOnNavigation = true } = {}) {
     if (views.some((view) => view.id === routeView)) saveSessionView(user?.uid, routeView);
   }, [user?.uid, routeView, views]);
 
-  return { views, current, select: (id) => saveSessionView(user?.uid, id) };
+  return { views, current, settled, select: (id) => saveSessionView(user?.uid, id) };
 }

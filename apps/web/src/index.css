@@ -2151,10 +2151,21 @@
     margin-inline-start: auto; min-inline-size: 0; max-inline-size: 100%;
   }
   .site-header-account-actions[hidden] { display: none; }
-  /* The account slot's expected word sizes it during the auth wait (#957).
-     It is CSS content, so it stays out of the page's text. */
+  /* Without a remembered session, the account slot's expected word sizes it
+     during the auth wait (#957). With one, the control's words sit in one box
+     sized to both answers at the active weight, so its states share one size
+     (#1927). Reserved words are CSS content, so they stay out of the page's
+     text. */
   .site-account-slot__reserve { visibility: hidden; }
   .site-account-slot__reserve::before { content: attr(data-reserve); }
+  .site-account-label { display: inline-grid; justify-items: center; }
+  .site-account-label > *,
+  .site-account-label::before,
+  .site-account-label::after { grid-area: 1 / 1; }
+  .site-account-label::before,
+  .site-account-label::after { visibility: hidden; font-weight: 600; }
+  .site-account-label::before { content: attr(data-signed-out); }
+  .site-account-label::after { content: attr(data-signed-in); }
   .site-header-actions {
     display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm);
     min-inline-size: 0; max-inline-size: 100%;

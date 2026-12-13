@@ -1,17 +1,24 @@
 import { eventStorageKey } from './eventBrowserState.js';
 
-// Whether this browser last left a session signed in. A hint only: it
-// decides how soon the SDK loads and whether a control waits for auth
-// (components/AuthGate.jsx), never what a reader may see.
-const SIGNED_IN_HINT = eventStorageKey('eventrunner:signed-in');
-
-export function rememberSignedIn(signedIn) {
-  try {
-    if (signedIn) localStorage.setItem(SIGNED_IN_HINT, '1');
-    else localStorage.removeItem(SIGNED_IN_HINT);
-  } catch { /* A hint never controls authorization. */ }
+// A hint this browser keeps for the next load. A hint only: it decides how
+// soon the SDK loads and which boxes the header and a waiting control hold
+// (components/AuthGate.jsx, Layout.jsx), never what a reader may see.
+function browserHint(name) {
+  const key = eventStorageKey(name);
+  return [
+    (on) => {
+      try {
+        if (on) localStorage.setItem(key, '1');
+        else localStorage.removeItem(key);
+      } catch { /* A hint never controls authorization. */ }
+    },
+    () => {
+      try { return localStorage.getItem(key) === '1'; } catch { return false; }
+    },
+  ];
 }
 
-export function signedInHinted() {
-  try { return localStorage.getItem(SIGNED_IN_HINT) === '1'; } catch { return false; }
-}
+// Whether this browser last left a session signed in.
+export const [rememberSignedIn, signedInHinted] = browserHint('eventrunner:signed-in');
+// Whether this browser's last settled account had more than one view.
+export const [rememberAccountMenu, accountMenuHinted] = browserHint('eventrunner:account-menu');

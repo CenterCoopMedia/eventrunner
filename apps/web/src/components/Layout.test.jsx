@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import { FOCUS_RING_ATTRIBUTE } from '../lib/scrollToTop.js';
-import { rememberSignedIn } from '../lib/signedInHint.js';
+import { accountMenuHinted, rememberAccountMenu, rememberSignedIn } from '../lib/signedInHint.js';
 import * as chunkReload from '../lib/chunkReload.js';
 import { isRoutePrefetchPending, routePage } from '../lib/routePage.jsx';
 import { IMAGE_RETRY_DELAY_MS } from '../lib/useImageRetry.js';
@@ -870,23 +870,82 @@ describe('Layout account control', () => {
     const slot = actions.querySelector('[data-account-slot]');
     expect(slot).toHaveAttribute('aria-hidden', 'true');
     expect(slot.textContent).toBe('');
-    // No remembered session: the expected answer is "Sign in".
-    expect(slot.querySelector('[data-reserve]')).toHaveAttribute('data-reserve', 'Sign in');
   });
 
-  it('sizes the slot for the dashboard when the browser remembers a signed-in session', () => {
+  // With a remembered session at load, one box for every state (#1927): the
+  // slot and both answers reserve both labels, so auth answering, a stale
+  // hint or a stall moves nothing.
+  it.each([
+    ['the wait', { user: null, loading: true }, ''],
+    ['a signed-out answer', { user: null, loading: false }, 'Sign in'],
+    ['a signed-in answer', { user: { uid: 'u1' }, loading: false }, 'Dashboard'],
+    ['a stalled handshake', { user: null, loading: true, authStalled: true }, 'Sign in'],
+  ])('draws the account control of a remembered session in the same box during %s', (_state, auth, words) => {
     rememberSignedIn(true);
     try {
-      const { container } = renderShell({}, { user: null, loading: true });
-      expect(container.querySelector('[data-account-slot] [data-reserve]')).toHaveAttribute('data-reserve', 'Dashboard');
+      const { container } = renderShell({}, auth);
+      const labels = container.querySelectorAll('.site-header-account-actions .site-account-label');
+      expect(labels).toHaveLength(1);
+      expect(labels[0]).toHaveAttribute('data-signed-out', 'Sign in');
+      expect(labels[0]).toHaveAttribute('data-signed-in', 'Dashboard');
+      expect(labels[0].textContent).toBe(words);
     } finally {
       rememberSignedIn(false);
     }
   });
 
-  it('sets the slot at the active weight when the expected answer is the current page', () => {
+  // Without one, the header keeps its width: the slot is sized for "Sign in"
+  // and each answer to its own label.
+  it('sizes the slot for sign-in without a remembered session', () => {
+    const { container } = renderShell({}, { user: null, loading: true });
+    expect(container.querySelector('[data-account-slot] [data-reserve]')).toHaveAttribute('data-reserve', 'Sign in');
+    expect(container.querySelector('.site-account-label')).toBeNull();
+  });
+
+  it('sets the slot at the active weight on the sign-in page', () => {
     const { container } = renderShell({}, { path: '/signin', user: null, loading: true });
     expect(container.querySelector('[data-account-slot]')).toHaveClass('font-semibold');
+  });
+
+  it('keeps the settled control sized to its own label without a remembered session', () => {
+    const { container } = renderShell({}, { user: null, loading: false });
+    expect(accountLink(container).textContent).toBe('Sign in');
+    expect(accountLink(container).querySelector('.site-account-label, [data-reserve]')).toBeNull();
+  });
+
+  it('holds the account menu’s place while a remembered multi-view account restores', () => {
+    rememberSignedIn(true);
+    rememberAccountMenu(true);
+    try {
+      const waiting = renderShell({}, { user: null, loading: true });
+      const place = waiting.container.querySelector('.site-header-account-actions [data-account-menu-slot]');
+      expect(place).toHaveAttribute('aria-hidden', 'true');
+      expect(place).toHaveClass('invisible');
+      expect(place).toHaveTextContent('Account');
+      waiting.unmount();
+      // The account record is still loading: the views have not settled.
+      const loadingRecord = renderShell({}, { user: { uid: 'u1' }, profileStatus: 'pending-account' });
+      expect(loadingRecord.container.querySelector('[data-account-menu-slot]')).not.toBeNull();
+      loadingRecord.unmount();
+      // Settled with one view: the place goes, and so does the hint.
+      const settled = renderShell({}, { user: { uid: 'u1' } });
+      expect(settled.container.querySelector('[data-account-menu-slot]')).toBeNull();
+      expect(accountMenuHinted()).toBe(false);
+    } finally {
+      rememberSignedIn(false);
+      rememberAccountMenu(false);
+    }
+  });
+
+  it('holds no account menu place without the hint, or for a signed-out wait', () => {
+    expect(renderShell({}, { user: null, loading: true }).container.querySelector('[data-account-menu-slot]')).toBeNull();
+    rememberAccountMenu(true);
+    try {
+      // The menu hint alone, with no remembered session, expects a signed-out answer.
+      expect(renderShell({}, { user: null, loading: true }).container.querySelector('[data-account-menu-slot]')).toBeNull();
+    } finally {
+      rememberAccountMenu(false);
+    }
   });
 
   it('does not offer the dashboard until the handshake has actually answered', () => {
@@ -894,12 +953,6 @@ describe('Layout account control', () => {
     const { container } = renderShell({}, { user: { uid: 'u1' }, loading: true });
     expect(container.querySelector('header a[href="/dashboard"]')).toBeNull();
     expect(container.querySelector('[data-account-slot]')).not.toBeNull();
-  });
-
-  it('keeps the settled control sized to its own label', () => {
-    const { container } = renderShell({}, { user: null, loading: false });
-    expect(accountLink(container).textContent).toBe('Sign in');
-    expect(accountLink(container).querySelector('[data-reserve]')).toBeNull();
   });
 
   it('offers sign-in again once a stalled handshake gives up waiting', () => {
