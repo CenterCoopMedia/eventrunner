@@ -29,7 +29,7 @@ import { IS_DEMO } from '../lib/demoMode.js';
 import { formatDayDate, zonedDateTime, zoneLabel } from '../lib/eventTime.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { scheduleTitle, speakersTitle } from '../lib/pageTitles.js';
-import { readSpeakerSnapshot } from '../lib/speakerSnapshot.js';
+import { readServedSpeaker, readSpeakerSnapshot } from '../lib/speakerSnapshot.js';
 
 export const PAGE_SHAPES = new Set(['schedule-page', 'speakers', 'speaker', 'attendees']);
 
@@ -234,26 +234,12 @@ function SpeakersShape({ status }) {
   );
 }
 
-/**
- * The speaker record that routeMeta serves in a directly opened speaker
- * page's HTML (#1907), or null. Builds without routeMeta, such as the demo,
- * serve none.
- */
-function servedSpeaker(slug) {
-  try {
-    const served = JSON.parse(document.getElementById('speaker-outline')?.textContent || 'null');
-    return served?.slug === slug ? served : null;
-  } catch {
-    return null;
-  }
-}
-
 function SpeakerShape({ status }) {
   const { text } = usePublicLanguage();
   const { slug } = useParams();
   const drawsFaces = useDrawsFaces();
   const loaded = useLoadedSpeakers();
-  const speaker = loaded ? loaded.find((candidate) => candidate.slug === slug) : IS_DEMO ? null : servedSpeaker(slug);
+  const speaker = loaded ? loaded.find((candidate) => candidate.slug === slug) : IS_DEMO ? null : readServedSpeaker(slug);
   const native = typeof globalThis.navigator?.share === 'function';
   const affiliation = speaker ? [words(speaker.jobTitle), words(speaker.organization)].filter(Boolean).join(', ') : '';
   const socials = speaker?.socialHandles ? Object.entries(speaker.socialHandles) : [];
