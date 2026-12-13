@@ -48,7 +48,14 @@ for (const type in LAZY_BLOCKS) {
     (module) => (loaded = module),
     (error) => { pending = null; throw error; },
   ));
-  LAZY_BLOCKS[type] = Object.assign(lazy(() => loaded ? { then: (resolve) => resolve(loaded) } : load()), { load });
+  LAZY_BLOCKS[type] = Object.assign(lazy(() => loaded ? { then: (resolve) => resolve(loaded) } : load()), { load, ready: () => Boolean(loaded) });
+}
+
+/** True when every block in `blocks` draws at its real height now: its
+ * renderer is bundled or its code has arrived. Latest updates draws only once
+ * its subscription answers, so it is never ready. */
+export function blocksDrawNow(blocks) {
+  return blocks.every(({ blockType }) => blockType !== 'latest_updates' && (LAZY_BLOCKS[blockType]?.ready?.() ?? true));
 }
 
 export const BLOCK_RENDERERS = Object.freeze({

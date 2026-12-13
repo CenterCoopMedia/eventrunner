@@ -24,11 +24,12 @@
 //
 // A custom page has no core component, so it ignores `slot` entirely and
 // keeps full block composition (ContentPage.jsx). Nothing here reaches it.
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePageSectionBlocks } from '../lib/usePageSectionBlocks.js';
 import SectionBlocks from './blocks/SectionBlocks.jsx';
+import { blocksDrawNow } from './blocks/registry.jsx';
 import { PullQuoteBudget } from './blocks/pullQuoteBudget.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
 import SectionEditLink from './SectionEditLink.jsx';
@@ -151,6 +152,14 @@ export default function SystemPage({
   // The core may need the layout it renders under — `arrangement` on a
   // directory, most of all — so it may arrive as a function of it.
   const core = typeof children === 'function' ? children(layout) : children;
+  // A loading shape draws its above sections only if every block in them
+  // draws at its real height from the shape's first frame. A placeholder that
+  // grew inside the shape would push its heading and wait down (#1580, NC
+  // Summit /sponsors: a banner 416 → 813 px). Decided once, so code that
+  // arrives later cannot add the sections above a drawn heading either; the
+  // page then draws them when it takes over.
+  const [shapeDrawsAbove] = useState(() => !aboveOnly
+    || slots.above.every((section) => blocksDrawNow(getSectionBlocks(section.id))));
 
   // The page's one pull quote (expansion record §3.1) goes to the first
   // quote block in READING order — above, then main, then below — which is
@@ -160,12 +169,14 @@ export default function SystemPage({
   return (
     <PullQuoteBudget sections={readingOrder} getSectionBlocks={getSectionBlocks}>
       <article {...(stated.density ? { 'data-density': stated.density } : null)} {...articleProps}>
-        <SlotSections
-          pageId={page?.id}
-          sections={slots.above}
-          getSectionBlocks={getSectionBlocks}
-          renderSection={renderSection}
-        />
+        {shapeDrawsAbove ? (
+          <SlotSections
+            pageId={page?.id}
+            sections={slots.above}
+            getSectionBlocks={getSectionBlocks}
+            renderSection={renderSection}
+          />
+        ) : null}
         {core}
         {aboveOnly ? null : (
           <>

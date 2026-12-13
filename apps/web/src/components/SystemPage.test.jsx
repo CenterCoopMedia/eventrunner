@@ -85,6 +85,21 @@ describe('SystemPage', () => {
     ]);
   });
 
+  it('draws a loading shape’s above sections only when their blocks draw at full height from its first frame', async () => {
+    page = { id: 'schedule', sections: [section('above-one', 'above'), section('main-one', 'main')] };
+    blocksBySection = { 'above-one': [quoteBlock('above-one', 'Lead quote')], 'main-one': [textBlock('main-one')] };
+    const shape = renderPage({ aboveOnly: true });
+    expect(readingOrder(shape.container)).toEqual(['Core']);
+    const { loadBlockRenderers } = await import('./blocks/registry.jsx');
+    await loadBlockRenderers(['quote']);
+    shape.rerender(<MemoryRouter><SystemPage pageId="schedule" aboveOnly><h1>Core</h1></SystemPage></MemoryRouter>);
+    expect(readingOrder(shape.container)).toEqual(['Core']);
+    shape.unmount();
+    const next = renderPage({ aboveOnly: true });
+    expect(readingOrder(next.container).slice(0, 1)).toEqual(['above-one label']);
+    expect(readingOrder(next.container).at(-1)).toBe('Core');
+  });
+
   it('reads a section with no slot as `main`, so stored data keeps its place', () => {
     page = { id: 'schedule', sections: [section('legacy'), section('below-one', 'below')] };
     blocksBySection = { legacy: [textBlock('legacy')], 'below-one': [textBlock('below-one')] };
