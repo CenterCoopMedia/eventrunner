@@ -1913,7 +1913,10 @@ describe('deployed historical demo shell', () => {
       expect(screen.queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument();
       expect(screen.queryByRole('navigation', { name: 'Account views', hidden: true })).not.toBeInTheDocument();
     } else {
-      expect(await screen.findByText('Account', { exact: true })).toBeInTheDocument();
+      // The menu's place holds the word "Account" while its lazy chunk
+      // loads, and Suspense replaces it, so wait for the menu's own button:
+      // a text match can return the place just before it leaves (#1968).
+      expect(await screen.findByRole('button', { name: 'Account' })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
     }
   });
