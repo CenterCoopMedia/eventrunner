@@ -152,6 +152,20 @@ describe('a route fallback in its page frame (issue 1090)', () => {
     expect(withinMain(container)).toEqual(first);
   });
 
+  // With the page's feature off the page shows only its unavailable state,
+  // so the wait draws none of the page's heading or sections.
+  it.each([
+    { path: '/updates', module: 'Updates', features: { updates: false }, wait: 'Loading updates…', heading: 'Updates' },
+    { path: '/sponsors', module: 'Sponsors', features: { sponsors: false }, wait: 'Loading sponsors…', heading: 'Partners' },
+  ])('$path waits plain with its feature off', async ({ path, module, features, wait, heading }) => {
+    gates.features = features;
+    gates.current[module] ??= gates.make();
+    render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+    const label = await screen.findByText(wait, {}, { timeout: 4000 });
+    expect(screen.queryByRole('heading', { level: 1, name: heading })).toBeNull();
+    expect(label.closest('article')).toBeNull();
+  });
+
   it('keeps the plain fallback at an address with no site page', async () => {
     render(<MemoryRouter initialEntries={['/no-such-page']}><App /></MemoryRouter>);
     const label = await screen.findByText('Loading page…', {}, { timeout: 4000 });

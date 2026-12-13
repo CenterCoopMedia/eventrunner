@@ -186,18 +186,20 @@ function MyScheduleFrame({ children }) {
 }
 
 // `rows` and `inline` match the page's own wait, so its rows and padding
-// are the fallback's too.
+// are the fallback's too. `feature` names the switches the page needs: with
+// one off, the page shows only its unavailable state, so its frame draws
+// none of the page's content (InFrame).
 export const ROUTE_FRAMES = {
   signin: { Frame: SignInFrame, rows: 0 },
   claim: { Frame: ({ children }) => <Narrow heading="Claim your ticket">{children}</Narrow>, rows: 0 },
   invitation: { Frame: ({ children }) => <Narrow heading="Your invitation" gap>{children}</Narrow> },
   speakerDashboard: { Frame: ({ children }) => <div className="mt-lg">{children}</div> },
   pitch: { Frame: PitchFrame, rows: 0, inline: true },
-  session: { Frame: SessionFrame },
-  updates: { Frame: UpdatesFrame },
-  update: { Frame: UpdateFrame },
-  sponsors: { Frame: SponsorsFrame },
-  sponsor: { Frame: SponsorFrame },
+  session: { Frame: SessionFrame, feature: 'schedule' },
+  updates: { Frame: UpdatesFrame, feature: 'updates' },
+  update: { Frame: UpdateFrame, feature: 'updates' },
+  sponsors: { Frame: SponsorsFrame, feature: 'sponsors' },
+  sponsor: { Frame: SponsorFrame, feature: 'sponsors' },
   content: { Frame: ContentFrame },
   tickets: { Frame: TicketsFrame, rows: 0 },
   order: { Frame: AccountFrame('Order status'), rows: 0 },
@@ -217,6 +219,7 @@ export const ROUTE_FRAMES = {
         </article>
       </div>
     ),
+    feature: 'attendeeDirectory',
   },
   thread: {
     Frame: ({ children }) => (
@@ -228,9 +231,10 @@ export const ROUTE_FRAMES = {
         </article>
       </div>
     ),
+    feature: ['socialFeed', 'attendeeDirectory'],
   },
-  sharedSchedule: { Frame: ({ children }) => <article><header><Title /><Line /></header><Below>{children}</Below></article> },
-  mySchedule: { Frame: MyScheduleFrame },
+  sharedSchedule: { Frame: ({ children }) => <article><header><Title /><Line /></header><Below>{children}</Below></article>, feature: 'schedule' },
+  mySchedule: { Frame: MyScheduleFrame, feature: ['schedule', 'sessionBookmarks'] },
 };
 
 /**
@@ -246,5 +250,11 @@ export function PageWait({ label, ...more }) {
 // A wait drawn before the page's own (the chunk fallback, the auth check)
 // goes inside the route's frame, so the figure stays put at each handover.
 export function InFrame({ frame, children }) {
-  return frame ? <frame.Frame>{children}</frame.Frame> : children;
+  if (!frame) return children;
+  return frame.feature ? <FeatureFrame frame={frame}>{children}</FeatureFrame> : <frame.Frame>{children}</frame.Frame>;
+}
+
+function FeatureFrame({ frame, children }) {
+  const { features } = useEventConfig();
+  return [frame.feature].flat().every((name) => features[name]) ? <frame.Frame>{children}</frame.Frame> : children;
 }
