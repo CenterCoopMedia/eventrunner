@@ -18,10 +18,18 @@ const srcSetFor = (path) =>
   typeof path === 'string' && path.startsWith('speaker-photos/')
     ? `https://cdn.example.org/${path}-320.webp 320w, https://cdn.example.org/${path}-640.webp 640w, https://cdn.example.org/${path} 1254w`
     : null;
+// The publish read one photo's manifest (scripts/generate-content.cjs).
+const PUBLISHED = 'speaker-photos/spk-2/d4e5f6/lead.jpg';
+const imageSizeSrcSetMock = vi.fn(async (path) => srcSetFor(path));
 vi.mock('../../lib/mediaSource.js', () => ({
   assetUrl: (path) => (typeof path === 'string' && path ? `https://cdn.example.org/${path}` : null),
-  imageSizeSrcSet: async (path) => srcSetFor(path),
+  formatImageSizeSrcSet: (path, read) => (read ? srcSetFor(path) : null),
+  imageSizeSrcSet: (path) => imageSizeSrcSetMock(path),
   peekImageSizeSrcSet: () => undefined,
+}));
+vi.mock('@generated/siteContent.js', async (importOriginal) => ({
+  ...await importOriginal(),
+  imageSizes: { [PUBLISHED]: { width: 1254, generation: '7', copies: [[320, 320]] } },
 }));
 
 const { default: AssetImage } = await import('./AssetImage.jsx');
@@ -131,6 +139,18 @@ describe('AssetImage', () => {
       const img = container.querySelector('img');
       expect(img).not.toHaveAttribute('src');
       expect(img).toHaveAttribute('alt', 'Rae');
+    });
+
+    it('starts the download at the first render when the publish read the sizes', () => {
+      // #1938: the first visible photo must not wait for a manifest round trip.
+      imageSizeSrcSetMock.mockClear();
+      const { container } = render(<AssetImage path={PUBLISHED} alt="" sizes="14rem" priority />);
+      const img = container.querySelector('img');
+      expect(img).toHaveAttribute('src', `https://cdn.example.org/${PUBLISHED}`);
+      expect(img.getAttribute('srcset')).toContain(' 320w');
+      expect(img).toHaveAttribute('fetchpriority', 'high');
+      expect(img.style.visibility).toBe('');
+      expect(imageSizeSrcSetMock).not.toHaveBeenCalled();
     });
 
     it('offers no sizes when the caller states no slot width', () => {

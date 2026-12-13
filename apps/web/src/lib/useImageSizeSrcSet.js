@@ -5,22 +5,47 @@
 // original download that the sizes exist to avoid. The answer is kept per
 // path (lib/mediaSource.js), so an image seen before renders at once.
 //
+// The publish reads each public image's manifest and ships the copies in
+// the bundle (scripts/generate-content.cjs readPublishedImages). An image it
+// read has its src and srcset at the first render, so the page's first
+// visible picture starts its request with the page instead of after a
+// manifest round trip (#1938). An image uploaded since the publish, or one
+// the publish did not reach, still reads its manifest here.
+//
 // A size that fails to load (a copy removed after the manifest was read,
 // or a browser without WebP) calls `onError`, which drops the srcset; the
 // original then loads as the src.
 import { useEffect, useState } from 'react';
+import { imageSizes } from '@generated/siteContent.js';
+import { imageSizeCopyPath } from 'shared/imageSizes';
+import { storageObjectPath } from 'shared/venueFields';
 import { formatImageSizeSrcSet, imageBlockSources, imageSizeSrcSet, peekImageSizeSrcSet } from './mediaSource.js';
+
+/** The srcset the publish read for a path, or null when it read none. */
+function publishedSrcSet(path) {
+  const object = storageObjectPath(path);
+  const published = object ? imageSizes[object] : undefined;
+  if (!published) return null;
+  // A copy whose path cannot be rebuilt names no file, so the whole set is
+  // dropped (formatImageSizeSrcSet) and the manifest is read instead.
+  return formatImageSizeSrcSet(object, {
+    width: published.width,
+    sizes: published.copies.map(([target, width]) => ({
+      width,
+      path: imageSizeCopyPath(object, published.generation, target),
+    })),
+  });
+}
 
 /**
  * @param {unknown} path the original's object path
  * @param {boolean} enabled false for a caller that wants the original only
- * @param {string|null} publishedSrcSet responsive sources already available at render
  * @returns {{ pending: boolean, srcSet: string|undefined, onError: () => boolean }}
  *   onError answers true when it dropped the srcset, false when the
  *   original itself failed
  */
-export function useImageSizeSrcSet(path, enabled = true, publishedSrcSet = null) {
-  const known = enabled ? publishedSrcSet ?? peekImageSizeSrcSet(path) : null;
+export function useImageSizeSrcSet(path, enabled = true) {
+  const known = enabled ? publishedSrcSet(path) ?? peekImageSizeSrcSet(path) : null;
   const [loaded, setLoaded] = useState(() => ({ path, srcSet: known }));
   const [failedFor, setFailedFor] = useState(null);
 
@@ -76,13 +101,11 @@ export function focalPosition(block) {
  * is not downloaded first. If a size fails to load, the original loads.
  *
  * @param {unknown} url a block's url, already through isSafeHref
- * @param {Record<string, { width: number, sizes: Array<{ width: number, path: string }> }>} [publishedSizes]
  * @returns {{ path: string|null, src: unknown, srcSet: string|undefined, pending: boolean, onError: () => void }}
  */
-export function useSizedImageSources(url, publishedSizes) {
+export function useSizedImageSources(url) {
   const { src, path } = imageBlockSources(url);
-  const publishedSrcSet = path ? formatImageSizeSrcSet(path, publishedSizes?.[path]) : null;
-  const display = useImageSizeSrcSet(path, Boolean(path), publishedSrcSet);
+  const display = useImageSizeSrcSet(path, Boolean(path));
   return {
     path,
     src: display.pending ? undefined : src,

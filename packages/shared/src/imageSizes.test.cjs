@@ -125,8 +125,8 @@ describe('readImageSizeManifest', () => {
       width: 1254,
       height: 800,
       sizes: [
-        { width: 320, path: 'cms-images/a1b2c3/_sizes/17/320.webp' },
-        { width: 640, path: 'cms-images/a1b2c3/_sizes/17/640.webp' },
+        { width: 320, target: 320, path: 'cms-images/a1b2c3/_sizes/17/320.webp' },
+        { width: 640, target: 640, path: 'cms-images/a1b2c3/_sizes/17/640.webp' },
       ],
     });
   });
@@ -159,7 +159,7 @@ describe('readImageSizeManifest', () => {
         { target: 1920, width: 1254, path: 'cms-images/a1b2c3/_sizes/17/1920.webp' },
       ],
     }));
-    assert.deepEqual(read.sizes, [{ width: 640, path: 'cms-images/a1b2c3/_sizes/17/640.webp' }]);
+    assert.deepEqual(read.sizes, [{ width: 640, target: 640, path: 'cms-images/a1b2c3/_sizes/17/640.webp' }]);
   });
 
   test('keeps one copy per real width, narrowest first', () => {

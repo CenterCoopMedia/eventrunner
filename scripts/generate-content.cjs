@@ -85,8 +85,9 @@ function usage() {
 
 /**
  * Read dimensions for every uploaded image a public page draws (Image blocks,
- * the header and footer logos, organization logos, timeline images and the
- * venue map), and responsive copies for hero artwork. With an image's
+ * the header and footer logos, organization logos, timeline images, speaker
+ * headshots and the venue map), and the responsive copies each one's
+ * manifest lists. With an image's
  * dimensions its page draws the image's final box before the file arrives
  * (components/media/AssetImage.jsx, components/Layout.jsx).
  *
@@ -97,16 +98,14 @@ function usage() {
  */
 async function readPublishedImages(content, storageBucket, fetchImpl, imagePaths = [], headerLogoPath = null) {
   const imageDimensions = {};
-  const heroImageSizes = {};
-  if (!storageBucket) return { imageDimensions, heroImageSizes };
+  const imageSizes = {};
+  if (!storageBucket) return { imageDimensions, imageSizes };
   // object path -> rank; lower ranks are read first.
   const wanted = new Map();
-  const heroPaths = new Set();
   for (const block of content) {
     if (block.blockType !== 'image') continue;
     const object = storageObjectPath(block.url);
     if (!isMediaLibraryPath(object)) continue;
-    if (block.section === 'hero') heroPaths.add(object);
     // An image used in the hero and in a later block keeps the hero's rank.
     wanted.set(object, Math.min(wanted.get(object) ?? 1, block.section === 'hero' ? 0 : 1));
   }
@@ -114,8 +113,9 @@ async function readPublishedImages(content, storageBucket, fetchImpl, imagePaths
   if (isMediaLibraryPath(headerLogoPath)) wanted.set(headerLogoPath, 0);
   // The other images wait behind every content image, so they never take the
   // budget that existing Image block reservations depend on.
+  // A speaker headshot is outside the media library but gets display sizes.
   for (const object of imagePaths) {
-    if (isMediaLibraryPath(object) && !wanted.has(object)) wanted.set(object, 2);
+    if ((isMediaLibraryPath(object) || imageSizePaths(object)) && !wanted.has(object)) wanted.set(object, 2);
   }
 
   const entries = [...wanted].sort(([a, rankA], [b, rankB]) => rankA - rankB || a.localeCompare(b));
@@ -155,12 +155,21 @@ async function readPublishedImages(content, storageBucket, fetchImpl, imagePaths
           ? { width: size.width, height: size.height }
           : { width: size.width, height: size.height, fromFile: true };
       }
-      if (heroPaths.has(object) && manifest?.sizes.length) {
-        heroImageSizes[object] = { width: manifest.width, sizes: manifest.sizes };
+      // The page offers these sizes at its first render instead of reading
+      // the manifest again, so a first visible image starts its request
+      // with the page (#1938; lib/useImageSizeSrcSet.js). This ships in the
+      // first script of every page, so it holds only what names each copy
+      // (imageSizeCopyPath): [folder width, real width] pairs, not paths.
+      if (manifest?.sizes.length) {
+        imageSizes[object] = {
+          width: manifest.width,
+          generation: manifest.generation,
+          copies: manifest.sizes.map(({ target, width }) => [target, width]),
+        };
       }
     }
   }
-  return { imageDimensions, heroImageSizes };
+  return { imageDimensions, imageSizes };
 }
 
 /**
@@ -270,6 +279,7 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
     config.event?.venue?.map?.image,
     ...organizations.map((organization) => organization.logoPath),
     ...timeline.map((entry) => entry.image),
+    ...speakers.map((speaker) => speaker.headshotPath),
   ].map(storageObjectPath);
   const images = await readPublishedImages(content, storageBucket, fetchImpl, imagePaths, headerLogoPath);
 

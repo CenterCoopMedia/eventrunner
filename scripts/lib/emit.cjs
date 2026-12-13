@@ -211,10 +211,10 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
  *
  * @param {object[]} contentDocs
  * @param {Record<string, { width: number, height: number, fromFile?: true }>} imageDimensions
- * @param {Record<string, { width: number, sizes: Array<{ width: number, path: string }> }>} heroImageSizes
+ * @param {Record<string, { width: number, sizes: Array<{ width: number, path: string }> }>} imageSizes
  * @returns {string}
  */
-function emitSiteContent(contentDocs, imageDimensions = {}, heroImageSizes = {}) {
+function emitSiteContent(contentDocs, imageDimensions = {}, imageSizes = {}) {
   const sorted = [...contentDocs].sort((a, b) => a.id.localeCompare(b.id));
   const map = {};
   for (const doc of sorted) {
@@ -241,7 +241,7 @@ function emitSiteContent(contentDocs, imageDimensions = {}, heroImageSizes = {})
     '',
     `export const imageDimensions = ${jsValue(imageDimensions)};`,
     '',
-    `export const heroImageSizes = ${jsValue(heroImageSizes)};`,
+    `export const imageSizes = ${jsValue(imageSizes)};`,
     '',
     'export default siteContent;',
     '',
@@ -492,7 +492,7 @@ function emitThemeCss(theme) {
 function emitAll(snapshot) {
   return {
     'eventConfig.js': emitEventConfig(snapshot),
-    'siteContent.js': emitSiteContent(snapshot.content, snapshot.imageDimensions, snapshot.heroImageSizes),
+    'siteContent.js': emitSiteContent(snapshot.content, snapshot.imageDimensions, snapshot.imageSizes),
     'pagesData.js': emitPagesData(snapshot.pages),
     'updatesData.js': emitUpdatesData(snapshot),
     'scheduleData.js': emitScheduleData(snapshot),
