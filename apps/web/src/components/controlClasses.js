@@ -185,7 +185,10 @@ export const primaryButtonClass = `${primaryActionClass} w-full`;
 /**
  * A page-wide failure alert. It is fixed over the page, so it appears without
  * moving the page under it (#1580). It sits at the bottom, where toasts sit,
- * so it never covers the header's menu, and it is left out of print.
+ * so it never covers the header's menu, and it is left out of print. It can
+ * cover Back to top or a footer action on a narrow screen. That is accepted
+ * (coordinator ruling, #1580): it shows only on a failure path, its own
+ * reload is the recovery, and an in-flow alert moves the whole page.
  */
 export const pageAlertClass = 'no-print fixed inset-x-0 bottom-md z-50 mx-auto flex w-fit max-w-full flex-wrap items-center gap-xs rounded-brand border-hairline border-rule-hairline bg-surface px-md py-xs text-text-primary';
 export const secondaryButtonClass = `${secondaryActionClass} w-full`;
