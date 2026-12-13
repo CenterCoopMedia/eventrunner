@@ -12,6 +12,14 @@ const HOLD_MS = 6000;
 const ACCOUNT_LINK = '.site-header-account-actions a[href="/signin"], .site-header-account-actions a[href="/dashboard"], .site-header-account-actions a[href^="/speaker"]';
 
 async function holdFirebase(page) {
+  // A deployed client has an active event on first paint. The committed
+  // historical demo snapshot hides the account actions until Firestore
+  // arrives, which would hide the slot this spec measures.
+  await page.route('**/src/generated/eventConfig.js*', async (route) => {
+    const response = await route.fetch();
+    const source = await response.text();
+    await route.fulfill({ response, body: source.replace('historicalDemo: true', 'historicalDemo: false') });
+  });
   await page.route(/\/src\/firebase\.js(?:\?|$)/, async (route) => {
     await new Promise((resolve) => { setTimeout(resolve, HOLD_MS); });
     await route.continue();
