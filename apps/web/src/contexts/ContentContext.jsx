@@ -33,9 +33,10 @@
 //     like every collection above, so an entry published from the admin
 //     appears without a rebuild.
 //
-// `loading` stays false for snapshot-first consumers. The public schedule
-// also exposes whether a live result is pending so an empty build-time
-// snapshot can wait for Firestore before showing an unpublished state.
+// `loading` stays false for snapshot-first consumers. `isPending(stream)`
+// says a route's live answer has not arrived yet, so a page whose snapshot
+// lacks what it shows waits for Firestore instead of drawing an empty or
+// not-found state first (useContentWait.jsx, #1958).
 import {
   createContext,
   useContext,
@@ -53,7 +54,7 @@ import snapshotTimelineData from '@generated/timelineData.js';
 import snapshotPages from '@generated/pagesData.js';
 import { updatesData as snapshotUpdates } from '@generated/updatesData.js';
 import { isPublicPage, offSectionIds } from 'shared/page';
-import { subscribeContentCollection, subscribeSpeakersPublic } from '../lib/contentSource.js';
+import { streamAnswers, subscribeContentCollection, subscribeSpeakersPublic } from '../lib/contentSource.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { readSpeakerSnapshot, subscribeSpeakerSnapshot } from '../lib/speakerSnapshot.js';
 import { publicSubscriptionsForRoute, RUNTIME_COLLECTIONS } from '../lib/publicSubscriptions.js';
@@ -64,6 +65,9 @@ const EMPTY_OVERLAY = {
   cmsContent: null, cmsPages: null, cmsUpdates: null, cmsSchedule: null,
   cmsOrganizations: null, cmsTimeline: null, speakers: null,
 };
+
+// The overlay slot a stream fills.
+const overlayKey = (name) => (name === 'speakers_public' ? 'speakers' : name);
 
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
 
@@ -294,8 +298,6 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
       pages,
       updates,
       scheduleData,
-      schedulePending: !IS_DEMO && readSource === 'published' && overlay.cmsSchedule == null,
-      retrySchedule: () => sessionRef.current?.retrySchedule?.(),
       speakers,
       organizationsData,
       timeline,
@@ -323,7 +325,7 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
     const session = sessionRef.current;
     function attach(name) {
       let active = true;
-      const key = name === 'speakers_public' ? 'speakers' : name;
+      const key = overlayKey(name);
       const onNext = (docs) => {
         if (active && session.active) setOverlay((prev) => ({ ...prev, [key]: docs }));
       };
@@ -343,16 +345,26 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
     for (const name of requestedRef.current) {
       if (!session.subscriptions.has(name)) attach(name);
     }
-    session.retrySchedule = () => {
-      const unsubscribe = session.subscriptions.get('cmsSchedule');
+    session.retry = (name) => {
+      const unsubscribe = session.subscriptions.get(name);
       if (!session.active || !unsubscribe) return;
       unsubscribe();
-      attach('cmsSchedule');
+      attach(name);
     };
     // Route changes only add streams. The source lifecycle owns cleanup.
   }, [readSource, neededCollections]);
 
-  return <ContentContext.Provider value={value}>{children}</ContentContext.Provider>;
+  // A stream is pending while this route subscribes it, a live answer will
+  // come, and none has arrived. A listener that stalls stays pending; the
+  // page's wait offers retry(), which subscribes the stream again (#1405).
+  const contextValue = useMemo(() => ({
+    ...value,
+    isPending: (name) => neededCollections.includes(name) && streamAnswers(name)
+      && overlay[overlayKey(name)] == null,
+    retry: (name) => sessionRef.current?.retry?.(name),
+  }), [value, neededCollections, overlay]);
+
+  return <ContentContext.Provider value={contextValue}>{children}</ContentContext.Provider>;
 }
 
 /** useContent() — the whole content context. */

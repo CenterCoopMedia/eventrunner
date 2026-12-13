@@ -24,6 +24,7 @@ import { IS_DEMO } from '../lib/demoMode.js';
 import { pageHeading } from 'shared/page';
 import { useRouteResult } from '../lib/routeResult.js';
 import { imageBoxStyle, storedImageSize } from '../lib/storedImageSize.js';
+import { useContentWait } from '../components/useContentWait.jsx';
 
 function paragraphs(value) {
   return typeof value === 'string' ? value.split(/\n\s*\n/).filter(Boolean) : [];
@@ -40,7 +41,9 @@ export default function SponsorDetail() {
   const org = features.sponsors && visibleOrganizations(organizationsData).find((item) => item.id === slug);
   useDocumentTitle(org?.name);
   useRouteResult(Boolean(org));
+  const waiting = useContentWait('cmsOrganizations');
 
+  if (!org && features.sponsors && waiting) return waiting;
   if (!org) return (
     <EmptyState title="This sponsor is not available" description="It may not be published yet, or the link may be out of date."
       action={<Link to={{ pathname: "/sponsors", search }} className={primaryActionClass}>{backLabel}</Link>} />

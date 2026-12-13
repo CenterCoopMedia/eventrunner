@@ -29,6 +29,7 @@ import { sectionLayoutOf } from '../lib/pageLayout.js';
 import { withoutSwitchedOffLinks } from '../lib/linkTargets.js';
 import { eventDateRangeLabel, formatDayDate, formatDayHours } from '../lib/eventTime.js';
 import { SEED_WHEN_PLACEHOLDER, isStarterContent } from 'shared/seed';
+import { useContentWait } from '../components/useContentWait.jsx';
 
 /**
  * The one composed moment on the first screen: three equal cells across the
@@ -149,8 +150,10 @@ export default function Home() {
 
   const page = getPage('home') ?? getPage('/');
   const title = getBlock('hero', 'title');
+  const waiting = useContentWait('cmsPages', 'cmsContent');
 
   if (!page && !title) {
+    if (waiting) return waiting;
     return (
       <EmptyState
         title="This site has no content yet"

@@ -18,6 +18,7 @@ import SystemPage from '../components/SystemPage.jsx';
 import SponsorWall, { visibleOrganizations } from '../components/SponsorWall.jsx';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
+import { useContentWait } from '../components/useContentWait.jsx';
 
 export default function Sponsors() {
   const { text } = usePublicLanguage();
@@ -28,6 +29,7 @@ export default function Sponsors() {
   const visible = visibleOrganizations(organizationsData);
 
   useRouteResult(features.sponsors);
+  const waiting = useContentWait('cmsOrganizations');
 
   if (!features.sponsors) {
     return (
@@ -42,6 +44,8 @@ export default function Sponsors() {
       />
     );
   }
+
+  if (features.sponsors && visible.length === 0 && waiting) return waiting;
 
   return (
     <SystemPage pageId="sponsors">

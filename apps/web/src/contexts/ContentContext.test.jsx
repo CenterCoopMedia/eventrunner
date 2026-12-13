@@ -6,10 +6,11 @@ import { render, screen, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 // Capture each collection subscription so tests can fire fake snapshots.
-const { subscriptions, onScheduleSubscribed, subscribeContentCollection, subscribeSpeakersPublic } = vi.hoisted(() => {
+const { subscriptions, onScheduleSubscribed, streamAnswers, subscribeContentCollection, subscribeSpeakersPublic } = vi.hoisted(() => {
   const subscriptions = new Map();
   const onScheduleSubscribed = vi.fn();
   return {
+    streamAnswers: vi.fn(() => false),
     subscriptions,
     onScheduleSubscribed,
     subscribeContentCollection: vi.fn((name, readSource, onNext) => {
@@ -28,6 +29,7 @@ const { subscriptions, onScheduleSubscribed, subscribeContentCollection, subscri
 });
 
 vi.mock('../lib/contentSource.js', () => ({
+  streamAnswers,
   subscribeContentCollection,
   subscribeSpeakersPublic,
 }));
@@ -74,11 +76,43 @@ function Probe() {
 beforeEach(() => {
   subscriptions.clear();
   onScheduleSubscribed.mockReset();
+  streamAnswers.mockImplementation(() => false);
   subscribeContentCollection.mockClear();
   subscribeSpeakersPublic.mockClear();
 });
 
 describe('ContentProvider', () => {
+  it('holds a route stream pending until its live answer arrives, and retries it', () => {
+    // cmsSchedule has no live answer coming, as in the demo build.
+    streamAnswers.mockImplementation((name) => name !== 'cmsSchedule');
+    function Pending() {
+      const { isPending, retry } = useContent();
+      return (
+        <>
+          <span data-testid="updates">{String(isPending('cmsUpdates'))}</span>
+          <span data-testid="schedule">{String(isPending('cmsSchedule'))}</span>
+          <span data-testid="speakers">{String(isPending('speakers_public'))}</span>
+          <button type="button" onClick={() => retry('cmsUpdates')}>Retry</button>
+        </>
+      );
+    }
+    render(<ContentProvider pathname="/updates" publicTools><Pending /></ContentProvider>);
+    expect(screen.getByTestId('updates')).toHaveTextContent('true');
+    // Subscribed, but no answer will come.
+    expect(screen.getByTestId('schedule')).toHaveTextContent('false');
+    // This route does not subscribe it.
+    expect(screen.getByTestId('speakers')).toHaveTextContent('false');
+
+    const first = subscriptions.get('cmsUpdates');
+    act(() => screen.getByRole('button', { name: 'Retry' }).click());
+    expect(subscriptions.get('cmsUpdates')).not.toBe(first);
+    expect(screen.getByTestId('updates')).toHaveTextContent('true');
+
+    // An empty answer is an answer.
+    act(() => subscriptions.get('cmsUpdates').onNext([]));
+    expect(screen.getByTestId('updates')).toHaveTextContent('false');
+  });
+
   it('adds new route streams once, keeps them on return, and receives a publish without a reload', () => {
     const view = (pathname) => <ContentProvider pathname={pathname} publicTools={false}><Probe /></ContentProvider>;
     const { rerender, unmount } = render(view('/'));

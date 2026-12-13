@@ -18,6 +18,7 @@ const { content, config, configCalls, active, peak, track } = vi.hoisted(() => {
   return { content: new Set(), config: new Set(), configCalls: [], active, peak, track };
 });
 vi.mock('../lib/contentSource.js', () => ({
+  streamAnswers: () => false,
   subscribeContentCollection: (name) => track(name, content),
   subscribeSpeakersPublic: () => track('speakers_public', content),
 }));

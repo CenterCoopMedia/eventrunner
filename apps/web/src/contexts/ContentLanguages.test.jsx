@@ -8,6 +8,7 @@ vi.mock('../lib/configSource.js', () => ({ subscribeConfigDoc: (id, next) => {
   config.set(id, next); return () => config.delete(id);
 } }));
 vi.mock('../lib/contentSource.js', () => ({
+  streamAnswers: () => false,
   subscribeContentCollection: (name, _source, next) => { collections.set(name, next); return () => collections.delete(name); },
   subscribeSpeakersPublic: () => () => {},
 }));

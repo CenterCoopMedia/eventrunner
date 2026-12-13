@@ -30,6 +30,7 @@ const SHELF_PORTRAIT_SIZES = '(min-width: 80rem) 17rem, (min-width: 64rem) 33vw,
 const LIST_PORTRAIT_SIZES = '(min-width: 40rem) 14rem, 100vw';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
+import { useContentWait } from '../components/useContentWait.jsx';
 
 export default function Speakers() {
   const { language, text } = usePublicLanguage();
@@ -40,6 +41,7 @@ export default function Speakers() {
   const page = getPage?.('speakers');
 
   useRouteResult(features.speakers);
+  const waiting = useContentWait('speakers_public');
   // The first photo on the shelf is usually the page's largest paint (#1938).
   const firstPhotoId = speakers.find((speaker) => typeof speaker.headshotPath === 'string' && speaker.headshotPath.length > 0)?.id;
 
@@ -56,6 +58,8 @@ export default function Speakers() {
       />
     );
   }
+
+  if (features.speakers && speakers.length === 0 && waiting) return waiting;
 
   return (
     <SystemPage pageId="speakers">

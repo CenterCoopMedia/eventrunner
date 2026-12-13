@@ -43,6 +43,7 @@ import { fieldVitalsEnabled } from '../lib/fieldVitals.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { inputClass, primaryActionClass, quietActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
+import { useContentWait } from '../components/useContentWait.jsx';
 
 // Pages seeded from the §5.5 legal templates. While
 // config/event.legal.reviewRequired is set, both carry a visible public
@@ -219,9 +220,10 @@ export default function ContentPage() {
   useDocumentTitle(!page || page.systemPage || pageReserved ? null : pageHeading(page));
 
   useRouteResult(Boolean(page) && !page.systemPage && !pageReserved);
+  const waiting = useContentWait('cmsPages', 'cmsContent');
 
   if (!page || page.systemPage || pageReserved) {
-    return <NotFound />;
+    return waiting ?? <NotFound />;
   }
 
   // Fail soft (§2.4): a runtime config/event doc can replace `legal`
@@ -347,6 +349,8 @@ export default function ContentPage() {
     setSettledQuery('');
     filterInputRef.current?.focus();
   };
+
+  if (baseSections.length === 0 && !trailingMap && missingPerformanceClauses.length === 0 && waiting) return waiting;
 
   return (
     // The page's one pull quote (expansion record §3.1) goes to the first

@@ -32,6 +32,7 @@ vi.mock('../../lib/bookmarkCountsSource.js', () => ({
   },
 }));
 vi.mock('../../lib/contentSource.js', () => ({
+  streamAnswers: () => false,
   subscribeContentCollection: () => () => {},
   subscribeSpeakersPublic: () => () => {},
 }));

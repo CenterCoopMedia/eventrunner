@@ -22,6 +22,7 @@ import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { useRouteResult } from '../lib/routeResult.js';
+import { useContentWait } from '../components/useContentWait.jsx';
 
 function NotFoundState() {
   return (
@@ -50,6 +51,7 @@ export default function UpdateDetail() {
   useDocumentTitle(features.updates ? update?.title : null);
 
   useRouteResult(features.updates && Boolean(update));
+  const waiting = useContentWait('cmsUpdates');
 
   if (!features.updates) {
     return (
@@ -65,6 +67,7 @@ export default function UpdateDetail() {
     );
   }
 
+  if (!update && waiting) return waiting;
   if (!update) return <NotFoundState />;
 
   // On the event's clock (design record §3.1), never the reader's.

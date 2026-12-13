@@ -32,6 +32,7 @@ import { downloadMySchedulePdf } from '../lib/schedulePdf.js';
 import { sessionMovement } from 'shared/venue';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
+import { useContentWait } from '../components/useContentWait.jsx';
 
 function subscribeOnline(onChange) {
   globalThis.addEventListener('online', onChange);
@@ -138,6 +139,7 @@ export default function MySchedule() {
   // churn without needing its own memo).
   const mySessions = useMemo(() => Array.from(myByDay.values()).flat(), [myByDay]);
   const accountSessions = useMemo(() => mySessions.filter((session) => accountBookmarkedIds.has(session.id)), [mySessions, accountBookmarkedIds]);
+  const waiting = useContentWait('cmsSchedule');
 
   if (!available) {
     return (
@@ -188,6 +190,8 @@ export default function MySchedule() {
       />
     );
   }
+
+  if (!loadingSchedule && mySessions.length === 0 && waiting) return waiting;
 
   return (
     <article>

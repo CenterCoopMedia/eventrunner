@@ -62,6 +62,7 @@ vi.mock('./lib/configSource.js', () => ({
 // readSource App asked for, and fire fake snapshots.
 const contentSubscriptions = new Map();
 vi.mock('./lib/contentSource.js', () => ({
+  streamAnswers: () => false,
   subscribeContentCollection: vi.fn((name, readSource, onNext) => {
     contentSubscriptions.set(name, { readSource, onNext });
     return () => {

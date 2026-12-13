@@ -145,6 +145,7 @@ function renderSchedule({
               <ContentContext.Provider
                 value={{
                   readSource: 'published',
+                  isPending: () => false,
                   siteContent: {},
                   scheduleData,
                   speakers: speakerRows,
@@ -1070,6 +1071,7 @@ describe('the view in the URL', () => {
                 <ContentContext.Provider
                   value={{
                     readSource: 'published',
+                    isPending: () => false,
                     siteContent: {},
                     scheduleData: fixtureSessions,
                     speakers: [],
