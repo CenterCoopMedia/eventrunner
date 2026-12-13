@@ -1,4 +1,4 @@
-import { useContext } from 'react';
+import { useContext, useSyncExternalStore } from 'react';
 import { useContent } from '../contexts/ContentContext.jsx';
 import { RouteWaitContext } from '../lib/routeLoading.jsx';
 
@@ -8,9 +8,22 @@ import { RouteWaitContext } from '../lib/routeLoading.jsx';
 // answer arrives, and a stalled listener offers retry (#1405). Outside a
 // route nothing waits.
 
+// A saved copy that goes offline stops waiting (contentSource.streamAnswers),
+// so a waiting page reads its streams again when the connection changes.
+const onConnectionChange = (change) => {
+  globalThis.addEventListener('online', change);
+  globalThis.addEventListener('offline', change);
+  return () => {
+    globalThis.removeEventListener('online', change);
+    globalThis.removeEventListener('offline', change);
+  };
+};
+const isOnline = () => globalThis.navigator?.onLine !== false;
+
 /** Whether any of a page's streams is still waiting for its live answer. */
 export function useContentPending(...streams) {
   const { isPending, retry } = useContent();
+  useSyncExternalStore(onConnectionChange, isOnline, isOnline);
   const routed = Boolean(useContext(RouteWaitContext));
   const pending = routed ? streams.filter((stream) => isPending(stream)) : [];
   return { pending: pending.length > 0, onRetry: () => pending.forEach((stream) => retry(stream)) };

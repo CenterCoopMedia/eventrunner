@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import ContentContext from '../contexts/ContentContext.jsx';
 import { RouteWaitContext } from '../lib/routeLoading.jsx';
 import { useContentWait } from './useContentWait.jsx';
@@ -52,6 +52,26 @@ describe('useContentWait', () => {
       </ContentContext.Provider>,
     );
     expect(screen.getByText('Page not found')).toBeInTheDocument();
+  });
+
+  it('reads its streams again when the connection drops', () => {
+    let offline = false;
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => !offline);
+    try {
+      // A saved copy's streams stop waiting offline (contentSource.streamAnswers).
+      const isPending = () => !offline;
+      render(
+        <ContentContext.Provider value={{ isPending, retry: vi.fn() }}>
+          <RouteWaitContext.Provider value={() => <p>route wait</p>}><Page /></RouteWaitContext.Provider>
+        </ContentContext.Provider>,
+      );
+      expect(screen.getByText('route wait')).toBeInTheDocument();
+      offline = true;
+      act(() => { globalThis.dispatchEvent(new Event('offline')); });
+      expect(screen.getByText('Nothing here yet')).toBeInTheDocument();
+    } finally {
+      onLine.mockRestore();
+    }
   });
 
   it('draws the page outside a route', () => {
