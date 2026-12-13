@@ -32,6 +32,7 @@ vi.mock('../lib/configSource.js', () => ({
   },
 }));
 vi.mock('../lib/contentSource.js', () => ({
+  streamAnswers: () => false,
   subscribeContentCollection,
   subscribeSpeakersPublic: () => () => {},
 }));

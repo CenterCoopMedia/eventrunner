@@ -47,9 +47,11 @@ export default function DeferredPage({ component: Component, label, name, shape 
   // page's boxes and holds the status in its first item, so the status there
   // drops its own block padding. A route frame (routeFrames.jsx) gives the
   // status its page's own rows and padding.
+  // With no words, the wait is the route's own: its words and figure, as a
+  // page whose data has not answered draws it (useContentWait.jsx).
   const shaped = PAGE_SHAPES.has(shape);
   const wait = (words, more) => {
-    const status = <LoadingState pageLoad label={words} shape={shape} {...more} inline={shaped || frame?.inline} rows={shaped ? 0 : frame?.rows} />;
+    const status = <LoadingState pageLoad label={words || text(`Loading ${label}…`, 'Cargando…')} figure={words ? undefined : figure} shape={shape} {...more} inline={shaped || frame?.inline} rows={shaped ? 0 : frame?.rows} />;
     return shaped ? <PageShape shape={shape} status={status} /> : <InFrame frame={frame}>{status}</InFrame>;
   };
 
@@ -58,7 +60,7 @@ export default function DeferredPage({ component: Component, label, name, shape 
       <RouteWaitContext.Provider value={wait}>
         <Suspense
           key={attempt ? 'route' : undefined}
-          fallback={wait(text(`Loading ${label}…`, 'Cargando…'), { figure, phase: Component, recover, onRetry: recover ? reloadPage : undefined })}
+          fallback={wait(null, { phase: Component, recover, onRetry: recover ? reloadPage : undefined })}
         >
           <Component />
           <RouteLoadingSettle />

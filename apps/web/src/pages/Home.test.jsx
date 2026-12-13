@@ -35,7 +35,7 @@ const subscribeContentCollection = vi.fn((_name, _source, onNext) => {
   receiveUpdates = onNext;
   return unsubscribeUpdates;
 });
-vi.mock('../lib/contentSource.js', () => ({ subscribeContentCollection }));
+vi.mock('../lib/contentSource.js', () => ({ streamAnswers: () => false, subscribeContentCollection }));
 // The History section (issue #194) reads the past editions as
 // ContentContext serves them: prepared, oldest first.
 let timeline;

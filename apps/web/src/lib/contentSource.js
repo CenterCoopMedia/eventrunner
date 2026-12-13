@@ -29,6 +29,16 @@ import { recordPublicRead, readSavedPublicBuild } from './savedPublicBuild.js';
 const NO_OVERLAY = () => {};
 
 /**
+ * Whether a live answer will arrive for this stream (ContentContext's
+ * isPending). The demo build answers only cmsUpdates (below); every other
+ * stream there keeps its snapshot. A saved copy drops cached answers
+ * (below), so offline it gets none and reads its snapshot (ADR 0009).
+ */
+export const streamAnswers = (name) => (IS_DEMO
+  ? name === 'cmsUpdates'
+  : !(readSavedPublicBuild() && globalThis.navigator?.onLine === false));
+
+/**
  * Subscribe to `speakers_public`, the one-way projection of the canonical
  * speaker store (ADR 0001, decision 8).
  *
@@ -86,7 +96,7 @@ export function subscribeSpeakersPublic(onNext) {
  */
 export function subscribeContentCollection(name, readSource, onNext, onConfirmed) {
   if (IS_DEMO) {
-    if (name !== 'cmsUpdates') return NO_OVERLAY;
+    if (!streamAnswers(name)) return NO_OVERLAY;
     let active = true;
     import('../../../../scripts/lib/demo-updates.json').then(({ default: updates }) => {
       if (active) onNext(updates);

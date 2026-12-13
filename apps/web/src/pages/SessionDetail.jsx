@@ -22,6 +22,7 @@ import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { useDocumentDescription } from '../lib/useDocumentDescription.js';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
+import { useContentWait } from '../components/useContentWait.jsx';
 
 function NotFoundState({ search }) {
   const { text } = usePublicLanguage();
@@ -69,6 +70,7 @@ export default function SessionDetail() {
   useDocumentDescription(eventConfig, features.schedule ? session?.description : null);
 
   useRouteResult(features.schedule && Boolean(session));
+  const waiting = useContentWait('cmsSchedule');
 
   if (!features.schedule) {
     return (
@@ -84,6 +86,7 @@ export default function SessionDetail() {
     );
   }
 
+  if (!session && waiting) return waiting;
   if (!session) return <NotFoundState search={search} />;
 
   const range = formatSessionTimeRange(eventConfig, session, language);

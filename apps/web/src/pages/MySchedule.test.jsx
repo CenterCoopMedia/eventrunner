@@ -137,6 +137,7 @@ function myScheduleElement({
               <ContentContext.Provider
                 value={{
                   readSource: 'published',
+                  isPending: () => false,
                   siteContent: {},
                   scheduleData: fixtureSessions,
                   speakers: [],

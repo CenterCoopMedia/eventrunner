@@ -30,6 +30,8 @@ const SHELF_PORTRAIT_SIZES = '(min-width: 80rem) 17rem, (min-width: 64rem) 33vw,
 const LIST_PORTRAIT_SIZES = '(min-width: 40rem) 14rem, 100vw';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
+import { useContentPending } from '../components/useContentWait.jsx';
+import LoadingState from '../components/LoadingState.jsx';
 
 export default function Speakers() {
   const { language, text } = usePublicLanguage();
@@ -40,6 +42,7 @@ export default function Speakers() {
   const page = getPage?.('speakers');
 
   useRouteResult(features.speakers);
+  const { pending: waiting, onRetry } = useContentPending('speakers_public');
   // The first photo on the shelf is usually the page's largest paint (#1938).
   const firstPhotoId = speakers.find((speaker) => typeof speaker.headshotPath === 'string' && speaker.headshotPath.length > 0)?.id;
 
@@ -64,7 +67,11 @@ export default function Speakers() {
           <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">
             {speakersTitle(page, text, language)}
           </h1>
-          {speakers.length === 0 ? (
+          {speakers.length === 0 && waiting ? (
+            <div className="mt-lg">
+              <LoadingState pageLoad label={text('Loading speakers…', 'Cargando…')} recover onRetry={onRetry} />
+            </div>
+          ) : speakers.length === 0 ? (
             <div className="mt-lg">
               <EmptyState
                 title="Speakers have not been announced yet"

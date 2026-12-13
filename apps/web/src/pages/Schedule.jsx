@@ -116,7 +116,7 @@ function dayClass(isActive) {
 export default function Schedule() {
   const { language, text } = usePublicLanguage();
   const { eventConfig, features, theme } = useEventConfig();
-  const { scheduleData, schedulePending, retrySchedule, speakers, getSectionBlocks, getPage } = useContent();
+  const { scheduleData, isPending, retry, speakers, getSectionBlocks, getPage } = useContent();
   const page = getPage?.('schedule');
   const { bookmarkedIds } = useMyBookmarks();
   // The public aggregate counts (issue #165): the figure beside each
@@ -478,10 +478,10 @@ export default function Schedule() {
         </div>
       </header>
 
-      {schedulePending && !hasAnySession ? (
+      {isPending('cmsSchedule') && !hasAnySession ? (
         <div className="mt-lg">
           <LoadingState pageLoad shape="schedule" label={text('Loading the schedule…', 'Cargando el programa…')}
-            recover onRetry={retrySchedule} />
+            recover onRetry={() => retry('cmsSchedule')} />
         </div>
       ) : !hasAnySession || !activeDay ? (
         <div className="mt-lg">

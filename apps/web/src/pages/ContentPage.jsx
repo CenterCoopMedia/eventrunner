@@ -43,6 +43,8 @@ import { fieldVitalsEnabled } from '../lib/fieldVitals.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { inputClass, primaryActionClass, quietActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
+import { useContentPending, useContentWait } from '../components/useContentWait.jsx';
+import LoadingState from '../components/LoadingState.jsx';
 
 // Pages seeded from the §5.5 legal templates. While
 // config/event.legal.reviewRequired is set, both carry a visible public
@@ -219,9 +221,11 @@ export default function ContentPage() {
   useDocumentTitle(!page || page.systemPage || pageReserved ? null : pageHeading(page));
 
   useRouteResult(Boolean(page) && !page.systemPage && !pageReserved);
+  const waiting = useContentWait('cmsPages');
+  const { pending: contentPending, onRetry: retryContent } = useContentPending('cmsContent');
 
   if (!page || page.systemPage || pageReserved) {
-    return <NotFound />;
+    return waiting ?? <NotFound />;
   }
 
   // Fail soft (§2.4): a runtime config/event doc can replace `legal`
@@ -407,7 +411,9 @@ export default function ContentPage() {
           <SectionIndexNav sections={indexSections} />
         </div>
       ) : null}
-      {baseSections.length === 0 && !trailingMap && missingPerformanceClauses.length === 0 ? (
+      {baseSections.length === 0 && !trailingMap && missingPerformanceClauses.length === 0 && contentPending ? (
+        <LoadingState pageLoad label={text('Loading this page…', 'Cargando…')} recover onRetry={retryContent} />
+      ) : baseSections.length === 0 && !trailingMap && missingPerformanceClauses.length === 0 ? (
         <EmptyState
           title="Nothing here yet"
           description="This page is published but has no visible content. Check back soon."

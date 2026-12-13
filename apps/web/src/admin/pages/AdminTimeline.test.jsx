@@ -22,6 +22,7 @@ vi.mock('../../lib/configSource.js', () => ({
 }));
 const contentSubscriptions = new Map();
 vi.mock('../../lib/contentSource.js', () => ({
+  streamAnswers: () => false,
   subscribeContentCollection: (name, _readSource, onNext, onConfirmed) => {
     contentSubscriptions.set(name, { onNext, onConfirmed });
     return () => contentSubscriptions.delete(name);

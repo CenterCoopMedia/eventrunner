@@ -38,6 +38,7 @@ import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { sortSessions } from '../lib/scheduleView.js';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
+import { useContentWait } from '../components/useContentWait.jsx';
 
 function text(value) {
   return typeof value === 'string' ? value : '';
@@ -76,6 +77,7 @@ export default function SpeakerDetail() {
   useDocumentTitle(features.speakers && speaker ? text(speaker.displayName) : null);
 
   useRouteResult(features.speakers && Boolean(speaker));
+  const waiting = useContentWait('speakers_public');
 
   if (!features.speakers) {
     return (
@@ -91,6 +93,7 @@ export default function SpeakerDetail() {
     );
   }
 
+  if (!speaker && waiting) return waiting;
   if (!speaker) return <NotFoundState />;
 
   const affiliation = [text(speaker.jobTitle), text(speaker.organization)].filter(Boolean).join(', ');

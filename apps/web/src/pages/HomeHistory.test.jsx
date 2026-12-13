@@ -17,6 +17,7 @@ import { renderToString } from 'react-dom/server';
 const { subscriptions } = vi.hoisted(() => ({ subscriptions: new Map() }));
 
 vi.mock('../lib/contentSource.js', () => ({
+  streamAnswers: () => false,
   subscribeContentCollection: (name, readSource, onNext) => {
     subscriptions.set(name, onNext);
     return () => subscriptions.delete(name);
