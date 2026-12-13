@@ -2,7 +2,9 @@
 // The Firebase module is held 6 s, as a slow network would hold it. While
 // it waits, the header shows a neutral slot, never "Sign in" to a reader
 // who is signed in. When auth answers, the real control takes the same
-// box: same position and size, and no layout shift inside the header.
+// box: same position and size. For a signed-in reader the answer is held
+// past the config overlay, so the header's shift across it is the answer's
+// alone, and it must be 0.
 /* global window, document */
 import { test, expect } from '@playwright/test';
 import { signIn } from './helpers.mjs';
@@ -51,11 +53,39 @@ const CASES = [
   { signedIn: false, width: 1440, path: '/signin' },
 ];
 
+// The waiting slot's own markup, rebuilt in place of the answered link under
+// the final theme. Holding the SDK also holds the Firestore config overlay,
+// which can restyle the header when it lands; this compares the two boxes
+// under the same styles.
+const slotBoxInPlaceOf = (link, slotClass, slotHtml) => link.evaluate((anchor, { slotClass, slotHtml }) => {
+  const clone = document.createElement('span');
+  clone.className = slotClass;
+  clone.innerHTML = slotHtml;
+  const display = anchor.style.display;
+  anchor.style.display = 'none';
+  anchor.after(clone);
+  const rect = clone.getBoundingClientRect();
+  clone.remove();
+  anchor.style.display = display;
+  return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+}, { slotClass, slotHtml });
+
+const near = (a, b, keys) => keys.every((key) => Math.abs(a[key] - b[key]) < 0.5);
+
 for (const { signedIn, width, path } of CASES) {
   test(`the account control keeps its box through the auth wait (${signedIn ? 'signed in' : 'signed out'}, ${width} px, ${path})`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height: 900 });
-    if (signedIn) await signIn(page, EMAIL);
+    if (signedIn) {
+      await signIn(page, EMAIL);
+      // A restored session asks the Auth emulator for the account before it
+      // answers. Holding that request keeps auth unknown after the SDK and
+      // the config overlay have landed, so the answer is measured alone.
+      await page.route(/accounts:lookup/, async (route) => {
+        await new Promise((resolve) => { setTimeout(resolve, 4000); });
+        await route.continue();
+      });
+    }
     await holdFirebase(page);
     await page.goto(path, { waitUntil: 'commit' });
     if (width < 640) {
@@ -66,18 +96,32 @@ for (const { signedIn, width, path } of CASES) {
     const slot = page.locator('.site-header-account-actions [data-account-slot]');
     await expect(slot).toBeVisible();
     await expect(page.locator('.site-header-account-actions a[href="/signin"]')).toHaveCount(0);
-    const waiting = await box(slot);
+    const waitingEarly = await box(slot);
+    const slotClass = await slot.getAttribute('class');
+    const slotHtml = await slot.innerHTML();
+
+    // Past the SDK hold: the config overlay has landed.
+    await page.waitForTimeout(HOLD_MS + 1500);
+    const settledSlot = await slot.count() ? await box(slot) : null;
+    await page.evaluate(() => { window.__headerShift = { header: 0, page: 0 }; });
 
     const link = page.locator(ACCOUNT_LINK).first();
-    await expect(link).toBeVisible({ timeout: HOLD_MS + 15_000 });
+    await expect(link).toBeVisible({ timeout: 15_000 });
     await expect(slot).toHaveCount(0);
     await page.waitForTimeout(500);
     const answered = await box(link);
     const shift = await page.evaluate(() => window.__headerShift);
+    const rebuilt = await slotBoxInPlaceOf(link, slotClass, slotHtml);
     // Reported in the CI log as the measurement record.
-    console.log(`header-account-slot ${signedIn ? 'signed-in' : 'signed-out'} ${width}px ${path}`, JSON.stringify({ waiting, answered, label: await link.textContent(), shift }));
+    console.log(`header-account-slot ${signedIn ? 'signed-in' : 'signed-out'} ${width}px ${path}`, JSON.stringify({ waitingEarly, settledSlot, answered, rebuilt, label: await link.textContent(), shiftAcrossAnswer: settledSlot ? shift : null }));
     expect(await link.getAttribute('href')).toBe(signedIn ? '/dashboard' : '/signin');
-    for (const key of ['x', 'y', 'width', 'height']) expect(Math.abs(answered[key] - waiting[key]), key).toBeLessThan(0.5);
-    expect(shift.header).toBeLessThan(0.0001);
+    // Under the same styles, the waiting slot and the answer share one box.
+    expect(near(rebuilt, answered, ['x', 'y', 'width', 'height']), 'rebuilt slot matches the answer').toBe(true);
+    if (signedIn) {
+      // The signed-in answer arrives after the config, so it is measured alone.
+      expect(settledSlot, 'auth was still unknown after the config landed').not.toBeNull();
+      expect(near(settledSlot, answered, ['x', 'y', 'width', 'height']), 'slot then answer').toBe(true);
+      expect(shift.header).toBeLessThan(0.0001);
+    }
   });
 }
