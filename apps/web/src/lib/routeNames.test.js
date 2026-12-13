@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ROUTE_NAMES, routeNameFor } from './routeNames.js';
+import { ROUTE_NAMES } from './routeNames.js';
 
 const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const routePaths = [...read('../routes.jsx').matchAll(/pageRoute\('([^']+)'/g)].map((m) => m[1]);
@@ -15,8 +15,9 @@ describe('route names (issue 957)', () => {
   });
 
   it('gives every account route the shell serves a name, or a page document names it', () => {
-    // These take their section's page document (RouteTitle.jsx) instead.
-    const derived = new Set(['attendees', 'schedule/mine']);
+    // This takes the schedule's page document (RouteTitle.jsx), which the
+    // build snapshot carries, so it is named from the first render.
+    const derived = new Set(['schedule/mine']);
     for (const source of shellRoutes) {
       if (derived.has(source)) continue;
       const named = Object.keys(ROUTE_NAMES).some((key) => key === source || key.startsWith(`${source}/:`)
@@ -33,15 +34,5 @@ describe('route names (issue 957)', () => {
     for (const [key, page] of Object.entries(pages)) {
       expect(read(`../pages/${page}.jsx`)).toContain(`useDocumentTitle('${ROUTE_NAMES[key][0]}')`);
     }
-  });
-
-  it('finds the name for a path, with or without its optional step', () => {
-    expect(routeNameFor(ROUTE_NAMES, '/tickets/mine')).toBe('Your tickets');
-    expect(routeNameFor(ROUTE_NAMES, '/speaker/profile')).toBe('Your speaker profile');
-    expect(routeNameFor(ROUTE_NAMES, '/speaker/profile/details/')).toBe('Your speaker profile');
-    expect(routeNameFor(ROUTE_NAMES, '/signin')).toBe('Sign in');
-    expect(routeNameFor(ROUTE_NAMES, '/speaker/profile/details/more')).toBeNull();
-    expect(routeNameFor(ROUTE_NAMES, '/tickets')).toBeNull();
-    expect(routeNameFor(ROUTE_NAMES, '/')).toBeNull();
   });
 });

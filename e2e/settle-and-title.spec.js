@@ -6,7 +6,8 @@
 //
 // The committed snapshot is served with `historicalDemo` off, as a deployed
 // client is, so the pages show their sign-in forms rather than the demo
-// notice. Firestore listeners are held, so the snapshot's event name stays.
+// notice, and with the attendee directory on. Firestore listeners are held,
+// so the snapshot's event name stays.
 /* global window, document, MutationObserver */
 import { test, expect } from '@playwright/test';
 
@@ -26,6 +27,7 @@ const CASES = [
   ['/profile', 'Your profile', 'Sign in to set up your profile.'],
   ['/dashboard', 'Dashboard', 'Sign in to see your dashboard.'],
   ['/signin', 'Sign in', FORM],
+  ['/attendees', 'Attendees', 'Sign in to see who’s attending.'],
   ['/ticket/claim?order=e2e-0000', 'Claim your ticket', 'Sign-in options are ready to claim your ticket.'],
 ];
 
@@ -33,7 +35,7 @@ async function hold(page) {
   await page.route('**/src/generated/eventConfig.js*', async (route) => {
     const response = await route.fetch();
     const source = await response.text();
-    await route.fulfill({ response, body: source.replace('historicalDemo: true', 'historicalDemo: false') });
+    await route.fulfill({ response, body: source.replace('historicalDemo: true', 'historicalDemo: false').replace('attendeeDirectory: false', 'attendeeDirectory: true') });
   });
   await page.route('**/google.firestore.v1.Firestore/Listen/**', () => {});
   await page.route(/\/src\/firebase\.js(?:\?|$)/, async (route) => {

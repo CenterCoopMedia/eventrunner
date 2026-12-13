@@ -1,10 +1,12 @@
+import { lazy } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import AuthContext from '../contexts/AuthContext.jsx';
 import EventConfigContext from '../contexts/EventConfigContext.jsx';
 import ToastContext from '../contexts/ToastContext.jsx';
 import SignInPanel from '../components/SignInPanel.jsx';
+import DeferredPage from '../components/DeferredPage.jsx';
 import Login from './Login.jsx';
 
 const demo = vi.hoisted(() => ({ staticDemo: false }));
@@ -101,5 +103,33 @@ describe('/signin read-only demo gate', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
     expect(await screen.findByRole('textbox', { name: 'Six-digit code' })).toBeInTheDocument();
     expect(sendOtpCode).toHaveBeenCalledWith('owner@example.test');
+  });
+});
+
+describe('a route that ends on the demo notice (#957)', () => {
+  it('says the notice after a wait the reader heard', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    let finish;
+    const Route = lazy(() => new Promise((resolve) => { finish = () => resolve({ default: SignInPanel }); }));
+    const view = render(
+      <MemoryRouter initialEntries={['/tickets/mine']}>
+        <EventConfigContext.Provider value={{ eventConfig: { historicalDemo: true } }}>
+          <AuthContext.Provider value={{ user: null, loading: false, signInWithGoogle, sendOtpCode, verifyOtpCode, signOut }}>
+            <ToastContext.Provider value={{ showToast: vi.fn() }}>
+              <DeferredPage component={Route} label="your tickets" routeKey="/tickets/mine" />
+            </ToastContext.Provider>
+          </AuthContext.Provider>
+        </EventConfigContext.Provider>
+      </MemoryRouter>,
+    );
+    try {
+      act(() => vi.advanceTimersByTime(2_000));
+      await act(async () => finish());
+      expect(screen.getByText('Sign-in is disabled in this demo')).toBeInTheDocument();
+      expect(document.querySelector('[data-route-result]')).toHaveTextContent(/^Sign-in is disabled in this demo\.$/);
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
   });
 });
