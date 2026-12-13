@@ -198,14 +198,18 @@ describe('the availability lines while the call is checked', () => {
     ['open until a deadline', { enabled: true, closesAt: OPEN_UNTIL, externalFormUrl: null }],
     ['open with an external form', { enabled: true, closesAt: null, externalFormUrl: FORM }],
     ['closed', { enabled: false, closesAt: null, externalFormUrl: null }],
-  ])('draws them from the deployed call, %s, and the same live answer changes none', (_, value) => {
+  ])('sizes them from the deployed call, %s, hidden, and the same live answer moves none', (_, value) => {
     pitchCall = undefined;
     deployed.pitchCall = value;
     renderPitch();
     expect(screen.getByText('Checking submissions…')).toBeVisible();
+    const region = screen.getByRole('region', { name: 'Submission availability' });
+    // The deployed lines hold their space but are not shown as current.
+    expect(region).toHaveClass('invisible');
     const before = lines();
     act(() => listener.onNext(value));
     expect(screen.queryByText('Checking submissions…')).toBeNull();
+    expect(region).not.toHaveClass('invisible');
     expect(lines()).toEqual(before);
   });
 
@@ -224,6 +228,20 @@ describe('the availability lines while the call is checked', () => {
     renderPitch();
     act(() => listener.onError(new Error('offline')));
     expect(screen.queryByText(/There is no set deadline/)).toBeNull();
+  });
+
+  it('keeps the deployed lines hidden while a stalled check does not know the answer', () => {
+    pitchCall = undefined;
+    deployed.pitchCall = { enabled: true, closesAt: null, externalFormUrl: null };
+    vi.useFakeTimers();
+    try {
+      renderPitch();
+      act(() => vi.advanceTimersByTime(70_000));
+      expect(screen.getByRole('status').textContent).toBe('We don’t know whether submissions are open yet.');
+      expect(screen.getByRole('region', { name: 'Submission availability' })).toHaveClass('invisible');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
