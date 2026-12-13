@@ -6,3 +6,4 @@ export function loadFirebase() { return new Promise(() => {}); }
 export function firebaseReady() { return false; }
 export function subscribeToFirebase() { return () => {}; }
 export async function appCheckHeaders() { return {}; }
+export function prepareAppCheck() {}
