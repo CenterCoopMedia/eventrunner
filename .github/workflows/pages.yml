@@ -130,8 +130,21 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.again.outputs.page_url }}
+    # GitHub's own queue and file sync can outlast deploy-pages' wait, which
+    # the action caps at 10 minutes and ends by cancelling the deployment
+    # (#1970). The same uploaded artifact is then deployed once more. This
+    # first attempt alone may fail without failing the job: the next step
+    # says so in a warning, and a second failure fails the job.
     steps:
       - name: Deploy
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Note the failed first attempt
+        if: steps.deployment.outcome == 'failure'
+        run: echo "::warning title=Pages deploy retried::The first deploy attempt failed or timed out waiting for GitHub Pages. Deploying the same artifact once more (#1970)."
+      - name: Deploy again
+        id: again
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
