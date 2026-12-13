@@ -41,7 +41,7 @@ const { demoSnapshot } = require('./lib/demo-event.cjs');
 const { assertNoPitchPageCollisions } = require('./lib/pitch-route-check.cjs');
 const { imageSizePaths, readImageSizeManifest } = require('shared/imageSizes');
 const { publishedTicketCatalog } = require('shared/ticketCommerce');
-const { readClosesAt } = require('shared/pitch');
+const { readClosesAt, readPitchFormUrl } = require('shared/pitch');
 const { isPublicPage } = require('shared/page');
 const { isMediaLibraryPath, storageObjectPath } = require('shared/venueFields');
 
@@ -149,12 +149,15 @@ async function readPublishedImages(content, storageBucket, fetchImpl, logoPaths 
  * The deployed call for sessions in the form isPitchCallOpen reads:
  * `enabled`, and `closesAt` as a normalized RFC 3339 string or null for no
  * deadline. A deadline the rule cannot read closes the call, as it does live.
+ * `externalFormUrl` is the public form link /pitch shows, or null.
  */
 function deployedPitchCall(call) {
-  if (!call || call.enabled !== true) return { enabled: false, closesAt: null };
-  if (call.closesAt === null) return { enabled: true, closesAt: null };
+  const externalFormUrl = readPitchFormUrl(call?.externalFormUrl);
+  const closed = { enabled: false, closesAt: null, externalFormUrl };
+  if (!call || call.enabled !== true) return closed;
+  if (call.closesAt === null) return { enabled: true, closesAt: null, externalFormUrl };
   const closesAt = readClosesAt(call.closesAt);
-  return closesAt ? { enabled: true, closesAt } : { enabled: false, closesAt: null };
+  return closesAt ? { enabled: true, closesAt, externalFormUrl } : closed;
 }
 
 /**

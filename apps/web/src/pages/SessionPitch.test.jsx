@@ -24,6 +24,11 @@ vi.mock('../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig: { shortName: 'Example Summit' } }),
 }));
 vi.mock('../admin/adminApi.js', () => ({ useAdminApi: () => call }));
+const deployed = vi.hoisted(() => ({ pitchCall: null }));
+vi.mock('@generated/eventConfig.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  get pitchCall() { return deployed.pitchCall; },
+}));
 vi.mock('../components/SignInPanel.jsx', () => ({
   default: () => <p>Sign-in panel</p>,
   FormError: ({ message }) => (message ? <p role="alert">{message}</p> : null),
@@ -65,6 +70,7 @@ const next = () => fireEvent.click(screen.getByRole('button', { name: /^Next:/ }
 const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 beforeEach(() => {
+  deployed.pitchCall = null;
   user = null;
   authLoading = false;
   location = null;
@@ -177,6 +183,62 @@ describe('SessionPitch before the call is known', () => {
       expect(status.textContent).toBe('Submissions are open');
       expect(screen.getByLabelText(/Session title/)).toBeInTheDocument();
       expect(call).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('the availability lines while the call is checked', () => {
+  // Each case: the deployed call, then the lines under the check. The live
+  // answer equal to the deployed call keeps the lines in place (#1580).
+  const lines = () => [...screen.getByRole('region', { name: 'Submission availability' }).querySelectorAll('p')].map((p) => p.textContent);
+  it.each([
+    ['open with no deadline', { enabled: true, closesAt: null, externalFormUrl: null }],
+    ['open until a deadline', { enabled: true, closesAt: OPEN_UNTIL, externalFormUrl: null }],
+    ['open with an external form', { enabled: true, closesAt: null, externalFormUrl: FORM }],
+    ['closed', { enabled: false, closesAt: null, externalFormUrl: null }],
+  ])('sizes them from the deployed call, %s, hidden, and the same live answer moves none', (_, value) => {
+    pitchCall = undefined;
+    deployed.pitchCall = value;
+    renderPitch();
+    expect(screen.getByText('Checking submissions…')).toBeVisible();
+    const region = screen.getByRole('region', { name: 'Submission availability' });
+    // The deployed lines hold their space but are not shown as current.
+    expect(region).toHaveClass('invisible');
+    const before = lines();
+    act(() => listener.onNext(value));
+    expect(screen.queryByText('Checking submissions…')).toBeNull();
+    expect(region).not.toHaveClass('invisible');
+    expect(lines()).toEqual(before);
+  });
+
+  it('draws the live answer when the call changed after the deploy', () => {
+    pitchCall = undefined;
+    deployed.pitchCall = { enabled: true, closesAt: null, externalFormUrl: null };
+    renderPitch();
+    expect(screen.getByText(/There is no set deadline/)).toBeInTheDocument();
+    act(() => listener.onNext({ enabled: false, closesAt: null }));
+    expect(screen.queryByText(/There is no set deadline/)).toBeNull();
+  });
+
+  it('drops the deployed lines on a read error', () => {
+    pitchCall = undefined;
+    deployed.pitchCall = { enabled: true, closesAt: null, externalFormUrl: null };
+    renderPitch();
+    act(() => listener.onError(new Error('offline')));
+    expect(screen.queryByText(/There is no set deadline/)).toBeNull();
+  });
+
+  it('keeps the deployed lines hidden while a stalled check does not know the answer', () => {
+    pitchCall = undefined;
+    deployed.pitchCall = { enabled: true, closesAt: null, externalFormUrl: null };
+    vi.useFakeTimers();
+    try {
+      renderPitch();
+      act(() => vi.advanceTimersByTime(70_000));
+      expect(screen.getByRole('status').textContent).toBe('We don’t know whether submissions are open yet.');
+      expect(screen.getByRole('region', { name: 'Submission availability' })).toHaveClass('invisible');
     } finally {
       vi.useRealTimers();
     }

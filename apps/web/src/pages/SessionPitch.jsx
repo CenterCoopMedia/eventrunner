@@ -37,6 +37,7 @@ import { newSubmissionKey } from '../lib/submissionKey.js';
 import { blankPitch, clearPitch, restorePitch, savePitch, submissionOf } from '../lib/pitchDraft.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { IS_DEMO } from '../lib/demoMode.js';
+import { pitchCall as deployedPitchCall } from '@generated/eventConfig.js';
 import LoadingState, { LoadingStateView } from '../components/LoadingState.jsx';
 import LoadingAnnouncement from '../components/LoadingAnnouncement.jsx';
 import useLoadingStage from '../lib/useLoadingStage.js';
@@ -118,11 +119,16 @@ export default function SessionPitch() {
     if (user?.displayName) setDraft((current) => (current.leadName ? current : { ...current, leadName: user.displayName }));
   }, [user?.displayName]);
 
-  const deadline = Date.parse(readClosesAt(settings?.closesAt));
   const open = !configError && isPitchCallOpen(settings, now);
   const externalForm = readPitchFormUrl(settings?.externalFormUrl);
   const modeKnown = IS_DEMO || Boolean(settings);
   const checkingCall = !modeKnown && !configError;
+  // Until the live call answers, the lines under the check take their size
+  // from the call as deployed, hidden, so the answer does not push the page
+  // down (#1580) and a stale deployed value never reads as current.
+  const shownCall = settings ?? (IS_DEMO || configError ? null : deployedPitchCall);
+  const deadline = Date.parse(readClosesAt(shownCall?.closesAt));
+  const shownOpen = !configError && isPitchCallOpen(shownCall, now);
   const options = readPitchFormOptions(settings);
   const email = user?.emailVerified ? user.email : null;
   const body = submissionOf(draft, options);
@@ -188,10 +194,10 @@ export default function SessionPitch() {
         <h2 id="pitch-call-heading" className="sr-only">Call for sessions</h2>
         <PitchAvailability checking={checkingCall} attempt={configRead} onRetry={() => setConfigRead((value) => value + 1)}
           result={IS_DEMO ? 'Submissions are disabled in this demo.' : configError ? 'Checking your connection…' : open ? 'Submissions are open' : 'Submissions are closed'} />
-        <div role="region" aria-label="Submission availability" aria-busy={checkingCall} className="space-y-xs">
-          {Number.isFinite(deadline) ? <p className="text-caption text-text-secondary">Deadline: <time dateTime={settings.closesAt}>{new Date(deadline).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time> ({Intl.DateTimeFormat().resolvedOptions().timeZone})</p>
-            : open ? <p className="text-caption text-text-secondary">There is no set deadline. The organizers close submissions when they are ready.</p> : null}
-          <p className="text-caption text-text-secondary">{externalForm ? 'You do not need a ticket to pitch a session.' : 'A verified email address is required to submit. You do not need a ticket or attendee approval.'}</p>
+        <div role="region" aria-label="Submission availability" aria-busy={checkingCall} className={checkingCall ? 'invisible space-y-xs' : 'space-y-xs'}>
+          {Number.isFinite(deadline) ? <p className="text-caption text-text-secondary">Deadline: <time dateTime={shownCall.closesAt}>{new Date(deadline).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time> ({Intl.DateTimeFormat().resolvedOptions().timeZone})</p>
+            : shownOpen ? <p className="text-caption text-text-secondary">There is no set deadline. The organizers close submissions when they are ready.</p> : null}
+          <p className="text-caption text-text-secondary">{readPitchFormUrl(shownCall?.externalFormUrl) ? 'You do not need a ticket to pitch a session.' : 'A verified email address is required to submit. You do not need a ticket or attendee approval.'}</p>
         </div>
       </section>
     </header>
