@@ -74,8 +74,8 @@ import { useRestoringSession } from './AuthGate.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { statedPageLayout } from '../lib/pageLayout.js';
 import { buildNavItems, TOP_MENU_SIZE } from '../lib/siteNavigation.js';
-import { imageDimensions } from '@generated/siteContent.js';
-import { brandingSrc, storagePath, uploadedBrandingSrc } from '../lib/mediaSource.js';
+import { brandingSrc, uploadedBrandingSrc } from '../lib/mediaSource.js';
+import { storedImageSize } from '../lib/storedImageSize.js';
 import useAccountViews from '../hooks/useAccountViews.js';
 import FooterLinkGroups, { FOOTER_SECTION_ID, footerLinkGroups } from './FooterLinkGroups.jsx';
 // The footer's page links and text load with the shell: their data is there on
@@ -370,7 +370,7 @@ export default function Layout() {
   // publish has none until it loads.
   const [loadedLogo, setLoadedLogo] = useState(null);
   const logoSize = loadedLogo?.src === uploadedPrimary ? loadedLogo
-    : uploadedPrimary ? imageDimensions[storagePath(theme.logos.primary)] : undefined;
+    : uploadedPrimary ? storedImageSize(theme.logos.primary) : undefined;
   // A logo at least twice as wide as tall runs on phones as a banner across
   // the free width beside Menu (#1342).
   const bannerLogo = logoSize?.height > 0 && logoSize.width >= 2 * logoSize.height;
@@ -379,9 +379,13 @@ export default function Layout() {
   // logo as that tab promises. A flat seeded placeholder is not a client
   // logo, so like the header the footer shows only uploaded assets.
   // The organizer can turn the footer logo off (#1167).
-  const footerLogo = resolveFooterLogo(theme)
-    ? uploadedBrandingSrc(theme?.logos?.footer) ?? uploadedPrimary
+  const footerLogoPath = resolveFooterLogo(theme)
+    ? [theme?.logos?.footer, theme?.logos?.primary].find(uploadedBrandingSrc)
     : null;
+  const footerLogo = uploadedBrandingSrc(footerLogoPath);
+  // Its stored size holds the logo's width before the file arrives; the
+  // height is the class's 48 px either way.
+  const footerLogoSize = storedImageSize(footerLogoPath) ?? { height: 48 };
   // What the header shows (#1167): the name, the primary logo instead of
   // it, or both. Without a primary logo that loads, the name is shown.
   const headerLogo = resolveHeaderLogo(theme, Boolean(uploadedPrimary));
@@ -725,7 +729,8 @@ export default function Layout() {
                 src={footerLogo}
                 alt={logoAlt}
                 className="site-footer-logo mb-sm h-12 w-auto max-w-[12rem] object-contain"
-                height={48}
+                width={footerLogoSize.width}
+                height={footerLogoSize.height}
                 loading="lazy"
                 onError={footerLogoRetry.onError}
               />

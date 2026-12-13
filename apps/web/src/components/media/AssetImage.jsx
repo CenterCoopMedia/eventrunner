@@ -29,11 +29,14 @@
 import { assetUrl } from '../../lib/mediaSource.js';
 import { useImageSizeSrcSet } from '../../lib/useImageSizeSrcSet.js';
 import { useImageRetry } from '../../lib/useImageRetry.js';
+import { storedImageSize } from '../../lib/storedImageSize.js';
 
 /**
- * THIS COMPONENT RESERVES NO SPACE OF ITS OWN. It renders an <img>, or one
- * <span> standing in its place, and neither states a size — the CALLER's
- * wrapper does. The sponsor wall's `.logo-wall__mark` box, for one, sets
+ * THE CALLER'S BOX DECIDES THE SIZE. The <img> carries the width and height
+ * the publish read for the upload (lib/storedImageSize.js), so a box that
+ * takes the image's own size draws it before the file arrives; a box with a
+ * size of its own overrides them. The <span> that stands in for a missing
+ * image states no size. The sponsor wall's `.logo-wall__mark` box, for one, sets
  * the size from the tier's own token, and the image and the miss both fill
  * whatever box they land in. A caller that sizes nothing gets a slot that
  * collapses when the object is missing, which is the caller's decision to
@@ -55,6 +58,7 @@ export default function AssetImage({ path, alt = '', className = '', decorative 
   // miss (lib/useImageRetry.js). A new path starts fresh, so one missing
   // object does not poison the slot for everything chosen after it.
   const retry = useImageRetry(url);
+  const size = storedImageSize(path);
 
   if (!url || retry.failed) {
     if (decorative) {
@@ -77,6 +81,8 @@ export default function AssetImage({ path, alt = '', className = '', decorative 
       srcSet={display.srcSet}
       sizes={display.srcSet ? sizes : undefined}
       alt={alt}
+      width={size?.width}
+      height={size?.height}
       loading="lazy"
       className={className}
       // Hidden only while the manifest is read, so the alt text does not

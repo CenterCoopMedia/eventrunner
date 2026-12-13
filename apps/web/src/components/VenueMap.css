@@ -7,9 +7,8 @@
    own bytes — the column's full width whenever it has the pixels for it,
    capped in height so a tall plan does not run off the screen, and never
    stretched to a shape it is not — and the frame shrinks to that box.
-   Nothing is reserved before the bytes arrive, because nothing records a
-   stored plan's dimensions to reserve it FROM; the page shifts once on
-   load, which is the honest cost of markers that point at the right room. */
+   With the plan's stored size, VenueMap.jsx states that same box before
+   the bytes arrive. */
 .venue-map__frame {
   position: relative;
   inline-size: fit-content;

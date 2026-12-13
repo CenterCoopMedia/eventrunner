@@ -31,8 +31,9 @@ export default function ImageBlock({ block }) {
   const sizes = width ? `(max-width: ${width}px) 100vw, ${width}px` : '100vw';
   // The live content overlay can replace a block while retaining its upload path.
   const dimensions = sources.path ? imageDimensions[sources.path] : undefined;
-  // Uploads wider than the smallest copy used the srcset slot as their natural width.
-  const fillsSlot = dimensions?.width > small;
+  // Uploads wider than the smallest copy used the srcset slot as their natural
+  // width. A size read from the file itself has no copies behind it.
+  const fillsSlot = !dimensions?.fromFile && dimensions?.width > small;
   const image = (
     <img
       lang={block.publicLanguage}

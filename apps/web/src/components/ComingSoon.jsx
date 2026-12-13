@@ -11,6 +11,7 @@ import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { usePitchCallOpen } from '../lib/usePitchCallOpen.js';
 import { useRegistrationLink } from '../lib/useRegistrationLink.js';
 import { assetUrl, brandingSrc } from '../lib/mediaSource.js';
+import { storedImageSize } from '../lib/storedImageSize.js';
 import { COMING_SOON_DEFAULT_MESSAGE, resolveComingSoonPage } from 'shared/comingSoonPage';
 import { Suspense, lazy } from 'react';
 import PublicRichText from './PublicRichText.jsx';
@@ -58,10 +59,11 @@ export default function ComingSoon() {
   const organizer = text(eventConfig?.legal?.operatorName);
   const primary = typeof theme?.logos?.primary === 'string' ? theme.logos.primary.trim() : '';
   const logo = primary.split('/').length > 2 ? brandingSrc(primary) : null;
+  const logoSize = storedImageSize(primary);
 
   const details = (
     <>
-      {logo ? <img src={logo} alt={organizer || name} className="mb-xl h-12 w-auto max-w-[12rem] object-contain" /> : null}
+      {logo ? <img src={logo} width={logoSize?.width} height={logoSize?.height} alt={organizer || name} className="mb-xl h-12 w-auto max-w-[12rem] object-contain" /> : null}
       <p className="font-data text-caption font-semibold uppercase tracking-wide text-text-secondary">
         {page.label}
       </p>

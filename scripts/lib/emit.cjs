@@ -210,7 +210,7 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
  * siteContent.js — published cmsContent docs as a `<section>__<field>` map.
  *
  * @param {object[]} contentDocs
- * @param {Record<string, { width: number, height: number }>} imageDimensions
+ * @param {Record<string, { width: number, height: number, fromFile?: true }>} imageDimensions
  * @param {Record<string, { width: number, sizes: Array<{ width: number, path: string }> }>} heroImageSizes
  * @returns {string}
  */
