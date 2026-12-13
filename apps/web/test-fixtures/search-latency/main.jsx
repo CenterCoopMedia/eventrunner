@@ -49,6 +49,8 @@ const content = {
   siteContent: {}, pages: [], updates: [], scheduleData: fixture.scheduleData, speakers: fixture.speakers,
   organizationsData: [], timeline: [], loading: false,
   getBlock: none, getSectionBlocks: () => [], getPage: none, getPublicPage: none,
+  // The fixture's data is all there is: no stream is waiting for a live answer.
+  isPending: () => false, retry: () => {},
 };
 const auth = { user: { uid: 'synthetic-reader' }, isAdmin: false, isOperator: false, loading: false, authError: null };
 const profile = {
