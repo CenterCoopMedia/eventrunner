@@ -205,20 +205,16 @@ function HeaderNavLink({ item, onClick }) {
 // list is rendered in one place or the other, never both, so a screen
 // reader meets one control.
 //
-// WHILE THE AUTH HANDSHAKE IS STILL IN FLIGHT the shell renders the
-// signed-out answer. `loading` from useAuth is what reports that tick, and
-// it is read here rather than left to `user` being null by coincidence —
-// the two states are different facts and the code should say which one it
-// is acting on.
+// WHILE THE AUTH HANDSHAKE IS STILL IN FLIGHT the account control says
+// neither answer (#957). `loading` from useAuth reports that wait; `user`
+// is null during it, which is not yet the fact "signed out", so a signed-in
+// reader must not be offered "Sign in". The slot keeps the control's box,
+// border included, with no words and no link, and leaves the
+// accessibility tree until auth answers.
 //
-// Rendering the sign-in control is the right stand-in rather than a gap in
-// the nav: a reader who is not signed in is the common case, and Login.jsx's
-// own already-signed-in branch means a signed-in reader who clicks during
-// that tick still lands somewhere true instead of on a form they do not
-// need. It is not free — "Sign in" and "Your profile" are different widths,
-// so a signed-in reader can see the last item of the nav resettle once. That
-// is one reflow of one item, against a nav that is otherwise empty of an
-// account control until the handshake finishes.
+// Both labels sit in one grid cell, the unused one hidden, at every state:
+// the box is as wide as the wider label whether it waits, says "Sign in" or
+// says "Dashboard", so the answer arriving moves nothing in the header.
 //
 // `end` is the same question the nav items answer (lib/siteNavigation.js
 // `children`): does this route own a subtree the item should stay marked
@@ -234,6 +230,18 @@ const ACCOUNT_SIGNED_OUT = Object.freeze({ to: '/signin', label: 'Sign in', end:
 // was not: the day the dashboard grows children, an end match would quietly
 // stop marking the control while the reader is inside the section it names.
 const ACCOUNT_SIGNED_IN = Object.freeze({ to: '/dashboard', label: 'Dashboard', end: false });
+
+/** Every account label in one cell (index.css); only `shown` is text. */
+function AccountLabels({ labels, shown }) {
+  return (
+    <span className="site-account-label">
+      {shown ? <span>{shown}</span> : null}
+      {labels.filter((label) => label !== shown).map((label) => (
+        <span key={label} className="site-account-label__reserve" data-reserve={label} aria-hidden="true" />
+      ))}
+    </span>
+  );
+}
 
 /**
  * Tailwind's font-weight utilities by name. Deliberately a closed list and
@@ -468,6 +476,8 @@ export default function Layout() {
     ? { ...ACCOUNT_SIGNED_IN, to: accountViews.current?.to ?? '/dashboard' }
     : ACCOUNT_SIGNED_OUT;
 
+  const accountLabels = [text(ACCOUNT_SIGNED_OUT.label, 'Iniciar sesión'), text(ACCOUNT_SIGNED_IN.label, 'Panel personal')];
+
   const accountActions = (
     <ul
       id={accountActionsId}
@@ -482,9 +492,15 @@ export default function Layout() {
         <li className={compactHeader ? 'grid w-full' : undefined}><Suspense fallback={null}><AccountMenu account={accountViews} /></Suspense></li>
       ) : null}
       <li className={compactHeader ? 'grid w-full' : undefined}>
-        <NavLink to={account.to} end={account.end} className={accountClass}>
-          {user && !authLoading ? text(account.label, 'Panel personal') : text(account.label, 'Iniciar sesión')}
-        </NavLink>
+        {authLoading ? (
+          <span className={`${quietActionClass} pointer-events-none`} aria-hidden="true" data-account-slot="">
+            <AccountLabels labels={accountLabels} shown={null} />
+          </span>
+        ) : (
+          <NavLink to={account.to} end={account.end} className={accountClass}>
+            <AccountLabels labels={accountLabels} shown={user ? accountLabels[1] : accountLabels[0]} />
+          </NavLink>
+        )}
       </li>
     </ul>
   );

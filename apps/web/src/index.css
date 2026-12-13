@@ -2154,6 +2154,13 @@
     margin-inline-start: auto; min-inline-size: 0; max-inline-size: 100%;
   }
   .site-header-account-actions[hidden] { display: none; }
+  /* Every account label in one cell, so the control keeps one width through
+     the auth wait and either answer (#957). The unused labels are generated
+     content: they size the cell but stay out of the page's text. */
+  .site-account-label { display: grid; }
+  .site-account-label > * { grid-area: 1 / 1; }
+  .site-account-label__reserve { visibility: hidden; }
+  .site-account-label__reserve::before { content: attr(data-reserve); }
   .site-header-actions {
     display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm);
     min-inline-size: 0; max-inline-size: 100%;

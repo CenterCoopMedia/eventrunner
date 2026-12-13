@@ -849,20 +849,33 @@ describe('Layout account control', () => {
     expect(accountLink(container)).toHaveAttribute('href', '/dashboard');
   });
 
-  it('offers sign-in while the auth handshake is still in flight', () => {
-    // `loading` is the tick before onAuthStateChanged has answered. The
-    // control is offered rather than withheld, and Login.jsx's own
-    // already-signed-in branch catches a reader who clicks during it.
+  it('holds a neutral slot, not sign-in, while the auth handshake is still in flight', () => {
+    // `loading` is the wait before onAuthStateChanged has answered. A
+    // signed-in reader is restoring then, so neither answer is offered
+    // (#957): the slot keeps the control's box and says nothing.
     const { container } = renderShell({}, { user: null, loading: true });
-    const link = accountLink(container);
-    expect(link).toHaveAttribute('href', '/signin');
-    expect(link.textContent).toBe('Sign in');
+    const actions = container.querySelector('.site-header-account-actions');
+    expect(actions.querySelector('a[href="/signin"]')).toBeNull();
+    expect(actions.querySelector('a[href="/dashboard"]')).toBeNull();
+    const slot = actions.querySelector('[data-account-slot]');
+    expect(slot).toHaveAttribute('aria-hidden', 'true');
+    expect(slot.textContent).toBe('');
+    expect([...slot.querySelectorAll('[data-reserve]')].map((reserve) => reserve.dataset.reserve)).toEqual(['Sign in', 'Dashboard']);
   });
 
   it('does not offer the dashboard until the handshake has actually answered', () => {
     // A user object present WHILE loading is still true is not an answer.
     const { container } = renderShell({}, { user: { uid: 'u1' }, loading: true });
-    expect(accountLink(container)).toHaveAttribute('href', '/signin');
+    expect(container.querySelector('header a[href="/dashboard"]')).toBeNull();
+    expect(container.querySelector('[data-account-slot]')).not.toBeNull();
+  });
+
+  it('reserves the other answer in the same cell, so the control keeps its width', () => {
+    const signedOut = renderShell({}, { user: null, loading: false });
+    expect(accountLink(signedOut.container).querySelector('[data-reserve]')).toHaveAttribute('data-reserve', 'Dashboard');
+    signedOut.unmount();
+    const signedIn = renderShell({}, { user: { uid: 'u1' }, loading: false });
+    expect(signedIn.container.querySelector('header a[href="/dashboard"] [data-reserve]')).toHaveAttribute('data-reserve', 'Sign in');
   });
 
   it('follows every page in reading order', () => {
