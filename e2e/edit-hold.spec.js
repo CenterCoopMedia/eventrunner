@@ -69,6 +69,13 @@ async function expectUnclipped(page) {
   expect(box).toEqual({ textFits: true, inView: true, buttonsInside: true });
 }
 
+// The holds the hidden-ask test opens. A page that closes may not release
+// its hold before the next spec edits the home page, so they go by hand.
+async function clearBrandingHolds() {
+  const holds = adminDb().collection('edit_holds');
+  await Promise.all(['cmsContent__hero', 'config__theme', 'cmsPages__home'].map((id) => holds.doc(id).delete()));
+}
+
 test.describe.serial('one editor at a time', () => {
   let seededBootstrap;
   let updatePath;
@@ -105,6 +112,7 @@ test.describe.serial('one editor at a time', () => {
   test.afterAll(async () => {
     if (seededBootstrap) await adminDb().collection('config').doc('bootstrap').set(seededBootstrap);
     await holdRef?.delete();
+    await clearBrandingHolds();
     await operator?.close();
     await staff?.close();
   });
@@ -235,9 +243,7 @@ test.describe.serial('one editor at a time', () => {
   test('the holder of a record in a hidden part of the page sees an ask for it, at phone and desktop width', async () => {
     test.setTimeout(240_000);
     const heroHold = adminDb().collection('edit_holds').doc('cmsContent__hero');
-    await heroHold.delete();
-    await adminDb().collection('edit_holds').doc('config__theme').delete();
-    await adminDb().collection('edit_holds').doc('cmsPages__home').delete();
+    await clearBrandingHolds();
     // The operator holds the home page image from Branding, then turns to another task.
     const first = await operator.newPage();
     await first.setViewportSize({ width: 390, height: 844 });
@@ -262,6 +268,6 @@ test.describe.serial('one editor at a time', () => {
     expect((await heroHold.get()).data()).toMatchObject({ uid: staffUid, handedOver: true });
     await first.close();
     await second.close();
-    await heroHold.delete();
+    await clearBrandingHolds();
   });
 });
