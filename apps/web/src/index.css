@@ -2085,6 +2085,10 @@
   .site-logo--sized {
     aspect-ratio: var(--logo-ratio);
     inline-size: min(var(--logo-max-inline), clamp(var(--logo-min-block), var(--logo-height), var(--logo-max-block)) * var(--logo-ratio));
+    /* In a flex row a loaded image will not shrink below the smaller of this
+       width and its own; before the file arrives it has no width of its own
+       and shrank. The same minimum, from the stored size, holds the box. */
+    min-inline-size: min(var(--logo-max-inline), clamp(var(--logo-min-block), var(--logo-height), var(--logo-max-block)) * var(--logo-ratio), var(--logo-height) * var(--logo-ratio));
   }
   .historical-demo-logo {
     inline-size: 13.75rem;
@@ -2415,6 +2419,7 @@
     .site-header-treatment :has(> .site-logo--banner) { inline-size: 100%; }
     .site-logo.site-logo--banner {
       inline-size: calc(4rem * var(--logo-ratio));
+      min-inline-size: min(100%, 4rem * var(--logo-ratio), var(--logo-height) * var(--logo-ratio));
       block-size: auto;
       min-block-size: 1.5rem;
       max-block-size: 4rem;
