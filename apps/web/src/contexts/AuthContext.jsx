@@ -232,7 +232,7 @@ export function AuthProvider({ children }) {
     return () => controller.abort();
   }, [user]);
 
-  // Only the sign-in page reads authStalled. A protected page keeps waiting
+  // The sign-in page and the header's account control read authStalled. A protected page keeps waiting
   // for Firebase's answer, so this timeout never reads as signed out.
   useEffect(() => {
     if (!loading) return undefined;

@@ -210,11 +210,14 @@ function HeaderNavLink({ item, onClick }) {
 // is null during it, which is not yet the fact "signed out", so a signed-in
 // reader must not be offered "Sign in". The slot keeps the control's box,
 // border included, with no words and no link, and leaves the
-// accessibility tree until auth answers.
+// accessibility tree until auth answers. A handshake that stalls
+// (`authStalled`) offers "Sign in" again, so a reader always has a way in;
+// Login.jsx says what is wrong there.
 //
-// Both labels sit in one grid cell, the unused one hidden, at every state:
-// the box is as wide as the wider label whether it waits, says "Sign in" or
-// says "Dashboard", so the answer arriving moves nothing in the header.
+// Every label sits in one grid cell at every state, sized at the active
+// weight: the box is as wide as the widest label set in semibold whether it
+// waits, says "Sign in" or "Dashboard", or marks the current page, so the
+// answer arriving moves nothing in the header.
 //
 // `end` is the same question the nav items answer (lib/siteNavigation.js
 // `children`): does this route own a subtree the item should stay marked
@@ -236,7 +239,7 @@ function AccountLabels({ labels, shown }) {
   return (
     <span className="site-account-label">
       {shown ? <span>{shown}</span> : null}
-      {labels.filter((label) => label !== shown).map((label) => (
+      {labels.map((label) => (
         <span key={label} className="site-account-label__reserve" data-reserve={label} aria-hidden="true" />
       ))}
     </span>
@@ -308,7 +311,7 @@ export default function Layout() {
   const { eventConfig, features, theme } = useEventConfig();
   const { pages, getPage, getSectionBlocks } = usePublicContent();
   const { available, language, text } = usePublicLanguage();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, authStalled } = useAuth();
   const { pathname, key: locationKey } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef(null);
@@ -492,7 +495,7 @@ export default function Layout() {
         <li className={compactHeader ? 'grid w-full' : undefined}><Suspense fallback={null}><AccountMenu account={accountViews} /></Suspense></li>
       ) : null}
       <li className={compactHeader ? 'grid w-full' : undefined}>
-        {authLoading ? (
+        {authLoading && !authStalled ? (
           <span className={`${quietActionClass} pointer-events-none`} aria-hidden="true" data-account-slot="">
             <AccountLabels labels={accountLabels} shown={null} />
           </span>

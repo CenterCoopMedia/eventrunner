@@ -35,35 +35,41 @@ const box = (locator) => locator.evaluate((element) => {
   return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 });
 
-for (const signedIn of [true, false]) {
-  for (const width of [390, 1440]) {
-    test(`the account control keeps its box through the auth wait (${signedIn ? 'signed in' : 'signed out'}, ${width} px)`, async ({ page }) => {
-      test.setTimeout(90_000);
-      await page.setViewportSize({ width, height: 900 });
-      if (signedIn) await signIn(page, EMAIL);
-      await holdFirebase(page);
-      await page.goto('/schedule', { waitUntil: 'commit' });
-      if (width < 640) {
-        const menu = page.getByRole('button', { name: 'Menu', exact: true });
-        await menu.click();
-        await expect(menu).toHaveAttribute('aria-expanded', 'true');
-      }
-      const slot = page.locator('.site-header-account-actions [data-account-slot]');
-      await expect(slot).toBeVisible();
-      await expect(page.locator('.site-header-account-actions a[href="/signin"]')).toHaveCount(0);
-      const waiting = await box(slot);
+// /dashboard and /signin mark the control as the current page, which sets
+// it in semibold; the box is sized for that weight too.
+const CASES = [
+  ...[true, false].flatMap((signedIn) => [390, 1440].map((width) => ({ signedIn, width, path: '/schedule' }))),
+  { signedIn: true, width: 1440, path: '/dashboard' },
+  { signedIn: false, width: 1440, path: '/signin' },
+];
 
-      const link = page.locator(ACCOUNT_LINK).first();
-      await expect(link).toBeVisible({ timeout: HOLD_MS + 15_000 });
-      await expect(slot).toHaveCount(0);
-      await page.waitForTimeout(500);
-      const answered = await box(link);
-      const shift = await page.evaluate(() => window.__headerShift);
-      // Reported in the CI log as the measurement record.
-      console.log(`header-account-slot ${signedIn ? 'signed-in' : 'signed-out'} ${width}px`, JSON.stringify({ waiting, answered, label: await link.textContent(), shift }));
-      expect(await link.getAttribute('href')).toBe(signedIn ? '/dashboard' : '/signin');
-      for (const key of ['x', 'y', 'width', 'height']) expect(Math.abs(answered[key] - waiting[key]), key).toBeLessThan(0.5);
-      expect(shift.header).toBeLessThan(0.0001);
-    });
-  }
+for (const { signedIn, width, path } of CASES) {
+  test(`the account control keeps its box through the auth wait (${signedIn ? 'signed in' : 'signed out'}, ${width} px, ${path})`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height: 900 });
+    if (signedIn) await signIn(page, EMAIL);
+    await holdFirebase(page);
+    await page.goto(path, { waitUntil: 'commit' });
+    if (width < 640) {
+      const menu = page.getByRole('button', { name: 'Menu', exact: true });
+      await menu.click();
+      await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    }
+    const slot = page.locator('.site-header-account-actions [data-account-slot]');
+    await expect(slot).toBeVisible();
+    await expect(page.locator('.site-header-account-actions a[href="/signin"]')).toHaveCount(0);
+    const waiting = await box(slot);
+
+    const link = page.locator(ACCOUNT_LINK).first();
+    await expect(link).toBeVisible({ timeout: HOLD_MS + 15_000 });
+    await expect(slot).toHaveCount(0);
+    await page.waitForTimeout(500);
+    const answered = await box(link);
+    const shift = await page.evaluate(() => window.__headerShift);
+    // Reported in the CI log as the measurement record.
+    console.log(`header-account-slot ${signedIn ? 'signed-in' : 'signed-out'} ${width}px ${path}`, JSON.stringify({ waiting, answered, label: await link.textContent(), shift }));
+    expect(await link.getAttribute('href')).toBe(signedIn ? '/dashboard' : '/signin');
+    for (const key of ['x', 'y', 'width', 'height']) expect(Math.abs(answered[key] - waiting[key]), key).toBeLessThan(0.5);
+    expect(shift.header).toBeLessThan(0.0001);
+  });
 }

@@ -32,6 +32,7 @@ let features;
 let pages;
 let authUser;
 let authLoading;
+let authStalledNow;
 let accountProfile;
 let accountStatus;
 
@@ -65,7 +66,7 @@ vi.mock('@generated/siteContent.js', async (importOriginal) => ({
   imageDimensions: { 'branding/published/wide.png': { width: 480, height: 96 } },
 }));
 vi.mock('../contexts/AuthContext.jsx', () => ({
-  useAuth: () => ({ user: authUser, loading: authLoading }),
+  useAuth: () => ({ user: authUser, loading: authLoading, authStalled: authStalledNow }),
 }));
 vi.mock('../contexts/ProfileContext.jsx', () => ({
   useProfile: () => ({ profile: accountProfile, status: accountStatus }),
@@ -124,6 +125,7 @@ function renderShell(
     featureFlags = FIXTURE_FEATURES,
     user = null,
     loading = false,
+    authStalled = false,
     profile = null,
     profileStatus = user ? 'ready' : 'signed-out',
     publicLanguage = englishLanguage,
@@ -136,6 +138,7 @@ function renderShell(
   features = featureFlags;
   authUser = user;
   authLoading = loading;
+  authStalledNow = authStalled;
   accountProfile = profile;
   accountStatus = profileStatus;
   return render(
@@ -870,12 +873,19 @@ describe('Layout account control', () => {
     expect(container.querySelector('[data-account-slot]')).not.toBeNull();
   });
 
-  it('reserves the other answer in the same cell, so the control keeps its width', () => {
+  it('reserves every answer in the same cell, so the control keeps its width', () => {
+    const reserves = (link) => [...link.querySelectorAll('[data-reserve]')].map((reserve) => reserve.dataset.reserve);
     const signedOut = renderShell({}, { user: null, loading: false });
-    expect(accountLink(signedOut.container).querySelector('[data-reserve]')).toHaveAttribute('data-reserve', 'Dashboard');
+    expect(reserves(accountLink(signedOut.container))).toEqual(['Sign in', 'Dashboard']);
     signedOut.unmount();
     const signedIn = renderShell({}, { user: { uid: 'u1' }, loading: false });
-    expect(signedIn.container.querySelector('header a[href="/dashboard"] [data-reserve]')).toHaveAttribute('data-reserve', 'Sign in');
+    expect(reserves(signedIn.container.querySelector('header a[href="/dashboard"]'))).toEqual(['Sign in', 'Dashboard']);
+  });
+
+  it('offers sign-in again once a stalled handshake gives up waiting', () => {
+    const { container } = renderShell({}, { user: null, loading: true, authStalled: true });
+    expect(container.querySelector('[data-account-slot]')).toBeNull();
+    expect(accountLink(container)).toHaveAttribute('href', '/signin');
   });
 
   it('follows every page in reading order', () => {
