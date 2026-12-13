@@ -85,6 +85,7 @@ describe('account visibility rules (issue 340)', () => {
     renderAccount({speaker:true,admin:true});
     await screen.findByRole('button',{name:'Account',exact:true});
     fireEvent.click(screen.getByRole('button',{name:'Account',exact:true}));
+    await screen.findByRole('link',{name:'Speaker',exact:true});
     const nav = screen.getByRole('navigation',{name:'Account views'});
     expect(within(nav).getAllByRole('link').map(link=>link.textContent)).toEqual(['Attendee','Speaker','Admin']);
     expect(within(nav).getByRole('link',{name:'Attendee'})).toHaveAttribute('aria-current','true');
@@ -95,7 +96,7 @@ describe('account visibility rules (issue 340)', () => {
     renderAccount({speaker:true});
     await screen.findByRole('button',{name:'Account',exact:true});
     fireEvent.click(screen.getByRole('button',{name:'Account',exact:true}));
-    expect(screen.getByRole('link',{name:'Speaker',exact:true})).toBeInTheDocument();
+    expect(await screen.findByRole('link',{name:'Speaker',exact:true})).toBeInTheDocument();
     expect(screen.queryByRole('link',{name:'Admin',hidden:true})).not.toBeInTheDocument();
     expect(screen.queryByRole('link',{name:'Manage event'})).not.toBeInTheDocument();
   });

@@ -299,6 +299,34 @@ const FOOTER_ID = 'site-footer';
 const FOOTER_LINK_CLASS =
   'footer-link underline underline-offset-2 hover:text-text-primary';
 
+// More owns its open state, so a layout that removes it (phone width or
+// side navigation) also closes it, as a removed <details> did.
+function MoreMenu({ items, active, label }) {
+  const { open, setOpen, triggerRef, close, onKeyDown } = useMenu();
+  return (
+    <div className="site-nav-more" onKeyDown={onKeyDown}>
+      <button ref={triggerRef} type="button" aria-expanded={open} data-current={active || undefined} onClick={() => setOpen((was) => !was)}
+        className={`touch-target font-data text-caption border-b-strong ${active
+          ? 'border-b-rule-strong font-semibold text-text-primary'
+          : 'border-b-transparent text-text-secondary'}`}>
+        {label}
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" className="disclosure-chevron">
+          <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      </button>
+      {open ? (
+        <ul className="site-nav-more__links motion-enter">
+          {items.map((item) => (
+            <li key={item.key ?? item.to}>
+              <HeaderNavLink item={item} onClick={close} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 export default function Layout() {
   const { eventConfig, features, theme } = useEventConfig();
   const { pages, getPage, getSectionBlocks } = usePublicContent();
@@ -306,7 +334,6 @@ export default function Layout() {
   const { user, loading: authLoading, authStalled } = useAuth();
   const { pathname, key: locationKey } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const more = useMenu();
   const menuButtonRef = useRef(null);
   const navId = useId();
   const navRef = useRef(null);
@@ -545,26 +572,7 @@ export default function Layout() {
         ))}
         {moreNavItems.length ? (
           <li>
-            <div className="site-nav-more" onKeyDown={more.onKeyDown}>
-              <button ref={more.triggerRef} type="button" aria-expanded={more.open} data-current={moreIsActive || undefined} onClick={() => more.setOpen((was) => !was)}
-                className={`touch-target font-data text-caption border-b-strong ${moreIsActive
-                  ? 'border-b-rule-strong font-semibold text-text-primary'
-                  : 'border-b-transparent text-text-secondary'}`}>
-                {text('More', 'Más')}
-                <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" className="disclosure-chevron">
-                  <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                </svg>
-              </button>
-              {more.open ? (
-                <ul className="site-nav-more__links motion-enter">
-                  {moreNavItems.map((item) => (
-                    <li key={item.key ?? item.to}>
-                      <HeaderNavLink item={item} onClick={more.close} />
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
+            <MoreMenu items={moreNavItems} active={moreIsActive} label={text('More', 'Más')} />
           </li>
         ) : null}
       </ul>

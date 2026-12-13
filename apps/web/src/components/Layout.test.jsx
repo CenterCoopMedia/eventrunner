@@ -2000,6 +2000,21 @@ describe('mobile Menu focus across breakpoints', () => {
     expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'More' })).toHaveFocus();
   });
 
+  it('returns More closed after the phone layout removes it', () => {
+    const resize = viewport(1280);
+    renderShell({}, { pageDocs: [...FIXTURE_PAGES,
+      { id: 'about', label: 'About', path: '/about', order: 6, visible: true },
+      { id: 'contact', label: 'Contact', path: '/contact', order: 7, visible: true },
+    ] });
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'More' }));
+    expect(nav.querySelector('.site-nav-more__links')).not.toBeNull();
+    resize(390);
+    resize(1280);
+    expect(within(nav).getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
+    expect(nav.querySelector('.site-nav-more__links')).toBeNull();
+  });
+
   it('does not steal focus from another control when the viewport expands', () => {
     const resize = viewport(485);
     renderShell({});
