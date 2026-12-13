@@ -59,10 +59,15 @@ function afterHero() {
   });
 }
 
-/** Visible high-priority images (the hero) still loading. A lazy or unrendered one may never load. */
+/**
+ * Visible high-priority images (the hero) still loading. A lazy or unrendered
+ * one may never load. One with no source yet (its size manifest is still
+ * loading) reports complete but loads once the source arrives.
+ */
 function loadingHeroes() {
   return [...document.querySelectorAll('img[fetchpriority="high"]')].filter((img) =>
-    !img.complete && img.loading !== 'lazy' && img.checkVisibility?.() !== false);
+    (!img.complete || !(img.getAttribute('src') || img.getAttribute('srcset')))
+    && img.loading !== 'lazy' && img.checkVisibility?.() !== false);
 }
 
 /**

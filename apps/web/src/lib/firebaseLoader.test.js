@@ -90,6 +90,22 @@ describe('Firebase startup', () => {
       expect(imported).toBe(1);
     });
 
+    it('waits for a hero whose source is not set yet', async () => {
+      const img = document.createElement('img');
+      img.setAttribute('fetchpriority', 'high');
+      img.checkVisibility = () => true;
+      document.body.append(img);
+      expect(img.complete).toBe(true);
+      const { firebaseReady, isFirebaseLoading } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      await settle();
+      expect(isFirebaseLoading()).toBe(false);
+      img.setAttribute('src', 'https://storage.example.test/hero.webp');
+      img.dispatchEvent(new Event('load'));
+      await ready;
+      expect(imported).toBe(1);
+    });
+
     it('waits for every high-priority image', async () => {
       const first = hero();
       const second = hero();
