@@ -21,13 +21,13 @@ import { useRouteResult } from '../lib/routeResult.js';
 
 export default function Dashboard() {
   const accountViews = useOutletContext();
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
   const { features } = useEventConfig();
   const { profile, status } = useProfile();
 
   useRouteResult(Boolean(user));
 
-  if (authLoading || status === 'pending-account') {
+  if (status === 'pending-account') {
     return (
       <div className="mt-lg">
         <LoadingState pageLoad label="Loading your dashboard…" />

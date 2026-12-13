@@ -6,6 +6,7 @@ import MyTicketsRoute from '../components/MyTicketsRoute.jsx';
 import MyTickets from './MyTickets.jsx';
 import TicketStatus from './TicketStatus.jsx';
 import MyChangeRequests from './MyChangeRequests.jsx';
+import { withAuthGate } from '../components/AuthGate.jsx';
 
 const state = vi.hoisted(() => ({ user: null, loading: false, tickets: vi.fn(), changes: vi.fn() }));
 vi.mock('../contexts/AuthContext.jsx', async (original) => ({
@@ -46,11 +47,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+// Each page waits for sign-in behind its route's gate, as routes.jsx wraps it.
+const GATED = new Map([MyTickets, TicketStatus, MyChangeRequests].map((Page) => [Page, withAuthGate(Page)]));
 function tree({ Page, path, route }) {
   const Route = Page === MyTickets ? MyTicketsRoute : DeferredPage;
   return (
     <MemoryRouter initialEntries={[path]}>
-      <Route component={Page} label={route} routeKey={path} />
+      <Route component={GATED.get(Page)} label={route} routeKey={path} />
     </MemoryRouter>
   );
 }

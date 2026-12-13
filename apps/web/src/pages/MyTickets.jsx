@@ -13,7 +13,7 @@ import { ticketingRequest } from '../lib/ticketingCommerce.js';
 
 export default function MyTickets() {
   useDocumentTitle('Your tickets');
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
   const { eventConfig } = useEventConfig();
   const demo = isReadOnlyDemo(eventConfig);
   const initialRead = useInitialMyTicketsRead();
@@ -29,7 +29,7 @@ export default function MyTickets() {
   const loadingTickets = !tickets && !error;
 
   useEffect(() => {
-    if (demo || loading || !user?.emailVerified) return undefined;
+    if (demo || !user?.emailVerified) return undefined;
     const { controller, result } = takeMyTicketsRead(initialRead, user);
     requestController.current = controller;
     paging.current = false;
@@ -42,7 +42,7 @@ export default function MyTickets() {
       if (!controller.signal.aborted) setFailure({ uid: user.uid, message: err.message });
     }).finally(() => { if (!controller.signal.aborted) { busyRef.current = false; setBusy(false); } });
     return () => requestController.current?.abort();
-  }, [user, demo, loading, refresh, initialRead]);
+  }, [user, demo, refresh, initialRead]);
 
   async function loadMore(retrying = false) {
     if ((busyRef.current && !retrying) || !user?.emailVerified || loaded?.uid !== user.uid || !loaded.nextCursor) return;
@@ -73,7 +73,6 @@ export default function MyTickets() {
 
   const heading = <h1 className="font-heading text-h1 font-semibold">Your tickets</h1>;
   if (demo) return <article className="space-y-md">{heading}<p>This event demo does not issue tickets.</p></article>;
-  if (loading) return <LoadingState pageLoad label="Checking your sign-in…" rows={0} />;
   if (!user) return <article className="space-y-md">{heading}<p>Sign in with the verified email assigned to your ticket.</p><SignInPanel /></article>;
   if (!user.emailVerified) return <article className="space-y-md">{heading}<p>Sign in with an emailed code to verify your ticket email.</p><Link to="/signin" className={secondaryActionClass}>Open sign-in</Link></article>;
   return <article className="ticket-print-page min-w-0 space-y-lg text-body text-text-primary">

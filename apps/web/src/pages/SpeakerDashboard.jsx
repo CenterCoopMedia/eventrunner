@@ -44,7 +44,7 @@ const statusCardClass =
 export default function SpeakerDashboard() {
   const accountViews = useOutletContext();
   const location = useLocation();
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
   const { eventConfig, features } = useEventConfig();
   const { scheduleData } = useContent();
   const { profile, status: accountStatus } = useProfile();
@@ -80,7 +80,7 @@ export default function SpeakerDashboard() {
 
   useRouteResult(Boolean(user) && Boolean(speakerId) && load.scope === scope && load.status === 'ready');
 
-  if (authLoading || (user && accountStatus === 'pending-account')) {
+  if (user && accountStatus === 'pending-account') {
     return (
       <div className="mt-lg">
         <LoadingState pageLoad label="Loading your speaker dashboard…" />

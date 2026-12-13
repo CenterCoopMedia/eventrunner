@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useRestoringSession } from '../AuthGate.jsx';
 import { useProfile } from '../../contexts/ProfileContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { setSessionBookmarked } from '../../lib/bookmarksSource.js';
@@ -24,7 +25,11 @@ export default function BookmarkAction({ session, bookmarked = false }) {
   const { showToast } = useToast();
   const device = useDeviceBookmarks();
   const deviceOnly = !user || !attendeeAccess;
-  const profileLoading = Boolean(user && !profileReady);
+  // A remembered session still restoring is a reader whose saves are in
+  // their account: wait for it rather than offer the browser-only bookmark
+  // (#957). A visitor with no remembered session keeps the browser form.
+  const restoringSession = useRestoringSession();
+  const profileLoading = restoringSession || Boolean(user && !profileReady);
   const deviceSaved = device.ids.includes(session.id);
   const importing = device.merging.includes(session.id);
   const [pending, setPending] = useState(false);

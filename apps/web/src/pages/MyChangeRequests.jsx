@@ -121,7 +121,7 @@ function RequestItem({ request }) {
 
 export default function MyChangeRequests() {
   useDocumentTitle('Your change requests');
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
   const { eventConfig, features } = useEventConfig();
   const demo = isReadOnlyDemo(eventConfig);
   // Answers are kept with the uid they belong to, so a sign-out or a switch
@@ -152,7 +152,6 @@ export default function MyChangeRequests() {
 
   const heading = <h1 className="font-heading text-h1 font-semibold">Your change requests</h1>;
   if (demo) return <article className="space-y-md">{heading}<p>Change requests are off in this read-only demo.</p></article>;
-  if (loading) return <LoadingState pageLoad label="Checking your sign-in…" rows={0} />;
   if (!user) {
     return <article className="space-y-md">{heading}<p>Sign in to see the change requests you sent.</p><SignInPanel /></article>;
   }

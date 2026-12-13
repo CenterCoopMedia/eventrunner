@@ -1,11 +1,31 @@
 import { routePage } from './lib/routePage.jsx';
+import { withAuthGate } from './components/AuthGate.jsx';
 import { withPageBlocks } from './components/blocks/registry.jsx';
 import { loadSpecimenPage, SPECIMEN_PATH } from './pages/specimen/specimenRoute.js';
 import { loadPresetRemaps } from './lib/presetRemaps.js';
 import { loadSpeakerSnapshot } from './lib/speakerSnapshot.js';
 
+// Routes whose page shows a signed-in or a signed-out view. Each waits for
+// auth to answer before the page decides which (#957, components/AuthGate.jsx).
+const SIGNED_IN_ROUTES = new Set([
+  'schedule/user/:uid',
+  'speaker/profile/:stepSlug?',
+  'speaker/dashboard',
+  'tickets/status',
+  'tickets/mine',
+  'registration/:stepSlug?',
+  'profile',
+  'profile/change-requests',
+  'profile/organization',
+  'dashboard',
+  'attendees',
+  'attendees/:uid',
+]);
+
 function pageRoute(path, importer, label, chunkName, shape) {
-  return Object.assign(routePage(withPageBlocks(importer, path), { chunkName }), { path, label, shape });
+  const page = routePage(withPageBlocks(importer, path), { chunkName });
+  if (SIGNED_IN_ROUTES.has(path)) page.Component = withAuthGate(page.Component, page.prefetch);
+  return Object.assign(page, { path, label, shape });
 }
 
 // The admin brings its own shell and access gate. Theme remaps are code,
