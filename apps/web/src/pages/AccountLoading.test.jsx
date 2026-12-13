@@ -7,6 +7,7 @@ import MyTickets from './MyTickets.jsx';
 import TicketStatus from './TicketStatus.jsx';
 import MyChangeRequests from './MyChangeRequests.jsx';
 import { withAuthGate } from '../components/AuthGate.jsx';
+import { ToastProvider } from '../contexts/ToastContext.jsx';
 
 const state = vi.hoisted(() => ({ user: null, loading: false, tickets: vi.fn(), changes: vi.fn() }));
 vi.mock('../contexts/AuthContext.jsx', async (original) => ({
@@ -53,7 +54,7 @@ function tree({ Page, path, route }) {
   const Route = Page === MyTickets ? MyTicketsRoute : DeferredPage;
   return (
     <MemoryRouter initialEntries={[path]}>
-      <Route component={GATED.get(Page)} label={route} routeKey={path} />
+      <ToastProvider><Route component={GATED.get(Page)} label={route} routeKey={path} /></ToastProvider>
     </MemoryRouter>
   );
 }
@@ -179,6 +180,30 @@ describe('route result', () => {
     await act(async () => vi.advanceTimersByTime(60_000));
     log.stop();
     expect(log.spoken).toEqual(['Checking your sign-in…', page.completion]);
+  });
+
+  // A long sign-in check that ends on a way to sign in says so, once (#957).
+  const UNVERIFIED = {
+    tickets: 'Sign in with an emailed code to verify your ticket email.',
+    order: 'A verified email is required to view an order. Sign in with an emailed code.',
+    'change requests': 'Sign in with an emailed code to see your change requests.',
+  };
+  describe.each(CASES)('$name after a long sign-in check', (page) => {
+    it.each([
+      ['signed out', null, 'Sign-in options are ready.'],
+      ['with an unverified email', { ...READER, emailVerified: false }, UNVERIFIED[page.name]],
+    ])('says what a reader %s can do', async (_, user, line) => {
+      state.user = null; state.loading = true;
+      const log = record();
+      const view = render(tree(page));
+      await act(async () => vi.advanceTimersByTime(2000));
+      state.user = user; state.loading = false;
+      view.rerender(tree(page));
+      await act(async () => vi.advanceTimersByTime(1000));
+      log.stop();
+      expect(log.spoken).toEqual(['Checking your sign-in…', line]);
+      expect(routeStatus()).toHaveTextContent(line);
+    });
   });
 
   it('says no ready line when the read fails', async () => {

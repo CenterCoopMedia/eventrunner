@@ -124,7 +124,7 @@ describe('checking the link', () => {
     expect(screen.queryByRole('button', { name: 'Accept the invitation' })).not.toBeInTheDocument();
   });
 
-  it('says the route finished only for the invitation itself, not the sign-in panel (issue 957)', async () => {
+  it('says the route finished for the invitation, and that sign-in is ready for the sign-in panel (issue 957)', async () => {
     // The delay starts when the page asks, which is after the route's clock.
     const slowFetch = () => {
       globalThis.fetch = vi.fn((url) => {
@@ -135,8 +135,7 @@ describe('checking the link', () => {
     slowFetch();
     const signedOut = renderAccept();
     await screen.findByLabelText('Email address');
-    await new Promise((resolve) => { setTimeout(resolve, 50); });
-    expect(document.querySelector('[data-route-result]')).toHaveTextContent(/^$/);
+    await waitFor(() => expect(document.querySelector('[data-route-result]')).toHaveTextContent(/^Sign-in options are ready\.$/));
     signedOut.unmount();
 
     currentUser = signedInUser;

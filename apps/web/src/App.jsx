@@ -44,7 +44,7 @@ export function AppRoutes() {
         element: <BlockRecoveryContext.Provider value><Layout /></BlockRecoveryContext.Provider>,
         children: [
           { index: true, element: <Home /> },
-          ...publicRoutes.map(({ path, Component, label, shape, frame }) => {
+          ...publicRoutes.map(({ path, Component, label, name, shape, frame }) => {
             const Page = path === 'tickets/mine' ? MyTicketsRoute : DeferredPage;
             // A key per route gives each its own Suspense boundary, so a link
             // to another route shows its loading state at the click. With
@@ -53,7 +53,7 @@ export function AppRoutes() {
             // The pathname starts each navigation's clock; the page's own
             // page-level waits continue it (#957).
             return {
-              path, element: <Page key={path} component={Component} shape={shape} frame={frame} label={label}
+              path, element: <Page key={path} component={Component} shape={shape} frame={frame} label={label} name={name}
                 recover={path === '*' || /^(schedule|speakers|sponsors|updates|pitch|tickets?|registration|attendees)(\/|$)/.test(path)}
                 routeKey={pathname} />,
             };

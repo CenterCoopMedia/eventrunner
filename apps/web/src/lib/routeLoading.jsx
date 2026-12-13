@@ -11,7 +11,7 @@ export const RouteLoadingContext = createContext(null);
 export const RouteWaitContext = createContext(null);
 
 export function createRouteAttempt(clock) {
-  return { clock, open: 0, committed: false, settled: false, result: null, speaker: null, lines: 0, onSettle: null };
+  return { clock, open: 0, committed: false, settled: false, result: null, signIn: null, speaker: null, lines: 0, onSettle: null };
 }
 
 // Settles once the page has committed and no page-level wait is open. A wait

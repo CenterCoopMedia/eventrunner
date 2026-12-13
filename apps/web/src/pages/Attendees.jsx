@@ -62,7 +62,7 @@ import { primaryActionClass, textControlStateClass } from '../components/control
 import AuthContext from '../contexts/AuthContext.jsx';
 import CustomBadgeReportPanel from '../components/CustomBadgeReportPanel.jsx';
 import { badgeReportContact } from '../lib/badgeReportContact.js';
-import { useRouteResult } from '../lib/routeResult.js';
+import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 import './attendees.css';
 
 /**
@@ -418,6 +418,7 @@ export default function Attendees() {
   const loading = profiles === null && !failed;
 
   useRouteResult(directoryEnabled && !signedOutWithNothingToSee && !failed && !feedFailed);
+  useRouteSignIn(directoryEnabled && signedOutWithNothingToSee, 'Sign in to see who’s attending.');
 
   if (!directoryEnabled) {
     return (

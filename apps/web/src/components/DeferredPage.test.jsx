@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import DeferredPage from './DeferredPage.jsx';
-import { useRouteResult } from '../lib/routeResult.js';
+import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import LoadingState from './LoadingState.jsx';
 
@@ -154,6 +154,107 @@ describe('DeferredPage', () => {
       view.unmount();
       vi.useRealTimers();
     }
+  });
+
+  describe('a route that ends on a way to sign in says so (issue 957)', () => {
+    const held = async (Page, routeKey, holdMs = 12_000) => {
+      let finish;
+      const Route = lazy(() => new Promise((resolve) => { finish = () => resolve({ default: Page }); }));
+      const view = render(<DeferredPage component={Route} label="your tickets" routeKey={routeKey} />);
+      act(() => vi.advanceTimersByTime(holdMs));
+      await act(async () => finish());
+      return view;
+    };
+
+    it('says the sign-in line after a wait the reader heard', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      function Page() {
+        useRouteResult(false);
+        useRouteSignIn(true);
+        return <h1>Your tickets</h1>;
+      }
+      const view = await held(Page, '/tickets/mine');
+      try {
+        expect(document.querySelector('[data-route-result]')).toHaveTextContent(/^Sign-in options are ready\.$/);
+      } finally {
+        view.unmount();
+        vi.useRealTimers();
+      }
+    });
+
+    it("says the page's own words when it gives them", async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      function Page() {
+        useRouteSignIn(true, 'Sign in to see your dashboard.');
+        return <h1>Dashboard</h1>;
+      }
+      const view = await held(Page, '/dashboard');
+      try {
+        expect(document.querySelector('[data-route-result]')).toHaveTextContent(/^Sign in to see your dashboard\.$/);
+      } finally {
+        view.unmount();
+        vi.useRealTimers();
+      }
+    });
+
+    it('lets content win over a sign-in form on the same page', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      function Page() {
+        useRouteResult(true, 'Ticket information is ready.');
+        useRouteSignIn(true);
+        return <h1>Get tickets</h1>;
+      }
+      const view = await held(Page, '/tickets');
+      try {
+        expect(document.querySelector('[data-route-result]')).toHaveTextContent(/^Ticket information is ready\.$/);
+      } finally {
+        view.unmount();
+        vi.useRealTimers();
+      }
+    });
+
+    it('says nothing when the reader heard no wait', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      function Page() {
+        useRouteSignIn(true);
+        return <h1>Your tickets</h1>;
+      }
+      const view = await held(Page, '/tickets/mine', 200);
+      try {
+        expect(document.querySelector('[data-route-result]')).toBeEmptyDOMElement();
+      } finally {
+        view.unmount();
+        vi.useRealTimers();
+      }
+    });
+
+    it("says it after the page's own wait spoke, as the auth gate's does", async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      let answer;
+      function SignedOut() {
+        useRouteSignIn(true);
+        return <h1>Sign in to continue</h1>;
+      }
+      function Page() {
+        const [loading, setLoading] = useState(true);
+        answer = () => setLoading(false);
+        useRouteResult(false);
+        return loading ? <LoadingState pageLoad label="Checking your sign-in…" rows={0} /> : <SignedOut />;
+      }
+      const view = render(<DeferredPage component={Page} label="speaker profile" routeKey="/speaker/profile" />);
+      try {
+        act(() => vi.advanceTimersByTime(3_000));
+        expect(screen.getByRole('status')).toHaveTextContent('Checking your sign-in…');
+        act(() => answer());
+        await act(async () => { await Promise.resolve(); });
+        act(() => vi.advanceTimersByTime(1_000));
+        expect(screen.getByRole('heading', { name: 'Sign in to continue' })).toBeInTheDocument();
+        expect(document.querySelector('[data-route-result]')).toHaveTextContent(/^Sign-in options are ready\.$/);
+      } finally {
+        view.unmount();
+        vi.useRealTimers();
+      }
+    });
   });
 
   describe('a page with two waits says its result once, where the reader heard the wait (issue 957)', () => {

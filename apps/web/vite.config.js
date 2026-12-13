@@ -14,6 +14,7 @@ import { parseEventPublicBase } from 'shared/config/publicBase';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { resolveGeneratedDir } from './generatedDir.js';
 import { buildVersion } from './buildVersion.js';
 import { criticalFontTags } from './criticalFonts.js';
@@ -22,8 +23,17 @@ import { snapshotHtml } from './snapshotHtml.js';
 import { specimenBoundary } from './specimenBoundary.js';
 import { isDemoModeFlag } from './src/lib/demoModeFlag.js';
 import { offlineBundle } from './offlineBundle.js';
+import shellTitle from './shellTitle.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+// react-router's package exports name only its development build, whose
+// warnings and dev checks ship to every reader in the first-paint chunk. The
+// production build has the same API without them (#957: 505 gzip bytes).
+// Builds only: the dev server and tests keep the warnings.
+const reactRouterProduction = path.join(
+  path.dirname(createRequire(import.meta.url).resolve('react-router/package.json')),
+  'dist/production/index.mjs',
+);
 const generatedDir = resolveGeneratedDir(process.env, path.resolve(here, 'src/generated'));
 const entryModule = normalizePath(path.resolve(here, 'src/main.jsx'));
 const firebaseModule = normalizePath(path.resolve(here, 'src/firebase.js'));
@@ -92,7 +102,7 @@ function nonBlockingEntry() {
   };
 }
 
-export default defineConfig(({ isSsrBuild, mode }) => ({
+export default defineConfig(({ command, isSsrBuild, mode }) => ({
   base: eventAssetBase(mode),
   plugins: [react(), {
     name: 'snapshot-font-preloads',
@@ -110,7 +120,7 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
         return storagePreconnectTags({ bucket: env.VITE_FIREBASE_STORAGE_BUCKET, demo: isDemoModeFlag(env.VITE_DEMO_MODE) });
       },
     },
-  }, nonBlockingEntry(), snapshotHtml(), specimenBoundary(), buildVersion(process.env.EVENT_BUILD_COMMIT),
+  }, nonBlockingEntry(), shellTitle({ generatedDir }), snapshotHtml(), specimenBoundary(), buildVersion(process.env.EVENT_BUILD_COMMIT),
   offlineBundle({
     root: here,
     generatedDir,
@@ -211,16 +221,20 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
     },
   },
   resolve: {
-    alias: {
-      '@generated': generatedDir,
-      '@screenshot-ui': path.resolve(here, '../../packages/shared/src/screenshot-ui'),
+    alias: [
+      ...(command === 'build' ? [{ find: /^react-router$/, replacement: reactRouterProduction }] : []),
+      { find: '@generated', replacement: generatedDir },
+      { find: '@screenshot-ui', replacement: path.resolve(here, '../../packages/shared/src/screenshot-ui') },
       // The demo has one static crawler document. Keep hosted locale metadata
       // out of its import graph.
-      '@route-title': path.resolve(here, isDemoModeFlag(loadEnv(mode, here, 'VITE_DEMO_MODE').VITE_DEMO_MODE)
-        ? 'src/components/RouteTitle.jsx'
-        : 'src/components/HostedRouteTitle.jsx'),
-      '@': path.resolve(here, 'src'),
-    },
+      {
+        find: '@route-title',
+        replacement: path.resolve(here, isDemoModeFlag(loadEnv(mode, here, 'VITE_DEMO_MODE').VITE_DEMO_MODE)
+          ? 'src/components/RouteTitle.jsx'
+          : 'src/components/HostedRouteTitle.jsx'),
+      },
+      { find: '@', replacement: path.resolve(here, 'src') },
+    ],
   },
   test: {
     environment: 'jsdom',

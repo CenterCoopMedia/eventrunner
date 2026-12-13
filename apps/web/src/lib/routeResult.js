@@ -18,3 +18,25 @@ export function useRouteResult(content, words) {
     if (attempt && !attempt.settled) attempt.result = content ? { words } : null;
   }, [attempt, content, words]);
 }
+
+/**
+ * The route ends on a way to sign in: SignInPanel, or a page's "Sign in to …"
+ * prompt. The reader waited and the page did not show what they came for,
+ * so the route says what it offers instead (#957). A content result from
+ * useRouteResult wins. `words` replace the route's default sign-in line.
+ *
+ * @param {boolean} active
+ * @param {string} [words]
+ */
+export function useRouteSignIn(active, words) {
+  const attempt = useContext(RouteLoadingContext);
+  useLayoutEffect(() => {
+    if (!attempt || attempt.settled) return undefined;
+    if (!active) return undefined;
+    const signIn = { words };
+    attempt.signIn = signIn;
+    return () => {
+      if (attempt.signIn === signIn && !attempt.settled) attempt.signIn = null;
+    };
+  }, [attempt, active, words]);
+}

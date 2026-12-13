@@ -3,6 +3,7 @@ import { render, cleanup } from '@testing-library/react';
 import {
   useDocumentTitle,
   useDerivedDocumentTitle,
+  useRouteName,
   routeTitlePartFor,
   getRouteTitlePart,
   subscribeRouteTitle,
@@ -149,7 +150,7 @@ describe('routeTitlePartFor', () => {
   });
 });
 
-describe('the two layers', () => {
+describe('the three layers', () => {
   beforeEach(() => {
     cleanup();
     resetRouteTitleForTest();
@@ -185,5 +186,36 @@ describe('the two layers', () => {
     expect(seen).toEqual(['Opening remarks', 'Schedule']);
     derived.unmount();
     unsubscribe();
+  });
+
+  function Named({ part }) {
+    useRouteName(part);
+    return null;
+  }
+
+  it("names an account route from its first render, under both other layers (issue 957)", () => {
+    const named = render(<Named part="Your tickets" />);
+    const derived = render(<Derived part={null} />);
+    // No page document names the route, so its own name holds while auth loads.
+    expect(getRouteTitlePart()).toBe('Your tickets');
+    const claimed = render(<Page part="Order status" />);
+    expect(getRouteTitlePart()).toBe('Order status');
+    claimed.unmount();
+    derived.rerender(<Derived part="Attendees" />);
+    expect(getRouteTitlePart()).toBe('Attendees');
+    derived.rerender(<Derived part={undefined} />);
+    // Localized text still loading keeps the served title, as before.
+    expect(getRouteTitlePart()).toBeUndefined();
+    derived.unmount();
+    named.unmount();
+    expect(getRouteTitlePart()).toBeNull();
+  });
+
+  it('a departing route does not wipe the name the arriving route set', () => {
+    const leaving = render(<Named part="Your tickets" />);
+    const arriving = render(<Named part="Order status" />);
+    leaving.unmount();
+    expect(getRouteTitlePart()).toBe('Order status');
+    arriving.unmount();
   });
 });

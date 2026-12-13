@@ -38,6 +38,7 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { adminReturnPath } from '../lib/adminReturnPath.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { prepareAppCheck } from '../lib/firebaseLoader.js';
+import { useRouteSignIn } from '../lib/routeResult.js';
 import {
   inputClass,
   primaryButtonClass,
@@ -470,7 +471,14 @@ export default function SignInPanel(props) {
   const readOnly = isReadOnlyDemo(eventConfig);
   const adminEntry = adminReturnPath(useLocation().state?.from);
   const { authError } = useAuth();
-  if (readOnly && !adminEntry) return <DemoSignInNotice />;
+  const { text } = usePublicLanguage();
+  const demoNotice = readOnly && !adminEntry;
+  // A route that ends on this form, or on the demo's notice in its place,
+  // says so once it settles (#957).
+  useRouteSignIn(demoNotice || !authError, demoNotice
+    ? text('Sign-in is disabled in this demo.', 'El inicio de sesión está desactivado en esta demostración.')
+    : undefined);
+  if (demoNotice) return <DemoSignInNotice />;
   if (authError) return null;
   const allowGoogle = eventConfig?.auth?.googleProviderEnabled === true || (readOnly && Boolean(adminEntry));
   return <SignInForm {...props} allowEmailCode={!readOnly} allowGoogle={allowGoogle} />;

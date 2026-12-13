@@ -1,0 +1,32 @@
+// What the tab calls each account route while it loads (#957).
+//
+// These routes share one static shell (firebase.json rewrites them to
+// app-shell.html), so the server cannot name them, and they have no page
+// document for RouteTitle to derive from. Without a name, the tab showed the
+// shell's "Event site", then the bare event name until auth answered, and on
+// several routes for good. DeferredPage reads this map from the route's
+// first render; the shell carries the event name until then (shellTitle.js).
+//
+// Each name matches the words the page shows, and the page's own
+// useDocumentTitle where it has one, so the tab does not change when the
+// page renders. [English, Spanish]; a page with no Spanish copy keeps English.
+// Keys are routes.jsx paths.
+export const ROUTE_NAMES = {
+  signin: ['Sign in', 'Iniciar sesión'],
+  'speaker/accept': ['Your invitation'],
+  'speaker/profile/:stepSlug?': ['Your speaker profile'],
+  'speaker/dashboard': ['Speaker dashboard'],
+  'ticket/claim': ['Claim your ticket'],
+  'tickets/status': ['Order status'],
+  'tickets/mine': ['Your tickets'],
+  'registration/:stepSlug?': ['Complete your registration'],
+  profile: ['Your profile'],
+  'profile/change-requests': ['Your change requests'],
+  'profile/organization': ['Your organization'],
+  dashboard: ['Dashboard'],
+  // The directory's page document names these once it loads; until then the
+  // tab would read the bare event name.
+  attendees: ['Attendees'],
+  'attendees/:uid': ['Attendees'],
+  'attendees/posts/:postId': ['Attendees'],
+};
