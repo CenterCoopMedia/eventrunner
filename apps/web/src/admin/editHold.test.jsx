@@ -266,23 +266,35 @@ describe('one editor at a time', () => {
       listeners.push(onNext);
       return () => {};
     });
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const observed = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback) { observed.push(callback); }
+      observe() {}
+      disconnect() {}
+    });
     const rects = vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function rectsOf() {
       return this.closest('[hidden]') ? [] : [{}];
     });
     const sizes = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function heightOf() {
-      return this.closest('[hidden]') ? 0 : 48;
+      if (this.closest('[hidden]')) return 0;
+      return this.closest('[data-testid="image"]') ? 60 : 48;
     });
     const height = () => document.documentElement.style.getPropertyValue('--admin-hold-bar-height');
     const view = render(
       <>
         <Editor />
-        <div hidden><EditHold holdKey="cmsContent/hero"><input aria-label="Image" /></EditHold></div>
+        <div data-testid="image"><EditHold holdKey="cmsContent/hero"><input aria-label="Image" /></EditHold></div>
+        <div hidden><EditHold holdKey="cmsContent/logo"><input aria-label="Logo" /></EditHold></div>
       </>,
     );
     await act(async () => {});
     act(() => listeners.forEach((onNext) => onNext({ ...QUINN, since: at(9, 5) })));
-    expect(screen.getAllByRole('region', { hidden: true })).toHaveLength(2);
+    expect(screen.getAllByRole('region', { hidden: true })).toHaveLength(3);
+    // The tallest bar on screen; the one that starts hidden gives nothing.
+    expect(height()).toBe('60px');
+    // The image's task is switched away while the other bar stays on screen.
+    screen.getByTestId('image').hidden = true;
+    act(() => observed.forEach((callback) => callback([])));
     expect(height()).toBe('48px');
     view.unmount();
     expect(height()).toBe('');
