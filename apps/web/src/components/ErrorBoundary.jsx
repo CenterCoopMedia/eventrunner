@@ -4,7 +4,7 @@ import { Component, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { chunkRecoveryFailureMessage, isChunkLoadError, recoverChunk } from '../lib/chunkReload.js';
 import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
-import { primaryActionClass } from './controlClasses.js';
+import { pageAlertClass, primaryActionClass } from './controlClasses.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { readSavedPublicBuild, reloadPublicPageFromNetwork } from '../lib/savedPublicBuild.js';
 import './ErrorBoundary.css';
@@ -27,7 +27,7 @@ export function AsyncChunkRecovery() {
 
   if (!failed) return null;
   return (
-    <div role="alert" className="fixed inset-x-0 top-0 z-50 mx-auto flex w-fit max-w-full flex-wrap items-center gap-xs rounded-brand border-hairline border-rule-hairline bg-surface px-md py-xs text-text-primary">
+    <div role="alert" className={pageAlertClass}>
       <p>{chunkLoadExplanation}</p>
       <button type="button" onClick={reloadPublicPageFromNetwork} className={primaryActionClass}>Reload the page</button>
     </div>

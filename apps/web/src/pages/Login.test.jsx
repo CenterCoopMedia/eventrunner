@@ -130,6 +130,8 @@ describe('emailed-code sign-in', () => {
     vi.mocked(onAuthStateChanged).mockImplementationOnce(() => { throw new Error('SDK unavailable'); });
     renderSignIn();
     expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in could not load');
+    // Fixed over the top of the page, so it appears without moving the page (#1580).
+    expect(screen.getByRole('alert')).toHaveClass('fixed', 'top-0');
     expect(screen.getByRole('button', { name: 'Reload this page' })).toBeVisible();
     expect(screen.queryByLabelText('Email address')).toBeNull();
   });
