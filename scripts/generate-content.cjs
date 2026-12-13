@@ -146,7 +146,14 @@ async function readPublishedImages(content, storageBucket, fetchImpl, imagePaths
     }));
     for (const [offset, [object]] of batch.entries()) {
       const { manifest, size } = results[offset];
-      if (size?.height) imageDimensions[object] = { width: size.width, height: size.height };
+      // A size read from the file is marked: it reserves the box, but unlike
+      // a manifest it does not say responsive copies exist
+      // (components/blocks/ImageBlock.jsx).
+      if (size?.height) {
+        imageDimensions[object] = size === manifest
+          ? { width: size.width, height: size.height }
+          : { width: size.width, height: size.height, fromFile: true };
+      }
       if (heroPaths.has(object) && manifest?.sizes.length) {
         heroImageSizes[object] = { width: manifest.width, sizes: manifest.sizes };
       }

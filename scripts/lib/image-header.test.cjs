@@ -22,10 +22,32 @@ test('reads the size from the first bytes of each upload format', async () => {
   }
 });
 
-test('reads an SVG size from its root width and height, then its viewBox', () => {
+test('reads the upright size of a turned photo, as the browser draws it', async () => {
+  const base = sharp({ create: { ...SIZE, channels: 3, background: { r: 51, g: 102, b: 153 } } });
+  const upright = { width: SIZE.height, height: SIZE.width };
+  const files = {
+    jpeg: await base.clone().jpeg().withMetadata({ orientation: 6 }).toBuffer(),
+    png: await base.clone().png().withMetadata({ orientation: 8 }).toBuffer(),
+    webp: await base.clone().webp().withMetadata({ orientation: 5 }).toBuffer(),
+  };
+  for (const [format, file] of Object.entries(files)) {
+    assert.deepEqual(readImageHeader(file.subarray(0, 65536)), upright, format);
+  }
+  const flipped = await base.clone().jpeg().withMetadata({ orientation: 3 }).toBuffer();
+  assert.deepEqual(readImageHeader(flipped), SIZE);
+  // A WebP's EXIF follows the image data; cut off before it, the size is unknown.
+  const webp = files.webp;
+  assert.equal(readImageHeader(webp.subarray(0, webp.indexOf('EXIF'))), null);
+});
+
+test('reads an SVG size in pixels, taking a missing side from the viewBox', () => {
   const read = (text) => readImageHeader(Buffer.from(text));
-  assert.deepEqual(read('<?xml version="1.0"?><svg width="300px" height="120" viewBox="0 0 30 12"/>'), SIZE);
-  assert.deepEqual(read('<svg width="100%" viewBox="0, 0, 300, 120"></svg>'), SIZE);
+  assert.deepEqual(read('<?xml version="1.0"?><svg width="300px" height="120" viewBox="0 0 30 30"/>'), SIZE);
+  assert.deepEqual(read('<svg width="300" viewBox="0, 0, 30, 12"></svg>'), SIZE);
+  assert.deepEqual(read('<svg height="120px" viewBox="0 0 5 2"></svg>'), SIZE);
+  // A viewBox sets proportions only: without a size in pixels there is none to read.
+  assert.equal(read('<svg width="100%" viewBox="0 0 300 120"></svg>'), null);
+  assert.equal(read('<svg viewBox="0 0 300 120"></svg>'), null);
   assert.equal(read('<svg width="10em" height="4em"></svg>'), null);
 });
 

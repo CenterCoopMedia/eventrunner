@@ -356,7 +356,7 @@ test('reads an image without a size manifest from the start of the file', async 
     collections: { cmsTimeline: [{ __id: 'one', visible: true, image: entry }] },
   });
   const files = {
-    [footer]: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 100"/>',
+    [footer]: '<svg xmlns="http://www.w3.org/2000/svg" width="250" viewBox="0 0 25 10"/>',
     [map]: Buffer.from('474946383961a00078000000', 'hex'),
   };
   const ranges = [];
@@ -372,8 +372,8 @@ test('reads an image without a size manifest from the start of the file', async 
   });
   assert.deepEqual(ranges, ['bytes=0-65535', 'bytes=0-65535']);
   assert.deepEqual(snapshot.imageDimensions, {
-    [footer]: { width: 250, height: 100 },
-    [map]: { width: 160, height: 120 },
+    [footer]: { width: 250, height: 100, fromFile: true },
+    [map]: { width: 160, height: 120, fromFile: true },
   });
 });
 
