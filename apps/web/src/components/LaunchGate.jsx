@@ -49,7 +49,7 @@ export default function LaunchGate() {
   if (staysOpen(pathname)) return <Outlet />;
   return (
     <ErrorBoundary>
-      <DeferredPage component={comingSoonPage.Component} label="the coming-soon page" routeKey={pathname} />
+      <DeferredPage component={comingSoonPage.Component} label="the coming-soon page" routeKey={pathname} recover />
     </ErrorBoundary>
   );
 }
