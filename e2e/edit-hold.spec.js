@@ -270,4 +270,31 @@ test.describe.serial('one editor at a time', () => {
     await second.close();
     await clearBrandingHolds();
   });
+
+  test('a holder whose tab is hidden shows as away, and one who loads another page lets the record go', async () => {
+    await holdRef.delete();
+    const first = await operator.newPage();
+    await first.goto(updatePath);
+    await expect.poll(async () => (await holdRef.get()).data()?.uid, SLOW_LOAD).toBe(operatorUid);
+
+    const setVisibility = (state) => first.evaluate((value) => {
+      const page = globalThis.document;
+      Object.defineProperty(page, 'visibilityState', { configurable: true, get: () => value });
+      page.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+    await setVisibility('hidden');
+    await expect.poll(async () => (await holdRef.get()).data()?.away, SLOW_LOAD).toBe(true);
+    const second = await staff.newPage();
+    await second.goto(updatePath);
+    await expect(bar(second).getByRole('status')).toContainText(`${ADMIN_EMAIL} is away.`, SLOW_LOAD);
+    await setVisibility('visible');
+    await expect.poll(async () => (await holdRef.get()).data()?.away, SLOW_LOAD).toBeUndefined();
+
+    // A full page load ends the page before a Firestore write could land.
+    await first.goto('/');
+    await expect.poll(async () => (await holdRef.get()).exists, SLOW_LOAD).toBe(false);
+    await expect(bar(second).getByRole('status')).toContainText('No one is editing this now.', SLOW_LOAD);
+    await first.close();
+    await second.close();
+  });
 });

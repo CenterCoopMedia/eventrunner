@@ -36,6 +36,7 @@ const MODULES = [
   './src/announcements/messages.cjs',
   './src/announcements/suppression.cjs',
   './src/admin/feedback.cjs',
+  './src/admin/editHolds.cjs',
   './src/admin/changeRequests.cjs',
   './src/admin/requestScreenshots.cjs',
   './src/notify/submissionAlerts.cjs',

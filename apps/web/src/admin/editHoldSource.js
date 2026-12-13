@@ -1,8 +1,10 @@
 // Firestore seam of the one-editor hold (editHold.jsx); tests mock this module.
 // Each write is one firestore.rules case on edit_holds: open, take over,
 // ask, keep, give, withdraw and release.
+import { onIdTokenChanged } from 'firebase/auth';
 import { deleteField, doc, getDoc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../firebase.js';
+import { functionsOrigin } from '../lib/firebaseSettings.js';
 
 const randomId = () => (typeof crypto !== 'undefined' && crypto.randomUUID
   ? crypto.randomUUID()
@@ -136,6 +138,30 @@ export function leaveHold(key, instance) {
     if (isMine(held, instance)) tx.delete(ref);
     else if (isMine(held?.ask, instance)) tx.update(ref, { ask: deleteField(), answer: deleteField() });
   });
+}
+
+// A page that is going has no time to ask for a token, so the last one the
+// sign-in issued is kept for sendHoldExit.
+let exitToken = null;
+onIdTokenChanged(auth, (user) => {
+  exitToken = null;
+  user?.getIdToken().then((token) => { if (auth.currentUser === user) exitToken = token; }, () => {});
+});
+
+/**
+ * Send one hold change that must land even if the page is going (#1949):
+ * `release` ends this editor's hold or withdraws its ask, `away` and `back`
+ * mark the holder's tab hidden and shown. The keepalive request outlives the
+ * page; the server changes the hold only while it names this editor.
+ */
+export function sendHoldExit(key, instance, action) {
+  if (!exitToken || !auth.currentUser) return;
+  fetch(`${functionsOrigin()}/releaseEditHold`, {
+    method: 'POST',
+    keepalive: true,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${exitToken}` },
+    body: JSON.stringify({ key, tab: TAB, instance, action }),
+  }).catch(() => {});
 }
 
 // One read per person per page load.
