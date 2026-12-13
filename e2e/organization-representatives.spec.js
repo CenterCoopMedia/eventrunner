@@ -91,7 +91,11 @@ test.describe.serial('organization representatives', () => {
 
     const grant = (await adminDb().collection('organization_representatives').doc(repUid).get()).data();
     expect(grant).toMatchObject({ uid: repUid, email: REP_EMAIL, organizationId: orgA, grantedBy: STAFF_EMAIL });
-    expect(await rowsFor(`organization_representatives/${repUid}`)).toEqual([
+    // The grant row's path is the representative's uid, the same in every
+    // run and retry, so only this run's organization counts (#1968).
+    const grants = (await rowsFor(`organization_representatives/${repUid}`))
+      .filter((row) => row.details?.organizationId === orgA);
+    expect(grants).toEqual([
       expect.objectContaining({ action: 'grantOrganizationRepresentative', email: STAFF_EMAIL, details: { organizationId: orgA } }),
     ]);
   });
@@ -182,6 +186,10 @@ test.describe.serial('organization representatives', () => {
     ]));
 
     await staff.getByRole('button', { name: 'Publish', exact: true }).click();
+    // The editor says this only once cmsPublish has answered. The state badge
+    // follows the list listener, which can still read "Live" from before the
+    // applied draft reached it, so it does not show that the publish ran (#1968).
+    await expect(staff.getByRole('status').filter({ hasText: 'Published. The public site picks it up live.' })).toBeVisible();
     await expect(staff.locator('header [data-record-state]')).toHaveText('Live');
     const live = (await adminDb().collection('cmsOrganizations').doc(orgA).get()).data();
     expect(live.description).toBe(newText);
