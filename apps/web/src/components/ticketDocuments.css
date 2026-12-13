@@ -1,0 +1,12 @@
+/* Loaded with TicketDocuments.jsx's chunk, not the initial stylesheet (#1933):
+   only the ticket pages print tickets. */
+@media print {
+  .ticket-document {
+    break-inside: avoid;
+    overflow-wrap: anywhere;
+  }
+  .ticket-print-page {
+    overflow: visible;
+    color: rgb(var(--color-text-primary-rgb));
+  }
+}

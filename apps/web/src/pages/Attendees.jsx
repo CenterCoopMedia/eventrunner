@@ -63,6 +63,7 @@ import AuthContext from '../contexts/AuthContext.jsx';
 import CustomBadgeReportPanel from '../components/CustomBadgeReportPanel.jsx';
 import { badgeReportContact } from '../lib/badgeReportContact.js';
 import { useRouteResult } from '../lib/routeResult.js';
+import './attendees.css';
 
 /**
  * Render only strings. The rules type-check these fields and the projection
