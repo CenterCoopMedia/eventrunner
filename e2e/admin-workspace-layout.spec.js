@@ -87,7 +87,7 @@ test('admin workspaces fill the workspace and group readable cards without narro
         return {
           canvasWidth: canvas.width, mainWidth: main.width,
           canvasLeft: canvas.left, mainLeft: main.left,
-          viewportWidth: document.documentElement.clientWidth, pageWidth: document.documentElement.scrollWidth,
+          viewportWidth: document.documentElement.getBoundingClientRect().width, pageWidth: document.documentElement.scrollWidth,
           cardsFit: [...document.querySelectorAll('#admin-content .admin-panel')]
             .filter((card) => card.getClientRects().length > 0)
             .every((card) => card.scrollWidth <= card.clientWidth + 1),
@@ -104,7 +104,7 @@ test('admin workspaces fill the workspace and group readable cards without narro
             .every((field) => Math.abs(field.getBoundingClientRect().width - field.parentElement.getBoundingClientRect().width) <= 1),
           controlsInside: controls.every((control) => {
             const box = control.getBoundingClientRect();
-            return box.left >= -1 && box.right <= document.documentElement.clientWidth + 1;
+            return box.left >= -1 && box.right <= document.documentElement.getBoundingClientRect().width + 1;
           }),
           // A side panel draws outside #admin-content, so its controls are
           // checked against the panel itself.

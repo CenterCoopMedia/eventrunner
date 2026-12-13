@@ -12,7 +12,7 @@ const EVIDENCE = path.resolve('test-results/admin-visual-evidence');
 
 async function capture(page, name) {
   await page.locator('html').evaluate((root) => root.ownerDocument.fonts.ready);
-  const width = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, viewport: document.documentElement.clientWidth }));
+  const width = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, viewport: document.documentElement.getBoundingClientRect().width }));
   expect(width.content).toBeLessThanOrEqual(width.viewport + 1);
   await page.screenshot({ path: path.join(EVIDENCE, `${name}.png`), animations: 'disabled' });
 }

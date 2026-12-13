@@ -23,7 +23,7 @@ export async function setRootTextSize(page, rootSize) {
 
 export async function expectPageFits(page) {
   await expect.poll(() => page.locator('html').evaluate((html) =>
-    Math.max(html.scrollWidth, html.ownerDocument.body.scrollWidth) - html.clientWidth,
+    Math.max(html.scrollWidth, html.ownerDocument.body.scrollWidth) - html.getBoundingClientRect().width,
   ), { message: 'the document fits the viewport horizontally' }).toBeLessThanOrEqual(1);
 }
 
@@ -78,7 +78,7 @@ export async function expectControlFits(control, target = 44) {
   await expect(control).toBeVisible();
   await control.scrollIntoViewIfNeeded();
   const { x, width, height } = await control.boundingBox();
-  const viewport = await control.page().locator('html').evaluate((html) => html.clientWidth);
+  const viewport = await control.page().locator('html').evaluate((html) => html.getBoundingClientRect().width);
   expect(x, String(control)).toBeGreaterThanOrEqual(-1);
   expect(x + width, String(control)).toBeLessThanOrEqual(viewport + 1);
   expect(width, String(control)).toBeGreaterThanOrEqual(target);

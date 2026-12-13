@@ -116,7 +116,7 @@ test('phone proof uses its own viewport and public inheritance for every theme a
         const surface = doc.querySelector('.page-surface');
         return {
           innerWidth: view.innerWidth,
-          clientWidth: doc.documentElement.clientWidth,
+          clientWidth: doc.documentElement.getBoundingClientRect().width,
           scrollWidth: doc.documentElement.scrollWidth,
           theme: doc.documentElement.dataset.theme,
           mode: doc.documentElement.dataset.mode,
@@ -156,7 +156,7 @@ test('phone proof uses its own viewport and public inheritance for every theme a
         'The Fifteenth Annual Regional Convening',
       );
       expect(await iframe.evaluate((element) => ({
-        clientWidth: element.contentDocument.documentElement.clientWidth,
+        clientWidth: element.contentDocument.documentElement.getBoundingClientRect().width,
         scrollWidth: element.contentDocument.documentElement.scrollWidth,
       }))).toEqual({ clientWidth: 390, scrollWidth: 390 });
 
@@ -184,7 +184,7 @@ test('phone proof uses its own viewport and public inheritance for every theme a
         `iframe[title="Schedule preview, ${mode} mode, 390px wide"]`,
       );
       expect(await stressedScheduleFrame.evaluate((element) => ({
-        clientWidth: element.contentDocument.documentElement.clientWidth,
+        clientWidth: element.contentDocument.documentElement.getBoundingClientRect().width,
         scrollWidth: element.contentDocument.documentElement.scrollWidth,
       }))).toEqual({ clientWidth: 390, scrollWidth: 390 });
 
@@ -212,7 +212,7 @@ test('phone proof matches the public phone geometry and uses the narrow Schedule
       titleFamily: view.getComputedStyle(title).fontFamily,
       titleLineHeight: view.getComputedStyle(title).lineHeight,
       titleColor: view.getComputedStyle(title).color,
-      clientWidth: doc.documentElement.clientWidth,
+      clientWidth: doc.documentElement.getBoundingClientRect().width,
       scrollWidth: doc.documentElement.scrollWidth,
     };
   });
@@ -231,7 +231,7 @@ test('phone proof matches the public phone geometry and uses the narrow Schedule
         titleFamily: getComputedStyle(title).fontFamily,
         titleLineHeight: getComputedStyle(title).lineHeight,
         titleColor: getComputedStyle(title).color,
-        clientWidth: document.documentElement.clientWidth,
+        clientWidth: document.documentElement.getBoundingClientRect().width,
         scrollWidth: document.documentElement.scrollWidth,
       };
     });
@@ -262,7 +262,7 @@ test('phone proof matches the public phone geometry and uses the narrow Schedule
     await expect(compared).toBeVisible();
     expect(await compared.evaluate((element) => ({
       innerWidth: element.contentWindow.innerWidth,
-      clientWidth: element.contentDocument.documentElement.clientWidth,
+      clientWidth: element.contentDocument.documentElement.getBoundingClientRect().width,
       scrollWidth: element.contentDocument.documentElement.scrollWidth,
     }))).toEqual({ innerWidth: 390, clientWidth: 390, scrollWidth: 390 });
   }
@@ -435,7 +435,7 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
       return {
         railHeight: railBox.height,
         mainTop: mainBox.top,
-        clientWidth: document.documentElement.clientWidth,
+        clientWidth: document.documentElement.getBoundingClientRect().width,
         scrollWidth: document.documentElement.scrollWidth,
       };
     });
@@ -475,7 +475,7 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
       const visibleControls = [...document.querySelectorAll('input, select, button')]
         .filter((element) => element.getClientRects().length > 0);
       return {
-        clientWidth: document.documentElement.clientWidth,
+        clientWidth: document.documentElement.getBoundingClientRect().width,
         scrollWidth: document.documentElement.scrollWidth,
         railHeight: document.querySelector('.admin-rail').getBoundingClientRect().height,
         jobPosition: getComputedStyle(document.querySelector('.admin-job-line')).position,
@@ -484,7 +484,7 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
         ),
         controlsInside: visibleControls.every((element) => {
           const box = element.getBoundingClientRect();
-          return box.left >= 0 && box.right <= document.documentElement.clientWidth;
+          return box.left >= 0 && box.right <= document.documentElement.getBoundingClientRect().width;
         }),
       };
     });
