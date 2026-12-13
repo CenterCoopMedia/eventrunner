@@ -2,6 +2,7 @@ import { startTransition } from 'react';
 import { appCheckEnabled } from './firebaseSettings.js';
 import { eventAppPath } from './eventPath.js';
 import { signedInHinted } from './signedInHint.js';
+import { afterPagesShown } from './routePage.jsx';
 
 export { rememberSignedIn } from './signedInHint.js';
 let runtime;
@@ -31,13 +32,14 @@ export function loadFirebase() {
 }
 
 /**
- * The next frame after a painted frame, then the hero; no timer or idle delay.
- * A hero request can stall without load or error, so the wait also ends when
- * any caller starts the SDK (sign-in, App Check, an action) or the reader
- * first interacts. An idle reader whose hero never ends keeps the built
- * content until the browser fails that request (#625, coordinator ruling).
+ * The route's first content, then its hero; no timer, frame count or idle
+ * delay. Callers ask from effects, after the first commit; a code-split page
+ * still loading is waited for until it commits (afterPagesShown). A hero request can stall without load or error, so the wait also ends when
+ * sign-in or another action starts the SDK, or the reader first interacts.
+ * An idle reader whose hero never ends keeps the built content until the
+ * browser fails that request (#625, coordinator ruling).
  */
-function afterPaint() {
+function afterHero() {
   return new Promise((resolve) => {
     const cleanups = [];
     const release = () => {
@@ -51,9 +53,9 @@ function afterPaint() {
       addEventListener(type, release, { capture: true, passive: true });
       cleanups.push(() => removeEventListener(type, release, { capture: true }));
     }
-    requestAnimationFrame(() => requestAnimationFrame(() => {
+    afterPagesShown(() => {
       if (releaseHeroWait === release) waitForHeroes(release, cleanups);
-    }));
+    });
   });
 }
 
@@ -95,7 +97,7 @@ function waitForHeroes(release, cleanups) {
 }
 
 export function firebaseReady() {
-  if (!startup) startup = (runtime || needsAuthNow() ? loadFirebase() : afterPaint().then(loadFirebase))
+  if (!startup) startup = (runtime || needsAuthNow() ? loadFirebase() : afterHero().then(loadFirebase))
     .catch((error) => { startup = null; throw error; });
   return startup;
 }
@@ -115,10 +117,15 @@ export function subscribeToFirebase(attach, onError = (error) => console.warn('L
   return () => { stopped = true; detach?.(); };
 }
 
+/**
+ * A public page can ask for attestation before any input (the ticketing
+ * catalog request), so the attestation waits for the hero like live
+ * updates (#625).
+ */
 export async function appCheckHeaders() {
   if (!appCheckEnabled) return {};
   try {
-    return await (await loadFirebase()).appCheckHeaders();
+    return await (await firebaseReady()).appCheckHeaders();
   } catch (error) {
     console.warn('App Check unavailable; sending the request unattested.', error);
     return {};

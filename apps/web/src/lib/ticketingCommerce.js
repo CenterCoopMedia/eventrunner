@@ -14,7 +14,9 @@ export class TicketingRequestError extends Error {
 
 /** Private order responses must never be cached by the browser or a service worker. */
 export async function ticketingRequest(name, { user, body, query, signal } = {}) {
-  const headers = { ...await appCheckHeaders() };
+  // An anonymous read (the public catalog) is not attested on the server, so
+  // it sends no App Check header: no SDK start before the hero, no preflight.
+  const headers = user || body ? { ...await appCheckHeaders() } : {};
   if (user) {
     try {
       headers.Authorization = `Bearer ${await user.getIdToken()}`;

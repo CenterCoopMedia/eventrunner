@@ -26,6 +26,15 @@ describe('ticketing commerce transport and credentials', () => {
       headers: { Authorization: 'Bearer current-token', 'X-Firebase-AppCheck': 'attestation' },
     }));
   });
+  it('reads the public catalog without App Check, so the SDK stays idle', async () => {
+    fetch.mockResolvedValue({ ok: true, json: async () => ({ provider: 'stripe' }) });
+    vi.mocked(appCheckHeaders).mockClear();
+    await ticketingRequest('ticketingCatalog');
+    expect(appCheckHeaders).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledWith('https://functions.example.test/ticketingCatalog', expect.objectContaining({
+      method: 'GET', headers: {},
+    }));
+  });
   it('normalizes every unauthorized or unknown order 404 to one private response', async () => {
     fetch.mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: { code: 'not-found', message: 'Private purchaser data must not surface' } }) });
     await expect(ticketingRequest('ticketingOrderStatus', { query: { orderId: 'missing' } })).rejects.toMatchObject({ status: 404, message: expect.stringContaining('not available to this account') });

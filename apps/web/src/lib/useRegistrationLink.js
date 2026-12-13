@@ -60,7 +60,7 @@ export const CATALOG_WAIT_MS = 10_000;
 /**
  * When the deploy found no published catalog, the action waits for the
  * lookup's own answer or failure, not for CATALOG_WAIT_MS: on a slow phone
- * the App Check script alone outlasts that wait, and the fallback would draw
+ * the lookup can outlast that wait, and the fallback would draw
  * a button that the "not published" answer then removes (#1580). This is a
  * backstop for a lookup that hangs with neither, so a catalog published since
  * the deploy keeps a route to /tickets (#1591); it is not a wait. Measured on
