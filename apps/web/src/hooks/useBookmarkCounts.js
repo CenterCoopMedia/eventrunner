@@ -11,6 +11,15 @@ import { subscribeBookmarkCounts } from '../lib/bookmarkCountsSource.js';
 // the first paint and only its figure changes when the listener answers (#1966).
 const publishedCounts = new Map(Object.entries(savedCounts ?? {}));
 
+// A row that drew a count line keeps it: a published session the listener
+// reports at zero (or not at all) carries an explicit 0, which SavedCount
+// still draws. Every other zero is left out, so no row gains a line from it.
+const keepPublishedLines = (live) => {
+  const counts = new Map([...live].filter(([, count]) => count > 0));
+  for (const id of publishedCounts.keys()) if (!counts.has(id)) counts.set(id, 0);
+  return counts;
+};
+
 /**
  * @returns {{ countsById: Map<string, number>, ready: boolean, error: unknown }}
  *   `countsById` holds the published counts until the first snapshot arrives; a failed
@@ -24,7 +33,7 @@ export function useBookmarkCounts() {
   const [state, setState] = useState(() => ({ countsById: publishedCounts, ready: false, error: null }));
   useEffect(
     () => subscribeBookmarkCounts(
-      (countsById) => setState({ countsById, ready: true, error: null }),
+      (countsById) => setState({ countsById: keepPublishedLines(countsById), ready: true, error: null }),
       (error) => setState((current) => ({ ...current, error: error ?? new Error('unknown') })),
     ),
     [],

@@ -22,6 +22,14 @@ describe('useBookmarkCounts', () => {
     await waitFor(() => expect(result.current.countsById.get('s1')).toBe(4));
   });
 
+  it('keeps a published row\'s line at 0 and leaves out every other zero', async () => {
+    subscribeMock.mockReset();
+    subscribeMock.mockImplementation(() => () => {});
+    const { result } = renderHook(() => useBookmarkCounts());
+    subscribeMock.mock.calls[0][0](new Map([['s2', 0], ['s3', 5]]));
+    await waitFor(() => expect(result.current.countsById).toEqual(new Map([['s3', 5], ['s1', 0]])));
+  });
+
   it('subscribes once and unsubscribes on unmount', () => {
     subscribeMock.mockReset();
     const unsubscribe = vi.fn();
@@ -43,7 +51,7 @@ describe('useBookmarkCounts', () => {
 
     act(() => subscribeMock.mock.calls[0][0](new Map()));
     await waitFor(() => expect(result.current.ready).toBe(true));
-    expect(result.current.countsById).toEqual(new Map());
+    expect(result.current.countsById).toEqual(new Map([['s1', 0]]));
   });
 
   it('sets the error from the source, keeps the last counts, and clears it on the next map', async () => {
