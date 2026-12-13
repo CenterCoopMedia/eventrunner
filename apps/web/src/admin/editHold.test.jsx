@@ -244,6 +244,53 @@ describe('one editor at a time', () => {
     expect(screen.queryByRole('region', { name: 'Edit request' })).toBeNull();
   });
 
+  it('holds both answers in the shell while one is being written', async () => {
+    vi.mocked(giveHold).mockReturnValue(new Promise(() => {}));
+    render(
+      <>
+        <EditHoldAsks />
+        <div hidden><EditHold holdKey="cmsContent/hero" label="the home page image"><input aria-label="Image" /></EditHold></div>
+      </>,
+    );
+    await act(async () => {});
+    push({ ...ME, since: at(14, 14), ask: { ...QUINN, at: at(14, 20) } });
+    await press('Give it to Quinn Ash');
+    expect(screen.getByRole('button', { name: 'Give it to Quinn Ash' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Keep editing' })).toBeDisabled();
+    expect(keepHold).not.toHaveBeenCalled();
+  });
+
+  it('keeps the height of the bar in sight when a hidden bar shares it', async () => {
+    const listeners = [];
+    vi.mocked(subscribeHold).mockImplementation((key, onNext) => {
+      listeners.push(onNext);
+      return () => {};
+    });
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const rects = vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function rectsOf() {
+      return this.closest('[hidden]') ? [] : [{}];
+    });
+    const sizes = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function heightOf() {
+      return this.closest('[hidden]') ? 0 : 48;
+    });
+    const height = () => document.documentElement.style.getPropertyValue('--admin-hold-bar-height');
+    const view = render(
+      <>
+        <Editor />
+        <div hidden><EditHold holdKey="cmsContent/hero"><input aria-label="Image" /></EditHold></div>
+      </>,
+    );
+    await act(async () => {});
+    act(() => listeners.forEach((onNext) => onNext({ ...QUINN, since: at(9, 5) })));
+    expect(screen.getAllByRole('region', { hidden: true })).toHaveLength(2);
+    expect(height()).toBe('48px');
+    view.unmount();
+    expect(height()).toBe('');
+    sizes.mockRestore();
+    rects.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it('leaves an ask in the bar when the bar is in sight', async () => {
     const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}]);
     render(<><EditHoldAsks /><Editor /></>);

@@ -385,15 +385,18 @@ export function EditHoldBar({ hold, onLeave, label, placement = 'float' }) {
   latest.current = hold;
   const asker = hold.asker?.name;
   const askedHidden = shown && hidden && Boolean(asker);
+  const busy = Boolean(hold.busy);
   useEffect(() => {
     if (!askedHidden) return undefined;
+    // `busy` disables both answers while one is being written.
     return showHiddenAsk({
       who: asker,
       label,
+      busy,
       give: () => latest.current.give(),
       keep: () => latest.current.keep(),
     });
-  }, [askedHidden, asker, label]);
+  }, [askedHidden, asker, label, busy]);
 
   const text = words;
   if (!text) return null;

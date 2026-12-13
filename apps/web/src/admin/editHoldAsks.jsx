@@ -28,8 +28,8 @@ export default function EditHoldAsks() {
         </p>
       </div>
       <div className="admin-hold-bar__actions">
-        <button type="button" className="admin-save-bar__button admin-save-bar__button--save" onClick={ask.give}>Give it to {them}</button>
-        <button type="button" className="admin-save-bar__button" onClick={ask.keep}>Keep editing</button>
+        <button type="button" className="admin-save-bar__button admin-save-bar__button--save" onClick={ask.give} disabled={ask.busy}>Give it to {them}</button>
+        <button type="button" className="admin-save-bar__button" onClick={ask.keep} disabled={ask.busy}>Keep editing</button>
       </div>
     </div>
   );

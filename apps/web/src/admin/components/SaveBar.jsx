@@ -8,16 +8,27 @@ import './saveBar.css';
  * Place a floating bar (`admin-save-bar`): lined up with the workspace,
  * whatever the rail beside it does, and its height given to the page as
  * `heightVar`, so on a phone toasts and the work stay clear of it.
+ *
+ * A bar in a hidden part of the page (a Branding task not on screen) has no
+ * box. It neither sets the height nor clears one, so a bar on screen that
+ * shares `heightVar` keeps its own (#1910).
  */
 export function useFloatingBar(barRef, shown, heightVar) {
   useLayoutEffect(() => {
     const bar = barRef.current;
-    if (!bar || typeof ResizeObserver === 'undefined') return undefined;
+    if (!shown || !bar || typeof ResizeObserver === 'undefined') return undefined;
     const root = bar.ownerDocument.documentElement;
     const work = bar.ownerDocument.getElementById('admin-content');
+    let placed = false;
     const place = () => {
+      if (bar.getClientRects().length === 0) {
+        if (placed) root.style.removeProperty(heightVar);
+        placed = false;
+        return;
+      }
       if (work) bar.style.setProperty('--admin-save-bar-start', `${work.getBoundingClientRect().left}px`);
       root.style.setProperty(heightVar, `${bar.offsetHeight}px`);
+      placed = true;
     };
     const observer = new ResizeObserver(place);
     observer.observe(bar);
@@ -25,7 +36,7 @@ export function useFloatingBar(barRef, shown, heightVar) {
     place();
     return () => {
       observer.disconnect();
-      root.style.removeProperty(heightVar);
+      if (placed) root.style.removeProperty(heightVar);
     };
   }, [barRef, shown, heightVar]);
 }
