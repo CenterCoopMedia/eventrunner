@@ -1,0 +1,94 @@
+// Issue 1090: a route whose page draws its first wait in its own frame
+// draws its chunk fallback in that frame, so the held-up figure does not
+// jump when the page takes over. The whole app renders each route; the
+// page module is held so the fallback can be read first.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { onAuthStateChanged } from 'firebase/auth';
+import App from '../App.jsx';
+import { frameSignature } from '../test/frameSignature.js';
+
+const { gates, held } = vi.hoisted(() => {
+  const make = () => { let open; const promise = new Promise((resolve) => { open = resolve; }); return { promise, open }; };
+  const state = { make, current: {} };
+  const hold = (name) => async (importOriginal) => {
+    await (state.current[name] ??= make()).promise;
+    return importOriginal();
+  };
+  return { gates: state, held: hold };
+});
+vi.mock('../pages/Login.jsx', held('Login'));
+vi.mock('../pages/TicketClaim.jsx', held('TicketClaim'));
+vi.mock('../pages/SpeakerAccept.jsx', held('SpeakerAccept'));
+vi.mock('../pages/SpeakerDashboard.jsx', held('SpeakerDashboard'));
+vi.mock('../pages/SessionPitch.jsx', held('SessionPitch'));
+vi.mock('../pages/Tickets.jsx', held('Tickets'));
+vi.mock('../lib/configSource.js', () => ({
+  subscribeConfigDoc: (docId, onNext) => {
+    if (docId === 'event') onNext({ historicalDemo: false });
+    return () => {};
+  },
+}));
+// The call for sessions never answers, so the pitch page stays on its check.
+vi.mock('../lib/pitchSource.js', () => ({ subscribePitchCall: () => () => {} }));
+
+let signIn;
+beforeEach(() => {
+  globalThis.fetch = vi.fn(() => new Promise(() => {}));
+  // Sign-in answers only when a test signs in, so each page stays on its first wait.
+  vi.mocked(onAuthStateChanged).mockImplementation((_auth, listener) => {
+    signIn = () => listener({ uid: 'speaker-1', email: 'speaker@example.org', getIdToken: () => new Promise(() => {}) });
+    return () => {};
+  });
+});
+afterEach(() => { vi.mocked(onAuthStateChanged).mockReset(); });
+
+const ROUTES = [
+  { path: '/signin', module: 'Login', fallback: 'Loading sign in…', page: 'Checking your sign-in…' },
+  { path: '/ticket/claim?order=A-1', module: 'TicketClaim', fallback: 'Loading ticket claim…', page: 'Checking your sign-in…' },
+  { path: '/speaker/accept?token=abc', module: 'SpeakerAccept', fallback: 'Loading speaker invitation…', page: 'Checking your invitation…' },
+  { path: '/pitch', module: 'SessionPitch', fallback: 'Loading session pitch…', page: 'Checking submissions…' },
+];
+
+// The signature inside `main`: signing in changes the site header above it.
+const withinMain = (container) => {
+  const levels = frameSignature(container);
+  return levels.slice(0, levels.findIndex((level) => level.node.startsWith('main.')));
+};
+
+describe('a route fallback in its page frame (issue 1090)', () => {
+  it.each(ROUTES)('$path draws its fallback where the page draws its first wait', async ({ path, module, fallback, page }) => {
+    gates.current[module] ??= gates.make();
+    const { container } = render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+    await screen.findByText(fallback, {}, { timeout: 5000 });
+    const before = frameSignature(container);
+    await act(async () => { gates.current[module].open(); });
+    await screen.findByText(page, {}, { timeout: 5000 });
+    await waitFor(() => expect(screen.queryByText(fallback)).toBeNull());
+    expect(frameSignature(container)).toEqual(before);
+  });
+
+  it('/speaker/dashboard keeps one frame from the auth check through the fallback to the page', async () => {
+    // A signed-in route (routes.jsx) checks auth before the page, so its
+    // first wait is the auth check, then the chunk fallback, then the page's.
+    gates.current.SpeakerDashboard ??= gates.make();
+    const { container } = render(<MemoryRouter initialEntries={['/speaker/dashboard']}><App /></MemoryRouter>);
+    await screen.findByText('Checking your sign-in…', {}, { timeout: 4000 });
+    const first = withinMain(container);
+    expect(first.some((level) => level.node === 'div.mt-lg')).toBe(true);
+    await act(async () => { signIn(); });
+    await screen.findByText('Loading speaker dashboard…', {}, { timeout: 4000 });
+    expect(withinMain(container)).toEqual(first);
+    await act(async () => { gates.current.SpeakerDashboard.open(); });
+    await screen.findByText('Loading your speaker dashboard…', {}, { timeout: 4000 });
+    expect(withinMain(container)).toEqual(first);
+  });
+
+  it('keeps the plain fallback on a route without a frame', async () => {
+    render(<MemoryRouter initialEntries={['/tickets']}><App /></MemoryRouter>);
+    const label = await screen.findByText('Loading tickets…', {}, { timeout: 4000 });
+    expect(label.closest('article')).toBeNull();
+    expect(label.closest('.loading-state')).toHaveClass('py-xl');
+  });
+});

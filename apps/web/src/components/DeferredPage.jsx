@@ -1,6 +1,7 @@
 import { Suspense, useMemo, useRef, useState } from 'react';
 import LoadingState from './LoadingState.jsx';
 import PageShape, { PAGE_SHAPES } from './PageShape.jsx';
+import { InFrame } from './routeFrames.jsx';
 import { COMPLETION_DELAY_MS } from './LoadingAnnouncement.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { createLoadingClock } from '../lib/useLoadingStage.js';
@@ -10,7 +11,7 @@ import { RouteLoadingContext, RouteLoadingSettle, createRouteAttempt } from '../
 // Each navigation is one attempt. The chunk's fallback and the page's own
 // page-level waits share its clock, and the route says its result once, in
 // a region outside the boundary that stays in place from the first render.
-export default function DeferredPage({ component: Component, label, shape = 'rows', routeKey, figure, recover }) {
+export default function DeferredPage({ component: Component, label, shape = 'rows', frame, routeKey, figure, recover }) {
   const { text } = usePublicLanguage();
   const [spoken, setSpoken] = useState({ attempt: null, line: '' });
   const ready = useRef('');
@@ -32,18 +33,20 @@ export default function DeferredPage({ component: Component, label, shape = 'row
   }, [routeKey]);
 
   // A page shape draws its page's boxes and holds the status in its first
-  // item, so the status there drops its own block padding.
-  const framed = PAGE_SHAPES.has(shape);
+  // item, so the status there drops its own block padding. A route frame
+  // (routeFrames.jsx) gives the status its page's own rows and padding.
+  const shaped = PAGE_SHAPES.has(shape);
   const status = (
     <LoadingState pageLoad label={text(`Loading ${label}…`, 'Cargando…')} shape={shape} figure={figure} phase={Component}
-      recover={recover} onRetry={recover ? reloadPage : undefined} inline={framed} rows={framed ? 0 : undefined} />
+      recover={recover} onRetry={recover ? reloadPage : undefined}
+      inline={shaped || frame?.inline} rows={shaped ? 0 : frame?.rows} />
   );
 
   return (
     <RouteLoadingContext.Provider value={attempt}>
       <Suspense
         key={attempt ? 'route' : undefined}
-        fallback={PAGE_SHAPES.has(shape) ? <PageShape shape={shape} status={status} /> : status}
+        fallback={shaped ? <PageShape shape={shape} status={status} /> : <InFrame frame={frame}>{status}</InFrame>}
       >
         <Component />
         <RouteLoadingSettle />
