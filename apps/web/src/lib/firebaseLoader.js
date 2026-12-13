@@ -104,9 +104,22 @@ function waitForHeroes(release, cleanups) {
 }
 
 export function firebaseReady() {
-  if (!startup) startup = (runtime || needsAuthNow() ? loadFirebase() : afterHero().then(loadFirebase))
-    .catch((error) => { startup = null; throw error; });
+  if (!startup) {
+    const now = runtime || needsAuthNow();
+    startup = (now ? loadFirebase() : afterHero().then(loadFirebase))
+      .catch((error) => { startup = null; throw error; });
+    if (now) prepareAppCheck();
+  }
   return startup;
+}
+
+/**
+ * Start App Check before a likely attested request (a sign-in panel, a
+ * signed-in route), so its token is ready by submit. An anonymous public page
+ * never loads reCAPTCHA (#625); appCheckHeaders still starts it on demand.
+ */
+export function prepareAppCheck() {
+  if (appCheckEnabled) firebaseReady().then((sdk) => sdk.startAppCheck(), () => {});
 }
 
 /** Keep the synchronous unsubscribe contract while the SDK loads. */

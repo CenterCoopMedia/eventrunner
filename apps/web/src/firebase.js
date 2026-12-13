@@ -78,24 +78,32 @@ if (useEmulators) {
 // server-side trace.
 // Never in the demo build: reCAPTCHA is a third-party network fetch, and the
 // demo has no OTP endpoint to attest to in the first place.
-const appCheckReady = appCheckSiteKey
-  ? import('firebase/app-check')
-      .then(({ initializeAppCheck, ReCaptchaEnterpriseProvider }) => {
-        // Must be set before initializeAppCheck. Dev-only: a debug token in
-        // a production bundle is a published bypass of the whole control.
-        if (import.meta.env.DEV && import.meta.env.VITE_APP_CHECK_DEBUG_TOKEN) {
-          self.FIREBASE_APPCHECK_DEBUG_TOKEN = import.meta.env.VITE_APP_CHECK_DEBUG_TOKEN;
-        }
-        return initializeAppCheck(app, {
-          provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
-          isTokenAutoRefreshEnabled: true,
-        });
-      })
-      .catch((error) => {
-        console.error('App Check initialization failed; requests go out unattested.', error);
-        return null;
-      })
-  : null;
+//
+// Started on demand, not at import: reCAPTCHA Enterprise was the largest
+// main-thread cost after the hero on public pages, and only an attested
+// request needs it (#625). The loader starts it early where one is likely: a
+// sign-in panel, a signed-in route.
+let appCheckReady = null;
+export function startAppCheck() {
+  if (!appCheckSiteKey) return null;
+  appCheckReady ??= import('firebase/app-check')
+    .then(({ initializeAppCheck, ReCaptchaEnterpriseProvider }) => {
+      // Must be set before initializeAppCheck. Dev-only: a debug token in
+      // a production bundle is a published bypass of the whole control.
+      if (import.meta.env.DEV && import.meta.env.VITE_APP_CHECK_DEBUG_TOKEN) {
+        self.FIREBASE_APPCHECK_DEBUG_TOKEN = import.meta.env.VITE_APP_CHECK_DEBUG_TOKEN;
+      }
+      return initializeAppCheck(app, {
+        provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
+        isTokenAutoRefreshEnabled: true,
+      });
+    })
+    .catch((error) => {
+      console.error('App Check initialization failed; requests go out unattested.', error);
+      return null;
+    });
+  return appCheckReady;
+}
 
 /**
  * Request headers carrying the App Check attestation, or `{}` when App Check
@@ -103,9 +111,10 @@ const appCheckReady = appCheckSiteKey
  * @returns {Promise<Record<string, string>>}
  */
 export async function appCheckHeaders() {
-  if (!appCheckReady) return {};
+  const ready = startAppCheck();
+  if (!ready) return {};
   try {
-    const instance = await appCheckReady;
+    const instance = await ready;
     if (!instance) return {};
     const { getToken } = await import('firebase/app-check');
     const { token } = await getToken(instance, /* forceRefresh */ false);

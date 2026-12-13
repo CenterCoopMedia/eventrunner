@@ -39,6 +39,17 @@ it('uses the Enterprise key to attest requests and refreshes tokens automaticall
   expect(getToken).toHaveBeenCalledWith(appCheck, false);
 });
 
+it('loads reCAPTCHA only when App Check is first needed, then once', async () => {
+  vi.stubEnv('VITE_FIREBASE_APP_CHECK_SITE_KEY', 'fixture-site-key');
+  const { startAppCheck, appCheckHeaders } = await import('../firebase.js');
+  await Promise.resolve();
+  expect(loadAppCheck).not.toHaveBeenCalled();
+
+  expect(startAppCheck()).toBe(startAppCheck());
+  await appCheckHeaders();
+  expect(initializeAppCheck).toHaveBeenCalledTimes(1);
+});
+
 it('leaves requests unattested and skips the App Check SDK when the site key is absent', async () => {
   vi.stubEnv('VITE_FIREBASE_APP_CHECK_SITE_KEY', '');
   const { appCheckHeaders } = await import('../firebase.js');
