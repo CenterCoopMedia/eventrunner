@@ -27,6 +27,13 @@
 // error in the tab would POST a stack trace to a cloudfunctions.net host that
 // is not ours. Firestore being offline does not cover a bare fetch.
 import { IS_DEMO } from './demoMode.js';
+import { routePage } from './routePage.jsx';
+
+// The sender loads with the first report, so first paint carries only the
+// listeners. It is a speculative import: installChunkReload ignores its
+// failure, so a sender missing after a deploy drops that one report (the
+// promise resolves undefined) instead of reloading the reader's page.
+export const loadClientErrorReport = routePage(() => import('./clientErrorReport.js')).prefetch;
 
 /**
  * Base URL for the deployed HTTP functions (mirrors AuthContext.jsx's
@@ -73,11 +80,8 @@ export function initErrorReporting({ env = import.meta.env } = {}) {
   if (!isClientErrorReportingEnabled(env)) return () => {};
 
   installed = true;
-  // The sender loads with the first report, so first paint carries only the
-  // listeners. A failed load drops that report and never becomes a second
-  // uncaught error; AsyncChunkRecovery still recovers a failed chunk.
   const send = (use) => {
-    import('./clientErrorReport.js').then(use, () => {});
+    void loadClientErrorReport().then((sender) => sender && use(sender));
   };
   const onError = (event) => send(({ reportFromWindowErrorEvent }) => reportFromWindowErrorEvent(event, { env }));
   const onRejection = (event) => send(({ reportFromRejectionEvent }) => reportFromRejectionEvent(event, { env }));

@@ -3,7 +3,7 @@
 import { Component, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { chunkRecoveryFailureMessage, isChunkLoadError, recoverChunk } from '../lib/chunkReload.js';
-import { isClientErrorReportingEnabled } from '../lib/errorReporting.js';
+import { isClientErrorReportingEnabled, loadClientErrorReport } from '../lib/errorReporting.js';
 import { pageAlertClass, primaryActionClass } from './controlClasses.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { readSavedPublicBuild, reloadPublicPageFromNetwork } from '../lib/savedPublicBuild.js';
@@ -59,14 +59,14 @@ class RenderErrorBoundary extends Component {
       const recoveryFailure = chunk ? chunkRecoveryFailureMessage(error) : null;
       // The sender loads with the first report (lib/errorReporting.js). A
       // failed load drops this report; the fallback below still shows.
-      import('../lib/clientErrorReport.js').then(({ reportClientError }) => reportClientError({
+      void loadClientErrorReport().then((sender) => sender?.reportClientError({
         message: recoveryFailure || error?.message || String(error),
         // The original chunk error text can match the benign telemetry filter.
         stack: !recoveryFailure && typeof error?.stack === 'string' ? error.stack : null,
         url: globalThis.location?.href ?? null,
         userAgent: globalThis.navigator?.userAgent ?? null,
         context: { source: 'react-boundary', componentStack: info.componentStack },
-      }), () => {});
+      }));
     }
   }
 
