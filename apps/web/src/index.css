@@ -2072,8 +2072,14 @@
      limit. Before the file arrives an auto box has only the minimum height,
      so the header grew when it loaded. */
   .site-logo--sized {
+    --logo-inline: min(var(--logo-max-inline), clamp(var(--logo-min-block), var(--logo-height), var(--logo-max-block)) * var(--logo-ratio));
     aspect-ratio: var(--logo-ratio);
-    inline-size: min(var(--logo-max-inline), clamp(var(--logo-min-block), var(--logo-height), var(--logo-max-block)) * var(--logo-ratio));
+    inline-size: var(--logo-inline);
+    /* In a flex row a loaded image will not shrink below the smaller of this
+       width and its own; before the file arrives it has no width of its own
+       and shrank. The same minimum, from the stored size, holds the box;
+       it never passes the free width, so a phone banner still narrows. */
+    min-inline-size: min(100%, var(--logo-inline), var(--logo-width));
   }
   .historical-demo-logo {
     inline-size: 13.75rem;
@@ -2414,7 +2420,7 @@
        the file arrives. */
     .site-header-treatment :has(> .site-logo--banner) { inline-size: 100%; }
     .site-logo.site-logo--banner {
-      inline-size: calc(4rem * var(--logo-ratio));
+      --logo-inline: calc(4rem * var(--logo-ratio));
       block-size: auto;
       min-block-size: 1.5rem;
       max-block-size: 4rem;

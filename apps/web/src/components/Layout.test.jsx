@@ -488,6 +488,7 @@ describe('Layout header logo, issue 1167', () => {
     expect(img.classList.contains('site-logo--banner')).toBe(true);
     expect(img.style.getPropertyValue('--logo-ratio')).toBe('5');
     expect(img.style.getPropertyValue('--logo-height')).toBe('96px');
+    expect(img.style.getPropertyValue('--logo-width')).toBe('480px');
   });
 });
 

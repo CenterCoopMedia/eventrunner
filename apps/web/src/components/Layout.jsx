@@ -701,7 +701,7 @@ export default function Layout() {
                   alt=""
                   width={logoSize?.width}
                   height={logoSize?.height}
-                  style={logoSize?.height > 0 ? { '--logo-ratio': logoSize.width / logoSize.height, '--logo-height': `${logoSize.height}px` } : undefined}
+                  style={logoSize?.height > 0 ? { '--logo-ratio': logoSize.width / logoSize.height, '--logo-height': `${logoSize.height}px`, '--logo-width': `${logoSize.width}px` } : undefined}
                   className={`site-logo ${headerVariant === 'masthead' ? 'site-logo--masthead' : ''}${logoSize?.height > 0 ? ' site-logo--sized' : ''}${bannerLogo ? ' site-logo--banner' : ''}`}
                   onLoad={(event) => {
                     const { naturalWidth, naturalHeight } = event.currentTarget;
