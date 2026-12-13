@@ -155,6 +155,7 @@ function SponsorName({ org, search }) {
  *   arrangement?: 'grid' | 'list',     // the page layout's own arrangement
  *   level?: 2 | 3 | 4,                 // the heading level a tier head takes
  *   idPrefix?: string,                 // namespaces the tier head ids
+ *   leadsPage?: boolean,               // the wall opens the page, so its first logo loads at once (#1938)
  * }} props
  */
 export default function SponsorWall({
@@ -162,10 +163,14 @@ export default function SponsorWall({
   arrangement = 'grid',
   level = 2,
   idPrefix = 'tier',
+  leadsPage = false,
 }) {
   const { search } = useLocation();
   const groups = groupByTier(organizations);
   if (groups.length === 0) return null;
+  // On /sponsors the first logo is often the page's largest paint (#1938).
+  // The home strip sits below the hero, so all of its logos wait.
+  const firstLogoId = leadsPage ? groups[0].members.find((org) => org.logoPath)?.id : undefined;
   // A name sits under its tier in the outline, never beside it: the tier
   // head is the group and the names are what is in it. So the name's level
   // follows the tier's rather than being fixed, and a wall dropped one
@@ -203,7 +208,7 @@ export default function SponsorWall({
             {org.logoPath || !IS_DEMO ? (
               <div className="logo-wall__mark">
                 {org.logoPath ? (
-                  <AssetImage path={org.logoPath} alt="" className={IS_DEMO && org.logoPath === 'branding/nclocal-logo.png' ? 'demo-brand-artwork' : ''} decorative sizes={MARK_SIZE_HINTS[Math.min(rank, MARK_SIZE_HINTS.length - 1)]} />
+                  <AssetImage path={org.logoPath} alt="" className={IS_DEMO && org.logoPath === 'branding/nclocal-logo.png' ? 'demo-brand-artwork' : ''} decorative sizes={MARK_SIZE_HINTS[Math.min(rank, MARK_SIZE_HINTS.length - 1)]} priority={org.id === firstLogoId} />
                 ) : null}
               </div>
             ) : null}

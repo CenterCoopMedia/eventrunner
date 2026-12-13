@@ -24,7 +24,9 @@ import { PersonArt, useAvatarStyle } from '../components/editorial/Avatar.jsx';
 // The portrait's slot width, for the display sizes (issue #333). The shelf
 // runs one, two, three and four across at its breakpoints; the reading list
 // sets the portrait in a 14rem column from `sm` and full width below it.
-const SHELF_PORTRAIT_SIZES = '(min-width: 80rem) 25vw, (min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw';
+// From 80rem the stage is at its 72rem cap, so four plates are about 16rem
+// each, not a quarter of the viewport (#1938: 258px drawn at 1440).
+const SHELF_PORTRAIT_SIZES = '(min-width: 80rem) 17rem, (min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw';
 const LIST_PORTRAIT_SIZES = '(min-width: 40rem) 14rem, 100vw';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
@@ -38,6 +40,8 @@ export default function Speakers() {
   const page = getPage?.('speakers');
 
   useRouteResult(features.speakers);
+  // The first photo on the shelf is usually the page's largest paint (#1938).
+  const firstPhotoId = speakers.find((speaker) => typeof speaker.headshotPath === 'string' && speaker.headshotPath.length > 0)?.id;
 
   if (!features.speakers) {
     return (
@@ -130,6 +134,7 @@ export default function Speakers() {
                           alt=""
                           className=""
                           sizes={arrangement === 'grid' ? SHELF_PORTRAIT_SIZES : LIST_PORTRAIT_SIZES}
+                          priority={speaker.id === firstPhotoId}
                         />
                       </div>
                     ) : drawsFaces ? (

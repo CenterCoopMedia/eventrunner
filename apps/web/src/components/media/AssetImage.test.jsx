@@ -46,6 +46,20 @@ describe('AssetImage', () => {
     expect(img).toHaveAttribute('alt', 'A mark');
   });
 
+  it('waits to load unless the caller names it the page\'s first visible image (issue 1938)', () => {
+    const { container } = render(
+      <>
+        <AssetImage path="branding/first.svg" alt="" priority />
+        <AssetImage path="branding/second.svg" alt="" />
+      </>,
+    );
+    const [first, second] = container.querySelectorAll('img');
+    expect(first).toHaveAttribute('fetchpriority', 'high');
+    expect(first).not.toHaveAttribute('loading');
+    expect(second).toHaveAttribute('loading', 'lazy');
+    expect(second).not.toHaveAttribute('fetchpriority');
+  });
+
   it('applies a size the caller states, so the box is held before the image loads', () => {
     const style = { width: 'min(600px, 100%)', aspectRatio: '600 / 200' };
     const { container } = render(<AssetImage path="branding/mark.svg" alt="" decorative style={style} />);
