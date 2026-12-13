@@ -1,5 +1,4 @@
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { registerEditHold } from '../lib/editHoldRegistry.js';
 import { EditHoldContext, EditHoldSaveContext } from './editHoldContext.js';
 import AdminIcon from './components/AdminIcon.jsx';
@@ -29,7 +28,9 @@ import {
 // this tab cannot edit, or the holder is asked for the record, the hold bar
 // says who has it and what to do: it floats where the save bar would
 // (over the header, or along the bottom on a phone), or takes the footer of
-// a side panel. A press on a locked control brings focus to the bar.
+// a side panel. It renders in place, so it is hidden, inert or in a modal
+// dialog's top layer exactly as its editor is. A press on a locked control
+// brings focus to the bar.
 
 const NO_HOLD = { key: null, hold: null, hadIt: false };
 const NO_NAME = 'Another organizer';
@@ -419,7 +420,9 @@ export function EditHoldBar({ hold, onLeave, placement = 'float' }) {
       </div>
     </div>
   );
-  return placement === 'float' ? createPortal(<div className="admin-room">{bar}</div>, document.body) : bar;
+  // In place, not in a portal: a fixed bar still floats, and it stays in the
+  // modal dialog or the hidden tab panel that holds its editor.
+  return bar;
 }
 
 // What a press on a locked form reaches: a control or its label.

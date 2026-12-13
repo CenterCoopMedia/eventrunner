@@ -203,6 +203,26 @@ describe('one editor at a time', () => {
     expect(screen.getByLabelText('Title')).toBeEnabled();
   });
 
+  it('keeps the bar with its editor, in a modal dialog or a hidden tab panel', async () => {
+    const listeners = [];
+    vi.mocked(subscribeHold).mockImplementation((key, onNext) => {
+      listeners.push(onNext);
+      return () => {};
+    });
+    render(
+      <>
+        <dialog open data-testid="panel"><Editor /></dialog>
+        <div hidden data-testid="tab"><EditHold holdKey="cmsUpdates/u2"><input aria-label="Banner" /></EditHold></div>
+      </>,
+    );
+    await act(async () => {});
+    act(() => listeners.forEach((onNext) => onNext({ ...QUINN, since: at(9, 5) })));
+    const [inPanel, inTab] = screen.getAllByRole('region', { hidden: true });
+    expect(screen.getByTestId('panel')).toContainElement(inPanel);
+    expect(screen.getByTestId('tab')).toContainElement(inTab);
+    expect(screen.getAllByRole('region')).toEqual([inPanel]);
+  });
+
   it('asks the holder, who gives it or keeps editing', async () => {
     await open();
     push({ ...ME, since: at(14, 14) });

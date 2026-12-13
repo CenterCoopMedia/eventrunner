@@ -47,12 +47,10 @@
   @keyframes admin-hold-rattle-0 { 15% { transform: rotate(-16deg); } 35% { transform: rotate(14deg); } 55% { transform: rotate(-8deg); } 75% { transform: rotate(4deg); } }
   @keyframes admin-hold-rattle-1 { 15% { transform: rotate(-16deg); } 35% { transform: rotate(14deg); } 55% { transform: rotate(-8deg); } 75% { transform: rotate(4deg); } }
 }
-/* Reduced motion: a brief still ring, nothing moves. */
+/* Reduced motion: nothing moves; once pressed, the bar keeps a still
+   outline in the caution ink. */
 @media (prefers-reduced-motion: reduce) {
-  .admin-hold-bar[data-nudge='0'] { animation: admin-hold-ring-0 900ms steps(1, end); }
-  .admin-hold-bar[data-nudge='1'] { animation: admin-hold-ring-1 900ms steps(1, end); }
-  @keyframes admin-hold-ring-0 { from { box-shadow: 0 0 0 3px rgb(var(--admin-state-caution-rgb)); } to { box-shadow: none; } }
-  @keyframes admin-hold-ring-1 { from { box-shadow: 0 0 0 3px rgb(var(--admin-state-caution-rgb)); } to { box-shadow: none; } }
+  .admin-hold-bar[data-nudge] { outline: 3px solid rgb(var(--admin-state-caution-rgb)); outline-offset: -3px; }
 }
 
 /* The page header pulls itself up to the top of the work (adminWorkspace.css);

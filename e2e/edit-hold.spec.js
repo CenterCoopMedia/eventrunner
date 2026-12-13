@@ -7,7 +7,9 @@
 // network with no cache). The staff member asks; the operator gives it,
 // keeping the words they typed on screen unsaved, then takes it back after
 // the confirmation. A hold left by a browser that closed without letting go
-// is taken over in one step at phone width. Closing the editor ends the hold.
+// is taken over in one step at phone width. On a full page, the holder is
+// asked and keeps the record, and the reader takes it over. Closing the
+// editor ends the hold.
 //
 // config/bootstrap is restored when the file is done.
 import { test, expect } from '@playwright/test';
@@ -49,6 +51,8 @@ const SLOW_LOAD = { timeout: 90_000 };
 
 // The bar's words and buttons are whole and on screen.
 async function expectUnclipped(page) {
+  // Measured where the bar comes to rest, after it slides in.
+  await bar(page).evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
   const box = await bar(page).evaluate((element) => {
     const text = element.querySelector('.admin-hold-bar__text');
     const rect = element.getBoundingClientRect();
@@ -179,7 +183,9 @@ test.describe.serial('one editor at a time', () => {
     await slowNetwork(staff, phone);
     await phone.goto(updatePath);
     await expect(phone.getByRole('region', { name: `${ADMIN_EMAIL} is editing this.` })).toBeVisible(SLOW_LOAD);
-    await expect(bar(phone).getByRole('status')).toContainText('They have had it open since Dec 10, 9:49 PM.');
+    // In the browser's own time zone, as the bar shows it.
+    const since = await phone.evaluate(() => new Date('2026-12-10T21:49:00-05:00').toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
+    await expect(bar(phone).getByRole('status')).toContainText(`They have had it open since ${since}.`);
     await expectUnclipped(phone);
     const loaded = await shift(phone);
     console.log(`edit hold phone load CLS ${loaded.load.toFixed(4)}`);
@@ -194,5 +200,34 @@ test.describe.serial('one editor at a time', () => {
 
     await phone.getByRole('button', { name: 'Close' }).click();
     await expect.poll(async () => (await holdRef.get()).exists).toBe(false);
+  });
+
+  test('on a full page, the bar floats clear of the page, and the holder keeps the record when asked', async () => {
+    test.setTimeout(180_000);
+    const settingsHold = adminDb().collection('edit_holds').doc('config__event');
+    await settingsHold.delete();
+    const first = await operator.newPage();
+    await first.goto('/admin/settings');
+    await expect(line(first, EDITING)).toBeVisible(SLOW_LOAD);
+    const second = await staff.newPage();
+    await second.setViewportSize({ width: 1440, height: 900 });
+    await second.goto('/admin/settings');
+    await expect(second.getByRole('region', { name: `${ADMIN_EMAIL} is editing this.` })).toBeVisible(SLOW_LOAD);
+    await expectUnclipped(second);
+
+    // A click lands only on a bar that nothing covers.
+    await second.getByRole('button', { name: 'Ask to edit' }).click();
+    await expect(first.getByRole('alert').filter({ hasText: `${STAFF_NAME} wants to edit this.` })).toBeVisible();
+    await first.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(bar(second).getByRole('status')).toContainText(`${ADMIN_EMAIL} is still editing.`);
+    expect((await settingsHold.get()).data()).toMatchObject({ uid: operatorUid, answer: 'keep' });
+
+    await second.getByRole('button', { name: 'Take over', exact: true }).click();
+    await second.getByRole('button', { name: 'Take over', exact: true }).click();
+    await expect(line(second, EDITING)).toBeVisible();
+    await expect(first.getByRole('alert')).toContainText(`${STAFF_NAME} took over editing at`);
+    await first.close();
+    await second.close();
+    await settingsHold.delete();
   });
 });
