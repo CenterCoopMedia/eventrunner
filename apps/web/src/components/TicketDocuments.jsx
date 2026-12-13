@@ -1,6 +1,7 @@
 import { PublicLink as Link } from './PublicLink.jsx';
 import { secondaryActionClass } from './controlClasses.js';
 import { addOnsText, formatTicketTime, ticketStatusLabel } from '../lib/ticketingDetails.js';
+import './ticketDocuments.css';
 
 /** The printed credential is an opaque admission ID. It contains no embedded personal data. */
 export default function TicketDocuments({ tickets, eventName, timezone }) {

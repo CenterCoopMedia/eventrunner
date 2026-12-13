@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import BusyLabel, { COUNT_STALLED_WORDS, useBusyLate } from '../../components/BusyLabel.jsx';
 import { dangerButtonClass, Notice, primaryButtonClass, secondaryButtonClass } from './formControls.jsx';
+import './ticketingConfirmation.css';
 
 function tabStops(dialog) {
   return Array.from(dialog.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')).filter((control) => {

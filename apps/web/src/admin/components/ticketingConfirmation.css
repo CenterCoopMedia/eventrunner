@@ -1,0 +1,9 @@
+/* Loaded with TicketingConfirmation.jsx's chunk, not the initial stylesheet
+   (#1933). Its dialog's utility classes set no block size or overflow. */
+.ticketing-confirmation {
+  max-block-size: calc(100dvh - var(--space-lg));
+  overflow: auto;
+}
+.ticketing-confirmation::backdrop {
+  background: rgb(var(--admin-ink-rgb) / 0.4);
+}
