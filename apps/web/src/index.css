@@ -66,6 +66,14 @@
     overflow-wrap: break-word;
   }
 
+  /* Headlines never split a word with an automatic hyphen (#1926): a word
+     breaks only when it is wider than the whole column. Body text follows
+     the Branding "Hyphenate words" setting. */
+  :where(h1, h2, h3, h4, h5, h6, [role='heading'], .font-heading) {
+    hyphens: manual;
+    overflow-wrap: break-word;
+  }
+
   /* ONE RING, ON EVERYTHING (expansion record §2.1). Never removed, never
      redrawn per control: a control that drew its own would be the start of
      eight different rings. It reads its own token pair rather than a rule
@@ -2230,9 +2238,6 @@
     letter-spacing: var(--hero-title-tracking);
     text-transform: var(--hero-title-transform);
     text-wrap: balance;
-    /* A long word in the copy column breaks at a syllable with a hyphen
-       before it breaks at an arbitrary letter. */
-    hyphens: auto;
     overflow-wrap: anywhere;
     color: rgb(var(--color-text-primary-rgb));
   }
