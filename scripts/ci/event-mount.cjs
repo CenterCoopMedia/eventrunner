@@ -46,6 +46,8 @@ function verifyBuild(dist, base, manifest) {
 
   assert.equal(offline.base, base);
   assert.ok(offline.routes.includes('/') && offline.routes.includes('/schedule'));
+  // The saved app renders My schedule, so the worker must serve it (#1921).
+  assert.ok(offline.routes.includes('/schedule/mine'), 'offline routes must include /schedule/mine');
   assert.ok(offline.files.includes(lazy.file), 'offline set must contain the schedule group');
   for (const source of ['src/pages/MySchedule.jsx', 'src/pages/UpdateDetail.jsx', 'src/components/SavedPublicNotice.jsx']) {
     assert.ok(offline.files.includes(chunks[source]?.file), `offline set must contain ${source}`);

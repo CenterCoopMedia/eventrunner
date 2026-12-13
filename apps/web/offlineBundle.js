@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { isCanonicalPagePath } from 'shared/routing';
 import { criticalFontTags } from './criticalFonts.js';
 import { isNetworkOnlyPath } from './src/lib/offlineRoutes.js';
-import { isAdminModule, networkOnlyPageModules } from './routeModules.js';
+import { isAdminModule, networkOnlyPageModules, savedAppRoutes } from './routeModules.js';
 
 export function offlineBundle({ root, generatedDir, project }) {
   const require = createRequire(path.join(root, 'vite.config.js'));
@@ -21,9 +21,10 @@ export function offlineBundle({ root, generatedDir, project }) {
         const { collectPublicRoutes } = require('../../scripts/lib/site-manifest.cjs');
         const { OFFLINE_INPUTS_FILE } = require('../../scripts/lib/offline-public.cjs');
         const snapshot = await readGeneratedSnapshot({ generatedDir });
-        const routes = snapshot.comingSoon ? [] : collectPublicRoutes(snapshot)
+        const contentRoutes = snapshot.comingSoon ? [] : collectPublicRoutes(snapshot)
           .map((route) => route.path)
           .filter((route) => isCanonicalPagePath(route) && !isNetworkOnlyPath(route));
+        const routes = [...contentRoutes, ...savedAppRoutes(root, contentRoutes)];
         const files = new Set(['app-shell.html', 'branding/favicon.svg', 'manifest.webmanifest']);
         // A saved page runs everything its entry can load, except the pages
         // whose routes need the network and the admin. The list comes from the
