@@ -954,6 +954,169 @@
     --schedule-cell-pad-block: var(--space-sm);
   }
 
+  /* The Zine stamp: a session block printed twice, the way a two-pass job
+     prints off register (brief §2.4, "Exception two" — the ONE piece of
+     box-behind-box layering this system allows, and it is a printing
+     artefact, not depth). The six tests it ships against:
+
+     1. FLAT. The layer is the block's own shape in one token colour at one
+        token strength. No blur, no gradient, no grey — none of those three
+        words appears in these rules, and a reviewer can check that by
+        reading them. The strength is what keeps the layer a TINT of the
+        accent rather than the accent: Zine spends the accent at full
+        strength twice a page, and a stamp prints on every row, so full
+        strength here would both spend the rare accent twenty times and
+        turn the misregistration into the coloured card edge §2.4 rejects.
+     2. A FIXED SMALL DISTANCE. The offset is --session-card-stamp-offset.
+        It never scales with the pointer and never follows it: nothing here
+        reads a pointer position at all.
+     3. ZINE ONLY. The offset is zero in every other preset, and a zero
+        offset puts the layer exactly under the block's own face, which
+        paints over it completely. That is also the flat-block variant, so
+        turning the stamp off needs no second rule.
+     4. 150ms ON transform AND opacity, ease-out, FROM A USER ACTION. The
+        peek runs on transform alone at --motion-base, the token step
+        nearest the story's 150ms and inside §2.2's 120-200ms functional
+        band; the scale has no 150ms step and a device may not mint a raw
+        duration. Hover and :focus-visible get the same treatment.
+     5. TRULY STATIC UNDER prefers-reduced-motion. Both the transition AND
+        the hover/focus rules sit inside the no-preference query, so a
+        reader who asked for less motion gets a stamp that renders and does
+        not move — not a shortened animation.
+     6. NEVER THE ONLY AFFORDANCE. The block's title is a link. The stamp
+        adds nothing to what tells a reader the block is interactive. */
+  .session-block {
+    position: relative;
+    /* The rule that opens the row. It is the tier-3 contract, not a utility,
+       because a style moves it: Zine sets the strong rule where the other
+       five hold the hairline, and a cut-and-pasted programme is what that
+       width says. */
+    border-block-start: var(--session-card-rule-width) solid rgb(var(--session-card-rule-rgb));
+    /* Each stamp is its own misregistration. Without this the rows abut,
+       every offset layer is covered by the next row's face, and the twenty
+       separate artefacts merge into ONE continuous coloured edge down the
+       trailing side of the programme — which is the coloured card edge
+       §2.4 rejects, not the second print pass §2.4 allows. The gap is the
+       offset itself, so it is zero in every style but Zine's stamped
+       block and nothing else moves. */
+    margin-block-end: var(--session-card-stamp-offset);
+  }
+  .session-block::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-color: rgb(var(--session-card-stamp-rgb) / var(--session-card-stamp-alpha));
+    transform: translate(var(--session-card-stamp-offset), var(--session-card-stamp-offset));
+  }
+  /* The face is the first pass, and it prints its own ground ONLY where
+     there is a second pass behind it to cover. The ground is a background
+     image sized from the offset, so a zero offset gives it a zero size and
+     the face stays transparent — which is what keeps every other preset
+     exactly as it was, paper texture and map grid still showing through the
+     row. Where the offset is real the ground is opaque and the second pass
+     shows only where it is misregistered. */
+  .session-block__face {
+    position: relative;
+    /* The row's own measure. Every value here is a tier-3 contract a
+       Schedule style moves, so picking "Agate block" or "Field notes
+       column" changes the page without a component edit — which is what
+       makes an option a data change (brief §3.4, §4). */
+    padding-block: calc(var(--session-card-pad-block) * var(--density-step, 1));
+    padding-inline: var(--session-card-pad-inline);
+    column-gap: var(--session-card-gap);
+    background-image: linear-gradient(
+      rgb(var(--session-card-surface-rgb)),
+      rgb(var(--session-card-surface-rgb))
+    );
+    background-repeat: no-repeat;
+    background-size:
+      calc(var(--session-card-stamp-offset) * 1000)
+      calc(var(--session-card-stamp-offset) * 1000);
+  }
+  /* The peek, split by input. Focus is available on every device, so the
+     focus half is not behind the hover query; the hover half is, because a
+     touch screen reports a tap as a hover and then holds it until the
+     reader taps elsewhere — which would leave one row peeking for as long
+     as the reader stayed on the page (expansion record §2.1). */
+  @media (prefers-reduced-motion: no-preference) {
+    .session-block::before,
+    .session-block__face {
+      transition: transform var(--motion-base) var(--motion-ease);
+    }
+    .session-block:has(:focus-visible)::before {
+      transform: translate(
+        calc(var(--session-card-stamp-offset) * 2.25),
+        calc(var(--session-card-stamp-offset) * 2.25)
+      );
+    }
+    .session-block:has(:focus-visible) .session-block__face {
+      transform: translate(
+        calc(var(--session-card-stamp-offset) * -0.25),
+        calc(var(--session-card-stamp-offset) * -0.25)
+      );
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+    .session-block:hover::before {
+      transform: translate(
+        calc(var(--session-card-stamp-offset) * 2.25),
+        calc(var(--session-card-stamp-offset) * 2.25)
+      );
+    }
+    .session-block:hover .session-block__face {
+      transform: translate(
+        calc(var(--session-card-stamp-offset) * -0.25),
+        calc(var(--session-card-stamp-offset) * -0.25)
+      );
+    }
+  }
+
+  /* The parts of a schedule row a Schedule style retunes. They read the
+     tier-3 contract in CSS rather than through a Tailwind utility on
+     purpose: a utility sits in a later cascade layer and would win over
+     the token every time, so an option a client picked would never reach
+     the page.
+
+     The three the six styles move: the leading of the row's running text,
+     the size of its listings column, and whether the programme is
+     numbered. */
+  .session-block__data {
+    font-size: var(--schedule-data-size);
+    line-height: var(--schedule-row-leading);
+    letter-spacing: var(--text-caption-tracking);
+  }
+  .session-block__text {
+    font-size: var(--text-body);
+    line-height: var(--schedule-row-leading);
+    letter-spacing: var(--text-body-tracking);
+  }
+  /* The agenda number is the session's real position in the day, the same
+     rule the plate number follows: real sequence data, never a decorative
+     zero-padded one (brief §2.4). `none` keeps it out of the document, and
+     out of the accessibility tree, in the five styles whose programme is
+     not numbered. */
+  .session-block__number {
+    display: var(--schedule-number-display);
+    /* A number and a time on one line have to read as two things. The gap
+       and the weight are what keep "1" from being mistaken for the first
+       digit of "19:30". */
+    padding-inline-end: var(--space-xs);
+    font-weight: var(--weight-semibold);
+  }
+  .session-block__title {
+    font-size: var(--text-h3);
+    line-height: var(--text-h3-leading);
+    letter-spacing: var(--text-h3-tracking);
+  }
+  /* Lead and rest: the first session of a day sets larger and the rest of
+     the day holds its step. Every other style holds a scale of 1, where the
+     lead row and an ordinary row are the same row. */
+  .session-block--lead .session-block__title {
+    font-size: calc(var(--text-h3) * var(--session-card-lead-scale));
+
+  }
+
   /* The schedule grid (brief §2.1 "Grid schedule", §4.6): time down the
      left in the data face, lettered tracks across the head. It is drawn as
      a table because it IS one — a session sits at the intersection of a
@@ -1078,6 +1241,32 @@
     }
   }
 
+  /* Calling points: a parent session's children, under it and inside its
+     time (brief §4.6). The marker is the disclosure's functional motion —
+     transform only, at --motion-base, from a user action, and static for a
+     reader who asked for less motion. The list opens by default, because a
+     programme that hides half of itself is not a programme. */
+  .calling-points__item {
+    border-block-start: var(--rule-hairline-width) solid rgb(var(--rule-hairline-rgb));
+    padding-block: var(--space-2xs);
+    padding-inline-start: var(--space-md);
+  }
+  .calling-points__marker {
+    inline-size: 0.5em;
+    block-size: 0.5em;
+    border-inline-end: var(--rule-strong-width) solid currentColor;
+    border-block-end: var(--rule-strong-width) solid currentColor;
+    transform: rotate(45deg);
+  }
+  .calling-points [aria-expanded='false'] .calling-points__marker {
+    transform: rotate(-45deg);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .calling-points__marker {
+      transition: transform var(--motion-base) var(--motion-ease);
+    }
+  }
+
   /* The back issue (brief §2.1): yesterday's edition, still on the shelf.
      A past day — or a past event — keeps every word and drops to the
      archive tokens.
@@ -1152,6 +1341,25 @@
     position: relative;
   }
 
+  /* Route mark: the line letter in the sign face inside a survey-drawn
+     shape (brief §4.6). Never a coloured pill — the radius follows the
+     theme's own scale, which is sharp in Atlas, and §2.4 rejects the fully
+     rounded shape with no exception. The letter is the signal; a colour is
+     only ever the second one. */
+  .route-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.75em;
+    min-block-size: 1.75em;
+    padding-inline: 0.3em;
+    border-radius: var(--route-mark-radius);
+    background-color: rgb(var(--route-mark-rgb));
+    color: rgb(var(--route-mark-ink-rgb));
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
   /* Wayfinding icons: the sign set, masked over currentColor so one file
      serves both modes and every icon inherits the ink of the line it sits
      in. Each one always has its word beside it. */
@@ -1194,6 +1402,23 @@
     mask-image: url('/icons/wayfinding/step-free.svg');
   }
 
+  /* Transfer line: a recorded move between two of the venue's places
+     (brief §4.6; shared/venue.cjs). It is set in from the leading edge and
+     opens on a hairline, so it reads as a note about the gap between two
+     entries rather than as a property of either one.
+
+     IT IS NOT PRESET-GATED. The old line was switched on by an Atlas token
+     and hidden in the other five, which was defensible when it was a
+     flourish in a story about a transport network. What renders here is a
+     walking time somebody surveyed, and a fact five presets hide is a fact
+     withheld from the reader who needed it most. A preset may restyle this
+     block. None may set it to `display: none`. */
+  .transfer-line {
+    border-inline-start: var(--rule-hairline-width) solid rgb(var(--rule-hairline-rgb));
+    padding-inline-start: var(--space-sm);
+    margin-block: var(--space-xs);
+  }
+
   /* Botanical plate: a framed opener, drawn as a DOUBLE hairline (brief
      §4.5). The border is the inner rule and the outline is the outer one,
      both at --plate-frame-width, so the doubling needs no second element.
@@ -1215,6 +1440,24 @@
      leaving a screen reader to read a number the page never sets. */
   .plate-number {
     display: var(--plate-number-display);
+  }
+
+  /* Specimen label: the collection tag (brief §4.5). A ruled block, never a
+     chip and never a pill — the radius stays out of this device entirely.
+     At zero rule width and zero padding it IS the caption line it replaced,
+     which is how five presets keep the page they already had. */
+  .specimen-label {
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    border-block: var(--specimen-label-rule-width) solid rgb(var(--specimen-label-rule-rgb));
+    padding-block: var(--specimen-label-pad);
+  }
+  .specimen-label__key {
+    display: var(--specimen-label-key-display);
+    padding-inline-end: var(--space-2xs);
+    font-size: var(--text-folio);
+    letter-spacing: var(--text-folio-tracking);
+    text-transform: uppercase;
   }
 
   /* Marginalia: the pen that went over the page afterwards. Off until a

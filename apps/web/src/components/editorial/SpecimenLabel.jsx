@@ -20,7 +20,6 @@
 // is why a field's value must never depend on its key to make sense.
 
 import Marginalia from './Marginalia.jsx';
-import './specimenLabel.css';
 
 /**
  * @param {{

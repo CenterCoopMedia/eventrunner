@@ -5,8 +5,6 @@
   site built while coming soon starts that file with the first page, and
   the ticket requests load with their first use. This frees about 1.7 KB of
   compressed JavaScript under the first-load budget (#1870).
-- Public pages also load about 1.4 KB less compressed JavaScript and 3.8 KB
-  less CSS before their first paint (#1870). The sign-in requests, the
-  live-updates listener and feed, and the styles for session blocks, calling
-  points, route marks, transfer lines and specimen labels now load with the
-  code that uses them.
+- Public pages also load about 1.4 KB less compressed JavaScript before
+  their first paint (#1870). The sign-in requests and the live-updates
+  listener and feed now load with the code that uses them.

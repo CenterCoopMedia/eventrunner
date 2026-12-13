@@ -13,18 +13,45 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { THEME_PRESET_IDS } from 'shared/theme';
 import { PRESET_REMAPS } from 'shared/presetRemaps';
-import { deviceCss, motionBlocks, withoutMotionBlocks } from '../test/deviceCss.js';
 import { ambientLoops } from '../test/ambientLoops.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const indexCss = fs.readFileSync(path.resolve(here, '..', 'index.css'), 'utf8');
 const themeCss = fs.readFileSync(path.resolve(here, '..', 'generated', 'theme.css'), 'utf8');
 const grid = fs.readFileSync(path.resolve(here, 'ScheduleGrid.jsx'), 'utf8');
 
+/**
+ * The stylesheet with every `prefers-reduced-motion: no-preference` block
+ * cut out, brace-aware. What is left is what a reader who asked for less
+ * motion actually gets.
+ */
+function withoutMotionBlocks(source) {
+  const marker = '@media (prefers-reduced-motion: no-preference)';
+  let out = '';
+  let rest = source;
+  for (let at = rest.indexOf(marker); at !== -1; at = rest.indexOf(marker)) {
+    out += rest.slice(0, at);
+    let depth = 0;
+    let index = rest.indexOf('{', at);
+    for (; index < rest.length; index += 1) {
+      if (rest[index] === '{') depth += 1;
+      if (rest[index] === '}') {
+        depth -= 1;
+        if (depth === 0) break;
+      }
+    }
+    rest = rest.slice(index + 1);
+  }
+  return out + rest;
+}
+
 /** The stylesheet's rules, with its comments taken out. */
-const declarations = deviceCss.replace(/\/\*[\s\S]*?\*\//g, '');
-const staticCss = withoutMotionBlocks(deviceCss);
-const motionRules = motionBlocks(deviceCss);
-const signature = motionRules.find((block) => block.includes('.schedule-grid'));
+const declarations = indexCss.replace(/\/\*[\s\S]*?\*\//g, '');
+const staticCss = withoutMotionBlocks(indexCss);
+const motionBlocks = indexCss.match(
+  /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n {2}\}/g,
+);
+const signature = motionBlocks.find((block) => block.includes('.schedule-grid'));
 
 describe('the column that comes forward', () => {
   it('starts from a user action, and from nothing else', () => {
@@ -81,13 +108,13 @@ describe('the column that comes forward', () => {
     // Nothing is dimmed to make one column stand out, so no text drops
     // below its contrast bar at any frame (§8.1). The only opacity that
     // moves belongs to the forward column's own ground and its trace.
-    const opacityRules = deviceCss.match(/\.schedule-grid[^{]*\{[^}]*opacity[^}]*\}/g) ?? [];
+    const opacityRules = indexCss.match(/\.schedule-grid[^{]*\{[^}]*opacity[^}]*\}/g) ?? [];
     for (const rule of opacityRules) {
       expect(rule, 'only the forward column changes opacity').toMatch(
         /data-track-forward|::before|::after/,
       );
     }
-    expect(deviceCss).not.toMatch(/schedule-grid[^{]*:not\(\[data-track-forward\]\)/);
+    expect(indexCss).not.toMatch(/schedule-grid[^{]*:not\(\[data-track-forward\]\)/);
   });
 
   it('marks the forward column with a ground the palette already tests', () => {
@@ -123,7 +150,7 @@ describe('the column that comes forward', () => {
 
 describe('the calling-points disclosure', () => {
   it('is functional motion: transform only, inside the 120–200ms band', () => {
-    const block = motionRules.find((rule) => rule.includes('.calling-points__marker'));
+    const block = motionBlocks.find((rule) => rule.includes('.calling-points__marker'));
     expect(block).toBeTruthy();
     expect(block).toContain('transition: transform var(--motion-base) var(--motion-ease);');
     expect(themeCss).toContain('--er-duration-base: 160ms;');

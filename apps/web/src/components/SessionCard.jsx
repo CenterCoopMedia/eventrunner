@@ -20,7 +20,6 @@ import SessionActions from './session/SessionActions.jsx';
 import SessionFormat from './session/SessionFormat.jsx';
 import SessionState from './session/SessionState.jsx';
 import CallingPoints from './CallingPoints.jsx';
-import './sessionBlock.css';
 
 /**
  * Resolve a session's `speakerIds` against the live `speakers_public`
