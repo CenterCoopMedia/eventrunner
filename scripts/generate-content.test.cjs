@@ -116,6 +116,19 @@ test('the snapshot names the deployed ticketing provider, or null when unset', a
   }
 });
 
+test('publishes saves per shipped session, aggregates only, and none when bookmarks are off (issue 1966)', async () => {
+  const { emitAll } = require('./lib/emit.cjs');
+  const collections = {
+    cmsSchedule: [{ __id: 's1', visible: true }, { __id: 's2', visible: true }, { __id: 'hidden', visible: false }],
+    sessionBookmarks: [{ __id: 's1', count: 3 }, { __id: 's2', count: 0 }, { __id: 'hidden', count: 9 }, { __id: 'gone', count: 2 }],
+  };
+  const read = (sessionBookmarks) => readDeployment({ db: readFake({ config: { ...CONFIG, features: { sessionBookmarks } }, collections }) });
+  const on = await read(true);
+  assert.deepEqual(on.savedCounts, { s1: 3 });
+  assert.match(emitAll(on)['scheduleData.js'], /export const savedCounts = \{\s*s1: 3,?\s*\};/);
+  assert.deepEqual((await read(false)).savedCounts, {});
+});
+
 test('deployment reads include approved paired text and never private draft translations', async () => {
   const translations = { es: { label: 'Texto publicado' } };
   const unpublished = { es: { label: 'PRIVATE_UNPUBLISHED_TRANSLATION' } };

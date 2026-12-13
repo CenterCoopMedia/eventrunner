@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
 const subscribeMock = vi.fn(() => () => {});
+vi.mock('@generated/scheduleData.js', () => ({ savedCounts: { s1: 2 } }));
 vi.mock('../lib/bookmarkCountsSource.js', () => ({
   subscribeBookmarkCounts: (...args) => subscribeMock(...args),
 }));
@@ -10,14 +11,23 @@ vi.mock('../lib/bookmarkCountsSource.js', () => ({
 const { useBookmarkCounts } = await import('./useBookmarkCounts.js');
 
 describe('useBookmarkCounts', () => {
-  it('starts empty, then carries the map the source hands over', async () => {
+  it('starts with the published counts, then carries the map the source hands over', async () => {
     subscribeMock.mockReset();
     subscribeMock.mockImplementation(() => () => {});
     const { result } = renderHook(() => useBookmarkCounts());
-    expect(result.current.countsById).toEqual(new Map());
+    expect(result.current.countsById).toEqual(new Map([['s1', 2]]));
+    expect(result.current.ready).toBe(false);
 
     subscribeMock.mock.calls[0][0](new Map([['s1', 4]]));
     await waitFor(() => expect(result.current.countsById.get('s1')).toBe(4));
+  });
+
+  it('keeps a published row\'s line at 0 and leaves out every other zero', async () => {
+    subscribeMock.mockReset();
+    subscribeMock.mockImplementation(() => () => {});
+    const { result } = renderHook(() => useBookmarkCounts());
+    subscribeMock.mock.calls[0][0](new Map([['s2', 0], ['s3', 5]]));
+    await waitFor(() => expect(result.current.countsById).toEqual(new Map([['s3', 5], ['s1', 0]])));
   });
 
   it('subscribes once and unsubscribes on unmount', () => {
@@ -41,7 +51,7 @@ describe('useBookmarkCounts', () => {
 
     act(() => subscribeMock.mock.calls[0][0](new Map()));
     await waitFor(() => expect(result.current.ready).toBe(true));
-    expect(result.current.countsById).toEqual(new Map());
+    expect(result.current.countsById).toEqual(new Map([['s1', 0]]));
   });
 
   it('sets the error from the source, keeps the last counts, and clears it on the next map', async () => {

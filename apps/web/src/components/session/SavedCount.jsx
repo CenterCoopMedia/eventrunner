@@ -10,14 +10,16 @@
 //
 // A session nobody has saved draws no figure at all. A row of zeros is
 // noise, and the legend on the schedule header already explains the figure
-// for the rows that carry one.
+// for the rows that carry one. The one 0 drawn is a row published with a
+// count that has since fallen to none: its line stays, so the rows below
+// keep their place (useBookmarkCounts hands only that 0 over).
 import Count from '../editorial/Count.jsx';
 
 /**
  * @param {{ count?: number, className?: string }} props
  */
 export default function SavedCount({ count, className = '' }) {
-  if (!Number.isFinite(count) || count <= 0) return null;
+  if (!Number.isFinite(count) || count < 0) return null;
   return (
     <p className={`text-caption text-text-secondary ${className}`.trim()}>
       <Count value={count} label="saved" />
