@@ -126,13 +126,12 @@ test('the phone control closes the docket first, restores focus and leaves Mac C
   const field = page.getByLabel('Navigation label', { exact: true });
   await expect(field).toBeVisible();
   await endTour(page);
-  const docket = page.locator('details.admin-mobile-docket');
-  const summary = docket.locator(':scope > summary');
+  const summary = page.locator('.admin-mobile-docket__toggle');
   await summary.tap();
   await page.getByRole('button', { name: 'Find work', exact: true }).tap();
   const menu = page.getByRole('dialog', { name: 'Find work', exact: true });
   await expect(menu).toBeVisible();
-  await expect(docket).not.toHaveAttribute('open');
+  await expect(summary).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('#admin-content')).not.toHaveAttribute('inert');
   await expect(menu.getByRole('combobox')).toBeFocused();
   expect(await menu.evaluate((element) => getComputedStyle(element).animationName)).toBe('none');

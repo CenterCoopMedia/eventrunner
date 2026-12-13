@@ -320,7 +320,7 @@ describe('the admin shell', () => {
   it('names the current section for case-insensitive and encoded admin routes', async () => {
     for (const path of ['/admin/Pages', '/admin/%50ages', '/Admin/pages', '/%41dmin/pages']) {
       const { container, unmount } = await renderAdmin(path);
-      const summary = container.querySelector('details.admin-mobile-docket > summary');
+      const summary = container.querySelector('.admin-mobile-docket__toggle');
       expect(within(summary).getByText('Pages')).toHaveAttribute('title', 'Pages');
       unmount();
     }
@@ -352,10 +352,16 @@ describe('the admin shell', () => {
       const { container } = await renderAdmin('/admin/pages');
       const rail = container.querySelector('.admin-rail');
       vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new window.DOMRect(0, 0, 320, 84));
-      const docket = rail.querySelector('details.admin-mobile-docket');
-      const summary = docket.querySelector('summary');
-      const sheet = docket.querySelector('.admin-mobile-docket__content');
-      const nav = within(docket).getByRole('navigation', { name: 'Admin sections' });
+      const docket = rail.querySelector('.admin-mobile-docket');
+      const summary = docket.querySelector('.admin-mobile-docket__toggle');
+      // The sheet renders only while open (#1932).
+      const sheetOf = () => docket.querySelector('.admin-mobile-docket__content');
+      const navOf = () => within(docket).getByRole('navigation', { name: 'Admin sections' });
+      const expectOpen = () => expect(summary).toHaveAttribute('aria-expanded', 'true');
+      const expectClosed = () => {
+        expect(summary).toHaveAttribute('aria-expanded', 'false');
+        expect(sheetOf()).toBeNull();
+      };
 
       expect(rail.className).toContain('min-h-14');
       expect(rail.className).toContain('flex-wrap');
@@ -363,7 +369,11 @@ describe('the admin shell', () => {
       expect(within(summary).getByText('Pages')).toBeInTheDocument();
       expect(summary).toHaveAccessibleName('Open menu');
       expect(summary.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
-      expect(docket).not.toHaveAttribute('open');
+      expectClosed();
+      fireEvent.click(summary);
+      expectOpen();
+      const sheet = sheetOf();
+      let nav = navOf();
       expect(sheet.className).toMatch(/\bfixed\b/);
       expect(sheet.className).toContain('top-[var(--admin-phone-bar-height,3.5rem)]');
       expect(sheet.className).toContain('bottom-0');
@@ -381,11 +391,13 @@ describe('the admin shell', () => {
       }
       expect(docket).toContainElement(screen.getByText('admin@example.org'));
       expect(docket).toContainElement(screen.getByRole('button', { name: 'Sign out' }));
+      fireEvent.click(summary);
+      expectClosed();
 
       // Stand in for an already-open media dialog, which owns body overflow.
       document.body.style.overflow = 'hidden';
       fireEvent.click(summary);
-      expect(docket).toHaveAttribute('open');
+      expectOpen();
       await waitFor(() =>
         expect(container.querySelector('#admin-content')).toHaveAttribute('inert'),
       );
@@ -402,22 +414,24 @@ describe('the admin shell', () => {
 
       fireEvent.click(summary);
       await waitFor(() => expect(document.documentElement.style.overflow).toBe('hidden'));
+      nav = navOf();
       const pagesLink = within(nav).getByRole('link', { name: 'Pages' });
       pagesLink.focus();
       fireEvent.click(pagesLink);
-      await waitFor(() => expect(docket).not.toHaveAttribute('open'));
+      await waitFor(expectClosed);
       expect(summary).toHaveFocus();
 
       fireEvent.click(summary);
-      await waitFor(() => expect(docket).toHaveAttribute('open'));
+      await waitFor(expectOpen);
       await waitFor(() => expect(container.querySelector('#admin-content')).toHaveAttribute('inert'));
+      nav = navOf();
       // Sessions is under Program, which a reader on Pages has not opened.
       fireEvent.click(within(nav).getByRole('button', { name: 'Program' }));
       const sessions = within(nav).getByRole('link', { name: 'Sessions' });
       sessions.focus();
       fireEvent.keyDown(sessions, { key: 'Tab' });
       fireEvent.keyDown(sessions, { key: 'Tab', shiftKey: true });
-      expect(docket).toHaveAttribute('open');
+      expectOpen();
       const dialog = document.createElement('div');
       dialog.setAttribute('role', 'dialog');
       const dialogButton = document.createElement('button');
@@ -427,42 +441,42 @@ describe('the admin shell', () => {
       document.body.append(dialog);
       dialogButton.focus();
       fireEvent.keyDown(dialogButton, { key: 'Escape' });
-      expect(docket).toHaveAttribute('open');
+      expectOpen();
       dialog.remove();
       sessions.focus();
       fireEvent.keyDown(sessions, { key: 'Escape' });
-      await waitFor(() => expect(docket).not.toHaveAttribute('open'));
+      await waitFor(expectClosed);
       expect(summary).toHaveFocus();
       expect(container.querySelector('#admin-content')).not.toHaveAttribute('inert');
       await waitFor(() => expect(document.documentElement.style.overflow).toBe(''));
       fireEvent.click(summary);
       await waitFor(() => expect(document.documentElement.style.overflow).toBe('hidden'));
       fireEvent.keyDown(summary, { key: 'Escape' });
-      await waitFor(() => expect(docket).not.toHaveAttribute('open'));
+      await waitFor(expectClosed);
       expect(summary).toHaveFocus();
 
       fireEvent.click(summary);
-      // The browser sets `open` before React receives the toggle event.
       await waitFor(() => expect(summary).toHaveAccessibleName('Close menu'));
-      expect(docket).toHaveAttribute('open');
+      expectOpen();
+      nav = navOf();
       fireEvent.click(within(nav).getByRole('link', { name: 'Sessions' }));
       expect(await within(summary).findByText('Sessions')).toBeInTheDocument();
-      await waitFor(() => expect(docket).not.toHaveAttribute('open'));
+      await waitFor(expectClosed);
       expect(summary).toHaveFocus();
       fireEvent.click(summary);
       await waitFor(() => expect(summary).toHaveAccessibleName('Close menu'));
-      expect(docket).toHaveAttribute('open');
+      expectOpen();
       setDesktop(true);
       await waitFor(() => expect(document.documentElement.style.overflow).toBe(''));
       expect(container.querySelector('#admin-content')).not.toHaveAttribute('inert');
-      expect(docket).toHaveAttribute('open');
+      expectOpen();
       fireEvent.keyDown(summary, { key: 'Escape' });
-      expect(docket).toHaveAttribute('open');
+      expectOpen();
       setDesktop(false);
       await waitFor(() => expect(document.documentElement.style.overflow).toBe('hidden'));
       expect(container.querySelector('#admin-content')).toHaveAttribute('inert');
       fireEvent.keyDown(summary, { key: 'Escape' });
-      await waitFor(() => expect(docket).not.toHaveAttribute('open'));
+      await waitFor(expectClosed);
       expect(summary).toHaveFocus();
       expect(document.documentElement.style.overflow).toBe('');
     } finally {
@@ -746,6 +760,7 @@ describe('the admin shell', () => {
       const main = container.querySelector('main#admin-content');
       expect(main.querySelector('.admin-pending-count')).toBeNull();
       // The docket link keeps its words.
+      fireEvent.click(container.querySelector('.admin-mobile-docket__toggle'));
       expect(screen.getByRole('link', { name: 'Unpublished changes' })).toHaveTextContent(/^Unpublished changes$/);
     } finally {
       restore();
@@ -765,9 +780,7 @@ describe('the admin shell', () => {
     try {
       const { container } = await renderAdmin('/admin/pages');
       expect(await screen.findByRole('link', { name: '1 unpublished change' })).toBeInTheDocument();
-      const sheet = container.querySelector('.admin-mobile-docket');
-      sheet.open = true;
-      fireEvent(sheet, new Event('toggle'));
+      fireEvent.click(container.querySelector('.admin-mobile-docket__toggle'));
       await waitFor(() => expect(screen.queryByRole('link', { name: '1 unpublished change' })).toBeNull());
       // Its announcements stay: a change while the sheet is open is heard.
       expect(container.querySelector('.admin-rail > [aria-live="polite"]')).not.toBeNull();
@@ -883,8 +896,8 @@ describe('the editor tour in the shell', () => {
     try {
       await renderAdmin('/admin/pages');
       const tour = await tourPanel();
-      const menu = document.querySelector('details.admin-mobile-docket > summary');
-      expect(menu.closest('details')).not.toHaveAttribute('open');
+      const menu = document.querySelector('.admin-mobile-docket__toggle');
+      expect(menu).toHaveAttribute('aria-expanded', 'false');
 
       fireEvent.click(within(tour).getByRole('button', { name: 'End tour' }));
 
@@ -900,11 +913,9 @@ describe('the editor tour in the shell', () => {
   it('closes the phone menu before opening the tour, then returns focus to Menu', async () => {
     markTourDone('admin-1');
     await renderAdmin('/admin/pages');
-    const menu = document.querySelector('details.admin-mobile-docket > summary');
-    const docket = menu.closest('details');
-    docket.open = true;
-    fireEvent(docket, new Event('toggle'));
-    await waitFor(() => expect(docket).toHaveAttribute('open'));
+    const menu = document.querySelector('.admin-mobile-docket__toggle');
+    // Without matchMedia the shell starts with the sheet open.
+    expect(menu).toHaveAttribute('aria-expanded', 'true');
     await waitFor(() =>
       expect(document.querySelector('#admin-content')).toHaveAttribute('inert'),
     );
@@ -913,7 +924,7 @@ describe('the editor tour in the shell', () => {
     expect(takeTour.parentElement.firstElementChild).toBe(takeTour);
     expect(takeTour.className).toContain('min-h-admin-control');
     fireEvent.click(takeTour);
-    expect(docket).not.toHaveAttribute('open');
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
     expect(document.querySelector('#admin-content')).not.toHaveAttribute('inert');
     const heading = await screen.findByRole('heading', { level: 2, name: 'Welcome to the admin panel' });
     await waitFor(() => expect(heading).toHaveFocus());

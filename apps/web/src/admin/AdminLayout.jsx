@@ -72,6 +72,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { brandingSrc } from '../lib/mediaSource.js';
 import { useMediaQuery } from '../lib/viewport.js';
+import { useMenu } from '../lib/useMenu.js';
 import { useRouteLoadingAttempt } from '../lib/routeLoadingReady.jsx';
 import { AdminCrumbContext, AdminEmptyState } from './components/adminChrome.jsx';
 import AdminIcon from './components/AdminIcon.jsx';
@@ -533,9 +534,12 @@ function AdminDesk() {
   // than to a broken image.
   const [markFailed, setMarkFailed] = useState(false);
   const wide = useMediaQuery(ADMIN_DESKTOP_VIEWPORT);
-  const [mobileDocketOpen, setMobileDocketOpen] = useState(
-    () => typeof window === 'undefined' || typeof window.matchMedia !== 'function',
-  );
+  const {
+    open: mobileDocketOpen,
+    setOpen: setMobileDocketOpen,
+    triggerRef: mobileMenuRef,
+    close: closeDocket,
+  } = useMenu(typeof window === 'undefined' || typeof window.matchMedia !== 'function');
   const [phoneNameClipped, setPhoneNameClipped] = useState(false);
   const markSrc = brandingSrc(theme?.logos?.mark ?? theme?.logos?.primary);
   // An unknown tier (the probe failed for a reason other than
@@ -611,13 +615,11 @@ function AdminDesk() {
   const takeTourRef = useRef(null);
   const [reporting, setReporting] = useState(false);
   const reportRef = useRef(null);
-  const mobileMenuRef = useRef(null);
   const [commandOpen, setCommandOpen] = useState(false);
   const commandAccount = useMemo(() => ({ uid, pathname }), [uid, pathname]);
   const openCommands = () => {
     if (document.querySelector('dialog[open]')) return;
-    if (!wide && mobileDocketOpen) mobileMenuRef.current?.focus();
-    setMobileDocketOpen(false);
+    if (mobileDocketOpen) closeDocket();
     setCommandOpen(true);
   };
   useEffect(() => {
@@ -625,13 +627,12 @@ function AdminDesk() {
       if (event.defaultPrevented || !commandShortcut(event)) return;
       event.preventDefault();
       if (commandOpen || document.querySelector('dialog[open]')) return;
-      if (!wide && mobileDocketOpen) mobileMenuRef.current?.focus();
-      setMobileDocketOpen(false);
+      if (mobileDocketOpen) closeDocket();
       setCommandOpen(true);
     };
     document.addEventListener('keydown', onShortcut, true);
     return () => document.removeEventListener('keydown', onShortcut, true);
-  }, [commandOpen, wide, mobileDocketOpen]);
+  }, [commandOpen, mobileDocketOpen, closeDocket]);
   // The first-visit run waits while the reader is on "Set up your event"
   // (ADR 0007): a new client opens there from the welcome email, and the
   // checklist, not the tour, is what they came for. The tour opens on the
@@ -691,12 +692,11 @@ function AdminDesk() {
       // sheet stays open until that dialog is gone.
       if (target instanceof Element && target.closest('dialog, [role="dialog"]')) return;
       event.preventDefault();
-      setMobileDocketOpen(false);
-      mobileMenuRef.current?.focus();
+      closeDocket();
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [wide, mobileDocketOpen]);
+  }, [wide, mobileDocketOpen, closeDocket]);
   const endTour = () => {
     markTourDone(uid);
     setTour(null);
@@ -760,18 +760,17 @@ function AdminDesk() {
             gets the whole bar. */}
         {wide ? null : <PendingChangesCount hidden={mobileDocketOpen} />}
 
-        <details
-          className="admin-mobile-docket max-w-[65%] shrink-0 self-center lg:flex lg:min-h-0 lg:max-w-none lg:flex-1 lg:flex-col lg:self-auto"
-          open={wide || mobileDocketOpen}
-          onToggle={(event) => {
-            if (!wide) setMobileDocketOpen(event.currentTarget.open);
-          }}
-        >
-          <summary
+        {/* A closed <details> kept VoiceOver on its hidden list after Escape
+            (#1932), so the phone sheet is a button and renders only while open. */}
+        <div className="admin-mobile-docket max-w-[65%] shrink-0 self-center lg:flex lg:min-h-0 lg:max-w-none lg:flex-1 lg:flex-col lg:self-auto">
+          <button
             ref={mobileMenuRef}
-            className="admin-target flex h-14 cursor-pointer items-center gap-2xs px-xs font-semibold text-admin-rail-ink lg:hidden"
+            type="button"
+            className="admin-mobile-docket__toggle admin-target flex h-14 cursor-pointer items-center gap-2xs px-xs font-semibold text-admin-rail-ink lg:hidden"
             aria-label={mobileDocketOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={mobileDocketOpen}
             aria-controls="admin-docket"
+            onClick={() => setMobileDocketOpen((was) => !was)}
           >
             <span
               className="min-w-0 wrap-anywhere font-admin-data text-admin-xs leading-tight text-admin-rail-ink-muted"
@@ -780,8 +779,8 @@ function AdminDesk() {
               {activeSection?.label ?? 'Admin sections'}
             </span>
             <AdminIcon name={mobileDocketOpen ? 'close' : 'menu'} className="shrink-0" />
-          </summary>
-          <div
+          </button>
+          {wide || mobileDocketOpen ? <div
             id="admin-docket"
             hidden={railHidden}
             className="admin-mobile-docket__content fixed inset-x-0 bottom-0 top-[var(--admin-phone-bar-height,3.5rem)] z-40 min-h-0 overflow-y-auto overscroll-contain bg-admin-rail-ground lg:static lg:z-auto lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-visible">
@@ -836,10 +835,7 @@ function AdminDesk() {
                           <NavLink
                             to={`${ROOT}/${item.to}`}
                             className={docketItemClass}
-                            onClick={() => {
-                              if (!wide) mobileMenuRef.current?.focus();
-                              setMobileDocketOpen(false);
-                            }}
+                            onClick={closeDocket}
                           >
                             {wide && item.to === 'overview' ? <AdminIcon name="overview" className="me-xs shrink-0" /> : null}
                             {item.label}
@@ -855,10 +851,7 @@ function AdminDesk() {
             {/* On a wide screen the account and its actions stay pinned to the
                 foot of the rail while the sections scroll above them. */}
             <div className="flex flex-wrap items-center justify-between gap-xs border-admin-rail-rule border-t-admin-hairline bg-admin-rail-ground px-md py-sm lg:sticky lg:bottom-0 lg:z-10 lg:mt-auto lg:flex-col lg:items-stretch">
-              <RoleSwitcher account={accountViews} presentation="select" linkClass={railButtonClass} selectClass={`${railButtonClass} admin-rail-view-select bg-admin-rail-ground`} labelClass="text-admin-xs" onNavigate={() => {
-                if (!wide) mobileMenuRef.current?.focus();
-                setMobileDocketOpen(false);
-              }} />
+              <RoleSwitcher account={accountViews} presentation="select" linkClass={railButtonClass} selectClass={`${railButtonClass} admin-rail-view-select bg-admin-rail-ground`} labelClass="text-admin-xs" onNavigate={closeDocket} />
               {/* An operator has to be able to tell which account the server
                   will see, so the address is set in the data face: it is an
                   identifier, and identifiers are the machine's. The tier word
@@ -896,8 +889,8 @@ function AdminDesk() {
                 <AdminIconControl onClick={signOut} label="Sign out" icon="signOut" data-admin-action="sign-out" className={railButtonClass} />
               </div>
             </div>
-          </div>
-        </details>
+          </div> : null}
+        </div>
 
         {adminTier === 'unknown' ? (
           <div className="order-last flex w-full flex-wrap items-center justify-between gap-xs border-admin-rail-rule border-b-admin-hairline bg-admin-rail-ground px-md py-xs lg:border-b-0 lg:border-t-admin-hairline lg:py-sm">

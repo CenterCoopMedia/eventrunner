@@ -336,16 +336,17 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
   await page.goto('/admin/branding');
   await expect(page.getByRole('heading', { level: 1, name: 'Branding' })).toBeVisible();
 
-  const docket = page.locator('details.admin-mobile-docket');
-  await expect(docket).not.toHaveAttribute('open', '');
-  const summary = docket.locator('summary');
+  const docket = page.locator('.admin-mobile-docket');
+  const summary = docket.locator('.admin-mobile-docket__toggle');
+  await expect(summary).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('#admin-docket')).toHaveCount(0);
   await expect(page.locator('.admin-rail')).toContainText('E2E Summit');
   await expect(summary).toContainText('Branding');
   await expect(summary).toHaveAccessibleName('Open menu');
   await expect(summary.locator('svg')).toBeVisible();
 
   await summary.click();
-  await expect(docket).toHaveAttribute('open', '');
+  await expect(summary).toHaveAttribute('aria-expanded', 'true');
   // Only the current page's group opens by itself (issue #477).
   await expect(docket.getByRole('button', { name: 'Settings', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await expect(docket.getByRole('button', { name: 'Program', exact: true })).toHaveAttribute('aria-expanded', 'false');
@@ -406,7 +407,7 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
     href: link.getAttribute('href'),
   })));
   await docket.getByRole('button', { name: 'Take the tour' }).click();
-  await expect(docket).not.toHaveAttribute('open', '');
+  await expect(summary).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('#admin-content')).not.toHaveAttribute('inert', '');
   const tour = page.getByRole('complementary', { name: 'Admin tour' });
   await expect(tour).toBeVisible();
@@ -418,16 +419,16 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
   await overviewLink.focus();
   await overviewLink.press('Enter');
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
-  await expect(docket).not.toHaveAttribute('open', '');
+  await expect(summary).toHaveAttribute('aria-expanded', 'false');
   await expect(summary).toBeFocused();
 
   const pageEvidence = [];
   for (const destination of destinations) {
     await page.goto(destination.href);
     await expect(page.locator('.admin-room')).toBeVisible();
-    const routeDocket = page.locator('details.admin-mobile-docket');
-    await expect(routeDocket).not.toHaveAttribute('open', '');
-    await expect(routeDocket.locator('summary [title]')).toHaveAttribute('title', destination.label);
+    const routeToggle = page.locator('.admin-mobile-docket__toggle');
+    await expect(routeToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(routeToggle.locator('[title]')).toHaveAttribute('title', destination.label);
     const metrics = await page.evaluate(() => {
       const railBox = document.querySelector('.admin-rail').getBoundingClientRect();
       const mainBox = document.querySelector('#admin-content').getBoundingClientRect();

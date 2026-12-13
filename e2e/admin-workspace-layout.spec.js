@@ -148,7 +148,7 @@ test('the phone menu shows the full name of a long current destination', async (
   await fs.mkdir(evidenceDir, { recursive: true });
   await page.screenshot({ path: path.join(evidenceDir, 'menu-destination-desktop.png'), animations: 'disabled' });
 
-  const summary = page.locator('details.admin-mobile-docket > summary');
+  const summary = page.locator('.admin-mobile-docket__toggle');
   const label = summary.getByText(name, { exact: true });
   const sheet = page.locator('#admin-docket');
   for (const profile of [{ width: 320 }, { width: 720, rootSize: 32 }]) {
@@ -158,7 +158,7 @@ test('the phone menu shows the full name of a long current destination', async (
     const fit = await label.evaluate(async (element) => {
       await element.ownerDocument.fonts.ready;
       const bounds = element.getBoundingClientRect();
-      const trigger = element.closest('summary').getBoundingClientRect();
+      const trigger = element.closest('button').getBoundingClientRect();
       return {
         inlineOverflow: element.scrollWidth - element.clientWidth,
         insideTrigger: bounds.top >= trigger.top && bounds.bottom <= trigger.bottom,
