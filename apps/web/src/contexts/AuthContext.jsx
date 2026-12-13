@@ -51,9 +51,7 @@ import {
 } from 'react';
 import { loadFirebase, subscribeToFirebase, rememberSignedIn } from '../lib/firebaseLoader.js';
 import { pageAlertClass, secondaryActionClass } from '../components/controlClasses.js';
-import { clearLocalDrafts } from '../lib/localDraftSignOut.js';
 import { reloadPage } from '../lib/pageReload.js';
-import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
 
 const AuthContext = createContext(null);
 
@@ -315,7 +313,12 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    const { auth, signOut } = await loadFirebase();
+    // The cleanup modules load with the sign-out, beside the SDK (#1870).
+    const [{ auth, signOut }, { releaseAllEditHolds }, { clearLocalDrafts }] = await Promise.all([
+      loadFirebase(),
+      import('../lib/editHoldRegistry.js'),
+      import('../lib/localDraftSignOut.js'),
+    ]);
     // End this tab's edit holds while the session can still delete them.
     await releaseAllEditHolds();
     clearLocalDrafts(auth.currentUser?.uid ?? user?.uid);
