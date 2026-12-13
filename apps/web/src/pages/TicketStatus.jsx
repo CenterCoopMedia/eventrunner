@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import SignInPanel from '../components/SignInPanel.jsx';
 import TicketDocuments from '../components/TicketDocuments.jsx';
-import LoadingState, { LoadingStateView } from '../components/LoadingState.jsx';
+import { LoadingStateView } from '../components/LoadingState.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
@@ -25,7 +25,7 @@ const TERMINAL = new Set(['failed', 'expired', 'cancelled']);
 
 export default function TicketStatus() {
   useDocumentTitle('Order status');
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
   const { eventConfig } = useEventConfig();
   const [search] = useSearchParams();
   const { state } = useLocation();
@@ -120,7 +120,6 @@ export default function TicketStatus() {
 
   const heading = <h1 className="font-heading text-h1 font-semibold">Order status</h1>;
   if (demo) return <article className="space-y-md">{heading}<p>This event demo does not create orders or take payments.</p></article>;
-  if (authLoading) return <LoadingState pageLoad label="Checking your sign-in…" rows={0} />;
   if (!user) return <article className="space-y-md">{heading}<h2 className="font-heading text-h2">Sign in to view your order</h2><p>Use the purchaser’s verified email. Your order number and return link do not give other people access to your order.</p><SignInPanel /></article>;
   if (!user.emailVerified) return <article className="space-y-md">{heading}<p>A verified email is required to view an order. Sign in with an emailed code.</p><Link to="/signin" className={secondaryActionClass}>Open sign-in</Link></article>;
   if (!(orderId || requestId)) return <article className="space-y-md">{heading}<p>Open the order link from your confirmation, or view tickets assigned to your account.</p><Link to="/tickets/mine" className={secondaryActionClass}>View your tickets</Link></article>;

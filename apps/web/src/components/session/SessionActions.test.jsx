@@ -12,6 +12,7 @@ import { ToastProvider } from '../../contexts/ToastContext.jsx';
 import SessionActions from './SessionActions.jsx';
 import { getDeviceBookmarks, removeDeviceBookmarks, setDeviceBookmarked } from '../../lib/deviceBookmarks.js';
 import { installBusyControlFigures } from '../../lib/busyControlFigures.js';
+import { rememberSignedIn } from '../../lib/signedInHint.js';
 
 const setSessionBookmarkedMock = vi.fn();
 vi.mock('../../lib/bookmarksSource.js', () => ({
@@ -227,6 +228,25 @@ describe('BookmarkAction', () => {
     expect(screen.getByRole('button', { name: /bookmarked/i })).toHaveAttribute('aria-pressed', 'true');
     expect(getDeviceBookmarks().ids).toEqual(['fx-1']);
     expect(setSessionBookmarkedMock).not.toHaveBeenCalled();
+  });
+
+  it('waits for a remembered session instead of offering the browser bookmark', () => {
+    rememberSignedIn(true);
+    try {
+      renderActions({ features: { sessionBookmarks: true }, auth: { user: null, loading: true } });
+      const checking = screen.getByRole('button', { name: 'Checking your saved sessions…' });
+      expect(checking).toHaveAttribute('aria-busy', 'true');
+      fireEvent.click(checking);
+      expect(getDeviceBookmarks().ids).toEqual([]);
+      expect(setSessionBookmarkedMock).not.toHaveBeenCalled();
+    } finally {
+      rememberSignedIn(false);
+    }
+  });
+
+  it('keeps the browser bookmark for a visitor with no remembered session while auth loads', () => {
+    renderActions({ features: { sessionBookmarks: true }, auth: { user: null, loading: true } });
+    expect(screen.getByRole('button', { name: /^Bookmark$/i })).not.toHaveAttribute('aria-busy');
   });
 
   it('keeps an ineligible account’s saves in this browser without a server write', () => {

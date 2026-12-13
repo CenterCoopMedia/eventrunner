@@ -103,7 +103,7 @@ function Shell({ children }) {
 export default function CompleteRegistration() {
   useDocumentTitle('Complete your registration');
   const { language } = usePublicLanguage();
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const { stepSlug } = useParams();
   const wide = useMediaQuery(WIDE_VIEWPORT);
@@ -174,7 +174,6 @@ export default function CompleteRegistration() {
   useRouteResult(Boolean(user) && data.status !== 'error' && data.status !== 'loading'
     && (!asksQuestions || data.targets?.length > 0));
 
-  if (loading) return <div className="mt-lg"><LoadingState pageLoad label="Checking your sign-in…" /></div>;
 
   if (!user) {
     // Inline, like the speaker profile: signing in re-renders this page.

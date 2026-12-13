@@ -1,25 +1,18 @@
 import { startTransition } from 'react';
 import { appCheckEnabled } from './firebaseSettings.js';
 import { eventAppPath } from './eventPath.js';
-import { eventStorageKey } from './eventBrowserState.js';
+import { signedInHinted } from './signedInHint.js';
 
-const SIGNED_IN_HINT = eventStorageKey('eventrunner:signed-in');
+export { rememberSignedIn } from './signedInHint.js';
 let runtime;
 let startup;
 let loading = false;
 let releaseHeroWait = null;
 
-export function rememberSignedIn(signedIn) {
-  try {
-    if (signedIn) localStorage.setItem(SIGNED_IN_HINT, '1');
-    else localStorage.removeItem(SIGNED_IN_HINT);
-  } catch { /* A hint never controls authorization. */ }
-}
-
 function needsAuthNow() {
   const path = location.hash.startsWith('#/') ? location.hash.slice(1) : eventAppPath(location.pathname);
   if (/^\/(?:admin|profile|dashboard|tickets\/mine|signin)(?:\/|$)/.test(path)) return true;
-  try { return localStorage.getItem(SIGNED_IN_HINT) === '1'; } catch { return false; }
+  return signedInHinted();
 }
 
 export function isFirebaseLoading() { return loading; }

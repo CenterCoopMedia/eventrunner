@@ -163,10 +163,11 @@ describe('the attendee dashboard shell', () => {
     expect(screen.queryByText('Registration approved')).toBeNull();
   });
 
-  it('waits through the auth handshake and the account setup without flashing the shell', () => {
+  // The auth handshake waits in the route's gate (components/AuthGate.jsx).
+  it('waits through the account setup without flashing the shell', () => {
     renderDashboard({
-      auth: { user: null, isAdmin: false, loading: true },
-      profile: { profile: null, status: 'signed-out', needsProfileSetup: false },
+      auth: { user: { uid: 'u1' }, isAdmin: false, loading: false },
+      profile: { profile: null, status: 'pending-account', needsProfileSetup: false },
     });
     expect(screen.getByText('Loading your dashboard…', { selector: '.loading-status__label' })).toBeInTheDocument();
   });
