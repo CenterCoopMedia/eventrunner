@@ -11,7 +11,9 @@ const SHAPES = new Set(['rows', 'schedule', 'directory']);
  * Still text and portrait shapes reserve space without inventing content.
  * `inline` is for a status that stands in the line its own result takes on a
  * drawn page (the pitch page's "Submissions are open"): it drops the block
- * padding, so the result replaces it without moving the rows below.
+ * padding, so the result replaces it without moving the rows below. A
+ * route's loading frame (PageShape) sets it too: the status sits inside the
+ * frame's first item.
  */
 export function LoadingStateView({
   label,

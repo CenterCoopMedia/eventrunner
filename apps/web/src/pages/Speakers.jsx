@@ -11,7 +11,7 @@
 // when the feature is off, but the route itself must gate too, since direct
 // navigation bypasses the nav (matches the Schedule.jsx pattern).
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { pageHeading } from 'shared/page';
+import { speakersTitle } from '../lib/pageTitles.js';
 import { usePublicContent as useContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -58,7 +58,7 @@ export default function Speakers() {
       {({ arrangement }) => (
         <>
           <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">
-            {language === 'es' && pageHeading(page) ? pageHeading(page) : text('Speakers', 'Ponentes')}
+            {speakersTitle(page, text, language)}
           </h1>
           {speakers.length === 0 ? (
             <div className="mt-lg">

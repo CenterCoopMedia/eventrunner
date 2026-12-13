@@ -49,6 +49,7 @@ import { eventStorageKey } from '../lib/eventBrowserState.js';
 import AttendeeFeed from '../components/AttendeeFeed.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
+import { IndexShape } from '../components/PageShape.jsx';
 import ProfileSidebar from '../components/ProfileSidebar.jsx';
 import SystemPage from '../components/SystemPage.jsx';
 import ProfilePhoto from '../components/media/ProfilePhoto.jsx';
@@ -469,10 +470,11 @@ export default function Attendees() {
         <AttendeeFeed onFailedChange={setFeedFailed} />
 
         {loading ? (
-          <div className="mt-lg">
-            <LoadingState pageLoad shape="directory" label="Loading the attendee directory…" phase={directoryScope}
+          // The route's loading frame drew this same index (PageShape.jsx).
+          <IndexShape status={(
+            <LoadingState pageLoad inline rows={0} label="Loading the attendee directory…" phase={directoryScope}
               recover onRetry={() => setReadAttempt((value) => value + 1)} />
-          </div>
+          )} />
         ) : failed ? (
           <div className="mt-lg">
             <EmptyState
