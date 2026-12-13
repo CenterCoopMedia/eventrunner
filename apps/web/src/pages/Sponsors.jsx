@@ -56,7 +56,7 @@ export default function Sponsors() {
               />
             </div>
           ) : (
-            <SponsorWall organizations={visible} arrangement={arrangement} />
+            <SponsorWall organizations={visible} arrangement={arrangement} leadsPage />
           )}
         </>
       )}

@@ -30,6 +30,7 @@ import { assetUrl } from '../../lib/mediaSource.js';
 import { useImageSizeSrcSet } from '../../lib/useImageSizeSrcSet.js';
 import { useImageRetry } from '../../lib/useImageRetry.js';
 import { storedImageSize } from '../../lib/storedImageSize.js';
+import { imageLoading } from '../../lib/imageLoading.js';
 
 /**
  * THE CALLER'S BOX DECIDES THE SIZE. The <img> carries the width and height
@@ -49,9 +50,10 @@ import { storedImageSize } from '../../lib/storedImageSize.js';
  *   decorative?: boolean,  // the image carries no information; a miss is silent
  *   sizes?: string,        // the slot's width, for the display sizes
  *   style?: object,        // inline size the caller computes, e.g. a box held before load
+ *   priority?: boolean,    // the page's first visible image; loads at once (lib/imageLoading.js)
  * }} props
  */
-export default function AssetImage({ path, alt = '', className = '', decorative = false, sizes, style }) {
+export default function AssetImage({ path, alt = '', className = '', decorative = false, sizes, style, priority = false }) {
   const url = assetUrl(path);
   const display = useImageSizeSrcSet(path, Boolean(sizes) && Boolean(url));
   // Once the sizes are exhausted, the original gets one retry before it is a
@@ -83,7 +85,7 @@ export default function AssetImage({ path, alt = '', className = '', decorative 
       alt={alt}
       width={size?.width}
       height={size?.height}
-      loading="lazy"
+      {...imageLoading(priority)}
       className={className}
       // Hidden only while the manifest is read, so the alt text does not
       // flash in the slot before the picture.

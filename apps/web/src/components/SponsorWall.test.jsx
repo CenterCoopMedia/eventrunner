@@ -113,6 +113,24 @@ describe('SponsorWall', () => {
     expect(markStep(walls[0])).toBeGreaterThan(markStep(walls[1]));
   });
 
+  it('loads the first logo at once only on the page the wall opens (issue 1938)', () => {
+    // The first tier has no logo, so the first logo is in the next tier.
+    const logos = [
+      org('bare', 'No Logo', 'Presenting'),
+      org('first', 'First Logo', 'Partner', { logoPath: 'branding/first.png' }),
+      org('second', 'Second Logo', 'Partner', { logoPath: 'branding/second.png' }),
+    ];
+    const page = render(<SponsorWall organizations={logos} leadsPage />).container;
+    const [first, second] = page.querySelectorAll('.logo-wall__mark img');
+    expect(first).toHaveAttribute('fetchpriority', 'high');
+    expect(first).not.toHaveAttribute('loading');
+    expect(second).toHaveAttribute('loading', 'lazy');
+
+    const strip = render(<SponsorWall organizations={logos} />).container;
+    expect(strip.querySelectorAll('img[fetchpriority]')).toHaveLength(0);
+    expect(strip.querySelectorAll('img[loading="lazy"]')).toHaveLength(2);
+  });
+
   it('takes the heading level and the id namespace its caller states', () => {
     const { container } = render(
       <SponsorWall organizations={PUBLISHED} level={3} idPrefix="home-tier" />,

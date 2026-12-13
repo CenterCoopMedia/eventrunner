@@ -132,6 +132,20 @@ describe('Speakers', () => {
     expect(present.className).toContain('sm:grid-cols-[14rem,1fr]');
   });
 
+  it('loads the first photo at once and leaves the rest lazy (issue 1938)', () => {
+    speakers = [
+      { ...PROJECTED, headshotPath: null },
+      { ...PROJECTED, id: 'first-photo', slug: 'first-photo', headshotPath: 'speakers/first.jpg' },
+      { ...PROJECTED, id: 'second-photo', slug: 'second-photo', headshotPath: 'speakers/second.jpg' },
+    ];
+    const { container } = renderSpeakers();
+    const [first, second] = container.querySelectorAll('.portrait-shelf__frame img');
+    expect(first).toHaveAttribute('fetchpriority', 'high');
+    expect(first).not.toHaveAttribute('loading');
+    expect(second).toHaveAttribute('loading', 'lazy');
+    expect(container.querySelectorAll('img[fetchpriority="high"]')).toHaveLength(1);
+  });
+
   it('frames a portrait square, never a circle', () => {
     // interface guidelines, User interface: a portrait is square on the
     // brand radius. The size comes from the stylesheet, so that is where
@@ -176,7 +190,7 @@ describe('Speakers', () => {
       await waitFor(() => expect(img).toHaveAttribute('srcset'));
       expect(img).toHaveAttribute(
         'sizes',
-        '(min-width: 80rem) 25vw, (min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw',
+        '(min-width: 80rem) 17rem, (min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw',
       );
     });
   });

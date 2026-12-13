@@ -4,6 +4,7 @@ import { focalPosition, useSizedImageSources } from '../lib/useImageSizeSrcSet.j
 import { isSafeHref } from '../lib/sanitizeHtml.js';
 import { useImageRetry } from '../lib/useImageRetry.js';
 import ImageFigure from './media/ImageFigure.jsx';
+import { imageLoading } from '../lib/imageLoading.js';
 
 // One live content contract; each preset composes its own artwork and marks.
 // Home owns the h1. Schedule's compact treatment supplies artwork only;
@@ -43,7 +44,7 @@ export default function EventHero({
     mediaClassName="event-hero__media"
     legacyCaptionClass="event-hero__caption"
   >
-      <img className="event-hero__art" src={art.src} srcSet={art.srcSet} sizes={art.srcSet ? '100vw' : undefined} onError={art.onError} alt={alt} style={{ objectPosition: focalPosition(image), ...(art.pending ? { visibility: 'hidden' } : null) }} fetchpriority={lazy ? undefined : 'high'} loading={lazy ? 'lazy' : undefined} />
+      <img className="event-hero__art" src={art.src} srcSet={art.srcSet} sizes={art.srcSet ? '100vw' : undefined} onError={art.onError} alt={alt} style={{ objectPosition: focalPosition(image), ...(art.pending ? { visibility: 'hidden' } : null) }} {...imageLoading(!lazy)} />
       {image.demoTransitSign ? (
         <div className="event-hero__sign" aria-hidden="true">
           <WayfindingIcon name="transit" /><span>→</span>

@@ -64,12 +64,15 @@ function afterHero() {
 /**
  * Visible high-priority images (the hero) still loading. A lazy or unrendered
  * one may never load. One with no source yet (its size manifest is still
- * loading) reports complete but loads once the source arrives.
+ * loading) reports complete but loads once the source arrives. One that
+ * starts below the first screen is not the paint the SDK waits for: a list
+ * names its first photo, which can sit far down the page (#1938).
  */
 function loadingHeroes() {
   return [...document.querySelectorAll('img[fetchpriority="high"]')].filter((img) =>
     (!img.complete || !(img.getAttribute('src') || img.getAttribute('srcset')))
-    && img.loading !== 'lazy' && img.checkVisibility?.() !== false);
+    && img.loading !== 'lazy' && img.checkVisibility?.() !== false
+    && img.getBoundingClientRect().top < window.innerHeight);
 }
 
 /**
