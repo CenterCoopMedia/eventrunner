@@ -22,6 +22,13 @@ vi.mock('../contexts/ContentContext.jsx', () => ({
 // The shell reads the flags to leave out a link to a section that is off
 // (lib/linkTargets.js). Every section is on unless a test says otherwise.
 let features = { schedule: true, speakers: true, sponsors: true, updates: true, attendeeDirectory: true };
+// Records when the quote renderer's code is first requested, so a test can
+// see who started it without starting it itself.
+const quoteRequested = vi.hoisted(() => vi.fn());
+vi.mock('./blocks/QuoteBlock.jsx', async (importOriginal) => {
+  quoteRequested();
+  return importOriginal();
+});
 vi.mock('../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ features }),
 }));
@@ -90,9 +97,10 @@ describe('SystemPage', () => {
     blocksBySection = { 'above-one': [quoteBlock('above-one', 'Lead quote')], 'main-one': [textBlock('main-one')] };
     const shape = renderPage({ aboveOnly: true });
     expect(readingOrder(shape.container)).toEqual(['Core']);
+    // The shape itself started the withheld section's code.
+    await vi.waitFor(() => expect(quoteRequested).toHaveBeenCalled());
     const { loadBlockRenderers } = await import('./blocks/registry.jsx');
-    // The withheld section's code started with the shape: nothing is left to load.
-    await vi.waitFor(() => expect(loadBlockRenderers(['quote'])).toBeNull());
+    await loadBlockRenderers(['quote']);
     shape.rerender(<MemoryRouter><SystemPage pageId="schedule" aboveOnly><h1>Core</h1></SystemPage></MemoryRouter>);
     expect(readingOrder(shape.container)).toEqual(['Core']);
     shape.unmount();
