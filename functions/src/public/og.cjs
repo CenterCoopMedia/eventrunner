@@ -823,7 +823,7 @@ function buildEventJsonLd({ event, url, imageUrl = null }) {
 }
 
 /**
- * JSON for a `<script type="application/ld+json">` body. `<`, `>`, and `&`
+ * JSON for a `<script>` data body (ld+json or json). `<`, `>`, and `&`
  * become their JSON unicode escapes, which parse identically and cannot
  * close the script element they sit in.
  *
@@ -835,6 +835,15 @@ function jsonLdPayload(data) {
     .replace(/</g, '\\u003c')
     .replace(/>/g, '\\u003e')
     .replace(/&/g, '\\u0026');
+}
+
+// A directly opened speaker page draws its loading frame from these fields
+// of the speaker's public record, the same record the app's speakers data
+// holds, so the frame's lines match the page before that data loads (#1907).
+const SPEAKER_OUTLINE_FIELDS = ['slug', 'displayName', 'pronouns', 'jobTitle', 'organization', 'headshotPath', 'socialHandles'];
+
+function speakerOutline(speaker) {
+  return Object.fromEntries(SPEAKER_OUTLINE_FIELDS.filter((key) => speaker[key] != null).map((key) => [key, speaker[key]]));
 }
 
 /** The name a speaker projection displays under, or ''. */
@@ -929,6 +938,7 @@ function resolveRouteMeta({ config, subject, path, address, requestedLanguage, s
       title: titled(name),
       description: excerpt(subject.doc.bio) || role || eventDescription,
       ogType: 'profile',
+      speaker: speakerOutline(subject.doc),
     };
   }
   // A page.
@@ -989,6 +999,7 @@ function buildRouteHtml({ template, meta }) {
   if (description) tags.push(`<meta name="twitter:description" content="${description}">`);
   if (image) tags.push(`<meta name="twitter:image" content="${image}">`);
   if (meta.jsonLd) tags.push(`<script type="application/ld+json">${jsonLdPayload(meta.jsonLd)}</script>`);
+  if (meta.speaker) tags.push(`<script type="application/json" id="speaker-outline">${jsonLdPayload(meta.speaker)}</script>`);
   const block = tags.join('\n    ');
 
   const localized = withIcon(meta.language ? setDocumentLanguage(template, meta.language) : template, meta.icon);

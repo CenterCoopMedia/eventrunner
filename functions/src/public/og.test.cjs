@@ -887,6 +887,34 @@ test('routeMeta: a speaker route returns that speaker\'s own tags', async () => 
   assert.ok(res.sent.includes('<meta property="og:type" content="profile">'));
 });
 
+test('routeMeta: a speaker route serves the record its loading frame draws, escaped inside its script', async () => {
+  const docs = {
+    ...SITE_DOCS,
+    'speakers_public/sp-1': {
+      ...SITE_DOCS['speakers_public/sp-1'],
+      pronouns: 'she/her',
+      organization: 'Weekly </script><b>',
+      headshotPath: 'speakers/sp-1.jpg',
+      socialHandles: { Bluesky: '@rae.example' },
+    },
+  };
+  const res = await getRoute(routeHandler({}, docs), '/speakers/rae-okonkwo');
+  const body = res.sent.match(/<script type="application\/json" id="speaker-outline">([^<]*)<\/script>/);
+  assert.ok(body, 'one outline script, not closed early by the record');
+  assert.deepEqual(JSON.parse(body[1]), {
+    slug: 'rae-okonkwo',
+    displayName: 'Rae Okonkwo',
+    pronouns: 'she/her',
+    jobTitle: 'Audience editor',
+    organization: 'Weekly </script><b>',
+    headshotPath: 'speakers/sp-1.jpg',
+    socialHandles: { Bluesky: '@rae.example' },
+  });
+  for (const path of ['/speakers', '/schedule', '/speakers/nobody-here']) {
+    assert.ok(!(await getRoute(routeHandler({}, docs), path)).sent.includes('speaker-outline'), path);
+  }
+});
+
 test('routeMeta: a speaker slug nobody holds is a shell, never the directory page under a person\'s URL', async () => {
   const res = await getRoute(routeHandler(), '/speakers/nobody-here');
   assert.equal(res.statusCode, 200);

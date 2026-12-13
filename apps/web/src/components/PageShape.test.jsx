@@ -164,6 +164,34 @@ describe('PageShape', () => {
     expect(container.querySelectorAll('p.text-body')).toHaveLength(0);
   });
 
+  it('draws a directly opened speaker from the record served in the page (issue 1907)', () => {
+    const served = document.createElement('script');
+    served.type = 'application/json';
+    served.id = 'speaker-outline';
+    served.textContent = JSON.stringify({ slug: 'ann', displayName: 'Ann Example', pronouns: 'she/her', jobTitle: 'Editor', socialHandles: { Bluesky: '@ann' } });
+    document.head.append(served);
+    const drawAt = (path) => render(
+      <MemoryRouter initialEntries={[path]}>
+        <LanguageContext.Provider value={englishLanguage}>
+          <Routes><Route path="/speakers/:slug" element={<PageShape shape="speaker" status={STATUS} />} /></Routes>
+        </LanguageContext.Provider>
+      </MemoryRouter>,
+    );
+    try {
+      const { container, unmount } = drawAt('/speakers/ann');
+      for (const words of ['Ann Example', 'she/her', 'Editor', 'Bluesky: @ann']) {
+        expect(container.querySelector(`[data-label="${words}"]`)).not.toBeNull();
+      }
+      expect(container.querySelector('.page-shape__name')).toBeNull();
+      expect(screen.queryByRole('heading')).toBeNull();
+      unmount();
+      // Another speaker's record is not this page's.
+      expect(drawAt('/speakers/bo').container.querySelector('.page-shape__name')).not.toBeNull();
+    } finally {
+      served.remove();
+    }
+  });
+
   // A client section above each page's core: one text block, so it draws.
   const withNotice = (id) => {
     pages = { [id]: { id, systemPage: true, sections: [{ id: 'notice', label: 'Notice', slot: 'above' }] } };

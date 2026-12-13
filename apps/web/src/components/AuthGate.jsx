@@ -6,36 +6,33 @@
 // routes.jsx wraps each route whose page decides between a signed-in and a
 // signed-out view (SIGNED_IN_ROUTES). A page there must not keep its own
 // auth wait.
-import { useEffect, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useSyncExternalStore } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { signedInHinted } from '../lib/signedInHint.js';
+import { RouteWaitContext } from '../lib/routeLoading.jsx';
 import LoadingState from './LoadingState.jsx';
-import { InFrame } from './routeFrames.jsx';
 
-// On a route with a frame (routeFrames.jsx), the check takes the frame's rows
-// and padding too, so the figure holds still from fallback to page.
-export function AuthChecking({ frame }) {
+// The check draws the route's own wait (DeferredPage.jsx), in its page shape
+// or route frame, so the boxes hold still from check to chunk fallback to page.
+export function AuthChecking() {
   const { text } = usePublicLanguage();
-  return (
-    <InFrame frame={frame}>
-      <LoadingState pageLoad label={text('Checking your sign-in…', 'Comprobando el inicio de sesión…')}
-        rows={frame ? frame.rows : 0} inline={frame?.inline} />
-    </InFrame>
-  );
+  const wait = useContext(RouteWaitContext);
+  const label = text('Checking your sign-in…', 'Comprobando el inicio de sesión…');
+  return wait ? wait(label) : <LoadingState pageLoad label={label} rows={0} />;
 }
 
 /**
  * The route's page, rendered once auth has answered. The page's code still
  * loads during the wait, so the gate adds no request time.
  */
-export function withAuthGate(Page, prefetch, frame) {
+export function withAuthGate(Page, prefetch) {
   function AuthGatedPage(props) {
     const { loading } = useAuth();
     useEffect(() => {
       if (loading) prefetch?.();
     }, [loading]);
-    return loading ? <AuthChecking frame={frame} /> : <Page {...props} />;
+    return loading ? <AuthChecking /> : <Page {...props} />;
   }
   return AuthGatedPage;
 }

@@ -6,6 +6,9 @@ import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRe
  * own on through the same context.
  */
 export const RouteLoadingContext = createContext(null);
+// The route's own wait, drawn with a given status label (DeferredPage.jsx), so
+// a wait before the page, such as the auth check, takes the route's boxes.
+export const RouteWaitContext = createContext(null);
 
 export function createRouteAttempt(clock) {
   return { clock, open: 0, committed: false, settled: false, result: null, speaker: null, lines: 0, onSettle: null };

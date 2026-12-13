@@ -7,11 +7,11 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { onAuthStateChanged } from 'firebase/auth';
 import App from '../App.jsx';
-import { frameSignature } from '../test/frameSignature.js';
+import { activeWait, frameSignature } from '../test/frameSignature.js';
 
 const { gates, held } = vi.hoisted(() => {
   const make = () => { let open; const promise = new Promise((resolve) => { open = resolve; }); return { promise, open }; };
-  const state = { make, current: {} };
+  const state = { make, current: {}, features: null };
   const hold = (name) => async (importOriginal) => {
     await (state.current[name] ??= make()).promise;
     return importOriginal();
@@ -24,9 +24,12 @@ vi.mock('../pages/SpeakerAccept.jsx', held('SpeakerAccept'));
 vi.mock('../pages/SpeakerDashboard.jsx', held('SpeakerDashboard'));
 vi.mock('../pages/SessionPitch.jsx', held('SessionPitch'));
 vi.mock('../pages/Tickets.jsx', held('Tickets'));
+vi.mock('../pages/Attendees.jsx', held('Attendees'));
+vi.mock('../pages/SharedSchedule.jsx', held('SharedSchedule'));
 vi.mock('../lib/configSource.js', () => ({
   subscribeConfigDoc: (docId, onNext) => {
     if (docId === 'event') onNext({ historicalDemo: false });
+    if (docId === 'features' && gates.features) onNext(gates.features);
     return () => {};
   },
 }));
@@ -42,7 +45,10 @@ beforeEach(() => {
     return () => {};
   });
 });
-afterEach(() => { vi.mocked(onAuthStateChanged).mockReset(); });
+afterEach(() => {
+  vi.mocked(onAuthStateChanged).mockReset();
+  gates.features = null;
+});
 
 const ROUTES = [
   { path: '/signin', module: 'Login', fallback: 'Loading sign in…', page: 'Checking your sign-in…' },
@@ -83,6 +89,29 @@ describe('a route fallback in its page frame (issue 1090)', () => {
     await act(async () => { gates.current.SpeakerDashboard.open(); });
     await screen.findByText('Loading your speaker dashboard…', {}, { timeout: 4000 });
     expect(withinMain(container)).toEqual(first);
+  });
+
+  // A signed-in route with a page shape draws the shape during the auth
+  // check too, not a plain wait that the shape then replaces.
+  it.each([
+    { path: '/attendees', module: 'Attendees', fallback: 'Loading attendees…', heading: 'Attendees' },
+    { path: '/schedule/user/u-1', module: 'SharedSchedule', fallback: 'Loading shared schedule…' },
+  ])('$path keeps its shape from the auth check to the fallback', async ({ path, module, fallback, heading }) => {
+    gates.features = { attendeeDirectory: true };
+    gates.current[module] ??= gates.make();
+    const { container } = render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+    // The wait's own boxes too: its shape and the rows it draws.
+    const wait = () => {
+      const node = activeWait(container);
+      return { frame: withinMain(container), className: node.className, shape: node.dataset.loadingShape, rows: node.querySelectorAll('.loading-state__row').length };
+    };
+    await screen.findByText('Checking your sign-in…', {}, { timeout: 4000 });
+    const first = wait();
+    if (heading) expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
+    await act(async () => { signIn(); });
+    await screen.findByText(fallback, {}, { timeout: 4000 });
+    expect(activeWait(container)).toHaveTextContent(fallback);
+    expect(wait()).toEqual(first);
   });
 
   it('keeps the plain fallback on a route without a frame', async () => {
