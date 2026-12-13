@@ -2,7 +2,24 @@
 
 The report measures the entry module and each static JavaScript import required before route interaction. Dynamic route chunks are separate.
 
-## 2026-11-19 – Route-only helpers leave the entry (#1122)
+## 2026-12-13: App Check starts only before an attested request (#625)
+
+After #1919, the SDK loads after the hero, inside the Total Blocking Time window. On rehearsal-nov4 at `36ad56a5`, reCAPTCHA Enterprise, which App Check loaded with the SDK, caused the largest part of the median blocking time: 422 of 890 ms on home at 390 and 819 of 1,297 ms on home at 1440. App Check now starts on the first attested request, when a sign-in form appears, or with the SDK on a signed-in route. An anonymous public page loads no reCAPTCHA.
+
+Local paired runs of `main` at `04712782` and of the change used the hosted build with a reCAPTCHA Enterprise site key, Lighthouse DevTools throttling (slow 4G, 4x CPU, no cache) and 5 runs per page and width. The table shows medians.
+
+| Page | Width | TBT before | TBT after | reCAPTCHA blocking before | LCP before | LCP after |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Home | 390 | 289 ms | 144 ms | 132 ms | 3.07 s | 3.04 s |
+| Home | 1440 | 300 ms | 157 ms | 147 ms | 3.04 s | 3.05 s |
+| `/schedule` | 390 | 270 ms | 137 ms | 136 ms | 3.97 s | 3.94 s |
+| `/schedule` | 1440 | 281 ms | 159 ms | 136 ms | 3.94 s | 3.95 s |
+| `/speakers` | 390 | 270 ms | 121 ms | 135 ms | 3.85 s | 3.85 s |
+| `/speakers` | 1440 | 272 ms | 128 ms | 133 ms | 3.85 s | 3.85 s |
+
+Initial JavaScript grows by 49 gzip bytes in the normal build (132,947 to 132,996). The demo build measures 133,931 gzip bytes against its 133,963 limit. The demo never loads App Check.
+
+
 
 Production builds of `5d286454` and the split used Node 22.23.5 and gzip level 9. Both modes still have three initial JavaScript chunks.
 
