@@ -183,8 +183,9 @@ export const quietActionClass =
 /** The same two actions across a form's full width, for a submit row. */
 export const primaryButtonClass = `${primaryActionClass} w-full`;
 /**
- * A page-wide failure alert. It is fixed over the top of the page, so it
- * appears without moving the page under it (#1580).
+ * A page-wide failure alert. It is fixed over the page, so it appears without
+ * moving the page under it (#1580). It sits at the bottom, where toasts sit,
+ * so it never covers the header's menu, and it is left out of print.
  */
-export const pageAlertClass = 'fixed inset-x-0 top-0 z-50 mx-auto flex w-fit max-w-full flex-wrap items-center gap-xs rounded-brand border-hairline border-rule-hairline bg-surface px-md py-xs text-text-primary';
+export const pageAlertClass = 'no-print fixed inset-x-0 bottom-md z-50 mx-auto flex w-fit max-w-full flex-wrap items-center gap-xs rounded-brand border-hairline border-rule-hairline bg-surface px-md py-xs text-text-primary';
 export const secondaryButtonClass = `${secondaryActionClass} w-full`;
