@@ -22,6 +22,9 @@ const PROJECT_ID = process.env.EVENT_FIREBASE_PROJECT_ID || 'demo-run-of-show';
 const REGION = process.env.EVENT_FIREBASE_REGION || 'us-central1';
 const textSettings = process.env.PLAYWRIGHT_TEXT_SETTINGS === 'true';
 const consoleOnly = process.env.PLAYWRIGHT_CONSOLE_ONLY === 'true';
+// e2e/fragment-landing.spec.js in Chrome and WebKit, on a fixture page that
+// needs no emulator.
+const fragmentLanding = process.env.PLAYWRIGHT_FRAGMENT_LANDING === 'true';
 
 // The dev server the webServer block below launches has to bind the SAME
 // host/port that baseURL/webServer.url (both derived from APP_URL) probe
@@ -63,7 +66,7 @@ function shellQuote(value) {
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: textSettings ? [
+  testMatch: fragmentLanding ? '**/fragment-landing.spec.js' : textSettings ? [
     '**/public-language.spec.js', '**/complete-registration.spec.js',
     '**/admin-nav-layout.spec.js', '**/console-action-feedback.spec.js',
     '**/error-recovery.spec.js',
@@ -81,7 +84,7 @@ export default defineConfig({
   reporter: process.env.CI
     ? [['list'], ['html', { open: 'never', outputFolder: textSettings ? 'playwright-text-settings-report' : 'playwright-report' }]]
     : 'list',
-  globalSetup: './e2e/global-setup.mjs',
+  globalSetup: fragmentLanding ? undefined : './e2e/global-setup.mjs',
   use: {
     baseURL: APP_URL,
     launchOptions: { chromiumSandbox: true },
@@ -89,7 +92,10 @@ export default defineConfig({
     trace: textSettings ? 'off' : 'retain-on-failure',
     screenshot: textSettings ? 'off' : 'only-on-failure',
   },
-  projects: textSettings ? [
+  projects: fragmentLanding ? [
+    { name: 'chrome-fragment', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
+    { name: 'webkit-fragment', use: { ...devices['Desktop Safari'] } },
+  ] : textSettings ? [
     { name: 'chromium-page-zoom', use: { channel: 'chrome', textSettings: 'chrome-zoom' } },
     { name: 'chromium-android-text', use: { ...devices['Pixel 7'], channel: 'chrome', textSettings: 'android-text', reducedMotion: 'reduce' } },
     { name: 'webkit-iphone-text', use: { ...devices['iPhone 15'], textSettings: 'webkit-text', reducedMotion: 'reduce' } },

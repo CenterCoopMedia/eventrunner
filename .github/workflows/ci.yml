@@ -576,6 +576,13 @@ jobs:
           name: browser-text-settings
           path: playwright-text-settings-report/
           retention-days: 7
+      - name: Fragment landing, WebKit + Chromium
+        if: ${{ !cancelled() && matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true' }}
+        env:
+          CHROME_DEVEL_SANDBOX: /opt/google/chrome/chrome-sandbox
+          PLAYWRIGHT_FRAGMENT_LANDING: "true"
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-webkit
+        run: npx playwright test
       - name: Run e2e tests
         id: e2e_journeys
         if: ${{ !cancelled() && steps.chromium_sandbox.outcome == 'success' }}

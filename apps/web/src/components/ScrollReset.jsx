@@ -128,6 +128,53 @@ function focusFragmentTarget(element) {
   element.focus({ preventScroll: true });
 }
 
+/**
+ * Call `onReaderScroll` when the page scrolls with no layout change to
+ * explain it.
+ *
+ * Dragging the scrollbar sends no wheel, touch, pointer or key event to the
+ * document, so a waiting landing must also watch the scroll position. Layout
+ * moves it too: a page that gets shorter clamps the offset, and content that
+ * loads above the reader can trigger scroll anchoring. Both change the
+ * page's scroll height, and a reader's scroll does not. So a scroll that
+ * arrives with a new scroll height records the new offset and height, and a
+ * scroll at the same height cancels. A browser may dispatch a layout scroll
+ * before its MutationObserver callback runs (WebKit does for a clamp), so the
+ * scroll handler makes this check itself. A caller that sees the DOM change
+ * calls `record` as well, so a later height change below the reader, which
+ * fires no scroll, does not leave a stale height that would excuse the
+ * reader's next scroll. Recording the height alone there would hide a
+ * clamp's height change from its later scroll event, so `record` takes the
+ * offset with it.
+ *
+ * @param {() => void} onReaderScroll
+ * @returns {{ record: () => void, stop: () => void }}
+ */
+function watchReaderScroll(onReaderScroll) {
+  const root = document.documentElement;
+  let height;
+  let x;
+  let y;
+  // Height first: reading it lays the page out, which applies any clamp or
+  // anchoring before the offset is read.
+  const record = () => {
+    height = root.scrollHeight;
+    x = window.scrollX;
+    y = window.scrollY;
+  };
+  const onScroll = () => {
+    if (window.scrollX === x && window.scrollY === y) return;
+    if (root.scrollHeight === height) onReaderScroll();
+    else record();
+  };
+  record();
+  window.addEventListener('scroll', onScroll, { passive: true });
+  return {
+    record,
+    stop: () => window.removeEventListener('scroll', onScroll),
+  };
+}
+
 export default function ScrollReset() {
   const { pathname, hash, key, state } = useLocation();
   const navigationType = useNavigationType();
@@ -170,7 +217,9 @@ export default function ScrollReset() {
     /** @returns {boolean} whether the fragment target was found */
     const settle = () => {
       const target = typeof document === 'undefined' ? null : document.getElementById(id);
-      if (!target) return false;
+      // A target the page has not drawn yet, such as the footer held back
+      // while the page loads (index.css), is not there to land on yet.
+      if (!target || target.checkVisibility?.() === false) return false;
       const doc = target.ownerDocument;
       const land = () => {
         const current = doc.getElementById(id);
@@ -189,14 +238,14 @@ export default function ScrollReset() {
         land();
         return true;
       }
-      // Layout and scroll anchoring may move the viewport during a font
-      // swap. Only direct interaction cancels the requested landing.
       const interactionEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'focusin'];
       const cancel = () => {
         cancelLanding = undefined;
         clearTimeout(deadline);
+        scrollWatch.stop();
         for (const type of interactionEvents) doc.removeEventListener(type, cancel, true);
       };
+      const scrollWatch = watchReaderScroll(cancel);
       const finish = () => {
         if (!cancelLanding) return;
         cancel();
@@ -221,13 +270,20 @@ export default function ScrollReset() {
     }
 
     let closed = false;
+    // A reader who scrolls, taps or types has chosen where to read; the
+    // fragment no longer moves them, and the window ending does not either.
+    const waitEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
     const close = () => {
       closed = true;
       observer.disconnect();
       clearTimeout(timer);
+      scrollWatch.stop();
+      for (const type of waitEvents) document.removeEventListener(type, close, true);
     };
+    const scrollWatch = watchReaderScroll(close);
     const observer = new ObserverType(() => {
       if (closed) return;
+      scrollWatch.record();
       if (settle()) close();
     });
     const timer = setTimeout(() => {
@@ -238,6 +294,7 @@ export default function ScrollReset() {
       openAtTop();
     }, FRAGMENT_WINDOW_MS);
     observer.observe(document.documentElement, { childList: true, subtree: true });
+    for (const type of waitEvents) document.addEventListener(type, close, { capture: true, passive: true });
 
     // The next navigation cancels this one. A reader who has moved on is not
     // waiting for the previous page's fragment — and the key changes on

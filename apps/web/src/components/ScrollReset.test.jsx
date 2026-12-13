@@ -5,7 +5,7 @@
 // jsdom has no layout, so window.scrollTo and Element.scrollIntoView are the
 // seams: these assert what the shell ASKS the browser for, including that it
 // never asks for an animation.
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router';
@@ -25,8 +25,21 @@ beforeEach(() => {
 
 afterEach(() => {
   Element.prototype.scrollIntoView = originalScrollIntoView;
+  delete document.documentElement.scrollHeight;
+  window.scrollY = 0;
   vi.useRealTimers();
 });
+
+/**
+ * Layout moves the page to `y` and gives it a new scroll height, and the
+ * browser dispatches the scroll before any observer runs, as WebKit does for
+ * a clamp.
+ */
+function layoutScrolls(y, height) {
+  Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: height });
+  window.scrollY = y;
+  fireEvent.scroll(window);
+}
 
 /**
  * The reset, the moves a reader can make from one page, and three fragment
@@ -119,8 +132,7 @@ describe('ScrollReset, at a fragment that is already there', () => {
       renderAt('/faq');
       fireEvent.click(screen.getByText('Another page, at a heading'));
       // Layout can move the viewport while the browser is loading fonts.
-      window.scrollY = 100;
-      fireEvent.scroll(window);
+      layoutScrolls(100, 2400);
       act(() => { vi.advanceTimersByTime(FRAGMENT_WINDOW_MS); });
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
       await act(async () => { finishFonts(); });
@@ -139,6 +151,22 @@ describe('ScrollReset, at a fragment that is already there', () => {
       renderAt('/faq');
       fireEvent.click(screen.getByText('Another page, at a heading'));
       fireEvent.wheel(document.body);
+      await act(async () => { finishFonts(); });
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    } finally {
+      delete document.fonts;
+    }
+  });
+
+  it('drops the pending landing when the reader drags the scrollbar', async () => {
+    let finishFonts;
+    const ready = new Promise((resolve) => { finishFonts = resolve; });
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready, status: 'loading' } });
+    try {
+      renderAt('/faq');
+      fireEvent.click(screen.getByText('Another page, at a heading'));
+      window.scrollY = 400;
+      fireEvent.scroll(window);
       await act(async () => { finishFonts(); });
       expect(scrollIntoView).not.toHaveBeenCalled();
     } finally {
@@ -197,6 +225,102 @@ describe('ScrollReset, at a fragment that is already there', () => {
 // ContentPage's `#section-<id>` anchors exist only after the chunk loads and
 // the content renders, so a fragment target is normally ABSENT at the moment
 // the navigation happens. A lookup done once, then, finds nothing.
+describe('ScrollReset, at a fragment the page has not drawn yet', () => {
+  /** A footer held back (display: none) until the page arrives, as index.css does. */
+  function renderHeldFooter() {
+    let drawn = false;
+    let draw;
+    function App() {
+      const [arrived, setArrived] = useState(false);
+      draw = () => { drawn = true; setArrived(true); };
+      return (
+        <MemoryRouter initialEntries={['/faq']}>
+          <ScrollReset />
+          <Link to="/travel#site-footer">Travel, at the footer</Link>
+          {arrived ? <p>Travel</p> : null}
+          <footer id="site-footer" ref={(node) => { if (node) node.checkVisibility = () => drawn; }}>Footer</footer>
+        </MemoryRouter>
+      );
+    }
+    render(<App />);
+    scrollTo.mockClear();
+    scrollIntoView.mockClear();
+    return { draw: () => act(async () => draw()) };
+  }
+
+  it('lands on the target once the page draws it, not before', async () => {
+    vi.useFakeTimers();
+    const { draw } = renderHeldFooter();
+    fireEvent.click(screen.getByText('Travel, at the footer'));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    await draw();
+    expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById('site-footer'));
+    act(() => vi.advanceTimersByTime(FRAGMENT_WINDOW_MS));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('stops waiting at the reader\'s first input, and moves them nowhere after', async () => {
+    vi.useFakeTimers();
+    const { draw } = renderHeldFooter();
+    fireEvent.click(screen.getByText('Travel, at the footer'));
+    scrollTo.mockClear();
+    fireEvent.wheel(document);
+    await draw();
+    act(() => vi.advanceTimersByTime(FRAGMENT_WINDOW_MS));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('stops waiting when the reader drags the scrollbar, which sends no input event', async () => {
+    vi.useFakeTimers();
+    const { draw } = renderHeldFooter();
+    fireEvent.click(screen.getByText('Travel, at the footer'));
+    scrollTo.mockClear();
+    // A scroll that leaves the page where it was is not the reader's.
+    fireEvent.scroll(window);
+    window.scrollY = 400;
+    fireEvent.scroll(window);
+    await draw();
+    act(() => vi.advanceTimersByTime(FRAGMENT_WINDOW_MS));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('keeps waiting when a shorter page clamps the offset the reader came from', async () => {
+    const { draw } = renderHeldFooter();
+    window.scrollY = 1200;
+    fireEvent.click(screen.getByText('Travel, at the footer'));
+    // A placeholder gives way to a shorter block, and the offset clamps.
+    layoutScrolls(300, 1100);
+    await draw();
+    expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById('site-footer'));
+  });
+
+  it('stops waiting at one scroll event after the page grew below the reader', async () => {
+    const { draw } = renderHeldFooter();
+    fireEvent.click(screen.getByText('Travel, at the footer'));
+    // A block below the reader loads: the page grows and nothing scrolls.
+    await act(async () => {
+      Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 4000 });
+      document.body.append(document.createElement('div'));
+    });
+    window.scrollY = 400;
+    fireEvent.scroll(window);
+    await draw();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('keeps waiting when scroll anchoring moves the offset', async () => {
+    const { draw } = renderHeldFooter();
+    window.scrollY = 1200;
+    fireEvent.click(screen.getByText('Travel, at the footer'));
+    // An image above the reader loads, and anchoring keeps their place.
+    layoutScrolls(1500, 3300);
+    await draw();
+    expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById('site-footer'));
+  });
+});
+
 describe('ScrollReset, at a fragment that has not rendered yet', () => {
   /** A route whose chunk resolves only when the test says so. */
   function lateRoute() {
