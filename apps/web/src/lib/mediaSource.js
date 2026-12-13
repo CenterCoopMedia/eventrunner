@@ -36,7 +36,8 @@
 // to the rules. Public namespaces allow anonymous reads; profile photos also
 // require the server's validation stamp. `session-materials/` stays closed,
 // and a thumbnail costs no metadata round trip.
-import { imageSizePaths, readImageSizeManifest } from 'shared/imageSizes';
+import { imageSizes } from '@generated/siteContent.js';
+import { imageSizeCopyPath, imageSizePaths, readImageSizeManifest } from 'shared/imageSizes';
 import { isMediaLibraryPath, storageObjectPath } from 'shared/venueFields';
 import { storageBucketName, storageDownloadOrigin } from './firebaseSettings.js';
 import { IS_DEMO } from './demoMode.js';
@@ -221,14 +222,18 @@ const MANIFEST_TIMEOUT_MS = 4000;
 const sizeAnswers = new Map();
 const sizeRequests = new Map();
 
-/** Format candidates from a validated manifest using the current Storage origin. */
-export function formatImageSizeSrcSet(object, read) {
+/**
+ * Format candidates from a validated manifest using the current Storage
+ * origin. `read` is readImageSizeManifest's answer or the publish's copy of
+ * it: each size's path is rebuilt from the generation and its folder width.
+ */
+function formatImageSizeSrcSet(object, read) {
   if (!read?.sizes.length) return null;
   const originalUrl = assetUrl(object);
   if (!originalUrl) return null;
   const candidates = [];
   for (const size of read.sizes) {
-    const url = assetUrl(size.path);
+    const url = assetUrl(imageSizeCopyPath(object, read.generation, size.target));
     if (!url) return null;
     candidates.push(`${url} ${size.width}w`);
   }
@@ -256,12 +261,25 @@ async function fetchImageSizeSrcSet(object, manifestPath) {
  * What is already known about a path's display sizes: the srcset, null for
  * none, or undefined when the manifest has not been read yet.
  *
+ * The publish reads each public image's manifest and ships its copies
+ * (scripts/generate-content.cjs readPublishedImages), so the page's first
+ * visible picture starts its request with the page instead of after a
+ * manifest round trip (#1938). A set that cannot be formatted is not kept,
+ * so the manifest is read instead.
+ *
  * @param {unknown} path
  * @returns {string|null|undefined}
  */
 export function peekImageSizeSrcSet(path) {
   const object = storagePath(path);
   if (!object || !imageSizePaths(object) || !assetUrl(object)) return null;
+  // imageSizePaths admits only `folder/id/name.ext` keys, so no inherited
+  // property name (`constructor`) reaches this lookup.
+  const published = imageSizes[object];
+  if (published && !sizeAnswers.has(object)) {
+    const srcSet = formatImageSizeSrcSet(object, published);
+    if (srcSet) sizeAnswers.set(object, srcSet);
+  }
   return sizeAnswers.has(object) ? sizeAnswers.get(object) : undefined;
 }
 

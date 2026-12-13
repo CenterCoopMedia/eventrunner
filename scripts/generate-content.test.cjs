@@ -433,8 +433,8 @@ test('publishes image dimensions and every image\'s copies', async () => {
     [hall]: { width: 1200, height: 800 },
     [headshot]: { width: 1200, height: 800 },
   });
-  // Copies are [folder width, real width] pairs; the page rebuilds each path.
-  const copies = { width: 1200, generation: '7', copies: [[320, 320]] };
+  // Each copy is named by its folder width; the page rebuilds its path.
+  const copies = { width: 1200, generation: '7', sizes: [{ width: 320, target: 320 }] };
   assert.deepEqual(snapshot.imageSizes, { [foyer]: copies, [hall]: copies, [headshot]: copies });
   const emitted = emitSiteContent(snapshot.content, snapshot.imageDimensions, snapshot.imageSizes);
   assert.match(

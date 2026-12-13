@@ -157,14 +157,15 @@ async function readPublishedImages(content, storageBucket, fetchImpl, imagePaths
       }
       // The page offers these sizes at its first render instead of reading
       // the manifest again, so a first visible image starts its request
-      // with the page (#1938; lib/useImageSizeSrcSet.js). This ships in the
-      // first script of every page, so it holds only what names each copy
-      // (imageSizeCopyPath): [folder width, real width] pairs, not paths.
+      // with the page (#1938; lib/mediaSource.js peekImageSizeSrcSet). This
+      // ships in the first script of every page, so it holds only what names
+      // each copy (imageSizeCopyPath): its folder width and real width, not
+      // its path.
       if (manifest?.sizes.length) {
         imageSizes[object] = {
           width: manifest.width,
           generation: manifest.generation,
-          copies: manifest.sizes.map(({ target, width }) => [target, width]),
+          sizes: manifest.sizes.map(({ target, width }) => ({ width, target })),
         };
       }
     }

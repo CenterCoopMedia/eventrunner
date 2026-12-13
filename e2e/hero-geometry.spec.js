@@ -128,7 +128,7 @@ test('published hero artwork skips the manifest and preserves the box and crop',
   const manifest = 'cms-images/published-hero/_sizes/manifest.json';
   const alt = 'A published photo of the venue';
   const block = { section: 'hero', field: 'image', blockType: 'image', url: original, alt, visible: true };
-  const snapshot = { [original]: { width: 1280, generation: '7', copies: [[320, 320]] } };
+  const snapshot = { [original]: { width: 1280, generation: '7', sizes: [{ width: 320, target: 320 }] } };
   const [originalImage, copyImage] = await Promise.all([1280, 320].map((width) => sharp({
     create: { width, height: width / 2, channels: 3, background: { r: 0, g: 0, b: 128 } },
   }).webp().toBuffer()));

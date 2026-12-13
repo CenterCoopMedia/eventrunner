@@ -23,13 +23,8 @@ const PUBLISHED = 'speaker-photos/spk-2/d4e5f6/lead.jpg';
 const imageSizeSrcSetMock = vi.fn(async (path) => srcSetFor(path));
 vi.mock('../../lib/mediaSource.js', () => ({
   assetUrl: (path) => (typeof path === 'string' && path ? `https://cdn.example.org/${path}` : null),
-  formatImageSizeSrcSet: (path, read) => (read ? srcSetFor(path) : null),
   imageSizeSrcSet: (path) => imageSizeSrcSetMock(path),
-  peekImageSizeSrcSet: () => undefined,
-}));
-vi.mock('@generated/siteContent.js', async (importOriginal) => ({
-  ...await importOriginal(),
-  imageSizes: { [PUBLISHED]: { width: 1254, generation: '7', copies: [[320, 320]] } },
+  peekImageSizeSrcSet: (path) => (path === PUBLISHED ? srcSetFor(path) : undefined),
 }));
 
 const { default: AssetImage } = await import('./AssetImage.jsx');
