@@ -389,6 +389,8 @@ test('publishes library image dimensions and gives hero copies priority', async 
       image('hall-again', hall),
       { ...image('foyer', foyer), section: 'hero' },
       { ...image('missing', missing), section: 'hero' },
+      // Reused below the hero, it keeps the hero's place in the read order.
+      image('foyer-again', foyer),
       image('external', 'https://example.org/photo.jpg'),
       { ...image('unpublished', privateImage, false), section: 'hero' },
     ],

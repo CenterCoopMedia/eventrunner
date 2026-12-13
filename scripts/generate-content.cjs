@@ -107,7 +107,8 @@ async function readPublishedImages(content, storageBucket, fetchImpl, imagePaths
     const object = storageObjectPath(block.url);
     if (!isMediaLibraryPath(object)) continue;
     if (block.section === 'hero') heroPaths.add(object);
-    wanted.set(object, block.section === 'hero' ? 0 : 1);
+    // An image used in the hero and in a later block keeps the hero's rank.
+    wanted.set(object, Math.min(wanted.get(object) ?? 1, block.section === 'hero' ? 0 : 1));
   }
   // The header logo is on every page's first paint, so it ranks with the hero.
   if (isMediaLibraryPath(headerLogoPath)) wanted.set(headerLogoPath, 0);
