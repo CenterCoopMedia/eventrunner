@@ -95,6 +95,7 @@ import { IS_DEMO } from '../lib/demoMode.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useMediaQuery } from '../lib/viewport.js';
 import { useImageRetry } from '../lib/useImageRetry.js';
+import { returnFocus } from '../utils/returnFocus.js';
 
 // The feedback dialog and the change request dialog (issue #188) each sit
 // behind a flag that is off by default and open only on a press, so they
@@ -345,7 +346,7 @@ export default function Layout() {
     if (event.key !== 'Escape' || !menuOpen) return;
     event.stopPropagation();
     setMenuOpen(false);
-    menuButtonRef.current?.focus();
+    returnFocus(menuButtonRef.current);
   };
   const closeMenuOnLink = (event) => {
     if (!event.target.closest('a') || !menuOpen) return;
@@ -544,7 +545,7 @@ export default function Layout() {
               if (event.key !== 'Escape' || !event.currentTarget.open) return;
               event.stopPropagation();
               event.currentTarget.open = false;
-              event.currentTarget.querySelector('summary').focus();
+              returnFocus(event.currentTarget.querySelector('summary'));
             }}>
               <summary className={`touch-target font-data text-caption border-b-strong ${moreIsActive
                 ? 'border-b-rule-strong font-semibold text-text-primary'

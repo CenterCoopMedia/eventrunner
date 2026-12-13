@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import RoleSwitcher from './RoleSwitcher.jsx';
 import { quietActionClass } from './controlClasses.js';
+import { returnFocus } from '../utils/returnFocus.js';
 import './PublicDialog.css';
 
 const PHONE_VIEWPORT = '(max-width: 767px)';
@@ -29,7 +30,7 @@ export default function AccountMenu({ account }) {
     setOpen(false);
     if (menu.current) menu.current.open = false;
     closeSheet(dialog.current);
-    trigger.current?.focus();
+    returnFocus(trigger.current);
   };
 
   useEffect(() => {

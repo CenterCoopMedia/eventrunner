@@ -27,6 +27,7 @@ import {
   downloadIcs,
   icsFileName,
 } from '../../utils/calendar.js';
+import { returnFocus } from '../../utils/returnFocus.js';
 import { rowActionClass } from './sessionActionClass.js';
 import ExternalLink from '../ExternalLink.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
@@ -43,7 +44,7 @@ export default function CalendarMenu({ eventConfig, session }) {
 
   const close = useCallback(() => {
     setOpen(false);
-    triggerRef.current?.focus();
+    returnFocus(triggerRef.current);
   }, []);
 
   // The session's time could not be resolved (spec: fail soft) — nothing to

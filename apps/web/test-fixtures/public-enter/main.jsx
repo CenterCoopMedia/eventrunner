@@ -7,6 +7,7 @@ import CalendarMenu from '../../src/components/session/CalendarMenu.jsx';
 import CallingPoints from '../../src/components/CallingPoints.jsx';
 import FaqItemBlock from '../../src/components/blocks/FaqItemBlock.jsx';
 import { StepList } from '../../src/components/forms/Stepper.jsx';
+import { DemoBannerContent } from '../../src/components/DemoBanner.jsx';
 import '@generated/theme.css';
 import '../../src/index.css';
 
@@ -19,7 +20,7 @@ const steps = [{ slug: 'first', title: 'First', state: 'todo' }, { slug: 'review
 
 createRoot(document.getElementById('root')).render(
   <MemoryRouter>
-    <EventConfigContext.Provider value={{ eventConfig }}>
+    <EventConfigContext.Provider value={{ eventConfig, theme: {}, setDemoTheme() {} }}>
       <main>
         <h1>Public enter component fixture</h1>
         <section id="account"><AccountMenu account={account} /></section>
@@ -28,6 +29,7 @@ createRoot(document.getElementById('root')).render(
         <section id="faq"><FaqItemBlock block={{ question: 'A question', answer: '<p><a href="#answer">Answer link</a></p>' }} /></section>
         <section id="public-steps"><StepList steps={steps} current={0} hrefFor={(step) => `/${step.slug}`} wide={false} /></section>
         <section id="admin-steps"><StepList steps={steps} current={0} hrefFor={(step) => `/${step.slug}`} wide={false} tier="admin" /></section>
+        <section id="demo"><DemoBannerContent /></section>
       </main>
     </EventConfigContext.Provider>
   </MemoryRouter>,
