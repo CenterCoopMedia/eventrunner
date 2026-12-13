@@ -70,6 +70,7 @@ import { useDeviceBookmarks } from '../hooks/useDeviceBookmarks.js';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link, PublicNavLink as NavLink } from './PublicLink.jsx';
+import { useRestoringSession } from './AuthGate.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { statedPageLayout } from '../lib/pageLayout.js';
 import { buildNavItems, TOP_MENU_SIZE } from '../lib/siteNavigation.js';
@@ -214,10 +215,12 @@ function HeaderNavLink({ item, onClick }) {
 // (`authStalled`) offers "Sign in" again, so a reader always has a way in;
 // Login.jsx says what is wrong there.
 //
-// Every label sits in one grid cell at every state, sized at the active
-// weight: the box is as wide as the widest label set in semibold whether it
-// waits, says "Sign in" or "Dashboard", or marks the current page, so the
-// answer arriving moves nothing in the header.
+// The slot is sized for the answer it expects, so the answer arriving moves
+// nothing: "Dashboard" when the browser remembers a signed-in session
+// (lib/signedInHint.js), "Sign in" otherwise, at the weight that answer
+// will have on this page. The word is CSS content, so it stays out of the
+// page's text. The settled control is unchanged: it is sized to its own
+// label, as before. A stale hint costs one resize when auth answers.
 //
 // `end` is the same question the nav items answer (lib/siteNavigation.js
 // `children`): does this route own a subtree the item should stay marked
@@ -233,18 +236,6 @@ const ACCOUNT_SIGNED_OUT = Object.freeze({ to: '/signin', label: 'Sign in', end:
 // was not: the day the dashboard grows children, an end match would quietly
 // stop marking the control while the reader is inside the section it names.
 const ACCOUNT_SIGNED_IN = Object.freeze({ to: '/dashboard', label: 'Dashboard', end: false });
-
-/** Every account label in one cell (index.css); only `shown` is text. */
-function AccountLabels({ labels, shown }) {
-  return (
-    <span className="site-account-label">
-      {shown ? <span>{shown}</span> : null}
-      {labels.map((label) => (
-        <span key={label} className="site-account-label__reserve" data-reserve={label} aria-hidden="true" />
-      ))}
-    </span>
-  );
-}
 
 /**
  * Tailwind's font-weight utilities by name. Deliberately a closed list and
@@ -479,7 +470,11 @@ export default function Layout() {
     ? { ...ACCOUNT_SIGNED_IN, to: accountViews.current?.to ?? '/dashboard' }
     : ACCOUNT_SIGNED_OUT;
 
-  const accountLabels = [text(ACCOUNT_SIGNED_OUT.label, 'Iniciar sesión'), text(ACCOUNT_SIGNED_IN.label, 'Panel personal')];
+  const restoringSession = useRestoringSession();
+  const expected = restoringSession
+    ? { ...ACCOUNT_SIGNED_IN, to: accountViews.current?.to ?? '/dashboard', words: text(ACCOUNT_SIGNED_IN.label, 'Panel personal') }
+    : { ...ACCOUNT_SIGNED_OUT, words: text(ACCOUNT_SIGNED_OUT.label, 'Iniciar sesión') };
+  const expectedActive = Boolean(matchPath({ path: expected.to, end: expected.end }, pathname));
 
   const accountActions = (
     <ul
@@ -496,12 +491,12 @@ export default function Layout() {
       ) : null}
       <li className={compactHeader ? 'grid w-full' : undefined}>
         {authLoading && !authStalled ? (
-          <span className={`${quietActionClass} pointer-events-none`} aria-hidden="true" data-account-slot="">
-            <AccountLabels labels={accountLabels} shown={null} />
+          <span className={`${accountClass({ isActive: expectedActive })} pointer-events-none`} aria-hidden="true" data-account-slot="">
+            <span className="site-account-slot__reserve" data-reserve={expected.words} />
           </span>
         ) : (
           <NavLink to={account.to} end={account.end} className={accountClass}>
-            <AccountLabels labels={accountLabels} shown={user ? accountLabels[1] : accountLabels[0]} />
+            {user && !authLoading ? text(account.label, 'Panel personal') : text(account.label, 'Iniciar sesión')}
           </NavLink>
         )}
       </li>

@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import { FOCUS_RING_ATTRIBUTE } from '../lib/scrollToTop.js';
+import { rememberSignedIn } from '../lib/signedInHint.js';
 import * as chunkReload from '../lib/chunkReload.js';
 import { isRoutePrefetchPending, routePage } from '../lib/routePage.jsx';
 import { IMAGE_RETRY_DELAY_MS } from '../lib/useImageRetry.js';
@@ -854,8 +855,8 @@ describe('Layout account control', () => {
 
   it('holds a neutral slot, not sign-in, while the auth handshake is still in flight', () => {
     // `loading` is the wait before onAuthStateChanged has answered. A
-    // signed-in reader is restoring then, so neither answer is offered
-    // (#957): the slot keeps the control's box and says nothing.
+    // signed-in reader may be restoring then, so neither answer is offered
+    // (#957): the slot keeps the expected control's box and says nothing.
     const { container } = renderShell({}, { user: null, loading: true });
     const actions = container.querySelector('.site-header-account-actions');
     expect(actions.querySelector('a[href="/signin"]')).toBeNull();
@@ -863,7 +864,23 @@ describe('Layout account control', () => {
     const slot = actions.querySelector('[data-account-slot]');
     expect(slot).toHaveAttribute('aria-hidden', 'true');
     expect(slot.textContent).toBe('');
-    expect([...slot.querySelectorAll('[data-reserve]')].map((reserve) => reserve.dataset.reserve)).toEqual(['Sign in', 'Dashboard']);
+    // No remembered session: the expected answer is "Sign in".
+    expect(slot.querySelector('[data-reserve]')).toHaveAttribute('data-reserve', 'Sign in');
+  });
+
+  it('sizes the slot for the dashboard when the browser remembers a signed-in session', () => {
+    rememberSignedIn(true);
+    try {
+      const { container } = renderShell({}, { user: null, loading: true });
+      expect(container.querySelector('[data-account-slot] [data-reserve]')).toHaveAttribute('data-reserve', 'Dashboard');
+    } finally {
+      rememberSignedIn(false);
+    }
+  });
+
+  it('sets the slot at the active weight when the expected answer is the current page', () => {
+    const { container } = renderShell({}, { path: '/signin', user: null, loading: true });
+    expect(container.querySelector('[data-account-slot]')).toHaveClass('font-semibold');
   });
 
   it('does not offer the dashboard until the handshake has actually answered', () => {
@@ -873,13 +890,10 @@ describe('Layout account control', () => {
     expect(container.querySelector('[data-account-slot]')).not.toBeNull();
   });
 
-  it('reserves every answer in the same cell, so the control keeps its width', () => {
-    const reserves = (link) => [...link.querySelectorAll('[data-reserve]')].map((reserve) => reserve.dataset.reserve);
-    const signedOut = renderShell({}, { user: null, loading: false });
-    expect(reserves(accountLink(signedOut.container))).toEqual(['Sign in', 'Dashboard']);
-    signedOut.unmount();
-    const signedIn = renderShell({}, { user: { uid: 'u1' }, loading: false });
-    expect(reserves(signedIn.container.querySelector('header a[href="/dashboard"]'))).toEqual(['Sign in', 'Dashboard']);
+  it('keeps the settled control sized to its own label', () => {
+    const { container } = renderShell({}, { user: null, loading: false });
+    expect(accountLink(container).textContent).toBe('Sign in');
+    expect(accountLink(container).querySelector('[data-reserve]')).toBeNull();
   });
 
   it('offers sign-in again once a stalled handshake gives up waiting', () => {

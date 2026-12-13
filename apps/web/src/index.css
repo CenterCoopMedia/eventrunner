@@ -2154,14 +2154,10 @@
     margin-inline-start: auto; min-inline-size: 0; max-inline-size: 100%;
   }
   .site-header-account-actions[hidden] { display: none; }
-  /* Every account label in one cell, so the control keeps one width through
-     the auth wait, either answer and its active state (#957). The reserves
-     are CSS content at the active weight: they size the cell but stay out of
-     the page's text. */
-  .site-account-label { display: grid; }
-  .site-account-label > * { grid-area: 1 / 1; }
-  .site-account-label__reserve { visibility: hidden; font-weight: var(--weight-semibold); }
-  .site-account-label__reserve::before { content: attr(data-reserve); }
+  /* The account slot's expected word sizes it during the auth wait (#957).
+     It is CSS content, so it stays out of the page's text. */
+  .site-account-slot__reserve { visibility: hidden; }
+  .site-account-slot__reserve::before { content: attr(data-reserve); }
   .site-header-actions {
     display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm);
     min-inline-size: 0; max-inline-size: 100%;
