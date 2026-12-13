@@ -84,11 +84,13 @@
   scroll-padding-top: calc(var(--admin-table-head-height, 0px) + var(--space-xs));
 }
 
-/* The root holds the scrollbar's room on every page (index.css, #1947). On
-   a short admin page that room is empty canvas, so the canvas takes the
-   admin ground, not the public surface. */
-html:has(.admin-room) {
-  background-color: rgb(var(--admin-ground-rgb));
+/* From 76rem the root holds the scrollbar's room (index.css, #1947). On a
+   short admin page that room is empty canvas, so the canvas takes the admin
+   ground, not the public surface. */
+@media (min-width: 76rem) {
+  html:has(.admin-room) {
+    background-color: rgb(var(--admin-ground-rgb));
+  }
 }
 
 /* The title band scrolls on phones and when it needs over half the
