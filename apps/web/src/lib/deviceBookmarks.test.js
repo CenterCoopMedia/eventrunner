@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let store;
+// The store and its changes, loaded together after each module reset.
+const load = async () => ({ ...(await import('./deviceBookmarks.js')), ...(await import('./deviceBookmarkChanges.js')) });
 beforeEach(async () => {
   vi.resetModules();
   localStorage.clear();
-  store = await import('./deviceBookmarks.js');
+  store = await load();
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
@@ -14,11 +16,11 @@ describe('browser session saves', () => {
     store.setDeviceBookmarked('session-one', true);
     store.setDeviceBookmarked('session-two', true);
     vi.resetModules();
-    const reopened = await import('./deviceBookmarks.js');
+    const reopened = await load();
     expect(reopened.getDeviceBookmarks().ids).toEqual(['session-one', 'session-two']);
     vi.stubEnv('VITE_FIREBASE_PROJECT_ID', 'another-event');
     vi.resetModules();
-    const another = await import('./deviceBookmarks.js');
+    const another = await load();
     expect(another.DEVICE_BOOKMARK_KEY).not.toBe(reopened.DEVICE_BOOKMARK_KEY);
     expect(another.getDeviceBookmarks().ids).toEqual([]);
     another.setDeviceBookmarked('other-session', true);

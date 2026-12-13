@@ -164,52 +164,25 @@ export function AuthProvider({ children }) {
   }, [loading]);
   const authStalled = loading && authWaitEnded;
 
-  // Admin probes (see module comment). Run once per signed-in user, and
-  // again on refreshAdminStatus. A permission-denied answer on the first
-  // means "not an admin", and on the second "an admin, but not an
-  // operator"; any other failure of the second leaves the tier unknown.
+  // Admin probes (see module comment and lib/adminProbe.js). Run once per
+  // signed-in user, and again on refreshAdminStatus.
   //
-  // Only the server's answer counts (issue #1318). With the server
-  // unreachable, getDocs resolves from the local cache, and an empty cache
-  // answer looks like an allowed read. A cache answer is therefore a failed
-  // check: the gate shows "We could not check your admin access" with a
-  // retry, never the shell. The one exception is an admin this page session
-  // already confirmed with the server: a failed recheck keeps that verdict,
-  // so a network blip mid-session does not close the shell, and asks the
-  // server again until it answers (see the retry effect below). The server
-  // still refuses every admin call it does not authorize.
+  // A failed check, including a probe module that could not load, shows
+  // "We could not check your admin access" with a retry, never the shell.
+  // The one exception is an admin this page session already confirmed with
+  // the server: a failed recheck keeps that verdict, so a network blip
+  // mid-session does not close the shell, and asks the server again until it
+  // answers (see the retry effect below). The server still refuses every
+  // admin call it does not authorize.
   useEffect(() => {
     if (!user) return undefined;
     let cancelled = false;
-    const probe = (name) => loadFirebase().then(({ db, getDocs, query, collection, limit }) =>
-      getDocs(query(collection(db, name), limit(1)))).then(
-        (snapshot) => (snapshot?.metadata?.fromCache === false ? 'ok' : 'error'),
-        (err) => (err?.code === 'permission-denied' ? 'denied' : 'error'),
-      );
-    (async () => {
-      const [drafts, logs] = await Promise.all([
-        probe('cmsContent_drafts'),
-        probe('admin_logs'),
-      ]);
+    import('../lib/adminProbe.js').then(({ probeAdmin }) => probeAdmin()).catch(() => null).then((answer) => {
       if (cancelled) return;
-      if (drafts === 'error') {
-        setVerdict((current) => (current?.user === user && current.status === 'admin'
-          ? { ...current, recheckPending: true }
-          : { user, status: 'denied', tier: null, checkFailed: true }));
-        return;
-      }
-      const isAnyAdmin = drafts === 'ok';
-      let tier = null;
-      if (isAnyAdmin) {
-        tier = logs === 'ok' ? 'operator' : logs === 'denied' ? 'staff' : 'unknown';
-      }
-      setVerdict({
-        user,
-        status: isAnyAdmin ? 'admin' : 'denied',
-        tier,
-        checkFailed: false,
-      });
-    })();
+      setVerdict(answer ? { user, ...answer, checkFailed: false } : (current) => (current?.user === user && current.status === 'admin'
+        ? { ...current, recheckPending: true }
+        : { user, status: 'denied', tier: null, checkFailed: true }));
+    });
     return () => {
       cancelled = true;
     };
@@ -259,16 +232,7 @@ export function AuthProvider({ children }) {
   // (bounded) and then asks for a new click instead of opening the popup late.
   const signInWithGoogle = useCallback(
     async () => {
-      if (loading) {
-        const { OtpRequestError, startedFirebase } = await signInRequests();
-        await startedFirebase();
-        throw new OtpRequestError({
-          code: 'auth-ready-now',
-          status: 0,
-          message: 'Sign-in is ready now. Select Continue with Google again.',
-          spanish: 'El inicio de sesión ya está listo. Vuelve a seleccionar Continuar con Google.',
-        });
-      }
+      if (loading) return (await signInRequests()).askAgainWhenReady();
       const { auth, signInWithPopup, GoogleAuthProvider } = await loadFirebase();
       return signInWithPopup(auth, new GoogleAuthProvider());
     },
@@ -285,34 +249,7 @@ export function AuthProvider({ children }) {
 
   // Step 2: one failure shape for every miss (no oracle), then the custom
   // token signs the browser in.
-  const verifyOtpCode = useCallback(async ({ challengeId, email, code }) => {
-    const { OtpRequestError, postJson, startedFirebase } = await signInRequests();
-    const { auth, signInWithCustomToken } = await startedFirebase();
-    const requestUser = auth.currentUser;
-    const { token } = await postJson('verifyOtpCode', {
-      challengeId,
-      email,
-      code,
-    });
-    if (auth.currentUser !== requestUser) {
-      throw new OtpRequestError({
-        code: 'auth-changed',
-        status: 0,
-        message: 'Your signed-in account changed. Request a new code to continue.',
-      });
-    }
-    const credential = await signInWithCustomToken(auth, token);
-    const refreshedUser = credential?.user;
-    if (refreshedUser?.uid) {
-      // Same-UID sign-in replaces Firebase's user without an auth-state
-      // event. Ignore a returned object once Firebase has moved on to a
-      // different user, sign-out, or newer credential.
-      setUser((currentUser) => currentUser?.uid === refreshedUser.uid && auth.currentUser === refreshedUser
-        ? refreshedUser
-        : currentUser);
-    }
-    return credential;
-  }, []);
+  const verifyOtpCode = useCallback(async (request) => (await signInRequests()).verifyOtp(request, setUser), []);
 
   const signOut = useCallback(async () => {
     const { auth, signOut } = await loadFirebase();

@@ -219,6 +219,7 @@ describe('admin route gating', () => {
     const original = adminRoute.Component;
     const entry = await import('./AdminApp.jsx');
     await import('./pages/AdminOverview.jsx');
+    await import('../lib/adminProbe.js');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     let finishEntry;
     let finishOverview;

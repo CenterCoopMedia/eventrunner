@@ -5,7 +5,8 @@ import { useProfile } from '../../contexts/ProfileContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useDeviceBookmarks } from '../../hooks/useDeviceBookmarks.js';
 import { readBookmarkImportVisibility, setSessionBookmarked } from '../../lib/bookmarksSource.js';
-import { getDeviceBookmarks, removeDeviceBookmarks, setDeviceMergePending } from '../../lib/deviceBookmarks.js';
+import { getDeviceBookmarks } from '../../lib/deviceBookmarks.js';
+import { removeDeviceBookmarks, setDeviceMergePending } from '../../lib/deviceBookmarkChanges.js';
 import { quietActionClass } from '../controlClasses.js';
 
 // Account changes or a remount may arrive while a request is in flight.

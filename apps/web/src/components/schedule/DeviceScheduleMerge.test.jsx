@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import DeviceScheduleMerge from './DeviceScheduleMerge.jsx';
-import { DEVICE_BOOKMARK_KEY, getDeviceBookmarks, removeDeviceBookmarks,
-  setDeviceBookmarked, setDeviceMergePending } from '../../lib/deviceBookmarks.js';
+import { DEVICE_BOOKMARK_KEY, getDeviceBookmarks } from '../../lib/deviceBookmarks.js';
+import { removeDeviceBookmarks, setDeviceBookmarked, setDeviceMergePending } from '../../lib/deviceBookmarkChanges.js';
 
 const state = vi.hoisted(() => ({
   user: { uid: 'account-one' }, access: true, confirmed: true, status: 'ready',

@@ -37,8 +37,7 @@ import { useAuth } from './AuthContext.jsx';
 
 // The account document is read only after Firebase reports a signed-in user,
 // which is after first paint, so its source loads with that read.
-const loadProfileSource = () => Promise.all([import('../lib/profileSource.js'), import('shared/profile')])
-  .then(([source, { isProfileComplete }]) => ({ ...source, isProfileComplete }));
+const loadProfileSource = () => import('../lib/profileSource.js');
 
 const ProfileContext = createContext(null);
 
@@ -59,25 +58,10 @@ export function ProfileProvider({ children }) {
     if (!uid) return undefined;
     let current = true;
     let unsubscribe = () => {};
-    loadProfileSource().then(({ subscribeOwnProfile, isProfileComplete }) => {
-      if (!current) return;
-      unsubscribe = subscribeOwnProfile(
-        uid,
-        (next) => {
-          // A callback that lands after this subscription ended must not
-          // overwrite the next account's document. A new document is not
-          // confirmed until the server says so.
-          if (current) setAccount((prev) => ({ uid, profile: next, seeded: next != null, confirmed: false,
-            ready: next != null && prev.uid === uid && prev.ready, complete: isProfileComplete(next) }));
-        },
-        (confirmed) => {
-          if (current) setAccount((prev) => {
-            if (prev.uid !== uid) return prev;
-            const ready = prev.ready || (confirmed && prev.seeded);
-            return prev.confirmed !== confirmed || prev.ready !== ready ? { ...prev, confirmed, ready } : prev;
-          });
-        },
-      );
+    import('../lib/ownAccount.js').then(({ watchOwnAccount }) => {
+      // A callback that lands after this subscription ended must not
+      // overwrite the next account's document.
+      if (current) unsubscribe = watchOwnAccount(uid, (update) => { if (current) setAccount(update); });
     });
     // A failed import stays unhandled on purpose: AsyncChunkRecovery reloads
     // onto the current build once and then shows its reload control.
