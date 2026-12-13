@@ -38,8 +38,11 @@ vi.mock('../pages/NotFound.jsx', () => ({ default: () => <p>Not found page</p> }
 const { EventConfigProvider } = await import('../contexts/EventConfigContext.jsx');
 const { AuthProvider, useAuth } = await import('../contexts/AuthContext.jsx');
 const { ProfileProvider, useProfile } = await import('../contexts/ProfileContext.jsx');
-// ProfileProvider imports its source after sign-in; loading it here keeps
-// that import inside a microtask in the tests that fake setTimeout.
+// ProfileProvider imports its account listener and its source after
+// sign-in. pushAccount waits with microtask flushes only, and a module's
+// first load can need more than that, so every module that ProfileProvider
+// imports on demand loads here.
+await import('../lib/ownAccount.js');
 await import('../lib/profileSource.js');
 await import('shared/profile');
 const { default: AttendeeFeed } = await import('./AttendeeFeed.jsx');
