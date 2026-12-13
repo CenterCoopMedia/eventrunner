@@ -4,16 +4,14 @@ import { installChunkReload } from './chunkReload.js';
 vi.unmock('./firebaseLoader.js');
 vi.unmock('./firebaseSettings.js');
 
-let frames;
 let imported;
 
 beforeEach(() => {
   vi.resetModules();
-  frames = [];
   imported = 0;
   history.replaceState(null, '', '/');
   localStorage.clear();
-  vi.stubGlobal('requestAnimationFrame', (callback) => { frames.push(callback); return frames.length; });
+  vi.stubGlobal('requestAnimationFrame', (callback) => { callback(0); return 0; });
   vi.doMock('../firebase.js', () => {
     imported += 1;
     return { auth: {}, db: {}, appCheckHeaders: async () => ({ 'X-Firebase-AppCheck': 'test-attestation' }) };
@@ -28,19 +26,57 @@ afterEach(() => {
   history.replaceState(null, '', '/');
 });
 
-function paint() { frames.shift()(0); frames.shift()(16); }
-
 describe('Firebase startup', () => {
-  it('starts after a painted frame without advancing a timer and shares one load', async () => {
-    const { firebaseReady, loadFirebase } = await import('./firebaseLoader.js');
+  it('waits for a code-split page to commit, then opens without a hero', async () => {
+    const { createElement, Suspense, act } = await import('react');
+    const { createRoot } = await import('react-dom/client');
+    const { routePage } = await import('./routePage.jsx');
+    const { firebaseReady, isFirebaseLoading, loadFirebase } = await import('./firebaseLoader.js');
+    let arrive;
+    const page = routePage(() => new Promise((resolve) => { arrive = resolve; }));
+    const root = createRoot(document.createElement('div'));
+    await act(async () => root.render(createElement(Suspense, { fallback: null }, createElement(page.Component))));
     const ready = firebaseReady();
-    expect(imported).toBe(0);
-    frames.shift()(0);
-    expect(imported).toBe(0);
-    frames.shift()(16);
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    expect(isFirebaseLoading()).toBe(false);
+    await act(async () => arrive({ default: () => createElement('p', null, 'Schedule') }));
     await ready;
     expect(imported).toBe(1);
     expect(loadFirebase()).toBe(loadFirebase());
+    act(() => root.unmount());
+  });
+
+  it('waits for the shown page to paint before it opens', async () => {
+    const frames = [];
+    vi.stubGlobal('requestAnimationFrame', (callback) => { frames.push(callback); return frames.length; });
+    const { firebaseReady, isFirebaseLoading } = await import('./firebaseLoader.js');
+    const ready = firebaseReady();
+    expect(frames).toHaveLength(1);
+    frames.shift()(0);
+    expect(isFirebaseLoading()).toBe(false);
+    frames.shift()(16);
+    await ready;
+    expect(imported).toBe(1);
+  });
+
+  it('opens when a code-split page fails to load', async () => {
+    const { Component, createElement, Suspense, act } = await import('react');
+    const { createRoot } = await import('react-dom/client');
+    const { routePage } = await import('./routePage.jsx');
+    const { firebaseReady } = await import('./firebaseLoader.js');
+    class Boundary extends Component {
+      static getDerivedStateFromError() { return { failed: true }; }
+      state = { failed: false };
+      render() { return this.state.failed ? null : this.props.children; }
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const page = routePage(() => Promise.reject(new Error('offline')));
+    const root = createRoot(document.createElement('div'));
+    await act(async () => root.render(createElement(Boundary, null,
+      createElement(Suspense, { fallback: null }, createElement(page.Component)))));
+    await firebaseReady();
+    expect(imported).toBe(1);
+    act(() => root.unmount());
   });
 
   describe('a loading hero image', () => {
@@ -61,10 +97,25 @@ describe('Firebase startup', () => {
       const img = hero();
       const { firebaseReady } = await import('./firebaseLoader.js');
       const ready = firebaseReady();
-      paint();
       await settle();
       expect(imported).toBe(0);
       img.dispatchEvent(new Event(event));
+      await ready;
+      expect(imported).toBe(1);
+    });
+
+    it('waits for a hero whose source is not set yet', async () => {
+      const img = document.createElement('img');
+      img.setAttribute('fetchpriority', 'high');
+      img.checkVisibility = () => true;
+      document.body.append(img);
+      expect(img.complete).toBe(true);
+      const { firebaseReady, isFirebaseLoading } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      await settle();
+      expect(isFirebaseLoading()).toBe(false);
+      img.setAttribute('src', 'https://storage.example.test/hero.webp');
+      img.dispatchEvent(new Event('load'));
       await ready;
       expect(imported).toBe(1);
     });
@@ -74,7 +125,6 @@ describe('Firebase startup', () => {
       const second = hero();
       const { firebaseReady } = await import('./firebaseLoader.js');
       const ready = firebaseReady();
-      paint();
       first.dispatchEvent(new Event('load'));
       await settle();
       expect(imported).toBe(0);
@@ -87,7 +137,6 @@ describe('Firebase startup', () => {
       const img = hero();
       const { firebaseReady } = await import('./firebaseLoader.js');
       const ready = firebaseReady();
-      paint();
       await settle();
       expect(imported).toBe(0);
       img.replaceWith(document.createElement('img'));
@@ -99,7 +148,6 @@ describe('Firebase startup', () => {
       const first = hero();
       const { firebaseReady } = await import('./firebaseLoader.js');
       const ready = firebaseReady();
-      paint();
       const next = hero();
       first.remove();
       await settle();
@@ -109,12 +157,23 @@ describe('Firebase startup', () => {
       expect(imported).toBe(1);
     });
 
+    it('holds the App Check request headers until the hero settles', async () => {
+      vi.stubEnv('VITE_FIREBASE_APP_CHECK_SITE_KEY', 'public-site-key');
+      const img = hero();
+      const { appCheckHeaders } = await import('./firebaseLoader.js');
+      const headers = appCheckHeaders();
+      await settle();
+      expect(imported).toBe(0);
+      img.dispatchEvent(new Event('load'));
+      await expect(headers).resolves.toEqual({ 'X-Firebase-AppCheck': 'test-attestation' });
+      expect(imported).toBe(1);
+    });
+
     it('does not wait for a lazy hero or one in a hidden parent', async () => {
       hero({ loading: 'lazy' });
       hero({ visible: false });
       const { firebaseReady } = await import('./firebaseLoader.js');
       const ready = firebaseReady();
-      paint();
       await ready;
       expect(imported).toBe(1);
     });
@@ -124,7 +183,6 @@ describe('Firebase startup', () => {
       const { loadFirebase, subscribeToFirebase } = await import('./firebaseLoader.js');
       const attach = vi.fn();
       subscribeToFirebase(attach);
-      paint();
       await settle();
       expect(attach).not.toHaveBeenCalled();
       await loadFirebase();
@@ -138,7 +196,6 @@ describe('Firebase startup', () => {
       const { firebaseReady, loadFirebase } = await import('./firebaseLoader.js');
       await loadFirebase();
       await firebaseReady();
-      expect(frames).toHaveLength(0);
     });
 
     it.each([
@@ -150,7 +207,6 @@ describe('Firebase startup', () => {
       const { firebaseReady, subscribeToFirebase } = await import('./firebaseLoader.js');
       const attach = vi.fn();
       subscribeToFirebase(attach);
-      paint();
       await settle();
       expect(imported).toBe(0);
       interact();
@@ -164,7 +220,6 @@ describe('Firebase startup', () => {
       const removed = vi.spyOn(window, 'removeEventListener');
       const { firebaseReady } = await import('./firebaseLoader.js');
       const ready = firebaseReady();
-      paint();
       img.dispatchEvent(new Event('load'));
       await ready;
       window.dispatchEvent(new Event('scroll'));
@@ -174,12 +229,23 @@ describe('Firebase startup', () => {
       expect(removed.mock.calls.map(([type]) => type).sort()).toEqual(['keydown', 'pointerdown', 'scroll']);
     });
 
+    it('waits for the hero when storage is refused', async () => {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('refused'); });
+      const img = hero();
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      await settle();
+      expect(imported).toBe(0);
+      img.dispatchEvent(new Event('load'));
+      await ready;
+      expect(imported).toBe(1);
+    });
+
     it('does not wait on a signed-in route', async () => {
       hero();
       history.replaceState(null, '', '/profile');
       const { firebaseReady } = await import('./firebaseLoader.js');
       await firebaseReady();
-      expect(frames).toHaveLength(0);
       expect(imported).toBe(1);
     });
   });
@@ -188,7 +254,6 @@ describe('Firebase startup', () => {
     history.replaceState(null, '', path);
     const { firebaseReady } = await import('./firebaseLoader.js');
     await firebaseReady();
-    expect(frames).toHaveLength(0);
     expect(imported).toBe(1);
   });
 
@@ -196,18 +261,8 @@ describe('Firebase startup', () => {
     const { firebaseReady, rememberSignedIn } = await import('./firebaseLoader.js');
     rememberSignedIn(true);
     await firebaseReady();
-    expect(frames).toHaveLength(0);
     rememberSignedIn(false);
     expect(localStorage.getItem('eventrunner:signed-in')).toBeNull();
-  });
-
-  it('takes the after-paint path when storage is refused', async () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('refused'); });
-    const { firebaseReady } = await import('./firebaseLoader.js');
-    const ready = firebaseReady();
-    expect(frames).toHaveLength(1);
-    paint();
-    await ready;
   });
 
   it('does not attach an obsolete subscription after the SDK arrives', async () => {
@@ -215,7 +270,6 @@ describe('Firebase startup', () => {
     const attach = vi.fn();
     const stop = subscribeToFirebase(attach);
     stop();
-    paint();
     await firebaseReady();
     expect(attach).not.toHaveBeenCalled();
   });
@@ -225,7 +279,6 @@ describe('Firebase startup', () => {
     const detach = vi.fn();
     const attach = vi.fn(() => detach);
     const stop = subscribeToFirebase(attach);
-    paint();
     await firebaseReady();
     expect(attach).toHaveBeenCalledTimes(1);
     stop();
@@ -241,7 +294,6 @@ describe('Firebase startup', () => {
     const onError = vi.fn();
     const attach = vi.fn();
     subscribeToFirebase(attach, onError);
-    paint();
     await Promise.resolve();
     expect(isFirebaseLoading()).toBe(true);
     const event = new Event('vite:preloadError', { cancelable: true });
@@ -260,7 +312,8 @@ describe('Firebase startup', () => {
   it('waits for the configured attestation before returning protected request headers', async () => {
     vi.stubEnv('VITE_FIREBASE_APP_CHECK_SITE_KEY', 'public-site-key');
     const { appCheckHeaders } = await import('./firebaseLoader.js');
-    await expect(appCheckHeaders()).resolves.toEqual({ 'X-Firebase-AppCheck': 'test-attestation' });
+    const headers = appCheckHeaders();
+    await expect(headers).resolves.toEqual({ 'X-Firebase-AppCheck': 'test-attestation' });
     expect(imported).toBe(1);
   });
 
@@ -275,7 +328,8 @@ describe('Firebase startup', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.doMock('../firebase.js', () => { throw new Error('SDK unavailable'); });
     const { appCheckHeaders } = await import('./firebaseLoader.js');
-    await expect(appCheckHeaders()).resolves.toEqual({});
+    const headers = appCheckHeaders();
+    await expect(headers).resolves.toEqual({});
     expect(warn).toHaveBeenCalled();
   });
 });

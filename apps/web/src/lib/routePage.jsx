@@ -1,7 +1,36 @@
-import { lazy } from 'react';
+import { createElement, lazy, useLayoutEffect } from 'react';
 import { isChunkLoadError } from './chunkReload.js';
 
 let speculativeLoads = 0;
+let pagesRendering = 0;
+const shownWaiters = [];
+
+function pageShown() {
+  pagesRendering -= 1;
+  if (!pagesRendering) for (const waiter of shownWaiters.splice(0)) waiter();
+}
+
+/**
+ * Runs callback once no page the router asked to render is still loading
+ * its code: at once, or when the last one commits or fails. The hero of a
+ * code-split page is in the document then (#625).
+ */
+export function afterPagesShown(callback) {
+  if (pagesRendering) shownWaiters.push(callback);
+  else callback();
+}
+
+// The first commit of a page whose code the router waited for.
+function counted(Page) {
+  let pending = true;
+  function ShownPage(props) {
+    useLayoutEffect(() => {
+      if (pending) { pending = false; pageShown(); }
+    }, []);
+    return createElement(Page, props);
+  }
+  return ShownPage;
+}
 
 export function isRoutePrefetchPending() {
   return speculativeLoads > 0;
@@ -48,7 +77,11 @@ export function routePage(importer, { chunkName } = {}) {
       const page = requirePageModule(loaded, chunkName);
       return { then(resolve) { resolve(page); } };
     }
-    return load().then((module) => requirePageModule(module, chunkName));
+    pagesRendering += 1;
+    return load().then((module) => requirePageModule(module, chunkName)).then(
+      (module) => ({ default: counted(module.default) }),
+      (error) => { pageShown(); throw error; },
+    );
   });
   function prefetch() {
     if (loaded || speculation) return speculation;
