@@ -84,6 +84,13 @@
   scroll-padding-top: calc(var(--admin-table-head-height, 0px) + var(--space-xs));
 }
 
+/* The root holds the scrollbar's room on every page (index.css, #1947). On
+   a short admin page that room is empty canvas, so the canvas takes the
+   admin ground, not the public surface. */
+html:has(.admin-room) {
+  background-color: rgb(var(--admin-ground-rgb));
+}
+
 /* The title band scrolls on phones and when it needs over half the
    viewport. A smaller band holds the top edge from 640px up. */
 .admin-job-line {
