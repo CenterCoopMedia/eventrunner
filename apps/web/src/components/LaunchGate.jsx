@@ -7,8 +7,16 @@
 import { Outlet, useLocation } from 'react-router';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { useComingSoon } from '../lib/launchSource.js';
-import ComingSoon from './ComingSoon.jsx';
+import { snapshotComingSoon, useComingSoon } from '../lib/launchSource.js';
+import { routePage } from '../lib/routePage.jsx';
+import DeferredPage from './DeferredPage.jsx';
+import ErrorBoundary from './ErrorBoundary.jsx';
+
+// An open site's first paint never shows the coming-soon page, so its code
+// is a separate chunk (#1870). A site built while coming soon starts that
+// chunk now, beside the initial chunk, instead of after the first render.
+const comingSoonPage = routePage(() => import('./ComingSoon.jsx'), { chunkName: 'ComingSoon' });
+if (snapshotComingSoon()) comingSoonPage.prefetch();
 
 const OPEN_PREFIXES = Object.freeze([
   'signin', 'pitch', 'tickets', 'ticket', 'registration', 'speaker', 'profile', 'dashboard',
@@ -38,5 +46,10 @@ export default function LaunchGate() {
       </>
     );
   }
-  return staysOpen(pathname) ? <Outlet /> : <ComingSoon />;
+  if (staysOpen(pathname)) return <Outlet />;
+  return (
+    <ErrorBoundary>
+      <DeferredPage component={comingSoonPage.Component} label="the coming-soon page" routeKey={pathname} />
+    </ErrorBoundary>
+  );
 }

@@ -6,7 +6,7 @@ import { ticketing } from '@generated/eventConfig.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useEventClock } from '../hooks/useEventClock.js';
 import { isReadOnlyDemo } from './readOnlyDemo.js';
-import { ticketingRequest } from './ticketingCommerce.js';
+import { requestTicketing } from './ticketingOnDemand.js';
 import { registrationEnded } from './registrationAvailability.js';
 
 export const DEFAULT_REGISTRATION_LABEL = 'Register';
@@ -24,7 +24,7 @@ const providerRequests = new Map();
 function providerEntry(key) {
   let entry = providerRequests.get(key);
   if (!entry || Date.now() - entry.at > 30_000) {
-    entry = { at: Date.now(), promise: ticketingRequest('ticketingCatalog') };
+    entry = { at: Date.now(), promise: requestTicketing('ticketingCatalog') };
     providerRequests.set(key, entry);
   }
   return entry;
