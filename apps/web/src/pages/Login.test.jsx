@@ -137,6 +137,25 @@ describe('emailed-code sign-in', () => {
     expect(screen.queryByLabelText('Email address')).toBeNull();
   });
 
+  it('shows no reload alert for an SDK failure while offline and loads sign-in when the connection returns', async () => {
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      vi.mocked(onAuthStateChanged).mockImplementationOnce(() => { throw new Error('SDK unavailable'); });
+      renderSignIn();
+      await waitFor(() => expect(onAuthStateChanged).toHaveBeenCalledTimes(1));
+      await act(async () => {});
+      expect(screen.queryByRole('alert')).toBeNull();
+
+      onLine.mockReturnValue(true);
+      await act(async () => { globalThis.dispatchEvent(new Event('online')); });
+      expect(await screen.findByLabelText('Email address')).toBeVisible();
+      expect(onAuthStateChanged).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('alert')).toBeNull();
+    } finally {
+      onLine.mockRestore();
+    }
+  });
+
   it('walks send → verify → signInWithCustomToken and lands on home', async () => {
     fetch
       .mockResolvedValueOnce(

@@ -201,7 +201,15 @@ export function AuthProvider({ children }) {
     let shownUid = null;
     let lastUid = null;
     let switching = false;
-    return subscribeToFirebase(({ auth, onAuthStateChanged }) => onAuthStateChanged(auth, (nextUser) => {
+    let unsubscribe;
+    const subscribe = () => { unsubscribe = subscribeToFirebase(listen, failed); };
+    // Offline, a reload cannot load the SDK and public pages need no
+    // sign-in (#1921). Auth stays unknown and loads when the connection returns.
+    const failed = () => {
+      if (navigator.onLine === false) globalThis.addEventListener('online', subscribe, { once: true });
+      else setAuthError('Sign-in could not load. Reload this page to try again.');
+    };
+    const listen = ({ auth, onAuthStateChanged }) => onAuthStateChanged(auth, (nextUser) => {
       rememberSignedIn(Boolean(nextUser));
       const nextUid = nextUser?.uid ?? null;
       // Unsaved stepper text belongs to one account. A sign-out in any tab
@@ -220,7 +228,12 @@ export function AuthProvider({ children }) {
       setUser(nextUser);
       setAuthError(null);
       setLoading(false);
-    }), () => setAuthError('Sign-in could not load. Reload this page to try again.'));
+    });
+    subscribe();
+    return () => {
+      globalThis.removeEventListener('online', subscribe);
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
