@@ -1,0 +1,107 @@
+'use strict';
+
+const { createRequire } = require('node:module');
+
+// The one HTTP boundary for every Google API call the pinned firebase-tools makes:
+// functions, Cloud Run invoker IAM, hosting, rules, indexes and the inventory
+// reads in deploy-functions.cjs. apiv2 retries a status only when its caller lists
+// it in retryCodes, so without this a single temporary 503 ends a deploy (#1950).
+
+// #954: function updates and invoker policies exhausted write quotas in run 43486748816.
+// One shared start interval stays below both Functions generations' limits, even
+// when their writes and Cloud Run IAM writes arrive concurrently from the CLI.
+const WRITE_INTERVAL_MS = 1500;
+// A write-quota 429 pauses every paced write for one full quota window (v1 uses
+// 100 seconds, v2 60) and gives up after the third answer, as measured in #954.
+const QUOTA_WAIT_MS = 105_000;
+const MAX_QUOTA_ATTEMPTS = 3;
+// Any other 429 or 5xx from a Google API: five attempts with waits of 2, 4, 8 and
+// 16 seconds (30 seconds in all), Google's truncated exponential backoff for
+// temporary errors. Both failed deploys in #1950 (Dec. 11 and Dec. 13, 2026) lost
+// to a single 503 on one call (invoker IAM, then the inventory read) after the
+// deploy work itself had succeeded.
+const MAX_ATTEMPTS = 5;
+const FIRST_BACKOFF_MS = 2000;
+
+const GOOGLE_API_HOST = /(^|\.)googleapis\.com$/;
+
+function temporary(status) {
+  return status === 429 || status >= 500;
+}
+
+// A stream body is spent by the first attempt; apiv2 sends uploads that way.
+function replayable(options) {
+  const body = options?.body;
+  return body === undefined || body === null || typeof body === 'string' || Buffer.isBuffer(body);
+}
+
+function createGoogleFetch(fetch, {
+  pacedOrigins,
+  now = () => performance.now(),
+  wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  log = console,
+} = {}) {
+  const paced = new Set(pacedOrigins.map((origin) => new URL(origin).origin));
+  let previousStart = -Infinity;
+  let resumeAt = 0;
+  let turn = Promise.resolve();
+
+  function dispatchPaced(resource, options) {
+    let response;
+    const next = turn.then(async () => {
+      let remaining;
+      while ((remaining = Math.max(previousStart + WRITE_INTERVAL_MS, resumeAt) - now()) > 0) {
+        await wait(remaining);
+      }
+      previousStart = now();
+      response = fetch(resource, options);
+    });
+    turn = next.catch(() => {});
+    return next.then(() => response);
+  }
+
+  return async function googleFetch(resource, options) {
+    const url = new URL(typeof resource === 'string' || resource instanceof URL ? resource : resource.url);
+    const method = (options?.method || resource.method || 'GET').toUpperCase();
+    const isPacedWrite = paced.has(url.origin) && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+    const dispatch = isPacedWrite ? dispatchPaced : fetch;
+    if (!GOOGLE_API_HOST.test(url.hostname) || !replayable(options)) return dispatch(resource, options);
+
+    for (let attempt = 1; ; attempt += 1) {
+      const response = await dispatch(resource, options);
+      if (!temporary(response.status) || options?.signal?.aborted) return response;
+      const quota = isPacedWrite && response.status === 429;
+      const limit = quota ? MAX_QUOTA_ATTEMPTS : MAX_ATTEMPTS;
+      if (attempt >= limit) {
+        // The final response goes back to firebase-tools, whose error names the status and Google's message.
+        log.warn(`google api: ${response.status} after ${attempt} attempts; giving up`);
+        return response;
+      }
+      // Consume the failed response without logging URLs, headers or bodies.
+      await response.text().catch(() => {});
+      if (quota) {
+        resumeAt = Math.max(resumeAt, now() + QUOTA_WAIT_MS);
+        log.warn(`google api: write quota 429, retry ${attempt}/${limit - 1}; pausing writes for ${QUOTA_WAIT_MS / 1000}s`);
+      } else {
+        const delay = FIRST_BACKOFF_MS * 2 ** (attempt - 1);
+        log.warn(`google api: temporary ${response.status}, retry ${attempt}/${limit - 1} in ${delay / 1000}s`);
+        await wait(delay);
+      }
+    }
+  };
+}
+
+/** Route this process's firebase-tools requests through createGoogleFetch. */
+function installGoogleFetch() {
+  const firebaseRequire = createRequire(require.resolve('firebase-tools/package.json'));
+  const fetchModule = firebaseRequire('node-fetch');
+  const { functionsOrigin, functionsV2Origin, runOrigin } = firebaseRequire('./lib/api.js');
+  fetchModule.default = createGoogleFetch(fetchModule.default, {
+    pacedOrigins: [functionsOrigin(), functionsV2Origin(), runOrigin()],
+  });
+}
+
+module.exports = {
+  createGoogleFetch, installGoogleFetch,
+  WRITE_INTERVAL_MS, QUOTA_WAIT_MS, MAX_QUOTA_ATTEMPTS, MAX_ATTEMPTS, FIRST_BACKOFF_MS,
+};

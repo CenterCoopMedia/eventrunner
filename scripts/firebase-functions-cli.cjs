@@ -2,14 +2,11 @@
 'use strict';
 
 const { createRequire } = require('node:module');
-const { createPacedFetch } = require('./lib/functions-write-pacing.cjs');
+const { installGoogleFetch } = require('./lib/google-fetch.cjs');
 
-// Patch the pinned CLI's HTTP boundary in this child process only. Every retry
-// passes through it, including apiv2's own retries. Its planner, hash-based skip,
-// prompts and request/auth construction remain the CLI's responsibility.
+// Every request of this CLI child, including apiv2's own retries, passes through
+// the shared Google boundary. Its planner, hash-based skip, prompts and
+// request/auth construction remain the CLI's responsibility.
+installGoogleFetch();
 const firebaseRequire = createRequire(require.resolve('firebase-tools/package.json'));
-const fetchModule = firebaseRequire('node-fetch');
-const { functionsOrigin, functionsV2Origin, runOrigin } = firebaseRequire('./lib/api.js');
-fetchModule.default = createPacedFetch(fetchModule.default, { origins: [functionsOrigin(), functionsV2Origin(), runOrigin()] });
-
 firebaseRequire('./lib/bin/firebase.js');

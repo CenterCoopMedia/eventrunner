@@ -151,6 +151,7 @@ async function runReportCheck({ env, fetch, getAccessToken, oidcToken, sleep, no
 }
 
 async function main() {
+  const { createGoogleFetch } = require('./lib/google-fetch.cjs');
   const { GoogleAuth } = require('google-auth-library');
   const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
   const oidcToken = async (audience) => {
@@ -162,7 +163,8 @@ async function main() {
   try {
     await runReportCheck({
       env: process.env,
-      fetch: globalThis.fetch,
+      // Its signJwt and sign-in calls retry a temporary Google answer like every deploy step.
+      fetch: createGoogleFetch(globalThis.fetch, { pacedOrigins: [] }),
       getAccessToken: async () => (await auth.getAccessToken()),
       oidcToken,
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
