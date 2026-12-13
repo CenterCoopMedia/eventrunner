@@ -56,6 +56,8 @@ export FUNCTIONS_EMULATOR=true
 # Arguments go on to `playwright test`, for example one spec file.
 spec_args=""
 if [ "$#" -gt 0 ]; then spec_args=" $(printf '%q ' "$@")"; fi
+# Bounds the Functions emulator's idle workers (#1436); see the file.
+export NODE_OPTIONS="--require \"$PWD/scripts/dev/emulator-worker-cap.cjs\"${NODE_OPTIONS:+ $NODE_OPTIONS}"
 npm run firebase -- --config "$E2E_FIREBASE_CONFIG" emulators:exec \
   --only firestore,storage,auth,functions \
   --project "$EVENT_FIREBASE_PROJECT_ID" \

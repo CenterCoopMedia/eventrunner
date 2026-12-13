@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { deriveTicketResourceGrant } from 'shared/ticketAccess';
 import { ADMIN_EMAIL, adminAuth, adminDb, ensureUser } from './helpers.mjs';
@@ -90,12 +91,27 @@ const denial = (page, text) => page.getByRole('status').filter({ hasText: text }
 let originalFeatures;
 let originalPolicy;
 const fixtureAccounts = new Map();
+// The config/features write below starts onApprovalPolicyWritten, which
+// recomputes every account with approvalSource 'ticket', then every
+// 'ticketed' account, in document-id order. The seeded accounts hold no
+// ticket records, so a recompute that reaches one reverts it. Each canary
+// sorts after every auth uid ('~' is above all uid characters), so both
+// canaries revoked means the sweep has finished before any test seeds.
+// The seed already stores attendeeDirectory: true, and Firestore sends no
+// event for an unchanged document, so the write also sets a key unique to
+// this run. afterAll replaces the whole document, which removes the key.
+const SWEEP_CANARIES = [
+  { id: '~ticket-access-sweep-1', registrationStatus: 'approved', approvalSource: 'ticket' },
+  { id: '~ticket-access-sweep-2', registrationStatus: 'ticketed', approvalSource: null },
+];
 test.beforeAll(async () => {
   const db = adminDb();
   originalFeatures = (await db.doc('config/features').get()).data();
   originalPolicy = (await db.doc(POLICY_PATH).get()).data();
+  await Promise.all(SWEEP_CANARIES.map(({ id, ...account }) => db.doc(`users/${id}`).set(account)));
   const batch = db.batch();
-  batch.set(db.doc('config/features'), { attendeeDirectory: true }, { merge: true });
+  batch.set(db.doc('config/features'), { attendeeDirectory: true, ticketAccessSpecRun: randomUUID() },
+    { merge: true });
   for (const session of [KEYNOTE, WORKSHOP]) {
     batch.set(db.doc(`cmsSchedule/${session.id}`), { ...session, visible: true, type: 'panel',
       startTime: '10:00', endTime: '11:00', speakerIds: [], order: 900 });
@@ -103,6 +119,9 @@ test.beforeAll(async () => {
   batch.set(db.doc(`users_public/${PROFILE.id}`), { uid: PROFILE.id, displayName: PROFILE.displayName,
     profileVisibility: 'attendees_only', badges: [] });
   await batch.commit();
+  await expect.poll(async () => Promise.all(SWEEP_CANARIES.map(async ({ id }) =>
+    (await db.doc(`users/${id}`).get()).data()?.registrationStatus)), { timeout: 0 })
+    .toEqual(['revoked', 'revoked']);
 });
 
 test.beforeEach(async () => usePolicy(1));
@@ -140,6 +159,7 @@ test.afterAll(async () => {
     batch.delete(db.doc(`sessionReactions/${id}`));
   }
   batch.delete(db.doc(`users_public/${PROFILE.id}`));
+  for (const { id } of SWEEP_CANARIES) batch.delete(db.doc(`users/${id}`));
   if (originalFeatures) batch.set(db.doc('config/features'), originalFeatures);
   if (originalPolicy) batch.set(db.doc(POLICY_PATH), originalPolicy);
   else batch.delete(db.doc(POLICY_PATH));
