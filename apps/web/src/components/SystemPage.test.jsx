@@ -22,6 +22,13 @@ vi.mock('../contexts/ContentContext.jsx', () => ({
 // The shell reads the flags to leave out a link to a section that is off
 // (lib/linkTargets.js). Every section is on unless a test says otherwise.
 let features = { schedule: true, speakers: true, sponsors: true, updates: true, attendeeDirectory: true };
+// Records when the quote renderer's code is first requested, so a test can
+// see who started it without starting it itself.
+const quoteRequested = vi.hoisted(() => vi.fn());
+vi.mock('./blocks/QuoteBlock.jsx', async (importOriginal) => {
+  quoteRequested();
+  return importOriginal();
+});
 vi.mock('../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ features }),
 }));
@@ -83,6 +90,23 @@ describe('SystemPage', () => {
       'below-one label',
       'below-one body',
     ]);
+  });
+
+  it('draws a loading shape’s above sections only when their blocks draw at full height from its first frame', async () => {
+    page = { id: 'schedule', sections: [section('above-one', 'above'), section('main-one', 'main')] };
+    blocksBySection = { 'above-one': [quoteBlock('above-one', 'Lead quote')], 'main-one': [textBlock('main-one')] };
+    const shape = renderPage({ aboveOnly: true });
+    expect(readingOrder(shape.container)).toEqual(['Core']);
+    // The shape itself started the withheld section's code.
+    await vi.waitFor(() => expect(quoteRequested).toHaveBeenCalled());
+    const { loadBlockRenderers } = await import('./blocks/registry.jsx');
+    await loadBlockRenderers(['quote']);
+    shape.rerender(<MemoryRouter><SystemPage pageId="schedule" aboveOnly><h1>Core</h1></SystemPage></MemoryRouter>);
+    expect(readingOrder(shape.container)).toEqual(['Core']);
+    shape.unmount();
+    const next = renderPage({ aboveOnly: true });
+    expect(readingOrder(next.container).slice(0, 1)).toEqual(['above-one label']);
+    expect(readingOrder(next.container).at(-1)).toBe('Core');
   });
 
   it('reads a section with no slot as `main`, so stored data keeps its place', () => {
