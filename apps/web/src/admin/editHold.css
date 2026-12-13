@@ -1,0 +1,101 @@
+/* editHold.jsx (#1902). The hold bar uses the save bar's floating layer
+   (saveBar.css) on a page, and fills the footer of a side panel. */
+.admin-hold-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  background: rgb(var(--admin-ink-rgb));
+  color: rgb(var(--admin-ground-raised-rgb));
+  font-size: var(--admin-text-sm);
+}
+/* A holder with unsaved changes who is asked sees both bars. */
+.admin-hold-bar--float { inset-block-start: var(--admin-save-bar-height, 0px); }
+.admin-hold-bar--panel {
+  padding: var(--space-sm) var(--space-lg);
+  inline-size: 100%;
+}
+.admin-side-panel__foot--hold { padding: 0; border-top: 0; }
+
+.admin-hold-bar__message {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  flex: 1 1 22rem;
+  min-inline-size: 0;
+  border-radius: var(--admin-radius);
+}
+.admin-hold-bar__icon { flex-shrink: 0; margin-block-start: 0.1em; }
+.admin-hold-bar__text { margin: 0; overflow-wrap: anywhere; }
+.admin-hold-bar__actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.admin-hold-bar :focus-visible,
+.admin-hold-bar__message:focus { outline: var(--admin-focus-width) solid rgb(var(--admin-ground-raised-rgb)); outline-offset: 2px; }
+/* Its buttons are the save bar's (saveBar.css). */
+
+/* A press on a locked control: the message wiggles and its lock rattles.
+   data-nudge alternates between two equal animations, so a fast repeat
+   starts again. Transform only. */
+@media (prefers-reduced-motion: no-preference) {
+  .admin-hold-bar[data-nudge='0'] .admin-hold-bar__message { animation: admin-hold-wiggle-0 var(--motion-signature) var(--motion-ease); }
+  .admin-hold-bar[data-nudge='1'] .admin-hold-bar__message { animation: admin-hold-wiggle-1 var(--motion-signature) var(--motion-ease); }
+  .admin-hold-bar[data-nudge='0'] .admin-hold-bar__icon { animation: admin-hold-rattle-0 var(--motion-signature) var(--motion-ease); }
+  .admin-hold-bar[data-nudge='1'] .admin-hold-bar__icon { animation: admin-hold-rattle-1 var(--motion-signature) var(--motion-ease); }
+  .admin-hold-bar__icon { transform-origin: 50% 20%; }
+  @keyframes admin-hold-wiggle-0 { 15% { transform: translateX(-5px); } 35% { transform: translateX(5px); } 55% { transform: translateX(-3px); } 75% { transform: translateX(2px); } }
+  @keyframes admin-hold-wiggle-1 { 15% { transform: translateX(-5px); } 35% { transform: translateX(5px); } 55% { transform: translateX(-3px); } 75% { transform: translateX(2px); } }
+  @keyframes admin-hold-rattle-0 { 15% { transform: rotate(-16deg); } 35% { transform: rotate(14deg); } 55% { transform: rotate(-8deg); } 75% { transform: rotate(4deg); } }
+  @keyframes admin-hold-rattle-1 { 15% { transform: rotate(-16deg); } 35% { transform: rotate(14deg); } 55% { transform: rotate(-8deg); } 75% { transform: rotate(4deg); } }
+}
+/* Reduced motion: nothing moves; once pressed, the bar keeps a still
+   outline in the caution ink. */
+@media (prefers-reduced-motion: reduce) {
+  .admin-hold-bar[data-nudge] { outline: 3px solid rgb(var(--admin-state-caution-rgb)); outline-offset: -3px; }
+}
+
+/* The page header pulls itself up to the top of the work (adminWorkspace.css);
+   under a hold line it stays below the line instead of covering it. */
+.admin-edit-hold ~ .admin-hold-fields .admin-job-line { margin-block-start: 0; }
+
+/* The hold line's lock, in the caution ink. */
+.admin-edit-hold__lock { color: rgb(var(--admin-state-caution-rgb)); }
+
+/* Locked fields look locked and stay readable: full ink on the soft ground,
+   behind a dashed rule. */
+.admin-hold-fields[data-hold-locked] :is(input:not([type='checkbox'], [type='radio'], [type='file']), textarea, select):disabled {
+  background-color: rgb(var(--admin-ground-soft-rgb));
+  border-style: dashed;
+  border-color: rgb(var(--admin-rule-strong-rgb));
+  color: rgb(var(--admin-ink-rgb));
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+  cursor: not-allowed;
+}
+.admin-hold-fields[data-hold-locked] :is(input[type='checkbox'], input[type='radio']):disabled { cursor: not-allowed; }
+/* Whoever lost the record keeps their fields to copy from, but its save and
+   publish buttons look as refused as they are. */
+.admin-hold-fields[data-hold-blocked] :is(button[type='submit'], .admin-button--primary) {
+  color: rgb(var(--admin-ink-disabled-rgb));
+  background-color: rgb(var(--admin-ground-soft-rgb));
+  border-color: rgb(var(--admin-rule-strong-rgb));
+  cursor: not-allowed;
+}
+
+@media (max-width: 639px) {
+  .admin-hold-bar--float {
+    inset-block: auto var(--admin-save-bar-height, 0px);
+  }
+  .admin-hold-bar__actions { flex: 1 1 100%; }
+  .admin-hold-bar__actions .admin-save-bar__button { flex: 1 1 0; }
+  .admin-hold-bar--panel { padding-inline: var(--space-md); }
+  html:has(.admin-hold-bar--float) .admin-room:has(#admin-content) {
+    padding-block-end: calc(var(--admin-dock-height, 0px) + var(--admin-save-bar-height, 0px) + var(--admin-hold-bar-height, 0px));
+  }
+  html:has(.admin-hold-bar--float):has(#admin-content) {
+    scroll-padding-block-end: calc(var(--admin-dock-height, 0px) + var(--admin-save-bar-height, 0px) + var(--admin-hold-bar-height, 0px));
+  }
+}
+
+@media (forced-colors: active) {
+  .admin-hold-bar--panel { border-block: 2px solid CanvasText; }
+}

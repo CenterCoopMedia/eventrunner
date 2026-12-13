@@ -5,6 +5,32 @@ import { useEditHoldCanSave } from '../editHoldContext.js';
 import './saveBar.css';
 
 /**
+ * Place a floating bar (`admin-save-bar`): lined up with the workspace,
+ * whatever the rail beside it does, and its height given to the page as
+ * `heightVar`, so on a phone toasts and the work stay clear of it.
+ */
+export function useFloatingBar(barRef, shown, heightVar) {
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar || typeof ResizeObserver === 'undefined') return undefined;
+    const root = bar.ownerDocument.documentElement;
+    const work = bar.ownerDocument.getElementById('admin-content');
+    const place = () => {
+      if (work) bar.style.setProperty('--admin-save-bar-start', `${work.getBoundingClientRect().left}px`);
+      root.style.setProperty(heightVar, `${bar.offsetHeight}px`);
+    };
+    const observer = new ResizeObserver(place);
+    observer.observe(bar);
+    if (work) observer.observe(work);
+    place();
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty(heightVar);
+    };
+  }, [barRef, shown, heightVar]);
+}
+
+/**
  * The contextual save bar of a page that saves explicitly (settings). It
  * shows while there are unsaved changes, over the page header on a wide
  * screen and along the bottom on a phone. Over the header it takes no room;
@@ -22,30 +48,11 @@ import './saveBar.css';
  */
 export default function SaveBar({ count, where, form, onSave, onDiscard, busy = false }) {
   const barRef = useRef(null);
-  // Another editor holds the record (editHold.jsx): Save is shown but refused.
-  const held = !useEditHoldCanSave();
-  const shown = count > 0;
-
-  // Line the bar up with the workspace, whatever the rail beside it does,
-  // and give its height to toasts so on a phone they rise above it.
-  useLayoutEffect(() => {
-    const bar = barRef.current;
-    if (!bar || typeof ResizeObserver === 'undefined') return undefined;
-    const root = bar.ownerDocument.documentElement;
-    const work = bar.ownerDocument.getElementById('admin-content');
-    const place = () => {
-      if (work) bar.style.setProperty('--admin-save-bar-start', `${work.getBoundingClientRect().left}px`);
-      root.style.setProperty('--admin-save-bar-height', `${bar.offsetHeight}px`);
-    };
-    const observer = new ResizeObserver(place);
-    observer.observe(bar);
-    if (work) observer.observe(work);
-    place();
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty('--admin-save-bar-height');
-    };
-  }, [shown]);
+  // While another editor holds the record, this tab cannot save, and the
+  // hold bar (editHold.jsx) takes this place to say why.
+  const canSave = useEditHoldCanSave();
+  const shown = count > 0 && canSave;
+  useFloatingBar(barRef, shown, '--admin-save-bar-height');
 
   if (!shown) return null;
   return createPortal(
@@ -61,10 +68,10 @@ export default function SaveBar({ count, where, form, onSave, onDiscard, busy = 
             type={form ? 'submit' : 'button'}
             form={form}
             className="admin-save-bar__button admin-save-bar__button--save"
-            aria-disabled={busy || held || undefined}
+            aria-disabled={busy || undefined}
             // Stays focusable while busy, so focus never drops from the pressed button.
             onClick={(event) => {
-              if (busy || held) event.preventDefault();
+              if (busy) event.preventDefault();
               else if (!form) onSave?.();
             }}
           >

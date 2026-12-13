@@ -1,7 +1,7 @@
 // Firestore seam of the one-editor hold (editHold.jsx); tests mock this module.
 // Each write is one firestore.rules case on edit_holds: open, take over,
 // ask, keep, give, withdraw and release.
-import { deleteField, doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { deleteField, doc, getDoc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../firebase.js';
 
 const randomId = () => (typeof crypto !== 'undefined' && crypto.randomUUID
@@ -136,6 +136,29 @@ export function leaveHold(key, instance) {
     if (isMine(held, instance)) tx.delete(ref);
     else if (isMine(held?.ask, instance)) tx.update(ref, { ask: deleteField(), answer: deleteField() });
   });
+}
+
+// One read per person per page load.
+const accountNames = new Map();
+
+/**
+ * What staff already see for an account in the admin's people records: its
+ * display name, or else its email address. For a hold or ask stored without
+ * a name, because the person's sign-in has none. Resolves null when the
+ * account has no record.
+ */
+export function accountName(uid) {
+  if (!accountNames.has(uid)) {
+    const read = getDoc(doc(db, 'users', uid)).then((snapshot) => {
+      const { displayName, email } = snapshot.exists() ? snapshot.data() : {};
+      return (typeof displayName === 'string' && displayName.trim())
+        || (typeof email === 'string' && email) || null;
+    });
+    // A failed read is tried again the next time someone needs the name.
+    read.catch(() => accountNames.delete(uid));
+    accountNames.set(uid, read);
+  }
+  return accountNames.get(uid);
 }
 
 /** Listen to one record's hold: `onNext(hold|null)`. */

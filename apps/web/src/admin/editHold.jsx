@@ -1,24 +1,36 @@
-import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { registerEditHold } from '../lib/editHoldRegistry.js';
 import { EditHoldContext, EditHoldSaveContext } from './editHoldContext.js';
-import { linkButtonClass } from './components/formControls.jsx';
+import AdminIcon from './components/AdminIcon.jsx';
+import { useFloatingBar } from './components/SaveBar.jsx';
+import './editHold.css';
 import {
-  askHold, claimHold, giveHold, holdOwner, isMine, keepHold, leaveHold, newInstance, openInstance, subscribeHold,
+  accountName, askHold, claimHold, giveHold, holdOwner, isMine, keepHold, leaveHold, newInstance, openInstance, subscribeHold,
 } from './editHoldSource.js';
 
 // One editor at a time (#1708). The first staff member to open a record
-// holds it. Anyone else reads it and may ask to edit; the holder gives it
-// to them or keeps editing. Once they have asked, they may also take it
-// over now, for a tab the holder left open. Whoever loses the record is
-// told on their hold line, and what they typed stays in the form so it can
-// be copied, but nothing in the form saves until they hold it again.
+// holds it. Anyone else reads it and may ask to edit, or take it over at
+// once after a confirmation, for a tab the holder left open or a browser
+// that closed without letting go. Whoever loses the record is told in the
+// hold bar, and what they typed stays in the form so it can be copied, but
+// nothing in the form saves until they hold it again.
 // The hold ends when its editor closes, the page is left or the person
 // signs out. A dropped connection leaves the hold until someone takes it
 // over; no timer decides anything. The outdated-save refusal
 // (editConflict.jsx) still guards every save.
 //
 // Cost: one write on open, one on close and one listener on the open
-// record's hold. Nothing runs while one person edits.
+// record's hold. Nothing runs while one person edits. A hold stored without
+// a name costs one read of the holder's account, once per page load.
+//
+// Two places show the hold (#1902). The hold line keeps one height above
+// the fields from the first render, so nothing under it moves. Whenever
+// this tab cannot edit, or the holder is asked for the record, the hold bar
+// says who has it and what to do: it floats where the save bar would
+// (over the header, or along the bottom on a phone), or takes the footer of
+// a side panel. It renders in place, so it is hidden, inert or in a modal
+// dialog's top layer exactly as its editor is. A press on a locked control
+// brings focus to the bar.
 
 const NO_HOLD = { key: null, hold: null, hadIt: false };
 const NO_NAME = 'Another organizer';
@@ -37,12 +49,18 @@ export function useEditHold(key) {
   // Typed into the form before the hold was known: those words stay
   // selectable even if someone else turns out to hold the record.
   const [typedEarly, setTypedEarly] = useState(false);
+  // Presses on locked controls, so the bar can answer each one.
+  const [nudges, setNudges] = useState(0);
+  // Account names for people a hold or ask names only by uid.
+  const [names, setNames] = useState({});
   // The open editor: its record and its id in the hold. A write that lands
   // after that editor closed is taken back.
   const opened = useRef(null);
+  // The hold line, where focus goes when the bar does.
+  const lineId = useId();
 
   // Only a failed claim lets the person edit unchecked; a failed ask,
-  // answer or give leaves the line as it was.
+  // answer or give leaves the bar as it was.
   const run = useCallback((key, instance, write, { claim = false } = {}) => {
     setPending(true);
     Promise.resolve().then(write).then(
@@ -104,6 +122,26 @@ export function useEditHold(key) {
 
   const current = seen.key === key ? seen : NO_HOLD;
   const { hold, hadIt, instance } = current;
+  const uid = holdOwner()?.uid;
+
+  // Someone else stored without a name: look up what the admin already
+  // shows for their account.
+  const unnamed = [hold, hold?.ask]
+    .filter((entry) => entry?.uid && entry.uid !== uid && !entry.name && !(entry.uid in names))
+    .map((entry) => entry.uid);
+  const unnamedKey = [...new Set(unnamed)].join(' ');
+  useEffect(() => {
+    if (!unnamedKey) return undefined;
+    let live = true;
+    for (const who of unnamedKey.split(' ')) {
+      accountName(who).then(
+        (name) => { if (live) setNames((known) => ({ ...known, [who]: name })); },
+        () => {},
+      );
+    }
+    return () => { live = false; };
+  }, [unnamedKey]);
+
   // A button acts for the editor open when it is pressed.
   const act = (write, options) => {
     const open = opened.current;
@@ -120,24 +158,30 @@ export function useEditHold(key) {
   else if (hold) state = hadIt ? 'taken' : 'held';
   else state = 'free';
 
-  const uid = holdOwner()?.uid;
-  const nameOf = (entry) => (entry?.uid === uid ? 'You' : entry?.name || NO_NAME);
+  const nameOf = (entry) => (entry?.uid === uid ? 'You' : entry?.name || names[entry?.uid] || NO_NAME);
+  const asker = state === 'mine' && hold.ask && !hold.answer ? { name: nameOf(hold.ask) } : null;
+  // Only the holder saves. Neither the first moment's check nor a failed
+  // one locks anyone out, so a click while the page opens is not lost:
+  // the outdated-save refusal still stands behind every save.
+  const canSave = state === 'off' || state === 'checking' || state === 'mine' || state === 'failed';
   return {
     state,
+    lineId,
     busy: pending,
     holder: hold ? { name: nameOf(hold), since: timeOf(hold.since), you: hold.uid === uid, given: hold.handedOver === true } : null,
     // An ask the holder has not answered, shown to the holder.
-    asker: state === 'mine' && hold.ask && !hold.answer ? { name: nameOf(hold.ask) } : null,
+    asker,
     // This tab's own ask: 'waiting' for an answer, or 'kept' when the holder kept editing.
     asked: hold && !isMine(hold, instance) && isMine(hold.ask, instance) ? (hold.answer === 'keep' ? 'kept' : 'waiting') : null,
-    // Only the holder saves. Neither the first moment's check nor a failed
-    // one locks anyone out, so a click while the page opens is not lost:
-    // the outdated-save refusal still stands behind every save.
-    canSave: state === 'off' || state === 'checking' || state === 'mine' || state === 'failed',
+    canSave,
+    // Whether the hold bar shows: this tab cannot save, or the holder is asked.
+    barred: !canSave || Boolean(asker),
     // A reader's form is disabled. The person who lost the hold keeps
     // theirs enabled so the text can be selected and copied.
     locked: (state === 'held' || (state === 'free' && !hadIt)) && !typedEarly,
     noteTyping: () => { if (state === 'checking') setTypedEarly(true); },
+    nudges,
+    nudge: () => setNudges((count) => count + 1),
     claim: () => act(claimHold, { claim: true }),
     takeOver: () => act((at, id) => claimHold(at, id, { takeOver: true })),
     ask: () => act(askHold),
@@ -159,82 +203,239 @@ function shownTime(at) {
     : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
+// The hold line: one short sentence that fits its fixed height.
 function lineFor(hold) {
   const { holder } = hold;
-  const since = shownTime(holder?.since);
   switch (hold.state) {
     case 'checking': return 'Checking whether anyone else is editing this…';
     case 'mine': return hold.asker
-      ? `${hold.asker.name === 'You' ? 'Your other tab' : hold.asker.name} wants to edit this.`
+      ? 'You are editing this.'
       : 'You are editing this. Anyone else who opens it can only read it.';
-    case 'held':
-    case 'taken': {
-      if (hold.asked === 'waiting') return `Waiting for ${holder.you ? 'your other tab' : holder.name} to answer.`;
-      if (hold.asked === 'kept') return `${holder.you ? 'Your other tab' : holder.name} is still editing this.`;
-      if (hold.state === 'taken') {
-        const lost = holder.given
-          ? `You gave this to ${holder.you ? 'your other tab' : holder.name}.`
-          : `${holder.you ? 'Your other tab' : holder.name} took over editing${since ? ` at ${since}` : ''}.`;
-        return `${lost} Your changes are not saved; copy any you need.`;
-      }
-      return holder.you
-        ? `You are editing this in another tab${since ? ` since ${since}` : ''}.`
-        : `${holder.name} has been editing this${since ? ` since ${since}` : ''}. You can read it.`;
-    }
-    case 'free': return 'No one is editing this now.';
+    case 'held': return holder.you
+      ? 'Read only. You are editing this in another tab.'
+      : `Read only. ${holder.name} is editing this.`;
+    case 'taken': return 'Read only. Your changes here are not saved.';
+    case 'free': return 'Read only. No one is editing this now.';
     case 'failed': return 'Could not check who else is editing this.';
     default: return '';
   }
 }
 
-// Read out only what involves someone else; losing the record is an alert.
-function roleFor(hold) {
-  if (hold.state === 'taken' && !hold.asked) return 'alert';
-  if (hold.asker) return 'alert';
-  return ['held', 'taken', 'free', 'failed'].includes(hold.state) ? 'status' : undefined;
-}
-
-function Action({ onClick, disabled, children }) {
-  return <button type="button" className={linkButtonClass} onClick={onClick} disabled={disabled}>{children}</button>;
+/**
+ * What the hold bar says: a first sentence naming who has the record, a
+ * second saying what this person can do, and its actions.
+ */
+function barFor(hold, confirming) {
+  const { holder, asker } = hold;
+  const since = shownTime(holder?.since);
+  const them = holder?.you ? 'your other tab' : holder?.name;
+  const Them = holder?.you ? 'Your other tab' : holder?.name;
+  if (asker) {
+    const who = asker.name === 'You' ? 'your other tab' : asker.name;
+    return {
+      title: `${asker.name === 'You' ? 'Your other tab' : asker.name} wants to edit this.`,
+      detail: 'Give it to them, or keep editing and they will be told.',
+      actions: [
+        { label: `Give it to ${who}`, run: 'give', primary: true },
+        { label: 'Keep editing', run: 'keep' },
+      ],
+    };
+  }
+  if (confirming) {
+    return {
+      title: `Take over from ${them}?`,
+      detail: holder.you
+        ? 'That tab stops saving at once. Anything typed there and not saved stays on that screen.'
+        : `${holder.name}’s editor stops saving at once. Anything they typed and did not save stays on their screen for them to copy.`,
+      actions: [
+        { label: 'Take over', run: 'confirmTakeOver', primary: true },
+        { label: 'Keep reading', run: 'cancel' },
+      ],
+    };
+  }
+  switch (hold.state) {
+    case 'held': {
+      let detail;
+      if (hold.asked === 'waiting') detail = `You asked to edit. Waiting for ${them} to answer.`;
+      else if (hold.asked === 'kept') detail = `${Them} is still editing.`;
+      else if (holder.you) detail = `This tab can only read it.${since ? ` That tab has had it open since ${since}.` : ''}`;
+      else detail = `You can read it but not change it.${since ? ` They have had it open since ${since}.` : ''}`;
+      return {
+        title: holder.you ? 'You are editing this in another tab.' : `${holder.name} is editing this.`,
+        detail,
+        actions: [
+          ...(hold.asked ? [] : [{ label: 'Ask to edit', run: 'ask' }]),
+          { label: 'Take over', run: 'startTakeOver' },
+        ],
+      };
+    }
+    case 'taken':
+      return {
+        title: holder.given
+          ? `You gave this to ${them}.`
+          : `${Them} took over editing${since ? ` at ${since}` : ''}.`,
+        detail: hold.asked === 'waiting'
+          ? `You asked to edit. Waiting for ${them} to answer.`
+          : 'Your changes here are not saved. Copy anything you need.',
+        actions: [
+          ...(hold.asked ? [] : [{ label: 'Ask to edit', run: 'ask' }]),
+          { label: 'Take over', run: 'startTakeOver' },
+        ],
+      };
+    case 'free':
+      return { title: 'No one is editing this now.', detail: 'You can edit it.', actions: [{ label: 'Edit', run: 'claim', primary: true }] };
+    default:
+      return null;
+  }
 }
 
 /**
- * The one line that says who holds the record. It keeps one height in every
- * state, from the first render, so nothing under it moves.
+ * The one line above the fields. It keeps one height in every state, from
+ * the first render, so nothing under it moves.
  */
-export function EditHoldStatus({ hold, onLeave, notice }) {
+export function EditHoldStatus({ hold, notice }) {
   if (hold.state === 'off' && !notice) return null;
-  const reading = hold.state === 'held' || hold.state === 'taken';
+  const reading = hold.state === 'held' || hold.state === 'taken' || hold.state === 'free';
   return (
     <div
-      className="admin-edit-hold flex h-10 items-center gap-xs overflow-hidden text-admin-sm text-admin-ink-secondary"
+      className="admin-edit-hold flex h-10 items-center gap-xs text-admin-sm text-admin-ink-secondary"
       data-hold={hold.state}
     >
-      <p role={notice ? 'alert' : roleFor(hold)} className="line-clamp-2 min-w-0 flex-1">{notice ?? lineFor(hold)}</p>
-      {hold.asker ? (
-        <>
-          <Action onClick={hold.give} disabled={hold.busy}>Give it to {hold.asker.name === 'You' ? 'your other tab' : hold.asker.name}</Action>
-          <Action onClick={hold.keep} disabled={hold.busy}>Keep editing</Action>
-        </>
-      ) : null}
-      {reading && !hold.asked ? <Action onClick={hold.ask} disabled={hold.busy}>Ask to edit</Action> : null}
-      {reading && hold.asked ? (
-        <button type="button" className={`${linkButtonClass} text-admin-xs`} onClick={hold.takeOver} disabled={hold.busy}>
-          Take over now
-        </button>
-      ) : null}
-      {hold.state === 'free' ? <Action onClick={hold.claim} disabled={hold.busy}>Edit</Action> : null}
-      {/* A reader's fields, Cancel among them, are disabled; this leaves. */}
-      {hold.locked && onLeave ? <Action onClick={onLeave}>Close</Action> : null}
+      {reading && !notice ? <AdminIcon name="lock" className="admin-edit-hold__lock shrink-0" /> : null}
+      <p
+        id={hold.lineId}
+        tabIndex={-1}
+        role={notice ? 'alert' : hold.state === 'failed' ? 'status' : undefined}
+        className="line-clamp-2 min-w-0 flex-1 outline-none"
+      >
+        {notice ?? lineFor(hold)}
+      </p>
     </div>
   );
 }
 
 /**
+ * Who has the record and what to do, while this tab cannot save or the
+ * holder is asked for it. `placement` 'float' lays it over the page where
+ * the save bar would be; 'panel' fills a side panel's footer.
+ */
+export function EditHoldBar({ hold, onLeave, placement = 'float' }) {
+  const [confirming, setConfirming] = useState(false);
+  const barRef = useRef(null);
+  const messageRef = useRef(null);
+  const titleId = useId();
+  const shown = hold.barred;
+  useFloatingBar(barRef, shown && placement === 'float', '--admin-hold-bar-height');
+
+  // A confirmation belongs to the state it was opened in.
+  const reading = hold.state === 'held' || hold.state === 'taken';
+  if (confirming && !reading) setConfirming(false);
+
+  // A press on a locked control brings focus to the reason, so the screen
+  // reader says it once; later presses only move the bar (editHold.css).
+  const nudges = hold.nudges;
+  const said = useRef(null);
+  const words = shown ? barFor(hold, confirming) : null;
+  const reason = words ? `${words.title} ${words.detail}` : null;
+  useEffect(() => {
+    if (nudges === 0 || said.current === reason) return;
+    said.current = reason;
+    messageRef.current?.focus();
+  }, [nudges, reason]);
+  // Opening or leaving the confirmation replaces the pressed button, so
+  // focus goes to the words that changed.
+  const toggled = useRef(false);
+  useEffect(() => {
+    if (toggled.current) messageRef.current?.focus();
+    toggled.current = true;
+  }, [confirming]);
+
+  // When the bar goes, because this tab took the record or was given it,
+  // focus moves to the hold line rather than dropping to the page.
+  // The cleanup runs while the bar is still in the page when its panel
+  // footer goes with it, and after it left when only the bar goes; so focus
+  // counts as the bar's when it is in the bar or fell from it.
+  const focusInside = useRef(false);
+  const lineId = hold.lineId;
+  useLayoutEffect(() => {
+    if (!shown) return undefined;
+    const bar = barRef.current;
+    return () => {
+      const active = document.activeElement;
+      const dropped = !active || active === document.body || active.tagName === 'DIALOG';
+      if (bar?.contains(active) || (focusInside.current && dropped)) document.getElementById(lineId)?.focus();
+      focusInside.current = false;
+    };
+  }, [shown, lineId]);
+
+  const text = words;
+  if (!text) return null;
+  const runs = {
+    give: hold.give,
+    keep: hold.keep,
+    ask: hold.ask,
+    claim: hold.claim,
+    startTakeOver: () => setConfirming(true),
+    confirmTakeOver: () => { setConfirming(false); hold.takeOver(); },
+    cancel: () => setConfirming(false),
+  };
+  // Losing the record, or being asked for it, is an alert; a confirmation this
+  // person opened is not.
+  const urgent = hold.asker || (hold.state === 'taken' && !hold.asked && !confirming);
+  const bar = (
+    <div
+      ref={barRef}
+      role="region"
+      aria-labelledby={titleId}
+      className={`admin-hold-bar admin-hold-bar--${placement} font-admin-ui${placement === 'float' ? ' admin-save-bar' : ''}`}
+      data-hold={hold.state}
+      data-nudge={nudges > 0 ? nudges % 2 : undefined}
+      onFocus={() => { focusInside.current = true; }}
+      // A focused button removed with the bar blurs with no target; only a
+      // move to another control counts as leaving.
+      onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) focusInside.current = false; }}
+    >
+      <div className="admin-hold-bar__message" ref={messageRef} tabIndex={-1} role={urgent ? 'alert' : 'status'}>
+        <AdminIcon name="lock" className="admin-hold-bar__icon" />
+        <p className="admin-hold-bar__text">
+          <b id={titleId}>{text.title}</b> <span>{text.detail}</span>
+        </p>
+      </div>
+      <div className="admin-hold-bar__actions">
+        {text.actions.map((action) => (
+          <button
+            key={action.run}
+            type="button"
+            className={`admin-save-bar__button${action.primary ? ' admin-save-bar__button--save' : ''}`}
+            onClick={runs[action.run]}
+            disabled={hold.busy}
+          >
+            {action.label}
+          </button>
+        ))}
+        {/* A reader's fields, Cancel among them, are disabled; this leaves. */}
+        {!hold.asker && !confirming && onLeave ? (
+          <button type="button" className="admin-save-bar__button" onClick={onLeave}>Close</button>
+        ) : null}
+      </div>
+    </div>
+  );
+  // In place, not in a portal: a fixed bar still floats, and it stays in the
+  // modal dialog or the hidden tab panel that holds its editor.
+  return bar;
+}
+
+// What a press on a locked form reaches: a control or its label.
+const CONTROL = 'input, textarea, select, button, label, summary, a[href], [role="button"], [role="checkbox"], [role="switch"], [role="tab"], [role="radio"], [role="combobox"], [contenteditable]';
+// A control that only shows or hides part of the form stays usable.
+const passes = (control) => control.closest('[data-hold-exit]') || control.hasAttribute('aria-expanded');
+
+/**
  * The fields of a held record. A reader's fields are disabled; while this
  * tab cannot save, no submit or button among the fields reaches the form's
- * handlers, so a typed Enter or a Delete press does nothing. A dialog the
- * fields open in a portal (leave without saving), a button marked
+ * handlers, so a typed Enter or a Delete press does nothing. Each such press,
+ * and any press on a disabled control, brings focus to the hold bar. A dialog
+ * the fields open in a portal (leave without saving), a button marked
  * data-hold-exit (Cancel) and a disclosure (aria-expanded) still work.
  */
 export function EditHoldFields({ hold, children }) {
@@ -246,21 +447,38 @@ export function EditHoldFields({ hold, children }) {
   const stop = (event) => {
     if (!blocked || !event.currentTarget.contains(event.target)) return;
     const button = event.target.closest?.('button, [role="button"]');
-    // A control that only shows or hides part of the form stays usable.
-    const passes = button && (button.closest('[data-hold-exit]') || button.hasAttribute('aria-expanded'));
-    if (event.type === 'submit' || (button && !passes)) {
+    if (event.type === 'submit' || (button && !passes(button))) {
       event.preventDefault();
       event.stopPropagation();
+      hold.nudge();
     }
+  };
+  // A disabled control gets no click, but the press reaches the form. On
+  // its release, after the browser has settled focus for the press.
+  const pressed = (event) => {
+    if (!hold.locked || !event.currentTarget.contains(event.target)) return;
+    const control = event.target.closest?.(CONTROL);
+    if (control && !passes(control)) hold.nudge();
+  };
+  // A key that would change a locked control that can still take focus,
+  // such as the rich text editor.
+  const keyed = (event) => {
+    if (!hold.locked || event.ctrlKey || event.metaKey || event.altKey) return;
+    const editing = event.key.length === 1 || event.key === 'Enter' || event.key === 'Backspace' || event.key === 'Delete';
+    if (editing && event.target.closest?.(CONTROL) && !passes(event.target)) hold.nudge();
   };
   return (
     <EditHoldContext.Provider value={outerLocked || hold.locked}>
       <EditHoldSaveContext.Provider value={outerCanSave && hold.canSave}>
         <fieldset
           disabled={hold.locked}
-          className="m-0 contents min-w-0 border-0 p-0"
+          data-hold-locked={hold.locked || undefined}
+          data-hold-blocked={blocked || undefined}
+          className="admin-hold-fields m-0 contents min-w-0 border-0 p-0"
           onSubmitCapture={stop}
           onClickCapture={stop}
+          onPointerUpCapture={pressed}
+          onKeyDownCapture={keyed}
           onInputCapture={hold.noteTyping}
         >
           {children}
@@ -271,17 +489,18 @@ export function EditHoldFields({ hold, children }) {
 }
 
 /**
- * The hold line and the held fields together, for an editor without a side
- * panel (a settings page, the page editor). A save bar rendered inside reads
- * the hold through context.
+ * The hold line, the held fields and the floating hold bar together, for an
+ * editor without a side panel (a settings page, the page editor). A save bar
+ * rendered inside reads the hold through context.
  */
 export function EditHold({ holdKey, onLeave, notice, children }) {
   const hold = useEditHold(holdKey);
   // One shape in every state, so opening a hold does not remount the fields.
   return (
     <>
-      <EditHoldStatus hold={hold} onLeave={onLeave} notice={notice} />
+      <EditHoldStatus hold={hold} notice={notice} />
       <EditHoldFields hold={hold}>{children}</EditHoldFields>
+      <EditHoldBar hold={hold} onLeave={onLeave} />
     </>
   );
 }
