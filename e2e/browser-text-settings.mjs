@@ -110,7 +110,7 @@ export const test = base.extend({
           } catch (error) {
             try {
               const overflow = await page.evaluate(() => {
-                const width = document.documentElement.clientWidth;
+                const width = document.documentElement.getBoundingClientRect().width;
                 const elements = Array.from(document.querySelectorAll('main *')).flatMap((element) => {
                   const bounds = element.getBoundingClientRect();
                   return bounds.right > width + 1 ? [{ element, right: bounds.right }] : [];

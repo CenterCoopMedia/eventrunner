@@ -11,7 +11,7 @@ import { adminControlTarget, expectControlFits, expectPageFits, expectTextFits }
 
 const pageWidth = (page) =>
   page.evaluate(() => ({
-    client: document.documentElement.clientWidth,
+    client: document.documentElement.getBoundingClientRect().width,
     scroll: document.documentElement.scrollWidth,
   }));
 

@@ -84,6 +84,15 @@
   scroll-padding-top: calc(var(--admin-table-head-height, 0px) + var(--space-xs));
 }
 
+/* From 76rem the root holds the scrollbar's room (index.css, #1947). On a
+   short admin page that room is empty canvas, so the canvas takes the admin
+   ground, not the public surface. */
+@media (min-width: 76rem) {
+  html:has(.admin-room) {
+    background-color: rgb(var(--admin-ground-rgb));
+  }
+}
+
 /* The title band scrolls on phones and when it needs over half the
    viewport. A smaller band holds the top edge from 640px up. */
 .admin-job-line {
@@ -414,7 +423,7 @@
   background: rgb(var(--admin-rail-current-rgb)); color: rgb(var(--admin-rail-ink-rgb));
 }
 .admin-docket-flyout {
-  position: fixed; z-index: 50; width: 18rem; max-width: calc(100vw - 6rem);
+  position: fixed; z-index: 50; width: 18rem; max-width: calc(100% - 6rem);
   max-height: calc(100dvh - 1rem); overflow-y: auto; overscroll-behavior: contain;
   padding: var(--space-xs); border: 1px solid rgb(var(--admin-rail-rule-rgb));
   border-radius: var(--admin-radius); background: rgb(var(--admin-rail-ground-rgb));

@@ -32,7 +32,7 @@ async function reportRead(token) {
 }
 
 async function noHorizontalScroll(page) {
-  return page.locator('html').evaluate((element) => element.scrollWidth <= element.clientWidth);
+  return page.locator('html').evaluate((element) => element.scrollWidth <= element.getBoundingClientRect().width);
 }
 
 test.describe.serial('custom badge reports', () => {

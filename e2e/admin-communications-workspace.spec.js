@@ -67,13 +67,13 @@ test('communications keeps drafts and review state across channels and fits desk
       const controls = [...document.querySelectorAll('#admin-content input, #admin-content select, #admin-content textarea, #admin-content button')]
         .filter((control) => control.getClientRects().length > 0);
       return {
-        viewportWidth: root.clientWidth,
+        viewportWidth: root.getBoundingClientRect().width,
         pageWidth: root.scrollWidth,
         writer: { top: writer.top, right: writer.right, bottom: writer.bottom, width: writer.width },
         review: { top: review.top, left: review.left, width: review.width },
         controlsFit: controls.every((control) => {
           const box = control.getBoundingClientRect();
-          return box.left >= -1 && box.right <= root.clientWidth + 1;
+          return box.left >= -1 && box.right <= root.getBoundingClientRect().width + 1;
         }),
       };
     });

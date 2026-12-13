@@ -35,7 +35,7 @@ async function screenshot(page, name, target = null) {
 }
 
 async function assertPageFits(page, label) {
-  const width = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, page: document.documentElement.scrollWidth }));
+  const width = await page.evaluate(() => ({ viewport: document.documentElement.getBoundingClientRect().width, page: document.documentElement.scrollWidth }));
   expect(width.page, `${label} stays inside the viewport`).toBeLessThanOrEqual(width.viewport + 1);
 }
 

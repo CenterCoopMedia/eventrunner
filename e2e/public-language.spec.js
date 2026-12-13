@@ -157,7 +157,7 @@ test('the hosted phone and desktop reader marks mixed language and retains keybo
     const header = await page.getByRole('banner').ariaSnapshot();
     expect(header).toContain('button "Español" [pressed]');
     expect(header).toContain('group "Idioma del sitio"');
-    const viewportFits = await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth + 1);
+    const viewportFits = await page.locator('html').evaluate((html) => html.scrollWidth <= html.getBoundingClientRect().width + 1);
     expect(viewportFits).toBe(true);
     await writeFile(path.join(evidence, `public-language-${size}.json`), JSON.stringify({ width, header, focused: 'Español' }, null, 2));
     await page.screenshot({ path: path.join(evidence, `public-language-${size}.png`) });

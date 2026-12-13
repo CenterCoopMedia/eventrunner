@@ -92,7 +92,9 @@ for (const variant of ['standard', 'masthead', 'compact', 'minimal']) {
             const stage = header.querySelector('.stage').getBoundingClientRect();
             return {
               width: globalThis.innerWidth,
-              clientWidth: globalThis.document.documentElement.clientWidth,
+              // The root box is the width the stage lays out in. clientWidth leaves out
+              // the held scrollbar gutter (index.css, #1947) while no scrollbar shows.
+              layoutWidth: globalThis.document.documentElement.getBoundingClientRect().width,
               rootFontSize: parseFloat(globalThis.getComputedStyle(globalThis.document.documentElement).fontSize),
               stageWidth: stage.width,
               stageX: stage.x,
@@ -112,8 +114,8 @@ for (const variant of ['standard', 'masthead', 'compact', 'minimal']) {
           metrics.push({ source, width, ...measured });
           await page.screenshot({ path: path.join(EVIDENCE, `public-header--${source}--${variant}--${logo}--${width}.png`), animations: 'disabled' });
           if (source === 'before') continue;
-          expect(measured.stageWidth).toBeCloseTo(Math.min(measured.clientWidth * 0.95, measured.rootFontSize * 72), 0);
-          expect(measured.stageX).toBeCloseTo((measured.clientWidth - measured.stageWidth) / 2, 0);
+          expect(measured.stageWidth).toBeCloseTo(Math.min(measured.layoutWidth * 0.95, measured.rootFontSize * 72), 0);
+          expect(measured.stageX).toBeCloseTo((measured.layoutWidth - measured.stageWidth) / 2, 0);
           expect(measured.scrollWidth).toBeLessThanOrEqual(width);
           expect(measured.linkRight).toBeLessThanOrEqual(width);
           expect(measured.linkFragments).toBeGreaterThan(0);

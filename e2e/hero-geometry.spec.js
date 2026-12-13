@@ -116,7 +116,7 @@ async function measureHero(page) {
       boxes,
       controls,
       brokenWords,
-      clientWidth: document.documentElement.clientWidth,
+      clientWidth: document.documentElement.getBoundingClientRect().width,
       scrollWidth: document.documentElement.scrollWidth,
     };
   });
@@ -234,7 +234,7 @@ async function compactHeroFaults(page, illustrated) {
       alt: art?.getAttribute('alt'), dateline: document.querySelector('.schedule-dateline')?.textContent,
       art: box ? { left: box.left, right: box.right, height: box.height } : null,
       frame: frame ? { left: frame.left, right: frame.right } : null,
-      clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.getBoundingClientRect().width, scrollWidth: document.documentElement.scrollWidth,
     };
   });
   const faults = [];

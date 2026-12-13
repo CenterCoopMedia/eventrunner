@@ -145,7 +145,7 @@ test.describe.serial('private feed moderation', () => {
     expect(JSON.stringify(logs.docs[0].data())).not.toContain(attendeeUid);
     await staff.setViewportSize({ width: 390, height: 844 });
     await expect(row.getByText('Removed', { exact: true })).toBeVisible();
-    expect(await staff.locator('html').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await staff.locator('html').evaluate((element) => element.scrollWidth <= element.getBoundingClientRect().width)).toBe(true);
     await staff.screenshot({ path: 'test-results/admin-visual-evidence/feed-moderation-phone.png', animations: 'disabled' });
     await staff.goto('/admin/features');
     await expect(staff.getByRole('heading', { name: 'This section needs operator access' })).toBeVisible();

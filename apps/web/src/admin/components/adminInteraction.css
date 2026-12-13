@@ -16,7 +16,7 @@
 .admin-control-tooltip {
   position: fixed; z-index: 100;
   width: max-content;
-  max-width: min(15rem, calc(100vw - 1rem)); padding: var(--space-2xs) var(--space-xs);
+  max-width: min(15rem, calc(100% - 1rem)); padding: var(--space-2xs) var(--space-xs);
   border: 1px solid rgb(var(--admin-rail-rule-rgb)); border-radius: var(--admin-radius);
   background: rgb(var(--admin-rail-ground-rgb)); color: rgb(var(--admin-rail-ink-rgb));
   font-family: var(--admin-font-ui); font-size: var(--admin-text-sm, 0.875rem); line-height: 1.4;

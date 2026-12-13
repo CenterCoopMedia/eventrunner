@@ -50,6 +50,17 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  /* On a desktop the scrollbar's room is held from the first paint (#1947).
+     Without it, a page that grows past the screen gains a classic scrollbar
+     and the capped, centred stage moves half its width sideways (a 0.004
+     layout shift at 1440 on every page), and a dialog that locks scrolling
+     moves it back. The stage is min(95%, 72rem), so it is capped from about
+     76rem; below that a scrollbar moves it under half a pixel. Phones draw
+     overlay scrollbars and need no room. */
+  @media (min-width: 76rem) {
+    :root { scrollbar-gutter: stable; }
+  }
+
   body {
     @apply bg-surface font-body text-text-primary;
   }

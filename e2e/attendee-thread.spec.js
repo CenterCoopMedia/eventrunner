@@ -151,7 +151,7 @@ test.describe.serial('attendee posts and threads', () => {
     expect(reports.docs.map((report) => report.data().postId).sort()).toEqual([rootId, replyId].sort());
 
     await replier.setViewportSize({ width: 390, height: 844 });
-    expect(await replier.locator('html').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await replier.locator('html').evaluate((element) => element.scrollWidth <= element.getBoundingClientRect().width)).toBe(true);
     await replier.setViewportSize({ width: 1280, height: 800 });
   });
 

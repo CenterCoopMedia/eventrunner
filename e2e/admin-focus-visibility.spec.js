@@ -89,7 +89,7 @@ for (const kind of ['page', 'invoice', 'session']) {
         await page.locator('html').evaluate(() => document.fonts.ready);
         await reverseThrough(page, form);
         measurements.push(await page.locator('.admin-job-line').evaluate((element) => ({
-          width: document.documentElement.clientWidth, height: innerHeight,
+          width: document.documentElement.getBoundingClientRect().width, height: innerHeight,
           bandHeight: element.getBoundingClientRect().height, position: getComputedStyle(element).position,
         })));
       }
