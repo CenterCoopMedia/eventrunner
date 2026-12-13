@@ -5,16 +5,18 @@ vi.unmock('./firebaseLoader.js');
 vi.unmock('./firebaseSettings.js');
 
 let imported;
+let appChecks;
 
 beforeEach(() => {
   vi.resetModules();
   imported = 0;
+  appChecks = 0;
   history.replaceState(null, '', '/');
   localStorage.clear();
   vi.stubGlobal('requestAnimationFrame', (callback) => { callback(0); return 0; });
   vi.doMock('../firebase.js', () => {
     imported += 1;
-    return { auth: {}, db: {}, appCheckHeaders: async () => ({ 'X-Firebase-AppCheck': 'test-attestation' }) };
+    return { auth: {}, db: {}, startAppCheck: () => { appChecks += 1; }, appCheckHeaders: async () => ({ 'X-Firebase-AppCheck': 'test-attestation' }) };
   });
 });
 
@@ -315,6 +317,29 @@ describe('Firebase startup', () => {
     const headers = appCheckHeaders();
     await expect(headers).resolves.toEqual({ 'X-Firebase-AppCheck': 'test-attestation' });
     expect(imported).toBe(1);
+  });
+
+  it('starts App Check with the SDK on a signed-in route, and not for an anonymous public page', async () => {
+    vi.stubEnv('VITE_FIREBASE_APP_CHECK_SITE_KEY', 'public-site-key');
+    const { firebaseReady } = await import('./firebaseLoader.js');
+    await firebaseReady();
+    await Promise.resolve();
+    expect(imported).toBe(1);
+    expect(appChecks).toBe(0);
+
+    vi.resetModules();
+    history.replaceState(null, '', '/profile');
+    const signedIn = await import('./firebaseLoader.js');
+    await signedIn.firebaseReady();
+    await Promise.resolve();
+    expect(appChecks).toBe(1);
+  });
+
+  it('starts App Check from a sign-in form before the first attested request', async () => {
+    vi.stubEnv('VITE_FIREBASE_APP_CHECK_SITE_KEY', 'public-site-key');
+    const { prepareAppCheck } = await import('./firebaseLoader.js');
+    prepareAppCheck();
+    await vi.waitFor(() => expect(appChecks).toBe(1));
   });
 
   it('needs no SDK when App Check is not configured', async () => {

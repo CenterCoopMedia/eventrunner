@@ -36,6 +36,7 @@ import { useToast } from '../contexts/ToastContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { adminReturnPath } from '../lib/adminReturnPath.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
+import { prepareAppCheck } from '../lib/firebaseLoader.js';
 import {
   inputClass,
   primaryButtonClass,
@@ -102,6 +103,8 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
   const { text } = usePublicLanguage();
   const { signInWithGoogle, sendOtpCode, verifyOtpCode } = useAuth();
   const { showToast } = useToast();
+  // The email-code requests are attested; start reCAPTCHA while the reader types.
+  useEffect(() => { if (allowEmailCode) prepareAppCheck(); }, [allowEmailCode]);
 
   const [step, setStep] = useState('email'); // 'email' | 'code'
   const [email, setEmail] = useState(initialEmail);
