@@ -31,9 +31,12 @@ const NO_OVERLAY = () => {};
 /**
  * Whether a live answer will arrive for this stream (ContentContext's
  * isPending). The demo build answers only cmsUpdates (below); every other
- * stream there keeps its snapshot.
+ * stream there keeps its snapshot. A saved copy drops cached answers
+ * (below), so offline it gets none and reads its snapshot (ADR 0009).
  */
-export const streamAnswers = (name) => !IS_DEMO || name === 'cmsUpdates';
+export const streamAnswers = (name) => (IS_DEMO
+  ? name === 'cmsUpdates'
+  : !(readSavedPublicBuild() && globalThis.navigator?.onLine === false));
 
 /**
  * Subscribe to `speakers_public`, the one-way projection of the canonical

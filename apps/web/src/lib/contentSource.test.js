@@ -21,7 +21,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 vi.mock('../firebase.js', () => ({ db: {} }));
 
-const { subscribeContentCollection, subscribeSpeakersPublic } = await import('./contentSource.js');
+const { streamAnswers, subscribeContentCollection, subscribeSpeakersPublic } = await import('./contentSource.js');
 const { hasStalePublicReads } = await import('./savedPublicBuild.js');
 
 describe('subscribeContentCollection', () => {
@@ -281,6 +281,26 @@ describe('an empty answer from the cache', () => {
       expect(hasStalePublicReads([name])).toBe(true);
     } finally {
       marker.remove();
+    }
+  });
+});
+
+describe('streamAnswers', () => {
+  it('expects no live answer for a saved copy opened offline', () => {
+    const marker = document.createElement('meta');
+    marker.name = 'eventrunner-saved-build';
+    marker.content = 'revision|2026-12-12T15:00:00Z|2026-12-12T14:00:00Z';
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      // Offline without a saved copy, Firestore still answers when it reconnects.
+      expect(streamAnswers('cmsUpdates')).toBe(true);
+      document.head.append(marker);
+      expect(streamAnswers('cmsUpdates')).toBe(false);
+      onLine.mockReturnValue(true);
+      expect(streamAnswers('cmsUpdates')).toBe(true);
+    } finally {
+      marker.remove();
+      onLine.mockRestore();
     }
   });
 });
