@@ -162,7 +162,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
   // hero has its own hold, taken only by someone who holds the surface it is in.
   const heroHold = useEditHoldCanSave() ? 'cmsContent/hero' : null;
   return (
-    <EditHold holdKey={heroHold}>
+    <EditHold holdKey={heroHold} label="the home page image">
     <Panel help="Choose the picture shown at the top of the home page." title={branding ? 'Homepage hero image' : 'Hero image'}>
       <fieldset
         disabled={busy || disabled || unavailable}

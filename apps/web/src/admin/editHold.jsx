@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { registerEditHold } from '../lib/editHoldRegistry.js';
+import { registerEditHold, showHiddenAsk } from '../lib/editHoldRegistry.js';
+import { observeSize } from '../lib/observeSize.js';
 import { EditHoldContext, EditHoldSaveContext } from './editHoldContext.js';
 import AdminIcon from './components/AdminIcon.jsx';
 import { useFloatingBar } from './components/SaveBar.jsx';
@@ -319,7 +320,7 @@ export function EditHoldStatus({ hold, notice }) {
  * holder is asked for it. `placement` 'float' lays it over the page where
  * the save bar would be; 'panel' fills a side panel's footer.
  */
-export function EditHoldBar({ hold, onLeave, placement = 'float' }) {
+export function EditHoldBar({ hold, onLeave, label, placement = 'float' }) {
   const [confirming, setConfirming] = useState(false);
   const barRef = useRef(null);
   const messageRef = useRef(null);
@@ -367,6 +368,35 @@ export function EditHoldBar({ hold, onLeave, placement = 'float' }) {
       focusInside.current = false;
     };
   }, [shown, lineId]);
+
+  // A section kept mounted while another shows hides the bar with it. An
+  // ask to the holder then shows in the admin shell (editHoldAsks.jsx), so
+  // the holder sees it wherever they are on the page (#1910).
+  const [hidden, setHidden] = useState(false);
+  useLayoutEffect(() => {
+    const element = barRef.current;
+    if (!shown || !element) return undefined;
+    const measure = () => setHidden(element.getClientRects().length === 0);
+    measure();
+    const observer = observeSize(element, measure);
+    return () => observer.disconnect();
+  }, [shown]);
+  const latest = useRef(hold);
+  latest.current = hold;
+  const asker = hold.asker?.name;
+  const askedHidden = shown && hidden && Boolean(asker);
+  const busy = Boolean(hold.busy);
+  useEffect(() => {
+    if (!askedHidden) return undefined;
+    // `busy` disables both answers while one is being written.
+    return showHiddenAsk({
+      who: asker,
+      label,
+      busy,
+      give: () => latest.current.give(),
+      keep: () => latest.current.keep(),
+    });
+  }, [askedHidden, asker, label, busy]);
 
   const text = words;
   if (!text) return null;
@@ -491,16 +521,17 @@ export function EditHoldFields({ hold, children }) {
 /**
  * The hold line, the held fields and the floating hold bar together, for an
  * editor without a side panel (a settings page, the page editor). A save bar
- * rendered inside reads the hold through context.
+ * rendered inside reads the hold through context. `label` names the record
+ * ("the home page image") where the editor may be out of sight.
  */
-export function EditHold({ holdKey, onLeave, notice, children }) {
+export function EditHold({ holdKey, onLeave, notice, label, children }) {
   const hold = useEditHold(holdKey);
   // One shape in every state, so opening a hold does not remount the fields.
   return (
     <>
       <EditHoldStatus hold={hold} notice={notice} />
       <EditHoldFields hold={hold}>{children}</EditHoldFields>
-      <EditHoldBar hold={hold} onLeave={onLeave} />
+      <EditHoldBar hold={hold} onLeave={onLeave} label={label} />
     </>
   );
 }

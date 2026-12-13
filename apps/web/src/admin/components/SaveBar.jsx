@@ -4,20 +4,42 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 import { useEditHoldCanSave } from '../editHoldContext.js';
 import './saveBar.css';
 
+// The height each floating bar on screen gives its variable, per document.
+const barHeights = new WeakMap();
+
+/** Record `bar`'s height for `heightVar` (null when it has no box) and set
+ * the variable to the tallest bar on screen, or clear it when none is. */
+function giveHeight(root, heightVar, bar, height) {
+  let byVar = barHeights.get(root);
+  if (!byVar) barHeights.set(root, (byVar = new Map()));
+  let bars = byVar.get(heightVar);
+  if (!bars) byVar.set(heightVar, (bars = new Map()));
+  if (height === null) bars.delete(bar);
+  else bars.set(bar, height);
+  if (bars.size === 0) root.style.removeProperty(heightVar);
+  else root.style.setProperty(heightVar, `${Math.max(...bars.values())}px`);
+}
+
 /**
  * Place a floating bar (`admin-save-bar`): lined up with the workspace,
  * whatever the rail beside it does, and its height given to the page as
  * `heightVar`, so on a phone toasts and the work stay clear of it.
+ *
+ * Bars that share `heightVar` each give their own height and the tallest on
+ * screen wins. A bar in a hidden part of the page (a Branding task not on
+ * screen) has no box and gives none, so it cannot zero or clear the height
+ * of a bar that is on screen (#1910).
  */
 export function useFloatingBar(barRef, shown, heightVar) {
   useLayoutEffect(() => {
     const bar = barRef.current;
-    if (!bar || typeof ResizeObserver === 'undefined') return undefined;
+    if (!shown || !bar || typeof ResizeObserver === 'undefined') return undefined;
     const root = bar.ownerDocument.documentElement;
     const work = bar.ownerDocument.getElementById('admin-content');
     const place = () => {
-      if (work) bar.style.setProperty('--admin-save-bar-start', `${work.getBoundingClientRect().left}px`);
-      root.style.setProperty(heightVar, `${bar.offsetHeight}px`);
+      const onScreen = bar.getClientRects().length > 0;
+      if (onScreen && work) bar.style.setProperty('--admin-save-bar-start', `${work.getBoundingClientRect().left}px`);
+      giveHeight(root, heightVar, bar, onScreen ? bar.offsetHeight : null);
     };
     const observer = new ResizeObserver(place);
     observer.observe(bar);
@@ -25,7 +47,7 @@ export function useFloatingBar(barRef, shown, heightVar) {
     place();
     return () => {
       observer.disconnect();
-      root.style.removeProperty(heightVar);
+      giveHeight(root, heightVar, bar, null);
     };
   }, [barRef, shown, heightVar]);
 }

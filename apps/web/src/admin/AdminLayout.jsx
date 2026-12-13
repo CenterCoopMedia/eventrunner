@@ -78,6 +78,7 @@ import AdminIcon from './components/AdminIcon.jsx';
 import AdminIconControl from './components/AdminIconControl.jsx';
 import PendingChangesCount from './components/PendingChangesCount.jsx';
 import AdminOfflineNotice from './components/AdminOfflineNotice.jsx';
+import EditHoldAsks from './editHoldAsks.jsx';
 import ReportProblemDialog from './components/ReportProblemDialog.jsx';
 import AdminTour from './components/AdminTour.jsx';
 import { listWords } from './listWords.js';
@@ -916,6 +917,8 @@ function AdminDesk() {
         {...(!wide && mobileDocketOpen ? { inert: '' } : null)}
       >
         <AdminOfflineNotice />
+        {/* An ask for a record held in a part of the page that is hidden. */}
+        <EditHoldAsks />
         <div className="admin-stone w-full">
           {/* The tour is the one thing in the stone before the page:
               `.admin-tour` (index.css) keeps room under it for the title

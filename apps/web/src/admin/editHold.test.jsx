@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
 import EditorDisclosure from './components/EditorDisclosure.jsx';
+import EditHoldAsks from './editHoldAsks.jsx';
 import { EditHold } from './editHold.jsx';
 import { useEditHoldCanSave, useEditHoldLocked } from './editHoldContext.js';
 import { accountName, askHold, claimHold, giveHold, keepHold, leaveHold, newInstance, subscribeHold } from './editHoldSource.js';
@@ -221,6 +222,95 @@ describe('one editor at a time', () => {
     expect(screen.getByTestId('panel')).toContainElement(inPanel);
     expect(screen.getByTestId('tab')).toContainElement(inTab);
     expect(screen.getAllByRole('region')).toEqual([inPanel]);
+  });
+
+  it('shows an ask for a record held in a hidden part of the page in the shell, and answers it there', async () => {
+    render(
+      <>
+        <EditHoldAsks />
+        <div hidden><EditHold holdKey="cmsContent/hero" label="the home page image"><input aria-label="Image" /></EditHold></div>
+      </>,
+    );
+    await act(async () => {});
+    push({ ...ME, since: at(14, 14) });
+    expect(screen.queryByRole('region', { name: 'Edit request' })).toBeNull();
+    push({ ...ME, since: at(14, 14), ask: { ...QUINN, at: at(14, 20) } });
+    expect(screen.getByRole('region', { name: 'Edit request' })).toHaveTextContent(
+      'Quinn Ash wants to edit the home page image. It is open in a part of this page you are not viewing.',
+    );
+    await press('Give it to Quinn Ash');
+    expect(giveHold).toHaveBeenCalledWith('cmsContent/hero', 'editor-1', expect.objectContaining({ uid: 'quinn' }));
+    push({ ...ME, since: at(14, 14), ask: { ...QUINN, at: at(14, 20) }, answer: 'keep' });
+    expect(screen.queryByRole('region', { name: 'Edit request' })).toBeNull();
+  });
+
+  it('holds both answers in the shell while one is being written', async () => {
+    vi.mocked(giveHold).mockReturnValue(new Promise(() => {}));
+    render(
+      <>
+        <EditHoldAsks />
+        <div hidden><EditHold holdKey="cmsContent/hero" label="the home page image"><input aria-label="Image" /></EditHold></div>
+      </>,
+    );
+    await act(async () => {});
+    push({ ...ME, since: at(14, 14), ask: { ...QUINN, at: at(14, 20) } });
+    await press('Give it to Quinn Ash');
+    expect(screen.getByRole('button', { name: 'Give it to Quinn Ash' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Keep editing' })).toBeDisabled();
+    expect(keepHold).not.toHaveBeenCalled();
+  });
+
+  it('keeps the height of the bar in sight when a hidden bar shares it', async () => {
+    const listeners = [];
+    vi.mocked(subscribeHold).mockImplementation((key, onNext) => {
+      listeners.push(onNext);
+      return () => {};
+    });
+    const observed = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback) { observed.push(callback); }
+      observe() {}
+      disconnect() {}
+    });
+    const rects = vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function rectsOf() {
+      return this.closest('[hidden]') ? [] : [{}];
+    });
+    const sizes = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function heightOf() {
+      if (this.closest('[hidden]')) return 0;
+      return this.closest('[data-testid="image"]') ? 60 : 48;
+    });
+    const height = () => document.documentElement.style.getPropertyValue('--admin-hold-bar-height');
+    const view = render(
+      <>
+        <Editor />
+        <div data-testid="image"><EditHold holdKey="cmsContent/hero"><input aria-label="Image" /></EditHold></div>
+        <div hidden><EditHold holdKey="cmsContent/logo"><input aria-label="Logo" /></EditHold></div>
+      </>,
+    );
+    await act(async () => {});
+    act(() => listeners.forEach((onNext) => onNext({ ...QUINN, since: at(9, 5) })));
+    expect(screen.getAllByRole('region', { hidden: true })).toHaveLength(3);
+    // The tallest bar on screen; the one that starts hidden gives nothing.
+    expect(height()).toBe('60px');
+    // The image's task is switched away while the other bar stays on screen.
+    screen.getByTestId('image').hidden = true;
+    act(() => observed.forEach((callback) => callback([])));
+    expect(height()).toBe('48px');
+    view.unmount();
+    expect(height()).toBe('');
+    sizes.mockRestore();
+    rects.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it('leaves an ask in the bar when the bar is in sight', async () => {
+    const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}]);
+    render(<><EditHoldAsks /><Editor /></>);
+    await act(async () => {});
+    push({ ...ME, since: at(14, 14), ask: { ...QUINN, at: at(14, 20) } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Quinn Ash wants to edit this.');
+    expect(screen.queryByRole('region', { name: 'Edit request' })).toBeNull();
+    rects.mockRestore();
   });
 
   it('asks the holder, who gives it or keeps editing', async () => {
