@@ -10,7 +10,7 @@
 // Timezone resolution reuses lib/eventTime.js's `resolveSessionInstants`,
 // so the DST/midnight-rollover handling pinned there (fail-soft on an
 // unresolvable wall clock) is not re-implemented here.
-import { resolveSessionInstants } from '../lib/eventTime.js';
+import { resolveSessionInstants } from '../lib/sessionTime.js';
 
 /**
  * Escape one ICS TEXT value per RFC 5545 §3.3.11: backslash, semicolon, and

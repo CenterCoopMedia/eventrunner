@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { subscribeAdminCollection } from '../../admin/adminSource.js';
 import { useAdminApi } from '../../admin/adminApi.js';
-import { fileToBase64 } from '../../lib/mediaSource.js';
+import { fileToBase64 } from '../../lib/mediaUpload.js';
 
 /** Newest first — an upload is nearly always the thing you came to use. */
 function byNewest(a, b) {

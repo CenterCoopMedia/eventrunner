@@ -1,17 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  initErrorReporting,
+  isClientErrorReportingEnabled,
+  resetErrorReportingInstalledForTest,
+  resolveFunctionsOrigin,
+} from './errorReporting.js';
+import {
   DEDUPE_WINDOW_MS,
   MAX_REPORTS_PER_SESSION,
-  initErrorReporting,
   isBenignClientError,
-  isClientErrorReportingEnabled,
   reportClientError,
   reportFromRejectionEvent,
   reportFromWindowErrorEvent,
-  resetErrorReportingInstalledForTest,
   resetErrorReportingStateForTest,
-  resolveFunctionsOrigin,
-} from './errorReporting.js';
+} from './clientErrorReport.js';
 
 beforeEach(() => {
   resetErrorReportingStateForTest();
@@ -290,4 +292,28 @@ describe('initErrorReporting', () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('loadClientErrorReport', () => {
+  afterEach(() => {
+    vi.doUnmock('./clientErrorReport.js');
+    vi.resetModules();
+  });
+
+  it('forgets a failed load, so the next report tries again', async () => {
+    vi.resetModules();
+    let attempts = 0;
+    vi.doMock('./clientErrorReport.js', () => {
+      attempts += 1;
+      if (attempts === 1) throw new TypeError('Failed to fetch dynamically imported module');
+      return { reportClientError: async () => true };
+    });
+    const { loadClientErrorReport } = await import('./errorReporting.js');
+
+    expect(await loadClientErrorReport()).toBeUndefined();
+    const sender = await loadClientErrorReport();
+    expect(sender.reportClientError).toEqual(expect.any(Function));
+    expect(await loadClientErrorReport()).toBe(sender);
+    expect(attempts).toBe(2);
+  });
 });

@@ -1,4 +1,5 @@
-import { formatDayDate, formatSessionTimeRange } from '../lib/eventTime.js';
+import { formatDayDate } from '../lib/eventTime.js';
+import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import { lockEditorialId } from './editorialId.js';
 import { recordStateOf } from './recordState.js';
 

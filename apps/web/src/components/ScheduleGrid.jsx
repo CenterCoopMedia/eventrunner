@@ -46,7 +46,7 @@ import SessionFormat from './session/SessionFormat.jsx';
 import SessionState from './session/SessionState.jsx';
 import RecordingLink, { sessionRecordingUrl } from './session/RecordingLink.jsx';
 import { buildGridRows } from '../lib/scheduleGrid.js';
-import { formatSessionStart, formatSessionTimeRange } from '../lib/eventTime.js';
+import { formatSessionStart, formatSessionTimeRange } from '../lib/sessionTime.js';
 import { sessionStateOf } from '../lib/scheduleState.js';
 
 /**

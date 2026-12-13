@@ -65,7 +65,7 @@ This standard was set on December 2, 2026. It covers every error, warning and "t
 
 1. Show an error only when something the organizer tried to do went wrong, or when they cannot reach their goal.
 2. Say what went wrong in plain words. Where it matters, say what did not happen or what is still safe. Give the cause or the impact in a few words, and one next step that helps: wait for a fix, press **Report a problem**, or try again in a minute.
-3. When nothing blocks the organizer's goal, show nothing. Report our own background failures with `reportClientError` (`lib/errorReporting.js`) so that we can fix them. A list that stops refreshing while its rows are on screen uses `admin/useListenerFailureReport.js`.
+3. When nothing blocks the organizer's goal, show nothing. Report our own background failures with `reportClientError` (`lib/clientErrorReport.js`) so that we can fix them. A list that stops refreshing while its rows are on screen uses `admin/useListenerFailureReport.js`.
 4. Do not show codes, system terms or "Something went wrong" on its own. Do not offer "try again" where a repeat cannot help. When the fix is ours, give a **Report a problem** button (the `report` prop on `Notice` and `ServerErrorSummary`), not only the words.
 
 Claim only what the code knows:

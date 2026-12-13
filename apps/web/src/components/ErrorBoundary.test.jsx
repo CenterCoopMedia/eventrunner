@@ -6,7 +6,7 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import ErrorBoundary, { AsyncChunkRecovery } from './ErrorBoundary.jsx';
 import { lazyPage } from '../lib/routePage.jsx';
-import { resetErrorReportingStateForTest } from '../lib/errorReporting.js';
+import { resetErrorReportingStateForTest } from '../lib/clientErrorReport.js';
 import {
   RELOAD_FLAG,
   installChunkReload,

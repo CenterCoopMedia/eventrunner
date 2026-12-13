@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router';
 
 const configSubscriptions = new Map();
-vi.mock('../../lib/errorReporting.js', async (importOriginal) => ({ ...(await importOriginal()), reportClientError: vi.fn() }));
+vi.mock('../../lib/clientErrorReport.js', async (importOriginal) => ({ ...(await importOriginal()), reportClientError: vi.fn() }));
 vi.mock('../../lib/configSource.js', () => ({
   subscribeConfigDoc: (docId, onNext) => {
     configSubscriptions.set(docId, onNext);
@@ -45,7 +45,7 @@ vi.mock('firebase/firestore', () => ({
 
 import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
-import { reportClientError } from '../../lib/errorReporting.js';
+import { reportClientError } from '../../lib/clientErrorReport.js';
 
 // A distinct value for every figure, so a swapped mapping cannot pass.
 const STATS = {

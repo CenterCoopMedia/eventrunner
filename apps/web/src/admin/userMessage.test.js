@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 let reportingOn = true;
 vi.mock('../lib/errorReporting.js', () => ({
   isClientErrorReportingEnabled: () => reportingOn,
+}));
+vi.mock('../lib/clientErrorReport.js', () => ({
   queueClientError: vi.fn(() => Promise.resolve(true)),
 }));
 
-const { queueClientError } = await import('../lib/errorReporting.js');
+const { queueClientError } = await import('../lib/clientErrorReport.js');
 const { describeError, resetUserMessageReportsForTest, userMessage } = await import('./userMessage.js');
 const { communicationsError } = await import('./components/communicationsErrors.js');
 const { contentError } = await import('./contentError.js');

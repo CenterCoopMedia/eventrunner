@@ -3,7 +3,7 @@
 // The browser sends file bytes to the function because storage.rules keeps
 // session-materials closed to direct client reads and writes.
 import { callAdminEndpoint } from '../admin/adminApi.js';
-import { fileToBase64, formatBytes } from './mediaSource.js';
+import { fileToBase64, formatBytes } from './mediaUpload.js';
 
 export const MAX_SPEAKER_MATERIAL_FILE_BYTES = 9 * 1024 * 1024;
 

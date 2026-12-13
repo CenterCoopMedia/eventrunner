@@ -52,7 +52,7 @@ import {
 import { loadFirebase, subscribeToFirebase, rememberSignedIn } from '../lib/firebaseLoader.js';
 import { pageAlertClass, secondaryActionClass } from '../components/controlClasses.js';
 import { clearLocalDrafts } from '../lib/localDraftSignOut.js';
-import { clearStepperDrafts } from '../lib/stepperDraft.js';
+import { clearStepperDrafts } from '../lib/stepperDraftAccount.js';
 import { reloadPage } from '../lib/pageReload.js';
 import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
 

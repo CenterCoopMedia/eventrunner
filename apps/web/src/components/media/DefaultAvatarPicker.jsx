@@ -10,7 +10,7 @@
 // A chosen default is stored as a reserved `default-avatars/<file>` path —
 // no upload, no storage object (lib/mediaSource.js). "None" is in the
 // group, because a control that can only add is half a control.
-import { DEFAULT_AVATARS } from '../../lib/mediaSource.js';
+import { DEFAULT_AVATARS } from '../../lib/mediaUpload.js';
 import { Radio } from '../forms/Choice.jsx';
 
 /**

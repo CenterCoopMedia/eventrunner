@@ -20,7 +20,8 @@
 // print media keeps it out of the layout AND out of the accessibility
 // tree, so a screen reader never meets a session twice (index.css).
 import { memo } from 'react';
-import { formatDayDate, formatSessionStart, formatSessionTimeRange } from '../lib/eventTime.js';
+import { formatDayDate } from '../lib/eventTime.js';
+import { formatSessionStart, formatSessionTimeRange } from '../lib/sessionTime.js';
 import { withCallingPoints } from '../lib/scheduleGrid.js';
 
 /** "A · Practice", or nothing where the session runs on no line. */

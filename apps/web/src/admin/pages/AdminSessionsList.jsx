@@ -22,7 +22,7 @@ import { useAdminSessions } from '../useAdminSessions.js';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
 import usePublishRun from '../usePublishRun.js';
 import PublishRunProgress from '../components/PublishRunProgress.jsx';
-import { formatSessionStart, formatSessionTimeRange } from '../../lib/eventTime.js';
+import { formatSessionStart, formatSessionTimeRange } from '../../lib/sessionTime.js';
 import {
   Notice,
   primaryButtonClass,

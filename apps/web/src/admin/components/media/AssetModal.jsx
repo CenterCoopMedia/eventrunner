@@ -21,7 +21,7 @@ import { AdminLoadingState } from '../adminChrome.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH } from 'shared/imageCaption';
-import { formatBytes, typeLabel } from '../../../lib/mediaSource.js';
+import { formatBytes, typeLabel } from '../../../lib/mediaUpload.js';
 import {
   DestructiveConfirm,
   Notice,
