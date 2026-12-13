@@ -27,13 +27,25 @@
 // error in the tab would POST a stack trace to a cloudfunctions.net host that
 // is not ours. Firestore being offline does not cover a bare fetch.
 import { IS_DEMO } from './demoMode.js';
-import { routePage } from './routePage.jsx';
+import { afterPagesShown, routePage } from './routePage.jsx';
 
-// The sender loads with the first report, so first paint carries only the
-// listeners. It is a speculative import: installChunkReload ignores its
-// failure, so a sender missing after a deploy drops that one report (the
-// promise resolves undefined) instead of reloading the reader's page.
-export const loadClientErrorReport = routePage(() => import('./clientErrorReport.js')).prefetch;
+const importSender = () => import('./clientErrorReport.js');
+let senderLoad = null;
+
+/**
+ * The sender, kept out of first paint (lib/clientErrorReport.js). It is a
+ * speculative import: installChunkReload ignores its failure, so a failed
+ * load never reloads the reader's page. That load resolves undefined and is
+ * forgotten, so the next report tries again.
+ * @returns {Promise<typeof import('./clientErrorReport.js') | undefined>}
+ */
+export function loadClientErrorReport() {
+  senderLoad ||= routePage(importSender).prefetch().then((sender) => {
+    if (!sender) senderLoad = null;
+    return sender;
+  });
+  return senderLoad;
+}
 
 /**
  * Base URL for the deployed HTTP functions (mirrors AuthContext.jsx's
@@ -87,6 +99,11 @@ export function initErrorReporting({ env = import.meta.env } = {}) {
   const onRejection = (event) => send(({ reportFromRejectionEvent }) => reportFromRejectionEvent(event, { env }));
   window.addEventListener('error', onError);
   window.addEventListener('unhandledrejection', onRejection);
+  // Load the sender once the first page has painted, while this build's
+  // files are still served, so a report after a later deploy finds it.
+  afterPagesShown(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+    void loadClientErrorReport();
+  })));
 
   return () => {
     window.removeEventListener('error', onError);
