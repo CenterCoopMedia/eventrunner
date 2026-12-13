@@ -4,26 +4,7 @@ import { createRequire } from 'node:module';
 import { isCanonicalPagePath } from 'shared/routing';
 import { criticalFontTags } from './criticalFonts.js';
 import { isNetworkOnlyPath } from './src/lib/offlineRoutes.js';
-
-const PUBLIC_MODULES = new Set([
-  'Schedule.jsx', 'MySchedule.jsx', 'SessionDetail.jsx', 'Speakers.jsx', 'SpeakerDetail.jsx',
-  'Sponsors.jsx', 'SponsorDetail.jsx', 'Updates.jsx', 'UpdateDetail.jsx', 'ContentPage.jsx',
-  'PublicLanguageRuntime.jsx', 'LanguageChoice.jsx', 'FooterPageLinks.jsx', 'TimelineDetails.jsx',
-  'LatestUpdatesBlock.jsx', 'MapBlock.jsx', 'QuoteBlock.jsx', 'FaqItemBlock.jsx', 'LinkGroupBlock.jsx',
-  'SponsorPackageBlock.jsx', 'GalleryBlock.jsx', 'TimelineBlock.jsx', 'CaptionedImageFigure.jsx',
-  // The drawn faces (#1830) load on demand; a site can turn them on after
-  // its last deploy, so a saved site always carries them.
-  'AvatarArt.jsx',
-  // The shell loads these on demand, and a saved public page still runs
-  // them: the back-to-top control, a kept sign-in's profile source, and the
-  // speakers snapshot that speaker routes load beside their page.
-  'BackToTop.jsx', 'profileSource.js', 'speakersData.js',
-  // A saved open site switches to its coming-soon page when staff close the
-  // site, and its header still asks for the ticket catalog (#1870).
-  'ComingSoon.jsx', 'ticketingCommerce.js',
-  // A saved My schedule still starts the shared SDK before showing device saves.
-  'firebase.js', 'SavedPublicNotice.jsx', 'FeedbackModal.jsx', 'busyControlFigures.js', 'leaflet-src.js',
-]);
+import { isAdminModule, networkOnlyPageModules } from './routeModules.js';
 
 export function offlineBundle({ root, generatedDir, project }) {
   const require = createRequire(path.join(root, 'vite.config.js'));
@@ -44,6 +25,20 @@ export function offlineBundle({ root, generatedDir, project }) {
           .map((route) => route.path)
           .filter((route) => isCanonicalPagePath(route) && !isNetworkOnlyPath(route));
         const files = new Set(['app-shell.html', 'branding/favicon.svg', 'manifest.webmanifest']);
+        // A saved page runs everything its entry can load, except the pages
+        // whose routes need the network and the admin. The list comes from the
+        // chunk graph, so code moved out of the initial chunk stays saved.
+        const networkOnly = networkOnlyPageModules(root);
+        const online = (id) => networkOnly.has(id) || isAdminModule(root, id);
+        // Rolldown's chunk.dynamicImports can name a file it later renamed,
+        // so dynamic imports resolve through module IDs to their chunks.
+        // A dynamically imported stylesheet (leaflet.css) is an asset, not a chunk.
+        const chunkOf = new Map();
+        const assetOf = new Map();
+        for (const output of Object.values(bundle)) {
+          if (output.type === 'chunk') for (const id of output.moduleIds) chunkOf.set(id, output.fileName);
+          else for (const name of output.originalFileNames ?? []) assetOf.set(path.resolve(root, name), output.fileName);
+        }
         const addChunk = (file) => {
           if (files.has(file)) return;
           const chunk = bundle[file];
@@ -51,13 +46,16 @@ export function offlineBundle({ root, generatedDir, project }) {
           files.add(file);
           for (const css of chunk.viteMetadata?.importedCss ?? []) files.add(css);
           for (const dependency of chunk.imports) addChunk(dependency);
+          for (const id of chunk.moduleIds) {
+            for (const lazy of this.getModuleInfo(id)?.dynamicallyImportedIds ?? []) {
+              if (online(lazy)) continue;
+              if (chunkOf.has(lazy)) addChunk(chunkOf.get(lazy));
+              else if (assetOf.has(lazy)) files.add(assetOf.get(lazy));
+            }
+          }
         };
         for (const asset of Object.values(bundle)) {
-          // Rolldown can place a named route inside a manual group without a
-          // facade. Check the actual module graph as well as facade IDs.
-          if (asset.type === 'chunk' && (asset.isEntry || [asset.facadeModuleId, ...asset.moduleIds]
-            .some((id) => id && PUBLIC_MODULES.has(path.basename(id))))) addChunk(asset.fileName);
-          if (asset.type === 'asset' && /^assets\/leaflet-[\w-]+\.css$/.test(asset.fileName)) files.add(asset.fileName);
+          if (asset.type === 'chunk' && asset.isEntry) addChunk(asset.fileName);
         }
         // Vite's HTML names the eagerly extracted CSS and critical font faces.
         const html = String(bundle['index.html'].source);

@@ -8,6 +8,7 @@ const path = require('node:path');
 const { buildPlan } = require('../publish-site.cjs');
 const { buildWebManifest } = require('../lib/site-manifest.cjs');
 const { MAX_BYTES, OFFLINE_INPUTS_FILE } = require('../lib/offline-public.cjs');
+const { isAdminModule, networkOnlyPageModules } = require('../../apps/web/routeModules.js');
 
 const root = path.resolve(__dirname, '../..');
 const origin = 'https://events.example.org';
@@ -53,6 +54,20 @@ function verifyBuild(dist, base, manifest) {
   assert.ok(sdk && offline.files.includes(sdk.file), 'offline My schedule needs the shared Firebase runtime');
   for (const source of ['src/admin/AdminApp.jsx', 'src/pages/Tickets.jsx', 'src/pages/SharedSchedule.jsx']) {
     assert.ok(!offline.files.includes(chunks[source]?.file), `offline set must exclude ${source}`);
+  }
+  // Everything a saved chunk can load is saved, except network-only route
+  // pages and the admin (#1915): code moved out of the initial chunk must not
+  // drop out of the saved copy.
+  const web = path.join(root, 'apps/web');
+  const networkOnly = networkOnlyPageModules(web);
+  const saved = new Set(offline.files);
+  for (const chunk of Object.values(chunks)) {
+    if (!saved.has(chunk.file)) continue;
+    for (const source of chunk.dynamicImports ?? []) {
+      const absolute = path.join(web, source);
+      if (networkOnly.has(absolute) || isAdminModule(web, absolute)) continue;
+      assert.ok(saved.has(chunks[source]?.file), `offline set must contain ${source}, which ${chunk.file} loads`);
+    }
   }
   const offlineBytes = offline.files.reduce((total, file) => {
     const served = file === 'app-shell.html' ? 'index.html' : file;
