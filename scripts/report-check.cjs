@@ -62,10 +62,9 @@ async function runReportCheck({ env, fetch, getAccessToken, oidcToken, sleep, no
   if (!consoleUrl) fail('CONSOLE_PUBLIC_URL is not set');
   if (!/^https:\/\/[^/]+$/.test(origin)) fail('CONSOLE_REPORT_E2E_ORIGIN is not an https origin');
   const { project, uid } = syntheticReporter(env.CONSOLE_REPORT_SYNTHETIC_UIDS);
-  const call = (url, init = {}) => fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
 
   // 1. Sign in as the synthetic reporter.
-  const config = await json(await call(`${origin}/__/firebase/init.json`), 'the site Firebase config');
+  const config = await json(await fetch(`${origin}/__/firebase/init.json`), 'the site Firebase config');
   if (config?.projectId !== project) fail(`the site at ${origin} is project ${config?.projectId}, not ${project}`);
   if (!/^\d+$/.test(String(config.messagingSenderId))) fail('the site Firebase config has no project number');
   const signer = `${config.messagingSenderId}-compute@developer.gserviceaccount.com`;
@@ -74,12 +73,12 @@ async function runReportCheck({ env, fetch, getAccessToken, oidcToken, sleep, no
     iss: signer, sub: signer, uid, iat: issued, exp: issued + 300,
     aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
   };
-  const signed = await json(await call(`https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${signer}:signJwt`, {
+  const signed = await json(await fetch(`https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${signer}:signJwt`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${await getAccessToken()}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ payload: JSON.stringify(claims) }),
   }), 'the custom token signer');
-  const session = await json(await call(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${encodeURIComponent(config.apiKey)}`, {
+  const session = await json(await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${encodeURIComponent(config.apiKey)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Referer: `${origin}/` },
     body: JSON.stringify({ token: signed.signedJwt, returnSecureToken: true }),
@@ -88,7 +87,7 @@ async function runReportCheck({ env, fetch, getAccessToken, oidcToken, sleep, no
 
   // 2. The report, as the site's admin panel sends it.
   const endpoint = `${consoleUrl}/api/reportProblem`;
-  const preflight = await call(endpoint, {
+  const preflight = await fetch(endpoint, {
     method: 'OPTIONS',
     headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type' },
   });
@@ -99,7 +98,7 @@ async function runReportCheck({ env, fetch, getAccessToken, oidcToken, sleep, no
     || !['authorization', 'content-type'].every((name) => allowed('access-control-allow-headers').includes(name))) {
     fail(`reportProblem refused the CORS preflight from ${origin} (HTTP ${preflight.status})`);
   }
-  const sent = await call(endpoint, {
+  const sent = await fetch(endpoint, {
     method: 'POST',
     headers: { Origin: origin, Authorization: `Bearer ${session.idToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -117,7 +116,7 @@ async function runReportCheck({ env, fetch, getAccessToken, oidcToken, sleep, no
 
   // 3. and 4. Each email's acceptance, read from the receipt.
   const check = async (body) => {
-    const response = await call(`${consoleUrl}/api/reportCheck`, {
+    const response = await fetch(`${consoleUrl}/api/reportCheck`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${await oidcToken(CHECK_AUDIENCE)}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -163,8 +162,12 @@ async function main() {
   try {
     await runReportCheck({
       env: process.env,
-      // Its signJwt and sign-in calls retry a temporary Google answer like every deploy step.
-      fetch: createGoogleFetch(globalThis.fetch, { pacedOrigins: [] }),
+      // Its signJwt and sign-in calls retry a temporary Google answer like every
+      // deploy step; each attempt gets its own request timeout.
+      fetch: createGoogleFetch(
+        (url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+        { pacedOrigins: [] },
+      ),
       getAccessToken: async () => (await auth.getAccessToken()),
       oidcToken,
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

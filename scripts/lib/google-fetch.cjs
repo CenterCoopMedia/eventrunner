@@ -67,10 +67,16 @@ function createGoogleFetch(fetch, {
     const dispatch = isPacedWrite ? dispatchPaced : fetch;
     if (!GOOGLE_API_HOST.test(url.hostname) || !replayable(options)) return dispatch(resource, options);
 
-    for (let attempt = 1; ; attempt += 1) {
+    // Quota answers and other temporary answers each have their own count, so a
+    // 503 before a 429 does not use up the quota retries.
+    const attempts = { quota: 0, other: 0 };
+    for (;;) {
       const response = await dispatch(resource, options);
-      if (!temporary(response.status) || options?.signal?.aborted) return response;
       const quota = isPacedWrite && response.status === 429;
+      // Pause every queued write at once, before this caller retries or gives up.
+      if (quota) resumeAt = Math.max(resumeAt, now() + QUOTA_WAIT_MS);
+      if (!temporary(response.status) || options?.signal?.aborted) return response;
+      const attempt = quota ? ++attempts.quota : ++attempts.other;
       const limit = quota ? MAX_QUOTA_ATTEMPTS : MAX_ATTEMPTS;
       if (attempt >= limit) {
         // The final response goes back to firebase-tools, whose error names the status and Google's message.
@@ -80,7 +86,6 @@ function createGoogleFetch(fetch, {
       // Consume the failed response without logging URLs, headers or bodies.
       await response.text().catch(() => {});
       if (quota) {
-        resumeAt = Math.max(resumeAt, now() + QUOTA_WAIT_MS);
         log.warn(`google api: write quota 429, retry ${attempt}/${limit - 1}; pausing writes for ${QUOTA_WAIT_MS / 1000}s`);
       } else {
         const delay = FIRST_BACKOFF_MS * 2 ** (attempt - 1);

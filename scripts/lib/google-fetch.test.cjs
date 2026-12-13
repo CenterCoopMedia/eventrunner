@@ -178,3 +178,28 @@ test('a 403 fails at once and a non-Google host or stream body is never retried'
   assert.equal(unavailable.calls.length, 2);
   assert.deepEqual(unavailable.waits, []);
 });
+
+test('a 503 before a write-quota 429 keeps the quota retry, and a final 429 still pauses queued writes', async () => {
+  let clock = 0;
+  const starts = [];
+  const statuses = [503, 503, 429, 200];
+  const paced = createGoogleFetch(async () => {
+    starts.push(clock);
+    return new Response('{}', { status: statuses[starts.length - 1] ?? 200 });
+  }, { pacedOrigins: [FUNCTIONS, RUN], now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
+  const response = await paced(`${RUN}/v1/services/fn:setIamPolicy`, { method: 'POST', body: '{}' });
+  assert.equal(response.status, 200);
+  assert.equal(starts.length, 4);
+  assert.equal(starts[3] - starts[2], QUOTA_WAIT_MS);
+
+  clock = 0;
+  starts.length = 0;
+  const final = createGoogleFetch(async () => {
+    starts.push(clock);
+    return new Response('{}', { status: starts.length <= 3 ? 429 : 200 });
+  }, { pacedOrigins: [FUNCTIONS, RUN], now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
+  assert.equal((await final(`${FUNCTIONS}/v2/functions/a`, { method: 'PATCH' })).status, 429);
+  const exhaustedAt = clock;
+  await final(`${FUNCTIONS}/v2/functions/b`, { method: 'PATCH' });
+  assert.ok(starts[3] >= starts[2] + QUOTA_WAIT_MS && starts[3] >= exhaustedAt, 'the next write waits out the final quota answer');
+});
