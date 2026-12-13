@@ -9,7 +9,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
-import LoadingState from '../components/LoadingState.jsx';
+import { PageWait } from '../components/routeFrames.jsx';
 import LiveUpdatesCard from '../components/LiveUpdatesCard.jsx';
 import ProfileSidebar from '../components/ProfileSidebar.jsx';
 import RegistrationReminderCard from '../components/RegistrationReminderCard.jsx';
@@ -29,9 +29,7 @@ export default function Dashboard() {
 
   if (status === 'pending-account') {
     return (
-      <div className="mt-lg">
-        <LoadingState pageLoad label="Loading your dashboard…" />
-      </div>
+      <PageWait label="Loading your dashboard…" />
     );
   }
 

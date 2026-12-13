@@ -1,0 +1,3 @@
+### Changed
+
+- Every page that loads its own code now waits inside its own layout: the title in its final place, any back link and fixed intro, and gray boxes for the parts read from data. This now covers sessions, updates, sponsors, site pages, tickets, orders, account and profile pages, the dashboard, attendee profiles and threads, and personal and shared schedules. A page that checks an account or reads a record before it can draw (profile, dashboard, speaker profile, registration, organization, attendee profile, schedules) waits in the same layout, so nothing jumps when its content arrives. A wrapped gray title now draws one stripe per line (#615).

@@ -19,7 +19,7 @@ import { activeQuestions, answerText, answeredQuestions, askedWording, checkAnsw
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
-import LoadingState from '../components/LoadingState.jsx';
+import { PageWait } from '../components/routeFrames.jsx';
 import SignInPanel from '../components/SignInPanel.jsx';
 import { StepHeading, StepList, StepPager, resolveStep, useStepHeadingFocus } from '../components/forms/Stepper.jsx';
 import { useFocusFirstError } from '../components/forms/publicForm.jsx';
@@ -202,7 +202,7 @@ export default function CompleteRegistration() {
     );
   }
   if (data.status === 'loading') return (
-    <div className="mt-lg"><LoadingState pageLoad label="Loading your registration…" phase={data.form === undefined} recover onRetry={data.retry} /></div>
+    <PageWait label="Loading your registration…" phase={data.form === undefined} recover onRetry={data.retry} />
   );
   if (!form || !activeQuestions(form).length) return <NothingToAnswer />;
 

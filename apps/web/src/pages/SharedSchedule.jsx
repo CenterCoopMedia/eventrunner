@@ -28,7 +28,7 @@ import { useEventClock } from '../hooks/useEventClock.js';
 import { useMyBookmarks } from '../hooks/useMyBookmarks.js';
 import { subscribeScheduleShare } from '../lib/scheduleShareSource.js';
 import EmptyState from '../components/EmptyState.jsx';
-import LoadingState from '../components/LoadingState.jsx';
+import { PageWait } from '../components/routeFrames.jsx';
 import SessionCard from '../components/SessionCard.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import { isBackIssue } from '../lib/backIssue.js';
@@ -113,9 +113,7 @@ export default function SharedSchedule() {
 
   if (share === undefined && !denied) {
     return (
-      <div className="mt-lg">
-        <LoadingState pageLoad shape="schedule" label="Loading the shared schedule…" phase={uid} recover onRetry={reloadPage} />
-      </div>
+      <PageWait label="Loading the shared schedule…" phase={uid} recover onRetry={reloadPage} />
     );
   }
 

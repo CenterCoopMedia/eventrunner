@@ -42,7 +42,7 @@ import { isUnconfirmedError, isUnconfirmedFirestoreError } from '../lib/authedWr
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
-import LoadingState from '../components/LoadingState.jsx';
+import { PageWait } from '../components/routeFrames.jsx';
 import ProfilePhotoField from '../components/media/ProfilePhotoField.jsx';
 
 import SectionHead from '../components/editorial/SectionHead.jsx';
@@ -196,9 +196,7 @@ export default function Profile() {
 
   if (status === 'pending-account' || form == null) {
     return (
-      <div className="mt-lg">
-        <LoadingState pageLoad label="Setting up your account…" />
-      </div>
+      <PageWait label="Setting up your account…" />
     );
   }
 

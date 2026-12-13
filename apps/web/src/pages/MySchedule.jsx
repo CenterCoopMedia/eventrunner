@@ -17,6 +17,7 @@ import { useMyBookmarks } from '../hooks/useMyBookmarks.js';
 import { useDeviceBookmarks } from '../hooks/useDeviceBookmarks.js';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
+import { PageWait } from '../components/routeFrames.jsx';
 import SessionCard from '../components/SessionCard.jsx';
 import SessionNote from '../components/session/SessionNote.jsx';
 import ShareSchedule from '../components/schedule/ShareSchedule.jsx';
@@ -169,9 +170,7 @@ export default function MySchedule() {
 
   if (checkingAccount) {
     return (
-      <div className="mt-lg">
-        <LoadingState pageLoad shape="schedule" label="Loading your schedule…" />
-      </div>
+      <PageWait label="Loading your schedule…" />
     );
   }
 

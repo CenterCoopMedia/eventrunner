@@ -25,6 +25,7 @@ import { useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
+import { PageWait } from '../components/routeFrames.jsx';
 import SocialPostEntry, { RemovedEntry } from '../components/SocialPostEntry.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import { primaryActionClass, quietActionClass, textControlStateClass } from '../components/controlClasses.js';
@@ -135,7 +136,7 @@ export default function AttendeeThread() {
     && root.root !== undefined && entries !== null);
 
   if (access === 'closed') {
-    if (resolving) return <LoadingState pageLoad shape="rows" label="Loading the page…" />;
+    if (resolving) return <PageWait label="Loading the page…" />;
     return <NotFound />;
   }
 

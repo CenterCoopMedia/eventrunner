@@ -1,5 +1,19 @@
+import { useContext } from 'react';
+import { useLocation, useParams } from 'react-router';
+import { pageHeading } from 'shared/page';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
+import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
+import { useContent } from '../contexts/ContentContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { useProfile } from '../contexts/ProfileContext.jsx';
+import { registrationEnded } from '../lib/registrationAvailability.js';
+import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
+import { RouteWaitContext } from '../lib/routeLoading.jsx';
+import { imageBoxStyle, storedImageSize } from '../lib/storedImageSize.js';
+import LoadingState from './LoadingState.jsx';
+import SystemPage from './SystemPage.jsx';
+import { Bar, Control, Label } from './PageShape.jsx';
+import { secondaryActionClass } from './controlClasses.js';
 
 // A page whose first wait sits under its own heading, or in its own column,
 // names that frame here. The route's chunk fallback draws its figure inside
@@ -38,6 +52,139 @@ function PitchFrame({ children }) {
   );
 }
 
+// The tops of the pages that draw their title themselves. A title the page
+// reads from a record (a session, an update, a person) is gray text at its
+// wrap when the content is already loaded, and a bar until it is. Lines the
+// page writes from its data are bars; its fixed words are gray text.
+const H1_PLAIN = 'font-heading text-h1 font-semibold';
+const Title = ({ text, className = H1 }) => <div className={className}>{text ? <Label text={text} /> : <Bar wide />}</div>;
+const Line = ({ className = 'mt-2xs font-data text-caption', text }) => <p className={className}>{text ? <Label text={text} /> : <Bar />}</p>;
+const Back = ({ text }) => <p className="mb-md"><span className="font-data text-caption font-semibold"><Label text={text} /></span></p>;
+const Below = ({ gap = 'mt-lg', children }) => <div className={gap}>{children}</div>;
+const ACCOUNT_PAGE = 'min-w-0 space-y-lg text-body text-text-primary';
+
+function SessionFrame({ children }) {
+  const { scheduleData = [] } = usePublicContent();
+  const { sessionId } = useParams();
+  const { text } = usePublicLanguage();
+  const session = scheduleData.find((each) => each.id === sessionId && each.visible);
+  return (
+    <article>
+      <Back text={text('← Back to the schedule', '← Volver al programa')} />
+      <header>
+        <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs"><Title className={`wrap-anywhere ${H1}`} text={session?.title} /></div>
+        <Line />
+      </header>
+      <Below>{children}</Below>
+    </article>
+  );
+}
+
+function UpdateFrame({ children }) {
+  const { updates = [] } = useContent();
+  const { id } = useParams();
+  return (
+    <article>
+      <Back text="← Back to updates" />
+      <header><Title text={updates.find((update) => update.id === id)?.title} /><Line /></header>
+      <Below>{children}</Below>
+    </article>
+  );
+}
+
+function UpdatesFrame({ children }) {
+  const { getPage } = usePublicContent();
+  const { text, language } = usePublicLanguage();
+  const heading = pageHeading(getPage?.('updates'));
+  return (
+    <SystemPage pageId="updates" aboveOnly>
+      <h1 className={H1}>{language === 'es' && heading ? heading : text('Updates', 'Novedades')}</h1>
+      <div className="update-feed mt-lg">{children}</div>
+    </SystemPage>
+  );
+}
+
+function SponsorsFrame({ children }) {
+  const { getPage } = usePublicContent();
+  const { text } = usePublicLanguage();
+  const page = getPage?.('sponsors');
+  return (
+    <SystemPage pageId="sponsors" aboveOnly>
+      <h1 lang={page?.publicLanguage} className={H1}>{pageHeading(page) || text('Sponsors', 'Patrocinadores')}</h1>
+      {children}
+    </SystemPage>
+  );
+}
+
+function SponsorFrame({ children }) {
+  const { organizationsData = [], getPage } = usePublicContent();
+  const { slug } = useParams();
+  const org = organizationsData.find((item) => item.id === slug);
+  return (
+    <article>
+      <span className="font-data text-caption"><Label text={`← Back to ${(pageHeading(getPage?.('sponsors')) || 'Sponsors').toLowerCase()}`} /></span>
+      <header className="mt-lg">
+        {org?.logoPath ? <div className="mb-lg max-w-sm"><div className="max-h-40 bg-surface-alt" style={imageBoxStyle(storedImageSize(org.logoPath), '10rem') ?? { height: '10rem' }} /></div> : null}
+        <Title text={org?.name} />
+      </header>
+      <Below>{children}</Below>
+    </article>
+  );
+}
+
+// A site page (the catch-all route) is known before its code loads: its
+// heading is drawn as the page draws it. An address with no page waits plain.
+function ContentFrame({ children }) {
+  const { getPublicPage } = usePublicContent();
+  const { features } = useEventConfig();
+  const { pathname } = useLocation();
+  const page = getPublicPage?.(pathname, features);
+  return page ? <article><h1 lang={page.publicLanguage} className={`pb-lg ${H1}`}>{pageHeading(page)}</h1>{children}</article> : children;
+}
+
+// An account page whose fixed intro and refresh button sit above its wait.
+const AccountFrame = (heading, intro, action) => function AccountPage({ children }) {
+  return (
+    <article className={ACCOUNT_PAGE}>
+      <h1 className={H1_PLAIN}>{heading}</h1>
+      {intro ? <div className="space-y-sm"><p><Label text={intro} /></p><Control className={secondaryActionClass} text={action} /></div> : null}
+      {children}
+    </article>
+  );
+};
+
+// A stepped form page: title and intro over the steps.
+const StepsFrame = (heading, intro) => function StepsPage({ children }) {
+  return (
+    <article className="w-full space-y-lg">
+      <header className="space-y-xs"><h1 className={`wrap-anywhere ${H1}`}>{heading}</h1><p className="text-body"><Label text={intro} /></p></header>
+      {children}
+    </article>
+  );
+};
+
+function ProfileFrame({ children }) {
+  const { needsProfileSetup } = useProfile();
+  return <article className="w-full"><h1 className={H1}>{needsProfileSetup ? 'Complete your profile' : 'Your profile'}</h1><Line className="mt-xs text-body" /><Below gap="mt-xl">{children}</Below></article>;
+}
+
+// An event past registration shows its closed page under "Tickets".
+function TicketsFrame({ children }) {
+  const { eventConfig } = useEventConfig();
+  if (!isReadOnlyDemo(eventConfig) && registrationEnded(eventConfig, new Date())) return <article className="space-y-md"><h1 className={H1}>Tickets</h1>{children}</article>;
+  return <article className="space-y-md"><div className="space-y-xs"><h1 className={H1}>Get tickets</h1></div>{children}</article>;
+}
+
+function MyScheduleFrame({ children }) {
+  const { text } = usePublicLanguage();
+  return (
+    <article>
+      <header className="flex flex-wrap items-baseline justify-between gap-md"><div><h1 className={H1}>{text('My schedule', 'Mi programa')}</h1><Line /></div></header>
+      <Below>{children}</Below>
+    </article>
+  );
+}
+
 // `rows` and `inline` match the page's own wait, so its rows and padding
 // are the fallback's too.
 export const ROUTE_FRAMES = {
@@ -46,7 +193,55 @@ export const ROUTE_FRAMES = {
   invitation: { Frame: ({ children }) => <Narrow heading="Your invitation" gap>{children}</Narrow> },
   speakerDashboard: { Frame: ({ children }) => <div className="mt-lg">{children}</div> },
   pitch: { Frame: PitchFrame, rows: 0, inline: true },
+  session: { Frame: SessionFrame },
+  updates: { Frame: UpdatesFrame },
+  update: { Frame: UpdateFrame },
+  sponsors: { Frame: SponsorsFrame },
+  sponsor: { Frame: SponsorFrame },
+  content: { Frame: ContentFrame },
+  tickets: { Frame: TicketsFrame, rows: 0 },
+  order: { Frame: AccountFrame('Order status'), rows: 0 },
+  myTickets: { Frame: AccountFrame('Your tickets', 'These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.', 'Refresh tickets'), rows: 0 },
+  changeRequests: { Frame: AccountFrame('Your change requests', 'Only you and the event team can see these requests.', 'Refresh'), rows: 0 },
+  speakerProfile: { Frame: StepsFrame('Your speaker profile', 'This is what appears on the public programme once an organizer approves it. Each step saves when you move on.') },
+  registration: { Frame: StepsFrame('Complete your registration', 'The organizers ask everyone attending a few questions. Each step saves when you move on.') },
+  profile: { Frame: ProfileFrame },
+  organization: { Frame: ({ children }) => <article className="w-full"><Title /><Line className="mt-xs text-body" /><Below>{children}</Below></article> },
+  dashboard: { Frame: ({ children }) => <article><header><h1 className={H1}>Dashboard</h1><Line className="mt-xs text-body" /></header><Below gap="mt-xl">{children}</Below></article> },
+  attendee: {
+    Frame: ({ children }) => (
+      <div className="grid gap-xl lg:grid-cols-[2fr_1fr]">
+        <article className="min-w-0">
+          <div className="flex items-start gap-sm"><span className="avatar avatar--lg" /><div className="min-w-0"><Title className={`break-words ${H1}`} /><Line /></div></div>
+          <Below>{children}</Below>
+        </article>
+      </div>
+    ),
+  },
+  thread: {
+    Frame: ({ children }) => (
+      <div className="grid gap-xl lg:grid-cols-[2fr_1fr]">
+        <article>
+          <span className="touch-target inline-flex items-center font-data text-caption font-medium"><Label text="Back to the attendee feed" /></span>
+          <h1 className={`mt-sm ${H1}`}>Thread</h1>
+          <div className="mt-md">{children}</div>
+        </article>
+      </div>
+    ),
+  },
+  sharedSchedule: { Frame: ({ children }) => <article><header><Title /><Line /></header><Below>{children}</Below></article> },
+  mySchedule: { Frame: MyScheduleFrame },
 };
+
+/**
+ * A page's own wait before it can draw its top (an account check, its
+ * record's read), in the route's frame: the chunk fallback, the auth check
+ * and this wait then draw the same boxes, and the page's top lands on them.
+ */
+export function PageWait({ label, ...more }) {
+  const wait = useContext(RouteWaitContext);
+  return wait ? wait(label, more) : <div className="mt-lg"><LoadingState pageLoad label={label} {...more} /></div>;
+}
 
 // A wait drawn before the page's own (the chunk fallback, the auth check)
 // goes inside the route's frame, so the figure stays put at each handover.
