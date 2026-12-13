@@ -18,10 +18,15 @@ async function blockingFindings(page) {
     .flatMap((violation) => violation.nodes.map((node) => `${violation.impact} ${violation.id}: ${node.target.join(' ')} (${violation.help})`));
 }
 
-// The page has drawn: its loading regions have settled.
+// Everything the app draws while a page or a region of it waits: a busy
+// region, a LoadingState (public), an AdminLoadingState, and a route's
+// page-shape outline. axe runs only once none is left, so it scans the
+// page's content, not its placeholder.
+const WAITING = '[aria-busy="true"], [data-loading-stage], .admin-loading-state, .page-shape__label, .page-shape__bar';
+
 async function settled(page) {
-  await expect(page.locator('main, #admin-content').first()).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator('main h1, #admin-content h1').first()).toBeVisible();
+  await expect(page.locator(WAITING)).toHaveCount(0, { timeout: 15_000 });
 }
 
 async function check(page, path) {
