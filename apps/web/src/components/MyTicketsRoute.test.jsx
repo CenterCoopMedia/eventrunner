@@ -31,9 +31,14 @@ function suspendedRoute() {
   return { route, reveal };
 }
 
+// The read loads its module on first use (lib/ticketingOnDemand.js).
+const settled = () => act(() => new Promise((resolve) => setTimeout(resolve)));
+
 it('starts the authorized first page before the page code loads and reuses its result', async () => {
   const { route, reveal } = suspendedRoute();
   render(route());
+  expect(screen.getByText('Loading your tickets…')).toBeVisible();
+  await settled();
   expect(screen.getByText('Loading your tickets…')).toBeVisible();
   expect(state.request).toHaveBeenCalledExactlyOnceWith('ticketingMyTickets', expect.objectContaining({ user: reader, body: {} }));
 
@@ -42,14 +47,16 @@ it('starts the authorized first page before the page code loads and reuses its r
   expect(state.request).toHaveBeenCalledTimes(1);
 });
 
-it('aborts the pending read when the verified account changes or leaves before the page loads', () => {
+it('aborts the pending read when the verified account changes or leaves before the page loads', async () => {
   const { route } = suspendedRoute();
   state.request.mockReturnValue(new Promise(() => {}));
   const { rerender, unmount } = render(route());
+  await settled();
   const first = state.request.mock.calls[0][1];
 
   state.auth = { user: otherReader, loading: false };
   rerender(route());
+  await settled();
   const second = state.request.mock.calls[1][1];
   expect(first.signal.aborted).toBe(true);
   expect(second.user).toBe(otherReader);
@@ -64,10 +71,11 @@ it.each([
   ['sign-out', { user: null, loading: false }, {}],
   ['an unverified account', { user: { ...reader, emailVerified: false }, loading: false }, {}],
   ['a read-only demo', { user: reader, loading: false }, { historicalDemo: true }],
-])('does not start a ticket read during %s', (_, auth, config) => {
+])('does not start a ticket read during %s', async (_, auth, config) => {
   state.auth = auth;
   state.config = config;
   const { route } = suspendedRoute();
   render(route());
+  await settled();
   expect(state.request).not.toHaveBeenCalled();
 });

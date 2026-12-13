@@ -9,7 +9,9 @@ import * as snapshotConfig from '@generated/eventConfig.js';
 import { subscribeConfigDoc } from './configSource.js';
 import { IS_DEMO } from './demoMode.js';
 
-function snapshotComingSoon() {
+/** Whether this build was made while the site showed its coming-soon page. */
+export function snapshotComingSoon() {
+  if (IS_DEMO) return false;
   try {
     return snapshotConfig.launch?.comingSoon === true;
   } catch {

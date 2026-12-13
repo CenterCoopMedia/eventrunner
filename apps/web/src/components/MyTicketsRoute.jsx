@@ -2,14 +2,14 @@ import { createContext, useContext, useLayoutEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
-import { ticketingRequest } from '../lib/ticketingCommerce.js';
+import { requestTicketing } from '../lib/ticketingOnDemand.js';
 import DeferredPage from './DeferredPage.jsx';
 
 const InitialReadContext = createContext(null);
 
 function startRead(user) {
   const controller = new AbortController();
-  const result = ticketingRequest('ticketingMyTickets', { user, body: {}, signal: controller.signal });
+  const result = requestTicketing('ticketingMyTickets', { user, body: {}, signal: controller.signal });
   return { user, controller, result };
 }
 

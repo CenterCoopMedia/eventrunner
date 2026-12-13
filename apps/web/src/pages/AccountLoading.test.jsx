@@ -84,6 +84,8 @@ it('announces only the error when refreshing a loaded ticket list fails', async 
 describe.each(CASES)('$name loading feedback', (page) => {
   it('names the wait, escalates outside the busy content and says the result once when the read resolves', async () => {
     render(tree(page));
+    // The tickets read loads its module on first use (lib/ticketingOnDemand.js).
+    await act(() => import('../lib/ticketingCommerce.js'));
     const status = waitStatus();
     const region = screen.getByRole('region', { name: page.region });
     expect(status.closest('[aria-busy="true"]')).toBeNull();

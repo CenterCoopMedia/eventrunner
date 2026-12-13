@@ -170,6 +170,7 @@ describe('registration provider destination', () => {
     ticketingRequest.mockImplementation(() => new Promise((done) => { resolve = done; }));
     render(surface());
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    await waitFor(() => expect(ticketingRequest).toHaveBeenCalled());
     await act(async () => resolve({ provider: 'stripe', catalogRevision: 1 }));
     expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
   });
@@ -186,6 +187,7 @@ describe('registration provider destination', () => {
       expect(place).toHaveTextContent('Get tickets');
       expect(place).toHaveClass('invisible', 'bg-accent');
     }
+    await waitFor(() => expect(ticketingRequest).toHaveBeenCalled());
     await act(async () => resolve(PUBLISHED));
     expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
     expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0);
@@ -206,6 +208,7 @@ describe('registration provider destination', () => {
     ticketingRequest.mockImplementation(() => new Promise((done) => { resolve = done; }));
     const { container } = render(surface());
     expect(container).toBeEmptyDOMElement();
+    await waitFor(() => expect(ticketingRequest).toHaveBeenCalled());
     await act(async () => resolve(PUBLISHED));
     expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
   });

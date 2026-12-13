@@ -18,6 +18,9 @@ const PUBLIC_MODULES = new Set([
   // them: the back-to-top control, a kept sign-in's profile source, and the
   // speakers snapshot that speaker routes load beside their page.
   'BackToTop.jsx', 'profileSource.js', 'speakersData.js',
+  // A saved open site switches to its coming-soon page when staff close the
+  // site, and its header still asks for the ticket catalog (#1870).
+  'ComingSoon.jsx', 'ticketingCommerce.js',
   // A saved My schedule still starts the shared SDK before showing device saves.
   'firebase.js', 'SavedPublicNotice.jsx', 'FeedbackModal.jsx', 'busyControlFigures.js', 'leaflet-src.js',
 ]);
