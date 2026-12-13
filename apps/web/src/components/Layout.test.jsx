@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import { FOCUS_RING_ATTRIBUTE } from '../lib/scrollToTop.js';
+import { rememberSignedIn } from '../lib/signedInHint.js';
 import * as chunkReload from '../lib/chunkReload.js';
 import { isRoutePrefetchPending, routePage } from '../lib/routePage.jsx';
 import { IMAGE_RETRY_DELAY_MS } from '../lib/useImageRetry.js';
@@ -32,6 +33,7 @@ let features;
 let pages;
 let authUser;
 let authLoading;
+let authStalledNow;
 let accountProfile;
 let accountStatus;
 
@@ -65,7 +67,7 @@ vi.mock('@generated/siteContent.js', async (importOriginal) => ({
   imageDimensions: { 'branding/published/wide.png': { width: 480, height: 96 } },
 }));
 vi.mock('../contexts/AuthContext.jsx', () => ({
-  useAuth: () => ({ user: authUser, loading: authLoading }),
+  useAuth: () => ({ user: authUser, loading: authLoading, authStalled: authStalledNow }),
 }));
 vi.mock('../contexts/ProfileContext.jsx', () => ({
   useProfile: () => ({ profile: accountProfile, status: accountStatus }),
@@ -124,6 +126,7 @@ function renderShell(
     featureFlags = FIXTURE_FEATURES,
     user = null,
     loading = false,
+    authStalled = false,
     profile = null,
     profileStatus = user ? 'ready' : 'signed-out',
     publicLanguage = englishLanguage,
@@ -136,6 +139,7 @@ function renderShell(
   features = featureFlags;
   authUser = user;
   authLoading = loading;
+  authStalledNow = authStalled;
   accountProfile = profile;
   accountStatus = profileStatus;
   return render(
@@ -849,19 +853,52 @@ describe('Layout account control', () => {
     expect(accountLink(container)).toHaveAttribute('href', '/dashboard');
   });
 
-  it('offers sign-in while the auth handshake is still in flight', () => {
-    // `loading` is the tick before onAuthStateChanged has answered. The
-    // control is offered rather than withheld, and Login.jsx's own
-    // already-signed-in branch catches a reader who clicks during it.
+  it('holds a neutral slot, not sign-in, while the auth handshake is still in flight', () => {
+    // `loading` is the wait before onAuthStateChanged has answered. A
+    // signed-in reader may be restoring then, so neither answer is offered
+    // (#957): the slot keeps the expected control's box and says nothing.
     const { container } = renderShell({}, { user: null, loading: true });
-    const link = accountLink(container);
-    expect(link).toHaveAttribute('href', '/signin');
-    expect(link.textContent).toBe('Sign in');
+    const actions = container.querySelector('.site-header-account-actions');
+    expect(actions.querySelector('a[href="/signin"]')).toBeNull();
+    expect(actions.querySelector('a[href="/dashboard"]')).toBeNull();
+    const slot = actions.querySelector('[data-account-slot]');
+    expect(slot).toHaveAttribute('aria-hidden', 'true');
+    expect(slot.textContent).toBe('');
+    // No remembered session: the expected answer is "Sign in".
+    expect(slot.querySelector('[data-reserve]')).toHaveAttribute('data-reserve', 'Sign in');
+  });
+
+  it('sizes the slot for the dashboard when the browser remembers a signed-in session', () => {
+    rememberSignedIn(true);
+    try {
+      const { container } = renderShell({}, { user: null, loading: true });
+      expect(container.querySelector('[data-account-slot] [data-reserve]')).toHaveAttribute('data-reserve', 'Dashboard');
+    } finally {
+      rememberSignedIn(false);
+    }
+  });
+
+  it('sets the slot at the active weight when the expected answer is the current page', () => {
+    const { container } = renderShell({}, { path: '/signin', user: null, loading: true });
+    expect(container.querySelector('[data-account-slot]')).toHaveClass('font-semibold');
   });
 
   it('does not offer the dashboard until the handshake has actually answered', () => {
     // A user object present WHILE loading is still true is not an answer.
     const { container } = renderShell({}, { user: { uid: 'u1' }, loading: true });
+    expect(container.querySelector('header a[href="/dashboard"]')).toBeNull();
+    expect(container.querySelector('[data-account-slot]')).not.toBeNull();
+  });
+
+  it('keeps the settled control sized to its own label', () => {
+    const { container } = renderShell({}, { user: null, loading: false });
+    expect(accountLink(container).textContent).toBe('Sign in');
+    expect(accountLink(container).querySelector('[data-reserve]')).toBeNull();
+  });
+
+  it('offers sign-in again once a stalled handshake gives up waiting', () => {
+    const { container } = renderShell({}, { user: null, loading: true, authStalled: true });
+    expect(container.querySelector('[data-account-slot]')).toBeNull();
     expect(accountLink(container)).toHaveAttribute('href', '/signin');
   });
 

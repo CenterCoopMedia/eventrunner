@@ -70,6 +70,7 @@ import { useDeviceBookmarks } from '../hooks/useDeviceBookmarks.js';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link, PublicNavLink as NavLink } from './PublicLink.jsx';
+import { useRestoringSession } from './AuthGate.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { statedPageLayout } from '../lib/pageLayout.js';
 import { buildNavItems, TOP_MENU_SIZE } from '../lib/siteNavigation.js';
@@ -205,20 +206,21 @@ function HeaderNavLink({ item, onClick }) {
 // list is rendered in one place or the other, never both, so a screen
 // reader meets one control.
 //
-// WHILE THE AUTH HANDSHAKE IS STILL IN FLIGHT the shell renders the
-// signed-out answer. `loading` from useAuth is what reports that tick, and
-// it is read here rather than left to `user` being null by coincidence —
-// the two states are different facts and the code should say which one it
-// is acting on.
+// WHILE THE AUTH HANDSHAKE IS STILL IN FLIGHT the account control says
+// neither answer (#957). `loading` from useAuth reports that wait; `user`
+// is null during it, which is not yet the fact "signed out", so a signed-in
+// reader must not be offered "Sign in". The slot keeps the control's box,
+// border included, with no words and no link, and leaves the
+// accessibility tree until auth answers. A handshake that stalls
+// (`authStalled`) offers "Sign in" again, so a reader always has a way in;
+// Login.jsx says what is wrong there.
 //
-// Rendering the sign-in control is the right stand-in rather than a gap in
-// the nav: a reader who is not signed in is the common case, and Login.jsx's
-// own already-signed-in branch means a signed-in reader who clicks during
-// that tick still lands somewhere true instead of on a form they do not
-// need. It is not free — "Sign in" and "Your profile" are different widths,
-// so a signed-in reader can see the last item of the nav resettle once. That
-// is one reflow of one item, against a nav that is otherwise empty of an
-// account control until the handshake finishes.
+// The slot is sized for the answer it expects, so the answer arriving moves
+// nothing: "Dashboard" when the browser remembers a signed-in session
+// (lib/signedInHint.js), "Sign in" otherwise, at the weight that answer
+// will have on this page. The word is CSS content, so it stays out of the
+// page's text. The settled control is unchanged: it is sized to its own
+// label, as before. A stale hint costs one resize when auth answers.
 //
 // `end` is the same question the nav items answer (lib/siteNavigation.js
 // `children`): does this route own a subtree the item should stay marked
@@ -300,7 +302,7 @@ export default function Layout() {
   const { eventConfig, features, theme } = useEventConfig();
   const { pages, getPage, getSectionBlocks } = usePublicContent();
   const { available, language, text } = usePublicLanguage();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, authStalled } = useAuth();
   const { pathname, key: locationKey } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef(null);
@@ -468,6 +470,12 @@ export default function Layout() {
     ? { ...ACCOUNT_SIGNED_IN, to: accountViews.current?.to ?? '/dashboard' }
     : ACCOUNT_SIGNED_OUT;
 
+  const restoringSession = useRestoringSession();
+  const expected = restoringSession
+    ? { ...ACCOUNT_SIGNED_IN, to: accountViews.current?.to ?? '/dashboard', words: text(ACCOUNT_SIGNED_IN.label, 'Panel personal') }
+    : { ...ACCOUNT_SIGNED_OUT, words: text(ACCOUNT_SIGNED_OUT.label, 'Iniciar sesión') };
+  const expectedActive = Boolean(matchPath({ path: expected.to, end: expected.end }, pathname));
+
   const accountActions = (
     <ul
       id={accountActionsId}
@@ -482,9 +490,15 @@ export default function Layout() {
         <li className={compactHeader ? 'grid w-full' : undefined}><Suspense fallback={null}><AccountMenu account={accountViews} /></Suspense></li>
       ) : null}
       <li className={compactHeader ? 'grid w-full' : undefined}>
-        <NavLink to={account.to} end={account.end} className={accountClass}>
-          {user && !authLoading ? text(account.label, 'Panel personal') : text(account.label, 'Iniciar sesión')}
-        </NavLink>
+        {authLoading && !authStalled ? (
+          <span className={`${accountClass({ isActive: expectedActive })} pointer-events-none`} aria-hidden="true" data-account-slot="">
+            <span className="site-account-slot__reserve" data-reserve={expected.words} />
+          </span>
+        ) : (
+          <NavLink to={account.to} end={account.end} className={accountClass}>
+            {user && !authLoading ? text(account.label, 'Panel personal') : text(account.label, 'Iniciar sesión')}
+          </NavLink>
+        )}
       </li>
     </ul>
   );
