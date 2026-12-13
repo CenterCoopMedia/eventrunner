@@ -51,7 +51,7 @@ import {
 } from 'react';
 import { appCheckHeaders, loadFirebase, subscribeToFirebase, rememberSignedIn } from '../lib/firebaseLoader.js';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
-import { secondaryButtonClass } from '../components/controlClasses.js';
+import { pageAlertClass, secondaryActionClass } from '../components/controlClasses.js';
 import { clearLocalDrafts } from '../lib/localDraftSignOut.js';
 import { clearStepperDrafts } from '../lib/stepperDraft.js';
 import { reloadPage } from '../lib/pageReload.js';
@@ -436,9 +436,9 @@ export function AuthProvider({ children }) {
   );
 
   return <AuthContext.Provider value={value}>
-    {authError ? <div role="alert" className="space-y-sm border-hairline border-rule-hairline bg-surface-alt p-md">
+    {authError ? <div role="alert" className={pageAlertClass}>
       <p>{authError}</p>
-      <button type="button" className={secondaryButtonClass} onClick={retryAuth}>Reload this page</button>
+      <button type="button" className={secondaryActionClass} onClick={retryAuth}>Reload this page</button>
     </div> : null}
     {switchingAccount ? <p role="status" className="p-md text-text-secondary">Switching accounts…</p> : children}
   </AuthContext.Provider>;
