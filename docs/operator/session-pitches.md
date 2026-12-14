@@ -248,6 +248,8 @@ The review panel shows every answer: the summary, format, length, track, audienc
 
 On **Call settings**, operators use **Pitch form options** to set the choices the form offers: formats, lengths in minutes and tracks, one per line, and how many co-presenters one pitch may name. An empty list hides its question. The page checks the lists with the server's rule before it saves.
 
+The same panel holds the form's **Wording**: each step title and each field's label and help text. A box left empty shows the default text, and a later change to that default reaches the site. Only changed text is stored, in `formOptions.wording`.
+
 On **Call settings**, operators save an enabled state, a deadline and where people pitch.
 
 Under **When intake closes**, choose **At a set date and time** or **Open until I close it**. With **Open until I close it**, the call has no deadline. To close it, clear **Accept session pitches** and save. The public page shows no deadline. If you go back to **At a set date and time** before you save, the earlier date and time come back. Staff cannot change these settings.

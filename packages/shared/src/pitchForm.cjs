@@ -43,11 +43,70 @@ const AUDIENCE_LEVELS = Object.freeze([
 ]);
 const AUDIENCE_LEVEL_IDS = Object.freeze(AUDIENCE_LEVELS.map((level) => level.id));
 
+/**
+ * The pitch form's wording, in step order: each step's title and each field's
+ * label and help text as the form shows them when a site has saved none.
+ * A site's operators can replace any of them (formOptions.wording). The
+ * stored wording holds only the replaced text, keyed `<step>Step`,
+ * `<field>Label` and `<field>Help`; an empty or missing value shows the
+ * default here, so a new default reaches every site that kept it.
+ */
+const PITCH_WORDING = Object.freeze([
+  { step: 'session', title: 'Your session', fields: [
+    { field: 'title', label: 'Session title', help: '' },
+    { field: 'summary', label: 'One-line summary (optional)', help: 'One sentence the organizers can read at a glance.' },
+    { field: 'description', label: 'Session description', help: 'Describe the topic, who it is for, what people will learn, and how you will involve them.' },
+  ] },
+  { step: 'format', title: 'Format', fields: [
+    { field: 'audienceLevel', label: 'Who is it for? (optional)', help: '' },
+  ] },
+  { step: 'presenters', title: 'Presenters', fields: [
+    { field: 'leadName', label: 'Your name', help: '' },
+    { field: 'leadRole', label: 'Your role (optional)', help: 'For example, reporter or executive director.' },
+    { field: 'organization', label: 'Your organization (optional)', help: '' },
+  ] },
+  { step: 'access', title: 'Accessibility and notes', fields: [
+    { field: 'accessNeeds', label: 'Accessibility needs (optional)', help: 'For example, a step-free stage, captions, or a seat on the panel. Only the organizers see this.' },
+    { field: 'notes', label: 'Notes to the organizers (optional)', help: 'Anything else the organizers should know, such as days you cannot attend.' },
+  ] },
+].map((group) => Object.freeze({ ...group, fields: Object.freeze(group.fields.map((entry) => Object.freeze(entry))) })));
+
+/** Each wording key with its default text and its longest allowed length. */
+const WORDING_DEFAULTS = Object.freeze(Object.fromEntries(PITCH_WORDING.flatMap((group) => [
+  [`${group.step}Step`, { text: group.title, max: 80 }],
+  ...group.fields.flatMap((entry) => [
+    [`${entry.field}Label`, { text: entry.label, max: 120 }],
+    [`${entry.field}Help`, { text: entry.help, max: 300 }],
+  ]),
+])));
+
+/** The stored wording, made safe: known keys with text only. */
+function cleanWording(source) {
+  if (!isPlainObject(source)) return {};
+  const wording = {};
+  for (const [key, { max }] of Object.entries(WORDING_DEFAULTS)) {
+    const value = typeof source[key] === 'string' ? source[key].trim() : '';
+    if (value && value.length <= max) wording[key] = value;
+  }
+  return wording;
+}
+
+/**
+ * The text the form shows for one wording key: the site's own, else the default.
+ *
+ * @param {{ wording?: object }} options what readPitchFormOptions returns
+ * @param {string} key a WORDING_DEFAULTS key, such as `accessStep` or `notesHelp`
+ */
+function pitchText(options, key) {
+  return options?.wording?.[key] || WORDING_DEFAULTS[key].text;
+}
+
 const DEFAULT_FORM_OPTIONS = Object.freeze({
   formats: Object.freeze([]),
   lengths: Object.freeze([]),
   tracks: Object.freeze([]),
   maxCoPresenters: MAX_CO_PRESENTERS,
+  wording: Object.freeze({}),
 });
 
 function isPlainObject(value) {
@@ -81,7 +140,7 @@ function cleanLengths(list) {
  * A missing or damaged value reads as no list, so the field is not shown.
  *
  * @param {object|null|undefined} call the config/pitch_call document
- * @returns {{ formats: string[], lengths: number[], tracks: string[], maxCoPresenters: number }}
+ * @returns {{ formats: string[], lengths: number[], tracks: string[], maxCoPresenters: number, wording: Object<string, string> }}
  */
 function readPitchFormOptions(call) {
   const source = isPlainObject(call?.formOptions) ? call.formOptions : {};
@@ -91,6 +150,7 @@ function readPitchFormOptions(call) {
     lengths: cleanLengths(source.lengths),
     tracks: cleanLabels(source.tracks),
     maxCoPresenters: Number.isInteger(max) && max >= 0 && max <= MAX_CO_PRESENTERS ? max : MAX_CO_PRESENTERS,
+    wording: cleanWording(source.wording),
   };
 }
 
@@ -105,7 +165,7 @@ function validatePitchFormOptions(input) {
   const errors = [];
   if (!isPlainObject(input)) return { ok: false, errors: ['formOptions: must be an object.'] };
   for (const key of Object.keys(input)) {
-    if (!['formats', 'lengths', 'tracks', 'maxCoPresenters'].includes(key)) {
+    if (!['formats', 'lengths', 'tracks', 'maxCoPresenters', 'wording'].includes(key)) {
       errors.push(`${key}: unknown form option.`);
     }
   }
@@ -138,6 +198,16 @@ function validatePitchFormOptions(input) {
   if (!Number.isInteger(max) || max < 0 || max > MAX_CO_PRESENTERS) {
     errors.push(`maxCoPresenters: a whole number from 0 to ${MAX_CO_PRESENTERS}.`);
   }
+  const wording = input.wording ?? {};
+  if (!isPlainObject(wording)) errors.push('wording: must be an object.');
+  else {
+    for (const [key, value] of Object.entries(wording)) {
+      const entry = WORDING_DEFAULTS[key];
+      if (!entry) errors.push(`wording: ${key} is not a wording of this form.`);
+      else if (typeof value !== 'string') errors.push(`wording: ${key} must be text.`);
+      else if (value.trim().length > entry.max) errors.push(`wording: ${key} is longer than ${entry.max} characters.`);
+    }
+  }
   if (errors.length) return { ok: false, errors };
   return {
     ok: true,
@@ -146,6 +216,7 @@ function validatePitchFormOptions(input) {
       lengths: [...lengths].sort((a, b) => a - b),
       tracks: (input.tracks ?? []).map((label) => label.trim()),
       maxCoPresenters: max,
+      wording: cleanWording(wording),
     },
   };
 }
@@ -475,6 +546,9 @@ module.exports = {
   AUDIENCE_LEVELS,
   AUDIENCE_LEVEL_IDS,
   DEFAULT_FORM_OPTIONS,
+  PITCH_WORDING,
+  WORDING_DEFAULTS,
+  pitchText,
   STEP_FIELDS,
   readPitchFormOptions,
   validatePitchFormOptions,

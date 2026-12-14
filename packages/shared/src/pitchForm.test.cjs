@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   checkPitch, readPitchFormOptions, validatePitchFormOptions, presenterList, readPresenters,
-  DEFAULT_FORM_OPTIONS, STEP_FIELDS, LIMITS,
+  DEFAULT_FORM_OPTIONS, STEP_FIELDS, LIMITS, PITCH_WORDING, WORDING_DEFAULTS, pitchText,
 } = require('./pitchForm.cjs');
 
 const OPTIONS = {
@@ -84,14 +84,14 @@ test('lengths over the limit and wrong types are refused, not cut', () => {
 });
 
 test('stored option lists read safely, and a damaged list reads as none', () => {
-  assert.deepEqual(readPitchFormOptions(null), { formats: [], lengths: [], tracks: [], maxCoPresenters: 4 });
+  assert.deepEqual(readPitchFormOptions(null), { formats: [], lengths: [], tracks: [], maxCoPresenters: 4, wording: {} });
   const read = readPitchFormOptions({ formOptions: { formats: ['Panel', 'panel', '', 7], lengths: [60, 30, 2, 30.5], tracks: 'x', maxCoPresenters: 9 } });
-  assert.deepEqual(read, { formats: ['Panel'], lengths: [30, 60], tracks: [], maxCoPresenters: 4 });
+  assert.deepEqual(read, { formats: ['Panel'], lengths: [30, 60], tracks: [], maxCoPresenters: 4, wording: {} });
 });
 
 test('an operator save of option lists is refused by name when wrong', () => {
   assert.deepEqual(validatePitchFormOptions({ formats: [' Panel '], lengths: [60, 30], tracks: [], maxCoPresenters: 1 }), {
-    ok: true, options: { formats: ['Panel'], lengths: [30, 60], tracks: [], maxCoPresenters: 1 },
+    ok: true, options: { formats: ['Panel'], lengths: [30, 60], tracks: [], maxCoPresenters: 1, wording: {} },
   });
   const bad = validatePitchFormOptions({ formats: ['A', 'a'], lengths: [3], extra: true, maxCoPresenters: 5 });
   assert.equal(bad.ok, false);
@@ -99,6 +99,35 @@ test('an operator save of option lists is refused by name when wrong', () => {
   assert.ok(bad.errors.some((e) => e.includes('listed twice')));
   assert.ok(bad.errors.some((e) => e.startsWith('lengths:')));
   assert.ok(bad.errors.some((e) => e.startsWith('maxCoPresenters:')));
+});
+
+test('a site keeps the default wording until it saves its own, and a saved text replaces only its key', () => {
+  assert.equal(pitchText(readPitchFormOptions(null), 'accessStep'), 'Accessibility and notes');
+  const saved = validatePitchFormOptions({ ...DEFAULT_FORM_OPTIONS, wording: { accessStep: ' Access and notes ', notesHelp: '', titleHelp: 'Ten words or fewer.' } });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  // Empty text is the default, so it is not stored.
+  assert.deepEqual(saved.options.wording, { accessStep: 'Access and notes', titleHelp: 'Ten words or fewer.' });
+  const read = readPitchFormOptions({ formOptions: { ...saved.options, wording: { ...saved.options.wording, unknownLabel: 'x', notesLabel: 7 } } });
+  assert.deepEqual(read.wording, saved.options.wording);
+  assert.equal(pitchText(read, 'accessStep'), 'Access and notes');
+  assert.equal(pitchText(read, 'notesHelp'), WORDING_DEFAULTS.notesHelp.text);
+  assert.equal(pitchText(read, 'titleHelp'), 'Ten words or fewer.');
+});
+
+test('a wording save is refused by name for an unknown key, a non-text value or text that is too long', () => {
+  const bad = validatePitchFormOptions({ ...DEFAULT_FORM_OPTIONS, wording: { formatLabel: 'Format', notesLabel: 3, accessStep: 'x'.repeat(81) } });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.errors.includes('wording: formatLabel is not a wording of this form.'));
+  assert.ok(bad.errors.includes('wording: notesLabel must be text.'));
+  assert.ok(bad.errors.includes('wording: accessStep is longer than 80 characters.'));
+  assert.deepEqual(validatePitchFormOptions({ ...DEFAULT_FORM_OPTIONS, wording: [] }).errors, ['wording: must be an object.']);
+});
+
+test('every step that holds fields has its wording, and each wording field belongs to its step', () => {
+  assert.deepEqual(PITCH_WORDING.map((group) => group.step), ['session', 'format', 'presenters', 'access']);
+  for (const group of PITCH_WORDING) {
+    for (const entry of group.fields) assert.ok(STEP_FIELDS[group.step].includes(entry.field), entry.field);
+  }
 });
 
 test('the stored presenter list starts with the lead, and an old pitch reads as one lead', () => {

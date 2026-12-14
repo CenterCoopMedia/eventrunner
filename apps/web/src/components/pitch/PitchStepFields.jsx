@@ -7,28 +7,28 @@
 // (config/pitch_call.formOptions). With no format list, Format stays the
 // free-text field the one-page form had.
 import { PublicLink as Link } from '../PublicLink.jsx';
-import { AUDIENCE_LEVELS } from 'shared/pitchForm';
+import { AUDIENCE_LEVELS, pitchText } from 'shared/pitchForm';
 import { SelectField, TextAreaField, TextField } from '../forms/publicForm.jsx';
 import { Checkbox } from '../forms/Choice.jsx';
 import Repeater from '../forms/Repeater.jsx';
 import { newRowId } from '../../lib/pitchDraft.js';
 
-export const PITCH_STEPS = Object.freeze([
-  Object.freeze({ slug: 'session', title: 'Your session' }),
-  Object.freeze({ slug: 'format', title: 'Format' }),
-  Object.freeze({ slug: 'presenters', title: 'Presenters' }),
-  Object.freeze({ slug: 'access', title: 'Accessibility and notes' }),
-  Object.freeze({ slug: 'review', title: 'Review and submit' }),
-]);
+export const PITCH_STEPS = Object.freeze(['session', 'format', 'presenters', 'access', 'review']
+  .map((slug) => Object.freeze({ slug, title: slug === 'review' ? 'Review and submit' : pitchText(null, `${slug}Step`) })));
+
+/** The steps with the site's own titles (shared/pitchForm PITCH_WORDING). */
+export function pitchSteps(options) {
+  return PITCH_STEPS.map((step) => (step.slug === 'review' ? step : { ...step, title: pitchText(options, `${step.slug}Step`) }));
+}
 
 const choice = (list, none) => [{ value: '', label: none }, ...list];
 
-function SessionFields({ draft, edit, errors }) {
+function SessionFields({ draft, edit, errors, options }) {
   return (
     <>
-      <TextField label="Session title" required maxLength={160} value={draft.title} onChange={edit('title')} error={errors.title} />
-      <TextField label="One-line summary (optional)" maxLength={300} value={draft.summary} onChange={edit('summary')} error={errors.summary} hint="One sentence the organizers can read at a glance." />
-      <TextAreaField label="Session description" required maxLength={5000} rows={8} value={draft.description} onChange={edit('description')} error={errors.description} hint="Describe the topic, who it is for, what people will learn, and how you will involve them." />
+      <TextField label={pitchText(options, 'titleLabel')} hint={pitchText(options, 'titleHelp') || undefined} required maxLength={160} value={draft.title} onChange={edit('title')} error={errors.title} />
+      <TextField label={pitchText(options, 'summaryLabel')} maxLength={300} value={draft.summary} onChange={edit('summary')} error={errors.summary} hint={pitchText(options, 'summaryHelp')} />
+      <TextAreaField label={pitchText(options, 'descriptionLabel')} required maxLength={5000} rows={8} value={draft.description} onChange={edit('description')} error={errors.description} hint={pitchText(options, 'descriptionHelp')} />
     </>
   );
 }
@@ -47,7 +47,7 @@ function FormatFields({ draft, edit, errors, options }) {
       {options.tracks.length ? (
         <SelectField label="Track" value={draft.track} onChange={edit('track')} error={errors.track} options={choice(options.tracks.map((label) => ({ value: label, label })), 'Choose a track')} />
       ) : null}
-      <SelectField label="Who is it for? (optional)" value={draft.audienceLevel} onChange={edit('audienceLevel')} error={errors.audienceLevel} options={choice(AUDIENCE_LEVELS.map((level) => ({ value: level.id, label: level.label })), 'Not sure yet')} />
+      <SelectField label={pitchText(options, 'audienceLevelLabel')} hint={pitchText(options, 'audienceLevelHelp') || undefined} value={draft.audienceLevel} onChange={edit('audienceLevel')} error={errors.audienceLevel} options={choice(AUDIENCE_LEVELS.map((level) => ({ value: level.id, label: level.label })), 'Not sure yet')} />
     </>
   );
 }
@@ -61,10 +61,10 @@ function PresenterFields({ draft, edit, errors, options, email }) {
         <p className="text-caption text-text-secondary">
           {email ? `The organizers contact you at ${email}, the address you signed in with.` : 'The organizers contact you at the address you sign in with on the last step.'}
         </p>
-        <TextField label="Your name" required maxLength={120} autoComplete="name" value={draft.leadName} onChange={edit('leadName')} error={errors.leadName} />
+        <TextField label={pitchText(options, 'leadNameLabel')} hint={pitchText(options, 'leadNameHelp') || undefined} required maxLength={120} autoComplete="name" value={draft.leadName} onChange={edit('leadName')} error={errors.leadName} />
         <div className="grid gap-md sm:grid-cols-2">
-          <TextField label="Your role (optional)" maxLength={120} autoComplete="organization-title" value={draft.leadRole} onChange={edit('leadRole')} error={errors.leadRole} hint="For example, reporter or executive director." />
-          <TextField label="Your organization (optional)" maxLength={200} autoComplete="organization" value={draft.organization} onChange={edit('organization')} error={errors.organization} />
+          <TextField label={pitchText(options, 'leadRoleLabel')} maxLength={120} autoComplete="organization-title" value={draft.leadRole} onChange={edit('leadRole')} error={errors.leadRole} hint={pitchText(options, 'leadRoleHelp')} />
+          <TextField label={pitchText(options, 'organizationLabel')} hint={pitchText(options, 'organizationHelp') || undefined} maxLength={200} autoComplete="organization" value={draft.organization} onChange={edit('organization')} error={errors.organization} />
         </div>
       </fieldset>
       {options.maxCoPresenters > 0 ? (
@@ -95,11 +95,11 @@ function PresenterFields({ draft, edit, errors, options, email }) {
   );
 }
 
-function AccessFields({ draft, edit, errors }) {
+function AccessFields({ draft, edit, errors, options }) {
   return (
     <>
-      <TextAreaField label="Accessibility needs (optional)" maxLength={2000} rows={4} value={draft.accessNeeds} onChange={edit('accessNeeds')} error={errors.accessNeeds} hint="For example, a step-free stage, captions, or a seat on the panel. Only the organizers see this." />
-      <TextAreaField label="Notes to the organizers (optional)" maxLength={2000} rows={4} value={draft.notes} onChange={edit('notes')} error={errors.notes} hint="Anything else the organizers should know, such as days you cannot attend." />
+      <TextAreaField label={pitchText(options, 'accessNeedsLabel')} maxLength={2000} rows={4} value={draft.accessNeeds} onChange={edit('accessNeeds')} error={errors.accessNeeds} hint={pitchText(options, 'accessNeedsHelp')} />
+      <TextAreaField label={pitchText(options, 'notesLabel')} maxLength={2000} rows={4} value={draft.notes} onChange={edit('notes')} error={errors.notes} hint={pitchText(options, 'notesHelp')} />
     </>
   );
 }
@@ -126,7 +126,7 @@ function ReviewGroup({ step, hrefFor, children }) {
 }
 
 function ReviewFields({ draft, edit, errors, options, hrefFor, email }) {
-  const [session, format, presenters, access] = PITCH_STEPS;
+  const [session, format, presenters, access] = pitchSteps(options);
   const level = AUDIENCE_LEVELS.find((entry) => entry.id === draft.audienceLevel)?.label;
   return (
     <>

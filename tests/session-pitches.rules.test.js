@@ -593,16 +593,27 @@ describe('pitch stepper fields (ADR 0008 §2)', () => {
     expect((await updateOptions({ formOptions: { ...next, lengths: [1] } })).statusCode).toBe(400);
     const saved = await updateOptions({ formOptions: next });
     expect(saved.statusCode).toBe(200);
-    expect(saved.body.formOptions).toEqual({ formats: ['Talk'], lengths: [15, 45], tracks: [], maxCoPresenters: 1 });
+    expect(saved.body.formOptions).toEqual({ formats: ['Talk'], lengths: [15, 45], tracks: [], maxCoPresenters: 1, wording: {} });
     expect((await db.collection('admin_logs').where('action', '==', 'updatePitchFormOptions').get()).size).toBe(1);
 
     expect((await updateCall({ enabled: false, closesAt: CLOSES_AT })).statusCode).toBe(200);
     const stored = (await db.collection('config').doc('pitch_call').get()).data();
     expect(stored.enabled).toBe(false);
-    expect(stored.formOptions).toEqual({ formats: ['Talk'], lengths: [15, 45], tracks: [], maxCoPresenters: 1 });
+    expect(stored.formOptions).toEqual({ formats: ['Talk'], lengths: [15, 45], tracks: [], maxCoPresenters: 1, wording: {} });
     // The list is public, like the rest of the call, and only the server writes it.
     await assertSucceeds(getDoc(doc(testEnv.unauthenticatedContext().firestore(), 'config/pitch_call')));
     await assertFails(setDoc(doc(operatorClient(), 'config/pitch_call'), { formOptions: {} }));
+  });
+
+  it('stores only the wording a site changed, and a text set back to the default leaves the stored map', async () => {
+    const lists = { formats: [], lengths: [], tracks: [], maxCoPresenters: 1 };
+    const first = await updateOptions({ formOptions: { ...lists, wording: { accessStep: 'Access and notes', notesHelp: 'Tell us your dates.' } } });
+    expect(first.statusCode).toBe(200);
+    expect((await db.collection('config').doc('pitch_call').get()).data().formOptions.wording)
+      .toEqual({ accessStep: 'Access and notes', notesHelp: 'Tell us your dates.' });
+    expect((await updateOptions({ formOptions: { ...lists, wording: { notesHelp: 'Tell us your dates.' } } })).statusCode).toBe(200);
+    expect((await db.collection('config').doc('pitch_call').get()).data().formOptions.wording).toEqual({ notesHelp: 'Tell us your dates.' });
+    expect((await updateOptions({ formOptions: { ...lists, wording: { formatLabel: 'Kind' } } })).statusCode).toBe(400);
   });
 });
 

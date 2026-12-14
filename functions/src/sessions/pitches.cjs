@@ -458,7 +458,8 @@ function createUpdatePitchCallHandler({ db, auth, getConfig, now = Date.now, log
 
 /**
  * The pitch stepper's option lists (ADR 0008 §2): formats, lengths in
- * minutes, tracks, and the co-presenter limit. Operator-only, like the rest
+ * minutes, tracks, the co-presenter limit, and the site's own step titles,
+ * labels and help text (shared/pitchForm PITCH_WORDING). Operator-only, like the rest
  * of the call. It merges into config/pitch_call, so the call's state stays.
  */
 function createUpdatePitchFormOptionsHandler({ db, auth, getConfig, now = Date.now, log = console }) {
@@ -490,7 +491,9 @@ function createUpdatePitchFormOptionsHandler({ db, auth, getConfig, now = Date.n
           stored: { ...readPitchFormOptions(data), updatedAt: data?.formOptionsUpdatedAt },
         }) : sentOptions;
         const at = new Date(now());
-        tx.set(callRef, { formOptions: options, formOptionsUpdatedAt: at }, { merge: true });
+        // mergeFields replaces formOptions whole, so wording reset to its
+        // default leaves the stored map instead of surviving a deep merge.
+        tx.set(callRef, { formOptions: options, formOptionsUpdatedAt: at }, { mergeFields: ['formOptions', 'formOptionsUpdatedAt'] });
         tx.set(db.collection(ADMIN_LOGS).doc(), auditRow({
           action: 'updatePitchFormOptions',
           docPath: PITCH_CALL_PATH,

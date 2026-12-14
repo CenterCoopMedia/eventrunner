@@ -1,25 +1,36 @@
 import '../plannerFields.css';
 // The pitch form's option lists (ADR 0008 §2): the formats, lengths and
-// tracks the public pitch stepper offers, and how many co-presenters one
-// pitch may name. Operator-only, like the rest of the call. An empty list
-// hides its field on the public form.
+// tracks the public pitch stepper offers, how many co-presenters one pitch
+// may name, and the site's own step titles, labels and help text.
+// Operator-only, like the rest of the call. An empty list hides its field on
+// the public form; an empty wording box keeps the default text.
 //
 // Each list is built one choice at a time (AddOneListField). The check is
 // shared/pitchForm validatePitchFormOptions, the same rule the server runs,
 // so a refusal is shown here before the save, in the server's own words.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  MAX_CO_PRESENTERS, MAX_OPTIONS, readPitchFormOptions, validatePitchFormOptions,
+  MAX_CO_PRESENTERS, MAX_OPTIONS, PITCH_WORDING, WORDING_DEFAULTS, readPitchFormOptions, validatePitchFormOptions,
 } from 'shared/pitchForm';
 import {
-  AddOneListField, Notice, Panel, SaveStatus, SelectField,
+  AddOneListField, Notice, Panel, SaveStatus, SelectField, TextAreaField, TextField,
 } from './formControls.jsx';
 import { usePitchSettingsForm } from '../pitchSettingsForms.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useSnapshotOrder } from '../adminWriteClock.js';
 
-const OPTION_KEYS = ['formats', 'lengths', 'tracks', 'maxCoPresenters'];
-const OPTION_LABELS = { formats: 'Formats', lengths: 'Lengths in minutes', tracks: 'Tracks', maxCoPresenters: 'Co-presenters per pitch' };
+const OPTION_KEYS = ['formats', 'lengths', 'tracks', 'maxCoPresenters', 'wording'];
+const OPTION_LABELS = { formats: 'Formats', lengths: 'Lengths in minutes', tracks: 'Tracks', maxCoPresenters: 'Co-presenters per pitch', wording: 'Wording' };
+// The wording reads as its changed texts, not as a JSON map.
+function conflictText(field, value) {
+  if (field === 'wording') {
+    const texts = Object.values(value ?? {});
+    return texts.length ? texts.join(' · ') : 'Default wording';
+  }
+  if (Array.isArray(value)) return value.length ? value.join(', ') : 'Empty';
+  return value === undefined || value === null || value === '' ? 'Empty' : String(value);
+}
+const defaultNote = (key) => (WORDING_DEFAULTS[key].text ? `Leave empty for the default: ${WORDING_DEFAULTS[key].text}` : 'Leave empty for none.');
 
 /**
  * An entry that is not a whole number stays in the list as NaN, so the shared
@@ -33,6 +44,7 @@ function formOf(options) {
     lengths: options.lengths.map(String),
     tracks: options.tracks,
     maxCoPresenters: String(options.maxCoPresenters),
+    wording: options.wording,
   };
 }
 
@@ -96,6 +108,17 @@ export default function PitchFormOptions({ settings, call, control }) {
     setErrors([]);
     setResult('');
   };
+  // An emptied box drops its key, so it compares equal to a default never set.
+  const editWording = (key) => (value) => {
+    edits.current.wording = (edits.current.wording ?? 0) + 1;
+    setForm((current) => {
+      const wording = { ...current.wording, [key]: value };
+      if (value === '') delete wording[key];
+      return { ...current, wording };
+    });
+    setErrors([]);
+    setResult('');
+  };
 
   // Saved through the page's save bar: resolves true once saved.
   async function save() {
@@ -110,10 +133,11 @@ export default function PitchFormOptions({ settings, call, control }) {
       lengths: minutesOf(withTyped('lengths')),
       tracks: withTyped('tracks'),
       maxCoPresenters: Number(form.maxCoPresenters),
+      wording: form.wording,
     };
     const checked = validatePitchFormOptions(formOptions);
     if (!checked.ok) {
-      const labels = { formats: 'Formats', lengths: 'Lengths in minutes', tracks: 'Tracks', maxCoPresenters: 'Co-presenters' };
+      const labels = { formats: 'Formats', lengths: 'Lengths in minutes', tracks: 'Tracks', maxCoPresenters: 'Co-presenters', wording: 'Wording' };
       setErrors(checked.errors.map((message) => {
         const at = message.indexOf(':');
         const reason = message.slice(at + 1).trim();
@@ -174,7 +198,7 @@ export default function PitchFormOptions({ settings, call, control }) {
   });
 
   return (
-    <Panel title="Pitch form options" description={`The choices people pick from on the pitch form. Add each choice, up to ${MAX_OPTIONS} per list. A list with no choices hides its question.`}>
+    <Panel title="Pitch form options" description={`The choices people pick from on the pitch form, up to ${MAX_OPTIONS} per list, and the form's wording. A list with no choices hides its question.`}>
       <form ref={formRef} tabIndex={-1} aria-label="Pitch form options" onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm" noValidate>
         {errors.length ? <Notice tone="error" message={errors.join(' ')} /> : null}
         {serverError ? <Notice tone="error" message={serverError.message} /> : null}
@@ -182,6 +206,7 @@ export default function PitchFormOptions({ settings, call, control }) {
           conflict={opened.conflict}
           latest={{ ...saved, updatedAt: settings?.formOptionsUpdatedAt }}
           labels={OPTION_LABELS}
+          format={conflictText}
           busy={busy}
           onSaveMine={() => { opened.overrule(saved); save(); }}
           onDiscardMine={loadLatest}
@@ -197,6 +222,21 @@ export default function PitchFormOptions({ settings, call, control }) {
         {/* Held during a save, as the lists are, so the saved values cannot
             replace a choice made while the request runs. */}
         <SelectField label="Co-presenters per pitch" value={form.maxCoPresenters} onChange={edit('maxCoPresenters')} options={CO_PRESENTER_CHOICES} disabled={busy} hint="The person who pitches is always the lead presenter." />
+        <fieldset disabled={busy} className="space-y-sm">
+          <legend className="text-admin-base font-semibold text-admin-ink">Wording</legend>
+          <p className="admin-prose text-admin-sm text-admin-ink-secondary">The step titles, field labels and help text people see on the pitch form. Leave a box empty to keep the default.</p>
+          {PITCH_WORDING.map((group) => (
+            <div key={group.step} className="planner-fields grid gap-sm md:grid-cols-2">
+              <TextField label={`Step title: ${group.title}`} optional maxLength={WORDING_DEFAULTS[`${group.step}Step`].max} value={form.wording[`${group.step}Step`] ?? ''} onChange={editWording(`${group.step}Step`)} hint={defaultNote(`${group.step}Step`)} className="md:col-span-2" />
+              {group.fields.map((entry) => (
+                <div key={entry.field} className="contents">
+                  <TextField label={`Label: ${entry.label}`} optional maxLength={WORDING_DEFAULTS[`${entry.field}Label`].max} value={form.wording[`${entry.field}Label`] ?? ''} onChange={editWording(`${entry.field}Label`)} hint={defaultNote(`${entry.field}Label`)} />
+                  <TextAreaField label={`Help text: ${entry.label}`} optional rows={2} maxLength={WORDING_DEFAULTS[`${entry.field}Help`].max} value={form.wording[`${entry.field}Help`] ?? ''} onChange={editWording(`${entry.field}Help`)} hint={defaultNote(`${entry.field}Help`)} />
+                </div>
+              ))}
+            </div>
+          ))}
+        </fieldset>
         {result ? <SaveStatus message={result} /> : null}
       </form>
     </Panel>

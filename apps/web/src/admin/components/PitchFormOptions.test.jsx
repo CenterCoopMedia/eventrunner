@@ -17,7 +17,7 @@ function OnPage(props) {
 }
 import PitchDetails from './PitchDetails.jsx';
 
-const SETTINGS = { enabled: true, closesAt: null, formOptions: { formats: ['Panel'], lengths: [60], tracks: [], maxCoPresenters: 4 } };
+const SETTINGS = { enabled: true, closesAt: null, formOptions: { formats: ['Panel'], lengths: [60], tracks: [], maxCoPresenters: 4, wording: {} } };
 
 function addItem(label, value) {
   const box = screen.getByLabelText(label);
@@ -69,9 +69,25 @@ describe('PitchFormOptions', () => {
     answer({});
     await screen.findByText('Pitch form options saved.');
     expect(call).toHaveBeenCalledWith('updatePitchFormOptions', {
-      formOptions: { formats: ['Panel', 'Workshop'], lengths: [30, 60], tracks: [], maxCoPresenters: 2 },
-      expected: { formats: ['Panel'], lengths: [60], tracks: [], maxCoPresenters: 4 },
+      formOptions: { formats: ['Panel', 'Workshop'], lengths: [30, 60], tracks: [], maxCoPresenters: 2, wording: {} },
+      expected: { formats: ['Panel'], lengths: [60], tracks: [], maxCoPresenters: 4, wording: {} },
     });
+  });
+
+  it('shows the saved wording, sends a changed text, and drops a text emptied back to the default', async () => {
+    const call = vi.fn(async () => ({}));
+    const saved = { ...SETTINGS, formOptions: { ...SETTINGS.formOptions, wording: { notesHelp: 'Tell us your dates.' } } };
+    render(<OnPage settings={saved} call={call} />);
+    const step = screen.getByLabelText(/^Step title: Accessibility and notes/);
+    expect(step).toHaveValue('');
+    expect(step).toHaveAccessibleDescription(/Leave empty for the default: Accessibility and notes/);
+    expect(screen.getByLabelText(/^Help text: Notes to the organizers/)).toHaveValue('Tell us your dates.');
+    fireEvent.change(step, { target: { value: 'Access and notes' } });
+    fireEvent.change(screen.getByLabelText(/^Help text: Notes to the organizers/), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Pitch form options saved.');
+    expect(call.mock.calls[0][1].formOptions.wording).toEqual({ accessStep: 'Access and notes' });
+    expect(call.mock.calls[0][1].expected.wording).toEqual({ notesHelp: 'Tell us your dates.' });
   });
 
   it('sends text still in a list box with the save, then empties the box', async () => {
@@ -82,8 +98,8 @@ describe('PitchFormOptions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByText('Pitch form options saved.');
     expect(call).toHaveBeenCalledWith('updatePitchFormOptions', {
-      formOptions: { formats: ['Panel'], lengths: [60], tracks: ['Keynote'], maxCoPresenters: 4 },
-      expected: { formats: ['Panel'], lengths: [60], tracks: [], maxCoPresenters: 4 },
+      formOptions: { formats: ['Panel'], lengths: [60], tracks: ['Keynote'], maxCoPresenters: 4, wording: {} },
+      expected: { formats: ['Panel'], lengths: [60], tracks: [], maxCoPresenters: 4, wording: {} },
     });
     expect(screen.getByLabelText('Tracks')).toHaveValue('');
     expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Keynote')).toBeInTheDocument();
@@ -120,7 +136,7 @@ describe('PitchFormOptions', () => {
     addItem('Tracks', 'Mine');
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
-    expect(call.mock.calls[0][1].expected).toEqual({ formats: ['Panel'], lengths: [60], tracks: [], maxCoPresenters: 4 });
+    expect(call.mock.calls[0][1].expected).toEqual({ formats: ['Panel'], lengths: [60], tracks: [], maxCoPresenters: 4, wording: {} });
     expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Mine')).toBeInTheDocument();
     // The listener still has the lists from before the refusing save.
     expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeDisabled();
@@ -191,7 +207,7 @@ describe('PitchFormOptions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
     expect(call.mock.calls[1][1].formOptions.maxCoPresenters).toBe(3);
-    expect(call.mock.calls[1][1].expected).toEqual({ ...stored, maxCoPresenters: 4 });
+    expect(call.mock.calls[1][1].expected).toEqual({ ...stored, maxCoPresenters: 4, wording: {} });
   });
 
   it('names a wrong list before the save and sends nothing', async () => {

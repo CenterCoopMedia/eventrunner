@@ -259,6 +259,17 @@ describe('the pitch stepper', () => {
     expect(screen.queryByText('Sign-in panel')).toBeNull();
   });
 
+  it('shows the site\'s own step titles, labels and help text, and the default for the rest', () => {
+    pitchCall = { ...NATIVE, formOptions: { formats: [], lengths: [], tracks: [], maxCoPresenters: 0, wording: {
+      accessStep: 'Access and notes', titleLabel: 'Talk title', titleHelp: 'Ten words or fewer.',
+    } } };
+    renderPitch();
+    const items = within(screen.getByRole('list', { name: 'Pitch steps' })).getAllByRole('listitem');
+    expect(items[3]).toHaveTextContent('Access and notes');
+    expect(screen.getByLabelText('Talk title')).toHaveAccessibleDescription('Ten words or fewer.');
+    expect(screen.getByLabelText(/One-line summary \(optional\)/)).toHaveAccessibleDescription('One sentence the organizers can read at a glance.');
+  });
+
   it('checks only the open step on Next, stays on it, and names each problem', async () => {
     pitchCall = NATIVE;
     renderPitch('/pitch/session');
