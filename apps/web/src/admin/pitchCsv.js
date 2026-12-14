@@ -9,7 +9,7 @@ const FIELD_LABELS = {
   externalId: 'Source ID', email: 'Email', title: 'Proposal title', description: 'Description',
   organization: 'Organization', format: 'Format', consent: 'Consent', summary: 'Summary',
   lengthMinutes: 'Length in minutes', track: 'Track', audienceLevel: 'Audience level',
-  leadName: 'Lead presenter name', leadRole: 'Lead presenter role', accessNeeds: 'Access needs', notes: 'Notes',
+  leadName: 'Lead presenter name', leadRole: 'Lead presenter role', accessNeeds: 'Accessibility needs', notes: 'Notes',
 };
 export const PITCH_IMPORT_FIELDS = Object.freeze([...PITCH_COLUMNS, ...OPTIONAL_PITCH_COLUMNS].map((id) => {
   const presenter = id.match(/^presenter_(\d)_(\w+)$/);

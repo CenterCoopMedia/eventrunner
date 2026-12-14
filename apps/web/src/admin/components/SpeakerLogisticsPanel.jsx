@@ -9,7 +9,7 @@ import { Notice, Panel } from './formControls.jsx';
 
 const ROWS = Object.freeze([
   ['travel', 'Travel'],
-  ['accessNeeds', 'Access needs'],
+  ['accessNeeds', 'Accessibility needs'],
   ['avNeeds', 'Audio and video needs'],
 ]);
 

@@ -139,7 +139,7 @@ export default function PitchEditForm({ pitch, settings, onSave, onCancel, busy,
           </div>
         </fieldset>
         <div className="planner-fields grid gap-sm md:grid-cols-2">
-          <TextAreaField help="Record any support the presenters need to take part in the event." label="Access needs" maxLength={2000} rows={3} value={form.accessNeeds} onChange={edit('accessNeeds')} />
+          <TextAreaField help="Record any support the presenters need to take part in the event." label="Accessibility needs" maxLength={2000} rows={3} value={form.accessNeeds} onChange={edit('accessNeeds')} />
           <TextAreaField help="Keep planning details here for staff reviewing this proposal." label="Notes to the organizers" maxLength={2000} rows={3} value={form.notes} onChange={edit('notes')} />
         </div>
       </fieldset>

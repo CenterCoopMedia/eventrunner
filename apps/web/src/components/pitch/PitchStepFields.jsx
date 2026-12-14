@@ -17,7 +17,7 @@ export const PITCH_STEPS = Object.freeze([
   Object.freeze({ slug: 'session', title: 'Your session' }),
   Object.freeze({ slug: 'format', title: 'Format' }),
   Object.freeze({ slug: 'presenters', title: 'Presenters' }),
-  Object.freeze({ slug: 'access', title: 'Access and notes' }),
+  Object.freeze({ slug: 'access', title: 'Accessibility and notes' }),
   Object.freeze({ slug: 'review', title: 'Review and submit' }),
 ]);
 
@@ -98,7 +98,7 @@ function PresenterFields({ draft, edit, errors, options, email }) {
 function AccessFields({ draft, edit, errors }) {
   return (
     <>
-      <TextAreaField label="Access needs (optional)" maxLength={2000} rows={4} value={draft.accessNeeds} onChange={edit('accessNeeds')} error={errors.accessNeeds} hint="For example, a step-free stage, captions, or a seat on the panel. Only the organizers see this." />
+      <TextAreaField label="Accessibility needs (optional)" maxLength={2000} rows={4} value={draft.accessNeeds} onChange={edit('accessNeeds')} error={errors.accessNeeds} hint="For example, a step-free stage, captions, or a seat on the panel. Only the organizers see this." />
       <TextAreaField label="Notes to the organizers (optional)" maxLength={2000} rows={4} value={draft.notes} onChange={edit('notes')} error={errors.notes} hint="Anything else the organizers should know, such as days you cannot attend." />
     </>
   );
@@ -148,7 +148,7 @@ function ReviewFields({ draft, edit, errors, options, hrefFor, email }) {
         ))}
       </ReviewGroup>
       <ReviewGroup step={access} hrefFor={hrefFor}>
-        <Answer term="Access needs" value={draft.accessNeeds} />
+        <Answer term="Accessibility needs" value={draft.accessNeeds} />
         <Answer term="Notes" value={draft.notes} />
       </ReviewGroup>
       <Checkbox

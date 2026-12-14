@@ -54,7 +54,7 @@ test('pitch entries survive the steps, sign-in, keyboard validation, a lost resp
   await nextStep(page, 'Presenters');
   await page.getByLabel('Your name', { exact: true }).fill('Synthetic presenter');
   await page.getByLabel('Your organization (optional)', { exact: true }).fill(fixture.organization);
-  await nextStep(page, 'Access and notes');
+  await nextStep(page, 'Accessibility and notes');
   await nextStep(page, 'Review and submit');
 
   // A reload keeps the answers and the step.
@@ -272,7 +272,7 @@ test('an Airtable grid CSV previews mapped answers and updates a pitch by source
     ['Source ID (required)', 'Record identifier'], ['Email (required)', 'Presenter contact'],
     ['Proposal title (required)', 'Working title'], ['Description (required)', 'Proposal text'],
     ['Organization', 'Host organization'], ['Format', 'Session format'], ['Consent (required)', 'Permission'],
-    ['Track', 'Track selections'], ['Access needs', 'Access plan'], ['Notes', 'Available from'],
+    ['Track', 'Track selections'], ['Accessibility needs', 'Access plan'], ['Notes', 'Available from'],
   ]) {
     await columns.getByLabel(label, { exact: true }).selectOption(header);
   }
@@ -280,7 +280,7 @@ test('an Airtable grid CSV previews mapped answers and updates a pitch by source
   await expect(page.getByText('2 proposals ready for review.')).toBeVisible();
   await expect(page.getByText(firstRow.description, { exact: true })).toBeVisible();
   await expect(page.getByText(`Track — ${firstRow.track}`, { exact: true })).toBeVisible();
-  await expect(page.getByText(`Access needs — ${firstRow.accessNeeds}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Accessibility needs — ${firstRow.accessNeeds}`, { exact: true })).toBeVisible();
   await expect(page.getByText('Notes — 2026-10-20 14:30', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Import reviewed proposals' })).toBeDisabled();
   const pitches = adminDb().collection('session_pitches').where('source', '==', source);
