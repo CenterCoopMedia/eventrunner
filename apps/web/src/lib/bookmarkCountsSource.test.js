@@ -41,7 +41,7 @@ describe('subscribeBookmarkCounts', () => {
     expect(collectionMock).toHaveBeenCalledWith({}, 'sessionBookmarks');
     expect(onSnapshotMock).toHaveBeenCalledTimes(1);
 
-    const [, callback] = onSnapshotMock.mock.calls[0];
+    const [, , callback] = onSnapshotMock.mock.calls[0];
     callback({
       docs: [
         { id: 's1', data: () => ({ count: 3, updatedAt: 'x' }) },
@@ -59,7 +59,7 @@ describe('subscribeBookmarkCounts', () => {
   it('a count that is not a number reads as zero', () => {
     const onNext = vi.fn();
     sub(onNext);
-    const [, callback] = onSnapshotMock.mock.calls[0];
+    const [, , callback] = onSnapshotMock.mock.calls[0];
     callback({
       docs: [
         { id: 's1', data: () => ({}) },
@@ -79,8 +79,19 @@ describe('subscribeBookmarkCounts', () => {
   it('an empty collection is an empty map, not a missing answer', () => {
     const onNext = vi.fn();
     sub(onNext);
-    const [, callback] = onSnapshotMock.mock.calls[0];
+    const [, , callback] = onSnapshotMock.mock.calls[0];
     callback({ docs: [] });
+    expect(onNext).toHaveBeenCalledWith(new Map());
+  });
+
+  it('an empty answer from the offline cache is dropped; the server empty answer passes', () => {
+    const onNext = vi.fn();
+    sub(onNext);
+    const [, options, callback] = onSnapshotMock.mock.calls[0];
+    expect(options).toEqual({ includeMetadataChanges: true });
+    callback({ docs: [], metadata: { fromCache: true } });
+    expect(onNext).not.toHaveBeenCalled();
+    callback({ docs: [], metadata: { fromCache: false } });
     expect(onNext).toHaveBeenCalledWith(new Map());
   });
 
@@ -88,7 +99,7 @@ describe('subscribeBookmarkCounts', () => {
     const onNext = vi.fn();
     const onError = vi.fn();
     sub(onNext, onError);
-    const [, , errorCallbacks] = onSnapshotMock.mock.calls[0];
+    const [, , , errorCallbacks] = onSnapshotMock.mock.calls[0];
     const failure = new Error('denied');
     errorCallbacks(failure);
     expect(onError).toHaveBeenCalledWith(failure);
