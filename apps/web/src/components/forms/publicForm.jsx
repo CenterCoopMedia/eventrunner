@@ -29,6 +29,7 @@
 // hand and a field built here draw the same control.
 import { useId } from 'react';
 import { inputClass } from '../controlClasses.js';
+import './publicForm.css';
 
 // A rejected submit moves focus to the first field that stopped it, which
 // is what lets the submit control stay enabled while a form is invalid. The
@@ -36,13 +37,10 @@ import { inputClass } from '../controlClasses.js';
 // lib/ and is offered again here, where a public form author looks for it.
 export { focusFirstError, useFocusFirstError } from '../../lib/focusFirstError.js';
 
-// A field is two rows of its parent grid through a subgrid: the label and
-// hint, then the control and its error. In a row of fields the first rows
-// share one height, so the controls line up whether or not a neighbour has a
-// hint or a longer label. Both rows always hold something, and the subgrid's
-// own gap replaces the parent's between them. Outside a grid the field lays
-// out its two rows itself, as before.
-const fieldClass = 'grid grid-rows-subgrid row-span-2 gap-2xs';
+// A field is two parts: the label and hint, then the control and its error.
+// In a grid of fields, publicForm.css makes those parts rows of the grid, so
+// the controls in one row line up whether or not a field has a hint.
+const fieldClass = 'public-field flex flex-col gap-2xs';
 
 function describedBy(hint, hintId, error, errorId) {
   return [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
