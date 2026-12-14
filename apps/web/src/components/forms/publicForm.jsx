@@ -40,7 +40,7 @@ export { focusFirstError, useFocusFirstError } from '../../lib/focusFirstError.j
 // A field is two parts: the label and hint, then the control and its error.
 // In a grid of fields, publicForm.css makes those parts rows of the grid, so
 // the controls in one row line up whether or not a field has a hint.
-const fieldClass = 'public-field flex flex-col gap-2xs';
+const fieldClass = 'public-form-field flex flex-col gap-2xs';
 
 function describedBy(hint, hintId, error, errorId) {
   return [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;

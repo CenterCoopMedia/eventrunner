@@ -7,7 +7,7 @@
    A grid that also holds something else, such as ticket details beside a
    quantity, keeps each field's own two rows, so a control stays under its
    label. */
-.grid:not(:has(> :not(.public-field))) > .public-field {
+.grid:not(:has(> :not(.public-form-field))) > .public-form-field {
   display: grid;
   grid-template-rows: subgrid;
   grid-row: span 2;
