@@ -299,6 +299,8 @@ anything. `:focus-visible` is styled everywhere; an outline is never removed wit
 
 **(f) The client slots — exactly two, and named as such.**
 
+**Amended Dec. 14, 2026:** both client slots are gone. The rail marker took the rail ink on Sept. 10, and the page-title mark was removed because on a yellow brand it read as an unsaved or draft state.
+
 1. `--admin-client-accent` — the one client-owned colour, written from `config/theme` through
    `buildRuntimeThemeCss` like any other override.
 2. `--admin-client-accent-ink` — the ink that reads *on* the accent, for the rare case the marker is
