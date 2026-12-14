@@ -112,7 +112,7 @@ function LogisticsFields({ logistics, setLogistics }) {
         Only the organizers see these answers. They are never on the public programme.
       </p>
       <TextArea id="travel" label="Travel (optional)" hint="How you plan to arrive, and anything the organizers should arrange." value={logistics.travel} onChange={(v) => setLogistics('travel', v)} maxLength={1000} />
-      <TextArea id="accessNeeds" label="Access needs (optional)" hint="For example step-free access, a seat on stage, or a quiet room." value={logistics.accessNeeds} onChange={(v) => setLogistics('accessNeeds', v)} maxLength={1000} />
+      <TextArea id="accessNeeds" label="Accessibility needs (optional)" hint="For example step-free access, a seat on stage, or a quiet room." value={logistics.accessNeeds} onChange={(v) => setLogistics('accessNeeds', v)} maxLength={1000} />
       <TextArea id="avNeeds" label="Audio and video needs (optional)" hint="For example slides from your laptop, a handheld microphone, or captions." value={logistics.avNeeds} onChange={(v) => setLogistics('avNeeds', v)} maxLength={1000} />
     </>
   );
@@ -139,7 +139,7 @@ function ReviewSummary({ form, logistics, socialHandles }) {
       <Row term="Photo" value={form.headshotPath ? 'Added' : ''} />
       <Row term="Links" value={links} />
       <Row term="Travel (organizers only)" value={logistics.travel} />
-      <Row term="Access needs (organizers only)" value={logistics.accessNeeds} />
+      <Row term="Accessibility needs (organizers only)" value={logistics.accessNeeds} />
       <Row term="Audio and video (organizers only)" value={logistics.avNeeds} />
     </dl>
   );

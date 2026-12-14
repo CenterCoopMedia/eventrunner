@@ -253,7 +253,7 @@ describe('the pitch stepper', () => {
     expect(screen.getByText('Step 1 of 5')).toBeInTheDocument();
     const items = within(screen.getByRole('list', { name: 'Pitch steps' })).getAllByRole('listitem');
     expect(items.map((item) => item.textContent)).toEqual([
-      '1Your sessionTo do', '2FormatNot started', '3PresentersNot started', '4Access and notesNot started', '5Review and submitNot started',
+      '1Your sessionTo do', '2FormatNot started', '3PresentersNot started', '4Accessibility and notesNot started', '5Review and submitNot started',
     ]);
     // Sign-in waits for the Review step.
     expect(screen.queryByText('Sign-in panel')).toBeNull();
@@ -298,7 +298,7 @@ describe('the pitch stepper', () => {
     next();
 
     await waitFor(() => expect(location.pathname).toBe('/pitch/access'));
-    type(/Access needs/, 'Step-free stage.');
+    type(/Accessibility needs/, 'Step-free stage.');
     next();
 
     await waitFor(() => expect(location.pathname).toBe('/pitch/review'));

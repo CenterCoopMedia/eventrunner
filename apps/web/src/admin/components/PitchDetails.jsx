@@ -40,7 +40,7 @@ export default function PitchDetails({ pitch }) {
             ))}
           </ul>
         </Row>
-        <Row term="Access needs">{pitch.accessNeeds}</Row>
+        <Row term="Accessibility needs">{pitch.accessNeeds}</Row>
         <Row term="Notes to the organizers">{pitch.notes}</Row>
       </dl>
     </div>
