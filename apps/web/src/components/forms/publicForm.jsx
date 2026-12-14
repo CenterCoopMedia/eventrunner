@@ -36,6 +36,14 @@ import { inputClass } from '../controlClasses.js';
 // lib/ and is offered again here, where a public form author looks for it.
 export { focusFirstError, useFocusFirstError } from '../../lib/focusFirstError.js';
 
+// A field is two rows of its parent grid through a subgrid: the label and
+// hint, then the control and its error. In a row of fields the first rows
+// share one height, so the controls line up whether or not a neighbour has a
+// hint or a longer label. Both rows always hold something, and the subgrid's
+// own gap replaces the parent's between them. Outside a grid the field lays
+// out its two rows itself, as before.
+const fieldClass = 'grid grid-rows-subgrid row-span-2 gap-2xs';
+
 function describedBy(hint, hintId, error, errorId) {
   return [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
 }
@@ -46,33 +54,37 @@ export function TextField({ label, value, onChange, error, hint, type = 'text', 
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   return (
-    <div className="flex flex-col gap-2xs">
-      <label htmlFor={id} className="font-data text-caption font-semibold text-text-primary">
-        {label}
-      </label>
-      {hint ? (
-        <p id={hintId} className="text-caption text-text-secondary">
-          {hint}
-        </p>
-      ) : null}
-      <input
-        id={id}
-        type={type}
-        className={inputClass}
-        value={value ?? ''}
-        onChange={(event) => onChange(event.target.value)}
-        aria-invalid={error ? 'true' : undefined}
-        aria-describedby={describedBy(hint, hintId, error, errorId)}
-        {...rest}
-      />
-      {error ? (
-        <p id={errorId} className="text-caption text-danger">
-          <span aria-hidden="true" className="font-semibold">
-            !{' '}
-          </span>
-          {error}
-        </p>
-      ) : null}
+    <div className={fieldClass}>
+      <div className="flex flex-col gap-2xs">
+        <label htmlFor={id} className="font-data text-caption font-semibold text-text-primary">
+          {label}
+        </label>
+        {hint ? (
+          <p id={hintId} className="text-caption text-text-secondary">
+            {hint}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-2xs">
+        <input
+          id={id}
+          type={type}
+          className={inputClass}
+          value={value ?? ''}
+          onChange={(event) => onChange(event.target.value)}
+          aria-invalid={error ? 'true' : undefined}
+          aria-describedby={describedBy(hint, hintId, error, errorId)}
+          {...rest}
+        />
+        {error ? (
+          <p id={errorId} className="text-caption text-danger">
+            <span aria-hidden="true" className="font-semibold">
+              !{' '}
+            </span>
+            {error}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -83,30 +95,34 @@ export function TextAreaField({ label, value, onChange, error, hint, rows = 3, .
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   return (
-    <div className="flex flex-col gap-2xs">
-      <label htmlFor={id} className="font-data text-caption font-semibold text-text-primary">
-        {label}
-      </label>
-      {hint ? (
-        <p id={hintId} className="text-caption text-text-secondary">
-          {hint}
-        </p>
-      ) : null}
-      <textarea
-        id={id}
-        rows={rows}
-        className={inputClass}
-        value={value ?? ''}
-        onChange={(event) => onChange(event.target.value)}
-        aria-invalid={error ? 'true' : undefined}
-        aria-describedby={describedBy(hint, hintId, error, errorId)}
-        {...rest}
-      />
-      {error ? (
-        <p id={errorId} className="text-caption text-danger">
-          {error}
-        </p>
-      ) : null}
+    <div className={fieldClass}>
+      <div className="flex flex-col gap-2xs">
+        <label htmlFor={id} className="font-data text-caption font-semibold text-text-primary">
+          {label}
+        </label>
+        {hint ? (
+          <p id={hintId} className="text-caption text-text-secondary">
+            {hint}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-2xs">
+        <textarea
+          id={id}
+          rows={rows}
+          className={inputClass}
+          value={value ?? ''}
+          onChange={(event) => onChange(event.target.value)}
+          aria-invalid={error ? 'true' : undefined}
+          aria-describedby={describedBy(hint, hintId, error, errorId)}
+          {...rest}
+        />
+        {error ? (
+          <p id={errorId} className="text-caption text-danger">
+            {error}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -117,35 +133,39 @@ export function SelectField({ label, value, onChange, options, error, hint, ...r
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   return (
-    <div className="flex flex-col gap-2xs">
-      <label htmlFor={id} className="font-data text-caption font-semibold text-text-primary">
-        {label}
-      </label>
-      {hint ? (
-        <p id={hintId} className="text-caption text-text-secondary">
-          {hint}
-        </p>
-      ) : null}
-      <select
-        id={id}
-        className={inputClass}
-        value={value ?? ''}
-        onChange={(event) => onChange(event.target.value)}
-        aria-invalid={error ? 'true' : undefined}
-        aria-describedby={describedBy(hint, hintId, error, errorId)}
-        {...rest}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      {error ? (
-        <p id={errorId} className="text-caption text-danger">
-          {error}
-        </p>
-      ) : null}
+    <div className={fieldClass}>
+      <div className="flex flex-col gap-2xs">
+        <label htmlFor={id} className="font-data text-caption font-semibold text-text-primary">
+          {label}
+        </label>
+        {hint ? (
+          <p id={hintId} className="text-caption text-text-secondary">
+            {hint}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-2xs">
+        <select
+          id={id}
+          className={inputClass}
+          value={value ?? ''}
+          onChange={(event) => onChange(event.target.value)}
+          aria-invalid={error ? 'true' : undefined}
+          aria-describedby={describedBy(hint, hintId, error, errorId)}
+          {...rest}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {error ? (
+          <p id={errorId} className="text-caption text-danger">
+            {error}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }
