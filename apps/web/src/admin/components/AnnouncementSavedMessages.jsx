@@ -375,7 +375,7 @@ export default function AnnouncementSavedMessages({
                         Load
                       </button>
                       <AdminIconControl ref={controlRef('rename', message.id)} className={linkButtonClass} onClick={() => askRename(message)} label="Rename" icon="edit" />
-                      <RemoveItemButton ref={controlRef('remove', message.id)} name="Remove" onClick={() => { if (!busy) setQuestion({ kind: 'remove', id: message.id, name: message.name }); }} />
+                      <RemoveItemButton ref={controlRef('remove', message.id)} name={`Remove ${message.name}`} onClick={() => { if (!busy) setQuestion({ kind: 'remove', id: message.id, name: message.name }); }} />
                     </div>
                     {open?.kind === 'replace' ? (
                       <RowQuestion title={`Replace your draft with "${open.name}"?`} headingRef={questionRef}>

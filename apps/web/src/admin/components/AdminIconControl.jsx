@@ -1,14 +1,14 @@
 import { forwardRef } from 'react';
 import { createPortal } from 'react-dom';
 import AdminIcon from './AdminIcon.jsx';
-import useControlTooltip from './useControlTooltip.js';
+import useControlTooltip, { BESIDE } from './useControlTooltip.js';
 import './adminInteraction.css';
 
 /** Names stay available to assistive technology and on hover or keyboard focus. */
 const AdminIconControl = forwardRef(function AdminIconControl({
-  as: Control = 'button', label, tooltip, icon, busy = false, className = '', onClick, onKeyDown, ...props
+  as: Control = 'button', label, tooltip, shortcut, placement = BESIDE, icon, busy = false, className = '', onClick, onKeyDown, ...props
 }, forwardedRef) {
-  const hint = useControlTooltip({ help: Boolean(tooltip), content: tooltip ?? label });
+  const hint = useControlTooltip({ help: Boolean(tooltip), placement, content: tooltip ?? label });
   const { visible, controlRef, tooltipId } = hint;
 
   return (
@@ -39,7 +39,10 @@ const AdminIconControl = forwardRef(function AdminIconControl({
         {busy ? <span className="admin-busy-mark" aria-hidden="true" /> : <AdminIcon name={icon} />}
       </Control>
       {visible ? createPortal(
-        <span {...hint.tooltipProps} aria-hidden={tooltip ? true : undefined} className="admin-control-tooltip"><span className="admin-control-tooltip__text">{tooltip ?? label}</span></span>,
+        <span {...hint.tooltipProps} aria-hidden={tooltip ? true : undefined} className="admin-control-tooltip"><span className="admin-control-tooltip__text">{tooltip ?? label}{shortcut ? (
+          // Outside the accessible name, which aria-labelledby takes from this tooltip.
+          <kbd aria-hidden="true" className="admin-control-tooltip__shortcut">{shortcut}</kbd>
+        ) : null}</span></span>,
         // A native modal's top layer must also contain its tooltip.
         controlRef.current?.closest('dialog[open]') ?? document.body,
       ) : null}

@@ -413,6 +413,7 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
                     ) : null}
                     <DestructiveConfirm
                       trigger="Delete"
+                      triggerIcon="delete"
                       title={`Delete ${contentBlockTitle(row.current)}`}
                       confirmLabel="Delete this block"
                       busyLabel="Deleting…"

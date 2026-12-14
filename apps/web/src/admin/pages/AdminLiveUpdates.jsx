@@ -41,6 +41,7 @@ import '../operationRecovery.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { DELETED_EDIT_NOTICE, EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
+import AdminIconControl from '../components/AdminIconControl.jsx';
 
 const EMPTY_FORM = { message: '', pinned: false, category: '', audience: 'everyone' };
 const SAVED_KEYS = ['message', 'pinned', 'category', 'audience'];
@@ -335,11 +336,10 @@ export default function AdminLiveUpdates() {
                     <p className="mt-3xs text-admin-base text-admin-ink">{row.message}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-xs">
-                    <button type="button" className={secondaryButtonClass} disabled={saving || Boolean(deletingId)} onClick={() => startEdit(row)}>
-                      Edit
-                    </button>
+                    <AdminIconControl label="Edit" icon="edit" className={secondaryButtonClass} disabled={saving || Boolean(deletingId)} onClick={() => startEdit(row)} />
                     <DestructiveConfirm
                       trigger="Remove"
+                      triggerIcon="delete"
                       title="Remove this update"
                       confirmLabel="Remove this update"
                       busyLabel="Removing…"

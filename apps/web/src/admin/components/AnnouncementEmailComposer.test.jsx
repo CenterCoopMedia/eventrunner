@@ -786,7 +786,7 @@ describe('AnnouncementEmailComposer saved messages', () => {
     await renderLoaded();
     await within(savedPanel()).findByText('This week');
     await act(async () => { fireEvent.click(within(savedRow('This week')).getByRole('button', { name: 'Load' })); });
-    fireEvent.click(within(savedRow('This week')).getByRole('button', { name: 'Remove' }));
+    fireEvent.click(within(savedRow('This week')).getByRole('button', { name: 'Remove Weekly note' }));
     await act(async () => { fireEvent.click(within(savedPanel()).getByRole('button', { name: 'Remove "Weekly note"' })); });
     expect(actionsOf('remove')[0][1]).toEqual({ action: 'remove', id: 'msg-aaaa-1111' });
     expect(within(savedPanel()).queryByText('This week')).toBeNull();

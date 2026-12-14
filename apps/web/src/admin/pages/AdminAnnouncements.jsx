@@ -32,6 +32,7 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 import { DELETED_EDIT_NOTICE, EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
 import { timeRangeError } from '../timeRangeError.js';
+import AdminIconControl from '../components/AdminIconControl.jsx';
 
 const EMPTY_FORM = {
   message: '', level: 'info', startsAt: '', endsAt: '', linkUrl: '', linkLabel: '',
@@ -384,9 +385,10 @@ export default function AdminAnnouncements() {
                       <p className="mt-3xs text-admin-base text-admin-ink">{row.message}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-xs">
-                      <button type="button" className={secondaryButtonClass} onClick={() => startEdit(row)} disabled={saving}>Edit</button>
+                      <AdminIconControl label="Edit" icon="edit" className={secondaryButtonClass} onClick={() => startEdit(row)} disabled={saving} />
                       <DestructiveConfirm
                         trigger="Remove"
+                        triggerIcon="delete"
                         title="Remove this announcement"
                         confirmLabel="Remove this announcement"
                         busyLabel="Removing…"

@@ -492,6 +492,7 @@ export default function AdminChangeRequests() {
                           ) : null}
                           <DestructiveConfirm
                             trigger="Remove"
+                            triggerIcon="delete"
                             title="Remove this request"
                             confirmLabel="Remove this request"
                             consequence="The request and its text are deleted. The admin log keeps who sent it and when."

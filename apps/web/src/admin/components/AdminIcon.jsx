@@ -29,6 +29,19 @@ export default function AdminIcon({ name, className = '' }) {
     globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a18 18 0 0 1 0 18 18 18 0 0 1 0-18" /></>,
     report: <><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></>,
     signOut: <><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M10 12h10m-4-4 4 4-4 4" /></>,
+    bold: <path d="M7 4h6a4 4 0 0 1 0 8H7V4Zm0 8h7a4 4 0 0 1 0 8H7v-8Z" strokeWidth="2.4" />,
+    italic: <path d="M19 4h-9M14 20H5M15 4 9 20" />,
+    underline: <path d="M6 4v6a6 6 0 0 0 12 0V4M4 21h16" />,
+    strike: <path d="M16 6.5C15 4.9 13.6 4 12 4c-2.5 0-4.5 1.4-4.5 3.5 0 1.6 1 2.7 3 3.5M4 12h16M15.6 14.5c.6.7.9 1.4.9 2.3 0 2-2 3.2-4.5 3.2-1.9 0-3.6-.8-4.5-2.5" />,
+    code: <path d="m8 7-5 5 5 5m8-10 5 5-5 5" />,
+    codeBlock: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="m10 9.5-2.5 2.5 2.5 2.5m4-5 2.5 2.5-2.5 2.5" /></>,
+    bulletList: <><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></>,
+    numberedList: <path d="M10 6h10M10 12h10M10 18h10M4 4h1.5v5M4 9h3M4 14.8c.2-.8.8-1.3 1.6-1.3.9 0 1.5.6 1.5 1.4 0 1.3-3.1 2.3-3.1 4.1h3.2" />,
+    quote: <path d="M4 17v-4.5C4 9 5.8 7 9 6M4 12.5h4.5V17H4M13 17v-4.5C13 9 14.8 7 18 6m-5 6.5h4.5V17H13" />,
+    link: <path d="M10 14a4 4 0 0 0 5.7 0l3.1-3.1a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3.1 3.1a4 4 0 0 0 5.7 5.7l1.2-1.2" />,
+    divider: <><path d="M3 12h18" /><path d="M7 6h10M7 18h10" opacity="0.5" /></>,
+    undo: <path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-4" />,
+    redo: <path d="m15 14 5-5-5-5m5 5H9a5 5 0 0 0 0 10h4" />,
   };
   return (
     <svg aria-hidden="true" focusable="false" className={className} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

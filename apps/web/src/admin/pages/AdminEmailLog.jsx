@@ -47,7 +47,6 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { communicationsError } from '../components/communicationsErrors.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
-import OperationIcon from '../components/OperationIcon.jsx';
 import {
   Notice,
   SelectField,
@@ -60,6 +59,7 @@ import AdminPageHeader, {
   AdminLoadingState,
 } from '../components/adminChrome.jsx';
 import EmailLogTable, { EmailLogFigure, SOURCE_LABELS, known, recentWindow } from '../components/EmailLogTable.jsx';
+import AdminIconControl from '../components/AdminIconControl.jsx';
 
 const PAGE_SIZE = 25;
 const STATUS_WORDS = Object.freeze({ sent: 'Sent', failed: 'Failed' });
@@ -379,15 +379,14 @@ export default function AdminEmailLog() {
         title="Email log"
         description="Emails from the past 90 days, newest first. Sign-in codes and private invitation links are hidden."
         actions={
-          <button
-            type="button"
+          <AdminIconControl
+            icon="refresh"
+            label="Refresh"
+            busy={pending === 'refresh'}
             className={secondaryButtonClass}
-            onClick={refresh}
             aria-busy={pending === 'refresh' ? 'true' : undefined}
-          >
-            <OperationIcon name="refresh" />
-            <BusyLabel busy={pending === 'refresh'} pending="Refreshing…">Refresh</BusyLabel>
-          </button>
+            onClick={refresh}
+          />
         }
       />
       {denied ? (

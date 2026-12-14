@@ -39,13 +39,22 @@ describe('RichTextEditor', () => {
     expect(editor).toHaveAttribute('aria-required', 'true');
     const toolbar = screen.getByRole('toolbar', { name: 'answer formatting' });
     for (const name of [
-      'Paragraph', 'Bold', 'Italic', 'Underline', 'Strike', 'Inline code',
-      'Heading 2', 'Heading 3', 'Heading 4', 'Bulleted list', 'Numbered list',
-      'Quote', 'Code block', 'Divider', 'Link', 'Undo', 'Redo',
+      'Bold', 'Italic', 'Underline', 'Strike', 'Inline code', 'Bulleted list', 'Numbered list',
+      'Quote', 'Code block', 'Link', 'Divider', 'Undo', 'Redo',
     ]) {
-      expect(toolbar).toContainElement(screen.getByRole('button', { name }));
+      const button = screen.getByRole('button', { name });
+      expect(toolbar).toContainElement(button);
+      // An icon carries the name; no visible text label.
+      expect(button.textContent).toBe('');
     }
-    expect(screen.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-keyshortcuts', 'Control+B');
+    const style = screen.getByRole('combobox', { name: 'Text style' });
+    expect(toolbar).toContainElement(style);
+    expect([...style.options].map((option) => option.text)).toEqual(['Paragraph', 'Heading 2', 'Heading 3', 'Heading 4']);
+    const bold = screen.getByRole('button', { name: 'Bold' });
+    expect(bold).toHaveAttribute('aria-keyshortcuts', 'Control+B');
+    fireEvent.focus(bold);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('BoldCtrl+B');
+    expect(bold).toHaveAccessibleName('Bold');
     expect(screen.getByText('13 characters')).toBeInTheDocument();
   });
 
@@ -148,6 +157,29 @@ describe('RichTextEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<p><strong>Select</strong> me</p>'));
     expect(editor.innerHTML).toBe('<p><strong>Select</strong> me</p>');
+  });
+
+  it('shows and sets the line style from one menu and marks active formats as pressed', async () => {
+    const { onChange } = renderEditor({ value: '<h3>Title</h3><p>Body</p>' });
+    const editor = await screen.findByRole('textbox', { name: 'answer' });
+    const quill = Quill.find(editor.parentElement);
+    const style = screen.getByRole('combobox', { name: 'Text style' });
+
+    quill.setSelection(1, 0, 'user');
+    await waitFor(() => expect(style).toHaveValue('3'));
+    quill.setSelection(7, 0, 'user');
+    await waitFor(() => expect(style).toHaveValue(''));
+
+    fireEvent.change(style, { target: { value: '2' } });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<h3>Title</h3><h2>Body</h2>'));
+    expect(style).toHaveValue('2');
+    fireEvent.change(style, { target: { value: '' } });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<h3>Title</h3><p>Body</p>'));
+
+    quill.setSelection(7, 4, 'user');
+    fireEvent.click(screen.getByRole('button', { name: 'Italic' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Italic' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('shows field and link errors in the accessible descriptions', async () => {

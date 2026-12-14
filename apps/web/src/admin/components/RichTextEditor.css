@@ -78,6 +78,26 @@
   content: attr(data-placeholder);
 }
 
+.admin-format-toolbar {
+  overflow: hidden;
+}
+/* Every group, the first in a row included, draws a rule before it. The
+   negative margin pushes the rule of each row's first group outside the
+   toolbar, which clips it, so a wrapped row never starts with a rule. */
+.admin-format-toolbar__groups {
+  --admin-format-rule-space: var(--space-xs);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: var(--space-2xs);
+  margin-inline-start: calc(-2 * var(--admin-format-rule-space) - 1px);
+}
+.admin-format-toolbar__group {
+  margin-inline-start: var(--admin-format-rule-space);
+  padding-inline-start: var(--admin-format-rule-space);
+  border-inline-start: 1px solid rgb(var(--admin-rule-control-rgb));
+}
+
 @media (forced-colors: active) {
   .admin-room .admin-format-button[aria-pressed='true'] {
     /* Automatic text backplates can hide the label on this system pair. */
@@ -86,6 +106,5 @@
     border-color: Highlight;
     color: HighlightText;
     outline-color: Highlight;
-    font-weight: 700;
   }
 }

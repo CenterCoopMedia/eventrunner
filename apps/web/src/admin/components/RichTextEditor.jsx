@@ -1,5 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import AdminIconControl from './AdminIconControl.jsx';
 import HelpTooltip from './HelpTooltip.jsx';
+import { BELOW } from './useControlTooltip.js';
 import { useEditHoldLocked } from '../editHoldContext.js';
 import Quill, { Delta } from 'quill/core.js';
 import { BlockEmbed } from 'quill/blots/block.js';
@@ -80,30 +82,65 @@ const FORMATS = Object.freeze([
   'divider',
 ]);
 
+// Quill binds its shortcuts to Command on Apple devices and Control elsewhere.
+const APPLE = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+const SHORT_KEY = APPLE ? 'Meta' : 'Control';
+
+function shortcutText(keys) {
+  return keys.replace('Control', 'Ctrl').replace('Meta', '⌘');
+}
+
 const INLINE_FORMATS = Object.freeze([
-  { label: 'Bold', format: 'bold', shortcut: 'Control+B' },
-  { label: 'Italic', format: 'italic', shortcut: 'Control+I' },
-  { label: 'Underline', format: 'underline', shortcut: 'Control+U' },
-  { label: 'Strike', format: 'strike' },
-  { label: 'Inline code', format: 'code' },
+  { label: 'Bold', format: 'bold', icon: 'bold', shortcut: `${SHORT_KEY}+B` },
+  { label: 'Italic', format: 'italic', icon: 'italic', shortcut: `${SHORT_KEY}+I` },
+  { label: 'Underline', format: 'underline', icon: 'underline', shortcut: `${SHORT_KEY}+U` },
+  { label: 'Strike', format: 'strike', icon: 'strike' },
+  { label: 'Inline code', format: 'code', icon: 'code' },
 ]);
 
 const BLOCK_FORMATS = Object.freeze([
-  { label: 'Heading 2', format: 'header', value: 2 },
-  { label: 'Heading 3', format: 'header', value: 3 },
-  { label: 'Heading 4', format: 'header', value: 4 },
-  { label: 'Bulleted list', format: 'list', value: 'bullet' },
-  { label: 'Numbered list', format: 'list', value: 'ordered' },
-  { label: 'Quote', format: 'blockquote', value: true },
-  { label: 'Code block', format: 'code-block', value: true },
+  { label: 'Bulleted list', format: 'list', value: 'bullet', icon: 'bulletList' },
+  { label: 'Numbered list', format: 'list', value: 'ordered', icon: 'numberedList' },
+  { label: 'Quote', format: 'blockquote', value: true, icon: 'quote' },
+  { label: 'Code block', format: 'code-block', value: true, icon: 'codeBlock' },
+]);
+
+const TEXT_STYLES = Object.freeze([
+  { label: 'Paragraph', value: '' },
+  { label: 'Heading 2', value: '2' },
+  { label: 'Heading 3', value: '3' },
+  { label: 'Heading 4', value: '4' },
 ]);
 
 const toolbarButtonClass =
-  'admin-format-button inline-flex min-h-admin-control items-center justify-center rounded-admin border-admin-hairline ' +
-  'border-admin-rule-strong bg-admin-ground-raised px-sm py-xs font-admin-ui text-admin-sm ' +
-  'font-medium text-admin-ink hover:border-admin-action-soft-hover hover:bg-admin-action-soft ' +
-  'hover:text-admin-ink-link aria-pressed:border-admin-action aria-pressed:bg-admin-action-soft ' +
-  'aria-pressed:text-admin-ink-link disabled:cursor-not-allowed disabled:opacity-60';
+  'rounded-admin border-admin-hairline border-transparent text-admin-ink ' +
+  'hover:border-admin-action-soft-hover hover:bg-admin-action-soft hover:text-admin-ink-link ' +
+  'aria-pressed:border-admin-action aria-pressed:bg-admin-action-soft aria-pressed:text-admin-ink-link ' +
+  'disabled:cursor-not-allowed disabled:opacity-50';
+
+const textStyleClass =
+  'min-h-admin-control rounded-admin border-admin-hairline border-admin-rule-control bg-admin-ground-input ' +
+  'px-2xs font-admin-ui text-admin-sm text-admin-ink hover:border-admin-action disabled:cursor-not-allowed disabled:opacity-60';
+
+// Each group draws its own leading rule (RichTextEditor.css).
+function ToolbarGroup({ children }) {
+  return <div className="admin-format-toolbar__group flex items-center gap-3xs">{children}</div>;
+}
+
+const ToolbarButton = forwardRef(function ToolbarButton({ item, ...props }, ref) {
+  return (
+    <AdminIconControl
+      ref={ref}
+      label={item.label}
+      icon={item.icon}
+      shortcut={item.shortcut ? shortcutText(item.shortcut) : undefined}
+      aria-keyshortcuts={item.shortcut}
+      placement={BELOW}
+      className={`admin-format-button ${toolbarButtonClass}`}
+      {...props}
+    />
+  );
+});
 
 const HTML_SOURCE = /^\s*<(?:!--|!doctype\b|\/?[a-z][\w:-]*(?=[\s>]|\/>))/i;
 const EMBED_TAG = /<\/?(?:iframe|script|embed|object)(?=[\s/>])/i;
@@ -329,13 +366,14 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
     );
   }
 
-  function setParagraph() {
+  function setTextStyle(level) {
     const quill = restoreSelection();
     if (!quill) return;
     quill.formatLine(
       lastSelectionRef.current.index,
       Math.max(lastSelectionRef.current.length, 1),
-      { header: false, list: false, blockquote: false, 'code-block': false },
+      'header',
+      level ? Number(level) : false,
       'user',
     );
   }
@@ -397,70 +435,67 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
         }`}
       >
         <div
-          className="flex flex-wrap gap-2xs border-b-admin-hairline border-admin-rule-control bg-admin-ground-soft p-2xs"
+          className="admin-format-toolbar border-b-admin-hairline border-admin-rule-control bg-admin-ground-soft p-2xs"
           role="toolbar"
           aria-label={`${label} formatting`}
           aria-controls={editorId}
         >
-          <button
-            type="button"
-            className={toolbarButtonClass}
-            aria-pressed={Object.keys(formats).every((name) => !['header', 'list', 'blockquote', 'code-block'].includes(name))}
-            onClick={setParagraph}
-          >
-            Paragraph
-          </button>
-          {INLINE_FORMATS.map((item) => (
-            <button
-              key={item.format}
-              type="button"
-              className={toolbarButtonClass}
-              aria-pressed={active(item.format, true, formats)}
-              aria-keyshortcuts={item.shortcut}
-              onClick={() => toggleInline(item.format)}
+          <div className="admin-format-toolbar__groups">
+          <ToolbarGroup>
+            <select
+              className={textStyleClass}
+              aria-label="Text style"
+              value={formats.header ? String(formats.header) : ''}
+              onChange={(event) => setTextStyle(event.target.value)}
             >
-              {item.label}
-            </button>
-          ))}
-          {BLOCK_FORMATS.map((item) => (
-            <button
-              key={`${item.format}-${String(item.value)}`}
-              type="button"
-              className={toolbarButtonClass}
-              aria-pressed={active(item.format, item.value, formats)}
-              onClick={() => setBlock(item.format, item.value)}
-            >
-              {item.label}
-            </button>
-          ))}
-          <button type="button" className={toolbarButtonClass} onClick={insertDivider}>
-            Divider
-          </button>
-          <button
-            ref={linkButtonRef}
-            type="button"
-            className={toolbarButtonClass}
-            aria-pressed={active('link', true, formats)}
-            onClick={openLink}
-          >
-            Link
-          </button>
-          <button
-            type="button"
-            className={toolbarButtonClass}
-            disabled={!history.undo}
-            onClick={() => changeHistory('undo')}
-          >
-            Undo
-          </button>
-          <button
-            type="button"
-            className={toolbarButtonClass}
-            disabled={!history.redo}
-            onClick={() => changeHistory('redo')}
-          >
-            Redo
-          </button>
+              {TEXT_STYLES.map((style) => (
+                <option key={style.value} value={style.value}>{style.label}</option>
+              ))}
+            </select>
+          </ToolbarGroup>
+          <ToolbarGroup>
+            {INLINE_FORMATS.map((item) => (
+              <ToolbarButton
+                key={item.format}
+                item={item}
+                aria-pressed={active(item.format, true, formats)}
+                onClick={() => toggleInline(item.format)}
+              />
+            ))}
+          </ToolbarGroup>
+          <ToolbarGroup>
+            {BLOCK_FORMATS.map((item) => (
+              <ToolbarButton
+                key={`${item.format}-${String(item.value)}`}
+                item={item}
+                aria-pressed={active(item.format, item.value, formats)}
+                onClick={() => setBlock(item.format, item.value)}
+              />
+            ))}
+          </ToolbarGroup>
+          <ToolbarGroup>
+            <ToolbarButton
+              ref={linkButtonRef}
+              item={{ label: 'Link', icon: 'link' }}
+              aria-pressed={active('link', true, formats)}
+              aria-expanded={linkOpen}
+              onClick={openLink}
+            />
+            <ToolbarButton item={{ label: 'Divider', icon: 'divider' }} onClick={insertDivider} />
+          </ToolbarGroup>
+          <ToolbarGroup>
+            <ToolbarButton
+              item={{ label: 'Undo', icon: 'undo', shortcut: `${SHORT_KEY}+Z` }}
+              disabled={!history.undo}
+              onClick={() => changeHistory('undo')}
+            />
+            <ToolbarButton
+              item={{ label: 'Redo', icon: 'redo', shortcut: `${SHORT_KEY}+Shift+Z` }}
+              disabled={!history.redo}
+              onClick={() => changeHistory('redo')}
+            />
+          </ToolbarGroup>
+          </div>
         </div>
         {linkOpen ? (
           <div className="flex flex-wrap items-end gap-xs border-b-admin-hairline border-admin-rule-control bg-admin-ground-raised p-xs">

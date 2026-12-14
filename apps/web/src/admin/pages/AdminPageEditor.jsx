@@ -96,6 +96,7 @@ import AdminPageHeader, {
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditHold } from '../editHold.jsx';
 import { useShownWhenHeld } from '../editHoldContext.js';
+import AdminIconControl from '../components/AdminIconControl.jsx';
 
 // THE OPERATOR PICKS A TASK, NOT A LAYOUT (this review).
 //
@@ -1256,17 +1257,15 @@ function PageEditor({ mode, block, onCreated }) {
                         edits alive across a removal was considered and
                         rejected (#1153 review, coordinator ruling Nov. 30,
                         2026): the guard loses nothing and costs one save. */}
-                    <button
-                      type="button"
+                    <AdminIconControl
+                      label={`Remove section ${sectionIndex + 1}`}
+                      icon="delete"
                       className={dangerButtonClass}
-                      aria-label={`Remove section ${sectionIndex + 1}`}
                       disabled={Boolean(blockEdits[section.id]?.dirty || blockEdits[section.id]?.busy)}
                       title={blockEdits[section.id]?.dirty || blockEdits[section.id]?.busy
                         ? 'Save this section’s block changes first.' : undefined}
                       onClick={() => removeSection(sectionIndex)}
-                    >
-                      Remove
-                    </button>
+                    />
                     </div>
                     <div id={`admin-page-outline-settings-${key}`} hidden={!settingsOpen} className="admin-page-outline__settings">
                       <div className="admin-section-fields">
