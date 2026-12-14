@@ -54,7 +54,7 @@ test('a partial first deploy still prompts for an absent retry handler', async (
     /Pass the --force option to deploy functions with a failure policy/,
   );
 
-  const plan = createDeploymentPlan({
+  const { regionalChangesets: plan } = await createDeploymentPlan({
     wantBackend: want,
     haveBackend: partial,
     codebase: 'default',

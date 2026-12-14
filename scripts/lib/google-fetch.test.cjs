@@ -101,17 +101,16 @@ test('a quota response pauses writes already waiting for their next turn', async
 test('the pinned SDK routes Functions mutations and actual invoker policies through the paced fetch', async (t) => {
   const { createRequire } = require('node:module');
   const firebaseRequire = createRequire(require.resolve('firebase-tools/package.json'));
-  const fetchModule = firebaseRequire('node-fetch');
-  const original = fetchModule.default;
+  const original = globalThis.fetch;
   const { Client } = firebaseRequire('./lib/apiv2.js');
   const { setInvokerCreate } = firebaseRequire('./lib/gcp/run.js');
   let clock = 0;
   const calls = [];
-  fetchModule.default = createGoogleFetch(async (url, options) => {
+  globalThis.fetch = createGoogleFetch(async (url, options) => {
     calls.push({ url, method: options.method, at: clock });
-    return new fetchModule.Response('{}', { status: 200 });
+    return new Response('{}', { status: 200 });
   }, { pacedOrigins: [FUNCTIONS, RUN], now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
-  t.after(() => { fetchModule.default = original; });
+  t.after(() => { globalThis.fetch = original; });
   const functions = new Client({ urlPrefix: FUNCTIONS, auth: false });
   const run = new Client({ urlPrefix: RUN, auth: false });
   await Promise.all([
@@ -127,21 +126,20 @@ test('the pinned SDK routes Functions mutations and actual invoker policies thro
 function sdkBoundary(t, statuses) {
   const { createRequire } = require('node:module');
   const firebaseRequire = createRequire(require.resolve('firebase-tools/package.json'));
-  const fetchModule = firebaseRequire('node-fetch');
-  const original = fetchModule.default;
+  const original = globalThis.fetch;
   const { Client } = firebaseRequire('./lib/apiv2.js');
   const calls = [];
   const waits = [];
   const logs = [];
   let clock = 0;
-  fetchModule.default = createGoogleFetch(async (url) => {
+  globalThis.fetch = createGoogleFetch(async (url) => {
     calls.push(url);
     const status = statuses[Math.min(calls.length, statuses.length) - 1];
-    return new fetchModule.Response(JSON.stringify({ error: { code: status, message: `sentinel ${status}` } }),
+    return new Response(JSON.stringify({ error: { code: status, message: `sentinel ${status}` } }),
       { status, headers: { 'content-type': 'application/json' } });
   }, { pacedOrigins: [FUNCTIONS, RUN], now: () => clock,
     wait: async (delay) => { waits.push(delay); clock += delay; }, log: { warn: (line) => logs.push(line) } });
-  t.after(() => { fetchModule.default = original; });
+  t.after(() => { globalThis.fetch = original; });
   return { client: (urlPrefix) => new Client({ urlPrefix, auth: false }), calls, waits, logs };
 }
 
