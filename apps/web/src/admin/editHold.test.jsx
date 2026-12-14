@@ -413,12 +413,24 @@ describe('one editor at a time', () => {
     const webdriver = Object.getOwnPropertyDescriptor(Navigator.prototype, 'webdriver');
     Object.defineProperty(Navigator.prototype, 'webdriver', { configurable: true, get: () => true });
     try {
-      const view = await open();
+      const onSubmit = vi.fn();
+      const view = await open({ onSubmit });
+      expect(claimHold).not.toHaveBeenCalled();
+      // Locked before the first snapshot too, so nothing saves unheld.
+      expect(screen.getByLabelText('Title')).toBeDisabled();
+      fireEvent.submit(screen.getByLabelText('Title').form);
+      expect(onSubmit).not.toHaveBeenCalled();
+      // A restore before Edit stays read-only.
+      act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
       expect(claimHold).not.toHaveBeenCalled();
       push(null);
       expect(screen.getByRole('status')).toHaveTextContent('No one is editing this now.');
       expect(screen.getByLabelText('Title')).toBeDisabled();
       await press('Edit');
+      expect(claimHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
+      // After Edit, a restore from the back-forward cache claims again.
+      vi.mocked(claimHold).mockClear();
+      await act(async () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
       expect(claimHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
       view.unmount();
       vi.mocked(claimHold).mockClear();
