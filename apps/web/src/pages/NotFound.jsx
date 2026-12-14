@@ -100,6 +100,8 @@ export default function NotFound() {
   const { eventConfig, features } = useEventConfig();
   const reducedMotion = useSyncExternalStore(subscribeMotion, getReducedMotion, getServerReducedMotion);
   // Only owner-uploaded empty-state art shows here; with none, the page is unchanged.
+  // No separate opt-in: when this shipped no client had empty-state art saved,
+  // so no live 404 page changed, and the Branding hint names this placement.
   const art = useMotifArt('empty-state');
   const nav = buildNavItems(pages, features);
   const destinations = [SYSTEM_PAGES.schedule.to, SYSTEM_PAGES.speakers.to]

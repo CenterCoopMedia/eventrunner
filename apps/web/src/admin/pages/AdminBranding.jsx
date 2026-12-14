@@ -152,7 +152,7 @@ const MOTIF_ART_FIELDS = [
   {
     slot: 'empty-state',
     label: 'Empty page drawing',
-    hint: 'Shows above the message on a page with nothing in it yet, such as an empty schedule. Leave it empty to use the illustration set’s drawing.',
+    hint: 'Shows above the message on a page with nothing in it yet, such as an empty schedule, and on the page-not-found page. Leave it empty to use the illustration set’s drawing.',
   },
   {
     slot: 'divider',
