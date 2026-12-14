@@ -1001,46 +1001,6 @@ function resolveLegacyColors(theme) {
  */
 const ADMIN_TOKEN_SET = ADMIN_TOKENS;
 
-/** The contrast the admin page-header mark must clear: it is non-text UI. */
-const ADMIN_ACCENT_MIN_CONTRAST = DARK_MIN_CONTRAST_UI;
-
-/**
- * The admin page-header mark's colour, and its legibility floor (admin story
- * part 6f, owner review 2026-08-27, desk amendment 2026-09-10).
- *
- * THERE IS NO SEPARATE ADMIN MARKER COLOUR. The editable
- * `config/theme.adminAccent` field is gone. The admin's one client-owned
- * colour slot — the mark beside the page title — takes the RESOLVED brand
- * colour for the mode, which is the same value the site paints. One colour
- * decision, so the admin cannot drift from the site it is editing and nobody
- * has to pick a second colour whose only job is to sit on an admin ground.
- *
- * The floor does the work. The brand colour is measured against
- * `--admin-ground` in the mode — the canvas the page header and its mark sit
- * on — and
- * a mark is non-text user interface, so it holds 3:1. When it fails, the slot
- * falls back to `--admin-ink` and the editor says so. Nothing is clamped: the
- * site keeps painting the client's colour, and it is only the admin mark that
- * steps aside. (The rail's current-item marker is the tool's own ink and
- * never reads this value.)
- *
- * @param {object} theme config/theme
- * @param {'light'|'dark'} mode
- * @returns {{ rgb: number[]|null, ratio: number|null, fellBack: boolean }}
- *   `rgb` null means the document resolves no brand colour at all, so the
- *   token keeps its declared default of `--admin-ink-rgb`.
- */
-function resolveAdminAccent(theme, mode) {
-  const palette = resolveThemePalettes(theme)[mode];
-  const accent = isRgb(palette?.primary) ? palette.primary.map(clampChannel) : null;
-  if (!accent) return { rgb: null, ratio: null, fellBack: false };
-  const ground = ADMIN_TOKENS.colors['--admin-ground-rgb'][mode];
-  const ink = ADMIN_TOKENS.colors['--admin-ink-rgb'][mode];
-  const ratio = contrastRatio(accent, ground);
-  if (ratio < ADMIN_ACCENT_MIN_CONTRAST) return { rgb: [...ink], ratio, fellBack: true };
-  return { rgb: accent, ratio, fellBack: false };
-}
-
 /* -------------------------------------------------------------------------
  * The admin colour scheme (desk amendment, 2026-09-10).
  *
@@ -1375,7 +1335,6 @@ module.exports = {
   THEME_MOTIF_SET_IDS,
   PRESETS,
   ADMIN_TOKEN_SET,
-  ADMIN_ACCENT_MIN_CONTRAST,
   getPreset,
   registerPresetRemaps,
   presetRemapsLoaded,
@@ -1393,7 +1352,6 @@ module.exports = {
   resolveLegacyColors,
   THEME_CONTRAST_PAIRS,
   findThemeContrastFailures,
-  resolveAdminAccent,
   ADMIN_SCHEME_IDS,
   DEFAULT_ADMIN_SCHEME,
   ADMIN_SCHEME_TOKENS,

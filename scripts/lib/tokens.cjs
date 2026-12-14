@@ -54,7 +54,6 @@ const {
   deriveMoreContrastColors,
   getPreset,
   themePresetId,
-  resolveAdminAccent,
   resolveAdminScheme,
   resolveComponentFonts,
   resolveFontRoles,
@@ -217,12 +216,6 @@ function resolveColorTokens(theme, tokens) {
 /**
  * The `admin-*` color tokens, per mode (admin story part 6).
  *
- * The client accent is the only client-owned value in the set, and it
- * carries a legibility floor: when the resolved accent fails 3:1 against
- * `--admin-ground` in a mode, that mode falls back to `--admin-ink`. The
- * fallback is per mode, because an accent can read on one ground and not on
- * the other.
- *
  * @param {object} theme config/theme
  * @param {object} tokens loadTokens() result
  * @returns {{ names: string[], values: Record<string, Record<string, string>> }}
@@ -237,14 +230,6 @@ function resolveAdminTokens(theme, tokens) {
     names.push(name);
     values.light[name] = triple(spec.light);
     values.dark[name] = triple(spec.dark);
-  }
-
-  for (const [name, target] of tokenEntries(admin.aliases)) {
-    names.push(name);
-    for (const mode of THEME_MODES) {
-      const accent = resolveAdminAccent(theme, mode);
-      values[mode][name] = accent.rgb ? triple(accent.rgb) : `var(${target})`;
-    }
   }
 
   for (const [name, target] of tokenEntries(admin.components)) {

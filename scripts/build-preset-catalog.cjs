@@ -369,7 +369,6 @@ function buildPresetCatalog({ tokensDir = TOKENS_DIR } = {}) {
   const adminSource = readJson(path.join(tokensDir, 'admin.json'));
   const admin = {
     colors: stripNotes(adminSource.colors),
-    aliases: { ...adminSource.aliases },
     components: { ...adminSource.components },
     scalars: { ...adminSource.scalars },
     fonts: { ...adminSource.fonts },

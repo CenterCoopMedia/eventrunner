@@ -98,10 +98,7 @@ export default {
         control: 'rgb(var(--color-border-control-rgb) / <alpha-value>)',
         // The admin identity (admin story part 6). A separate family on
         // purpose: the admin obeys data-mode and ignores data-theme, so an
-        // admin utility must never resolve to a client's brand token. The
-        // client accent itself is NOT mapped here — only the component
-        // token that is allowed to carry it, the page-header mark, which is
-        // what makes "the accent appears in exactly one place" greppable.
+        // admin utility must never resolve to a client's brand token.
         'admin-ground': 'rgb(var(--admin-ground-rgb) / <alpha-value>)',
         'admin-ground-raised': 'rgb(var(--admin-ground-raised-rgb) / <alpha-value>)',
         'admin-ground-soft': 'rgb(var(--admin-ground-soft-rgb) / <alpha-value>)',
@@ -131,7 +128,7 @@ export default {
         // navy; at runtime shared/theme deriveAdminScheme rewrites it from
         // the brand colour or a house scheme, worked to its contrast bars,
         // so a primary control is the same control on every deployment
-        // even where its colour differs. Never the raw client accent.
+        // even where its colour differs.
         'admin-action': 'rgb(var(--admin-action-rgb) / <alpha-value>)',
         'admin-action-hover': 'rgb(var(--admin-action-hover-rgb) / <alpha-value>)',
         'admin-action-pressed': 'rgb(var(--admin-action-pressed-rgb) / <alpha-value>)',
@@ -147,11 +144,9 @@ export default {
         'admin-rail-ink': 'rgb(var(--admin-rail-ink-rgb) / <alpha-value>)',
         'admin-rail-ink-muted': 'rgb(var(--admin-rail-ink-muted-rgb) / <alpha-value>)',
         'admin-rail-rule': 'rgb(var(--admin-rail-rule-rgb) / <alpha-value>)',
-        // The one client-accent slot (the page-header mark), and the rail's
-        // own current-item marker, which is the tool's ink and not the
-        // client's (desk amendment, part h).
+        // The rail's own current-item marker, which is the tool's ink and
+        // not the client's (desk amendment, part h).
         'admin-nav-active-marker': 'rgb(var(--admin-nav-active-marker-rgb) / <alpha-value>)',
-        'admin-page-header-mark': 'rgb(var(--admin-page-header-mark-rgb) / <alpha-value>)',
       },
       fontFamily: {
         heading: 'var(--font-heading)',

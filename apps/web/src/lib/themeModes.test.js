@@ -349,7 +349,7 @@ describe('admin identity', () => {
 
   it('ships the whole token set', () => {
     expect(adminTokens.length).toBeGreaterThan(20);
-    for (const family of ['ground', 'ink', 'rule', 'state', 'focus', 'client', 'action', 'rail']) {
+    for (const family of ['ground', 'ink', 'rule', 'state', 'focus', 'action', 'rail']) {
       expect(
         adminTokens.some((name) => name.startsWith(`--admin-${family}`)),
         `the ${family} family ships`,
@@ -364,10 +364,10 @@ describe('admin identity', () => {
       expect(channels(resolve(dark, name)), `${name} in dark`).not.toBeNull();
     }
     const unchanged = adminTokens.filter(
-      // The two client-accent component tokens are aliases of one value, so
-      // they read the same in both modes by construction. Their target is
-      // what has to change, and it is in this list too.
-      (name) => !name.includes('client-accent') && !name.includes('marker') && !name.includes('header-mark')
+      // The rail marker is an alias of the rail ink, so it reads the same in
+      // both modes by construction. Its target is what has to change, and it
+      // is in this list too.
+      (name) => !name.includes('marker')
         && resolve(light, name) === resolve(dark, name),
     );
     expect(unchanged, 'the night side is authored, not the day side dimmed').toEqual([]);

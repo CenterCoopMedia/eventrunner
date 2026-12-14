@@ -219,13 +219,13 @@ describe('buildRuntimeThemeCss print block', () => {
 
   it('leaves the admin token on screen', () => {
     // The admin is a screen tool; no print rule reads its tokens. Its own
-    // mode blocks still carry the marker colour, which is the site's own
-    // brand colour — there is no separate adminAccent field to set.
+    // mode blocks still carry the action family derived from the brand
+    // colour.
     const css = buildRuntimeThemeCss({
       colors: { surface: hex('F7F7F5'), ink: hex('16212C') },
       brandColor: hex('C84B31'),
     });
-    expect(css).toContain('--admin-client-accent-rgb:');
+    expect(css).toContain('--admin-action-rgb:');
     expect(printBlockOf(css)).not.toContain('--admin-');
   });
 

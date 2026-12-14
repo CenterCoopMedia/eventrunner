@@ -91,7 +91,6 @@ import {
   THEME_COLOR_PROPERTIES,
   THEME_FONT_ROLES,
   TEXTURE_IDS,
-  adminAccentVerdict,
   fontSetFaces,
   rgbTripleToHex,
 } from '../../lib/themeRuntime.js';
@@ -705,7 +704,6 @@ export default function AdminBranding() {
     writeSplit(BRANDING_SPLIT_KEY, next);
     setSplit(next);
   };
-  const accent = adminAccentVerdict(candidate, previewMode);
 
   function setColourOverride(key, value) {
     setForm((current) => ({ ...current, tokens: {
@@ -1074,15 +1072,6 @@ export default function AdminBranding() {
                     />
                   </div>
                 </div>
-                {/* The admin mark's legibility floor, stated plainly. The
-                    site keeps painting the client's colour; only the admin
-                    mark beside the page title steps aside, and it says so. */}
-                {accent.fellBack ? (
-                  <Notice
-                    tone="caution"
-                    message={`This color reads at ${accent.ratio.toFixed(2)}:1 against the ${previewMode} admin title band, below the ${accent.floor}:1 floor a position marker needs. The mark beside the page title falls back to the admin’s own ink. The site itself is unaffected.`}
-                  />
-                ) : null}
                 <ColourModePicker mode={overrideMode} onChange={(mode) => {
                   setOverrideMode(mode);
                   setPreviewMode(mode);

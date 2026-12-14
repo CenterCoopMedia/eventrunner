@@ -62,7 +62,7 @@ export const buttonBase =
  * The filled control: the admin's action colour. By default that is the
  * brand colour worked into a family that holds its bars in both modes
  * (shared/theme deriveAdminScheme), or the house scheme the Branding tab
- * picked. Never the raw client accent.
+ * picked.
  */
 export const primaryButtonClass =
   `${buttonBase} admin-button--primary border-admin-action bg-admin-action font-bold text-admin-ink-inverse ` +
