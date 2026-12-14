@@ -1,0 +1,14 @@
+/* Public form fields (components/forms/publicForm.jsx).
+   In a grid whose children are all fields, each field takes two rows of that
+   grid through a subgrid: the label and hint, then the control and its error.
+   Fields in one row then share the first row's height, so their controls line
+   up whether or not a neighbour has a hint or a longer label. Both rows always
+   hold something, and the field's own gap replaces the grid's between them.
+   A grid that also holds something else, such as ticket details beside a
+   quantity, keeps each field's own two rows, so a control stays under its
+   label. */
+.grid:not(:has(> :not(.public-form-field))) > .public-form-field {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 2;
+}

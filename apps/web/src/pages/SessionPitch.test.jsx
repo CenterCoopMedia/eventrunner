@@ -279,6 +279,14 @@ describe('the pitch stepper', () => {
     expect(screen.getByRole('combobox', { name: 'Strand' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Length' })).toHaveAccessibleDescription('Pick the closest.');
     cleanup();
+    // The review summary names the answers with the same labels.
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ title: 'T', description: 'D', format: 'Panel', track: 'Audience', visited: ['session', 'format', 'presenters', 'access'], leadName: 'Ada' }));
+    renderPitch('/pitch/review');
+    expect(stepHeading()).toHaveTextContent('Review and submit');
+    expect(screen.getByText('Session type')).toBeInTheDocument();
+    expect(screen.getByText('Strand')).toBeInTheDocument();
+    expect(screen.queryByText('Track')).toBeNull();
+    cleanup();
     pitchCall = { ...NATIVE, formOptions: { formats: [], lengths: [], tracks: [], maxCoPresenters: 0, wording: { formatLabel: 'Session type' } } };
     renderPitch('/pitch/format');
     expect(screen.getByRole('textbox', { name: /Session type \(optional\)/ })).toHaveAccessibleDescription('For example, panel or workshop.');

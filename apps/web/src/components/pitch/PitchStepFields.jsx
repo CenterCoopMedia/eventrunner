@@ -136,9 +136,10 @@ function ReviewFields({ draft, edit, errors, options, hrefFor, email }) {
         <Answer term="Description" value={draft.description} />
       </ReviewGroup>
       <ReviewGroup step={format} hrefFor={hrefFor}>
-        <Answer term="Format" value={draft.format} />
-        {options.lengths.length ? <Answer term="Length" value={draft.lengthMinutes ? `${draft.lengthMinutes} minutes` : ''} /> : null}
-        {options.tracks.length ? <Answer term="Track" value={draft.track} /> : null}
+        {/* Their labels are plain nouns, so the summary names them as the form does. */}
+        <Answer term={pitchText(options, 'formatLabel')} value={draft.format} />
+        {options.lengths.length ? <Answer term={pitchText(options, 'lengthMinutesLabel')} value={draft.lengthMinutes ? `${draft.lengthMinutes} minutes` : ''} /> : null}
+        {options.tracks.length ? <Answer term={pitchText(options, 'trackLabel')} value={draft.track} /> : null}
         <Answer term="Who it is for" value={level} />
       </ReviewGroup>
       <ReviewGroup step={presenters} hrefFor={hrefFor}>
