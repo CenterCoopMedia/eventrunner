@@ -23,6 +23,7 @@ const {
   THEME_CONTRAST_PAIRS,
   THEME_PRESET_IDS,
   ADMIN_TOKEN_SET,
+  THEME_DOC_KEYS,
   ADMIN_SCHEME_IDS,
   ADMIN_SCHEME_TOKENS,
   DEFAULT_ADMIN_SCHEME,
@@ -629,6 +630,12 @@ test('an expert per-token override still wins over the derived value', () => {
   assert.equal(rgbToHex(palettes.light.primary), chosen);
   // The mode the override does not name keeps the derived value.
   assert.notEqual(rgbToHex(palettes.dark.primary), chosen);
+});
+
+test('the theme document accepts the brand colour', () => {
+  // The config schema rejects any theme field this list does not name, and
+  // the Branding tab publishes brandColor.
+  assert.ok(THEME_DOC_KEYS.includes('brandColor'));
 });
 
 // ------------------------------------------- the admin colour scheme (desk amendment)
