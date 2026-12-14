@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { registerEditHold, showHiddenAsk } from '../lib/editHoldRegistry.js';
 import { observeSize } from '../lib/observeSize.js';
+import { claimsOnOpen } from './agentBrowser.js';
 import { EditHoldContext, EditHoldSaveContext } from './editHoldContext.js';
 import AdminIcon from './components/AdminIcon.jsx';
 import { useFloatingBar } from './components/SaveBar.jsx';
@@ -96,7 +97,9 @@ export function useEditHold(key) {
     setFailed(false);
     setTypedEarly(false);
     setSeen(NO_HOLD);
-    run(key, instance, () => claimHold(key, instance), { claim: true });
+    // An agent's browser reads until it asks to edit (agentBrowser.js).
+    const claimNow = claimsOnOpen();
+    if (claimNow) run(key, instance, () => claimHold(key, instance), { claim: true });
     // A hidden tab keeps its hold; others see the holder away and may take
     // over from the notice. The mark follows this tab's visibility on every
     // change to either, so a hold this tab gets while hidden is marked, and
@@ -125,7 +128,7 @@ export function useEditHold(key) {
     // hold or ask, so one that never had either changes nothing.
     const onHide = () => sendHoldExit(key, instance, 'release');
     // A page restored from the back-forward cache opens the editor again.
-    const onShow = (event) => { if (event.persisted) run(key, instance, () => claimHold(key, instance), { claim: true }); };
+    const onShow = (event) => { if (event.persisted && claimNow) run(key, instance, () => claimHold(key, instance), { claim: true }); };
     window.addEventListener('pagehide', onHide);
     window.addEventListener('pageshow', onShow);
     document.addEventListener('visibilitychange', matchVisibility);

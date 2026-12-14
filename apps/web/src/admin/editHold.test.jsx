@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
 import EditorDisclosure from './components/EditorDisclosure.jsx';
 import EditHoldAsks from './editHoldAsks.jsx';
+import { AGENT_EDIT_FLAG } from './agentBrowser.js';
 import { EditHold } from './editHold.jsx';
 import { useEditHoldCanSave, useEditHoldLocked } from './editHoldContext.js';
 import {
@@ -406,6 +407,29 @@ describe('one editor at a time', () => {
     await act(async () => finish(true));
     expect(leaveHold).toHaveBeenCalledTimes(2);
     expect(leaveHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1');
+  });
+
+  it('opens read-only in an automated browser on a live site, and holds only on Edit or with the session flag', async () => {
+    const webdriver = Object.getOwnPropertyDescriptor(Navigator.prototype, 'webdriver');
+    Object.defineProperty(Navigator.prototype, 'webdriver', { configurable: true, get: () => true });
+    try {
+      const view = await open();
+      expect(claimHold).not.toHaveBeenCalled();
+      push(null);
+      expect(screen.getByRole('status')).toHaveTextContent('No one is editing this now.');
+      expect(screen.getByLabelText('Title')).toBeDisabled();
+      await press('Edit');
+      expect(claimHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
+      view.unmount();
+      vi.mocked(claimHold).mockClear();
+      sessionStorage.setItem(AGENT_EDIT_FLAG, '1');
+      await open();
+      expect(claimHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
+    } finally {
+      sessionStorage.removeItem(AGENT_EDIT_FLAG);
+      if (webdriver) Object.defineProperty(Navigator.prototype, 'webdriver', webdriver);
+      else delete Navigator.prototype.webdriver;
+    }
   });
 
   it('offers Edit to a reader once the holder leaves', async () => {
