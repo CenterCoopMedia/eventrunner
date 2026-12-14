@@ -28,7 +28,7 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import SignInPanel, { FormError } from '../components/SignInPanel.jsx';
 import { useFocusFirstError } from '../components/forms/publicForm.jsx';
 import { StepHeading, StepList, StepPager, resolveStep, useStepHeadingFocus } from '../components/forms/Stepper.jsx';
-import PitchStepFields, { PITCH_STEPS } from '../components/pitch/PitchStepFields.jsx';
+import PitchStepFields, { PITCH_STEPS, pitchSteps } from '../components/pitch/PitchStepFields.jsx';
 import { primaryActionClass, secondaryActionClass, secondaryButtonClass } from '../components/controlClasses.js';
 import ExternalLink from '../components/ExternalLink.jsx';
 import { useAdminApi } from '../admin/adminApi.js';
@@ -134,7 +134,8 @@ export default function SessionPitch() {
   const body = submissionOf(draft, options);
   const stepErrors = (slug) => checkPitch(body, { options, submitterEmail: email, fields: STEP_FIELDS[slug] }).errors;
   const firstOpen = FORM_STEPS.findIndex((step) => Object.keys(stepErrors(step.slug)).length > 0);
-  const steps = PITCH_STEPS.map((step, index) => {
+  const titled = pitchSteps(options);
+  const steps = titled.map((step, index) => {
     if (firstOpen !== -1 && index > firstOpen) return { ...step, state: 'locked' };
     const done = step.slug !== 'review' && draft.visited.includes(step.slug) && Object.keys(stepErrors(step.slug)).length === 0;
     return { ...step, state: done ? 'done' : 'todo' };
@@ -277,8 +278,8 @@ export default function SessionPitch() {
             </section>
           ) : null}
           <StepPager
-            previous={PITCH_STEPS[current - 1]}
-            next={review ? null : PITCH_STEPS[current + 1]}
+            previous={titled[current - 1]}
+            next={review ? null : titled[current + 1]}
             hrefFor={hrefFor}
             backClass={secondaryActionClass}
             nextClass={primaryActionClass}
