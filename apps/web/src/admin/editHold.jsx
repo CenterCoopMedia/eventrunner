@@ -118,6 +118,8 @@ export function useEditHold(key) {
     };
     const unsubscribe = subscribeHold(key, (hold) => {
       latest = hold;
+      // A hold given to this editor after its ask counts as Edit.
+      if (isMine(hold, instance)) { readerRef.current = false; setReader(false); }
       matchVisibility();
       if (hold) setConfirmedClaim((confirmed) => (confirmed === instance ? null : confirmed));
       setSeen((previous) => ({
@@ -195,8 +197,9 @@ export function useEditHold(key) {
   // one locks anyone out, so a click while the page opens is not lost:
   // the outdated-save refusal still stands behind every save.
   // A reader that has not pressed Edit stays locked while the first check
-  // is out or has failed, so it cannot save without a hold.
-  const reading = reader && (state === 'checking' || state === 'failed');
+  // is out, so it cannot save without a hold. A failed check unlocks it as
+  // it does anyone; the outdated-save refusal still guards the save.
+  const reading = reader && state === 'checking';
   const canSave = !reading && (state === 'off' || state === 'checking' || state === 'mine' || state === 'failed');
   return {
     state,

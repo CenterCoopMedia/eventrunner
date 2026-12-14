@@ -444,6 +444,29 @@ describe('one editor at a time', () => {
     }
   });
 
+  it('treats a hold an agent reader is given as Edit, and unlocks it when the check fails', async () => {
+    const webdriver = Object.getOwnPropertyDescriptor(Navigator.prototype, 'webdriver');
+    Object.defineProperty(Navigator.prototype, 'webdriver', { configurable: true, get: () => true });
+    try {
+      const view = await open();
+      push({ ...QUINN, since: at(9, 5), ask: ME });
+      push({ ...ME, since: at(9, 6), handedOver: true });
+      expect(screen.getByLabelText('Title')).not.toBeDisabled();
+      await act(async () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+      expect(claimHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
+      view.unmount();
+      let fail;
+      vi.mocked(subscribeHold).mockImplementation((key, onNext, onError) => { fail = () => act(() => onError(new Error('offline'))); return () => {}; });
+      await open();
+      expect(screen.getByLabelText('Title')).toBeDisabled();
+      fail();
+      expect(screen.getByLabelText('Title')).not.toBeDisabled();
+    } finally {
+      if (webdriver) Object.defineProperty(Navigator.prototype, 'webdriver', webdriver);
+      else delete Navigator.prototype.webdriver;
+    }
+  });
+
   it('offers Edit to a reader once the holder leaves', async () => {
     await open();
     push({ ...QUINN, since: at(9, 5) });
