@@ -42,7 +42,7 @@ const {
   readClosesAt, readPitchDeadline, readPitchFormUrl, isPitchCallOpen, PITCH_STATUSES, pitchStatusOf,
 } = require('shared/pitch');
 const {
-  IMPORT_FIELDS, checkPitch, presenterList, readPitchFormOptions, readPresenters, sameValue, validatePitchFormOptions,
+  IMPORT_FIELDS, WORDING_DEFAULTS, checkPitch, presenterList, readPitchFormOptions, readPresenters, sameValue, validatePitchFormOptions,
 } = require('shared/pitchForm');
 
 const MAX_TITLE_LENGTH = 160;
@@ -51,6 +51,9 @@ const MAX_ORGANIZATION_LENGTH = 200;
 const MAX_FORMAT_LENGTH = 120;
 const MAX_PRIVATE_NOTES_LENGTH = 5000;
 const MAX_BODY_BYTES = 16 * 1024;
+// The options save carries the wording twice (as sent and as opened), and
+// each text may be the longest the shared check allows in 4-byte characters.
+const MAX_FORM_OPTIONS_BYTES = MAX_BODY_BYTES + 2 * 4 * Object.values(WORDING_DEFAULTS).reduce((sum, entry) => sum + entry.max, 0);
 // JSON can escape one UTF-16 code unit as six bytes. Cover every valid
 // field of the pitch stepper at its character limit (about 13,000
 // characters with four co-presenters), plus the keys and object framing.
@@ -467,7 +470,7 @@ function createUpdatePitchFormOptionsHandler({ db, auth, getConfig, now = Date.n
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'operator' });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
-    if (bodyBytes(req.body) > MAX_BODY_BYTES) {
+    if (bodyBytes(req.body) > MAX_FORM_OPTIONS_BYTES) {
       return sendError(res, 413, 'payload-too-large', 'The form options are too large.');
     }
     const checked = validatePitchFormOptions(req.body?.formOptions);

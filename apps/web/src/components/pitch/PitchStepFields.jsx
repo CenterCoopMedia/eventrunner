@@ -14,11 +14,11 @@ import Repeater from '../forms/Repeater.jsx';
 import { newRowId } from '../../lib/pitchDraft.js';
 
 export const PITCH_STEPS = Object.freeze(['session', 'format', 'presenters', 'access', 'review']
-  .map((slug) => Object.freeze({ slug, title: slug === 'review' ? 'Review and submit' : pitchText(null, `${slug}Step`) })));
+  .map((slug) => Object.freeze({ slug, title: pitchText(null, `${slug}Step`) })));
 
 /** The steps with the site's own titles (shared/pitchForm PITCH_WORDING). */
 export function pitchSteps(options) {
-  return PITCH_STEPS.map((step) => (step.slug === 'review' ? step : { ...step, title: pitchText(options, `${step.slug}Step`) }));
+  return PITCH_STEPS.map((step) => ({ ...step, title: pitchText(options, `${step.slug}Step`) }));
 }
 
 const choice = (list, none) => [{ value: '', label: none }, ...list];
@@ -37,15 +37,15 @@ function FormatFields({ draft, edit, errors, options }) {
   return (
     <>
       {options.formats.length ? (
-        <SelectField label="Format" value={draft.format} onChange={edit('format')} error={errors.format} options={choice(options.formats.map((label) => ({ value: label, label })), 'Choose a format')} />
+        <SelectField label={pitchText(options, 'formatLabel')} hint={pitchText(options, 'formatHelp') || undefined} value={draft.format} onChange={edit('format')} error={errors.format} options={choice(options.formats.map((label) => ({ value: label, label })), 'Choose a format')} />
       ) : (
-        <TextField label="Format (optional)" maxLength={120} value={draft.format} onChange={edit('format')} error={errors.format} hint="For example, panel or workshop." />
+        <TextField label={`${pitchText(options, 'formatLabel')} (optional)`} maxLength={120} value={draft.format} onChange={edit('format')} error={errors.format} hint={pitchText(options, 'formatHelp') || 'For example, panel or workshop.'} />
       )}
       {options.lengths.length ? (
-        <SelectField label="Length" value={String(draft.lengthMinutes)} onChange={(value) => edit('lengthMinutes')(value === '' ? '' : Number(value))} error={errors.lengthMinutes} options={choice(options.lengths.map((minutes) => ({ value: String(minutes), label: `${minutes} minutes` })), 'Choose a length')} />
+        <SelectField label={pitchText(options, 'lengthMinutesLabel')} hint={pitchText(options, 'lengthMinutesHelp') || undefined} value={String(draft.lengthMinutes)} onChange={(value) => edit('lengthMinutes')(value === '' ? '' : Number(value))} error={errors.lengthMinutes} options={choice(options.lengths.map((minutes) => ({ value: String(minutes), label: `${minutes} minutes` })), 'Choose a length')} />
       ) : null}
       {options.tracks.length ? (
-        <SelectField label="Track" value={draft.track} onChange={edit('track')} error={errors.track} options={choice(options.tracks.map((label) => ({ value: label, label })), 'Choose a track')} />
+        <SelectField label={pitchText(options, 'trackLabel')} hint={pitchText(options, 'trackHelp') || undefined} value={draft.track} onChange={edit('track')} error={errors.track} options={choice(options.tracks.map((label) => ({ value: label, label })), 'Choose a track')} />
       ) : null}
       <SelectField label={pitchText(options, 'audienceLevelLabel')} hint={pitchText(options, 'audienceLevelHelp') || undefined} value={draft.audienceLevel} onChange={edit('audienceLevel')} error={errors.audienceLevel} options={choice(AUDIENCE_LEVELS.map((level) => ({ value: level.id, label: level.label })), 'Not sure yet')} />
     </>

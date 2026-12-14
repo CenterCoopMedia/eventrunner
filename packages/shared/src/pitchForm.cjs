@@ -45,7 +45,8 @@ const AUDIENCE_LEVEL_IDS = Object.freeze(AUDIENCE_LEVELS.map((level) => level.id
 
 /**
  * The pitch form's wording, in step order: each step's title and each field's
- * label and help text as the form shows them when a site has saved none.
+ * label and help text as the form shows them when a site has saved none
+ * (every field but the consent statement).
  * A site's operators can replace any of them (formOptions.wording). The
  * stored wording holds only the replaced text, keyed `<step>Step`,
  * `<field>Label` and `<field>Help`; an empty or missing value shows the
@@ -58,6 +59,11 @@ const PITCH_WORDING = Object.freeze([
     { field: 'description', label: 'Session description', help: 'Describe the topic, who it is for, what people will learn, and how you will involve them.' },
   ] },
   { step: 'format', title: 'Format', fields: [
+    // With no format list the box is free text: it adds "(optional)" to the
+    // label and shows an example until the site sets its own help.
+    { field: 'format', label: 'Format', help: '' },
+    { field: 'lengthMinutes', label: 'Length', help: '' },
+    { field: 'track', label: 'Track', help: '' },
     { field: 'audienceLevel', label: 'Who is it for? (optional)', help: '' },
   ] },
   { step: 'presenters', title: 'Presenters', fields: [
@@ -69,6 +75,9 @@ const PITCH_WORDING = Object.freeze([
     { field: 'accessNeeds', label: 'Accessibility needs (optional)', help: 'For example, a step-free stage, captions, or a seat on the panel. Only the organizers see this.' },
     { field: 'notes', label: 'Notes to the organizers (optional)', help: 'Anything else the organizers should know, such as days you cannot attend.' },
   ] },
+  // The consent statement stays fixed: it says what the server stores and
+  // who reads it, so a site cannot reword it.
+  { step: 'review', title: 'Review and submit', fields: [] },
 ].map((group) => Object.freeze({ ...group, fields: Object.freeze(group.fields.map((entry) => Object.freeze(entry))) })));
 
 /** Each wording key with its default text and its longest allowed length. */

@@ -613,7 +613,15 @@ describe('pitch stepper fields (ADR 0008 §2)', () => {
       .toEqual({ accessStep: 'Access and notes', notesHelp: 'Tell us your dates.' });
     expect((await updateOptions({ formOptions: { ...lists, wording: { notesHelp: 'Tell us your dates.' } } })).statusCode).toBe(200);
     expect((await db.collection('config').doc('pitch_call').get()).data().formOptions.wording).toEqual({ notesHelp: 'Tell us your dates.' });
-    expect((await updateOptions({ formOptions: { ...lists, wording: { formatLabel: 'Kind' } } })).statusCode).toBe(400);
+    expect((await updateOptions({ formOptions: { ...lists, wording: { consentLabel: 'Agree' } } })).statusCode).toBe(400);
+  });
+
+  it('takes a save that carries the longest allowed wording in 4-byte characters as sent and as opened', async () => {
+    const { WORDING_DEFAULTS } = require('../packages/shared/src/pitchForm.cjs');
+    const lists = { formats: [], lengths: [], tracks: [], maxCoPresenters: 1 };
+    const wording = Object.fromEntries(Object.entries(WORDING_DEFAULTS).map(([key, { max }]) => [key, '😀'.repeat(max / 2)]));
+    expect((await updateOptions({ formOptions: { ...lists, wording } })).statusCode).toBe(200);
+    expect((await updateOptions({ formOptions: { ...lists, maxCoPresenters: 2, wording }, expected: { ...lists, wording } })).statusCode).toBe(200);
   });
 });
 

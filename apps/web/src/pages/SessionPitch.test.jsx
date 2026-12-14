@@ -261,13 +261,27 @@ describe('the pitch stepper', () => {
 
   it('shows the site\'s own step titles, labels and help text, and the default for the rest', () => {
     pitchCall = { ...NATIVE, formOptions: { formats: [], lengths: [], tracks: [], maxCoPresenters: 0, wording: {
-      accessStep: 'Access and notes', titleLabel: 'Talk title', titleHelp: 'Ten words or fewer.',
+      accessStep: 'Access and notes', reviewStep: 'Check and send', titleLabel: 'Talk title', titleHelp: 'Ten words or fewer.',
     } } };
     renderPitch();
     const items = within(screen.getByRole('list', { name: 'Pitch steps' })).getAllByRole('listitem');
     expect(items[3]).toHaveTextContent('Access and notes');
+    expect(items[4]).toHaveTextContent('Check and send');
     expect(screen.getByLabelText('Talk title')).toHaveAccessibleDescription('Ten words or fewer.');
     expect(screen.getByLabelText(/One-line summary \(optional\)/)).toHaveAccessibleDescription('One sentence the organizers can read at a glance.');
+  });
+
+  it('words the format questions as the site set them, in both the list and the free-text form', () => {
+    pitchCall = { ...WITH_LISTS, formOptions: { ...WITH_LISTS.formOptions, wording: { formatLabel: 'Session type', trackLabel: 'Strand', lengthMinutesHelp: 'Pick the closest.' } } };
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ title: 'T', description: 'D' }));
+    renderPitch('/pitch/format');
+    expect(screen.getByRole('combobox', { name: 'Session type' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Strand' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Length' })).toHaveAccessibleDescription('Pick the closest.');
+    cleanup();
+    pitchCall = { ...NATIVE, formOptions: { formats: [], lengths: [], tracks: [], maxCoPresenters: 0, wording: { formatLabel: 'Session type' } } };
+    renderPitch('/pitch/format');
+    expect(screen.getByRole('textbox', { name: /Session type \(optional\)/ })).toHaveAccessibleDescription('For example, panel or workshop.');
   });
 
   it('checks only the open step on Next, stays on it, and names each problem', async () => {

@@ -115,16 +115,16 @@ test('a site keeps the default wording until it saves its own, and a saved text 
 });
 
 test('a wording save is refused by name for an unknown key, a non-text value or text that is too long', () => {
-  const bad = validatePitchFormOptions({ ...DEFAULT_FORM_OPTIONS, wording: { formatLabel: 'Format', notesLabel: 3, accessStep: 'x'.repeat(81) } });
+  const bad = validatePitchFormOptions({ ...DEFAULT_FORM_OPTIONS, wording: { consentLabel: 'Agree', notesLabel: 3, accessStep: 'x'.repeat(81) } });
   assert.equal(bad.ok, false);
-  assert.ok(bad.errors.includes('wording: formatLabel is not a wording of this form.'));
+  assert.ok(bad.errors.includes('wording: consentLabel is not a wording of this form.'));
   assert.ok(bad.errors.includes('wording: notesLabel must be text.'));
   assert.ok(bad.errors.includes('wording: accessStep is longer than 80 characters.'));
   assert.deepEqual(validatePitchFormOptions({ ...DEFAULT_FORM_OPTIONS, wording: [] }).errors, ['wording: must be an object.']);
 });
 
-test('every step that holds fields has its wording, and each wording field belongs to its step', () => {
-  assert.deepEqual(PITCH_WORDING.map((group) => group.step), ['session', 'format', 'presenters', 'access']);
+test('every step has its wording, and each wording field belongs to its step', () => {
+  assert.deepEqual(PITCH_WORDING.map((group) => group.step), Object.keys(STEP_FIELDS));
   for (const group of PITCH_WORDING) {
     for (const entry of group.fields) assert.ok(STEP_FIELDS[group.step].includes(entry.field), entry.field);
   }

@@ -248,7 +248,7 @@ The review panel shows every answer: the summary, format, length, track, audienc
 
 On **Call settings**, operators use **Pitch form options** to set the choices the form offers: formats, lengths in minutes and tracks, one per line, and how many co-presenters one pitch may name. An empty list hides its question. The page checks the lists with the server's rule before it saves.
 
-The same panel holds the form's **Wording**: each step title and each field's label and help text. A box left empty shows the default text, and a later change to that default reaches the site. Only changed text is stored, in `formOptions.wording`.
+The same panel holds the form's **Wording**: each step title and each field's label and help text. The consent statement stays fixed, because it says what the server stores. A box left empty shows the default text, and a later change to that default reaches the site. Only changed text is stored, in `formOptions.wording`.
 
 On **Call settings**, operators save an enabled state, a deadline and where people pitch.
 
