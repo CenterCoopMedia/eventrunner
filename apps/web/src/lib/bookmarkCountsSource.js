@@ -11,14 +11,15 @@
 //
 // Tests mock this module rather than the SDK (lib/contentSource.js rule).
 import { subscribeToFirebase } from './firebaseLoader.js';
-import { subscribeWithRetry } from './retrySubscription.js';
+import { SERVER_CONFIRMATION, skipEmptyCache, subscribeWithRetry } from './retrySubscription.js';
 
 /**
  * Subscribe to every session's aggregate bookmark count. Calls
  * onNext(Map<sessionId, count>) immediately with the current answer (an
  * empty map before the first snapshot), then again on every change.
  * Returns the unsubscribe function. A count that is not a number reads as
- * zero rather than poisoning the sort.
+ * zero rather than poisoning the sort. An empty answer from an offline cache
+ * is dropped, so the published counts stay until the server answers (#1972).
  *
  * @param {(counts: Map<string, number>) => void} onNext
  * @param {(error: unknown) => void} [onError]
@@ -29,14 +30,15 @@ export function subscribeBookmarkCounts(onNext, onError) {
     (onListenerError) =>
       onSnapshot(
         collection(db, 'sessionBookmarks'),
-        (snapshot) => {
+        SERVER_CONFIRMATION,
+        skipEmptyCache((snapshot) => {
           const counts = new Map();
           for (const doc of snapshot.docs) {
             const value = doc.data()?.count;
             counts.set(doc.id, typeof value === 'number' && Number.isFinite(value) ? value : 0);
           }
           onNext(counts);
-        },
+        }),
         onListenerError,
       ),
     (error) => {
