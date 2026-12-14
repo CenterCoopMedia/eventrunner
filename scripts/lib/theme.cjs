@@ -201,6 +201,13 @@ const FONT_SETS = Object.freeze({
     faces: Object.freeze([{ file: 'libre-franklin-latin', weight: '400 700' }]),
     stack: "'Libre Franklin', 'Franklin Gothic', 'Helvetica Neue', Helvetica, Arial, sans-serif",
   }),
+  // One static weight. The face claims 400-700 so a bold heading draws the
+  // real regular glyphs instead of a browser-synthesized bold.
+  'young-serif': Object.freeze({
+    family: 'Young Serif',
+    faces: Object.freeze([{ file: 'young-serif-latin', weight: '400 700' }]),
+    stack: "'Young Serif', Georgia, serif",
+  }),
 });
 
 /**

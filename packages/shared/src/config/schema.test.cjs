@@ -920,6 +920,17 @@ test('validateTheme enforces hex colors', () => {
   assert.equal(validateTheme({}).ok, false);
 });
 
+test('validateTheme accepts Young Serif for any font role', () => {
+  /* eslint-disable no-restricted-syntax */
+  const colors = { primary: '#336699' };
+  /* eslint-enable no-restricted-syntax */
+  const fonts = { heading: 'young-serif', body: 'young-serif', data: 'young-serif', mono: 'young-serif' };
+  assert.deepEqual(validateTheme({ colors, fonts }), { ok: true, errors: [] });
+  const bad = validateTheme({ colors, fonts: { heading: 'young-serif-bold' } });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.errors.some((e) => e.startsWith('theme.fonts.heading: must be a bundled font set id')));
+});
+
 test('validateTheme accepts a site navigation placement, and rejects a stranger', () => {
   // Where the navigation sits is a SITE setting: a reader who meets a top
   // nav on one page and a rail on the next has been handed two sites.

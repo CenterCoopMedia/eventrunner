@@ -83,6 +83,7 @@ const THEME_FONT_SET_IDS = Object.freeze([
   'merriweather', 'public-sans', 'cabin',
   'karrik', 'bagnard', 'avara', 'fragment-mono',
   'besley', 'vollkorn', 'overpass', 'overpass-mono', 'libre-franklin',
+  'young-serif',
 ]);
 
 /**

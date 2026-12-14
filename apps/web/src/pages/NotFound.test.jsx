@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import NotFound from './NotFound.jsx';
+import EventConfigContext from '../contexts/eventConfigContextObject.js';
 
 const state = vi.hoisted(() => ({ pages: [], features: {}, name: 'Example conference' }));
 vi.mock('../contexts/ContentContext.jsx', () => ({ useContent: () => ({ pages: state.pages }) }));
@@ -11,6 +12,9 @@ vi.mock('../contexts/EventConfigContext.jsx', () => ({
 const schedule = { id: 'schedule', label: 'Program', path: '/schedule', order: 1, visible: true, systemPage: true };
 const speakers = { id: 'speakers', label: 'Speakers', path: '/speakers', order: 2, visible: true, systemPage: true };
 const view = () => render(<MemoryRouter><NotFound /></MemoryRouter>);
+const viewWithTheme = (theme) => render(
+  <EventConfigContext.Provider value={{ theme }}><MemoryRouter><NotFound /></MemoryRouter></EventConfigContext.Provider>,
+);
 let media;
 let listeners;
 const ticketButton = () => screen.getByRole('button', { name: 'Swing the decorative ticket' });
@@ -191,5 +195,33 @@ describe('the missing-ticket recovery page', () => {
     expect(screen.getByRole('link', { name: 'Go to the home page' }).getAttribute('href')).toBe('/');
     expect(screen.getAllByRole('link')).toHaveLength(3);
     expect(() => unmount()).not.toThrow();
+  });
+  it('shows the event’s uploaded empty-state art as reserved, decorative decoration', () => {
+    const { container } = viewWithTheme({ motifArt: { 'empty-state': 'branding/a1b2/plate.png' } });
+    const art = container.querySelector('[data-motif-slot="empty-state"]');
+    expect(art.tagName).toBe('IMG');
+    expect(art.getAttribute('src')).toContain('branding%2Fa1b2%2Fplate.png');
+    expect(art.getAttribute('alt')).toBe('');
+    expect(art.getAttribute('aria-hidden')).toBe('true');
+    // The slot class fixes the block size, so the image cannot shift the layout.
+    expect(art).toHaveClass('motif-art', 'motif-art--empty-state', 'not-found__art');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Page not found');
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+  it('draws uploaded SVG art as a decorative mask in the same slot', () => {
+    const { container } = viewWithTheme({ motifArt: { 'empty-state': 'branding/a1b2/plate.svg' } });
+    const art = container.querySelector('[data-motif-slot="empty-state"]');
+    expect(art.tagName).toBe('SPAN');
+    expect(art).toHaveClass('motif', 'motif--empty-state', 'motif--uploaded', 'not-found__art');
+    expect(art.getAttribute('aria-hidden')).toBe('true');
+  });
+  it('renders exactly as before when no empty-state art is set', () => {
+    const plain = view().container.innerHTML;
+    for (const theme of [{}, { motifArt: {} }, { motifArt: { 'empty-state': '' }, motifSet: 'botanical' }]) {
+      const { container, unmount } = viewWithTheme(theme);
+      expect(container.querySelector('[data-motif-slot]')).toBeNull();
+      expect(container.innerHTML).toBe(plain);
+      unmount();
+    }
   });
 });

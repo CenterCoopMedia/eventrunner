@@ -496,6 +496,7 @@ const FONT_SET_LABELS = {
   'serif-editorial': 'Serif editorial',
   'sans-humanist': 'Sans humanist',
   'script-casual': 'Script casual',
+  'young-serif': 'Young Serif',
 };
 
 const RADIUS_LABELS = { sharp: 'Sharp', small: 'Small', editorial: 'Editorial (4px)', soft: 'Soft', round: 'Round' };

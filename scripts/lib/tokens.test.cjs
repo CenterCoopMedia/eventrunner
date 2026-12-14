@@ -384,7 +384,7 @@ test('every option a preset offers remaps a token the contracts already declare'
   }
 });
 
-test('the bundled library retains 23 families and adds the requested Cabin family', () => {
+test('the bundled library retains 23 families and adds Cabin and Young Serif', () => {
   // Owner calibration, 2026-08-27: "Keep the full 23-family font library
   // (licensing/loading/fallback/performance verified)". The library is the
   // repo's, not the reader's — a deployed site loads two to four families —
@@ -393,18 +393,18 @@ test('the bundled library retains 23 families and adds the requested Cabin famil
     path.join(__dirname, '..', '..', 'apps', 'web', 'public', 'fonts', 'README.md'),
     'utf8',
   );
-  assert.equal(THEME_FONT_SET_IDS.length, 24, 'the original 23 set ids plus Cabin');
+  assert.equal(THEME_FONT_SET_IDS.length, 25, 'the original 23 set ids plus Cabin and Young Serif');
   assert.ok(THEME_FONT_SET_IDS.includes('cabin'), 'NC Local controls use the requested Cabin family');
+  assert.ok(THEME_FONT_SET_IDS.includes('young-serif'), 'Young Serif is a bundled set any role can pick');
 
   // LICENSING. Every set has a row in the README table, and every row states
-  // a licence. Four faces are not on Google Fonts and carry their licence
-  // text beside the binary.
+  // a licence. Five faces carry their licence text beside the binary.
   for (const setId of THEME_FONT_SET_IDS) {
     const row = readme.split('\n').find((line) => line.includes(`\`${setId}\``));
     assert.ok(row, `${setId} has a row in apps/web/public/fonts/README.md`);
     assert.match(row, /SIL OFL 1\.1/, `${setId} states its licence`);
   }
-  for (const file of ['karrik', 'bagnard', 'avara', 'fragment-mono']) {
+  for (const file of ['karrik', 'bagnard', 'avara', 'fragment-mono', 'young-serif']) {
     assert.ok(
       fs.existsSync(path.join(
         __dirname, '..', '..', 'apps', 'web', 'public', 'fonts', 'licenses', `${file}-OFL.txt`,
@@ -432,6 +432,25 @@ test('the bundled library retains 23 families and adds the requested Cabin famil
   for (const setId of THEME_FONT_SET_IDS) {
     const families = FONT_SETS[setId].stack.split(',');
     assert.ok(families.length > 1, `${setId} declares a fallback after its own family`);
+  }
+});
+
+test('Young Serif is a bundled single-file set that no preset defaults to', () => {
+  assert.ok(THEME_FONT_SET_IDS.includes('young-serif'));
+  // One static file claims 400 700, so a bold heading uses its glyphs, never a synthesized bold.
+  assert.deepEqual(FONT_SETS['young-serif'].faces, [{ file: 'young-serif-latin', weight: '400 700' }]);
+  assert.match(FONT_SETS['young-serif'].stack, /^'Young Serif', .*Georgia, serif$/);
+  const css = buildTokenCss(THEME);
+  const faces = [...css.matchAll(/@font-face \{([^}]+)\}/g)].map(([, body]) => body);
+  const bundled = faces.filter((body) => body.includes("font-family: 'Young Serif';"));
+  assert.equal(bundled.length, 1, 'one @font-face for the one file');
+  assert.match(bundled[0], /font-weight: 400 700;/);
+  assert.match(bundled[0], /src: url\('\/fonts\/young-serif-latin\.woff2'\) format\('woff2'\);/);
+  const file = path.join(__dirname, '..', '..', 'apps', 'web', 'public', 'fonts', 'young-serif-latin.woff2');
+  assert.ok(fs.statSync(file).size < 60 * 1024, 'the Latin subset is under 60KB');
+  // Default themes and presets are unchanged: none names the new set.
+  for (const id of THEME_PRESET_IDS) {
+    assert.ok(!Object.values(getPreset(id).fonts || {}).includes('young-serif'), `${id} keeps its type map`);
   }
 });
 

@@ -77,13 +77,15 @@ declares.
 | `overpass-latin.woff2` | Overpass | 400–700 var | `overpass` | 28 KB | SIL OFL 1.1 |
 | `overpass-mono-latin.woff2` | Overpass Mono | 400–700 var | `overpass-mono` | 21 KB | SIL OFL 1.1 |
 | `libre-franklin-latin.woff2` | Libre Franklin | 400–700 var | `libre-franklin` | 27 KB | SIL OFL 1.1 |
+| `young-serif-latin.woff2` | Young Serif | 400 700 (one 400 file) | `young-serif` | 18 KB | SIL OFL 1.1 |
 
 ## Who drew them, and where they came from
 
 Every face is licensed under the **SIL Open Font License, Version 1.1**
 (<https://openfontlicense.org>). Four of them are not on Google Fonts, so their
-licence text travels with the binary in `licenses/`; the rest carry the same
-OFL 1.1 text in their upstream Google Fonts repository.
+licence text travels with the binary in `licenses/`. Young Serif was subset
+from its upstream TTF, so its licence text travels in `licenses/` too. The rest
+carry the same OFL 1.1 text in their upstream Google Fonts repository.
 
 | Family | Designer / foundry | Upstream |
 | --- | --- | --- |
@@ -105,6 +107,7 @@ OFL 1.1 text in their upstream Google Fonts repository.
 | Bagnard | Sébastien Sanfilippo (Love Letters) | `licenses/bagnard-OFL.txt` |
 | Avara | Raphaël Bastide (Velvetyne) | `licenses/avara-OFL.txt` |
 | Fragment Mono | Wei Huang | `licenses/fragment-mono-OFL.txt` |
+| Young Serif | The Young Serif Project Authors (noirblancrouge) | <https://github.com/noirblancrouge/YoungSerif>; `licenses/young-serif-OFL.txt` |
 
 ## How a face was prepared
 
@@ -130,6 +133,11 @@ OFL 1.1 text in their upstream Google Fonts repository.
   subset from the foundry's own `woff2` with
   `pyftsubset --flavor=woff2 --layout-features='*' --no-hinting --desubroutinize`
   over the standard Latin unicode range.
+- **Young Serif.** Subset from the upstream static `YoungSerif-Regular.ttf`
+  with the same `pyftsubset` options, over the Latin range Google Fonts
+  serves. It has one static weight, 400. Its `@font-face` declares
+  `400 700` so a bold heading uses the real glyphs, not a synthesized bold.
+  Its 700 fallback measures that same file against the local bold.
 
 ## Adding a face
 
