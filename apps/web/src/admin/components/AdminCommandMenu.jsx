@@ -4,9 +4,10 @@ import { Link } from 'react-router';
 import { CommandMenuAccount, readCommandRecents } from '../commandMenuRecents.js';
 import { fieldLabelClass, inputClass, secondaryButtonClass } from './formControls.jsx';
 import useModalDialog, { wrapModalTab } from './useModalDialog.js';
+import { keyName } from '../../lib/keyName.js';
 
 export function commandShortcut(event, platform = navigator.platform) {
-  if (event.key.toLowerCase() !== 'k' || event.altKey || event.shiftKey || event.isComposing) return false;
+  if (keyName(event).toLowerCase() !== 'k' || event.altKey || event.shiftKey || event.isComposing) return false;
   return /Mac|iPhone|iPad|iPod/.test(platform)
     ? event.metaKey && !event.ctrlKey
     : event.ctrlKey && !event.metaKey;

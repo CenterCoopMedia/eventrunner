@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { registerEditHold, showHiddenAsk } from '../lib/editHoldRegistry.js';
+import { keyName } from '../lib/keyName.js';
 import { observeSize } from '../lib/observeSize.js';
 import { EditHoldContext, EditHoldSaveContext } from './editHoldContext.js';
 import AdminIcon from './components/AdminIcon.jsx';
@@ -517,7 +518,8 @@ export function EditHoldFields({ hold, children }) {
   // such as the rich text editor.
   const keyed = (event) => {
     if (!hold.locked || event.ctrlKey || event.metaKey || event.altKey) return;
-    const editing = event.key.length === 1 || event.key === 'Enter' || event.key === 'Backspace' || event.key === 'Delete';
+    const key = keyName(event);
+    const editing = key.length === 1 || key === 'Enter' || key === 'Backspace' || key === 'Delete';
     if (editing && event.target.closest?.(CONTROL) && !passes(event.target)) hold.nudge();
   };
   return (

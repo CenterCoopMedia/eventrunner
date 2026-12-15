@@ -104,7 +104,14 @@ export default [
     },
     plugins: { react, "react-hooks": reactHooks },
     rules: {
-      ...noHexLiterals,
+      "no-restricted-syntax": [
+        ...noHexLiterals["no-restricted-syntax"],
+        {
+          // Browser autofill fires keydown with `key` undefined (#1974).
+          selector: "MemberExpression[object.type='MemberExpression'][object.property.name=/^(key|code)$/][object.object.name=/^(e|ev|evt|event|nativeEvent)$/]",
+          message: "event.key can be undefined. Read it with keyName() from lib/keyName.js.",
+        },
+      ],
       // Without these two, components referenced only from JSX are reported
       // as unused vars.
       "react/jsx-uses-vars": "error",
