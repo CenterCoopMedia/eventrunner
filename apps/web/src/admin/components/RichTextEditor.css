@@ -78,24 +78,30 @@
   content: attr(data-placeholder);
 }
 
-.admin-format-toolbar {
-  overflow: hidden;
-}
-/* Every group, the first in a row included, draws a rule before it. The
-   negative margin pushes the rule of each row's first group outside the
-   toolbar, which clips it, so a wrapped row never starts with a rule. */
 .admin-format-toolbar__groups {
-  --admin-format-rule-space: var(--space-xs);
+  --admin-format-rule-space: var(--space-2xs);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   row-gap: var(--space-2xs);
-  margin-inline-start: calc(-2 * var(--admin-format-rule-space) - 1px);
 }
+/* A rule after each group. The last group in a row keeps its space, where
+   it changes nothing, and hides the rule (markRowEnds in the editor), so a
+   row never ends or starts with a rule. */
 .admin-format-toolbar__group {
-  margin-inline-start: var(--admin-format-rule-space);
-  padding-inline-start: var(--admin-format-rule-space);
-  border-inline-start: 1px solid rgb(var(--admin-rule-control-rgb));
+  /* A group wraps inside itself too, so large text never clips a control. */
+  flex-wrap: wrap;
+  margin-inline-end: var(--admin-format-rule-space);
+  padding-inline-end: var(--admin-format-rule-space);
+  border-inline-end: 1px solid rgb(var(--admin-rule-control-rgb));
+}
+.admin-format-toolbar__group[data-row-end] {
+  border-inline-end-color: transparent;
+}
+.admin-format-toolbar__group:last-child {
+  margin-inline-end: 0;
+  padding-inline-end: 0;
+  border-inline-end: 0;
 }
 
 @media (forced-colors: active) {

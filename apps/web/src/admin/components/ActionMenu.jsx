@@ -2,8 +2,9 @@
 // filled action (docs/interface-guidelines.md, The admin surface). It is the
 // WAI-ARIA menu button: Enter, Space or Down opens on the first item, Up on
 // the last; the arrow keys, Home and End move; Escape closes and returns
-// focus to the button; Tab closes and moves on from the button.
-import { useEffect, useId, useRef, useState } from 'react';
+// focus to the button; Tab closes and moves on from the button. An item
+// with `checked` is a menuitemcheckbox that shows its state with a check.
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import AdminIcon from './AdminIcon.jsx';
 import { secondaryButtonClass } from './formControls.jsx';
@@ -16,16 +17,25 @@ const itemClass =
 /**
  * @param {object} props
  * @param {string} props.label the button's accessible name, such as "More speaker actions"
- * @param {{ label: string, onSelect?: () => void, to?: string, tone?: 'danger' }[]} props.items
+ * @param {{ label: string, onSelect?: () => void, to?: string, tone?: 'danger', icon?: string, checked?: boolean }[]} props.items
+ * @param {string} [props.buttonClassName] the button's frame, which defaults to a secondary button
  */
-export default function ActionMenu({ label, items }) {
+export default function ActionMenu({ label, items, buttonClassName = secondaryButtonClass }) {
   const [open, setOpen] = useState(false);
+  const [alignStart, setAlignStart] = useState(false);
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
   const focusOnOpen = useRef('first');
   const menuId = useId();
 
-  const menuItems = () => [...(menuRef.current?.querySelectorAll('[role="menuitem"]') ?? [])];
+  const menuItems = () => [...(menuRef.current?.querySelectorAll('[role^="menuitem"]') ?? [])];
+
+  // The list hangs from the button's end; near the window's start edge it
+  // hangs from the button's start instead, so it never leaves the window.
+  useLayoutEffect(() => {
+    if (!open) { setAlignStart(false); return; }
+    if ((menuRef.current?.getBoundingClientRect().left ?? 0) < 0) setAlignStart(true);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -82,7 +92,7 @@ export default function ActionMenu({ label, items }) {
       <button
         ref={buttonRef}
         type="button"
-        className={`${secondaryButtonClass} admin-action-menu__button px-0`}
+        className={`${buttonClassName} admin-action-menu__button px-0`}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -98,7 +108,7 @@ export default function ActionMenu({ label, items }) {
           id={menuId}
           role="menu"
           aria-label={label}
-          className="admin-action-menu__list absolute end-0 top-full z-30 mt-2xs grid min-w-52 rounded-admin border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-2xs shadow-admin-float"
+          className={`admin-action-menu__list absolute ${alignStart ? 'start-0' : 'end-0'} top-full z-30 mt-2xs grid min-w-52 rounded-admin border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-2xs shadow-admin-float`}
           onKeyDown={onMenuKeyDown}
         >
           {items.map((item) => {
@@ -110,16 +120,20 @@ export default function ActionMenu({ label, items }) {
                 </Link>
               );
             }
+            const checkable = item.checked !== undefined;
             return (
               <button
                 key={item.label}
                 type="button"
-                role="menuitem"
+                role={checkable ? 'menuitemcheckbox' : 'menuitem'}
+                aria-checked={checkable ? item.checked : undefined}
                 tabIndex={-1}
                 className={itemClass + tone}
                 onClick={() => { close(); item.onSelect?.(); }}
               >
-                {item.label}
+                {item.icon ? <AdminIcon name={item.icon} /> : null}
+                <span className="flex-1">{item.label}</span>
+                {item.checked ? <AdminIcon name="check" /> : null}
               </button>
             );
           })}

@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import ActionMenu from './ActionMenu.jsx';
 import AdminIconControl from './AdminIconControl.jsx';
 import HelpTooltip from './HelpTooltip.jsx';
 import { BELOW } from './useControlTooltip.js';
@@ -90,17 +91,25 @@ function shortcutText(keys) {
   return keys.replace('Control', 'Ctrl').replace('Meta', '⌘');
 }
 
-const INLINE_FORMATS = Object.freeze([
+// The bar follows Google Docs: undo and redo, the text style menu, bold,
+// italic and underline, link, the two lists, and the rest in a More menu.
+const BAR_MARKS = Object.freeze([
   { label: 'Bold', format: 'bold', icon: 'bold', shortcut: `${SHORT_KEY}+B` },
   { label: 'Italic', format: 'italic', icon: 'italic', shortcut: `${SHORT_KEY}+I` },
   { label: 'Underline', format: 'underline', icon: 'underline', shortcut: `${SHORT_KEY}+U` },
+]);
+
+const LISTS = Object.freeze([
+  { label: 'Bulleted list', format: 'list', value: 'bullet', icon: 'bulletList' },
+  { label: 'Numbered list', format: 'list', value: 'ordered', icon: 'numberedList' },
+]);
+
+const MORE_MARKS = Object.freeze([
   { label: 'Strike', format: 'strike', icon: 'strike' },
   { label: 'Inline code', format: 'code', icon: 'code' },
 ]);
 
-const BLOCK_FORMATS = Object.freeze([
-  { label: 'Bulleted list', format: 'list', value: 'bullet', icon: 'bulletList' },
-  { label: 'Numbered list', format: 'list', value: 'ordered', icon: 'numberedList' },
+const MORE_BLOCKS = Object.freeze([
   { label: 'Quote', format: 'blockquote', value: true, icon: 'quote' },
   { label: 'Code block', format: 'code-block', value: true, icon: 'codeBlock' },
 ]);
@@ -112,6 +121,28 @@ const TEXT_STYLES = Object.freeze([
   { label: 'Heading 4', value: '4' },
 ]);
 
+// Shown, never offered: the menu names a line that its buttons styled, or a
+// selection of several styles, so choosing Paragraph is always a change.
+const SHOWN_STYLES = Object.freeze([
+  { label: 'List', value: 'list' },
+  { label: 'Quote', value: 'blockquote' },
+  { label: 'Code block', value: 'code-block' },
+  { label: 'Mixed', value: 'mixed' },
+]);
+
+function lineStyle(formats) {
+  if (formats.header) return String(formats.header);
+  return ['list', 'blockquote', 'code-block'].find((name) => formats[name]) ?? '';
+}
+
+// Quill's combined format drops a style that only some lines carry, so read
+// each selected line.
+function textStyle(quill, range) {
+  const lines = range.length ? quill.getLines(range.index, range.length) : [quill.getLine(range.index)[0]];
+  const styles = new Set(lines.filter(Boolean).map((line) => lineStyle(line.formats())));
+  return styles.size > 1 ? 'mixed' : [...styles][0] ?? '';
+}
+
 const toolbarButtonClass =
   'rounded-admin border-admin-hairline border-transparent text-admin-ink ' +
   'hover:border-admin-action-soft-hover hover:bg-admin-action-soft hover:text-admin-ink-link ' +
@@ -122,7 +153,15 @@ const textStyleClass =
   'min-h-admin-control rounded-admin border-admin-hairline border-admin-rule-control bg-admin-ground-input ' +
   'px-2xs font-admin-ui text-admin-sm text-admin-ink hover:border-admin-action disabled:cursor-not-allowed disabled:opacity-60';
 
-// Each group draws its own leading rule (RichTextEditor.css).
+// Each group draws a rule at its end; the last group in a row hides it.
+function markRowEnds(container) {
+  const groups = [...container.children];
+  groups.forEach((group, index) => {
+    const next = groups[index + 1];
+    group.toggleAttribute('data-row-end', !next || next.offsetTop > group.offsetTop + group.offsetHeight / 2);
+  });
+}
+
 function ToolbarGroup({ children }) {
   return <div className="admin-format-toolbar__group flex items-center gap-3xs">{children}</div>;
 }
@@ -189,7 +228,9 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
   const linkButtonRef = useRef(null);
   const linkInputRef = useRef(null);
   const mapLinkRef = useRef(null);
+  const groupsRef = useRef(null);
   const [formats, setFormats] = useState({});
+  const [style, setStyle] = useState('');
   const [count, setCount] = useState(0);
   const [history, setHistory] = useState({ undo: false, redo: false });
   const [linkOpen, setLinkOpen] = useState(false);
@@ -220,6 +261,7 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
     function updateToolbar(range = quill.getSelection()) {
       const selected = range ?? lastSelectionRef.current;
       setFormats(quill.getFormat(selected));
+      setStyle(textStyle(quill, selected));
       setCount(characterCount(quill));
       setHistory({
         undo: quill.history.stack.undo.length > 0,
@@ -316,6 +358,7 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
     lastValueRef.current = normalized;
     setCount(characterCount(quill));
     setFormats(quill.getFormat(lastSelectionRef.current));
+    setStyle(textStyle(quill, lastSelectionRef.current));
     setHistory({ undo: false, redo: false });
     setNotice('');
     setPastedMapUrl('');
@@ -337,6 +380,15 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
   useEffect(() => {
     if (linkOpen) linkInputRef.current?.focus();
   }, [linkOpen]);
+
+  useLayoutEffect(() => {
+    const groups = groupsRef.current;
+    markRowEnds(groups);
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => markRowEnds(groups));
+    observer.observe(groups);
+    return () => observer.disconnect();
+  }, []);
 
   function restoreSelection() {
     const quill = quillRef.current;
@@ -372,8 +424,7 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
     quill.formatLine(
       lastSelectionRef.current.index,
       Math.max(lastSelectionRef.current.length, 1),
-      'header',
-      level ? Number(level) : false,
+      { header: level ? Number(level) : false, list: false, blockquote: false, 'code-block': false },
       'user',
     );
   }
@@ -440,61 +491,80 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
           aria-label={`${label} formatting`}
           aria-controls={editorId}
         >
-          <div className="admin-format-toolbar__groups">
-          <ToolbarGroup>
-            <select
-              className={textStyleClass}
-              aria-label="Text style"
-              value={formats.header ? String(formats.header) : ''}
-              onChange={(event) => setTextStyle(event.target.value)}
-            >
-              {TEXT_STYLES.map((style) => (
-                <option key={style.value} value={style.value}>{style.label}</option>
+          <div ref={groupsRef} className="admin-format-toolbar__groups">
+            <ToolbarGroup>
+              <ToolbarButton
+                item={{ label: 'Undo', icon: 'undo', shortcut: `${SHORT_KEY}+Z` }}
+                disabled={!history.undo}
+                onClick={() => changeHistory('undo')}
+              />
+              <ToolbarButton
+                item={{ label: 'Redo', icon: 'redo', shortcut: `${SHORT_KEY}+Shift+Z` }}
+                disabled={!history.redo}
+                onClick={() => changeHistory('redo')}
+              />
+            </ToolbarGroup>
+            <ToolbarGroup>
+              <select
+                className={textStyleClass}
+                aria-label="Text style"
+                value={style}
+                onChange={(event) => setTextStyle(event.target.value)}
+              >
+                {TEXT_STYLES.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+                {SHOWN_STYLES.map((option) => (
+                  <option key={option.value} value={option.value} disabled hidden>{option.label}</option>
+                ))}
+              </select>
+            </ToolbarGroup>
+            <ToolbarGroup>
+              {BAR_MARKS.map((item) => (
+                <ToolbarButton
+                  key={item.format}
+                  item={item}
+                  aria-pressed={active(item.format, true, formats)}
+                  onClick={() => toggleInline(item.format)}
+                />
               ))}
-            </select>
-          </ToolbarGroup>
-          <ToolbarGroup>
-            {INLINE_FORMATS.map((item) => (
+            </ToolbarGroup>
+            <ToolbarGroup>
               <ToolbarButton
-                key={item.format}
-                item={item}
-                aria-pressed={active(item.format, true, formats)}
-                onClick={() => toggleInline(item.format)}
+                ref={linkButtonRef}
+                item={{ label: 'Link', icon: 'link' }}
+                aria-pressed={active('link', true, formats)}
+                aria-expanded={linkOpen}
+                onClick={openLink}
               />
-            ))}
-          </ToolbarGroup>
-          <ToolbarGroup>
-            {BLOCK_FORMATS.map((item) => (
-              <ToolbarButton
-                key={`${item.format}-${String(item.value)}`}
-                item={item}
-                aria-pressed={active(item.format, item.value, formats)}
-                onClick={() => setBlock(item.format, item.value)}
+            </ToolbarGroup>
+            <ToolbarGroup>
+              {LISTS.map((item) => (
+                <ToolbarButton
+                  key={item.value}
+                  item={item}
+                  aria-pressed={active(item.format, item.value, formats)}
+                  onClick={() => setBlock(item.format, item.value)}
+                />
+              ))}
+            </ToolbarGroup>
+            <ToolbarGroup>
+              <ActionMenu
+                label="More formatting"
+                buttonClassName={`inline-flex min-h-admin-control items-center justify-center ${toolbarButtonClass}`}
+                items={[
+                  ...MORE_MARKS.map((item) => ({
+                    label: item.label, icon: item.icon, checked: active(item.format, true, formats),
+                    onSelect: () => toggleInline(item.format),
+                  })),
+                  ...MORE_BLOCKS.map((item) => ({
+                    label: item.label, icon: item.icon, checked: active(item.format, item.value, formats),
+                    onSelect: () => setBlock(item.format, item.value),
+                  })),
+                  { label: 'Divider', icon: 'divider', onSelect: insertDivider },
+                ]}
               />
-            ))}
-          </ToolbarGroup>
-          <ToolbarGroup>
-            <ToolbarButton
-              ref={linkButtonRef}
-              item={{ label: 'Link', icon: 'link' }}
-              aria-pressed={active('link', true, formats)}
-              aria-expanded={linkOpen}
-              onClick={openLink}
-            />
-            <ToolbarButton item={{ label: 'Divider', icon: 'divider' }} onClick={insertDivider} />
-          </ToolbarGroup>
-          <ToolbarGroup>
-            <ToolbarButton
-              item={{ label: 'Undo', icon: 'undo', shortcut: `${SHORT_KEY}+Z` }}
-              disabled={!history.undo}
-              onClick={() => changeHistory('undo')}
-            />
-            <ToolbarButton
-              item={{ label: 'Redo', icon: 'redo', shortcut: `${SHORT_KEY}+Shift+Z` }}
-              disabled={!history.redo}
-              onClick={() => changeHistory('redo')}
-            />
-          </ToolbarGroup>
+            </ToolbarGroup>
           </div>
         </div>
         {linkOpen ? (

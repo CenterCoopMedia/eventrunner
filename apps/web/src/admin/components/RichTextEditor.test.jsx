@@ -39,8 +39,7 @@ describe('RichTextEditor', () => {
     expect(editor).toHaveAttribute('aria-required', 'true');
     const toolbar = screen.getByRole('toolbar', { name: 'answer formatting' });
     for (const name of [
-      'Bold', 'Italic', 'Underline', 'Strike', 'Inline code', 'Bulleted list', 'Numbered list',
-      'Quote', 'Code block', 'Link', 'Divider', 'Undo', 'Redo',
+      'Undo', 'Redo', 'Bold', 'Italic', 'Underline', 'Link', 'Bulleted list', 'Numbered list', 'More formatting',
     ]) {
       const button = screen.getByRole('button', { name });
       expect(toolbar).toContainElement(button);
@@ -49,7 +48,15 @@ describe('RichTextEditor', () => {
     }
     const style = screen.getByRole('combobox', { name: 'Text style' });
     expect(toolbar).toContainElement(style);
-    expect([...style.options].map((option) => option.text)).toEqual(['Paragraph', 'Heading 2', 'Heading 3', 'Heading 4']);
+    expect([...style.options].filter((option) => !option.disabled).map((option) => option.text))
+      .toEqual(['Paragraph', 'Heading 2', 'Heading 3', 'Heading 4']);
+    fireEvent.click(screen.getByRole('button', { name: 'More formatting' }));
+    const more = screen.getByRole('menu', { name: 'More formatting' });
+    expect([...more.querySelectorAll('[role^="menuitem"]')].map((item) => item.textContent))
+      .toEqual(['Strike', 'Inline code', 'Quote', 'Code block', 'Divider']);
+    fireEvent.keyDown(more, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More formatting' })).toHaveFocus();
     const bold = screen.getByRole('button', { name: 'Bold' });
     expect(bold).toHaveAttribute('aria-keyshortcuts', 'Control+B');
     fireEvent.focus(bold);
@@ -176,10 +183,29 @@ describe('RichTextEditor', () => {
     fireEvent.change(style, { target: { value: '' } });
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<h3>Title</h3><p>Body</p>'));
 
-    quill.setSelection(7, 4, 'user');
+    // A line a button styled shows its style, and Paragraph clears it.
+    fireEvent.click(screen.getByRole('button', { name: 'Bulleted list' }));
+    await waitFor(() => expect(style).toHaveValue('list'));
+    expect(style).toHaveDisplayValue('List');
+    fireEvent.change(style, { target: { value: '' } });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<h3>Title</h3><p>Body</p>'));
+    quill.setSelection(0, 8, 'user');
+    await waitFor(() => expect(style).toHaveValue('mixed'));
+    fireEvent.change(style, { target: { value: '' } });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<p>Title</p><p>Body</p>'));
+
+    quill.setSelection(6, 4, 'user');
     fireEvent.click(screen.getByRole('button', { name: 'Italic' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Italic' })).toHaveAttribute('aria-pressed', 'true'));
     expect(screen.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'false');
+
+    // A More menu item applies its format and then shows it as checked.
+    fireEvent.click(screen.getByRole('button', { name: 'More formatting' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Strike' })).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Strike' }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<p>Title</p><p><em><s>Body</s></em></p>'));
+    fireEvent.click(screen.getByRole('button', { name: 'More formatting' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Strike' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('shows field and link errors in the accessible descriptions', async () => {

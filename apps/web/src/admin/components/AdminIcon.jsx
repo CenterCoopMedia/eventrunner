@@ -41,6 +41,7 @@ export default function AdminIcon({ name, className = '' }) {
     link: <path d="M10 14a4 4 0 0 0 5.7 0l3.1-3.1a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3.1 3.1a4 4 0 0 0 5.7 5.7l1.2-1.2" />,
     divider: <><path d="M3 12h18" /><path d="M7 6h10M7 18h10" opacity="0.5" /></>,
     undo: <path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-4" />,
+    check: <path d="m5 12 5 5 9-10" />,
     redo: <path d="m15 14 5-5-5-5m5 5H9a5 5 0 0 0 0 10h4" />,
   };
   return (
