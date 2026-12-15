@@ -606,11 +606,11 @@ describe('ContentPage — search and section index on long pages', () => {
     // below — so only the other two sections are listed here.
     expect(within(index).getByRole('link', { name: 'Middle notes' })).toHaveAttribute(
       'href',
-      '#section-ls_middle',
+      '/long-sections#section-ls_middle',
     );
     expect(within(index).getByRole('link', { name: 'Closing' })).toHaveAttribute(
       'href',
-      '#section-ls_end',
+      '/long-sections#section-ls_end',
     );
   });
 
@@ -812,7 +812,7 @@ describe('ContentPage — search and section index on long pages', () => {
     const index = screen.getByRole('navigation', { name: 'Sections on this page' });
     expect(within(index).getByRole('link', { name: 'Venue map' })).toHaveAttribute(
       'href',
-      `#section-${VENUE_MAP_SECTION_ID}`,
+      `/map-gate#section-${VENUE_MAP_SECTION_ID}`,
     );
   });
 

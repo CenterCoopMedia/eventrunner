@@ -1,8 +1,25 @@
 // SectionIndexNav (issue #14 spec M7-14): a section list that marks the
-// section in view and moves focus correctly.
+// section in view, keeps the address on the chosen section and moves focus
+// correctly.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { render as renderDom, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router';
+import ScrollReset from './ScrollReset.jsx';
 import SectionIndexNav from './SectionIndexNav.jsx';
+
+/** Render on a page address that carries a query, as the app's router does. */
+function render(ui) {
+  return renderDom(ui, {
+    wrapper: ({ children }) => (
+      <MemoryRouter initialEntries={['/guide?topic=data']}>{children}</MemoryRouter>
+    ),
+  });
+}
+
+function Address() {
+  const { pathname, search, hash } = useLocation();
+  return <output aria-label="address">{`${pathname}${search}${hash}`}</output>;
+}
 
 /** A target heading a link can jump to — real pages give these a
  * tabIndex={-1} so focus can land on them (SectionHead.jsx / ContentPage.jsx). */
@@ -37,8 +54,8 @@ describe('SectionIndexNav', () => {
         />
       </>,
     );
-    expect(screen.getByRole('link', { name: 'Venue' })).toHaveAttribute('href', '#s1');
-    expect(screen.getByRole('link', { name: 'Travel' })).toHaveAttribute('href', '#s2');
+    expect(screen.getByRole('link', { name: 'Venue' })).toHaveAttribute('href', '/guide?topic=data#s1');
+    expect(screen.getByRole('link', { name: 'Travel' })).toHaveAttribute('href', '/guide?topic=data#s2');
   });
 
   it('marks nothing current when there is no IntersectionObserver in this environment', () => {
@@ -104,9 +121,11 @@ describe('SectionIndexNav', () => {
     vi.unstubAllGlobals();
   });
 
-  it('activating a link moves focus onto the target section heading', () => {
+  it('activating a link writes the section into the address and focuses its heading', () => {
     render(
       <>
+        <ScrollReset />
+        <Address />
         <Target id="s1" />
         <Target id="s2" />
         <SectionIndexNav
@@ -118,25 +137,13 @@ describe('SectionIndexNav', () => {
       </>,
     );
     fireEvent.click(screen.getByRole('link', { name: 'Travel' }));
+    expect(screen.getByRole('status', { name: 'address' })).toHaveTextContent('/guide?topic=data#s2');
     expect(document.activeElement).toHaveAttribute('id', 's2');
     expect(screen.getByRole('link', { name: 'Travel' })).toHaveAttribute(
       'aria-current',
       'location',
     );
     expect(screen.getByRole('link', { name: 'Venue' })).not.toHaveAttribute('aria-current');
-  });
-
-  it('does not navigate the browser on click', () => {
-    render(
-      <>
-        <Target id="s1" />
-        <SectionIndexNav sections={[{ id: 's1', label: 'Venue' }]} />
-      </>,
-    );
-    const link = screen.getByRole('link', { name: 'Venue' });
-    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
-    const prevented = !link.dispatchEvent(event);
-    expect(prevented).toBe(true);
   });
 
   it('tracks which section is in view through IntersectionObserver', () => {

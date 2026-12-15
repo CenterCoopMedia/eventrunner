@@ -107,8 +107,8 @@ export function fragmentId(hash) {
  * Move focus onto a fragment target, if it is the sort of element a reader
  * is meant to land on.
  *
- * A heading is exactly that, and it is also the shape SectionIndexNav
- * already focuses; it simply cannot ACCEPT focus without a tabindex, so one
+ * A heading is exactly that, and it is where a SectionIndexNav link sends
+ * the reader; it simply cannot ACCEPT focus without a tabindex, so one
  * is set here. `-1` keeps it out of the tab order, which is why leaving it
  * in place afterwards changes nothing a reader can observe.
  *
