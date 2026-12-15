@@ -119,6 +119,29 @@ describe('count-up', () => {
     expect(figure.textContent).toBe('1,200+ people');
     expect(figure.dataset.countUp).toBe('done');
   });
+
+  it('ends a count on the printed value when the reader turns on reduced motion', () => {
+    const frames = [];
+    window.requestAnimationFrame = (callback) => { frames.push(callback); return frames.length; };
+    window.cancelAnimationFrame = vi.fn();
+    let changed;
+    window.matchMedia = vi.fn((query) => ({
+      matches: query.includes('no-preference'),
+      media: query,
+      addEventListener: (type, listener) => { changed = listener; },
+      removeEventListener: vi.fn(),
+    }));
+    stop = startSiteMotion(document.documentElement);
+    const figure = document.getElementById('figure');
+    observing(figure).report([[figure, true]]);
+    frames.shift()(1000);
+    frames.shift()(1500);
+    expect(figure.textContent).not.toBe('1,200+ people');
+    changed({ matches: false });
+    expect(figure.textContent).toBe('1,200+ people');
+    expect(window.cancelAnimationFrame).toHaveBeenCalled();
+    expect(document.querySelector('[data-scroll-sentinel]')).toBeNull();
+  });
 });
 
 describe('watchSiteMotion', () => {

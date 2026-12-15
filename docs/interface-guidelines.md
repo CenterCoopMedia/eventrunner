@@ -86,7 +86,7 @@ Three things are **not** eyebrows and must never be "fixed" to satisfy this rule
 - A form `<label>` above its own input. That is a control label.
 - A meaningful image caption or credit inside the homepage hero's figure below 640px. It stays with its image before the title.
 
-Cards, boxes, and chrome: A public site's cards follow `config/theme.cards`: ruled (a rule opens each card, the default), sketch, or soft shadow, drawn on `.site-card` (`components/siteStyle.css`). The admin is ruled, and elevation there is tint, not shadow; its floating layers are the one exception (The admin surface, below).
+Cards, boxes, and chrome: A public site's cards follow `config/theme.cards`: ruled (a rule opens each card, the default), sketch, or soft shadow, drawn on `.site-card` by the site style's look stylesheet. The admin is ruled, and elevation there is tint, not shadow; its floating layers are the one exception (The admin surface, below).
 
 ## Headers
 

@@ -74,27 +74,37 @@ function numberNode(element) {
 /**
  * Count one figure up from zero to its printed value, easing out. The
  * printed value is restored at the end unless the page changed it meanwhile.
+ * Returns a function that ends the count at once on the printed value.
  */
 function countUp(element, duration) {
   const node = numberNode(element);
   const finalText = node?.nodeValue;
   const plan = finalText ? countUpPlan(finalText) : null;
   const view = element.ownerDocument.defaultView;
-  if (!plan || !view.requestAnimationFrame) return;
+  if (!plan || !view.requestAnimationFrame) return () => {};
   let written = finalText;
   let start = null;
+  let frame = 0;
   element.dataset.countUp = 'running';
+  const finish = () => {
+    if (frame) view.cancelAnimationFrame(frame);
+    frame = 0;
+    if (node.nodeValue === written) node.nodeValue = finalText;
+    element.dataset.countUp = 'done';
+  };
   const step = (now) => {
+    frame = 0;
     if (node.nodeValue !== written) return; // the page rewrote it; leave the new value
     start ??= now;
     const t = Math.min(1, (now - start) / duration);
     const eased = 1 - (1 - t) ** 3;
     written = t >= 1 ? finalText : plan.format(plan.target * eased);
     node.nodeValue = written;
-    if (t < 1) view.requestAnimationFrame(step);
+    if (t < 1) frame = view.requestAnimationFrame(step);
     else element.dataset.countUp = 'done';
   };
-  view.requestAnimationFrame(step);
+  frame = view.requestAnimationFrame(step);
+  return finish;
 }
 
 /**
@@ -112,6 +122,7 @@ export function startSiteMotion(root) {
   const view = doc.defaultView;
   const seen = new WeakSet();
   const countDuration = () => (root.dataset.movement === 'lively' ? 1600 : 1100);
+  const counting = new Set();
 
   const reveals = new view.IntersectionObserver((entries) => {
     let order = 0;
@@ -139,7 +150,7 @@ export function startSiteMotion(root) {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
       counts.unobserve(entry.target);
-      countUp(entry.target, countDuration());
+      counting.add(countUp(entry.target, countDuration()));
     }
   }, { threshold: 0.6 });
 
@@ -204,7 +215,18 @@ export function startSiteMotion(root) {
   mutations.observe(root, { childList: true, subtree: true });
   scan();
 
-  return () => {
+  // A reader who turns on reduced motion mid-visit gets the finished page.
+  let stopped = false;
+  const motionQuery = view.matchMedia(MOTION_QUERY);
+  const preference = (event) => { if (!event.matches) stop(); };
+  motionQuery.addEventListener?.('change', preference);
+
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    motionQuery.removeEventListener?.('change', preference);
+    for (const finish of counting) finish();
+    counting.clear();
     mutations.disconnect();
     if (frame) view.cancelAnimationFrame(frame);
     reveals.disconnect();
@@ -219,5 +241,6 @@ export function startSiteMotion(root) {
     root.style.removeProperty('--site-header-block');
     for (const element of root.querySelectorAll('[data-reveal-state]')) delete element.dataset.revealState;
   };
+  return stop;
 }
 

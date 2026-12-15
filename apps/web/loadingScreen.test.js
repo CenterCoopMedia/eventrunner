@@ -74,6 +74,24 @@ describe('loadingScreenHtml', () => {
     }
   });
 
+  it('gives way at once when the boot screen offers its reload button', async () => {
+    const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
+    document.body.innerHTML = `${html.replace(/<script>[\s\S]*?<\/script>/g, '')}<div id="root"><div id="app-boot"><button hidden>Reload this page</button></div></div>`;
+    sessionStorage.clear();
+    const savedMatchMedia = globalThis.matchMedia;
+    globalThis.matchMedia = () => ({ matches: true });
+    try {
+      scripts.forEach((script) => new Function(script)());
+      expect(document.getElementById('site-intro')).not.toBeNull();
+      document.querySelector('#app-boot button').hidden = false;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(document.getElementById('site-intro')).toBeNull();
+    } finally {
+      globalThis.matchMedia = savedMatchMedia;
+    }
+  });
+
   it('never takes the pointer and has no timer', () => {
     const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
     expect(html).toContain('pointer-events: none');

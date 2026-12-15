@@ -60,10 +60,17 @@ const SCRIPT = `(() => {
   const drawn = () => !document.getElementById('app-boot');
   let ready;
   const appDrawn = new Promise((resolve) => { ready = resolve; });
-  const observer = new MutationObserver(() => { if (drawn()) ready(); });
+  // A boot screen that offers its reload button is stuck: the intro gives
+  // way at once so the reader can see the message and the button.
+  const stuck = () => document.querySelector('#app-boot button:not([hidden])');
+  const observer = new MutationObserver(() => { if (drawn()) ready(); else if (stuck()) end(true); });
   // This runs before the parser reaches #app-boot, so the check waits
   // until the document is parsed; the app may already have drawn by then.
-  const watch = () => { if (drawn()) ready(); else observer.observe(document.getElementById('root') || document.body, { childList: true, subtree: true }); };
+  const watch = () => {
+    if (drawn()) ready();
+    else if (stuck()) end(true);
+    else observer.observe(document.getElementById('root') || document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch, { once: true }); else watch();
   Promise.all([entrance, appDrawn]).then(() => end(false));
 })();`;
