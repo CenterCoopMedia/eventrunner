@@ -55,10 +55,14 @@ export default function EventHero({
   // whatever the photograph (lib/backgroundOverlay.js).
   const shownLayout = src && !compact ? layout : 'split';
   const fullImage = shownLayout === 'image';
+  // Over a full-width photo a caption is plain text below it: hover and
+  // overlay captions stay with the split layout.
+  const placement = shownLayout !== 'split' && ['hover', 'overlay'].includes(image?.captionMode)
+    ? { ...image, captionMode: 'below' } : image;
   const rootRef = useRef(null);
   const scrim = useOverlayOpacity(rootRef, fade, fullImage);
   const figure = src ? <ImageFigure
-    placement={image}
+    placement={placement}
     assetPath={art.path}
     className="event-hero__figure"
     mediaClassName="event-hero__media"

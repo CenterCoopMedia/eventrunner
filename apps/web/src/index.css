@@ -2250,9 +2250,8 @@
   .event-hero--image .event-hero__media { position: absolute; block-size: auto; }
   .event-hero.event-hero--image .event-hero__art { inset: 0; inline-size: 100%; z-index: -2; border: 0; }
   .event-hero--image .event-hero__caption { position: static; order: 2; margin: auto var(--space-sm) var(--space-sm) auto; max-inline-size: min(26rem, calc(100% - 2 * var(--space-sm))); }
-  /* A band's caption sits on the photo's corner at every width, so the
-     captioned figure arriving later moves nothing. */
-  .event-hero--band .event-hero__caption { position: absolute; order: 0; margin: 0; max-inline-size: min(26rem, calc(100% - 2 * var(--space-sm))); }
+  /* A band's caption is text below the photo, so any length shows. */
+  .event-hero--band .event-hero__caption { position: static; margin: var(--space-2xs) var(--space-sm) 0; max-inline-size: none; }
   .event-hero__scrim { position: absolute; inset: 0; z-index: -1; background: rgb(var(--color-surface-rgb)); }
   /* The banner and stacked layouts (event-hero--band): the picture is a
      band in the hero's column, its height fixed before it loads so nothing
