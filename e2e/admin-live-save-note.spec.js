@@ -1,8 +1,10 @@
+/* global requestAnimationFrame */
 // The settings save bar says that saving updates the live site (#2002). On
 // the coming-soon editor, at desktop and phone width, on a slow network with
 // no cache: an edit brings up the bar with that line beside Save changes,
 // whole and on screen, and neither the load nor the edit moves the page
-// (layout shift 0). Nothing is saved: the edit is discarded.
+// (layout shift 0; closing the first-visit tour is left out). Nothing is
+// saved: the edit is discarded.
 import { test, expect } from '@playwright/test';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 import { expectTextFits } from './reflow.mjs';
@@ -45,11 +47,16 @@ for (const { name, width, height } of [
       await page.goto('/admin/settings/coming-soon');
       const label = page.getByRole('textbox', { name: /^Label/ });
       await expect(label).toBeEditable(SLOW_LOAD);
-      const endTour = page.getByRole('button', { name: 'End tour', exact: true });
-      if (await endTour.isVisible()) await endTour.click();
       const loaded = await page.evaluate(() => globalThis.__shift);
       console.log(`live save note ${name} load CLS ${loaded.load.toFixed(4)}`);
       expect(Number(loaded.load.toFixed(2))).toBe(0);
+      // A first visit opens the tour above the page. Closing it moves the
+      // page, which is not what this measures, so the edit is measured from
+      // the frame after the tour is gone.
+      const endTour = page.getByRole('button', { name: 'End tour', exact: true });
+      if (await endTour.isVisible()) await endTour.click();
+      await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+      const before = await page.evaluate(() => ({ ...globalThis.__shift }));
 
       await label.fill('Opening in spring');
       const bar = page.getByRole('region', { name: 'Unsaved changes' });
@@ -57,9 +64,10 @@ for (const { name, width, height } of [
       await expectTextFits(bar.getByText(LIVE));
       await expect(bar.getByRole('button', { name: 'Save changes' })).toHaveAccessibleDescription(LIVE);
       const after = await page.evaluate(() => globalThis.__shift);
-      console.log(`live save note ${name} CLS after the edit: load ${after.load.toFixed(4)}, input ${after.input.toFixed(4)}`);
-      expect(Number(after.load.toFixed(2))).toBe(0);
-      expect(Number(after.input.toFixed(2))).toBe(0);
+      const edit = { load: after.load - before.load, input: after.input - before.input };
+      console.log(`live save note ${name} CLS after the edit: load ${edit.load.toFixed(4)}, input ${edit.input.toFixed(4)}`);
+      expect(Number(edit.load.toFixed(2))).toBe(0);
+      expect(Number(edit.input.toFixed(2))).toBe(0);
 
       await bar.getByRole('button', { name: 'Discard' }).click();
       await expect(bar).toBeHidden();
