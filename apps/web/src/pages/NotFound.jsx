@@ -5,6 +5,7 @@ import { usePublicContent as useContent } from '../contexts/PublicLanguageProvid
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { buildNavItems, SYSTEM_PAGES } from '../lib/siteNavigation.js';
 import { primaryActionClass } from '../components/controlClasses.js';
+import Motif, { useMotifArt } from '../components/editorial/Motif.jsx';
 import './NotFound.css';
 
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
@@ -98,6 +99,10 @@ export default function NotFound() {
   const { pages } = useContent();
   const { eventConfig, features } = useEventConfig();
   const reducedMotion = useSyncExternalStore(subscribeMotion, getReducedMotion, getServerReducedMotion);
+  // Only owner-uploaded empty-state art shows here; with none, the page is unchanged.
+  // No separate opt-in: when this shipped no client had empty-state art saved,
+  // so no live 404 page changed, and the Branding hint names this placement.
+  const art = useMotifArt('empty-state');
   const nav = buildNavItems(pages, features);
   const destinations = [SYSTEM_PAGES.schedule.to, SYSTEM_PAGES.speakers.to]
     .map((to) => nav.find((item) => !item.custom && item.to === to))
@@ -106,6 +111,7 @@ export default function NotFound() {
   return (
     <section className="not-found" aria-labelledby="not-found-title">
       <div className="not-found__intro">
+        {art ? <Motif slot="empty-state" src={art} className="not-found__art" /> : null}
         <h1 id="not-found-title">Page not found</h1>
         <p className="not-found__code">404 / This page missed its cue.</p>
         <p className="not-found__description">

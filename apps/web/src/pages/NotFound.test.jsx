@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import NotFound from './NotFound.jsx';
+import EventConfigContext from '../contexts/eventConfigContextObject.js';
 
 const state = vi.hoisted(() => ({ pages: [], features: {}, name: 'Example conference' }));
 vi.mock('../contexts/ContentContext.jsx', () => ({ useContent: () => ({ pages: state.pages }) }));
@@ -11,6 +12,9 @@ vi.mock('../contexts/EventConfigContext.jsx', () => ({
 const schedule = { id: 'schedule', label: 'Program', path: '/schedule', order: 1, visible: true, systemPage: true };
 const speakers = { id: 'speakers', label: 'Speakers', path: '/speakers', order: 2, visible: true, systemPage: true };
 const view = () => render(<MemoryRouter><NotFound /></MemoryRouter>);
+const viewWithTheme = (theme) => render(
+  <EventConfigContext.Provider value={{ theme }}><MemoryRouter><NotFound /></MemoryRouter></EventConfigContext.Provider>,
+);
 let media;
 let listeners;
 const ticketButton = () => screen.getByRole('button', { name: 'Swing the decorative ticket' });
@@ -191,5 +195,38 @@ describe('the missing-ticket recovery page', () => {
     expect(screen.getByRole('link', { name: 'Go to the home page' }).getAttribute('href')).toBe('/');
     expect(screen.getAllByRole('link')).toHaveLength(3);
     expect(() => unmount()).not.toThrow();
+  });
+  it('shows the event’s uploaded empty-state art as reserved, decorative decoration', () => {
+    const { container } = viewWithTheme({ motifArt: { 'empty-state': 'branding/a1b2/plate.png' } });
+    const art = container.querySelector('[data-motif-slot="empty-state"]');
+    expect(art.tagName).toBe('IMG');
+    expect(art.getAttribute('src')).toContain('branding%2Fa1b2%2Fplate.png');
+    expect(art.getAttribute('alt')).toBe('');
+    expect(art.getAttribute('aria-hidden')).toBe('true');
+    // The slot class fixes the block size, so the image cannot shift the layout.
+    expect(art).toHaveClass('motif-art', 'motif-art--empty-state', 'not-found__art');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Page not found');
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+  it('draws uploaded SVG art as a decorative mask in the same slot', () => {
+    const { container } = viewWithTheme({ motifArt: { 'empty-state': 'branding/a1b2/plate.svg' } });
+    const art = container.querySelector('[data-motif-slot="empty-state"]');
+    expect(art.tagName).toBe('SPAN');
+    expect(art).toHaveClass('motif', 'motif--empty-state', 'motif--uploaded', 'not-found__art');
+    expect(art.getAttribute('aria-hidden')).toBe('true');
+  });
+  it('renders exactly as before when no empty-state art is set', () => {
+    // Recorded from the page before the empty-state slot existed, so a change
+    // to the no-art page fails here instead of passing on both sides.
+    const before = view();
+    expect(before.container.innerHTML).toMatchInlineSnapshot(`"<section class="not-found" aria-labelledby="not-found-title"><div class="not-found__intro"><h1 id="not-found-title">Page not found</h1><p class="not-found__code">404 / This page missed its cue.</p><p class="not-found__description">The address may be mistyped, or the page may have moved. Your next stop is still here.</p><a class="public-action control-tint aria-pressed:font-bold aria-checked:font-bold aria-selected:font-bold touch-target inline-flex items-center justify-center gap-xs rounded-brand border-hairline border-transparent bg-accent px-md py-xs font-data text-caption font-semibold text-surface" href="/" data-discover="true">Go to the home page</a></div><div class="not-found__scene"><button type="button" class="not-found__ticket-control" aria-label="Swing the decorative ticket"><span class="not-found__hanging" data-dragging="false" data-replay="false" style="--ticket-angle: 0deg;" aria-hidden="true"><span class="not-found__cord"></span><span class="not-found__ticket bg-surface text-text-primary"><span class="not-found__eyelet"></span><span class="not-found__event">Example conference</span><span class="not-found__number">404</span><span class="not-found__ticket-caption">Page not found</span><span class="not-found__stub"><span class="not-found__barcode"></span><span>Not an admission ticket</span></span></span></span></button><p class="not-found__hint">Drag the ticket, or select it to give it a swing.</p></div><nav class="not-found__destinations" aria-label="Find your next stop"><h2>Find your next stop</h2><div class="not-found__links"><a class="not-found__destination" href="/schedule" data-discover="true"><span class="not-found__index" aria-hidden="true">01</span><span><strong>Program</strong><span class="not-found__link-detail">Browse sessions, times and the event program.</span></span><span aria-hidden="true">↗</span></a><a class="not-found__destination" href="/speakers" data-discover="true"><span class="not-found__index" aria-hidden="true">02</span><span><strong>Speakers</strong><span class="not-found__link-detail">Meet the people taking the stage.</span></span><span aria-hidden="true">↗</span></a></div></nav></section>"`);
+    const plain = before.container.innerHTML;
+    before.unmount();
+    for (const theme of [{}, { motifArt: {} }, { motifArt: { 'empty-state': '' }, motifSet: 'botanical' }]) {
+      const { container, unmount } = viewWithTheme(theme);
+      expect(container.querySelector('[data-motif-slot]')).toBeNull();
+      expect(container.innerHTML).toBe(plain);
+      unmount();
+    }
   });
 });

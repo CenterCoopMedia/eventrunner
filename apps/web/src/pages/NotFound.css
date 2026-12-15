@@ -1,5 +1,6 @@
 .not-found { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-xl); padding-block: var(--space-xl); }
 .not-found__intro { align-self: center; }
+.not-found__art { margin-block-end: var(--space-lg); }
 .not-found__code { font-family: var(--font-mono); font-size: var(--text-caption); margin-block: var(--space-md); }
 .not-found__intro h1 { font-family: var(--font-heading); font-size: var(--text-nameplate); line-height: 1.04; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .not-found__description { margin-block: var(--space-lg); font-size: var(--text-lead); }

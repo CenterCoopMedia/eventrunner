@@ -126,6 +126,7 @@ export const FONT_SETS = {
   'overpass-mono': "'Overpass Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
   'libre-franklin':
     "'Libre Franklin', 'Franklin Gothic', 'Helvetica Neue', Helvetica, Arial, sans-serif",
+  'young-serif': "'Young Serif', Georgia, serif",
 };
 
 // config/theme.radius id → [--radius-base, --radius-large] (ADR 0001, decision 10).
