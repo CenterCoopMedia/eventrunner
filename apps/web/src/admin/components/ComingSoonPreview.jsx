@@ -1,6 +1,12 @@
 // The coming-soon editor's preview: the public ComingSoon component, drawn
 // with the editor's unsaved values in the same inert frame the page editor
 // uses (ThemeProof PreviewFrame).
+//
+// Fit draws the frame at the column's width, which leaves a 1280px desktop
+// page too small to proofread in a narrow workspace. Actual size draws it at
+// its true width and the region scrolls, by touch, wheel or keyboard (the
+// region takes focus), as the theme preview does (#2003). Nothing leaves
+// the editor, so the unsaved values and the focus stay where they are.
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AuthContext from '../../contexts/AuthContext.jsx';
 import EventConfigContext, { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -36,6 +42,7 @@ export default function ComingSoonPreview({ page }) {
   const [root, setRoot] = useState(null);
   usePublicThemeScope(root, SCOPE_ID);
   const viewport = VIEWPORTS[width];
+  const [fit, setFit] = useState(true);
 
   const regionRef = useRef(null);
   const [columnWidth, setColumnWidth] = useState(0);
@@ -47,9 +54,10 @@ export default function ComingSoonPreview({ page }) {
     const observer = observeSize(region, measure);
     return () => observer.disconnect();
   }, []);
-  const scale = columnWidth > 0
+  const fitScale = columnWidth > 0
     ? Math.min(1, Math.max(0.1, (columnWidth - FRAME_RULE) / viewport.width))
     : FALLBACK_SCALE[width];
+  const scale = fit ? fitScale : 1;
 
   return (
     <section className="admin-page-preview min-w-0" aria-labelledby="admin-coming-soon-preview-title">
@@ -60,6 +68,12 @@ export default function ComingSoonPreview({ page }) {
           options={[{ value: 'desktop', label: 'Desktop' }, { value: 'phone', label: 'Phone' }]}
           value={width}
           onChange={setWidth}
+        />
+        <ControlGroup
+          label="Scale"
+          options={[{ value: true, label: 'Fit' }, { value: false, label: 'Actual size' }]}
+          value={fit}
+          onChange={setFit}
         />
       </div>
       <p className="admin-page-preview__note">
