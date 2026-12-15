@@ -28,8 +28,8 @@
 #      `firebase emulators:exec`, with the same env vars
 #      scripts/dev/run-e2e.sh exports (console email provider, demo project
 #      id, the E2E_MAIL_FILE the OTP sign-in reads its code from) — under
-#      the shared /tmp/eventrunner-heavy.lock. Ports come from
-#      scripts/dev/e2e-ports.cjs (E2E_PORT_SLOT), as in run-e2e.sh.
+#      the shared /tmp/eventrunner-heavy.lock. Ports are free ones picked by
+#      scripts/dev/emulators.cjs, as in run-e2e.sh.
 #      (run-e2e.sh itself is not reused directly: it always runs the WHOLE
 #      e2e/ suite and does not forward a test-file argument.)
 #   3. Deletes e2e/zz-capture.spec.mjs from the worktree afterwards, whether
@@ -91,10 +91,6 @@ export EVENT_SLUG="e2e-suite"
 export EVENT_EMAIL_PROVIDER=console
 export EVENT_TICKETING_PROVIDER=manual
 export EVENT_OPERATOR_NOTIFIER=none
-ports_env="$(node scripts/dev/e2e-ports.cjs env)"
-eval "$ports_env"
-export EVENT_PUBLIC_URL="$E2E_APP_URL"
-export EVENT_ALLOWED_ORIGINS="$E2E_APP_URL"
 export EVENT_STORAGE_BUCKET="${EVENT_FIREBASE_PROJECT_ID}.appspot.com"
 export FUNCTIONS_EMULATOR=true
 
@@ -105,9 +101,10 @@ export CAPTURE_OUT_DIR="$OUT_DIR"
 echo "capture.sh: worktree=$WORKTREE plan=$PLAN_JSON out=$OUT_DIR"
 
 set +e
-flock /tmp/eventrunner-heavy.lock npx --no-install firebase --config "$E2E_FIREBASE_CONFIG" emulators:exec \
+flock /tmp/eventrunner-heavy.lock node scripts/dev/emulators.cjs exec \
   --only firestore,storage,auth,functions \
   --project "$EVENT_FIREBASE_PROJECT_ID" \
+  --app-url-env EVENT_PUBLIC_URL,EVENT_ALLOWED_ORIGINS \
   "npx playwright test e2e/zz-capture.spec.mjs" 2>&1 | tee "$LOG"
 status="${PIPESTATUS[0]}"
 set -e

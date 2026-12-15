@@ -21,7 +21,7 @@
     "test:web": "npm run test -w apps/web && npm run test:console",
     "test:console": "npm run test -w console/web",
     "firebase": "firebase",
-    "test:rules": "npm run firebase -- emulators:exec --only firestore,storage --project demo-run-of-show \"vitest run --config vitest.rules.config.js\"",
+    "test:rules": "node scripts/dev/emulators.cjs exec --only firestore,storage --project demo-run-of-show \"vitest run --config vitest.rules.config.js\"",
     "test:e2e": "bash scripts/dev/run-e2e.sh",
     "build:console": "npm run build -w console/web"
   },

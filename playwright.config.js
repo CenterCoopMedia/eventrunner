@@ -13,11 +13,11 @@
 // only, PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers locally; the CI workflow
 // installs its own copy explicitly — see .github/workflows/ci.yml `e2e`).
 import { defineConfig, devices } from '@playwright/test';
-import e2ePortSettings from './scripts/dev/e2e-ports.cjs';
+import emulatorRun from './scripts/dev/emulators.cjs';
 
-const { e2eAppUrl, e2ePorts, portOffset } = e2ePortSettings;
-const APP_URL = e2eAppUrl();
-const PORTS = e2ePorts();
+const { runAppUrl, runPorts } = emulatorRun;
+const APP_URL = runAppUrl();
+const PORTS = runPorts();
 const PROJECT_ID = process.env.EVENT_FIREBASE_PROJECT_ID || 'demo-run-of-show';
 const REGION = process.env.EVENT_FIREBASE_REGION || 'us-central1';
 const textSettings = process.env.PLAYWRIGHT_TEXT_SETTINGS === 'true';
@@ -134,7 +134,9 @@ export default defineConfig({
       VITE_FIREBASE_APP_ID: '1:000000000000:web:0000000000000000000000',
       VITE_FIREBASE_REGION: REGION,
       VITE_USE_EMULATORS: 'true',
-      VITE_E2E_PORT_OFFSET: String(portOffset()),
+      VITE_AUTH_EMULATOR_PORT: String(PORTS.auth),
+      VITE_FIRESTORE_EMULATOR_PORT: String(PORTS.firestore),
+      VITE_STORAGE_EMULATOR_PORT: String(PORTS.storage),
       VITE_FUNCTIONS_ORIGIN: `http://127.0.0.1:${PORTS.functions}/${PROJECT_ID}/${REGION}`,
     },
   },

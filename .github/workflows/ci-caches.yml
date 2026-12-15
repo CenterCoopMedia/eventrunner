@@ -101,4 +101,4 @@ jobs:
           key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Download the emulators
         if: steps.emulators.outputs.cache-hit != 'true'
-        run: npm run firebase -- emulators:exec --only firestore,storage --project demo-run-of-show true
+        run: node scripts/dev/emulators.cjs exec --only firestore,storage --project demo-run-of-show true

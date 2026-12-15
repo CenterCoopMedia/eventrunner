@@ -45,12 +45,6 @@ export EVENT_SLUG="e2e-suite"
 export EVENT_EMAIL_PROVIDER=console
 export EVENT_TICKETING_PROVIDER=manual
 export EVENT_OPERATOR_NOTIFIER=none
-# Ports come from scripts/dev/e2e-ports.cjs; set E2E_PORT_SLOT to run a
-# second suite on the same machine.
-ports_env="$(node scripts/dev/e2e-ports.cjs env)"
-eval "$ports_env"
-export EVENT_PUBLIC_URL="$E2E_APP_URL"
-export EVENT_ALLOWED_ORIGINS="$E2E_APP_URL"
 export EVENT_STORAGE_BUCKET="${EVENT_FIREBASE_PROJECT_ID}.appspot.com"
 export FUNCTIONS_EMULATOR=true
 # Arguments go on to `playwright test`, for example one spec file.
@@ -58,9 +52,12 @@ spec_args=""
 if [ "$#" -gt 0 ]; then spec_args=" $(printf '%q ' "$@")"; fi
 # Bounds the Functions emulator's idle workers (#1436); see the file.
 export NODE_OPTIONS="--require \"$PWD/scripts/dev/emulator-worker-cap.cjs\"${NODE_OPTIONS:+ $NODE_OPTIONS}"
-npm run firebase -- --config "$E2E_FIREBASE_CONFIG" emulators:exec \
+# Every emulator and the dev server get free ports (scripts/dev/emulators.cjs),
+# so suites in other checkouts on this machine run at the same time.
+node scripts/dev/emulators.cjs exec \
   --only firestore,storage,auth,functions \
   --project "$EVENT_FIREBASE_PROJECT_ID" \
+  --app-url-env EVENT_PUBLIC_URL,EVENT_ALLOWED_ORIGINS \
   "npx playwright test${PLAYWRIGHT_SHARD:+ --shard=$PLAYWRIGHT_SHARD}${spec_args}" 2>&1 | tee "$LOG"
 status="${PIPESTATUS[0]}"
 

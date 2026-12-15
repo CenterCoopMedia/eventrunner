@@ -2,8 +2,8 @@
 # tasks/director/capture.sh). One e2e run per checkout: two runs in one
 # checkout would share e2e/.tmp (mail file and log), test-results, the
 # generated test fixtures and the Vite cache. A second run on this machine
-# goes in another checkout with its own E2E_PORT_SLOT
-# (scripts/dev/e2e-ports.cjs).
+# goes in another checkout; each run picks its own free ports
+# (scripts/dev/emulators.cjs).
 #
 # flock holds the lock on an open file, so the kernel drops it when the last
 # process holding fd 9 ends. There is no stale lock to take over. The
@@ -20,7 +20,7 @@ e2e_lock_checkout() {
   mkdir -p "$1/e2e/.tmp"
   exec 9>"$lock"
   if ! flock -n 9; then
-    echo "$2: an e2e run is already using $1. Run it from another checkout with its own E2E_PORT_SLOT. To see what holds it: lsof $lock" >&2
+    echo "$2: an e2e run is already using $1. Run it from another checkout. To see what holds it: lsof $lock" >&2
     exit 1
   fi
 }
