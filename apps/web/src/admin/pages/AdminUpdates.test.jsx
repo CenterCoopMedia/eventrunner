@@ -782,6 +782,18 @@ describe('the category and the featured flag (issue 191)', () => {
     ]);
   });
 
+  it('says what Pin and Feature will do, and which featured update leads (issue 2010)', async () => {
+    await renderAt('/admin/updates/published');
+    await pushUpdates([TAGGED, PUBLISHED], [{ ...TAGGED, status: 'clean' }, PUBLISHED_CLEAN]);
+    await screen.findByRole('heading', { level: 2, name: 'Doors open at nine' });
+    expect(screen.getByText('This update will be listed by its date, newest first.')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Feature this update at the head of the list'));
+    expect(screen.getByText('“Arrival notes” will stay under “Featured”, because it is pinned. This update will be listed by its date, newest first.')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Pin this update to the top of the list'));
+    // Pinned too, and newer than the other featured update, so this one leads.
+    expect(screen.getByText('This update will appear alone under “Featured”, above the whole list.')).toBeInTheDocument();
+  });
+
   it('round trips a category and the featured flag through the editor', async () => {
     await renderAt('/admin/updates/tagged');
     await pushUpdates([TAGGED, { ...PUBLISHED, category: 'Program' }], [{ ...TAGGED, status: 'clean' }, { ...PUBLISHED_CLEAN, category: 'Program' }]);
