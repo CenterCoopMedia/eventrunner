@@ -127,7 +127,8 @@ test.describe.serial('CMS edit -> publish -> public visibility', () => {
     const records = page.getByRole('region', { name: 'Records' });
     await expect(records.getByRole('link')).toHaveCount(1);
     await records.getByRole('link').click();
-    await expect(page).toHaveURL(/\/admin\/versions\/cmsContent\/hero__subtitle$/);
+    // The record's address carries the list's search back (#2008).
+    await expect(page).toHaveURL((url) => url.pathname === '/admin/versions/cmsContent/hero__subtitle' && url.searchParams.get('q') === newSubtitle);
 
     const versions = page.getByRole('list', { name: 'Versions' }).getByRole('listitem');
     const latest = versions.first();
