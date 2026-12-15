@@ -5,4 +5,5 @@ export default {
   // Scope to the mounted page so this sheet can stay cached between routes.
   important: ':where(html:has(.specimen-book))',
   content: [...WEB_CONTENT, `!${ADMIN_CONTENT}`, `!${ADMIN_SPECIMEN_CONTENT}`],
+  blocklist: [],
 };

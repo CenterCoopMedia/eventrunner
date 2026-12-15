@@ -6,4 +6,6 @@ export default {
   // Scope to the document so controls in admin portals get the same utilities.
   important: ':where(html:has(.admin-room))',
   content: WEB_CONTENT,
+  // The admin uses these, so it keeps them (tailwind.config.js blocklist).
+  blocklist: [],
 };
