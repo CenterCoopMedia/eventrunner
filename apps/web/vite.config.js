@@ -174,6 +174,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/update',
       'shared/updateContent',
       'shared/seed',
+      'shared/seedCount',
       'shared/slug',
       'shared/email',
       'shared/readiness',

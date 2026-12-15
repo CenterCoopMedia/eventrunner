@@ -341,9 +341,17 @@ test('re-running with a new --admin extends the list instead of replacing it', a
 test('countSeeded counts the live seeded blocks the readiness table reports', async () => {
   const db = makeFakeDb();
   const config = docs();
-  const content = buildSeedContent({ pages: defaultPages(), docs: config, tierA: TIER_A, seededAt: 'T0' });
+  // The When fact as an event with dates seeds it: filled from config/event
+  // and kept the seed's on purpose (#2007 review), so seeded but not counted.
+  const content = buildSeedContent({ pages: defaultPages(), docs: config, tierA: TIER_A, seededAt: 'T0' })
+    .map((doc) => (doc.id === 'info__when' ? { ...doc, value: 'June 1–2' } : doc));
   await seedCollection({ db, store, collection: 'cmsContent', docs: content, now });
-  assert.equal(await countSeeded({ db }), content.length);
+  // Every seeded block but the two the settings fill: the event name and
+  // the dates. The fixture's support address is the seed's fallback, so the
+  // contact links still count.
+  const filled = new Set(['hero__title', 'info__when']);
+  assert.ok(content.every((doc) => doc.seeded === true));
+  assert.equal(await countSeeded({ db }), content.filter((doc) => !filled.has(doc.id)).length);
 });
 
 // REMOVING A SEED THE PLATFORM NO LONGER SHIPS (Codex review of the

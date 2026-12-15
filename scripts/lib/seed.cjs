@@ -29,6 +29,7 @@
 
 const { VENUE_MAP_SECTION_ID, venueAddress } = require('shared/venue');
 const { SEED_WHEN_PLACEHOLDER } = require('shared/seed');
+const { SEED_FALLBACK_EMAIL } = require('shared/seedCount');
 const { builtInSectionBlockTypes } = require('shared/page');
 const { DEFAULT_LATEST_UPDATES_COUNT } = require('shared/update');
 const { buildLegalContent } = require('./legal.cjs');
@@ -607,12 +608,12 @@ const CONFIG_SEEDS = Object.freeze({
   'footer.contact_link': ({ event }) => ({
     group: 'About',
     label: 'Contact the organizers',
-    url: `mailto:${event.legal?.supportEmail || 'support@example.org'}`,
+    url: `mailto:${event.legal?.supportEmail || SEED_FALLBACK_EMAIL}`,
   }),
   'contact_channels.support': ({ event }) => ({
     group: 'Email',
     label: 'Email the organizers',
-    url: `mailto:${event.legal?.supportEmail || 'support@example.org'}`,
+    url: `mailto:${event.legal?.supportEmail || SEED_FALLBACK_EMAIL}`,
   }),
   'conduct_reporting.how_to_report': ({ event }) => ({
     value:

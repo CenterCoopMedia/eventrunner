@@ -7,7 +7,9 @@ const path = require('node:path');
 
 const {
   defaultPages, buildSeedContent, placeholderBlock, LEGAL_PAGE_IDS, OBSOLETE_CONTENT_IDS, REPLACED_CONTENT_IDS,
+  internals: { CONFIG_SEEDS },
 } = require('./seed.cjs');
+const { CONFIG_SEED_KEYS } = require('shared/seedCount');
 const { pageHeading } = require('shared/page');
 const { buildConfigDocs } = require('./answers.cjs');
 const { validatePageDoc } = require('../../functions/src/cms/pages.cjs');
@@ -612,4 +614,8 @@ test('every replacement is a block this release seeds, and every predecessor is 
       assert.equal(seededIds.has(predecessor), false, `${predecessor} is no longer seeded`);
     }
   }
+});
+
+test('shared/seed names exactly the blocks init builds from the settings', () => {
+  assert.deepEqual([...CONFIG_SEED_KEYS].sort(), Object.keys(CONFIG_SEEDS).sort());
 });

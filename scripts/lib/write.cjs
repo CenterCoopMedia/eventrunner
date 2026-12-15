@@ -26,6 +26,7 @@ const { syncSectionContent } = require('../../functions/src/cms/sectionVisibilit
 // visible. Defined once in shared/seed, because the functions and the web
 // read it back to decide whose a document is (adversarial review, 2026-09-24).
 const { SEED_ACTOR } = require('shared/seed');
+const { countsAsSeeded } = require('shared/seedCount');
 
 /**
  * Write the `config/*` documents (§5.1 steps b–c).
@@ -530,15 +531,17 @@ async function seedEmailTemplateOverrides({ db, docs, dryRun = false, now = Date
 }
 
 /**
- * Count live `cmsContent` docs still flagged `seeded: true` — the
- * launch-readiness seeded-content row (§5.1.1).
+ * Count live `cmsContent` docs the launch-readiness seeded-content row
+ * (§5.1.1) counts (shared/seed countsAsSeeded). A seeded block filled from
+ * config/event (the When fact, the venue) stays the seed's on purpose:
+ * editing it would stop the home page reading the dates live (#2007 review).
  *
  * @param {{ db: object, collection?: string }} args
  * @returns {Promise<number>}
  */
 async function countSeeded({ db, collection = 'cmsContent' }) {
   const snap = await db.collection(collection).where('seeded', '==', true).get();
-  return snap.size ?? snap.docs.length;
+  return snap.docs.filter((doc) => countsAsSeeded(doc.data())).length;
 }
 
 /**

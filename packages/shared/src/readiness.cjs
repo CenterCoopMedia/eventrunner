@@ -52,7 +52,7 @@ function evaluateReadiness({
     seededContentCount <= seededThreshold,
     `${seededContentCount} seeded block${seededContentCount === 1 ? '' : 's'} remain ` +
       `(threshold ${seededThreshold})`,
-    'Replace the remaining [Replace] blocks in the admin CMS; editing a block clears its seeded flag.',
+    'Replace the remaining [Replace] blocks in the admin CMS; publishing an edited block clears its seeded flag.',
   );
 
   const placeholders = Array.isArray(theme?.placeholderLogos) ? theme.placeholderLogos : [];

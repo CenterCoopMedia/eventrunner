@@ -42,6 +42,7 @@ import {
 } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import SetupPlaceholderBlocks from '../components/SetupPlaceholderBlocks.jsx';
 
 const stepPath = (step) => `/admin/setup/${step.slug}`;
 
@@ -134,6 +135,7 @@ function SetupStep({ steps, index, isOperator, onLegalSaved, headingRef }) {
         </div>
       ) : null}
       {signOff ? <LegalSignOff onSaved={onLegalSaved} /> : null}
+      {!step.ready && step.id === 'seeded' ? <SetupPlaceholderBlocks /> : null}
       <StepPager
         previous={previous}
         next={next}

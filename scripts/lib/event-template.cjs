@@ -27,7 +27,8 @@ const { APPROVAL_FEATURE_KEYS, KNOWN_FEATURE_KEYS } = require('shared/config');
 const { validatePageDoc } = require('../../functions/src/cms/pages.cjs');
 const { ownVisible } = require('../../functions/src/cms/sectionVisibility.cjs');
 const { BLOCK_TYPES } = require('shared/blockTypes');
-const { LEGAL_PAGE_IDS, defaultPages, internals: { CONFIG_SEEDS } } = require('./seed.cjs');
+const { LEGAL_PAGE_IDS, defaultPages } = require('./seed.cjs');
+const { isConfigSeed } = require('shared/seedCount');
 const { BRANDING_ASSETS } = require('./branding.cjs');
 
 const TEMPLATE_KIND = 'eventrunner-event-template';
@@ -252,11 +253,6 @@ const PUBLIC_INTAKE_FEATURES = Object.freeze([
 
 const EMAIL_IN_TEXT_RE = /mailto:|[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}/i;
 
-/** True for a content block init builds from configuration on every apply. */
-function isConfigDerived(block) {
-  return Boolean(CONFIG_SEEDS[`${block?.section}.${block?.field}`]);
-}
-
 /** The placeholder Storage paths init uploads into every project. */
 const PLACEHOLDER_PATHS = new Set(Object.keys(BRANDING_ASSETS));
 
@@ -451,7 +447,7 @@ async function exportTemplate({ db, projectId, pageIds = null, now = Date.now })
     // A block init builds from configuration (the title, the dates, the
     // venue, the contact links) is built again from the new event's
     // settings on every apply. Carrying it could only carry old values.
-    if (isConfigDerived(data)) continue;
+    if (isConfigSeed(data)) continue;
     if (referencesStorage(picked.value)) {
       // A block that shows a stored file stays behind; the operator copies
       // the file into the new bucket and adds the block again there.
@@ -653,7 +649,7 @@ function parseTemplateFile(text) {
     if (typeof block.id !== 'string' || block.id !== `${block.section}__${block.field}`) {
       errors.push(`${at}: id must be <section>__<field>`);
     }
-    if (isConfigDerived(block)) {
+    if (isConfigSeed(block)) {
       errors.push(`${at}: built from the new event's settings on apply; leave it out of the template`);
     }
     const owner = sectionOwner.get(block.section);
@@ -868,7 +864,7 @@ function mergeTemplateContent({ generated, template, configDerived = [], seededA
     if (LEGAL_PAGE_IDS.includes(page.id)) continue;
     for (const section of page.sections || []) templateSections.add(section.id);
   }
-  const fresh = generated.filter((doc) => !templateSections.has(doc.section) || isConfigDerived(doc));
+  const fresh = generated.filter((doc) => !templateSections.has(doc.section) || isConfigSeed(doc));
   const freshIds = new Set(fresh.map((doc) => doc.id));
   // A settings-built block for a section the merged pages hold is always
   // built fresh, even when the template page no longer lists the field.
@@ -879,7 +875,7 @@ function mergeTemplateContent({ generated, template, configDerived = [], seededA
     }
   }
   const reused = template.content
-    .filter((doc) => !freshIds.has(doc.id) && !isConfigDerived(doc))
+    .filter((doc) => !freshIds.has(doc.id) && !isConfigSeed(doc))
     .map((doc) => ({ ...doc, seeded: true, seededAt }));
   return [...fresh, ...reused];
 }
@@ -931,6 +927,6 @@ module.exports = {
   mergeTemplateContent,
   templateReadinessRows,
   pageSetErrors,
-  isConfigDerived,
+  isConfigSeed,
   internals: { pickEvent, pickTheme, pickContent, referencesStorage, leafPaths, storageObjectPath, systemPageErrors },
 };
