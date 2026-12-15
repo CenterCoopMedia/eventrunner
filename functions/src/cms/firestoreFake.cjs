@@ -174,13 +174,13 @@ function makeFakeDb(seed = {}) {
         return query(col, [...filters, { field, op, value }], order, limitN, startAfterValue, fields);
       },
       orderBy(field, direction = 'asc') {
-        return query(col, filters, { field, direction }, limitN, startAfterValue, fields);
+        return query(col, filters, [...(order || []), { field, direction }], limitN, startAfterValue, fields);
       },
       limit(n) {
         return query(col, filters, order, n, startAfterValue, fields);
       },
-      startAfter(value) {
-        return query(col, filters, order, limitN, value, fields);
+      startAfter(...values) {
+        return query(col, filters, order, limitN, values, fields);
       },
       select(...fieldNames) {
         return query(col, filters, order, limitN, startAfterValue, fieldNames);
@@ -197,20 +197,25 @@ function makeFakeDb(seed = {}) {
             return actual === f.value;
           }));
         if (order) {
-          const dir = order.direction === 'desc' ? -1 : 1;
-          // '__name__' orders by document id, as the Admin SDK does.
-          const keyOf = (row) => (order.field === '__name__' ? row.id : row.data[order.field]);
-          rows.sort((a, b) => {
-            const av = orderValue(keyOf(a));
-            const bv = orderValue(keyOf(b));
-            return av < bv ? -dir : av > bv ? dir : 0;
-          });
+          // As in the Admin SDK: '__name__' is the document id, ties break on
+          // the id in the last field's direction, and startAfter takes one
+          // value per orderBy field.
+          const last = order[order.length - 1];
+          const keys = last.field === '__name__' ? order : [...order, { field: '__name__', direction: last.direction }];
+          const valuesOf = (row) => keys.map(({ field }) => (field === '__name__' ? row.id : row.data[field]));
+          const compare = (a, b) => {
+            for (let i = 0; i < a.length; i += 1) {
+              const av = orderValue(a[i]);
+              const bv = orderValue(b[i]);
+              const dir = keys[i].direction === 'desc' ? -1 : 1;
+              if (av < bv) return -dir;
+              if (av > bv) return dir;
+            }
+            return 0;
+          };
+          rows.sort((a, b) => compare(valuesOf(a), valuesOf(b)));
           if (startAfterValue !== undefined) {
-            const sv = orderValue(startAfterValue);
-            rows = rows.filter((row) => {
-              const v = orderValue(keyOf(row));
-              return order.direction === 'desc' ? v < sv : v > sv;
-            });
+            rows = rows.filter((row) => compare(valuesOf(row).slice(0, startAfterValue.length), startAfterValue) > 0);
           }
         }
         if (typeof limitN === 'number') rows = rows.slice(0, limitN);

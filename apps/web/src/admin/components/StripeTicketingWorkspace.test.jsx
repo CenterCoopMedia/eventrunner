@@ -220,7 +220,7 @@ describe('catalog precision and cursor isolation', () => {
     fireEvent.change(screen.getByLabelText('Find a purchaser or order'), { target: { value: 'different@example.test' } });
     call.mockResolvedValueOnce({ orders: [{ ...ORDER, id: 'order-2', orderId: 'order-2' }], nextCursor: null });
     fireEvent.click(screen.getByRole('button', { name: 'Load more orders' }));
-    await waitFor(() => expect(call).toHaveBeenLastCalledWith('ticketingCommerceAdmin', { action: 'orders', limit: 25, search: 'purchaser@example.test', cursor: 'cursor-page-2' }));
+    await waitFor(() => expect(call).toHaveBeenLastCalledWith('ticketingCommerceAdmin', { action: 'orders', limit: 25, search: 'purchaser@example.test', created: 'newest', cursor: 'cursor-page-2' }));
   });
   it('ignores a stale search response after a newer filter was submitted', async () => {
     let resolveFirst;
