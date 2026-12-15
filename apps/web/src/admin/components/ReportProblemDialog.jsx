@@ -2,7 +2,8 @@ import HelpTooltip from './HelpTooltip.jsx';
 // "Report a problem" for the admin panel. The report goes to the Event Runner
 // console, which checks the signed-in account against this site's project and
 // passes it to the hosting team. The console adds nothing it is not sent.
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { auth } from '../../firebase.js';
 import { recentMessages } from 'shared/recentMessages';
 import ModalShell from './media/ModalShell.jsx';
@@ -55,6 +56,7 @@ export default function ReportProblemDialog({ onClose, returnFocusRef }) {
   const [submissionKey] = useState(newReportSubmissionKey);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const formRef = useRef(null);
   const [sent, setSent] = useState(false);
 
   async function send(event) {
@@ -83,6 +85,8 @@ export default function ReportProblemDialog({ onClose, returnFocusRef }) {
   }
 
   const descriptionError = error?.field === 'description' ? error.message : null;
+  // A refused description takes the focus, so the reason is read with the field (issue #2020).
+  useFocusFirstError(formRef, descriptionError ? error : null);
   return (
     <ModalShell
       title="Report a problem"
@@ -97,7 +101,7 @@ export default function ReportProblemDialog({ onClose, returnFocusRef }) {
           <div><button type="button" className={primaryButtonClass} onClick={onClose}>Close</button></div>
         </div>
       ) : (
-        <form onSubmit={send} onPaste={busy ? undefined : screenshots.onPaste} noValidate className="flex flex-col gap-sm">
+        <form ref={formRef} onSubmit={send} onPaste={busy ? undefined : screenshots.onPaste} noValidate className="flex flex-col gap-sm">
           <fieldset aria-label={["What is it? "].join('').trim()} disabled={busy} className="flex flex-col gap-2xs">
             <legend className={fieldLabelClass}>What is it? <HelpTooltip label="What is it?">Choose the kind of problem you want to report.</HelpTooltip></legend>
             {KINDS.map((option) => (

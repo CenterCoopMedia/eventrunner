@@ -1,5 +1,6 @@
 import { plannerMessage } from '../plannerErrors.js';
 import { useRef, useState } from 'react';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { addOnLabel, formatTicketTime } from '../../lib/ticketingDetails.js';
 import { StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, primaryButtonClass, secondaryButtonClass, TextAreaField, TextField } from './formControls.jsx';
@@ -21,9 +22,16 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, onChang
   const [reason, setReason] = useState('');
   const busyRef = useRef(false);
   const formRef = useRef(null);
+  // Each refused check-in moves focus to the ticket code (issue #2020).
+  const [refusedCheck, setRefusedCheck] = useState(0);
+  useFocusFirstError(formRef, refusedCheck);
   async function check(action = 'checkIn') {
     if (busyRef.current) return;
-    if (!ticketId.trim() || (action === 'undo' && !reason.trim())) { setError(action === 'undo' ? 'Enter a reason for the check-in correction.' : 'Enter or scan the ticket code.'); return; }
+    if (!ticketId.trim() || (action === 'undo' && !reason.trim())) {
+      setError(action === 'undo' ? 'Enter a reason for the check-in correction.' : 'Enter or scan the ticket code.');
+      if (action !== 'undo') setRefusedCheck((count) => count + 1);
+      return;
+    }
     busyRef.current = true;
     setBusy(true);
     setError('');
