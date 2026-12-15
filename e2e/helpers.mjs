@@ -25,16 +25,16 @@ import { expect } from '@playwright/test';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import e2ePortSettings from '../scripts/dev/e2e-ports.cjs';
+import emulatorRun from '../scripts/dev/emulators.cjs';
 
 export const PROJECT_ID = process.env.EVENT_FIREBASE_PROJECT_ID || 'demo-run-of-show';
 export const REGION = process.env.EVENT_FIREBASE_REGION || 'us-central1';
-const { e2eAppUrl, e2ePorts } = e2ePortSettings;
-// Emulator and dev-server ports for this run (scripts/dev/e2e-ports.cjs).
-export const PORTS = e2ePorts();
+const { runAppUrl, runPorts } = emulatorRun;
+// Emulator ports for this run (scripts/dev/emulators.cjs).
+export const PORTS = runPorts();
 export const FUNCTIONS_ORIGIN = `http://127.0.0.1:${PORTS.functions}/${PROJECT_ID}/${REGION}`;
-export const AUTH_EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || `127.0.0.1:${PORTS.auth}`;
-export const APP_BASE_URL = e2eAppUrl();
+export const AUTH_EMULATOR_HOST = `127.0.0.1:${PORTS.auth}`;
+export const APP_BASE_URL = runAppUrl();
 export const MAIL_FILE = process.env.E2E_MAIL_FILE || null;
 
 /** One shared Admin SDK app for the whole worker (Playwright forks one Node process per worker). */
