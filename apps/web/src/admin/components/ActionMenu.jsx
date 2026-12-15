@@ -7,6 +7,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import AdminIcon from './AdminIcon.jsx';
+import AdminIconControl from './AdminIconControl.jsx';
 import { secondaryButtonClass } from './formControls.jsx';
 import './actionMenu.css';
 
@@ -89,19 +90,17 @@ export default function ActionMenu({ label, items, buttonClassName = secondaryBu
 
   return (
     <div className="admin-action-menu relative">
-      <button
+      <AdminIconControl
         ref={buttonRef}
-        type="button"
+        label={label}
+        icon="more"
         className={`${buttonClassName} admin-action-menu__button px-0`}
-        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => (open ? close() : openAt('first'))}
         onKeyDown={onButtonKeyDown}
-      >
-        <AdminIcon name="more" />
-      </button>
+      />
       {open ? (
         <div
           ref={menuRef}

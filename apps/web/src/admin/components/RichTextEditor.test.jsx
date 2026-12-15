@@ -57,6 +57,7 @@ describe('RichTextEditor', () => {
     fireEvent.keyDown(more, { key: 'Escape' });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'More formatting' })).toHaveFocus();
+    fireEvent.blur(screen.getByRole('button', { name: 'More formatting' }));
     const bold = screen.getByRole('button', { name: 'Bold' });
     expect(bold).toHaveAttribute('aria-keyshortcuts', 'Control+B');
     fireEvent.focus(bold);
@@ -206,6 +207,18 @@ describe('RichTextEditor', () => {
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<p>Title</p><p><em><s>Body</s></em></p>'));
     fireEvent.click(screen.getByRole('button', { name: 'More formatting' }));
     expect(screen.getByRole('menuitemcheckbox', { name: 'Strike' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('reads the line style across a divider without failing', async () => {
+    const { onChange } = renderEditor({ value: '<hr><p>After</p>' });
+    const editor = await screen.findByRole('textbox', { name: 'answer' });
+    const quill = Quill.find(editor.parentElement);
+    const style = screen.getByRole('combobox', { name: 'Text style' });
+    expect(style).toHaveValue('');
+    quill.setSelection(0, 3, 'user');
+    await waitFor(() => expect(style).toHaveValue(''));
+    fireEvent.change(style, { target: { value: '2' } });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<hr><h2>After</h2>'));
   });
 
   it('shows field and link errors in the accessible descriptions', async () => {

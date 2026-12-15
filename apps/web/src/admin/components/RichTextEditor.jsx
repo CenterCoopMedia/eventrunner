@@ -136,10 +136,10 @@ function lineStyle(formats) {
 }
 
 // Quill's combined format drops a style that only some lines carry, so read
-// each selected line.
+// each selected line. A divider is a line with no formats at all.
 function textStyle(quill, range) {
   const lines = range.length ? quill.getLines(range.index, range.length) : [quill.getLine(range.index)[0]];
-  const styles = new Set(lines.filter(Boolean).map((line) => lineStyle(line.formats())));
+  const styles = new Set(lines.filter(Boolean).map((line) => lineStyle(line.formats() ?? {})));
   return styles.size > 1 ? 'mixed' : [...styles][0] ?? '';
 }
 
@@ -551,7 +551,7 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
             <ToolbarGroup>
               <ActionMenu
                 label="More formatting"
-                buttonClassName={`inline-flex min-h-admin-control items-center justify-center ${toolbarButtonClass}`}
+                buttonClassName={toolbarButtonClass}
                 items={[
                   ...MORE_MARKS.map((item) => ({
                     label: item.label, icon: item.icon, checked: active(item.format, true, formats),
