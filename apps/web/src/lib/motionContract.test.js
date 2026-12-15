@@ -116,26 +116,19 @@ const pendingLoop = (decl) => {
     || (stylesheetFile(decl) === 'admin/components/adminInteraction.css'
       && selector === '.admin-busy-mark'
       && decl.value === 'admin-request-spin 900ms linear infinite')
-    || motifBreathing(decl)
-    || avatarArtLoop(decl);
+    || siteOptInLoop(decl);
 };
-// The nameplate mark's breathing (#1824): the one ambient loop, because a
-// site turns it on (theme.motifMotion) and Joe asked for it by name.
-const MOTIF_BREATHING_SELECTOR = "[data-theme-options~='motif-motion'] :is(.motif-mark, .motif--nameplate-mark.motif--uploaded, .motif-art--nameplate-mark)";
-function motifBreathing(decl) {
-  return stylesheetFile(decl) === 'index.css'
-    && decl.parent.selector === MOTIF_BREATHING_SELECTOR
-    && decl.value === 'motif-breathe 4s ease-in-out infinite';
-}
-// The drawn faces (#1830): vendored Winkfold art whose own loops run only
-// when a site turns them on (theme.avatarMotion) and only inside the
-// no-preference query. The vendoring script keeps their keyframes on
-// transform and opacity, which the keyframe check above still enforces.
-const AVATAR_ART_MOTION = "[data-theme-options~='avatar-motion'] .avatar-art[data-art=";
-function avatarArtLoop(decl) {
-  return stylesheetFile(decl) === 'components/editorial/avatarArt/avatarArt.css'
+// A loop a site turns on (#1824, #1830, #2055): the nameplate mark's
+// breathing and the drawn faces (theme.motifMotion, theme.avatarMotion, as
+// data-theme-options) and the specks and scroll cue of a lively site
+// (theme.movement, as data-movement). Only inside the no-preference query,
+// and only under the site's own switch, so a site that never chose runs
+// none.
+const SITE_OPT_IN = /^(?::root)?\[data-(?:theme-options~=|movement=)/;
+function siteOptInLoop(decl) {
+  return !ADMIN_FILE.test(decl.source?.input.file ?? '')
     && motionAllowed(decl)
-    && (decl.parent.selector ?? '').split(',').every((part) => part.trim().startsWith(AVATAR_ART_MOTION));
+    && topLevelParts(decl.parent.selector ?? '').every((part) => SITE_OPT_IN.test(part.trim()));
 }
 
 /**
@@ -178,7 +171,7 @@ STYLESHEETS.forEach((root) => root.walkRules((rule) => RULES.push(rule)));
 
 const MOTION_PROPS = /^(transition|animation)(-|$)/;
 /** The only durations the system owns. */
-const DURATION_TOKENS = ['--motion-fast', '--motion-base', '--motion-slow', '--motion-signature'];
+const DURATION_TOKENS = ['--motion-fast', '--motion-base', '--motion-slow', '--motion-signature', '--motion-reveal', '--motion-drift', '--motion-stagger'];
 
 describe('the stylesheet', () => {
   it('never animates every property at once', () => {
@@ -250,16 +243,16 @@ describe('the stylesheet', () => {
     expect(reduced.filter((decl) => decl.prop === 'animation-duration').map(place)).toEqual([]);
   });
 
-  it('draws no shadow but the admin floating layer, and no blurred panel', () => {
+  it('casts no admin shadow but the floating layer, and blurs no admin panel', () => {
     const offenders = DECLARATIONS.filter(
-      (decl) =>
-        (decl.prop === 'box-shadow' && !(decl.value === 'var(--admin-shadow-float)' && ADMIN_FILE.test(decl.source?.input.file ?? '')))
+      (decl) => ADMIN_FILE.test(decl.source?.input.file ?? '') && (
+        (decl.prop === 'box-shadow' && decl.value !== 'var(--admin-shadow-float)')
         || decl.prop === 'backdrop-filter'
-        || decl.prop === '-webkit-backdrop-filter',
+        || decl.prop === '-webkit-backdrop-filter'),
     ).map(place);
-    // Shadow decorates nothing (§2.1) and a frosted panel is glassmorphism
-    // (§2.4). Elevation is the rule and the ground, except the one admin
-    // shadow on a layer that floats over the work (a menu, a side panel).
+    // The admin is ruled; only a layer that floats over the work (a menu, a
+    // side panel) casts a shadow (interface guidelines, The admin surface).
+    // Public sites follow the Summit reference and may cast both (#2055).
     expect(offenders, 'use a rule and a ground instead').toEqual([]);
   });
 
@@ -480,14 +473,16 @@ describe('every class string the app ships', () => {
     expect(found, 'prefix it with motion-safe:').toEqual([]);
   });
 
-  it('rounds to a pill only in a listed chip', () => {
-    // Pill-shaped DECORATION is still rejected (§2.4), and a circular crop
-    // is still a generic-template tell. A purposeful compact chip is not
-    // decoration (issue #475): it is the shape of one short value with its
-    // own remove control. So the shape is allowed in the files listed in
-    // CHIP_FILES and nowhere else, and each listed file is held to the
-    // chip's semantics below rather than to a ban on the shape.
-    const found = hits(/\brounded-full\b/).filter((hit) => !CHIP_FILES.includes(hit.replace(/:\d+$/, '')));
+  it('rounds to a pill in the admin only in a listed chip', () => {
+    // The admin draws no pill-shaped decoration. A purposeful compact chip
+    // is not decoration (issue #475): it is the shape of one short value
+    // with its own remove control. So in the admin the shape is allowed in
+    // the files listed in CHIP_FILES and nowhere else, and each listed file
+    // is held to the chip's semantics below. Public sites may draw round
+    // badges (#2055).
+    const found = hits(/\brounded-full\b/)
+      .filter((hit) => hit.startsWith('admin/'))
+      .filter((hit) => !CHIP_FILES.includes(hit.replace(/:\d+$/, '')));
     expect(found, 'a full round belongs to a listed chip; see docs/interface-guidelines.md, Chips').toEqual([]);
   });
 
@@ -512,8 +507,8 @@ describe('every class string the app ships', () => {
     ]);
   });
 
-  it('draws no shadow and no blurred panel', () => {
-    expect(hits(/\b(shadow-(sm|md|lg|xl|2xl|inner)|backdrop-blur[\w-]*)\b/)).toEqual([]);
+  it('draws no admin shadow utility and no blurred admin panel', () => {
+    expect(hits(/\b(shadow-(sm|md|lg|xl|2xl|inner)|backdrop-blur[\w-]*)\b/).filter((hit) => hit.startsWith('admin/'))).toEqual([]);
   });
 
   it('casts the admin floating-layer shadow inside the admin only', () => {

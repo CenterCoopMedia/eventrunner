@@ -24,6 +24,7 @@ import { specimenBoundary } from './specimenBoundary.js';
 import { isDemoModeFlag } from './src/lib/demoModeFlag.js';
 import { offlineBundle } from './offlineBundle.js';
 import shellTitle from './shellTitle.js';
+import loadingScreen from './loadingScreen.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // react-router's package exports name only its development build, whose
@@ -120,7 +121,8 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
         return storagePreconnectTags({ bucket: env.VITE_FIREBASE_STORAGE_BUCKET, demo: isDemoModeFlag(env.VITE_DEMO_MODE) });
       },
     },
-  }, nonBlockingEntry(), shellTitle({ generatedDir }), snapshotHtml(), specimenBoundary(), buildVersion(process.env.EVENT_BUILD_COMMIT),
+  }, nonBlockingEntry(), shellTitle({ generatedDir }),
+  loadingScreen({ generatedDir, bucket: loadEnv(mode, here, 'VITE_').VITE_FIREBASE_STORAGE_BUCKET ?? '' }), snapshotHtml(), specimenBoundary(), buildVersion(process.env.EVENT_BUILD_COMMIT),
   offlineBundle({
     root: here,
     generatedDir,

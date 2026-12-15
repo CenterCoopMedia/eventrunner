@@ -39,6 +39,8 @@ Staff meet this system through words, not through token names. One term per flow
 | Show a small drawing beside the event name | `config/theme.nameplateMark`, resolved by `resolveNameplateMark`; the header's `nameplate-mark` motif slot |
 | Ticket page background | `config/theme.sectionBand`, resolved by `resolveSectionBand`; the `.tone-band` inverse palette |
 | Photo style | `config/theme.imageTreatment`, resolved by `resolveImageTreatment`; `data-image-treatment` |
+| Movement, Loading screen, Cards, Buttons, Headline accent | `config/theme.movement`, `.loadingScreen`, `.cards`, `.buttons`, `.headlineAccent`, resolved by `resolveSiteStyle`; `data-movement`, `data-cards`, `data-buttons`, `data-headline-accent` |
+| Page background | `config/theme.texture`, resolved by `resolveShape`; `data-texture` |
 | Page preview | the proof — `ThemeProof`, `--admin-ground-proof` |
 | Advanced colour settings | raw per-mode token override — `config/theme.tokens` |
 | Admin colours | `config/theme.adminScheme`, resolved by `resolveAdminScheme` into the `admin-action-*` and `admin-rail-*` tokens |
@@ -84,7 +86,7 @@ Three things are **not** eyebrows and must never be "fixed" to satisfy this rule
 - A form `<label>` above its own input. That is a control label.
 - A meaningful image caption or credit inside the homepage hero's figure below 640px. It stays with its image before the title.
 
-Cards, boxes, and chrome: A rule replaces a card border wherever a rule can do the job. Elevation is tint, not shadow — where a surface must sit above another, shift its tone with a low-opacity overlay of the theme's ink or accent. The admin's floating layers are the one exception (The admin surface, below).
+Cards, boxes, and chrome: A public site's cards follow `config/theme.cards`: ruled (a rule opens each card, the default), sketch, or soft shadow, drawn on `.site-card` (`components/siteStyle.css`). The admin is ruled, and elevation there is tint, not shadow; its floating layers are the one exception (The admin surface, below).
 
 ## Headers
 
@@ -161,7 +163,7 @@ Every control and every interactive row defines these ten states, in both modes,
 
 **A new tab says so.** A link with `target="_blank"` uses the shared `ExternalLink`, which puts "(opens in a new tab)" inside the link's own name, or composes its `NewTabNote` where the call site needs its own element. A note beside the link is read after the reader has already followed it.
 
-**The radio is the one round shape the system draws.** Full rounding as decoration is refused everywhere else (design brief §2.4, and the refusal is a test). The one other full round is a compact chip in a listed file (see **Chips** under the admin rules), and `.control-choice--radio` keeps its `border-radius: 50%` because a circle is the radio's universal form and the reason a reader can tell "pick one" from "pick any" before reading a word.
+**The radio is the one round shape the admin draws.** Full rounding as decoration is refused in the admin (the refusal is a test); a public site may draw round badges and marks. The one other full round is a compact chip in a listed file (see **Chips** under the admin rules), and `.control-choice--radio` keeps its `border-radius: 50%` because a circle is the radio's universal form and the reason a reader can tell "pick one" from "pick any" before reading a word.
 
 **A field takes no hover tint.** The Hover row names one exception, the text register; a field is the second. `inputClass` and `.control-choice` compose none of the shared tint, so an input, a select, a checkbox, a radio, a search field and a filter group draw no hover state at all, and their only state changes are the focus ring and the error rule. The specimen book prints that register and its reason under every field it draws (`apps/web/src/pages/specimen/controls/states.js`).
 
@@ -197,13 +199,25 @@ Motion communicates an action or a change. It may appear on public controls, adm
 - Apply press feedback only to an available action. Native disabled, `aria-disabled`, and busy controls do not move. Consequential confirmations remain stable while the person reads and chooses.
 - Put every moving rule inside `@media (prefers-reduced-motion: no-preference)`. Reduced motion removes animation and transitions entirely while preserving the full, readable result. Do not substitute a near-zero animation duration.
 - Hover needs a hover-capable pointer. Focus indicators appear immediately and remain visible while the control is focused.
-- Use CSS transitions for interrupted state changes and keyframes for a finite entrance. Do not stagger essential content or animate the whole page on every refresh. Navigation and focus changes remain immediate.
+- Use CSS transitions for interrupted state changes and keyframes for a finite entrance. Focus changes remain immediate.
+
+### Public site movement
+
+The 2026 Collaborative Journalism Summit site is the reference for public motion (#2055). An organizer picks `config/theme.movement` (off, gentle, lively) and `config/theme.loadingScreen` (off, logo) in Branding; a site that never chose has no movement and no loading screen.
+
+- `lib/siteMotion.js` reads markers, so any layout opts in: `data-reveal` (one element rises and settles from a slight tilt), `data-reveal-group` (its children settle in turn, at most five steps apart), `data-count-up` (a figure counts up once), `data-specks` (a layer that rests off screen). Each element reveals once per visit to the page.
+- An element is hidden only by the observer that reveals it, and only while it is off screen. If the script or the observer fails, everything shows. The first screen never waits.
+- Headline words (`WordReveal`) drop in one after another; the page settles in from visible, never from blank. Gentle and lively differ in travel, tilt and stagger; only lively runs ambient motion (the hero's specks and the scroll cue's nod), and the specks pause off screen and in a hidden tab.
+- The header stays in reach and turns to frosted paper after scroll. Anchors land below it, and sticky letter heads stick under it.
+- Offset buttons (`config/theme.buttons`) lift under the pointer and press into their shadow. A card that holds a link lifts under the pointer.
+- The loading screen (`apps/web/loadingScreen.js`) shows the uploaded logo and the event name on the first page of a visit, while the app draws. It ends when the app has drawn and the logo's entrance has played, or at the first scroll, tap or key. It never takes the pointer, and crawlers, print, links into a section and reduced motion never see it.
+- Nothing takes over scrolling or blocks a click, tap or key. Under reduced motion every reveal, word, count and loop is off and the page is drawn finished.
 
 ### Waiting and progress
 
 A waiting indicator is functional feedback. The public site, admin, and client console must follow these stages. State the operation immediately, including the busy words inside a pressed control. For a wait shorter than one second, show no decorative indicator. At one second, show an indicator if work is still pending. At ten seconds, say the wait is longer than expected. At sixty seconds, say that no result has arrived. Public reads with a recovery action replace the indicator and placeholder with a message and a Try again button. Other waits tell the person they can keep waiting. Announce only meaningful stage changes. Show determinate progress only when a real total or server-reported progress is available.
 
-Under `prefers-reduced-motion: no-preference`, a waiting indicator may use a component-owned cycle outside the short transition timings. Keep it moving while it is visible. Remove it in the same render that shows the result, shows recovery or ends the wait, with no exit motion. Under reduced motion, the indicator stays static and the words change only at the stated stages. Hide the decorative indicator from assistive technology and keep the status words visible. Shimmer and other ambient animation remain banned. The one exception is the nameplate mark's slow breathing, which a site turns on in Branding (`motifMotion`, #1824); it never runs under reduced motion.
+Under `prefers-reduced-motion: no-preference`, a waiting indicator may use a component-owned cycle outside the short transition timings. Keep it moving while it is visible. Remove it in the same render that shows the result, shows recovery or ends the wait, with no exit motion. Under reduced motion, the indicator stays static and the words change only at the stated stages. Hide the decorative indicator from assistive technology and keep the status words visible. Shimmer remains banned. Ambient motion runs only where a site turns it on in Branding: the nameplate mark's slow breathing (`motifMotion`, #1824), the drawn faces (`avatarMotion`, #1830) and a lively site's specks and scroll cue (`movement`, #2055). None runs under reduced motion.
 
 Offer a retry only when the caller supplies a safe repeat of the operation. The shared loading component offers that retry at sixty seconds. Keep the read active so a late result can still render without a retry. Do not repeat an unresolved write, reload an editor, or delay an available result. Route changes remain immediate.
 
@@ -213,7 +227,7 @@ The public loading component supports rows, schedule, and directory placeholders
 
 ### Verification
 
-`apps/web/src/lib/motionContract.test.js` discovers every stylesheet under `apps/web/src` except generated and test fixtures, and scans shipped class strings. It checks motion preference guards, transform/opacity keyframes, explicit transition properties, token durations, hover guards, flat paint, and scoped waiting loops. Compact shared controls retain their explicit paint transitions. `console/web/src/motionContract.test.js`, included in `npm run test:console`, checks every non-generated console stylesheet for motion guards, transform/opacity keyframes, and loops restricted to the existing waiting indicators. Hosted browser checks verify computed motion, focus, viewport fit, and static reduced-motion behavior.
+`apps/web/src/lib/motionContract.test.js` discovers every stylesheet under `apps/web/src` except generated and test fixtures, and scans shipped class strings. It checks motion preference guards, transform/opacity keyframes, explicit transition properties, token durations, hover guards, flat paint, the admin's shadow and blur rules, and loops scoped to waiting indicators or a site's own opt-in. Compact shared controls retain their explicit paint transitions. `console/web/src/motionContract.test.js`, included in `npm run test:console`, checks every non-generated console stylesheet for motion guards, transform/opacity keyframes, and loops restricted to the existing waiting indicators. Hosted browser checks verify computed motion, focus, viewport fit, and static reduced-motion behavior.
 
 Some admin actions display their ring immediately when they become busy. `components/BusyLabel.jsx` states the work from the press and the late words at ten seconds; `components/BusyLabel.test.jsx` proves both with a controlled clock.
 

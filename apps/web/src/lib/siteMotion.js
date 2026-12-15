@@ -1,0 +1,243 @@
+// Public-site motion (#2055), after the 2026 Summit site: sections and cards
+// that settle in as they reach the screen, numbers that count up, a header
+// that changes once the page scrolls, and specks that rest when no one can
+// see them. The site turns it on with config/theme.movement, which the shell
+// mirrors onto <html> as data-movement for the stylesheet; the shell starts
+// this module only when movement is on.
+//
+// Five limits hold every part (design brief, owner update of Dec. 15, 2026):
+//
+// - Nothing is hidden before this module has seen it off screen. The
+//   observer that reveals an element is the one that hides it, in the same
+//   callback, so a page whose script or observer fails shows everything.
+// - Nothing on the first screen waits: an element the reader can already
+//   see is left alone.
+// - Reduced motion runs none of it; the stylesheet draws the finished page.
+// - Nothing listens to scroll or wheel input, or takes the focus.
+// - Nothing waits on a timer: each step answers an observer or an event.
+//
+// The markers are attributes, so any page layout can opt in:
+//   data-reveal         one element that settles in
+//   data-reveal-group   a container whose element children settle in turn
+//   data-count-up       a figure whose first number counts up once
+//   data-specks         a layer of specks that pauses when off screen
+
+const REVEAL = '[data-reveal], [data-reveal-group] > *';
+const MOTION_QUERY = '(prefers-reduced-motion: no-preference)';
+/** The longest stagger a group spends, in steps; later children share it. */
+const STAGGER_STEPS = 5;
+
+function movementOn(doc) {
+  const view = doc.defaultView;
+  return Boolean(view?.matchMedia?.(MOTION_QUERY).matches)
+    && typeof view.IntersectionObserver === 'function';
+}
+
+/**
+ * The number a figure counts to, and how to print the numbers on the way.
+ * Only the first run of digits counts; the rest of the text ("+", "%",
+ * "attendees") stays as written.
+ *
+ * @param {string} text
+ * @returns {{ target: number, decimals: number, format: (n: number) => string }|null}
+ */
+export function countUpPlan(text) {
+  const match = /\d[\d,]*(?:\.\d+)?/.exec(text);
+  if (!match) return null;
+  const digits = match[0];
+  const grouped = digits.includes(',');
+  const decimals = digits.includes('.') ? digits.split('.')[1].length : 0;
+  const target = Number(digits.replace(/,/g, ''));
+  if (!Number.isFinite(target) || target === 0) return null;
+  const before = text.slice(0, match.index);
+  const after = text.slice(match.index + digits.length);
+  const format = (n) => {
+    const fixed = n.toFixed(decimals);
+    const [whole, part] = fixed.split('.');
+    const shown = grouped ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : whole;
+    return `${before}${shown}${part ? `.${part}` : ''}${after}`;
+  };
+  return { target, decimals, format };
+}
+
+/** The text node of a figure that holds its number, or null. */
+function numberNode(element) {
+  const walker = element.ownerDocument.createTreeWalker(element, 4 /* NodeFilter.SHOW_TEXT */);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (/\d/.test(node.nodeValue)) return node;
+  }
+  return null;
+}
+
+/**
+ * Count one figure up from zero to its printed value, easing out. The
+ * printed value is restored at the end unless the page changed it meanwhile.
+ */
+function countUp(element, duration) {
+  const node = numberNode(element);
+  const finalText = node?.nodeValue;
+  const plan = finalText ? countUpPlan(finalText) : null;
+  const view = element.ownerDocument.defaultView;
+  if (!plan || !view.requestAnimationFrame) return;
+  let written = finalText;
+  let start = null;
+  element.dataset.countUp = 'running';
+  const step = (now) => {
+    if (node.nodeValue !== written) return; // the page rewrote it; leave the new value
+    start ??= now;
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - (1 - t) ** 3;
+    written = t >= 1 ? finalText : plan.format(plan.target * eased);
+    node.nodeValue = written;
+    if (t < 1) view.requestAnimationFrame(step);
+    else element.dataset.countUp = 'done';
+  };
+  view.requestAnimationFrame(step);
+}
+
+/**
+ * Start the motion inside one scope: the element that carries
+ * data-movement, which is <html> on a site and the proof frame in the
+ * Branding preview. Returns a stop function. Under reduced motion, or
+ * without an observer, it does nothing and returns a no-op.
+ *
+ * @param {Element} root
+ * @returns {() => void}
+ */
+export function startSiteMotion(root) {
+  const doc = root?.ownerDocument;
+  if (!doc || !movementOn(doc)) return () => {};
+  const view = doc.defaultView;
+  const seen = new WeakSet();
+  const countDuration = () => (root.dataset.movement === 'lively' ? 1600 : 1100);
+
+  const reveals = new view.IntersectionObserver((entries) => {
+    let order = 0;
+    for (const entry of entries) {
+      const element = entry.target;
+      if (entry.isIntersecting) {
+        reveals.unobserve(element);
+        if (element.dataset.revealState !== 'waiting') continue; // first screen: never hidden
+        const step = element.parentElement?.hasAttribute('data-reveal-group') ? Math.min(order, STAGGER_STEPS) : 0;
+        order += 1;
+        element.style.setProperty('--reveal-step', String(step));
+        element.dataset.revealState = 'shown';
+      } else if (!element.dataset.revealState) {
+        element.dataset.revealState = 'waiting';
+      }
+    }
+  }, { rootMargin: '0px 0px -8% 0px' });
+
+  const counts = new view.IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      counts.unobserve(entry.target);
+      countUp(entry.target, countDuration());
+    }
+  }, { threshold: 0.6 });
+
+  const specks = new view.IntersectionObserver((entries) => {
+    for (const entry of entries) entry.target.toggleAttribute('data-specks-offscreen', !entry.isIntersecting);
+  });
+
+  const scan = () => {
+    for (const element of root.querySelectorAll(REVEAL)) {
+      if (seen.has(element)) continue;
+      seen.add(element);
+      reveals.observe(element);
+    }
+    for (const element of root.querySelectorAll('[data-count-up]')) {
+      if (seen.has(element)) continue;
+      seen.add(element);
+      counts.observe(element);
+    }
+    for (const element of root.querySelectorAll('[data-specks]')) {
+      if (seen.has(element)) continue;
+      seen.add(element);
+      specks.observe(element);
+    }
+  };
+
+  // The header: a line at the top of the page that leaves the screen when
+  // the reader scrolls. No scroll listener.
+  const header = root.querySelector('#top');
+  let sentinel = null;
+  let scrolled = null;
+  let headerSize = null;
+  if (header) {
+    sentinel = doc.createElement('div');
+    sentinel.setAttribute('aria-hidden', 'true');
+    sentinel.dataset.scrollSentinel = '';
+    header.before(sentinel);
+    scrolled = new view.IntersectionObserver(([entry]) => {
+      root.toggleAttribute('data-scrolled', !entry.isIntersecting);
+    });
+    scrolled.observe(sentinel);
+    if (typeof view.ResizeObserver === 'function') {
+      headerSize = new view.ResizeObserver(([entry]) => {
+        root.style.setProperty('--site-header-block', `${Math.ceil(entry.borderBoxSize?.[0]?.blockSize ?? header.offsetHeight)}px`);
+      });
+      headerSize.observe(header);
+    }
+  }
+
+  const hidden = () => root.toggleAttribute('data-page-hidden', doc.visibilityState === 'hidden');
+  doc.addEventListener('visibilitychange', hidden);
+  hidden();
+
+  // Pages fill in after their data arrives, so new markers are picked up
+  // as they land.
+  let frame = 0;
+  const mutations = new view.MutationObserver(() => {
+    if (frame) return;
+    frame = view.requestAnimationFrame(() => { frame = 0; scan(); });
+  });
+  mutations.observe(root, { childList: true, subtree: true });
+  scan();
+
+  return () => {
+    mutations.disconnect();
+    if (frame) view.cancelAnimationFrame(frame);
+    reveals.disconnect();
+    counts.disconnect();
+    specks.disconnect();
+    scrolled?.disconnect();
+    headerSize?.disconnect();
+    sentinel?.remove();
+    doc.removeEventListener('visibilitychange', hidden);
+    root.removeAttribute('data-scrolled');
+    root.removeAttribute('data-page-hidden');
+    root.style.removeProperty('--site-header-block');
+    for (const element of root.querySelectorAll('[data-reveal-state]')) delete element.dataset.revealState;
+  };
+}
+
+/**
+ * Follow the movement setting for the page an element belongs to: start
+ * the motion when its scope carries data-movement, stop it when that goes,
+ * restart when it changes. The shell calls this once; the Branding preview
+ * changes the attribute on its frame as the organizer picks.
+ *
+ * @param {Element|null} element an element inside the page
+ * @returns {() => void}
+ */
+export function watchSiteMotion(element) {
+  const doc = element?.ownerDocument;
+  const view = doc?.defaultView;
+  if (!doc || typeof view?.MutationObserver !== 'function') return () => {};
+  let current = { scope: null, movement: null, stop: () => {} };
+  const sync = () => {
+    const scope = element.closest('[data-movement]');
+    const movement = scope?.dataset.movement ?? null;
+    if (scope === current.scope && movement === current.movement) return;
+    current.stop();
+    current = { scope, movement, stop: scope ? startSiteMotion(scope) : () => {} };
+  };
+  const attributes = new view.MutationObserver(sync);
+  attributes.observe(doc.documentElement, { attributes: true, subtree: true, attributeFilter: ['data-movement'] });
+  sync();
+  return () => {
+    attributes.disconnect();
+    current.stop();
+  };
+}

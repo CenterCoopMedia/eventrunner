@@ -11,6 +11,22 @@
 [#112](https://github.com/CenterCoopMedia/eventrunner/pull/112).
 **Surfaces:** the public event site, the admin CMS, and the documentation/marketing site.
 
+## Owner update: The 2026 Summit is the public-site reference (December 15, 2026)
+
+The 2026 Collaborative Journalism Summit site is the reference for how a public event site
+looks, flows and moves (#2055). Its subtle motion is the model: a first-visit logo screen,
+headline words that rise in, sections and cards that settle in as they scroll into view, numbers
+that count up, drifting specks, a header that frosts after scroll, offset button shadows and card
+hover and press. Organizers turn each of these on in Branding; a site that never chose keeps its
+current look and motion.
+
+Five limits bind every public motion. Motion never takes over scrolling, never blocks a click, tap
+or key, and never delays content that is ready. Reduced motion shows the finished page with no
+movement. Content never waits hidden on a script or an observer. Text meets the contrast bar in
+both modes. Motion animates `transform` and `opacity`.
+
+The admin and the client console keep the rules below.
+
 ## Owner update: Color and motion (November 6, 2026)
 
 The owner approved relaxing the earlier restrictions on animation and color. This update
@@ -153,11 +169,9 @@ first.
 ### 2.1 Editorial character
 
 Real typographic hierarchy does the visual work. Size, weight, width, spacing, and rules carry the
-structure. Color decorates very little. Shadow decorates nothing. §2.4 grants the Zine stamp one
-narrow exception to the shadow rule. That exception is an ink layer, not depth, and it changes
-nothing on any other preset.
+structure. Color decorates very little.
 
-Two rules from §2.4 bind this section directly:
+One rule from §2.4 binds this section directly:
 
 - **The eyebrow ban is absolute.** No text sits directly above a heading. This holds for a folio in
   plain small-caps text. It holds at every size, on every surface, in every preset. A folio lives
@@ -167,7 +181,6 @@ Two rules from §2.4 bind this section directly:
   it; and a form `<label>` above its own input, which is a control label and must never be
   "corrected"; and a meaningful image caption or credit inside the homepage hero's figure below
   640px, where it stays with its image before the title.
-- **The Zine stamp is the only box behind a box.** See §2.4.
 
 Use print devices with intent. Each device below has one job. Use a device where its job applies.
 Never use a device as decoration.
@@ -176,7 +189,7 @@ Never use a device as decoration.
 |---|---|---|---|
 | **Masthead nameplate** | A rule-bounded title block. It holds the event name, the dates, and the edition line. | The shared header of a deployment whose theme names the `masthead` or `compact` treatment (§2.5.1). | The shared header uses type and rules on a solid surface. Home and Schedule place their artwork in main content. A theme chooses the nameplate treatment. |
 | **Lead image** | One picture beside the opening copy, or below it at narrow viewports. | The opening section of a page whose subject has a face, a place, or a room. | See §2.5.2. Text never sits over it. Alt text, a token-fixed crop, and a stated focal point are all required. One per page. |
-| **Hairline rules** | Low-contrast 1px rules that separate content. | Section boundaries, table rows, folios, column gutters. | A rule replaces a card border. A rule never carries brand color. Rules use the `--rule-*` tokens only. |
+| **Hairline rules** | Low-contrast 1px rules that separate content. | Section boundaries, table rows, folios, column gutters. | A rule never carries brand color. Rules use the `--rule-*` tokens only. |
 | **Folios** | A small-caps plain-text label beside a rule. It states the section, the day, or the page role. | A section boundary, a schedule day head, an archive label, a margin, or a running header. | Never a chip. Never a pill. Never a colored badge. Text plus rule only. A folio never sits directly above a heading. See §2.4. |
 | **Multi-column long form** | Two or three text columns at wide viewports. | Long prose pages: About, travel, code of conduct, policy pages. | Apply columns only above the `lg` breakpoint. Keep 60–75 characters per line (interface guidelines, Typography). Never column-split a list of controls. |
 | **Drop cap** | A large first letter that spans two or three lines. | The first paragraph of a long-form page. | One drop cap per page at most. Never on a short intro. Never on a card. |
@@ -207,21 +220,20 @@ A large number with a small caption under it is not a stat block. It fails this 
 
 ### 2.2 Motion
 
-The system has exactly two motion classes. There is no third class.
+A public site's motion follows the Summit reference and the limits at the head of this document.
+The classes below bind the admin and the console, and every public control.
 
 **Functional motion.** Functional motion shows a state change. Use it for menus, filters, tabs,
 disclosure, and toasts. Keep it between 120ms and 200ms. Animate `transform` and `opacity` only.
 Use `ease-out`. Never use `transition: all` (interface guidelines, Animation).
 
 **Expressive motion.** Expressive motion is a designed signature interaction. Allow one per
-surface. The schedule grid is the chosen signature for the public site. A signature interaction
+admin or console surface. A signature interaction
 must start from a user action. It must finish in under 600ms. It must leave the page in a readable
 state at every frame.
 
 These rules bind both classes:
 
-- Never trigger motion from scroll position. Scroll-triggered reveals are banned (#105).
-- Never run ambient animation. Nothing loops, drifts, pulses, or breathes for decoration.
 - Wayfinding is instant. Navigation, route changes, and focus moves never animate.
 - Support `prefers-reduced-motion` in full. The reduced state must be truly static. A shortened
   animation is not a reduced-motion fallback.
@@ -232,7 +244,7 @@ These rules bind both classes:
 
 A waiting indicator is functional feedback. The public site, admin, and client console must follow these stages. State the operation immediately, including the busy words inside a pressed control. For a wait shorter than one second, show no decorative indicator. At one second, show an indicator if work is still pending. At ten seconds, say the wait is longer than expected. At sixty seconds, say that no result has arrived and the person can keep waiting. Announce only meaningful stage changes. Show determinate progress only when a real total or server-reported progress is available.
 
-Under `prefers-reduced-motion: no-preference`, a waiting indicator may use a component-owned cycle outside the short transition timings. Keep it moving for the entire pending operation. Remove it in the same render that shows the result or ends the wait, with no exit motion. Under reduced motion, the indicator stays static and the words change only at the stated stages. Hide the decorative indicator from assistive technology and keep the status words visible. Shimmer and other ambient animation remain banned.
+Under `prefers-reduced-motion: no-preference`, a waiting indicator may use a component-owned cycle outside the short transition timings. Keep it moving for the entire pending operation. Remove it in the same render that shows the result or ends the wait, with no exit motion. Under reduced motion, the indicator stays static and the words change only at the stated stages. Hide the decorative indicator from assistive technology and keep the status words visible. Shimmer remains banned.
 
 Offer a retry only when the caller supplies a safe repeat of the operation. The shared loading component offers that retry at sixty seconds. Do not repeat an unresolved write, reload an editor, or delay an available result. Route changes remain immediate.
 
@@ -315,22 +327,16 @@ Reject these patterns:
   gated at 4.5:1 against every stop. A client asked for it, and it is the hero's brand ground
   given direction, not a free-form blob. `motionContract.test.js` allows that one declaration
   and still bans every other background gradient.
-- **Glassmorphism.** No frosted panels. No blurred translucent overlays used as style.
 - **Zero-padded decorative numbers.** No `01` / `02` / `03` motifs.
 - **Headline tricks.** No italicized single word in a headline. No underlined single word in a
   headline.
 - **Carousels.** No sliding text carousels. No auto-advancing content.
-- **The tan-canvas look.** No warm-tan canvas paired with an oversized primary action (#109).
 - **Colored card edges.** No arbitrary colored left edges on cards, buttons, or blocks. No
   decorative colored rule across the top of a card. This closes #113 for `SessionCard`.
 - **Tiny low-contrast subtext.** Body-adjacent text must meet the contrast bar in both modes.
 - **Pulse dots.** No glowing dots. No pulsing status dots above a primary action.
-- **Fake 3D stacking.** No box-behind-box layering. No pointless depth. The Zine stamp is the one
-  named exception below, and it is an ink layer, not depth.
 - **Generic SaaS framing.** No startup marketing voice. No self-justifying subheads. No
   insider-facing copy that a visitor does not need.
-- **Pill-shaped everything.** No fully rounded decoration across the interface. This closes #113
-  for `TypeBadge`.
 - **Default-typeface tells.** Never ship Inter alone, Space Grotesk, or Geist Mono as the design
   default. Never use the stereotypical AI-site serif treatment.
 - **Dead calls to action.** No "Contact now" that only opens a mail client. Every action must have
@@ -343,44 +349,21 @@ Reject these patterns:
   alone for status (interface guidelines, Accessibility).
 - **Corner errors.** Never let a rounded-box stroke shrink at the corner. Apply the concentric
   radius rule (interface guidelines, User interface).
-- **Cursor and reveal effects.** No oversized cursor animations. No reveal-on-scroll.
+- **Cursor effects.** No oversized cursor animations.
 - **Repetition.** No verbose sections. No repeated promotional copy.
 
-This list has exactly two exceptions. Both are named below. A pattern this list rejects gets no
-other exception, and a preset may not grant itself one.
+This list has one exception. A pattern this list rejects gets no other exception, and a preset
+may not grant itself one.
 
-**Exception one: Bento grids.** #105 rejected bento grids. This brief allows one narrow form.
-A bento grid is allowed only when it passes all five tests:
+**Bento grids.** #105 rejected bento grids. This brief allows one narrow form. A bento grid is
+allowed only when it passes all four tests:
 
 1. Cell size follows content rank. A bigger cell holds more important content.
 2. Every cell holds real content. No cell holds an icon plus a heading plus one filler line.
-3. Hairline rules separate cells. Cards, shadows, and colored edges do not.
-4. The page holds at most one bento grid.
-5. The grid reflows to a readable single column at narrow viewports.
+3. The page holds at most one bento grid.
+4. The grid reflows to a readable single column at narrow viewports.
 
 A bento grid that fails any test is a basic template bento. Reject it.
-
-**Exception two: The Zine stamp.** Zine may print a session block twice, the way a two-pass job
-prints off register. This is the only box-behind-box layering the system allows, and it is a
-printing artefact, not depth.
-
-The stamp is allowed only when it passes all six tests:
-
-1. The offset layer is flat. It carries no blur, no gradient, and no grey. It is the block's own
-   shape, tinted with theme ink or the accent.
-2. The offset is a fixed small distance. It never scales with the pointer and never follows it.
-3. It ships in the Zine preset only. No other preset may enable it, and no client override may
-   bring it to another preset.
-4. The hover and focus peek runs at 150ms on `transform` and `opacity` only, with `ease-out`, and
-   it starts from a user action. `:focus-visible` gets the same treatment as hover.
-5. Under `prefers-reduced-motion` the state is truly static. The stamp still renders. It does not
-   move.
-6. The stamp is never the only signal that a block is interactive. The link is the affordance.
-
-"Shadow decorates nothing" (§2.1) and "no box-behind-box layering" stay intact everywhere else.
-The stamp buys Zine nothing else: No drop shadow, no depth stack, no second offset layer. Zine also
-ships the flat-block variant, which is the same block with the stamp off. That variant needs no
-exception, and a client may pick it.
 
 ### 2.5 A neutral base and an expressive theme
 
@@ -802,8 +785,7 @@ opacity, applied with `pointer-events: none` (interface guidelines, Accessibilit
 
 **Stamp.** Zine is the one preset that may print a session block twice, off register. The stamp is
 a flat, unblurred, ink-tinted offset layer behind the block. It is a printing artefact, not depth.
-It ships under the §2.4 exception and only there. The flat-block variant turns it off and needs no
-exception.
+The flat-block variant turns it off.
 
 **Motifs.** Default `none`. An enabled set renders in the hand-drawn style.
 
@@ -1002,7 +984,7 @@ settled here, because they bind:
   accent is too low-contrast for the admin marker and names what it fell back to. Never clamp the
   client's value silently. Never render an invisible position marker.
 - **A dialog scrim is a tinted ink overlay.** Modals, pickers, and dialogs get tint elevation plus
-  a strong rule plus a scrim. The scrim carries no blur, because glassmorphism is rejected (§2.4).
+  a strong rule plus a scrim. The scrim carries no blur.
   No `--admin-shadow-*` family ships.
 
 **The theme editor becomes a live-preview editor.** Rebuild
@@ -1168,7 +1150,7 @@ it. Never rebase a phase onto `main` while the phase below it is still open.
 - Turn `botanical` on for Field Guide. Turn `cartographic` on for Atlas.
 - Add the Field Guide devices and the Atlas devices from §4.5 and §4.6, including the Atlas transit
   register.
-- Ship the Zine stamp under the §2.4 exception, plus the flat-block variant.
+- Ship the Zine stamp, plus the flat-block variant.
 - Extend the §8.2 dark-mode completeness test to every preset in every mode, and to the `admin-*`
   set.
 - Rebuild the Branding tab as the live-preview editor with draft and publish.

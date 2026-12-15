@@ -6,14 +6,18 @@ import './pictureChoice.css';
 
 /**
  * A wireframe on a 64 by 40 page. Each shape is [x, y, width, height]:
- * bars 3 high are text, taller boxes are pictures.
+ * bars 3 high are text, taller boxes are pictures. A fifth entry draws the
+ * shape another way: 'outline' (a ruled box), 'round' (a rounded ruled
+ * box), 'faint' (a light fill) or 'dot' (a circle at x, y of radius width).
  */
 export function ChoicePicture({ shapes }) {
   return (
     <svg viewBox="0 0 64 40" className="admin-picture-choice__picture" aria-hidden="true" focusable="false">
       <rect x="0.5" y="0.5" width="63" height="39" rx="2" className="admin-picture-choice__sheet" />
       <g className="admin-picture-choice__ink">
-        {shapes.map(([x, y, w, h = 3]) => <rect key={`${x}-${y}-${w}`} x={x} y={y} width={w} height={h} rx={h > 3 ? 1 : 1.5} />)}
+        {shapes.map(([x, y, w, h = 3, kind]) => (kind === 'dot'
+          ? <circle key={`${x}-${y}-${w}`} cx={x} cy={y} r={w} />
+          : <rect key={`${x}-${y}-${w}`} x={x} y={y} width={w} height={h} rx={kind === 'round' ? 3 : h > 3 ? 1 : 1.5} className={kind === 'outline' || kind === 'round' ? 'admin-picture-choice__outline' : kind === 'faint' ? 'admin-picture-choice__faint' : undefined} />))}
       </g>
     </svg>
   );

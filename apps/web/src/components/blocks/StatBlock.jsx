@@ -52,7 +52,7 @@ export default function StatBlock({ block }) {
         <dt className="order-last mt-2xs font-data text-caption text-text-secondary">
           {label}
         </dt>
-        <dd data-numeric className="font-heading text-h2 font-semibold text-text-primary">
+        <dd data-numeric data-count-up="" className="font-heading text-h2 font-semibold text-text-primary">
           {value}
         </dd>
       </div>
@@ -66,7 +66,7 @@ export default function StatBlock({ block }) {
       </dt>
       <dd className="mt-2xs">
         {value ? (
-          <p data-numeric className="font-mono text-h2 font-semibold text-text-primary">
+          <p data-numeric data-count-up="" className="font-mono text-h2 font-semibold text-text-primary">
             {value}
             {label ? (
               <span className="ms-xs font-data text-caption font-normal text-text-secondary">

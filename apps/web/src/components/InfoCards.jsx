@@ -164,9 +164,9 @@ export default function InfoCards({ cards, columns = 'auto' }) {
   if (!cards?.length) return null;
 
   return (
-    <div className={`info-cards ${arrangementClass(columns, cards.length)}`}>
+    <div className={`info-cards ${arrangementClass(columns, cards.length)}`} data-reveal-group="">
       {cards.map((card) => (
-        <div key={card.key}>
+        <div key={card.key} className="site-card">
           {/* One card, one fact, so the description list holds one entry.
               FactBlock and StatBlock each write a <dt> and a <dd>, and both
               need a <dl> around them wherever they are. A fact's list is
