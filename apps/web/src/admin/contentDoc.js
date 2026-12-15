@@ -384,8 +384,9 @@ function humanizeId(id) {
  * (Layout.jsx), so it is `siteWide`. Home draws its hero blocks even without
  * a hero section (as `OrphanedContent.jsx` counts it), so a hero block is
  * always on Home, and `implicit` when no section names it. Whether the hero
- * is off comes from `offSectionIds` over every page of that revision, the
- * calculation the public site makes: another visible page can keep it on. `inDraft` says the page draft has the section, which
+ * is off comes from `offSectionIds`, the calculation the public site makes,
+ * over the published pages with this page's own revision in its place:
+ * another visible page can keep the hero on. `inDraft` says the page draft has the section, which
  * is what the block editor opens.
  *
  * @param {{ section?: unknown } | null | undefined} block a block or a row with its `section`
@@ -406,11 +407,17 @@ export function blockPlacements(block, pages = [], features) {
     return doc.visible === true && !isNavigationLink(page);
   };
   const homeHero = (row) => row?.id === 'home' && sectionId === 'hero';
-  const heroOff = (key) => offSectionIds(rows.flatMap((row) => (row?.[key] ? [{ ...row[key], id: row.id }] : []))).has('hero');
+  // Every page as published, with this row's own revision in its place:
+  // the site after publishing this one page.
+  const heroOff = (own, key) => offSectionIds(rows.flatMap((row) => {
+    const doc = row === own ? row?.[key] : row?.live;
+    return doc ? [{ ...doc, id: row.id }] : [];
+  })).has('hero');
   const shownIn = (row, key) => {
     const doc = row?.[key];
+    // The / route draws Home's hero even when Home's page is hidden.
+    if (homeHero(row)) return Boolean(doc) && !heroOff(row, key);
     if (!pageShown(row, doc)) return false;
-    if (homeHero(row)) return !heroOff(key);
     const section = find(doc);
     return Boolean(section) && isSectionShown(section);
   };

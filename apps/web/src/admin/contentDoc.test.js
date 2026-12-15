@@ -575,6 +575,17 @@ describe('blockPlacements (issue 2022)', () => {
     // The public site keeps 'hero' blocks on, and Home draws them itself.
     expect(blockPlacements({ section: 'hero' }, rows)[0]).toEqual({ pageId: 'home', page: 'Home', sectionId: 'hero', section: 'Hero', inDraft: true });
   });
+  it('draws the hero on Home even when Home is hidden, and judges a draft against the other pages as published (issue 2048)', () => {
+    const hiddenHome = { visible: false, label: 'Home', sections: [{ id: 'hero', label: 'Hero', visible: false }] };
+    const promo = { visible: true, label: 'Promo', sections: [{ id: 'hero', label: 'Hero' }] };
+    expect(blockPlacements({ section: 'hero' }, [{ id: 'home', live: hiddenHome, current: hiddenHome }, { id: 'promo', live: promo, current: promo }])[0])
+      .not.toHaveProperty('hidden');
+    // An unpublished Promo draft that switches the hero off does not change Home's mark.
+    const home = { visible: true, label: 'Home', sections: [{ id: 'hero', label: 'Hero', visible: false }] };
+    const promoOff = { ...promo, sections: [{ id: 'hero', label: 'Hero', visible: false }] };
+    expect(blockPlacements({ section: 'hero' }, [{ id: 'home', live: home, current: home }, { id: 'promo', live: promo, current: promoOff }])[0])
+      .toEqual({ pageId: 'home', page: 'Home', sectionId: 'hero', section: 'Hero', inDraft: true });
+  });
   it("counts a page whose route's feature is off as not shown (issue 2048)", () => {
     const doc = { visible: true, label: 'Updates', sections: [{ id: 'news', label: 'News' }] };
     const rows = [{ id: 'updates', live: doc, current: doc }];
