@@ -14,12 +14,14 @@
 import EventHero from '../EventHero.jsx';
 import CtaBlock from './CtaBlock.jsx';
 import { bannerFields } from './bannerBlockFields.js';
+import { useBlockHeading } from './blockHeading.js';
 import './banner.css';
 
 const BRAND_BUTTON = Object.freeze({ color: 'surface', textColor: 'accent-strong' });
 
 export default function BannerBlock({ block }) {
   const banner = bannerFields(block);
+  const heading = useBlockHeading();
   if (!banner) return null;
   const button = banner.button ? (
     <div className="mt-lg flex flex-wrap gap-sm">
@@ -42,7 +44,7 @@ export default function BannerBlock({ block }) {
       ].filter(Boolean).join(' ')}
       lang={block.publicLanguage}
     >
-      <EventHero name={banner.heading} nameAs="h3" tagline={banner.text} image={banner.image} lazy>
+      <EventHero name={banner.heading} nameAs={`h${heading.level}`} nameId={heading.id} tagline={banner.text} image={banner.image} lazy>
         {button}
       </EventHero>
     </div>

@@ -14,6 +14,7 @@
 import { useContent } from '../contexts/ContentContext.jsx';
 import SectionBlocks from './blocks/SectionBlocks.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
+import { sectionNaming } from './editorial/sectionNaming.js';
 import PublishedTimeline from './timeline/PublishedTimeline.jsx';
 
 /**
@@ -30,11 +31,12 @@ import PublishedTimeline from './timeline/PublishedTimeline.jsx';
 export default function HistorySection({ id, title, blocks, layout = 'reading', action = null, titleHidden = false, showTimeline = true }) {
   const { timeline } = useContent();
   if (blocks.length === 0 && (!showTimeline || !timeline?.length)) return null;
+  const naming = sectionNaming({ id, title, hidden: titleHidden, blocks });
   return (
-    <section aria-labelledby={id} className="page-section">
-      <SectionHead level={2} id={id} title={title} hidden={titleHidden} action={action} />
+    <section {...naming.section} className="page-section">
+      {naming.head ? <SectionHead level={2} id={id} title={title} action={action} /> : null}
       <div className="mt-md">
-        {blocks.length > 0 ? <SectionBlocks blocks={blocks} layout={layout} /> : null}
+        {blocks.length > 0 ? <SectionBlocks blocks={blocks} layout={layout} {...naming.blocks} /> : null}
         {showTimeline ? <PublishedTimeline className={blocks.length > 0 ? 'mt-lg' : ''} /> : null}
       </div>
       {titleHidden && action ? <div className="mt-sm">{action}</div> : null}

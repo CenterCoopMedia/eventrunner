@@ -946,9 +946,11 @@ describe('ContentPage — search and section index on long pages', () => {
     renderLongSectionsPage();
     await screen.findByRole('heading', { level: 1, name: 'Long sections fixture' });
 
-    // Unfiltered: the page's own first section (Introduction) renders
-    // screen-reader only, because it usually repeats the page title.
-    expect(screen.getByRole('heading', { name: 'Introduction' }).className).toMatch(/sr-only/);
+    // Unfiltered: the page's own first section (Introduction) draws no
+    // heading, because it usually repeats the page title; the section keeps
+    // the name (issue #2018).
+    expect(screen.queryByRole('heading', { name: 'Introduction' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Introduction' })).toBeInTheDocument();
 
     // "fact" matches only Middle notes' block text — Introduction and
     // Closing both drop, so Middle notes renders at index 0. It is NOT the
@@ -972,9 +974,12 @@ describe('ContentPage — search and section index on long pages', () => {
     pushContent(LONG_SECTIONS_BLOCKS);
     await screen.findByRole('heading', { level: 1, name: 'Long sections fixture' });
 
-    const hidden = screen.getByRole('heading', { name: 'Middle notes' });
-    expect(hidden.className).toMatch(/sr-only/);
-    expect(hidden.closest('section')).toHaveAttribute('aria-labelledby', hidden.id);
+    // No heading nobody can see (issue #2018): the section carries the name,
+    // the id and the focus target a #section link needs.
+    expect(screen.queryByRole('heading', { name: 'Middle notes' })).not.toBeInTheDocument();
+    const hidden = screen.getByRole('region', { name: 'Middle notes' });
+    expect(hidden).toHaveAttribute('id', 'section-ls_middle');
+    expect(hidden).toHaveAttribute('tabindex', '-1');
     expect(screen.getByRole('heading', { name: 'Closing' }).className).not.toMatch(/sr-only/);
     const index = screen.getByRole('navigation', { name: 'Sections on this page' });
     expect(within(index).queryByRole('link', { name: 'Middle notes' })).not.toBeInTheDocument();
@@ -1002,7 +1007,8 @@ describe('ContentPage — search and section index on long pages', () => {
     const introSection = faqPage.sections.find((s) => s.id === 'faq_intro');
     await screen.findByRole('heading', { level: 1, name: pageHeading(faqPage) });
 
-    expect(screen.getByRole('heading', { name: introSection.label }).className).toMatch(/sr-only/);
+    expect(screen.queryByRole('heading', { name: introSection.label })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: introSection.label })).toBeInTheDocument();
     const index = screen.getByRole('navigation', { name: 'Sections on this page' });
     expect(within(index).queryByRole('link', { name: introSection.label })).not.toBeInTheDocument();
   });
@@ -1014,7 +1020,8 @@ describe('ContentPage — search and section index on long pages', () => {
     const venueSection = travelPage.sections.find((s) => s.id === 'travel_venue');
     await screen.findByRole('heading', { level: 1, name: pageHeading(travelPage) });
 
-    expect(screen.getByRole('heading', { name: headerSection.label }).className).toMatch(/sr-only/);
+    expect(screen.queryByRole('heading', { name: headerSection.label })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: headerSection.label })).toBeInTheDocument();
     const index = screen.getByRole('navigation', { name: 'Sections on this page' });
     expect(within(index).queryByRole('link', { name: headerSection.label })).not.toBeInTheDocument();
     // Venue is real content, not a title stand-in — visible heading, in the index.
@@ -1039,7 +1046,8 @@ describe('ContentPage — search and section index on long pages', () => {
     const eatSection = cityGuidePage.sections.find((s) => s.id === 'city_guide_eat');
     await screen.findByRole('heading', { level: 1, name: pageHeading(cityGuidePage) });
 
-    expect(screen.getByRole('heading', { name: introSection.label }).className).toMatch(/sr-only/);
+    expect(screen.queryByRole('heading', { name: introSection.label })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: introSection.label })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: eatSection.label }).className).not.toMatch(/sr-only/);
     const index = screen.getByRole('navigation', { name: 'Sections on this page' });
     expect(within(index).queryByRole('link', { name: introSection.label })).not.toBeInTheDocument();
@@ -1296,16 +1304,14 @@ describe('ContentPage section edit links', () => {
     expect(link).toHaveAttribute('href', '/admin/pages/faq?section=faq_items');
   });
 
-  it('puts the link after the content of a section whose heading is for screen readers only', async () => {
+  it('puts the link after the content of a section whose heading is hidden', async () => {
     renderFaqAs({ adminStatus: 'admin' });
-    const heading = await screen.findByRole('heading', { level: 2, name: intro.label });
-    expect(heading).toHaveClass('sr-only');
-    const section = heading.closest('section');
+    const section = await screen.findByRole('region', { name: intro.label });
+    expect(within(section).queryByRole('heading')).not.toBeInTheDocument();
     const link = within(section).getByRole('link', { name: `Edit section: ${intro.label}` });
     expect(link).toHaveAttribute('href', '/admin/pages/faq?section=faq_intro');
     // Last in the section's body, so nothing it draws sits under a control.
     expect(link.parentElement.lastElementChild).toBe(link);
-    expect(heading.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('draws no link for a section the filter leaves out', async () => {

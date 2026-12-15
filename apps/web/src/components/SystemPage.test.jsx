@@ -424,4 +424,45 @@ describe('SystemPage links that lead nowhere', () => {
       pages = undefined;
     }
   });
+  // A hidden section title is not a heading nobody can see (issue #2018).
+  it('lets a banner name a section whose title is hidden, and names any other hidden-title section without a heading', async () => {
+    const { loadBlockRenderers } = await import('./blocks/registry.jsx');
+    await loadBlockRenderers(['banner', 'sponsor_package']);
+    page = {
+      id: 'schedule',
+      sections: [
+        { ...section('promo', 'above'), hideLabel: true },
+        { ...section('packages', 'main'), hideLabel: true },
+      ],
+    };
+    blocksBySection = {
+      promo: [{ section: 'promo', field: 'banner', blockType: 'banner', heading: 'Sponsor the summit', text: 'Reach every attendee.', order: 0 }],
+      packages: [{ section: 'packages', field: 'gold', blockType: 'sponsor_package', name: 'Gold', order: 0 }],
+    };
+    renderPage();
+    expect(screen.queryByRole('heading', { name: 'promo label' })).not.toBeInTheDocument();
+    const banner = screen.getByRole('heading', { name: 'Sponsor the summit' });
+    expect(banner.tagName).toBe('H2');
+    expect(banner).toHaveAttribute('id', 'section-promo');
+    expect(screen.getByRole('region', { name: 'Sponsor the summit' })).toContainElement(banner);
+
+    expect(screen.queryByRole('heading', { name: 'packages label' })).not.toBeInTheDocument();
+    const packages = screen.getByRole('region', { name: 'packages label' });
+    expect(packages).toHaveAttribute('id', 'section-packages');
+    expect(packages).toHaveAttribute('tabindex', '-1');
+    expect(within(packages).getByRole('heading', { name: 'Gold' }).tagName).toBe('H2');
+  });
+
+  it('keeps a visible section title as the heading and its blocks a level under it', async () => {
+    const { loadBlockRenderers } = await import('./blocks/registry.jsx');
+    await loadBlockRenderers(['banner']);
+    page = { id: 'schedule', sections: [section('promo', 'above')] };
+    blocksBySection = {
+      promo: [{ section: 'promo', field: 'banner', blockType: 'banner', heading: 'Sponsor the summit', order: 0 }],
+    };
+    renderPage();
+    expect(screen.getByRole('region', { name: 'promo label' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'promo label' }).tagName).toBe('H2');
+    expect(screen.getByRole('heading', { name: 'Sponsor the summit' }).tagName).toBe('H3');
+  });
 });

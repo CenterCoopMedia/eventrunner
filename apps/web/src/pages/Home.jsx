@@ -22,6 +22,7 @@ import {
   RegistrationLink, useRegistrationLink,
 } from '../components/RegistrationAction.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
+import { sectionNaming } from '../components/editorial/sectionNaming.js';
 import SectionEditLink from '../components/SectionEditLink.jsx';
 import { SponsorStrip } from '../components/SponsorWall.jsx';
 import HistorySection from '../components/HistorySection.jsx';
@@ -91,8 +92,8 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
         </section>
       )}
       {facts ? (
-        <section aria-labelledby={facts.id}>
-          <SectionHead level={2} id={facts.id} title={facts.title} lang={facts.language} hidden={facts.titleHidden} action={facts.action} />
+        <section {...sectionNaming({ id: facts.id, title: facts.title, hidden: facts.titleHidden }).section}>
+          {facts.titleHidden ? null : <SectionHead level={2} id={facts.id} title={facts.title} lang={facts.language} action={facts.action} />}
           <div className="mt-sm">
             {/* One cell wide, so the cards run down it rather than across
                 a track that cannot hold three of them. */}

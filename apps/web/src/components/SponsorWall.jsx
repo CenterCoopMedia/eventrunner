@@ -32,6 +32,7 @@ import { useLocation } from 'react-router';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { useContent } from '../contexts/ContentContext.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
+import { sectionNaming } from './editorial/sectionNaming.js';
 import AssetImage from './media/AssetImage.jsx';
 import { isSafeHref } from '../lib/sanitizeHtml.js';
 import ExternalLink from './ExternalLink.jsx';
@@ -267,16 +268,17 @@ export function SponsorStrip({ id, title, titleHidden = false, level = 2, lede =
   if (visible.length === 0) return null;
 
   return (
-    <section aria-labelledby={id} className="page-section">
-      <SectionHead level={level} id={id} title={title} hidden={titleHidden} action={action} />
+    <section {...sectionNaming({ id, title, hidden: titleHidden }).section} className="page-section">
+      {titleHidden ? null : <SectionHead level={level} id={id} title={title} action={action} />}
       {lede ? (
         <p className="mt-sm text-body text-text-secondary text-pretty">{lede}</p>
       ) : null}
       {/* The acknowledgement wall: marks and names. A reader who wants the
           descriptions has the sponsors page one link away, and the home
           page is not where a directory belongs. Tier heads sit a level
-          under this section's own heading. */}
-      <SponsorWall organizations={visible} arrangement="grid" level={3} idPrefix={`${id}-tier`} />
+          under this section's own heading, or take its level when the
+          title is hidden and no heading stands above them (issue #2018). */}
+      <SponsorWall organizations={visible} arrangement="grid" level={titleHidden ? level : 3} idPrefix={`${id}-tier`} />
       {titleHidden && action ? <div className="mt-sm">{action}</div> : null}
     </section>
   );
