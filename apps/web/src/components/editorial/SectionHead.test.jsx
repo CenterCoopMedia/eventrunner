@@ -155,8 +155,19 @@ describe('SectionHead', () => {
     expect(indexCss).toMatch(
       /\.section-boundary \+ div > \.info-cards,\n\.section-boundary \+ div > :first-child \.section-lead \{\n {2}clip-path: inset\(var\(--rule-strong-width\) -100vmax -100vmax\);\n\}/,
     );
-    expect(indexCss).toMatch(
-      /\.section-boundary ~ section:first-of-type > \.section-boundary > :first-child \{\n {2}display: none;\n\}/,
-    );
+    const tierRule = '.section-boundary + section > .section-boundary > :first-child';
+    expect(indexCss).toContain(`${tierRule} {\n  display: none;\n}`);
+    // Only a tier head right under the outer head loses its separator. A
+    // lede between them (SponsorStrip) starts a new boundary, so the tier
+    // keeps its rule or uploaded divider.
+    const wall = (lede) => {
+      const host = document.createElement('section');
+      host.innerHTML = '<div class="section-boundary"><span></span></div>' + (lede ? '<p>Thanks to our sponsors.</p>' : '')
+        + '<section><div class="section-boundary"><span class="tier-rule"></span></div></section>'
+        + '<section><div class="section-boundary"><span class="tier-rule"></span></div></section>';
+      return host.querySelectorAll(tierRule);
+    };
+    expect(wall(false)).toHaveLength(1);
+    expect(wall(true)).toHaveLength(0);
   });
 });

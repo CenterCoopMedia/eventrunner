@@ -2670,11 +2670,13 @@
 }
 /* A grid of cards, stats, facts or link groups may run several cards to a
    row, so its first row's rules are clipped together and the row stays
-   even. A sub-section head right under the boundary drops its own rule. */
+   even. A sub-section head right under the boundary drops its own rule;
+   a lede or other content between them keeps it, since that starts a new
+   boundary. */
 .section-boundary + div > .info-cards,
 .section-boundary + div > :first-child .section-lead {
   clip-path: inset(var(--rule-strong-width) -100vmax -100vmax);
 }
-.section-boundary ~ section:first-of-type > .section-boundary > :first-child {
+.section-boundary + section > .section-boundary > :first-child {
   display: none;
 }
