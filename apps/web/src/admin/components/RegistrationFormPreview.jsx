@@ -7,7 +7,7 @@
 // The controls work, so an operator can try an answer, and "Check answers"
 // runs the same shared check the server will. Nothing here is saved.
 import { useRef, useState } from 'react';
-import { DIRECTORY_CHOICES, LIMITS, activeQuestions, checkAnswers } from 'shared/registrationForm';
+import { DIRECTORY_CHOICES, LIMITS, activeQuestions, checkAnswers, dietaryOtherError } from 'shared/registrationForm';
 import QuestionHelp from '../../components/registration/QuestionHelp.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { FieldError, Notice, TextAreaField, TextField, fieldHintClass, fieldLabelClass, secondaryButtonClass } from './formControls.jsx';
@@ -67,11 +67,13 @@ function Question({ question, value, onChange, error }) {
       return <ChoiceGroup question={question} value={value} onChange={onChange} multiple error={error} />;
     case 'dietary': {
       const current = value ?? { choices: [], other: '' };
+      // A refused description belongs at its own field, so focus lands there.
+      const otherError = error && current.choices.includes('Other') && dietaryOtherError(current) ? error : undefined;
       return (
         <div className="flex flex-col gap-xs">
-          <ChoiceGroup question={question} value={current.choices} onChange={(choices) => onChange({ ...current, choices })} multiple error={error} />
+          <ChoiceGroup question={question} value={current.choices} onChange={(choices) => onChange({ ...current, choices })} multiple error={otherError ? undefined : error} />
           {current.choices.includes('Other') ? (
-            <TextField label="Other dietary need" value={current.other} onChange={(other) => onChange({ ...current, other })} />
+            <TextField label="Other dietary need" value={current.other} onChange={(other) => onChange({ ...current, other })} error={otherError} />
           ) : null}
         </div>
       );

@@ -31,4 +31,14 @@ describe('RegistrationFormPreview', () => {
     expect(check).toHaveFocus();
     expect(screen.getByText('These answers pass. An attendee could continue.')).toBeInTheDocument();
   });
+
+  it('focuses the Other description, not the choices, when the description is refused', () => {
+    render(<RegistrationFormPreview form={{ revision: 1, standard: { dietary: { enabled: true, required: false } }, custom: [] }} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Other' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check answers' }));
+    const description = screen.getByRole('textbox', { name: /Other dietary need/ });
+    expect(description).toHaveAttribute('aria-invalid', 'true');
+    expect(description).toHaveFocus();
+    expect(screen.getByRole('checkbox', { name: 'Other' })).not.toHaveAttribute('aria-invalid');
+  });
 });

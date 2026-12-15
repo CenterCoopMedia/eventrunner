@@ -331,6 +331,22 @@ function checkPhone(value, required) {
 }
 
 /** One answer against its question. @returns {{ value?: unknown, error?: string }} */
+
+/**
+ * The refusal of a dietary answer's "Other" description, or null when the
+ * description is fine. A form puts this message at the description field,
+ * not at the choices.
+ *
+ * @param {unknown} value a dietary answer, `{ choices, other }`
+ * @returns {string | null}
+ */
+function dietaryOtherError(value) {
+  const picked = Array.isArray(value?.choices) ? value.choices : [];
+  const other = typeof value?.other === 'string' ? value.other.trim() : '';
+  if (other.length > LIMITS.other) return `Use at most ${LIMITS.other} characters.`;
+  if (picked.includes('Other') && !other) return 'Describe your other dietary need.';
+  return null;
+}
 function checkAnswer(question, value) {
   if (isBlank(value) || (question.kind === 'dietary' && isPlainObject(value) && isBlank(value.choices) && isBlank(value.other))) {
     return question.required ? { error: 'Answer this question.' } : { value: null };
@@ -364,8 +380,8 @@ function checkAnswer(question, value) {
       if (picked.some((choice) => !DIETARY_CHOICES.includes(choice))) return { error: 'Choose from the listed answers.' };
       const choices = DIETARY_CHOICES.filter((choice) => picked.includes(choice));
       const other = typeof value.other === 'string' ? value.other.trim() : '';
-      if (other.length > LIMITS.other) return { error: `Use at most ${LIMITS.other} characters.` };
-      if (choices.includes('Other') && !other) return { error: 'Describe your other dietary need.' };
+      const otherError = dietaryOtherError(value);
+      if (otherError) return { error: otherError };
       if (!choices.length) return question.required ? { error: 'Answer this question.' } : { value: null };
       return { value: { choices, other: choices.includes('Other') ? other : null } };
     }
@@ -670,4 +686,5 @@ module.exports = {
   questionOrder,
   helpTextParts,
   checkAnswers,
+  dietaryOtherError,
 };
