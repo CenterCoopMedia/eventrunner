@@ -12,6 +12,9 @@
 // This config never runs `playwright install` (spec: pre-installed Chromium
 // only, PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers locally; the CI workflow
 // installs its own copy explicitly — see .github/workflows/ci.yml `e2e`).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import emulatorRun from './scripts/dev/emulators.cjs';
 
@@ -25,6 +28,17 @@ const consoleOnly = process.env.PLAYWRIGHT_CONSOLE_ONLY === 'true';
 // e2e/fragment-landing.spec.js in Chrome and WebKit, on a fixture page that
 // needs no emulator.
 const fragmentLanding = process.env.PLAYWRIGHT_FRAGMENT_LANDING === 'true';
+// The app paints first from a snapshot of the seeded data (#2053), as a
+// deployed site paints from its own. The committed demo snapshot differs from
+// the seed, so a page would repaint when Firestore answers, and a layout test
+// would measure that swap. The dev server starts on a copy of the committed
+// snapshot; global setup regenerates it from the seed before any test runs.
+// The run's TMPDIR is deleted when the run ends. The path keeps
+// `src/generated` so a test that rewrites one snapshot module still matches.
+if (!fragmentLanding && process.env.FIRESTORE_EMULATOR_HOST && !process.env.E2E_GENERATED_DIR) {
+  process.env.E2E_GENERATED_DIR = path.join(os.tmpdir(), 'e2e-seeded-snapshot', 'src', 'generated');
+  fs.cpSync(path.resolve(__dirname, 'apps/web/src/generated'), process.env.E2E_GENERATED_DIR, { recursive: true });
+}
 
 // The dev server the webServer block below launches has to bind the SAME
 // host/port that baseURL/webServer.url (both derived from APP_URL) probe
@@ -135,6 +149,7 @@ export default defineConfig({
       VITE_FIREBASE_REGION: REGION,
       VITE_USE_EMULATORS: 'true',
       VITE_FUNCTIONS_ORIGIN: `http://127.0.0.1:${PORTS.functions}/${PROJECT_ID}/${REGION}`,
+      ...(process.env.E2E_GENERATED_DIR ? { GENERATED_DIR: process.env.E2E_GENERATED_DIR } : {}),
     },
   },
 });

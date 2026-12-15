@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { APP_BASE_URL, FUNCTIONS_ORIGIN, adminAuth, adminDb, ensureUser } from './helpers.mjs';
@@ -50,14 +51,21 @@ async function signInFixture(page, uid) {
   await expect(page.getByRole('button', { name: 'Sign out', exact: true }).first()).toBeVisible();
 }
 
+// This spec opts out of the run's seeded snapshot (#2053): with it, a held
+// listen request carries every config read, not one. The committed snapshot
+// keeps each read in its own request.
+async function useCommittedSnapshot(page, { demo = true } = {}) {
+  await page.route(/\/src\/generated\/[A-Za-z]+\.js(?:\?|$)/, async (route) => {
+    const name = new URL(route.request().url()).pathname.split('/').at(-1);
+    const source = await readFile(resolve('apps/web/src/generated', name), 'utf8');
+    await route.fulfill({ response: await route.fetch(), body: demo ? source : source.replace('historicalDemo: true', 'historicalDemo: false') });
+  });
+}
+
 async function useClientSnapshot(page) {
   // A deployed client has an active event on first paint. The committed
   // historical demo snapshot would hide Login's check until Firestore arrives.
-  await page.route('**/src/generated/eventConfig.js*', async (route) => {
-    const response = await route.fetch();
-    const source = await response.text();
-    await route.fulfill({ response, body: source.replace('historicalDemo: true', 'historicalDemo: false') });
-  });
+  await useCommittedSnapshot(page, { demo: false });
 }
 
 function statusLine(page, text) {
@@ -105,6 +113,8 @@ test.describe('public wait results', () => {
   let uid;
   let originalEvent;
   let originalForm;
+
+  test.beforeEach(({ page }) => useCommittedSnapshot(page));
 
   test.beforeAll(async () => {
     const db = adminDb();

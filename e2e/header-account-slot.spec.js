@@ -5,10 +5,7 @@
 // box: same position and size, and the header does not shift.
 //
 // Firestore listeners are held for the whole test, as hero-geometry.spec.js
-// holds them, so the header keeps the snapshot's styles. The emulator's
-// config differs from the committed snapshot, and its overlay would
-// otherwise restyle the header when the SDK lands, at the same moment as
-// the answer.
+// holds them, so the header keeps the snapshot's styles while auth answers.
 /* global window, document */
 import { test, expect } from '@playwright/test';
 import { signIn } from './helpers.mjs';
@@ -18,14 +15,6 @@ const HOLD_MS = 6000;
 const ACCOUNT_LINK = '.site-header-account-actions a[href="/signin"], .site-header-account-actions a[href="/dashboard"], .site-header-account-actions a[href^="/speaker"]';
 
 async function holdFirebase(page) {
-  // A deployed client has an active event on first paint. The committed
-  // historical demo snapshot hides the account actions until Firestore
-  // arrives, which would hide the slot this spec measures.
-  await page.route('**/src/generated/eventConfig.js*', async (route) => {
-    const response = await route.fetch();
-    const source = await response.text();
-    await route.fulfill({ response, body: source.replace('historicalDemo: true', 'historicalDemo: false') });
-  });
   await page.route('**/google.firestore.v1.Firestore/Listen/**', () => {});
   await page.route(/\/src\/firebase\.js(?:\?|$)/, async (route) => {
     await new Promise((resolve) => { setTimeout(resolve, HOLD_MS); });
