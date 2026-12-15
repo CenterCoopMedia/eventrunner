@@ -139,6 +139,9 @@ const MANIFEST_TIMEOUT_MS = 4000;
 
 const sizeAnswers = new Map();
 const sizeRequests = new Map();
+// Each original's width / height, from the same manifest read, for a
+// picture that covers its box and so needs more pixels than its width.
+const sizeAspects = new Map();
 
 /**
  * Format candidates from a validated manifest using the current Storage
@@ -156,6 +159,7 @@ function formatImageSizeSrcSet(object, read) {
     candidates.push(`${url} ${size.width}w`);
   }
   candidates.push(`${originalUrl} ${read.width}w`);
+  if (read.height) sizeAspects.set(object, read.width / read.height);
   return candidates.join(', ');
 }
 
@@ -222,8 +226,20 @@ export function imageSizeSrcSet(path) {
   return sizeRequests.get(object);
 }
 
+/**
+ * The original's width / height once its manifest is read, or undefined
+ * (not read yet, or an older manifest with no height).
+ *
+ * @param {unknown} path
+ * @returns {number|undefined}
+ */
+export function imageAspect(path) {
+  return sizeAspects.get(storagePath(path));
+}
+
 /** Forget every manifest answer. Tests only. */
 export function resetImageSizeCacheForTest() {
+  sizeAspects.clear();
   sizeAnswers.clear();
   sizeRequests.clear();
 }

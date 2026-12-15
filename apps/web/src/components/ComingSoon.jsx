@@ -67,7 +67,12 @@ export default function ComingSoon() {
       <p className="font-data text-caption font-semibold uppercase tracking-wide text-text-secondary">
         {page.label}
       </p>
-      <h1 className="mt-sm font-heading text-nameplate font-semibold text-text-primary text-balance">{page.headline}</h1>
+      {/* The page's one display title balances its lines even when the site
+          runs its headlines the full width (that option's rule outranks a
+          class), so it never leaves one word on its last line (#1997). This
+          overrides the option for this title by decision; an inline style
+          costs no CSS bytes. */}
+      <h1 className="mt-sm font-heading text-nameplate font-semibold text-text-primary" style={{ textWrap: 'balance' }}>{page.headline}</h1>
       {dates || place ? (
         <p className="mt-md border-t-hairline border-t-rule-hairline pt-md font-data text-lead text-text-primary">
           {dates ? <time>{dates}</time> : null}

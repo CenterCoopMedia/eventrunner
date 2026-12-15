@@ -48,6 +48,41 @@ export function useImageSizeSrcSet(path, enabled = true) {
   };
 }
 
+/**
+ * Shows a picture only once it is loaded and decoded (issue #1997), so a slow
+ * connection never paints it half downloaded, top band first. Only for a
+ * picture behind the page: hidden, a picture is no largest-paint candidate
+ * until the page's JS runs, so a page's main picture (the home hero, a
+ * coming-soon picture beside the text) keeps its progressive paint.
+ *
+ * `key` names the current source (src and srcset): a new source hides it
+ * again until that one is ready. A picture already complete when it mounts
+ * (from the cache) shows at once. One that fails shows too, so its alt text
+ * reaches the reader; a size that fails hands over to the original, whose
+ * new key hides it again until it loads. It is hidden with opacity, so a
+ * screen reader still has its description.
+ *
+ * @param {string} key the current src and srcset
+ * @returns {{ shown: boolean, ref: (img: HTMLImageElement|null) => void, onLoad: (event: Event) => void, onError: () => void }}
+ */
+export function useDecodedReveal(key) {
+  const [readyFor, setReadyFor] = useState(null);
+  const reveal = (img) => {
+    if (readyFor === key) return;
+    const done = () => setReadyFor(key);
+    if (typeof img.decode === 'function') img.decode().then(done, done);
+    else done();
+  };
+  return {
+    shown: readyFor === key,
+    ref: (img) => {
+      if (img && img.complete && img.naturalWidth > 0) reveal(img);
+    },
+    onLoad: (event) => reveal(event.currentTarget),
+    onError: () => setReadyFor(key),
+  };
+}
+
 /** Where the crop centres when the block states no focal point. */
 const CENTRE = 50;
 
