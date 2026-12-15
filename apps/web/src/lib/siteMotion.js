@@ -108,17 +108,64 @@ function countUp(element, duration) {
 }
 
 /**
+ * The sticky header is layout, not motion, so it is followed under reduced
+ * motion too: its height keeps anchors from landing beneath it, and a line
+ * at the top of the page that leaves the screen marks the page scrolled.
+ * No scroll listener. Returns a stop function.
+ *
+ * @param {Element} root
+ * @returns {() => void}
+ */
+function followHeader(root) {
+  const doc = root.ownerDocument;
+  const view = doc.defaultView;
+  const header = root.querySelector('#site-top');
+  if (!header || !view) return () => {};
+  const measure = (size) => root.style.setProperty('--site-header-block', `${Math.ceil(size ?? header.offsetHeight)}px`);
+  let headerSize = null;
+  if (typeof view.ResizeObserver === 'function') {
+    headerSize = new view.ResizeObserver(([entry]) => measure(entry.borderBoxSize?.[0]?.blockSize));
+    headerSize.observe(header);
+  } else {
+    measure();
+  }
+  let sentinel = null;
+  let scrolled = null;
+  if (typeof view.IntersectionObserver === 'function') {
+    sentinel = doc.createElement('div');
+    sentinel.setAttribute('aria-hidden', 'true');
+    sentinel.dataset.scrollSentinel = '';
+    // Out of the flow, so adding it moves nothing (a flex gap would).
+    sentinel.style.cssText = 'position:absolute;inset-block-start:0;inline-size:1px;block-size:1px;pointer-events:none';
+    header.before(sentinel);
+    scrolled = new view.IntersectionObserver(([entry]) => {
+      root.toggleAttribute('data-scrolled', !entry.isIntersecting);
+    });
+    scrolled.observe(sentinel);
+  }
+  return () => {
+    headerSize?.disconnect();
+    scrolled?.disconnect();
+    sentinel?.remove();
+    root.removeAttribute('data-scrolled');
+    root.style.removeProperty('--site-header-block');
+  };
+}
+
+/**
  * Start the motion inside one scope: the element that carries
  * data-movement, which is <html> on a site and the proof frame in the
  * Branding preview. Returns a stop function. Under reduced motion, or
- * without an observer, it does nothing and returns a no-op.
+ * without an observer, it follows only the header.
  *
  * @param {Element} root
  * @returns {() => void}
  */
 export function startSiteMotion(root) {
   const doc = root?.ownerDocument;
-  if (!doc || !movementOn(doc)) return () => {};
+  if (!doc) return () => {};
+  const stopHeader = followHeader(root);
+  if (!movementOn(doc)) return stopHeader;
   const view = doc.defaultView;
   const seen = new WeakSet();
   const countDuration = () => (root.dataset.movement === 'lively' ? 1600 : 1100);
@@ -176,31 +223,6 @@ export function startSiteMotion(root) {
     }
   };
 
-  // The header: a line at the top of the page that leaves the screen when
-  // the reader scrolls. No scroll listener.
-  const header = root.querySelector('#site-top');
-  let sentinel = null;
-  let scrolled = null;
-  let headerSize = null;
-  if (header) {
-    sentinel = doc.createElement('div');
-    sentinel.setAttribute('aria-hidden', 'true');
-    sentinel.dataset.scrollSentinel = '';
-    // Out of the flow, so adding it moves nothing (a flex gap would).
-    sentinel.style.cssText = 'position:absolute;inset-block-start:0;inline-size:1px;block-size:1px;pointer-events:none';
-    header.before(sentinel);
-    scrolled = new view.IntersectionObserver(([entry]) => {
-      root.toggleAttribute('data-scrolled', !entry.isIntersecting);
-    });
-    scrolled.observe(sentinel);
-    if (typeof view.ResizeObserver === 'function') {
-      headerSize = new view.ResizeObserver(([entry]) => {
-        root.style.setProperty('--site-header-block', `${Math.ceil(entry.borderBoxSize?.[0]?.blockSize ?? header.offsetHeight)}px`);
-      });
-      headerSize.observe(header);
-    }
-  }
-
   const hidden = () => root.toggleAttribute('data-page-hidden', doc.visibilityState === 'hidden');
   doc.addEventListener('visibilitychange', hidden);
   hidden();
@@ -218,10 +240,10 @@ export function startSiteMotion(root) {
   // A reader who turns on reduced motion mid-visit gets the finished page.
   let stopped = false;
   const motionQuery = view.matchMedia(MOTION_QUERY);
-  const preference = (event) => { if (!event.matches) stop(); };
+  const preference = (event) => { if (!event.matches) stopMotion(); };
   motionQuery.addEventListener?.('change', preference);
 
-  const stop = () => {
+  const stopMotion = () => {
     if (stopped) return;
     stopped = true;
     motionQuery.removeEventListener?.('change', preference);
@@ -232,15 +254,13 @@ export function startSiteMotion(root) {
     reveals.disconnect();
     counts.disconnect();
     specks.disconnect();
-    scrolled?.disconnect();
-    headerSize?.disconnect();
-    sentinel?.remove();
     doc.removeEventListener('visibilitychange', hidden);
-    root.removeAttribute('data-scrolled');
     root.removeAttribute('data-page-hidden');
-    root.style.removeProperty('--site-header-block');
     for (const element of root.querySelectorAll('[data-reveal-state]')) delete element.dataset.revealState;
   };
-  return stop;
+  return () => {
+    stopMotion();
+    stopHeader();
+  };
 }
 

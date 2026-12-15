@@ -37,7 +37,7 @@ export default function HistorySection({ id, title, lang, blocks, layout = 'read
   if (blocks.length === 0 && (!showTimeline || !timeline?.length)) return null;
   const naming = sectionNaming({ id, title, lang, hidden: titleHidden, blocks }, uid);
   return (
-    <section {...naming.section} className="page-section">
+    <section {...naming.section} className="page-section" data-reveal="">
       {naming.name}
       {naming.head ? <SectionHead level={2} id={id} title={title} action={action} /> : null}
       <div className="mt-md">

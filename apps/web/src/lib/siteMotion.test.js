@@ -67,10 +67,14 @@ describe('startSiteMotion reveals', () => {
     expect(reveals.targets.has(a)).toBe(false);
   });
 
-  it('does nothing under reduced motion', () => {
+  it('moves nothing under reduced motion, but still follows the sticky header', () => {
     allowMotion(false);
     stop = startSiteMotion(document.documentElement);
-    expect(observers).toHaveLength(0);
+    const sentinel = document.querySelector('[data-scroll-sentinel]');
+    expect(observers.map((observer) => [...observer.targets])).toEqual([[sentinel]]);
+    expect(document.documentElement.style.getPropertyValue('--site-header-block')).toMatch(/px$/);
+    stop();
+    stop = () => {};
     expect(document.querySelector('[data-scroll-sentinel]')).toBeNull();
   });
 
@@ -140,7 +144,8 @@ describe('count-up', () => {
     changed({ matches: false });
     expect(figure.textContent).toBe('1,200+ people');
     expect(window.cancelAnimationFrame).toHaveBeenCalled();
-    expect(document.querySelector('[data-scroll-sentinel]')).toBeNull();
+    // The header is layout, not motion, so it is still followed.
+    expect(document.querySelector('[data-scroll-sentinel]')).not.toBeNull();
   });
 });
 

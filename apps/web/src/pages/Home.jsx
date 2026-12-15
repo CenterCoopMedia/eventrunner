@@ -72,7 +72,7 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
           heading face, the day's date and hours in the mono face so the
           figures line up as a column (brief §2.1, §3.2). */}
       {days.length === 0 ? null : (
-        <section aria-labelledby="event-days">
+        <section aria-labelledby="event-days" data-reveal="">
           <SectionHead level={2} id="event-days" title={text('Dates', 'Fechas')} />
           <ul className="mt-sm">
             {days.map((day) => (
@@ -95,7 +95,7 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
         </section>
       )}
       {facts ? (
-        <section {...factsNaming.section}>
+        <section {...factsNaming.section} data-reveal="">
           {factsNaming.name}
           {facts.titleHidden ? null : <SectionHead level={2} id={facts.id} title={facts.title} lang={facts.language} action={facts.action} />}
           <div className="mt-sm">
