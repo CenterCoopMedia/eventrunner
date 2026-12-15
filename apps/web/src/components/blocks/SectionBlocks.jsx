@@ -54,11 +54,17 @@ const RUN_RENDERERS = {
   sponsor_package: groupedRun,
 };
 
+// Runs whose rows open on a top rule. A question is a closed box instead,
+// so a run of them keeps its edge.
+const RULED_RUNS = new Set(['stat', 'fact', 'link_group', 'sponsor_package']);
+
 /**
  * The blocks in order, with consecutive blocks of a run type (stats, facts,
  * list items, questions, link groups, sponsor packages) drawn as one run.
+ * With `lead`, a ruled run that opens the section is marked `.section-lead`,
+ * so index.css can drop its first row's rules under the section's separator.
  */
-function renderBlocks(blocks) {
+function renderBlocks(blocks, lead = false) {
   const rendered = [];
   let i = 0;
   while (i < blocks.length) {
@@ -70,7 +76,7 @@ function renderBlocks(blocks) {
         i += 1;
       }
       rendered.push(
-        <div key={`run-${type}-${blockKey(run[0], i)}`}>
+        <div key={`run-${type}-${blockKey(run[0], i)}`} className={lead && rendered.length === 0 && RULED_RUNS.has(type) ? 'section-lead' : undefined}>
           {RUN_RENDERERS[type](run)}
         </div>,
       );
@@ -116,7 +122,7 @@ export default function SectionBlocks({ blocks, layout = 'reading' }) {
     return (
       <div className="section-blocks-frame">
         <div className="section-blocks section-blocks--columns">
-          <div className="space-y-lg">{renderBlocks(blocks.slice(0, half))}</div>
+          <div className="space-y-lg">{renderBlocks(blocks.slice(0, half), true)}</div>
           {half < blocks.length ? (
             <div className="section-blocks__rest space-y-lg">{renderBlocks(blocks.slice(half))}</div>
           ) : null}
@@ -126,7 +132,7 @@ export default function SectionBlocks({ blocks, layout = 'reading' }) {
   }
   return (
     <div className="space-y-lg">
-      {renderBlocks(blocks)}
+      {renderBlocks(blocks, true)}
     </div>
   );
 }

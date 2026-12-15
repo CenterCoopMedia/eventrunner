@@ -150,4 +150,13 @@ describe('SectionHead', () => {
     const depth = (before.match(/\{/g) || []).length - (before.match(/\}/g) || []).length;
     expect(depth).toBe(0);
   });
+
+  it('clips the first row of a leading grid and drops a sub-section head\'s rule under a boundary', () => {
+    expect(indexCss).toMatch(
+      /\.section-boundary \+ div > \.info-cards,\n\.section-boundary \+ div > :first-child \.section-lead \{\n {2}clip-path: inset\(var\(--rule-strong-width\) -100vmax -100vmax\);\n\}/,
+    );
+    expect(indexCss).toMatch(
+      /\.section-boundary ~ section:first-of-type > \.section-boundary > :first-child \{\n {2}display: none;\n\}/,
+    );
+  });
 });

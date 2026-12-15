@@ -164,7 +164,7 @@ export default function InfoCards({ cards, columns = 'auto' }) {
   if (!cards?.length) return null;
 
   return (
-    <div className={arrangementClass(columns, cards.length)}>
+    <div className={`info-cards ${arrangementClass(columns, cards.length)}`}>
       {cards.map((card) => (
         <div key={card.key}>
           {/* One card, one fact, so the description list holds one entry.

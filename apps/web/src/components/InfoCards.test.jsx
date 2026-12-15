@@ -132,6 +132,10 @@ describe('groupIntoCards', () => {
 });
 
 describe('InfoCards', () => {
+  it('marks its grid, so a boundary above it can clip the first row of card rules together', () => {
+    const { container } = render(<InfoCards cards={groupIntoCards(THREE_FACTS)} />);
+    expect(container.firstChild).toHaveClass('info-cards', 'grid');
+  });
   it('renders a fact through the definition list device, as a term and a description', () => {
     const { container } = render(<InfoCards cards={groupIntoCards(THREE_FACTS)} />);
     const lists = [...container.querySelectorAll('dl.definition-list')];
@@ -188,7 +192,7 @@ describe('InfoCards', () => {
       <InfoCards cards={groupIntoCards([WHEN_WHERE_WHO[0]])} />,
     );
     const group = container.firstChild;
-    expect(group.className).toBe('grid gap-lg');
+    expect(group.className).toBe('info-cards grid gap-lg');
   });
 
   it('splits the stage between two cards', () => {

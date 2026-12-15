@@ -79,4 +79,20 @@ describe('SectionBlocks layout', () => {
     expect(container.querySelector('.section-blocks')).toBeNull();
     expect(container.textContent).toBe('One');
   });
+
+  it('marks a ruled run that opens the section as its lead, and nothing else', () => {
+    const stat = (n) => ({ id: `s${n}`, blockType: 'stat', value: String(n), label: `Stat ${n}` });
+    const faq = (n) => ({ id: `q${n}`, blockType: 'faq_item', question: `Q${n}`, answer: `A${n}` });
+    const lead = (blocks, layout) => render(<SectionBlocks blocks={blocks} layout={layout} />)
+      .container.querySelectorAll('.section-lead');
+    const opening = lead([stat(1), stat(2), text('After')]);
+    expect(opening).toHaveLength(1);
+    expect(opening[0].querySelector('dl.grid')).not.toBeNull();
+    // A run below other content is not at the boundary.
+    expect(lead([text('Before'), stat(1)])).toHaveLength(0);
+    // A run of questions is a closed box, so it keeps its top edge.
+    expect(lead([faq(1), faq(2)])).toHaveLength(0);
+    // Two columns: only the first column's opening run is the lead.
+    expect(lead([stat(1), text('Two'), stat(3), stat(4)], 'columns')).toHaveLength(1);
+  });
 });
