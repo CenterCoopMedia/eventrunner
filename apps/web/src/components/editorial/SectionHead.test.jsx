@@ -5,10 +5,18 @@
 // rule. A folio stacked above a heading is an eyebrow, and it is rejected at
 // every size, on every surface, in every preset — so that ordering is the
 // assertion this file exists for.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import SectionHead from './SectionHead.jsx';
 import EventConfigContext from '../../contexts/EventConfigContext.jsx';
+
+const indexCss = fs.readFileSync(
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'index.css'),
+  'utf8',
+);
 
 describe('SectionHead', () => {
   it('renders the title as a heading at the level it was given', () => {
@@ -109,5 +117,57 @@ describe('SectionHead', () => {
     expect(screen.getByRole('heading', { name: 'Dates' })).not.toHaveAttribute('tabindex');
     rerender(<SectionHead title="Dates" tabIndex={-1} />);
     expect(screen.getByRole('heading', { name: 'Dates' })).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('draws one separator per boundary: the opening rule or divider, not the running rule too', () => {
+    const strong = render(<SectionHead title="Dates" />).container.firstChild;
+    expect(strong).toHaveClass('section-boundary');
+    expect(strong.querySelector('.section-rule')).not.toBeNull();
+    expect(strong.querySelector('.folio__rule')).toBeNull();
+    // The spacer stays, so a folio or an action still sits at the trailing edge.
+    expect(strong.querySelector('.section-head > span.flex-1[aria-hidden="true"]')).not.toBeNull();
+
+    const divider = render(
+      <EventConfigContext.Provider value={{ theme: { motifArt: { divider: 'branding/a1b2/vine.png' } } }}>
+        <SectionHead title="Dates" />
+      </EventConfigContext.Provider>,
+    ).container.firstChild;
+    expect(divider).toHaveClass('section-boundary');
+    expect(divider.querySelector('.folio__rule')).toBeNull();
+
+    // With no opening rule the running rule is the only separator, so it stays.
+    const bare = render(<SectionHead title="Dates" rule="none" />).container.firstChild;
+    expect(bare).not.toHaveClass('section-boundary');
+    expect(bare.querySelector('.folio__rule')).not.toBeNull();
+  });
+
+  it('drops the top rule of the first row right under a boundary, outside any layer', () => {
+    const rule = indexCss.match(/\n(\.section-boundary \+ ul > li:first-child,\n\.section-boundary \+ div > ul:first-child > li:first-child) \{\n {2}border-block-start-width: 0;\n\}/);
+    expect(rule).not.toBeNull();
+    // Top level, outside every @layer, so it outranks the row's border
+    // utility and the layered .session-block rule.
+    const before = indexCss.slice(0, rule.index).replace(/\/\*[^]*?\*\//g, '');
+    const depth = (before.match(/\{/g) || []).length - (before.match(/\}/g) || []).length;
+    expect(depth).toBe(0);
+  });
+
+  it('clips the first row of a leading grid and drops a sub-section head\'s rule under a boundary', () => {
+    expect(indexCss).toMatch(
+      /\.section-boundary \+ div > \.info-cards,\n\.section-boundary \+ div > :first-child \.section-lead \{\n {2}clip-path: inset\(var\(--rule-strong-width\) -100vmax -100vmax\);\n\}/,
+    );
+    const tierRule = '.section-boundary + section > .section-boundary > :first-child';
+    expect(indexCss).toContain(`${tierRule} {\n  display: none;\n}`);
+    // Only a tier head right under the outer head loses its separator. A
+    // lede between them (SponsorStrip) starts a new boundary, so the tier
+    // keeps its rule or uploaded divider.
+    const wall = (lede) => {
+      const host = document.createElement('section');
+      host.innerHTML = '<div class="section-boundary"><span></span></div>' + (lede ? '<p>Thanks to our sponsors.</p>' : '')
+        + '<section><div class="section-boundary"><span class="tier-rule"></span></div></section>'
+        + '<section><div class="section-boundary"><span class="tier-rule"></span></div></section>';
+      return host.querySelectorAll(tierRule);
+    };
+    expect(wall(false)).toHaveLength(1);
+    expect(wall(true)).toHaveLength(0);
   });
 });

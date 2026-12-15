@@ -51,6 +51,9 @@ export default {
   // Excluding the tests makes the build reflect the app alone, which is
   // what the test was written to measure.
   content: [...WEB_CONTENT, `!${ADMIN_CONTENT}`, `!${SPECIMEN_CONTENT}`],
+  // Words in comments, not classes: the public site has no markup using
+  // these, so the scan would otherwise ship their utilities.
+  blocklist: ['shadow', 'shrink', 'contents'],
   theme: {
     extend: {
       colors: {

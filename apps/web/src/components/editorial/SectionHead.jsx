@@ -70,11 +70,16 @@ export default function SectionHead({
     );
   }
   const isFolioHead = variant === 'folio';
+  // One separator per section boundary. When the head opens on a rule or a
+  // divider, that is the boundary's separator: the running rule beside the
+  // heading keeps its place as a spacer but draws nothing, and index.css
+  // drops the top rule of the first row under a `.section-boundary`.
+  const separator = rule === 'none' ? null
+    : rule === 'strong' && divider ? <Motif slot="divider" src={divider.src} />
+    : <Rule weight={rule} />;
   return (
-    <div className={className}>
-      {rule === 'none' ? null
-        : rule === 'strong' && divider ? <Motif slot="divider" src={divider.src} />
-        : <Rule weight={rule} />}
+    <div className={[separator ? 'section-boundary' : '', className].filter(Boolean).join(' ') || undefined}>
+      {separator}
       {/* The distance between the rule and the head is the section-rule
           contract, and it takes the density step with it, so a client who
           asks for a tighter or a more open page gets one at every section
@@ -97,7 +102,7 @@ export default function SectionHead({
         >
           {title}
         </Tag>
-        <span aria-hidden="true" className="folio__rule flex-1 self-center" />
+        <span aria-hidden="true" className={`${separator ? '' : 'folio__rule '}flex-1 self-center`} />
         {folio ? <p className="section-head__folio folio font-medium">{folio}</p> : null}
         {action}
       </div>
