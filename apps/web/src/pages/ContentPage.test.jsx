@@ -701,6 +701,27 @@ describe('ContentPage — search and section index on long pages', () => {
     ).toBeInTheDocument();
   });
 
+  it('clears the filter on a Back step that lands on a section it hides, also when the router folds the step away (issue 2017)', async () => {
+    // React Router commits navigations in a transition: a contents click
+    // and a quick Back can fold into one commit with the location the
+    // reader started from. Only the browser's popstate tells the page.
+    const faqPage = pagesData.find((p) => p.id === 'faq');
+    const { question } = siteContent.faq_items__what_is_this;
+    // The section the question is not in: the filter hides it.
+    const other = faqPage.sections.find((section) => section.id !== 'faq_items');
+    renderAt(`/faq#section-${other.id}`);
+    await screen.findByRole('heading', { level: 1, name: pageHeading(faqPage) });
+    expect(document.getElementById(`section-${other.id}`)).not.toBeNull();
+    const filter = screen.getByRole('searchbox', { name: 'Filter by keyword' });
+    fireEvent.change(filter, { target: { value: question } });
+    await waitFor(() => expect(document.getElementById(`section-${other.id}`)).toBeNull());
+    // Typing alone keeps the filter, even though it hides the section in the address.
+    expect(filter).toHaveValue(question);
+    act(() => window.dispatchEvent(new PopStateEvent('popstate')));
+    expect(filter).toHaveValue('');
+    expect(document.getElementById(`section-${other.id}`)).not.toBeNull();
+  });
+
   it('does not qualify the seeded Contact page — two sections, two blocks, no faq_item', async () => {
     const contactPage = pagesData.find((p) => p.id === 'contact');
     expect(contactPage.sections.length).toBe(2);

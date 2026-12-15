@@ -165,6 +165,8 @@ export default function ContentPage() {
   const [query, setQuery] = useState('');
   const [settledQuery, setSettledQuery] = useState('');
   const filterInputRef = useRef(null);
+  // One count per Back or Forward step, from the browser itself (below).
+  const [historySteps, setHistorySteps] = useState(0);
 
   // App.jsx renders this component from one catch-all route with no
   // per-page key, so moving from one content page to another reuses this
@@ -188,6 +190,26 @@ export default function ContentPage() {
     // Only a new navigation asks; its state and type are read as they are then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  // React Router commits each navigation in a transition, so a click quickly
+  // followed by Back can fold into one commit that keeps the location key it
+  // started from, and the effect above never runs: the reader is Back on a
+  // section the filter hides, with nothing to land on. The browser still
+  // reports each history step, so a step also asks, for the section the page
+  // shows when it lands. A step is always a move of the reader's own.
+  useEffect(() => {
+    const step = () => setHistorySteps((count) => count + 1);
+    window.addEventListener('popstate', step);
+    return () => window.removeEventListener('popstate', step);
+  }, []);
+  useEffect(() => {
+    const id = fragmentId(hash);
+    if (historySteps === 0 || !id || document.getElementById(id)) return;
+    setQuery('');
+    setSettledQuery('');
+    // Only a history step asks; the hash is read as the page shows it then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historySteps]);
 
   // The debounce for the status text specifically (see STATUS_SETTLE_MS
   // above) — the visible filteredSections below stays driven by the raw
