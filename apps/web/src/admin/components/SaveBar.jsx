@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useEditHoldCanSave } from '../editHoldContext.js';
@@ -59,6 +59,12 @@ export function useFloatingBar(barRef, shown, heightVar) {
  * on a phone the page keeps its height free below the work (saveBar.css).
  * Save changes submits `form` when given, so the form's own checks run.
  *
+ * Every page with this bar writes the live settings when it saves (event,
+ * coming-soon page, features, badges, pitch call, registration form); none
+ * keeps a draft. So the bar says beside the button, on every screen width,
+ * that saving updates the live site, and the button names that line as its
+ * description (#2002). Content editors keep drafts and do not use this bar.
+ *
  * @param {{
  *   count: number,
  *   where?: string,
@@ -70,6 +76,7 @@ export function useFloatingBar(barRef, shown, heightVar) {
  */
 export default function SaveBar({ count, where, form, onSave, onDiscard, busy = false }) {
   const barRef = useRef(null);
+  const liveId = useId();
   // While another editor holds the record, this tab cannot save, and the
   // hold bar (editHold.jsx) takes this place to say why.
   const canSave = useEditHoldCanSave();
@@ -83,6 +90,7 @@ export default function SaveBar({ count, where, form, onSave, onDiscard, busy = 
         <p className="admin-save-bar__count">
           <b>{count === 1 ? '1 unsaved change' : `${count} unsaved changes`}</b>
           {where ? <span className="admin-save-bar__where"> {where}</span> : null}
+          <span id={liveId} className="admin-save-bar__live"> Saving updates the live site.</span>
         </p>
         <div className="admin-save-bar__actions">
           <button type="button" className="admin-save-bar__button" onClick={onDiscard} disabled={busy}>Discard</button>
@@ -90,6 +98,7 @@ export default function SaveBar({ count, where, form, onSave, onDiscard, busy = 
             type={form ? 'submit' : 'button'}
             form={form}
             className="admin-save-bar__button admin-save-bar__button--save"
+            aria-describedby={liveId}
             aria-disabled={busy || undefined}
             // Stays focusable while busy, so focus never drops from the pressed button.
             onClick={(event) => {

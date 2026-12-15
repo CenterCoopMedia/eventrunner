@@ -153,6 +153,13 @@ describe('AdminTour', () => {
     }
   });
 
+  // #2002: settings pages save straight to the live site, so the tour does
+  // not call every saved change a draft.
+  it('says that content saves as a draft and settings update the live site', () => {
+    renderTour();
+    expect(screen.getByText(/content is a draft/)).toHaveTextContent(/coming-soon page, .* updates the\s+live site at once/);
+  });
+
   it('lists the sections a group step holds, in the rail’s words', () => {
     renderTour({ tier: 'staff' });
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
