@@ -116,7 +116,9 @@ describe('Header treatments', () => {
     // which only the page's own Nameplate does (Nameplate.test.jsx).
     // jsdom lays flex out only through the class, so the classes are what is
     // asserted; e2e/public-header.spec.js measures the rendered boxes.
-    const { container } = renderHeader({ variant, markKind: 'icon', identity: 'name', mark: <img src="/branding/mark.svg" alt="" /> });
+    // With no date line the icon shares the name's row (with one, the
+    // standard header stacks the two lines beside it; test below).
+    const { container } = renderHeader({ variant, markKind: 'icon', identity: 'name', dates: null, place: null, mark: <img src="/branding/mark.svg" alt="" /> });
     const row = container.querySelector('span.inline-flex');
     expect(row, 'the wordmark is not one flex row').toBeTruthy();
     expect(row.className).toContain('items-center');
@@ -144,6 +146,27 @@ describe('Header treatments', () => {
     const row = container.querySelector('.site-header-wordmark--both');
     expect(row.className).toContain('items-start');
     expect(row.className).not.toContain('items-center');
+  });
+
+  it('stacks the name and the date line beside the icon in the standard header', () => {
+    const { container } = renderHeader({ variant: 'standard', markKind: 'icon', identity: 'name', mark: <img src="/branding/mark.svg" alt="" /> });
+    const block = container.querySelector('.site-header-identity-block');
+    expect(block).toHaveClass('flex', 'items-center');
+    const [iconLink, column] = block.children;
+    expect(iconLink.querySelector('img')).toBeTruthy();
+    expect(iconLink).toHaveAttribute('aria-hidden', 'true');
+    expect(iconLink).toHaveAttribute('tabindex', '-1');
+    // The date starts at the name's edge: both sit in the column beside it.
+    expect(column.querySelector('.site-header-title')).toBeTruthy();
+    expect(column.querySelector('.site-header-dateline')).toBeTruthy();
+    expect(column.querySelector('img')).toBeNull();
+    // One link in the tab order still carries the name.
+    expect(screen.getByRole('link', { name: /Harbour Summit/ })).toHaveAttribute('href', '/');
+  });
+
+  it('keeps the icon in the name row when there is no date line', () => {
+    const { container } = renderHeader({ variant: 'standard', markKind: 'icon', identity: 'name', dates: null, place: null, mark: <img src="/branding/mark.svg" alt="" /> });
+    expect(container.querySelector('.site-header-identity span.inline-flex img')).toBeTruthy();
   });
 
   it.each([...THEME_HEADERS])('%s sets the name at one weight, the masthead’s', (variant) => {

@@ -91,6 +91,9 @@ for (const variant of ['standard', 'masthead', 'compact', 'minimal']) {
             }
             const logo = header.querySelector('img');
             const logoBox = logo?.getBoundingClientRect();
+            // Beside the icon, the standard header stacks the name and the date
+            // line in one column; the icon is centred on that column.
+            const stack = header.querySelector('.site-header-identity-block.flex > :last-child')?.getBoundingClientRect();
             const stage = header.querySelector('.stage').getBoundingClientRect();
             return {
               width: globalThis.innerWidth,
@@ -111,6 +114,7 @@ for (const variant of ['standard', 'masthead', 'compact', 'minimal']) {
               logoRatio: logoBox ? logoBox.width / logoBox.height : null,
               logoMid: logoBox ? logoBox.top + logoBox.height / 2 : null,
               titleMid: box ? box.top + box.height / 2 : null,
+              stackMid: stack ? stack.top + stack.height / 2 : null,
               naturalLogoRatio: logo ? logo.naturalWidth / logo.naturalHeight : null,
               screenReaderOnly: style?.position === 'absolute', words,
             };
@@ -131,8 +135,9 @@ for (const variant of ['standard', 'masthead', 'compact', 'minimal']) {
               expect(measured.titleHeight).toBeLessThanOrEqual(measured.lineHeight * 2 + 1);
               expect(measured.words.every((word) => word.lines === 1), JSON.stringify(measured.words)).toBe(true);
               expect(measured.titleClientWidth).toBeGreaterThanOrEqual(Math.max(...measured.words.map((word) => word.width)));
-              // The name is one line, so a square mark beside it is centred on it.
-              if (logo === 'square') expect(Math.abs(measured.logoMid - measured.titleMid)).toBeLessThanOrEqual(1);
+              // The name is one line, so the icon beside it is centred on it,
+              // or on the name and date column where the two stack beside it.
+              if (logo === 'square') expect(Math.abs(measured.logoMid - (measured.stackMid ?? measured.titleMid))).toBeLessThanOrEqual(1);
             }
           }
         }

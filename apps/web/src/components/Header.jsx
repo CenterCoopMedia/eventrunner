@@ -145,7 +145,22 @@ export default function Header({
   } else {
     // standard — the base: the name, the dates and place under it, the
     // navigation. No device, nothing decorative.
-    identityNode = (
+    //
+    // Beside the event icon, the name and the date line stack to its right
+    // and the icon is centred on the two lines, so the date starts at the
+    // name's edge rather than under the icon, and the bar is no taller than
+    // the icon. The icon repeats the name's link, so it is left out of the
+    // tab order and the accessibility tree.
+    const besideIcon = centred && mark && !logoAndName && (dates || place);
+    identityNode = besideIcon ? (
+      <div className="site-header-identity-block flex min-w-0 items-center gap-xs">
+        <Link to={to} tabIndex={-1} aria-hidden="true" className="shrink-0">{mark}</Link>
+        <div className="min-w-0">
+          <p className="site-header-identity font-heading text-h3 text-text-primary">{identityLink(named)}</p>
+          <Dateline dates={dates} place={place} className="site-header-dateline" />
+        </div>
+      </div>
+    ) : (
       <div className="site-header-identity-block">
         <p className="site-header-identity font-heading text-h3 text-text-primary">{identityLink(wordmark)}</p>
         <Dateline dates={dates} place={place} className="site-header-dateline" />
