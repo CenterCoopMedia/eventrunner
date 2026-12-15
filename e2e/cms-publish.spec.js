@@ -221,7 +221,7 @@ test.describe.serial('rich text editor -> publish -> public formatting', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'New content block' })).toBeVisible();
     // The picker names types in plain words and starts on the type this
     // section's starter content uses.
-    await expect(page.getByRole('radio', { name: 'Question and answer', exact: true })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Question and answer block', exact: true })).toBeChecked();
     await page.getByLabel('Question', { exact: true }).fill(question);
 
     const editor = page.getByRole('textbox', { name: 'Answer' });
@@ -294,7 +294,7 @@ test('moves a Google Maps paste from Paragraphs to a Map block and publishes it 
     await visitor.route('https://www.google.com/maps/embed?*', stubMap);
     await signIn(page, ADMIN_EMAIL);
     await page.goto(`/admin/pages/travel/sections/${section}/blocks/_new`);
-    await page.getByRole('radio', { name: 'Text', exact: true }).check();
+    await page.getByRole('radio', { name: 'Text block', exact: true }).check();
     const richText = page.getByRole('textbox', { name: 'Text', exact: true });
     await richText.fill('Keep these directions.');
     await richText.evaluate((editor, source) => {
@@ -313,7 +313,7 @@ test('moves a Google Maps paste from Paragraphs to a Map block and publishes it 
       mapAction.press('Enter'),
     ]);
     await expect(mapPage).toHaveURL((url) => url.pathname === `/admin/pages/travel/sections/${section}/blocks/_new`);
-    await expect(mapPage.getByRole('radio', { name: 'Map', exact: true })).toBeChecked();
+    await expect(mapPage.getByRole('radio', { name: 'Map block', exact: true })).toBeChecked();
     await expect(richText).toHaveText('Keep these directions.');
 
     const embedField = mapPage.getByRole('textbox', { name: 'Google Maps embed' });

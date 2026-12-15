@@ -8,7 +8,7 @@ import AdminIcon from './components/AdminIcon.jsx';
 import { useFloatingBar } from './components/SaveBar.jsx';
 import './editHold.css';
 import {
-  accountName, askHold, claimHold, giveHold, holdOwner, isMine, keepHold, leaveHold, newInstance, openInstance, sendHoldExit,
+  accountName, askHold, claimAdopts, claimHold, giveHold, holdOwner, isMine, keepHold, leaveHold, newInstance, openInstance, sendHoldExit,
   subscribeHold,
 } from './editHoldSource.js';
 
@@ -182,8 +182,10 @@ export function useEditHold(key) {
     if (open) run(open.key, open.instance, () => write(open.key, open.instance), options);
   };
   // The claim can commit before its listener update. Keep the editor enabled
-  // while the listener still shows the empty record from before the claim.
-  const awaitingClaim = !hold && (pending || (!hadIt && confirmedClaim === instance));
+  // while the listener still shows the record from before the claim: empty,
+  // or this person's own earlier hold, which the claim writes over.
+  const claimReplaces = !hold || (!hadIt && claimAdopts(hold));
+  const awaitingClaim = claimReplaces && (pending || (!hadIt && confirmedClaim === instance));
   let state;
   if (!key) state = 'off';
   else if (failed) state = 'failed';

@@ -62,7 +62,7 @@ test.describe.serial('links to a switched-off section, page visibility, and the 
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/pages/home/sections/hero/blocks/_new');
     await endTour(page);
-    await page.getByRole('radio', { name: 'Button', exact: true }).check();
+    await page.getByRole('radio', { name: 'Button block', exact: true }).check();
     await page.getByLabel('Button text', { exact: true }).fill(LABEL);
     const destination = page.getByLabel('Destination', { exact: true });
     await destination.fill('maps.example.org/directions?q=north');
@@ -110,7 +110,7 @@ test.describe.serial('links to a switched-off section, page visibility, and the 
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/pages/home/sections/hero/blocks/_new');
     await endTour(page);
-    await page.getByRole('radio', { name: 'Button', exact: true }).check();
+    await page.getByRole('radio', { name: 'Button block', exact: true }).check();
     await page.getByLabel('Button text', { exact: true }).fill(NO_PAGE_LABEL);
     await page.getByLabel('Destination', { exact: true }).fill('/speaker-notes');
     await expect(page.getByText(NO_PAGE_WARNING)).toBeVisible();

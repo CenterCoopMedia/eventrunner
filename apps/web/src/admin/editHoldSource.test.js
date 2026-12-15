@@ -27,7 +27,7 @@ vi.mock('firebase/auth', () => ({
   onIdTokenChanged: vi.fn((auth, callback) => { signIn.listener = callback; return () => {}; }),
 }));
 
-const { askHold, claimHold, leaveHold, openInstance, sendHoldExit } = await vi.importActual('./editHoldSource.js');
+const { askHold, claimAdopts, claimHold, leaveHold, openInstance, sendHoldExit } = await vi.importActual('./editHoldSource.js');
 
 beforeEach(() => {
   stored = null;
@@ -50,9 +50,11 @@ describe('edit hold claims in one tab', () => {
     const closeFirst = openInstance('first');
     await claimHold('cmsUpdates/u1', 'first');
     const closeSecond = openInstance('second');
+    expect(claimAdopts(stored)).toBe(false);
     expect(await claimHold('cmsUpdates/u1', 'second')).toBe(false);
     expect(stored.instance).toBe('first');
     closeFirst();
+    expect(claimAdopts(stored)).toBe(true);
     expect(await claimHold('cmsUpdates/u1', 'second')).toBe(true);
     expect(stored).toMatchObject({ instance: 'second', takenFromUid: 'rowan' });
     closeSecond();
@@ -61,9 +63,11 @@ describe('edit hold claims in one tab', () => {
   it('adopts the same person\'s hold from another tab or an earlier page load, and not someone else\'s', async () => {
     const close = openInstance('here');
     stored = { uid: 'rowan', tab: 'earlier-load', instance: 'gone', since: 1 };
+    expect(claimAdopts(stored)).toBe(true);
     expect(await claimHold('cmsUpdates/u1', 'here')).toBe(true);
     expect(stored).toMatchObject({ uid: 'rowan', instance: 'here', name: 'Rowan Field', takenFromUid: 'rowan' });
     stored = { uid: 'quinn', tab: 'other-tab', instance: 'theirs', since: 1 };
+    expect(claimAdopts(stored)).toBe(false);
     expect(await claimHold('cmsUpdates/u1', 'here')).toBe(false);
     expect(stored.uid).toBe('quinn');
     close();

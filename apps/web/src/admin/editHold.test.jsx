@@ -8,7 +8,7 @@ import { AGENT_EDIT_FLAG } from './agentBrowser.js';
 import { EditHold } from './editHold.jsx';
 import { useEditHoldCanSave, useEditHoldLocked } from './editHoldContext.js';
 import {
-  accountName, askHold, claimHold, giveHold, keepHold, leaveHold, newInstance, sendHoldExit, subscribeHold,
+  accountName, askHold, claimAdopts, claimHold, giveHold, keepHold, leaveHold, newInstance, sendHoldExit, subscribeHold,
 } from './editHoldSource.js';
 
 // Made-up people: this tab's (Rowan) and another organizer (Quinn).
@@ -20,6 +20,7 @@ vi.mock('./editHoldSource.js', () => ({
   newInstance: vi.fn(),
   openInstance: () => () => {},
   isMine: (entry, instance) => Boolean(entry && entry.uid === 'rowan' && entry.tab === 'tab-1' && entry.instance === instance),
+  claimAdopts: vi.fn(),
   claimHold: vi.fn(),
   askHold: vi.fn(),
   keepHold: vi.fn(),
@@ -42,6 +43,8 @@ beforeEach(() => {
     vi.mocked(write).mockReset().mockResolvedValue(undefined);
   }
   vi.mocked(newInstance).mockReset().mockReturnValue('editor-1');
+  // As claimHold: Rowan's hold from another tab or an earlier load is taken over.
+  vi.mocked(claimAdopts).mockReset().mockImplementation((held) => held.uid === 'rowan' && held.tab !== 'tab-1');
   vi.mocked(sendHoldExit).mockReset();
   vi.mocked(accountName).mockReset().mockResolvedValue(null);
   vi.mocked(subscribeHold).mockReset().mockImplementation((key, onNext) => {
@@ -127,6 +130,38 @@ describe('one editor at a time', () => {
     expect(screen.getByText('You are editing this. Anyone else who opens it can only read it.')).toBeInTheDocument();
     push(null);
     expect(screen.getByRole('status')).toHaveTextContent('No one is editing this now.');
+  });
+
+  it('keeps the editor enabled and its collapsed parts closed while the claim writes over the person\'s earlier hold', async () => {
+    let finishClaim;
+    vi.mocked(claimHold).mockImplementation(() => new Promise((resolve) => { finishClaim = resolve; }));
+    render(
+      <EditHold holdKey="cmsUpdates/u1">
+        <label>Title<input defaultValue="Draft title" /></label>
+        <EditorDisclosure title="Block settings"><p>Block type</p></EditorDisclosure>
+      </EditHold>,
+    );
+    await act(async () => {});
+    // The release from the page this one replaced has not landed yet.
+    push({ ...ME, tab: 'tab-0', instance: 'editor-0', since: at(14, 10), away: true });
+    expect(screen.getByLabelText('Title')).toBeEnabled();
+    expect(screen.getByText('Block type')).not.toBeVisible();
+    expect(screen.queryByText(/Read only/)).toBeNull();
+
+    await act(async () => finishClaim(true));
+    expect(screen.getByLabelText('Title')).toBeEnabled();
+    push({ ...ME, since: at(14, 14) });
+    expect(screen.getByText('You are editing this. Anyone else who opens it can only read it.')).toBeInTheDocument();
+  });
+
+  it('still locks the editor for another person\'s hold, or an open editor in this tab, while the claim is out', async () => {
+    vi.mocked(claimHold).mockImplementation(() => new Promise(() => {}));
+    await open();
+    push({ ...QUINN, since: at(14, 14) });
+    expect(screen.getByLabelText('Title')).toBeDisabled();
+    expect(screen.getByText('Read only. Quinn Ash is editing this.')).toBeInTheDocument();
+    push({ ...ME, instance: 'editor-2', since: at(14, 14) });
+    expect(screen.getByLabelText('Title')).toBeDisabled();
   });
 
   it('shows a reader who holds it and since when, read-only, and sends an ask', async () => {
