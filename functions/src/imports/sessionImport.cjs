@@ -126,16 +126,17 @@ function resolveDay(raw, days) {
   const wanted = lower(raw);
   // A date can hold more than one day (a main day and an evening event,
   // #1994), so a date names a day only when it names exactly one.
+  // A date two days share is refused before the label match, so a label
+  // that reads as that date cannot pick one of them silently.
   const onDate = days.filter((d) => lower(d.date) === wanted);
-  const day = days.find((d) => lower(d.id) === wanted)
-    ?? (onDate.length === 1 ? onDate[0] : undefined)
-    ?? days.find((d) => lower(d.label) === wanted);
-  if (!day && onDate.length > 1) {
+  const byId = days.find((d) => lower(d.id) === wanted);
+  if (!byId && onDate.length > 1) {
     return {
       ok: false,
-      reason: `day: "${raw}" has ${onDate.length} days. Use the day's ID or label from event settings: ${onDate.map((d) => d.label || d.id).join(', ')}.`,
+      reason: `day: "${raw}" has ${onDate.length} days. Use one of their IDs: ${onDate.map((d) => (d.label ? `${d.id} (${d.label})` : d.id)).join(', ')}.`,
     };
   }
+  const day = byId ?? onDate[0] ?? days.find((d) => lower(d.label) === wanted);
   return day ? { ok: true, value: day.id } : {
     ok: false,
     reason: `day: "${raw}" is not one of the event's days. Use the day's ID, date or label from event settings.`,

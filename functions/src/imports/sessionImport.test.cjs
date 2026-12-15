@@ -112,7 +112,10 @@ test('mapRow: a date two days share is a row error that names them; their labels
   const context = { days, tracks: EVENT_CONFIG.tracks, places: EVENT_CONFIG.venue.places };
   const byDate = sessionImport.mapRow({ row: { ...ROW, Day: '2027-03-12' }, mapping: MAPPING, context });
   assert.equal(byDate.ok, false);
-  assert.ok(byDate.reasons.includes('day: "2027-03-12" has 2 days. Use the day\'s ID or label from event settings: Summit day, Happy hour.'));
+  assert.ok(byDate.reasons.includes('day: "2027-03-12" has 2 days. Use one of their IDs: main (Summit day), evening (Happy hour).'));
+  // A label that reads as the shared date does not pick one of them.
+  const dated = { ...context, days: [{ ...days[0], label: '2027-03-12' }, days[1]] };
+  assert.equal(sessionImport.mapRow({ row: { ...ROW, Day: '2027-03-12' }, mapping: MAPPING, context: dated }).ok, false);
   for (const [Day, dayId] of [['happy hour', 'evening'], ['main', 'main']]) {
     assert.equal(sessionImport.mapRow({ row: { ...ROW, Day }, mapping: MAPPING, context }).input.values.dayId, dayId);
   }
