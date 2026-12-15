@@ -23,4 +23,5 @@ export const {
   questionOrder,
   helpTextParts,
   checkAnswers,
+  dietaryOtherError,
 } = registrationForm;

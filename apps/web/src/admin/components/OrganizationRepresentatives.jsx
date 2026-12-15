@@ -15,7 +15,8 @@ import '../plannerFields.css';
 // (functions/src/cms/organizationRepresentatives.cjs), which writes the
 // admin log row. The editor renders this outside its own form, so the
 // address field here never submits the organization.
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import {
@@ -169,13 +170,21 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
   const [fieldError, setFieldError] = useState(null);
   const [error, setError] = useState(null);
   const formId = useId();
+  // Each refused add moves focus to the address field (issue #2020).
+  const [refusedAdd, setRefusedAdd] = useState(0);
+  const formRef = useRef(null);
+  useFocusFirstError(formRef, refusedAdd);
+  const refuse = (message) => {
+    setFieldError(message);
+    setRefusedAdd((count) => count + 1);
+  };
 
   async function add(event) {
     event.preventDefault();
     if (busy) return;
     const address = email.trim();
     if (!address) {
-      setFieldError('Enter the address the person signs in with.');
+      refuse('Enter the address the person signs in with.');
       return;
     }
     setBusy('add');
@@ -193,7 +202,7 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
       });
     } catch (err) {
       const segment = err?.fieldErrors?.find((entry) => entry.field === 'email');
-      if (segment) setFieldError(segment.message);
+      if (segment) refuse(segment.message);
       else setError(plannerError(err));
     } finally {
       setBusy(null);
@@ -238,7 +247,7 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
           ))}
         </ul>
       )}
-      <form id={formId} className="mt-sm flex flex-wrap items-end gap-xs" onSubmit={add} noValidate>
+      <form ref={formRef} id={formId} className="mt-sm flex flex-wrap items-end gap-xs" onSubmit={add} noValidate>
         <div className="min-w-[16rem] flex-1">
           <TextField
             label="Account address"

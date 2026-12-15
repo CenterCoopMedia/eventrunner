@@ -85,6 +85,10 @@ describe('AdminRegistrationForm', () => {
     fireEvent.change(phone, { target: { value: 'call me' } });
     fireEvent.click(preview().getByRole('button', { name: 'Check answers' }));
     expect(phone).toHaveAttribute('aria-invalid', 'true');
+    // The refused check moves focus to the refused answer (issue #2020), and
+    // keeps what was typed.
+    expect(phone).toHaveFocus();
+    expect(phone).toHaveValue('call me');
     fireEvent.change(phone, { target: { value: '+44 20 7946 0958' } });
     fireEvent.click(preview().getByRole('button', { name: 'Check answers' }));
     expect(preview().getByText('These answers pass. An attendee could continue.')).toBeInTheDocument();

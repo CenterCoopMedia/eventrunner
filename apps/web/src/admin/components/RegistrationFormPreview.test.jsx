@@ -1,0 +1,44 @@
+// The organizer preview moves focus to the first refused answer on Check
+// answers, as the attendee form does (issue #2020).
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import RegistrationFormPreview from './RegistrationFormPreview.jsx';
+
+const FORM = {
+  revision: 1,
+  standard: {},
+  custom: [{ id: 'q_shirt', kind: 'one_choice', label: 'T-shirt size', help: '', choices: ['S', 'M'], required: true }],
+};
+
+afterEach(cleanup);
+
+describe('RegistrationFormPreview', () => {
+  it('focuses the first choice of a refused choice question, and again on each refused check', () => {
+    render(<RegistrationFormPreview form={FORM} />);
+    const check = screen.getByRole('button', { name: 'Check answers' });
+    const first = screen.getByRole('radio', { name: 'S' });
+    fireEvent.click(check);
+    expect(first).toHaveAttribute('aria-invalid', 'true');
+    expect(first).toHaveFocus();
+
+    check.focus();
+    fireEvent.click(check);
+    expect(first).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'M' }));
+    check.focus();
+    fireEvent.click(check);
+    expect(check).toHaveFocus();
+    expect(screen.getByText('These answers pass. An attendee could continue.')).toBeInTheDocument();
+  });
+
+  it('focuses the Other description, not the choices, when the description is refused', () => {
+    render(<RegistrationFormPreview form={{ revision: 1, standard: { dietary: { enabled: true, required: false } }, custom: [] }} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Other' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check answers' }));
+    const description = screen.getByRole('textbox', { name: /Other dietary need/ });
+    expect(description).toHaveAttribute('aria-invalid', 'true');
+    expect(description).toHaveFocus();
+    expect(screen.getByRole('checkbox', { name: 'Other' })).not.toHaveAttribute('aria-invalid');
+  });
+});

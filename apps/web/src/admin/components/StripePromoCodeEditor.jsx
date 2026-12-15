@@ -6,6 +6,7 @@ import '../plannerFields.css';
 import Switch from './Switch.jsx';
 import { useState } from 'react';
 import { validatePromoCode } from 'shared/promoCodes';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { currencyDigits } from '../../lib/ticketingDetails.js';
 import EventDateTimeField from './EventDateTimeField.jsx';
 import { CheckboxField, FieldError, primaryButtonClass, secondaryButtonClass, SelectField, TextField } from './formControls.jsx';
@@ -45,6 +46,9 @@ export default function StripePromoCodeEditor({ formRef, promo, creating, catalo
   const [errors, setErrors] = useState({});
   const [timeProblems, setTimeProblems] = useState({});
   const [showTimeErrors, setShowTimeErrors] = useState(false);
+  // Each refused save moves focus to the first refused field (issue #2020).
+  const [refusedSave, setRefusedSave] = useState(0);
+  useFocusFirstError(formRef, refusedSave);
   const paidTypes = (catalog?.ticketTypes || []).filter((type) => type.unitAmount > 0);
   // A code keeps an add-on it already lists, so a later price change does not drop it on save.
   const paidAddOns = (catalog?.addOns || []).filter((addOn) => addOn.unitAmount > 0 || draft.addOnIds.includes(addOn.id));
@@ -66,7 +70,10 @@ export default function StripePromoCodeEditor({ formRef, promo, creating, catalo
     const timesHeld = Object.values(timeProblems).some(Boolean);
     setShowTimeErrors(timesHeld);
     setErrors(verdict.errors);
-    if (!verdict.ok || timesHeld) return;
+    if (!verdict.ok || timesHeld) {
+      setRefusedSave((count) => count + 1);
+      return;
+    }
     onSave(candidate);
   }
 
