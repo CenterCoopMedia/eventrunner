@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
 import EditorDisclosure from './components/EditorDisclosure.jsx';
 import EditHoldAsks from './editHoldAsks.jsx';
+import { AGENT_EDIT_FLAG } from './agentBrowser.js';
 import { EditHold } from './editHold.jsx';
 import { useEditHoldCanSave, useEditHoldLocked } from './editHoldContext.js';
 import {
@@ -406,6 +407,64 @@ describe('one editor at a time', () => {
     await act(async () => finish(true));
     expect(leaveHold).toHaveBeenCalledTimes(2);
     expect(leaveHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1');
+  });
+
+  it('opens read-only in an automated browser on a live site, and holds only on Edit or with the session flag', async () => {
+    const webdriver = Object.getOwnPropertyDescriptor(Navigator.prototype, 'webdriver');
+    Object.defineProperty(Navigator.prototype, 'webdriver', { configurable: true, get: () => true });
+    try {
+      const onSubmit = vi.fn();
+      const view = await open({ onSubmit });
+      expect(claimHold).not.toHaveBeenCalled();
+      // Locked before the first snapshot too, so nothing saves unheld.
+      expect(screen.getByLabelText('Title')).toBeDisabled();
+      fireEvent.submit(screen.getByLabelText('Title').form);
+      expect(onSubmit).not.toHaveBeenCalled();
+      // A restore before Edit stays read-only.
+      act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+      expect(claimHold).not.toHaveBeenCalled();
+      push(null);
+      expect(screen.getByRole('status')).toHaveTextContent('No one is editing this now.');
+      expect(screen.getByLabelText('Title')).toBeDisabled();
+      await press('Edit');
+      expect(claimHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
+      // After Edit, a restore from the back-forward cache claims again.
+      vi.mocked(claimHold).mockClear();
+      await act(async () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+      expect(claimHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
+      view.unmount();
+      vi.mocked(claimHold).mockClear();
+      sessionStorage.setItem(AGENT_EDIT_FLAG, '1');
+      await open();
+      expect(claimHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
+    } finally {
+      sessionStorage.removeItem(AGENT_EDIT_FLAG);
+      if (webdriver) Object.defineProperty(Navigator.prototype, 'webdriver', webdriver);
+      else delete Navigator.prototype.webdriver;
+    }
+  });
+
+  it('treats a hold an agent reader is given as Edit, and unlocks it when the check fails', async () => {
+    const webdriver = Object.getOwnPropertyDescriptor(Navigator.prototype, 'webdriver');
+    Object.defineProperty(Navigator.prototype, 'webdriver', { configurable: true, get: () => true });
+    try {
+      const view = await open();
+      push({ ...QUINN, since: at(9, 5), ask: ME });
+      push({ ...ME, since: at(9, 6), handedOver: true });
+      expect(screen.getByLabelText('Title')).not.toBeDisabled();
+      await act(async () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+      expect(claimHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
+      view.unmount();
+      let fail;
+      vi.mocked(subscribeHold).mockImplementation((key, onNext, onError) => { fail = () => act(() => onError(new Error('offline'))); return () => {}; });
+      await open();
+      expect(screen.getByLabelText('Title')).toBeDisabled();
+      fail();
+      expect(screen.getByLabelText('Title')).not.toBeDisabled();
+    } finally {
+      if (webdriver) Object.defineProperty(Navigator.prototype, 'webdriver', webdriver);
+      else delete Navigator.prototype.webdriver;
+    }
   });
 
   it('offers Edit to a reader once the holder leaves', async () => {

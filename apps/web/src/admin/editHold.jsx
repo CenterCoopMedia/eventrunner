@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, use
 import { registerEditHold, showHiddenAsk } from '../lib/editHoldRegistry.js';
 import { keyName } from '../lib/keyName.js';
 import { observeSize } from '../lib/observeSize.js';
+import { claimsOnOpen } from './agentBrowser.js';
 import { EditHoldContext, EditHoldSaveContext } from './editHoldContext.js';
 import AdminIcon from './components/AdminIcon.jsx';
 import { useFloatingBar } from './components/SaveBar.jsx';
@@ -53,6 +54,10 @@ export function useEditHold(key) {
   // Typed into the form before the hold was known: those words stay
   // selectable even if someone else turns out to hold the record.
   const [typedEarly, setTypedEarly] = useState(false);
+  // An agent's browser reads until it asks to edit (agentBrowser.js). The
+  // ref lets a back-forward-cache restore see an Edit pressed since.
+  const [reader, setReader] = useState(() => !claimsOnOpen());
+  const readerRef = useRef(reader);
   // Presses on locked controls, so the bar can answer each one.
   const [nudges, setNudges] = useState(0);
   // Account names for people a hold or ask names only by uid.
@@ -97,7 +102,10 @@ export function useEditHold(key) {
     setFailed(false);
     setTypedEarly(false);
     setSeen(NO_HOLD);
-    run(key, instance, () => claimHold(key, instance), { claim: true });
+    const reads = !claimsOnOpen();
+    readerRef.current = reads;
+    setReader(reads);
+    if (!reads) run(key, instance, () => claimHold(key, instance), { claim: true });
     // A hidden tab keeps its hold; others see the holder away and may take
     // over from the notice. The mark follows this tab's visibility on every
     // change to either, so a hold this tab gets while hidden is marked, and
@@ -111,6 +119,8 @@ export function useEditHold(key) {
     };
     const unsubscribe = subscribeHold(key, (hold) => {
       latest = hold;
+      // A hold given to this editor after its ask counts as Edit.
+      if (isMine(hold, instance)) { readerRef.current = false; setReader(false); }
       matchVisibility();
       if (hold) setConfirmedClaim((confirmed) => (confirmed === instance ? null : confirmed));
       setSeen((previous) => ({
@@ -126,7 +136,7 @@ export function useEditHold(key) {
     // hold or ask, so one that never had either changes nothing.
     const onHide = () => sendHoldExit(key, instance, 'release');
     // A page restored from the back-forward cache opens the editor again.
-    const onShow = (event) => { if (event.persisted) run(key, instance, () => claimHold(key, instance), { claim: true }); };
+    const onShow = (event) => { if (event.persisted && !readerRef.current) run(key, instance, () => claimHold(key, instance), { claim: true }); };
     window.addEventListener('pagehide', onHide);
     window.addEventListener('pageshow', onShow);
     document.addEventListener('visibilitychange', matchVisibility);
@@ -164,6 +174,8 @@ export function useEditHold(key) {
     return () => { live = false; };
   }, [unnamedKey]);
 
+  // Edit or take over: this editor holds from now on, also after a restore.
+  const edits = () => { readerRef.current = false; setReader(false); };
   // A button acts for the editor open when it is pressed.
   const act = (write, options) => {
     const open = opened.current;
@@ -185,7 +197,11 @@ export function useEditHold(key) {
   // Only the holder saves. Neither the first moment's check nor a failed
   // one locks anyone out, so a click while the page opens is not lost:
   // the outdated-save refusal still stands behind every save.
-  const canSave = state === 'off' || state === 'checking' || state === 'mine' || state === 'failed';
+  // A reader that has not pressed Edit stays locked while the first check
+  // is out, so it cannot save without a hold. A failed check unlocks it as
+  // it does anyone; the outdated-save refusal still guards the save.
+  const reading = reader && state === 'checking';
+  const canSave = !reading && (state === 'off' || state === 'checking' || state === 'mine' || state === 'failed');
   return {
     state,
     lineId,
@@ -202,12 +218,12 @@ export function useEditHold(key) {
     barred: !canSave || Boolean(asker),
     // A reader's form is disabled. The person who lost the hold keeps
     // theirs enabled so the text can be selected and copied.
-    locked: (state === 'held' || (state === 'free' && !hadIt)) && !typedEarly,
+    locked: reading || ((state === 'held' || (state === 'free' && !hadIt)) && !typedEarly),
     noteTyping: () => { if (state === 'checking') setTypedEarly(true); },
     nudges,
     nudge: () => setNudges((count) => count + 1),
-    claim: () => act(claimHold, { claim: true }),
-    takeOver: () => act((at, id) => claimHold(at, id, { takeOver: true })),
+    claim: () => { edits(); act(claimHold, { claim: true }); },
+    takeOver: () => { edits(); act((at, id) => claimHold(at, id, { takeOver: true })); },
     ask: () => act(askHold),
     give: () => act((at, id) => giveHold(at, id, hold?.ask)),
     keep: () => act(keepHold),
