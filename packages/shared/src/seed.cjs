@@ -105,6 +105,44 @@ function isStarterContent(block) {
   return block.blockType === 'stat' && block.seeded === true && String(block.value ?? '').trim() === '0';
 }
 
+/**
+ * The blocks init builds from the event settings on every apply, keyed
+ * `section.field` (scripts/lib/seed.cjs CONFIG_SEEDS builds each one). They
+ * stay the seed's on purpose: an edit would stop them reading the settings.
+ */
+const CONFIG_SEED_KEYS = Object.freeze(new Set([
+  'hero.title',
+  'stats.attendees',
+  'stats.sessions',
+  'info.when',
+  'info.where',
+  'travel_venue.venue_name',
+  'travel_venue.venue_address',
+  'footer.contact_link',
+  'contact_channels.support',
+  'conduct_reporting.how_to_report',
+]));
+
+/** Whether init builds this block from the event settings. */
+function isConfigSeed(block) {
+  return CONFIG_SEED_KEYS.has(`${block?.section}.${block?.field}`);
+}
+
+/**
+ * Whether a published block counts toward the launch check's seeded-content
+ * row (§5.1.1) and the setup step that names it: still flagged `seeded`,
+ * unless init fills it from the settings and it no longer holds starter
+ * text (the When fact with dates). A seeded block copied from a template
+ * counts until the operator publishes an edit, whatever it says.
+ *
+ * @param {object|null|undefined} block a live content doc
+ * @returns {boolean}
+ */
+function countsAsSeeded(block) {
+  if (block?.seeded !== true) return false;
+  return !isConfigSeed(block) || isStarterContent(block);
+}
+
 /** Whether a string is empty or still the seed's instruction. */
 function isStarterText(value) {
   return typeof value !== 'string' || value.trim() === '' || value.includes(STARTER_MARK);
@@ -114,6 +152,9 @@ module.exports = {
   SEED_ACTOR,
   SEED_WHEN_PLACEHOLDER,
   STARTER_MARK,
+  CONFIG_SEED_KEYS,
+  countsAsSeeded,
+  isConfigSeed,
   isSeedOwned,
   isStarterContent,
   isStarterText,

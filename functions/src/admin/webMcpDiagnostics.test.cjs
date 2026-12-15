@@ -129,12 +129,12 @@ test('readiness reuses the launch policy and returns only check state', async ()
   assert.doesNotMatch(JSON.stringify(result), /private@example\.org/);
 });
 
-test('readiness counts only seeded blocks that still hold starter text', async () => {
+test('readiness counts seeded blocks, except a filled one built from the settings', async () => {
   // A seeded block filled from config/event (the When fact) stays the
   // seed's on purpose, so it must not hold the step open (#2007 review).
   const db = makeFakeDb({
     ...seed(),
-    'cmsContent/info__when': { seeded: true, blockType: 'fact', field: 'when', value: 'June 1–2' },
+    'cmsContent/info__when': { seeded: true, blockType: 'fact', section: 'info', field: 'when', value: 'June 1–2' },
   });
   const ready = await internals.readEventReadiness({ db, getConfig: async () => config() });
   assert.equal(ready.ready, true);
@@ -144,6 +144,13 @@ test('readiness counts only seeded blocks that still hold starter text', async (
   });
   const open = await internals.readEventReadiness({ db: placeholder, getConfig: async () => config() });
   assert.equal(open.ready, false);
+  // Copied from a template: real text, but the operator has not published an edit.
+  const copied = makeFakeDb({
+    ...seed(),
+    'cmsContent/faq__wifi': { seeded: true, section: 'faq', field: 'wifi', question: 'Is there wifi?' },
+  });
+  const held = await internals.readEventReadiness({ db: copied, getConfig: async () => config() });
+  assert.equal(held.ready, false);
 });
 
 test('readiness reads the config fresh, not from the container cache', async () => {

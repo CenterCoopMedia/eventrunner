@@ -14,7 +14,7 @@ const {
 } = require('./seed.cjs');
 const { buildConfigDocs } = require('./answers.cjs');
 const { createCmsUpdateContentHandler } = require('../../functions/src/cms/content.cjs');
-const { isStarterContent } = require('shared/seed');
+const { countsAsSeeded, isStarterContent } = require('shared/seed');
 
 /** The operator, as the admin gate sees them and as the publish records them. */
 const ADMIN = { uid: 'admin1', email: 'admin@example.org', email_verified: true };
@@ -339,7 +339,7 @@ test('re-running with a new --admin extends the list instead of replacing it', a
   assert.deepEqual(loaded.bootstrap.adminEmails, ['ops@example.org', 'second@example.org']);
 });
 
-test('countSeeded counts the live seeded blocks that still hold starter text', async () => {
+test('countSeeded counts the live seeded blocks the readiness table reports', async () => {
   const db = makeFakeDb();
   const config = docs();
   // The When fact as an event with dates seeds it: filled from config/event
@@ -347,12 +347,13 @@ test('countSeeded counts the live seeded blocks that still hold starter text', a
   const content = buildSeedContent({ pages: defaultPages(), docs: config, tierA: TIER_A, seededAt: 'T0' })
     .map((doc) => (doc.id === 'info__when' ? { ...doc, value: 'June 1–2' } : doc));
   await seedCollection({ db, store, collection: 'cmsContent', docs: content, now });
-  const starter = content.filter((doc) => isStarterContent(doc));
+  const counted = content.filter((doc) => countsAsSeeded(doc));
   const when = content.find((doc) => doc.id === 'info__when');
   assert.equal(when.seeded, true);
   assert.equal(isStarterContent(when), false);
-  assert.ok(starter.length > 0 && starter.length < content.length);
-  assert.equal(await countSeeded({ db }), starter.length);
+  assert.equal(countsAsSeeded(when), false);
+  assert.ok(counted.length > 0 && counted.length < content.length);
+  assert.equal(await countSeeded({ db }), counted.length);
 });
 
 // REMOVING A SEED THE PLATFORM NO LONGER SHIPS (Codex review of the

@@ -81,10 +81,10 @@ const { evaluateReadiness, allReady, formatReadinessTable, DEFAULT_SEEDED_THRESH
 const { manualChecklist, formatChecklist } = require('./lib/checklist.cjs');
 const {
   parseTemplateFile, mergeTemplateAnswers, templateApplyErrors, mergeTemplatePages, mergeTemplateContent,
-  templateReadinessRows, formatInventory, pageSetErrors, isConfigDerived, EXCLUDED_REASONS,
+  templateReadinessRows, formatInventory, pageSetErrors, isConfigSeed, EXCLUDED_REASONS,
 } = require('./lib/event-template.cjs');
 const { validateDeployEnv } = require('shared/config');
-const { SEED_ACTOR, isStarterContent } = require('shared/seed');
+const { SEED_ACTOR, countsAsSeeded } = require('shared/seed');
 const { uploadPlaceholderBranding } = require('./lib/branding.cjs');
 const {
   writeConfigDocs, seedCollection, removeObsoleteSeeds, withholdUpgradeSeeds, findPagePathCollisions,
@@ -646,7 +646,7 @@ async function runInit({
       generated,
       template: { ...template, pages: template.pages.filter((p) => seedablePages.some((s) => s.id === p.id)) },
       configDerived: buildSeedContent({ pages: defaultPages(), docs: effective, tierA, seededAt })
-        .filter((doc) => isConfigDerived(doc)
+        .filter((doc) => isConfigSeed(doc)
           && pagesWithSections.some((page) => page.sections.some((sec) => sec.id === doc.section))),
       seededAt,
     })
@@ -770,7 +770,7 @@ async function runInit({
     );
   }
 
-  const seededContentCount = dryRun ? content.filter((doc) => isStarterContent(doc)).length : await countSeeded({ db });
+  const seededContentCount = dryRun ? content.filter((doc) => countsAsSeeded(doc)).length : await countSeeded({ db });
   reportReadiness(
     {
       event: effective.event,

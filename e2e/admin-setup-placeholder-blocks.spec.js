@@ -3,7 +3,7 @@
 // network with no cache, at desktop and phone width, the step names how many
 // there are on one line that holds its place, so nothing moves while they
 // load (layout shift 0). Opened, it lists each with its page and section,
-// and a block's link opens that block's editor.
+// a block on no page last, and a block's link opens that block's editor.
 import { test, expect } from '@playwright/test';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
@@ -52,8 +52,15 @@ for (const { name, width, height } of [
       if (await end.isVisible()) await end.click();
       await show.click();
       const list = page.getByRole('list', { name: 'Blocks with placeholder text' });
-      await expect(list.getByRole('listitem').first()).toContainText('›');
-      await list.getByRole('link').first().click();
+      const rows = list.getByRole('listitem');
+      // The demo drops the stats section from every page, so its seeded
+      // stats are on no page: still counted, and listed after the placed ones.
+      const unplaced = 'On no page: visitors do not see it';
+      await expect(rows.filter({ hasText: 'attendees expected' })).toContainText(unplaced);
+      await expect(rows.last()).toContainText(unplaced);
+      const placed = rows.filter({ hasText: '›' }).first();
+      await expect(placed).toBeVisible();
+      await placed.getByRole('link').click();
       await expect(page).toHaveURL(/\/admin\/pages\/[^/]+\/sections\/[^/]+\/blocks\/[^/]+$/);
     } finally {
       await context.close();

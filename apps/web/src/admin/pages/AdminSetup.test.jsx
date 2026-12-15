@@ -292,11 +292,15 @@ describe('the setup stepper', () => {
       ],
       cmsPages_drafts: [],
       cmsContent: [
+        // On no page: still counted, listed after the placed blocks.
+        { id: 'stats__attendees', section: 'stats', field: 'attendees', blockType: 'stat', value: '0', label: 'attendees expected', takeaway: '[Replace] State it.', visible: true, seeded: true },
         { id: 'hero__subtitle', section: 'hero', field: 'subtitle', value: '[Replace] Your tagline', visible: true, seeded: true },
+        // Copied from a template: no [Replace], but seeded until an edit is published.
+        { id: 'faq__wifi', section: 'faq', field: 'wifi', question: 'Is there wifi?', visible: true, seeded: true },
         { id: 'faq__parking', section: 'faq', field: 'parking', question: '[Replace] Where do I park?', visible: true, seeded: true },
         { id: 'faq__food', section: 'faq', field: 'food', question: 'Is lunch served?', visible: true },
         // Filled from the event settings and meant to stay the seed's.
-        { id: 'hero__when', section: 'hero', field: 'when', blockType: 'fact', value: 'June 1–2', visible: true, seeded: true },
+        { id: 'info__when', section: 'info', field: 'when', blockType: 'fact', value: 'June 1–2', visible: true, seeded: true },
       ],
       cmsContent_drafts: [
         { id: 'faq__parking', section: 'faq', field: 'parking', question: 'Where do I park?', status: 'dirty' },
@@ -308,10 +312,13 @@ describe('the setup stepper', () => {
       const step = await openStep('Replace the placeholder text');
       expect(within(step).getByText(/Edit each one and publish it\./)).toBeInTheDocument();
       expect(within(step).getByText(/This check reads the published text\./)).toBeInTheDocument();
-      fireEvent.click(await within(step).findByText('Show the 2 blocks'));
+      fireEvent.click(await within(step).findByText('Show the 4 blocks'));
       const list = within(step).getByRole('list', { name: 'Blocks with placeholder text' });
       const items = within(list).getAllByRole('listitem');
-      expect(items).toHaveLength(2);
+      expect(items).toHaveLength(4);
+      expect(items[3]).toHaveTextContent('attendees expected');
+      expect(items[3]).toHaveTextContent('On no page: visitors do not see it');
+      expect(items.find((item) => item.textContent.includes('Is there wifi?'))).toHaveTextContent('Home › Questions; Travel › Questions');
       const tagline = items.find((item) => item.textContent.includes('Your tagline'));
       expect(within(tagline).getByRole('link')).toHaveAttribute('href', '/admin/pages/home/sections/hero/blocks/subtitle');
       expect(tagline).toHaveTextContent('Home › Opening');
