@@ -8,7 +8,7 @@
 //
 // Every source import of snapshot data goes through the `@generated` alias
 // so the override applies to the whole app, theme.css included.
-import { defineConfig, loadEnv, normalizePath } from 'vite';
+import { defineConfig, loadEnv, normalizePath, searchForWorkspaceRoot } from 'vite';
 import react from '@vitejs/plugin-react';
 import { parseEventPublicBase } from 'shared/config/publicBase';
 import path from 'node:path';
@@ -220,6 +220,8 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       },
     },
   },
+  // A snapshot outside the repository (an e2e run's seeded one) is served too.
+  server: { fs: { allow: [searchForWorkspaceRoot(here), generatedDir] } },
   resolve: {
     alias: [
       ...(command === 'build' ? [{ find: /^react-router$/, replacement: reactRouterProduction }] : []),

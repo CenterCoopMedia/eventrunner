@@ -4,15 +4,15 @@
 // Before this change the route then said nothing, and the tab read the
 // bare event name until the page rendered, or for good.
 //
-// The committed snapshot is served with `historicalDemo` off, as a deployed
-// client is, so the pages show their sign-in forms rather than the demo
-// notice, and with the attendee directory on. Firestore listeners are held,
-// so the snapshot's event name stays.
+// The run's snapshot is generated from the seeded event (playwright.config.js),
+// as a deployed client's is, so the pages show their sign-in forms and the
+// attendee directory is on. Firestore listeners are held, so the snapshot's
+// event name stays.
 /* global window, document, MutationObserver */
 import { test, expect } from '@playwright/test';
 
 const HOLD_MS = 3000;
-const EVENT = 'NC News & Information Summit';
+const EVENT = 'E2E Test Summit';
 const FORM = 'Sign-in options are ready.';
 
 // [path, the tab's page name, the line said when the route settles]
@@ -32,11 +32,6 @@ const CASES = [
 ];
 
 async function hold(page) {
-  await page.route('**/src/generated/eventConfig.js*', async (route) => {
-    const response = await route.fetch();
-    const source = await response.text();
-    await route.fulfill({ response, body: source.replace('historicalDemo: true', 'historicalDemo: false').replace('attendeeDirectory: false', 'attendeeDirectory: true') });
-  });
   await page.route('**/google.firestore.v1.Firestore/Listen/**', () => {});
   await page.route(/\/src\/firebase\.js(?:\?|$)/, async (route) => {
     await new Promise((resolve) => { setTimeout(resolve, HOLD_MS); });

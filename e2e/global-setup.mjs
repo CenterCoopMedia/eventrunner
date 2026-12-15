@@ -70,5 +70,11 @@ export default async function globalSetup() {
     throw new Error('[e2e global-setup] init-event did not write config/launch { comingSoon: true }.');
   }
   await launchRef.set({ comingSoon: false }, { merge: true });
+  // The first-paint snapshot, from the seeded data as a deploy builds it
+  // (playwright.config.js, #2053).
+  if (process.env.E2E_GENERATED_DIR) {
+    console.log('[e2e global-setup] generate-content.cjs');
+    run('generate-content.cjs', ['--out', process.env.E2E_GENERATED_DIR]);
+  }
   console.log('[e2e global-setup] seed complete.');
 }

@@ -365,7 +365,12 @@ test('hero copy keeps its inset and stays off the photograph in every style, mod
           await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
           await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
           if (route === '/') await expect(page.locator('.event-hero:not(.event-hero--illustrated) .event-hero__title')).toBeVisible();
-          else await expect(page.locator('main h1')).toBeVisible();
+          else {
+            // The snapshot still holds the photograph; measure once the live
+            // removal has redrawn the page without its band.
+            await expect(page.locator('.schedule-dateline')).toBeVisible();
+            await expect(page.locator('.event-hero')).toHaveCount(0);
+          }
           for (const width of WIDTHS) {
             await page.setViewportSize({ width, height: 900 });
             const found = route === '/' ? heroFaults(width, await measureHero(page), 'normal') : await compactHeroFaults(page, false);
