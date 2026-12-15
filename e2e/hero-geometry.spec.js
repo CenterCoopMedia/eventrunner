@@ -370,6 +370,7 @@ test('hero copy keeps its inset and stays off the photograph in every style, mod
             // removal has redrawn the page without its band.
             await expect(page.locator('.schedule-dateline')).toBeVisible();
             await expect(page.locator('.event-hero')).toHaveCount(0);
+            await expect(page.locator('main h1')).toBeVisible();
           }
           for (const width of WIDTHS) {
             await page.setViewportSize({ width, height: 900 });
