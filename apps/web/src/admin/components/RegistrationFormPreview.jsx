@@ -6,9 +6,10 @@
 //
 // The controls work, so an operator can try an answer, and "Check answers"
 // runs the same shared check the server will. Nothing here is saved.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { DIRECTORY_CHOICES, LIMITS, activeQuestions, checkAnswers } from 'shared/registrationForm';
 import QuestionHelp from '../../components/registration/QuestionHelp.jsx';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { FieldError, Notice, TextAreaField, TextField, fieldHintClass, fieldLabelClass, secondaryButtonClass } from './formControls.jsx';
 
 function ChoiceGroup({ question, value, onChange, multiple, error }) {
@@ -24,6 +25,7 @@ function ChoiceGroup({ question, value, onChange, multiple, error }) {
             <input
               type={multiple ? 'checkbox' : 'radio'}
               name={name}
+              aria-invalid={error ? 'true' : undefined}
               checked={multiple ? picked.includes(choice) : picked === choice}
               onChange={() => onChange(multiple
                 ? (picked.includes(choice) ? picked.filter((item) => item !== choice) : [...picked, choice])
@@ -84,6 +86,12 @@ export default function RegistrationFormPreview({ form }) {
   const questions = activeQuestions(form);
   const [values, setValues] = useState({});
   const [errors, setErrors] = useState(null);
+  // Each refused check moves focus to the first refused answer, as the
+  // attendee form does, so a check at the bottom of a long form is not
+  // silent (issue #2020).
+  const [refusedCheck, setRefusedCheck] = useState(0);
+  const sectionRef = useRef(null);
+  useFocusFirstError(sectionRef, refusedCheck);
   if (!questions.length) {
     return <p className={fieldHintClass}>No questions are asked. Attendees give their name and email only.</p>;
   }
@@ -91,11 +99,12 @@ export default function RegistrationFormPreview({ form }) {
     const answers = Object.fromEntries(questions.map((question) => [question.id, answerOf(question, values[question.id])]));
     const result = checkAnswers(answers, form);
     setErrors(result.ok ? {} : result.errors);
+    if (!result.ok) setRefusedCheck((count) => count + 1);
   }
   return (
     // A section, not a form. The page keeps it outside the editor's form, so
     // Enter in an answer never submits the editor.
-    <section className="flex flex-col gap-md" aria-label="Preview of the attendee's questions">
+    <section ref={sectionRef} className="flex flex-col gap-md" aria-label="Preview of the attendee's questions">
       <p className={fieldHintClass}>
         Each attendee on a ticket answers these. Phone numbers, diet and access answers are private to staff. Nothing you enter here is saved.
       </p>
