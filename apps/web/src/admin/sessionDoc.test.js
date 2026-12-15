@@ -6,6 +6,7 @@ import {
   lockSessionId,
   sessionFields,
   resolveDayLabel,
+  dayOptionLabel,
 } from './sessionDoc.js';
 
 describe('session document helpers', () => {
@@ -148,5 +149,23 @@ describe('resolveDayLabel', () => {
     expect(evening).toMatch(/5:30 to 7:30 p\.?m\.?/i);
     expect(resolveDayLabel({ label: ' Happy hour ', date: '2027-03-12' }, 1, 'America/New_York')).toBe('Happy hour');
     expect(resolveDayLabel({}, 2, 'America/New_York')).toBe('Day 3');
+  });
+});
+
+describe('dayOptionLabel', () => {
+  it('keeps a custom label and adds the date, or says the day has no date yet, issue 2005', () => {
+    expect(dayOptionLabel({ label: 'Day 1', date: '2027-03-12' }, 0, 'America/New_York')).toBe('Day 1 · Friday, March 12');
+    // An unlabelled day is already named by its date, so the date is not repeated.
+    expect(dayOptionLabel({ date: '2027-03-12', startTime: '09:00', endTime: '17:00' }, 0, 'America/New_York'))
+      .toBe('Friday, March 12 · 9 a.m. to 5 p.m.');
+    expect(dayOptionLabel({ label: 'Workshops' }, 1, 'America/New_York')).toBe('Workshops · no date set yet');
+    expect(dayOptionLabel({}, 2, 'America/New_York')).toBe('Day 3 · no date set yet');
+  });
+
+  it('reads the calendar date whatever the event zone, even with none set', () => {
+    // Zones a day apart at noon UTC: the date stays the configured one.
+    expect(dayOptionLabel({ label: 'Day 1', date: '2027-03-12' }, 0, 'Pacific/Kiritimati')).toBe('Day 1 · Friday, March 12');
+    expect(dayOptionLabel({ label: 'Day 1', date: '2027-03-12' }, 0, 'Pacific/Pago_Pago')).toBe('Day 1 · Friday, March 12');
+    expect(dayOptionLabel({ date: '2027-03-12' }, 0, undefined)).toBe('Day 1 · Friday, March 12');
   });
 });

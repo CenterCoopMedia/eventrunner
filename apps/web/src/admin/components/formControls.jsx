@@ -237,6 +237,7 @@ export function TextField({
   width,
   type = 'text',
   className = '',
+  'aria-describedby': sharedNoteId,
   ...rest
 }) {
   const id = useId();
@@ -246,7 +247,9 @@ export function TextField({
   const warningId = `${id}-warning`;
   hint = withHelp(hint, help?.text ?? help);
   const fieldWarning = warning || (help?.warningForValue?.(value) ?? warning);
-  const describedBy = [hint ? hintId : null, fieldWarning ? warningId : null, error ? errorId : null]
+  // A note that several fields share (one line under a row) joins the
+  // field's own hint, warning and error.
+  const describedBy = [hint ? hintId : null, sharedNoteId, fieldWarning ? warningId : null, error ? errorId : null]
     .filter(Boolean)
     .join(' ');
   return (

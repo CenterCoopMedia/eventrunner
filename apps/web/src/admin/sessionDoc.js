@@ -65,6 +65,26 @@ export function resolveDayLabel(day, index, timeZone) {
   return `Day ${index + 1}`;
 }
 
+export const NO_DAY_DATE = 'no date set yet';
+
+/**
+ * A day as a picker option names its date too (#2005): "Day 1 · Thursday,
+ * March 12", so an operator choosing a day does not have to look up which
+ * date a custom label means. A day without a calendar date says so. The
+ * date is a calendar date, so it is read in UTC and needs no event zone.
+ *
+ * @param {{ label?: string, date?: string }} day
+ * @param {number} index position in the configured day order (0-based)
+ * @param {string} [timeZone] the event's IANA timezone
+ * @returns {string}
+ */
+export function dayOptionLabel(day, index, timeZone) {
+  const name = resolveDayLabel(day, index, timeZone);
+  const date = formatDayDate(day, 'UTC');
+  if (!date) return `${name} · ${NO_DAY_DATE}`;
+  return name.includes(date) ? name : `${name} · ${date}`;
+}
+
 export function mergeSessionRevisions(liveDocs, draftDocs, days = [], timeZone) {
   const liveById = new Map((liveDocs ?? []).map((doc) => [doc.id, doc]));
   const draftById = new Map((draftDocs ?? []).map((doc) => [doc.id, doc]));
