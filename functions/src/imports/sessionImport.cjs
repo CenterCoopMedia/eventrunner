@@ -133,7 +133,7 @@ function resolveDay(raw, days) {
   if (!byId && onDate.length > 1) {
     return {
       ok: false,
-      reason: `day: "${raw}" has ${onDate.length} days. Use the day's ID or label from event settings: ${onDate.map((d) => d.label || d.id).join(', ')}.`,
+      reason: `day: "${raw}" has ${onDate.length} days. Use one of their IDs: ${onDate.map((d) => (d.label ? `${d.id} (${d.label})` : d.id)).join(', ')}.`,
     };
   }
   const day = byId ?? onDate[0] ?? days.find((d) => lower(d.label) === wanted);
