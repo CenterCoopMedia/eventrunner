@@ -110,13 +110,13 @@ describe('Header treatments', () => {
     expect(screen.getByRole('link', { name: '2027 NC News & Information Summit', exact: true })).toHaveAttribute('href', '/');
   });
 
-  it.each(['standard', 'masthead'])('%s centres the mark on the one-line name', (variant) => {
-    // The header name never wraps: it truncates to one line, so the mark is
+  it.each(['standard', 'masthead'])('%s centres the icon on the one-line name', (variant) => {
+    // The header name never wraps: it truncates to one line, so the icon is
     // centred on that line. #252's start alignment is for a name that wraps,
     // which only the page's own Nameplate does (Nameplate.test.jsx).
     // jsdom lays flex out only through the class, so the classes are what is
     // asserted; e2e/public-header.spec.js measures the rendered boxes.
-    const { container } = renderHeader({ variant, mark: <img src="/branding/mark.svg" alt="" /> });
+    const { container } = renderHeader({ variant, markKind: 'icon', identity: 'name', mark: <img src="/branding/mark.svg" alt="" /> });
     const row = container.querySelector('span.inline-flex');
     expect(row, 'the wordmark is not one flex row').toBeTruthy();
     expect(row.className).toContain('items-center');
@@ -124,10 +124,37 @@ describe('Header treatments', () => {
     expect(row.querySelector('.site-header-title')).toHaveClass('truncate');
   });
 
-  it('centres the mark on the one-line name in the compact bar', () => {
+  it.each([...THEME_HEADERS].filter((variant) => variant !== 'minimal'))('%s keeps the mark beside the first line when the wordmark wraps', (variant) => {
+    // `items-start`, not `items-center` (issue #252): centring aligned the
+    // mark with the middle of the whole row, so a wrapped name stranded it
+    // beside a later line. The minimal treatment hides the name behind the
+    // mark and has no wrapping wordmark row, so it is not in this list.
+    // jsdom lays flex out only through the class, so the alignment class is
+    // what is asserted — the same shape the nameplate's own test pins.
+    // A mark with no kind stated is an uploaded logo (Header's default).
+    const { container } = renderHeader({ variant, mark: <img src="/branding/mark.svg" alt="" /> });
+    const row = container.querySelector('span.inline-flex');
+    expect(row, 'the wordmark is not one flex row').toBeTruthy();
+    expect(row.className).toContain('items-start');
+    expect(row.className).not.toContain('items-center');
+  });
+
+  it.each([...THEME_HEADERS])('%s keeps an uploaded logo start-aligned, as launched sites draw it', (variant) => {
+    const { container } = renderHeader({ variant, markKind: 'logo', identity: 'both', mark: <img src="/branding/logo.png" alt="" /> });
+    const row = container.querySelector('.site-header-wordmark--both');
+    expect(row.className).toContain('items-start');
+    expect(row.className).not.toContain('items-center');
+  });
+
+  it.each([...THEME_HEADERS])('%s sets the name at one weight, the masthead’s', (variant) => {
+    const { container } = renderHeader({ variant });
+    expect(container.querySelector('.site-header-title')).toHaveClass('font-bold');
+  });
+
+  it('centres the icon on the one-line name in the compact bar', () => {
     // The compact bar reuses the Nameplate row. A page's own Nameplate keeps
     // items-start for #252; the header asks for a one-line row.
-    const { container } = renderHeader({ variant: 'compact', mark: <img src="/branding/mark.svg" alt="" /> });
+    const { container } = renderHeader({ variant: 'compact', markKind: 'icon', mark: <img src="/branding/mark.svg" alt="" /> });
     const row = container.querySelector('.site-header-treatment .nameplate__name > a > span');
     expect(row, 'the compact name is not one linked row').toBeTruthy();
     expect(row.querySelector('img')).toBeTruthy();
@@ -174,12 +201,6 @@ describe('Header motif mark', () => {
     expect(iconOnPhone.classList.contains('site-header-motif-mark--with-mark')).toBe(true);
     const nameShown = box(renderHeader({ motifMark: true, mark: icon, identity: 'both' }).container);
     expect(nameShown.classList.contains('site-header-motif-mark--with-mark')).toBe(false);
-  });
-
-  it('stacks the logo and the name on phones, both from the start edge (#1167)', () => {
-    const row = renderHeader({ mark: icon, identity: 'both' }).container.querySelector('.site-header-wordmark--both');
-    expect(row.className).toContain('max-sm:flex-col');
-    expect(row.className).toContain('max-sm:items-start');
   });
 
   it('keeps the icon and the mark together in a compact header', () => {

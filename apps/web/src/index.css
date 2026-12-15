@@ -2055,10 +2055,7 @@
   /* An uploaded logo is often a wordmark with a small second line, so it
      runs up to 3.5rem tall, where that line can be read. Both sizes are
      auto with limits, so the box keeps the image's proportions when the
-     width limit applies; the minimum scales a small file up. The limits
-     are the same in every header treatment, so the logo keeps its size
-     between Home and an inner page, and a wide logo leaves the name beside
-     it room in the one-row bar. */
+     width limit applies; the minimum scales a small file up. */
   .site-logo {
     --logo-min-block: 2.75rem;
     --logo-max-block: 3.5rem;
@@ -2069,6 +2066,10 @@
     max-block-size: var(--logo-max-block);
     max-inline-size: var(--logo-max-inline);
     object-fit: contain;
+  }
+  .site-logo--masthead {
+    --logo-max-block: 4rem;
+    --logo-max-inline: 20rem;
   }
   /* With its dimensions known, a logo draws the box the loaded file takes:
      its own height within the limits, its own proportions, then the width
@@ -2125,10 +2126,11 @@
   .site-header-bar > .nameplate { padding: 0; border: 0; background-image: none; }
   .site-header-bar > .nameplate::before { content: none; }
   .site-header-bar .nameplate__lockup { justify-content: flex-start; }
-  /* Beside a mark, the name row takes its baseline from the mark's bottom
-     edge (an image has no text baseline), which set the date line below
-     the name. Centring the line on the row keeps it level with the name. */
-  .site-header-bar .nameplate__lockup:has(> .nameplate__name :is(img, .motif)) { align-items: center; }
+  /* Beside the icon or the motif mark, the name row takes its baseline from
+     the mark's bottom edge (an image has no text baseline), which set the
+     date line below the name. Centring the line on the row keeps it level
+     with the name. An uploaded logo keeps the lockup it always had. */
+  .site-header-bar .nameplate__lockup:has(> .nameplate__name :is(.site-header-icon, .motif)) { align-items: center; }
   @media (min-width: 1024px) {
     /* The empty track supplies spacing in a compact desktop header. Keep
        the gaps before the nav and actions without a second spacer gap. */
@@ -2432,6 +2434,10 @@
       @apply sr-only;
     }
     .site-header-motif-mark--with-mark { display: none; }
+    /* Logo and name on a phone: the name sits under the logo rather than
+       beside it, so neither is cut short (#1167). The title's max-w-full
+       ends a long name in an ellipsis before the Menu button. */
+    .site-header-wordmark--both { flex-direction: column; }
     .site-header-bar {
       grid-template-columns: minmax(0, 1fr) auto;
       grid-template-areas: "identity menu" "nav nav" "cta cta";

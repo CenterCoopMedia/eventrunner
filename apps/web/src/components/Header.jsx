@@ -36,6 +36,7 @@ function Dateline({ dates, place, className = '' }) {
  *   place?: string | null,       // the venue's city and region, or its name
  *   mark?: import('react').ReactNode,
  *   identity?: 'icon' | 'name' | 'logo' | 'both', // what `mark` is: an icon (the name yields to it on phones), an icon beside a name that always shows, the logo instead of the name, or the logo with it
+ *   markKind?: 'icon' | 'logo',  // the event icon (one size, centred on the name) or an uploaded logo
  *   to?: string,                 // where the identity links
  *   motifMark?: boolean,         // the motif set's nameplate mark beside the name (theme.nameplateMark)
  *   mobileControl?: import('react').ReactNode, // small-screen navigation disclosure
@@ -50,6 +51,7 @@ export default function Header({
   place = null,
   mark = null,
   identity = 'icon',
+  markKind = 'logo',
   to = '/',
   motifMark = false,
   children = null,
@@ -72,8 +74,10 @@ export default function Header({
   const titleClass = logoOnly
     ? ' sr-only'
     : mark && !nameShown ? ' site-header-title--with-mark' : '';
+  // One weight in every treatment, the masthead's, so the name does not
+  // change weight when a reader goes from Home to an inner page.
   const title = (
-    <span className={`site-header-title block min-w-0 max-w-full truncate${titleClass}`}>
+    <span className={`site-header-title block min-w-0 max-w-full truncate font-bold${titleClass}`}>
       {name}
     </span>
   );
@@ -88,13 +92,12 @@ export default function Header({
   const named = motifNode
     ? <span className="site-header-named inline-flex min-w-0 max-w-full items-center gap-xs">{motifNode}{title}</span>
     : title;
-  // The title is always one line (truncate), so the mark is centred on it.
-  // Logo and name on a phone: the name sits under the logo rather than
-  // beside it, so neither is cut short (#1167), and both start at one edge.
-  // The title's max-w-full ends a long name in an ellipsis before the Menu
-  // button.
+  // The title is always one line (truncate), so the icon is centred on it.
+  // An uploaded logo keeps the start alignment it always had, so a launched
+  // site with a logo draws its header as before.
+  const centred = markKind === 'icon';
   const wordmark = (
-    <span className={`inline-flex max-w-full items-center gap-xs${logoAndName ? ' site-header-wordmark--both max-sm:flex-col max-sm:items-start' : ''}`}>
+    <span className={`inline-flex max-w-full ${centred ? 'items-center' : 'items-start'} gap-xs${logoAndName ? ' site-header-wordmark--both' : ''}`}>
       {mark}
       {named}
     </span>
@@ -136,7 +139,7 @@ export default function Header({
         edition={place}
         to={to}
         mark={logoAndName ? null : (mark || motifNode)}
-        oneLine
+        oneLine={markKind !== 'logo'}
       />
     );
   } else {

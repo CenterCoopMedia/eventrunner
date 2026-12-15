@@ -162,12 +162,12 @@ function pageHeaderTreatment(stated) {
   return undefined;
 }
 
-// The mark has one size in every header treatment, so the icon and the name
-// beside it stay put when a reader goes from Home (masthead) to an inner page
-// (running header). The class draws the box and `px` fills the <img>
+// The event icon has one size in every header treatment, so the icon and the
+// name beside it stay put when a reader goes from Home (masthead) to an inner
+// page (running header). The class draws the box and `px` fills the <img>
 // attributes, so the two can never state different sizes. An uploaded logo
-// takes its size from .site-logo in index.css instead.
-const MARK_SIZE = { className: 'h-10 w-10', px: 40 };
+// keeps its own sizes from .site-logo in index.css, larger under a masthead.
+const MARK_SIZE = { className: 'site-header-icon h-10 w-10', px: 40 };
 
 function navClass({ isActive }) {
   return [
@@ -689,6 +689,7 @@ export default function Layout() {
             // chosen mode whose logo is missing or failed keeps the name.
             identity={!THEME_HEADER_LOGOS.includes(theme?.headerLogo) ? 'icon'
               : headerShowsLogo ? headerLogo : 'name'}
+            markKind={headerShowsLogo ? 'logo' : 'icon'}
             mark={
               headerShowsLogo ? (
                 // A wide logo keeps its own proportions at the mark's height.
@@ -699,7 +700,7 @@ export default function Layout() {
                   width={logoSize?.width}
                   height={logoSize?.height}
                   style={logoSize?.height > 0 ? { '--logo-ratio': logoSize.width / logoSize.height, '--logo-height': `${logoSize.height}px`, '--logo-width': `${logoSize.width}px` } : undefined}
-                  className={`site-logo${logoSize?.height > 0 ? ' site-logo--sized' : ''}${bannerLogo ? ' site-logo--banner' : ''}`}
+                  className={`site-logo ${headerVariant === 'masthead' ? 'site-logo--masthead' : ''}${logoSize?.height > 0 ? ' site-logo--sized' : ''}${bannerLogo ? ' site-logo--banner' : ''}`}
                   onLoad={(event) => {
                     const { naturalWidth, naturalHeight } = event.currentTarget;
                     setLoadedLogo({ src: uploadedPrimary, width: naturalWidth, height: naturalHeight });

@@ -555,6 +555,12 @@ describe('Layout header', () => {
     }
   });
 
+  it('keeps an uploaded logo larger under the masthead, as launched sites draw it', () => {
+    const logo = (header) => renderShell({ primary: 'branding/client/logo.png' }, { header, themeDoc: { headerLogo: 'logo' } }).container.querySelector('header img.site-logo');
+    expect(logo('masthead')).toHaveClass('site-logo--masthead');
+    expect(logo('standard')).not.toHaveClass('site-logo--masthead');
+  });
+
   it('leaves every page its own h1: the header identity is not a heading', () => {
     for (const path of ['/', '/schedule']) {
       const { container } = renderShell({}, { path });
