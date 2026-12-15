@@ -614,6 +614,19 @@ describe('AdminReminderSchedules, attendees', () => {
     expect(panel.getAllByText(blocker)).toHaveLength(2);
   });
 
+  it('shows why reminders cannot send on a preview of unsaved settings too', async () => {
+    const blocker = 'This audience has more than 5,000 addresses. Announcement email cannot reach it.';
+    route({ attendees: [attendeeState(), { ...ATTENDEE_PREVIEW, saved: false, wordingVersion: undefined, settingsVersion: undefined, factsVersion: undefined, canSend: false, blocker }] });
+    renderPage();
+    await screen.findByTestId('attendee-schedule-state');
+    const panel = within(attendeePanel());
+    fireEvent.change(panel.getByLabelText('Attendee send time'), { target: { value: '09:30' } });
+    fireEvent.click(panel.getByRole('button', { name: 'Preview attendee reminders' }));
+    expect(await panel.findByText(UNSAVED_WORDS)).toBeInTheDocument();
+    expect(panel.getByText(blocker)).toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: 'Approve and turn on attendee reminders' })).toBeNull();
+  });
+
   it('refuses a draft with another placeholder before any request', async () => {
     route();
     renderPage();

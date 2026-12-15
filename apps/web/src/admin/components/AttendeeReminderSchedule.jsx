@@ -498,14 +498,14 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
             {preview.samples.map((sample) => (
               <SampleMessage key={sample.windowKey} sample={sample} timeZone={timeZone} />
             ))}
-            {preview.saved === false ? null : preview.canSend ? (
+            {!preview.canSend ? (
+              <Notice tone="caution" message={preview.blocker} />
+            ) : preview.saved === false ? null : (
               <div>
                 <button type="button" className={primaryButtonClass} onClick={approve} disabled={Boolean(busy)} aria-busy={busy === 'approve'}>
                   {busy === 'approve' ? 'Approving…' : 'Approve and turn on attendee reminders'}
                 </button>
               </div>
-            ) : (
-              <Notice tone="caution" message={preview.blocker} />
             )}
           </section>
         ) : null}
