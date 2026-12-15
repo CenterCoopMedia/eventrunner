@@ -106,8 +106,11 @@ function PublishedLine({ rest }) {
 /** Up to this many places are listed in the row; more fold into a list. */
 const PLACES_SHOWN = 3;
 
-function placeWords({ page, section, liveOnly }) {
-  return liveOnly ? `${page} › ${section} (live; the page draft removes it)` : `${page} › ${section}`;
+function placeWords({ page, section, liveOnly, draftOnly, siteWide }) {
+  const where = siteWide ? `Every page › ${section}` : `${page} › ${section}`;
+  if (liveOnly) return `${where} (live; the page draft removes it)`;
+  if (draftOnly) return `${where} (in the page draft; not live yet)`;
+  return where;
 }
 
 /** A content block's page and section, every place it is reused, or that it is on no page (issue #2022). */

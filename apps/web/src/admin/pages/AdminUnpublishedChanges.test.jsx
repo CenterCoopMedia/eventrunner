@@ -101,6 +101,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 import App from '../../App.jsx';
+import { placementWords } from './AdminUnpublishedChanges.jsx';
 import { subscribePendingCounts } from '../pendingCountsSource.js';
 import { unavailableButtonClass } from '../components/formControls.jsx';
 import { markTourDone } from '../tourState.js';
@@ -313,6 +314,13 @@ describe('the Unpublished changes page', () => {
     act(() => adminFailures.get('cmsPages')(new Error('offline')));
     expect(screen.queryByText('Not on any page')).toBeNull();
     expect(screen.getByText(/The page list could not be read/)).toBeInTheDocument();
+  });
+
+  it('says when a place is live only, in the draft only, or on every page (issue 2022)', () => {
+    const at = { pageId: 'faq', page: 'FAQ', sectionId: 's', section: 'Getting here' };
+    expect(placementWords([{ ...at, liveOnly: true }])).toBe('FAQ › Getting here (live; the page draft removes it)');
+    expect(placementWords([{ ...at, draftOnly: true }])).toBe('FAQ › Getting here (in the page draft; not live yet)');
+    expect(placementWords([{ ...at, page: 'Home', section: 'Footer links', siteWide: true }])).toBe('Every page › Footer links');
   });
 
   it('folds more than three places into a list (issue 2022)', async () => {

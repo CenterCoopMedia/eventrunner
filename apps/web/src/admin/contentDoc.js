@@ -14,6 +14,7 @@ import { DEFAULT_LATEST_UPDATES_COUNT, MAX_LATEST_UPDATES_COUNT, validLatestUpda
 import { isSeedOwned } from 'shared/seed';
 import { MAX_ALT_LENGTH } from 'shared/imageCaption';
 import { blockWithReplacedImage } from './imageReplacement.js';
+import { FOOTER_SECTION_ID } from '../components/FooterLinkGroups.jsx';
 
 /**
  * Mirrors functions/src/cms/content.cjs's DELETE_FIELD_SENTINEL exactly (a
@@ -374,13 +375,15 @@ function humanizeId(id) {
  * pages has several; a block on no page has none (issue #2022).
  *
  * A section a page draft removes is still on the live page until that page
- * is published, so it stays listed with `liveOnly`. Home draws its hero
+ * is published, so it stays listed with `liveOnly`; one only the draft has
+ * is not live yet (`draftOnly`). Home's footer section is the footer on
+ * every page (Layout.jsx), so it is `siteWide`. Home draws its hero
  * blocks even without a hero section (as `OrphanedContent.jsx` counts it),
  * so a hero block is always on Home, with `implicit` when no section says so.
  *
  * @param {{ section?: unknown } | null | undefined} block a block or a row with its `section`
  * @param {Array<{ id: string, current?: object, live?: object }>} pages useAdminPages rows
- * @returns {Array<{ pageId: string, page: string, sectionId: string, section: string, liveOnly?: true, implicit?: true }>}
+ * @returns {Array<{ pageId: string, page: string, sectionId: string, section: string, liveOnly?: true, draftOnly?: true, siteWide?: true, implicit?: true }>}
  */
 export function blockPlacements(block, pages = []) {
   const sectionId = typeof block?.section === 'string' ? block.section : null;
@@ -390,7 +393,8 @@ export function blockPlacements(block, pages = []) {
   const pageName = (doc) => [doc?.label, doc?.title].find((value) => typeof value === 'string' && value.trim())?.trim();
   const places = rows.flatMap((row) => {
     const current = find(row?.current);
-    const section = current ?? find(row?.live);
+    const live = find(row?.live);
+    const section = current ?? live;
     if (!section) return [];
     const label = typeof section.label === 'string' && section.label.trim() ? section.label.trim() : humanizeId(sectionId);
     return [{
@@ -399,6 +403,8 @@ export function blockPlacements(block, pages = []) {
       sectionId,
       section: label,
       ...(current ? null : { liveOnly: true }),
+      ...(current && !live ? { draftOnly: true } : null),
+      ...(row.id === 'home' && sectionId === FOOTER_SECTION_ID ? { siteWide: true } : null),
     }];
   });
   if (sectionId === 'hero' && !places.some((place) => place.pageId === 'home')) {
