@@ -3,6 +3,11 @@
 .admin-action-menu__button {
   inline-size: var(--admin-control-height);
 }
+.admin-action-menu .admin-action-menu__list {
+  /* Never wider than the window, even with large text; items wrap. */
+  min-inline-size: min(13rem, calc(100vw - 2rem));
+  max-inline-size: calc(100vw - 2rem);
+}
 .admin-action-menu__item:focus-visible {
   outline-offset: -2px;
 }

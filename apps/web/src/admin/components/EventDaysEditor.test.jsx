@@ -81,7 +81,8 @@ describe('EventDaysEditor', () => {
     render(<Harness />);
     const second = screen.getByRole('listitem', { name: /Day 2/ });
     const remove = within(second).getByRole('button', { name: 'Remove day 2, Workshops' });
-    expect(remove).toHaveTextContent('Remove');
+    // A trash icon; the name is its tooltip.
+    expect(remove.textContent).toBe('');
     expect(screen.getAllByRole('button', { name: /^Remove day/ })).toHaveLength(2);
   });
 

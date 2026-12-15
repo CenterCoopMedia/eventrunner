@@ -165,6 +165,7 @@ function BadgeReport({ report, row, isOperator, call, outcome, onOutcome, onStat
             </div>
             <DestructiveConfirm
               trigger="Remove badge"
+              triggerIcon="delete"
               title={`Remove “${report.label}”?`}
               confirmLabel={`Remove “${report.label}”`}
               busyLabel="Removing…"

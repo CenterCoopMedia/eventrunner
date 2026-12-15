@@ -5,6 +5,7 @@ import { CommandMenuAccount, readCommandRecents } from '../commandMenuRecents.js
 import { fieldLabelClass, inputClass, secondaryButtonClass } from './formControls.jsx';
 import useModalDialog, { wrapModalTab } from './useModalDialog.js';
 import { keyName } from '../../lib/keyName.js';
+import AdminIconControl from './AdminIconControl.jsx';
 
 export function commandShortcut(event, platform = navigator.platform) {
   if (keyName(event).toLowerCase() !== 'k' || event.altKey || event.shiftKey || event.isComposing) return false;
@@ -99,7 +100,7 @@ export default function AdminCommandMenu({ docket, onClose, returnFocusRef }) {
       onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onClose(); }}>
       <div className="flex items-center justify-between gap-sm">
         <div className="flex items-center gap-2xs"><h2 id={`${id}-title`} className="text-admin-xl font-bold">Find work</h2><HelpTooltip label="Find work">Search for an admin page or a record and open it from these results.</HelpTooltip></div>
-        <button type="button" className={secondaryButtonClass} onClick={onClose}>Close</button>
+        <AdminIconControl label="Close" icon="close" className={secondaryButtonClass} onClick={onClose} />
       </div>
       <label id={labelId} htmlFor={`${id}-search`} className={`${fieldLabelClass} mt-sm`}>Search sections and recent records</label>
       <input data-help-skip="Search field; its visible prompt names the search action." ref={inputRef} id={`${id}-search`} role="combobox" type="text" className={inputClass}

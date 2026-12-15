@@ -220,6 +220,7 @@ export default function AttendeeRecordPanel({
                 <StatusBadge>{badge}</StatusBadge>
                 <DestructiveConfirm
                   trigger={`Remove “${badge}”`}
+                  triggerIcon="close"
                   title={`Remove “${badge}”`}
                   confirmLabel={`Remove “${badge}”`}
                   busyLabel="Removing…"

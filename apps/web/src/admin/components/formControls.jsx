@@ -457,7 +457,7 @@ export function AddOneListField({ label, items, onChange, itemName, hint, help, 
           {visibleItems.map((item) => (
             <li key={item} className="flex items-center justify-between gap-xs text-admin-base text-admin-ink">
               <span className="min-w-0 break-words">{item}</span>
-              <button type="button" className={ghostButtonClass} onClick={() => onChange(items.filter((other) => other !== item))} aria-label={`Remove ${item}`}>×</button>
+              <AdminIconControl label={`Remove ${item}`} icon="close" className={ghostButtonClass} onClick={() => onChange(items.filter((other) => other !== item))} />
             </li>
           ))}
         </ul>

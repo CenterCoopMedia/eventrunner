@@ -26,6 +26,7 @@
 // it. The panel says so, so a private note never goes in a milestone name.
 import { useId, useRef, useState } from 'react';
 import { MAX_MILESTONES, MAX_MILESTONE_LABEL_LENGTH } from 'shared/config';
+import AdminIconControl from './AdminIconControl.jsx';
 import {
   FieldError,
   Panel,
@@ -191,13 +192,12 @@ export default function MilestonesEditor({ milestones, onChange, errorFor }) {
                     error={errorFor(`milestones[${index}].date`)}
                   />
                 </div>
-                <button
-                  type="button"
+                <AdminIconControl
+                  label={`Remove milestone ${index + 1}`}
+                  icon="delete"
                   className={`${dangerButtonClass} mt-sm`}
                   onClick={() => removeRow(index)}
-                >
-                  Remove milestone {index + 1}
-                </button>
+                />
               </li>
             ))}
           </ol>

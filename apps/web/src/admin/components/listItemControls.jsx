@@ -1,10 +1,11 @@
 import { forwardRef, useEffect, useId, useRef } from 'react';
 import { buttonBase, dangerButtonClass, secondaryButtonClass, unavailableButtonClass } from './formControls.jsx';
+import AdminIconControl from './AdminIconControl.jsx';
 
 // The add and remove controls of a repeated list in a settings form (issue
 // #475): one compact add control in the panel heading, and one remove
-// control inside each item, in that item's heading. The remove control says
-// "Remove" on screen and names its item to a screen reader ("Remove day 2,
+// control inside each item, in that item's heading. The remove control is a
+// trash icon whose name, also its tooltip, names its item ("Remove day 2,
 // Workshops"), so it can never be read as removing some other record. Every
 // control keeps the full control height: compact means fewer words, not a
 // smaller target.
@@ -37,22 +38,20 @@ export const AddItemButton = forwardRef(function AddItemButton({ children, onCli
 });
 
 /**
- * The item's own remove control. `name` is the full accessible name; it
- * starts with the visible word, so speech input can say "Remove".
+ * The item's own remove control. `name` is the full accessible name and its
+ * tooltip; it starts with "Remove", so speech input can say it.
  */
 export const RemoveItemButton = forwardRef(function RemoveItemButton({ name, onClick, unavailable = false }, ref) {
   return (
-    <button
+    <AdminIconControl
       ref={ref}
-      type="button"
+      label={name}
+      icon="delete"
       // The same frame as the add control beside it, so both keep one height.
-      className={`${buttonBase} border-transparent bg-transparent px-sm font-semibold text-admin-state-error hover:bg-admin-ground-alarm ${unavailableButtonClass}`}
-      aria-label={name}
+      className={`${buttonBase} border-transparent bg-transparent text-admin-state-error hover:bg-admin-ground-alarm ${unavailableButtonClass}`}
       aria-disabled={unavailable ? 'true' : undefined}
       onClick={press(unavailable, onClick)}
-    >
-      Remove
-    </button>
+    />
   );
 });
 

@@ -73,7 +73,7 @@ describe('EventTracksEditor', () => {
   it('names the track on its own remove control, inside that track', () => {
     render(<Harness />);
     const first = screen.getByRole('listitem', { name: /Track 1/ });
-    expect(within(first).getByRole('button', { name: 'Remove track 1, A Practice' })).toHaveTextContent('Remove');
+    expect(within(first).getByRole('button', { name: 'Remove track 1, A Practice' }).textContent).toBe('');
   });
 
   it('removes an unused track at once and says it goes on save', () => {

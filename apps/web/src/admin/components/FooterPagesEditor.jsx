@@ -7,6 +7,7 @@ import { moveItem } from '../reorder.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { ActionFeedback } from './ActionFeedback.jsx';
 import { OrderAnnouncement, ReorderControls, bindReorderDrop } from './ReorderControls.jsx';
+import AdminIconControl from './AdminIconControl.jsx';
 import {
   CheckboxField, Panel, SelectField, TextField, linkButtonClass, primaryButtonClass,
 } from './formControls.jsx';
@@ -108,10 +109,8 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
                       <div className="flex items-center gap-xs">
                         <ReorderControls label={label} index={index} count={selected.length}
                           dragToken={`footer-pages:${index}`} onMove={move} disabled={locked} />
-                        <button type="button" className={linkButtonClass} disabled={locked}
-                          aria-label={`Remove ${label}`} onClick={() => change({ pageIds: selected.filter((item) => item !== id) })}>
-                          Remove
-                        </button>
+                        <AdminIconControl label={`Remove ${label}`} icon="delete" className={linkButtonClass} disabled={locked}
+                          onClick={() => change({ pageIds: selected.filter((item) => item !== id) })} />
                       </div>
                     </li>
                   );
