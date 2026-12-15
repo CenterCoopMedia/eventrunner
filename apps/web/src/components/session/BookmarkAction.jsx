@@ -14,12 +14,17 @@ import { useSessionAccessRefusal } from '../../hooks/useSessionAccessRefusal.js'
 import { ticketAccessState, ticketAccessText } from '../../lib/ticketAccess.js';
 import { rowActionClass } from './sessionActionClass.js';
 import TicketAccessNote from './TicketAccessNote.jsx';
+import ActionIcon, { iconActionClass } from './ActionIcon.jsx';
 import { isUnconfirmedError } from '../../lib/authedWrite.js';
 
 /**
- * @param {{ session: { id: string }, bookmarked?: boolean }} props
+ * `iconOnly` draws the control as a bookmark icon (session-card schedule,
+ * #2055): the same button, state and words, the words kept for assistive
+ * technology and shown as the tooltip.
+ *
+ * @param {{ session: { id: string }, bookmarked?: boolean, iconOnly?: boolean }} props
  */
-export default function BookmarkAction({ session, bookmarked = false }) {
+export default function BookmarkAction({ session, bookmarked = false, iconOnly = false }) {
   const { user } = useAuth();
   const { attendeeAccess, profileReady } = useProfile();
   const { showToast } = useToast();
@@ -95,8 +100,8 @@ export default function BookmarkAction({ session, bookmarked = false }) {
 
   if (!profileLoading && deviceOnly && !device.available && !user) {
     return (
-      <Link to="/signin" className={rowActionClass}>
-        Sign in to save sessions
+      <Link to="/signin" className={iconOnly ? iconActionClass : rowActionClass} title={iconOnly ? 'Sign in to save sessions' : undefined}>
+        {iconOnly ? <><ActionIcon name="bookmark" /><span className="sr-only">Sign in to save sessions</span></> : 'Sign in to save sessions'}
       </Link>
     );
   }
@@ -105,23 +110,37 @@ export default function BookmarkAction({ session, bookmarked = false }) {
 
   // Keep focus while an account write or browser import is in flight.
   // The click guard prevents another request, and aria-busy states the wait.
+  const label = profileLoading ? 'Checking your saved sessions…' : isBookmarked ? 'Bookmarked' : 'Bookmark';
   const button = (
     <button
       type="button"
-      className={rowActionClass}
+      className={iconOnly ? iconActionClass : rowActionClass}
       data-held-slot=""
       onClick={onClick}
       aria-disabled={pending || importing || profileLoading || undefined}
       aria-busy={pending || importing || profileLoading || undefined}
       aria-pressed={profileLoading ? undefined : isBookmarked}
+      title={iconOnly ? label : undefined}
     >
       {/* A text control has no padding for the busy figure, so while this
           control owns it, heldFigure.css draws the ampersand in this fixed
           1em slot, over the star or, while the profile loads, over a no-break
           space that gives the slot the line's height:
-          the label and width stay the same (#618). */}
-      <span aria-hidden="true" className="inline-block w-[1em] text-center" data-held-glyph="">{profileLoading ? '\u00a0' : isBookmarked ? '★' : '☆'}</span>
-      {profileLoading ? 'Checking your saved sessions…' : isBookmarked ? 'Bookmarked' : 'Bookmark'}
+          the label and width stay the same (#618). The icon form holds the
+          figure over the icon the same way. */}
+      {iconOnly ? (
+        <>
+          <span aria-hidden="true" className="inline-grid place-items-center" data-held-glyph="">
+            <ActionIcon name="bookmark" filled={!profileLoading && isBookmarked} />
+          </span>
+          <span className="sr-only">{label}</span>
+        </>
+      ) : (
+        <>
+          <span aria-hidden="true" className="inline-block w-[1em] text-center" data-held-glyph="">{profileLoading ? '\u00a0' : isBookmarked ? '★' : '☆'}</span>
+          {label}
+        </>
+      )}
     </button>
   );
   return <TicketAccessNote text={ticketState ? ticketAccessText(ticketState, 'session') : null}>{button}</TicketAccessNote>;

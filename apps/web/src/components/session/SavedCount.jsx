@@ -16,12 +16,15 @@
 import Count from '../editorial/Count.jsx';
 
 /**
- * @param {{ count?: number, className?: string }} props
+ * `title` is the figure's meaning as a tooltip, where the page carries no
+ * legend for it (the session-card schedule, #2055).
+ *
+ * @param {{ count?: number, className?: string, title?: string }} props
  */
-export default function SavedCount({ count, className = '' }) {
+export default function SavedCount({ count, className = '', title }) {
   if (!Number.isFinite(count) || count < 0) return null;
   return (
-    <p className={`text-caption text-text-secondary ${className}`.trim()}>
+    <p className={`text-caption text-text-secondary ${className}`.trim()} title={title}>
       <Count value={count} label="saved" />
     </p>
   );

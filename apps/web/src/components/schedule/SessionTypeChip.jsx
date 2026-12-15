@@ -2,7 +2,7 @@
 // the word, on the format's own color slot (lib/sessionTypes.js). The word
 // is always printed, so color is never the only signal (§8.1). The icon is
 // decorative; the word is what a screen reader hears.
-import { sessionTypeIcon } from '../../lib/sessionTypes.js';
+import { sessionTypeIcon, sessionTypeLabel } from '../../lib/sessionTypes.js';
 
 // 16 by 16 strokes, drawn in currentColor.
 const ICONS = {
@@ -31,7 +31,7 @@ export default function SessionTypeChip({ format, slot = 1 }) {
   return (
     <span className="session-type" data-type-slot={slot}>
       <SessionTypeIcon format={format} />
-      {format}
+      {sessionTypeLabel(format)}
     </span>
   );
 }

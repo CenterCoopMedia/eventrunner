@@ -1367,7 +1367,12 @@ describe('the back issue', () => {
 
 // #2055: the session-card layout, an organizer's choice in Branding.
 describe('the session-card layout', () => {
-  const tracked = { ...fixtureConfig, tracks: [{ letter: 'A', name: '[Fixture] Partnerships' }, { letter: 'B', name: '[Fixture] Tools' }] };
+  // Days ahead of the test clock, so the cards carry their live controls.
+  const tracked = {
+    ...fixtureConfig,
+    days: fixtureConfig.days.map((day) => ({ ...day, date: day.date.replace('2026', '2099') })),
+    tracks: [{ letter: 'A', name: '[Fixture] Partnerships' }, { letter: 'B', name: '[Fixture] Tools' }],
+  };
   const long = '[Fixture] '.padEnd(200, 'word ');
   const sessions = [
     { id: 'cx-a', dayId: 'fx-day-1', startTime: '10:00', endTime: '11:00', title: '[Fixture] Shared reporter', type: 'panel', track: 'A', location: 'Room 1', speakerIds: ['cx-s1', 'cx-s2'], description: long, visible: true, order: 0 },
@@ -1405,7 +1410,8 @@ describe('the session-card layout', () => {
   it('names each format in words on its chip, with one color slot per format', () => {
     const { container } = cards();
     const chips = [...container.querySelectorAll('.session-tile .session-type')];
-    expect(chips.map((chip) => chip.textContent)).toEqual(['panel', 'workshop', 'lightning']);
+    // Sentence case on the chip; the record keeps the organizer's word.
+    expect(chips.map((chip) => chip.textContent)).toEqual(['Panel', 'Workshop', 'Lightning']);
     expect(new Set(chips.map((chip) => chip.dataset.typeSlot)).size).toBe(3);
   });
 
@@ -1429,16 +1435,46 @@ describe('the session-card layout', () => {
     expect(screen.queryByRole('heading', { name: '[Fixture] Youth newsroom' })).toBeNull();
   });
 
-  it('filters by format from a chip in the bar, and keeps print and plain text', () => {
+  it('filters by format from a chip in the bar, with tracks behind Filters', () => {
     const { container } = cards();
     const bar = container.querySelector('.schedule-bar');
-    fireEvent.click(within(bar).getByRole('checkbox', { name: /workshop/ }));
+    fireEvent.click(within(bar).getByRole('checkbox', { name: /Workshop/ }));
     expect(screen.getByRole('heading', { name: '[Fixture] Tip line' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '[Fixture] Shared reporter' })).toBeNull();
-    // The take-it-with-you tools sit below the bar, not in it.
-    expect(within(bar).queryByRole('button', { name: 'Print the schedule' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Print the schedule' })).toBeInTheDocument();
+    // Tracks wait behind one toggle, so the bar keeps one row of chips.
+    expect(within(bar).queryByRole('checkbox', { name: /Partnerships/ })).toBeNull();
+    const toggle = within(bar).getByRole('button', { name: /Filters/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(bar).getByRole('checkbox', { name: /Partnerships/ })).toBeVisible();
+    fireEvent.keyDown(toggle, { key: 'Escape' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('keeps print, the calendar file and plain text as named icon tools', () => {
+    const { container } = cards({ features: { schedule: true, icsExport: true, sessionBookmarks: true } });
+    const tools = within(container.querySelector('.schedule-bar')).getByRole('group', { name: 'Take the schedule with you' });
+    expect(within(tools).getByRole('button', { name: 'Print the schedule' })).toHaveAttribute('title', 'Print the schedule');
+    expect(within(tools).getByRole('button', { name: 'Download schedule (.ics)' })).toBeInTheDocument();
+    expect(within(tools).getByRole('link', { name: 'My schedule' })).toHaveAttribute('href', '/schedule/mine');
     expect(screen.getByText('Plain text schedule')).toBeInTheDocument();
+  });
+
+  it('puts the bookmark in the card head and the other actions as icons in its foot', () => {
+    cards({ features: { schedule: true, icsExport: true, sessionBookmarks: true } });
+    const card = screen.getByRole('heading', { name: '[Fixture] Tip line' }).closest('li');
+    // A signed-out visitor saves in this browser: the same icon button.
+    const bookmark = within(card.querySelector('.session-tile__head')).getByRole('button', { name: 'Bookmark' });
+    expect(bookmark).toHaveAttribute('aria-pressed', 'false');
+    expect(bookmark).toHaveAttribute('title', 'Bookmark');
+    const foot = card.querySelector('.session-tile__foot');
+    expect(within(foot).queryByRole('button', { name: 'Bookmark' })).toBeNull();
+    expect(within(foot).getByRole('button', { name: 'Add to calendar' })).toHaveAttribute('aria-expanded', 'false');
+    expect(within(foot).getByRole('link', { name: 'Session details' })).toHaveAttribute('href', '/schedule/cx-b');
+    expect(foot).toHaveTextContent('Room 2');
+    // The saved figure explains itself; the page head carries no legend.
+    expect(screen.queryByText(/how many attendees bookmarked a session/)).toBeNull();
   });
 
   it('switches days from the bar and keeps the day in the URL', () => {
@@ -1446,5 +1482,9 @@ describe('the session-card layout', () => {
     fireEvent.click(within(container.querySelector('.schedule-bar')).getByRole('button', { name: 'Day two' }));
     expect(screen.getByRole('heading', { name: '[Fixture] Day two' })).toBeInTheDocument();
     expect(container.querySelector('.schedule-day-mark')).toHaveTextContent('2');
+    // The day is said once: the head is the date, and no folio repeats it.
+    const section = container.querySelector('section.schedule-day--cards');
+    const head = section.querySelector('h2');
+    expect(within(section).getAllByText(head.textContent)).toHaveLength(1);
   });
 });

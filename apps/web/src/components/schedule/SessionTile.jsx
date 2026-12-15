@@ -18,6 +18,8 @@ import AssetImage from '../media/AssetImage.jsx';
 import Avatar from '../editorial/Avatar.jsx';
 import SavedCount from '../session/SavedCount.jsx';
 import SessionActions from '../session/SessionActions.jsx';
+import BookmarkAction from '../session/BookmarkAction.jsx';
+import ActionIcon from '../session/ActionIcon.jsx';
 import SessionState from '../session/SessionState.jsx';
 import { SpeakerNames, useSessionSpeakerNames } from '../SessionCard.jsx';
 import SessionTypeChip from './SessionTypeChip.jsx';
@@ -99,7 +101,17 @@ export default function SessionTile({
         <div className="session-tile__head">
           <SessionTypeChip format={session.type} slot={typeSlot} />
           <SessionState state={state} />
-          <SavedCount count={savedCount} className="session-tile__saved" />
+          <span className="session-tile__keep">
+            <SavedCount
+              count={savedCount}
+              title={text('How many attendees bookmarked this session', 'Cuántas personas guardaron esta sesión')}
+            />
+            {/* The bookmark sits where the eye lands first, beside the
+                figure it adds to, as the Summit's program does. */}
+            {!backIssue && features.sessionBookmarks ? (
+              <BookmarkAction session={session} bookmarked={bookmarked} iconOnly />
+            ) : null}
+          </span>
         </div>
         <h3 id={session.id} lang={session.publicLanguage} className="session-tile__title font-heading font-semibold text-text-primary">
           <Link to={{ pathname: `/schedule/${session.id}`, search }} className="hover:underline">
@@ -139,20 +151,33 @@ export default function SessionTile({
             {talks.map((talk) => <Talk key={talk.id} talk={talk} features={features} search={search} />)}
           </ul>
         ) : null}
-        <p className="session-tile__meta font-data text-caption text-text-secondary">
-          {range ? (
-            <span>
-              <time dateTime={range.startIso}>{range.startLabel}</time>
-              {range.endLabel ? <>–<time dateTime={range.endIso}>{range.endLabel}</time></> : null}
-              {range.zone ? ` ${range.zone}` : null}
-            </span>
-          ) : (
-            <span>{text('Time to be announced', 'Hora por confirmar')}</span>
-          )}
-          {session.location ? <span>{session.location}</span> : null}
-          {track ? <span>{text('Track', 'Tema')} {track.letter} · {track.name}</span> : null}
-        </p>
-        <div className="session-tile__actions">
+        {/* The foot, on its own thin rule: when, where and which track on
+            one line, and the quiet icon actions at its end. It sits at the
+            card's foot, so cards side by side end on one line. */}
+        <div className="session-tile__foot">
+          <p className="session-tile__meta font-data text-caption text-text-secondary">
+            {range ? (
+              <span className="session-tile__fact">
+                <ActionIcon name="clock" />
+                <span>
+                  <time dateTime={range.startIso}>{range.startLabel}</time>
+                  {range.endLabel ? <>–<time dateTime={range.endIso}>{range.endLabel}</time></> : null}
+                  {range.zone ? ` ${range.zone}` : null}
+                </span>
+              </span>
+            ) : (
+              <span className="session-tile__fact">
+                <ActionIcon name="clock" />
+                <span>{text('Time to be announced', 'Hora por confirmar')}</span>
+              </span>
+            )}
+            {session.location ? (
+              <span className="session-tile__fact"><ActionIcon name="pin" /><span>{session.location}</span></span>
+            ) : null}
+            {track ? (
+              <span className="session-tile__fact"><ActionIcon name="track" /><span>{text('Track', 'Tema')} {track.letter} · {track.name}</span></span>
+            ) : null}
+          </p>
           <SessionActions
             surface="row"
             session={session}
@@ -160,6 +185,8 @@ export default function SessionTile({
             features={features}
             bookmarked={bookmarked}
             backIssue={backIssue}
+            iconOnly
+            withBookmark={false}
           />
         </div>
       </article>

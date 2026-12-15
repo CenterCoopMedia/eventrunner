@@ -171,21 +171,36 @@
     margin-inline: calc(-1 * var(--space-xs));
     padding-inline: var(--space-xs);
   }
-  /* Days beside search and sort on one row; the chips under them. */
+  /* One row: the days, the search with sort and Filters, the tools at its
+     end. The format chips take the row under it; Filters opens below the
+     search. */
   .schedule-screen--cards .schedule-bar {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-start;
+    align-items: center;
     gap: var(--space-xs) var(--space-md);
   }
   .schedule-screen--cards .schedule-bar .schedule-days {
     margin-block-start: 0;
-    align-self: flex-start;
+    flex: 0 0 auto;
+  }
+  .schedule-screen--cards .schedule-bar__find {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+    flex: 1 1 24rem;
+    min-inline-size: 0;
+  }
+  .schedule-screen--cards .schedule-bar__find .schedule-search {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
   }
   /* The search and sort fields keep their labels for assistive technology;
-     on the bar the placeholder and the selected order say what each is. */
+     on the bar the placeholder and the selected order say what each is.
+     Inside the opened Filters, sort shows its label. */
   .schedule-screen--cards .schedule-bar .schedule-search > div > label,
-  .schedule-screen--cards .schedule-bar .schedule-toolbar__actions > div > label {
+  .schedule-screen--cards .schedule-bar__find > div:not(.schedule-search):not(.schedule-facets) > label {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -193,39 +208,54 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .schedule-screen--cards .schedule-bar .schedule-toolbar { align-items: center; }
-  .schedule-screen--cards .schedule-bar .schedule-controls {
-    flex: 1 1 32rem;
-    min-inline-size: 0;
-    margin-block-start: 0;
-  }
   .schedule-screen--cards .schedule-bar .schedule-facets {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2xs) var(--space-lg);
-    margin-block-start: var(--space-xs);
+    gap: var(--space-xs) var(--space-lg);
+    flex: 1 0 100%;
   }
   .schedule-screen--cards .schedule-bar .schedule-facets[hidden] { display: none; }
-  /* Phone: two rows, in reading order. The days and the search share the
-     first; sort and the Filters toggle the second; the opened filters
-     below. The wrappers step aside (they carry no role), so each control
-     wraps as its own piece. */
-  @media (max-width: 39.99rem) {
-    .schedule-screen--cards .schedule-bar { column-gap: var(--space-xs); }
-    .schedule-screen--cards .schedule-bar .schedule-controls,
-    .schedule-screen--cards .schedule-bar .schedule-toolbar { display: contents; }
-    .schedule-screen--cards .schedule-bar .schedule-days { flex: 0 0 auto; }
-    .schedule-screen--cards .schedule-bar .schedule-search { flex: 1 1 9rem; min-inline-size: 0; }
-    .schedule-screen--cards .schedule-bar .schedule-toolbar__actions,
-    .schedule-screen--cards .schedule-bar .schedule-facets { flex: 1 0 100%; }
-    .schedule-screen--cards .schedule-bar .schedule-facets { margin-block-start: 0; }
-  }
   .schedule-screen--cards .schedule-bar .schedule-facet + .schedule-facet { margin-block-start: 0; }
+  .schedule-screen--cards .schedule-bar__types { flex: 1 0 100%; }
+  /* The tools: a compact group of icons, no boxes. */
   .schedule-screen--cards .schedule-tools {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-xs);
-    margin-block-start: var(--space-sm);
+    align-items: center;
+    gap: 0;
+  }
+  .schedule-screen--cards .icon-action .action-icon,
+  .schedule-screen--cards .icon-action [data-held-glyph] {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+  }
+  .schedule-screen--cards .icon-action { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
+  .schedule-screen--cards .icon-action[aria-pressed='true'] { color: rgb(var(--color-accent-rgb)); }
+
+  /* Phone: only the search and Filters stick, so the first session starts
+     high. The bar steps aside (it carries no role) and its find row is
+     the sticky ground; the days and the tools scroll with the page, the
+     tools as one row under the find row. */
+  @media (max-width: 39.99rem) {
+    .schedule-screen--cards .schedule-bar {
+      display: contents;
+    }
+    .schedule-screen--cards .schedule-bar .schedule-days { margin-block-start: var(--space-sm); }
+    .schedule-screen--cards .schedule-bar__find {
+      position: sticky;
+      inset-block-start: var(--schedule-stick);
+      z-index: 20;
+      background-color: var(--schedule-bar-ground);
+      border-block-end: 1px solid rgb(var(--rule-hairline-rgb));
+      padding: var(--space-xs);
+      margin-inline: calc(-1 * var(--space-xs));
+      flex-wrap: wrap;
+    }
+    .schedule-screen--cards .schedule-bar__find .schedule-facets {
+      max-block-size: 60vh;
+      overflow-y: auto;
+    }
+    .schedule-screen--cards .schedule-tools { margin-block-start: var(--space-2xs); }
   }
 
   /* Facets as rows of chips. The checkbox stays the control (keyboard,
@@ -361,11 +391,20 @@
     display: grid;
     gap: var(--space-xs);
   }
+  /* The start times in the style's accent, softened, set for each mode on
+     its own: a light page takes the accent mixed toward its ink, a dark
+     page the accent lifted toward its text, so neither glares. */
+  .schedule-screen--cards {
+    --schedule-time-ink: color-mix(in srgb, rgb(var(--color-accent-rgb)) 78%, rgb(var(--color-text-primary-rgb)));
+  }
+  :root[data-mode='dark'] .schedule-screen--cards {
+    --schedule-time-ink: color-mix(in srgb, rgb(var(--color-accent-rgb)) 70%, rgb(var(--color-text-primary-rgb)));
+  }
   .schedule-slot__time {
     display: flex;
     align-items: baseline;
     gap: var(--space-3xs);
-    color: rgb(var(--color-text-primary-rgb));
+    color: var(--schedule-time-ink);
     font-family: var(--font-heading);
     font-variant-numeric: tabular-nums lining-nums;
   }
@@ -393,9 +432,42 @@
     border-block-start: 1px solid rgb(var(--rule-hairline-rgb));
     padding-block: var(--space-sm);
   }
+  /* A card fills its row's height and its foot sits at the bottom, so
+     parallel cards end on one line with no empty lower half. */
+  .session-tile { display: flex; }
   .session-tile > article {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: var(--space-xs);
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+  .session-tile__keep {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    margin-inline-start: auto;
+  }
+  .session-tile__foot {
+    margin-block-start: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-sm);
+    border-block-start: 1px solid rgb(var(--rule-hairline-rgb));
+    padding-block-start: var(--space-2xs);
+  }
+  .session-tile__foot .session-actions { margin-inline-start: auto; flex: none; }
+  .session-tile__fact {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3xs);
+  }
+  .session-tile__fact .action-icon {
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+    flex: none;
   }
   .session-tile__head {
     display: flex;
@@ -403,11 +475,12 @@
     align-items: center;
     gap: var(--space-2xs) var(--space-xs);
   }
-  .session-tile__saved { margin-inline-start: auto; }
   .session-tile__title {
     font-size: var(--text-h4, 1.25rem);
     line-height: 1.25;
-    text-wrap: balance;
+    /* Fill the card's width (no balancing into short lines); pretty only
+       keeps a lone last word off its own line. */
+    text-wrap: pretty;
   }
   .session-tile__people {
     display: flex;
@@ -437,7 +510,7 @@
     object-fit: cover;
   }
   .session-tile__face > * { inline-size: 100%; block-size: 100%; }
-  .session-tile__more { justify-self: start; min-block-size: 2.75rem; }
+  .session-tile__more { align-self: flex-start; min-block-size: 2.75rem; }
   .session-tile__talks {
     display: grid;
     gap: var(--space-xs);
@@ -449,6 +522,8 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-3xs) var(--space-sm);
+    flex: 1 1 10rem;
+    min-inline-size: 0;
   }
 }
 

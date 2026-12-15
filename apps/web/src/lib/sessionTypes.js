@@ -47,3 +47,12 @@ export function sessionTypeSlots(formats) {
   }
   return slots;
 }
+
+/**
+ * A format as a chip says it, in sentence case ("Break", "Lightning talk"):
+ * the first letter raised, the rest as the organizer typed it.
+ */
+export function sessionTypeLabel(format, language = 'en') {
+  if (typeof format !== 'string' || !format) return '';
+  return format.charAt(0).toLocaleUpperCase(language) + format.slice(1);
+}

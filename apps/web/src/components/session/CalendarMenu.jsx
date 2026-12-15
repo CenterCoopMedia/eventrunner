@@ -29,11 +29,15 @@ import { rowActionClass } from './sessionActionClass.js';
 import ExternalLink from '../ExternalLink.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useMenu } from '../../lib/useMenu.js';
+import ActionIcon, { iconActionClass } from './ActionIcon.jsx';
 
 /**
- * @param {{ eventConfig: object, session: object }} props
+ * `iconOnly` draws the disclosure as a calendar icon (#2055); its name and
+ * tooltip keep the words.
+ *
+ * @param {{ eventConfig: object, session: object, iconOnly?: boolean }} props
  */
-export default function CalendarMenu({ eventConfig, session }) {
+export default function CalendarMenu({ eventConfig, session, iconOnly = false }) {
   const { text } = usePublicLanguage();
   const { open, setOpen, triggerRef, close, onKeyDown } = useMenu();
   const googleUrl = buildGoogleCalendarUrl(eventConfig, session);
@@ -61,9 +65,15 @@ export default function CalendarMenu({ eventConfig, session }) {
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((was) => !was)}
-        className={rowActionClass}
+        className={iconOnly ? iconActionClass : rowActionClass}
+        title={iconOnly ? text('Add to calendar', 'Agregar al calendario') : undefined}
       >
-        {text('Add to calendar', 'Agregar al calendario')}
+        {iconOnly ? (
+          <>
+            <ActionIcon name="calendar" />
+            <span className="sr-only">{text('Add to calendar', 'Agregar al calendario')}</span>
+          </>
+        ) : text('Add to calendar', 'Agregar al calendario')}
       </button>
       {open ? (
         <ul

@@ -35,6 +35,7 @@ import MaterialsLink from './MaterialsLink.jsx';
 import ReactionGroup from './ReactionGroup.jsx';
 import RecordingLink, { sessionRecordingUrl } from './RecordingLink.jsx';
 import { rowActionClass } from './sessionActionClass.js';
+import ActionIcon, { iconActionClass } from './ActionIcon.jsx';
 
 /**
  * The one link into a session, named so the reader knows where it goes.
@@ -42,19 +43,28 @@ import { rowActionClass } from './sessionActionClass.js';
  * every list follows; this is the labelled one, for a reader scanning the
  * actions rather than the headings.
  */
-function DetailsLink({ session }) {
+function DetailsLink({ session, iconOnly }) {
   const { search } = useLocation();
   return (
-    <Link to={{ pathname: `/schedule/${session.id}`, search }} className={rowActionClass}>
-      Session details
+    <Link
+      to={{ pathname: `/schedule/${session.id}`, search }}
+      className={iconOnly ? iconActionClass : rowActionClass}
+      title={iconOnly ? 'Session details' : undefined}
+    >
+      {iconOnly ? <><ActionIcon name="details" /><span className="sr-only">Session details</span></> : 'Session details'}
     </Link>
   );
 }
 
 /**
+ * The session-card schedule (#2055) draws the row's controls as icons
+ * (`iconOnly`) and sets the bookmark in the card's head instead
+ * (`withBookmark={false}`, SessionTile).
+ *
  * @param {{ session: object, eventConfig: object, features?: object,
  *           bookmarked?: boolean, backIssue?: boolean,
- *           surface?: 'row' | 'detail' }} props
+ *           surface?: 'row' | 'detail', iconOnly?: boolean,
+ *           withBookmark?: boolean }} props
  */
 export default function SessionActions({
   session,
@@ -63,10 +73,12 @@ export default function SessionActions({
   bookmarked = false,
   backIssue = false,
   surface = 'row',
+  iconOnly = false,
+  withBookmark = true,
 }) {
   const onRow = surface === 'row';
   const live = !backIssue;
-  const showBookmark = live && features.sessionBookmarks;
+  const showBookmark = withBookmark && live && features.sessionBookmarks;
   const showCalendar = live && features.icsExport;
   const showMaterials = onRow && features.sessionMaterials;
   const showReactions = !onRow && live && features.sessionReactions;
@@ -82,13 +94,13 @@ export default function SessionActions({
   if (!onRow && !showBookmark && !showCalendar && !showReactions && !showRecording) return null;
 
   return (
-    <div className="session-actions flex flex-wrap items-start gap-x-md gap-y-2xs">
+    <div className={`session-actions flex flex-wrap items-start ${iconOnly ? 'gap-x-2xs' : 'gap-x-md'} gap-y-2xs`}>
       {showBookmark ? <BookmarkAction session={session} bookmarked={bookmarked} /> : null}
       {showMaterials ? <MaterialsLink session={session} /> : null}
       {showRecording ? <RecordingLink session={session} /> : null}
-      {showCalendar ? <CalendarMenu eventConfig={eventConfig} session={session} /> : null}
+      {showCalendar ? <CalendarMenu eventConfig={eventConfig} session={session} iconOnly={iconOnly} /> : null}
       {showReactions ? <ReactionGroup session={session} /> : null}
-      {onRow ? <DetailsLink session={session} /> : null}
+      {onRow ? <DetailsLink session={session} iconOnly={iconOnly} /> : null}
     </div>
   );
 }

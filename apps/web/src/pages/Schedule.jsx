@@ -37,7 +37,8 @@ import SortControl from '../components/forms/SortControl.jsx';
 import ScheduleGrid from '../components/ScheduleGrid.jsx';
 import ScheduleCards from '../components/schedule/ScheduleCards.jsx';
 import { SessionTypeIcon } from '../components/schedule/SessionTypeChip.jsx';
-import { sessionTypeSlots } from '../lib/sessionTypes.js';
+import { sessionTypeLabel, sessionTypeSlots } from '../lib/sessionTypes.js';
+import ActionIcon, { iconActionClass } from '../components/session/ActionIcon.jsx';
 import { resolveSiteStyle } from 'shared/themeAppearance';
 import SchedulePrint from '../components/SchedulePrint.jsx';
 import HorizontalScrollRegion from '../components/HorizontalScrollRegion.jsx';
@@ -137,6 +138,9 @@ export default function Schedule() {
   // grid it has no room for.
   const wide = useMediaQuery(WIDE_VIEWPORT);
   const compactFilters = useMediaQuery('(max-width: 639px)');
+  // The session-card layout (#2055), an organizer's choice in every style.
+  // Its filters always sit behind one Filters toggle, at every width.
+  const cardLayout = resolveSiteStyle(theme).scheduleLayout === 'cards';
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const filtersId = useId();
   const filtersRef = useRef(null);
@@ -148,7 +152,7 @@ export default function Schedule() {
   // The toggle answers Escape as well as the panel: A screen reader can read
   // the open panel while focus stays on the toggle (#1928).
   const closeFiltersOnEscape = (event) => {
-    if (event.key !== 'Escape' || !compactFilters || !filtersExpanded) return;
+    if (event.key !== 'Escape' || !(compactFilters || cardLayout) || !filtersExpanded) return;
     event.stopPropagation();
     filtersToggleRef.current?.focus();
     setFiltersExpanded(false);
@@ -163,14 +167,14 @@ export default function Schedule() {
     const toggle = filtersToggleRef.current;
     if (compactFilters && panel?.contains(panel.ownerDocument.activeElement)) {
       setFiltersExpanded(true);
-    } else if (!compactFilters && toggle === toggle?.ownerDocument.activeElement) {
+    } else if (!compactFilters && !cardLayout && toggle === toggle?.ownerDocument.activeElement) {
       const target = panel?.querySelector('input[type="checkbox"]:checked:not(:disabled)')
         ?? panel?.querySelector('input[type="checkbox"]:not(:disabled)')
         ?? searchRef.current?.querySelector('input[type="search"]');
       target?.focus();
     }
     setSettledCompactFilters(compactFilters);
-  }, [compactFilters, settledCompactFilters]);
+  }, [compactFilters, settledCompactFilters, cardLayout]);
 
   // The whole view lives in the URL (issue #164): the search, the facet
   // filters, the day, and the sort all round trip through query parameters,
@@ -237,9 +241,7 @@ export default function Schedule() {
   // config/event.tracks. Counts describe the whole programme, so a count is
   // true whichever day is open.
   const formatOptions = useMemo(() => collectFormats(visibleSessions), [visibleSessions]);
-  // The session-card layout (#2055), an organizer's choice in Branding.
   // Each format keeps one color slot across days and in the filter bar.
-  const cardLayout = resolveSiteStyle(theme).scheduleLayout === 'cards';
   const typeSlots = useMemo(() => sessionTypeSlots(formatOptions.map((option) => option.value)), [formatOptions]);
   // The cards' bar sticks under the header, so it needs the header's height.
   const screenRef = useRef(null);
@@ -250,7 +252,7 @@ export default function Schedule() {
         label: (
           <span className="session-type" data-type-slot={typeSlots.get(option.value)}>
             <SessionTypeIcon format={option.value} />
-            {option.label} ({option.count})
+            {sessionTypeLabel(option.label)} ({option.count})
           </span>
         ),
       }))
@@ -471,6 +473,161 @@ export default function Schedule() {
       )
     : null;
 
+  // The controls both bars share, each built once (#2055): the ruled list
+  // and the session cards place them differently, never twice.
+  const dayButtons = days.length > 1 ? (
+    <div
+                role="group"
+                aria-label={text('Event days', 'Días del evento')}
+                className="schedule-days mt-sm flex flex-wrap"
+              >
+                {days.map((day) => {
+                  const isActive = day.id === activeDayId;
+                  return (
+                    <button
+                      key={day.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => updateView({ day: day.id })}
+                      className={dayClass(isActive)}
+                    >
+                      {publicDayName(day, days, language)}
+                    </button>
+                  );
+                })}
+              </div>
+  ) : null;
+  const searchControl = (
+    <SearchField
+                  label={text('Search this day', 'Buscar en este día')}
+                  value={inputQuery}
+                  onChange={updateQuery}
+                  status={
+                    query.trim()
+                      ? text(`${matchedCount} sessions match “${query.trim()}”`, `${matchedCount} sesiones coinciden con «${query.trim()}»`)
+                      : activeFilterCount > 0
+                        ? text(`${matchedCount} sessions match the selected filters`, `${matchedCount} sesiones coinciden con los filtros seleccionados`)
+                        : undefined
+                  }
+                  placeholder={text('Title, room, speaker…', 'Título, sala, ponente…')}
+                />
+  );
+  const sortControl = sortOptions.length > 1 ? (
+    <SortControl
+                    label={text('Sort sessions', 'Ordenar sesiones')}
+                    options={sortOptions}
+                    value={sort}
+                    onChange={(next) => updateView({ sort: next })}
+                  />
+  ) : null;
+  const filtersToggle = (
+    <button
+                    type="button"
+                    ref={filtersToggleRef}
+                    className={`${quietActionClass} schedule-filters-toggle`}
+                    aria-expanded={filtersExpanded}
+                    aria-controls={filtersId}
+                    onClick={() => setFiltersExpanded((expanded) => !expanded)}
+                    onKeyDown={closeFiltersOnEscape}
+                  >
+                    {text('Filters', 'Filtros')}
+                    {activeFilterCount > 0 ? (
+                      <span className="font-normal">{text(`${activeFilterCount} active`, `${activeFilterCount} en uso`)}</span>
+                    ) : null}
+                    <svg
+                      className="schedule-filters-toggle__chevron"
+                      aria-hidden="true"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                    >
+                      <path d="m4 6 4 4 4-4" />
+                    </svg>
+                  </button>
+  );
+  const formatGroup = formatOptions.length > 0 ? (
+    <FilterGroup
+                      legend={text('Format', 'Formato')}
+                      options={formatChoices}
+                      selected={formats}
+                      onChange={(next) => updateView({ formats: next })}
+                      clearLabel={text('Clear format filter', 'Quitar el filtro de formato')}
+                    />
+  ) : null;
+  const trackGroup = trackOptions.length > 0 ? (
+    <FilterGroup
+                      legend={text('Track', 'Tema')}
+                      options={trackOptions}
+                      selected={tracks}
+                      onChange={(next) => updateView({ tracks: next })}
+                      clearLabel={text('Clear track filter', 'Quitar el filtro de tema')}
+                    />
+  ) : null;
+
+  // The PDF download's progress and failure, under whichever tools set it.
+  const toolStatus = (
+    <>
+                {pdfState.status === 'loading' ? (
+                  <div className="basis-full">
+                    <LoadingState label={text('Downloading the schedule…', 'Descargando el programa…')} rows={0} recover onRetry={onDownloadPdf} />
+                  </div>
+                ) : null}
+                {pdfState.status === 'error' ? (
+                  <p role="status" className="basis-full font-data text-caption text-text-secondary">
+                    {pdfState.message}
+                  </p>
+                ) : null}
+    </>
+  );
+  // The session cards draw the same tools as a compact group of icons
+  // (#2055), each named for assistive technology and in its tooltip.
+  const iconTool = (name, label) => (
+    <>
+      <ActionIcon name={name} />
+      <span className="sr-only">{label}</span>
+    </>
+  );
+  const iconTools = (
+    <>
+      {features.sessionBookmarks ? (
+        <Link to="/schedule/mine" className={iconActionClass} title={text('My schedule', 'Mi programa')}>
+          {iconTool('mine', text('My schedule', 'Mi programa'))}
+        </Link>
+      ) : null}
+      {features.icsExport && !archived && visibleSessions.length > 0 ? (
+        <button
+          type="button"
+          onClick={() => {
+            downloadIcs(icsFileName(eventConfig.shortName || eventConfig.name), buildIcsCalendar(eventConfig, visibleSessions));
+          }}
+          className={iconActionClass}
+          title={text('Download schedule (.ics)', 'Descargar el programa (.ics)')}
+        >
+          {iconTool('download', text('Download schedule (.ics)', 'Descargar el programa (.ics)'))}
+        </button>
+      ) : null}
+      {visibleSessions.length > 0 ? (
+        <button type="button" onClick={() => window.print()} className={iconActionClass} title={text('Print the schedule', 'Imprimir el programa')}>
+          {iconTool('print', text('Print the schedule', 'Imprimir el programa'))}
+        </button>
+      ) : null}
+      {features.schedulePdf && visibleSessions.length > 0 ? (
+        <button
+          type="button"
+          onClick={onDownloadPdf}
+          disabled={pdfState.status === 'loading'}
+          className={iconActionClass}
+          title={text('Download schedule (PDF)', 'Descargar el programa (PDF)')}
+        >
+          {iconTool('pdf', text('Download schedule (PDF)', 'Descargar el programa (PDF)'))}
+        </button>
+      ) : null}
+    </>
+  );
+  // On a phone the cards' Filters panel also holds sort and the formats.
+  const cardPanelHasContent = compactFilters ? Boolean(sortControl || formatGroup || trackGroup) : Boolean(trackGroup);
+
   // The take-it-with-you tools (issue #166). The session-card layout sets
   // them below its sticky bar, so the bar holds only what narrows the day.
   const tools = (
@@ -509,16 +666,7 @@ export default function Schedule() {
                     {text('Download schedule (PDF)', 'Descargar el programa (PDF)')}
                   </button>
                 ) : null}
-                {pdfState.status === 'loading' ? (
-                  <div className="basis-full">
-                    <LoadingState label={text('Downloading the schedule…', 'Descargando el programa…')} rows={0} recover onRetry={onDownloadPdf} />
-                  </div>
-                ) : null}
-                {pdfState.status === 'error' ? (
-                  <p role="status" className="basis-full font-data text-caption text-text-secondary">
-                    {pdfState.message}
-                  </p>
-                ) : null}
+                {cardLayout ? null : toolStatus}
     </>
   );
 
@@ -545,7 +693,9 @@ export default function Schedule() {
           {/* The legend for the saved figure (issue #165). It sits on the
               schedule header because the figure is meaningless without it:
               a number is not self-describing. */}
-          {features.sessionBookmarks ? (
+          {/* The session cards carry the meaning on the figure itself, as
+              its tooltip (SessionTile), so the head stays short there. */}
+          {features.sessionBookmarks && !cardLayout ? (
             <Legend
               className="mt-2xs"
               items={[{ term: 'Saved', meaning: 'how many attendees bookmarked a session' }]}
@@ -572,31 +722,44 @@ export default function Schedule() {
               same day, and exactly one of them is ever in the layout — and
               in the accessibility tree — at a time. */}
           <div ref={screenRef} className={cardLayout ? 'schedule-screen schedule-screen--cards' : 'schedule-screen'}>
-            {/* Days, search and filters: one bar, which the session-card
-                layout keeps in reach at the top while the day scrolls. */}
-            <div className="schedule-bar no-print">
-            {days.length > 1 ? (
-              <div
-                role="group"
-                aria-label={text('Event days', 'Días del evento')}
-                className="schedule-days mt-sm flex flex-wrap"
-              >
-                {days.map((day) => {
-                  const isActive = day.id === activeDayId;
-                  return (
-                    <button
-                      key={day.id}
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => updateView({ day: day.id })}
-                      className={dayClass(isActive)}
+            {cardLayout ? (
+              // The session cards' one bar (#2055): days, search, sort, the
+              // Filters toggle and the tools on one row, the format chips on
+              // a second. On a phone only search and Filters stick; the days
+              // and the tools scroll with the page, and sort and the chips
+              // move into Filters (styles/schedule.css).
+              <div className="schedule-bar no-print">
+                {dayButtons}
+                <div className="schedule-bar__find">
+                  <div ref={searchRef} className="schedule-search">
+                    {searchControl}
+                  </div>
+                  {compactFilters ? null : sortControl}
+                  {cardPanelHasContent ? filtersToggle : null}
+                  {cardPanelHasContent ? (
+                    <div
+                      id={filtersId}
+                      ref={filtersRef}
+                      onKeyDown={closeFiltersOnEscape}
+                      className={`schedule-facets${filtersExpanded ? ' motion-enter' : ''}`}
+                      hidden={!filtersExpanded}
                     >
-                      {publicDayName(day, days, language)}
-                    </button>
-                  );
-                })}
+                      {compactFilters && sortControl ? <div className="schedule-facet schedule-facet--sort">{sortControl}</div> : null}
+                      {compactFilters && formatGroup ? <div className="schedule-facet">{formatGroup}</div> : null}
+                      {trackGroup ? <div className="schedule-facet">{trackGroup}</div> : null}
+                    </div>
+                  ) : null}
+                </div>
+                <div role="group" aria-label={text('Take the schedule with you', 'Llévate el programa')} className="schedule-tools">
+                  {iconTools}
+                </div>
+                {!compactFilters && formatGroup ? (
+                  <div className="schedule-bar__types schedule-facet">{formatGroup}</div>
+                ) : null}
               </div>
-            ) : null}
+            ) : (
+              <>
+                {dayButtons}
 
           {/* Search and the take-it-with-you tools stay visible at every
               width. Only the facets collapse on phones; the one set of
@@ -604,56 +767,14 @@ export default function Schedule() {
           <div className="schedule-controls no-print mt-sm">
             <div className="schedule-toolbar">
               <div ref={searchRef} className="schedule-search">
-                <SearchField
-                  label={text('Search this day', 'Buscar en este día')}
-                  value={inputQuery}
-                  onChange={updateQuery}
-                  status={
-                    query.trim()
-                      ? text(`${matchedCount} sessions match “${query.trim()}”`, `${matchedCount} sesiones coinciden con «${query.trim()}»`)
-                      : activeFilterCount > 0
-                        ? text(`${matchedCount} sessions match the selected filters`, `${matchedCount} sesiones coinciden con los filtros seleccionados`)
-                        : undefined
-                  }
-                  placeholder={text('Title, room, speaker…', 'Título, sala, ponente…')}
-                />
+                {searchControl}
               </div>
               <div className="schedule-toolbar__actions">
-                {sortOptions.length > 1 ? (
-                  <SortControl
-                    label={text('Sort sessions', 'Ordenar sesiones')}
-                    options={sortOptions}
-                    value={sort}
-                    onChange={(next) => updateView({ sort: next })}
-                  />
-                ) : null}
+                {sortControl}
                 {(compactFilters || settledCompactFilters) && hasFilters ? (
-                  <button
-                    type="button"
-                    ref={filtersToggleRef}
-                    className={`${quietActionClass} schedule-filters-toggle`}
-                    aria-expanded={filtersExpanded}
-                    aria-controls={filtersId}
-                    onClick={() => setFiltersExpanded((expanded) => !expanded)}
-                    onKeyDown={closeFiltersOnEscape}
-                  >
-                    {text('Filters', 'Filtros')}
-                    {activeFilterCount > 0 ? (
-                      <span className="font-normal">{text(`${activeFilterCount} active`, `${activeFilterCount} en uso`)}</span>
-                    ) : null}
-                    <svg
-                      className="schedule-filters-toggle__chevron"
-                      aria-hidden="true"
-                      viewBox="0 0 16 16"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                    >
-                      <path d="m4 6 4 4 4-4" />
-                    </svg>
-                  </button>
+                  filtersToggle
                 ) : null}
-                {cardLayout ? null : tools}
+                {tools}
               </div>
             </div>
             {hasFilters ? (
@@ -665,33 +786,22 @@ export default function Schedule() {
                 hidden={compactFilters && settledCompactFilters && !filtersExpanded}
               >
                 {/* A group renders only when its facet has something to offer. */}
-                {formatOptions.length > 0 ? (
+                {formatGroup ? (
                   <div className="schedule-facet">
-                    <FilterGroup
-                      legend={text('Format', 'Formato')}
-                      options={formatChoices}
-                      selected={formats}
-                      onChange={(next) => updateView({ formats: next })}
-                      clearLabel={text('Clear format filter', 'Quitar el filtro de formato')}
-                    />
+                    {formatGroup}
                   </div>
                 ) : null}
-                {trackOptions.length > 0 ? (
+                {trackGroup ? (
                   <div className="schedule-facet">
-                    <FilterGroup
-                      legend={text('Track', 'Tema')}
-                      options={trackOptions}
-                      selected={tracks}
-                      onChange={(next) => updateView({ tracks: next })}
-                      clearLabel={text('Clear track filter', 'Quitar el filtro de tema')}
-                    />
+                    {trackGroup}
                   </div>
                 ) : null}
               </div>
             ) : null}
           </div>
-            </div>
-            {cardLayout ? <div className="schedule-tools no-print">{tools}</div> : null}
+              </>
+            )}
+            {cardLayout ? toolStatus : null}
 
           {/* The sheet the programme is drawn on (brief §4.6): a faint
               coordinate grid, below hairline contrast and inert to the
@@ -720,7 +830,11 @@ export default function Schedule() {
                 variant="folio"
                 level={2}
                 id={`day-${activeDay.id}`}
-                title={publicDayName(activeDay, days, language)}
+                // The cards say the day once: the date is the head, and the
+                // folio keeps only what is not the date (#2055).
+                title={cardLayout
+                  ? formatDayDate(activeDay, eventConfig.timezone, language) || publicDayName(activeDay, days, language)
+                  : publicDayName(activeDay, days, language)}
                 folio={
                   <>
                     {/* "PLATE III · SATURDAY 14 MARCH" (visual story, Field
@@ -730,7 +844,7 @@ export default function Schedule() {
                         only where the page is a plate book: the token, not a
                         theme test in here, decides that. */}
                     <PlateNumber position={days.indexOf(activeDay) + 1} />
-                    {formatDayDate(activeDay, eventConfig.timezone, language) ? (
+                    {!cardLayout && formatDayDate(activeDay, eventConfig.timezone, language) ? (
                       <time dateTime={activeDay.date}>
                         {formatDayDate(activeDay, eventConfig.timezone, language)}
                       </time>
@@ -740,7 +854,7 @@ export default function Schedule() {
                         (brief §2.4). */}
                     {backIssue ? (
                       <>
-                        {formatDayDate(activeDay, eventConfig.timezone, language) ? ' · ' : null}
+                        {!cardLayout && formatDayDate(activeDay, eventConfig.timezone, language) ? ' · ' : null}
                         {text('Back issue', 'Archivo')}
                       </>
                     ) : null}
