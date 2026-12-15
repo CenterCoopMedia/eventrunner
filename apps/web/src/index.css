@@ -2726,3 +2726,43 @@
     max-inline-size: 16rem;
   }
 }
+
+/* The page's one divider ornament (lib/openingDivider.js). Layout.jsx names
+   how it is drawn on <main>, and marks the first content block after the
+   page's opening. The block draws the ornament across its full width, so a
+   two-column row gets one drawing above both columns, and the boundaries on
+   its first line give their own rule to it: one separator per boundary.
+   With no divider on, nothing here matches. */
+[data-opening-divider] [data-opening] {
+  position: relative;
+  padding-block-start: 2rem;
+}
+[data-opening-divider] [data-opening]:not(:has([data-opening-boundary])) {
+  padding-block-start: calc(2rem + var(--section-rule-gap) * var(--density-step, 1));
+}
+[data-opening-divider] [data-opening]::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: 2rem;
+  pointer-events: none;
+}
+[data-opening-divider] [data-opening-boundary] > :first-child {
+  display: none;
+}
+/* The set's drawing and an uploaded SVG take the page's ink, as the motif
+   slots do. An uploaded picture keeps its own colors. */
+[data-opening-divider='set'] [data-opening]::before,
+[data-opening-divider='mask'] [data-opening]::before {
+  background-color: rgb(var(--color-ink-motif-rgb));
+  -webkit-mask: var(--motif-divider) center / contain no-repeat;
+  mask: var(--motif-divider) center / contain no-repeat;
+}
+[data-opening-divider='mask'] [data-opening]::before {
+  -webkit-mask-image: var(--opening-divider-art);
+  mask-image: var(--opening-divider-art);
+}
+[data-opening-divider='art'] [data-opening]::before {
+  background: var(--opening-divider-art) center / contain no-repeat;
+}

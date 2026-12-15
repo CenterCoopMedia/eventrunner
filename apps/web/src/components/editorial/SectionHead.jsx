@@ -24,7 +24,7 @@
 //
 // A section whose title is hidden draws no SectionHead at all; ../sectionNaming.jsx
 // names it instead (issue #2018).
-import Motif, { useSectionDivider } from './Motif.jsx';
+import { useSectionDivider } from './Motif.jsx';
 import Rule from './Rule.jsx';
 
 /**
@@ -54,17 +54,20 @@ export default function SectionHead({
   lang,
 }) {
   const Tag = `h${level >= 2 && level <= 6 ? level : 2}`;
-  // A divider opens each section in place of the strong rule when the
-  // owner uploaded one or turned on the set's (useSectionDivider).
+  // With a divider on (an upload, or the set's under setDividers), the page
+  // draws it ONCE, above its first content block (lib/openingDivider.js,
+  // decided in Layout.jsx), and every section boundary takes the quiet
+  // hairline instead of the strong rule. A head never draws the drawing
+  // itself, so a row of two sections cannot draw it twice.
   const divider = useSectionDivider();
   const isFolioHead = variant === 'folio';
-  // One separator per section boundary. When the head opens on a rule or a
-  // divider, that is the boundary's separator: the running rule beside the
-  // heading keeps its place as a spacer but draws nothing, and index.css
-  // drops the top rule of the first row under a `.section-boundary`.
+  // One separator per section boundary. When the head opens on a rule, that
+  // is the boundary's separator: the running rule beside the heading keeps
+  // its place as a spacer but draws nothing, and index.css drops the top
+  // rule of the first row under a `.section-boundary`. The boundary the
+  // page's ornament opens draws no rule of its own (`[data-opening-boundary]`).
   const separator = rule === 'none' ? null
-    : rule === 'strong' && divider ? <Motif slot="divider" src={divider.src} />
-    : <Rule weight={rule} />;
+    : <Rule weight={rule === 'strong' && divider ? 'hairline' : rule} />;
   return (
     <div className={[separator ? 'section-boundary' : '', className].filter(Boolean).join(' ') || undefined}>
       {separator}

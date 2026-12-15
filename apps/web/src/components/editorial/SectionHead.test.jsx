@@ -37,13 +37,18 @@ describe('SectionHead', () => {
     expect(container.querySelector('.section-rule')).not.toBeNull();
   });
 
-  it('opens with the owner’s uploaded divider in place of the strong rule, and keeps the rule without one', () => {
+  // The page draws the divider once, above its first content block
+  // (lib/openingDivider.js); a head never draws it, so a row of two sections
+  // cannot draw it twice. With a divider on, every head opens on the hairline.
+  it('opens on the hairline, never the drawing, when the owner uploaded a divider, and keeps the strong rule without one', () => {
     const withArt = (theme, props = {}) => render(
       <EventConfigContext.Provider value={{ theme }}><SectionHead title="Dates" {...props} /></EventConfigContext.Provider>,
     ).container;
     const uploaded = withArt({ motifArt: { divider: 'branding/a1b2/vine.png' } });
     expect(uploaded.querySelector('.section-rule')).toBeNull();
-    expect(uploaded.querySelector('img.motif-art--divider')).toHaveAttribute('alt', '');
+    expect(uploaded.querySelector('.section-boundary > .border-t-hairline')).not.toBeNull();
+    expect(uploaded.querySelector('img')).toBeNull();
+    expect(uploaded.querySelector('[data-motif-slot]')).toBeNull();
 
     expect(withArt({}).querySelector('.section-rule')).not.toBeNull();
     const hairline = withArt({ motifArt: { divider: 'branding/a1b2/vine.png' } }, { rule: 'hairline' });
@@ -51,19 +56,21 @@ describe('SectionHead', () => {
     expect(hairline.querySelector('[data-motif-slot]')).toBeNull();
   });
 
-  it('opens with the set’s divider only when the site turns it on and its set draws one', () => {
+  it('opens on the hairline only when the site turns the set’s divider on and its set draws one', () => {
     const head = (theme) => render(
       <EventConfigContext.Provider value={{ theme }}><SectionHead title="Dates" /></EventConfigContext.Provider>,
     ).container;
     const on = head({ motifSet: 'windowsill', setDividers: true });
     expect(on.querySelector('.section-rule')).toBeNull();
-    expect(on.querySelector('.motif.motif--divider')).not.toHaveClass('motif--uploaded');
+    expect(on.querySelector('.section-boundary > .border-t-hairline')).not.toBeNull();
+    expect(on.querySelector('[data-motif-slot]')).toBeNull();
 
     expect(head({ motifSet: 'windowsill' }).querySelector('.section-rule')).not.toBeNull();
     expect(head({ motifSet: 'windowsill', setDividers: 'true' }).querySelector('.section-rule')).not.toBeNull();
     expect(head({ motifSet: 'none', setDividers: true }).querySelector('.section-rule')).not.toBeNull();
     const upload = head({ motifSet: 'windowsill', setDividers: true, motifArt: { divider: 'branding/a1b2/vine.png' } });
-    expect(upload.querySelector('img.motif-art--divider')).not.toBeNull();
+    expect(upload.querySelector('.section-rule')).toBeNull();
+    expect(upload.querySelector('img')).toBeNull();
   });
 
   it('draws a hairline or no rule at all when asked', () => {

@@ -125,6 +125,22 @@ export function useSectionDivider() {
   return null;
 }
 
+/**
+ * How the page's one opening ornament is drawn (lib/openingDivider.js,
+ * index.css `[data-opening-divider]`): the set's own drawing, an uploaded
+ * SVG masked in the page's ink like the set's, or an uploaded picture in
+ * its own colors. Null when the site has no divider.
+ *
+ * @param {{ src: string|null }|null} divider useSectionDivider's answer
+ * @returns {{ kind: 'set'|'mask'|'art', style?: object }|null}
+ */
+export function openingDividerDrawing(divider) {
+  if (!divider) return null;
+  if (!divider.src) return { kind: 'set' };
+  const style = { '--opening-divider-art': `url(${JSON.stringify(divider.src)})` };
+  return { kind: isSvgSrc(divider.src) ? 'mask' : 'art', style };
+}
+
 /** Whether an uploaded file is an SVG, from its URL's path. */
 function isSvgSrc(src) {
   try {

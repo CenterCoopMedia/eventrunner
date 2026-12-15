@@ -161,8 +161,8 @@ const MOTIF_ART_FIELDS = [
   },
   {
     slot: 'divider',
-    label: 'Divider above each section',
-    hint: 'A wide, short drawing. It takes the place of the line above each section heading, and runs under the event name in the page heading. Leave it empty to keep the line, or to use the set’s divider when that is on.',
+    label: 'Divider that opens the page content',
+    hint: 'A wide, short drawing. It shows once on each page, across the full width, between the page’s opening and its first section, and the other sections open on a thin line. Leave it empty to keep the line, or to use the set’s divider when that is on.',
   },
   {
     slot: 'nameplate-mark',
@@ -578,7 +578,7 @@ const CONFLICT_LABELS = {
   motifSet: 'Illustration set',
   nameplateMark: 'Show a small drawing beside the event name',
   motifMotion: 'Let the drawing beside the event name move',
-  setDividers: 'Open each section with the set’s divider',
+  setDividers: 'Open the page content with the set’s divider',
   hideHeroMark: 'Hide the printer’s mark on the homepage photo',
   fullWidthHeadlines: 'Run headlines the full width',
   sectionBand: 'Ticket page background',
@@ -1387,8 +1387,8 @@ export default function AdminBranding() {
                 </div>
                 <div className="mt-sm">
                   <CheckboxField
-                    label="Open each section with the set’s divider"
-                    hint="The illustration set’s divider takes the place of the line above each section heading. A divider you upload below is used instead."
+                    label="Open the page content with the set’s divider"
+                    hint="The illustration set’s divider shows once on each page, across the full width, between the page’s opening and its first section. The other sections open on a thin line. A divider you upload below is used instead."
                     checked={form.setDividers}
                     onChange={(setDividers) => setForm((current) => ({ ...current, setDividers }))}
                   />
