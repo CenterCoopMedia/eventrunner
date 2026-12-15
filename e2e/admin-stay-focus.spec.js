@@ -19,10 +19,14 @@ async function endTour(page) {
 
 test('Stay after Escape in a new session puts focus back in the title, twice', async ({ page }) => {
   await signIn(page, ADMIN_EMAIL);
+  // The session opens in a modal panel, which makes the tour behind it
+  // inert, so the tour is closed on the list first.
+  await page.goto('/admin/sessions');
+  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible();
+  await endTour(page);
   await page.goto('/admin/sessions/new/session');
   const title = page.getByRole('textbox', { name: /^Public title/ });
   await expect(title).toBeEditable();
-  await endTour(page);
   await title.fill('Words not saved yet');
   for (const choose of ['Enter', 'Escape']) {
     await title.focus();
