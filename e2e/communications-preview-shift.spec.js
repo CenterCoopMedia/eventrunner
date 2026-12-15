@@ -87,6 +87,7 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['pho
     await expect(preview).toBeVisible(SLOW_LOAD);
     const loaded = await shift(page);
     console.log(`speaker reminders ${name} load CLS ${loaded.load.toFixed(4)}`);
+    expect(shown(loaded.load)).toBe(0);
 
     // Whatever speakers the emulator holds, one of the two filters shows the list and the other may be empty.
     await page.getByLabel('Show', { exact: true }).selectOption('materialsPending');
@@ -94,6 +95,6 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['pho
     await expect(preview).toBeVisible();
     const after = await shift(page);
     console.log(`speaker reminders ${name} CLS after the filter changes: load ${after.load.toFixed(4)}, input ${after.input.toFixed(4)}`);
-    expect(shown(after.load - loaded.load)).toBe(0);
+    expect(shown(after.load)).toBe(0);
   });
 }
