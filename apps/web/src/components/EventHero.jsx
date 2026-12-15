@@ -4,11 +4,17 @@ import { isSafeHref } from '../lib/sanitizeHtml.js';
 import { useImageRetry } from '../lib/useImageRetry.js';
 import ImageFigure from './media/ImageFigure.jsx';
 import { imageLoading } from '../lib/imageLoading.js';
-import { useRef } from 'react';
+import { Suspense, lazy, useRef } from 'react';
 import { useOverlayOpacity } from '../lib/useOverlayOpacity.js';
 import { revealWords } from './WordReveal.jsx';
-import Specks from './Specks.jsx';
+
 import ScrollCue from './ScrollCue.jsx';
+
+// The specks of a lively site, loaded only for one (#2055). They sit out of
+// the flow, so their arrival moves nothing; the scroll cue takes room, so it
+// is drawn with the hero.
+const Specks = lazy(() => import('./Specks.jsx'));
+
 
 // Written out whole: Tailwind keeps a layered rule only for a class name it
 // finds in the source (tailwind.config.js content).
@@ -107,7 +113,7 @@ export default function EventHero({
       {fullImage ? <div className="event-hero__scrim" aria-hidden="true" style={{ opacity: scrim }} />
         : shownLayout === 'split' && src ? <div className="event-hero__veil" aria-hidden="true" /> : null}
       {figure}
-      {movement === 'lively' ? <Specks /> : null}
+      {movement === 'lively' ? <Suspense fallback={null}><Specks /></Suspense> : null}
       <div className="event-hero__copy">
         {showLogo ? (
           <img key={logoRetry.attempt} className="event-hero__logo mb-sm block" src={logo} width={logoSize?.width} height={logoSize?.height} alt="" onError={logoRetry.onError} />

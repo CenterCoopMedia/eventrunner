@@ -211,6 +211,7 @@ The 2026 Collaborative Journalism Summit site is the reference for public motion
 - The header stays in reach and turns to frosted paper after scroll. Anchors land below it, and sticky letter heads stick under it.
 - Offset buttons (`config/theme.buttons`) lift under the pointer and press into their shadow. A card that holds a link lifts under the pointer.
 - The loading screen (`apps/web/loadingScreen.js`) shows the uploaded logo and the event name on the first page of a visit, while the app draws. It ends when the app has drawn and the logo's entrance has played, or at the first scroll, tap or key. It never takes the pointer, and crawlers, print, links into a section and reduced motion never see it.
+- Each color the movement adds (the header's frost and rule, the specks) has its own dark value, chosen on dark, not inverted from light. The loading screen sets the visitor's mode before it paints, so a dark site never flashes light.
 - Nothing takes over scrolling or blocks a click, tap or key. Under reduced motion every reveal, word, count and loop is off and the page is drawn finished.
 
 ### Waiting and progress

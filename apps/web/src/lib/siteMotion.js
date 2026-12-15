@@ -22,6 +22,8 @@
 //   data-count-up       a figure whose first number counts up once
 //   data-specks         a layer of specks that pauses when off screen
 
+import './siteMotion.css';
+
 const REVEAL = '[data-reveal], [data-reveal-group] > *';
 const MOTION_QUERY = '(prefers-reduced-motion: no-preference)';
 /** The longest stagger a group spends, in steps; later children share it. */
@@ -160,7 +162,7 @@ export function startSiteMotion(root) {
 
   // The header: a line at the top of the page that leaves the screen when
   // the reader scrolls. No scroll listener.
-  const header = root.querySelector('#top');
+  const header = root.querySelector('#site-top');
   let sentinel = null;
   let scrolled = null;
   let headerSize = null;
@@ -168,6 +170,8 @@ export function startSiteMotion(root) {
     sentinel = doc.createElement('div');
     sentinel.setAttribute('aria-hidden', 'true');
     sentinel.dataset.scrollSentinel = '';
+    // Out of the flow, so adding it moves nothing (a flex gap would).
+    sentinel.style.cssText = 'position:absolute;inset-block-start:0;inline-size:1px;block-size:1px;pointer-events:none';
     header.before(sentinel);
     scrolled = new view.IntersectionObserver(([entry]) => {
       root.toggleAttribute('data-scrolled', !entry.isIntersecting);
@@ -212,32 +216,3 @@ export function startSiteMotion(root) {
   };
 }
 
-/**
- * Follow the movement setting for the page an element belongs to: start
- * the motion when its scope carries data-movement, stop it when that goes,
- * restart when it changes. The shell calls this once; the Branding preview
- * changes the attribute on its frame as the organizer picks.
- *
- * @param {Element|null} element an element inside the page
- * @returns {() => void}
- */
-export function watchSiteMotion(element) {
-  const doc = element?.ownerDocument;
-  const view = doc?.defaultView;
-  if (!doc || typeof view?.MutationObserver !== 'function') return () => {};
-  let current = { scope: null, movement: null, stop: () => {} };
-  const sync = () => {
-    const scope = element.closest('[data-movement]');
-    const movement = scope?.dataset.movement ?? null;
-    if (scope === current.scope && movement === current.movement) return;
-    current.stop();
-    current = { scope, movement, stop: scope ? startSiteMotion(scope) : () => {} };
-  };
-  const attributes = new view.MutationObserver(sync);
-  attributes.observe(doc.documentElement, { attributes: true, subtree: true, attributeFilter: ['data-movement'] });
-  sync();
-  return () => {
-    attributes.disconnect();
-    current.stop();
-  };
-}

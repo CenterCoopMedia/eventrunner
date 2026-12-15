@@ -162,3 +162,23 @@ describe('the hero in dark mode', () => {
   });
 });
 
+
+describe('EventHero site style (issue 2055)', () => {
+  it('draws the name as it was when the site never chose', () => {
+    const { container } = render(<EventHero name="Collaborative Summit" nameAs="h1" />);
+    expect(container.querySelector('.word-reveal__word')).toBeNull();
+    expect(container.querySelector('.site-specks')).toBeNull();
+  });
+
+  it('splits the name into words with movement on, keeping its accessible name', async () => {
+    const { container, findByRole } = render(
+      <EventHero name="Collaborative Summit 2026" nameAs="h1" siteStyle={{ movement: 'lively', headlineAccent: 'handwritten' }} scrollCueTarget="next" />,
+    );
+    expect(await findByRole('heading', { level: 1, name: 'Collaborative Summit 2026' })).toBeInTheDocument();
+    const words = [...container.querySelectorAll('.word-reveal__word')];
+    expect(words.map((word) => word.textContent)).toEqual(['Collaborative', 'Summit', '2026']);
+    expect(words.map((word) => word.classList.contains('headline-accent'))).toEqual([false, false, true]);
+    await waitFor(() => expect(container.querySelector('.site-specks[aria-hidden="true"]')).not.toBeNull());
+    expect(await findByRole('link', { name: /Read on/ })).toHaveAttribute('href', '#next');
+  });
+});

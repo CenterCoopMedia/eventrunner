@@ -813,7 +813,7 @@ test('BRAND_STEP_KEYS names every key a brand colour derives', () => {
   assert.deepEqual(Object.keys(deriveBrandSteps([122, 31, 92], [255, 255, 255])).sort(), [...BRAND_STEP_KEYS].sort());
 });
 
-test('resolveSiteStyle gives today\'s look for any field a site never set (#2055)', () => {
+test('resolveSiteStyle gives today\'s look for any field a site never set (issue 2055)', () => {
   const { resolveSiteStyle } = require('./theme.cjs');
   const today = { movement: 'off', loadingScreen: 'off', cards: 'ruled', buttons: 'flat', headlineAccent: 'none' };
   assert.deepEqual(resolveSiteStyle(undefined), today);

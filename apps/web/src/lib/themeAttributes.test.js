@@ -28,7 +28,7 @@ describe('resolveRootAttributes, look switches', () => {
   });
 });
 
-describe('resolveRootAttributes, site style (#2055)', () => {
+describe('resolveRootAttributes, site style (issue 2055)', () => {
   it('writes no attribute for a site that never chose, so launched sites render unchanged', () => {
     for (const theme of [{}, { movement: 'off', cards: 'ruled', buttons: 'flat', headlineAccent: 'none' }, { movement: 'wild', cards: 3 }]) {
       expect(Object.values(resolveRootAttributes(theme).siteStyle).every((value) => value === null)).toBe(true);

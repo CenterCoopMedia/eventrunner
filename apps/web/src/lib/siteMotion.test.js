@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { countUpPlan, startSiteMotion, watchSiteMotion } from './siteMotion.js';
+import { countUpPlan, startSiteMotion } from './siteMotion.js';
+import { watchSiteMotion } from './siteMotionWatch.js';
 
 // A hand-driven IntersectionObserver: the test says what is on screen.
 let observers;
@@ -22,7 +23,7 @@ beforeEach(() => {
   window.IntersectionObserver = FakeObserver;
   allowMotion(true);
   document.body.innerHTML = `
-    <header id="top"></header>
+    <header id="site-top"></header>
     <main>
       <section data-reveal id="first"></section>
       <div data-reveal-group><div id="a"></div><div id="b"></div><div id="c"></div></div>
@@ -112,10 +113,8 @@ describe('watchSiteMotion', () => {
     stop = watchSiteMotion(main);
     expect(document.querySelector('[data-scroll-sentinel]')).toBeNull();
     document.documentElement.dataset.movement = 'gentle';
-    await Promise.resolve();
-    expect(document.querySelector('[data-scroll-sentinel]')).not.toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[data-scroll-sentinel]')).not.toBeNull());
     delete document.documentElement.dataset.movement;
-    await Promise.resolve();
-    expect(document.querySelector('[data-scroll-sentinel]')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[data-scroll-sentinel]')).toBeNull());
   });
 });

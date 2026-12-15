@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { resolveSiteStyle } from 'shared/themeAppearance';
+import { DEFAULT_MODE_POLICY, THEME_MODE_POLICIES, resolveSiteStyle } from 'shared/themeAppearance';
 import { STORAGE_ORIGIN } from './storagePreconnect.js';
 
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -86,7 +86,12 @@ export function loadingScreenHtml({ theme, eventName = '', bucket = '' }) {
     ? `<img class="site-intro__mark" src="${escapeHtml(src)}" alt="" decoding="async" fetchpriority="high">`
     : '';
   const label = name ? `<span class="site-intro__name">${escapeHtml(name)}</span>` : '';
-  return `<div id="site-intro" aria-hidden="true"><style>${STYLE}</style>${mark}${label}</div><script>${SCRIPT}</script>`;
+  // The visitor's mode from the first paint, set the way modeRuntime.js
+  // sets it. The app then finds the mode already in place, so it neither
+  // flashes light nor cancels the entrance with its mode-swap reset.
+  const policy = THEME_MODE_POLICIES.includes(theme?.mode) ? theme.mode : DEFAULT_MODE_POLICY;
+  const mode = `<script>(() => { const policy = ${JSON.stringify(policy)}; let mode = policy; if (policy === 'system') { try { mode = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch { mode = 'light'; } } const root = document.documentElement; root.dataset.mode = mode; root.style.colorScheme = mode; })();</script>`;
+  return `${mode}<div id="site-intro" aria-hidden="true"><style>${STYLE}</style>${mark}${label}</div><script>${SCRIPT}</script>`;
 }
 
 /** Vite plugin: writes the intro at the top of <body> for a built site. */
