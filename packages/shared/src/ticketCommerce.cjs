@@ -129,6 +129,9 @@ function validateTicketCatalog(input) {
     published: input.published ?? false,
     salesPaused: input.salesPaused ?? false,
     commercialTermsConfirmed: input.commercialTermsConfirmed ?? false,
+    // Lets signed-out visitors see the public ticket types (#2016). Off
+    // unless an organizer turns it on.
+    showBeforeSignIn: input.showBeforeSignIn ?? false,
     currency: typeof input.currency === 'string' ? input.currency.toLowerCase().trim() : '',
     capacity: input.capacity,
     maxPerOrder: input.maxPerOrder ?? MAX_ORDER_SEATS,
@@ -143,7 +146,7 @@ function validateTicketCatalog(input) {
   };
   if (input.schemaVersion !== undefined && input.schemaVersion !== 1) problem('schemaVersion', 'Unsupported catalog version.');
   if (!integer(value.revision, 0, Number.MAX_SAFE_INTEGER)) problem('revision', 'Revision must be a nonnegative integer.');
-  for (const field of ['published', 'salesPaused', 'commercialTermsConfirmed']) {
+  for (const field of ['published', 'salesPaused', 'commercialTermsConfirmed', 'showBeforeSignIn']) {
     if (typeof value[field] !== 'boolean') problem(field, 'Use true or false.');
   }
   if (!Object.hasOwn(CURRENCY_EXPONENTS, value.currency)) problem('currency', 'Choose USD, CAD, EUR, GBP, AUD, or NZD.');

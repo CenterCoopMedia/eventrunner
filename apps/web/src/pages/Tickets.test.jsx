@@ -1,6 +1,6 @@
 vi.mock('../lib/firebaseSettings.js', async (importOriginal) => ({ ...await importOriginal(), functionsOrigin: () => 'https://functions.example.test' }));
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 
 const state = vi.hoisted(() => ({ form: null, pushForm: null, consentCommits: [], auth: { user: { uid: 'purchaser-a', email: 'purchaser@example.test', emailVerified: true }, loading: false }, event: { name: 'Synthetic event', timezone: 'UTC', historicalDemo: false, registration: {} } }));
@@ -139,6 +139,48 @@ describe('attendee ticket selection', () => {
     const { container } = mount();
     await screen.findByRole('heading', { name: 'Sign in to buy tickets' });
     expect(container.querySelector('.tone-band [id="ticket-signin-heading"]')).not.toBeNull();
+  });
+  it('shows a signed-out visitor the public ticket types only when the organizer allows it', async () => {
+    state.auth = { user: null, loading: false };
+    const restricted = { ...CATALOG.ticketTypes[0], id: 'student', name: 'Student pass', unitAmount: 1000, emailEndings: ['.edu'], available: false, remaining: 0 };
+    ticketingRequest.mockImplementation(async () => ({ ...CATALOG, ticketTypes: [...CATALOG.ticketTypes, restricted] }));
+    const off = mount();
+    await screen.findByRole('heading', { name: 'Sign in to buy tickets' });
+    expect(screen.queryByRole('heading', { name: 'Ticket types' })).toBeNull();
+    expect(screen.queryByText('General admission')).toBeNull();
+    expect(screen.queryByText(/You sign in to buy or manage tickets/)).toBeNull();
+    off.unmount();
+
+    ticketingRequest.mockImplementation(async () => ({ ...CATALOG, showBeforeSignIn: true, ticketTypes: [...CATALOG.ticketTypes, restricted] }));
+    mount();
+    const list = (await screen.findByRole('heading', { name: 'Ticket types' })).closest('section');
+    expect(within(list).getByRole('heading', { name: 'General admission' })).toBeInTheDocument();
+    expect(within(list).getByText('$25.00 per ticket')).toBeInTheDocument();
+    expect(within(list).getByText('3 seats available')).toBeInTheDocument();
+    expect(within(list).getByRole('heading', { name: 'Student pass' })).toBeInTheDocument();
+    expect(within(list).getByText(/^Only for attendee email addresses ending in .*edu\.$/)).toBeInTheDocument();
+    expect(within(list).getByText('Unavailable')).toBeInTheDocument();
+    // Read-only: no quantity choice before sign-in.
+    expect(screen.queryByLabelText(/^Quantity/)).toBeNull();
+    expect(screen.getByText(/You sign in to buy or manage tickets, not to see what they cost\./)).toBeInTheDocument();
+    expect(screen.getByText('Inline verified sign-in')).toBeInTheDocument();
+  });
+  it('keeps the allowed public ticket types in view while sales are closed', async () => {
+    state.auth = { user: null, loading: false };
+    const later = { ...CATALOG.ticketTypes[0], available: false, salesStartAt: '2030-05-01T14:00:00.000Z' };
+    ticketingRequest.mockImplementation(async () => ({ ...CATALOG, salesEnabled: false, closedReason: 'Ticket sales are currently closed.', showBeforeSignIn: true, ticketTypes: [later] }));
+    const open = mount();
+    await screen.findByRole('heading', { name: 'Ticket sales are closed' });
+    const list = screen.getByRole('heading', { name: 'Ticket types' }).closest('section');
+    expect(within(list).getByText('$25.00 per ticket')).toBeInTheDocument();
+    expect(within(list).getByText(/^Sales open /)).toBeInTheDocument();
+    open.unmount();
+
+    // A signed-in visitor of a closed sale sees the closed notice as before.
+    state.auth = { user: { uid: 'purchaser-a', email: 'purchaser@example.test', emailVerified: true }, loading: false };
+    mount();
+    await screen.findByRole('heading', { name: 'Ticket sales are closed' });
+    expect(screen.queryByRole('heading', { name: 'Ticket types' })).toBeNull();
   });
   it('retries only the catalog read after a minute, then offers the original saved order', async () => {
     const reference = 'ord_1234567890abcdef1234567890abcdef12345678';

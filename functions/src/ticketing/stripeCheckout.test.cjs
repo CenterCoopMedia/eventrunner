@@ -852,6 +852,33 @@ test('public catalog omits unpublished, inactive, hidden, and organizer-only dat
   assert.equal(closed.catalogRevision, null);
 });
 
+test('a signed-out catalog read carries only public types, with the before-sign-in setting', async () => {
+  const types = [
+    { id: 'general', name: 'Pass', capacity: 5, unitAmount: 2500, emailEndings: ['example.edu'] },
+    { id: 'press', name: 'Private comp', description: 'Organizer only', capacity: 5, unitAmount: 0, visibility: 'hidden' },
+    { id: 'old', name: 'Retired pass', capacity: 5, unitAmount: 1500, active: false },
+  ];
+  for (const showBeforeSignIn of [undefined, false, true]) {
+    const { deps } = setup({ catalogPatch: { ticketTypes: types, ...(showBeforeSignIn === undefined ? {} : { showBeforeSignIn }) } });
+    await deps.db.collection('ticket_promo_codes').doc('INSIDER').set({ kind: 'percent', value: 100, ticketTypeIds: ['general'], active: true });
+    const res = response();
+    // No Authorization header: the request a signed-out visitor's page makes.
+    await createTicketingCatalogHandler(deps)({ method: 'GET', headers: {} }, res);
+    assert.equal(res.statusCode, 200);
+    // Existing catalogs have no setting and stay off.
+    assert.equal(res.body.showBeforeSignIn, showBeforeSignIn === true);
+    assert.deepEqual(res.body.ticketTypes.map(({ id, name, unitAmount, emailEndings }) => ({ id, name, unitAmount, emailEndings })),
+      [{ id: 'general', name: 'Pass', unitAmount: 2500, emailEndings: ['example.edu'] }]);
+    const sent = JSON.stringify(res.body);
+    for (const secret of ['press', 'Private comp', 'Organizer only', 'Retired pass', 'INSIDER', 'acct_example']) {
+      assert.equal(sent.includes(secret), false, `${secret} stays on the server`);
+    }
+  }
+  const invalid = validateTicketCatalog({ ...setup().catalog, showBeforeSignIn: 'yes' });
+  assert.equal(invalid.ok, false);
+  assert.ok(invalid.issues.some((issue) => issue.path === 'showBeforeSignIn'));
+});
+
 test('order status is owner and verified-email scoped before any provider work', async () => {
   const { deps, provider } = setup();
   const created = await checkout(deps);
