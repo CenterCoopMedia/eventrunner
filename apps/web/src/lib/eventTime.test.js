@@ -9,6 +9,7 @@ import {
   eventDateRangeLabel,
   formatDayDate,
   formatEventDateRange,
+  publicDayName,
   resolveEventStart,
   zonedDateTime,
 } from './eventTime.js';
@@ -240,5 +241,20 @@ describe('formatDayHours', () => {
     expect(formatDayHours('10:00', '12:00')).toBe('10 a.m. to noon');
     expect(formatDayHours('13:15', '23:59')).toBe('1:15 to 11:59 p.m.');
     expect(formatDayHours('9am', '17:00')).toBeNull();
+  });
+});
+
+describe('publicDayName', () => {
+  const opening = { id: 'a', label: 'Opening night', date: '2027-03-11', startTime: '18:00', endTime: '21:00' };
+  const main = { id: 'b', label: 'Summit day', date: '2027-03-12', startTime: '08:30', endTime: '17:00' };
+  const evening = { id: 'c', label: 'Summit day', date: '2027-03-12', startTime: '17:30', endTime: '19:30' };
+  it('adds the hours only when another day has the same date, issue 1994', () => {
+    const days = [opening, main, evening];
+    expect(publicDayName(opening, days)).toBe('Opening night');
+    expect(publicDayName(main, days)).toBe('Summit day · 8:30 a.m. to 5 p.m.');
+    expect(publicDayName(evening, days)).toBe('Summit day · 5:30 to 7:30 p.m.');
+  });
+  it('calls a day with no label by its hours', () => {
+    expect(publicDayName({ ...opening, label: ' ' }, [opening])).toBe('6 to 9 p.m.');
   });
 });

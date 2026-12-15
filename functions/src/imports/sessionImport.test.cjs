@@ -104,6 +104,20 @@ test('mapRow: a day, track or place the event does not define is a row error tha
   assert.deepEqual(mapped.reasons.map((r) => r.split(':')[0]), ['day', 'track', 'place']);
 });
 
+test('mapRow: a date two days share is a row error that names them; their labels and ids still match, issue 1994', () => {
+  const days = [
+    { id: 'main', label: 'Summit day', date: '2027-03-12', startTime: '08:30', endTime: '17:00' },
+    { id: 'evening', label: 'Happy hour', date: '2027-03-12', startTime: '17:30', endTime: '19:30' },
+  ];
+  const context = { days, tracks: EVENT_CONFIG.tracks, places: EVENT_CONFIG.venue.places };
+  const byDate = sessionImport.mapRow({ row: { ...ROW, Day: '2027-03-12' }, mapping: MAPPING, context });
+  assert.equal(byDate.ok, false);
+  assert.ok(byDate.reasons.includes('day: "2027-03-12" has 2 days. Use the day\'s ID or label from event settings: Summit day, Happy hour.'));
+  for (const [Day, dayId] of [['happy hour', 'evening'], ['main', 'main']]) {
+    assert.equal(sessionImport.mapRow({ row: { ...ROW, Day }, mapping: MAPPING, context }).input.values.dayId, dayId);
+  }
+});
+
 test('mapRow: the no-materials column reads yes as the mark; no or a blank cell clears it; anything else is a row error', () => {
   const context = { days: EVENT_CONFIG.days, tracks: EVENT_CONFIG.tracks, places: EVENT_CONFIG.venue.places };
   const mapping = { ...MAPPING, materialsNotNeeded: 'No materials' };

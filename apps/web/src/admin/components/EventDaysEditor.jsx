@@ -123,7 +123,7 @@ export default function EventDaysEditor({ days, onChange, errorFor, dayUsage, us
     <Panel
       className="admin-settings-card"
       title="Days"
-      description="Listed in date order. Each day needs a date and start and end times. Sessions are placed on a day here."
+      description="Listed in time order. Each day needs a date and start and end times. A date can have more than one part, such as a main day and an evening event: add a day with the same date that starts at or after the first part ends. Sessions are placed on a day here."
       actions={<AddItemButton ref={addRef} onClick={add} unavailable={!usageReady}>Add day</AddItemButton>}
     >
       {usageReady ? null : (

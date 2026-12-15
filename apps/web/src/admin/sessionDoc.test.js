@@ -5,6 +5,7 @@ import {
   publishSetForSession,
   lockSessionId,
   sessionFields,
+  resolveDayLabel,
 } from './sessionDoc.js';
 
 describe('session document helpers', () => {
@@ -136,5 +137,16 @@ describe('sessionTimeText', () => {
   it('shows both stored times when the day is not set up, and says when there is no time', () => {
     expect(sessionTimeText(eventConfig, { dayId: 'day-9', startTime: '9:00 AM', endTime: '10:00 AM' })).toBe('9:00 AM–10:00 AM');
     expect(sessionTimeText(eventConfig, { dayId: 'day-1', startTime: '', endTime: '' })).toBe('Time not set');
+  });
+});
+
+describe('resolveDayLabel', () => {
+  it('names two unlabelled days on one date apart by their hours, issue 1994', () => {
+    const main = resolveDayLabel({ date: '2027-03-12', startTime: '08:30', endTime: '17:00' }, 0, 'America/New_York');
+    const evening = resolveDayLabel({ date: '2027-03-12', startTime: '17:30', endTime: '19:30' }, 1, 'America/New_York');
+    expect(main).not.toBe(evening);
+    expect(evening).toMatch(/5:30 to 7:30 p\.?m\.?/i);
+    expect(resolveDayLabel({ label: ' Happy hour ', date: '2027-03-12' }, 1, 'America/New_York')).toBe('Happy hour');
+    expect(resolveDayLabel({}, 2, 'America/New_York')).toBe('Day 3');
   });
 });

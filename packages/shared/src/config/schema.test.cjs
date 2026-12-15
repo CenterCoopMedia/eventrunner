@@ -175,26 +175,33 @@ test('validateEventConfig applies the ticket button label and style limits', () 
   }
 });
 
-test('validateEventConfig rejects days[] dates that are not strictly ascending', () => {
-  const outOfOrder = validateEventConfig({
+test('validateEventConfig keeps days in time order and allows two parts of one date, issue 1994', () => {
+  const days = (...rows) => validateEventConfig({
     ...VALID_EVENT,
-    days: [
-      { id: 'day-2', date: '2027-06-11', startTime: '09:00', endTime: '16:00' },
-      { id: 'day-1', date: '2027-06-10', startTime: '09:00', endTime: '17:00' },
-    ],
+    days: rows.map(([date, startTime, endTime], i) => ({ id: `day-${i + 1}`, date, startTime, endTime })),
   });
-  assert.equal(outOfOrder.ok, false);
-  assert.ok(outOfOrder.errors.some((e) => e.includes('strictly ascending')));
 
-  const duplicateDate = validateEventConfig({
-    ...VALID_EVENT,
-    days: [
-      { id: 'day-1', date: '2027-06-10', startTime: '09:00', endTime: '12:00' },
-      { id: 'day-2', date: '2027-06-10', startTime: '13:00', endTime: '17:00' },
-    ],
-  });
-  assert.equal(duplicateDate.ok, false);
-  assert.ok(duplicateDate.errors.some((e) => e.includes('strictly ascending')));
+  // The client's three entries: an evening, a main day, then that day's evening event.
+  assert.deepEqual(days(
+    ['2027-03-11', '18:00', '21:00'],
+    ['2027-03-12', '08:30', '17:00'],
+    ['2027-03-12', '17:30', '19:30'],
+  ).errors, []);
+  // Back to back on one date is fine: the second starts as the first ends.
+  assert.equal(days(['2027-03-12', '08:30', '17:00'], ['2027-03-12', '17:00', '19:30']).ok, true);
+
+  assert.deepEqual(days(['2027-06-11', '09:00', '16:00'], ['2027-06-10', '09:00', '17:00']).errors,
+    ['days[1].date: Day 2 is dated before Day 1. List the days in date order.']);
+  assert.deepEqual(days(['2027-03-12', '08:30', '17:00'], ['2027-03-12', '16:00', '19:30']).errors,
+    ['days[1].startTime: Day 2 starts before Day 1 ends on the same date. Start it at 5:00 PM or later, or give it a later date.']);
+  // A time that is not a string is refused as a time, not thrown on.
+  const odd = validateEventConfig({ ...VALID_EVENT, days: [
+    { id: 'day-1', date: '2027-03-12', startTime: '08:30', endTime: ['17:00'] },
+    { id: 'day-2', date: '2027-03-12', startTime: '16:00', endTime: '19:30' },
+  ] });
+  assert.deepEqual(odd.errors, ['days[0].endTime: must match HH:MM']);
+  // Out of order on one date is the same refusal: the evening listed first.
+  assert.equal(days(['2027-03-12', '17:30', '19:30'], ['2027-03-12', '08:30', '17:00']).errors[0].startsWith('days[1].startTime:'), true);
 });
 
 test('validateEventConfig rejects calendar dates Date.UTC would silently normalize', () => {
