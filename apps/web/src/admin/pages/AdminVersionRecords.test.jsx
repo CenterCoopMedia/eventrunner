@@ -218,10 +218,24 @@ describe('the record list', () => {
     }
   });
 
-  it('puts focus on the search field when the record it came back from is not listed', () => {
+  it('puts focus on the search field when the record it came back from is not listed, once the removed records have loaded', async () => {
+    let answer;
+    readVersions.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
     renderWithRecords({ pathname: '/admin/versions', search: '?q=park', state: { versionRecord: 'not-listed' } });
     reportContent();
+    expect(searchField()).not.toHaveFocus();
+    await act(async () => answer({ entries: [], nextCursor: null }));
     expect(searchField()).toHaveFocus();
+  });
+
+  it('puts focus on a removed record’s row when its history loads after the list', async () => {
+    let answer;
+    readVersions.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    renderWithRecords({ pathname: '/admin/versions', search: '?collection=cmsPages', state: { versionRecord: 'gone' } });
+    report('cmsPages', []);
+    report('cmsPages_drafts', []);
+    await act(async () => answer({ entries: [{ docPath: 'cmsPages/gone', revision: 3, fields: { title: 'Removed page' } }], nextCursor: null }));
+    expect(screen.getByRole('link', { name: 'Removed page' })).toHaveFocus();
   });
 
   it('searches names and ids without regard to case, keeping the search in the URL by replacement', () => {

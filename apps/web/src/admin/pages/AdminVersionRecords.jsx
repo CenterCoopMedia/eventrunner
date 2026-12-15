@@ -123,20 +123,24 @@ export default function AdminVersionRecords() {
   }, [all, needle, sort]);
 
   // Back to the list from a record puts focus on that record's row (#2008).
-  // A record no longer in the list hands focus to the search field.
+  // A record no longer in the list hands focus to the search field, once the
+  // removed records' history has loaded too, since a removed record's row
+  // comes from it.
   const returnedFrom = useLocation().state?.versionRecord ?? null;
   const returnedRef = useRef(false);
+  const historySettled = history.entries != null || Boolean(history.error);
   useEffect(() => {
     if (!returnedFrom || returnedRef.current || !records.ready) return;
     const form = formRef.current;
     // A wide screen shows the table and a phone the cards; both are in the
     // page, so the row is the copy that is on screen.
     const row = [...(form?.ownerDocument.querySelectorAll(`[data-version-record="${CSS.escape(returnedFrom)}"]`) ?? [])].find(available);
+    if (!row && !historySettled) return;
     const target = row ?? form?.querySelector('input[type="search"]');
     if (!target) return;
     returnedRef.current = true;
     target.focus();
-  }, [returnedFrom, records.ready, shown, removed]);
+  }, [returnedFrom, records.ready, historySettled, shown, removed]);
 
   /** Write one URL key; an empty value or the default removes it. */
   function writeParam(key, value, { replace = false } = {}) {
