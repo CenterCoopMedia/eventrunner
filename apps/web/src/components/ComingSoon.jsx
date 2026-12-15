@@ -61,6 +61,15 @@ export default function ComingSoon() {
   const logo = primary.split('/').length > 2 ? brandingSrc(primary) : null;
   const logoSize = storedImageSize(primary);
 
+  // The one place the buttons show: after the message by default, or under
+  // the dates when the organizer puts them first (#2006). No buttons, no row.
+  const actions = registration || pitchOpen ? (
+    <div className={`${page.actionsFirst ? 'mt-lg' : 'mt-xl'} flex flex-wrap gap-sm ${TICKET_ROW_ALIGN_CLASSES[registration?.button?.align] ?? ''}`.trimEnd()}>
+      {registration ? <RegistrationLink action={registration} placement="lead" /> : null}
+      {pitchOpen ? <Link to="/pitch" className={secondaryActionClass}>Pitch a session</Link> : null}
+    </div>
+  ) : null;
+
   const details = (
     <>
       {logo ? <img src={logo} width={logoSize?.width} height={logoSize?.height} alt={organizer || name} className="mb-xl h-12 w-auto max-w-[12rem] object-contain" /> : null}
@@ -80,18 +89,14 @@ export default function ComingSoon() {
           {place ? <span>{place}</span> : null}
         </p>
       ) : null}
+      {page.actionsFirst ? actions : null}
       {tagline ? <p className="mt-lg text-lead text-text-secondary text-pretty">{tagline}</p> : null}
       {page.message ? (
         <PublicRichText value={page.message} className="rich-text mt-lg text-body text-text-secondary text-pretty" />
       ) : (
         <p className="mt-lg text-body text-text-secondary text-pretty">{COMING_SOON_DEFAULT_MESSAGE}</p>
       )}
-      {registration || pitchOpen ? (
-        <div className={`mt-xl flex flex-wrap gap-sm ${TICKET_ROW_ALIGN_CLASSES[registration?.button?.align] ?? ''}`.trimEnd()}>
-          {registration ? <RegistrationLink action={registration} placement="lead" /> : null}
-          {pitchOpen ? <Link to="/pitch" className={secondaryActionClass}>Pitch a session</Link> : null}
-        </div>
-      ) : null}
+      {page.actionsFirst ? null : actions}
     </>
   );
   const footer = (

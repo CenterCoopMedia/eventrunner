@@ -78,6 +78,24 @@ describe('ComingSoon', () => {
     expect(screen.getByText('Main Hall, Newark')).toBeInTheDocument();
   });
 
+  it('puts the buttons after the message by default, and under the dates when the organizer puts them first (issue 2006)', () => {
+    const message = '<p>One.</p><p>Two.</p><p>Three.</p><p>Four.</p>';
+    for (const [actionsFirst, before] of [[undefined, false], [true, true]]) {
+      state.eventConfig = { ...EVENT, comingSoonPage: { message, actionsFirst } };
+      const { unmount } = page();
+      const tickets = screen.getByRole('link', { name: 'Get tickets' });
+      const first = screen.getByText('One.');
+      expect(Boolean(tickets.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(before);
+      // One row of buttons, whichever place: no duplicate and no empty slot.
+      expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(1);
+      expect(screen.getAllByRole('link', { name: 'Pitch a session' })).toHaveLength(1);
+      unmount();
+    }
+    state.eventConfig = { ...EVENT, comingSoonPage: { actionsFirst: true, showRegistration: false, showPitch: false } };
+    const { container } = page();
+    expect(container.querySelector('main .flex-wrap.gap-sm')).toBeNull();
+  });
+
   it('keeps the pitch button hidden while the call is closed, whatever the setting', () => {
     state.pitchOpen = false;
     state.eventConfig = { ...EVENT, comingSoonPage: { showPitch: true } };

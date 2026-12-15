@@ -46,6 +46,7 @@ const LABELS = {
   'comingSoonPage.imageFocusY': 'Focal point down',
   'comingSoonPage.showRegistration': 'Registration button',
   'comingSoonPage.showPitch': 'Pitch button',
+  'comingSoonPage.actionsFirst': 'Button place',
 };
 
 const LAYOUT_OPTIONS = [
@@ -76,6 +77,7 @@ export function toForm(page) {
     imageFocusY: percent(page?.imageFocusY),
     showRegistration: page?.showRegistration !== false,
     showPitch: page?.showPitch !== false,
+    actionsFirst: page?.actionsFirst === true,
   };
 }
 
@@ -100,6 +102,7 @@ export function toPage(form) {
     imageFocusY: image ? form.imageFocusY : null,
     showRegistration: form.showRegistration,
     showPitch: form.showPitch,
+    actionsFirst: form.actionsFirst,
   };
 }
 
@@ -346,6 +349,12 @@ export default function AdminComingSoon() {
                 hint="Shows while the pitch call is open."
                 checked={form.showPitch}
                 onChange={(checked) => set('showPitch', checked)}
+              />
+              <Switch
+                label="Put the buttons before the message"
+                hint="Shows the buttons under the dates, so visitors find them before a long message. Off keeps them after the message."
+                checked={form.actionsFirst}
+                onChange={(checked) => set('actionsFirst', checked)}
               />
             </div>
           </Panel>
