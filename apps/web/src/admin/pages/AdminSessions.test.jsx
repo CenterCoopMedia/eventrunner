@@ -827,6 +827,23 @@ describe('admin Sessions workspace', () => {
     expect(bodyOf(1).docIds).toEqual(['new-parent', 'child']);
   });
 
+  it('names each day with its date and the event time zone at the times (issue 2005)', async () => {
+    await renderAt('/admin/sessions/new/session');
+    await waitFor(() => expect(configSubscriptions.get('event')).toBeTypeOf('function'));
+    act(() => configSubscriptions.get('event')({
+      timezone: 'America/New_York',
+      days: [{ id: 'day-1', label: 'Day 1', date: '2026-03-27' }, { id: 'day-2', label: 'Reception' }],
+    }));
+    expect(await screen.findByRole('option', { name: 'Day 1 · Friday, March 27' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Reception · no date set yet' })).toBeInTheDocument();
+    const zone = 'Start and end times are in the event time zone, Eastern Time (America/New_York).';
+    expect(screen.getByLabelText('Start time')).toHaveAccessibleDescription(zone);
+    expect(screen.getByLabelText('End time')).toHaveAccessibleDescription(zone);
+
+    act(() => configSubscriptions.get('event')({ timezone: '', days: [{ id: 'day-1', label: 'Day 1', date: '2026-03-27' }] }));
+    expect(await screen.findByText('The event has no time zone set. Set it in Event settings.')).toBeInTheDocument();
+  });
+
   it('names a saved day that no longer exists, rather than showing "no day chosen" (issue 248)', async () => {
     // A <select> whose value matches none of its <option>s falls back to
     // showing the first option — "Select a day" — even though the stored

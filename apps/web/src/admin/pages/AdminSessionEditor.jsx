@@ -26,6 +26,7 @@ import ContentTranslations from '../components/ContentTranslations.jsx';
 import SidePanel from '../components/SidePanel.jsx';
 import { summarizePublish } from '../publishResult.js';
 import {
+  dayOptionLabel,
   lockSessionId,
   publishSetForSession,
   resolveDayLabel,
@@ -37,6 +38,7 @@ import { clashKey, endsAfterDay, roomClashes, roomKeys, roomWarning, rowClashes,
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import { NewTabNote } from '../../components/ExternalLink.jsx';
 import { formatSessionTimeRange } from '../../lib/sessionTime.js';
+import { describeTimeZone } from '../../lib/eventDateTime.js';
 import {
   DestructiveConfirm,
   Notice,
@@ -44,6 +46,7 @@ import {
   ServerErrorSummary,
   TextAreaField,
   TextField,
+  fieldHintClass,
   fieldLabelClass,
   linkButtonClass,
   primaryButtonClass,
@@ -235,6 +238,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   // The list's view (list or schedule) rides in the address; every way back keeps it.
   const { search } = useLocation();
   const formId = useId();
+  const zoneNoteId = useId();
   const call = useAdminApi();
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
@@ -319,7 +323,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     { value: '', label: 'Select a day' },
     ...configuredDays.map((day, index) => ({
       value: day.id,
-      label: resolveDayLabel(day, index, eventConfig.timezone),
+      label: dayOptionLabel(day, index, eventConfig.timezone),
     })),
     // A saved session can point at a day the event no longer configures (an
     // operator removed it, or an environment's demo sessions outran its own
@@ -347,7 +351,8 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     const dayId = other.dayId ?? form.dayId;
     const range = formatSessionTimeRange(eventConfig, { dayId, startTime: other.startTime, endTime: other.endTime });
     const times = range?.endLabel ? `from ${range.startLabel} to ${range.endLabel}` : `from ${other.startTime} to ${other.endTime}`;
-    const day = dayId !== form.dayId ? dayOptions.find((option) => option.value === dayId)?.label : null;
+    const index = dayId !== form.dayId ? configuredDays.findIndex((day) => day.id === dayId) : -1;
+    const day = index >= 0 ? resolveDayLabel(configuredDays[index], index, eventConfig.timezone) : null;
     return day ? `on ${day} ${times}` : times;
   };
   const clockOf = (time) => formatSessionTimeRange(eventConfig, { dayId: form.dayId, startTime: time, endTime: null })?.startLabel ?? time;
@@ -732,6 +737,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
             value={form.startTime}
             onChange={(value) => set({ startTime: value })}
             error={errorFor('startTime')}
+            aria-describedby={zoneNoteId}
           />
           <TextField
             label="End time"
@@ -740,8 +746,14 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
             onChange={(value) => set({ endTime: value })}
             error={errorFor('endTime')}
             warning={dayEnd ? `This session ends at ${clockOf(form.endTime)}, after the event day ends at ${clockOf(dayEnd)}. You can still save it.` : ''}
+            aria-describedby={zoneNoteId}
           />
         </div>
+        <p id={zoneNoteId} className={fieldHintClass}>
+          {eventConfig.timezone
+            ? `Start and end times are in the event time zone, ${describeTimeZone(eventConfig.timezone)}.`
+            : 'The event has no time zone set. Set it in Event settings.'}
+        </p>
         <div className="planner-fields grid gap-sm sm:grid-cols-2">
           <SelectField
             label="Room"
