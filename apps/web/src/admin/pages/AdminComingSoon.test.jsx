@@ -81,6 +81,15 @@ describe('AdminComingSoon', () => {
     expect(await screen.findByText('Saved. The coming-soon page shows it now.')).toBeTruthy();
   });
 
+  // #2002: this editor writes the live settings, not a draft.
+  it('says beside Save changes that saving updates the live site', () => {
+    page();
+    fireEvent.change(screen.getByLabelText(/^Label/), { target: { value: 'Opening in spring' } });
+    const save = within(saveBar()).getByRole('button', { name: 'Save changes' });
+    expect(save).toHaveAccessibleDescription('Saving updates the live site.');
+    expect(within(saveBar()).getByText('Saving updates the live site.')).toBeVisible();
+  });
+
   it('saves a cleared field as null, so the page shows its built-in text again', async () => {
     eventConfig = { name: 'Example Summit', comingSoonPage: { headline: 'See you in May', showRegistration: false } };
     page();

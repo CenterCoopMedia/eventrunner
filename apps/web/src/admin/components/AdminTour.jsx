@@ -65,8 +65,11 @@ function StepBody({ step }) {
           or the Escape key. Take it again from the foot of the rail.
         </p>
         <p>
-          A change you save is a draft. Visitors see it only after you publish it. Each record
-          shows one of three words:
+          A change you save to a page, a session or other content is a draft. Visitors see it
+          only after you publish it. Settings are different: saving the event settings, the
+          coming-soon page, features, badges, the pitch call or the registration form updates the
+          live site at once, and their save bar says so. Each content record shows one of three
+          words:
         </p>
         <ul className="flex flex-wrap gap-xs">
           {RECORD_STATE_IDS.map((id) => (
