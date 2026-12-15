@@ -13,6 +13,12 @@
  *   approved    registrationStatus 'approved' only.
  *   speakers    accounts linked to a speaker record (speakerId set).
  *
+ * An Owner's or an Editor's account (role 'site_team', issue #1850) runs
+ * the site and is not an attendee, so it is in neither attendee audience,
+ * the same rule the event figures and the Attendees page apply (#2000).
+ * Every attendee mailing resolves here, the reminders included. A site
+ * team account linked to a speaker record is still in `speakers`.
+ *
  * A revoked account is never in an audience. An account with no usable
  * address is left out and counted. Addresses are compared lowercased and
  * each address gets one copy, however many accounts share it. Every
@@ -24,6 +30,7 @@
 
 const { normalizeEmail, suppressionIdFor, readSuppressedIds, internals: suppressionInternals } = require('./suppression.cjs');
 const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
+const { SITE_TEAM } = require('../users/lifecycle.cjs');
 
 const { EMAIL_RE } = suppressionInternals;
 
@@ -33,13 +40,13 @@ const MAX_AUDIENCE = 5000;
 const AUDIENCES = Object.freeze({
   registered: Object.freeze({
     label: 'Registered attendees',
-    description: 'Approved attendees and people who claimed a ticket.',
+    description: 'Approved attendees and people who claimed a ticket. Owner and Editor accounts are left out.',
     empty: 'Nobody is approved or holds a claimed ticket yet. Approve people on the Attendees page, or choose another audience.',
     statuses: Object.freeze(['approved', 'ticketed']),
   }),
   approved: Object.freeze({
     label: 'Approved attendees',
-    description: 'Accounts with approved attendee access.',
+    description: 'Accounts with approved attendee access. Owner and Editor accounts are left out.',
     empty: 'Nobody is approved yet. Approve people on the Attendees page, or choose another audience.',
     statuses: Object.freeze(['approved']),
   }),
@@ -83,7 +90,7 @@ async function resolveAudience({ db, audience, event, withLanguage = false }) {
   query = rule.speakers
     ? query.where('speakerId', '!=', null)
     : query.where('registrationStatus', 'in', [...rule.statuses]);
-  const fields = ['email', 'registrationStatus', 'speakerId'];
+  const fields = ['email', 'registrationStatus', 'speakerId', 'role'];
   if (withLanguage) fields.push('registrationLanguage');
   const snap = await query.select(...fields).get();
 
@@ -93,6 +100,7 @@ async function resolveAudience({ db, audience, event, withLanguage = false }) {
     const data = doc.data() || {};
     if (data.registrationStatus === 'revoked') continue;
     if (rule.speakers && (typeof data.speakerId !== 'string' || data.speakerId === '')) continue;
+    if (!rule.speakers && data.role === SITE_TEAM) continue;
     const email = normalizeEmail(data.email);
     if (!email || email.length > 320 || !EMAIL_RE.test(email)) {
       unusable += 1;
