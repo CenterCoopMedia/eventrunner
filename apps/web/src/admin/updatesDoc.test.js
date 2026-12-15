@@ -7,6 +7,7 @@ import {
   dirtyUpdateIds,
   mergeUpdateRevisions,
   placementOf,
+  placementSummary,
   publishAtFor,
   toUpdateForm,
   toUpdatePayload,
@@ -70,6 +71,36 @@ describe('dirtyUpdateIds', () => {
   it('names only the updates whose draft is dirty, the listDirty predicate', () => {
     const rows = mergeUpdateRevisions([LIVE, DIRTY_LIVE], [CLEAN_DRAFT, DIRTY_DRAFT, DRAFT_ONLY]);
     expect(dirtyUpdateIds(rows)).toEqual(['draft-only', 'dirty']);
+  });
+});
+
+describe('placementSummary (issue 2010)', () => {
+  const update = (fields) => ({ id: 'mine', title: 'Mine', publishAt: '2026-10-02T12:00:00Z', pinned: false, featured: false, visible: true, ...fields });
+  const OLDER_FEATURED = { id: 'older', title: 'Older news', publishAt: '2026-09-01T12:00:00Z', pinned: false, featured: true, visible: true };
+
+  it('names each setting alone and both together', () => {
+    expect(placementSummary(update({}), [])).toBe('This update will be listed by its date, newest first.');
+    expect(placementSummary(update({ pinned: true }), [])).toBe('This update will be listed under “Pinned”, above every update that is not pinned.');
+    expect(placementSummary(update({ featured: true }), [])).toBe('This update will appear alone under “Featured”, above the whole list.');
+    expect(placementSummary(update({ featured: true, pinned: true }), [])).toBe('This update will appear alone under “Featured”, above the whole list.');
+  });
+
+  it('follows the public order when another update is featured', () => {
+    // Newer than the other featured update: this one leads.
+    expect(placementSummary(update({ featured: true }), [OLDER_FEATURED])).toBe('This update will appear alone under “Featured”, above the whole list.');
+    // Older: the newer one leads and this one keeps its place.
+    expect(placementSummary(update({ featured: true, publishAt: '2026-08-01T12:00:00Z' }), [OLDER_FEATURED]))
+      .toBe('“Older news” will stay under “Featured”, because it is newer. This update will be listed by its date, newest first.');
+    // A pinned featured update leads over a newer one that is not pinned.
+    expect(placementSummary(update({ featured: true }), [{ ...OLDER_FEATURED, pinned: true }]))
+      .toBe('“Older news” will stay under “Featured”, because it is pinned. This update will be listed by its date, newest first.');
+    // Hidden updates and this update's own published version do not compete.
+    expect(placementSummary(update({ featured: true }), [{ ...OLDER_FEATURED, pinned: true, visible: false }, { ...OLDER_FEATURED, id: 'mine', pinned: true }]))
+      .toBe('This update will appear alone under “Featured”, above the whole list.');
+  });
+
+  it('says a hidden update is not placed at all', () => {
+    expect(placementSummary(update({ featured: true, visible: false }), [])).toBe('This update is hidden from the site, so Pin and Feature change nothing there.');
   });
 });
 

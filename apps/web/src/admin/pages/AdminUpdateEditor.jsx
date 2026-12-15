@@ -35,6 +35,7 @@ import {
   blankUpdateForm,
   categoriesIn,
   dayInZone,
+  placementSummary,
   toUpdateForm,
   toUpdatePayload,
 } from '../updatesDoc.js';
@@ -45,6 +46,7 @@ import {
   ServerErrorSummary,
   TextAreaField,
   TextField,
+  fieldHintClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
@@ -317,6 +319,10 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     adopt(latest);
   }
 
+  const placement = placementSummary(
+    { ...toUpdatePayload(form, row, timeZone), id, visible: form.visible },
+    rows.map((other) => other.live),
+  );
   const nowhere = nowhereNote(row?.live ?? null, features && !features.updates ? 'written updates are off.' : null);
 
   return (
@@ -415,16 +421,17 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
         <h3 className={panelSectionTitleClass}>Placement</h3>
         <CheckboxField
           label="Pin this update to the top of the list"
-          hint="Keep this update ahead of newer unpinned updates."
+          hint="Pinned updates are listed first, under “Pinned”, newest first, above every update that is not pinned."
           checked={form.pinned}
           onChange={(value) => set({ pinned: value })}
         />
         <CheckboxField
           label="Feature this update at the head of the list"
-          hint="The first featured update appears above the list."
+          hint="One featured update appears alone under “Featured”, above the whole list. When several are featured, the first in the list’s order leads: a pinned one before one that is not, then the newest. The others keep their usual place."
           checked={form.featured}
           onChange={(value) => set({ featured: value })}
         />
+        <p className={`${fieldHintClass} text-pretty`} aria-live="polite">{placement}</p>
         <CheckboxField
           label="Show this update when it is published"
           hint="Include this update on the public site after publishing."

@@ -17,7 +17,7 @@
 // with no zone configured, as noon UTC.
 import { validUpdateCategory } from 'shared/update';
 import { zonedDateTime } from '../lib/eventTime.js';
-import { compareUpdates, toPublishDate } from '../lib/updateDates.js';
+import { compareUpdates, sortUpdates, toPublishDate } from '../lib/updateDates.js';
 import { recordStateOf } from './recordState.js';
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -87,6 +87,32 @@ export function publishAtFor(day, stored, timeZone) {
   // No zone, or one the runtime does not know. A value that is not a day
   // at all goes to the server as it is, and the server names the field.
   return DAY_RE.test(day) ? `${day}T12:00:00.000Z` : day;
+}
+
+/**
+ * What Pin and Feature will do for one update once it is published, in the
+ * Updates page's own order (#2010): pinned updates first, then newest first
+ * (sortUpdates), and the first featured update in that order alone under
+ * "Featured" above the list (groupUpdates). Any other featured update keeps
+ * its usual place.
+ *
+ * @param {{ id?: string, title?: string, publishAt?: *, pinned: boolean, featured: boolean, visible: boolean }} update
+ *   this update as the form would publish it
+ * @param {Array<object>} published the other updates as the site shows them now
+ * @returns {string}
+ */
+export function placementSummary(update, published) {
+  if (update.visible === false) return 'This update is hidden from the site, so Pin and Feature change nothing there.';
+  const place = update.pinned
+    ? 'listed under “Pinned”, above every update that is not pinned'
+    : 'listed by its date, newest first';
+  if (!update.featured) return `This update will be ${place}.`;
+  const shown = (published ?? []).filter((other) => other && other.id !== update.id && other.visible !== false);
+  const lead = sortUpdates([update, ...shown]).find((candidate) => candidate.featured === true);
+  if (lead === update) return 'This update will appear alone under “Featured”, above the whole list.';
+  const title = typeof lead.title === 'string' && lead.title.trim() ? `“${lead.title.trim()}”` : 'Another featured update';
+  const why = lead.pinned === true && !update.pinned ? 'it is pinned' : 'it is newer';
+  return `${title} will stay under “Featured”, because ${why}. This update will be ${place}.`;
 }
 
 /**
