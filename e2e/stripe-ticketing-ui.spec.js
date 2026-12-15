@@ -39,9 +39,21 @@ async function assertPageFits(page, label) {
   expect(width.page, `${label} stays inside the viewport`).toBeLessThanOrEqual(width.viewport + 1);
 }
 
+// The suite's functions run the manual provider (scripts/dev/run-e2e.sh), so
+// the seeded snapshot says so. These contracts are for a Stripe deploy, a
+// build-time fact no seeded document can set.
+async function useStripeDeploy(page) {
+  await page.route(/\/generated\/eventConfig\.js/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/(export const ticketing = \{\s*provider: )"manual"/, '$1"stripe"');
+    await route.fulfill({ response, body });
+  });
+}
+
 test.describe.serial('Stripe ticketing browser contracts', () => {
   let originalEvent;
   let originalForm;
+  test.beforeEach(({ page }) => useStripeDeploy(page));
   test.beforeAll(async () => {
     originalEvent = (await adminDb().doc('config/event').get()).data();
     await adminDb().doc('config/event').set({ ...originalEvent, historicalDemo: false });

@@ -4,7 +4,7 @@
 // run stays occasional and optional (#1953).
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ADMIN_EMAIL, endTourAt, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, adminDb, endTourAt, signIn } from './helpers.mjs';
 
 const WIDTHS = [390, 1440];
 const PUBLIC_ROUTES = ['/', '/schedule', '/speakers', '/sponsors', '/updates', '/attendees', '/signin', '/tickets', '/ticket/claim', '/tickets/status'];
@@ -43,10 +43,25 @@ async function check(page, path) {
 test.describe('accessibility, signed out', () => {
   for (const path of PUBLIC_ROUTES) {
     test(`axe finds nothing serious on ${path}`, async ({ page }) => {
-      await check(page, path);
+      if (path === '/updates') await withUpdatesOn(() => check(page, path));
+      else await check(page, path);
     });
   }
 });
+
+// The seeded site has updates off, as a new site does, so /updates is
+// scanned as visitors read it once a team turns them on (cms-updates.spec.js).
+async function withUpdatesOn(run) {
+  const features = adminDb().collection('config').doc('features');
+  const seeded = (await features.get()).data() ?? null;
+  if (seeded?.updates !== true) await features.set({ updates: true }, { merge: true });
+  try {
+    await run();
+  } finally {
+    if (seeded === null) await features.delete();
+    else if (seeded.updates !== true) await features.set(seeded);
+  }
+}
 
 test.describe('accessibility, signed in', () => {
   test.describe.configure({ mode: 'serial' });
