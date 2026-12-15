@@ -406,12 +406,12 @@ test('partial refunds require a successful provider record and explicit admissio
 
 test('filtered pagination advances through examined rows without leaking another account', async () => {
   const at = (minutes) => new Date(NOW.getTime() + minutes * 60000);
-  // Ids sort opposite to creation time, so an id-ordered list fails here.
+  // Id order (1, 3, 5) differs from creation order, so an id-ordered list fails here.
   const db = dbFor({
     'ticket_orders/order-1': { ...order, createdAt: at(4) },
     'ticket_orders/order-2': { ...order, id: 'order-2', paymentStatus: 'unpaid', createdAt: at(3) },
     'ticket_orders/order-3': { ...order, id: 'order-3', createdAt: at(1) },
-    'ticket_orders/order-4': { ...order, id: 'order-4', stripeAccountId: 'acct_other', createdAt: at(2) },
+    'ticket_orders/order-4': { ...order, id: 'order-4', stripeAccountId: 'acct_other', createdAt: at(0) },
     'ticket_orders/order-5': { ...order, id: 'order-5', createdAt: at(1) },
   });
   const pages = async (body) => {
@@ -429,6 +429,10 @@ test('filtered pagination advances through examined rows without leaking another
   assert.deepEqual(await pages({}), ['order-1', 'order-5', 'order-3']);
   assert.deepEqual(await pages({ created: 'newest' }), ['order-1', 'order-5', 'order-3']);
   assert.deepEqual(await pages({ created: 'oldest' }), ['order-3', 'order-5', 'order-1']);
+  // The newest-first scan ends on another account's order: an empty last page that ends the list.
+  const last = await call(admin(db), { action: 'orders', limit: 1, paymentStatus: 'succeeded', cursor: { createdAt: at(1).toISOString(), id: 'order-3' } });
+  assert.deepEqual(last.body.orders, []);
+  assert.equal(last.body.nextCursor, null);
   const first = await call(admin(db), { action: 'orders', limit: 1 });
   assert.deepEqual(first.body.nextCursor, { createdAt: at(4).toISOString(), id: 'order-1' });
   for (const bad of [{ created: 'id' }, { cursor: 'order-1' }, { cursor: { createdAt: 'later', id: 'order-1' } }, { cursor: { createdAt: NOW.toISOString(), id: 'a/b' } }]) {
