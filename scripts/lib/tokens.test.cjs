@@ -632,6 +632,8 @@ test('the admin takes the event\'s colours: the brand colour by default, or a ho
 // ------------------------------------------------ the motif layer (brief §3.8)
 
 test('every motion step has one job, and the two moments share one curve', () => {
+  // The owner added public-site movement (issue 2055): it settles on its own
+  // named curve, --motion-settle. Enter and exit still share --motion-ease.
   // Expansion record §2.2 gives each duration step a job: fast is the exit,
   // base is the enter, slow is the press, signature is the one signature a
   // surface owns. There is one curve. An enter must never open on ease-in,
@@ -646,13 +648,16 @@ test('every motion step has one job, and the two moments share one curve', () =>
   assert.match(css, /--motion-ease: var\(--er-easing-out\);/);
 
   const { primitives, semantic } = loadTokens();
-  assert.deepEqual(Object.keys(primitives.scalar.easing), ['out'], 'one curve, not two');
+  assert.deepEqual(Object.keys(primitives.scalar.easing), ['out', 'settle'], 'one curve for enter and exit, one for movement to settle');
   assert.equal(
     Object.keys(semantic.motion).filter((step) => step.startsWith('ease')).length,
     1,
-    'tier 2 offers one easing token',
+    'tier 2 offers one easing token for enter and exit',
   );
   assert.match(primitives.scalar.easing.out, /^cubic-bezier\(0, 0, /, 'the curve decelerates');
+  // The settle curve decelerates too: it starts fast and never overshoots.
+  const [x1, y1, x2, y2] = primitives.scalar.easing.settle.match(/[\d.]+/g).map(Number);
+  assert.ok(y1 >= x1 && y2 <= 1 && x2 <= 1, 'the settle curve decelerates without overshoot');
 
   // The exit is faster than the enter that brought the element in.
   const ms = (value) => Number(String(value).replace('ms', ''));
