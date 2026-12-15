@@ -973,7 +973,7 @@ const PRESETS = Object.freeze({
         surfaceAlt: [237, 232, 220],
         ink: [18, 28, 38],
         inkMuted: [79, 93, 107],
-        primary: [31, 122, 111],
+        primary: [26, 106, 96],
         primaryDark: [23, 89, 79],
         primaryLight: [95, 191, 179],
         accent: [181, 68, 44],
