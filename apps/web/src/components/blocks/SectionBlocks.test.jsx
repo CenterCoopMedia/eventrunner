@@ -95,4 +95,22 @@ describe('SectionBlocks layout', () => {
     // Two columns: only the first column's opening run is the lead.
     expect(lead([stat(1), text('Two'), stat(3), stat(4)], 'columns')).toHaveLength(1);
   });
+  it('marks the right column\'s opening run so it loses its rule only beside the left', () => {
+    const stat = (n) => ({ id: `s${n}`, blockType: 'stat', value: String(n), label: `Stat ${n}` });
+    const side = (blocks) => render(<SectionBlocks blocks={blocks} layout="columns" />)
+      .container.querySelectorAll('.section-blocks__rest > .section-lead-side');
+    // Four stats split two and two: both columns open on a ruled run.
+    expect(side([stat(1), stat(2), stat(3), stat(4)])).toHaveLength(1);
+    // A right column that opens on text has no ruled run to mark.
+    expect(side([stat(1), stat(2), text('Three'), stat(4)])).toHaveLength(0);
+    // The reading layout has no right column.
+    expect(render(<SectionBlocks blocks={[stat(1), stat(2)]} />).container.querySelector('.section-lead-side')).toBeNull();
+    // Clipped only inside the frame's side-by-side width, so a stacked right
+    // column, which starts below the left, keeps its rule.
+    const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'SectionBlocks.css'), 'utf8');
+    expect(css).toMatch(/\.section-blocks-frame \{\s*container: section-blocks \/ inline-size;/);
+    expect(css).toMatch(
+      /@container section-blocks \(min-width: 40rem\) \{\s*\.section-boundary \+ div > :first-child \.section-lead-side \{\s*clip-path: inset\(var\(--rule-strong-width\) -100vmax -100vmax\);/,
+    );
+  });
 });

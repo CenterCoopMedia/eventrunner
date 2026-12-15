@@ -3,7 +3,7 @@
    itself is 40rem wide, so a phone, and an admin preview drawn at phone
    width, show one column. Text fills its column (issue #1469). */
 .section-blocks-frame {
-  container-type: inline-size;
+  container: section-blocks / inline-size;
 }
 .section-blocks--columns {
   display: grid;
@@ -34,5 +34,15 @@
 @container (min-width: 30rem) {
   .section-blocks--columns > * > * > .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* One separator per section boundary (index.css .section-lead). Side by
+   side, the right column's opening run shares the first row with the left
+   one, so its first row's rules are clipped too and the row stays even.
+   Stacked, it starts below the left column and keeps its rule. */
+@container section-blocks (min-width: 40rem) {
+  .section-boundary + div > :first-child .section-lead-side {
+    clip-path: inset(var(--rule-strong-width) -100vmax -100vmax);
   }
 }

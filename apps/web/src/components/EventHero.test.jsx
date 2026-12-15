@@ -118,6 +118,10 @@ describe('the hero in dark mode', () => {
     expect(banner).toMatch(
       /:root\[data-mode='dark'\] \.banner-block \.event-hero \{\s*--hero-veil-background: inherit;\s*\}/,
     );
+    // The hairline edge belongs to the page hero's plate, not a banner.
+    expect(banner).toMatch(
+      /:root\[data-mode='dark'\] \.banner-block \.event-hero__art \{\s*border: 0;\s*\}/,
+    );
   });
 });
 

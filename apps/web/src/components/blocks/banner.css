@@ -53,10 +53,14 @@
 }
 
 /* The gradient is the organizer's saved choice, so a banner keeps it in
-   dark too. Only the page hero prints as a flat plate there (index.css);
-   inherit takes the theme's veil back from :root. */
+   dark too. Only the page hero prints as a flat plate with a hairline edge
+   there (index.css); inherit takes the theme's veil back from :root, and a
+   banner's picture keeps no edge. */
 :root[data-mode='dark'] .banner-block .event-hero {
   --hero-veil-background: inherit;
+}
+:root[data-mode='dark'] .banner-block .event-hero__art {
+  border: 0;
 }
 
 /* A banner heading keeps the site's heading leading (#1509). The home
