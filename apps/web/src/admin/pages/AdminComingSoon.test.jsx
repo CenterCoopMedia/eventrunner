@@ -62,7 +62,7 @@ describe('AdminComingSoon', () => {
     expect(previewed.page).toEqual({
       label: null, headline: null, message: null, image: null, alt: null,
       imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
-      showRegistration: true, showPitch: true,
+      showRegistration: true, showPitch: true, actionsFirst: false,
     });
     expect(screen.queryByRole('combobox', { name: /Layout/ })).toBeNull();
   });
@@ -103,11 +103,25 @@ describe('AdminComingSoon', () => {
     });
   });
 
+  it('saves the button place, off by default (issue 2006)', async () => {
+    page();
+    const place = screen.getByRole('switch', { name: 'Put the buttons before the message' });
+    expect(place).not.toBeChecked();
+    fireEvent.click(place);
+    expect(previewed.page).toMatchObject({ actionsFirst: true });
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(sent()).toBeTruthy());
+    expect(sent()).toEqual({
+      changes: { comingSoonPage: { actionsFirst: true } },
+      expected: { comingSoonPage: { actionsFirst: null } },
+    });
+  });
+
   it('round-trips stored values through the form unchanged', () => {
     const stored = {
       label: 'Soon', headline: 'May', message: '<p>Hi</p>', image: 'cms-images/a1/x.jpg', alt: 'Hall',
       imageLayout: 'background', imageFade: 20, imageFocusX: 30, imageFocusY: 70,
-      showRegistration: false, showPitch: true,
+      showRegistration: false, showPitch: true, actionsFirst: true,
     };
     expect(toPage(toForm(stored))).toEqual(stored);
     // Beside the text there is no fade; with no picture its settings clear.

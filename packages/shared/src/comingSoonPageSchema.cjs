@@ -12,7 +12,7 @@ const { COMING_SOON_IMAGE_LAYOUTS, COMING_SOON_PERCENT_KEYS, isPlainObject } = r
 
 const COMING_SOON_PAGE_KEYS = Object.freeze([
   'label', 'headline', 'message', 'image', 'alt', 'imageLayout', 'imageFade', 'imageFocusX', 'imageFocusY',
-  'showRegistration', 'showPitch',
+  'showRegistration', 'showPitch', 'actionsFirst',
 ]);
 const COMING_SOON_TEXT_LIMITS = Object.freeze({ label: 40, headline: 160, message: 4000, alt: MAX_ALT_LENGTH });
 
@@ -45,7 +45,7 @@ function comingSoonPageErrors(page) {
       errors.push(`comingSoonPage.${key}: must be a whole number from 0 to 100, or null`);
     }
   }
-  for (const key of ['showRegistration', 'showPitch']) {
+  for (const key of ['showRegistration', 'showPitch', 'actionsFirst']) {
     if (page[key] != null && typeof page[key] !== 'boolean') {
       errors.push(`comingSoonPage.${key}: must be true, false or null`);
     }

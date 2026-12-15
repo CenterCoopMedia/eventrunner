@@ -22,6 +22,7 @@ test('a site with no saved coming-soon page shows the built-in page', () => {
       imageFocusY: 50,
       showRegistration: true,
       showPitch: true,
+      actionsFirst: false,
     }, JSON.stringify(page));
   }
   assert.equal(COMING_SOON_DEFAULT_LABEL, 'Coming soon');
@@ -40,6 +41,7 @@ test('saved values replace the built-in text, and the buttons can be hidden', ()
     imageFocusY: 100,
     showRegistration: false,
     showPitch: false,
+    actionsFirst: true,
   };
   assert.deepEqual(resolveComingSoonPage(page, 'Example Summit'), {
     label: 'Opening soon',
@@ -53,13 +55,15 @@ test('saved values replace the built-in text, and the buttons can be hidden', ()
     imageFocusY: 100,
     showRegistration: false,
     showPitch: false,
+    actionsFirst: true,
   });
 });
 
 test('comingSoonPageErrors accepts nothing saved and a cleared value, and names each problem', () => {
   assert.deepEqual(comingSoonPageErrors(undefined), []);
   assert.deepEqual(comingSoonPageErrors(null), []);
-  assert.deepEqual(comingSoonPageErrors({ label: null, image: null, showPitch: null }), []);
+  assert.deepEqual(comingSoonPageErrors({ label: null, image: null, showPitch: null, actionsFirst: null }), []);
+  assert.deepEqual(comingSoonPageErrors({ actionsFirst: 'yes' }), ['comingSoonPage.actionsFirst: must be true, false or null']);
   assert.deepEqual(comingSoonPageErrors('Coming soon'), ['comingSoonPage: must be an object or null']);
   assert.deepEqual(comingSoonPageErrors({ label: 'x'.repeat(41), headline: 7 }), [
     'comingSoonPage.label: must be at most 40 characters',

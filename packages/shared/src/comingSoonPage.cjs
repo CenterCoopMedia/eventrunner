@@ -74,6 +74,8 @@ function resolveComingSoonPage(page, eventName) {
     imageFocusY: percent(source.imageFocusY, COMING_SOON_DEFAULT_FOCUS),
     showRegistration: source.showRegistration !== false,
     showPitch: source.showPitch !== false,
+    // The buttons come before the message only when an organizer asks (#2006).
+    actionsFirst: source.actionsFirst === true,
   };
 }
 
