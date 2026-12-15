@@ -212,9 +212,11 @@ describe('speaker reminders list', () => {
     const reason = 'No speaker has accepted an invitation yet, so there is nobody to select or remind.';
     for (const name of ['Select all shown', 'Clear selection', 'Preview reminders']) {
       const button = screen.getByRole('button', { name });
-      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-disabled', 'true');
       expect(button).toHaveAccessibleDescription(reason);
+      fireEvent.click(button);
     }
+    expect(screen.getByText('No speakers selected')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Preview reminders' }));
     expect(screen.queryByText('Select at least one speaker to preview.')).not.toBeInTheDocument();
     expect(callsFor('preview')).toHaveLength(0);
@@ -226,12 +228,12 @@ describe('speaker reminders list', () => {
     expect(screen.getByText('No accepted speaker is in “Biography missing”.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Preview reminders' })).toHaveAccessibleDescription(
       'Nobody is shown with this filter, so there is nobody to select or remind.');
-    expect(screen.getByRole('button', { name: 'Select all shown' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Select all shown' })).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Show every accepted speaker' }));
     await screen.findByRole('list', { name: 'Accepted speakers' });
     const preview = screen.getByRole('button', { name: 'Preview reminders' });
-    expect(preview).toBeEnabled();
+    expect(preview).not.toHaveAttribute('aria-disabled');
     expect(preview).not.toHaveAttribute('aria-describedby');
     fireEvent.click(screen.getByRole('button', { name: 'Select all shown' }));
     expect(screen.getByText('3 speakers selected')).toBeInTheDocument();

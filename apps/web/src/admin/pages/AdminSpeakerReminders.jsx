@@ -624,18 +624,18 @@ export default function AdminSpeakerReminders() {
               <button
                 type="button"
                 className={secondaryButtonClass}
-                disabled={nobodyShown}
+                aria-disabled={nobodyShown || undefined}
                 aria-describedby={nobodyShown ? emptyReasonId : undefined}
-                onClick={() => changeSelection(new Set(shown.map((row) => row.id)))}
+                onClick={() => { if (!nobodyShown) changeSelection(new Set(shown.map((row) => row.id))); }}
               >
                 Select all shown
               </button>
               <button
                 type="button"
                 className={linkButtonClass}
-                disabled={nobodyShown}
+                aria-disabled={nobodyShown || undefined}
                 aria-describedby={nobodyShown ? emptyReasonId : undefined}
-                onClick={() => changeSelection(new Set())}
+                onClick={() => { if (!nobodyShown) changeSelection(new Set()); }}
               >
                 Clear selection
               </button>
@@ -682,8 +682,8 @@ export default function AdminSpeakerReminders() {
               <button
                 type="button"
                 className={primaryButtonClass}
-                onClick={runPreview}
-                disabled={nobodyShown}
+                onClick={() => { if (!nobodyShown) runPreview(); }}
+                aria-disabled={nobodyShown || undefined}
                 aria-describedby={nobodyShown ? emptyReasonId : undefined}
                 aria-busy={busy === 'preview'}
               >
