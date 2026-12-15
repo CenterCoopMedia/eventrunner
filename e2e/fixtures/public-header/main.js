@@ -18,7 +18,7 @@ const svg = shape === 'wide'
 const name = '2027 NC News & Information Summit';
 const mark = shape === 'none' ? null : h('img', {
   alt: '', src: `data:image/svg+xml,${encodeURIComponent(svg)}`,
-  className: `site-logo${variant === 'masthead' ? ' site-logo--masthead' : ''}`,
+  className: 'site-logo',
 });
 
 createRoot(globalThis.document.getElementById('root')).render(
