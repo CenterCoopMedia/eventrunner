@@ -84,8 +84,6 @@ const DEVICE_CLASSES = [
   '.marginalia-ring',
   '.wayfinding-icon',
   '.wayfinding-icon--venue',
-  '.wayfinding-icon--room',
-  '.wayfinding-icon--line',
   '.wayfinding-icon--transit',
   '.wayfinding-icon--walk',
   '.wayfinding-icon--step-free',

@@ -1389,14 +1389,6 @@
     -webkit-mask-image: url('/icons/wayfinding/venue.svg');
     mask-image: url('/icons/wayfinding/venue.svg');
   }
-  .wayfinding-icon--room {
-    -webkit-mask-image: url('/icons/wayfinding/room.svg');
-    mask-image: url('/icons/wayfinding/room.svg');
-  }
-  .wayfinding-icon--line {
-    -webkit-mask-image: url('/icons/wayfinding/line.svg');
-    mask-image: url('/icons/wayfinding/line.svg');
-  }
   .wayfinding-icon--transit {
     -webkit-mask-image: url('/icons/wayfinding/transit.svg');
     mask-image: url('/icons/wayfinding/transit.svg');
@@ -2235,17 +2227,18 @@
   :root[data-mode='dark'] .event-hero__art {
     border: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
   }
+  .tabular-nums { font-variant-numeric: tabular-nums; }
   /* The full-image layout: the photograph fills the hero behind the copy,
      under a surface-colored layer whose opacity EventHero sets from the
      AA minimum and the fade setting. Two classes deep, so it holds over
      the phone stack, and the art over the dark plate's border. */
-  .event-hero--image, .event-hero--band { --hero-copy-column: 100%; --hero-veil-background: none; }
+  .event-hero--image, .event-hero--band { --hero-copy-column: 100%; --hero-veil-background: none; flex-direction: column; align-items: stretch; }
   /* Secondary text over the photograph takes the primary color, so the
      layer the AA minimum asks for stays thin enough to show the photo.
      Behind is a column: the copy at the top, then the caption in the flow
      at the foot at every width, so a caption of any length has its own
      room and a longer one arriving later does not move the copy. */
-  .event-hero--image { --color-text-secondary-rgb: var(--color-text-primary-rgb); flex-direction: column; align-items: stretch; }
+  .event-hero--image { --color-text-secondary-rgb: var(--color-text-primary-rgb); }
   .event-hero--image .event-hero__figure { display: contents; }
   .event-hero--image .event-hero__media { position: absolute; block-size: auto; }
   .event-hero.event-hero--image .event-hero__art { inset: 0; inline-size: 100%; z-index: -2; border: 0; }
@@ -2256,7 +2249,7 @@
   /* The banner and stacked layouts (event-hero--band): the picture is a
      band in the hero's column, its height fixed before it loads so nothing
      moves. Banner puts it above a centered title, stacked below the copy. */
-  .event-hero--band { --hero-band-block-size: clamp(9rem, 25vw, 20rem); min-block-size: 0; flex-direction: column; align-items: stretch; }
+  .event-hero--band { --hero-band-block-size: clamp(9rem, 25vw, 20rem); min-block-size: 0; }
   .event-hero--band .event-hero__figure { display: block; position: relative; inline-size: auto; }
   .event-hero--band .event-hero__media { position: relative; block-size: var(--hero-band-block-size); }
   .event-hero--band .event-hero__art { inset: 0; inline-size: 100%; z-index: 0; }
