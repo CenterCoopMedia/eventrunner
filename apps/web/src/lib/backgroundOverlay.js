@@ -1,8 +1,7 @@
 // The least opacity of the surface-colored layer over a background image
 // at which the text on it still reads at AA: the coming-soon page's
-// background layout and the home hero's full-image layout. Loaded only
-// when a page draws one (lib/useOverlayOpacity.js), so the public first
-// load does not carry it.
+// background layout and the home hero's full-image layout
+// (lib/useOverlayOpacity.js).
 
 // WCAG AA for body text, with a little room for the browser's rounding.
 const TEXT_CONTRAST = 4.6;

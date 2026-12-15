@@ -99,6 +99,32 @@
       background: var(--hero-veil-background);
     }
   }
+  /* The hero layouts (EventHero LAYOUT_CLASSES). Behind: the figure covers
+     the hero, its picture under the surface layer and its caption above
+     it. Banner: the figure comes before the copy. */
+  .event-hero.event-hero--image:not(.event-hero--compact) > .event-hero__figure.image-figure {
+    position: absolute;
+    inset: 0;
+    grid-template-rows: minmax(0, 1fr);
+    pointer-events: none;
+  }
+  .event-hero--image > .event-hero__figure.image-figure > .event-hero__media { z-index: -2; }
+  /* The caption sits on the photo's corner, out of the flow, as the plain
+     figure's caption does, so this figure replacing it moves nothing. */
+  .event-hero:is(.event-hero--image, .event-hero--band) > .event-hero__figure.image-figure > figcaption {
+    position: absolute;
+    inset: auto var(--space-sm) var(--space-sm) auto;
+    z-index: 1;
+    contain: none;
+    inline-size: max-content;
+    max-inline-size: min(26rem, calc(100% - 2 * var(--space-sm)));
+    padding: var(--space-2xs) var(--space-xs);
+    background: rgb(var(--color-surface-rgb) / .92);
+    pointer-events: auto;
+  }
+  .event-hero.event-hero--band:not(.event-hero--compact) > .event-hero__figure.image-figure { flex: none; inline-size: auto; }
+  .event-hero--band > .event-hero__figure.image-figure > .event-hero__media { block-size: var(--hero-band-block-size); min-block-size: 0; }
+  .event-hero.event-hero--banner:not(.event-hero--compact) > .event-hero__figure.image-figure { order: 0; }
   @media (max-width: 639px) {
     .event-hero__figure.image-figure > .event-hero__media {
       block-size: auto;
