@@ -812,3 +812,11 @@ test('a resolver asked for a style before the remaps load throws, naming the mod
 test('BRAND_STEP_KEYS names every key a brand colour derives', () => {
   assert.deepEqual(Object.keys(deriveBrandSteps([122, 31, 92], [255, 255, 255])).sort(), [...BRAND_STEP_KEYS].sort());
 });
+
+test('resolveSiteStyle gives today\'s look for any field a site never set (#2055)', () => {
+  const { resolveSiteStyle } = require('./theme.cjs');
+  const today = { movement: 'off', loadingScreen: 'off', cards: 'ruled', buttons: 'flat', headlineAccent: 'none' };
+  assert.deepEqual(resolveSiteStyle(undefined), today);
+  assert.deepEqual(resolveSiteStyle({ movement: 'fast', loadingScreen: 'yes' }), today);
+  assert.deepEqual(resolveSiteStyle({ movement: 'gentle', loadingScreen: 'logo' }), { ...today, movement: 'gentle', loadingScreen: 'logo' });
+});

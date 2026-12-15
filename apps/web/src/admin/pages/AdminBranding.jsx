@@ -516,7 +516,7 @@ const FONT_SET_LABELS = {
 };
 
 const RADIUS_LABELS = { sharp: 'Sharp', small: 'Small', editorial: 'Editorial (4px)', soft: 'Soft', round: 'Round' };
-const TEXTURE_LABELS = { paper: 'Paper grain', flat: 'Flat' };
+const TEXTURE_LABELS = { flat: 'Flat', paper: 'Paper grain', parchment: 'Parchment', grid: 'Grid' };
 const DENSITY_LABELS = { tight: 'Tight', comfortable: 'Comfortable', loose: 'Loose' };
 
 /** config/theme.mode, in words an operator can act on (design brief §3.3). */

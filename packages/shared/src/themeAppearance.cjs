@@ -19,11 +19,11 @@ const THEME_MODE_POLICIES = Object.freeze(['light', 'dark', 'system']);
 const DEFAULT_MODE_POLICY = 'light';
 
 /**
- * What `config/theme.texture` may say (ADR 0001, decision 10). `flat` is first because
- * it is the base default: a texture is a theme opt-in, never a base
- * treatment (design brief §2.5).
+ * What `config/theme.texture` may say (ADR 0001, decision 10): the page
+ * background. `flat` is first because it is the base default; paper,
+ * parchment and grid are opt-ins (#2055).
  */
-const THEME_TEXTURES = Object.freeze(['flat', 'paper']);
+const THEME_TEXTURES = Object.freeze(['flat', 'paper', 'parchment', 'grid']);
 
 /** The texture a theme document without a `texture` field renders. */
 const DEFAULT_TEXTURE = 'flat';
@@ -380,7 +380,48 @@ function resolveThemeOptions(theme) {
   return on.length > 0 ? on.join(' ') : null;
 }
 
+/**
+ * The public-site style choices of #2055, the 2026 Summit's look and motion.
+ * Each field names its values, first value first: that first value is what
+ * a site that never chose renders, which is today's look. A site style
+ * field other than the first value is written to `<html>` as its data
+ * attribute, so CSS and the motion module key on it and a launched site
+ * carries no new attribute until its organizer picks something.
+ *
+ * - movement: no motion, gentle reveals, or gentle reveals plus ambient
+ *   motion (specks, larger travel).
+ * - loadingScreen: the first-visit logo screen.
+ * - cards: today's ruled cards, drawn sketch cards, or a soft shadow.
+ * - buttons: today's flat buttons, or a solid offset shadow.
+ * - headlineAccent: a handwritten accent face on marked headline words.
+ */
+const THEME_SITE_STYLE_FIELDS = Object.freeze({
+  movement: Object.freeze(['off', 'gentle', 'lively']),
+  loadingScreen: Object.freeze(['off', 'logo']),
+  cards: Object.freeze(['ruled', 'sketch', 'soft-shadow']),
+  buttons: Object.freeze(['flat', 'offset']),
+  headlineAccent: Object.freeze(['none', 'handwritten']),
+});
+
+/**
+ * The site style a theme renders, every field resolved: a stored value the
+ * field allows, otherwise its first value.
+ *
+ * @param {object} theme
+ * @returns {{ movement: string, loadingScreen: string, cards: string,
+ *             buttons: string, headlineAccent: string }}
+ */
+function resolveSiteStyle(theme) {
+  const out = {};
+  for (const [field, allowed] of Object.entries(THEME_SITE_STYLE_FIELDS)) {
+    out[field] = allowed.includes(theme?.[field]) ? theme[field] : allowed[0];
+  }
+  return out;
+}
+
 module.exports = {
+  THEME_SITE_STYLE_FIELDS,
+  resolveSiteStyle,
   THEME_LOOK_SWITCHES,
   resolveThemeOptions,
   THEME_SECTION_BANDS,

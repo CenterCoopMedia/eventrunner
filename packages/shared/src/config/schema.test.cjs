@@ -1010,6 +1010,18 @@ test('validateTheme accepts the nameplate mark, ticket band and photo style, and
   assert.ok(errors.some((e) => e.startsWith('theme.imageTreatment:') && e.includes('"sepia"')));
 });
 
+test('validateTheme accepts the site style fields and the new page backgrounds, and names a stranger', () => {
+  const base = { colors: {} };
+  const chosen = { movement: 'gentle', loadingScreen: 'logo', cards: 'soft-shadow', buttons: 'offset', headlineAccent: 'handwritten' };
+  assert.equal(validateTheme({ ...base, ...chosen }).ok, true);
+  for (const texture of ['flat', 'paper', 'parchment', 'grid']) assert.equal(validateTheme({ ...base, texture }).ok, true);
+  const { ok, errors } = validateTheme({ ...base, movement: 'wild', loadingScreen: true, cards: 'tilted', buttons: 'round', headlineAccent: 'script', texture: 'linen' });
+  assert.equal(ok, false);
+  for (const field of ['movement', 'loadingScreen', 'cards', 'buttons', 'headlineAccent', 'texture']) {
+    assert.ok(errors.some((e) => e.startsWith(`theme.${field}:`)), field);
+  }
+});
+
 test('validateTheme takes each look switch as true or false only', () => {
   const base = { colors: {} };
   const on = { ...base, hideHeroMark: true, fullWidthHeadlines: true, motifMotion: true, setDividers: true, avatarMotion: true };

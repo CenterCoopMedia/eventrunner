@@ -25,7 +25,7 @@ import {
 } from '@generated/eventConfig.js';
 import { subscribeConfigDoc } from '../lib/configSource.js';
 import { IS_DEMO } from '../lib/demoMode.js';
-import { resolveRootAttributes } from '../lib/themeAttributes.js';
+import { resolveRootAttributes, writeSiteStyleAttributes } from '../lib/themeAttributes.js';
 import { loadPresetRemaps, presetRemapsLoaded } from '../lib/presetRemaps.js';
 import { startModeSync } from '../lib/modeRuntime.js';
 import { getRouteTitlePart, subscribeRouteTitle } from '../lib/useDocumentTitle.js';
@@ -360,7 +360,7 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   // it rendered before presets existed.
   useEffect(() => {
     const root = document.documentElement;
-    const { theme, motifSet, noHyphenation, imageTreatment, themeOptions } = resolveRootAttributes(appliedThemeDoc);
+    const { theme, motifSet, noHyphenation, imageTreatment, themeOptions, siteStyle } = resolveRootAttributes(appliedThemeDoc);
     if (theme) root.dataset.theme = theme;
     else delete root.dataset.theme;
     root.dataset.motifSet = motifSet;
@@ -369,6 +369,7 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
     else delete root.dataset.imageTreatment;
     if (themeOptions) root.dataset.themeOptions = themeOptions;
     else delete root.dataset.themeOptions;
+    writeSiteStyleAttributes(root, siteStyle);
   }, [appliedThemeDoc]);
 
   // Light or dark (design brief §3.3). config/theme.mode states the policy;
