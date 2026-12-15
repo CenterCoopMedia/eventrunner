@@ -15,7 +15,7 @@ import { isSeedOwned } from 'shared/seed';
 import { MAX_ALT_LENGTH } from 'shared/imageCaption';
 import { blockWithReplacedImage } from './imageReplacement.js';
 import { FOOTER_SECTION_ID } from '../components/FooterLinkGroups.jsx';
-import { isSectionShown } from 'shared/page';
+import { isNavigationLink, isPublicPage, isSectionShown } from 'shared/page';
 
 /**
  * Mirrors functions/src/cms/content.cjs's DELETE_FIELD_SENTINEL exactly (a
@@ -376,34 +376,40 @@ function humanizeId(id) {
  * pages has several; a block on no page has none (issue #2022).
  *
  * The marks say what visitors see, from the published page and its draft
- * (issue #2048). A place is shown when its page is not hidden and its
- * section is not switched off (`publicContentDoc` leaves both off the public
- * page). `liveOnly`: shown now, and the page draft removes or hides it.
+ * (issue #2048). A place is shown when the public site publishes its page
+ * (`isPublicPage`: visible, and its route's feature on) and its section is
+ * not switched off (`publicContentDoc` leaves it off the public page). `liveOnly`: shown now, and the page draft removes or hides it.
  * `draftOnly`: not shown now; publishing the page draft shows it. `hidden`:
  * shown in neither. Home's footer section is the footer on every page
- * (Layout.jsx), so it is `siteWide`. Home draws its hero blocks whatever its
- * sections say (as `OrphanedContent.jsx` counts it), so a hero block is
- * always on Home, follows only whether Home is shown, and is `implicit` when
- * no section names it. `inDraft` says the page draft has the section, which
+ * (Layout.jsx), so it is `siteWide`. Home draws its hero blocks even without
+ * a hero section (as `OrphanedContent.jsx` counts it), so a hero block is
+ * always on Home, and `implicit` when no section names it; a hero section
+ * that is there still switches the hero off (`sectionStates`). `inDraft` says the page draft has the section, which
  * is what the block editor opens.
  *
  * @param {{ section?: unknown } | null | undefined} block a block or a row with its `section`
  * @param {Array<{ id: string, current?: object, live?: object }>} pages useAdminPages rows
+ * @param {Record<string, boolean>} [features] the event's feature switches; without them a route's feature counts as on
  * @returns {Array<{ pageId: string, page: string, sectionId: string, section: string, inDraft: boolean, liveOnly?: true, draftOnly?: true, hidden?: true, siteWide?: true, implicit?: true }>}
  */
-export function blockPlacements(block, pages = []) {
+export function blockPlacements(block, pages = [], features) {
   const sectionId = typeof block?.section === 'string' ? block.section : null;
   if (!sectionId) return [];
   const rows = pages ?? [];
   const find = (doc) => (doc?.sections ?? []).find((candidate) => candidate?.id === sectionId);
   const pageName = (doc) => [doc?.label, doc?.title].find((value) => typeof value === 'string' && value.trim())?.trim();
-  const pageShown = (doc) => Boolean(doc) && doc.visible !== false;
+  const pageShown = (row, doc) => {
+    if (!doc) return false;
+    const page = { ...doc, id: row.id };
+    if (features) return isPublicPage(page, features);
+    return doc.visible === true && !isNavigationLink(page);
+  };
   const homeHero = (row) => row?.id === 'home' && sectionId === 'hero';
   const shownIn = (row, doc) => {
-    if (!pageShown(doc)) return false;
-    if (homeHero(row)) return true;
+    if (!pageShown(row, doc)) return false;
     const section = find(doc);
-    return Boolean(section) && isSectionShown(section);
+    if (!section) return homeHero(row);
+    return isSectionShown(section);
   };
   const places = rows.flatMap((row) => {
     const current = find(row?.current);

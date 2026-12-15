@@ -253,7 +253,7 @@ export default function AdminUnpublishedChanges() {
   const { ready, error, docsByCollection, counts, total, sentence } = useDirtyDrafts();
   useRecountWhenDrifted(ready && !error ? counts : null);
   const { rows: pages, ready: pagesReady, error: pagesError } = useAdminPages({ includeNavigationLinks: true });
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
   const timeZone = typeof eventConfig?.timezone === 'string' && eventConfig.timezone ? eventConfig.timezone : undefined;
   const runs = usePublishRuns();
   // A new site shows visitors a coming-soon page until someone opens it
@@ -388,7 +388,7 @@ export default function AdminUnpublishedChanges() {
         name: versionRecordName(group.choice.id, docs.get(row.id), { full: true }),
         // Only from a full, current page list: a partial or failed one would
         // call a block "on no page" or name a page it has left.
-        ...(group.choice.id === 'cmsContent' && pagesReady && !pagesError ? { placements: blockPlacements(row, pages) } : null),
+        ...(group.choice.id === 'cmsContent' && pagesReady && !pagesError ? { placements: blockPlacements(row, pages, features) } : null),
       })),
     };
   }).filter((group) => group.rows.length > 0 || resultKey === `collection:${group.choice.id}`);
