@@ -15,7 +15,7 @@ vi.mock('../../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig: { timezone: 'UTC' } }),
 }));
 
-import AnnouncementEmailComposer, { countsSentence } from './AnnouncementEmailComposer.jsx';
+import AnnouncementEmailComposer, { countsSentence, draftProblems } from './AnnouncementEmailComposer.jsx';
 
 const AUDIENCES = [
   { id: 'registered', label: 'Registered attendees', description: 'Approved attendees and people who claimed a ticket.' },
@@ -240,9 +240,64 @@ describe('AnnouncementEmailComposer', () => {
       audience: 'registered',
     });
     expect(sends[1][1]).toEqual({ sendId: 'send-new-1' });
-    // The form is cleared and the history reloaded.
+    // The form is cleared, with no field marked, and the history reloaded.
     expect(screen.getByLabelText('Subject')).toHaveValue('');
+    expect(screen.getByLabelText('Subject')).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByLabelText('Email message')).not.toHaveAttribute('aria-invalid');
     expect(call.mock.calls.filter(([name]) => name === 'listAnnouncementSends')).toHaveLength(2);
+  });
+
+  it('names each missing field at the field, focuses the first, and sends no preview request (issue 2001)', async () => {
+    respond({ listAnnouncementSends: listResponse([]), previewAnnouncementEmail: PREVIEW });
+    await renderLoaded();
+    const subject = screen.getByLabelText('Subject');
+    const message = screen.getByLabelText('Email message');
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+
+    expect(subject).toHaveFocus();
+    expect(subject).toHaveAttribute('aria-invalid', 'true');
+    expect(subject).toHaveAccessibleDescription('Write a subject for the email.');
+    expect(message).toHaveAttribute('aria-invalid', 'true');
+    expect(message).toHaveAccessibleDescription(expect.stringContaining('Write the message that recipients will read.'));
+    expect(screen.queryByText(/Invalid announcement|must contain text/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeEnabled();
+
+    // Only the message missing, as whitespace: the subject keeps its text and its message clears.
+    fireEvent.change(subject, { target: { value: 'Doors open at nine' } });
+    expect(subject).not.toHaveAttribute('aria-invalid');
+    fireEvent.change(message, { target: { value: '  \n ' } });
+    fireEvent.submit(subject.closest('form'));
+    expect(message).toHaveFocus();
+    expect(subject).toHaveValue('Doors open at nine');
+    expect(message).toHaveAttribute('aria-invalid', 'true');
+
+    // A button link needs its label, and a label needs its link.
+    fireEvent.change(message, { target: { value: 'Doors open at nine.' } });
+    fireEvent.change(screen.getByLabelText('Button link (optional)'), { target: { value: 'https://example.org/map' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(screen.getByLabelText('Button label (optional)')).toHaveFocus();
+    expect(screen.getByLabelText('Button label (optional)')).toHaveAccessibleDescription(
+      expect.stringContaining('Write a label for the button, or clear the button link.'));
+    expect(call.mock.calls.filter(([name]) => name === 'previewAnnouncementEmail')).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText('Button link (optional)'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await screen.findByRole('heading', { name: 'Preview' });
+    expect(call).toHaveBeenCalledWith('previewAnnouncementEmail', {
+      draft: { subject: 'Doors open at nine', message: 'Doors open at nine.' },
+      audience: 'registered',
+    });
+  });
+
+  it('asks for a full web address and for a link when only a label is given', () => {
+    const base = { audience: 'registered', subject: 'S', message: 'M' };
+    expect(draftProblems({ ...base, linkUrl: 'example.org', linkLabel: 'Open' })).toEqual({
+      linkUrl: 'Enter a full web address that starts with https://.',
+    });
+    expect(draftProblems({ ...base, linkUrl: '', linkLabel: 'Open' })).toEqual({
+      linkUrl: 'Enter the web address the button opens, or clear the button label.',
+    });
+    expect(draftProblems({ ...base, linkUrl: 'https://example.org', linkLabel: 'Open' })).toEqual({});
   });
 
   it('drops the preview on any edit, and Go back returns focus to the send button', async () => {

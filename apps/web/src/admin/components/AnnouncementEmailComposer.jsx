@@ -50,6 +50,7 @@ import { zoneLabel } from '../../lib/eventTime.js';
 import { useAdminApi } from '../adminApi.js';
 import AdminIconControl from './AdminIconControl.jsx';
 import { communicationsError } from './communicationsErrors.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { buildPreviewDoc } from '../emailPreview.js';
 import {
   Notice,
@@ -119,6 +120,32 @@ const contentKey = (draft) => JSON.stringify(CONTENT_FIELDS.map((field) => draft
 // Matches no draft: saved content that could not be read back.
 const UNREAD_BASELINE = 'unread';
 const hasContent = (draft) => CONTENT_FIELDS.some((field) => draft[field].trim() !== '');
+
+function absoluteWebAddress(value) {
+  try {
+    return ['http:', 'https:'].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What a preview needs that the draft lacks, by field, in the organizer's
+ * words (issue #2001). The server checks the same rules again
+ * (functions/src/announcements/compose.cjs validateDraft); this check only
+ * keeps a request with blank required text from leaving the page.
+ */
+export function draftProblems(draft) {
+  const problems = {};
+  if (!draft.subject.trim()) problems.subject = 'Write a subject for the email.';
+  if (!draft.message.trim()) problems.message = 'Write the message that recipients will read.';
+  const url = draft.linkUrl.trim();
+  const label = draft.linkLabel.trim();
+  if (url && !absoluteWebAddress(url)) problems.linkUrl = 'Enter a full web address that starts with https://.';
+  else if (!url && label) problems.linkUrl = 'Enter the web address the button opens, or clear the button label.';
+  if (url && !label) problems.linkLabel = 'Write a label for the button, or clear the button link.';
+  return problems;
+}
 
 function draftBody(draft) {
   return {
@@ -365,6 +392,11 @@ export default function AnnouncementEmailComposer() {
   // The saved message the draft came from, and the content it had then.
   const [loaded, setLoaded] = useState(null); // { id, name }
   const [baseline, setBaseline] = useState(() => contentKey(EMPTY_DRAFT));
+  // After a refused preview, each field shows what it still needs until it has it.
+  const [checked, setChecked] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const formRef = useRef(null);
+  useFocusFirstError(formRef, focusRequest);
 
   const previewHeadingRef = useRef(null);
   const confirmHeadingRef = useRef(null);
@@ -483,9 +515,16 @@ export default function AnnouncementEmailComposer() {
   async function runPreview(event) {
     event.preventDefault();
     if (busy) return;
-    setBusy('preview');
     setError(null);
     setResult(null);
+    setChecked(true);
+    if (Object.keys(draftProblems(draft)).length) {
+      setFocusRequest((count) => count + 1);
+      return;
+    }
+    // A complete draft clears the marks, so the empty form after a send shows none.
+    setChecked(false);
+    setBusy('preview');
     try {
       const chosen = { ...draft, audience: selectedAudience };
       const response = await call('previewAnnouncementEmail', {
@@ -666,6 +705,7 @@ export default function AnnouncementEmailComposer() {
   const audienceOptions = audiences.map((audience) => ({ value: audience.id, label: audience.label }));
   const audienceHint = audiences.find((audience) => audience.id === selectedAudience)?.description;
   const count = preview?.recipientCount ?? 0;
+  const problems = checked ? draftProblems(draft) : {};
 
   return (
     <div className="admin-email-workspace flex flex-col gap-md">
@@ -679,7 +719,7 @@ export default function AnnouncementEmailComposer() {
           {historyError ? <Notice tone="error" message={communicationsError(historyError, 'Email settings could not be loaded. Refresh the page to try again.')} /> : null}
           {channel && !channel.canSend ? <Notice tone="caution" message={channel.blocker} /> : null}
           {history ? (
-            <form className="mt-sm flex flex-col gap-sm" onSubmit={runPreview} noValidate>
+            <form ref={formRef} className="mt-sm flex flex-col gap-sm" onSubmit={runPreview} noValidate>
               <ServerErrorSummary error={error ? { message: communicationsError(error, actionErrorMessage) } : null} errorRef={errorRef} title="The email action did not finish" />
               {retry ? (
                 <div className="flex flex-col gap-2xs">
@@ -707,6 +747,7 @@ export default function AnnouncementEmailComposer() {
                   value={draft.subject}
                   maxLength={150}
                   required
+                  error={problems.subject}
                   onChange={(value) => edit('subject', value)}
                 />
               </div>
@@ -716,6 +757,7 @@ export default function AnnouncementEmailComposer() {
                 rows={8}
                 maxLength={10000}
                 required
+                error={problems.message}
                 onChange={(value) => edit('message', value)}
               />
               <div className="admin-email-workspace__link-fields">
@@ -724,12 +766,14 @@ export default function AnnouncementEmailComposer() {
                   type="url"
                   value={draft.linkUrl}
                   placeholder="https://example.org/schedule"
+                  error={problems.linkUrl}
                   onChange={(value) => edit('linkUrl', value)}
                 />
                 <TextField help="Use a short action phrase that explains where the email button leads."
                   label="Button label (optional)"
                   value={draft.linkLabel}
                   maxLength={80}
+                  error={problems.linkLabel}
                   onChange={(value) => edit('linkLabel', value)}
                 />
               </div>

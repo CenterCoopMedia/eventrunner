@@ -65,6 +65,25 @@ test.describe.serial('announcement email', () => {
     await page.getByRole('tab', { name: 'Email', exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Write your email' })).toBeVisible();
 
+    // An empty preview names each missing field there, focuses the first,
+    // and sends no request (issue #2001). Pressed from the keyboard.
+    const previewRequests = [];
+    page.on('request', (request) => { if (request.url().endsWith('/previewAnnouncementEmail')) previewRequests.push(request); });
+    const subjectField = page.getByLabel('Subject', { exact: true });
+    const messageField = page.getByLabel('Email message', { exact: true });
+    await page.getByRole('button', { name: 'Preview', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(subjectField).toBeFocused();
+    await expect(subjectField).toHaveAccessibleDescription(/Write a subject for the email\./);
+    await expect(messageField).toHaveAccessibleDescription(/Write the message that recipients will read\./);
+    await subjectField.fill('   ');
+    await messageField.fill('Kept text');
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await expect(subjectField).toBeFocused();
+    await expect(messageField).toHaveValue('Kept text');
+    await expect(messageField).not.toHaveAttribute('aria-invalid', 'true');
+    expect(previewRequests).toHaveLength(0);
+
     await page.getByLabel('Audience', { exact: true }).selectOption({ label: 'Approved attendees' });
     await page.getByLabel('Subject', { exact: true }).fill(SUBJECT);
     await page.getByLabel('Email message', { exact: true }).fill('Doors open at nine.\n\nBring your badge.');
