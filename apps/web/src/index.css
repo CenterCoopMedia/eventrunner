@@ -2227,6 +2227,14 @@
     z-index: -1;
     background: var(--hero-veil-background);
   }
+  /* In dark the art is a printed plate: no fade into the panel, a clean
+     hairline edge. data-mode is written for an explicit dark mode and for
+     system-dark alike. The control border clears 3:1 on surfaceAlt, which
+     the theme validator enforces. */
+  :root[data-mode='dark'] .event-hero { --hero-veil-background: none; }
+  :root[data-mode='dark'] .event-hero__art {
+    border: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
+  }
   /* The hero is a coloured band, so its copy keeps a deliberate inset
      from the band's edge (#478). The inset is a margin, not padding, so a
      style's own rule (the Newsroom accent bar) sits inside it too. */
@@ -2650,4 +2658,13 @@
   progress::-moz-progress-bar {
     background-color: Highlight !important;
   }
+}
+
+/* One separator per section boundary. A SectionHead that opens on a rule or
+   a divider carries .section-boundary, so the first ruled row right under
+   it draws no second rule. Unlayered so it outranks the row's border
+   utility. */
+.section-boundary + ul > li:first-child,
+.section-boundary + div > ul:first-child > li:first-child {
+  border-block-start-width: 0;
 }

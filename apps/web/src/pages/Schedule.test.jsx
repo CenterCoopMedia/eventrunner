@@ -393,11 +393,14 @@ describe('SchedulePage', () => {
 // two-axis grid is PR3; what PR1 owns is the list presentation — hairline
 // rows, times in the mono face, and day heads as folios on rules.
 describe('SchedulePage editorial register', () => {
-  it('sets the day head as a folio on a rule, and keeps it a real h2', () => {
+  it('sets the day head as a folio on its one opening rule, and keeps it a real h2', () => {
     renderSchedule();
     const dayHead = screen.getByRole('heading', { level: 2, name: 'Day one' });
     expect(dayHead).toHaveClass('folio');
-    expect(dayHead.parentElement.querySelector('.folio__rule')).not.toBeNull();
+    // One separator per boundary: the opening rule, not a running rule as well.
+    const boundary = dayHead.closest('.section-boundary');
+    expect(boundary.querySelector('.section-rule, .motif--divider, .motif-art--divider')).not.toBeNull();
+    expect(dayHead.parentElement.querySelector('.folio__rule')).toBeNull();
   });
 
   it('marks the active day with weight and a rule, never a tinted pill', () => {

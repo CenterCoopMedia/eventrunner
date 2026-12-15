@@ -3,6 +3,9 @@
 // display sizes the function wrote. Alt text and focal point stay.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import EventHero from './EventHero.jsx';
 import { readyManifest, stubManifests, TEST_GENERATION } from '../test/imageSizeManifests.js';
 import { resetImageSizeCacheForTest } from '../lib/mediaSource.js';
@@ -91,3 +94,21 @@ describe('EventHero logo, issue 1167', () => {
     expect(heading()).not.toHaveClass('sr-only');
   });
 });
+
+describe('the hero in dark mode', () => {
+  const css = fs.readFileSync(
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.css'),
+    'utf8',
+  );
+  it('is a printed plate: no veil, and a hairline control-border edge', () => {
+    expect(css).toMatch(/:root\[data-mode='dark'\] \.event-hero \{ --hero-veil-background: none; \}/);
+    expect(css).toMatch(
+      /:root\[data-mode='dark'\] \.event-hero__art \{\s*border: var\(--rule-hairline-width\) solid rgb\(var\(--color-border-control-rgb\)\);\s*\}/,
+    );
+  });
+  it('keeps the light fade: no light-mode rule touches the veil or the art edge', () => {
+    expect(css).not.toMatch(/data-mode='light'\][^{]*\.event-hero/);
+    expect(css).toMatch(/\.event-hero__veil \{[^}]*background: var\(--hero-veil-background\);/);
+  });
+});
+
