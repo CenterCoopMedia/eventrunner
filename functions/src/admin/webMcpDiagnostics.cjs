@@ -2,6 +2,7 @@
 
 const { evaluateReadiness, allReady } = require('shared/readiness');
 const { hasMailingAddress } = require('shared/email');
+const { isStarterContent } = require('shared/seed');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { validatePageDoc, internals: pageInternals } = require('../cms/pages.cjs');
@@ -144,7 +145,9 @@ async function readEventReadiness({ db, getConfig }) {
     providers: config.providers,
     theme: config.theme,
     bootstrap: config.bootstrap,
-    seededContentCount: seeded.size ?? seeded.docs.length,
+    // Only blocks still holding the seed's instruction (scripts/lib/write.cjs
+    // countSeeded): a block filled from config/event stays the seed's.
+    seededContentCount: seeded.docs.filter((doc) => isStarterContent(doc.data())).length,
   });
   return {
     ready: allReady(rows),

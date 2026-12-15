@@ -129,6 +129,23 @@ test('readiness reuses the launch policy and returns only check state', async ()
   assert.doesNotMatch(JSON.stringify(result), /private@example\.org/);
 });
 
+test('readiness counts only seeded blocks that still hold starter text', async () => {
+  // A seeded block filled from config/event (the When fact) stays the
+  // seed's on purpose, so it must not hold the step open (#2007 review).
+  const db = makeFakeDb({
+    ...seed(),
+    'cmsContent/info__when': { seeded: true, blockType: 'fact', field: 'when', value: 'June 1–2' },
+  });
+  const ready = await internals.readEventReadiness({ db, getConfig: async () => config() });
+  assert.equal(ready.ready, true);
+  const placeholder = makeFakeDb({
+    ...seed(),
+    'cmsContent/hero__subtitle': { seeded: true, field: 'subtitle', value: '[Replace] Your tagline' },
+  });
+  const open = await internals.readEventReadiness({ db: placeholder, getConfig: async () => config() });
+  assert.equal(open.ready, false);
+});
+
 test('readiness reads the config fresh, not from the container cache', async () => {
   // The setup page (ADR 0007) checks again right after a save. A cached
   // config (core/config.cjs, five minutes) would show the old state.

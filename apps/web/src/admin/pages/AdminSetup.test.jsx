@@ -295,6 +295,8 @@ describe('the setup stepper', () => {
         { id: 'hero__subtitle', section: 'hero', field: 'subtitle', value: '[Replace] Your tagline', visible: true, seeded: true },
         { id: 'faq__parking', section: 'faq', field: 'parking', question: '[Replace] Where do I park?', visible: true, seeded: true },
         { id: 'faq__food', section: 'faq', field: 'food', question: 'Is lunch served?', visible: true },
+        // Filled from the event settings and meant to stay the seed's.
+        { id: 'hero__when', section: 'hero', field: 'when', blockType: 'fact', value: 'June 1–2', visible: true, seeded: true },
       ],
       cmsContent_drafts: [
         { id: 'faq__parking', section: 'faq', field: 'parking', question: 'Where do I park?', status: 'dirty' },
@@ -318,6 +320,7 @@ describe('the setup stepper', () => {
       expect(parking).toHaveTextContent('Home › Questions; Travel › Questions');
       expect(parking).toHaveTextContent('Edited. Publish it to clear this.');
       expect(within(list).queryByText(/Is lunch served/)).toBeNull();
+      expect(within(list).queryByText(/June 1–2|When/)).toBeNull();
     } finally {
       for (const key of Object.keys(adminDocs)) delete adminDocs[key];
     }

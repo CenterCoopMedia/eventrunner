@@ -84,7 +84,7 @@ const {
   templateReadinessRows, formatInventory, pageSetErrors, isConfigDerived, EXCLUDED_REASONS,
 } = require('./lib/event-template.cjs');
 const { validateDeployEnv } = require('shared/config');
-const { SEED_ACTOR } = require('shared/seed');
+const { SEED_ACTOR, isStarterContent } = require('shared/seed');
 const { uploadPlaceholderBranding } = require('./lib/branding.cjs');
 const {
   writeConfigDocs, seedCollection, removeObsoleteSeeds, withholdUpgradeSeeds, findPagePathCollisions,
@@ -770,7 +770,7 @@ async function runInit({
     );
   }
 
-  const seededContentCount = dryRun ? content.length : await countSeeded({ db });
+  const seededContentCount = dryRun ? content.filter((doc) => isStarterContent(doc)).length : await countSeeded({ db });
   reportReadiness(
     {
       event: effective.event,
