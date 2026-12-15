@@ -48,6 +48,33 @@ export function useImageSizeSrcSet(path, enabled = true) {
   };
 }
 
+/**
+ * Shows a large picture only once it is loaded and decoded (issue #1997), so a
+ * slow connection never paints it half downloaded, top band first. `key`
+ * names the current source (src and srcset): a new source hides it again
+ * until that one is ready. A picture already complete when it mounts (from
+ * the cache) shows at once; one that fails stays hidden.
+ *
+ * @param {string} key the current src and srcset
+ * @returns {{ shown: boolean, ref: (img: HTMLImageElement|null) => void, onLoad: (event: Event) => void }}
+ */
+export function useDecodedReveal(key) {
+  const [readyFor, setReadyFor] = useState(null);
+  const reveal = (img) => {
+    if (readyFor === key) return;
+    const done = () => setReadyFor(key);
+    if (typeof img.decode === 'function') img.decode().then(done, done);
+    else done();
+  };
+  return {
+    shown: readyFor === key,
+    ref: (img) => {
+      if (img && img.complete && img.naturalWidth > 0) reveal(img);
+    },
+    onLoad: (event) => reveal(event.currentTarget),
+  };
+}
+
 /** Where the crop centres when the block states no focal point. */
 const CENTRE = 50;
 

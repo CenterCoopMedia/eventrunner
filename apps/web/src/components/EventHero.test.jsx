@@ -41,6 +41,15 @@ describe('EventHero artwork', () => {
     expect(screen.getByText('The registration hall.')).toHaveClass('event-hero__caption');
   });
 
+  it('keeps the artwork hidden until it has loaded, so it never shows half drawn', async () => {
+    render(<EventHero name="Summit" image={IMAGE} />);
+    await waitFor(() => expect(screen.getByAltText(IMAGE.alt)).toHaveAttribute('srcset'));
+    const img = screen.getByAltText(IMAGE.alt);
+    expect(img).toHaveStyle({ visibility: 'hidden' });
+    fireEvent.load(img);
+    await waitFor(() => expect(img).not.toHaveStyle({ visibility: 'hidden' }));
+  });
+
   it('falls back to the original when a size fails to load', async () => {
     render(<EventHero name="Summit" image={IMAGE} />);
     await waitFor(() => expect(screen.getByAltText(IMAGE.alt)).toHaveAttribute('srcset'));

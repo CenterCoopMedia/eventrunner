@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 const state = vi.hoisted(() => ({ eventConfig: {}, pitchOpen: true }));
@@ -10,6 +10,8 @@ vi.mock('./RegistrationAction.jsx', () => ({
   RegistrationLink: ({ action }) => <a href={action.href}>{action.label}</a>,
 }));
 import ComingSoon from './ComingSoon.jsx';
+import { readyManifest, stubManifests, TEST_GENERATION } from '../test/imageSizeManifests.js';
+import { resetImageSizeCacheForTest } from '../lib/mediaSource.js';
 
 const EVENT = { name: 'Example Summit', venue: { name: 'Main Hall', city: 'Newark' } };
 
@@ -17,11 +19,29 @@ function page() {
   return render(<MemoryRouter><ComingSoon /></MemoryRouter>);
 }
 
+// The picture renders hidden until it has loaded (#1997); jsdom never loads
+// one, so a test fires the load itself.
+async function loadedImage(alt) {
+  const img = await waitFor(() => {
+    const found = screen.getByAltText(alt);
+    expect(found).toHaveAttribute('src');
+    return found;
+  });
+  fireEvent.load(img);
+  return screen.findByRole('img', { name: alt });
+}
+
 describe('ComingSoon', () => {
   beforeEach(() => {
     state.eventConfig = { ...EVENT };
     state.pitchOpen = true;
+    resetImageSizeCacheForTest();
+    stubManifests({
+      'cms-images/asset1/hall.jpg': readyManifest('cms-images/asset1/hall.jpg', 2400),
+      'cms-images/a1/hall.jpg': readyManifest('cms-images/a1/hall.jpg', 2400),
+    });
   });
+  afterEach(() => vi.unstubAllGlobals());
 
   it('shows the built-in page on a site nobody edited', () => {
     page();
@@ -48,7 +68,7 @@ describe('ComingSoon', () => {
     };
     page();
     // A page with an image loads its layout on demand.
-    expect(await screen.findByRole('img', { name: 'The main hall' })).toBeInTheDocument();
+    expect(await loadedImage('The main hall')).toBeInTheDocument();
     expect(screen.getByText('Opening in spring')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'See you in May' })).toBeInTheDocument();
     expect(screen.getByText('March 1').tagName).toBe('STRONG');
@@ -70,7 +90,7 @@ describe('ComingSoon', () => {
     for (const [layout, order] of [['left', false], ['right', true]]) {
       state.eventConfig = { ...EVENT, comingSoonPage: { image: 'cms-images/a1/hall.jpg', alt: 'The hall', imageLayout: layout, imageFocusX: 10, imageFocusY: 90 } };
       const { container, unmount } = page();
-      const img = await screen.findByRole('img', { name: 'The hall' });
+      const img = await loadedImage('The hall');
       expect(img.parentElement.className).toContain('md:grid-cols-2');
       expect(img.parentElement.firstElementChild).toBe(img);
       expect(img.className.includes('md:order-last')).toBe(order);
@@ -83,13 +103,28 @@ describe('ComingSoon', () => {
   it('draws a background picture behind the page under a surface-colored layer', async () => {
     state.eventConfig = { ...EVENT, comingSoonPage: { image: 'cms-images/a1/hall.jpg', alt: 'The hall', imageLayout: 'background', imageFade: 0 } };
     const { container } = page();
-    const img = await screen.findByRole('img', { name: 'The hall' });
+    const img = await loadedImage('The hall');
     expect(container.querySelector('.coming-soon').className).toContain('relative isolate');
     expect(img.className).toContain('absolute inset-0 -z-10');
     const layer = img.nextElementSibling;
     expect(layer.className).toContain('bg-surface');
     // With no readable theme colors the layer stays opaque, so text never drops below AA.
     expect(layer.style.opacity).toBe('1');
+  });
+
+  it('loads the library sizes, not the original, and shows the picture only once loaded', async () => {
+    state.eventConfig = { ...EVENT, comingSoonPage: { image: 'cms-images/a1/hall.jpg', alt: 'The hall', imageLayout: 'background' } };
+    page();
+    await waitFor(() => expect(screen.getByAltText('The hall')).toHaveAttribute('srcset'));
+    const img = screen.getByAltText('The hall');
+    expect(img.getAttribute('srcset')).toContain(
+      `${encodeURIComponent(`cms-images/a1/_sizes/${TEST_GENERATION}/1920.webp`)}?alt=media 1920w`,
+    );
+    expect(img).toHaveAttribute('sizes', '100vw');
+    expect(img).toHaveAttribute('fetchpriority', 'high');
+    expect(img).toHaveStyle({ visibility: 'hidden' });
+    fireEvent.load(img);
+    await waitFor(() => expect(img).not.toHaveStyle({ visibility: 'hidden' }));
   });
 
   it('shows the page without its image when the image layout fails to load', async () => {
