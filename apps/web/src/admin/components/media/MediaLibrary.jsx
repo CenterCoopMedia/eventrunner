@@ -147,6 +147,14 @@ export default function MediaLibrary({
           const isSelected = selectedPaths
             ? selectedPaths.includes(asset.path)
             : selectedPath && asset.path === selectedPath;
+          // The card is named by its label, then its filename when that says
+          // something more, so two exports of one picture differ from the
+          // first word (#2011). The image description, size and a missing
+          // description are the card's description, after the name.
+          const fileName = asset.filename || asset.path?.split('/').pop() || '';
+          const name = asset.title?.trim() || fileName || 'Untitled file';
+          const showFile = Boolean(fileName) && fileName !== name;
+          const cardId = `${searchId}-asset-${asset.id}`;
           return (
             <li key={asset.id} className={tileClass(isSelected)}>
               <button
@@ -154,6 +162,8 @@ export default function MediaLibrary({
                 className="admin-target block w-full text-left"
                 aria-pressed={choosing ? Boolean(isSelected) : undefined}
                 aria-haspopup={choosing ? undefined : 'dialog'}
+                aria-labelledby={[`${cardId}-name`, showFile ? `${cardId}-file` : null].filter(Boolean).join(' ')}
+                aria-describedby={[asset.alt ? `${cardId}-alt` : null, `${cardId}-size`, asset.alt ? null : `${cardId}-noalt`].filter(Boolean).join(' ')}
                 onClick={() => (choosing ? onSelect(asset) : setDetail(asset))}
               >
                 <AssetImage
@@ -163,17 +173,17 @@ export default function MediaLibrary({
                 />
                 <span className="block px-sm py-xs">
                   <span className="flex flex-wrap items-baseline gap-x-2xs">
-                    <span className="block min-w-0 wrap-anywhere text-admin-base font-semibold text-admin-ink">
-                      {asset.title || asset.filename}
+                    <span id={`${cardId}-name`} className="block min-w-0 wrap-anywhere text-admin-base font-semibold text-admin-ink">
+                      {name}
                     </span>
                     {isSelected ? <StatusBadge tone="info">Selected</StatusBadge> : null}
                   </span>
-                  <span className={`block wrap-anywhere ${rowMetaClass}`}>{asset.filename || asset.path?.split('/').pop()}</span>
-                  <span className="block font-admin-data text-admin-xs text-admin-ink-secondary">
+                  {showFile ? <span id={`${cardId}-file`} className={`block wrap-anywhere ${rowMetaClass}`}>{fileName}</span> : null}
+                  <span id={`${cardId}-size`} className="block font-admin-data text-admin-xs text-admin-ink-secondary">
                     {formatBytes(asset.size)}
                   </span>
-                  {asset.alt ? null : (
-                    <span className="block text-admin-xs text-admin-ink-secondary">No image description</span>
+                  {asset.alt ? <span id={`${cardId}-alt`} hidden>{asset.alt}</span> : (
+                    <span id={`${cardId}-noalt`} className="block text-admin-xs text-admin-ink-secondary">No image description</span>
                   )}
                 </span>
               </button>
