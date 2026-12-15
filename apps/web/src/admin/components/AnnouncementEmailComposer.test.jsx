@@ -240,8 +240,10 @@ describe('AnnouncementEmailComposer', () => {
       audience: 'registered',
     });
     expect(sends[1][1]).toEqual({ sendId: 'send-new-1' });
-    // The form is cleared and the history reloaded.
+    // The form is cleared, with no field marked, and the history reloaded.
     expect(screen.getByLabelText('Subject')).toHaveValue('');
+    expect(screen.getByLabelText('Subject')).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByLabelText('Email message')).not.toHaveAttribute('aria-invalid');
     expect(call.mock.calls.filter(([name]) => name === 'listAnnouncementSends')).toHaveLength(2);
   });
 

@@ -522,6 +522,8 @@ export default function AnnouncementEmailComposer() {
       setFocusRequest((count) => count + 1);
       return;
     }
+    // A complete draft clears the marks, so the empty form after a send shows none.
+    setChecked(false);
     setBusy('preview');
     try {
       const chosen = { ...draft, audience: selectedAudience };
