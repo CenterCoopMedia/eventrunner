@@ -1,5 +1,7 @@
 'use strict';
 
+const { FONT_SETS } = require('./theme.cjs');
+
 // Measured from the bundled font files and the matching local faces.
 // Each family lists its local counterpart and glyph range, followed by one
 // tuple per measured face: weight, size, ascent, descent and optional line gap.
@@ -32,7 +34,7 @@ const FONT_FALLBACKS = {
   'overpass': ['sans', LATIN, [400, 98.88, 89.3, 38.73], [700, 96.5, 91.51, 39.69]],
   'overpass-mono': ['mono', LATIN, [400, 102.65, 86.02, 37.31], [700, 102.65, 86.02, 37.31]],
   'libre-franklin': ['sans', LATIN, [400, 103.05, 93.74, 23.87], [700, 98.95, 97.63, 24.86]],
-  'young-serif': ['serif', LATIN, [400, 123.92, 84.41, 29.53], [700, 117.97, 88.66, 31.02]],
+  'young-serif': ['serif', LATIN, [400, 123.92, 84.41, 29.53]],
 };
 
 const LOCAL_FACES = {
@@ -42,6 +44,17 @@ const LOCAL_FACES = {
   narrow: ['Arial Narrow', 'Liberation Sans Narrow'],
   script: ['Z003 Medium Italic'],
 };
+
+/**
+ * The weight a fallback row declares. One static file that claims a weight
+ * range has one measured row: bold text in it is its regular glyphs, so a
+ * single fallback covers the whole range with the regular metrics.
+ */
+function declaredWeight(setId, rows, weight) {
+  const faces = FONT_SETS[setId]?.faces ?? [];
+  const range = faces.length === 1 && rows.length === 1 && faces[0].weight.includes(' ');
+  return range ? faces[0].weight : String(weight);
+}
 
 function appendFontFallbacks(lines) {
   lines.push('', '/* Local fallbacks for the Latin glyphs covered by the bundled faces. */');
@@ -56,7 +69,7 @@ function appendFontFallbacks(lines) {
       lines.push(
         '@font-face {',
         `  font-family: '${setId} fallback';`,
-        `  font-weight: ${weight};`,
+        `  font-weight: ${declaredWeight(setId, faces, weight)};`,
         `  src: ${sources};`,
         `  size-adjust: ${size}%;`,
         `  ascent-override: ${ascent}%;`,

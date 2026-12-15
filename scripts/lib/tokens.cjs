@@ -1073,7 +1073,6 @@ function buildTokenCss(theme, { tokensDir } = {}) {
     for (const { family, file, weight } of declared) {
       lines.push('@font-face {');
       lines.push(`  font-family: '${family}';`);
-      lines.push('  font-style: normal;');
       lines.push(`  font-weight: ${weight};`);
       lines.push('  font-display: swap;');
       lines.push(`  src: url('/fonts/${file}.woff2') format('woff2');`);

@@ -137,7 +137,7 @@ carry the same OFL 1.1 text in their upstream Google Fonts repository.
   with the same `pyftsubset` options, over the Latin range Google Fonts
   serves. It has one static weight, 400. Its `@font-face` declares
   `400 700` so a bold heading uses the real glyphs, not a synthesized bold.
-  Its 700 fallback measures that same file against the local bold.
+  Its one local fallback covers `400 700` with the regular metrics.
 
 ## Adding a face
 
