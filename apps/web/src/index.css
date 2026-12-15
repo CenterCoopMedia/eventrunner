@@ -2128,6 +2128,10 @@
   .site-header-bar > .nameplate { padding: 0; border: 0; background-image: none; }
   .site-header-bar > .nameplate::before { content: none; }
   .site-header-bar .nameplate__lockup { justify-content: flex-start; }
+  /* Beside a mark, the name row takes its baseline from the mark's bottom
+     edge (an image has no text baseline), which set the date line below
+     the name. Centring the line on the row keeps it level with the name. */
+  .site-header-bar .nameplate__lockup:has(> .nameplate__name :is(img, .motif)) { align-items: center; }
   @media (min-width: 1024px) {
     /* The empty track supplies spacing in a compact desktop header. Keep
        the gaps before the nav and actions without a second spacer gap. */
