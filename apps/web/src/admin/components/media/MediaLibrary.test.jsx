@@ -6,7 +6,7 @@
 // the usage list before it destroys anything and only force-deletes after a
 // second, explicit press; and ImagePicker hands its caller the object PATH.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const call = vi.fn();
 let assets;
@@ -87,6 +87,31 @@ describe('MediaLibrary', () => {
   it('flags an asset with no alt text', async () => {
     render(<MediaLibrary folder="branding" />);
     expect(await screen.findByText('No image description')).toBeInTheDocument();
+  });
+
+  it('names each card by its label and filename first, and keeps the description after (issue 2011)', async () => {
+    const ALTERNATE = { ...HERO, id: 'asset-3', path: 'cms-images/asset-3/hero-wide.png', filename: 'hero-wide.png', title: 'Hero wide' };
+    const UNLABELLED = { ...HERO, id: 'asset-4', path: 'cms-images/asset-4/hero-square.png', filename: 'hero-square.png', title: '' };
+    const SAME = { ...HERO, id: 'asset-5', path: 'cms-images/asset-5/hero-tall.png', filename: 'hero-tall.png', title: 'hero-tall.png' };
+    assets = [HERO, ALTERNATE, UNLABELLED, SAME];
+    render(<MediaLibrary folder="cms-images" />);
+    // Two exports with one image description differ from the first word.
+    const hero = await screen.findByRole('button', { name: 'Hero hero.png' });
+    expect(hero).toHaveAccessibleDescription('The venue 2 KB');
+    expect(screen.getByRole('button', { name: 'Hero wide hero-wide.png' })).toHaveAccessibleDescription('The venue 2 KB');
+    // No label: the filename alone, said once.
+    expect(screen.getByRole('button', { name: 'hero-square.png' })).toBeInTheDocument();
+    expect(screen.getAllByText('hero-square.png')).toHaveLength(1);
+    // A label that is the filename is not repeated either.
+    expect(screen.getByRole('button', { name: 'hero-tall.png' })).toBeInTheDocument();
+    expect(screen.getAllByText('hero-tall.png')).toHaveLength(1);
+    // The thumbnail keeps its description.
+    expect(within(hero).getByRole('img', { hidden: true })).toHaveAttribute('alt', 'The venue');
+  });
+
+  it('describes a card with no image description as missing one', async () => {
+    render(<MediaLibrary folder="branding" />);
+    expect(await screen.findByRole('button', { name: 'Logo logo.png' })).toHaveAccessibleDescription(/No image description/);
   });
 
   it('filters on search', async () => {
