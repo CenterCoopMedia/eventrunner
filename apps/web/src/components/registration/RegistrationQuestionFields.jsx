@@ -20,7 +20,9 @@ function ChoiceGroup({ question, options, multiple, value, onChange, error, note
   const id = useId();
   const picked = multiple ? (Array.isArray(value) ? value : []) : value;
   const Control = multiple ? Checkbox : Radio;
-  const described = [question.help ? `${id}-hint` : null, note ? `${id}-note` : null, error ? `${id}-error` : null].filter(Boolean).join(' ');
+  // The error describes each option, not only the group: focus lands on an
+  // option, and some screen readers skip a group's description then (#2035).
+  const described = [question.help ? `${id}-hint` : null, note ? `${id}-note` : null].filter(Boolean).join(' ');
   return (
     <fieldset className="min-w-0 space-y-2xs" aria-describedby={described || undefined}>
       <legend className="font-data text-caption font-semibold text-text-primary">{labelOf(question)}</legend>
@@ -33,6 +35,7 @@ function ChoiceGroup({ question, options, multiple, value, onChange, error, note
             name={id}
             label={option.label}
             aria-invalid={error ? 'true' : undefined}
+            aria-describedby={error ? `${id}-error` : undefined}
             checked={multiple ? picked.includes(option.value) : picked === option.value}
             onChange={() => onChange(multiple
               ? (picked.includes(option.value) ? picked.filter((item) => item !== option.value) : [...picked, option.value])
