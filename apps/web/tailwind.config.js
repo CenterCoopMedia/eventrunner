@@ -57,7 +57,7 @@ export default {
   // No public markup uses these families. Off, their unused defaults leave
   // the universal rule of every page's first stylesheet. `.tabular-nums`
   // is a plain rule in index.css instead.
-  corePlugins: { backdropFilter: false, filter: false, touchAction: false, fontVariantNumeric: false, borderSpacing: false, contain: false, scrollSnapType: false, gradientColorStops: false, content: false },
+  corePlugins: { backdropFilter: false, filter: false, fontVariantNumeric: false, borderSpacing: false, contain: false, scrollSnapType: false, gradientColorStops: false, content: false },
   theme: {
     extend: {
       colors: {

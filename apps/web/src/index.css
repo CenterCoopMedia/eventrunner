@@ -2549,8 +2549,9 @@
 }
 
 @media print {
-  /* Keep the page heading and authored copy; omit decorative artwork. */
-  .event-hero__figure,
+  /* Keep the page heading and authored copy; omit decorative artwork.
+     Two classes, so it outranks the hero layouts' display rules. */
+  .event-hero .event-hero__figure,
   .event-hero__veil,
   .event-hero__scrim,
   .no-print,
