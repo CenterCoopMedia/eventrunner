@@ -59,34 +59,24 @@ before `npm install`. Capture also needs Java 21 for the Firebase emulators.
 Use a fresh, task-owned emulator instance. The seed refuses an existing event
 other than the fictional Harborlight Forum.
 
-In terminal one, from the repository root:
+From the repository root, run the capture inside one emulator run. The run
+gives every emulator and the app's dev server a free port
+([`scripts/dev/emulators.cjs`](../scripts/dev/emulators.cjs)), so it can share
+a machine with another run, and the capture starts the dev server itself:
 
 ```sh
 source video/local-env.sh
-npm run firebase -- emulators:start --only firestore,storage,auth,functions --project demo-run-of-show
-```
-
-In terminal two:
-
-```sh
-source video/local-env.sh
-npm --prefix video run seed
-npm run dev -w apps/web -- --host 127.0.0.1 --port 5173 --strictPort
-```
-
-In terminal three:
-
-```sh
-source video/local-env.sh
-npm --prefix video run capture -- --piece general-trailer
+node scripts/dev/emulators.cjs exec --only firestore,storage,auth,functions \
+  --project demo-run-of-show --app-url-env EVENT_PUBLIC_URL,EVENT_ALLOWED_ORIGINS \
+  "npm --prefix video run capture -- --piece general-trailer"
 ```
 
 That capture runs all three workflows in both formats, reseeding each format.
 Individual `--piece publish-page`, `save-schedule`, or `change-style` runs are
-also supported. Keep `GENERATED_DIR` and `E2E_MAIL_FILE` consistent across
-terminals if overriding them. The first-paint snapshot stays in external
-scratch storage, not in the application's committed generated files. Local
-sign-in reads console-delivered codes from the task's test inbox.
+also supported. Export any `GENERATED_DIR` or `E2E_MAIL_FILE` override before
+the run. The first-paint snapshot stays in external scratch storage, not in the
+application's committed generated files. Local sign-in reads console-delivered
+codes from the task's test inbox.
 
 Capture fixes time, locale, timezone, viewport, reduced motion and device scale.
 Every visible state comes from actual UI actions. No fabricated success screen

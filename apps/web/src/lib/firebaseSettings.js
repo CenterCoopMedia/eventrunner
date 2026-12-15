@@ -6,8 +6,8 @@ export const appCheckSiteKey = IS_DEMO ? '' : (import.meta.env.VITE_FIREBASE_APP
 export const appCheckEnabled = Boolean(appCheckSiteKey);
 export const useEmulators = import.meta.env.DEV && import.meta.env.VITE_USE_EMULATORS === 'true';
 export const storageBucketName = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ?? '';
-// The emulator ports: the free ports of an e2e run, which playwright.config.js
-// passes on (scripts/dev/emulators.cjs, #1982), else firebase.json.
+// The emulator ports: the free ports of the emulator run that started this
+// dev server (scripts/dev/emulators.cjs, #1982), else firebase.json.
 export const emulatorPorts = useEmulators ? {
   auth: Number(import.meta.env.VITE_AUTH_EMULATOR_PORT || emulators.auth.port),
   firestore: Number(import.meta.env.VITE_FIRESTORE_EMULATOR_PORT || emulators.firestore.port),

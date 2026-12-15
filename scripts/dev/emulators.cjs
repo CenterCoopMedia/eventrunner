@@ -7,30 +7,35 @@
  * repository's emulator run failed with "port taken".
  *
  *   node scripts/dev/emulators.cjs exec --only firestore,storage \
- *     --project demo-run-of-show [--app-url-env NAME,NAME] "<command>"
+ *     --project demo-run-of-show [--config console/firebase.json] \
+ *     [--app-url-env NAME,NAME] "<command>"
  *
- * Every emulator in firebase.json (auth, firestore, storage, functions, ui)
+ * Every emulator in firebase.json, or in the --config file (auth, firestore, storage, functions, ui)
  * and every port firebase-tools otherwise picks itself (hub, logging, the
  * Firestore websocket, Eventarc, Cloud Tasks) gets a free port. One
  * variable per port pins it instead, for example FIRESTORE_EMULATOR_PORT=8080
  * (the full list is PIN_VARIABLES below). The chosen ports go into a
- * generated copy of firebase.json at the repository root, so its relative
- * paths still resolve, and the copy is deleted when the run ends.
+ * generated copy of that file in its own directory, so its relative paths
+ * still resolve, and the copy is deleted when the run ends. The command runs
+ * from the repository root.
  *
  * The command sees the hosts emulators:exec exports (FIRESTORE_EMULATOR_HOST,
  * FIREBASE_AUTH_EMULATOR_HOST, FIREBASE_STORAGE_EMULATOR_HOST,
- * FIREBASE_EMULATOR_HUB) plus FUNCTIONS_EMULATOR_HOST and E2E_APP_URL, a
- * free port for the Vite dev server unless E2E_APP_URL is already set.
+ * FIREBASE_EMULATOR_HUB) plus FUNCTIONS_EMULATOR_HOST, E2E_APP_URL, a free
+ * port for the Vite dev server unless E2E_APP_URL is already set, and
+ * VITE_AUTH_EMULATOR_PORT, VITE_FIRESTORE_EMULATOR_PORT and
+ * VITE_STORAGE_EMULATOR_PORT for a Vite dev server the command starts.
  * --app-url-env sets the named variables to that URL for the emulators too
  * (the Functions emulator reads EVENT_PUBLIC_URL). Each run also gets its own
  * TMPDIR: the Storage emulator keeps its files in os.tmpdir()/firebase/storage
  * and deletes them when it stops, under another run that may still use them.
  *
  * Readers of the ports: runPorts() and runAppUrl() below, used by
- * playwright.config.js and e2e/helpers.mjs; playwright.config.js passes the
- * browser ports to apps/web/src/lib/firebaseSettings.js as VITE_*_EMULATOR_PORT.
- * `firebase emulators:start` (the interactive dev loop) keeps firebase.json's
- * fixed ports.
+ * playwright.config.js, e2e/helpers.mjs, scripts/dev/invite-smoke.mjs and
+ * video/capture; the VITE_*_EMULATOR_PORT variables, read by
+ * apps/web/src/lib/firebaseSettings.js and console/web/src/firebase.js.
+ * `firebase emulators:start` keeps the fixed ports of its firebase.json, and
+ * every reader falls back to them outside a run.
  */
 const fs = require('node:fs');
 const net = require('node:net');
@@ -60,8 +65,8 @@ const PORT_SLOTS = [
 ];
 const PIN_VARIABLES = PORT_SLOTS.map(([, , variable]) => variable);
 
-function readBaseConfig() {
-  return JSON.parse(fs.readFileSync(BASE_CONFIG, 'utf8'));
+function readBaseConfig(file = BASE_CONFIG) {
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
 function pinnedPorts(env) {
@@ -160,35 +165,43 @@ function runTmpdir() {
 /** The variables the run adds for the emulators and the command. */
 function runEnv(ports, env, appUrlEnv, tmpdir) {
   const appUrl = env.E2E_APP_URL || `http://127.0.0.1:${ports.app}`;
-  const added = { E2E_APP_URL: appUrl, FUNCTIONS_EMULATOR_HOST: `127.0.0.1:${ports.functions}`, TMPDIR: tmpdir };
+  const added = {
+    E2E_APP_URL: appUrl,
+    FUNCTIONS_EMULATOR_HOST: `127.0.0.1:${ports.functions}`,
+    TMPDIR: tmpdir,
+    VITE_AUTH_EMULATOR_PORT: String(ports.auth),
+    VITE_FIRESTORE_EMULATOR_PORT: String(ports.firestore),
+    VITE_STORAGE_EMULATOR_PORT: String(ports.storage),
+  };
   for (const name of appUrlEnv) added[name] = appUrl;
   return added;
 }
 
 function parseArgs(argv) {
   const [mode, ...rest] = argv;
-  const options = { appUrlEnv: [] };
+  const options = { appUrlEnv: [], config: BASE_CONFIG };
   while (rest.length > 1 && rest[0].startsWith('--')) {
     const flag = rest.shift();
     const value = rest.shift();
     if (flag === '--only') options.only = value;
     else if (flag === '--project') options.project = value;
+    else if (flag === '--config') options.config = path.resolve(ROOT, value);
     else if (flag === '--app-url-env') options.appUrlEnv = value.split(',').filter(Boolean);
     else throw new Error(`Unknown option ${flag}.`);
   }
   if (mode !== 'exec' || !options.only || !options.project || rest.length !== 1 || !rest[0]) {
-    throw new Error('usage: emulators.cjs exec --only <emulators> --project <id> [--app-url-env NAME,NAME] "<command>"');
+    throw new Error('usage: emulators.cjs exec --only <emulators> --project <id> [--config <firebase.json>] [--app-url-env NAME,NAME] "<command>"');
   }
   return { ...options, command: rest[0] };
 }
 
 async function exec(argv) {
-  const { only, project, appUrlEnv, command } = parseArgs(argv);
+  const { only, project, config: baseConfig, appUrlEnv, command } = parseArgs(argv);
   // Known race (coordinator ruling, Dec. 14, 2026): a port is free when
   // probed, and a run starting at the same moment can take it before
   // firebase-tools binds it. That run fails with "port taken".
-  const { config, ports } = runConfig(readBaseConfig(), process.env, await freePorts(PORT_SLOTS.length));
-  const configFile = path.join(ROOT, `.firebase-emulators-${process.pid}-${crypto.randomUUID()}.json`);
+  const { config, ports } = runConfig(readBaseConfig(baseConfig), process.env, await freePorts(PORT_SLOTS.length));
+  const configFile = path.join(path.dirname(baseConfig), `.firebase-emulators-${process.pid}-${crypto.randomUUID()}.json`);
   const tmpdir = runTmpdir();
   fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' });
   try {

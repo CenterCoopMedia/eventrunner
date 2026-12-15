@@ -23,16 +23,17 @@
  *   though the accepting account's own replay stays idempotent → admin
  *   approves → speakers_public appears carrying no pipeline fields.
  *
- * Prerequisites (all credential-free / demo-project):
- *   firebase emulators:start --only functions,firestore,auth \
- *     --project demo-run-of-show > emulator.log 2>&1
- *   with EVENT_EMAIL_PROVIDER=console, EVENT_PUBLIC_URL, and
- *   EVENT_ALLOWED_ORIGINS exported for the functions runtime.
- *
- * Usage:
- *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 \
- *   FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
- *   node scripts/dev/invite-smoke.mjs --emulator-log /path/to/emulator.log
+ * Usage (all credential-free / demo-project): run it inside an emulator run,
+ * which gives every emulator a free port and exports the hosts this script
+ * reads (scripts/dev/emulators.cjs), and point --emulator-log at the run's
+ * own output:
+ *   EVENT_EMAIL_PROVIDER=console node scripts/dev/emulators.cjs exec \
+ *     --only functions,firestore,auth --project demo-run-of-show \
+ *     --app-url-env EVENT_PUBLIC_URL,EVENT_ALLOWED_ORIGINS \
+ *     "node scripts/dev/invite-smoke.mjs --emulator-log emulator.log" \
+ *     > emulator.log 2>&1
+ * Outside a run (firebase emulators:start), export FIRESTORE_EMULATOR_HOST
+ * and FIREBASE_AUTH_EMULATOR_HOST; Functions is then on firebase.json's port.
  *
  * Exits 0 and prints "SMOKE OK" when every step passes; exits 1 with a
  * diagnostic otherwise.
@@ -44,6 +45,7 @@ import { pathToFileURL } from 'node:url';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import emulatorRun from './emulators.cjs';
 
 const LOOPBACK_EMULATOR = /^(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/;
 
@@ -73,7 +75,7 @@ function parseArgs(argv) {
   const out = {
     projectId: process.env.EVENT_FIREBASE_PROJECT_ID || 'demo-run-of-show',
     region: process.env.EVENT_FIREBASE_REGION || 'us-central1',
-    functionsPort: 5001,
+    functionsPort: emulatorRun.runPorts().functions,
     authHost: process.env.FIREBASE_AUTH_EMULATOR_HOST || '',
     emulatorLog: null,
     timeoutMs: 30000,
