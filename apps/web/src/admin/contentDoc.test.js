@@ -528,7 +528,7 @@ describe('blockPlacements (issue 2022)', () => {
     published('faq', { label: 'FAQ', sections: [{ id: 'shared', label: 'Getting here' }] }),
   ];
   it('names the page and section, every page that reuses the section, or no page', () => {
-    expect(blockPlacements({ section: 'hero' }, pages)).toEqual([{ pageId: 'home', page: 'Home', sectionId: 'hero', section: 'Hero' }]);
+    expect(blockPlacements({ section: 'hero' }, pages)).toEqual([{ pageId: 'home', page: 'Home', sectionId: 'hero', section: 'Hero', inDraft: true }]);
     expect(blockPlacements({ section: 'shared' }, pages).map(({ page, section }) => `${page} › ${section}`))
       .toEqual(['Travel › Shared', 'FAQ › Getting here']);
     expect(blockPlacements({ section: 'gone' }, pages)).toEqual([]);
@@ -536,20 +536,42 @@ describe('blockPlacements (issue 2022)', () => {
   });
   it('keeps a section the page draft removes, while it is still live', () => {
     const rows = [{ id: 'faq', live: { label: 'FAQ', sections: [{ id: 'old', label: 'Old' }] }, current: { label: 'FAQ', sections: [] } }];
-    expect(blockPlacements({ section: 'old' }, rows)).toEqual([{ pageId: 'faq', page: 'FAQ', sectionId: 'old', section: 'Old', liveOnly: true }]);
+    expect(blockPlacements({ section: 'old' }, rows)).toEqual([{ pageId: 'faq', page: 'FAQ', sectionId: 'old', section: 'Old', inDraft: false, liveOnly: true }]);
   });
   it('marks a section only the page draft has, and the footer section as on every page', () => {
     const rows = [
       { id: 'faq', live: { label: 'FAQ', sections: [] }, current: { label: 'FAQ', sections: [{ id: 'new', label: 'New' }] } },
       { id: 'home', live: { label: 'Home', sections: [{ id: 'footer', label: 'Footer links' }] }, current: { label: 'Home', sections: [{ id: 'footer', label: 'Footer links' }] } },
     ];
-    expect(blockPlacements({ section: 'new' }, rows)).toEqual([{ pageId: 'faq', page: 'FAQ', sectionId: 'new', section: 'New', draftOnly: true }]);
-    expect(blockPlacements({ section: 'footer' }, rows)).toEqual([{ pageId: 'home', page: 'Home', sectionId: 'footer', section: 'Footer links', siteWide: true }]);
+    expect(blockPlacements({ section: 'new' }, rows)).toEqual([{ pageId: 'faq', page: 'FAQ', sectionId: 'new', section: 'New', inDraft: true, draftOnly: true }]);
+    expect(blockPlacements({ section: 'footer' }, rows)).toEqual([{ pageId: 'home', page: 'Home', sectionId: 'footer', section: 'Footer links', inDraft: true, siteWide: true }]);
   });
   it('puts a hero block on Home even without a hero section', () => {
     const rows = [published('home', { label: 'Start', sections: [] })];
-    expect(blockPlacements({ section: 'hero' }, rows)).toEqual([{ pageId: 'home', page: 'Start', sectionId: 'hero', section: 'Hero', implicit: true }]);
-    expect(blockPlacements({ section: 'hero' }, pages)).toEqual([{ pageId: 'home', page: 'Home', sectionId: 'hero', section: 'Hero' }]);
+    expect(blockPlacements({ section: 'hero' }, rows)).toEqual([{ pageId: 'home', page: 'Start', sectionId: 'hero', section: 'Hero', inDraft: false, implicit: true }]);
+    expect(blockPlacements({ section: 'hero' }, pages)).toEqual([{ pageId: 'home', page: 'Home', sectionId: 'hero', section: 'Hero', inDraft: true }]);
+  });
+  it('follows only whether Home is shown for a hero block, whatever its sections say (issue 2048)', () => {
+    const withHero = { label: 'Home', sections: [{ id: 'hero', label: 'Hero' }] };
+    // Published Home has no hero section and the draft adds one: the hero is already live.
+    expect(blockPlacements({ section: 'hero' }, [{ id: 'home', live: { label: 'Home', sections: [] }, current: withHero }])[0])
+      .toEqual({ pageId: 'home', page: 'Home', sectionId: 'hero', section: 'Hero', inDraft: true });
+    // The draft removes the hero section: Home still draws the hero after it is published.
+    expect(blockPlacements({ section: 'hero' }, [{ id: 'home', live: withHero, current: { label: 'Home', sections: [] } }])[0])
+      .toEqual({ pageId: 'home', page: 'Home', sectionId: 'hero', section: 'Hero', inDraft: false });
+  });
+  it('marks switched-off sections and hidden pages as not shown, or as shown only in one revision (issue 2048)', () => {
+    const off = { id: 'old', label: 'Old', visible: false };
+    const on = { id: 'old', label: 'Old' };
+    // Switched off on the live page, removed in the draft: shown in neither.
+    expect(blockPlacements({ section: 'old' }, [{ id: 'faq', live: { label: 'FAQ', sections: [off] }, current: { label: 'FAQ', sections: [] } }])[0])
+      .toMatchObject({ hidden: true, inDraft: false });
+    // Shown live, switched off in the draft: live only.
+    expect(blockPlacements({ section: 'old' }, [{ id: 'faq', live: { label: 'FAQ', sections: [on] }, current: { label: 'FAQ', sections: [off] } }])[0])
+      .toMatchObject({ liveOnly: true, inDraft: true });
+    // A hidden page hides its sections; the draft shows the page again.
+    expect(blockPlacements({ section: 'old' }, [{ id: 'faq', live: { label: 'FAQ', visible: false, sections: [on] }, current: { label: 'FAQ', sections: [on] } }])[0])
+      .toMatchObject({ draftOnly: true, inDraft: true });
   });
   it('names an untitled block by its type', () => {
     expect(contentBlockTitle({ blockType: 'banner' })).toBe('Banner');

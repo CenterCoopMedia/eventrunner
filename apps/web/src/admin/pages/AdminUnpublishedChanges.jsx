@@ -106,10 +106,11 @@ function PublishedLine({ rest }) {
 /** Up to this many places are listed in the row; more fold into a list. */
 const PLACES_SHOWN = 3;
 
-function placeWords({ page, section, liveOnly, draftOnly, siteWide }) {
+function placeWords({ page, section, liveOnly, draftOnly, hidden, siteWide }) {
   const where = siteWide ? `Every page › ${section}` : `${page} › ${section}`;
-  if (liveOnly) return `${where} (live; the page draft removes it)`;
+  if (liveOnly) return `${where} (live; the page draft takes it off)`;
   if (draftOnly) return `${where} (in the page draft; not live yet)`;
+  if (hidden) return `${where} (not shown to visitors)`;
   return where;
 }
 

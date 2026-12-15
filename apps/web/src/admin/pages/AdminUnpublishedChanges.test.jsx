@@ -318,9 +318,10 @@ describe('the Unpublished changes page', () => {
 
   it('says when a place is live only, in the draft only, or on every page (issue 2022)', () => {
     const at = { pageId: 'faq', page: 'FAQ', sectionId: 's', section: 'Getting here' };
-    expect(placementWords([{ ...at, liveOnly: true }])).toBe('FAQ › Getting here (live; the page draft removes it)');
+    expect(placementWords([{ ...at, liveOnly: true }])).toBe('FAQ › Getting here (live; the page draft takes it off)');
     expect(placementWords([{ ...at, draftOnly: true }])).toBe('FAQ › Getting here (in the page draft; not live yet)');
     expect(placementWords([{ ...at, page: 'Home', section: 'Footer links', siteWide: true }])).toBe('Every page › Footer links');
+    expect(placementWords([{ ...at, hidden: true }])).toBe('FAQ › Getting here (not shown to visitors)');
   });
 
   it('folds more than three places into a list (issue 2022)', async () => {

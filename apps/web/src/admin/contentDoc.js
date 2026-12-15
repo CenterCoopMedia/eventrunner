@@ -15,6 +15,7 @@ import { isSeedOwned } from 'shared/seed';
 import { MAX_ALT_LENGTH } from 'shared/imageCaption';
 import { blockWithReplacedImage } from './imageReplacement.js';
 import { FOOTER_SECTION_ID } from '../components/FooterLinkGroups.jsx';
+import { isSectionShown } from 'shared/page';
 
 /**
  * Mirrors functions/src/cms/content.cjs's DELETE_FIELD_SENTINEL exactly (a
@@ -374,16 +375,21 @@ function humanizeId(id) {
  * include the block's section, in the pages' order. A block reused across
  * pages has several; a block on no page has none (issue #2022).
  *
- * A section a page draft removes is still on the live page until that page
- * is published, so it stays listed with `liveOnly`; one only the draft has
- * is not live yet (`draftOnly`). Home's footer section is the footer on
- * every page (Layout.jsx), so it is `siteWide`. Home draws its hero
- * blocks even without a hero section (as `OrphanedContent.jsx` counts it),
- * so a hero block is always on Home, with `implicit` when no section says so.
+ * The marks say what visitors see, from the published page and its draft
+ * (issue #2048). A place is shown when its page is not hidden and its
+ * section is not switched off (`publicContentDoc` leaves both off the public
+ * page). `liveOnly`: shown now, and the page draft removes or hides it.
+ * `draftOnly`: not shown now; publishing the page draft shows it. `hidden`:
+ * shown in neither. Home's footer section is the footer on every page
+ * (Layout.jsx), so it is `siteWide`. Home draws its hero blocks whatever its
+ * sections say (as `OrphanedContent.jsx` counts it), so a hero block is
+ * always on Home, follows only whether Home is shown, and is `implicit` when
+ * no section names it. `inDraft` says the page draft has the section, which
+ * is what the block editor opens.
  *
  * @param {{ section?: unknown } | null | undefined} block a block or a row with its `section`
  * @param {Array<{ id: string, current?: object, live?: object }>} pages useAdminPages rows
- * @returns {Array<{ pageId: string, page: string, sectionId: string, section: string, liveOnly?: true, draftOnly?: true, siteWide?: true, implicit?: true }>}
+ * @returns {Array<{ pageId: string, page: string, sectionId: string, section: string, inDraft: boolean, liveOnly?: true, draftOnly?: true, hidden?: true, siteWide?: true, implicit?: true }>}
  */
 export function blockPlacements(block, pages = []) {
   const sectionId = typeof block?.section === 'string' ? block.section : null;
@@ -391,25 +397,36 @@ export function blockPlacements(block, pages = []) {
   const rows = pages ?? [];
   const find = (doc) => (doc?.sections ?? []).find((candidate) => candidate?.id === sectionId);
   const pageName = (doc) => [doc?.label, doc?.title].find((value) => typeof value === 'string' && value.trim())?.trim();
+  const pageShown = (doc) => Boolean(doc) && doc.visible !== false;
+  const homeHero = (row) => row?.id === 'home' && sectionId === 'hero';
+  const shownIn = (row, doc) => {
+    if (!pageShown(doc)) return false;
+    if (homeHero(row)) return true;
+    const section = find(doc);
+    return Boolean(section) && isSectionShown(section);
+  };
   const places = rows.flatMap((row) => {
     const current = find(row?.current);
-    const live = find(row?.live);
-    const section = current ?? live;
-    if (!section) return [];
-    const label = typeof section.label === 'string' && section.label.trim() ? section.label.trim() : humanizeId(sectionId);
+    const section = current ?? find(row?.live);
+    if (!section && !homeHero(row)) return [];
+    const label = typeof section?.label === 'string' && section.label.trim() ? section.label.trim() : (section ? humanizeId(sectionId) : 'Hero');
+    const live = shownIn(row, row?.live);
+    const draft = shownIn(row, row?.current);
     return [{
       pageId: row.id,
       page: pageName(row.current) ?? pageName(row.live) ?? 'Untitled page',
       sectionId,
       section: label,
-      ...(current ? null : { liveOnly: true }),
-      ...(current && !live ? { draftOnly: true } : null),
+      inDraft: Boolean(current),
+      ...(live && !draft ? { liveOnly: true } : null),
+      ...(!live && draft ? { draftOnly: true } : null),
+      ...(!live && !draft ? { hidden: true } : null),
       ...(row.id === 'home' && sectionId === FOOTER_SECTION_ID ? { siteWide: true } : null),
+      ...(section ? null : { implicit: true }),
     }];
   });
   if (sectionId === 'hero' && !places.some((place) => place.pageId === 'home')) {
-    const home = rows.find((row) => row?.id === 'home');
-    places.unshift({ pageId: 'home', page: pageName(home?.current) ?? 'Home', sectionId, section: 'Hero', implicit: true });
+    places.unshift({ pageId: 'home', page: 'Home', sectionId, section: 'Hero', inDraft: false, implicit: true });
   }
   return places;
 }
