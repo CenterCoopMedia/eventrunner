@@ -37,6 +37,7 @@ import { PullQuoteBudget } from '../components/blocks/pullQuoteBudget.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import LongReadOpening from '../components/editorial/LongReadOpening.jsx';
 import SectionIndexNav from '../components/SectionIndexNav.jsx';
+import { fragmentId } from '../components/ScrollReset.jsx';
 import SectionEditLink from '../components/SectionEditLink.jsx';
 import { blockMatchesQuery } from '../lib/blockSearchText.js';
 import { fieldVitalsEnabled } from '../lib/fieldVitals.js';
@@ -153,7 +154,7 @@ function filterSections(sections, query, timeline) {
 }
 
 export default function ContentPage() {
-  const { pathname } = useLocation();
+  const { pathname, hash, key } = useLocation();
   const { getPublicPage, timeline } = usePublicContent();
   const { text } = usePublicLanguage();
   const { eventConfig, features } = useEventConfig();
@@ -172,6 +173,16 @@ export default function ContentPage() {
     setQuery('');
     setSettledQuery('');
   }, [pathname]);
+
+  // A move on this page to a section the keyword filter hides (Back to an
+  // earlier contents link, a pasted #section link) shows the whole page
+  // again, so the fragment has a target; ScrollReset waits for it to draw.
+  useEffect(() => {
+    const id = fragmentId(hash);
+    if (!id || document.getElementById(id)) return;
+    setQuery('');
+    setSettledQuery('');
+  }, [key, hash]);
 
   // The debounce for the status text specifically (see STATUS_SETTLE_MS
   // above) — the visible filteredSections below stays driven by the raw

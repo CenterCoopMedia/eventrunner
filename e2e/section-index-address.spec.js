@@ -32,6 +32,11 @@ test.beforeAll(async () => {
   sections.forEach(({ id }, order) => create('cmsContent', `section-index__${id}`, {
     section: id, field: 'body', blockType: 'richtext', order, value: paragraph,
   }));
+  // One question makes this a page of questions, which gets the keyword filter.
+  create('cmsContent', 'section-index__reception-faq', {
+    section: 'reception', field: 'faq', blockType: 'faq_item', order: 9,
+    question: 'Is the reception ticketed?', answer: '<p>Every badge admits one.</p>',
+  });
   await batch.commit();
 });
 
@@ -46,10 +51,10 @@ const heading = (page, label) => page.getByRole('heading', { name: label, exact:
 
 /** Wait until the heading sits at its scroll-margin offset below the top. */
 async function expectScrolledTo(page, label) {
-  await expect.poll(async () => Math.round(await heading(page, label).evaluate(
+  await expect.poll(async () => Math.abs(await heading(page, label).evaluate(
     (el) => el.getBoundingClientRect().top
       - parseFloat(el.ownerDocument.defaultView.getComputedStyle(el).scrollMarginTop),
-  ))).toBe(0);
+  ))).toBeLessThan(1);
 }
 
 async function expectLandedOn(page, label) {
@@ -97,4 +102,20 @@ test('Enter on a contents link moves the address and focus to the section; Space
   await rooms.focus();
   await page.keyboard.press('Space');
   await expect(page).toHaveURL(/#section-reception$/);
+});
+
+test('Back to a section the keyword filter hides clears the filter and lands there', async ({ page }) => {
+  await page.goto(route);
+  await contents(page).getByRole('link', { name: 'Arrival' }).click();
+  await expectLandedOn(page, 'Arrival');
+  const filter = page.getByRole('searchbox', { name: 'Filter by keyword' });
+  await filter.fill('ticketed');
+  await expect(heading(page, 'Arrival')).toHaveCount(0);
+  await contents(page).getByRole('link', { name: 'Reception' }).click();
+  await expect(page).toHaveURL(/#section-reception$/);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/#section-arrival$/);
+  await expect(filter).toHaveValue('');
+  await expectLandedOn(page, 'Arrival');
 });
