@@ -21,11 +21,33 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isPubliclyVisibleSpeaker } from 'shared/speaker';
 import { adminDb } from './helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..');
 const answersFile = path.join(here, 'fixtures', 'answers.json');
+
+// onSpeakerWritten fills speakers_public after the seed returns. Wait until
+// it holds exactly the published speakers, so the snapshot is not partial.
+async function speakerProjectionsSettled() {
+  const deadline = Date.now() + 60_000;
+  for (;;) {
+    const [speakers, projections] = await Promise.all([
+      adminDb().collection('speakers').get(),
+      adminDb().collection('speakers_public').get(),
+    ]);
+    const want = speakers.docs.filter((doc) => isPubliclyVisibleSpeaker(doc.data())).map((doc) => doc.id);
+    const have = new Set(projections.docs.map((doc) => doc.id));
+    const missing = want.filter((id) => !have.has(id));
+    const extra = [...have].filter((id) => !want.includes(id));
+    if (missing.length === 0 && extra.length === 0) return;
+    if (Date.now() > deadline) {
+      throw new Error(`[e2e global-setup] speakers_public did not settle: missing ${missing.join(', ') || 'none'}; extra ${extra.join(', ') || 'none'}.`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
 
 function run(script, args) {
   execFileSync('node', [path.join(repoRoot, 'scripts', script), ...args], {
@@ -73,6 +95,7 @@ export default async function globalSetup() {
   // The first-paint snapshot, from the seeded data as a deploy builds it
   // (playwright.config.js, #2053).
   if (process.env.E2E_GENERATED_DIR) {
+    await speakerProjectionsSettled();
     console.log('[e2e global-setup] generate-content.cjs');
     run('generate-content.cjs', ['--out', process.env.E2E_GENERATED_DIR]);
   }
