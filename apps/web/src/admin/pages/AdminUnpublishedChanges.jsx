@@ -69,6 +69,8 @@ const RECENT_RUNS = 10;
 const FAILED_RUNS = 20;
 
 export const COUNT_ERROR = 'The changes could not be counted. Check your connection and try again.';
+const PAGES_UNREAD =
+  'The page list could not be read, so content blocks do not say which page they are on. Check your connection.';
 const STALE_LIST =
   'This list is out of date. Check your connection, or use Publish all for the latest changes.';
 const PART_WAY =
@@ -104,11 +106,15 @@ function PublishedLine({ rest }) {
 /** Up to this many places are listed in the row; more fold into a list. */
 const PLACES_SHOWN = 3;
 
+function placeWords({ page, section, liveOnly }) {
+  return liveOnly ? `${page} › ${section} (live; the page draft removes it)` : `${page} › ${section}`;
+}
+
 /** A content block's page and section, every place it is reused, or that it is on no page (issue #2022). */
 export function placementWords(placements) {
   if (placements.length === 0) return 'Not on any page';
   if (placements.length > PLACES_SHOWN) return `On ${placements.length} pages`;
-  return placements.map(({ page, section }) => `${page} › ${section}`).join('; ');
+  return placements.map(placeWords).join('; ');
 }
 
 function BlockPlacement({ placements }) {
@@ -119,7 +125,7 @@ function BlockPlacement({ placements }) {
     <details className={className}>
       <summary>{words}</summary>
       <ul className="mt-3xs list-disc ps-md">
-        {placements.map(({ pageId, page, section }) => <li key={pageId}>{page} › {section}</li>)}
+        {placements.map((place) => <li key={place.pageId}>{placeWords(place)}</li>)}
       </ul>
     </details>
   );
@@ -242,7 +248,7 @@ function usePublishRuns() {
 export default function AdminUnpublishedChanges() {
   const { ready, error, docsByCollection, counts, total, sentence } = useDirtyDrafts();
   useRecountWhenDrifted(ready && !error ? counts : null);
-  const { rows: pages, loading: pagesLoading, ready: pagesReady } = useAdminPages({ includeNavigationLinks: true });
+  const { rows: pages, ready: pagesReady, error: pagesError } = useAdminPages({ includeNavigationLinks: true });
   const { eventConfig } = useEventConfig();
   const timeZone = typeof eventConfig?.timezone === 'string' && eventConfig.timezone ? eventConfig.timezone : undefined;
   const runs = usePublishRuns();
@@ -376,8 +382,9 @@ export default function AdminUnpublishedChanges() {
       rows: group.rows.map((row) => ({
         ...row,
         name: versionRecordName(group.choice.id, docs.get(row.id), { full: true }),
-        // Only from a full page list: a partial one would call a block "on no page".
-        ...(group.choice.id === 'cmsContent' && pagesReady ? { placements: blockPlacements(row, pages) } : null),
+        // Only from a full, current page list: a partial or failed one would
+        // call a block "on no page" or name a page it has left.
+        ...(group.choice.id === 'cmsContent' && pagesReady && !pagesError ? { placements: blockPlacements(row, pages) } : null),
       })),
     };
   }).filter((group) => group.rows.length > 0 || resultKey === `collection:${group.choice.id}`);
@@ -563,7 +570,7 @@ export default function AdminUnpublishedChanges() {
         </TicketingConfirmation>
       ) : null}
 
-      {!ready || pagesLoading ? (
+      {!ready ? (
         error ? (
           <Notice tone="error" message={COUNT_ERROR} />
         ) : (
@@ -572,6 +579,7 @@ export default function AdminUnpublishedChanges() {
       ) : (
         <>
           {error ? <Notice tone="caution" message={STALE_LIST} /> : null}
+          {pagesError && groups.some((group) => group.choice.id === 'cmsContent') ? <Notice tone="caution" message={PAGES_UNREAD} /> : null}
           {total === 0 ? (
             <AdminEmptyState
               title="Nothing is waiting to be published"

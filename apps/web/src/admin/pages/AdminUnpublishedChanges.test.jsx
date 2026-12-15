@@ -24,10 +24,14 @@ vi.mock('../AdminLayout.jsx', async (importOriginal) => {
 });
 
 const adminSubscriptions = new Map();
+const adminFailures = new Map();
+// A test adds a collection here to hold back its first (empty) delivery.
+const heldCollections = new Set();
 vi.mock('../adminSource.js', () => ({
-  subscribeAdminCollection: (name, onNext) => {
+  subscribeAdminCollection: (name, onNext, onError) => {
     adminSubscriptions.set(name, onNext);
-    onNext([]);
+    adminFailures.set(name, onError);
+    if (!heldCollections.has(name)) onNext([]);
     return () => adminSubscriptions.delete(name);
   },
 }));
@@ -240,7 +244,10 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  heldCollections.clear();
+});
 
 describe('the Unpublished changes page', () => {
   it('waits for every collection, then says nothing is waiting', async () => {
@@ -265,7 +272,7 @@ describe('the Unpublished changes page', () => {
     expect(runs.failed.count).toBe(20);
   });
 
-  it('names an untitled block by its type, with its page and section, every page that reuses it, or no page (#2022)', async () => {
+  it('names an untitled block by its type, with its page and section, every page that reuses it, or no page (issue 2022)', async () => {
     await renderAt('/admin/unpublished');
     const page = (id, label, sections) => ({ id, label, path: `/${id}`, status: 'clean', sections });
     act(() => adminSubscriptions.get('cmsPages')([
@@ -286,6 +293,40 @@ describe('the Unpublished changes page', () => {
     expect(list.getAllByText('Not on any page').length).toBeGreaterThan(0);
     expect(list.queryByText('Content block')).toBeNull();
     expect(list.getAllByRole('link', { name: 'Banner' })[0]).toHaveAttribute('href', expect.stringContaining('/admin/pages/home'));
+  });
+
+  it('shows the drafts while the pages load, without saying where blocks are (issue 2022)', async () => {
+    heldCollections.add('cmsPages');
+    await renderAt('/admin/unpublished');
+    pushDrafts({ cmsContent: [{ ...block('lost', { value: undefined, blockType: 'image' }), id: 'gone__lost', section: 'gone' }] });
+    const list = within(screen.getByRole('region', { name: /^Content blocks with unpublished changes/ }));
+    expect(list.getAllByRole('link', { name: 'Image' }).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Not on any page')).toBeNull();
+    act(() => adminSubscriptions.get('cmsPages')([]));
+    expect(list.getAllByText('Not on any page').length).toBeGreaterThan(0);
+  });
+
+  it('says the page list failed instead of naming places from it (issue 2022)', async () => {
+    await renderAt('/admin/unpublished');
+    pushDrafts({ cmsContent: [{ ...block('lost', { value: undefined, blockType: 'cta' }), id: 'gone__lost', section: 'gone' }] });
+    expect(screen.getAllByText('Not on any page').length).toBeGreaterThan(0);
+    act(() => adminFailures.get('cmsPages')(new Error('offline')));
+    expect(screen.queryByText('Not on any page')).toBeNull();
+    expect(screen.getByText(/The page list could not be read/)).toBeInTheDocument();
+  });
+
+  it('folds more than three places into a list (issue 2022)', async () => {
+    await renderAt('/admin/unpublished');
+    pushDrafts({ cmsContent: [{ ...block('reused', { value: undefined, blockType: 'image' }), id: 'shared__reused', section: 'shared' }] });
+    const ids = ['a', 'b', 'c', 'd'];
+    act(() => adminSubscriptions.get('cmsPages')(ids.map((id) => ({
+      id, label: `Page ${id}`, path: `/${id}`, status: 'clean', sections: [{ id: 'shared', label: 'Getting here' }],
+    }))));
+    const list = within(screen.getByRole('region', { name: /^Content blocks with unpublished changes/ }));
+    const [summary] = list.getAllByText('On 4 pages');
+    expect(summary.tagName).toBe('SUMMARY');
+    const items = within(summary.closest('details')).getAllByRole('listitem').map((li) => li.textContent);
+    expect(items).toEqual(ids.map((id) => `Page ${id} › Getting here`));
   });
 
   it('(a) raises the figure and adds the row when a block is saved', async () => {

@@ -373,20 +373,39 @@ function humanizeId(id) {
  * include the block's section, in the pages' order. A block reused across
  * pages has several; a block on no page has none (issue #2022).
  *
+ * A section a page draft removes is still on the live page until that page
+ * is published, so it stays listed with `liveOnly`. Home draws its hero
+ * blocks even without a hero section (as `OrphanedContent.jsx` counts it),
+ * so a hero block is always on Home, with `implicit` when no section says so.
+ *
  * @param {{ section?: unknown } | null | undefined} block a block or a row with its `section`
- * @param {Array<{ id: string, current?: { label?: string, title?: string, sections?: Array<{ id: string, label?: string }> } }>} pages useAdminPages rows
- * @returns {Array<{ pageId: string, page: string, sectionId: string, section: string }>}
+ * @param {Array<{ id: string, current?: object, live?: object }>} pages useAdminPages rows
+ * @returns {Array<{ pageId: string, page: string, sectionId: string, section: string, liveOnly?: true, implicit?: true }>}
  */
 export function blockPlacements(block, pages = []) {
   const sectionId = typeof block?.section === 'string' ? block.section : null;
   if (!sectionId) return [];
-  return (pages ?? []).flatMap((row) => {
-    const section = (row?.current?.sections ?? []).find((candidate) => candidate?.id === sectionId);
+  const rows = pages ?? [];
+  const find = (doc) => (doc?.sections ?? []).find((candidate) => candidate?.id === sectionId);
+  const pageName = (doc) => [doc?.label, doc?.title].find((value) => typeof value === 'string' && value.trim())?.trim();
+  const places = rows.flatMap((row) => {
+    const current = find(row?.current);
+    const section = current ?? find(row?.live);
     if (!section) return [];
-    const page = [row.current.label, row.current.title].find((value) => typeof value === 'string' && value.trim())?.trim() ?? 'Untitled page';
     const label = typeof section.label === 'string' && section.label.trim() ? section.label.trim() : humanizeId(sectionId);
-    return [{ pageId: row.id, page, sectionId, section: label }];
+    return [{
+      pageId: row.id,
+      page: pageName(row.current) ?? pageName(row.live) ?? 'Untitled page',
+      sectionId,
+      section: label,
+      ...(current ? null : { liveOnly: true }),
+    }];
   });
+  if (sectionId === 'hero' && !places.some((place) => place.pageId === 'home')) {
+    const home = rows.find((row) => row?.id === 'home');
+    places.unshift({ pageId: 'home', page: pageName(home?.current) ?? 'Home', sectionId, section: 'Hero', implicit: true });
+  }
+  return places;
 }
 
 export function contentBlockTitle(doc) {

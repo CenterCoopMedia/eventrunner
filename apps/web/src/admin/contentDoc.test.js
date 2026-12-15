@@ -519,7 +519,7 @@ describe('previewContentDoc', () => {
   });
 });
 
-describe('blockPlacements (issue #2022)', () => {
+describe('blockPlacements (issue 2022)', () => {
   const pages = [
     { id: 'home', current: { label: 'Home', sections: [{ id: 'hero', label: 'Hero' }] } },
     { id: 'travel', current: { title: 'Travel', sections: [{ id: 'shared', label: '' }] } },
@@ -531,6 +531,15 @@ describe('blockPlacements (issue #2022)', () => {
       .toEqual(['Travel › Shared', 'FAQ › Getting here']);
     expect(blockPlacements({ section: 'gone' }, pages)).toEqual([]);
     expect(blockPlacements({}, pages)).toEqual([]);
+  });
+  it('keeps a section the page draft removes, while it is still live', () => {
+    const rows = [{ id: 'faq', live: { label: 'FAQ', sections: [{ id: 'old', label: 'Old' }] }, current: { label: 'FAQ', sections: [] } }];
+    expect(blockPlacements({ section: 'old' }, rows)).toEqual([{ pageId: 'faq', page: 'FAQ', sectionId: 'old', section: 'Old', liveOnly: true }]);
+  });
+  it('puts a hero block on Home even without a hero section', () => {
+    const rows = [{ id: 'home', current: { label: 'Start', sections: [] } }];
+    expect(blockPlacements({ section: 'hero' }, rows)).toEqual([{ pageId: 'home', page: 'Start', sectionId: 'hero', section: 'Hero', implicit: true }]);
+    expect(blockPlacements({ section: 'hero' }, pages)).toEqual([{ pageId: 'home', page: 'Home', sectionId: 'hero', section: 'Hero' }]);
   });
   it('names an untitled block by its type', () => {
     expect(contentBlockTitle({ blockType: 'banner' })).toBe('Banner');
