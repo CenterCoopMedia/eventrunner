@@ -64,7 +64,12 @@ export default function StripeTicketList({ call, kind, catalog, timezone, refres
       if (run !== runRef.current || !activeRef.current) return;
       setRows((previous) => appendCursor ? [...(previous || []), ...(result[kind] || [])] : result[kind] || []);
       setCursor(result.nextCursor || null);
-    } catch (err) { if (run === runRef.current && activeRef.current) setError(plannerMessage(err.message)); }
+    } catch (err) {
+      if (run !== runRef.current || !activeRef.current) return;
+      // Rows kept for a new sort no longer match it, nor does their cursor.
+      if (!appendCursor) { setRows(null); setCursor(null); }
+      setError(plannerMessage(err.message));
+    }
     finally { if (run === runRef.current && activeRef.current) { busyRef.current = false; setBusy(false); } }
   }, [call, kind]);
 

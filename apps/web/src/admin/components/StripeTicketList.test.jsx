@@ -59,6 +59,17 @@ describe('StripeTicketList order filters', () => {
     });
   });
 
+  it('drops the kept rows and their cursor when a new sort fails', async () => {
+    const call = vi.fn()
+      .mockResolvedValueOnce({ orders: [{ id: 'ord-newest', purchaserEmail: 'buyer@example.org' }], nextCursor: { createdAt: '2026-12-01T00:00:00.000Z', id: 'ord-newest' } })
+      .mockRejectedValueOnce(new Error('Network unavailable'));
+    render(<StripeTicketList call={call} kind="orders" catalog={null} timezone="UTC" refreshToken={0} onOpenOrder={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Created' }));
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'View order ord-newest for buyer@example.org' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Load more orders' })).not.toBeInTheDocument();
+  });
+
   it('retries a stalled orders read without letting the old response replace it', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     try {
