@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { useEffect, useRef, useState } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, Link } from 'react-router';
 import { inAppPath, useUnsavedNavigation } from './useUnsavedNavigation.js';
@@ -18,6 +19,31 @@ function Editor({ unsaved, blocked = false, onSignOut = () => {} }) {
           canDiscard={guard.canDiscard}
         />
       ) : null}
+    </>
+  );
+}
+
+// Like the real editors: the form is inert while the prompt is open, and
+// Escape in a field leaves in code.
+function FormEditor() {
+  const [title, setTitle] = useState('');
+  const guard = useUnsavedNavigation(title !== '');
+  const formRef = useRef(null);
+  useEffect(() => {
+    const form = formRef.current;
+    if (guard.pending) form.setAttribute('inert', '');
+    else form.removeAttribute('inert');
+    return () => form.removeAttribute('inert');
+  }, [guard.pending]);
+  return (
+    <>
+      <h1>Editor</h1>
+      <form ref={formRef} onKeyDown={(event) => { if (event.key === 'Escape') guard.leave('/other'); }}>
+        <Link to="/other">Back to the list</Link>
+        <label>Title <input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+        <button type="button">After</button>
+      </form>
+      {guard.pending ? <UnsavedChangesDialog onStay={guard.stay} onDiscard={guard.discard} canDiscard={guard.canDiscard} /> : null}
     </>
   );
 }
@@ -93,6 +119,64 @@ describe('useUnsavedNavigation', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(link).toHaveFocus();
     expect(screen.getByRole('heading', { name: 'Editor' })).toBeInTheDocument();
+  });
+
+  // #2004: the editor's inert form had not been released when the dialog
+  // returned focus, so focus fell to the page.
+  it('puts focus back in the field after Stay or Escape on the prompt, twice, and keeps the edits', () => {
+    render(
+      <MemoryRouter initialEntries={['/edit']}>
+        <Routes>
+          <Route path="/edit" element={<FormEditor />} />
+          <Route path="/other" element={<h1>Other page</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const field = screen.getByRole('textbox', { name: 'Title' });
+    fireEvent.change(field, { target: { value: 'Opening night' } });
+    for (const choose of ['Stay', 'Escape']) {
+      field.focus();
+      fireEvent.keyDown(field, { key: 'Escape' });
+      const stay = screen.getByRole('button', { name: 'Stay' });
+      expect(stay).toHaveFocus();
+      fireEvent.keyDown(stay, { key: 'Tab', shiftKey: true });
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Discard changes' }), { key: 'Tab' });
+      expect(stay).toHaveFocus();
+      if (choose === 'Stay') fireEvent.click(stay);
+      else fireEvent(screen.getByRole('alertdialog'), new Event('cancel', { cancelable: true }));
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(field).toHaveFocus();
+      expect(field).toHaveValue('Opening night');
+    }
+  });
+
+  it('puts focus on a clicked link after Stay, even when the click did not focus it', () => {
+    render(
+      <MemoryRouter initialEntries={['/edit']}>
+        <Routes>
+          <Route path="/edit" element={<FormEditor />} />
+          <Route path="/other" element={<h1>Other page</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Opening night' } });
+    const link = screen.getByRole('link', { name: 'Back to the list' });
+    for (let cycle = 0; cycle < 2; cycle += 1) {
+      document.body.focus();
+      fireEvent.click(link);
+      fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+      expect(link).toHaveFocus();
+    }
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Opening night');
+  });
+
+  it('puts focus on the page heading when the control that tried to leave can no longer take focus', () => {
+    renderEditor(true);
+    const link = screen.getByRole('link', { name: 'Other page' });
+    fireEvent.click(link);
+    link.setAttribute('hidden', '');
+    fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+    expect(screen.getByRole('heading', { name: 'Editor' })).toHaveFocus();
   });
 
   it('blocks reload while unsaved and lets a clean form reload', () => {
