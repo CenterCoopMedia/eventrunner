@@ -15,7 +15,7 @@ import { isSeedOwned } from 'shared/seed';
 import { MAX_ALT_LENGTH } from 'shared/imageCaption';
 import { blockWithReplacedImage } from './imageReplacement.js';
 import { FOOTER_SECTION_ID } from '../components/FooterLinkGroups.jsx';
-import { isNavigationLink, isPublicPage, isSectionShown } from 'shared/page';
+import { isNavigationLink, isPublicPage, isSectionShown, offSectionIds } from 'shared/page';
 
 /**
  * Mirrors functions/src/cms/content.cjs's DELETE_FIELD_SENTINEL exactly (a
@@ -383,8 +383,9 @@ function humanizeId(id) {
  * shown in neither. Home's footer section is the footer on every page
  * (Layout.jsx), so it is `siteWide`. Home draws its hero blocks even without
  * a hero section (as `OrphanedContent.jsx` counts it), so a hero block is
- * always on Home, and `implicit` when no section names it; a hero section
- * that is there still switches the hero off (`sectionStates`). `inDraft` says the page draft has the section, which
+ * always on Home, and `implicit` when no section names it. Whether the hero
+ * is off comes from `offSectionIds` over every page of that revision, the
+ * calculation the public site makes: another visible page can keep it on. `inDraft` says the page draft has the section, which
  * is what the block editor opens.
  *
  * @param {{ section?: unknown } | null | undefined} block a block or a row with its `section`
@@ -405,19 +406,21 @@ export function blockPlacements(block, pages = [], features) {
     return doc.visible === true && !isNavigationLink(page);
   };
   const homeHero = (row) => row?.id === 'home' && sectionId === 'hero';
-  const shownIn = (row, doc) => {
+  const heroOff = (key) => offSectionIds(rows.flatMap((row) => (row?.[key] ? [{ ...row[key], id: row.id }] : []))).has('hero');
+  const shownIn = (row, key) => {
+    const doc = row?.[key];
     if (!pageShown(row, doc)) return false;
+    if (homeHero(row)) return !heroOff(key);
     const section = find(doc);
-    if (!section) return homeHero(row);
-    return isSectionShown(section);
+    return Boolean(section) && isSectionShown(section);
   };
   const places = rows.flatMap((row) => {
     const current = find(row?.current);
     const section = current ?? find(row?.live);
     if (!section && !homeHero(row)) return [];
     const label = typeof section?.label === 'string' && section.label.trim() ? section.label.trim() : (section ? humanizeId(sectionId) : 'Hero');
-    const live = shownIn(row, row?.live);
-    const draft = shownIn(row, row?.current);
+    const live = shownIn(row, 'live');
+    const draft = shownIn(row, 'current');
     return [{
       pageId: row.id,
       page: pageName(row.current) ?? pageName(row.live) ?? 'Untitled page',

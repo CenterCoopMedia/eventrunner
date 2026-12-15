@@ -568,6 +568,13 @@ describe('blockPlacements (issue 2022)', () => {
     expect(blockPlacements({ section: 'hero' }, [{ id: 'home', live: heroOff, current: { visible: true, label: 'Home', sections: [] } }])[0])
       .toMatchObject({ draftOnly: true, inDraft: false });
   });
+  it('keeps the hero shown when Home switches it off but another visible page shows a hero section (issue 2048)', () => {
+    const home = { visible: true, label: 'Home', sections: [{ id: 'hero', label: 'Hero', visible: false }] };
+    const promo = { visible: true, label: 'Promo', sections: [{ id: 'hero', label: 'Hero' }] };
+    const rows = [{ id: 'home', live: home, current: home }, { id: 'promo', live: promo, current: promo }];
+    // The public site keeps 'hero' blocks on, and Home draws them itself.
+    expect(blockPlacements({ section: 'hero' }, rows)[0]).toEqual({ pageId: 'home', page: 'Home', sectionId: 'hero', section: 'Hero', inDraft: true });
+  });
   it("counts a page whose route's feature is off as not shown (issue 2048)", () => {
     const doc = { visible: true, label: 'Updates', sections: [{ id: 'news', label: 'News' }] };
     const rows = [{ id: 'updates', live: doc, current: doc }];
