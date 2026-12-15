@@ -151,15 +151,25 @@
 
   /* The bar: days, search and filters, kept in reach under the header. It
      is solid ground with a rule under it, never a shadow or a blur (motion
-     contract). --site-top-block-size is the sticky header's height where
-     the header sticks, and zero where it does not. */
+     contract). The header sticks only where movement is on, so only there
+     does the bar sit the header's height down (hooks/useSiteTopBlockSize). */
+  .schedule-screen--cards {
+    --schedule-stick: 0px;
+  }
+  [data-movement] .schedule-screen--cards {
+    --schedule-stick: var(--site-top-block-size, 0px);
+  }
   .schedule-screen--cards .schedule-bar {
     position: sticky;
-    inset-block-start: var(--site-top-block-size, 0px);
+    inset-block-start: var(--schedule-stick);
     z-index: 20;
     background-color: var(--schedule-bar-ground);
     border-block-end: 1px solid rgb(var(--rule-hairline-rgb));
     padding-block: var(--space-xs);
+    /* The ground reaches a little past the content edge, so a drawn card's
+       offset edge (-4px) scrolling under the bar does not show beside it. */
+    margin-inline: calc(-1 * var(--space-xs));
+    padding-inline: var(--space-xs);
   }
   /* Days beside search and sort on one row; the chips under them. */
   .schedule-screen--cards .schedule-bar {
@@ -196,6 +206,20 @@
     margin-block-start: var(--space-xs);
   }
   .schedule-screen--cards .schedule-bar .schedule-facets[hidden] { display: none; }
+  /* Phone: two rows, in reading order. The days and the search share the
+     first; sort and the Filters toggle the second; the opened filters
+     below. The wrappers step aside (they carry no role), so each control
+     wraps as its own piece. */
+  @media (max-width: 39.99rem) {
+    .schedule-screen--cards .schedule-bar { column-gap: var(--space-xs); }
+    .schedule-screen--cards .schedule-bar .schedule-controls,
+    .schedule-screen--cards .schedule-bar .schedule-toolbar { display: contents; }
+    .schedule-screen--cards .schedule-bar .schedule-days { flex: 0 0 auto; }
+    .schedule-screen--cards .schedule-bar .schedule-search { flex: 1 1 9rem; min-inline-size: 0; }
+    .schedule-screen--cards .schedule-bar .schedule-toolbar__actions,
+    .schedule-screen--cards .schedule-bar .schedule-facets { flex: 1 0 100%; }
+    .schedule-screen--cards .schedule-bar .schedule-facets { margin-block-start: 0; }
+  }
   .schedule-screen--cards .schedule-bar .schedule-facet + .schedule-facet { margin-block-start: 0; }
   .schedule-screen--cards .schedule-tools {
     display: flex;
@@ -440,7 +464,7 @@
     align-items: flex-end;
     align-self: start;
     position: sticky;
-    inset-block-start: calc(var(--site-top-block-size, 0px) + var(--schedule-bar-block-size, 7rem));
+    inset-block-start: calc(var(--schedule-stick) + var(--schedule-bar-block-size, 10rem));
     gap: var(--space-3xs);
   }
   .schedule-slot__clock { font-size: 2.25rem; }

@@ -18,6 +18,7 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useMyBookmarks } from '../hooks/useMyBookmarks.js';
 import { useBookmarkCounts } from '../hooks/useBookmarkCounts.js';
 import { useEventClock } from '../hooks/useEventClock.js';
+import { useSiteTopBlockSize } from '../hooks/useSiteTopBlockSize.js';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import SystemPage from '../components/SystemPage.jsx';
@@ -240,6 +241,9 @@ export default function Schedule() {
   // Each format keeps one color slot across days and in the filter bar.
   const cardLayout = resolveSiteStyle(theme).scheduleLayout === 'cards';
   const typeSlots = useMemo(() => sessionTypeSlots(formatOptions.map((option) => option.value)), [formatOptions]);
+  // The cards' bar sticks under the header, so it needs the header's height.
+  const screenRef = useRef(null);
+  useSiteTopBlockSize(screenRef, cardLayout && sessionsByDay.size > 0);
   const formatChoices = useMemo(() => (cardLayout
     ? formatOptions.map((option) => ({
         value: option.value,
@@ -567,7 +571,7 @@ export default function Schedule() {
           {/* The screen view and the printed programme are two views of the
               same day, and exactly one of them is ever in the layout — and
               in the accessibility tree — at a time. */}
-          <div className={cardLayout ? 'schedule-screen schedule-screen--cards' : 'schedule-screen'}>
+          <div ref={screenRef} className={cardLayout ? 'schedule-screen schedule-screen--cards' : 'schedule-screen'}>
             {/* Days, search and filters: one bar, which the session-card
                 layout keeps in reach at the top while the day scrolls. */}
             <div className="schedule-bar no-print">
