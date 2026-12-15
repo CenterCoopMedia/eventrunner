@@ -52,7 +52,7 @@ import {
 } from '../lib/scheduleView.js';
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
-import { formatDayDate, zonedDateTime, zoneLabel } from '../lib/eventTime.js';
+import { formatDayDate, publicDayName, zonedDateTime, zoneLabel } from '../lib/eventTime.js';
 import { schedulePlainText } from '../lib/scheduleText.js';
 import { copyTextToClipboard } from '../lib/clipboard.js';
 import { SUPPRESS_STYLE_ID } from '../lib/modeRuntime.js';
@@ -512,7 +512,7 @@ export default function Schedule() {
                       onClick={() => updateView({ day: day.id })}
                       className={dayClass(isActive)}
                     >
-                      {day.label}
+                      {publicDayName(day, days, language)}
                     </button>
                   );
                 })}
@@ -676,7 +676,7 @@ export default function Schedule() {
                 variant="folio"
                 level={2}
                 id={`day-${activeDay.id}`}
-                title={activeDay.label}
+                title={publicDayName(activeDay, days, language)}
                 folio={
                   <>
                     {/* "PLATE III · SATURDAY 14 MARCH" (visual story, Field

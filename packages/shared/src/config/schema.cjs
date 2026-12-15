@@ -295,7 +295,8 @@ function validateEventConfig(event) {
       if (cur.date < prev.date) {
         errors.push(`days[${i}].date: Day ${i + 1} is dated before Day ${i}. List the days in date order.`);
       } else if (cur.date === prev.date
-        && HHMM_RE.test(prev.endTime) && HHMM_RE.test(cur.startTime)
+        && typeof prev.endTime === 'string' && HHMM_RE.test(prev.endTime)
+        && typeof cur.startTime === 'string' && HHMM_RE.test(cur.startTime)
         && cur.startTime < prev.endTime) {
         errors.push(`days[${i}].startTime: Day ${i + 1} starts before Day ${i} ends on the same date. Start it at ${clockText(prev.endTime)} or later, or give it a later date.`);
       }

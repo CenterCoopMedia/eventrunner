@@ -173,6 +173,19 @@ export function eventDateRangeLabel(eventConfig, language) {
 }
 
 /**
+ * What a day is called on the public schedule: its label, with its hours
+ * when another day has the same date (a main day and an evening event,
+ * issue 1994), so two parts of one date read apart. A day with no label is
+ * called by its hours.
+ */
+export function publicDayName(day, days, language) {
+  const label = typeof day?.label === 'string' ? day.label.trim() : '';
+  const shared = days.some((other) => other !== day && other?.date === day?.date);
+  const hours = shared || !label ? formatDayHours(day?.startTime, day?.endTime, language) : null;
+  return [label, hours].filter(Boolean).join(' · ');
+}
+
+/**
  * A configured day's date as display copy ("Thursday, October 15"),
  * evaluated on the event's wall clock. Null when unresolvable.
  */

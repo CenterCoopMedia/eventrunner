@@ -194,6 +194,12 @@ test('validateEventConfig keeps days in time order and allows two parts of one d
     ['days[1].date: Day 2 is dated before Day 1. List the days in date order.']);
   assert.deepEqual(days(['2027-03-12', '08:30', '17:00'], ['2027-03-12', '16:00', '19:30']).errors,
     ['days[1].startTime: Day 2 starts before Day 1 ends on the same date. Start it at 5:00 PM or later, or give it a later date.']);
+  // A time that is not a string is refused as a time, not thrown on.
+  const odd = validateEventConfig({ ...VALID_EVENT, days: [
+    { id: 'day-1', date: '2027-03-12', startTime: '08:30', endTime: ['17:00'] },
+    { id: 'day-2', date: '2027-03-12', startTime: '16:00', endTime: '19:30' },
+  ] });
+  assert.deepEqual(odd.errors, ['days[0].endTime: must match HH:MM']);
   // Out of order on one date is the same refusal: the evening listed first.
   assert.equal(days(['2027-03-12', '17:30', '19:30'], ['2027-03-12', '08:30', '17:00']).errors[0].startsWith('days[1].startTime:'), true);
 });
