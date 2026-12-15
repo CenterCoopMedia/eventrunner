@@ -46,4 +46,13 @@ describe('listeners wait for the server on a cache-only "missing", issue 2058', 
     listener.next(missing(false));
     expect(onNext).toHaveBeenCalledWith(none);
   });
+
+  // A note written offline exists in the cache, so it passes at once.
+  it('passes a note that exists only in the cache', async () => {
+    const onNext = vi.fn();
+    subscribeSessionNote('u1', 's1', onNext);
+    await vi.waitFor(() => expect(listeners).toHaveLength(1));
+    listeners[0].next({ exists: () => true, data: () => ({ text: 'written offline' }), metadata: { fromCache: true, hasPendingWrites: true } });
+    expect(onNext).toHaveBeenCalledWith('written offline');
+  });
 });
