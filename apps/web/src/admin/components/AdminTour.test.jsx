@@ -153,11 +153,15 @@ describe('AdminTour', () => {
     }
   });
 
-  // #2002: settings pages save straight to the live site, so the tour does
-  // not call every saved change a draft.
-  it('says that content saves as a draft and settings update the live site', () => {
+  // #2002, #2008: only a saved content record waits for Publish. Settings,
+  // live updates, deletes and the rest reach visitors at once.
+  it('says that only saved content waits for Publish and names what goes live at once', () => {
     renderTour();
-    expect(screen.getByText(/content is a draft/)).toHaveTextContent(/coming-soon page, .* updates the\s+live site at once/);
+    const line = screen.getByText(/keeps a draft/);
+    expect(line).toHaveTextContent(/Everything else changes the live site, or sends email, at once/);
+    for (const action of ['settings', 'live updates', 'the site banner', 'deleting a record']) {
+      expect(line).toHaveTextContent(action);
+    }
   });
 
   it('lists the sections a group step holds, in the rail’s words', () => {

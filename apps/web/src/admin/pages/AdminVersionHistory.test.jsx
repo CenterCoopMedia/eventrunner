@@ -208,6 +208,15 @@ describe('one record’s versions', () => {
     expect(new Set(callMock.mock.calls.map(([name]) => name))).toEqual(new Set(['cmsGetVersionHistory']));
   });
 
+  // #2008: the list's search and order come back with Back to the list.
+  it('returns to the list with the search and order it was opened from, and to the collection from a direct link', async () => {
+    await renderPage(`/admin/versions/${DOC_PATH}?q=work&sort=name`);
+    reportRecord();
+    expect(screen.getByRole('link', { name: 'Back to the list' })).toHaveAttribute('href', '/admin/versions?collection=cmsContent&q=work&sort=name');
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the list' }));
+    expect(screen.getByText('The record list')).toBeInTheDocument();
+  });
+
   it('heads the page with the record’s name, state and path, and says how many versions it shows', async () => {
     await renderPage();
     reportRecord();

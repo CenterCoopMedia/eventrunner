@@ -24,7 +24,7 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 // FOCUS. Load older versions moves focus to the first new version's
 // heading.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { pageEditRevision } from 'shared/page';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -43,7 +43,7 @@ import {
 } from '../components/formControls.jsx';
 import { summarizePublish } from '../publishResult.js';
 import AdminIconControl from '../components/AdminIconControl.jsx';
-import { versionRecordName } from './versionDisplay.js';
+import { versionListPath, versionRecordName } from './versionDisplay.js';
 import VersionEntry, { plural } from '../components/VersionEntry.jsx';
 import { deadMatter } from '../recordState.js';
 import { useAdminRecords } from '../useAdminRecords.js';
@@ -92,6 +92,7 @@ function RestoreConfirm({ entry, removed, collection, busy, disabled, error, onC
 
 export default function AdminVersionHistory() {
   const { collection, docId } = useParams();
+  const [searchParams] = useSearchParams();
   const choice = collectionChoice(collection);
   const docPath = choice ? `${choice.id}/${docId}` : null;
   const call = useAdminApi();
@@ -328,7 +329,7 @@ export default function AdminVersionHistory() {
   }
 
   const backLink = (
-    <Link to={`/admin/versions?collection=${choice?.id ?? ''}`} className={secondaryButtonClass}>
+    <Link to={versionListPath(choice?.id, searchParams)} state={{ versionRecord: docId }} className={secondaryButtonClass}>
       Back to the list
     </Link>
   );

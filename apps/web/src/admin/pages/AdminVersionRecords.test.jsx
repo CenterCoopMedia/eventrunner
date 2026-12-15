@@ -5,7 +5,8 @@
 // the router holds, and how it got there.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router';
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigationType, useParams, useSearchParams } from 'react-router';
+import { versionListPath } from './versionDisplay.js';
 
 const listeners = new Map();
 const subscribed = [];
@@ -77,6 +78,29 @@ function renderPage(path = '/admin/versions') {
             </>
           )}
         />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+// A stand-in for a record's page with the real Back to the list address.
+function RecordStub() {
+  const { collection, docId } = useParams();
+  const [params] = useSearchParams();
+  return (
+    <>
+      <h1>{`Versions of ${docId}`}</h1>
+      <Link to={versionListPath(collection, params)} state={{ versionRecord: docId }}>Back to the list</Link>
+    </>
+  );
+}
+
+function renderWithRecords(entry) {
+  return render(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/admin/versions" element={<><AdminVersionRecords /><LocationProbe /></>} />
+        <Route path="/admin/versions/:collection/:docId" element={<RecordStub />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -168,6 +192,36 @@ describe('the record list', () => {
     renderPage('/admin/versions?collection=cmsTimeline');
     expect(screen.getByRole('combobox', { name: 'Content type' })).toHaveValue('cmsTimeline');
     expect(subscribed).toEqual(['cmsTimeline', 'cmsTimeline_drafts']);
+  });
+
+  // #2008: Back to the list from a record kept the collection only.
+  it('carries the search and the order into each record link', () => {
+    renderPage('/admin/versions?q=park&sort=name');
+    reportContent();
+    for (const link of within(table()).getAllByRole('link')) {
+      expect(link.getAttribute('href')).toMatch(/^\/admin\/versions\/cmsContent\/[^?]+\?q=park&sort=name$/);
+    }
+  });
+
+  it('opens two records in a row from one search and comes back to it each time, focus on the row', () => {
+    renderWithRecords('/admin/versions?q=e&sort=name');
+    reportContent();
+    const names = recordLinks();
+    expect(names.length).toBeGreaterThan(1);
+    for (const name of names.slice(0, 2)) {
+      fireEvent.click(within(table()).getByRole('link', { name }));
+      fireEvent.click(screen.getByRole('link', { name: 'Back to the list' }));
+      reportContent();
+      expect(location()).toBe('/admin/versions?collection=cmsContent&q=e&sort=name');
+      expect(searchField()).toHaveValue('e');
+      expect(within(table()).getByRole('link', { name })).toHaveFocus();
+    }
+  });
+
+  it('puts focus on the search field when the record it came back from is not listed', () => {
+    renderWithRecords({ pathname: '/admin/versions', search: '?q=park', state: { versionRecord: 'not-listed' } });
+    reportContent();
+    expect(searchField()).toHaveFocus();
   });
 
   it('searches names and ids without regard to case, keeping the search in the URL by replacement', () => {

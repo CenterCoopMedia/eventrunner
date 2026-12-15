@@ -15,8 +15,8 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 // THE FIGURE SENTENCE, NOT A TILE. One stated line says how many records
 // are shown and in what order.
 import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
-import { useId, useMemo, useRef } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useEffect, useId, useMemo, useRef } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import AdminPageHeader, {
   AdminEmptyState,
@@ -45,7 +45,7 @@ import {
 } from '../versionHistory.js';
 
 import AdminIconControl from '../components/AdminIconControl.jsx';
-import { versionRecordName } from './versionDisplay.js';
+import { versionRecordName, versionRecordPath } from './versionDisplay.js';
 
 const SORTS = Object.freeze({ published: 'Most recently published', name: 'Name, A to Z' });
 
@@ -121,6 +121,20 @@ export default function AdminVersionRecords() {
     return [...matching].sort(sort === 'name' ? byName : byPublished);
   }, [all, needle, sort]);
 
+  // Back to the list from a record puts focus on that record's row (#2008).
+  // A record no longer in the list hands focus to the search field.
+  const returnedFrom = useLocation().state?.versionRecord ?? null;
+  const returnedRef = useRef(false);
+  useEffect(() => {
+    if (!returnedFrom || returnedRef.current || !records.ready) return;
+    const form = formRef.current;
+    const row = form?.ownerDocument.querySelector(`[data-version-record="${CSS.escape(returnedFrom)}"]`);
+    const target = row ?? form?.querySelector('input[type="search"]');
+    if (!target) return;
+    returnedRef.current = true;
+    target.focus();
+  }, [returnedFrom, records.ready, shown, removed]);
+
   /** Write one URL key; an empty value or the default removes it. */
   function writeParam(key, value, { replace = false } = {}) {
     const next = new URLSearchParams(searchParams);
@@ -135,7 +149,7 @@ export default function AdminVersionRecords() {
   }
 
   const recordName = (row) => (
-    <Link to={`/admin/versions/${collection}/${encodeURIComponent(row.id)}`} className={`${rowTitleLinkClass} wrap-anywhere`}>{row.name}</Link>
+    <Link to={versionRecordPath(collection, row.id, searchParams)} data-version-record={row.id} className={`${rowTitleLinkClass} wrap-anywhere`}>{row.name}</Link>
   );
   // A hidden live version is on no public page, so the list says so beside
   // the state, as the Pages list does.
@@ -281,7 +295,7 @@ export default function AdminVersionRecords() {
               <ul className="divide-y divide-admin-rule-hairline">
                 {removed.map((entry) => (
                   <li key={entry.id} className="flex flex-wrap items-baseline justify-between gap-xs py-sm">
-                    <Link to={`/admin/versions/${collection}/${encodeURIComponent(entry.id)}`} className={`${rowTitleLinkClass} min-w-0 wrap-anywhere`}>{entry.name}</Link>
+                    <Link to={versionRecordPath(collection, entry.id, searchParams)} data-version-record={entry.id} className={`${rowTitleLinkClass} min-w-0 wrap-anywhere`}>{entry.name}</Link>
                     <span className="text-admin-sm text-admin-ink-secondary">{`Version ${entry.revision} · ${formatPublishedAt(entry.publishedMs, timeZone) ?? 'Publish time not recorded'}`}</span>
                   </li>
                 ))}
