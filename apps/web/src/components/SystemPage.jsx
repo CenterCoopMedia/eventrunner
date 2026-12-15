@@ -24,7 +24,7 @@
 //
 // A custom page has no core component, so it ignores `slot` entirely and
 // keeps full block composition (ContentPage.jsx). Nothing here reaches it.
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePageSectionBlocks } from '../lib/usePageSectionBlocks.js';
@@ -32,6 +32,7 @@ import SectionBlocks from './blocks/SectionBlocks.jsx';
 import { blocksDrawNow, loadBlockRenderers } from './blocks/registry.jsx';
 import { PullQuoteBudget } from './blocks/pullQuoteBudget.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
+import { sectionNaming } from './sectionNaming.jsx';
 import SectionEditLink from './SectionEditLink.jsx';
 import { resolvePageLayout, sectionLayoutOf, sectionsBySlot, statedPageLayout } from '../lib/pageLayout.js';
 
@@ -82,6 +83,7 @@ import { resolvePageLayout, sectionLayoutOf, sectionsBySlot, statedPageLayout } 
  * }} props
  */
 function SlotSections({ pageId, sections, getSectionBlocks, renderSection }) {
+  const uid = useId();
   const drawn = sections
     .map((section) => {
       const blocks = getSectionBlocks(section.id);
@@ -89,21 +91,23 @@ function SlotSections({ pageId, sections, getSectionBlocks, renderSection }) {
       const custom = renderSection ? renderSection(section, blocks, editLink) : undefined;
       if (custom !== undefined) return { section, node: custom };
       if (blocks.length === 0) return { section, node: null };
+      const naming = sectionNaming({ id: `section-${section.id}`, title: section.label, lang: section.publicLanguage, hidden: section.hideLabel === true, blocks }, uid);
       return {
         section,
         node: (
-          <section aria-labelledby={`section-${section.id}`} className="page-section">
+          <section {...naming.section} className="page-section">
+            {naming.name}
             {/* The head runs to the stage: a section boundary is the
                 width of the page it opens. */}
-            <SectionHead level={2} id={`section-${section.id}`} title={section.label} lang={section.publicLanguage} hidden={section.hideLabel === true} action={editLink} />
+            {naming.head ? <SectionHead level={2} id={`section-${section.id}`} title={section.label} lang={section.publicLanguage} action={editLink} /> : null}
             {/* The blocks fill the same width as the head's rule
                 (issue #1469). */}
             <div className="mt-md">
-              <SectionBlocks blocks={blocks} layout={sectionLayoutOf(section)} />
+              <SectionBlocks blocks={blocks} layout={sectionLayoutOf(section)} {...naming.blocks} />
             </div>
             {/* A hidden heading takes its edit link along; the link comes
                 after the content instead (issue #1461). */}
-            {section.hideLabel === true ? <div className="mt-sm">{editLink}</div> : null}
+            {naming.head ? null : <div className="mt-sm">{editLink}</div>}
           </section>
         ),
       };

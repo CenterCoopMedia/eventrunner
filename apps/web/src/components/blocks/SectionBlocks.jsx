@@ -8,6 +8,7 @@
 // type still hits the UnknownBlock fallback.
 import './SectionBlocks.css';
 import BlockRenderer from './registry.jsx';
+import { BlockHeadingContext } from './blockHeading.js';
 import StatBlock from './StatBlock.jsx';
 import FactBlock from './FactBlock.jsx';
 import ListItemBlock from './ListItemBlock.jsx';
@@ -93,14 +94,29 @@ function renderBlocks(blocks, lead = false, side = false) {
 }
 
 /**
- * @param {{ blocks: object[], layout?: 'reading'|'columns' }} props
+ * The blocks' own headings at `level`. With `lead`, the first block's
+ * heading is an h2 and the rest are at `level` (blockHeading.js). With
+ * neither, the blocks keep their defaults.
+ */
+function withHeadings(nodes, level, lead) {
+  if (!level && !lead) return nodes;
+  return nodes.map((node, index) => (
+    <BlockHeadingContext.Provider key={node.key} value={index === 0 && lead ? { level: 2 } : { level: level ?? 3 }}>
+      {node}
+    </BlockHeadingContext.Provider>
+  ));
+}
+
+/**
+ * @param {{ blocks: object[], layout?: 'reading'|'columns', headingLevel?: 2 | 3, leadHeading?: boolean }} props
  *   `layout` is the section's stored choice (lib/pageLayout.js
  *   sectionLayoutOf). `columns` puts the first half of the blocks in the
  *   left column and the rest in the right, once the section is wide enough;
  *   blocks are counted one by one, so four questions split two and two. The
  *   frame is a size container, so a narrow section stacks as a phone does.
+ *   `headingLevel` and `leadHeading` come from sectionNaming (issue #2018).
  */
-export default function SectionBlocks({ blocks, layout = 'reading' }) {
+export default function SectionBlocks({ blocks, layout = 'reading', headingLevel, leadHeading = false }) {
   if (!blocks?.length) return null;
 
   if (layout === 'columns') {
@@ -124,9 +140,9 @@ export default function SectionBlocks({ blocks, layout = 'reading' }) {
     return (
       <div className="section-blocks-frame">
         <div className="section-blocks section-blocks--columns">
-          <div className="space-y-lg">{renderBlocks(blocks.slice(0, half), true)}</div>
+          <div className="space-y-lg">{withHeadings(renderBlocks(blocks.slice(0, half), true), headingLevel, leadHeading)}</div>
           {half < blocks.length ? (
-            <div className="section-blocks__rest space-y-lg">{renderBlocks(blocks.slice(half), false, true)}</div>
+            <div className="section-blocks__rest space-y-lg">{withHeadings(renderBlocks(blocks.slice(half), false, true), headingLevel)}</div>
           ) : null}
         </div>
       </div>
@@ -134,7 +150,7 @@ export default function SectionBlocks({ blocks, layout = 'reading' }) {
   }
   return (
     <div className="space-y-lg">
-      {renderBlocks(blocks, true)}
+      {withHeadings(renderBlocks(blocks, true), headingLevel, leadHeading)}
     </div>
   );
 }

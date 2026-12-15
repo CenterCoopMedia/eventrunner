@@ -1,5 +1,6 @@
 // Home owns the visible hero heading, CMS actions, and optional artwork.
 // Other CMS sections stay in their authored order through SystemPage.
+import { useId } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { usePublicContent as useContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
@@ -22,6 +23,7 @@ import {
   RegistrationLink, useRegistrationLink,
 } from '../components/RegistrationAction.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
+import { sectionNaming } from '../components/sectionNaming.jsx';
 import SectionEditLink from '../components/SectionEditLink.jsx';
 import { SponsorStrip } from '../components/SponsorWall.jsx';
 import HistorySection from '../components/HistorySection.jsx';
@@ -60,8 +62,10 @@ import { SEED_WHEN_PLACEHOLDER, isStarterContent } from 'shared/seed';
  */
 export function SummaryRow({ days, timezone, eventConfig, facts, action = null, className = '' }) {
   const { language, text } = usePublicLanguage();
+  const uid = useId();
   const clock = countdownDraws(eventConfig);
   if (days.length === 0 && !facts && !clock) return null;
+  const factsNaming = facts ? sectionNaming({ id: facts.id, title: facts.title, lang: facts.language, hidden: facts.titleHidden }, uid) : null;
   const row = (
     <div className={['stage-row', className].filter(Boolean).join(' ')}>
       {/* The dates as a ruled list, not a set of cards: the label in the
@@ -91,8 +95,9 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
         </section>
       )}
       {facts ? (
-        <section aria-labelledby={facts.id}>
-          <SectionHead level={2} id={facts.id} title={facts.title} lang={facts.language} hidden={facts.titleHidden} action={facts.action} />
+        <section {...factsNaming.section}>
+          {factsNaming.name}
+          {facts.titleHidden ? null : <SectionHead level={2} id={facts.id} title={facts.title} lang={facts.language} action={facts.action} />}
           <div className="mt-sm">
             {/* One cell wide, so the cards run down it rather than across
                 a track that cannot hold three of them. */}
@@ -266,6 +271,7 @@ export default function Home() {
         <SponsorStrip
           id={`section-${section.id}`}
           title={section.label}
+          lang={section.publicLanguage}
           titleHidden={section.hideLabel === true}
           lede={lede?.value ?? null}
           action={editLink}
@@ -279,6 +285,7 @@ export default function Home() {
         <HistorySection
           id={`section-${section.id}`}
           title={section.label}
+          lang={section.publicLanguage}
           titleHidden={section.hideLabel === true}
           blocks={blocks}
           layout={sectionLayoutOf(section)}

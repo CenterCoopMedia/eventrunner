@@ -424,4 +424,56 @@ describe('SystemPage links that lead nowhere', () => {
       pages = undefined;
     }
   });
+  // A hidden section title is not a heading nobody can see (issue #2018).
+  it('names a hidden-title section by its title without a heading, with a leading banner as its h2', async () => {
+    const { loadBlockRenderers } = await import('./blocks/registry.jsx');
+    await loadBlockRenderers(['banner', 'sponsor_package']);
+    page = {
+      id: 'schedule',
+      sections: [
+        { ...section('promo', 'above'), hideLabel: true },
+        { ...section('packages', 'main'), hideLabel: true },
+      ],
+    };
+    blocksBySection = {
+      promo: [
+        { section: 'promo', field: 'banner', blockType: 'banner', heading: 'Sponsor the summit', text: 'Reach every attendee.', order: 0 },
+        { section: 'promo', field: 'silver', blockType: 'sponsor_package', name: 'Silver', order: 1 },
+      ],
+      packages: [{ section: 'packages', field: 'gold', blockType: 'sponsor_package', name: 'Gold', order: 0 }],
+    };
+    renderPage();
+    expect(screen.queryByRole('heading', { name: 'promo label' })).not.toBeInTheDocument();
+    const banner = screen.getByRole('heading', { name: 'Sponsor the summit' });
+    expect(banner.tagName).toBe('H2');
+    // The hidden title names the section, also before a lazy banner draws.
+    const promo = screen.getByRole('region', { name: 'promo label' });
+    expect(promo).toContainElement(banner);
+    // The section is the #section link's focus target.
+    expect(promo).toHaveAttribute('id', 'section-promo');
+    // The name's id is not built from the section id, so it cannot repeat another section's anchor.
+    expect(promo.getAttribute('aria-labelledby')).not.toMatch(/^section-/);
+    expect(promo).toHaveAttribute('tabindex', '-1');
+    // Later blocks stay a level under the leading banner.
+    expect(within(promo).getByRole('heading', { name: 'Silver' }).tagName).toBe('H3');
+
+    expect(screen.queryByRole('heading', { name: 'packages label' })).not.toBeInTheDocument();
+    const packages = screen.getByRole('region', { name: 'packages label' });
+    expect(packages).toHaveAttribute('id', 'section-packages');
+    expect(packages).toHaveAttribute('tabindex', '-1');
+    expect(within(packages).getByRole('heading', { name: 'Gold' }).tagName).toBe('H2');
+  });
+
+  it('keeps a visible section title as the heading and its blocks a level under it', async () => {
+    const { loadBlockRenderers } = await import('./blocks/registry.jsx');
+    await loadBlockRenderers(['banner']);
+    page = { id: 'schedule', sections: [section('promo', 'above')] };
+    blocksBySection = {
+      promo: [{ section: 'promo', field: 'banner', blockType: 'banner', heading: 'Sponsor the summit', order: 0 }],
+    };
+    renderPage();
+    expect(screen.getByRole('region', { name: 'promo label' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'promo label' }).tagName).toBe('H2');
+    expect(screen.getByRole('heading', { name: 'Sponsor the summit' }).tagName).toBe('H3');
+  });
 });

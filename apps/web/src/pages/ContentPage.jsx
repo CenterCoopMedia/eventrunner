@@ -16,7 +16,7 @@
 // reserved-looking path. So the router re-checks RESERVED_PATH_SEGMENTS
 // itself, on both the requested URL and the matched doc's stored path, and
 // 404s rather than trusting stored data to already be clean.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { firstPathSegment, isReservedPathSegment } from 'shared/routing';
@@ -35,6 +35,7 @@ import SectionBlocks from '../components/blocks/SectionBlocks.jsx';
 import { sectionLayoutOf } from '../lib/pageLayout.js';
 import { PullQuoteBudget } from '../components/blocks/pullQuoteBudget.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
+import { sectionNaming } from '../components/sectionNaming.jsx';
 import LongReadOpening from '../components/editorial/LongReadOpening.jsx';
 import SectionIndexNav from '../components/SectionIndexNav.jsx';
 import { fragmentId, movesReader } from '../components/ScrollReset.jsx';
@@ -156,6 +157,7 @@ function filterSections(sections, query, timeline) {
 export default function ContentPage() {
   const { pathname, hash, key, state } = useLocation();
   const navigationType = useNavigationType();
+  const uid = useId();
   const { getPublicPage, timeline } = usePublicContent();
   const { text } = usePublicLanguage();
   const { eventConfig, features } = useEventConfig();
@@ -476,30 +478,35 @@ export default function ContentPage() {
         />
       ) : (
         <>
-          {filteredSections.map(({ section, blocks, map: sectionMap, areaMap: sectionAreaMap }, index) => (
+          {filteredSections.map(({ section, blocks, map: sectionMap, areaMap: sectionAreaMap }, index) => {
+            const naming = sectionNaming({ id: `section-${section.id}`, title: section.label, lang: section.publicLanguage, hidden: hasHiddenHeading(section, page), blocks }, uid);
+            return (
             <section
               key={section.id}
-              aria-labelledby={`section-${section.id}`}
+              {...naming.section}
               className={index === 0 ? undefined : 'mt-2xl'}
             >
+              {naming.name}
               {/* A section whose label repeats the page title, whose id
                   marks it as an intro/header stand-in, or whose label an
-                  organizer hid (hasHiddenHeading above) keeps it for screen
-                  readers only. Data-driven, never render position: a filter
-                  can put a different section at index 0, and that section
-                  still needs its real, visible heading. tabIndex={-1} lets
-                  the section index (above) move focus here without pulling
-                  the heading into the tab order (interface guidelines:
-                  Accessibility — only tabindex 0 and -1). */}
-              <SectionHead
-                level={2}
-                id={`section-${section.id}`}
-                title={section.label}
-                lang={section.publicLanguage}
-                tabIndex={-1}
-                hidden={hasHiddenHeading(section, page)}
-                action={<SectionEditLink pageId={page.id} sectionId={section.id} label={section.label} />}
-              />
+                  organizer hid (hasHiddenHeading above) draws no heading;
+                  sectionNaming names it instead (issue #2018). Data-driven,
+                  never render position: a filter can put a different
+                  section at index 0, and that section still needs its real,
+                  visible heading. tabIndex={-1} lets the section index
+                  (above) move focus here without pulling the heading into
+                  the tab order (interface guidelines: Accessibility — only
+                  tabindex 0 and -1). */}
+              {naming.head ? (
+                <SectionHead
+                  level={2}
+                  id={`section-${section.id}`}
+                  title={section.label}
+                  lang={section.publicLanguage}
+                  tabIndex={-1}
+                  action={<SectionEditLink pageId={page.id} sectionId={section.id} label={section.label} />}
+                />
+              ) : null}
               <div className={index === 0 ? undefined : 'mt-md'}>
                 {/* The long read opening (expansion record §3.1): the first
                     block of the first section of a page that STATES the
@@ -508,7 +515,7 @@ export default function ContentPage() {
                     from the layout values, and never on any later section,
                     even when a keyword filter leaves it first. */}
                 <LongReadOpening active={isLongRead && section.id === baseSections[0]?.section.id}>
-                  <SectionBlocks blocks={blocks} layout={sectionLayoutOf(section)} />
+                  <SectionBlocks blocks={blocks} layout={sectionLayoutOf(section)} {...naming.blocks} />
                 </LongReadOpening>
                 {sectionAreaMap ? <AreaMap url={sectionAreaMap} /> : null}
                 <VenueMap
@@ -518,17 +525,18 @@ export default function ContentPage() {
                 />
                 {/* A section with no visible head carries its edit link
                     (issue #198) after its content, never above it. */}
-                {hasHiddenHeading(section, page) ? (
+                {naming.head ? null : (
                   <SectionEditLink
                     pageId={page.id}
                     sectionId={section.id}
                     label={section.label}
                     className="mt-sm"
                   />
-                ) : null}
+                )}
               </div>
             </section>
-          ))}
+            );
+          })}
           {trailingMap ? (
             // The same words the seeded section carries, because this is the
             // same device standing in the one place a page with no section

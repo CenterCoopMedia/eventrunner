@@ -10,6 +10,7 @@
 // follow the list's own width (index.css .sponsor-packages).
 import { DefinitionPair } from '../editorial/DefinitionList.jsx';
 import PublicRichText from '../PublicRichText.jsx';
+import { useBlockHeading } from './blockHeading.js';
 
 function text(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -22,13 +23,15 @@ export function sponsorLimitLabel(limit) {
 }
 
 export default function SponsorPackageBlock({ block, run }) {
+  const { level } = useBlockHeading();
   if (run) return <SponsorPackages blocks={run} />;
+  const Heading = `h${level}`;
   if (!text(block?.name)) return null;
   const price = text(block.price);
   const openTo = sponsorLimitLabel(block.limit);
   return (
     <article>
-      <h3 className="font-heading text-h3 font-semibold text-text-primary">{text(block.name)}</h3>
+      <Heading className="font-heading text-h3 font-semibold text-text-primary">{text(block.name)}</Heading>
       {price || openTo ? (
         <dl className="definition-list mt-xs">
           {/* A price is a dynamic value, so it reads in tabular figures

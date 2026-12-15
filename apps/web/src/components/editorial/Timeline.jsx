@@ -12,6 +12,7 @@
 // BESIDE the entry's title on the same line — never above it, because
 // nothing sits directly above a heading.
 import { PublicLink as Link } from '../PublicLink.jsx';
+import { useBlockHeading } from '../blocks/blockHeading.js';
 
 /**
  * @param {{
@@ -30,7 +31,10 @@ import { PublicLink as Link } from '../PublicLink.jsx';
  *   className?: string,
  * }} props
  */
-export default function Timeline({ entries, timeline, renderTitle, renderMedia, level = 3, className = '' }) {
+export default function Timeline({ entries, timeline, renderTitle, renderMedia, level: stated, className = '' }) {
+  // A timeline inside a section takes the section's block heading level (issue #2018).
+  const inherited = useBlockHeading().level;
+  const level = stated ?? inherited;
   const source = entries ?? timeline;
   const rows = (Array.isArray(source) ? source : []).filter(
     (entry) => entry && typeof entry.title === 'string' && entry.title.trim(),
