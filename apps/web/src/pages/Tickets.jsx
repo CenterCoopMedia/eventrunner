@@ -847,35 +847,39 @@ export default function Tickets() {
   }
 
   function renderStripeTickets() {
+    // The server sends only public, active types (stripeCheckout.cjs
+    // readTicketingCatalog); the organizer decides whether a signed-out
+    // visitor sees them, whether or not sales are open now.
+    const publicTypes = !authLoading && !user && catalog.showBeforeSignIn && types.length ? (
+      <section aria-labelledby="ticket-types-heading" className="space-y-md">
+        <SectionHead title="Ticket types" id="ticket-types-heading" />
+        <p>All ticket types include full-event admission.</p>
+        <ul className="space-y-md">
+          {types.map((type) => (
+            <li key={type.id} className="min-w-0 space-y-sm border-b-hairline border-rule-hairline pb-md">
+              <h3 className="font-heading text-h3 font-semibold">{type.name}</h3>
+              <TicketTypeFacts type={type} catalog={catalog} timezone={eventConfig.timezone} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null;
     return <>
       {!attempt && requestError ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{requestError}</p> : null}
       {renderSavedCheckout()}
 
       {!catalog.salesEnabled ? (
-        <section className="space-y-xs">
-          <SectionHead title="Ticket sales are closed" />
-          <p>{catalog.closedReason || 'The organizers are not accepting new ticket orders right now.'}</p>
-          <Link to="/tickets/mine" className={secondaryActionClass}>View your tickets</Link>
-        </section>
+        <>
+          <section className="space-y-xs">
+            <SectionHead title="Ticket sales are closed" />
+            <p>{catalog.closedReason || 'The organizers are not accepting new ticket orders right now.'}</p>
+            <Link to="/tickets/mine" className={secondaryActionClass}>View your tickets</Link>
+          </section>
+          {publicTypes}
+        </>
       ) : waitLabel ? null : !user ? (
         <>
-          {/* The server sends only public, active types (stripeCheckout.cjs
-              readTicketingCatalog); the organizer decides whether a
-              signed-out visitor sees them. */}
-          {catalog.showBeforeSignIn && types.length ? (
-            <section aria-labelledby="ticket-types-heading" className="space-y-md">
-              <SectionHead title="Ticket types" id="ticket-types-heading" />
-              <p>All ticket types include full-event admission.</p>
-              <ul className="space-y-md">
-                {types.map((type) => (
-                  <li key={type.id} className="min-w-0 space-y-sm border-b-hairline border-rule-hairline pb-md">
-                    <h3 className="font-heading text-h3 font-semibold">{type.name}</h3>
-                    <TicketTypeFacts type={type} catalog={catalog} timezone={eventConfig.timezone} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
+          {publicTypes}
           <section aria-labelledby="ticket-signin-heading" className="space-y-sm">
             <SectionHead title="Sign in to buy tickets" id="ticket-signin-heading" />
             <p>{catalog.showBeforeSignIn ? 'You sign in to buy or manage tickets, not to see what they cost. ' : ''}Your verified account keeps your order private. You can assign each ticket to a different attendee after signing in.</p>

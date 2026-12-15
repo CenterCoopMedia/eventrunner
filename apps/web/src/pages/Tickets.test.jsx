@@ -165,6 +165,23 @@ describe('attendee ticket selection', () => {
     expect(screen.getByText(/You sign in to buy or manage tickets, not to see what they cost\./)).toBeInTheDocument();
     expect(screen.getByText('Inline verified sign-in')).toBeInTheDocument();
   });
+  it('keeps the allowed public ticket types in view while sales are closed', async () => {
+    state.auth = { user: null, loading: false };
+    const later = { ...CATALOG.ticketTypes[0], available: false, salesStartAt: '2030-05-01T14:00:00.000Z' };
+    ticketingRequest.mockImplementation(async () => ({ ...CATALOG, salesEnabled: false, closedReason: 'Ticket sales are currently closed.', showBeforeSignIn: true, ticketTypes: [later] }));
+    const open = mount();
+    await screen.findByRole('heading', { name: 'Ticket sales are closed' });
+    const list = screen.getByRole('heading', { name: 'Ticket types' }).closest('section');
+    expect(within(list).getByText('$25.00 per ticket')).toBeInTheDocument();
+    expect(within(list).getByText(/^Sales open /)).toBeInTheDocument();
+    open.unmount();
+
+    // A signed-in visitor of a closed sale sees the closed notice as before.
+    state.auth = { user: { uid: 'purchaser-a', email: 'purchaser@example.test', emailVerified: true }, loading: false };
+    mount();
+    await screen.findByRole('heading', { name: 'Ticket sales are closed' });
+    expect(screen.queryByRole('heading', { name: 'Ticket types' })).toBeNull();
+  });
   it('retries only the catalog read after a minute, then offers the original saved order', async () => {
     const reference = 'ord_1234567890abcdef1234567890abcdef12345678';
     sessionStorage.setItem('eventrunner.ticket-checkout.purchaser-a', JSON.stringify({ orderId: reference }));
