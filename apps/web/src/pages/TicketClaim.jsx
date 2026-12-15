@@ -44,6 +44,11 @@ const Panel = ({ children }) => (
   </div>
 );
 
+// Every claim links only the tickets whose attendee email is the account's
+// verified address (registration.cjs claimTicket, email_mismatch). No claim
+// accepts another address or needs an invitation link.
+const CLAIM_EMAIL_RULE = 'Each ticket on an order has its own attendee email, and only that address can claim it. If someone else bought your ticket, use the email they entered for you, not theirs. If you have more than one Google account, choose the one with that address. You do not need an invitation link.';
+
 const PREPARING_ACCOUNT = 'Setting up your account…';
 const RELOAD_CLAIM = 'Setting up your account. Check your connection and reload this page, or contact the organizers if this continues.';
 
@@ -116,13 +121,14 @@ export default function TicketClaim() {
       <section aria-label="Ticket claim" aria-busy={waiting}>
         {waiting ? null : needsSignIn ? (
           <>
-            <p className="my-md text-text-secondary" role={reauthenticate === identity && user ? 'alert' : undefined}>
+            <p className="mt-md text-text-secondary" role={reauthenticate === identity && user ? 'alert' : undefined}>
               {!user
-                ? 'Sign in to claim your ticket'
+                ? 'Sign in with the email address on your ticket to claim it.'
                 : reauthenticate === identity
                   ? 'Your sign-in could not be verified. Sign in again before claiming your ticket.'
                   : 'Verify your email before claiming your ticket. Sign in with an emailed code below.'}
             </p>
+            <p className="mb-md mt-xs text-text-secondary">{CLAIM_EMAIL_RULE}</p>
             <SignInPanel key={identity || 'signed-out'} initialEmail={user?.email || ''} onSignedIn={() => setReauthenticate(null)} />
           </>
         ) : (
@@ -217,7 +223,8 @@ function ClaimForm({ user, orderNumber, setOrderNumber, onRequireSignIn }) {
       <h1 className="font-heading text-h1 font-semibold text-text-primary">Claim your ticket</h1>
       <p className="mt-xs text-body text-text-secondary text-pretty">
         You are signed in{user.email ? ` as ${user.email}` : ''}. Enter the order number from
-        your confirmation email to link your ticket to this account.
+        your confirmation email. Only the tickets on that order assigned to
+        {user.email ? ` ${user.email}` : ' this address'} are linked to this account.
       </p>
       <Panel>
         <form onSubmit={submit} noValidate>

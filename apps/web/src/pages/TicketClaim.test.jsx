@@ -247,7 +247,10 @@ describe('signed out', () => {
 
   it('offers the shared sign-in form in place without requesting or claiming the order', async () => {
     renderClaim();
-    await screen.findByText('Sign in to claim your ticket');
+    await screen.findByText('Sign in with the email address on your ticket to claim it.');
+    // The rule the server enforces for every claim: the seat's attendee email.
+    expect(screen.getByText(/only that address can claim it\. If someone else bought your ticket, use the email they entered for you, not theirs\./)).toBeInTheDocument();
+    expect(screen.getByText(/You do not need an invitation link\./)).toBeInTheDocument();
     expect(screen.queryByLabelText('Order number')).not.toBeInTheDocument();
     const main = screen.getByRole('main');
     expect(within(main).getByLabelText('Email address')).toBeInTheDocument();
@@ -274,6 +277,7 @@ describe('signed out', () => {
     expect(await screen.findByLabelText('Order number')).toHaveValue('group-order-123');
     expect(screen.getByTestId('current-route')).toHaveTextContent(entry);
     expect(screen.getByText(/You are signed in as ada@example.org/)).toBeInTheDocument();
+    expect(screen.getByText(/Only the tickets on that order assigned to ada@example.org are linked to this account./)).toBeInTheDocument();
     expect(signInWithCustomToken).toHaveBeenCalledWith(auth, 'verified-custom-token');
     expect(claimRequests()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Claim ticket' }));
@@ -307,6 +311,7 @@ describe('signed out', () => {
     renderClaim(entry);
 
     expect(await screen.findByText(/Verify your email before claiming/)).toBeInTheDocument();
+    expect(screen.getByText(/only that address can claim it/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Order number')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Email address')).toHaveValue(signedInUser.email);
     expect(globalThis.fetch).not.toHaveBeenCalled();
@@ -406,7 +411,7 @@ describe('signed in', () => {
 
     await act(async () => setAuthUser(null));
     await act(async () => resolveToken('old-account-token'));
-    expect(await screen.findByText('Sign in to claim your ticket')).toBeInTheDocument();
+    expect(await screen.findByText('Sign in with the email address on your ticket to claim it.')).toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
