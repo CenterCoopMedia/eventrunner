@@ -162,6 +162,9 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     footerLogo: theme.footerLogo,
     heroLogo: theme.heroLogo,
     logoAlt: theme.logoAlt,
+    // The hero's layout, so a full-image hero is not first drawn split.
+    heroLayout: theme.heroLayout,
+    heroFade: theme.heroFade,
   };
   // Keep configured overrides available to runtime resolution without raw
   // hex literals in generated source (the same rule as handwritten JS).

@@ -969,6 +969,19 @@ test('validateTheme accepts the header logo choice, footer switch and logo descr
     assert.equal(validateTheme({ ...base, heroLogo }).ok, true);
   }
   assert.ok(validateTheme({ ...base, heroLogo: 'behind' }).errors.some((e) => e.startsWith('theme.heroLogo:')));
+  for (const heroLayout of ['split', 'image', 'banner', 'stacked']) {
+    assert.equal(validateTheme({ ...base, heroLayout, heroFade: 0 }).ok, true);
+  }
+  assert.equal(validateTheme({ ...base, heroFade: 100 }).ok, true);
+  assert.ok(validateTheme({ ...base, heroLayout: 'side' }).errors.some((e) => e.startsWith('theme.heroLayout:')));
+  for (const heroFade of [-1, 101, 12.5, '50']) {
+    assert.ok(validateTheme({ ...base, heroFade }).errors.some((e) => e.startsWith('theme.heroFade:')));
+  }
+  // Anything else reads as the split hero at the coming-soon page's fade.
+  const { resolveHeroLayout } = require('../themeAppearance.cjs');
+  assert.deepEqual(resolveHeroLayout({ heroLayout: 'image', heroFade: 0 }), { layout: 'image', fade: 0 });
+  assert.deepEqual(resolveHeroLayout({ heroLayout: 'side', heroFade: 101 }), { layout: 'split', fade: 50 });
+  assert.deepEqual(resolveHeroLayout(null), { layout: 'split', fade: 50 });
   const { ok, errors } = validateTheme({
     ...base, headerLogo: 'banner', footerLogo: 'yes', logoAlt: ' padded',
   });

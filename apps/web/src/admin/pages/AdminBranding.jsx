@@ -53,6 +53,7 @@ import {
   BRAND_STEP_KEYS,
   THEME_HEADERS,
   THEME_HEADER_LOGOS,
+  THEME_HERO_LAYOUTS,
   THEME_IMAGE_TREATMENTS,
   THEME_AVATAR_STYLES,
   THEME_LOGO_ALT_MAX,
@@ -72,6 +73,9 @@ import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useAdminPages } from '../useAdminPages.js';
 import { useAdminContent } from '../useAdminContent.js';
 import HomeHeroImageEditor from '../components/HomeHeroImageEditor.jsx';
+import PictureChoice from '../components/PictureChoice.jsx';
+import PercentField from '../components/PercentField.jsx';
+import { resolveHeroLayout } from 'shared/themeAppearance';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import {
@@ -179,6 +183,14 @@ const HEADER_LOGO_OPTIONS = [
   { value: 'logo', label: 'Logo only' },
   { value: 'both', label: 'Logo and name' },
 ];
+
+/** How the home hero places its photograph. Grey bars are text, boxes are the photo. */
+const HERO_LAYOUT_CHOICES = Object.freeze([
+  { value: 'split', name: 'Beside', summary: 'The photo fills the side of the hero next to the text.', shapes: [[6, 12, 22], [6, 18, 18], [6, 24, 14], [36, 4, 24, 32]] },
+  { value: 'image', name: 'Behind', summary: 'The photo fills the whole hero, faded behind the text.', shapes: [[4, 4, 56, 32], [10, 12, 26], [10, 18, 20], [10, 24, 14]] },
+  { value: 'banner', name: 'Banner', summary: 'A short strip of the photo above the text, which is centered.', shapes: [[4, 4, 56, 14], [16, 23, 32], [20, 29, 24], [24, 34, 16]] },
+  { value: 'stacked', name: 'Below', summary: 'The text first, then the photo below it at full width.', shapes: [[6, 5, 30], [6, 11, 22], [6, 17, 52, 19]] },
+]);
 
 /** Where the home hero can show the logo (#1167). */
 const HERO_LOGO_OPTIONS = [
@@ -297,6 +309,9 @@ function toForm(theme) {
     footerLogo: typeof theme?.footerLogo === 'boolean' ? theme.footerLogo : '',
     logoAlt: typeof theme?.logoAlt === 'string' ? theme.logoAlt : '',
     heroLogo: ['off', 'above', 'instead'].includes(theme?.heroLogo) ? theme.heroLogo : '',
+    // Blank means "not chosen", which draws the split hero.
+    heroLayout: THEME_HERO_LAYOUTS.includes(theme?.heroLayout) ? theme.heroLayout : '',
+    heroFade: resolveHeroLayout(theme).fade,
     // Header style has no field in this editor, but config/theme is replaced
     // whole on publish. Carry the stored value so an unrelated phone-layout
     // change cannot reset the public header or make the draft preview lie.
@@ -394,6 +409,8 @@ export function toThemeDoc(form) {
   // the snapshot's old text. Blank means "use the event name".
   doc.logoAlt = form.logoAlt.trim();
   if (form.heroLogo) doc.heroLogo = form.heroLogo;
+  if (form.heroLayout) doc.heroLayout = form.heroLayout;
+  if (form.heroLayout === 'image') doc.heroFade = form.heroFade;
   if (form.navPlacement) doc.navPlacement = form.navPlacement;
   // Written every time, off included: the live document overlays the built
   // snapshot field by field, so an omitted field would keep a snapshot's
@@ -546,6 +563,8 @@ const CONFLICT_LABELS = {
   brandColor: 'Main brand color',
   headerLogo: 'Header shows',
   heroLogo: 'Homepage hero shows',
+  heroLayout: 'Homepage hero layout',
+  heroFade: 'Fade',
   logoAlt: 'Logo description',
   footerLogo: 'Show the logo in the footer',
   navPlacement: 'Where the navigation sits',
@@ -568,7 +587,7 @@ const CONFLICT_LABELS = {
 
 function brandingTaskForField(field) {
   if (field?.startsWith('theme.logos')
-    || ['theme.headerLogo', 'theme.footerLogo', 'theme.logoAlt', 'theme.heroLogo'].includes(field)) return 'identity';
+    || ['theme.headerLogo', 'theme.footerLogo', 'theme.logoAlt', 'theme.heroLogo', 'theme.heroLayout', 'theme.heroFade'].includes(field)) return 'identity';
   if (field === 'theme.brandColor' || /^theme\.tokens\.(light|dark)\.(surfaceAlt|accent)$/.test(field)) return 'page-style';
   if (field === 'theme.adminScheme') return 'workspace';
   if (['theme.preset', 'theme.mode', 'theme.header', 'theme.navPlacement', 'theme.optionPicks.nameplate',
@@ -955,6 +974,25 @@ export default function AdminBranding() {
                   onChange={(checked) => setForm((c) => ({ ...c, footerLogo: checked }))}
                   hint="Uses the footer logo, or the primary logo when there is no footer logo."
                 />
+              </div>
+              {/* The hero's photo is the first image block of the home
+                  page's hero section, edited below this panel. */}
+              <div className="mt-md grid gap-md">
+                <PictureChoice
+                  legend="Homepage hero layout"
+                  choices={HERO_LAYOUT_CHOICES}
+                  columns={HERO_LAYOUT_CHOICES.length}
+                  value={form.heroLayout || 'split'}
+                  onChange={(value) => setForm((c) => ({ ...c, heroLayout: value }))}
+                />
+                {form.heroLayout === 'image' ? (
+                  <PercentField
+                    label="Fade"
+                    hint="How much the page color covers the photo. Even at the lightest fade, the text keeps enough contrast to read, in light and dark."
+                    value={form.heroFade}
+                    onChange={(value) => setForm((c) => ({ ...c, heroFade: value }))}
+                  />
+                ) : null}
               </div>
               <div className="mt-sm">
                 <ShownWhenHeld open={moreLogosOpen}>{(shown) => (<>

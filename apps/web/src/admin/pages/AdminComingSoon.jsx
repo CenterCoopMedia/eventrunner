@@ -6,7 +6,7 @@
 // built-in text (shared/comingSoonPage), so the page of a site nobody edited
 // stays as it was.
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { COMING_SOON_DEFAULT_LABEL, COMING_SOON_DEFAULT_MESSAGE } from 'shared/comingSoonPage';
 import { COMING_SOON_TEXT_LIMITS, comingSoonPageErrors } from 'shared/comingSoonPageSchema';
@@ -15,8 +15,9 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { applySettingsChanges, settingsChanges, settingsConflict } from '../settingsChanges.js';
 import { useSavedMessage } from '../useSavedMessage.js';
+import PercentField from '../components/PercentField.jsx';
 import {
-  Panel, SelectField, ServerErrorSummary, TextField, fieldHintClass, fieldLabelClass,
+  Panel, SelectField, ServerErrorSummary, TextField,
 } from '../components/formControls.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
 import Switch from '../components/Switch.jsx';
@@ -55,31 +56,6 @@ const LAYOUT_OPTIONS = [
 
 function percent(value) {
   return Number.isInteger(value) && value >= 0 && value <= 100 ? value : 50;
-}
-
-/** A 0 to 100 slider with its value stated beside the label. */
-function PercentField({ label, hint, value, onChange, valueText }) {
-  const id = useId();
-  return (
-    <div className="admin-field flex min-w-0 flex-col gap-3xs">
-      <label htmlFor={id} className={fieldLabelClass}>
-        {label} <span className="font-normal text-admin-ink-secondary">{valueText ?? `${value}%`}</span>
-      </label>
-      {hint ? <p id={`${id}-hint`} className={fieldHintClass}>{hint}</p> : null}
-      <input
-        id={id}
-        type="range"
-        min={0}
-        max={100}
-        step={1}
-        value={value}
-        onChange={(event) => onChange(Number(event.target.value))}
-        aria-describedby={hint ? `${id}-hint` : undefined}
-        aria-valuetext={valueText ?? `${value}%`}
-        className="w-full accent-admin-action"
-      />
-    </div>
-  );
 }
 
 function str(value) {

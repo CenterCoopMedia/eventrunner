@@ -1,23 +1,8 @@
 // The coming-soon page with an image beside the text or behind the page
 // (ComingSoon.jsx). It loads only for a page that has an image, so the public
 // bundle carries no image layout for the pages that do not.
-import { useEffect, useRef, useState } from 'react';
-import { watchMinimumOverlay } from '../lib/comingSoonOverlay.js';
-
-/**
- * The surface layer's opacity over a background image. It starts opaque,
- * which always reads at AA, and drops to the fade setting once
- * lib/comingSoonOverlay.js has read the page's own colors.
- */
-function useOverlayOpacity(ref, fade, active) {
-  const [minimum, setMinimum] = useState(1);
-  useEffect(() => {
-    const node = ref.current;
-    if (!active || !node) return undefined;
-    return watchMinimumOverlay(node, setMinimum);
-  }, [ref, active]);
-  return minimum + (1 - minimum) * (fade / 100);
-}
+import { useRef } from 'react';
+import { useOverlayOpacity } from '../lib/useOverlayOpacity.js';
 
 export default function ComingSoonImageLayout({ page, image, details, footer }) {
   const layout = page.imageLayout;

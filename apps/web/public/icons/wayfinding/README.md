@@ -1,6 +1,6 @@
 # Wayfinding icons
 
-These six drawings are **icons, not motifs** (design brief §2.3, §3.8).
+These four drawings are **icons, not motifs** (design brief §2.3, §3.8).
 
 Atlas names rooms as stations, concurrent tracks as lettered lines, and a move
 between sessions as a transfer (brief §4.6). Each of those marks names a
@@ -10,8 +10,6 @@ icon, and an icon gets a label.
 | File | What it names |
 | --- | --- |
 | `venue.svg` | A venue. |
-| `room.svg` | A room inside a venue. |
-| `line.svg` | A line — a concurrent track, lettered A, B, C. |
 | `transit.svg` | A transit connection. |
 | `walk.svg` | A walking transfer, beside the walking minutes. |
 | `step-free.svg` | Step-free access. |

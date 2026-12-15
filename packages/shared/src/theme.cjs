@@ -14,6 +14,7 @@ const {
   THEME_AVATAR_STYLES,
   THEME_LOOK_SWITCHES,
   THEME_HERO_LOGOS,
+  THEME_HERO_LAYOUTS,
   resolveHeaderLogo,
   resolveFooterLogo,
   THEME_RADIUS_IDS,
@@ -142,6 +143,7 @@ const THEME_DOC_KEYS = Object.freeze([
   'colors', 'fonts', 'hyphenateWords', 'texture', 'radius', 'density', 'mode', 'header',
   'logos', 'motifArt', 'placeholderLogos', 'preset', 'optionPicks', 'tokens', 'motifSet',
   'brandColor', 'navPlacement', 'adminScheme', 'headerLogo', 'footerLogo', 'logoAlt', 'heroLogo',
+  'heroLayout', 'heroFade',
   'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers',
   'avatarStyle', 'avatarMotion',
 ]);
@@ -1318,6 +1320,7 @@ module.exports = {
   THEME_AVATAR_STYLES,
   THEME_LOOK_SWITCHES,
   THEME_HERO_LOGOS,
+  THEME_HERO_LAYOUTS,
   THEME_LOGO_ALT_MAX,
   resolveHeaderLogo,
   resolveFooterLogo,

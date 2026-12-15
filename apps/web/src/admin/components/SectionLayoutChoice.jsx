@@ -6,7 +6,7 @@
 // The choices are fixed (lib/pageLayout.js SECTION_LAYOUTS). "One
 // column" is what an absent value means, so a section that never chose keeps
 // its look and stores nothing new.
-import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PullQuoteBudget } from '../../components/blocks/pullQuoteBudget.jsx';
 import SectionBlocks from '../../components/blocks/SectionBlocks.jsx';
@@ -17,26 +17,14 @@ import { ViewportProvider } from '../../lib/viewport.js';
 import { observeSize } from '../../lib/observeSize.js';
 import { PREVIEW_DOCUMENT, syncProofStyles } from '../previewDocument.js';
 import { usePublicThemeScope } from '../usePublicThemeScope.js';
+import PictureChoice from './PictureChoice.jsx';
 import './sectionLayoutChoice.css';
 
-const CHOICES = Object.freeze({
-  reading: { name: 'One column', summary: 'One column across the full width of the section.' },
-  columns: { name: 'Two columns', summary: 'First half of the blocks on the left, the rest on the right. One column on phones.' },
-});
-
-/** A wireframe of each layout: grey bars are text, the box is a block. */
-function Picture({ layout }) {
-  const line = (x, y, w) => <rect key={`${x}-${y}`} x={x} y={y} width={w} height="3" rx="1.5" />;
-  return (
-    <svg viewBox="0 0 64 40" className="admin-section-layout__picture" aria-hidden="true" focusable="false">
-      <rect x="0.5" y="0.5" width="63" height="39" rx="2" className="admin-section-layout__page" />
-      <g className="admin-section-layout__ink">
-        {layout === 'reading' ? [line(6, 8, 52), line(6, 14, 50), line(6, 20, 52), line(6, 26, 38)] : null}
-        {layout === 'columns' ? [line(6, 8, 23), line(6, 14, 21), line(6, 20, 23), line(35, 8, 23), line(35, 14, 21), line(35, 20, 18)] : null}
-      </g>
-    </svg>
-  );
-}
+// Grey bars are text.
+const CHOICES = Object.freeze([
+  { value: 'reading', name: 'One column', summary: 'One column across the full width of the section.', shapes: [[6, 8, 52], [6, 14, 50], [6, 20, 52], [6, 26, 38]] },
+  { value: 'columns', name: 'Two columns', summary: 'First half of the blocks on the left, the rest on the right. One column on phones.', shapes: [[6, 8, 23], [6, 14, 21], [6, 20, 23], [35, 8, 23], [35, 14, 21], [35, 20, 18]] },
+]);
 
 /**
  * The section drawn in its own document at a real CSS width, then scaled to
@@ -152,7 +140,6 @@ function PreviewFrame({ width, label, scopeId, sideNav, children }) {
  *   so the preview draws the style's drop cap or standfirst there too.
  */
 export default function SectionLayoutChoice({ value, onChange, label, blocks, blocksReady, previewId, budget = null, longReadOpening = false, sideNav = false, blocksError = false, map = false, previewLabel, hideHeading = false, firstOnPage = false }) {
-  const name = useId();
   // A closed section keeps its fields mounted; its preview documents are
   // made only once the preview is first shown.
   const previewRef = useRef(null);
@@ -192,34 +179,13 @@ export default function SectionLayoutChoice({ value, onChange, label, blocks, bl
   };
   return (
     <div className="admin-section-layout">
-      <fieldset className="admin-section-layout__choices">
-        <legend className="admin-section-layout__legend">Layout</legend>
-        {SECTION_LAYOUTS.map((layout) => {
-          const inputId = `${name}-${layout}`;
-          return (
-            <label key={layout} htmlFor={inputId} className="admin-section-layout__option" data-selected={layout === current || undefined}>
-              <Picture layout={layout} />
-              <span className="admin-section-layout__head">
-                <input
-                  data-help-skip="Each option shows a picture of the layout and a one-line description."
-                  id={inputId}
-                  type="radio"
-                  name={name}
-                  value={layout}
-                  checked={layout === current}
-                  aria-labelledby={`${inputId}-name`}
-                  aria-describedby={`${inputId}-summary`}
-                  // One column is stored as no value, which is what it
-                  // has always meant.
-                  onChange={() => onChange(layout === DEFAULT_SECTION_LAYOUT ? null : layout)}
-                />
-                <span id={`${inputId}-name`} className="admin-section-layout__name">{CHOICES[layout].name}</span>
-              </span>
-              <span id={`${inputId}-summary`} className="admin-section-layout__summary">{CHOICES[layout].summary}</span>
-            </label>
-          );
-        })}
-      </fieldset>
+      {/* One column is stored as no value, which is what it has always meant. */}
+      <PictureChoice
+        legend="Layout"
+        choices={CHOICES}
+        value={current}
+        onChange={(layout) => onChange(layout === DEFAULT_SECTION_LAYOUT ? null : layout)}
+      />
       <div ref={previewRef} className="admin-section-layout__preview" aria-label={`Preview of ${label || 'this section'}`} role="group">
         {blocksError ? (
           <p className="admin-section-layout__empty" role="alert">The preview could not load this section’s content. Reload the page to try again.</p>

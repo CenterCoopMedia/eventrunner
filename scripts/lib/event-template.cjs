@@ -71,7 +71,7 @@ const THEME_TEMPLATE_KEYS = Object.freeze([
   'texture', 'radius', 'density', 'navPlacement', 'adminScheme', 'motifSet', 'brandColor',
   // Where the logo shows (#1167). The logo files and their description
   // stay behind with `logos`.
-  'headerLogo', 'footerLogo', 'heroLogo',
+  'headerLogo', 'footerLogo', 'heroLogo', 'heroLayout', 'heroFade',
   'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers',
   'avatarStyle', 'avatarMotion',
 ]);

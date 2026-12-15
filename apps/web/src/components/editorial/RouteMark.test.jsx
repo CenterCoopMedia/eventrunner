@@ -56,7 +56,7 @@ describe('RouteMark', () => {
 });
 
 describe('WayfindingIcon', () => {
-  it('draws each of the six signs, and nothing it does not have', () => {
+  it('draws each of the four signs, and nothing it does not have', () => {
     for (const name of WAYFINDING_ICONS) {
       const { container } = render(<WayfindingIcon name={name} />);
       expect(container.firstChild).toHaveClass('wayfinding-icon', `wayfinding-icon--${name}`);
@@ -78,14 +78,14 @@ describe('WayfindingIcon', () => {
   });
 
   it('is hidden from the accessibility tree, because the label says the word', () => {
-    const { container } = render(<WayfindingIcon name="room" />);
+    const { container } = render(<WayfindingIcon name="venue" />);
     expect(container.firstChild).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('does not render through the motif layer', () => {
     // Brief §3.8: an icon carries meaning, so --motif-* and data-motif-set
     // never reach it and the motif density rule does not apply to it.
-    const { container } = render(<WayfindingIcon name="line" />);
+    const { container } = render(<WayfindingIcon name="walk" />);
     expect(container.firstChild.className).not.toContain('motif');
     expect(indexCss).not.toMatch(/\.wayfinding-icon[^{]*\{[^}]*--motif-/);
   });

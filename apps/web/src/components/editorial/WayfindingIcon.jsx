@@ -1,8 +1,8 @@
 // WayfindingIcon — the sign set (design brief §4.6; visual story, Atlas).
 //
-// These six drawings are ICONS, NOT MOTIFS. The line between the two is
-// meaning, not shape (§3.8): a mark that names a specific venue, room, or
-// line carries meaning, so it is an icon, it lives under
+// These four drawings are ICONS, NOT MOTIFS. The line between the two is
+// meaning, not shape (§3.8): a mark that names a specific venue or
+// connection carries meaning, so it is an icon, it lives under
 // `public/icons/wayfinding/`, and it never renders through the motif layer.
 // `--motif-*` and `data-motif-set` do not reach it, and the three-per-page
 // motif density rule does not apply to it — a sign set is not ornament.
@@ -29,14 +29,12 @@
  */
 const ICON_CLASS = Object.freeze({
   venue: 'wayfinding-icon--venue',
-  room: 'wayfinding-icon--room',
-  line: 'wayfinding-icon--line',
   transit: 'wayfinding-icon--transit',
   walk: 'wayfinding-icon--walk',
   'step-free': 'wayfinding-icon--step-free',
 });
 
-/** The six signs, and the only six (public/icons/wayfinding/README.md). */
+/** The four signs, and the only four (public/icons/wayfinding/README.md). */
 export const WAYFINDING_ICONS = Object.freeze(Object.keys(ICON_CLASS));
 
 /**

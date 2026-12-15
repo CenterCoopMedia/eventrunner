@@ -248,6 +248,25 @@ const THEME_HEADER_LOGOS = Object.freeze(['name', 'logo', 'both']);
 const THEME_HERO_LOGOS = Object.freeze(['off', 'above', 'instead']);
 
 /**
+ * How the home hero places its picture: beside the copy (split, the
+ * default), behind the whole hero (image) under a surface-colored layer
+ * like the coming-soon page's background image, in a short band above a
+ * centered title (banner), or tall below the copy (stacked).
+ */
+const THEME_HERO_LAYOUTS = Object.freeze(['split', 'image', 'banner', 'stacked']);
+const DEFAULT_HERO_LAYOUT = 'split';
+/** How much of the photograph shows through that layer, 0 to 100. */
+const DEFAULT_HERO_FADE = 50;
+
+/** The stored hero layout and fade, or the defaults for anything else. */
+function resolveHeroLayout(theme) {
+  const layout = THEME_HERO_LAYOUTS.includes(theme?.heroLayout) ? theme.heroLayout : DEFAULT_HERO_LAYOUT;
+  const fade = Number.isInteger(theme?.heroFade) && theme.heroFade >= 0 && theme.heroFade <= 100
+    ? theme.heroFade : DEFAULT_HERO_FADE;
+  return { layout, fade };
+}
+
+/**
  * The header identity a theme asks for. A theme that has not chosen keeps
  * the rule the header had before the choice existed: an uploaded primary
  * logo leads the name, otherwise the name stands alone.
@@ -373,6 +392,9 @@ module.exports = {
   resolveNameplateMark,
   THEME_HEADER_LOGOS,
   THEME_HERO_LOGOS,
+  THEME_HERO_LAYOUTS,
+  DEFAULT_HERO_FADE,
+  resolveHeroLayout,
   resolveHeaderLogo,
   resolveFooterLogo,
   THEME_MODE_POLICIES,
