@@ -2043,12 +2043,9 @@
    backlight, and a handout is read across a room. */
 /* Event heroes: shared content and controls, authored preset compositions. */
 @layer components {
-  /* In the header the name is one truncated line, so the mark is centred on
-     it. A page's own Nameplate keeps its start alignment for a name that
-     wraps (issue #252, Nameplate.jsx). */
+  /* The running header's name is one truncated line (Nameplate oneLine). */
   .site-header-treatment .nameplate__name > a > span {
     max-inline-size: 100%;
-    align-items: center;
   }
   .site-header-identity,
   .site-header-treatment .nameplate__name {
@@ -2435,12 +2432,6 @@
       @apply sr-only;
     }
     .site-header-motif-mark--with-mark { display: none; }
-    /* Logo and name on a phone: the name sits under the logo rather than
-       beside it, so neither is cut short (#1167). The title's max-w-full
-       ends a long name in an ellipsis before the Menu button. */
-    /* Stacked, the logo and the name start at the same edge. The
-       treatment class outranks the row's items-center utility. */
-    .site-header-treatment .site-header-wordmark--both { flex-direction: column; align-items: flex-start; }
     .site-header-bar {
       grid-template-columns: minmax(0, 1fr) auto;
       grid-template-areas: "identity menu" "nav nav" "cta cta";

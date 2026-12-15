@@ -41,6 +41,8 @@ export function buildNameplate(eventConfig, { compact = false, language } = {}) 
  *   nameAs?: string,           // 'p' by default: the running site identity
  *                              // is not a heading, so the page keeps its h1
  *   nameId?: string,
+ *   oneLine?: boolean,         // the name never wraps (the running header
+ *                              // truncates it), so the mark is centred on it
  *   className?: string,
  * }} props
  */
@@ -53,6 +55,7 @@ export default function Nameplate({
   mark = null,
   nameAs: NameTag = 'p',
   nameId,
+  oneLine = false,
   className = '',
 }) {
   const compact = variant === 'compact';
@@ -85,8 +88,10 @@ export default function Nameplate({
   // the first line at every width, and to the only line when the name does
   // not wrap: a single-line row keeps its height, so the at-rest figure in
   // every style moves by at most the mark's own overhang, a few pixels.
+  // A name that cannot wrap (`oneLine`, the running header) has no second
+  // line to strand the mark beside, so there the mark is centred on it.
   const nameBody = (
-    <span className="inline-flex items-start gap-xs wrap-anywhere">
+    <span className={`inline-flex ${oneLine ? 'items-center' : 'items-start'} gap-xs wrap-anywhere`}>
       {mark}
       {name}
     </span>

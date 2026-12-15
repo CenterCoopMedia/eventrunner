@@ -124,14 +124,15 @@ describe('Header treatments', () => {
     expect(row.querySelector('.site-header-title')).toHaveClass('truncate');
   });
 
-  it('keeps the name to one line in the compact bar, where the header CSS centres the mark', () => {
-    // The compact bar reuses the Nameplate row, whose own class stays
-    // items-start for #252; `.site-header-treatment .nameplate__name > a > span`
-    // in index.css centres it in the header only.
+  it('centres the mark on the one-line name in the compact bar', () => {
+    // The compact bar reuses the Nameplate row. A page's own Nameplate keeps
+    // items-start for #252; the header asks for a one-line row.
     const { container } = renderHeader({ variant: 'compact', mark: <img src="/branding/mark.svg" alt="" /> });
     const row = container.querySelector('.site-header-treatment .nameplate__name > a > span');
     expect(row, 'the compact name is not one linked row').toBeTruthy();
     expect(row.querySelector('img')).toBeTruthy();
+    expect(row.className).toContain('items-center');
+    expect(row.className).not.toContain('items-start');
     expect(row.querySelector('.site-header-title')).toHaveClass('truncate');
   });
 
@@ -173,6 +174,12 @@ describe('Header motif mark', () => {
     expect(iconOnPhone.classList.contains('site-header-motif-mark--with-mark')).toBe(true);
     const nameShown = box(renderHeader({ motifMark: true, mark: icon, identity: 'both' }).container);
     expect(nameShown.classList.contains('site-header-motif-mark--with-mark')).toBe(false);
+  });
+
+  it('stacks the logo and the name on phones, both from the start edge (#1167)', () => {
+    const row = renderHeader({ mark: icon, identity: 'both' }).container.querySelector('.site-header-wordmark--both');
+    expect(row.className).toContain('max-sm:flex-col');
+    expect(row.className).toContain('max-sm:items-start');
   });
 
   it('keeps the icon and the mark together in a compact header', () => {

@@ -89,8 +89,12 @@ export default function Header({
     ? <span className="site-header-named inline-flex min-w-0 max-w-full items-center gap-xs">{motifNode}{title}</span>
     : title;
   // The title is always one line (truncate), so the mark is centred on it.
+  // Logo and name on a phone: the name sits under the logo rather than
+  // beside it, so neither is cut short (#1167), and both start at one edge.
+  // The title's max-w-full ends a long name in an ellipsis before the Menu
+  // button.
   const wordmark = (
-    <span className={`inline-flex max-w-full items-center gap-xs${logoAndName ? ' site-header-wordmark--both' : ''}`}>
+    <span className={`inline-flex max-w-full items-center gap-xs${logoAndName ? ' site-header-wordmark--both max-sm:flex-col max-sm:items-start' : ''}`}>
       {mark}
       {named}
     </span>
@@ -132,6 +136,7 @@ export default function Header({
         edition={place}
         to={to}
         mark={logoAndName ? null : (mark || motifNode)}
+        oneLine
       />
     );
   } else {

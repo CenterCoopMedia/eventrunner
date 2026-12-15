@@ -200,6 +200,18 @@ describe('Nameplate', () => {
     expect(markedRow.className).toContain('items-start');
   });
 
+  it('centres the mark on a name that cannot wrap (oneLine, the running header)', () => {
+    const { container } = renderPlate({
+      name: 'Harborlight Media Summit',
+      variant: 'compact',
+      mark: <img src="/branding/mark.svg" alt="" />,
+      oneLine: true,
+    });
+    const row = container.querySelector('.nameplate__name span');
+    expect(row.className).toContain('items-center');
+    expect(row.className).not.toContain('items-start');
+  });
+
   it('lays the lockup out the way the Header style sets the block', () => {
     // A start-aligned masthead puts the name at one end of the measure and
     // the dateline at the other, which is space-between. A CENTRED one wants
