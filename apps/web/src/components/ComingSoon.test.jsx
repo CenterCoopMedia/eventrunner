@@ -93,6 +93,7 @@ describe('ComingSoon', () => {
       // Beside the text it is the main picture, so it paints as it loads.
       await waitFor(() => expect(screen.getByAltText('The hall')).toHaveAttribute('src'));
       expect(screen.getByAltText('The hall')).not.toHaveStyle({ opacity: '0' });
+      await waitFor(() => expect(screen.getByAltText('The hall')).toHaveAttribute('sizes', '(min-width: 768px) max(50vw, 62.5vw), max(100vw, 56.3vw)'));
       const img = await loadedImage('The hall');
       expect(img.parentElement.className).toContain('md:grid-cols-2');
       expect(img.parentElement.firstElementChild).toBe(img);
@@ -123,8 +124,14 @@ describe('ComingSoon', () => {
     expect(img.getAttribute('srcset')).toContain(
       `${encodeURIComponent(`cms-images/a1/_sizes/${TEST_GENERATION}/1920.webp`)}?alt=media 1920w`,
     );
-    expect(img).toHaveAttribute('sizes', '100vw');
-    expect(img).toHaveAttribute('fetchpriority', 'high');
+    // With a copy 1280 px or wider, the 2400 px original is not a candidate;
+    // it stays the src for when no size loads.
+    expect(img.getAttribute('srcset')).not.toContain(' 2400w');
+    expect(img.getAttribute('src')).toContain(encodeURIComponent('cms-images/a1/hall.jpg'));
+    // Cover: the square test picture needs the screen's height in width too.
+    expect(img).toHaveAttribute('sizes', 'max(100vw, 100.0vh)');
+    // A fetch priority would hold back the Firebase SDK and live launch updates.
+    expect(img).not.toHaveAttribute('fetchpriority');
     expect(img).toHaveStyle({ opacity: '0' });
     fireEvent.load(img);
     await waitFor(() => expect(img).not.toHaveStyle({ opacity: '0' }));
