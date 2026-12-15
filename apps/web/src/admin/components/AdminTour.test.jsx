@@ -11,6 +11,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { DOCKET, docketForTier } from '../AdminLayout.jsx';
 import { listWords } from '../listWords.js';
 import AdminTour, { TOUR_GROUP_COPY, tourSteps } from './AdminTour.jsx';
+import useModalDialog from './useModalDialog.js';
+import { useRef } from 'react';
 
 const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), ' +
@@ -105,6 +107,27 @@ describe('AdminTour', () => {
       enter();
     }
     expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides while a modal is open over it and comes back on the same step (issue 2028)', () => {
+    function Panel() {
+      const ref = useRef(null);
+      useModalDialog(ref);
+      return <dialog ref={ref} aria-label="New session" />;
+    }
+    const docket = docketForTier('operator');
+    const onEnd = vi.fn();
+    const { rerender } = render(<><AdminTour docket={docket} onEnd={onEnd} /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    const tour = screen.getByRole('complementary', { name: 'Admin tour' });
+    expect(tour).not.toHaveClass('invisible');
+
+    rerender(<><AdminTour docket={docket} onEnd={onEnd} /><Panel /></>);
+    expect(tour).toHaveClass('invisible');
+
+    rerender(<><AdminTour docket={docket} onEnd={onEnd} /></>);
+    expect(tour).not.toHaveClass('invisible');
+    expect(screen.getByRole('heading', { level: 2, name: 'Overview' })).toBeInTheDocument();
   });
 
   it('goes back a step with Back, and Back is off on the first step', () => {

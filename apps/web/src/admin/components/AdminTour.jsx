@@ -24,6 +24,7 @@ import { listWords } from '../listWords.js';
 import { RECORD_STATE_IDS, state } from '../recordState.js';
 import { RecordState } from './adminChrome.jsx';
 import { linkButtonClass, secondaryButtonClass } from './formControls.jsx';
+import { useModalOpen } from './useModalDialog.js';
 
 /** One line per docket group. It names no page: builders add pages to groups. */
 export const TOUR_GROUP_COPY = Object.freeze({
@@ -127,10 +128,17 @@ export default function AdminTour({ docket, takeFocus = false, onEnd }) {
     setFocusPending(true);
   }
 
+  // A modal open over the shell (a record's side panel, which a direct link
+  // can open on a first visit) makes the tour inert, so it is hidden rather
+  // than shown with controls nobody can press (#2028). It keeps its room and
+  // its step, so the page does not move and the tour is back where it was
+  // when the modal closes.
+  const behindModal = useModalOpen();
+
   return (
     <aside
       aria-label="Admin tour"
-      className="admin-tour"
+      className={`admin-tour${behindModal ? ' invisible' : ''}`}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
         event.preventDefault();
