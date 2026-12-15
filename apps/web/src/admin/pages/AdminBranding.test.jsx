@@ -609,7 +609,7 @@ describe('the staff workflow', () => {
     expect(previewIframe()).toBe(proof);
   });
 
-  it('offers all seven styles with no second tier, and says who each suits', async () => {
+  it('offers every style with no second tier, and says who each suits', async () => {
     await renderBranding(PRESET_THEME);
     const picker = getByLabelText('Site style');
     expect(picker).toHaveValue('broadsheet');
@@ -622,6 +622,7 @@ describe('the staff workflow', () => {
       'Atlas',
       'Field Guide',
       'Zine',
+      'Sketchbook',
       'NC Local',
     ]);
     // Nothing carries a warning label.

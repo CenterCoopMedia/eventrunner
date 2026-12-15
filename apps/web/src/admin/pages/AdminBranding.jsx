@@ -518,6 +518,7 @@ const FONT_SET_LABELS = {
   'sans-humanist': 'Sans humanist',
   'script-casual': 'Script casual',
   'young-serif': 'Young Serif',
+  playfair: 'Playfair Display',
 };
 
 const RADIUS_LABELS = { sharp: 'Sharp', small: 'Small', editorial: 'Editorial (4px)', soft: 'Soft', round: 'Round' };

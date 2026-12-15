@@ -54,24 +54,17 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pagesSiteModule from '../lib/pages-site.cjs';
+import themeModule from '../../packages/shared/src/theme.cjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(here, '..', '..');
 
 /**
  * The site styles, in picker order, and the list --styles is checked
- * against. It mirrors THEME_PRESET_IDS (packages/shared/src/theme.cjs);
- * capture-specimen.test.cjs fails when the two drift apart.
+ * against: the preset catalog itself, so a new style is captured the day
+ * it lands.
  */
-export const DEFAULT_STYLES = Object.freeze([
-  'civic',
-  'newsroom',
-  'broadsheet',
-  'atlas',
-  'field-guide',
-  'zine',
-  'nclocal',
-]);
+export const DEFAULT_STYLES = Object.freeze([...themeModule.THEME_PRESET_IDS]);
 
 export const DEFAULT_MODES = Object.freeze(['light', 'dark']);
 export const DEFAULT_WIDTHS = Object.freeze([1440, 390]);

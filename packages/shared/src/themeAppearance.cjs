@@ -124,15 +124,19 @@ const THEME_PRESET_IDS = Object.freeze(Object.keys(PRESET_APPEARANCE));
 
 /**
  * The `config/theme` a staff member gets the moment they pick a style: the
- * style id and its recommended option picks, nothing else.
+ * style id, its recommended option picks and every site style field (#2055).
+ * A style that names no site style writes each field's first value, today's
+ * look, so leaving a style that turned the fields on also turns them off.
  *
  * @param {string} id a preset id
- * @returns {{ preset: string, optionPicks: Record<string, string> }|null}
+ * @returns {{ preset: string, optionPicks: Record<string, string>,
+ *             movement: string, loadingScreen: string, cards: string,
+ *             buttons: string, headlineAccent: string }|null}
  */
 function recommendedConfiguration(id) {
   const preset = presetAppearance(id);
   if (!preset) return null;
-  return { preset: id, optionPicks: { ...preset.optionDefaults } };
+  return { preset: id, optionPicks: { ...preset.optionDefaults }, ...resolveSiteStyle(preset.siteStyle) };
 }
 
 /**

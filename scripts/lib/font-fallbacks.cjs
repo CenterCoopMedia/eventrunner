@@ -35,6 +35,7 @@ const FONT_FALLBACKS = {
   'overpass-mono': ['mono', LATIN, [400, 102.65, 86.02, 37.31], [700, 102.65, 86.02, 37.31]],
   'libre-franklin': ['sans', LATIN, [400, 103.05, 93.74, 23.87], [700, 98.95, 97.63, 24.86]],
   'young-serif': ['serif', LATIN, [400, 123.92, 84.41, 29.53]],
+  'playfair': ['serif', LATIN, [600, 106.47, 101.63, 23.57]],
 };
 
 const LOCAL_FACES = {

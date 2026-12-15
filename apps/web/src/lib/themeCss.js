@@ -127,6 +127,7 @@ export const FONT_SETS = {
   'libre-franklin':
     "'Libre Franklin', 'Franklin Gothic', 'Helvetica Neue', Helvetica, Arial, sans-serif",
   'young-serif': "'Young Serif', Georgia, serif",
+  playfair: "'Playfair Display', Georgia, 'Times New Roman', serif",
 };
 
 // config/theme.radius id → [--radius-base, --radius-large] (ADR 0001, decision 10).

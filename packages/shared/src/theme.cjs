@@ -87,6 +87,7 @@ const THEME_FONT_SET_IDS = Object.freeze([
   'karrik', 'bagnard', 'avara', 'fragment-mono',
   'besley', 'vollkorn', 'overpass', 'overpass-mono', 'libre-franklin',
   'young-serif',
+  'playfair',
 ]);
 
 /**
