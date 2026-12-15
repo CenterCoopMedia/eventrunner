@@ -178,6 +178,10 @@
     "--definition-list-term-width": "9rem",
     "--definition-list-pad-block": "var(--space-xs)"
   },
+  "$page-ground-note": "The paper ground's dot (index.css, data-texture='paper'). The default is the ink at 4% in both modes, as before. A style that wants a dot of its own in each mode points this at a property its stylesheet sets per mode.",
+  "page-ground": {
+    "--paper-dot": "rgb(var(--color-text-primary-rgb) / 0.04)"
+  },
   "$pull-quote-note": "A quoted sentence from a speaker or a session, with its attribution (record §3.1). One per page at most. The TEXT is the callout device: PullQuote renders its sentence through Callout.jsx, so the face, the size, the ink and the angle come from the callout contract and Zine's handwritten line is the same element as every other style's quote. What this contract holds is the frame around the sentence: the rules above and below, the rule at the inline start, the marks, the alignment, and the attribution's face. Every style draws quotation marks, because the editor tells operators not to type them: either the large opening mark above the sentence (--pull-quote-mark-display) or the inline pair around it (--pull-quote-quotes-display), never both and never neither. The Quote device option group in each preset remaps both contracts.",
   "pull-quote": {
     "--pull-quote-rule-rgb": "--rule-strong-rgb",

@@ -292,6 +292,9 @@
   --definition-list-term-width: 9rem;
   --definition-list-pad-block: var(--space-xs);
 
+  /* Tier 3 — page-ground contract (brief §3.1). */
+  --paper-dot: rgb(var(--color-text-primary-rgb) / 0.04);
+
   /* Tier 3 — pull-quote contract (brief §3.1). */
   --pull-quote-rule-block-width: var(--rule-strong-width);
   --pull-quote-rule-inline-width: 0;

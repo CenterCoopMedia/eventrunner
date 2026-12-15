@@ -105,6 +105,7 @@ const PRESET_REMAPS = Object.freeze({
     '--definition-list-term-transform': 'none',
     '--definition-list-term-tracking': '0em',
     '--definition-list-term-width': '9rem',
+    '--paper-dot': 'rgb(var(--color-text-primary-rgb) / 0.04)',
     '--pull-quote-rule-block-width': 'var(--rule-strong-width)',
     '--pull-quote-rule-inline-width': '0',
     '--pull-quote-mark-display': 'none',
@@ -1262,6 +1263,7 @@ const PRESET_REMAPS = Object.freeze({
         '--callout-font': 'script-casual',
       },
       tokens: {
+        '--paper-dot': 'var(--look-paper-dot)',
         '--folio-font': 'var(--font-data)',
         '--section-rule-width': 'var(--rule-strong-width)',
         '--definition-list-term-width': '10rem',

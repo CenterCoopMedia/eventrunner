@@ -21,6 +21,7 @@
     0 8px 24px rgb(var(--color-text-primary-rgb) / 0.09);
   --offset-shadow-color: rgb(var(--color-accent-strong-rgb));
   --look-accent-ink: rgb(var(--color-accent-strong-rgb));
+  --look-paper-dot: rgb(var(--color-text-primary-rgb) / 0.05);
   --look-grain-strength: 0.06;
   --look-grain-warm: rgb(var(--color-accent-rgb) / 0.6);
   --look-grid-line: rgb(var(--color-accent-rgb) / 0.08);
@@ -37,6 +38,9 @@
   --look-accent-ink: rgb(var(--color-accent-rgb));
   /* The grain is dark in both modes: on a dark page a light grain glows.
      It needs more strength to show on dark; the warm wash is fainter. */
+  /* A cream dot on a dark page reads as dust; a dot darker than the page
+     reads as the paper's tooth. */
+  --look-paper-dot: rgb(0 0 0 / 0.35);
   --look-grain-strength: 0.18;
   --look-grain-warm: rgb(var(--color-accent-rgb) / 0.3);
   --look-grid-line: rgb(var(--color-text-primary-rgb) / 0.06);
@@ -91,6 +95,14 @@
 [data-buttons='offset'] .public-action:disabled,
 [data-buttons='offset'] .public-action[aria-disabled='true'] {
   box-shadow: none;
+}
+
+/* A drawn or shadowed card is its own edge, so the clip that keeps a ruled
+   first row from doubling the section rule (index.css .info-cards) would
+   cut its top edge and its shadow. */
+[data-cards='sketch'] .section-boundary + div > .info-cards,
+[data-cards='soft-shadow'] .section-boundary + div > .info-cards {
+  clip-path: none;
 }
 
 /* ---- Cards. Ruled is today's look and draws nothing here. A drawn or
