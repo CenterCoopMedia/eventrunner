@@ -70,3 +70,33 @@ export function versionValue(value, { path = '' } = {}) {
   }
   return 'Content updated';
 }
+
+// The list's search and order travel with a record's address, so Back to the
+// list returns to the same search (#2008). A direct link to a record has
+// neither and returns to its collection.
+const LIST_KEYS = ['q', 'sort'];
+
+/** The list's own search and order, as a query string to carry. */
+function listQuery(params) {
+  const carried = new URLSearchParams();
+  for (const key of LIST_KEYS) {
+    const value = params.get(key);
+    if (value) carried.set(key, value);
+  }
+  return carried;
+}
+
+/** A record's version history, carrying the list's search and order. */
+export function versionRecordPath(collection, id, listParams) {
+  const carried = listQuery(listParams).toString();
+  return `/admin/versions/${collection}/${encodeURIComponent(id)}${carried ? `?${carried}` : ''}`;
+}
+
+/** The list a record came from: its collection, with any carried search and order. */
+export function versionListPath(collection, recordParams) {
+  const params = new URLSearchParams();
+  if (collection) params.set('collection', collection);
+  for (const [key, value] of listQuery(recordParams)) params.set(key, value);
+  const query = params.toString();
+  return `/admin/versions${query ? `?${query}` : ''}`;
+}
