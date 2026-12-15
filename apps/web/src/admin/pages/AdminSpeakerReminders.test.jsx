@@ -202,6 +202,44 @@ describe('speaker reminders list', () => {
     expect(callsFor('preview')).toHaveLength(0);
   });
 
+  it('with no accepted speakers, says so, links to Speakers, and turns off selection and preview with the reason (issue 2009)', async () => {
+    serve({ list: { speakers: [] } });
+    renderPage();
+    expect(await screen.findByText('No accepted speakers yet')).toBeInTheDocument();
+    expect(screen.queryByText('No speaker matches this filter')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Speakers' })).toHaveAttribute('href', '/admin/speakers');
+    expect(screen.queryByRole('button', { name: 'Show every accepted speaker' })).not.toBeInTheDocument();
+    const reason = 'No speaker has accepted an invitation yet, so there is nobody to select or remind.';
+    for (const name of ['Select all shown', 'Clear selection', 'Preview reminders']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(reason);
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Preview reminders' }));
+    expect(screen.queryByText('Select at least one speaker to preview.')).not.toBeInTheDocument();
+    expect(callsFor('preview')).toHaveLength(0);
+  });
+
+  it('tells a filter with no results apart, offers to clear it, and a populated list still previews after a selection', async () => {
+    renderPage('/admin/speakers/reminders/send?show=bio');
+    expect(await screen.findByText('No speaker matches this filter')).toBeInTheDocument();
+    expect(screen.getByText('No accepted speaker is in “Biography missing”.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Preview reminders' })).toHaveAccessibleDescription(
+      'Nobody is shown with this filter, so there is nobody to select or remind.');
+    expect(screen.getByRole('button', { name: 'Select all shown' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show every accepted speaker' }));
+    await screen.findByRole('list', { name: 'Accepted speakers' });
+    const preview = screen.getByRole('button', { name: 'Preview reminders' });
+    expect(preview).toBeEnabled();
+    expect(preview).not.toHaveAttribute('aria-describedby');
+    fireEvent.click(screen.getByRole('button', { name: 'Select all shown' }));
+    expect(screen.getByText('3 speakers selected')).toBeInTheDocument();
+    fireEvent.click(preview);
+    await waitFor(() => expect(callsFor('preview')).toHaveLength(1));
+    expect(callsFor('preview')[0].speakerIds).toEqual(['ada', 'ben', 'cal']);
+  });
+
   it('exports the group on screen and says where the file went', async () => {
     serve({ export: { filename: 'speaker-readiness-any-2026-10-19.csv', csv: 'x', rowCount: 2 } });
     renderPage();
