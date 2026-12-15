@@ -28,6 +28,7 @@
 //
 // A mark is contained, never cropped: a sponsor's logo is their property
 // and `object-fit: cover` would cut it. Transparent marks sit directly on the page ground.
+import { useId } from 'react';
 import { useLocation } from 'react-router';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { useContent } from '../contexts/ContentContext.jsx';
@@ -264,9 +265,10 @@ export default function SponsorWall({
  */
 export function SponsorStrip({ id, title, lang, titleHidden = false, level = 2, lede = null, action = null }) {
   const { organizationsData } = useContent();
+  const uid = useId();
   const visible = visibleOrganizations(organizationsData);
   if (visible.length === 0) return null;
-  const naming = sectionNaming({ id, title, lang, hidden: titleHidden });
+  const naming = sectionNaming({ id, title, lang, hidden: titleHidden }, uid);
 
   return (
     <section {...naming.section} className="page-section">

@@ -16,7 +16,7 @@
 // reserved-looking path. So the router re-checks RESERVED_PATH_SEGMENTS
 // itself, on both the requested URL and the matched doc's stored path, and
 // 404s rather than trusting stored data to already be clean.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { firstPathSegment, isReservedPathSegment } from 'shared/routing';
@@ -157,6 +157,7 @@ function filterSections(sections, query, timeline) {
 export default function ContentPage() {
   const { pathname, hash, key, state } = useLocation();
   const navigationType = useNavigationType();
+  const uid = useId();
   const { getPublicPage, timeline } = usePublicContent();
   const { text } = usePublicLanguage();
   const { eventConfig, features } = useEventConfig();
@@ -478,7 +479,7 @@ export default function ContentPage() {
       ) : (
         <>
           {filteredSections.map(({ section, blocks, map: sectionMap, areaMap: sectionAreaMap }, index) => {
-            const naming = sectionNaming({ id: `section-${section.id}`, title: section.label, lang: section.publicLanguage, hidden: hasHiddenHeading(section, page), blocks });
+            const naming = sectionNaming({ id: `section-${section.id}`, title: section.label, lang: section.publicLanguage, hidden: hasHiddenHeading(section, page), blocks }, uid);
             return (
             <section
               key={section.id}

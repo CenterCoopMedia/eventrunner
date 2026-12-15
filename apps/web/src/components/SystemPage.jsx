@@ -24,7 +24,7 @@
 //
 // A custom page has no core component, so it ignores `slot` entirely and
 // keeps full block composition (ContentPage.jsx). Nothing here reaches it.
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePageSectionBlocks } from '../lib/usePageSectionBlocks.js';
@@ -83,6 +83,7 @@ import { resolvePageLayout, sectionLayoutOf, sectionsBySlot, statedPageLayout } 
  * }} props
  */
 function SlotSections({ pageId, sections, getSectionBlocks, renderSection }) {
+  const uid = useId();
   const drawn = sections
     .map((section) => {
       const blocks = getSectionBlocks(section.id);
@@ -90,7 +91,7 @@ function SlotSections({ pageId, sections, getSectionBlocks, renderSection }) {
       const custom = renderSection ? renderSection(section, blocks, editLink) : undefined;
       if (custom !== undefined) return { section, node: custom };
       if (blocks.length === 0) return { section, node: null };
-      const naming = sectionNaming({ id: `section-${section.id}`, title: section.label, lang: section.publicLanguage, hidden: section.hideLabel === true, blocks });
+      const naming = sectionNaming({ id: `section-${section.id}`, title: section.label, lang: section.publicLanguage, hidden: section.hideLabel === true, blocks }, uid);
       return {
         section,
         node: (

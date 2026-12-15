@@ -1,5 +1,6 @@
 // Home owns the visible hero heading, CMS actions, and optional artwork.
 // Other CMS sections stay in their authored order through SystemPage.
+import { useId } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { usePublicContent as useContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
@@ -61,9 +62,10 @@ import { SEED_WHEN_PLACEHOLDER, isStarterContent } from 'shared/seed';
  */
 export function SummaryRow({ days, timezone, eventConfig, facts, action = null, className = '' }) {
   const { language, text } = usePublicLanguage();
+  const uid = useId();
   const clock = countdownDraws(eventConfig);
   if (days.length === 0 && !facts && !clock) return null;
-  const factsNaming = facts ? sectionNaming({ id: facts.id, title: facts.title, lang: facts.language, hidden: facts.titleHidden }) : null;
+  const factsNaming = facts ? sectionNaming({ id: facts.id, title: facts.title, lang: facts.language, hidden: facts.titleHidden }, uid) : null;
   const row = (
     <div className={['stage-row', className].filter(Boolean).join(' ')}>
       {/* The dates as a ruled list, not a set of cards: the label in the

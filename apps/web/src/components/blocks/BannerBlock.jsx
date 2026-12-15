@@ -44,7 +44,7 @@ export default function BannerBlock({ block }) {
       ].filter(Boolean).join(' ')}
       lang={block.publicLanguage}
     >
-      <EventHero name={banner.heading} nameAs={`h${heading.level}`} nameId={heading.id} tagline={banner.text} image={banner.image} lazy>
+      <EventHero name={banner.heading} nameAs={`h${heading.level}`} tagline={banner.text} image={banner.image} lazy>
         {button}
       </EventHero>
     </div>

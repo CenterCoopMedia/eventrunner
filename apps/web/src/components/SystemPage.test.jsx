@@ -425,7 +425,7 @@ describe('SystemPage links that lead nowhere', () => {
     }
   });
   // A hidden section title is not a heading nobody can see (issue #2018).
-  it('lets a banner name a section whose title is hidden, and names any other hidden-title section without a heading', async () => {
+  it('names a hidden-title section by its title without a heading, with a leading banner as its h2', async () => {
     const { loadBlockRenderers } = await import('./blocks/registry.jsx');
     await loadBlockRenderers(['banner', 'sponsor_package']);
     page = {
@@ -446,12 +446,15 @@ describe('SystemPage links that lead nowhere', () => {
     expect(screen.queryByRole('heading', { name: 'promo label' })).not.toBeInTheDocument();
     const banner = screen.getByRole('heading', { name: 'Sponsor the summit' });
     expect(banner.tagName).toBe('H2');
-    const promo = screen.getByRole('region', { name: 'Sponsor the summit' });
+    // The hidden title names the section, also before a lazy banner draws.
+    const promo = screen.getByRole('region', { name: 'promo label' });
     expect(promo).toContainElement(banner);
-    // The section is the #section link's focus target, also before a lazy banner draws.
+    // The section is the #section link's focus target.
     expect(promo).toHaveAttribute('id', 'section-promo');
+    // The name's id is not built from the section id, so it cannot repeat another section's anchor.
+    expect(promo.getAttribute('aria-labelledby')).not.toMatch(/^section-/);
     expect(promo).toHaveAttribute('tabindex', '-1');
-    // Later blocks stay a level under the banner that names the section.
+    // Later blocks stay a level under the leading banner.
     expect(within(promo).getByRole('heading', { name: 'Silver' }).tagName).toBe('H3');
 
     expect(screen.queryByRole('heading', { name: 'packages label' })).not.toBeInTheDocument();

@@ -11,6 +11,7 @@
 //
 // THE YEAR IS EACH ENTRY'S ONLY NUMBER. a3's Timeline is an ordered list
 // that draws no counter; the year sits beside the title in a <time>.
+import { useId } from 'react';
 import { useContent } from '../contexts/ContentContext.jsx';
 import SectionBlocks from './blocks/SectionBlocks.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
@@ -32,8 +33,9 @@ import PublishedTimeline from './timeline/PublishedTimeline.jsx';
  */
 export default function HistorySection({ id, title, lang, blocks, layout = 'reading', action = null, titleHidden = false, showTimeline = true }) {
   const { timeline } = useContent();
+  const uid = useId();
   if (blocks.length === 0 && (!showTimeline || !timeline?.length)) return null;
-  const naming = sectionNaming({ id, title, lang, hidden: titleHidden, blocks });
+  const naming = sectionNaming({ id, title, lang, hidden: titleHidden, blocks }, uid);
   return (
     <section {...naming.section} className="page-section">
       {naming.name}
