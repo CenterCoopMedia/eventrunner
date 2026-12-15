@@ -94,7 +94,9 @@ export function publishAtFor(day, stored, timeZone) {
  * Updates page's own order (#2010): pinned updates first, then newest first
  * (sortUpdates), and the first featured update in that order alone under
  * "Featured" above the list (groupUpdates). Any other featured update keeps
- * its usual place.
+ * its usual place. Two featured updates with the same pin setting and date
+ * tie in that order, and the page then keeps its content order, which the
+ * editor does not know, so a tie promises no winner.
  *
  * @param {{ id?: string, title?: string, publishAt?: *, pinned: boolean, featured: boolean, visible: boolean }} update
  *   this update as the form would publish it
@@ -103,15 +105,20 @@ export function publishAtFor(day, stored, timeZone) {
  */
 export function placementSummary(update, published) {
   if (update.visible === false) return 'This update is hidden from the site, so Pin and Feature change nothing there.';
+  // The featured update, if there is one, stands above the pinned run.
   const place = update.pinned
-    ? 'listed under “Pinned”, above every update that is not pinned'
+    ? 'listed under “Pinned”, at the top of the list below any featured update'
     : 'listed by its date, newest first';
   if (!update.featured) return `This update will be ${place}.`;
-  const shown = (published ?? []).filter((other) => other && other.id !== update.id && other.visible !== false);
-  const lead = sortUpdates([update, ...shown]).find((candidate) => candidate.featured === true);
-  if (lead === update) return 'This update will appear alone under “Featured”, above the whole list.';
-  const title = typeof lead.title === 'string' && lead.title.trim() ? `“${lead.title.trim()}”` : 'Another featured update';
-  const why = lead.pinned === true && !update.pinned ? 'it is pinned' : 'it is newer';
+  const [rival] = sortUpdates((published ?? []).filter((other) =>
+    other && other.id !== update.id && other.visible !== false && other.featured === true));
+  const order = rival ? compareUpdates(update, rival) : -1;
+  if (order < 0) return 'This update will appear alone under “Featured”, above the whole list.';
+  const title = typeof rival.title === 'string' && rival.title.trim() ? `“${rival.title.trim()}”` : 'Another featured update';
+  if (order === 0) {
+    return `${title} is featured too, with the same pin setting and date, so either one may lead under “Featured”. Change the date or the pin on one of them to choose.`;
+  }
+  const why = rival.pinned === true && !update.pinned ? 'it is pinned' : 'it is newer';
   return `${title} will stay under “Featured”, because ${why}. This update will be ${place}.`;
 }
 

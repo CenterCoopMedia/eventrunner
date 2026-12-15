@@ -421,7 +421,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
         <h3 className={panelSectionTitleClass}>Placement</h3>
         <CheckboxField
           label="Pin this update to the top of the list"
-          hint="Pinned updates are listed first, under “Pinned”, newest first, above every update that is not pinned."
+          hint="Pinned updates are listed first, under “Pinned”, newest first. Only the one featured update stands above them."
           checked={form.pinned}
           onChange={(value) => set({ pinned: value })}
         />

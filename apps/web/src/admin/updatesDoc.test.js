@@ -80,7 +80,7 @@ describe('placementSummary (issue 2010)', () => {
 
   it('names each setting alone and both together', () => {
     expect(placementSummary(update({}), [])).toBe('This update will be listed by its date, newest first.');
-    expect(placementSummary(update({ pinned: true }), [])).toBe('This update will be listed under “Pinned”, above every update that is not pinned.');
+    expect(placementSummary(update({ pinned: true }), [])).toBe('This update will be listed under “Pinned”, at the top of the list below any featured update.');
     expect(placementSummary(update({ featured: true }), [])).toBe('This update will appear alone under “Featured”, above the whole list.');
     expect(placementSummary(update({ featured: true, pinned: true }), [])).toBe('This update will appear alone under “Featured”, above the whole list.');
   });
@@ -97,6 +97,13 @@ describe('placementSummary (issue 2010)', () => {
     // Hidden updates and this update's own published version do not compete.
     expect(placementSummary(update({ featured: true }), [{ ...OLDER_FEATURED, pinned: true, visible: false }, { ...OLDER_FEATURED, id: 'mine', pinned: true }]))
       .toBe('This update will appear alone under “Featured”, above the whole list.');
+  });
+
+  it('promises no winner when two featured updates tie on pin and date', () => {
+    // The page keeps its content order on a tie, which the editor cannot see.
+    const tie = 'is featured too, with the same pin setting and date, so either one may lead under “Featured”. Change the date or the pin on one of them to choose.';
+    expect(placementSummary(update({ featured: true, publishAt: OLDER_FEATURED.publishAt }), [OLDER_FEATURED])).toBe(`“Older news” ${tie}`);
+    expect(placementSummary(update({ featured: true, publishAt: null }), [{ ...OLDER_FEATURED, publishAt: null }])).toBe(`“Older news” ${tie}`);
   });
 
   it('says a hidden update is not placed at all', () => {
