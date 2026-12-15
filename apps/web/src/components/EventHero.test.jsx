@@ -50,6 +50,17 @@ describe('EventHero artwork', () => {
     await waitFor(() => expect(img).not.toHaveStyle({ visibility: 'hidden' }));
   });
 
+  it('shows the artwork when the original fails too, so its alt text is read', async () => {
+    render(<EventHero name="Summit" image={IMAGE} />);
+    await waitFor(() => expect(screen.getByAltText(IMAGE.alt)).toHaveAttribute('srcset'));
+    const img = screen.getByAltText(IMAGE.alt);
+    fireEvent.error(img);
+    expect(img).not.toHaveAttribute('srcset');
+    expect(img).toHaveStyle({ visibility: 'hidden' });
+    fireEvent.error(img);
+    expect(screen.getByRole('img', { name: IMAGE.alt })).toBe(img);
+  });
+
   it('falls back to the original when a size fails to load', async () => {
     render(<EventHero name="Summit" image={IMAGE} />);
     await waitFor(() => expect(screen.getByAltText(IMAGE.alt)).toHaveAttribute('srcset'));

@@ -21,7 +21,10 @@ export default function ComingSoonImageLayout({ page, image, details, footer }) 
     // other value keeps the URL ComingSoon resolved.
     src: art.path ? art.src : image,
     srcSet: art.srcSet,
-    onError: art.onError,
+    onError: () => {
+      reveal.onError();
+      art.onError();
+    },
     ref: reveal.ref,
     onLoad: reveal.onLoad,
     alt: page.alt,

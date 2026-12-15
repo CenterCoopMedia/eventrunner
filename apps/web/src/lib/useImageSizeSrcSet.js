@@ -53,10 +53,12 @@ export function useImageSizeSrcSet(path, enabled = true) {
  * slow connection never paints it half downloaded, top band first. `key`
  * names the current source (src and srcset): a new source hides it again
  * until that one is ready. A picture already complete when it mounts (from
- * the cache) shows at once; one that fails stays hidden.
+ * the cache) shows at once. One that fails shows too, so its alt text
+ * reaches the reader; a size that fails hands over to the original, whose
+ * new key hides it again until it loads.
  *
  * @param {string} key the current src and srcset
- * @returns {{ shown: boolean, ref: (img: HTMLImageElement|null) => void, onLoad: (event: Event) => void }}
+ * @returns {{ shown: boolean, ref: (img: HTMLImageElement|null) => void, onLoad: (event: Event) => void, onError: () => void }}
  */
 export function useDecodedReveal(key) {
   const [readyFor, setReadyFor] = useState(null);
@@ -72,6 +74,7 @@ export function useDecodedReveal(key) {
       if (img && img.complete && img.naturalWidth > 0) reveal(img);
     },
     onLoad: (event) => reveal(event.currentTarget),
+    onError: () => setReadyFor(key),
   };
 }
 
