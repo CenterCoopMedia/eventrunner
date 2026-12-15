@@ -17,7 +17,7 @@
 // itself, on both the requested URL and the matched doc's stored path, and
 // 404s rather than trusting stored data to already be clean.
 import { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigationType } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { firstPathSegment, isReservedPathSegment } from 'shared/routing';
 import { pageHeading } from 'shared/page';
@@ -37,7 +37,7 @@ import { PullQuoteBudget } from '../components/blocks/pullQuoteBudget.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import LongReadOpening from '../components/editorial/LongReadOpening.jsx';
 import SectionIndexNav from '../components/SectionIndexNav.jsx';
-import { fragmentId } from '../components/ScrollReset.jsx';
+import { fragmentId, movesReader } from '../components/ScrollReset.jsx';
 import SectionEditLink from '../components/SectionEditLink.jsx';
 import { blockMatchesQuery } from '../lib/blockSearchText.js';
 import { fieldVitalsEnabled } from '../lib/fieldVitals.js';
@@ -154,7 +154,8 @@ function filterSections(sections, query, timeline) {
 }
 
 export default function ContentPage() {
-  const { pathname, hash, key } = useLocation();
+  const { pathname, hash, key, state } = useLocation();
+  const navigationType = useNavigationType();
   const { getPublicPage, timeline } = usePublicContent();
   const { text } = usePublicLanguage();
   const { eventConfig, features } = useEventConfig();
@@ -177,12 +178,16 @@ export default function ContentPage() {
   // A move on this page to a section the keyword filter hides (Back to an
   // earlier contents link, a pasted #section link) shows the whole page
   // again, so the fragment has a target; ScrollReset waits for it to draw.
+  // A move that keeps the reader in place, such as a language switch, keeps
+  // the filter too. A pathname change already cleared it above.
   useEffect(() => {
     const id = fragmentId(hash);
-    if (!id || document.getElementById(id)) return;
+    if (!id || !movesReader(state, navigationType, true) || document.getElementById(id)) return;
     setQuery('');
     setSettledQuery('');
-  }, [key, hash]);
+    // Only a new navigation asks; its state and type are read as they are then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
 
   // The debounce for the status text specifically (see STATUS_SETTLE_MS
   // above) — the visible filteredSections below stays driven by the raw
