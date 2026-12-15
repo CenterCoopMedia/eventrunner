@@ -42,6 +42,19 @@
   --look-grid-line: rgb(var(--color-text-primary-rgb) / 0.06);
 }
 
+/* ---- Six slots for marking a kind of item (a session format, a tier).
+   Each is an RGB triple from a palette role the style authors for each
+   mode, so it is already that mode's readable tone; a chip uses it as a
+   full-strength edge or text and as a faint fill. */
+:root {
+  --look-type-1-rgb: var(--color-accent-rgb);
+  --look-type-2-rgb: var(--semantic-keynote-rgb, var(--color-accent-rgb));
+  --look-type-3-rgb: var(--semantic-highlight-rgb, var(--color-accent-rgb));
+  --look-type-4-rgb: var(--semantic-success-rgb, var(--color-accent-rgb));
+  --look-type-5-rgb: var(--semantic-warning-rgb, var(--color-accent-rgb));
+  --look-type-6-rgb: var(--color-text-secondary-rgb);
+}
+
 /* ---- Page grounds. Paper is drawn in index.css. Both sit behind the page
    on the same overlay, never take the pointer and hold no content. */
 :root[data-texture='parchment'] .page-surface::before,
