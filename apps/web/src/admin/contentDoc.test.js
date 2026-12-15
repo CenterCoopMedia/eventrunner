@@ -13,6 +13,7 @@ import * as storeCjs from '../../../../functions/src/cms/store.cjs';
 import {
   DELETE_FIELD_SENTINEL,
   blankContent,
+  blockPlacements,
   contentBlockTitle,
   contentIdSource,
   copiedContentFields,
@@ -515,5 +516,24 @@ describe('previewContentDoc', () => {
     expect(previewContentDoc(content, { ...at, unchanged: false })).not.toHaveProperty('seeded');
     const edited = { ...stored, updatedBy: 'organizer-uid' };
     expect(previewContentDoc(content, { ...at, stored: edited, unchanged: true })).not.toHaveProperty('seeded');
+  });
+});
+
+describe('blockPlacements (issue #2022)', () => {
+  const pages = [
+    { id: 'home', current: { label: 'Home', sections: [{ id: 'hero', label: 'Hero' }] } },
+    { id: 'travel', current: { title: 'Travel', sections: [{ id: 'shared', label: '' }] } },
+    { id: 'faq', current: { label: 'FAQ', sections: [{ id: 'shared', label: 'Getting here' }] } },
+  ];
+  it('names the page and section, every page that reuses the section, or no page', () => {
+    expect(blockPlacements({ section: 'hero' }, pages)).toEqual([{ pageId: 'home', page: 'Home', sectionId: 'hero', section: 'Hero' }]);
+    expect(blockPlacements({ section: 'shared' }, pages).map(({ page, section }) => `${page} › ${section}`))
+      .toEqual(['Travel › Shared', 'FAQ › Getting here']);
+    expect(blockPlacements({ section: 'gone' }, pages)).toEqual([]);
+    expect(blockPlacements({}, pages)).toEqual([]);
+  });
+  it('names an untitled block by its type', () => {
+    expect(contentBlockTitle({ blockType: 'banner' })).toBe('Banner');
+    expect(contentBlockTitle({})).toBe('Content block');
   });
 });

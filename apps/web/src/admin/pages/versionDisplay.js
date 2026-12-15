@@ -1,4 +1,5 @@
 // Display text for version and publishing screens. Stored identifiers stay in requests only.
+import { blockTypeFor, blockTypeLabel } from 'shared/blockTypes';
 const FIELD_LABELS = {
   title: 'Title', name: 'Name', label: 'Label', question: 'Question', answer: 'Answer',
   description: 'Description', body: 'Message', summary: 'Summary', value: 'Content',
@@ -40,7 +41,8 @@ export function versionRecordName(collection, doc, { full = false } = {}) {
   if (collection === 'cmsContent') {
     const text = versionPlainText(doc?.value);
     if (text && !/^(?:https?:|gs:|javascript:|data:|\/|[\w-]+\/)/i.test(text)) return !full && text.length > 80 ? `${text.slice(0, 79)}…` : text;
-    return 'Content block';
+    // An untitled block is named by its type (issue #2022).
+    return blockTypeFor(doc?.blockType) ? blockTypeLabel(doc.blockType) : 'Content block';
   }
   return ({ cmsPages: 'Untitled page', cmsSchedule: 'Untitled session', cmsOrganizations: 'Unnamed organization', cmsUpdates: 'Untitled update', cmsTimeline: 'Timeline entry' })[collection] ?? 'Untitled item';
 }

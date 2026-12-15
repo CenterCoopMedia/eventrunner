@@ -265,6 +265,29 @@ describe('the Unpublished changes page', () => {
     expect(runs.failed.count).toBe(20);
   });
 
+  it('names an untitled block by its type, with its page and section, every page that reuses it, or no page (#2022)', async () => {
+    await renderAt('/admin/unpublished');
+    const page = (id, label, sections) => ({ id, label, path: `/${id}`, status: 'clean', sections });
+    act(() => adminSubscriptions.get('cmsPages')([
+      page('home', 'Home', [{ id: 'hero', label: 'Hero' }]),
+      page('travel', 'Travel', [{ id: 'shared', label: 'Getting here' }]),
+      page('faq', 'FAQ', [{ id: 'shared', label: 'Getting here' }]),
+    ]));
+    pushDrafts({ cmsContent: [
+      block('banner', { value: undefined, blockType: 'banner' }),
+      { ...block('reused', { value: undefined, blockType: 'image' }), id: 'shared__reused', section: 'shared' },
+      { ...block('lost', { value: undefined, blockType: 'cta' }), id: 'gone__lost', section: 'gone' },
+    ] });
+    const list = within(screen.getByRole('region', { name: /^Content blocks with unpublished changes/ }));
+    // The table row and the phone card both name it.
+    expect(list.getAllByText('Home › Hero').length).toBeGreaterThan(0);
+    // A reused block names every page, in the page list's order.
+    expect(list.getAllByText(/^(FAQ|Travel) › Getting here; (FAQ|Travel) › Getting here$/).length).toBeGreaterThan(0);
+    expect(list.getAllByText('Not on any page').length).toBeGreaterThan(0);
+    expect(list.queryByText('Content block')).toBeNull();
+    expect(list.getAllByRole('link', { name: 'Banner' })[0]).toHaveAttribute('href', expect.stringContaining('/admin/pages/home'));
+  });
+
   it('(a) raises the figure and adds the row when a block is saved', async () => {
     await renderAt('/admin/unpublished');
     await pushPages();

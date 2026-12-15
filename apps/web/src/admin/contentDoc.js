@@ -368,12 +368,33 @@ function humanizeId(id) {
 }
 
 /** What the organizer reads in a list or heading. Not the stored field id. */
+/**
+ * Where a content block appears: one entry for each page whose sections
+ * include the block's section, in the pages' order. A block reused across
+ * pages has several; a block on no page has none (issue #2022).
+ *
+ * @param {{ section?: unknown } | null | undefined} block a block or a row with its `section`
+ * @param {Array<{ id: string, current?: { label?: string, title?: string, sections?: Array<{ id: string, label?: string }> } }>} pages useAdminPages rows
+ * @returns {Array<{ pageId: string, page: string, sectionId: string, section: string }>}
+ */
+export function blockPlacements(block, pages = []) {
+  const sectionId = typeof block?.section === 'string' ? block.section : null;
+  if (!sectionId) return [];
+  return (pages ?? []).flatMap((row) => {
+    const section = (row?.current?.sections ?? []).find((candidate) => candidate?.id === sectionId);
+    if (!section) return [];
+    const page = [row.current.label, row.current.title].find((value) => typeof value === 'string' && value.trim())?.trim() ?? 'Untitled page';
+    const label = typeof section.label === 'string' && section.label.trim() ? section.label.trim() : humanizeId(sectionId);
+    return [{ pageId: row.id, page, sectionId, section: label }];
+  });
+}
+
 export function contentBlockTitle(doc) {
   const text = contentTitleText(doc);
   if (text) return text.slice(0, 80);
   if (doc?.blockType === 'richtext') return blockTypeLabel(doc.blockType);
   if (doc?.field) return humanizeId(doc.field);
-  return 'Content block';
+  return blockTypeFor(doc?.blockType) ? blockTypeLabel(doc.blockType) : 'Content block';
 }
 
 export function validateRequiredContent(content) {

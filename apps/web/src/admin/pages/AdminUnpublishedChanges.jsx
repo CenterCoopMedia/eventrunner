@@ -39,6 +39,7 @@ import {
 import { useAdminPages } from '../useAdminPages.js';
 import { formatPublishedAt } from '../versionHistory.js';
 import { versionAuthor, versionRecordName } from './versionDisplay.js';
+import { blockPlacements } from '../contentDoc.js';
 import { useComingSoon } from '../../lib/launchSource.js';
 import { announce, prepareAnnouncer } from '../../lib/announce.js';
 import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
@@ -100,6 +101,30 @@ function PublishedLine({ rest }) {
   );
 }
 
+/** Up to this many places are listed in the row; more fold into a list. */
+const PLACES_SHOWN = 3;
+
+/** A content block's page and section, every place it is reused, or that it is on no page (issue #2022). */
+export function placementWords(placements) {
+  if (placements.length === 0) return 'Not on any page';
+  if (placements.length > PLACES_SHOWN) return `On ${placements.length} pages`;
+  return placements.map(({ page, section }) => `${page} › ${section}`).join('; ');
+}
+
+function BlockPlacement({ placements }) {
+  const words = placementWords(placements);
+  const className = 'block text-admin-sm text-admin-ink-secondary wrap-anywhere';
+  if (placements.length <= PLACES_SHOWN) return <span className={className}>{words}</span>;
+  return (
+    <details className={className}>
+      <summary>{words}</summary>
+      <ul className="mt-3xs list-disc ps-md">
+        {placements.map(({ pageId, page, section }) => <li key={pageId}>{page} › {section}</li>)}
+      </ul>
+    </details>
+  );
+}
+
 function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice, resultRef, progressRun, quiet }) {
   const { choice, rows } = group;
   const key = `collection:${choice.id}`;
@@ -109,9 +134,11 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
   const whyId = useId();
   const recordName = (row) => {
     const href = editorPathFor(choice.id, row, pages);
-    return href
+    const name = href
       ? <Link to={href} className={rowTitleLinkClass}>{row.name}</Link>
       : <b className="text-admin-base wrap-anywhere">{row.name}</b>;
+    if (!row.placements) return name;
+    return <span className="flex min-w-0 flex-col items-start gap-3xs">{name}<BlockPlacement placements={row.placements} /></span>;
   };
   const recordState = (row) => (
     <span className="flex flex-wrap items-center gap-2xs">
@@ -150,7 +177,7 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
             noun={{ one: choice.singular, other: choice.plural }}
             items={rows}
             getKey={(row) => row.id}
-            itemName={(row) => row.name}
+            itemName={(row) => (row.placements ? `${row.name}, ${placementWords(row.placements)}` : row.name)}
             columns={[
               { id: 'record', header: 'Record', cell: recordName },
               { id: 'state', header: 'State', cell: recordState },
@@ -215,7 +242,7 @@ function usePublishRuns() {
 export default function AdminUnpublishedChanges() {
   const { ready, error, docsByCollection, counts, total, sentence } = useDirtyDrafts();
   useRecountWhenDrifted(ready && !error ? counts : null);
-  const { rows: pages } = useAdminPages({ includeNavigationLinks: true });
+  const { rows: pages, loading: pagesLoading, ready: pagesReady } = useAdminPages({ includeNavigationLinks: true });
   const { eventConfig } = useEventConfig();
   const timeZone = typeof eventConfig?.timezone === 'string' && eventConfig.timezone ? eventConfig.timezone : undefined;
   const runs = usePublishRuns();
@@ -349,6 +376,8 @@ export default function AdminUnpublishedChanges() {
       rows: group.rows.map((row) => ({
         ...row,
         name: versionRecordName(group.choice.id, docs.get(row.id), { full: true }),
+        // Only from a full page list: a partial one would call a block "on no page".
+        ...(group.choice.id === 'cmsContent' && pagesReady ? { placements: blockPlacements(row, pages) } : null),
       })),
     };
   }).filter((group) => group.rows.length > 0 || resultKey === `collection:${group.choice.id}`);
@@ -534,7 +563,7 @@ export default function AdminUnpublishedChanges() {
         </TicketingConfirmation>
       ) : null}
 
-      {!ready ? (
+      {!ready || pagesLoading ? (
         error ? (
           <Notice tone="error" message={COUNT_ERROR} />
         ) : (
