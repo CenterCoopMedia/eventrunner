@@ -12,9 +12,11 @@ vi.mock('../../lib/contentSource.js', () => ({
   subscribeSpeakersPublic: () => () => {},
 }));
 vi.mock('../../lib/profileSource.js', () => ({ subscribeOwnProfile: () => () => {} }));
+// The admin collections each test serves, by name (#2007); empty by default.
+const adminDocs = vi.hoisted(() => ({}));
 vi.mock('../adminSource.js', () => ({
-  subscribeAdminCollection: (_name, onNext) => {
-    onNext([]);
+  subscribeAdminCollection: (name, onNext) => {
+    onNext(adminDocs[name] ?? []);
     return () => {};
   },
 }));
@@ -278,6 +280,47 @@ describe('the setup stepper', () => {
     expect(within(hosting).queryByRole('link')).toBeNull();
     expectReadOnly(hosting);
     expect(endpoints()).toEqual(['webMcpCheckEventReadiness']);
+  });
+
+  // #2007: the step names each published block that still has placeholder
+  // text, where it is, and what clears it.
+  it('lists each published placeholder block with its page and section, linked to its editor', async () => {
+    Object.assign(adminDocs, {
+      cmsPages: [
+        { id: 'home', title: 'Home', sections: [{ id: 'hero', label: 'Opening' }, { id: 'faq', label: 'Questions' }] },
+        { id: 'travel', title: 'Travel', sections: [{ id: 'faq', label: 'Questions' }] },
+      ],
+      cmsPages_drafts: [],
+      cmsContent: [
+        { id: 'hero__subtitle', section: 'hero', field: 'subtitle', value: '[Replace] Your tagline', visible: true, seeded: true },
+        { id: 'faq__parking', section: 'faq', field: 'parking', question: '[Replace] Where do I park?', visible: true, seeded: true },
+        { id: 'faq__food', section: 'faq', field: 'food', question: 'Is lunch served?', visible: true },
+      ],
+      cmsContent_drafts: [
+        { id: 'faq__parking', section: 'faq', field: 'parking', question: 'Where do I park?', status: 'dirty' },
+      ],
+    });
+    try {
+      fetch.mockResolvedValueOnce(okResponse(readiness(ROW_IDS.filter((id) => id !== 'seeded'))));
+      await renderSetup('/admin/setup/text');
+      const step = await openStep('Replace the placeholder text');
+      expect(within(step).getByText(/Edit each one and publish it\./)).toBeInTheDocument();
+      expect(within(step).getByText(/This check reads the published text\./)).toBeInTheDocument();
+      fireEvent.click(await within(step).findByText('Show the 2 blocks'));
+      const list = within(step).getByRole('list', { name: 'Blocks with placeholder text' });
+      const items = within(list).getAllByRole('listitem');
+      expect(items).toHaveLength(2);
+      const tagline = items.find((item) => item.textContent.includes('Your tagline'));
+      expect(within(tagline).getByRole('link')).toHaveAttribute('href', '/admin/pages/home/sections/hero/blocks/subtitle');
+      expect(tagline).toHaveTextContent('Home › Opening');
+      expect(tagline).toHaveTextContent('Not edited yet.');
+      const parking = items.find((item) => item.textContent.includes('Where do I park?'));
+      expect(parking).toHaveTextContent('Home › Questions; Travel › Questions');
+      expect(parking).toHaveTextContent('Edited. Publish it to clear this.');
+      expect(within(list).queryByText(/Is lunch served/)).toBeNull();
+    } finally {
+      for (const key of Object.keys(adminDocs)) delete adminDocs[key];
+    }
   });
 
   it('says so when every step is done', async () => {
