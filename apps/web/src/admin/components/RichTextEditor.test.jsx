@@ -178,8 +178,10 @@ describe('RichTextEditor', () => {
     quill.setSelection(7, 0, 'user');
     await waitFor(() => expect(style).toHaveValue(''));
 
+    style.focus();
     fireEvent.change(style, { target: { value: '2' } });
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<h3>Title</h3><h2>Body</h2>'));
+    expect(style).toHaveFocus();
     expect(style).toHaveValue('2');
     fireEvent.change(style, { target: { value: '' } });
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<h3>Title</h3><p>Body</p>'));

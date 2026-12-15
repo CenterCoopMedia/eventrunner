@@ -418,8 +418,12 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
     );
   }
 
-  function setTextStyle(level) {
-    const quill = restoreSelection();
+  // Focus stays in the menu: on some platforms each arrow key in a closed
+  // select is a change, so the next arrow must still reach the menu. Quill
+  // focuses itself while it formats, because the page selection is still
+  // in the editor, so the menu takes the focus back.
+  function setTextStyle(level, menu) {
+    const quill = quillRef.current;
     if (!quill) return;
     quill.formatLine(
       lastSelectionRef.current.index,
@@ -427,6 +431,7 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
       { header: level ? Number(level) : false, list: false, blockquote: false, 'code-block': false },
       'user',
     );
+    menu.focus({ preventScroll: true });
   }
 
   function insertDivider() {
@@ -509,7 +514,7 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
                 className={textStyleClass}
                 aria-label="Text style"
                 value={style}
-                onChange={(event) => setTextStyle(event.target.value)}
+                onChange={(event) => setTextStyle(event.target.value, event.target)}
               >
                 {TEXT_STYLES.map((option) => (
                   <option key={option.value} value={option.value}>{option.label}</option>
