@@ -172,6 +172,16 @@
   margin-bottom: calc(2 * var(--admin-stone-pad-block));
 }
 
+/* A modal open over the shell (a record's side panel, which a direct link
+   can open on a first visit) makes the tour inert, so the tour is hidden
+   rather than shown with controls nobody can press (#2028). It keeps its
+   room, so the page does not move, and its step. The rule follows the
+   dialog's own open state, so the tour can take the focus back the moment
+   a dialog opened from it closes. */
+body:has(dialog:modal) .admin-tour {
+  visibility: hidden;
+}
+
 /* Moment 1: a record with unpublished changes sits on the proof ground.
    The tint is a LAYER, so a successful publish resolves it to the base
    ground on `opacity` alone, over --motion-base (160ms). The word is
