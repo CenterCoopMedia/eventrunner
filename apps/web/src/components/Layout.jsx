@@ -162,14 +162,12 @@ function pageHeaderTreatment(stated) {
   return undefined;
 }
 
-// The mark is bigger under a masthead than in a running header. Each entry
-// pairs the class that draws the box with the pixel size, so the <img>
-// attributes and the CSS can never state different sizes. An uploaded
-// logo takes its size from .site-logo in index.css instead.
-const MARK_SIZE = {
-  masthead: { className: 'h-10 w-10', px: 40 },
-  running: { className: 'h-6 w-6', px: 24 },
-};
+// The mark has one size in every header treatment, so the icon and the name
+// beside it stay put when a reader goes from Home (masthead) to an inner page
+// (running header). The class draws the box and `px` fills the <img>
+// attributes, so the two can never state different sizes. An uploaded logo
+// takes its size from .site-logo in index.css instead.
+const MARK_SIZE = { className: 'h-10 w-10', px: 40 };
 
 function navClass({ isActive }) {
   return [
@@ -470,7 +468,6 @@ export default function Layout() {
   const navPlacement = layout.navPlacement ?? resolveNavPlacement(theme) ?? DEFAULT_NAV_PLACEMENT;
   // Only the event bar prefers the short name.
   const plate = buildNameplate(eventConfig, { compact: headerVariant === 'compact', language });
-  const markSize = headerVariant === 'masthead' ? MARK_SIZE.masthead : MARK_SIZE.running;
   const readOnlyDemo = isReadOnlyDemo(eventConfig);
   const historicalDemo = readOnlyDemo && eventConfig.shortName === 'NC Local';
   const headerShowsLogo = !historicalDemo && headerLogo !== 'name'
@@ -702,7 +699,7 @@ export default function Layout() {
                   width={logoSize?.width}
                   height={logoSize?.height}
                   style={logoSize?.height > 0 ? { '--logo-ratio': logoSize.width / logoSize.height, '--logo-height': `${logoSize.height}px`, '--logo-width': `${logoSize.width}px` } : undefined}
-                  className={`site-logo ${headerVariant === 'masthead' ? 'site-logo--masthead' : ''}${logoSize?.height > 0 ? ' site-logo--sized' : ''}${bannerLogo ? ' site-logo--banner' : ''}`}
+                  className={`site-logo${logoSize?.height > 0 ? ' site-logo--sized' : ''}${bannerLogo ? ' site-logo--banner' : ''}`}
                   onLoad={(event) => {
                     const { naturalWidth, naturalHeight } = event.currentTarget;
                     setLoadedLogo({ src: uploadedPrimary, width: naturalWidth, height: naturalHeight });
@@ -717,9 +714,9 @@ export default function Layout() {
                   key={markRetry.attempt}
                   src={markSrc}
                   alt={historicalDemo ? 'NC Local' : ''}
-                  className={historicalDemo ? 'historical-demo-logo' : markSize.className}
-                  width={historicalDemo ? 220 : markSize.px}
-                  height={historicalDemo ? 48 : markSize.px}
+                  className={historicalDemo ? 'historical-demo-logo' : MARK_SIZE.className}
+                  width={historicalDemo ? 220 : MARK_SIZE.px}
+                  height={historicalDemo ? 48 : MARK_SIZE.px}
                   onError={markRetry.onError}
                 />
               ) : null

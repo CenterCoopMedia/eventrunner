@@ -88,8 +88,9 @@ export default function Header({
   const named = motifNode
     ? <span className="site-header-named inline-flex min-w-0 max-w-full items-center gap-xs">{motifNode}{title}</span>
     : title;
+  // The title is always one line (truncate), so the mark is centred on it.
   const wordmark = (
-    <span className={`inline-flex max-w-full items-start gap-xs${logoAndName ? ' site-header-wordmark--both' : ''}`}>
+    <span className={`inline-flex max-w-full items-center gap-xs${logoAndName ? ' site-header-wordmark--both' : ''}`}>
       {mark}
       {named}
     </span>

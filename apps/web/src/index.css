@@ -2043,8 +2043,12 @@
    backlight, and a handout is read across a room. */
 /* Event heroes: shared content and controls, authored preset compositions. */
 @layer components {
+  /* In the header the name is one truncated line, so the mark is centred on
+     it. A page's own Nameplate keeps its start alignment for a name that
+     wraps (issue #252, Nameplate.jsx). */
   .site-header-treatment .nameplate__name > a > span {
     max-inline-size: 100%;
+    align-items: center;
   }
   .site-header-identity,
   .site-header-treatment .nameplate__name {
@@ -2052,23 +2056,21 @@
     max-inline-size: 100%;
   }
   /* An uploaded logo is often a wordmark with a small second line, so it
-     runs up to 3.5rem tall, where that line can be read. Both sizes are
+     runs up to 4rem tall, where that line can be read. Both sizes are
      auto with limits, so the box keeps the image's proportions when the
-     width limit applies; the minimum scales a small file up. */
+     width limit applies; the minimum scales a small file up. The limits
+     are the same in every header treatment, so the logo keeps its size
+     between Home and an inner page. */
   .site-logo {
     --logo-min-block: 2.75rem;
-    --logo-max-block: 3.5rem;
-    --logo-max-inline: 16rem;
+    --logo-max-block: 4rem;
+    --logo-max-inline: 20rem;
     block-size: auto;
     inline-size: auto;
     min-block-size: var(--logo-min-block);
     max-block-size: var(--logo-max-block);
     max-inline-size: var(--logo-max-inline);
     object-fit: contain;
-  }
-  .site-logo--masthead {
-    --logo-max-block: 4rem;
-    --logo-max-inline: 20rem;
   }
   /* With its dimensions known, a logo draws the box the loaded file takes:
      its own height within the limits, its own proportions, then the width
@@ -2431,7 +2433,9 @@
     /* Logo and name on a phone: the name sits under the logo rather than
        beside it, so neither is cut short (#1167). The title's max-w-full
        ends a long name in an ellipsis before the Menu button. */
-    .site-header-wordmark--both { flex-direction: column; }
+    /* Stacked, the logo and the name start at the same edge. The
+       treatment class outranks the row's items-center utility. */
+    .site-header-treatment .site-header-wordmark--both { flex-direction: column; align-items: flex-start; }
     .site-header-bar {
       grid-template-columns: minmax(0, 1fr) auto;
       grid-template-areas: "identity menu" "nav nav" "cta cta";

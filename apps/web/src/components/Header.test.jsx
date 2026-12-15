@@ -110,18 +110,29 @@ describe('Header treatments', () => {
     expect(screen.getByRole('link', { name: '2027 NC News & Information Summit', exact: true })).toHaveAttribute('href', '/');
   });
 
-  it.each([...THEME_HEADERS].filter((variant) => variant !== 'minimal'))('%s keeps the mark beside the first line when the wordmark wraps', (variant) => {
-    // `items-start`, not `items-center` (issue #252): centring aligned the
-    // mark with the middle of the whole row, so a wrapped name stranded it
-    // beside a later line. The minimal treatment hides the name behind the
-    // mark and has no wrapping wordmark row, so it is not in this list.
-    // jsdom lays flex out only through the class, so the alignment class is
-    // what is asserted — the same shape the nameplate's own test pins.
+  it.each(['standard', 'masthead'])('%s centres the mark on the one-line name', (variant) => {
+    // The header name never wraps: it truncates to one line, so the mark is
+    // centred on that line. #252's start alignment is for a name that wraps,
+    // which only the page's own Nameplate does (Nameplate.test.jsx).
+    // jsdom lays flex out only through the class, so the classes are what is
+    // asserted; e2e/public-header.spec.js measures the rendered boxes.
     const { container } = renderHeader({ variant, mark: <img src="/branding/mark.svg" alt="" /> });
     const row = container.querySelector('span.inline-flex');
     expect(row, 'the wordmark is not one flex row').toBeTruthy();
-    expect(row.className).toContain('items-start');
-    expect(row.className).not.toContain('items-center');
+    expect(row.className).toContain('items-center');
+    expect(row.className).not.toContain('items-start');
+    expect(row.querySelector('.site-header-title')).toHaveClass('truncate');
+  });
+
+  it('keeps the name to one line in the compact bar, where the header CSS centres the mark', () => {
+    // The compact bar reuses the Nameplate row, whose own class stays
+    // items-start for #252; `.site-header-treatment .nameplate__name > a > span`
+    // in index.css centres it in the header only.
+    const { container } = renderHeader({ variant: 'compact', mark: <img src="/branding/mark.svg" alt="" /> });
+    const row = container.querySelector('.site-header-treatment .nameplate__name > a > span');
+    expect(row, 'the compact name is not one linked row').toBeTruthy();
+    expect(row.querySelector('img')).toBeTruthy();
+    expect(row.querySelector('.site-header-title')).toHaveClass('truncate');
   });
 
   it('renders no dateline at all rather than an empty line', () => {
