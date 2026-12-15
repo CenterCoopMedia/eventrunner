@@ -140,6 +140,18 @@ describe('catalog email endings', () => {
     await waitFor(() => expect(screen.getByLabelText('Only these email endings')).toHaveValue('.edu, .school.org'));
   });
 
+  it('keeps public tickets hidden before sign-in until the organizer turns the switch on', async () => {
+    const call = vi.fn(async (_name, body) => ({ catalog: { ...body.catalog, revision: body.expectedRevision + 1 }, mode: 'test' }));
+    render(<CatalogSurface call={call} />);
+    // The fixture predates the setting, as every existing site's catalog does.
+    const toggle = screen.getByRole('switch', { name: 'Show public tickets before sign-in' });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' })));
+    expect(call.mock.calls.at(-1)[1].catalog.showBeforeSignIn).toBe(true);
+  });
+
   it('holds the save when an ending is not a domain ending', async () => {
     const call = vi.fn();
     render(<CatalogSurface call={call} />);

@@ -104,6 +104,23 @@ function chosenAddOns(attendee, typeId, offered) {
     .map((addOn) => ({ addOn, acknowledged: Boolean(addOn.acknowledgement) && attendee.addOns[addOn.id].acknowledged === addOn.acknowledgement }));
 }
 
+// One ticket type's public facts: the purchase step and, when the organizer
+// allows it, the signed-out list show the same lines.
+function TicketTypeFacts({ type, catalog, timezone }) {
+  const salesStartAt = [catalog.salesStartAt, type.salesStartAt].filter(Boolean).sort((left, right) => Date.parse(right) - Date.parse(left))[0];
+  const salesEndAt = [catalog.salesEndAt, type.salesEndAt].filter(Boolean).sort((left, right) => Date.parse(left) - Date.parse(right))[0];
+  return (
+    <div className="min-w-0 space-y-xs">
+      <p className="font-data tabular-nums">{formatTicketMoney(type.unitAmount, catalog.currency)} per ticket</p>
+      {type.description ? <p className="wrap-anywhere text-text-secondary">{type.description}</p> : null}
+      {type.emailEndings?.length ? <p>Only for attendee email addresses ending in {emailEndingsText(type.emailEndings)}.</p> : null}
+      {!type.available ? <p>Unavailable</p> : Number.isInteger(type.remaining) ? <p>{type.remaining} seats available</p> : null}
+      {salesStartAt ? <p className="text-caption">Sales open {formatTicketTime(salesStartAt, timezone)}.</p> : null}
+      {salesEndAt ? <p className="text-caption">Sales close {formatTicketTime(salesEndAt, timezone)}.</p> : null}
+    </div>
+  );
+}
+
 const fullName = (attendee) => [attendee.firstName, attendee.lastName].map((part) => (part || '').trim()).filter(Boolean).join(' ');
 
 export default function Tickets() {
@@ -652,20 +669,11 @@ export default function Tickets() {
                   {types.length === 0 ? <p>No ticket types are currently available.</p> : null}
                   {types.map((type) => {
                     const maximum = Math.max(0, Math.min(type.maxPerOrder || 20, catalog.maxPerOrder || 20, 20, Number.isInteger(type.remaining) ? type.remaining : 20));
-                    const salesStartAt = [catalog.salesStartAt, type.salesStartAt].filter(Boolean).sort((left, right) => Date.parse(right) - Date.parse(left))[0];
-                    const salesEndAt = [catalog.salesEndAt, type.salesEndAt].filter(Boolean).sort((left, right) => Date.parse(left) - Date.parse(right))[0];
                     return (
                       <fieldset key={type.id} className="min-w-0 space-y-sm border-b-hairline border-rule-hairline pb-md">
                         <legend className="font-heading text-h3 font-semibold">{type.name}</legend>
                         <div className="grid min-w-0 gap-md sm:grid-cols-2">
-                          <div className="min-w-0 space-y-xs">
-                            <p className="font-data tabular-nums">{formatTicketMoney(type.unitAmount, catalog.currency)} per ticket</p>
-                            {type.description ? <p className="wrap-anywhere text-text-secondary">{type.description}</p> : null}
-                            {type.emailEndings?.length ? <p>Only for attendee email addresses ending in {emailEndingsText(type.emailEndings)}.</p> : null}
-                            {!type.available ? <p>Unavailable</p> : Number.isInteger(type.remaining) ? <p>{type.remaining} seats available</p> : null}
-                            {salesStartAt ? <p className="text-caption">Sales open {formatTicketTime(salesStartAt, eventConfig.timezone)}.</p> : null}
-                            {salesEndAt ? <p className="text-caption">Sales close {formatTicketTime(salesEndAt, eventConfig.timezone)}.</p> : null}
-                          </div>
+                          <TicketTypeFacts type={type} catalog={catalog} timezone={eventConfig.timezone} />
                           <SelectField label={`Quantity — ${type.name}`} value={quantities[type.id] || '0'} error={errors[`${type.id}.quantity`]}
                             onChange={(value) => {
                               setQuantities((previous) => ({ ...previous, [type.id]: value }));
@@ -850,11 +858,30 @@ export default function Tickets() {
           <Link to="/tickets/mine" className={secondaryActionClass}>View your tickets</Link>
         </section>
       ) : waitLabel ? null : !user ? (
-        <section aria-labelledby="ticket-signin-heading" className="space-y-sm">
-          <SectionHead title="Sign in to buy tickets" id="ticket-signin-heading" />
-          <p>Your verified account keeps your order private. You can assign each ticket to a different attendee after signing in.</p>
-          <SignInPanel />
-        </section>
+        <>
+          {/* The server sends only public, active types (stripeCheckout.cjs
+              readTicketingCatalog); the organizer decides whether a
+              signed-out visitor sees them. */}
+          {catalog.showBeforeSignIn && types.length ? (
+            <section aria-labelledby="ticket-types-heading" className="space-y-md">
+              <SectionHead title="Ticket types" id="ticket-types-heading" />
+              <p>All ticket types include full-event admission.</p>
+              <ul className="space-y-md">
+                {types.map((type) => (
+                  <li key={type.id} className="min-w-0 space-y-sm border-b-hairline border-rule-hairline pb-md">
+                    <h3 className="font-heading text-h3 font-semibold">{type.name}</h3>
+                    <TicketTypeFacts type={type} catalog={catalog} timezone={eventConfig.timezone} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          <section aria-labelledby="ticket-signin-heading" className="space-y-sm">
+            <SectionHead title="Sign in to buy tickets" id="ticket-signin-heading" />
+            <p>{catalog.showBeforeSignIn ? 'You sign in to buy or manage tickets, not to see what they cost. ' : ''}Your verified account keeps your order private. You can assign each ticket to a different attendee after signing in.</p>
+            <SignInPanel />
+          </section>
+        </>
       ) : !user.emailVerified ? (
         <section className="space-y-sm">
           <SectionHead title="Verify your email before buying tickets" />

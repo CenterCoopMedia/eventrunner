@@ -12,7 +12,7 @@ import { FieldError, Notice, Panel, primaryButtonClass, secondaryButtonClass, Te
 
 function emptyCatalog() {
   return { schemaVersion: 1, revision: 0, published: false, salesPaused: true, currency: 'usd', capacity: 100, maxPerOrder: 10,
-    refundPolicy: '', stripeDescription: '', taxTreatment: 'not_collected', commercialTermsConfirmed: false, salesStartAt: null, salesEndAt: null,
+    refundPolicy: '', stripeDescription: '', taxTreatment: 'not_collected', commercialTermsConfirmed: false, showBeforeSignIn: false, salesStartAt: null, salesEndAt: null,
     ticketTypes: [{ id: 'general', name: 'General admission', description: '', unitAmount: 0, capacity: 100, active: true,
       visibility: 'public', minPerOrder: 1, maxPerOrder: 10, salesStartAt: null, salesEndAt: null }], addOns: [] };
 }
@@ -27,7 +27,7 @@ const FIELD_NAMES = {
   '': {
     currency: 'Currency', capacity: 'Event capacity', maxPerOrder: 'Maximum tickets per order', refundPolicy: 'Refund policy', stripeDescription: 'Stripe description',
     taxTreatment: 'Tax treatment', commercialTermsConfirmed: 'Commercial terms', published: 'Publish tickets',
-    salesPaused: 'Ticket sales', salesStartAt: 'Event sales start', salesEndAt: 'Event sales end',
+    salesPaused: 'Ticket sales', showBeforeSignIn: 'Show public tickets before sign-in', salesStartAt: 'Event sales start', salesEndAt: 'Event sales end',
     ticketTypes: 'Ticket types', addOns: 'Add-ons',
   },
   ticketTypes: {
@@ -245,6 +245,9 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
         <Switch label="Publish tickets" checked={draft.published} onChange={(value) => changed('published', value)} />
         <FieldError message={issue('published')} />
         <Switch label="Ticket sales" checked={!draft.salesPaused} onChange={(value) => changed('salesPaused', !value)} />
+        <Switch label="Show public tickets before sign-in" checked={draft.showBeforeSignIn === true} onChange={(value) => changed('showBeforeSignIn', value)}
+          hint="Visitors who are not signed in see each public ticket type’s name, price, eligibility and availability. They still sign in to buy. Hidden and inactive ticket types are never shown." />
+        <FieldError message={issue('showBeforeSignIn')} />
         <div className="space-y-md">
           <h3 className="text-admin-lg font-bold">Ticket types</h3>
           {draft.ticketTypes.map((type, index) => <fieldset key={type.id} className="min-w-0 space-y-sm rounded-admin-panel border-admin-hairline border-admin-rule-hairline p-md">
