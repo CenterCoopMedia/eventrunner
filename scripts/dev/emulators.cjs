@@ -152,10 +152,15 @@ function runAppUrl(env = process.env) {
   return env.E2E_APP_URL || `http://127.0.0.1:${DEFAULT_APP_PORT}`;
 }
 
+/** A new temporary directory for one run; exec deletes it when the run ends. */
+function runTmpdir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'eventrunner-emulators-'));
+}
+
 /** The variables the run adds for the emulators and the command. */
-function runEnv(ports, env, appUrlEnv = []) {
+function runEnv(ports, env, appUrlEnv, tmpdir) {
   const appUrl = env.E2E_APP_URL || `http://127.0.0.1:${ports.app}`;
-  const added = { E2E_APP_URL: appUrl, FUNCTIONS_EMULATOR_HOST: `127.0.0.1:${ports.functions}` };
+  const added = { E2E_APP_URL: appUrl, FUNCTIONS_EMULATOR_HOST: `127.0.0.1:${ports.functions}`, TMPDIR: tmpdir };
   for (const name of appUrlEnv) added[name] = appUrl;
   return added;
 }
@@ -184,13 +189,13 @@ async function exec(argv) {
   // firebase-tools binds it. That run fails with "port taken".
   const { config, ports } = runConfig(readBaseConfig(), process.env, await freePorts(PORT_SLOTS.length));
   const configFile = path.join(ROOT, `.firebase-emulators-${process.pid}-${crypto.randomUUID()}.json`);
-  const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), 'eventrunner-emulators-'));
+  const tmpdir = runTmpdir();
   fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' });
   try {
     const firebase = require.resolve('firebase-tools/lib/bin/firebase.js', { paths: [ROOT] });
     const child = spawn(process.execPath, [firebase, '--config', configFile, 'emulators:exec', '--only', only, '--project', project, command], {
       cwd: ROOT,
-      env: { ...process.env, ...runEnv(ports, process.env, appUrlEnv), TMPDIR: tmpdir },
+      env: { ...process.env, ...runEnv(ports, process.env, appUrlEnv, tmpdir) },
       stdio: 'inherit',
     });
     const forward = (signal) => () => { if (child.exitCode === null) child.kill(signal); };
@@ -208,7 +213,7 @@ async function exec(argv) {
   }
 }
 
-module.exports = { PIN_VARIABLES, PORT_SLOTS, freePorts, parseArgs, runAppUrl, runConfig, runEnv, runPorts };
+module.exports = { PIN_VARIABLES, PORT_SLOTS, freePorts, parseArgs, runAppUrl, runConfig, runEnv, runPorts, runTmpdir };
 
 if (require.main === module) {
   exec(process.argv.slice(2)).then(

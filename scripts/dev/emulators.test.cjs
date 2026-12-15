@@ -1,8 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const net = require('node:net');
-const { PORT_SLOTS, freePorts, parseArgs, runAppUrl, runConfig, runEnv, runPorts } = require('./emulators.cjs');
+const os = require('node:os');
+const { PORT_SLOTS, freePorts, parseArgs, runAppUrl, runConfig, runEnv, runPorts, runTmpdir } = require('./emulators.cjs');
 
 const BASE = {
   functions: { source: 'functions' },
@@ -52,13 +54,21 @@ test('tests read the hosts of the run, and firebase.json outside one', () => {
   assert.equal(runAppUrl({ E2E_APP_URL: 'http://127.0.0.1:21004' }), 'http://127.0.0.1:21004');
 });
 
-test('the run gives its app URL and Functions host to the named variables', () => {
+test('the run gives its app URL, Functions host and own TMPDIR to its processes', (t) => {
   const { ports } = runConfig(BASE, {}, FREE);
-  const added = runEnv(ports, {}, ['EVENT_PUBLIC_URL']);
+  // The Storage emulator deletes os.tmpdir()/firebase/storage when it stops,
+  // so two runs must never share a temporary directory.
+  const first = runTmpdir();
+  const second = runTmpdir();
+  t.after(() => { fs.rmSync(first, { recursive: true }); fs.rmSync(second, { recursive: true }); });
+  assert.notEqual(first, second);
+  assert.ok(first.startsWith(os.tmpdir()));
+  const added = runEnv(ports, {}, ['EVENT_PUBLIC_URL'], first);
   assert.equal(added.E2E_APP_URL, `http://127.0.0.1:${ports.app}`);
   assert.equal(added.EVENT_PUBLIC_URL, added.E2E_APP_URL);
   assert.equal(added.FUNCTIONS_EMULATOR_HOST, `127.0.0.1:${ports.functions}`);
-  assert.equal(runEnv(ports, { E2E_APP_URL: 'http://127.0.0.1:4173' }).E2E_APP_URL, 'http://127.0.0.1:4173');
+  assert.equal(added.TMPDIR, first);
+  assert.equal(runEnv(ports, { E2E_APP_URL: 'http://127.0.0.1:4173' }, [], second).E2E_APP_URL, 'http://127.0.0.1:4173');
 });
 
 test('free ports are distinct, below the ephemeral range and bindable', async () => {
