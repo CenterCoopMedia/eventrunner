@@ -110,10 +110,14 @@ export function placementSummary(update, published) {
     ? 'listed under “Pinned”, at the top of the list below any featured update'
     : 'listed by its date, newest first';
   if (!update.featured) return `This update will be ${place}.`;
-  const [rival] = sortUpdates((published ?? []).filter((other) =>
-    other && other.id !== update.id && other.visible !== false && other.featured === true));
+  // The public reader loads only updates stored with visible true.
+  const [rival, next] = sortUpdates((published ?? []).filter((other) =>
+    other && other.id !== update.id && other.visible === true && other.featured === true));
   const order = rival ? compareUpdates(update, rival) : -1;
   if (order < 0) return 'This update will appear alone under “Featured”, above the whole list.';
+  if (order > 0 && next && compareUpdates(rival, next) === 0) {
+    return `Two other featured updates have the same pin setting and date, so one of them will lead under “Featured”. This update will be ${place}.`;
+  }
   const title = typeof rival.title === 'string' && rival.title.trim() ? `“${rival.title.trim()}”` : 'Another featured update';
   if (order === 0) {
     return `${title} is featured too, with the same pin setting and date, so either one may lead under “Featured”. Change the date or the pin on one of them to choose.`;

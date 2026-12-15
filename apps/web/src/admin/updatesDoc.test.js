@@ -104,6 +104,16 @@ describe('placementSummary (issue 2010)', () => {
     const tie = 'is featured too, with the same pin setting and date, so either one may lead under “Featured”. Change the date or the pin on one of them to choose.';
     expect(placementSummary(update({ featured: true, publishAt: OLDER_FEATURED.publishAt }), [OLDER_FEATURED])).toBe(`“Older news” ${tie}`);
     expect(placementSummary(update({ featured: true, publishAt: null }), [{ ...OLDER_FEATURED, publishAt: null }])).toBe(`“Older news” ${tie}`);
+    // Two others tie ahead of this one: neither is named.
+    expect(placementSummary(update({ featured: true, publishAt: '2026-08-01T12:00:00Z' }), [OLDER_FEATURED, { ...OLDER_FEATURED, id: 'twin', title: 'Twin' }]))
+      .toBe('Two other featured updates have the same pin setting and date, so one of them will lead under “Featured”. This update will be listed by its date, newest first.');
+  });
+
+  it('counts only updates stored with visible true as rivals, as the public reader does', () => {
+    const { visible, ...unmarked } = OLDER_FEATURED;
+    expect(visible).toBe(true);
+    expect(placementSummary(update({ featured: true, publishAt: '2026-08-01T12:00:00Z' }), [unmarked]))
+      .toBe('This update will appear alone under “Featured”, above the whole list.');
   });
 
   it('says a hidden update is not placed at all', () => {
