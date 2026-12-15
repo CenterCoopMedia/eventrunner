@@ -110,5 +110,14 @@ describe('the hero in dark mode', () => {
     expect(css).not.toMatch(/data-mode='light'\][^{]*\.event-hero/);
     expect(css).toMatch(/\.event-hero__veil \{[^}]*background: var\(--hero-veil-background\);/);
   });
+  it('leaves a banner block its saved gradient in dark', () => {
+    const banner = fs.readFileSync(
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'blocks', 'banner.css'),
+      'utf8',
+    );
+    expect(banner).toMatch(
+      /:root\[data-mode='dark'\] \.banner-block \.event-hero \{\s*--hero-veil-background: inherit;\s*\}/,
+    );
+  });
 });
 
