@@ -100,8 +100,11 @@ function placeSharedError(message) {
   const day = field.match(/^days\[(\d+)\](?:\.(\w+))?$/);
   if (day) {
     const [, i, part] = day;
-    if (part === 'date' && message.includes('ascending')) {
-      return [`event.days.${i}.date`, 'Put the days in order, earliest first, with no date twice.'];
+    // The day-order refusals are already written for the client and name
+    // the day to change (shared/config validateEventConfig).
+    const text = message.slice(field.length + 2);
+    if ((part === 'date' || part === 'startTime') && text.startsWith('Day ')) {
+      return [`event.days.${i}.${part}`, text];
     }
     if (part === 'date') return [`event.days.${i}.date`, 'Enter a real date.'];
     if (part === 'startTime') return [`event.days.${i}.startTime`, 'Enter a start time.'];

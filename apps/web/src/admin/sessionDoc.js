@@ -1,4 +1,4 @@
-import { formatDayDate } from '../lib/eventTime.js';
+import { formatDayDate, formatDayHours } from '../lib/eventTime.js';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import { lockEditorialId } from './editorialId.js';
 import { recordStateOf } from './recordState.js';
@@ -45,7 +45,7 @@ export const hiddenFromSite = (row) => (row.live ?? row.current).visible !== tru
 export const UNKNOWN_DAY_LABEL = 'Not on a configured day';
 
 /**
- * A day's heading: its own label, or its date, or its position — never its
+ * A day's heading: its own label, or its date and hours, or its position — never its
  * document id (#248). An id is an internal key, not a word an operator
  * chose, so it never reaches an admin list as the thing a day is called.
  *
@@ -57,8 +57,11 @@ export const UNKNOWN_DAY_LABEL = 'Not on a configured day';
 export function resolveDayLabel(day, index, timeZone) {
   const label = typeof day?.label === 'string' ? day.label.trim() : '';
   if (label) return label;
+  // A date can hold more than one day (#1994), so an unlabelled day is
+  // named by its date and hours together.
   const date = formatDayDate(day, timeZone);
-  if (date) return date;
+  const hours = formatDayHours(day?.startTime, day?.endTime);
+  if (date) return hours ? `${date} · ${hours}` : date;
   return `Day ${index + 1}`;
 }
 

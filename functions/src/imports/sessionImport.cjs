@@ -124,9 +124,18 @@ const lower = (value) => String(value ?? '').trim().toLowerCase();
 
 function resolveDay(raw, days) {
   const wanted = lower(raw);
+  // A date can hold more than one day (a main day and an evening event,
+  // #1994), so a date names a day only when it names exactly one.
+  const onDate = days.filter((d) => lower(d.date) === wanted);
   const day = days.find((d) => lower(d.id) === wanted)
-    ?? days.find((d) => lower(d.date) === wanted)
+    ?? (onDate.length === 1 ? onDate[0] : undefined)
     ?? days.find((d) => lower(d.label) === wanted);
+  if (!day && onDate.length > 1) {
+    return {
+      ok: false,
+      reason: `day: "${raw}" has ${onDate.length} days. Use the day's ID or label from event settings: ${onDate.map((d) => d.label || d.id).join(', ')}.`,
+    };
+  }
   return day ? { ok: true, value: day.id } : {
     ok: false,
     reason: `day: "${raw}" is not one of the event's days. Use the day's ID, date or label from event settings.`,

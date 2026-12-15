@@ -63,7 +63,6 @@ const {
   overrideTokenKey,
 } = require('../theme.cjs');
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * A track letter: one capital, A to Z (design brief §4.6, "lines, lettered
  * A, B, C"). One character because the letter is a wayfinding mark that has
@@ -74,6 +73,12 @@ const TRACK_LETTER_RE = /^[A-Z]$/;
 /** Keys a `config/event.tracks[]` entry may carry. */
 const TRACK_KEYS = Object.freeze(['letter', 'name']);
 const HHMM_RE = /^\d{2}:\d{2}$/;
+
+/** "17:00" as an organizer reads it: "5:00 PM". */
+function clockText(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
 const NAIVE_ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
@@ -277,16 +282,22 @@ function validateEventConfig(event) {
         errors.push(`${at}: startTime must be before endTime`);
       }
     });
-    // Days must be listed in strictly ascending date order — downstream
-    // consumers take first/last for event boundaries, and duplicate dates
-    // are ambiguous. Only checked between entries whose dates parsed.
+    // Days are listed in time order. Two entries may share a date (a main
+    // day and an evening event, issue #1994) when the later one starts at or
+    // after the earlier one ends. Readers take first/last for the event's
+    // boundaries and tell days apart by id, never by date. Only checked
+    // between entries whose fields parsed; messages name the panel's
+    // "Day N" so an organizer knows which row to change.
     for (let i = 1; i < event.days.length; i++) {
       const prev = event.days[i - 1];
       const cur = event.days[i];
-      const prevDateOk = prev && typeof prev.date === 'string' && DATE_RE.test(prev.date);
-      const curDateOk = cur && typeof cur.date === 'string' && DATE_RE.test(cur.date);
-      if (prevDateOk && curDateOk && prev.date >= cur.date) {
-        errors.push(`days[${i}].date: dates must be strictly ascending ("${cur.date}" is not after "${prev.date}")`);
+      if (!isValidCalendarDate(prev?.date) || !isValidCalendarDate(cur?.date)) continue;
+      if (cur.date < prev.date) {
+        errors.push(`days[${i}].date: Day ${i + 1} is dated before Day ${i}. List the days in date order.`);
+      } else if (cur.date === prev.date
+        && HHMM_RE.test(prev.endTime) && HHMM_RE.test(cur.startTime)
+        && cur.startTime < prev.endTime) {
+        errors.push(`days[${i}].startTime: Day ${i + 1} starts before Day ${i} ends on the same date. Start it at ${clockText(prev.endTime)} or later, or give it a later date.`);
       }
     }
   }

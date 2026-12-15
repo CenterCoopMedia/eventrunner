@@ -34,10 +34,21 @@ test('the event step uses the shared rules: a real date, a real time zone, times
   ];
   const errors = checkAnswers(answers);
   assert.equal(errors['event.timezone'], 'Choose a time zone.');
-  assert.equal(errors['event.days.1.date'], 'Put the days in order, earliest first, with no date twice.');
+  assert.equal(errors['event.days.1.date'], 'Day 2 is dated before Day 1. List the days in date order.');
   assert.equal(errors['event.days.1.endTime'], 'The end time must be after the start time.');
   assert.equal(errors['event.days.2.date'], 'Enter a real date.');
   assert.equal(errors['event.days.2.startTime'], 'Enter a start time.');
+
+  // Two parts of one date (#1994): fine in time order, refused in plain words when they overlap.
+  answers.event.timezone = 'America/New_York';
+  answers.event.days = [
+    { date: '2027-03-12', startTime: '08:30', endTime: '17:00' },
+    { date: '2027-03-12', startTime: '17:30', endTime: '19:30' },
+  ];
+  assert.equal(checkAnswers(answers)['event.days.1.startTime'], undefined);
+  answers.event.days[1].startTime = '16:00';
+  assert.equal(checkAnswers(answers)['event.days.1.startTime'],
+    'Day 2 starts before Day 1 ends on the same date. Start it at 5:00 PM or later, or give it a later date.');
 });
 
 test('the console agrees with init-event.cjs: what passes here passes validateEventConfig', () => {
