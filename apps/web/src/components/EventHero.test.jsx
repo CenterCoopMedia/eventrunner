@@ -61,6 +61,43 @@ describe('EventHero artwork', () => {
   });
 });
 
+describe('EventHero full-image layout', () => {
+  beforeEach(() => {
+    resetImageSizeCacheForTest();
+    stubManifests({ [IMAGE.url]: readyManifest(IMAGE.url, 2400) });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('draws the split hero, with its veil, unless the image layout is chosen', () => {
+    const { container } = render(<EventHero name="Summit" image={IMAGE} />);
+    expect(container.querySelector('.event-hero')).not.toHaveClass('event-hero--image');
+    expect(container.querySelector('.event-hero__veil')).not.toBeNull();
+    expect(container.querySelector('.event-hero__scrim')).toBeNull();
+  });
+
+  it('puts the photo behind the copy under an opaque layer until the page colors are read', () => {
+    const { container } = render(<EventHero name="Summit" image={IMAGE} layout="image" fade={0} />);
+    expect(container.querySelector('.event-hero')).toHaveClass('event-hero--image');
+    expect(container.querySelector('.event-hero__veil')).toBeNull();
+    // Opaque is the starting point that always reads at AA.
+    expect(container.querySelector('.event-hero__scrim')).toHaveStyle({ opacity: '1' });
+  });
+
+  it.each(['banner', 'stacked'])('draws the %s layout as a band with no veil or layer', (layout) => {
+    const { container } = render(<EventHero name="Summit" image={IMAGE} layout={layout} />);
+    expect(container.querySelector('.event-hero')).toHaveClass(`event-hero--${layout}`);
+    expect(container.querySelector('.event-hero__veil, .event-hero__scrim')).toBeNull();
+  });
+
+  it('draws no layer without a picture, and none for the compact artwork', () => {
+    const plain = render(<EventHero name="Summit" layout="image" />);
+    expect(plain.container.querySelector('.event-hero--image, .event-hero__scrim')).toBeNull();
+    plain.unmount();
+    const compact = render(<EventHero name="Summit" image={IMAGE} layout="image" compact />);
+    expect(compact.container.querySelector('.event-hero--image, .event-hero__scrim')).toBeNull();
+  });
+});
+
 describe('EventHero logo, issue 1167', () => {
   const LOGO = 'https://firebasestorage.googleapis.com/v0/b/x/o/branding%2Fa1%2Flogo.png?alt=media';
   const heading = () => screen.getByRole('heading', { level: 1, name: 'Summit' });

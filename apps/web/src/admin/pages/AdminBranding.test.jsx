@@ -984,6 +984,27 @@ describe('publishing the theme', () => {
     expect(theme.heroLogo).toBe('instead');
   });
 
+  it('stores the hero layout only once it is chosen, and the fade only behind the text', async () => {
+    const { getByLabelText, queryByLabelText } = await renderBranding(PRESET_THEME);
+    expect(getByLabelText('Beside')).toBeChecked();
+    expect(queryByLabelText(/^Fade/)).toBeNull();
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    let { theme } = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(theme).not.toHaveProperty('heroLayout');
+    expect(theme).not.toHaveProperty('heroFade');
+
+    fireEvent.click(getByLabelText('Behind'));
+    fireEvent.change(getByLabelText(/^Fade/), { target: { value: '20' } });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    ({ theme } = JSON.parse(fetch.mock.calls[1][1].body));
+    expect(theme.heroLayout).toBe('image');
+    expect(theme.heroFade).toBe(20);
+  });
+
   it('says brand outright when a stored house scheme is switched back', async () => {
     // EventConfigProvider overlays the live document on the built snapshot
     // shallowly. A document that dropped the field would inherit whatever

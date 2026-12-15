@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contrastRatio } from 'shared/theme';
-import { minimumBackgroundOverlay, watchMinimumOverlay } from './comingSoonOverlay.js';
+import { minimumBackgroundOverlay, watchMinimumOverlay } from './backgroundOverlay.js';
 
 // The page's layer opacity for a fade setting (components/ComingSoon.jsx).
 const opacity = (minimum, fade) => minimum + (1 - minimum) * (fade / 100);
@@ -46,6 +46,19 @@ describe('watchMinimumOverlay', () => {
     expect(seen.length).toBeGreaterThan(1);
     stop();
     style.remove();
+    node.remove();
+  });
+
+  it('reads the colors again when the site switches between light and dark', async () => {
+    const node = document.createElement('div');
+    document.body.append(node);
+    const seen = [];
+    const stop = watchMinimumOverlay(node, (value) => seen.push(value));
+    document.documentElement.dataset.mode = 'dark';
+    await Promise.resolve();
+    expect(seen).toHaveLength(2);
+    stop();
+    delete document.documentElement.dataset.mode;
     node.remove();
   });
 });

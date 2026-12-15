@@ -1,7 +1,8 @@
-// The least opacity of the surface-colored layer over a coming-soon
-// background image at which the page's text still reads at AA
-// (components/ComingSoon.jsx). Loaded only when a page uses that layout, so
-// the public first load does not carry it.
+// The least opacity of the surface-colored layer over a background image
+// at which the text on it still reads at AA: the coming-soon page's
+// background layout and the home hero's full-image layout. Loaded only
+// when a page draws one (lib/useOverlayOpacity.js), so the public first
+// load does not carry it.
 
 // WCAG AA for body text, with a little room for the browser's rounding.
 const TEXT_CONTRAST = 4.6;
@@ -77,7 +78,7 @@ export function watchMinimumOverlay(node, onMinimum) {
   const scheme = view.matchMedia?.('(prefers-color-scheme: dark)');
   scheme?.addEventListener?.('change', read);
   const themeChange = new view.MutationObserver(read);
-  themeChange.observe(doc.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+  themeChange.observe(doc.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'data-mode'] });
   if (doc.head) themeChange.observe(doc.head, { childList: true, subtree: true, characterData: true });
   return () => {
     scheme?.removeEventListener?.('change', read);

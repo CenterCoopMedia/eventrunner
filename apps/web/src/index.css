@@ -2235,6 +2235,30 @@
   :root[data-mode='dark'] .event-hero__art {
     border: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
   }
+  /* The full-image layout: the photograph fills the hero behind the copy,
+     under a surface-colored layer whose opacity EventHero sets from the
+     AA minimum and the fade setting. Two classes deep, so it holds over
+     the phone stack, and the art over the dark plate's border. */
+  .event-hero--image, .event-hero--band { --hero-copy-column: 100%; }
+  /* Secondary text over the photograph takes the primary color, so the
+     layer the AA minimum asks for stays thin enough to show the photo. */
+  .event-hero--image { --color-text-secondary-rgb: var(--color-text-primary-rgb); }
+  .event-hero--image .event-hero__figure { display: contents; }
+  .event-hero--image .event-hero__media { position: absolute; block-size: auto; }
+  .event-hero.event-hero--image .event-hero__art { inset: 0; inline-size: 100%; z-index: -2; border: 0; }
+  .event-hero--image .event-hero__caption { max-inline-size: 26rem; }
+  .event-hero__scrim { position: absolute; inset: 0; z-index: -1; background: rgb(var(--color-surface-rgb)); }
+  /* The banner and stacked layouts (event-hero--band): the picture is a
+     band in the hero's column, its height fixed before it loads so nothing
+     moves. Banner puts it above a centered title, stacked below the copy. */
+  .event-hero--band { min-block-size: 0; flex-direction: column; align-items: stretch; }
+  .event-hero--band .event-hero__figure { display: block; position: relative; inline-size: auto; }
+  .event-hero--band .event-hero__media { position: relative; block-size: clamp(9rem, 25vw, 20rem); }
+  .event-hero--band .event-hero__art { inset: 0; inline-size: 100%; z-index: 0; }
+  .event-hero--band .event-hero__caption { position: relative; inset: auto; max-inline-size: none; margin: var(--space-2xs) var(--space-sm) 0; }
+  .event-hero--banner .event-hero__copy { display: flex; flex-direction: column; align-items: center; text-align: center; margin-inline: auto; border: 0; }
+  .event-hero--stacked .event-hero__figure { order: 1; margin: 0 var(--hero-inset-inline) var(--space-lg); border-radius: var(--radius-large); overflow: hidden; }
+  .event-hero--stacked .event-hero__media { block-size: auto; aspect-ratio: 16 / 9; }
   /* The hero is a coloured band, so its copy keeps a deliberate inset
      from the band's edge (#478). The inset is a margin, not padding, so a
      style's own rule (the Newsroom accent bar) sits inside it too. */
@@ -2530,6 +2554,7 @@
   /* Keep the page heading and authored copy; omit decorative artwork. */
   .event-hero__figure,
   .event-hero__veil,
+  .event-hero__scrim,
   .no-print,
   nav,
   footer,
@@ -2606,11 +2631,6 @@
     grid-template-columns: var(--schedule-time-width) 1fr;
     gap: var(--space-md);
   }
-}
-
-/* The fictional demo marks use a white version on dark page backgrounds. */
-:root[data-mode='dark'] img[src*='/demo/sponsors/'] {
-  filter: brightness(0) invert(1);
 }
 
 @media (forced-colors: active) {

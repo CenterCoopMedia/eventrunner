@@ -21,6 +21,7 @@ export {
   THEME_AVATAR_STYLES,
   THEME_LOOK_SWITCHES,
   THEME_HERO_LOGOS,
+  THEME_HERO_LAYOUTS,
   THEME_LOGO_ALT_MAX,
   resolveHeaderLogo,
   resolveFooterLogo,

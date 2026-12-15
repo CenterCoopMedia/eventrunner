@@ -42,6 +42,7 @@ const {
   THEME_HEADERS,
   THEME_HEADER_LOGOS,
   THEME_HERO_LOGOS,
+  THEME_HERO_LAYOUTS,
   THEME_SECTION_BANDS,
   THEME_IMAGE_TREATMENTS,
   THEME_AVATAR_STYLES,
@@ -1006,6 +1007,8 @@ function validateTheme(theme) {
     ['headerLogo', THEME_HEADER_LOGOS],
     // Where the home hero shows the logo (#1167).
     ['heroLogo', THEME_HERO_LOGOS],
+    // Whether the hero's picture sits beside the copy or behind it.
+    ['heroLayout', THEME_HERO_LAYOUTS],
     // The admin's colours: the brand colour, or one house scheme by id.
     // Optional: a document that says nothing follows the brand colour.
     ['adminScheme', ADMIN_SCHEME_IDS],
@@ -1022,6 +1025,11 @@ function validateTheme(theme) {
         `theme.${field}: must be one of ${allowed.join(', ')}, got ${JSON.stringify(theme[field])}`,
       );
     }
+  }
+
+  if (theme.heroFade != null
+    && !(Number.isInteger(theme.heroFade) && theme.heroFade >= 0 && theme.heroFade <= 100)) {
+    errors.push(`theme.heroFade: must be a whole number from 0 to 100, got ${JSON.stringify(theme.heroFade)}`);
   }
 
   if (theme.logos != null) {

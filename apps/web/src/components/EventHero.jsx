@@ -4,6 +4,16 @@ import { isSafeHref } from '../lib/sanitizeHtml.js';
 import { useImageRetry } from '../lib/useImageRetry.js';
 import ImageFigure from './media/ImageFigure.jsx';
 import { imageLoading } from '../lib/imageLoading.js';
+import { useRef } from 'react';
+import { useOverlayOpacity } from '../lib/useOverlayOpacity.js';
+
+// Written out whole: Tailwind keeps a layered rule only for a class name it
+// finds in the source (tailwind.config.js content).
+const LAYOUT_CLASSES = Object.freeze({
+  image: 'event-hero--image',
+  banner: 'event-hero--band event-hero--banner',
+  stacked: 'event-hero--band event-hero--stacked',
+});
 
 // One live content contract; each preset composes its own artwork and marks.
 // Home owns the h1. Schedule's compact treatment supplies artwork only;
@@ -22,6 +32,8 @@ export default function EventHero({
   logo = null,
   logoSize,
   logoPlacement = 'off',
+  layout = 'split',
+  fade = 50,
   children,
 }) {
   // The organizer's logo above the name, or in its place (#1167). The name
@@ -36,6 +48,15 @@ export default function EventHero({
   // The artwork can fill the whole hero on a phone, and a style can give it
   // the full width at any size, so the slot is stated as the viewport.
   const art = useSizedImageSources(src);
+  // Where the picture sits (shared/themeAppearance THEME_HERO_LAYOUTS):
+  // beside the copy, behind it, in a band above it, or below it. The image
+  // layout covers the picture with the surface-colored layer the
+  // coming-soon page uses, so the text reads at AA in light and dark
+  // whatever the photograph (lib/backgroundOverlay.js).
+  const shownLayout = src && !compact ? layout : 'split';
+  const fullImage = shownLayout === 'image';
+  const rootRef = useRef(null);
+  const scrim = useOverlayOpacity(rootRef, fade, fullImage);
   const figure = src ? <ImageFigure
     placement={image}
     assetPath={art.path}
@@ -62,12 +83,15 @@ export default function EventHero({
   ) : null;
   return (
     <div
+      ref={rootRef}
       className={[
         'event-hero',
         src ? 'event-hero--illustrated' : '',
+        LAYOUT_CLASSES[shownLayout] ?? '',
       ].filter(Boolean).join(' ')}
     >
-      {src ? <div className="event-hero__veil" aria-hidden="true" /> : null}
+      {fullImage ? <div className="event-hero__scrim" aria-hidden="true" style={{ opacity: scrim }} />
+        : shownLayout === 'split' && src ? <div className="event-hero__veil" aria-hidden="true" /> : null}
       {figure}
       <div className="event-hero__copy">
         {showLogo ? (

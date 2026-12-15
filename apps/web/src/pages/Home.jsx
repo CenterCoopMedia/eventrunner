@@ -15,7 +15,7 @@ import EventHero from '../components/EventHero.jsx';
 import { demoHero } from '../lib/demoHero.js';
 import { uploadedBrandingSrc } from '../lib/mediaSource.js';
 import { storedImageSize } from '../lib/storedImageSize.js';
-import { THEME_HERO_LOGOS } from 'shared/themeAppearance';
+import { THEME_HERO_LOGOS, resolveHeroLayout } from 'shared/themeAppearance';
 import { buildNameplate } from '../components/editorial/Nameplate.jsx';
 import LiveUpdatesCard from '../components/LiveUpdatesCard.jsx';
 import {
@@ -331,6 +331,7 @@ export default function Home() {
           logo={uploadedBrandingSrc(theme?.logos?.primary)}
           logoSize={storedImageSize(theme?.logos?.primary)}
           logoPlacement={THEME_HERO_LOGOS.includes(theme?.heroLogo) ? theme.heroLogo : 'off'}
+          {...resolveHeroLayout(theme)}
         >
           {subtitle?.value ? <p lang={subtitle.publicLanguage} className="mt-sm text-body text-text-secondary text-pretty">{subtitle.value}</p> : null}
           {registrationAction || heroCtas.length || pitchOpen ? (

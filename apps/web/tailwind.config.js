@@ -54,6 +54,9 @@ export default {
   // Words in comments, not classes: the public site has no markup using
   // these, so the scan would otherwise ship their utilities.
   blocklist: ['shadow', 'shrink', 'contents'],
+  // No public markup uses these families. Off, their unused defaults leave
+  // the universal rule of every page's first stylesheet.
+  corePlugins: { backdropFilter: false, borderSpacing: false, contain: false, scrollSnapType: false, gradientColorStops: false, content: false },
   theme: {
     extend: {
       colors: {

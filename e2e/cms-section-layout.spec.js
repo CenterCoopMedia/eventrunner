@@ -53,10 +53,10 @@ test('section layout choices give their descriptions room at phone widths and en
     await expectTextFits(layout);
     const geometry = await cards.evaluateAll((options) => options.map((card) => {
       const { width, height } = card.getBoundingClientRect();
-      const picture = card.querySelector('.admin-section-layout__picture').getBoundingClientRect();
-      const head = card.querySelector('.admin-section-layout__head').getBoundingClientRect();
-      const name = card.querySelector('.admin-section-layout__name').getBoundingClientRect();
-      const summary = card.querySelector('.admin-section-layout__summary').getBoundingClientRect();
+      const picture = card.querySelector('.admin-picture-choice__picture').getBoundingClientRect();
+      const head = card.querySelector('.admin-picture-choice__head').getBoundingClientRect();
+      const name = card.querySelector('.admin-picture-choice__name').getBoundingClientRect();
+      const summary = card.querySelector('.admin-picture-choice__summary').getBoundingClientRect();
       return {
         fillsRow: Math.abs(width - card.parentElement.clientWidth) <= 1,
         fits: card.scrollWidth - card.clientWidth <= 1,
