@@ -46,6 +46,7 @@ import {
 
 import AdminIconControl from '../components/AdminIconControl.jsx';
 import { versionRecordName, versionRecordPath } from './versionDisplay.js';
+import { available } from '../../lib/modalFocus.js';
 
 const SORTS = Object.freeze({ published: 'Most recently published', name: 'Name, A to Z' });
 
@@ -128,7 +129,9 @@ export default function AdminVersionRecords() {
   useEffect(() => {
     if (!returnedFrom || returnedRef.current || !records.ready) return;
     const form = formRef.current;
-    const row = form?.ownerDocument.querySelector(`[data-version-record="${CSS.escape(returnedFrom)}"]`);
+    // A wide screen shows the table and a phone the cards; both are in the
+    // page, so the row is the copy that is on screen.
+    const row = [...(form?.ownerDocument.querySelectorAll(`[data-version-record="${CSS.escape(returnedFrom)}"]`) ?? [])].find(available);
     const target = row ?? form?.querySelector('input[type="search"]');
     if (!target) return;
     returnedRef.current = true;
