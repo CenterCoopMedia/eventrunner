@@ -9,7 +9,12 @@ class FakeObserver {
   observe(target) { this.targets.add(target); }
   unobserve(target) { this.targets.delete(target); }
   disconnect() { this.targets.clear(); }
-  report(entries) { this.callback(entries.map(([target, isIntersecting]) => ({ target, isIntersecting }))); }
+  // An element not on screen sits far below it unless the test gives its top.
+  report(entries) {
+    this.callback(entries.map(([target, isIntersecting, top = isIntersecting ? 0 : 5000]) => ({
+      target, isIntersecting, boundingClientRect: { top, bottom: top + 100 },
+    })));
+  }
 }
 const observing = (element) => observers.find((observer) => observer.targets.has(element));
 
@@ -50,6 +55,15 @@ describe('startSiteMotion reveals', () => {
     reveals.report([[a, true], [b, true], [c, true]]);
     expect([a, b, c].map((el) => el.dataset.revealState)).toEqual(['shown', 'shown', 'shown']);
     expect([a, b, c].map((el) => el.style.getPropertyValue('--reveal-step'))).toEqual(['0', '1', '2']);
+    expect(reveals.targets.has(a)).toBe(false);
+  });
+
+  it('never hides an element showing in the strip at the bottom of the screen', () => {
+    stop = startSiteMotion(document.documentElement);
+    const a = document.getElementById('a');
+    const reveals = observing(a);
+    reveals.report([[a, false, window.innerHeight - 40]]);
+    expect(a.dataset.revealState).toBeUndefined();
     expect(reveals.targets.has(a)).toBe(false);
   });
 

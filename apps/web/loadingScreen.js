@@ -61,7 +61,10 @@ const SCRIPT = `(() => {
   let ready;
   const appDrawn = new Promise((resolve) => { ready = resolve; });
   const observer = new MutationObserver(() => { if (drawn()) ready(); });
-  if (drawn()) ready(); else observer.observe(document.getElementById('root') || document.body, { childList: true, subtree: true });
+  // This runs before the parser reaches #app-boot, so the check waits
+  // until the document is parsed; the app may already have drawn by then.
+  const watch = () => { if (drawn()) ready(); else observer.observe(document.getElementById('root') || document.body, { childList: true, subtree: true }); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch, { once: true }); else watch();
   Promise.all([entrance, appDrawn]).then(() => end(false));
 })();`;
 

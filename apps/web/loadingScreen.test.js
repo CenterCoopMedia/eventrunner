@@ -44,6 +44,36 @@ describe('loadingScreenHtml', () => {
     expect(run('</script>', true)).toEqual(['light', 'light']);
   });
 
+  it('waits for the app to replace its boot screen, even one not parsed yet', async () => {
+    const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
+    document.body.innerHTML = `${html.replace(/<script>[\s\S]*?<\/script>/g, '')}<div id="root"></div>`;
+    sessionStorage.clear();
+    const savedMatchMedia = globalThis.matchMedia;
+    globalThis.matchMedia = () => ({ matches: true });
+    const readyState = Object.getOwnPropertyDescriptor(Document.prototype, 'readyState');
+    Object.defineProperty(document, 'readyState', { configurable: true, get: () => 'loading' });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    try {
+      scripts.forEach((script) => new Function(script)());
+      // The parser reaches the boot screen after the intro's script ran.
+      document.getElementById('root').innerHTML = '<div id="app-boot"></div>';
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      const intro = () => document.getElementById('site-intro');
+      const leaving = () => (intro() ? intro().dataset.introState : 'gone');
+      await settle();
+      expect(leaving()).toBeUndefined();
+      document.getElementById('app-boot').remove();
+      await settle();
+      // jsdom runs no transitions, so the fade starts and stops there.
+      expect(leaving()).toBe('leaving');
+    } finally {
+      globalThis.matchMedia = savedMatchMedia;
+      delete document.readyState;
+      if (!readyState) Reflect.deleteProperty(document, 'readyState');
+    }
+  });
+
   it('never takes the pointer and has no timer', () => {
     const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
     expect(html).toContain('pointer-events: none');

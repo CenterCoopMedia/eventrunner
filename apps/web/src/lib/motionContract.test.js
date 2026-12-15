@@ -116,19 +116,41 @@ const pendingLoop = (decl) => {
     || (stylesheetFile(decl) === 'admin/components/adminInteraction.css'
       && selector === '.admin-busy-mark'
       && decl.value === 'admin-request-spin 900ms linear infinite')
-    || siteOptInLoop(decl);
+    || motifBreathing(decl)
+    || avatarArtLoop(decl)
+    || livelyLoop(decl);
 };
-// A loop a site turns on (#1824, #1830, #2055): the nameplate mark's
-// breathing and the drawn faces (theme.motifMotion, theme.avatarMotion, as
-// data-theme-options) and the specks and scroll cue of a lively site
-// (theme.movement, as data-movement). Only inside the no-preference query,
-// and only under the site's own switch, so a site that never chose runs
-// none.
-const SITE_OPT_IN = /^(?::root)?\[data-(?:theme-options~=|movement=)/;
-function siteOptInLoop(decl) {
-  return !ADMIN_FILE.test(decl.source?.input.file ?? '')
+// The nameplate mark's breathing (#1824): the one ambient loop, because a
+// site turns it on (theme.motifMotion) and Joe asked for it by name.
+const MOTIF_BREATHING_SELECTOR = "[data-theme-options~='motif-motion'] :is(.motif-mark, .motif--nameplate-mark.motif--uploaded, .motif-art--nameplate-mark)";
+function motifBreathing(decl) {
+  return stylesheetFile(decl) === 'index.css'
+    && decl.parent.selector === MOTIF_BREATHING_SELECTOR
+    && decl.value === 'motif-breathe 4s ease-in-out infinite';
+}
+// The drawn faces (#1830): vendored Winkfold art whose own loops run only
+// when a site turns them on (theme.avatarMotion) and only inside the
+// no-preference query. The vendoring script keeps their keyframes on
+// transform and opacity, which the keyframe check above still enforces.
+const AVATAR_ART_MOTION = "[data-theme-options~='avatar-motion'] .avatar-art[data-art=";
+function avatarArtLoop(decl) {
+  return stylesheetFile(decl) === 'components/editorial/avatarArt/avatarArt.css'
     && motionAllowed(decl)
-    && topLevelParts(decl.parent.selector ?? '').every((part) => SITE_OPT_IN.test(part.trim()));
+    && (decl.parent.selector ?? '').split(',').every((part) => part.trim().startsWith(AVATAR_ART_MOTION));
+}
+
+// The specks and the scroll cue's nod (#2055): the two loops a lively site
+// runs (theme.movement, as data-movement), only inside the no-preference
+// query. Gentle runs none.
+const LIVELY_LOOPS = Object.freeze([
+  'speck-drift var(--motion-drift) var(--motion-settle) infinite alternate',
+  'scroll-cue-nod calc(var(--motion-drift) / 6) var(--motion-settle) infinite',
+]);
+function livelyLoop(decl) {
+  return stylesheetFile(decl) === 'lib/siteMotion.css'
+    && motionAllowed(decl)
+    && LIVELY_LOOPS.includes(decl.value)
+    && topLevelParts(decl.parent.selector ?? '').every((part) => part.trim().startsWith("[data-movement='lively'] "));
 }
 
 /**
@@ -219,7 +241,8 @@ describe('the stylesheet', () => {
     const offenders = [];
     for (const decl of DECLARATIONS) {
       if (!MOTION_PROPS.test(decl.prop) || motionReduced(decl) || decl.value === 'none' || pendingLoop(decl)) continue;
-      if (decl.prop === 'transition-property' || decl.prop === 'animation-name') continue;
+      // These name or pause a move; they spend no time of their own.
+      if (decl.prop === 'transition-property' || decl.prop === 'animation-name' || decl.prop === 'animation-play-state') continue;
       if (!DURATION_TOKENS.some((token) => decl.value.includes(token))) {
         offenders.push(place(decl));
       }

@@ -128,7 +128,7 @@ export default function EventHero({
         ) : null}
         {typeof tagline === 'string' && tagline.trim() ? <p className="event-hero__tagline font-body">{tagline}</p> : null}
         {children}
-        {movement !== 'off' ? <ScrollCue target={scrollCueTarget} /> : null}
+        {movement !== 'off' && scrollCueTarget ? <ScrollCue target={scrollCueTarget} /> : null}
       </div>
     </div>
   );

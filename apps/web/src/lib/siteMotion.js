@@ -125,7 +125,12 @@ export function startSiteMotion(root) {
         element.style.setProperty('--reveal-step', String(step));
         element.dataset.revealState = 'shown';
       } else if (!element.dataset.revealState) {
-        element.dataset.revealState = 'waiting';
+        // The margin starts the reveal a little inside the screen, so an
+        // element in that strip is on screen: it stays as it is. Only one
+        // wholly off screen waits.
+        const box = entry.boundingClientRect;
+        if (box.top >= view.innerHeight || box.bottom <= 0) element.dataset.revealState = 'waiting';
+        else reveals.unobserve(element);
       }
     }
   }, { rootMargin: '0px 0px -8% 0px' });

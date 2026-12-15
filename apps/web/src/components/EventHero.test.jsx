@@ -6,6 +6,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MemoryRouter } from 'react-router';
 import EventHero from './EventHero.jsx';
 import { readyManifest, stubManifests, TEST_GENERATION } from '../test/imageSizeManifests.js';
 import { resetImageSizeCacheForTest } from '../lib/mediaSource.js';
@@ -172,13 +173,13 @@ describe('EventHero site style (issue 2055)', () => {
 
   it('splits the name into words with movement on, keeping its accessible name', async () => {
     const { container, findByRole } = render(
-      <EventHero name="Collaborative Summit 2026" nameAs="h1" siteStyle={{ movement: 'lively', headlineAccent: 'handwritten' }} scrollCueTarget="next" />,
+      <MemoryRouter><EventHero name="Collaborative Summit 2026" nameAs="h1" siteStyle={{ movement: 'lively', headlineAccent: 'handwritten' }} scrollCueTarget="next" /></MemoryRouter>,
     );
     expect(await findByRole('heading', { level: 1, name: 'Collaborative Summit 2026' })).toBeInTheDocument();
     const words = [...container.querySelectorAll('.word-reveal__word')];
     expect(words.map((word) => word.textContent)).toEqual(['Collaborative', 'Summit', '2026']);
     expect(words.map((word) => word.classList.contains('headline-accent'))).toEqual([false, false, true]);
     await waitFor(() => expect(container.querySelector('.site-specks[aria-hidden="true"]')).not.toBeNull());
-    expect(await findByRole('link', { name: /Read on/ })).toHaveAttribute('href', '#next');
+    expect(await findByRole('link', { name: /Read on/ })).toHaveAttribute('href', '/#next');
   });
 });
