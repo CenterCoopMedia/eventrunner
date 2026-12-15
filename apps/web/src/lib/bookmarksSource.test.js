@@ -36,7 +36,7 @@ describe('subscribeMyBookmarks', () => {
 
   it('maps snapshot docs to a Set of session ids', () => {
     let capturedSuccess;
-    onSnapshotMock.mockImplementation((_target, onSuccess) => {
+    onSnapshotMock.mockImplementation((_target, _options, onSuccess) => {
       capturedSuccess = onSuccess;
       return vi.fn();
     });
@@ -56,7 +56,7 @@ describe('subscribeMyBookmarks', () => {
 
   it('fails soft on a listener error (no throw, onNext not called again)', () => {
     let capturedError;
-    onSnapshotMock.mockImplementation((_target, _onSuccess, onError) => {
+    onSnapshotMock.mockImplementation((_target, _options, _onSuccess, onError) => {
       capturedError = onError;
       return vi.fn();
     });
@@ -68,7 +68,7 @@ describe('subscribeMyBookmarks', () => {
 
   it('calls the optional onError callback on a listener error, without touching onNext', () => {
     let capturedError;
-    onSnapshotMock.mockImplementation((_target, _onSuccess, onError) => {
+    onSnapshotMock.mockImplementation((_target, _options, _onSuccess, onError) => {
       capturedError = onError;
       return vi.fn();
     });
@@ -83,7 +83,7 @@ describe('subscribeMyBookmarks', () => {
 
   it('is safe to call with no onError at all (optional, third-party callers)', () => {
     let capturedError;
-    onSnapshotMock.mockImplementation((_target, _onSuccess, onError) => {
+    onSnapshotMock.mockImplementation((_target, _options, _onSuccess, onError) => {
       capturedError = onError;
       return vi.fn();
     });

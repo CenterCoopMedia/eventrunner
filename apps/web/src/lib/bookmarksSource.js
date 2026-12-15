@@ -10,7 +10,7 @@
 // mock this module rather than the SDK, matching lib/contentSource.js.
 import { loadFirebase, subscribeToFirebase } from './firebaseLoader.js';
 import { functionsOrigin } from './firebaseSettings.js';
-import { subscribeWithRetry } from './retrySubscription.js';
+import { SERVER_CONFIRMATION, skipEmptyCache, subscribeWithRetry } from './retrySubscription.js';
 import { postAuthedOrThrow } from './authedWrite.js';
 
 /**
@@ -45,7 +45,8 @@ export function subscribeMyBookmarks(uid, onNext, onError) {
     (onListenerError) =>
       onSnapshot(
         collection(db, `users/${uid}/bookmarks`),
-        (snapshot) => onNext(new Set(snapshot.docs.map((d) => d.id))),
+        SERVER_CONFIRMATION,
+        skipEmptyCache((snapshot) => onNext(new Set(snapshot.docs.map((d) => d.id)))),
         onListenerError,
       ),
     (error) => {

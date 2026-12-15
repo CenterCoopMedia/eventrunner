@@ -7,7 +7,7 @@
 // Tests mock this module rather than the SDK (lib/contentSource.js rule).
 import { doc, onSnapshot, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase.js';
-import { subscribeWithRetry } from './retrySubscription.js';
+import { SERVER_CONFIRMATION, skipEmptyCache, subscribeWithRetry } from './retrySubscription.js';
 
 // The same bound the rules enforce: a note is text and only text.
 export const SESSION_NOTE_MAX_LENGTH = 10000;
@@ -32,10 +32,11 @@ export function subscribeSessionNote(uid, sessionId, onNext, onError) {
     (onListenerError) =>
       onSnapshot(
         doc(db, `users/${uid}/sessionNotes/${sessionId}`),
-        (snapshot) => {
+        SERVER_CONFIRMATION,
+        skipEmptyCache((snapshot) => {
           const text = snapshot.exists() ? snapshot.data()?.text : '';
           onNext(typeof text === 'string' ? text : '');
-        },
+        }),
         onListenerError,
       ),
     (error) => {
