@@ -1003,7 +1003,7 @@ const PRESETS = Object.freeze({
       heading: 'playfair',
       body: 'sans-humanist',
       data: 'sans-humanist',
-      mono: 'plex-mono',
+      mono: 'sans-humanist',
     },
     shape: {
       radius: 'soft',

@@ -1,0 +1,96 @@
+/* The public site's look at rest (#2055): drawn and shadowed cards, offset
+   buttons, page grounds and the handwritten headline accent. Every style
+   can pick each one; a site that picks nothing gets no attribute and none
+   of these rules. Movement and hover/press travel live in components/siteMotion.css
+   and lib/siteMotion.css.
+
+   Light and dark are designed separately. Each mode sets its own values
+   from that mode's own palette roles, which every style authors by hand
+   for each mode; nothing here inverts or derives a dark value from a light
+   one. Light: a card is lighter than the page, edged in ink, and its offset
+   layer is a tint of the brand. Dark: a card is a lifted panel, edged in a
+   softened ink, and the offset layer is darker than the page, so it reads
+   as depth and not as a glow. */
+
+:root {
+  --look-card-surface: color-mix(in srgb, rgb(var(--color-surface-rgb)) 35%, rgb(255 255 255));
+  --look-card-edge: rgb(var(--color-text-primary-rgb));
+  --look-card-offset: rgb(var(--color-accent-soft-rgb) / 0.55);
+  --look-card-shadow:
+    0 1px 2px rgb(var(--color-text-primary-rgb) / 0.06),
+    0 8px 24px rgb(var(--color-text-primary-rgb) / 0.09);
+  --offset-shadow-color: rgb(var(--color-accent-strong-rgb));
+  --look-accent-ink: rgb(var(--color-accent-strong-rgb));
+}
+
+:root[data-mode='dark'] {
+  --look-card-surface: color-mix(in srgb, rgb(var(--color-surface-alt-rgb)) 88%, rgb(var(--color-text-primary-rgb)));
+  --look-card-edge: color-mix(in srgb, rgb(var(--color-text-primary-rgb)) 55%, rgb(var(--color-surface-rgb)));
+  --look-card-offset: color-mix(in srgb, rgb(var(--color-surface-rgb)) 45%, rgb(0 0 0));
+  --look-card-shadow:
+    0 1px 2px rgb(0 0 0 / 0.4),
+    0 10px 28px rgb(0 0 0 / 0.45);
+  --offset-shadow-color: color-mix(in srgb, rgb(var(--color-surface-rgb)) 35%, rgb(0 0 0));
+  --look-accent-ink: rgb(var(--color-accent-rgb));
+}
+
+/* ---- Offset buttons at rest. lib/siteMotion.css grows and shrinks the
+   offset on hover and press through --offset-shadow-x/-y. */
+[data-buttons='offset'] .public-action {
+  --offset-shadow-x: 3px;
+  --offset-shadow-y: 3px;
+  box-shadow: var(--offset-shadow-x) var(--offset-shadow-y) 0 var(--offset-shadow-color);
+}
+[data-buttons='offset'] .public-action:disabled,
+[data-buttons='offset'] .public-action[aria-disabled='true'] {
+  box-shadow: none;
+}
+
+/* ---- Cards. Ruled is today's look and draws nothing here. A drawn or
+   shadowed card is its own edge, so the rule a fact draws above its term
+   goes inside one. */
+[data-cards='sketch'] .site-card,
+[data-cards='soft-shadow'] .site-card {
+  --definition-list-rule-width: 0;
+  padding: var(--space-md);
+  background-color: var(--look-card-surface);
+}
+[data-cards='sketch'] .site-card {
+  position: relative;
+  border: 2px solid var(--look-card-edge);
+  border-radius: 12px;
+  box-shadow: -4px 4px 0 var(--look-card-offset);
+}
+[data-cards='soft-shadow'] .site-card {
+  border-radius: var(--radius-large);
+  box-shadow: var(--look-card-shadow);
+}
+[data-cards='sketch'] .site-card > :first-child,
+[data-cards='soft-shadow'] .site-card > :first-child {
+  border-block-start-width: 0;
+  padding-block-start: 0;
+}
+
+/* ---- Headline accent: the marked word in the handwritten face, on the
+   script set's stack so the metric-matched local face stands in until
+   Caveat arrives. WordReveal marks the word only when the site picked the
+   accent, so the rule keys on the word itself: it is drawn in the same
+   frame as the headline, and not one frame later when the shell writes
+   data-headline-accent on <html>, which moved the hero. */
+.word-reveal__word.headline-accent {
+  font-family: 'Caveat', 'script-casual fallback', 'Segoe Script', 'Bradley Hand', cursive;
+  font-weight: 400;
+  font-size: 1.2em;
+  line-height: 1;
+  color: var(--look-accent-ink);
+}
+
+@media (forced-colors: active) {
+  [data-cards] .site-card {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  [data-buttons='offset'] .public-action {
+    box-shadow: none;
+  }
+}

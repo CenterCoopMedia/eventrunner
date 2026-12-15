@@ -13,7 +13,7 @@ import react from '@vitejs/plugin-react';
 import { parseEventPublicBase } from 'shared/config/publicBase';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { resolveGeneratedDir } from './generatedDir.js';
 import { buildVersion } from './buildVersion.js';
@@ -115,7 +115,10 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
     name: 'snapshot-font-preloads',
     transformIndexHtml: {
       order: 'pre',
-      handler: () => criticalFontTags(readFileSync(path.join(generatedDir, 'theme.css'), 'utf8')),
+      async handler() {
+        const { theme } = await import(/* @vite-ignore */ pathToFileURL(path.join(generatedDir, 'eventConfig.js')).href);
+        return criticalFontTags(readFileSync(path.join(generatedDir, 'theme.css'), 'utf8'), theme);
+      },
     },
   }, {
     name: 'storage-preconnect',

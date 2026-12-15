@@ -99,6 +99,7 @@ import { useImageRetry } from '../lib/useImageRetry.js';
 import { useMenu } from '../lib/useMenu.js';
 import { watchSiteMotion } from '../lib/siteMotionWatch.js';
 import './siteMotion.css';
+import './siteLook.css';
 
 // The feedback dialog and the change request dialog (issue #188) each sit
 // behind a flag that is off by default and open only on a press, so they

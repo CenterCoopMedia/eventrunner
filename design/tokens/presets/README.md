@@ -643,7 +643,7 @@ Use this style for community gatherings, member summits and festivals that shoul
 | Headings | `playfair` |
 | Body | `sans-humanist` |
 | Data | `sans-humanist` |
-| Figures and code | `plex-mono` |
+| Figures and code | `sans-humanist` |
 | Corners | soft |
 | Surface | paper |
 | Density | comfortable |

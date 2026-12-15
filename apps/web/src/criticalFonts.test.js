@@ -20,4 +20,13 @@ describe('snapshot font preload hints', () => {
   it('does not fetch a font for a system stack or an unresolved role alias', () => {
     expect(criticalFontTags(':root { --font-body: system-ui, sans-serif; --font-data: var(--font-body); }')).toEqual([]);
   });
+
+  it('preloads the accent face only when the theme turns the handwritten accent on', () => {
+    const css = `:root { --font-body: system-ui, sans-serif; }
+      @font-face { font-family: 'Caveat'; src: url('/fonts/caveat-latin.woff2'); }`;
+    expect(criticalFontTags(css)).toEqual([]);
+    expect(criticalFontTags(css, { headlineAccent: 'none' })).toEqual([]);
+    expect(criticalFontTags(css, { headlineAccent: 'handwritten' }).map((tag) => tag.attrs.href))
+      .toEqual(['/fonts/caveat-latin.woff2']);
+  });
 });

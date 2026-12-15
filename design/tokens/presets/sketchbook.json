@@ -149,7 +149,7 @@
     "heading": "playfair",
     "body": "sans-humanist",
     "data": "sans-humanist",
-    "mono": "plex-mono"
+    "mono": "sans-humanist"
   },
   "$component-fonts-note": "The callout font is a component token, not a fifth semantic font role. A client can point it at the heading font to remove the script face.",
   "componentFonts": {
