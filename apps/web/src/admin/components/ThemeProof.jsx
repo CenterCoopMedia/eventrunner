@@ -365,6 +365,19 @@ export function PreviewFrame({ path, scopeId, onReady, width, height, scale, ide
     };
   }, [fitHeight, host]);
   const frameHeight = fitHeight && pageHeight ? Math.min(Math.max(height, pageHeight), FIT_HEIGHT_MAX) : height;
+  // A page wider than its column (Actual size) scrolls in the chase. The
+  // page inside is inert, so the chase itself takes focus while it scrolls
+  // and arrow keys reach the rest of the page (#2003).
+  const chaseRef = useRef(null);
+  const [scrolls, setScrolls] = useState(false);
+  useLayoutEffect(() => {
+    const chase = chaseRef.current;
+    if (!chase) return undefined;
+    const measure = () => setScrolls(chase.scrollWidth > chase.clientWidth + 1);
+    measure();
+    const observer = observeSize(chase, measure);
+    return () => observer.disconnect();
+  }, [width, scale]);
 
   const page = host
     ? createPortal(
@@ -406,6 +419,8 @@ export function PreviewFrame({ path, scopeId, onReady, width, height, scale, ide
           390px page. The chase takes the page's width and sits centered in
           its column; a page wider than the column scrolls (#1472). */}
       <div
+        ref={chaseRef}
+        {...(scrolls ? { tabIndex: 0, role: 'region', 'aria-label': `${title}, wider than this column. Scroll sideways to see all of it.` } : null)}
         className="mx-auto w-fit max-w-full overflow-auto rounded-admin border-admin-hairline border-admin-rule-control"
         style={{ height: `${Math.round(frameHeight * scale)}px` }}
       >
