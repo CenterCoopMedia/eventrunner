@@ -186,7 +186,7 @@ async function pasteHtml(editor, html, text) {
 
 /** Pick a block type the way staff do: by its radio in the picker. */
 async function chooseBlockType(label) {
-  fireEvent.click(await screen.findByRole('radio', { name: label }));
+  fireEvent.click(await screen.findByRole('radio', { name: `${label} block` }));
 }
 
 beforeEach(() => {
@@ -205,7 +205,7 @@ describe('AdminContentBlockEditor value fields', () => {
     await renderAt('/admin/pages/home/sections/hero/blocks/_new');
 
     const picker = within(await screen.findByRole('group', { name: 'Block type' }));
-    fireEvent.click(picker.getByRole('radio', { name: 'Image' }));
+    fireEvent.click(picker.getByRole('radio', { name: 'Image block' }));
 
     // ImagePicker's own affordance — a bare TextField never renders this.
     const content = within(screen.getByRole('heading', { name: 'Content', level: 2 }).closest('section'));
@@ -229,7 +229,7 @@ describe('AdminContentBlockEditor value fields', () => {
   it('gives a different library picture its own alt text, even none', async () => {
     await renderAt('/admin/pages/home/sections/hero/blocks/_new');
     const picker = within(await screen.findByRole('group', { name: 'Block type' }));
-    fireEvent.click(picker.getByRole('radio', { name: 'Image' }));
+    fireEvent.click(picker.getByRole('radio', { name: 'Image block' }));
     const content = within(screen.getByRole('heading', { name: 'Content', level: 2 }).closest('section'));
     const alt = content.getByLabelText('Alt text');
     const choose = (name) => {
@@ -273,10 +273,10 @@ describe('AdminContentBlockEditor value fields', () => {
     ]);
     const enabled = radios.filter((radio) => !radio.disabled).map((radio) => radio.value);
     expect(enabled).toEqual(['text', 'image', 'cta']);
-    const paragraphs = within(picker).getByRole('radio', { name: 'Text' });
+    const paragraphs = within(picker).getByRole('radio', { name: 'Text block' });
     expect(paragraphs).toBeDisabled();
     expect(paragraphs).toHaveAccessibleDescription(/^Hero takes only short text, button and image\.$/);
-    expect(within(picker).getByRole('radio', { name: 'Button' })).toHaveAccessibleDescription(
+    expect(within(picker).getByRole('radio', { name: 'Button block' })).toHaveAccessibleDescription(
       'A button that takes readers to another page.',
     );
   });
@@ -544,7 +544,7 @@ describe('AdminContentBlockEditor value fields', () => {
       sections: [{ ...HOME_PAGE.sections[0], id: 'travel_map', allowedBlocks: [] }],
     }];
     await renderAt('/admin/pages/travel/sections/travel_map/blocks/_new');
-    expect(await screen.findByRole('radio', { name: 'Map' })).toHaveAccessibleDescription(
+    expect(await screen.findByRole('radio', { name: 'Map block' })).toHaveAccessibleDescription(
       'An interactive street map for the event venue or another place.',
     );
     await chooseBlockType('Map');
@@ -656,7 +656,7 @@ describe('AdminContentBlockEditor value fields', () => {
     const mapUrl = 'https://www.google.com/maps/embed?pb=fixture&hl=en';
     await renderAt(`/admin/pages/travel/sections/travel_map/blocks/_new?${new URLSearchParams({ mapEmbed: mapUrl })}`);
 
-    await screen.findByRole('radio', { name: 'Map', checked: true });
+    await screen.findByRole('radio', { name: 'Map block', checked: true });
     expect(screen.getByRole('textbox', { name: 'Google Maps embed' })).toHaveValue(mapUrl);
     fireEvent.change(screen.getByRole('textbox', { name: 'Map label' }), { target: { value: 'Directions' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
@@ -791,7 +791,7 @@ describe('content editing workspace', () => {
 
     fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Reserve a place' } });
     fireEvent.click(toggle);
-    expect(within(screen.getByRole('group', { name: 'Block type' })).getByRole('radio', { name: 'Button' })).toBeChecked();
+    expect(within(screen.getByRole('group', { name: 'Block type' })).getByRole('radio', { name: 'Button block' })).toBeChecked();
     expect(screen.queryByLabelText('Field id')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Order')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Hide block settings' }));
@@ -1068,7 +1068,7 @@ describe('content editing workspace', () => {
 
   it('marks a new block unsaved only after the operator edits it', async () => {
     await renderAt('/admin/pages/home/sections/hero/blocks/_new');
-    await screen.findByRole('radio', { name: 'Short text', checked: true });
+    await screen.findByRole('radio', { name: 'Short text block', checked: true });
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox', { name: 'Text' }), { target: { value: 'Banner' } });
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();

@@ -44,6 +44,17 @@ export function isMine(entry, instance) {
   return Boolean(entry && uid && entry.uid === uid && entry.tab === TAB && entry.instance === instance);
 }
 
+/**
+ * Whether claimHold writes this editor over `held` without a take-over: the
+ * same person's hold from another tab or an earlier load of this one, whose
+ * release may not have landed before the page went, or one a closed editor
+ * in this tab left. One an open editor in this tab holds is not.
+ */
+export function claimAdopts(held) {
+  const uid = auth.currentUser?.uid;
+  return Boolean(held && uid && held.uid === uid && (held.tab !== TAB || !liveInstances.has(held.instance)));
+}
+
 // The person's own display name from their sign-in token, which the rules
 // compare; no name is stored when the token has none.
 async function me(instance) {
@@ -80,13 +91,7 @@ export async function claimHold(key, instance, { takeOver = false } = {}) {
   const person = await me(instance);
   return write(key, instance, (tx, ref, held) => {
     if (held && isMine(held, instance)) return true;
-    // The same person's hold is adopted by writing this editor over it:
-    // one from another tab or an earlier load of this one, whose release
-    // may not have landed before the page went, or one a closed editor in
-    // this tab left. One an open editor in this tab holds is not.
-    const own = held && held.uid === person.uid
-      && (held.tab !== person.tab || !liveInstances.has(held.instance));
-    if (held && !takeOver && !own) return false;
+    if (held && !takeOver && !claimAdopts(held)) return false;
     tx.set(ref, { ...person, since: serverTimestamp(), ...(held ? previous(held) : {}) });
     return true;
   });

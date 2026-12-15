@@ -188,7 +188,7 @@ async function replaceRichText(editor, html, text) {
 
 /** Pick a block type the way staff do: by its radio in the picker. */
 async function chooseBlockType(label) {
-  fireEvent.click(await screen.findByRole('radio', { name: label }));
+  fireEvent.click(await screen.findByRole('radio', { name: `${label} block` }));
 }
 
 beforeEach(() => {
@@ -511,9 +511,9 @@ describe('creating and editing a block', () => {
     expect(await within(picker).findByText('The program is out')).toBeInTheDocument();
 
     // Switching the block type swaps the value fields the registry declares.
-    fireEvent.click(within(picker).getByRole('radio', { name: 'Text' }));
+    fireEvent.click(within(picker).getByRole('radio', { name: 'Text block' }));
     expect(await findRichText()).toBeInTheDocument();
-    fireEvent.click(within(picker).getByRole('radio', { name: 'Number' }));
+    fireEvent.click(within(picker).getByRole('radio', { name: 'Number block' }));
     expect(screen.getByLabelText(/^Caption/)).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Figure' })).toBeInTheDocument();
     // stat declares its own registry 'order' field. The section list sets
@@ -625,14 +625,14 @@ describe('creating and editing a block', () => {
     await renderAt('/admin/pages/scholarships/sections/intro/blocks/note');
     fireEvent.click(await screen.findByRole('button', { name: 'Edit block settings' }));
     const picker = screen.getByRole('group', { name: 'Block type' });
-    expect(within(picker).getByRole('radio', { name: 'Short text' })).toBeChecked();
+    expect(within(picker).getByRole('radio', { name: 'Short text block' })).toBeChecked();
     if (intermediateType) {
-      const option = within(picker).getByRole('radio', { name: intermediateType });
+      const option = within(picker).getByRole('radio', { name: `${intermediateType} block` });
       fireEvent.click(option);
       expect(option).toBeChecked();
     }
     fireEvent.click(screen.getByRole('checkbox', { name: 'Visible' }));
-    fireEvent.click(within(picker).getByRole('radio', { name: 'Text' }));
+    fireEvent.click(within(picker).getByRole('radio', { name: 'Text block' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
@@ -745,7 +745,7 @@ describe('creating and editing a block', () => {
 
     await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
     fireEvent.click(await screen.findByRole('button', { name: 'Edit block settings' }));
-    expect(screen.getByRole('radio', { name: 'Text' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Text block' })).toBeChecked();
     await chooseBlockType('Number');
     expect(screen.getByRole('textbox', { name: 'Figure' })).toBeInTheDocument();
     await chooseBlockType('Text');

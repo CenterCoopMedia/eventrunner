@@ -159,7 +159,10 @@ export default function BlockTypePicker({ value, onChange, allowed = [], savedTy
                   aria-describedby={`${inputId}-summary`}
                   onChange={() => onChange(id)}
                 />
-                <span id={`${inputId}-name`} className="admin-block-picker__name">{blockTypeFor(id)?.label ?? 'Content block'}</span>
+                {/* Named "Text block", not "Text": the block's own field is Text. */}
+                <span id={`${inputId}-name`} className="admin-block-picker__name">
+                  {blockTypeFor(id)?.label ?? 'Content'}<span className="sr-only"> block</span>
+                </span>
               </span>
               <Example typeId={id} />
               <span id={`${inputId}-summary`} className="admin-block-picker__summary">

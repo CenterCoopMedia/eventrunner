@@ -13,7 +13,7 @@ describe('BlockTypePicker', () => {
     // Value 'text' lists every type, Short text included.
     render(<MemoryRouter><BlockTypePicker value="text" onChange={() => {}} /></MemoryRouter>);
     for (const id of BLOCK_TYPE_IDS) {
-      const radio = screen.getByRole('radio', { name: blockTypeLabel(id) });
+      const radio = screen.getByRole('radio', { name: `${blockTypeLabel(id)} block` });
       const option = radio.closest('label');
       const example = option.querySelector('.admin-block-picker__example');
       expect(example, `${id} has a picture`).not.toBeNull();
@@ -25,11 +25,11 @@ describe('BlockTypePicker', () => {
 
   it('keeps a saved Short text block able to switch back until it is saved', () => {
     render(<MemoryRouter><BlockTypePicker value="richtext" savedType="text" onChange={() => {}} /></MemoryRouter>);
-    expect(screen.getByRole('radio', { name: 'Short text' })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: 'Short text block' })).toBeEnabled();
   });
 
   it('offers Text, not Short text, for a new block where Text is allowed', () => {
     render(<MemoryRouter><BlockTypePicker value="richtext" onChange={() => {}} /></MemoryRouter>);
-    expect(screen.queryByRole('radio', { name: 'Short text' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Short text block' })).toBeNull();
   });
 });
