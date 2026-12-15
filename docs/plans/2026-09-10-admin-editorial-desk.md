@@ -79,7 +79,6 @@ modes; `apps/web/src/lib/themeModes.test.js` measures the pairs.
 | Action | `action`, `action-hover`, `action-pressed`, `action-soft`, `action-soft-hover` | New. Authored navy; at runtime the family follows the main brand colour, worked safe, or a house scheme (below). Never the raw client accent. |
 | Focus | `focus-ring`, `focus-ring-rail` | The ring is the action blue at 3px; the rail has its own light ring. |
 | Rail | `rail-ground`, `rail-ground-raised`, `rail-ground-hover`, `rail-current`, `rail-ink`, `rail-ink-muted`, `rail-rule` | New. The navigation's dark ground and the inks that read on it. The grounds and the rule follow the scheme; the two inks are fixed. |
-| Client | `client-accent`, `client-accent-ink`, `page-header-mark` | One slot (below). |
 | Scale | `text-xs` … `text-title`, `leading-*`, `tracking-*`, `control-height`, `radius`, `radius-panel`, `radius-small`, `rail-width`, `canvas-max` | The admin's own six-step type scale, the control height, and three radii. |
 
 **One client-accent slot.** The composing room gave the client accent two places: the marker
@@ -91,6 +90,8 @@ token; it resolves to `--admin-rail-ink` and is read in the shell alone. The leg
 unchanged in kind and moved in place: `resolveAdminAccent` measures the resolved brand colour
 against `--admin-ground-raised`, the band the mark sits on, and falls back to `--admin-ink` when it
 fails 3:1. `apps/web/src/admin/adminIdiom.test.js` pins the single slot.
+
+**Amended Dec. 14, 2026:** the admin no longer shows a client colour beside the page title, and the client-accent tokens are gone. On a yellow brand the mark read as an unsaved or draft state.
 
 **The job mark on a tile.** A client's mark is drawn for a light ground and the rail is dark, so
 the mark sits on a small white tile at the head of the rail. The tile is the one light thing on

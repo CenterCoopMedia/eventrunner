@@ -718,18 +718,6 @@ describe('the staff workflow', () => {
     expect(previewCss()).toMatch(/--brand-primary-dark-rgb: \d+ \d+ \d+;/);
     expect(previewCss()).toMatch(/--brand-primary-light-rgb: \d+ \d+ \d+;/);
   });
-
-  it('states the admin marker’s legibility floor plainly when it falls back', async () => {
-    // The marker takes the site's own brand colour, so the only question is
-    // whether it can be seen on the admin ground. Nothing is clamped: the
-    // editor says what the marker fell back to, and the site is unaffected.
-    await renderBranding({
-      preset: null,
-      colors: { primary: hex('ebe8e3'), surface: hex('111111'), ink: hex('ffffff') },
-    });
-    expect(screen.getByText(/below the 3:1 floor a position marker needs/)).toBeInTheDocument();
-    expect(screen.getByText(/falls back to the admin’s own ink/)).toBeInTheDocument();
-  });
 });
 
 describe('advanced colour settings', () => {

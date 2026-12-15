@@ -73,7 +73,7 @@
       "dark": [150, 160, 176]
     },
     "--admin-ink-link-rgb": {
-      "$role": "(b6) The admin's own link colour: a text link, a row action, the ink on the action-soft ground. Never the client accent.",
+      "$role": "(b6) The admin's own link colour: a text link, a row action, the ink on the action-soft ground.",
       "light": [23, 61, 166],
       "dark": [142, 182, 234]
     },
@@ -162,7 +162,7 @@
     },
 
     "--admin-focus-ring-rgb": {
-      "$role": "(f1) One visible focus colour on the light surfaces: the action blue, which clears 3:1 on the canvas, the panel and the input ground in both modes. Never the client accent.",
+      "$role": "(f1) One visible focus colour on the light surfaces: the action blue, which clears 3:1 on the canvas, the panel and the input ground in both modes.",
       "light": [29, 78, 166],
       "dark": [130, 180, 236]
     },
@@ -206,18 +206,7 @@
       "$role": "(g7) The rules on the rail: under the lockup and above the account foot.",
       "light": [54, 72, 102],
       "dark": [48, 58, 78]
-    },
-
-    "--admin-client-accent-ink-rgb": {
-      "$role": "(h2) The ink that reads on the accent, for the rare case the mark is filled behind a glyph.",
-      "light": [255, 255, 255],
-      "dark": [17, 21, 28]
     }
-  },
-
-  "$alias-note": "(h1) The one client-owned colour, written from config/theme through buildRuntimeThemeCss like any other override. It defaults to the admin ink, so an unset accent renders as a plain ink mark rather than as nothing. The legibility floor lives in packages/shared/src/theme.cjs: the resolved accent is measured against --admin-ground, the canvas the page header sits on; when it fails 3:1 in a mode, the mark falls back to --admin-ink and the editor says so.",
-  "aliases": {
-    "--admin-client-accent-rgb": "--admin-ink-rgb"
   },
 
   "$scheme-note": "The house schemes an operator may pick instead of the brand colour (desk amendment, part m). Each is ONE seed per mode; resolveAdminScheme derives the whole rail and action family from it exactly as it does from a brand colour, so a house scheme and a brand colour clear the same bars by the same construction. The ids are the words the picker shows; add a scheme by adding a seed.",
@@ -230,10 +219,9 @@
     "plum": { "light": [96, 50, 140], "dark": [188, 150, 232] }
   },
 
-  "$component-note": "(h3) One client-accent slot: the page-header mark. The client accent appears there and nowhere else, so the rule is greppable; any other reference to --admin-client-accent in apps/web fails review. (g8) The current rail item's leading marker is the rail ink, a structural signal that belongs to the tool, not to the client.",
+  "$component-note": "(g8) The current rail item's leading marker is the rail ink, a structural signal that belongs to the tool, not to the client.",
   "components": {
-    "--admin-nav-active-marker-rgb": "--admin-rail-ink-rgb",
-    "--admin-page-header-mark-rgb": "--admin-client-accent-rgb"
+    "--admin-nav-active-marker-rgb": "--admin-rail-ink-rgb"
   },
 
   "$scalar-note": "(c) rules ship as a colour plus a width pair (brief §3.7). (f3) the focus ring is 3px, offset so it never collides with a rule. (i) shape: one control radius, one panel radius, one small radius for a badge; nothing is a pill. (j) the admin type scale is the desk's own six steps, 13, 14, 15, 17, 20 and 24px, fixed and never writable from config/theme; the tier-2 editorial scale belongs to the paper, not the tool. (k) a control is 2.25rem tall with a fine pointer; the coarse block below raises it to 2.75rem on touch.",

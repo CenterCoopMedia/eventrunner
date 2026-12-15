@@ -1277,17 +1277,9 @@ const ADMIN_TOKENS = Object.freeze({
       light: [54, 72, 102],
       dark: [48, 58, 78],
     },
-    '--admin-client-accent-ink-rgb': {
-      light: [255, 255, 255],
-      dark: [17, 21, 28],
-    },
-  },
-  aliases: {
-    '--admin-client-accent-rgb': '--admin-ink-rgb',
   },
   components: {
     '--admin-nav-active-marker-rgb': '--admin-rail-ink-rgb',
-    '--admin-page-header-mark-rgb': '--admin-client-accent-rgb',
   },
   scalars: {
     '--admin-rule-hairline-width': 'var(--er-width-hairline)',

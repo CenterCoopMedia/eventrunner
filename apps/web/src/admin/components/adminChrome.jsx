@@ -334,8 +334,6 @@ export default function AdminPageHeader({
       <div className={`admin-job-line__heading ${editor ? 'admin-job-line__heading--editor' : ''}`}>
         <div className="admin-job-line__title flex min-w-0 flex-col gap-2xs">
           <div className="flex min-w-0 items-center gap-xs">
-            {/* The one place the client accent appears: a small mark beside the name. */}
-            <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-admin-small bg-admin-page-header-mark" />
             <Heading className="min-w-0 break-words font-admin-ui text-admin-title font-bold leading-tight text-admin-ink">
               {title}
             </Heading>

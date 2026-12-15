@@ -12,7 +12,6 @@ import {
   DEFAULT_MODE_POLICY,
   DEFAULT_PRESET_ID,
   ADMIN_TOKEN_SET,
-  resolveAdminAccent,
   ADMIN_SCHEME_IDS as THEME_ADMIN_SCHEME_IDS,
   DEFAULT_ADMIN_SCHEME as THEME_DEFAULT_ADMIN_SCHEME,
   resolveFontRoles,
@@ -342,25 +341,6 @@ export function themeFallbackWarnings(themeDoc, { fontAvailable, documents } = {
   }
   return warnings;
 }
-
-/**
- * Whether the resolved brand colour clears the admin title band in a mode,
- * and what the page-header mark actually renders (admin story part 6f, owner
- * review 2026-08-27, desk amendment 2026-09-10). There is no separate admin
- * marker colour: the mark is the site's own brand colour, and the floor is
- * the only thing that can move it. The theme editor states that in words;
- * nothing is clamped.
- *
- * @param {object} themeDoc
- * @param {'light'|'dark'} mode
- * @returns {{ rgb: number[]|null, ratio: number|null, fellBack: boolean, floor: number }}
- */
-export function adminAccentVerdict(themeDoc, mode) {
-  return { ...resolveAdminAccent(themeDoc, mode), floor: ADMIN_ACCENT_FLOOR };
-}
-
-/** The contrast the admin page-header mark must clear: it is non-text UI. */
-const ADMIN_ACCENT_FLOOR = 3;
 
 /** The admin token set, for the editor's own preview surfaces. */
 export { ADMIN_TOKEN_SET };

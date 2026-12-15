@@ -47,7 +47,6 @@ import {
   THEME_MOTIF_SET_IDS,
   deriveRuleColors,
   deriveMoreContrastColors,
-  resolveAdminAccent,
   resolveAdminScheme,
   resolveComponentFonts,
   resolveFontRoles,
@@ -256,20 +255,11 @@ export function buildRuntimeThemeCss(themeDoc) {
       modeLines[mode].push(`  ${property}: ${value};`);
       if (forPrint) printLines.push(`  ${property}: ${value};`);
     }
-    // The one client-owned colour in the admin identity, with its legibility
-    // floor applied per mode (admin story part 6f). A failing accent falls
-    // back to the admin ink; it is never clamped, and the editor states what
-    // it fell back to. It stays out of the print block: the admin is a screen
-    // tool and no print rule reads its tokens.
-    const accent = resolveAdminAccent(themeDoc, mode);
-    if (accent.rgb) {
-      modeLines[mode].push(`  --admin-client-accent-rgb: ${accent.rgb.join(' ')};`);
-    }
     // The event's colours reach the admin (desk amendment): the rail and
     // the action family for the mode, derived from the brand colour or
     // from the house scheme the document names, so a published theme
-    // restyles the admin as it restyles the site. Screen only, like the
-    // accent.
+    // restyles the admin as it restyles the site. It stays out of the print
+    // block: the admin is a screen tool and no print rule reads its tokens.
     for (const [name, rgb] of Object.entries(resolveAdminScheme(themeDoc, mode).tokens)) {
       modeLines[mode].push(`  ${name}: ${rgb.join(' ')};`);
     }

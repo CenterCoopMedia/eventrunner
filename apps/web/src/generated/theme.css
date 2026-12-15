@@ -1970,10 +1970,7 @@
   --admin-rail-ink-rgb: 244 247 252;
   --admin-rail-ink-muted-rgb: 180 194 216;
   --admin-rail-rule-rgb: 58 66 68;
-  --admin-client-accent-ink-rgb: 255 255 255;
-  --admin-client-accent-rgb: 9 58 70;
   --admin-nav-active-marker-rgb: var(--admin-rail-ink-rgb);
-  --admin-page-header-mark-rgb: var(--admin-client-accent-rgb);
   --admin-shadow-float: 0 1px 2px rgb(var(--admin-ink-rgb) / 0.08), 0 8px 24px rgb(var(--admin-ink-rgb) / 0.12);
 }
 
@@ -2018,10 +2015,7 @@
   --admin-rail-ink-rgb: 240 244 250;
   --admin-rail-ink-muted-rgb: 170 184 206;
   --admin-rail-rule-rgb: 71 72 73;
-  --admin-client-accent-ink-rgb: 17 21 28;
-  --admin-client-accent-rgb: 193 196 220;
   --admin-nav-active-marker-rgb: var(--admin-rail-ink-rgb);
-  --admin-page-header-mark-rgb: var(--admin-client-accent-rgb);
   --admin-shadow-float: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.45);
 }
 

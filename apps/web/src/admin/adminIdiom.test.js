@@ -80,22 +80,14 @@ describe('the room runs on admin-* tokens only', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('uses the one client-accent slot and never the raw accent', () => {
-    // The client accent appears in exactly one named place — the mark
-    // beside the page title — and it goes through its own component token
-    // (desk amendment, part h). The rail's current-item marker has a
-    // component token of its own that resolves to the rail ink, and it is
-    // read in the shell alone. A reference anywhere else is a review
-    // failure, so it is a test failure.
-    const raw = [];
+  it('reads the rail marker token in the shell alone', () => {
+    // The rail's current-item marker has a component token of its own that
+    // resolves to the rail ink, and only the shell reads it.
     const slots = [];
     for (const file of files) {
       const source = readFileSync(join(ADMIN_DIR, file), 'utf8');
-      if (/admin-client-accent/.test(source)) raw.push(file);
-      if (/admin-nav-active-marker/.test(source)) slots.push(`${file}:nav`);
-      if (/admin-page-header-mark/.test(source)) slots.push(`${file}:header`);
+      if (/admin-nav-active-marker/.test(source)) slots.push(file);
     }
-    expect(raw).toEqual([]);
-    expect(slots).toEqual(['AdminLayout.jsx:nav', 'components/adminChrome.jsx:header']);
+    expect(slots).toEqual(['AdminLayout.jsx']);
   });
 });

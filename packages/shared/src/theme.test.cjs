@@ -22,8 +22,8 @@ const {
   DARK_MIN_CONTRAST_UI,
   THEME_CONTRAST_PAIRS,
   THEME_PRESET_IDS,
-  THEME_DOC_KEYS,
   ADMIN_TOKEN_SET,
+  THEME_DOC_KEYS,
   ADMIN_SCHEME_IDS,
   ADMIN_SCHEME_TOKENS,
   DEFAULT_ADMIN_SCHEME,
@@ -32,7 +32,6 @@ const {
   recommendedConfiguration,
   deriveBrandSteps,
   BRAND_STEP_KEYS,
-  resolveAdminAccent,
   resolveThemePalettes,
   findThemeContrastFailures,
   getPreset,
@@ -633,40 +632,10 @@ test('an expert per-token override still wins over the derived value', () => {
   assert.notEqual(rgbToHex(palettes.dark.primary), chosen);
 });
 
-test('the admin marker takes the resolved brand colour, with its floor intact', () => {
-  // There is no adminAccent field any more: the mark is the site's own
-  // brand colour, and the only question left is whether it can be seen on
-  // the admin title band (the raised ground).
-  assert.ok(!THEME_DOC_KEYS.includes('adminAccent'));
+test('the theme document accepts the brand colour', () => {
+  // The config schema rejects any theme field this list does not name, and
+  // the Branding tab publishes brandColor.
   assert.ok(THEME_DOC_KEYS.includes('brandColor'));
-
-  const theme = { ...recommendedConfiguration('civic'), brandColor: rgbToHex([122, 31, 61]) };
-  const marker = resolveAdminAccent(theme, 'light');
-  assert.deepEqual(marker.rgb, [122, 31, 61]);
-  assert.equal(marker.fellBack, false);
-
-  // A resolved primary that cannot sit on the admin title band steps aside
-  // for the admin's own ink rather than rendering as nothing.
-  const onDarkGround = resolveAdminAccent(
-    { colors: { primary: rgbToHex([235, 232, 227]), surface: rgbToHex([17, 17, 17]), ink: rgbToHex([255, 255, 255]) } },
-    'light',
-  );
-  assert.equal(onDarkGround.fellBack, true);
-  assert.deepEqual(onDarkGround.rgb, [...ADMIN_TOKEN_SET.colors['--admin-ink-rgb'].light]);
-
-  // A document that resolves no palette at all leaves the token on its
-  // declared default.
-  assert.deepEqual(resolveAdminAccent({}, 'light'), { rgb: null, ratio: null, fellBack: false });
-
-  // The header sits on the canvas, so the floor is measured there: a grey
-  // that clears 3:1 on a white panel but not on the canvas steps aside.
-  const grey = rgbToHex([148, 148, 148]);
-  const canvas = ADMIN_TOKEN_SET.colors['--admin-ground-rgb'].light;
-  const panel = ADMIN_TOKEN_SET.colors['--admin-ground-raised-rgb'].light;
-  assert.ok(contrastRatio([148, 148, 148], panel) >= 3 && contrastRatio([148, 148, 148], canvas) < 3);
-  const onCanvas = resolveAdminAccent({ colors: { primary: grey } }, 'light');
-  assert.equal(onCanvas.fellBack, true);
-  assert.equal(onCanvas.ratio, contrastRatio([148, 148, 148], canvas));
 });
 
 // ------------------------------------------- the admin colour scheme (desk amendment)
