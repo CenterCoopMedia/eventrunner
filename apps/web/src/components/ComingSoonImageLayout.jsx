@@ -12,8 +12,8 @@ export default function ComingSoonImageLayout({ page, image, details, footer }) 
   const focus = { objectPosition: `${page.imageFocusX}% ${page.imageFocusY}%` };
   const rootRef = useRef(null);
   const overlay = useOverlayOpacity(rootRef, page.imageFade, background);
-  // The library's display sizes, not the original upload (#333, #1997); the
-  // picture is the page's largest paint, so it loads first and shows whole.
+  // The library's display sizes, not the original upload (#333, #1997). It
+  // loads first; behind the page it shows only whole.
   const art = useSizedImageSources(page.image);
   const reveal = useDecodedReveal(`${art.src}|${art.srcSet}`);
   const sized = {
@@ -30,6 +30,7 @@ export default function ComingSoonImageLayout({ page, image, details, footer }) 
     alt: page.alt,
     ...imageLoading(true),
   };
+  // Behind the page only; a picture beside the text is the main picture.
   const hidden = reveal.shown ? null : { opacity: 0 };
 
   return (
@@ -49,7 +50,7 @@ export default function ComingSoonImageLayout({ page, image, details, footer }) 
                 {...sized}
                 sizes={art.srcSet ? '(min-width: 768px) 50vw, 100vw' : undefined}
                 className={`aspect-video w-full rounded-brand bg-surface-alt object-cover md:aspect-[4/5]${layout === 'right' ? ' md:order-last' : ''}`}
-                style={{ ...focus, ...hidden }}
+                style={focus}
               />
               <div className="min-w-0">{details}</div>
             </div>

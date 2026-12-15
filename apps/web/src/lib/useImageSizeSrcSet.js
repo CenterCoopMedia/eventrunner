@@ -49,13 +49,18 @@ export function useImageSizeSrcSet(path, enabled = true) {
 }
 
 /**
- * Shows a large picture only once it is loaded and decoded (issue #1997), so a
- * slow connection never paints it half downloaded, top band first. `key`
- * names the current source (src and srcset): a new source hides it again
- * until that one is ready. A picture already complete when it mounts (from
- * the cache) shows at once. One that fails shows too, so its alt text
+ * Shows a picture only once it is loaded and decoded (issue #1997), so a slow
+ * connection never paints it half downloaded, top band first. Only for a
+ * picture behind the page: hidden, a picture is no largest-paint candidate
+ * until the page's JS runs, so a page's main picture (the home hero, a
+ * coming-soon picture beside the text) keeps its progressive paint.
+ *
+ * `key` names the current source (src and srcset): a new source hides it
+ * again until that one is ready. A picture already complete when it mounts
+ * (from the cache) shows at once. One that fails shows too, so its alt text
  * reaches the reader; a size that fails hands over to the original, whose
- * new key hides it again until it loads.
+ * new key hides it again until it loads. It is hidden with opacity, so a
+ * screen reader still has its description.
  *
  * @param {string} key the current src and srcset
  * @returns {{ shown: boolean, ref: (img: HTMLImageElement|null) => void, onLoad: (event: Event) => void, onError: () => void }}

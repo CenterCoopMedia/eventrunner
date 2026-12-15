@@ -2333,11 +2333,6 @@
   [data-theme-options~='full-width-headlines'] :is(h1, h2, h3, h4, .nameplate__name, .event-hero__title) {
     text-wrap: wrap;
   }
-  /* The coming-soon page's display title keeps its balanced lines: it is
-     the page's one title, not a running headline, and full width left
-     "Day" alone on its last line (#1997). This overrides the option for
-     this one title by decision; other headlines keep it. */
-  [data-theme-options~='full-width-headlines'] .coming-soon h1 { text-wrap: balance; }
   /* theme.hideHeroMark: a site that does not want the press registration
      mark on its hero art turns it off whatever its style shows. */
   [data-theme-options~='hide-hero-mark'] .event-hero__press { display: none; }

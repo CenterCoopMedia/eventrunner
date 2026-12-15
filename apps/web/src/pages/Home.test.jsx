@@ -8,7 +8,7 @@
 // defensively, independent of the write-boundary fix in
 // packages/shared/src/config/schema.cjs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render as testingRender, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render as testingRender, screen, waitFor, within } from '@testing-library/react';
 
 import { MemoryRouter } from 'react-router';
 const render = (ui) => testingRender(<MemoryRouter>{ui}</MemoryRouter>);
@@ -300,8 +300,6 @@ describe('Home lead image', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Opening headline' })).toBeVisible();
     expect(screen.getByText('Opening subtitle')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See the programme' })).toHaveAttribute('href', 'https://example.org/programme');
-    // The artwork shows once it has loaded (#1997); jsdom loads nothing itself.
-    fireEvent.load(screen.getByAltText('The main hall before doors open'));
     const image = screen.getByRole('img', { name: 'The main hall before doors open' });
     expect(image).toHaveAttribute('src', 'https://example.org/lead.jpg');
     expect(image).toHaveStyle({ objectPosition: '25% 70%' });

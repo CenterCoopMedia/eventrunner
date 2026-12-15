@@ -70,7 +70,7 @@ describe('ComingSoon', () => {
     // A page with an image loads its layout on demand.
     expect(await loadedImage('The main hall')).toBeInTheDocument();
     expect(screen.getByText('Opening in spring')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'See you in May' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'See you in May' })).toHaveAttribute('style', expect.stringContaining('text-wrap: balance'));
     expect(screen.getByText('March 1').tagName).toBe('STRONG');
     expect(screen.queryByText(/The full event site is on its way/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Get tickets' })).not.toBeInTheDocument();
@@ -90,6 +90,9 @@ describe('ComingSoon', () => {
     for (const [layout, order] of [['left', false], ['right', true]]) {
       state.eventConfig = { ...EVENT, comingSoonPage: { image: 'cms-images/a1/hall.jpg', alt: 'The hall', imageLayout: layout, imageFocusX: 10, imageFocusY: 90 } };
       const { container, unmount } = page();
+      // Beside the text it is the main picture, so it paints as it loads.
+      await waitFor(() => expect(screen.getByAltText('The hall')).toHaveAttribute('src'));
+      expect(screen.getByAltText('The hall')).not.toHaveStyle({ opacity: '0' });
       const img = await loadedImage('The hall');
       expect(img.parentElement.className).toContain('md:grid-cols-2');
       expect(img.parentElement.firstElementChild).toBe(img);

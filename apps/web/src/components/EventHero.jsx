@@ -1,5 +1,5 @@
 import WayfindingIcon from './editorial/WayfindingIcon.jsx';
-import { focalPosition, useDecodedReveal, useSizedImageSources } from '../lib/useImageSizeSrcSet.js';
+import { focalPosition, useSizedImageSources } from '../lib/useImageSizeSrcSet.js';
 import { isSafeHref } from '../lib/sanitizeHtml.js';
 import { useImageRetry } from '../lib/useImageRetry.js';
 import ImageFigure from './media/ImageFigure.jsx';
@@ -48,8 +48,6 @@ export default function EventHero({
   // The artwork can fill the whole hero on a phone, and a style can give it
   // the full width at any size, so the slot is stated as the viewport.
   const art = useSizedImageSources(src);
-  // Shown whole once decoded, never half downloaded (#1997).
-  const reveal = useDecodedReveal(`${art.src}|${art.srcSet}`);
   // Where the picture sits (shared/themeAppearance THEME_HERO_LAYOUTS):
   // beside the copy, behind it, in a band above it, or below it. The image
   // layout covers the picture with the surface-colored layer the
@@ -70,7 +68,7 @@ export default function EventHero({
     mediaClassName="event-hero__media"
     legacyCaptionClass="event-hero__caption"
   >
-      <img className="event-hero__art" src={art.src} srcSet={art.srcSet} sizes={art.srcSet ? '100vw' : undefined} onError={() => { reveal.onError(); art.onError(); }} ref={reveal.ref} onLoad={reveal.onLoad} alt={alt} style={{ objectPosition: focalPosition(image), ...(reveal.shown ? null : { opacity: 0 }) }} {...imageLoading(!lazy)} />
+      <img className="event-hero__art" src={art.src} srcSet={art.srcSet} sizes={art.srcSet ? '100vw' : undefined} onError={art.onError} alt={alt} style={{ objectPosition: focalPosition(image), ...(art.pending ? { visibility: 'hidden' } : null) }} {...imageLoading(!lazy)} />
       {image.demoTransitSign ? (
         <div className="event-hero__sign" aria-hidden="true">
           <WayfindingIcon name="transit" /><span>→</span>
