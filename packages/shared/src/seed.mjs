@@ -3,6 +3,7 @@ export {
   SEED_WHEN_PLACEHOLDER,
   STARTER_MARK,
   CONFIG_SEED_KEYS,
+  SEED_FALLBACK_EMAIL,
   countsAsSeeded,
   isConfigSeed,
   isSeedOwned,

@@ -14,7 +14,6 @@ const {
 } = require('./seed.cjs');
 const { buildConfigDocs } = require('./answers.cjs');
 const { createCmsUpdateContentHandler } = require('../../functions/src/cms/content.cjs');
-const { countsAsSeeded, isStarterContent } = require('shared/seed');
 
 /** The operator, as the admin gate sees them and as the publish records them. */
 const ADMIN = { uid: 'admin1', email: 'admin@example.org', email_verified: true };
@@ -347,13 +346,12 @@ test('countSeeded counts the live seeded blocks the readiness table reports', as
   const content = buildSeedContent({ pages: defaultPages(), docs: config, tierA: TIER_A, seededAt: 'T0' })
     .map((doc) => (doc.id === 'info__when' ? { ...doc, value: 'June 1–2' } : doc));
   await seedCollection({ db, store, collection: 'cmsContent', docs: content, now });
-  const counted = content.filter((doc) => countsAsSeeded(doc));
-  const when = content.find((doc) => doc.id === 'info__when');
-  assert.equal(when.seeded, true);
-  assert.equal(isStarterContent(when), false);
-  assert.equal(countsAsSeeded(when), false);
-  assert.ok(counted.length > 0 && counted.length < content.length);
-  assert.equal(await countSeeded({ db }), counted.length);
+  // Every seeded block but the two the settings fill: the event name and
+  // the dates. The fixture's support address is the seed's fallback, so the
+  // contact links still count.
+  const filled = new Set(['hero__title', 'info__when']);
+  assert.ok(content.every((doc) => doc.seeded === true));
+  assert.equal(await countSeeded({ db }), content.filter((doc) => !filled.has(doc.id)).length);
 });
 
 // REMOVING A SEED THE PLATFORM NO LONGER SHIPS (Codex review of the
