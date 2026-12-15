@@ -15,6 +15,7 @@ import { isSeedOwned } from 'shared/seed';
 import { MAX_ALT_LENGTH } from 'shared/imageCaption';
 import { blockWithReplacedImage } from './imageReplacement.js';
 import { FOOTER_SECTION_ID } from '../components/FooterLinkGroups.jsx';
+import { isNavigationLink, isPublicPage, isSectionShown, offSectionIds } from 'shared/page';
 
 /**
  * Mirrors functions/src/cms/content.cjs's DELETE_FIELD_SENTINEL exactly (a
@@ -374,42 +375,74 @@ function humanizeId(id) {
  * include the block's section, in the pages' order. A block reused across
  * pages has several; a block on no page has none (issue #2022).
  *
- * A section a page draft removes is still on the live page until that page
- * is published, so it stays listed with `liveOnly`; one only the draft has
- * is not live yet (`draftOnly`). Home's footer section is the footer on
- * every page (Layout.jsx), so it is `siteWide`. Home draws its hero
- * blocks even without a hero section (as `OrphanedContent.jsx` counts it),
- * so a hero block is always on Home, with `implicit` when no section says so.
+ * The marks say what visitors see, from the published page and its draft
+ * (issue #2048). A place is shown when the public site publishes its page
+ * (`isPublicPage`: visible, and its route's feature on) and its section is
+ * not switched off (`publicContentDoc` leaves it off the public page). `liveOnly`: shown now, and the page draft removes or hides it.
+ * `draftOnly`: not shown now; publishing the page draft shows it. `hidden`:
+ * shown in neither. Home's footer section is the footer on every page
+ * (Layout.jsx), so it is `siteWide`. Home draws its hero blocks even without
+ * a hero section (as `OrphanedContent.jsx` counts it), so a hero block is
+ * always on Home, and `implicit` when no section names it. Whether the hero
+ * is off comes from `offSectionIds`, the calculation the public site makes,
+ * over the published pages with this page's own revision in its place:
+ * another visible page can keep the hero on. `inDraft` says the page draft has the section, which
+ * is what the block editor opens.
  *
  * @param {{ section?: unknown } | null | undefined} block a block or a row with its `section`
  * @param {Array<{ id: string, current?: object, live?: object }>} pages useAdminPages rows
- * @returns {Array<{ pageId: string, page: string, sectionId: string, section: string, liveOnly?: true, draftOnly?: true, siteWide?: true, implicit?: true }>}
+ * @param {Record<string, boolean>} [features] the event's feature switches; without them a route's feature counts as on
+ * @returns {Array<{ pageId: string, page: string, sectionId: string, section: string, inDraft: boolean, liveOnly?: true, draftOnly?: true, hidden?: true, siteWide?: true, implicit?: true }>}
  */
-export function blockPlacements(block, pages = []) {
+export function blockPlacements(block, pages = [], features) {
   const sectionId = typeof block?.section === 'string' ? block.section : null;
   if (!sectionId) return [];
   const rows = pages ?? [];
   const find = (doc) => (doc?.sections ?? []).find((candidate) => candidate?.id === sectionId);
   const pageName = (doc) => [doc?.label, doc?.title].find((value) => typeof value === 'string' && value.trim())?.trim();
+  const pageShown = (row, doc) => {
+    if (!doc) return false;
+    const page = { ...doc, id: row.id };
+    if (features) return isPublicPage(page, features);
+    return doc.visible === true && !isNavigationLink(page);
+  };
+  const homeHero = (row) => row?.id === 'home' && sectionId === 'hero';
+  // Every page as published, with this row's own revision in its place:
+  // the site after publishing this one page.
+  const heroOff = (own, key) => offSectionIds(rows.flatMap((row) => {
+    const doc = row === own ? row?.[key] : row?.live;
+    return doc ? [{ ...doc, id: row.id }] : [];
+  })).has('hero');
+  const shownIn = (row, key) => {
+    const doc = row?.[key];
+    // The / route draws Home's hero even when Home's page is hidden.
+    if (homeHero(row)) return Boolean(doc) && !heroOff(row, key);
+    if (!pageShown(row, doc)) return false;
+    const section = find(doc);
+    return Boolean(section) && isSectionShown(section);
+  };
   const places = rows.flatMap((row) => {
     const current = find(row?.current);
-    const live = find(row?.live);
-    const section = current ?? live;
-    if (!section) return [];
-    const label = typeof section.label === 'string' && section.label.trim() ? section.label.trim() : humanizeId(sectionId);
+    const section = current ?? find(row?.live);
+    if (!section && !homeHero(row)) return [];
+    const label = typeof section?.label === 'string' && section.label.trim() ? section.label.trim() : (section ? humanizeId(sectionId) : 'Hero');
+    const live = shownIn(row, 'live');
+    const draft = shownIn(row, 'current');
     return [{
       pageId: row.id,
       page: pageName(row.current) ?? pageName(row.live) ?? 'Untitled page',
       sectionId,
       section: label,
-      ...(current ? null : { liveOnly: true }),
-      ...(current && !live ? { draftOnly: true } : null),
+      inDraft: Boolean(current),
+      ...(live && !draft ? { liveOnly: true } : null),
+      ...(!live && draft ? { draftOnly: true } : null),
+      ...(!live && !draft ? { hidden: true } : null),
       ...(row.id === 'home' && sectionId === FOOTER_SECTION_ID ? { siteWide: true } : null),
+      ...(section ? null : { implicit: true }),
     }];
   });
   if (sectionId === 'hero' && !places.some((place) => place.pageId === 'home')) {
-    const home = rows.find((row) => row?.id === 'home');
-    places.unshift({ pageId: 'home', page: pageName(home?.current) ?? 'Home', sectionId, section: 'Hero', implicit: true });
+    places.unshift({ pageId: 'home', page: 'Home', sectionId, section: 'Hero', inDraft: false, implicit: true });
   }
   return places;
 }

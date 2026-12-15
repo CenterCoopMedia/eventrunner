@@ -275,7 +275,7 @@ describe('the Unpublished changes page', () => {
 
   it('names an untitled block by its type, with its page and section, every page that reuses it, or no page (issue 2022)', async () => {
     await renderAt('/admin/unpublished');
-    const page = (id, label, sections) => ({ id, label, path: `/${id}`, status: 'clean', sections });
+    const page = (id, label, sections) => ({ id, label, path: `/${id}`, visible: true, status: 'clean', sections });
     act(() => adminSubscriptions.get('cmsPages')([
       page('home', 'Home', [{ id: 'hero', label: 'Hero' }]),
       page('travel', 'Travel', [{ id: 'shared', label: 'Getting here' }]),
@@ -318,9 +318,10 @@ describe('the Unpublished changes page', () => {
 
   it('says when a place is live only, in the draft only, or on every page (issue 2022)', () => {
     const at = { pageId: 'faq', page: 'FAQ', sectionId: 's', section: 'Getting here' };
-    expect(placementWords([{ ...at, liveOnly: true }])).toBe('FAQ › Getting here (live; the page draft removes it)');
+    expect(placementWords([{ ...at, liveOnly: true }])).toBe('FAQ › Getting here (live; the page draft takes it off)');
     expect(placementWords([{ ...at, draftOnly: true }])).toBe('FAQ › Getting here (in the page draft; not live yet)');
     expect(placementWords([{ ...at, page: 'Home', section: 'Footer links', siteWide: true }])).toBe('Every page › Footer links');
+    expect(placementWords([{ ...at, hidden: true }])).toBe('FAQ › Getting here (not shown to visitors)');
   });
 
   it('folds more than three places into a list (issue 2022)', async () => {
@@ -328,7 +329,7 @@ describe('the Unpublished changes page', () => {
     pushDrafts({ cmsContent: [{ ...block('reused', { value: undefined, blockType: 'image' }), id: 'shared__reused', section: 'shared' }] });
     const ids = ['a', 'b', 'c', 'd'];
     act(() => adminSubscriptions.get('cmsPages')(ids.map((id) => ({
-      id, label: `Page ${id}`, path: `/${id}`, status: 'clean', sections: [{ id: 'shared', label: 'Getting here' }],
+      id, label: `Page ${id}`, path: `/${id}`, visible: true, status: 'clean', sections: [{ id: 'shared', label: 'Getting here' }],
     }))));
     const list = within(screen.getByRole('region', { name: /^Content blocks with unpublished changes/ }));
     const [summary] = list.getAllByText('On 4 pages');

@@ -88,8 +88,8 @@ export function editorPathFor(collection, row, pages = []) {
   const encode = encodeURIComponent;
   let path = null;
   if (collection === 'cmsContent') {
-    // The editor opens a section the page has now; a live-only or implicit place has none.
-    const owner = blockPlacements(row, pages).find((place) => !place.liveOnly && !place.implicit);
+    // The editor opens a section the page draft has; an implicit hero has none.
+    const owner = blockPlacements(row, pages).find((place) => place.inDraft && !place.implicit);
     path = owner && row.field
       ? blockEditorPath(owner.pageId, row.section, row.field)
       : '/admin/pages';
