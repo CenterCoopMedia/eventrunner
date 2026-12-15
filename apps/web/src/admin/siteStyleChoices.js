@@ -44,6 +44,10 @@ const CHOICES = {
     { value: 'none', name: 'None', summary: 'Headlines in your heading font only.', shapes: [[8, 12, 22, 5], [32, 12, 22, 5], [8, 24, 40]] },
     { value: 'handwritten', name: 'Handwritten', summary: 'Words of the homepage headline in a handwritten face, in your accent color. The last word, unless you name others.', shapes: [[8, 12, 22, 5], [32, 12, 22, 5, 'round'], [8, 24, 40]] },
   ],
+  scheduleLayout: [
+    { value: 'list', name: 'List', summary: 'One ruled line per session, with a time and track grid on wide screens, as now.', shapes: [[4, 8, 56, 1], [4, 11, 8], [16, 11, 36], [4, 20, 56, 1], [4, 23, 8], [16, 23, 30], [4, 32, 56, 1]] },
+    { value: 'cards', name: 'Session cards', summary: 'Each session on a card with its format, speakers’ faces and a large start time beside it. Search, days and formats stay in one bar at the top.', shapes: [[4, 4, 56, 5, 'faint'], [4, 13, 12, 5], [20, 12, 40, 11, 'outline'], [4, 27, 12, 5], [20, 26, 40, 11, 'outline']] },
+  ],
 };
 
 /** Field → legend, in the order the form shows them. */
@@ -54,6 +58,7 @@ export const SITE_STYLE_LEGENDS = Object.freeze({
   texture: 'Page background',
   buttons: 'Buttons',
   headlineAccent: 'Headline accent',
+  scheduleLayout: 'Schedule layout',
 });
 
 export const SITE_STYLE_CHOICES = Object.freeze(CHOICES);

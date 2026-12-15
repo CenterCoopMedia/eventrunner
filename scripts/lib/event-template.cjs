@@ -27,6 +27,7 @@ const { APPROVAL_FEATURE_KEYS, KNOWN_FEATURE_KEYS } = require('shared/config');
 const { validatePageDoc } = require('../../functions/src/cms/pages.cjs');
 const { ownVisible } = require('../../functions/src/cms/sectionVisibility.cjs');
 const { BLOCK_TYPES } = require('shared/blockTypes');
+const { THEME_SITE_STYLE_FIELDS } = require('shared/themeAppearance');
 const { LEGAL_PAGE_IDS, defaultPages } = require('./seed.cjs');
 const { isConfigSeed } = require('shared/seedCount');
 const { BRANDING_ASSETS } = require('./branding.cjs');
@@ -75,7 +76,7 @@ const THEME_TEMPLATE_KEYS = Object.freeze([
   'headerLogo', 'footerLogo', 'heroLogo', 'heroLayout', 'heroFade',
   'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers',
   'avatarStyle', 'avatarMotion',
-  'movement', 'loadingScreen', 'cards', 'buttons', 'headlineAccent', 'headlineAccentWords', 'headlineAccentOwnLine',
+  ...Object.keys(THEME_SITE_STYLE_FIELDS), 'headlineAccentWords', 'headlineAccentOwnLine',
 ]);
 
 /** Page document keys (functions/src/cms/pages.cjs PAGE_KEYS). */

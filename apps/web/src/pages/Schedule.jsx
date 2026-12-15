@@ -34,6 +34,10 @@ import SearchField from '../components/forms/SearchField.jsx';
 import FilterGroup from '../components/forms/FilterGroup.jsx';
 import SortControl from '../components/forms/SortControl.jsx';
 import ScheduleGrid from '../components/ScheduleGrid.jsx';
+import ScheduleCards from '../components/schedule/ScheduleCards.jsx';
+import { SessionTypeIcon } from '../components/schedule/SessionTypeChip.jsx';
+import { sessionTypeSlots } from '../lib/sessionTypes.js';
+import { resolveSiteStyle } from 'shared/themeAppearance';
 import SchedulePrint from '../components/SchedulePrint.jsx';
 import HorizontalScrollRegion from '../components/HorizontalScrollRegion.jsx';
 import { resolveTracks } from '../lib/scheduleGrid.js';
@@ -232,6 +236,21 @@ export default function Schedule() {
   // config/event.tracks. Counts describe the whole programme, so a count is
   // true whichever day is open.
   const formatOptions = useMemo(() => collectFormats(visibleSessions), [visibleSessions]);
+  // The session-card layout (#2055), an organizer's choice in Branding.
+  // Each format keeps one color slot across days and in the filter bar.
+  const cardLayout = resolveSiteStyle(theme).scheduleLayout === 'cards';
+  const typeSlots = useMemo(() => sessionTypeSlots(formatOptions.map((option) => option.value)), [formatOptions]);
+  const formatChoices = useMemo(() => (cardLayout
+    ? formatOptions.map((option) => ({
+        value: option.value,
+        label: (
+          <span className="session-type" data-type-slot={typeSlots.get(option.value)}>
+            <SessionTypeIcon format={option.value} />
+            {option.label} ({option.count})
+          </span>
+        ),
+      }))
+    : formatOptions), [cardLayout, formatOptions, typeSlots]);
   const trackOptions = useMemo(
     () =>
       resolveTracks(eventConfig).map((column) => ({
@@ -429,7 +448,9 @@ export default function Schedule() {
 
   const activeDay = days.find((d) => d.id === activeDayId) ?? null;
   // A time/track grid groups sessions and cannot preserve a popularity rank.
-  const showGrid = sort === 'time' && wide && columns.length > 0 && entries.length > 0;
+  // The session cards replace the grid: parallel sessions sit side by side
+  // in their time group instead.
+  const showGrid = !cardLayout && sort === 'time' && wide && columns.length > 0 && entries.length > 0;
   // The back issue (brief §2.1): a day the event has moved past, or a whole
   // event the operator has archived. Nothing is hidden — the palette drops
   // to the archive tokens, the day head says so, and the controls that act
@@ -445,6 +466,57 @@ export default function Schedule() {
         zonedDateTime(activeDay.date, '12:00', eventConfig.timezone) ?? undefined,
       )
     : null;
+
+  // The take-it-with-you tools (issue #166). The session-card layout sets
+  // them below its sticky bar, so the bar holds only what narrows the day.
+  const tools = (
+    <>
+              {/* Controls do not print: a button on paper is a lie. Print
+                  uses the handout below; PDF asks the server for the same
+                  programme behind its feature flag. */}
+                {features.sessionBookmarks ? (
+                  <Link to="/schedule/mine" className={quietActionClass}>
+                    {text('My schedule', 'Mi programa')}
+                  </Link>
+                ) : null}
+                {features.icsExport && !archived && visibleSessions.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadIcs(icsFileName(eventConfig.shortName || eventConfig.name), buildIcsCalendar(eventConfig, visibleSessions));
+                    }}
+                    className={quietActionClass}
+                  >
+                    {text('Download schedule (.ics)', 'Descargar el programa (.ics)')}
+                  </button>
+                ) : null}
+                {visibleSessions.length > 0 ? (
+                  <button type="button" onClick={() => window.print()} className={quietActionClass}>
+                    {text('Print the schedule', 'Imprimir el programa')}
+                  </button>
+                ) : null}
+                {features.schedulePdf && visibleSessions.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={onDownloadPdf}
+                    disabled={pdfState.status === 'loading'}
+                    className={quietActionClass}
+                  >
+                    {text('Download schedule (PDF)', 'Descargar el programa (PDF)')}
+                  </button>
+                ) : null}
+                {pdfState.status === 'loading' ? (
+                  <div className="basis-full">
+                    <LoadingState label={text('Downloading the schedule…', 'Descargando el programa…')} rows={0} recover onRetry={onDownloadPdf} />
+                  </div>
+                ) : null}
+                {pdfState.status === 'error' ? (
+                  <p role="status" className="basis-full font-data text-caption text-text-secondary">
+                    {pdfState.message}
+                  </p>
+                ) : null}
+    </>
+  );
 
   return (
     <SystemPage pageId="schedule">
@@ -495,7 +567,10 @@ export default function Schedule() {
           {/* The screen view and the printed programme are two views of the
               same day, and exactly one of them is ever in the layout — and
               in the accessibility tree — at a time. */}
-          <div className="schedule-screen">
+          <div className={cardLayout ? 'schedule-screen schedule-screen--cards' : 'schedule-screen'}>
+            {/* Days, search and filters: one bar, which the session-card
+                layout keeps in reach at the top while the day scrolls. */}
+            <div className="schedule-bar no-print">
             {days.length > 1 ? (
               <div
                 role="group"
@@ -574,50 +649,7 @@ export default function Schedule() {
                     </svg>
                   </button>
                 ) : null}
-              {/* Controls do not print: a button on paper is a lie. Print
-                  uses the handout below; PDF asks the server for the same
-                  programme behind its feature flag. */}
-                {features.sessionBookmarks ? (
-                  <Link to="/schedule/mine" className={quietActionClass}>
-                    {text('My schedule', 'Mi programa')}
-                  </Link>
-                ) : null}
-                {features.icsExport && !archived && visibleSessions.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      downloadIcs(icsFileName(eventConfig.shortName || eventConfig.name), buildIcsCalendar(eventConfig, visibleSessions));
-                    }}
-                    className={quietActionClass}
-                  >
-                    {text('Download schedule (.ics)', 'Descargar el programa (.ics)')}
-                  </button>
-                ) : null}
-                {visibleSessions.length > 0 ? (
-                  <button type="button" onClick={() => window.print()} className={quietActionClass}>
-                    {text('Print the schedule', 'Imprimir el programa')}
-                  </button>
-                ) : null}
-                {features.schedulePdf && visibleSessions.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={onDownloadPdf}
-                    disabled={pdfState.status === 'loading'}
-                    className={quietActionClass}
-                  >
-                    {text('Download schedule (PDF)', 'Descargar el programa (PDF)')}
-                  </button>
-                ) : null}
-                {pdfState.status === 'loading' ? (
-                  <div className="basis-full">
-                    <LoadingState label={text('Downloading the schedule…', 'Descargando el programa…')} rows={0} recover onRetry={onDownloadPdf} />
-                  </div>
-                ) : null}
-                {pdfState.status === 'error' ? (
-                  <p role="status" className="basis-full font-data text-caption text-text-secondary">
-                    {pdfState.message}
-                  </p>
-                ) : null}
+                {cardLayout ? null : tools}
               </div>
             </div>
             {hasFilters ? (
@@ -633,7 +665,7 @@ export default function Schedule() {
                   <div className="schedule-facet">
                     <FilterGroup
                       legend={text('Format', 'Formato')}
-                      options={formatOptions}
+                      options={formatChoices}
                       selected={formats}
                       onChange={(next) => updateView({ formats: next })}
                       clearLabel={text('Clear format filter', 'Quitar el filtro de formato')}
@@ -654,6 +686,8 @@ export default function Schedule() {
               </div>
             ) : null}
           </div>
+            </div>
+            {cardLayout ? <div className="schedule-tools no-print">{tools}</div> : null}
 
           {/* The sheet the programme is drawn on (brief §4.6): a faint
               coordinate grid, below hairline contrast and inert to the
@@ -666,12 +700,18 @@ export default function Schedule() {
               key={activeDay.id}
               ref={resultsSectionRef}
               aria-labelledby={`day-${activeDay.id}`}
-              className={backIssue ? 'back-issue map-grid mt-md' : 'map-grid mt-md'}
+              className={[backIssue ? 'back-issue map-grid mt-md' : 'map-grid mt-md', cardLayout ? 'schedule-day--cards' : ''].filter(Boolean).join(' ')}
               {...(backIssue ? { 'data-back-issue': 'true' } : null)}
             >
               {/* The day head is a folio on a rule (brief §2.1): the standing
                   head of the day, with the date sitting on the same rule. It is
                   never stacked above the heading — it IS the heading. */}
+              {cardLayout ? (
+                // The day's number, set large beside its head (#2055). It is
+                // the day's real place in the program, so it is sequence
+                // data, and the head beside it says the same in words.
+                <p className="schedule-day-mark" aria-hidden="true">{days.indexOf(activeDay) + 1}</p>
+              ) : null}
               <SectionHead
                 variant="folio"
                 level={2}
@@ -739,6 +779,17 @@ export default function Schedule() {
                     now={now}
                   />
                 </HorizontalScrollRegion>
+              ) : cardLayout ? (
+                <ScheduleCards
+                  entries={entries}
+                  eventConfig={eventConfig}
+                  features={features}
+                  bookmarkedIds={bookmarkedIds}
+                  backIssue={backIssue}
+                  countsById={countsById}
+                  now={now}
+                  typeSlots={typeSlots}
+                />
               ) : (
                 // The time-ordered list. It is the other first-class view,
                 // not a lesser one (visual story, Civic, moment 1): fixed

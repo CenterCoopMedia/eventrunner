@@ -125,3 +125,324 @@
     flex-basis: 100%;
   }
 }
+
+/* ---- The session-card schedule (#2055) ------------------------------------
+   Everything below keys on .schedule-screen--cards, which the page renders
+   only when an organizer picks session cards in Branding, so the ruled
+   program above is unchanged for every other site. It keys on the page's
+   own class, not on the <html> attribute, so the first paint already has
+   the cards' layout.
+
+   A format's color is one of the site look's six kind slots
+   (--look-type-1-rgb to -6-rgb, components/siteLook.css), each authored
+   for light and dark mode on its own. The chip also prints the word, so
+   color is never the only signal. */
+.schedule-screen--cards {
+  --schedule-bar-ground: rgb(var(--color-surface-rgb));
+}
+
+@media screen {
+  .schedule-screen--cards [data-type-slot='1'] { --session-type: var(--look-type-1-rgb); }
+  .schedule-screen--cards [data-type-slot='2'] { --session-type: var(--look-type-2-rgb); }
+  .schedule-screen--cards [data-type-slot='3'] { --session-type: var(--look-type-3-rgb); }
+  .schedule-screen--cards [data-type-slot='4'] { --session-type: var(--look-type-4-rgb); }
+  .schedule-screen--cards [data-type-slot='5'] { --session-type: var(--look-type-5-rgb); }
+  .schedule-screen--cards [data-type-slot='6'] { --session-type: var(--look-type-6-rgb); }
+
+  /* The bar: days, search and filters, kept in reach under the header. It
+     is solid ground with a rule under it, never a shadow or a blur (motion
+     contract). --site-top-block-size is the sticky header's height where
+     the header sticks, and zero where it does not. */
+  .schedule-screen--cards .schedule-bar {
+    position: sticky;
+    inset-block-start: var(--site-top-block-size, 0px);
+    z-index: 20;
+    background-color: var(--schedule-bar-ground);
+    border-block-end: 1px solid rgb(var(--rule-hairline-rgb));
+    padding-block: var(--space-xs);
+  }
+  /* Days beside search and sort on one row; the chips under them. */
+  .schedule-screen--cards .schedule-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-xs) var(--space-md);
+  }
+  .schedule-screen--cards .schedule-bar .schedule-days {
+    margin-block-start: 0;
+    align-self: flex-start;
+  }
+  /* The search and sort fields keep their labels for assistive technology;
+     on the bar the placeholder and the selected order say what each is. */
+  .schedule-screen--cards .schedule-bar .schedule-search > div > label,
+  .schedule-screen--cards .schedule-bar .schedule-toolbar__actions > div > label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .schedule-screen--cards .schedule-bar .schedule-toolbar { align-items: center; }
+  .schedule-screen--cards .schedule-bar .schedule-controls {
+    flex: 1 1 32rem;
+    min-inline-size: 0;
+    margin-block-start: 0;
+  }
+  .schedule-screen--cards .schedule-bar .schedule-facets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2xs) var(--space-lg);
+    margin-block-start: var(--space-xs);
+  }
+  .schedule-screen--cards .schedule-bar .schedule-facets[hidden] { display: none; }
+  .schedule-screen--cards .schedule-bar .schedule-facet + .schedule-facet { margin-block-start: 0; }
+  .schedule-screen--cards .schedule-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin-block-start: var(--space-sm);
+  }
+
+  /* Facets as rows of chips. The checkbox stays the control (keyboard,
+     label, checked state); it is drawn as the chip, so the box itself is
+     kept for assistive technology and hidden from sight. Checked chips are
+     filled and carry a tick; focus rings the chip. */
+  .schedule-screen--cards .schedule-bar .schedule-facet > fieldset {
+    border-block-start: 0;
+    padding-block-start: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2xs) var(--space-xs);
+  }
+  .schedule-screen--cards .schedule-bar .schedule-facet > fieldset > legend {
+    float: inline-start;
+    margin-inline-end: var(--space-xs);
+    padding-block: var(--space-2xs);
+  }
+  .schedule-screen--cards .schedule-bar .schedule-facet > fieldset > div:first-of-type {
+    gap: var(--space-2xs) var(--space-xs);
+  }
+  .schedule-screen--cards .schedule-bar .schedule-facet label {
+    position: relative;
+    align-items: center;
+    padding-block: 0;
+  }
+  .schedule-screen--cards .schedule-bar .schedule-facet label > span:first-child {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+  }
+  .schedule-screen--cards .schedule-bar .schedule-facet label > span:first-child input {
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    cursor: pointer;
+  }
+  /* A track chip is the label's own text in a ruled box; a format chip is
+     the format's colored chip (.session-type below). */
+  .schedule-screen--cards .schedule-bar .schedule-facet label > span:last-child > span:first-child:not(:has(.session-type)),
+  .schedule-screen--cards .schedule-bar .schedule-facet .session-type {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3xs);
+    border: 1px solid rgb(var(--rule-strong-rgb) / 0.5);
+    border-radius: var(--radius-base);
+    padding: 0.25rem var(--space-xs);
+    font-family: var(--font-data);
+    font-size: var(--text-caption, 0.8125rem);
+  }
+  .schedule-screen--cards .schedule-bar .schedule-facet .session-type {
+    border-color: rgb(var(--session-type) / 0.45);
+    font-weight: 600;
+  }
+  /* Checked: a two-pixel edge (the padding gives the pixel back, so
+     nothing moves), a stronger fill and a tick. */
+  .schedule-screen--cards .schedule-bar .schedule-facet label:has(input:checked) > span:last-child > span:first-child:not(:has(.session-type)),
+  .schedule-screen--cards .schedule-bar .schedule-facet label:has(input:checked) .session-type {
+    border-width: 2px;
+    border-color: currentColor;
+    padding: calc(0.25rem - 1px) calc(var(--space-xs) - 1px);
+  }
+  .schedule-screen--cards .schedule-bar .schedule-facet label:has(input:checked) > span:last-child > span:first-child:not(:has(.session-type)) {
+    background-color: rgb(var(--color-text-primary-rgb) / 0.08);
+  }
+  .schedule-screen--cards .schedule-bar .schedule-facet label:has(input:checked) .session-type {
+    background-color: rgb(var(--session-type) / 0.2);
+  }
+  .schedule-screen--cards .schedule-bar .schedule-facet label:has(input:checked) > span:last-child > span:first-child:not(:has(.session-type))::before,
+  .schedule-screen--cards .schedule-bar .schedule-facet label:has(input:checked) .session-type::before {
+    content: '✓';
+    font-weight: 700;
+  }
+  .schedule-screen--cards .schedule-bar .schedule-facet label:has(input:focus-visible) > span:last-child > span:first-child {
+    outline: 2px solid rgb(var(--color-text-primary-rgb));
+    outline-offset: 2px;
+  }
+
+  .session-type {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3xs);
+  }
+  .schedule-screen--cards .session-type {
+    border: 1px solid rgb(var(--session-type) / 0.45);
+    border-radius: var(--radius-base);
+    background-color: rgb(var(--session-type) / 0.12);
+    color: rgb(var(--session-type));
+    padding: 0.125rem var(--space-2xs);
+    font-family: var(--font-data);
+    font-size: var(--text-caption, 0.8125rem);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .session-type__icon {
+    inline-size: 1em;
+    block-size: 1em;
+    flex: none;
+  }
+
+  /* The day: its number set large beside its head. */
+  .schedule-day--cards {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-sm);
+    align-items: center;
+  }
+  .schedule-day--cards > :not(.schedule-day-mark):not(:nth-child(2)) { grid-column: 1 / -1; }
+  .schedule-day-mark {
+    display: grid;
+    place-items: center;
+    inline-size: 3rem;
+    block-size: 3rem;
+    border-radius: 50%;
+    background-color: rgb(var(--color-accent-rgb));
+    color: rgb(var(--color-surface-rgb));
+    font-family: var(--callout-font, var(--font-heading));
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  /* Time groups: the time in its own column, the cards filling the rest of
+     the width. On a phone the time sits above its cards as a line. */
+  .schedule-cards {
+    display: grid;
+    gap: var(--space-lg);
+    margin-block-start: var(--space-md);
+  }
+  .schedule-slot {
+    display: grid;
+    gap: var(--space-xs);
+  }
+  .schedule-slot__time {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3xs);
+    color: rgb(var(--color-text-primary-rgb));
+    font-family: var(--font-heading);
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  .schedule-slot__clock {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .schedule-slot__meridiem {
+    font-family: var(--font-data);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .schedule-slot__sessions {
+    display: grid;
+    gap: var(--space-sm);
+  }
+
+  /* Under the ruled card style a session opens with a hairline, as the
+     ruled program does; a drawn or shadowed card style replaces the rule
+     with its own edge and padding (.site-card, components/siteLook.css). */
+  .session-tile {
+    border-block-start: 1px solid rgb(var(--rule-hairline-rgb));
+    padding-block: var(--space-sm);
+  }
+  .session-tile > article {
+    display: grid;
+    gap: var(--space-xs);
+  }
+  .session-tile__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2xs) var(--space-xs);
+  }
+  .session-tile__saved { margin-inline-start: auto; }
+  .session-tile__title {
+    font-size: var(--text-h4, 1.25rem);
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  .session-tile__people {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2xs) var(--space-xs);
+  }
+  .session-tile__faces { display: inline-flex; }
+  .session-tile__face {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    overflow: hidden;
+    border-radius: 50%;
+    border: 2px solid rgb(var(--color-surface-rgb));
+    background-color: rgb(var(--color-surface-alt-rgb));
+    font-family: var(--font-data);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: rgb(var(--color-text-primary-rgb));
+  }
+  .session-tile__face + .session-tile__face { margin-inline-start: -0.5rem; }
+  .session-tile__face img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  .session-tile__face > * { inline-size: 100%; block-size: 100%; }
+  .session-tile__more { justify-self: start; min-block-size: 2.75rem; }
+  .session-tile__talks {
+    display: grid;
+    gap: var(--space-xs);
+    border-inline-start: 2px solid rgb(var(--session-type) / 0.45);
+    padding-inline-start: var(--space-sm);
+  }
+  .session-tile__talk { display: grid; gap: var(--space-3xs); }
+  .session-tile__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3xs) var(--space-sm);
+  }
+}
+
+@media screen and (min-width: 64rem) {
+  /* Wide: the start time stands in a margin column to the left of its
+     cards, large, and stays beside its group while the group scrolls. */
+  .schedule-slot {
+    grid-template-columns: 7rem minmax(0, 1fr);
+    column-gap: var(--space-lg);
+  }
+  .schedule-slot__time {
+    flex-direction: column;
+    align-items: flex-end;
+    align-self: start;
+    position: sticky;
+    inset-block-start: calc(var(--site-top-block-size, 0px) + var(--schedule-bar-block-size, 7rem));
+    gap: var(--space-3xs);
+  }
+  .schedule-slot__clock { font-size: 2.25rem; }
+  .schedule-slot__sessions { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
+}

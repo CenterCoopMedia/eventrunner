@@ -24,6 +24,7 @@
 const { buildTokenCss } = require('./tokens.cjs');
 const { publicContentDoc } = require('shared/seed');
 const { KNOWN_FEATURE_KEYS } = require('shared/config');
+const { THEME_SITE_STYLE_FIELDS } = require('shared/themeAppearance');
 
 /** Publish-model and seed bookkeeping stripped from every emitted doc. */
 const STRIPPED_FIELDS = Object.freeze([
@@ -164,11 +165,7 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     avatarStyle: theme.avatarStyle,
     // The site style (#2055): the shell writes its attributes and the
     // loading screen decides on first paint.
-    movement: theme.movement,
-    loadingScreen: theme.loadingScreen,
-    cards: theme.cards,
-    buttons: theme.buttons,
-    headlineAccent: theme.headlineAccent,
+    ...Object.fromEntries(Object.keys(THEME_SITE_STYLE_FIELDS).map((field) => [field, theme[field]])),
     headlineAccentWords: theme.headlineAccentWords,
     headlineAccentOwnLine: theme.headlineAccentOwnLine,
     // The header the theme names for its public pages (design brief §2.1).

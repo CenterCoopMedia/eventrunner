@@ -133,12 +133,13 @@ function renderSchedule({
   historyControls = false,
   runtimeContent = false,
   onCommit = null,
+  theme = {},
 } = {}) {
   const page = (
     <MemoryRouter initialEntries={initialEntries}>
       {historyControls ? <HistoryControls /> : null}
       <EventConfigContext.Provider
-        value={{ eventConfig, features, theme: {}, badges: null, source: 'snapshot' }}
+        value={{ eventConfig, features, theme, badges: null, source: 'snapshot' }}
       >
         <AuthContext.Provider value={auth}>
           <ProfileContext.Provider value={{ status: auth.user ? 'ready' : 'signed-out', profileConfirmed: Boolean(auth.user), profileReady: Boolean(auth.user), ...profile }}>
@@ -1361,5 +1362,89 @@ describe('the back issue', () => {
     expect(container.querySelector('section[data-back-issue]')).not.toBeNull();
     // The whole-schedule download acts on a live event too.
     expect(screen.queryByRole('button', { name: /download schedule/i })).toBeNull();
+  });
+});
+
+// #2055: the session-card layout, an organizer's choice in Branding.
+describe('the session-card layout', () => {
+  const tracked = { ...fixtureConfig, tracks: [{ letter: 'A', name: '[Fixture] Partnerships' }, { letter: 'B', name: '[Fixture] Tools' }] };
+  const long = '[Fixture] '.padEnd(200, 'word ');
+  const sessions = [
+    { id: 'cx-a', dayId: 'fx-day-1', startTime: '10:00', endTime: '11:00', title: '[Fixture] Shared reporter', type: 'panel', track: 'A', location: 'Room 1', speakerIds: ['cx-s1', 'cx-s2'], description: long, visible: true, order: 0 },
+    { id: 'cx-b', dayId: 'fx-day-1', startTime: '10:00', endTime: '11:00', title: '[Fixture] Tip line', type: 'workshop', track: 'B', location: 'Room 2', speakerIds: [], description: '[Fixture] Short.', visible: true, order: 1 },
+    { id: 'cx-l', dayId: 'fx-day-1', startTime: '13:00', endTime: '13:45', title: '[Fixture] Lightning talks', type: 'lightning', location: 'Hall', speakerIds: [], visible: true, order: 2 },
+    { id: 'cx-l1', dayId: 'fx-day-1', parentId: 'cx-l', startTime: '13:00', endTime: '13:05', title: '[Fixture] Youth newsroom', type: 'lightning', speakerIds: ['cx-s1'], visible: true, order: 3 },
+    { id: 'cx-d2', dayId: 'fx-day-2', startTime: '09:00', endTime: '10:00', title: '[Fixture] Day two', type: 'keynote', speakerIds: [], visible: true, order: 0 },
+  ];
+  const speakers = [
+    { id: 'cx-s1', displayName: '[Fixture] Ana Ruiz', slug: 'ana', headshotPath: 'demo/speakers/ana.webp' },
+    { id: 'cx-s2', displayName: '[Fixture] Ben Ode', slug: 'ben', headshotPath: null },
+  ];
+  const cards = (extra = {}) => renderSchedule({
+    eventConfig: tracked, scheduleData: sessions, speakers, theme: { scheduleLayout: 'cards' }, ...extra,
+  });
+
+  it('keeps the ruled program for a site that never chose', () => {
+    const { container } = renderSchedule({ eventConfig: tracked, scheduleData: sessions, speakers });
+    expect(container.querySelector('.schedule-screen--cards')).toBeNull();
+    expect(container.querySelector('.session-tile')).toBeNull();
+    expect(container.querySelector('.session-block')).not.toBeNull();
+  });
+
+  it('groups the day by start time, with the time printed once per group', () => {
+    const { container } = cards();
+    const slots = container.querySelectorAll('.schedule-slot');
+    expect(slots).toHaveLength(2);
+    expect(slots[0].querySelector('.schedule-slot__clock')).toHaveTextContent('10:00');
+    expect(slots[0].querySelector('.schedule-slot__meridiem')).toHaveTextContent('AM');
+    expect(slots[0].querySelectorAll('.session-tile')).toHaveLength(2);
+    expect(slots[1].querySelector('.schedule-slot__clock')).toHaveTextContent('1:00');
+    expect(slots[1].querySelector('.schedule-slot__meridiem')).toHaveTextContent('PM');
+  });
+
+  it('names each format in words on its chip, with one color slot per format', () => {
+    const { container } = cards();
+    const chips = [...container.querySelectorAll('.session-tile .session-type')];
+    expect(chips.map((chip) => chip.textContent)).toEqual(['panel', 'workshop', 'lightning']);
+    expect(new Set(chips.map((chip) => chip.dataset.typeSlot)).size).toBe(3);
+  });
+
+  it('shows speakers by name beside their faces, and a long text opens on request', () => {
+    cards();
+    const card = screen.getByRole('heading', { name: '[Fixture] Shared reporter' }).closest('li');
+    expect(card).toHaveTextContent('[Fixture] Ana Ruiz, [Fixture] Ben Ode');
+    const more = within(card).getByRole('button', { name: 'Show more' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more);
+    expect(within(card).getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+    const short = screen.getByRole('heading', { name: '[Fixture] Tip line' }).closest('li');
+    expect(within(short).queryByRole('button', { name: /show more/i })).toBeNull();
+  });
+
+  it('lists a block’s talks inside its card, not as cards of their own', () => {
+    cards();
+    const block = screen.getByRole('heading', { name: '[Fixture] Lightning talks' }).closest('li');
+    const talks = within(block).getByRole('list', { name: 'Talks in [Fixture] Lightning talks' });
+    expect(within(talks).getByRole('link', { name: '[Fixture] Youth newsroom' })).toHaveAttribute('href', '/schedule/cx-l1');
+    expect(screen.queryByRole('heading', { name: '[Fixture] Youth newsroom' })).toBeNull();
+  });
+
+  it('filters by format from a chip in the bar, and keeps print and plain text', () => {
+    const { container } = cards();
+    const bar = container.querySelector('.schedule-bar');
+    fireEvent.click(within(bar).getByRole('checkbox', { name: /workshop/ }));
+    expect(screen.getByRole('heading', { name: '[Fixture] Tip line' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '[Fixture] Shared reporter' })).toBeNull();
+    // The take-it-with-you tools sit below the bar, not in it.
+    expect(within(bar).queryByRole('button', { name: 'Print the schedule' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Print the schedule' })).toBeInTheDocument();
+    expect(screen.getByText('Plain text schedule')).toBeInTheDocument();
+  });
+
+  it('switches days from the bar and keeps the day in the URL', () => {
+    const { container } = cards();
+    fireEvent.click(within(container.querySelector('.schedule-bar')).getByRole('button', { name: 'Day two' }));
+    expect(screen.getByRole('heading', { name: '[Fixture] Day two' })).toBeInTheDocument();
+    expect(container.querySelector('.schedule-day-mark')).toHaveTextContent('2');
   });
 });
