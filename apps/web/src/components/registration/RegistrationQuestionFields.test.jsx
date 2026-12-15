@@ -2,7 +2,7 @@
 // held in the shape the shared check reads, so what is typed is what saves.
 import { describe, expect, it } from 'vitest';
 import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { checkAnswers } from 'shared/registrationForm';
 import RegistrationQuestionFields from './RegistrationQuestionFields.jsx';
 
@@ -82,7 +82,10 @@ describe('RegistrationQuestionFields', () => {
     expect(screen.getByLabelText('Organization (required)')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText('Answer this question.')).toBeInTheDocument();
     const group = screen.getByRole('group', { name: /photograph/ });
-    expect(group).toHaveAccessibleDescription('Choose yes or no.');
+    // Each option carries the error, so it is read where focus lands; the
+    // group does not repeat it on the way in (#2035).
+    for (const option of within(group).getAllByRole('radio')) expect(option).toHaveAccessibleDescription('Choose yes or no.');
+    expect(group).not.toHaveAccessibleDescription(/Choose yes or no/);
   });
 
   it('edits a saved phone answer using a telephone input and names an invalid number', () => {

@@ -20,6 +20,11 @@ describe('RegistrationFormPreview', () => {
     fireEvent.click(check);
     expect(first).toHaveAttribute('aria-invalid', 'true');
     expect(first).toHaveFocus();
+    // The focused option itself names the error (#2035).
+    const error = document.getElementById(first.getAttribute('aria-describedby'));
+    expect(error).toHaveTextContent(/\S/);
+    expect(first).toHaveAccessibleDescription(/\S/);
+    expect(screen.getByRole('group', { name: /T-shirt size/ })).not.toHaveAccessibleDescription(/\S/);
 
     check.focus();
     fireEvent.click(check);

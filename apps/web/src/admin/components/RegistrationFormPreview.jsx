@@ -16,7 +16,9 @@ function ChoiceGroup({ question, value, onChange, multiple, error }) {
   const name = `preview-${question.id}`;
   const picked = multiple ? (Array.isArray(value) ? value : []) : value;
   return (
-    <fieldset aria-describedby={error ? `${name}-error` : undefined}>
+    // The error describes each option, not only the group: focus lands on
+    // an option, and some screen readers skip a group's description then (#2035).
+    <fieldset>
       <legend className={fieldLabelClass}>{question.label}{question.required ? ' (required)' : ''}</legend>
       {question.help ? <p className={fieldHintClass}><QuestionHelp text={question.help} /></p> : null}
       <div className="mt-2xs flex flex-col gap-3xs">
@@ -26,6 +28,7 @@ function ChoiceGroup({ question, value, onChange, multiple, error }) {
               type={multiple ? 'checkbox' : 'radio'}
               name={name}
               aria-invalid={error ? 'true' : undefined}
+              aria-describedby={error ? `${name}-error` : undefined}
               checked={multiple ? picked.includes(choice) : picked === choice}
               onChange={() => onChange(multiple
                 ? (picked.includes(choice) ? picked.filter((item) => item !== choice) : [...picked, choice])
