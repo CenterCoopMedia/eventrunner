@@ -178,6 +178,11 @@ function normalizeAttendeeSchedule(raw) {
  *
  * @returns {{ ok: true, value: object } | { ok: false, errors: string[] }}
  */
+/** The shipped wording, sent unchanged, stays the shipped wording (null), so its Spanish copy is used. */
+function storedDraft(draft) {
+  return sameDraft(draft, DEFAULT_DRAFT) ? null : draft;
+}
+
 function readAttendeeSettings(body) {
   const data = plainObject(body);
   const errors = [];
@@ -188,7 +193,7 @@ function readAttendeeSettings(body) {
   const draft = readDraft(data.draft);
   if (!draft.ok) errors.push(...draft.errors);
   if (errors.length) return { ok: false, errors };
-  return { ok: true, value: { offsetsDays, sendTime, draft: draft.value } };
+  return { ok: true, value: { offsetsDays, sendTime, draft: storedDraft(draft.value) } };
 }
 
 /** The part of the settings an approval covers, apart from the wording. */
@@ -695,6 +700,7 @@ module.exports = {
   sameDraft,
   normalizeAttendeeSchedule,
   readAttendeeSettings,
+  storedDraft,
   settingsKey,
   settingsVersion,
   attendeeWordingVersion,

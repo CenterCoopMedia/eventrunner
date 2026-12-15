@@ -214,6 +214,12 @@ test('a preview of unsaved attendee settings renders them, writes nothing, and g
   assert.equal(refused.statusCode, 400);
   assert.equal(db.read(SCHEDULES, 'attendees'), undefined);
   assert.equal((await call(db, { action: 'preview', unsaved: { ...SETTINGS, sendTime: '25:00' } })).statusCode, 400);
+  // The shipped wording, sent unchanged, keeps its Spanish copy; custom wording shows as typed.
+  const shipped = (await call(db, { action: 'preview', unsaved: { ...SETTINGS, draft: DEFAULT_DRAFT } })).body.samples[0];
+  await call(db, { action: 'save', ...SETTINGS, draft: DEFAULT_DRAFT });
+  assert.deepEqual(shipped.spanish, (await call(db, { action: 'preview' })).body.samples[0].spanish);
+  assert.notEqual(shipped.spanish.subject, shipped.subject);
+  assert.match(res.body.samples[0].spanish.subject, /^Unsaved /);
 });
 
 test('approve refuses when announcement email cannot be sent', async () => {

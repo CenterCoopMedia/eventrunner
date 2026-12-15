@@ -45,9 +45,9 @@ const {
   PAUSE_REASONS,
   MAX_SUBJECT_LENGTH,
   MAX_MESSAGE_LENGTH,
-  sameDraft,
   normalizeAttendeeSchedule,
   readAttendeeSettings,
+  storedDraft,
   settingsKey,
   settingsVersion,
   attendeeWordingVersion,
@@ -206,7 +206,7 @@ async function saveAction({ db, getConfig, provider, now, log, actor, body }) {
       if (key.startsWith('draft.')) draft[key.slice('draft.'.length)] = item;
       else settings[key] = item;
     }
-    return { ...settings, draft: sameDraft(draft, DEFAULT_DRAFT) ? null : draft };
+    return { ...settings, draft: storedDraft(draft) };
   };
   const sent = flat(read.value);
   const ref = db.collection(SCHEDULES).doc(SCHEDULE_ID);
