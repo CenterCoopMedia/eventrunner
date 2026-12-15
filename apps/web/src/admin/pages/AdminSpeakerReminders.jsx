@@ -419,6 +419,7 @@ export default function AdminSpeakerReminders() {
   const group = readGroup(searchParams.get('show'));
   const requestedSpeaker = searchParams.get('speaker');
   const topicsId = useId();
+  const emptyReasonId = useId();
 
   const [list, setList] = useState({ status: 'loading', rows: [], error: null, readAt: undefined });
   // A failed refresh while the list shows is reported, not shown; a first load
@@ -570,6 +571,13 @@ export default function AdminSpeakerReminders() {
   }
 
   const groupLabel = REMINDER_GROUPS.find((option) => option.value === group)?.label ?? '';
+  // Why the selection and preview controls cannot act (issue #2009): an
+  // event with no accepted speaker, or a filter that shows nobody.
+  const noSpeakers = list.rows.length === 0;
+  const nobodyShown = shown.length === 0;
+  const emptyReason = noSpeakers
+    ? 'No speaker has accepted an invitation yet, so there is nobody to select or remind.'
+    : 'Nobody is shown with this filter, so there is nobody to select or remind.';
 
   return (
     <div className="flex flex-col gap-md">
@@ -616,24 +624,39 @@ export default function AdminSpeakerReminders() {
               <button
                 type="button"
                 className={secondaryButtonClass}
-                onClick={() => changeSelection(new Set(shown.map((row) => row.id)))}
+                aria-disabled={nobodyShown || undefined}
+                aria-describedby={nobodyShown ? emptyReasonId : undefined}
+                onClick={() => { if (!nobodyShown) changeSelection(new Set(shown.map((row) => row.id))); }}
               >
                 Select all shown
               </button>
-              <button type="button" className={linkButtonClass} onClick={() => changeSelection(new Set())}>
+              <button
+                type="button"
+                className={linkButtonClass}
+                aria-disabled={nobodyShown || undefined}
+                aria-describedby={nobodyShown ? emptyReasonId : undefined}
+                onClick={() => { if (!nobodyShown) changeSelection(new Set()); }}
+              >
                 Clear selection
               </button>
             </div>
-            {shown.length === 0 ? (
-              <AdminEmptyState
-                title="No speaker matches"
-                description={`No accepted speaker is in “${groupLabel}”.`}
-                action={group === 'all' ? null : (
-                  <button type="button" className={secondaryButtonClass} onClick={() => changeGroup('all')}>
-                    Show every accepted speaker
-                  </button>
-                )}
-              />
+            {nobodyShown ? (
+              <>
+                <AdminEmptyState
+                  title={noSpeakers ? 'No accepted speakers yet' : 'No speaker matches this filter'}
+                  description={noSpeakers
+                    ? 'Speakers appear here once they accept an invitation. Open Speakers to see who has been invited.'
+                    : `No accepted speaker is in “${groupLabel}”.`}
+                  action={noSpeakers ? (
+                    <Link to="/admin/speakers" className={secondaryButtonClass}>Open Speakers</Link>
+                  ) : (
+                    <button type="button" className={secondaryButtonClass} onClick={() => changeGroup('all')}>
+                      Show every accepted speaker
+                    </button>
+                  )}
+                />
+                <p id={emptyReasonId} className="text-admin-sm text-admin-ink-secondary">{emptyReason}</p>
+              </>
             ) : (
               <ul aria-label="Accepted speakers" className="rounded-admin border-admin-hairline border-admin-rule-hairline">
                 {shown.map((row) => (
@@ -656,7 +679,14 @@ export default function AdminSpeakerReminders() {
               ))}
             </fieldset>
             <div>
-              <button type="button" className={primaryButtonClass} onClick={runPreview} aria-busy={busy === 'preview'}>
+              <button
+                type="button"
+                className={primaryButtonClass}
+                onClick={() => { if (!nobodyShown) runPreview(); }}
+                aria-disabled={nobodyShown || undefined}
+                aria-describedby={nobodyShown ? emptyReasonId : undefined}
+                aria-busy={busy === 'preview'}
+              >
                 {busy === 'preview' ? 'Preparing the preview…' : 'Preview reminders'}
               </button>
             </div>

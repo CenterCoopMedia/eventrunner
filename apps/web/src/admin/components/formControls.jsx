@@ -108,7 +108,7 @@ export const dangerButtonClass =
 /** A quiet in-row control: a link-coloured word, still a button, still a 24px target. */
 export const linkButtonClass =
   'admin-target inline-flex items-center rounded-admin-small px-2xs py-3xs font-admin-ui text-admin-sm ' +
-  'font-semibold text-admin-ink-link underline-offset-2 hover:underline disabled:opacity-60';
+  'font-semibold text-admin-ink-link underline-offset-2 hover:underline disabled:opacity-60 aria-disabled:opacity-60';
 
 /** The title of a record in a list row: a link in the ink, underlined only under the pointer. */
 export const rowTitleLinkClass =

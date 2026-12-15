@@ -1,5 +1,5 @@
 // Layout shift on the communication pages when a Preview is refused at
-// its fields (issues #2001 and #2012), on Slow 4G with the cache off, at desktop and
+// its fields (issues #2001 and #2012) or an audience is empty (issue #2009), on Slow 4G with the cache off, at desktop and
 // phone width. The page load is scored without recent input; the field
 // messages appear after a press, which the browser scores as input.
 import { test, expect } from '@playwright/test';
@@ -73,6 +73,28 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['pho
       .or(speakers.getByRole('heading', { name: /-day reminder$/ }).first())).toBeVisible(SLOW_LOAD);
     const after = await shift(page);
     console.log(`scheduled reminders ${name} CLS after Preview: load ${after.load.toFixed(4)}, input ${after.input.toFixed(4)}`);
+    expect(shown(after.load)).toBe(0);
+  });
+
+  test(`the speaker reminder list loads and changes its filter without moving the page at ${name} width`, async ({ page, context }) => {
+    test.setTimeout(200_000);
+    await page.setViewportSize(viewport);
+    await signIn(page, ADMIN_EMAIL);
+    await page.addInitScript(watchShift);
+    await slowNetwork(context, page);
+    await page.goto('/admin/speakers/reminders/send');
+    const preview = page.getByRole('button', { name: 'Preview reminders', exact: true });
+    await expect(preview).toBeVisible(SLOW_LOAD);
+    const loaded = await shift(page);
+    console.log(`speaker reminders ${name} load CLS ${loaded.load.toFixed(4)}`);
+    expect(shown(loaded.load)).toBe(0);
+
+    // Whatever speakers the emulator holds, one of the two filters shows the list and the other may be empty.
+    await page.getByLabel('Show', { exact: true }).selectOption('materialsPending');
+    await page.getByLabel('Show', { exact: true }).selectOption('all');
+    await expect(preview).toBeVisible();
+    const after = await shift(page);
+    console.log(`speaker reminders ${name} CLS after the filter changes: load ${after.load.toFixed(4)}, input ${after.input.toFixed(4)}`);
     expect(shown(after.load)).toBe(0);
   });
 }
