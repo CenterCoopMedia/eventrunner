@@ -38,7 +38,8 @@ import EventDateTimeField from '../components/EventDateTimeField.jsx';
 import AttendeeReminderSchedule from '../components/AttendeeReminderSchedule.jsx';
 import { RemoveItemButton } from '../components/listItemControls.jsx';
 import Switch from '../components/Switch.jsx';
-import { communicationsError } from '../components/communicationsErrors.js';
+import { UNSAVED_PREVIEW, communicationsError, scheduleError } from '../components/communicationsErrors.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import {
   CheckboxField,
   FieldError,
@@ -165,6 +166,11 @@ function SpeakerSchedule({ call, onSettled }) {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(null); // 'save' | 'preview' | 'approve' | 'disable'
   const [result, setResult] = useState(null); // { tone, message, seq }
+  // A refused preview marks the blank due date until one is set (issue #2012).
+  const [previewChecked, setPreviewChecked] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const formRef = useRef(null);
+  useFocusFirstError(formRef, focusRequest);
   const edit = useEditConflict();
   const adoptOpened = edit.adopt;
 
@@ -179,6 +185,7 @@ function SpeakerSchedule({ call, onSettled }) {
     setForm({ ...formFrom(next), loadedVersion: formRevision.current });
     setDueProblem(null);
     setOffsetsProblem(null);
+    setPreviewChecked(false);
     setPreview(null);
     previewRevision.current = null;
   }, [adoptOpened]);
@@ -218,6 +225,17 @@ function SpeakerSchedule({ call, onSettled }) {
 
   const { timeZone } = data;
   const dirty = !sameForm(form, data);
+  const dueMissing = previewChecked && !form.dueAt ? (dueProblem ?? 'Set a due date to preview the reminders.') : null;
+
+  /** The settings as a save sends them. */
+  function settingsBody(offsets) {
+    return {
+      offsetsDays: offsets.days,
+      sendTime: form.sendTime,
+      dueAt: form.dueAt || null,
+      topics: READINESS_ITEMS.filter((item) => form.topics.has(item)),
+    };
+  }
 
   function update(patch) {
     if (busyRef.current && busy !== 'preview') return;
@@ -255,7 +273,7 @@ function SpeakerSchedule({ call, onSettled }) {
         edit.readLatest(() => call('reminderSchedules', { action: 'get', schedule: 'speakers' }));
         return;
       }
-      show('error', communicationsError(err, 'The schedule could not be updated. Check the settings and preview again.'));
+      show('error', scheduleError(err, kind));
     } finally {
       busyRef.current = false;
       setBusy(null);
@@ -273,10 +291,7 @@ function SpeakerSchedule({ call, onSettled }) {
     }
     run('save', {
       action: 'save',
-      offsetsDays: offsets.days,
-      sendTime: form.sendTime,
-      dueAt: form.dueAt || null,
-      topics: READINESS_ITEMS.filter((item) => form.topics.has(item)),
+      ...settingsBody(offsets),
       expected: edit.expected(SETTING_KEYS),
     }, (next) => {
       apply(next);
@@ -286,18 +301,28 @@ function SpeakerSchedule({ call, onSettled }) {
     });
   }
 
+  // Unsaved settings preview as they are in the form; the server writes
+  // nothing, and a preview of unsaved settings cannot be approved.
   function runPreview() {
     if (busyRef.current) return;
-    if (dirty) {
-      show('error', 'Save the settings first, then preview.');
+    setPreviewChecked(true);
+    if (!form.dueAt) {
+      setResult(null);
+      setFocusRequest((count) => count + 1);
+      return;
+    }
+    const offsets = readOffsetInputs(form.offsets, data.limits);
+    setOffsetsProblem(offsets.problem);
+    if (offsets.problem) {
+      show('error', offsets.problem);
       return;
     }
     const revision = formRevision.current;
-    run('preview', { action: 'preview' }, (next) => {
+    run('preview', { action: 'preview', ...(dirty ? { unsaved: settingsBody(offsets) } : {}) }, (next) => {
       if (revision !== formRevision.current) return;
       previewRevision.current = revision;
       setPreview(next);
-      show('ok', `Preview ready: ${next.samples.length} ${next.samples.length === 1 ? 'reminder' : 'reminders'}. ${speakerWord(next.audienceCount)} ${next.audienceCount === 1 ? 'owes' : 'owe'} a chosen item now.`);
+      show('ok', `${next.saved === false ? 'Preview ready for settings that are not saved yet' : 'Preview ready'}: ${next.samples.length} ${next.samples.length === 1 ? 'reminder' : 'reminders'}. ${speakerWord(next.audienceCount)} ${next.audienceCount === 1 ? 'owes' : 'owe'} a chosen item now.`);
     });
   }
 
@@ -350,7 +375,7 @@ function SpeakerSchedule({ call, onSettled }) {
         {data.eventEnded ? <Notice tone="info" message="The event has ended. Scheduled reminders do not send." /> : null}
         {loadError ? <div className="flex flex-col gap-xs"><Notice tone="error" message={loadError} /><button type="button" className={secondaryButtonClass} onClick={load} disabled={loading}>{loading ? 'Trying again…' : 'Try again'}</button></div> : null}
 
-        <form className="flex flex-col gap-md" onSubmit={save} noValidate>
+        <form ref={formRef} className="flex flex-col gap-md" onSubmit={save} noValidate>
           <fieldset  disabled={Boolean(busy && busy !== 'preview')} className="flex min-w-0 flex-col gap-md">
           <legend className="sr-only">Speaker reminder settings </legend>
           <fieldset aria-label={["Days before the due date "].join('').trim()} aria-describedby={`${offsetsId}-hint`} className="flex flex-col gap-xs">
@@ -390,7 +415,7 @@ function SpeakerSchedule({ call, onSettled }) {
             timeZone={timeZone}
             onChange={(value) => update({ dueAt: value })}
             onProblemChange={setDueProblem}
-            
+            error={dueMissing}
             summaryPrefix="Due"
             emptySummary="No due date is set."
             clearable
@@ -459,14 +484,17 @@ function SpeakerSchedule({ call, onSettled }) {
             {preview.usedFallback ? (
               <Notice tone="caution" message="The saved message could not be used. Review the default message below before turning reminders on." />
             ) : null}
+            {preview.saved === false ? <Notice tone="caution" message={UNSAVED_PREVIEW} /> : null}
             {preview.samples.map((sample) => (
               <SampleMessage key={sample.windowKey} sample={sample} timeZone={timeZone} />
             ))}
-            <div>
-              <button type="button" className={primaryButtonClass} onClick={approve} disabled={Boolean(busy)} aria-busy={busy === 'approve'}>
-                {busy === 'approve' ? 'Approving…' : 'Approve and turn on'}
-              </button>
-            </div>
+            {preview.saved === false ? null : (
+              <div>
+                <button type="button" className={primaryButtonClass} onClick={approve} disabled={Boolean(busy)} aria-busy={busy === 'approve'}>
+                  {busy === 'approve' ? 'Approving…' : 'Approve and turn on'}
+                </button>
+              </div>
+            )}
           </section>
         ) : null}
 

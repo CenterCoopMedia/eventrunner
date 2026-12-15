@@ -68,6 +68,7 @@ function shortZone(instant, timeZone) {
  * @param {(problem: string|null) => void} [props.onProblemChange] the reason a save must wait, or null
  * @param {boolean} [props.required] blank is a problem, not "no value"
  * @param {boolean} [props.showError] show every problem (set after a refused save)
+ * @param {string|null} [props.error] the form's own reason, shown when the field has none (a blank due date before a preview)
  * @param {string} [props.hint] under the legend
  * @param {string} [props.summaryPrefix] "Closes" reads "Closes Sunday, …"
  * @param {string} [props.emptySummary] the summary while blank
@@ -75,7 +76,7 @@ function shortZone(instant, timeZone) {
  * @param {boolean} [props.disabled]
  */
 export default function EventDateTimeField({
-  label, value, timeZone: zoneProp, onChange, onProblemChange, required = false, showError = false,
+  label, value, timeZone: zoneProp, onChange, onProblemChange, required = false, showError = false, error = null,
   hint, help, summaryPrefix = '', emptySummary = 'No date set.', clearable = false, disabled = false,
 }) {
   const id = useId();
@@ -111,7 +112,7 @@ export default function EventDateTimeField({
   const status = read.state?.status;
   // A skipped or repeated time is stated at once: it is a question about
   // the clock, not a mistake in typing. A missing part waits for a save.
-  const shown = read.problem && (showError || status === 'gap') ? read.problem : null;
+  const shown = (read.problem && (showError || status === 'gap') ? read.problem : null) || error || null;
   const dateInvalid = Boolean(shown) && (!fields.date || status === 'invalid');
   const timeInvalid = Boolean(shown) && !dateInvalid && status !== 'overlap';
   const hintId = `${id}-hint`;

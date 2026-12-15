@@ -243,8 +243,9 @@ async function saveAction({ db, getConfig, provider, now, log, actor, body }) {
   return afterCommit({ db, getConfig, provider, now, log }, saved.committed);
 }
 
-async function previewAction({ db, getConfig, provider, now, actor }) {
-  const [schedule, config] = await Promise.all([loadSchedule(db), getConfig()]);
+async function previewAction({ db, getConfig, provider, now, actor, body }) {
+  const [stored, config] = await Promise.all([loadSchedule(db), getConfig()]);
+  const { schedule, saved } = core.previewSchedule(stored, body, readAttendeeSettings);
   const timeZone = eventTimeZone(config);
   const nowMs = now();
   const facts = eventFacts(config);
@@ -268,7 +269,7 @@ async function previewAction({ db, getConfig, provider, now, actor }) {
   const sender = senderOf(config);
   let blocker = channel.blocker;
   if (!blocker && problem) blocker = problem;
-  return {
+  return core.previewAnswer({
     schedule: SCHEDULE_ID,
     wordingVersion: attendeeWordingVersion(schedule.draft),
     settingsVersion: settingsVersion(schedule),
@@ -284,7 +285,7 @@ async function previewAction({ db, getConfig, provider, now, actor }) {
     blocker,
     samples,
     previewedBy: actor.email,
-  };
+  }, saved);
 }
 
 async function approveAction({ db, getConfig, provider, now, log, actor, body }) {

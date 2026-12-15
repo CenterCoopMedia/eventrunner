@@ -142,7 +142,7 @@ function settingsKey(schedule) {
 
 /** The planner's view of a schedule at `nowMs`. */
 function planFor(schedule, timeZone, nowMs) {
-  return core.planAt({ anchor: schedule.dueAt, missing: 'dueAt: Set a due date first.', schedule, timeZone, nowMs });
+  return core.planAt({ anchor: schedule.dueAt, missing: 'Set a due date first.', schedule, timeZone, nowMs });
 }
 
 /** The fixed batch id of one window: `sched-20261120-7d`. */

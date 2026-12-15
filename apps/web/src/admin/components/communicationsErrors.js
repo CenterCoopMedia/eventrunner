@@ -4,3 +4,20 @@ import { userMessage } from '../userMessage.js';
 export function communicationsError(error, fallback) {
   return userMessage(error, { serverText: false, fallback });
 }
+
+/** Said with a schedule preview of settings that are not saved (issue #2012). */
+export const UNSAVED_PREVIEW = 'These settings are not saved yet. The preview shows them as they are in the form. Save them, then preview again to turn reminders on.';
+
+/**
+ * A reminder schedule refusal. A `not-ready` reason names what the
+ * organizer sets ("The event has no time zone. Set it in Event settings."),
+ * so it is shown as written. A reason in the API's "field: Message" form,
+ * and any other failure, gets the screen's sentence for that action.
+ */
+export function scheduleError(error, kind) {
+  const text = typeof error?.message === 'string' ? error.message.trim() : '';
+  if (error?.code === 'not-ready' && text && !/^[\w.]+: /.test(text)) return text;
+  return communicationsError(error, kind === 'preview'
+    ? 'The preview could not be prepared. Nothing was saved or sent. Try again.'
+    : 'The schedule could not be updated. Check the settings and preview again.');
+}

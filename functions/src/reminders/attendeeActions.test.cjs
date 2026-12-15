@@ -201,6 +201,21 @@ test('approve turns the schedule on for the previewed wording, settings and fact
   assert.equal(logs(db, 'approveReminderSchedule').length, 1);
 });
 
+test('a preview of unsaved attendee settings renders them, writes nothing, and gives approve nothing it accepts (issue 2012)', async () => {
+  const db = seed();
+  const res = await call(db, { action: 'preview', unsaved: { ...SETTINGS, draft: { ...DRAFT, subject: 'Unsaved {{days_until}}' } } });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.saved, false);
+  assert.match(res.body.samples[0].subject, /^Unsaved /);
+  for (const key of ['wordingVersion', 'settingsVersion', 'factsVersion']) assert.equal(res.body[key], undefined);
+  assert.equal(db.read(SCHEDULES, 'attendees'), undefined);
+  assert.equal(logs(db, 'saveReminderSchedule').length, 0);
+  const refused = await call(db, { action: 'approve', wordingVersion: res.body.wordingVersion, settingsVersion: res.body.settingsVersion, factsVersion: res.body.factsVersion });
+  assert.equal(refused.statusCode, 400);
+  assert.equal(db.read(SCHEDULES, 'attendees'), undefined);
+  assert.equal((await call(db, { action: 'preview', unsaved: { ...SETTINGS, sendTime: '25:00' } })).statusCode, 400);
+});
+
 test('approve refuses when announcement email cannot be sent', async () => {
   const db = seed();
   await call(db, { action: 'save', ...SETTINGS });

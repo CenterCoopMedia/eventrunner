@@ -79,8 +79,20 @@ const PREVIEW = {
   samples: [sample(14), sample(7), sample(2)],
 };
 
+// A preview of unsaved settings: no versions, so nothing to approve (issue #2012).
+const { wordingVersion: _w, settingsVersion: _s, ...UNSAVED_PREVIEW_ANSWER } = { ...PREVIEW, saved: false };
+const UNSAVED_WORDS = 'These settings are not saved yet. The preview shows them as they are in the form. Save them, then preview again to turn reminders on.';
+
 function renderPage() {
   return render(<MemoryRouter><AdminReminderSchedules /></MemoryRouter>);
+}
+
+function speakerPanel() {
+  return screen.getByRole('heading', { level: 2, name: 'Speakers' }).closest('section');
+}
+
+function refusal(message, { code, status }) {
+  return Object.assign(new Error(message), { code, status });
 }
 
 const DEFAULT_DRAFT = {
@@ -316,16 +328,22 @@ describe('AdminReminderSchedules', () => {
     expect(callMock).toHaveBeenLastCalledWith('reminderSchedules', { schedule: 'speakers', action: 'disable' });
   });
 
-  it('saves the settings, and asks for a save before a preview of unsaved settings', async () => {
-    route({ speakers: [state(), state({ settings: { offsetsDays: [14, 7, 3], sendTime: '09:30', dueAt: '2026-11-20T22:00:00.000Z', topics: ['headshot', 'description', 'materials'] } })] });
+  it('previews unsaved settings as they are in the form, without saving them or offering approval, then saves', async () => {
+    route({ speakers: [state(), UNSAVED_PREVIEW_ANSWER, state({ settings: { offsetsDays: [14, 7, 3], sendTime: '09:30', dueAt: '2026-11-20T22:00:00.000Z', topics: ['headshot', 'description', 'materials'] } })] });
     renderPage();
     const third = await screen.findByLabelText('Reminder 3, days before');
     fireEvent.change(third, { target: { value: '3' } });
     fireEvent.change(screen.getByLabelText('Send time'), { target: { value: '09:30' } });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Biography' }));
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    expect(await screen.findByText('Save the settings first, then preview.')).toBeInTheDocument();
-    expect(callsFor('speakers')).toHaveLength(1);
+    expect(await screen.findByText(UNSAVED_WORDS)).toBeInTheDocument();
+    expect(callMock).toHaveBeenLastCalledWith('reminderSchedules', {
+      schedule: 'speakers', action: 'preview',
+      unsaved: { offsetsDays: [14, 7, 3], sendTime: '09:30', dueAt: '2026-11-20T22:00:00.000Z', topics: ['headshot', 'description', 'materials'] },
+    });
+    expect(screen.getByText(/^Preview ready for settings that are not saved yet: 3 reminders\./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve and turn on' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/could not be updated/)).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0]);
     await waitFor(() => expect(screen.getByText('Settings saved.')).toBeInTheDocument());
     expect(callMock).toHaveBeenLastCalledWith('reminderSchedules', {
@@ -392,6 +410,47 @@ describe('AdminReminderSchedules', () => {
     expect(callsFor('speakers').map(([, { action }]) => action)).toEqual(['get', 'disable', 'get']);
   });
 
+  it('names a missing due date at the field before any request, focuses it, and previews once a date is set (issue 2012)', async () => {
+    const blank = state({ settings: { ...state().settings, dueAt: null } });
+    route({ speakers: [blank, UNSAVED_PREVIEW_ANSWER] });
+    renderPage();
+    await screen.findByTestId('schedule-state');
+    const panel = within(speakerPanel());
+    fireEvent.click(panel.getByRole('button', { name: 'Preview' }));
+    const date = panel.getByLabelText('Due date Date');
+    expect(date).toHaveFocus();
+    expect(date).toHaveAttribute('aria-invalid', 'true');
+    expect(date).toHaveAccessibleDescription(expect.stringContaining('Set a due date to preview the reminders.'));
+    expect(callsFor('speakers')).toHaveLength(1);
+    expect(panel.queryByRole('heading', { name: 'Result' })).not.toBeInTheDocument();
+    expect(panel.getByRole('switch', { name: 'Scheduled speaker reminders' })).not.toBeChecked();
+
+    fireEvent.change(date, { target: { value: '2026-11-20' } });
+    fireEvent.change(panel.getByLabelText('Due date Time'), { target: { value: '17:00' } });
+    expect(date).not.toHaveAttribute('aria-invalid');
+    fireEvent.click(panel.getByRole('button', { name: 'Preview' }));
+    expect(await panel.findByText(UNSAVED_WORDS)).toBeInTheDocument();
+    expect(callsFor('speakers').at(-1)[1].unsaved.dueAt).toBe('2026-11-20T22:00:00.000Z');
+  });
+
+  it('keeps a service error its own words, and shows a plain not-ready reason as written', async () => {
+    route({ speakers: [
+      state(),
+      refusal('The schedule request could not be completed. Try again.', { code: 'internal', status: 500 }),
+      refusal('The event has no time zone. Set it in Event settings.', { code: 'not-ready', status: 409 }),
+      refusal('anchor: Must be an instant, or a date and time on the event clock.', { code: 'not-ready', status: 409 }),
+    ] });
+    renderPage();
+    const preview = await screen.findByRole('button', { name: 'Preview' });
+    fireEvent.click(preview);
+    expect(await screen.findByText('The preview could not be prepared. Nothing was saved or sent. Try again.')).toHaveAttribute('role', 'alert');
+    fireEvent.click(preview);
+    expect(await screen.findByText('The event has no time zone. Set it in Event settings.')).toHaveAttribute('role', 'alert');
+    fireEvent.click(preview);
+    expect(await screen.findByText('The preview could not be prepared. Nothing was saved or sent. Try again.')).toBeInTheDocument();
+    expect(screen.queryByText(/anchor:/)).not.toBeInTheDocument();
+  });
+
   it('states a server refusal in the result', async () => {
     route({ speakers: [state(), PREVIEW, new Error('The reminder wording changed after the preview. Preview again, then approve.')] });
     renderPage();
@@ -436,6 +495,7 @@ describe('AdminReminderSchedules, attendees', () => {
     route({
       attendees: [
         attendeeState(),
+        { ...ATTENDEE_PREVIEW, saved: false, wordingVersion: undefined, settingsVersion: undefined, factsVersion: undefined },
         saved,
         ATTENDEE_PREVIEW,
         attendeeState({ ...saved, state: 'on', approval: { wordingVersion: 'shipped:def', factsVersion: 'facts-1', at: '2026-11-01T15:00:00.000Z', by: 'staff@example.test' } }),
@@ -449,8 +509,12 @@ describe('AdminReminderSchedules, attendees', () => {
     fireEvent.change(panel.getByLabelText('Attendee reminder subject'), { target: { value: 'See you in {{days_until}}' } });
     fireEvent.change(panel.getByLabelText('Attendee reminder message'), { target: { value: 'Doors open at 8.' } });
     fireEvent.click(panel.getByRole('button', { name: 'Preview attendee reminders' }));
-    expect(await panel.findByText('Save the settings first, then preview.')).toBeInTheDocument();
-    expect(callsFor('attendees')).toHaveLength(1);
+    expect(await panel.findByText(UNSAVED_WORDS)).toBeInTheDocument();
+    expect(callsFor('attendees').at(-1)[1]).toEqual({
+      schedule: 'attendees', action: 'preview',
+      unsaved: { offsetsDays: [7, 2], sendTime: '09:30', draft: { subject: 'See you in {{days_until}}', message: 'Doors open at 8.' } },
+    });
+    expect(panel.queryByRole('button', { name: 'Approve and turn on attendee reminders' })).not.toBeInTheDocument();
 
     fireEvent.click(panel.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(panel.getByText('Attendee settings saved.')).toBeInTheDocument());

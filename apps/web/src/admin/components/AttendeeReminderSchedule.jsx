@@ -28,7 +28,7 @@ import {
 import { describeTimeZone } from '../../lib/eventDateTime.js';
 import { RemoveItemButton } from './listItemControls.jsx';
 import Switch from './Switch.jsx';
-import { communicationsError } from './communicationsErrors.js';
+import { UNSAVED_PREVIEW, communicationsError, scheduleError } from './communicationsErrors.js';
 import {
   FieldError,
   Notice,
@@ -277,30 +277,39 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
         edit.readLatest(() => call('reminderSchedules', { action: 'get', schedule: 'attendees' }));
         return;
       }
-      show('error', communicationsError(err, 'The schedule could not be updated. Check the settings and preview again.'));
+      show('error', scheduleError(err, kind));
     } finally {
       busyRef.current = false;
       setBusy(null);
     }
   }
 
-  function save(event) {
-    event?.preventDefault();
+  /** The settings as a save sends them, or null after the form shows what to fix. */
+  function checkedSettings(next) {
     const offsets = readOffsetInputs(form.offsets, data.limits);
     const problems = draftProblems({ subject: form.subject.replaceAll('[Days until event]', '{{days_until}}'), message: form.message.replaceAll('[Days until event]', '{{days_until}}') }, data.limits);
     setOffsetsProblem(offsets.problem);
-    const readable = Object.fromEntries(Object.entries(problems).map(([key, problem]) => [key, problem?.includes('{{') ? 'Use [Days until event] for the time left, then save again.' : problem]));
+    const readable = Object.fromEntries(Object.entries(problems).map(([key, problem]) => [key, problem?.includes('{{') ? `Use [Days until event] for the time left, then ${next} again.` : problem]));
     setWordingProblems(readable);
     const first = offsets.problem ?? readable.subject ?? readable.message;
     if (first) {
       show('error', first);
-      return;
+      return null;
     }
-    run('save', {
-      action: 'save',
+    return {
       offsetsDays: offsets.days,
       sendTime: form.sendTime,
       draft: { subject: form.subject.trim().replaceAll('[Days until event]', '{{days_until}}'), message: form.message.trim().replaceAll('[Days until event]', '{{days_until}}') },
+    };
+  }
+
+  function save(event) {
+    event?.preventDefault();
+    const settings = checkedSettings('save');
+    if (!settings) return;
+    run('save', {
+      action: 'save',
+      ...settings,
       expected: edit.expected(SETTING_KEYS),
     }, (next) => {
       apply(next);
@@ -311,18 +320,21 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
     });
   }
 
+  // Unsaved settings preview as they are in the form; the server writes
+  // nothing, and a preview of unsaved settings cannot be approved (issue #2012).
   function runPreview() {
     if (busyRef.current) return;
+    let unsaved;
     if (dirty) {
-      show('error', 'Save the settings first, then preview.');
-      return;
+      unsaved = checkedSettings('preview');
+      if (!unsaved) return;
     }
     const revision = formRevision.current;
-    run('preview', { action: 'preview' }, (next) => {
+    run('preview', { action: 'preview', ...(unsaved ? { unsaved } : {}) }, (next) => {
       if (revision !== formRevision.current) return;
       previewRevision.current = revision;
       setPreview(next);
-      show('ok', `Preview ready: ${next.samples.length} ${next.samples.length === 1 ? 'reminder' : 'reminders'}.`);
+      show('ok', `${next.saved === false ? 'Preview ready for settings that are not saved yet' : 'Preview ready'}: ${next.samples.length} ${next.samples.length === 1 ? 'reminder' : 'reminders'}.`);
     });
   }
 
@@ -482,10 +494,11 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
               {preview.from ? ` From ${preview.from}.` : ''}
             </p>
             <p className="text-admin-sm text-admin-ink-secondary">{preview.unsubscribeNote}</p>
+            {preview.saved === false ? <Notice tone="caution" message={UNSAVED_PREVIEW} /> : null}
             {preview.samples.map((sample) => (
               <SampleMessage key={sample.windowKey} sample={sample} timeZone={timeZone} />
             ))}
-            {preview.canSend ? (
+            {preview.saved === false ? null : preview.canSend ? (
               <div>
                 <button type="button" className={primaryButtonClass} onClick={approve} disabled={Boolean(busy)} aria-busy={busy === 'approve'}>
                   {busy === 'approve' ? 'Approving…' : 'Approve and turn on attendee reminders'}

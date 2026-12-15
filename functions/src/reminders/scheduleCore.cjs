@@ -52,6 +52,33 @@ function plainObject(value) {
  * The settings the editor opened (`body.expected`, in the save's own shape),
  * read by the save's reader. Undefined when omitted: last save wins.
  */
+/** What an approval checks a preview against; an unsaved preview carries none of them. */
+const APPROVAL_VERSIONS = Object.freeze(['wordingVersion', 'settingsVersion', 'factsVersion']);
+
+/**
+ * The schedule a preview renders (issue #2012): the stored one, or the
+ * stored one with the editor's unsaved settings in `body.unsaved`, read by
+ * the same function as a save. Nothing is written either way.
+ */
+function previewSchedule(stored, body, readSettings) {
+  if (body?.unsaved === undefined) return { schedule: stored, saved: true };
+  const read = readSettings(body.unsaved);
+  if (!read.ok) fail(400, 'bad-request', read.errors.join('; '));
+  return { schedule: { ...stored, ...read.value }, saved: false };
+}
+
+/**
+ * A preview answer and whether its settings are saved. An unsaved preview
+ * drops the versions, so approve refuses it: only a saved schedule,
+ * previewed again, can be approved.
+ */
+function previewAnswer(answer, saved) {
+  if (saved) return { ...answer, saved: true };
+  const out = { ...answer, saved: false };
+  for (const key of APPROVAL_VERSIONS) delete out[key];
+  return out;
+}
+
 function readOpenedSettings(body, readSettings) {
   if (body?.expected === undefined) return undefined;
   const opened = readSettings(body.expected);
@@ -369,6 +396,8 @@ module.exports = {
   SEND_TIME_ERROR,
   plainObject,
   readOpenedSettings,
+  previewSchedule,
+  previewAnswer,
   readOffsets,
   readSendTime,
   normalizeCommon,
