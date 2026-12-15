@@ -24,6 +24,8 @@ const browser=await chromium.launch({chromiumSandbox:true});
 const appUrl=new URL(APP_BASE_URL);
 let devServer;
 try{
+// Tailwind finds its config and content globs from the working directory.
+process.chdir(webRoot);
 devServer=await createServer({root:webRoot,server:{host:appUrl.hostname,port:Number(appUrl.port),strictPort:true}});
 await devServer.listen();
 for(const format of requested?[requested]:['landscape','vertical']){
