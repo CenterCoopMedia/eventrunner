@@ -107,8 +107,8 @@ export function fragmentId(hash) {
  * Move focus onto a fragment target, if it is the sort of element a reader
  * is meant to land on.
  *
- * A heading is exactly that, and it is also the shape SectionIndexNav
- * already focuses; it simply cannot ACCEPT focus without a tabindex, so one
+ * A heading is exactly that, and it is where a SectionIndexNav link sends
+ * the reader; it simply cannot ACCEPT focus without a tabindex, so one
  * is set here. `-1` keeps it out of the tab order, which is why leaving it
  * in place afterwards changes nothing a reader can observe.
  *
@@ -175,6 +175,23 @@ function watchReaderScroll(onReaderScroll) {
   };
 }
 
+/**
+ * Whether a navigation moves the reader at all. A language switch keeps the
+ * reader's place on the same page, and an admin side panel opening over its
+ * list, or closing back to it, changes the address but not the page under
+ * it. Back and Forward always move.
+ *
+ * @param {unknown} state the location state
+ * @param {'POP'|'PUSH'|'REPLACE'} navigationType
+ * @param {boolean} samePage whether the pathname stayed the same
+ * @returns {boolean}
+ */
+export function movesReader(state, navigationType, samePage) {
+  if (samePage && state?.languageSwitch && navigationType === 'PUSH') return false;
+  if (state?.keepScroll && navigationType !== 'POP') return false;
+  return true;
+}
+
 export default function ScrollReset() {
   const { pathname, hash, key, state } = useLocation();
   const navigationType = useNavigationType();
@@ -190,10 +207,7 @@ export default function ScrollReset() {
       lastRun.current = { key, pathname, samePage: lastRun.current.pathname === pathname };
     }
     const { samePage } = lastRun.current;
-    if (samePage && state?.languageSwitch && navigationType === 'PUSH') return undefined;
-    // An admin side panel opening over its list, or closing back to it,
-    // changes the address but not the page under it.
-    if (state?.keepScroll && navigationType !== 'POP') return undefined;
+    if (!movesReader(state, navigationType, samePage)) return undefined;
     const id = fragmentId(hash);
 
     /**

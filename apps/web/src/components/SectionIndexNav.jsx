@@ -1,28 +1,20 @@
 // Section index for a long content page (issue #14 spec M7-14): a plain
-// list of same-page links that marks which section is currently in view and
-// moves keyboard/screen-reader focus to that section's own heading when a
-// reader activates one — the same "current" idiom Layout.jsx's main nav
-// already uses (weight plus a rule, never colour alone — interface
-// guidelines: Accessibility), and the same instant, unanimated wayfinding
-// every route change and focus move on this site keeps (interface
-// guidelines: Animation).
+// list of same-page links that marks which section is currently in view —
+// the same "current" idiom Layout.jsx's main nav already uses (weight plus a
+// rule, never colour alone — interface guidelines: Accessibility).
+//
+// Each entry is a router Link to this page's own address plus the section's
+// fragment (issue #2017), so the address names the section a reader chose:
+// copy, reload and Back return there. ScrollReset resolves that fragment like
+// any other, which does the instant scroll and moves focus to the section's
+// heading (tabIndex={-1} in ContentPage), so the reader continues from the
+// section. Under the demo's HashRouter a bare href="#section-x" would be read
+// as a route, which is why the link goes through the router at all.
 //
 // Generic over any page's own sections — nothing here names FAQ or any
 // other page. ContentPage.jsx decides when a page is long enough to show it.
 import { useEffect, useState } from 'react';
-
-/** Scroll a section into view and move focus onto its own heading. The
- * heading needs its own tabIndex={-1} to be focusable at all (Accessibility:
- * only tabindex 0 and -1 are used, and -1 keeps it out of the tab order). */
-function focusSection(id) {
-  const el = typeof document === 'undefined' ? null : document.getElementById(id);
-  if (!el) return;
-  // Wayfinding never animates (interface guidelines: Animation) — the
-  // default 'auto' behavior is an instant jump, not a smooth scroll.
-  // jsdom does not implement scrollIntoView (there is no layout to scroll).
-  if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start' });
-  el.focus({ preventScroll: true });
-}
+import { Link, useLocation } from 'react-router';
 
 /**
  * @param {{ sections: Array<{ id: string, label: string }> }} props
@@ -34,6 +26,7 @@ export default function SectionIndexNav({ sections }) {
   // the first entry as a stand-in — an unmarked list is the honest answer
   // when the reader's own scroll position hasn't said otherwise yet.
   const [activeId, setActiveId] = useState(null);
+  const { search } = useLocation();
   // A stable key for the effect below: the actual section ids change when a
   // keyword filter narrows the page, and the observer has to re-target.
   const ids = sections.map((section) => section.id).join('|');
@@ -110,18 +103,14 @@ export default function SectionIndexNav({ sections }) {
           const current = section.id === activeId;
           return (
             <li key={section.id}>
-              <a
-                href={`#${section.id}`}
+              <Link
+                to={{ search, hash: `#${section.id}` }}
                 lang={section.language}
                 // aria-current="location" is the token WAI-ARIA names for a
                 // link to the reader's own place within a page's sections —
                 // not "page", which names a different document.
                 aria-current={current ? 'location' : undefined}
-                onClick={(event) => {
-                  event.preventDefault();
-                  focusSection(section.id);
-                  setActiveId(section.id);
-                }}
+                onClick={() => setActiveId(section.id)}
                 className={[
                   'touch-target block border-s-strong ps-sm py-2xs font-data text-caption',
                   current
@@ -130,7 +119,7 @@ export default function SectionIndexNav({ sections }) {
                 ].join(' ')}
               >
                 {section.label}
-              </a>
+              </Link>
             </li>
           );
         })}
