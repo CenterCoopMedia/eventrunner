@@ -13,6 +13,7 @@ import * as storeCjs from '../../../../functions/src/cms/store.cjs';
 import {
   DELETE_FIELD_SENTINEL,
   blankContent,
+  blockPlacements,
   contentBlockTitle,
   contentIdSource,
   copiedContentFields,
@@ -515,5 +516,43 @@ describe('previewContentDoc', () => {
     expect(previewContentDoc(content, { ...at, unchanged: false })).not.toHaveProperty('seeded');
     const edited = { ...stored, updatedBy: 'organizer-uid' };
     expect(previewContentDoc(content, { ...at, stored: edited, unchanged: true })).not.toHaveProperty('seeded');
+  });
+});
+
+describe('blockPlacements (issue 2022)', () => {
+  // Published pages with no draft: useAdminPages gives `current === live`.
+  const published = (id, doc) => ({ id, live: doc, current: doc });
+  const pages = [
+    published('home', { label: 'Home', sections: [{ id: 'hero', label: 'Hero' }] }),
+    published('travel', { title: 'Travel', sections: [{ id: 'shared', label: '' }] }),
+    published('faq', { label: 'FAQ', sections: [{ id: 'shared', label: 'Getting here' }] }),
+  ];
+  it('names the page and section, every page that reuses the section, or no page', () => {
+    expect(blockPlacements({ section: 'hero' }, pages)).toEqual([{ pageId: 'home', page: 'Home', sectionId: 'hero', section: 'Hero' }]);
+    expect(blockPlacements({ section: 'shared' }, pages).map(({ page, section }) => `${page} › ${section}`))
+      .toEqual(['Travel › Shared', 'FAQ › Getting here']);
+    expect(blockPlacements({ section: 'gone' }, pages)).toEqual([]);
+    expect(blockPlacements({}, pages)).toEqual([]);
+  });
+  it('keeps a section the page draft removes, while it is still live', () => {
+    const rows = [{ id: 'faq', live: { label: 'FAQ', sections: [{ id: 'old', label: 'Old' }] }, current: { label: 'FAQ', sections: [] } }];
+    expect(blockPlacements({ section: 'old' }, rows)).toEqual([{ pageId: 'faq', page: 'FAQ', sectionId: 'old', section: 'Old', liveOnly: true }]);
+  });
+  it('marks a section only the page draft has, and the footer section as on every page', () => {
+    const rows = [
+      { id: 'faq', live: { label: 'FAQ', sections: [] }, current: { label: 'FAQ', sections: [{ id: 'new', label: 'New' }] } },
+      { id: 'home', live: { label: 'Home', sections: [{ id: 'footer', label: 'Footer links' }] }, current: { label: 'Home', sections: [{ id: 'footer', label: 'Footer links' }] } },
+    ];
+    expect(blockPlacements({ section: 'new' }, rows)).toEqual([{ pageId: 'faq', page: 'FAQ', sectionId: 'new', section: 'New', draftOnly: true }]);
+    expect(blockPlacements({ section: 'footer' }, rows)).toEqual([{ pageId: 'home', page: 'Home', sectionId: 'footer', section: 'Footer links', siteWide: true }]);
+  });
+  it('puts a hero block on Home even without a hero section', () => {
+    const rows = [published('home', { label: 'Start', sections: [] })];
+    expect(blockPlacements({ section: 'hero' }, rows)).toEqual([{ pageId: 'home', page: 'Start', sectionId: 'hero', section: 'Hero', implicit: true }]);
+    expect(blockPlacements({ section: 'hero' }, pages)).toEqual([{ pageId: 'home', page: 'Home', sectionId: 'hero', section: 'Hero' }]);
+  });
+  it('names an untitled block by its type', () => {
+    expect(contentBlockTitle({ blockType: 'banner' })).toBe('Banner');
+    expect(contentBlockTitle({})).toBe('Content block');
   });
 });

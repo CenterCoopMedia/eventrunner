@@ -14,6 +14,7 @@ import { DEFAULT_LATEST_UPDATES_COUNT, MAX_LATEST_UPDATES_COUNT, validLatestUpda
 import { isSeedOwned } from 'shared/seed';
 import { MAX_ALT_LENGTH } from 'shared/imageCaption';
 import { blockWithReplacedImage } from './imageReplacement.js';
+import { FOOTER_SECTION_ID } from '../components/FooterLinkGroups.jsx';
 
 /**
  * Mirrors functions/src/cms/content.cjs's DELETE_FIELD_SENTINEL exactly (a
@@ -368,12 +369,57 @@ function humanizeId(id) {
 }
 
 /** What the organizer reads in a list or heading. Not the stored field id. */
+/**
+ * Where a content block appears: one entry for each page whose sections
+ * include the block's section, in the pages' order. A block reused across
+ * pages has several; a block on no page has none (issue #2022).
+ *
+ * A section a page draft removes is still on the live page until that page
+ * is published, so it stays listed with `liveOnly`; one only the draft has
+ * is not live yet (`draftOnly`). Home's footer section is the footer on
+ * every page (Layout.jsx), so it is `siteWide`. Home draws its hero
+ * blocks even without a hero section (as `OrphanedContent.jsx` counts it),
+ * so a hero block is always on Home, with `implicit` when no section says so.
+ *
+ * @param {{ section?: unknown } | null | undefined} block a block or a row with its `section`
+ * @param {Array<{ id: string, current?: object, live?: object }>} pages useAdminPages rows
+ * @returns {Array<{ pageId: string, page: string, sectionId: string, section: string, liveOnly?: true, draftOnly?: true, siteWide?: true, implicit?: true }>}
+ */
+export function blockPlacements(block, pages = []) {
+  const sectionId = typeof block?.section === 'string' ? block.section : null;
+  if (!sectionId) return [];
+  const rows = pages ?? [];
+  const find = (doc) => (doc?.sections ?? []).find((candidate) => candidate?.id === sectionId);
+  const pageName = (doc) => [doc?.label, doc?.title].find((value) => typeof value === 'string' && value.trim())?.trim();
+  const places = rows.flatMap((row) => {
+    const current = find(row?.current);
+    const live = find(row?.live);
+    const section = current ?? live;
+    if (!section) return [];
+    const label = typeof section.label === 'string' && section.label.trim() ? section.label.trim() : humanizeId(sectionId);
+    return [{
+      pageId: row.id,
+      page: pageName(row.current) ?? pageName(row.live) ?? 'Untitled page',
+      sectionId,
+      section: label,
+      ...(current ? null : { liveOnly: true }),
+      ...(current && !live ? { draftOnly: true } : null),
+      ...(row.id === 'home' && sectionId === FOOTER_SECTION_ID ? { siteWide: true } : null),
+    }];
+  });
+  if (sectionId === 'hero' && !places.some((place) => place.pageId === 'home')) {
+    const home = rows.find((row) => row?.id === 'home');
+    places.unshift({ pageId: 'home', page: pageName(home?.current) ?? 'Home', sectionId, section: 'Hero', implicit: true });
+  }
+  return places;
+}
+
 export function contentBlockTitle(doc) {
   const text = contentTitleText(doc);
   if (text) return text.slice(0, 80);
   if (doc?.blockType === 'richtext') return blockTypeLabel(doc.blockType);
   if (doc?.field) return humanizeId(doc.field);
-  return 'Content block';
+  return blockTypeFor(doc?.blockType) ? blockTypeLabel(doc.blockType) : 'Content block';
 }
 
 export function validateRequiredContent(content) {

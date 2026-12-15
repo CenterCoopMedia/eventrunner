@@ -11,6 +11,7 @@ import { state } from './recordState.js';
 import { sectionTier } from './AdminLayout.jsx';
 import { toMillis } from './publishRunWords.js';
 import { blockEditorPath } from '../lib/adminPaths.js';
+import { blockPlacements } from './contentDoc.js';
 
 /** Newest first; a missing time sorts after every known one. */
 function newestFirst(aMs, bMs) {
@@ -87,13 +88,10 @@ export function editorPathFor(collection, row, pages = []) {
   const encode = encodeURIComponent;
   let path = null;
   if (collection === 'cmsContent') {
-    const owner = row?.section
-      ? (pages ?? []).find((page) =>
-          (page?.current?.sections ?? []).some((section) => section?.id === row.section),
-        )
-      : null;
+    // The editor opens a section the page has now; a live-only or implicit place has none.
+    const owner = blockPlacements(row, pages).find((place) => !place.liveOnly && !place.implicit);
     path = owner && row.field
-      ? blockEditorPath(owner.id, row.section, row.field)
+      ? blockEditorPath(owner.pageId, row.section, row.field)
       : '/admin/pages';
   } else if (collection === 'cmsPages' && row?.id &&
     isNavigationLink(pages.find((page) => page.id === row.id)?.current)) {
