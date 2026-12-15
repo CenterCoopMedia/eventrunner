@@ -70,7 +70,7 @@ export default function EventHero({
     mediaClassName="event-hero__media"
     legacyCaptionClass="event-hero__caption"
   >
-      <img className="event-hero__art" src={art.src} srcSet={art.srcSet} sizes={art.srcSet ? '100vw' : undefined} onError={() => { reveal.onError(); art.onError(); }} ref={reveal.ref} onLoad={reveal.onLoad} alt={alt} style={{ objectPosition: focalPosition(image), ...(reveal.shown ? null : { visibility: 'hidden' }) }} {...imageLoading(!lazy)} />
+      <img className="event-hero__art" src={art.src} srcSet={art.srcSet} sizes={art.srcSet ? '100vw' : undefined} onError={() => { reveal.onError(); art.onError(); }} ref={reveal.ref} onLoad={reveal.onLoad} alt={alt} style={{ objectPosition: focalPosition(image), ...(reveal.shown ? null : { opacity: 0 }) }} {...imageLoading(!lazy)} />
       {image.demoTransitSign ? (
         <div className="event-hero__sign" aria-hidden="true">
           <WayfindingIcon name="transit" /><span>→</span>

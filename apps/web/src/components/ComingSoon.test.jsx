@@ -122,9 +122,9 @@ describe('ComingSoon', () => {
     );
     expect(img).toHaveAttribute('sizes', '100vw');
     expect(img).toHaveAttribute('fetchpriority', 'high');
-    expect(img).toHaveStyle({ visibility: 'hidden' });
+    expect(img).toHaveStyle({ opacity: '0' });
     fireEvent.load(img);
-    await waitFor(() => expect(img).not.toHaveStyle({ visibility: 'hidden' }));
+    await waitFor(() => expect(img).not.toHaveStyle({ opacity: '0' }));
   });
 
   it('shows the page without its image when the image layout fails to load', async () => {

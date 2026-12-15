@@ -30,7 +30,7 @@ export default function ComingSoonImageLayout({ page, image, details, footer }) 
     alt: page.alt,
     ...imageLoading(true),
   };
-  const hidden = reveal.shown ? null : { visibility: 'hidden' };
+  const hidden = reveal.shown ? null : { opacity: 0 };
 
   return (
     <div ref={rootRef} className={`coming-soon ${background ? 'relative isolate ' : ''}flex min-h-screen min-h-svh flex-col bg-surface text-text-primary`}>
