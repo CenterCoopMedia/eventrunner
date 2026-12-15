@@ -84,7 +84,8 @@ const {
   templateReadinessRows, formatInventory, pageSetErrors, isConfigSeed, EXCLUDED_REASONS,
 } = require('./lib/event-template.cjs');
 const { validateDeployEnv } = require('shared/config');
-const { SEED_ACTOR, countsAsSeeded } = require('shared/seed');
+const { SEED_ACTOR } = require('shared/seed');
+const { countsAsSeeded } = require('shared/seedCount');
 const { uploadPlaceholderBranding } = require('./lib/branding.cjs');
 const {
   writeConfigDocs, seedCollection, removeObsoleteSeeds, withholdUpgradeSeeds, findPagePathCollisions,

@@ -9,7 +9,7 @@ const {
   defaultPages, buildSeedContent, placeholderBlock, LEGAL_PAGE_IDS, OBSOLETE_CONTENT_IDS, REPLACED_CONTENT_IDS,
   internals: { CONFIG_SEEDS },
 } = require('./seed.cjs');
-const { CONFIG_SEED_KEYS } = require('shared/seed');
+const { CONFIG_SEED_KEYS } = require('shared/seedCount');
 const { pageHeading } = require('shared/page');
 const { buildConfigDocs } = require('./answers.cjs');
 const { validatePageDoc } = require('../../functions/src/cms/pages.cjs');

@@ -28,7 +28,7 @@ const { validatePageDoc } = require('../../functions/src/cms/pages.cjs');
 const { ownVisible } = require('../../functions/src/cms/sectionVisibility.cjs');
 const { BLOCK_TYPES } = require('shared/blockTypes');
 const { LEGAL_PAGE_IDS, defaultPages } = require('./seed.cjs');
-const { isConfigSeed } = require('shared/seed');
+const { isConfigSeed } = require('shared/seedCount');
 const { BRANDING_ASSETS } = require('./branding.cjs');
 
 const TEMPLATE_KIND = 'eventrunner-event-template';

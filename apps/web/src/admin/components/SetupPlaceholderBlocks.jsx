@@ -9,7 +9,7 @@
 // starter text; it is listed after the placed ones. The list opens on
 // request, so its late arrival moves nothing.
 import { Link } from 'react-router';
-import { countsAsSeeded } from 'shared/seed';
+import { countsAsSeeded } from 'shared/seedCount';
 import { useAdminRecords } from '../useAdminRecords.js';
 import { useAdminPages } from '../useAdminPages.js';
 import { blockPlacements, contentBlockTitle } from '../contentDoc.js';

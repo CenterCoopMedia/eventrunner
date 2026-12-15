@@ -25,7 +25,8 @@ const { syncSectionContent } = require('../../functions/src/cms/sectionVisibilit
 // The actor recorded on seeded writes; not a person, and deliberately
 // visible. Defined once in shared/seed, because the functions and the web
 // read it back to decide whose a document is (adversarial review, 2026-09-24).
-const { SEED_ACTOR, countsAsSeeded } = require('shared/seed');
+const { SEED_ACTOR } = require('shared/seed');
+const { countsAsSeeded } = require('shared/seedCount');
 
 /**
  * Write the `config/*` documents (§5.1 steps b–c).

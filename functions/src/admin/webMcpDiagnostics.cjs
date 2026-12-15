@@ -2,7 +2,7 @@
 
 const { evaluateReadiness, allReady } = require('shared/readiness');
 const { hasMailingAddress } = require('shared/email');
-const { countsAsSeeded } = require('shared/seed');
+const { countsAsSeeded } = require('shared/seedCount');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { validatePageDoc, internals: pageInternals } = require('../cms/pages.cjs');

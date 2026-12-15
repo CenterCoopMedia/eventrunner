@@ -28,7 +28,8 @@
  */
 
 const { VENUE_MAP_SECTION_ID, venueAddress } = require('shared/venue');
-const { SEED_FALLBACK_EMAIL, SEED_WHEN_PLACEHOLDER } = require('shared/seed');
+const { SEED_WHEN_PLACEHOLDER } = require('shared/seed');
+const { SEED_FALLBACK_EMAIL } = require('shared/seedCount');
 const { builtInSectionBlockTypes } = require('shared/page');
 const { DEFAULT_LATEST_UPDATES_COUNT } = require('shared/update');
 const { buildLegalContent } = require('./legal.cjs');
