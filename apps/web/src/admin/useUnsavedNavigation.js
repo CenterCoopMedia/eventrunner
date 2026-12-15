@@ -6,10 +6,38 @@
 // Back/Forward has already changed the URL when popstate runs, so the
 // capture listener stops the router and returns to the editor history index.
 // The operator then chooses Stay or Discard. A running save hides Discard.
+//
+// Stay puts focus back where the operator was (#2004): on the link or
+// button that tried to leave, or, for a close button or Escape that leaves
+// in code, on whatever had focus then (the field being typed in). Editors
+// make their form inert while the prompt is open, and the dialog's own
+// focus return runs before that is lifted, so Stay commits synchronously
+// and then focuses the recorded control. A control that is gone hands
+// focus to the page heading.
 
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { eventAppPath } from '../lib/eventPath.js';
+import { available } from '../lib/modalFocus.js';
+
+/** The control focus was on, or null when it rested on the page itself. */
+function focusedControl() {
+  const active = document.activeElement;
+  return active && active !== document.body && active !== document.documentElement ? active : null;
+}
+
+/** Focus `control`, or the page heading when it is gone or cannot take focus. */
+function returnFocus(control) {
+  if (available(control)) {
+    control.focus();
+    return;
+  }
+  const heading = document.querySelector('#admin-content h1') ?? document.querySelector('h1');
+  if (!heading) return;
+  if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+  if (available(heading)) heading.focus();
+}
 
 /**
  * Path the router should move to, or null when this click should not be
@@ -106,15 +134,16 @@ export function useUnsavedNavigation(unsaved, { blocked = false } = {}) {
       event.preventDefault();
       event.stopPropagation();
       if (pendingRef.current) return;
+      const from = anchor ?? signOutButton;
       if (blockedRef.current) {
-        setPending({ kind: 'blocked', to: path, button: signOut ? signOutButton : null });
+        setPending({ kind: 'blocked', to: path, button: signOut ? signOutButton : null, from });
         return;
       }
       if (signOut) {
-        setPending({ kind: 'signout', button: signOutButton });
+        setPending({ kind: 'signout', button: signOutButton, from });
         return;
       }
-      setPending({ kind: 'push', to: path });
+      setPending({ kind: 'push', to: path, from });
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
@@ -138,14 +167,17 @@ export function useUnsavedNavigation(unsaved, { blocked = false } = {}) {
       event.stopImmediatePropagation();
       ignorePopRef.current = true;
       window.history.go(undo);
-      setPending(blockedRef.current ? { kind: 'blocked', undo } : { kind: 'history', undo });
+      const from = focusedControl();
+      setPending(blockedRef.current ? { kind: 'blocked', undo, from } : { kind: 'history', undo, from });
     };
     window.addEventListener('popstate', onPopState, true);
     return () => window.removeEventListener('popstate', onPopState, true);
   }, []);
 
   function stay() {
-    setPending(null);
+    const from = pendingRef.current?.from ?? null;
+    flushSync(() => setPending(null));
+    returnFocus(from);
   }
 
   function discard() {
@@ -167,7 +199,8 @@ export function useUnsavedNavigation(unsaved, { blocked = false } = {}) {
       return;
     }
     if (pendingRef.current) return;
-    setPending(blockedRef.current ? { kind: 'blocked', to } : { kind: 'push', to, options });
+    const from = focusedControl();
+    setPending(blockedRef.current ? { kind: 'blocked', to, from } : { kind: 'push', to, options, from });
   }
 
   return {
