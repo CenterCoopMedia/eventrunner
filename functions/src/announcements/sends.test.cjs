@@ -32,6 +32,7 @@ const {
   suppressionIdFor,
   internals: suppressionInternals,
 } = require('./suppression.cjs');
+const { AUDIENCES } = require('./audience.cjs');
 
 // --- In-memory Firestore ------------------------------------------------------
 
@@ -469,6 +470,44 @@ for (const backend of backends) {
     assert.equal((await docsOf(h.db, 'sent_emails')).length, 0);
     assert.equal((await docsOf(h.db, 'announcements')).length, 0, 'no website banner');
     assert.equal(h.mail.length, 0);
+  });
+
+  // #2000: an Owner's or an Editor's account (role 'site_team', #1850) is
+  // not an attendee, so the attendee audiences agree with the dashboard. A
+  // site team member linked to a speaker record is still a speaker.
+  t('site team accounts are in no attendee audience, and a linked speaker on the site team stays a speaker', async () => {
+    const people = [
+      ...PEOPLE,
+      { uid: 'o', email: 'owner@example.org', registrationStatus: 'approved', speakerId: null, role: 'site_team' },
+      { uid: 'p', email: 'editor@example.org', registrationStatus: 'ticketed', speakerId: null, role: 'site_team' },
+      { uid: 'q', email: 'host@example.org', registrationStatus: 'approved', speakerId: 'spk-2', role: 'site_team' },
+    ];
+    const h = await harness({ backend, seedOptions: { people } });
+    const counts = {};
+    for (const audience of ['registered', 'approved', 'speakers']) {
+      counts[audience] = (await call(h.preview, { body: { draft: DRAFT, audience } })).body.recipientCount;
+    }
+    assert.deepEqual(counts, { registered: 2, approved: 1, speakers: 2 });
+    await previewAndSend(h, { audience: 'registered' });
+    assert.deepEqual(h.mail.map((message) => message.to).sort(), ['ada@example.org', 'ben@example.org']);
+  });
+
+  t('an attendee audience of only site team accounts is empty: the preview says so and the server refuses the send', async () => {
+    const people = [
+      { uid: 'o', email: 'owner@example.org', registrationStatus: 'approved', speakerId: null, role: 'site_team' },
+      { uid: 'p', email: 'editor@example.org', registrationStatus: 'ticketed', speakerId: null, role: 'site_team' },
+    ];
+    const h = await harness({ backend, seedOptions: { people } });
+    for (const audience of ['registered', 'approved']) {
+      const { preview, sent } = await previewAndSend(h, { audience });
+      assert.equal(preview.body.recipientCount, 0);
+      assert.equal(preview.body.canSend, false);
+      assert.equal(preview.body.blocker, AUDIENCES[audience].empty);
+      assert.equal(sent.status, 409);
+      assert.equal(sent.body.error.code, 'no-recipients');
+    }
+    assert.equal(h.mail.length, 0);
+    assert.deepEqual(await docsOf(h.db, 'announcement_sends'), []);
   });
 
   t('a draft or audience the server does not accept is refused with named fields', async () => {
