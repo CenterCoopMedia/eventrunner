@@ -35,7 +35,7 @@ import SectionBlocks from '../components/blocks/SectionBlocks.jsx';
 import { sectionLayoutOf } from '../lib/pageLayout.js';
 import { PullQuoteBudget } from '../components/blocks/pullQuoteBudget.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
-import { sectionNaming } from '../components/editorial/sectionNaming.js';
+import { sectionNaming } from '../components/sectionNaming.jsx';
 import LongReadOpening from '../components/editorial/LongReadOpening.jsx';
 import SectionIndexNav from '../components/SectionIndexNav.jsx';
 import { fragmentId, movesReader } from '../components/ScrollReset.jsx';
@@ -478,13 +478,14 @@ export default function ContentPage() {
       ) : (
         <>
           {filteredSections.map(({ section, blocks, map: sectionMap, areaMap: sectionAreaMap }, index) => {
-            const naming = sectionNaming({ id: `section-${section.id}`, title: section.label, hidden: hasHiddenHeading(section, page), blocks });
+            const naming = sectionNaming({ id: `section-${section.id}`, title: section.label, lang: section.publicLanguage, hidden: hasHiddenHeading(section, page), blocks });
             return (
             <section
               key={section.id}
               {...naming.section}
               className={index === 0 ? undefined : 'mt-2xl'}
             >
+              {naming.name}
               {/* A section whose label repeats the page title, whose id
                   marks it as an intro/header stand-in, or whose label an
                   organizer hid (hasHiddenHeading above) draws no heading;

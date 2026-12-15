@@ -14,13 +14,15 @@
 import { useContent } from '../contexts/ContentContext.jsx';
 import SectionBlocks from './blocks/SectionBlocks.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
-import { sectionNaming } from './editorial/sectionNaming.js';
+import { sectionNaming } from './sectionNaming.jsx';
+import { BlockHeadingContext } from './blocks/blockHeading.js';
 import PublishedTimeline from './timeline/PublishedTimeline.jsx';
 
 /**
  * @param {{
  *   id: string,                       // the heading id the section is labelled by
  *   title: string,                    // the section's own label
+ *   lang?: string,                    // the label's language
  *   blocks: object[],                 // the section's visible blocks, in order
  *   layout?: 'reading'|'columns',     // the section's layout (issue #1153)
  *   action?: import('react').ReactNode, // the section's edit link (issue #198)
@@ -28,16 +30,21 @@ import PublishedTimeline from './timeline/PublishedTimeline.jsx';
  *   showTimeline?: boolean,
  * }} props
  */
-export default function HistorySection({ id, title, blocks, layout = 'reading', action = null, titleHidden = false, showTimeline = true }) {
+export default function HistorySection({ id, title, lang, blocks, layout = 'reading', action = null, titleHidden = false, showTimeline = true }) {
   const { timeline } = useContent();
   if (blocks.length === 0 && (!showTimeline || !timeline?.length)) return null;
-  const naming = sectionNaming({ id, title, hidden: titleHidden, blocks });
+  const naming = sectionNaming({ id, title, lang, hidden: titleHidden, blocks });
   return (
     <section {...naming.section} className="page-section">
+      {naming.name}
       {naming.head ? <SectionHead level={2} id={id} title={title} action={action} /> : null}
       <div className="mt-md">
         {blocks.length > 0 ? <SectionBlocks blocks={blocks} layout={layout} {...naming.blocks} /> : null}
-        {showTimeline ? <PublishedTimeline className={blocks.length > 0 ? 'mt-lg' : ''} /> : null}
+        {showTimeline ? (
+          <BlockHeadingContext.Provider value={{ level: naming.headingLevel }}>
+            <PublishedTimeline className={blocks.length > 0 ? 'mt-lg' : ''} />
+          </BlockHeadingContext.Provider>
+        ) : null}
       </div>
       {titleHidden && action ? <div className="mt-sm">{action}</div> : null}
     </section>

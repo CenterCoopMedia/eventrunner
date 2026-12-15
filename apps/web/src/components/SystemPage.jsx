@@ -32,7 +32,7 @@ import SectionBlocks from './blocks/SectionBlocks.jsx';
 import { blocksDrawNow, loadBlockRenderers } from './blocks/registry.jsx';
 import { PullQuoteBudget } from './blocks/pullQuoteBudget.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
-import { sectionNaming } from './editorial/sectionNaming.js';
+import { sectionNaming } from './sectionNaming.jsx';
 import SectionEditLink from './SectionEditLink.jsx';
 import { resolvePageLayout, sectionLayoutOf, sectionsBySlot, statedPageLayout } from '../lib/pageLayout.js';
 
@@ -90,11 +90,12 @@ function SlotSections({ pageId, sections, getSectionBlocks, renderSection }) {
       const custom = renderSection ? renderSection(section, blocks, editLink) : undefined;
       if (custom !== undefined) return { section, node: custom };
       if (blocks.length === 0) return { section, node: null };
-      const naming = sectionNaming({ id: `section-${section.id}`, title: section.label, hidden: section.hideLabel === true, blocks });
+      const naming = sectionNaming({ id: `section-${section.id}`, title: section.label, lang: section.publicLanguage, hidden: section.hideLabel === true, blocks });
       return {
         section,
         node: (
           <section {...naming.section} className="page-section">
+            {naming.name}
             {/* The head runs to the stage: a section boundary is the
                 width of the page it opens. */}
             {naming.head ? <SectionHead level={2} id={`section-${section.id}`} title={section.label} lang={section.publicLanguage} action={editLink} /> : null}

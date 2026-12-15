@@ -3,6 +3,7 @@ import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { subscribeContentCollection } from '../../lib/contentSource.js';
 import { latestPublishedUpdates } from '../../lib/updateDates.js';
 import { PublicLink } from '../PublicLink.jsx';
+import { useBlockHeading } from './blockHeading.js';
 
 const linkClass = 'break-words underline underline-offset-4';
 
@@ -21,12 +22,13 @@ export function subscribeLatestUpdates(onNext) {
 
 export default function LatestUpdatesBlock({ block }) {
   const { text } = usePublicLanguage();
+  const Heading = `h${useBlockHeading().level}`;
   if (!block.updates?.length) return null;
   const heading = typeof block.label === 'string' ? block.label.trim() : '';
 
   return (
     <div>
-      {heading ? <h3 lang={block.publicLanguage} className="mb-sm font-heading text-h3 font-semibold">{heading}</h3> : null}
+      {heading ? <Heading lang={block.publicLanguage} className="mb-sm font-heading text-h3 font-semibold">{heading}</Heading> : null}
       <ul className="space-y-xs">
         {block.updates.map((update) => (
           <li key={update.id}>

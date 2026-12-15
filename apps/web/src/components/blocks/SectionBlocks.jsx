@@ -94,13 +94,14 @@ function renderBlocks(blocks, lead = false, side = false) {
 }
 
 /**
- * The blocks' own headings at `level`, and the first block's heading given
- * `leadId` (blockHeading.js). With neither, the blocks keep their defaults.
+ * The blocks' own headings at `level`. With `leadId`, the first block's
+ * heading is the section's h2 and carries that id (blockHeading.js). With
+ * neither, the blocks keep their defaults.
  */
 function withHeadings(nodes, level, leadId) {
   if (!level && !leadId) return nodes;
   return nodes.map((node, index) => (
-    <BlockHeadingContext.Provider key={node.key} value={{ level: level ?? 3, id: index === 0 ? leadId : undefined }}>
+    <BlockHeadingContext.Provider key={node.key} value={index === 0 && leadId ? { level: 2, id: leadId } : { level: level ?? 3 }}>
       {node}
     </BlockHeadingContext.Provider>
   ));

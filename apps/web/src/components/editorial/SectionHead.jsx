@@ -22,7 +22,7 @@
 // "Edit section" link (issue #198). It is drawn LAST in the head row, after
 // the running rule and the folio, so it is never above the heading.
 //
-// A section whose title is hidden draws no SectionHead at all; sectionNaming.js
+// A section whose title is hidden draws no SectionHead at all; ../sectionNaming.jsx
 // names it instead (issue #2018).
 import Motif, { useSectionDivider } from './Motif.jsx';
 import Rule from './Rule.jsx';

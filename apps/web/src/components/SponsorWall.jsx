@@ -32,7 +32,7 @@ import { useLocation } from 'react-router';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { useContent } from '../contexts/ContentContext.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
-import { sectionNaming } from './editorial/sectionNaming.js';
+import { sectionNaming } from './sectionNaming.jsx';
 import AssetImage from './media/AssetImage.jsx';
 import { isSafeHref } from '../lib/sanitizeHtml.js';
 import ExternalLink from './ExternalLink.jsx';
@@ -260,15 +260,17 @@ export default function SponsorWall({
  *
  * `action` is the section's edit link (issue #198), drawn in its head.
  *
- * @param {{ id: string, title: string, titleHidden?: boolean, level?: 2 | 3, lede?: string | null, action?: import('react').ReactNode }} props
+ * @param {{ id: string, title: string, lang?: string, titleHidden?: boolean, level?: 2 | 3, lede?: string | null, action?: import('react').ReactNode }} props
  */
-export function SponsorStrip({ id, title, titleHidden = false, level = 2, lede = null, action = null }) {
+export function SponsorStrip({ id, title, lang, titleHidden = false, level = 2, lede = null, action = null }) {
   const { organizationsData } = useContent();
   const visible = visibleOrganizations(organizationsData);
   if (visible.length === 0) return null;
+  const naming = sectionNaming({ id, title, lang, hidden: titleHidden });
 
   return (
-    <section {...sectionNaming({ id, title, hidden: titleHidden }).section} className="page-section">
+    <section {...naming.section} className="page-section">
+      {naming.name}
       {titleHidden ? null : <SectionHead level={level} id={id} title={title} action={action} />}
       {lede ? (
         <p className="mt-sm text-body text-text-secondary text-pretty">{lede}</p>

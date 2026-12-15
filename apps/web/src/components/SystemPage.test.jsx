@@ -436,15 +436,23 @@ describe('SystemPage links that lead nowhere', () => {
       ],
     };
     blocksBySection = {
-      promo: [{ section: 'promo', field: 'banner', blockType: 'banner', heading: 'Sponsor the summit', text: 'Reach every attendee.', order: 0 }],
+      promo: [
+        { section: 'promo', field: 'banner', blockType: 'banner', heading: 'Sponsor the summit', text: 'Reach every attendee.', order: 0 },
+        { section: 'promo', field: 'silver', blockType: 'sponsor_package', name: 'Silver', order: 1 },
+      ],
       packages: [{ section: 'packages', field: 'gold', blockType: 'sponsor_package', name: 'Gold', order: 0 }],
     };
     renderPage();
     expect(screen.queryByRole('heading', { name: 'promo label' })).not.toBeInTheDocument();
     const banner = screen.getByRole('heading', { name: 'Sponsor the summit' });
     expect(banner.tagName).toBe('H2');
-    expect(banner).toHaveAttribute('id', 'section-promo');
-    expect(screen.getByRole('region', { name: 'Sponsor the summit' })).toContainElement(banner);
+    const promo = screen.getByRole('region', { name: 'Sponsor the summit' });
+    expect(promo).toContainElement(banner);
+    // The section is the #section link's focus target, also before a lazy banner draws.
+    expect(promo).toHaveAttribute('id', 'section-promo');
+    expect(promo).toHaveAttribute('tabindex', '-1');
+    // Later blocks stay a level under the banner that names the section.
+    expect(within(promo).getByRole('heading', { name: 'Silver' }).tagName).toBe('H3');
 
     expect(screen.queryByRole('heading', { name: 'packages label' })).not.toBeInTheDocument();
     const packages = screen.getByRole('region', { name: 'packages label' });

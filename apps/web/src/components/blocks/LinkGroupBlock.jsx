@@ -20,6 +20,7 @@
 // underline at 40%, accent-strong on hover.
 import { PublicLink as Link } from '../PublicLink.jsx';
 import Folio from '../editorial/Folio.jsx';
+import { useBlockHeading } from './blockHeading.js';
 import { isSafeHref } from '../../lib/sanitizeHtml.js';
 import { internalRoutePath } from 'shared/languageUrls';
 
@@ -45,6 +46,7 @@ export default function LinkGroupBlock({ block, run }) {
 }
 
 function LinkGroups({ blocks }) {
+  const { level } = useBlockHeading();
   const groups = new Map();
   for (const block of blocks) {
     const name = block.group ?? '';
@@ -58,7 +60,7 @@ function LinkGroups({ blocks }) {
       {[...groups.entries()].map(([name, links]) => (
         <div key={name || 'ungrouped'}>
           {name ? (
-            <Folio as="h3" className="border-t-hairline border-t-rule-hairline pt-2xs">
+            <Folio as={`h${level}`} className="border-t-hairline border-t-rule-hairline pt-2xs">
               {name}
             </Folio>
           ) : null}
