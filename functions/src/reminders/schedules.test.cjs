@@ -165,6 +165,41 @@ test('approve turns the schedule on for the previewed wording and settings only'
   assert.equal(logs(db, 'approveReminderSchedule').length, 1);
 });
 
+test('a preview of unsaved settings renders them, writes nothing, and gives approve nothing it accepts (issue 2012)', async () => {
+  const db = seed();
+  const res = await call(db, { action: 'preview', unsaved: { ...SETTINGS, sendTime: '11:00' } });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.saved, false);
+  assert.deepEqual(res.body.samples.map((s) => s.offsetDays), [14, 7, 2]);
+  assert.equal(res.body.samples[1].fireAt, '2026-11-13T16:00:00.000Z');
+  assert.equal(res.body.wordingVersion, undefined);
+  assert.equal(res.body.settingsVersion, undefined);
+  assert.equal(db.read(SCHEDULES, 'speakers'), undefined);
+  assert.equal(db.ids('admin_logs').length, 0);
+
+  // Approve has nothing from that preview to accept.
+  const refused = await call(db, { action: 'approve', wordingVersion: res.body.wordingVersion, settingsVersion: res.body.settingsVersion });
+  assert.equal(refused.statusCode, 400);
+  assert.equal(db.read(SCHEDULES, 'speakers'), undefined);
+
+  // The save validator reads the unsaved settings; a blank due date is named in plain words.
+  const bad = await call(db, { action: 'preview', unsaved: { ...SETTINGS, offsetsDays: [0] } });
+  assert.equal(bad.statusCode, 400);
+  assert.equal(bad.body.error.message, (await call(db, { action: 'save', ...SETTINGS, offsetsDays: [0] })).body.error.message);
+  const noDue = await call(db, { action: 'preview', unsaved: { ...SETTINGS, dueAt: null } });
+  assert.equal(noDue.statusCode, 409);
+  assert.equal(noDue.body.error.message, 'Set a due date first.');
+
+  // A saved preview, then a save: that preview is stale.
+  await call(db, { action: 'save', ...SETTINGS });
+  const saved = (await call(db, { action: 'preview' })).body;
+  assert.equal(saved.saved, true);
+  await call(db, { action: 'save', ...SETTINGS, sendTime: '11:00' });
+  const stale = await call(db, { action: 'approve', wordingVersion: saved.wordingVersion, settingsVersion: saved.settingsVersion });
+  assert.equal(stale.statusCode, 409);
+  assert.equal(db.read(SCHEDULES, 'speakers').enabled, undefined);
+});
+
 test('approve refuses when no reminder is left before the due date', async () => {
   const db = seed();
   await call(db, { action: 'save', ...SETTINGS, dueAt: '2026-11-02T22:00:00.000Z' });

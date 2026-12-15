@@ -43,7 +43,7 @@ const {
   loadReminderTemplate,
   requireWritable,
 } = require('../speakers/reminderCore.cjs');
-const { windowOut, lastRunOut, readOpenedSettings, afterCommit: commitAnswer } = require('./scheduleCore.cjs');
+const { windowOut, lastRunOut, readOpenedSettings, previewSchedule, previewAnswer, afterCommit: commitAnswer } = require('./scheduleCore.cjs');
 const { ATTENDEE_ACTIONS } = require('./attendeeActions.cjs');
 const {
   SCHEDULES,
@@ -245,10 +245,11 @@ async function saveAction({ db, getConfig, now, log, actor, body }) {
   return afterCommit({ db, getConfig, now, log }, paused.committed);
 }
 
-async function previewAction({ db, getConfig, now, actor }) {
-  const [schedule, config, loaded, stores] = await Promise.all([
+async function previewAction({ db, getConfig, now, actor, body }) {
+  const [stored, config, loaded, stores] = await Promise.all([
     loadSchedule(db), getConfig(), loadReminderTemplate(db, now), loadReadinessStores(db),
   ]);
+  const { schedule, saved } = previewSchedule(stored, body, readSpeakerSettings);
   const timeZone = eventTimeZone(config);
   const nowMs = now();
   const plan = planFor(schedule, timeZone, nowMs);
@@ -275,7 +276,7 @@ async function previewAction({ db, getConfig, now, actor }) {
       ...out.delivered,
     };
   });
-  return {
+  return previewAnswer({
     schedule: SCHEDULE_ID,
     wordingVersion: wordingVersion(loaded.override),
     settingsVersion: settingsVersion(schedule),
@@ -283,7 +284,7 @@ async function previewAction({ db, getConfig, now, actor }) {
     audienceCount: audience.length,
     samples,
     previewedBy: actor.email,
-  };
+  }, saved);
 }
 
 async function approveAction({ db, getConfig, now, log, actor, body }) {

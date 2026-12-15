@@ -61,9 +61,29 @@ test.describe.serial('Scheduled reminders', () => {
     // A due date thirty days out, at 17:00 on the event clock.
     const due = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
     const dueField = page.getByRole('group', { name: 'Due date', exact: true });
+    const speakers = page.locator('section.admin-panel').filter({ has: page.getByRole('heading', { level: 2, name: 'Speakers' }) });
+
+    // No due date: Preview says so at the field, from the keyboard, and asks
+    // the server nothing (issue #2012).
+    const previews = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/reminderSchedules') && request.postDataJSON()?.action === 'preview') previews.push(request);
+    });
+    await speakers.getByRole('button', { name: 'Preview', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(dueField.getByLabel('Date', { exact: true })).toBeFocused();
+    await expect(dueField.getByText('Set a due date to preview the reminders.')).toBeVisible();
+    expect(previews).toHaveLength(0);
+
     await dueField.getByLabel('Date', { exact: true }).fill(due);
     await dueField.getByLabel('Time', { exact: true }).fill('17:00');
-    const speakers = page.locator('section.admin-panel').filter({ has: page.getByRole('heading', { level: 2, name: 'Speakers' }) });
+    // A valid date not yet saved previews as typed; nothing is saved or approved.
+    await speakers.getByRole('button', { name: 'Preview', exact: true }).click();
+    await expect(speakers.getByText('These settings are not saved yet.', { exact: false })).toBeVisible();
+    await expect(speakers.getByRole('heading', { name: '14-day reminder' })).toBeVisible();
+    await expect(speakers.getByRole('button', { name: 'Approve and turn on' })).toHaveCount(0);
+    await expect(page.getByTestId('schedule-state')).toHaveText('Scheduled speaker reminders are off.');
+
     await speakers.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Settings saved.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Result' })).toBeFocused();

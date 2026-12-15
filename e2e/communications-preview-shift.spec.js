@@ -1,5 +1,5 @@
 // Layout shift on the communication pages when a Preview is refused at
-// its fields (issue #2001), on Slow 4G with the cache off, at desktop and
+// its fields (issues #2001 and #2012), on Slow 4G with the cache off, at desktop and
 // phone width. The page load is scored without recent input; the field
 // messages appear after a press, which the browser scores as input.
 import { test, expect } from '@playwright/test';
@@ -49,6 +49,30 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['pho
     await expect(subject).toBeFocused();
     const after = await shift(page);
     console.log(`announcement email ${name} CLS after Preview: load ${after.load.toFixed(4)}, input ${after.input.toFixed(4)}`);
+    expect(shown(after.load)).toBe(0);
+  });
+
+  test(`the scheduled reminders page loads and previews without moving the page at ${name} width`, async ({ page, context }) => {
+    test.setTimeout(200_000);
+    await page.setViewportSize(viewport);
+    await signIn(page, ADMIN_EMAIL);
+    await page.addInitScript(watchShift);
+    await slowNetwork(context, page);
+    await page.goto('/admin/reminders/scheduled');
+    const speakers = page.locator('section.admin-panel').filter({ has: page.getByRole('heading', { level: 2, name: 'Speakers' }) });
+    const preview = speakers.getByRole('button', { name: 'Preview', exact: true });
+    await expect(preview).toBeVisible(SLOW_LOAD);
+    await expect(page.getByRole('heading', { level: 2, name: 'Attendees' })).toBeVisible(SLOW_LOAD);
+    const loaded = await shift(page);
+    console.log(`scheduled reminders ${name} load CLS ${loaded.load.toFixed(4)}`);
+    expect(shown(loaded.load)).toBe(0);
+
+    // Another spec may have set a due date; either answer is read-only.
+    await preview.click();
+    await expect(speakers.getByText('Set a due date to preview the reminders.')
+      .or(speakers.getByRole('heading', { name: /-day reminder$/ }).first())).toBeVisible(SLOW_LOAD);
+    const after = await shift(page);
+    console.log(`scheduled reminders ${name} CLS after Preview: load ${after.load.toFixed(4)}, input ${after.input.toFixed(4)}`);
     expect(shown(after.load)).toBe(0);
   });
 }
