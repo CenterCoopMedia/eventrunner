@@ -6,13 +6,20 @@ import {fileURLToPath} from 'node:url';
 const require=createRequire(import.meta.url);
 const {fixture,snapshot}=require('./fixture.cjs');
 const {emitAll}=require('../../scripts/lib/emit.cjs');
+const {runPorts}=require('../../scripts/dev/emulators.cjs');
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 export const GENERATED=process.env.GENERATED_DIR??path.join(os.tmpdir(),'eventrunner-video-generated');
-export async function seed() {
-  for(const [key,value] of Object.entries({FIRESTORE_EMULATOR_HOST:'127.0.0.1:8080',FIREBASE_AUTH_EMULATOR_HOST:'127.0.0.1:9099'})){
-    if(process.env[key]&&process.env[key]!==value)throw new Error(`Refusing nonlocal ${key}`);
-    process.env[key]=value;
+// The Admin SDK reaches production when these hosts are unset. Use the hosts
+// of this emulator run (scripts/dev/emulators.cjs), else firebase.json's ports.
+export function useEmulatorHosts() {
+  const ports=runPorts();
+  for(const [key,port] of [['FIRESTORE_EMULATOR_HOST',ports.firestore],['FIREBASE_AUTH_EMULATOR_HOST',ports.auth]]){
+    process.env[key]||=`127.0.0.1:${port}`;
+    if(!/^(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(process.env[key]))throw new Error(`Refusing nonlocal ${key}`);
   }
+}
+export async function seed() {
+  useEmulatorHosts();
   const functionRequire=createRequire(path.join(ROOT,'functions/package.json'));
   const {initializeApp,getApps}=functionRequire('firebase-admin/app');
   const {getFirestore}=functionRequire('firebase-admin/firestore');

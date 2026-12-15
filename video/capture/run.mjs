@@ -3,20 +3,31 @@ import {chromium,expect} from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {fileURLToPath} from 'node:url';
+import {createRequire} from 'node:module';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {secureContext,sanitize} from './privacy.mjs';
-import {seed} from './seed.mjs';
-process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:8080';
-process.env.FIREBASE_AUTH_EMULATOR_HOST='127.0.0.1:9099';
+import {seed,useEmulatorHosts} from './seed.mjs';
+useEmulatorHosts();
 process.env.E2E_MAIL_FILE??=fileURLToPath(new URL('../../e2e/.tmp/dev-mail.jsonl',import.meta.url));
-const {signIn}=await import('../../e2e/helpers.mjs');
+const {signIn,APP_BASE_URL,FUNCTIONS_ORIGIN}=await import('../../e2e/helpers.mjs');
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+// The app's dev server on this run's app URL. Inside an emulator run
+// (scripts/dev/emulators.cjs) it inherits the run's VITE_*_EMULATOR_PORT.
+process.env.VITE_FUNCTIONS_ORIGIN=FUNCTIONS_ORIGIN;
+const webRoot=path.resolve(root,'../apps/web');
+const {createServer}=await import(pathToFileURL(createRequire(path.join(webRoot,'package.json')).resolve('vite')).href);
 const requested=process.argv.includes('--format')?process.argv[process.argv.indexOf('--format')+1]:null;
 const only=process.argv.includes('--piece')?process.argv[process.argv.indexOf('--piece')+1]:null;
 const all=!only||only==='general-trailer';
 const fixtureHash=crypto.createHash('sha256').update(fs.readFileSync(new URL('fixture.cjs',import.meta.url))).digest('hex');
 const browser=await chromium.launch({chromiumSandbox:true});
+const appUrl=new URL(APP_BASE_URL);
+let devServer;
 try{
+// Tailwind finds its config and content globs from the working directory.
+process.chdir(webRoot);
+devServer=await createServer({root:webRoot,server:{host:appUrl.hostname,port:Number(appUrl.port),strictPort:true}});
+await devServer.listen();
 for(const format of requested?[requested]:['landscape','vertical']){
   await seed();
   const viewport=format==='landscape'?{width:1440,height:950}:{width:390,height:844};
@@ -24,7 +35,7 @@ for(const format of requested?[requested]:['landscape','vertical']){
   const manifestPath=path.join(out,'boxes.json');
   const manifest=fs.existsSync(manifestPath)?JSON.parse(fs.readFileSync(manifestPath,'utf8')):{};
   async function account(email){
-    const context=await browser.newContext({viewport,deviceScaleFactor:2,locale:'en-US',timezoneId:'America/New_York',reducedMotion:'reduce',serviceWorkers:'block',baseURL:'http://127.0.0.1:5173'});
+    const context=await browser.newContext({viewport,deviceScaleFactor:2,locale:'en-US',timezoneId:'America/New_York',reducedMotion:'reduce',serviceWorkers:'block',baseURL:APP_BASE_URL});
     const blocked=await secureContext(context);const page=await context.newPage();page.setDefaultTimeout(15000);
     page.on('pageerror',e=>console.error('Page error:',e.message));
     if(email)await signIn(page,email);
@@ -230,4 +241,4 @@ for(const format of requested?[requested]:['landscape','vertical']){
     await styledVisitor.context.close();
   }
 }
-}finally{await browser.close();}
+}finally{await devServer?.close();await browser.close();}

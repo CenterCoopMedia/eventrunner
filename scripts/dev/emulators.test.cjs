@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
+const path = require('node:path');
 const { PORT_SLOTS, freePorts, parseArgs, runAppUrl, runConfig, runEnv, runPorts, runTmpdir } = require('./emulators.cjs');
 
 const BASE = {
@@ -54,7 +55,7 @@ test('tests read the hosts of the run, and firebase.json outside one', () => {
   assert.equal(runAppUrl({ E2E_APP_URL: 'http://127.0.0.1:21004' }), 'http://127.0.0.1:21004');
 });
 
-test('the run gives its app URL, Functions host and own TMPDIR to its processes', (t) => {
+test('the run gives its app URL, Functions host, browser ports and own TMPDIR to its processes', (t) => {
   const { ports } = runConfig(BASE, {}, FREE);
   // The Storage emulator deletes os.tmpdir()/firebase/storage when it stops,
   // so two runs must never share a temporary directory.
@@ -68,6 +69,10 @@ test('the run gives its app URL, Functions host and own TMPDIR to its processes'
   assert.equal(added.EVENT_PUBLIC_URL, added.E2E_APP_URL);
   assert.equal(added.FUNCTIONS_EMULATOR_HOST, `127.0.0.1:${ports.functions}`);
   assert.equal(added.TMPDIR, first);
+  // A Vite dev server the command starts reads these (firebaseSettings.js, console/web/src/firebase.js).
+  assert.equal(added.VITE_AUTH_EMULATOR_PORT, String(ports.auth));
+  assert.equal(added.VITE_FIRESTORE_EMULATOR_PORT, String(ports.firestore));
+  assert.equal(added.VITE_STORAGE_EMULATOR_PORT, String(ports.storage));
   assert.equal(runEnv(ports, { E2E_APP_URL: 'http://127.0.0.1:4173' }, [], second).E2E_APP_URL, 'http://127.0.0.1:4173');
 });
 
@@ -82,10 +87,15 @@ test('free ports are distinct, below the ephemeral range and bindable', async ()
   }
 });
 
-test('exec takes the emulator list, project, app URL variables and one command', () => {
+test('exec takes the emulator list, project, config, app URL variables and one command', () => {
+  const root = path.resolve(__dirname, '../..');
   assert.deepEqual(
     parseArgs(['exec', '--only', 'firestore,storage', '--project', 'demo-x', '--app-url-env', 'A,B', 'vitest run']),
-    { only: 'firestore,storage', project: 'demo-x', appUrlEnv: ['A', 'B'], command: 'vitest run' },
+    { only: 'firestore,storage', project: 'demo-x', config: path.join(root, 'firebase.json'), appUrlEnv: ['A', 'B'], command: 'vitest run' },
+  );
+  assert.equal(
+    parseArgs(['exec', '--config', 'console/firebase.json', '--only', 'auth', '--project', 'demo-x', 'true']).config,
+    path.join(root, 'console/firebase.json'),
   );
   assert.throws(() => parseArgs(['exec', '--only', 'firestore', 'true']), /usage/);
   assert.throws(() => parseArgs(['exec', '--port', '1', '--only', 'firestore', '--project', 'p', 'true']), /Unknown option --port/);

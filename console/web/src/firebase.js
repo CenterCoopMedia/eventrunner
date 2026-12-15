@@ -3,6 +3,7 @@
 // project. Tests mock this module (src/test/setup.js).
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import { emulators } from '../../firebase.json';
 
 const config = {
   apiKey: import.meta.env.VITE_CONSOLE_FIREBASE_API_KEY,
@@ -15,5 +16,7 @@ const app = initializeApp(config);
 export const auth = getAuth(app);
 
 if (import.meta.env.DEV && import.meta.env.VITE_USE_EMULATORS === 'true') {
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  // The Auth port of an emulator run (scripts/dev/emulators.cjs), else console/firebase.json.
+  const authPort = Number(import.meta.env.VITE_AUTH_EMULATOR_PORT || emulators.auth.port);
+  connectAuthEmulator(auth, `http://127.0.0.1:${authPort}`, { disableWarnings: true });
 }
