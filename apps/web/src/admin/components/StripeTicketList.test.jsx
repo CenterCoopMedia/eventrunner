@@ -29,7 +29,34 @@ describe('StripeTicketList order filters', () => {
     await waitFor(() => expect(call).toHaveBeenCalled());
     fireEvent.change(screen.getByLabelText('Order state'), { target: { value: 'exception' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-    await waitFor(() => expect(call).toHaveBeenLastCalledWith('ticketingCommerceAdmin', { action: 'orders', limit: 25, status: 'exception' }));
+    await waitFor(() => expect(call).toHaveBeenLastCalledWith('ticketingCommerceAdmin', { action: 'orders', limit: 25, status: 'exception', created: 'newest' }));
+  });
+
+  it('sorts orders on the server by creation time and keeps the sort across filters and pages', async () => {
+    const call = vi.fn(async (_name, body) => ({ orders: [{ id: `ord-${body.created}-${body.cursor ? 2 : 1}`, purchaserEmail: 'buyer@example.org' }], nextCursor: body.cursor ? null : { createdAt: '2026-12-01T00:00:00.000Z', id: 'ord-1' } }));
+    render(<StripeTicketList call={call} kind="orders" catalog={null} timezone="UTC" refreshToken={0} onOpenOrder={vi.fn()} />);
+    const sort = await screen.findByRole('button', { name: 'Created' });
+    expect(sort.closest('th')).toHaveAttribute('aria-sort', 'descending');
+    expect(call).toHaveBeenLastCalledWith('ticketingCommerceAdmin', { action: 'orders', limit: 25, created: 'newest' });
+    expect(screen.getByRole('status')).toHaveTextContent('Showing 1 orders, newest first; more are available.');
+
+    sort.focus();
+    fireEvent.click(sort);
+    // The table stays while the reordered page loads, so focus stays on the control.
+    expect(sort).toBeInTheDocument();
+    await waitFor(() => expect(sort.closest('th')).toHaveAttribute('aria-sort', 'ascending'));
+    expect(sort).toHaveFocus();
+    await screen.findByRole('button', { name: 'View order ord-oldest-1 for buyer@example.org' });
+    expect(call).toHaveBeenLastCalledWith('ticketingCommerceAdmin', { action: 'orders', limit: 25, created: 'oldest' });
+
+    fireEvent.change(screen.getByLabelText('Refund state'), { target: { value: 'partial' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(call).toHaveBeenLastCalledWith('ticketingCommerceAdmin', { action: 'orders', limit: 25, refundStatus: 'partial', created: 'oldest' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more orders' }));
+    await screen.findByRole('button', { name: 'View order ord-oldest-2 for buyer@example.org' });
+    expect(call).toHaveBeenLastCalledWith('ticketingCommerceAdmin', {
+      action: 'orders', limit: 25, refundStatus: 'partial', created: 'oldest', cursor: { createdAt: '2026-12-01T00:00:00.000Z', id: 'ord-1' },
+    });
   });
 
   it('retries a stalled orders read without letting the old response replace it', async () => {
@@ -45,7 +72,7 @@ describe('StripeTicketList order filters', () => {
       const retry = screen.getByRole('button', { name: 'Try again' });
       await act(async () => fireEvent.click(retry));
       expect(screen.getByText('current@example.org')).toBeVisible();
-      expect(call.mock.calls).toEqual(Array(2).fill(['ticketingCommerceAdmin', { action: 'orders', limit: 25 }]));
+      expect(call.mock.calls).toEqual(Array(2).fill(['ticketingCommerceAdmin', { action: 'orders', limit: 25, created: 'newest' }]));
 
       await act(async () => reply({ orders: [{ id: 'ord-old', purchaserEmail: 'stale@example.org' }] }));
       expect(screen.getByText('current@example.org')).toBeVisible();

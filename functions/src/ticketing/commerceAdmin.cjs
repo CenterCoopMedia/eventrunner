@@ -248,6 +248,22 @@ function matchesFilters(row, body, kind) {
     .some((value) => typeof value === 'string' && value.toLowerCase().includes(search));
 }
 
+// Orders list by creation time, newest first unless `created` is 'oldest',
+// with the document id breaking ties; every order is written with createdAt
+// (stripeCheckout.cjs). The (provider, createdAt, __name__) indexes are in
+// firestore.indexes.json. An order cursor is { createdAt, id } of that row.
+function orderPage(query, body) {
+  const created = body.created === undefined ? 'newest' : body.created;
+  if (created !== 'newest' && created !== 'oldest') fail(400, 'bad-request', 'Sort orders by newest or oldest.');
+  const direction = created === 'newest' ? 'desc' : 'asc';
+  query = query.orderBy('createdAt', direction).orderBy('__name__', direction);
+  if (!body.cursor) return query;
+  const { createdAt, id } = body.cursor;
+  const at = typeof createdAt === 'string' ? new Date(createdAt) : null;
+  if (!at || Number.isNaN(at.getTime())) fail(400, 'bad-request', 'Page reference must come from the previous page.');
+  return query.startAfter(at, idOf(id, 'Page reference'));
+}
+
 // The cursor identifies the last examined row, including when filters skip a
 // page. Bounded scans keep admin searches predictable without creating an index
 // for every combination of optional filters. No page claims to count all hits.
@@ -255,9 +271,12 @@ async function listCommerce({ db, provider, body, kind }) {
   const limit = body.limit === undefined ? 25 : Number(body.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE) fail(400, 'bad-request', `Choose a page size from 1 to ${MAX_PAGE}.`);
   const isOrders = kind === 'orders';
-  const field = isOrders ? 'id' : 'externalId';
-  let query = db.collection(isOrders ? ORDERS : TICKETS).where('provider', '==', 'stripe').orderBy(field);
-  if (body.cursor) query = query.startAfter(idOf(body.cursor, 'Page reference'));
+  let query = db.collection(isOrders ? ORDERS : TICKETS).where('provider', '==', 'stripe');
+  if (isOrders) query = orderPage(query, body);
+  else {
+    query = query.orderBy('externalId');
+    if (body.cursor) query = query.startAfter(idOf(body.cursor, 'Page reference'));
+  }
   const snap = await query.limit(MAX_SCAN + 1).get();
   const rows = [];
   let examined = 0;
@@ -266,7 +285,7 @@ async function listCommerce({ db, provider, body, kind }) {
   for (const doc of snap.docs.slice(0, MAX_SCAN)) {
     const row = { ...doc.data(), id: doc.id };
     examined += 1;
-    last = row[field] || doc.id;
+    last = isOrders ? { createdAt: iso(row.createdAt), id: doc.id } : row.externalId || doc.id;
     let inScope = false;
     if (isOrders) inScope = scopeMatches(row, provider);
     else if (safeDocId(row.orderId)) {
