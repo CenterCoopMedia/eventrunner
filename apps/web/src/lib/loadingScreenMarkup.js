@@ -64,10 +64,18 @@ const SCRIPT = `(() => {
   const endNow = () => end(true);
   inputs.forEach((type) => addEventListener(type, endNow, { capture: true, passive: true }));
   document.addEventListener('visibilitychange', endNow);
+  // A lost logo cancels its own animation; the rest still play out.
   const entrance = typeof intro.getAnimations === 'function'
-    ? Promise.all(intro.getAnimations({ subtree: true }).map((animation) => animation.finished)).catch(() => {})
+    ? Promise.all(intro.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})))
     : Promise.resolve();
-  const drawn = () => !document.getElementById('app-boot');
+  // This runs before the parser reaches #app-boot, so the app has drawn
+  // only once the boot screen has been seen and is gone, or the document
+  // is parsed without one.
+  let bootSeen = false;
+  const drawn = () => {
+    if (document.getElementById('app-boot')) { bootSeen = true; return false; }
+    return bootSeen || document.readyState !== 'loading';
+  };
   let ready;
   const appDrawn = new Promise((resolve) => { ready = resolve; });
   // A boot screen that offers its reload button is stuck: the intro gives
@@ -82,15 +90,14 @@ const SCRIPT = `(() => {
     const words = document.querySelector('#app-boot > p')?.textContent ?? '';
     if (wait.textContent !== words) wait.textContent = words;
   };
-  const observer = new MutationObserver(() => { if (drawn()) ready(); else if (stuck()) end(true); else mirror(); });
-  // This runs before the parser reaches #app-boot, so the check waits
-  // until the document is parsed; the app may already have drawn by then.
-  const watch = () => {
-    if (drawn()) ready();
-    else if (stuck()) end(true);
-    else { mirror(); observer.observe(document.getElementById('root') || document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] }); }
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch, { once: true }); else watch();
+  // Watched from the start, not from DOMContentLoaded: a stalled module
+  // request holds that event back, and the boot screen's late message and
+  // reload button must still come through.
+  const check = () => { if (drawn()) ready(); else if (stuck()) end(true); else mirror(); };
+  const observer = new MutationObserver(check);
+  observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check, { once: true });
+  check();
   Promise.all([entrance, appDrawn]).then(() => end(false));
 })();`;
 

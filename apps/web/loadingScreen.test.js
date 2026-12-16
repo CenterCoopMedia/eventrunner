@@ -80,6 +80,32 @@ describe('loadingScreenHtml', () => {
     }
   });
 
+  it('shows the boot screen\'s late words and button while a stalled module holds the parse open', async () => {
+    const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
+    document.body.innerHTML = `${html.replace(/<script>[\s\S]*?<\/script>/g, '')}<div id="root"></div>`;
+    sessionStorage.clear();
+    const savedMatchMedia = globalThis.matchMedia;
+    globalThis.matchMedia = () => ({ matches: true });
+    Object.defineProperty(document, 'readyState', { configurable: true, get: () => 'loading' });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    try {
+      scripts.forEach((script) => new Function(script)());
+      document.getElementById('root').innerHTML = '<div id="app-boot"><p aria-hidden="true"></p><button hidden>Reload this page</button></div>';
+      await settle();
+      // No DOMContentLoaded: the entry module has not arrived.
+      document.querySelector('#app-boot > p').textContent = 'Opening this site…';
+      await settle();
+      expect(document.querySelector('#site-intro .site-intro__wait').textContent).toBe('Opening this site…');
+      document.querySelector('#app-boot button').hidden = false;
+      await settle();
+      expect(document.getElementById('site-intro')).toBeNull();
+    } finally {
+      globalThis.matchMedia = savedMatchMedia;
+      delete document.readyState;
+    }
+  });
+
   it('gives way at once when the boot screen offers its reload button', async () => {
     const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);

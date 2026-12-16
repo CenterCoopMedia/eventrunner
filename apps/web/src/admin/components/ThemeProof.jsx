@@ -515,7 +515,7 @@ function playIntro(root, html) {
   };
   INTRO_ENDS.forEach((type) => view.addEventListener(type, remove, { capture: true, passive: true }));
   const animations = typeof intro.getAnimations === 'function' ? intro.getAnimations({ subtree: true }) : [];
-  Promise.all(animations.map((animation) => animation.finished)).catch(() => {}).then(() => {
+  Promise.all(animations.map((animation) => animation.finished.catch(() => {}))).then(() => {
     if (!intro.isConnected) return;
     intro.addEventListener('transitionend', remove, { once: true });
     intro.dataset.introState = 'leaving';
