@@ -63,7 +63,8 @@ describe('ComingSoon', () => {
     unmount();
     state.eventConfig = { ...EVENT, comingSoonPage: { labelStyle: 'tag', labelSize: 'large', labelTilt: 'left' } };
     const tagged = page();
-    expect(screen.getByText('Coming soon')).toHaveClass('bg-accent', 'text-surface', '-rotate-2');
+    expect(screen.getByText('Coming soon')).toHaveClass('bg-accent', 'text-surface');
+    expect(screen.getByText('Coming soon').style.rotate).toBe('-2deg');
     expect(screen.getByText('Coming soon').parentElement).toHaveClass('text-lead');
     tagged.unmount();
     state.eventConfig = { ...EVENT, comingSoonPage: { labelStyle: 'hidden' } };

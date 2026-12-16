@@ -46,9 +46,10 @@ function text(value) {
 }
 
 // The label's size and lean (#2090, shared/comingSoonPage). A lean is a
-// still turn, never a motion, so reduced motion has nothing to stop.
+// still turn, never a motion, so reduced motion has nothing to stop. It is
+// an inline style, which costs the public stylesheet no bytes.
 const LABEL_SIZES = { small: 'text-caption', medium: 'text-body', large: 'text-lead' };
-const LABEL_TILTS = { none: '', left: '-rotate-2', right: 'rotate-2' };
+const LABEL_TILTS = { left: '-2deg', right: '2deg' };
 
 export default function ComingSoon() {
   const { eventConfig, theme } = useEventConfig();
@@ -96,7 +97,7 @@ export default function ComingSoon() {
           {page.labelStyle === 'tag' ? (
             // The tag takes the filled action's own pair, accent under
             // surface text, which the theme keeps readable in both modes.
-            <span className={`inline-block rounded-brand bg-accent px-xs py-3xs text-surface ${LABEL_TILTS[page.labelTilt]}`.trimEnd()}>{page.label}</span>
+            <span className="inline-block rounded-brand bg-accent px-xs py-3xs text-surface" style={{ rotate: LABEL_TILTS[page.labelTilt] }}>{page.label}</span>
           ) : page.label}
         </p>
       )}
