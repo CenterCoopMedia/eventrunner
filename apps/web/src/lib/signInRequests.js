@@ -171,11 +171,14 @@ export async function verifyOtp({ challengeId, email, code }, setUser) {
   const google = pendingGoogle;
   pendingGoogle = null;
   if (google && refreshedUser?.email?.toLowerCase() === google.email) {
-    // The person is signed in either way; a refused link (for example, a
+    // The person is signed in either way. A refused link (for example, a
     // Google account already linked to another account) leaves Google
-    // sign-in as it was.
-    await linkWithCredential(refreshedUser, google.credential)
-      .catch((error) => console.warn('Google could not be added to this account.', error?.code));
+    // sign-in as it was, and the result says so.
+    const linked = await linkWithCredential(refreshedUser, google.credential).then(() => true, (error) => {
+      console.warn('Google could not be added to this account.', error?.code);
+      return false;
+    });
+    if (!linked) return { ...credential, googleNotLinked: true };
   }
   return credential;
 }

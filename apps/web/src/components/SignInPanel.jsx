@@ -214,8 +214,10 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
     }
     setBusy('verify');
     try {
-      await verifyOtpCode({ challengeId, email, code: digits });
-      showToast(text('Signed in.', 'Sesión iniciada.'));
+      const result = await verifyOtpCode({ challengeId, email, code: digits });
+      showToast(result?.googleNotLinked
+        ? text('Signed in. Google could not be added to this account, so keep using an emailed code.', 'Sesión iniciada. No se pudo agregar Google a esta cuenta; sigue usando un código por correo.')
+        : text('Signed in.', 'Sesión iniciada.'));
       onSignedIn?.();
     } catch (err) {
       failWith('code', err);
