@@ -162,6 +162,9 @@ export const DOCKET = Object.freeze([
     icon: 'content',
     items: [
       { to: 'pages', label: 'Pages', tier: 'staff' },
+      // What visitors see before the site opens (issue #2090): organizers
+      // look for it beside the pages, not under Unpublished changes.
+      { to: 'coming-soon', label: 'Coming-soon page', tier: 'staff' },
       { to: 'updates', label: 'Updates', tier: 'staff' },
       { to: 'timeline', label: 'Timeline', tier: 'staff' },
       { to: 'media', label: 'Media', tier: 'staff' },

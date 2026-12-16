@@ -229,6 +229,12 @@ describe('the admin overview', () => {
       .toEqual({ action: 'reviewCount' });
   });
 
+  it('links to the coming-soon page editor (issue 2090)', async () => {
+    fetch.mockImplementation(async () => okResponse(STATS));
+    await renderAt('/admin');
+    expect(await screen.findByRole('link', { name: 'Edit the coming-soon page' })).toHaveAttribute('href', '/admin/coming-soon');
+  });
+
   it('takes the singular at one, and shows the line even when the figures fail', async () => {
     fetch.mockImplementation(async (url) => (String(url).endsWith('/invoiceAdmin')
       ? okResponse({ count: 1 })
@@ -654,6 +660,7 @@ describe('the admin overview', () => {
       expect(stops.map((el) => el.getAttribute('aria-label') ?? visibleText(el))).toEqual([
         'Refresh figures',
         'Review changes',
+        'Edit the coming-soon page',
         'Manage attendees',
         'Open ticketing',
         'Manage speakers',

@@ -8,7 +8,7 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { COMING_SOON_DEFAULT_LABEL, COMING_SOON_DEFAULT_MESSAGE } from 'shared/comingSoonPage';
+import { COMING_SOON_DEFAULT_LABEL, COMING_SOON_DEFAULT_MESSAGE, COMING_SOON_LABEL_CHOICES } from 'shared/comingSoonPage';
 import { COMING_SOON_TEXT_LIMITS, comingSoonPageErrors } from 'shared/comingSoonPageSchema';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -38,6 +38,9 @@ import { EditHold } from '../editHold.jsx';
 const FORM_ID = 'admin-coming-soon';
 const LABELS = {
   'comingSoonPage.label': 'Label',
+  'comingSoonPage.labelStyle': 'Label style',
+  'comingSoonPage.labelSize': 'Label size',
+  'comingSoonPage.labelTilt': 'Tag lean',
   'comingSoonPage.headline': 'Headline',
   'comingSoonPage.message': 'Message',
   'comingSoonPage.image': 'Image',
@@ -58,6 +61,28 @@ const LAYOUT_OPTIONS = [
   { value: 'background', label: 'Behind the whole page' },
 ];
 
+const LABEL_STYLE_OPTIONS = [
+  { value: 'text', label: 'Plain text' },
+  { value: 'tag', label: 'Tag in the accent color' },
+  { value: 'hidden', label: 'Hidden' },
+];
+const LABEL_SIZE_OPTIONS = [
+  { value: 'small', label: 'Small' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'large', label: 'Large' },
+];
+const LABEL_TILT_OPTIONS = [
+  { value: 'none', label: 'Straight' },
+  { value: 'left', label: 'Leaning left' },
+  { value: 'right', label: 'Leaning right' },
+];
+
+/** A stored choice, or the shared default (shared/comingSoonPage). */
+function choice(page, key) {
+  const choices = COMING_SOON_LABEL_CHOICES[key];
+  return choices.includes(page?.[key]) ? page[key] : choices[0];
+}
+
 function percent(value) {
   return Number.isInteger(value) && value >= 0 && value <= 100 ? value : 50;
 }
@@ -70,6 +95,9 @@ function str(value) {
 export function toForm(page) {
   return {
     label: str(page?.label),
+    labelStyle: choice(page, 'labelStyle'),
+    labelSize: choice(page, 'labelSize'),
+    labelTilt: choice(page, 'labelTilt'),
     headline: str(page?.headline),
     message: str(page?.message),
     image: str(page?.image),
@@ -95,6 +123,10 @@ export function toPage(form) {
   const image = orNull(form.image);
   return {
     label: orNull(form.label),
+    labelStyle: form.labelStyle,
+    // Size and lean go with a label that shows; a lean only with a tag.
+    labelSize: form.labelStyle === 'hidden' ? null : form.labelSize,
+    labelTilt: form.labelStyle === 'tag' ? form.labelTilt : null,
     headline: orNull(form.headline),
     message: orNull(form.message),
     image,
@@ -259,91 +291,151 @@ export default function AdminComingSoon() {
         <ServerErrorSummary error={error} errorRef={errorRef} />
 
         <div className="grid items-start gap-md xl:grid-cols-2">
-          <Panel title="Page text" description="The dates, place and tagline come from Event settings.">
-            <div className="flex flex-col gap-md">
-              <TextField
-                label="Label"
-                hint={`The small line above the headline. Blank shows “${COMING_SOON_DEFAULT_LABEL}”.`}
-                value={form.label}
-                onChange={(value) => set('label', value)}
-                placeholder={COMING_SOON_DEFAULT_LABEL}
-                maxLength={COMING_SOON_TEXT_LIMITS.label}
-                error={errorFor('label')}
-                optional
-              />
-              <TextField
-                label="Headline"
-                hint="Blank shows the event name."
-                value={form.headline}
-                onChange={(value) => set('headline', value)}
-                placeholder={name}
-                maxLength={COMING_SOON_TEXT_LIMITS.headline}
-                error={errorFor('headline')}
-                optional
-              />
-              <RichTextEditor
-                label="Message"
-                help={`Blank shows: “${COMING_SOON_DEFAULT_MESSAGE}”`}
-                value={form.message}
-                onChange={(value) => set('message', value)}
-                onNormalize={normalizeMessage}
-                error={errorFor('message')}
-              />
-            </div>
-          </Panel>
-          <ComingSoonPreview page={draft} />
-          <Panel title="Image" description="An optional picture beside the text or behind the whole page.">
-            <div className="flex flex-col gap-md">
-              <ImagePicker
-                label="Image"
-                folder="cms-images"
-                value={form.image}
-                // A typed path is a different picture too, so its description
-                // clears. Spaces around a path do not make it a different picture.
-                onChange={(value) => setForm((current) => ({
-                  ...current,
-                  image: value,
-                  alt: value.trim() === current.image.trim() ? current.alt : '',
-                }))}
-                onSelectionChange={(value, libraryAlt) => setForm((current) => ({
-                  ...current,
-                  image: value,
-                  // A different picture takes the library's description, even
-                  // none, so the old picture's description never describes it.
-                  alt: libraryAlt,
-                }))}
-                error={errorFor('image')}
-              />
-              {form.image.trim() ? (
+          <div className="flex min-w-0 flex-col gap-md">
+            <Panel title="Page text" description="The dates, place and tagline come from Event settings.">
+              <div className="flex flex-col gap-md">
                 <TextField
-                  label="Image description"
-                  hint="What the picture shows, for visitors who cannot see it."
-                  value={form.alt}
-                  onChange={(value) => set('alt', value)}
-                  maxLength={COMING_SOON_TEXT_LIMITS.alt}
-                  error={errorFor('alt')}
+                  label="Label"
+                  hint={`The small line above the headline. Blank shows “${COMING_SOON_DEFAULT_LABEL}”.`}
+                  value={form.label}
+                  onChange={(value) => set('label', value)}
+                  placeholder={COMING_SOON_DEFAULT_LABEL}
+                  maxLength={COMING_SOON_TEXT_LIMITS.label}
+                  error={errorFor('label')}
+                  optional
                 />
-              ) : null}
-              {form.image.trim() ? (
+                <div className="grid gap-md sm:grid-cols-3">
+                  <SelectField
+                    label="Label style"
+                    hint="A tag fills the label with the site's accent color."
+                    value={form.labelStyle}
+                    onChange={(value) => set('labelStyle', value)}
+                    options={LABEL_STYLE_OPTIONS}
+                    error={errorFor('labelStyle')}
+                  />
+                  {form.labelStyle === 'hidden' ? null : (
+                    <SelectField
+                      label="Label size"
+                      value={form.labelSize}
+                      onChange={(value) => set('labelSize', value)}
+                      options={LABEL_SIZE_OPTIONS}
+                      error={errorFor('labelSize')}
+                    />
+                  )}
+                  {form.labelStyle === 'tag' ? (
+                    <SelectField
+                      label="Tag lean"
+                      hint="A slight turn, as if placed by hand."
+                      value={form.labelTilt}
+                      onChange={(value) => set('labelTilt', value)}
+                      options={LABEL_TILT_OPTIONS}
+                      error={errorFor('labelTilt')}
+                    />
+                  ) : null}
+                </div>
+                <TextField
+                  label="Headline"
+                  hint="Blank shows the event name."
+                  value={form.headline}
+                  onChange={(value) => set('headline', value)}
+                  placeholder={name}
+                  maxLength={COMING_SOON_TEXT_LIMITS.headline}
+                  error={errorFor('headline')}
+                  optional
+                />
+                <RichTextEditor
+                  label="Message"
+                  help={`Blank shows: “${COMING_SOON_DEFAULT_MESSAGE}”`}
+                  value={form.message}
+                  onChange={(value) => set('message', value)}
+                  onNormalize={normalizeMessage}
+                  error={errorFor('message')}
+                />
+              </div>
+            </Panel>
+            <Panel title="Image" description="An optional picture beside the text or behind the whole page. Its layout, fade and focal point are under the preview.">
+              <div className="flex flex-col gap-md">
                 <ImagePicker
-                  label="Image for dark mode (optional)"
+                  label="Image"
                   folder="cms-images"
-                  hint="Shown in place of the image when the site is dark, under the same description. Leave it empty to use the image in both modes."
-                  value={droppedDark ? '' : form.imageDark}
-                  onChange={(value) => set('imageDark', value)}
-                  onSelectionChange={(value) => set('imageDark', value)}
-                  error={errorFor('imageDark')}
+                  value={form.image}
+                  // A typed path is a different picture too, so its description
+                  // clears. Spaces around a path do not make it a different picture.
+                  onChange={(value) => setForm((current) => ({
+                    ...current,
+                    image: value,
+                    alt: value.trim() === current.image.trim() ? current.alt : '',
+                  }))}
+                  onSelectionChange={(value, libraryAlt) => setForm((current) => ({
+                    ...current,
+                    image: value,
+                    // A different picture takes the library's description, even
+                    // none, so the old picture's description never describes it.
+                    alt: libraryAlt,
+                  }))}
+                  error={errorFor('image')}
                 />
-              ) : null}
-              {droppedDark ? (
-                <DroppedDarkImageNote onRestore={() => setForm((current) => ({
-                  ...current,
-                  image: baseline.current.form.image,
-                  alt: baseline.current.form.alt,
-                }))} />
-              ) : null}
+                {form.image.trim() ? (
+                  <TextField
+                    label="Image description"
+                    hint="What the picture shows, for visitors who cannot see it."
+                    value={form.alt}
+                    onChange={(value) => set('alt', value)}
+                    maxLength={COMING_SOON_TEXT_LIMITS.alt}
+                    error={errorFor('alt')}
+                  />
+                ) : null}
+                {form.image.trim() ? (
+                  <ImagePicker
+                    label="Image for dark mode (optional)"
+                    folder="cms-images"
+                    hint="Shown in place of the image when the site is dark, under the same description. Leave it empty to use the image in both modes."
+                    value={droppedDark ? '' : form.imageDark}
+                    onChange={(value) => set('imageDark', value)}
+                    onSelectionChange={(value) => set('imageDark', value)}
+                    error={errorFor('imageDark')}
+                  />
+                ) : null}
+                {droppedDark ? (
+                  <DroppedDarkImageNote onRestore={() => setForm((current) => ({
+                    ...current,
+                    image: baseline.current.form.image,
+                    alt: baseline.current.form.alt,
+                  }))} />
+                ) : null}
+              </div>
+            </Panel>
+            <Panel title="Buttons">
+              <div className="flex flex-col gap-sm">
+                <Switch
+                  label="Show the registration button"
+                  hint="Shows when registration has a link in Event settings."
+                  checked={form.showRegistration}
+                  onChange={(checked) => set('showRegistration', checked)}
+                />
+                <Switch
+                  label="Show the pitch button"
+                  hint="Shows while the pitch call is open."
+                  checked={form.showPitch}
+                  onChange={(checked) => set('showPitch', checked)}
+                />
+                <Switch
+                  label="Put the buttons before the message"
+                  hint="Shows the buttons under the dates, so visitors find them before a long message. Off keeps them after the message."
+                  checked={form.actionsFirst}
+                  onChange={(checked) => set('actionsFirst', checked)}
+                />
+              </div>
+            </Panel>
+          </div>
+          {/* The picture's placement sits under the preview, and from 1280px
+              the two stay in view while the form beside them scrolls, so a
+              slider's effect shows as it moves (issue #2090). */}
+          <div className="admin-coming-soon-look">
+            <ComingSoonPreview page={draft}>
               {form.image.trim() ? (
-                <>
+                <fieldset className="admin-coming-soon-look__controls">
+                  <legend className="admin-page-preview__title">Image placement</legend>
                   <SelectField
                     label="Layout"
                     hint="Beside the text, the picture stacks above it on a phone."
@@ -372,32 +464,10 @@ export default function AdminComingSoon() {
                     value={form.imageFocusY}
                     onChange={(value) => set('imageFocusY', value)}
                   />
-                </>
+                </fieldset>
               ) : null}
-            </div>
-          </Panel>
-          <Panel title="Buttons">
-            <div className="flex flex-col gap-sm">
-              <Switch
-                label="Show the registration button"
-                hint="Shows when registration has a link in Event settings."
-                checked={form.showRegistration}
-                onChange={(checked) => set('showRegistration', checked)}
-              />
-              <Switch
-                label="Show the pitch button"
-                hint="Shows while the pitch call is open."
-                checked={form.showPitch}
-                onChange={(checked) => set('showPitch', checked)}
-              />
-              <Switch
-                label="Put the buttons before the message"
-                hint="Shows the buttons under the dates, so visitors find them before a long message. Off keeps them after the message."
-                checked={form.actionsFirst}
-                onChange={(checked) => set('actionsFirst', checked)}
-              />
-            </div>
-          </Panel>
+            </ComingSoonPreview>
+          </div>
         </div>
 
         <SaveBar

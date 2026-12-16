@@ -13,6 +13,15 @@
 // Where the image sits: behind the whole page, or beside the text.
 const COMING_SOON_IMAGE_LAYOUTS = Object.freeze(['background', 'left', 'right']);
 const COMING_SOON_DEFAULT_IMAGE_LAYOUT = 'right';
+// The small line above the headline (#2090): its size, a plain line or a
+// filled tag in the accent color, or hidden; a tag may lean a little, as if
+// placed by hand. The first value of each is the default. Medium is one step
+// above the caption size the line had before it could be set.
+const COMING_SOON_LABEL_CHOICES = Object.freeze({
+  labelSize: Object.freeze(['medium', 'small', 'large']),
+  labelStyle: Object.freeze(['text', 'tag', 'hidden']),
+  labelTilt: Object.freeze(['none', 'left', 'right']),
+});
 // Percent settings: the fade over a background image, and the point of the
 // picture a crop keeps in view.
 const COMING_SOON_PERCENT_KEYS = Object.freeze(['imageFade', 'imageFocusX', 'imageFocusY']);
@@ -74,6 +83,9 @@ function resolveComingSoonPage(page, eventName) {
     imageFade: percent(source.imageFade, COMING_SOON_DEFAULT_FADE),
     imageFocusX: percent(source.imageFocusX, COMING_SOON_DEFAULT_FOCUS),
     imageFocusY: percent(source.imageFocusY, COMING_SOON_DEFAULT_FOCUS),
+    ...Object.fromEntries(Object.entries(COMING_SOON_LABEL_CHOICES).map(([key, choices]) => (
+      [key, choices.includes(source[key]) ? source[key] : choices[0]]
+    ))),
     showRegistration: source.showRegistration !== false,
     showPitch: source.showPitch !== false,
     // The buttons come before the message only when an organizer asks (#2006).
@@ -85,6 +97,7 @@ module.exports = {
   COMING_SOON_DEFAULT_LABEL,
   COMING_SOON_DEFAULT_MESSAGE,
   COMING_SOON_IMAGE_LAYOUTS,
+  COMING_SOON_LABEL_CHOICES,
   COMING_SOON_PERCENT_KEYS,
   isPlainObject,
   resolveComingSoonPage,

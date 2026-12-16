@@ -276,6 +276,31 @@ body:has(dialog:modal) .admin-tour {
   .admin-branding-preview { position: sticky; top: calc(var(--admin-control-height) + var(--space-3xl)); }
 }
 
+/* The coming-soon editor's preview and the image placement under it
+   (issue #2090). From 1280px the column stays in view beside the form and
+   the preview region gives up height first, so the sliders stay on screen
+   with the picture they change. */
+.admin-coming-soon-look { min-width: 0; }
+.admin-coming-soon-look__controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-sm) var(--space-md);
+  min-width: 0;
+  margin: var(--space-xs) 0 0;
+  padding: 0;
+  border: 0;
+}
+.admin-coming-soon-look__controls > legend { margin-bottom: var(--space-xs); }
+@media (min-width: 1280px) {
+  .admin-coming-soon-look {
+    position: sticky;
+    top: calc(var(--admin-control-height) + var(--space-3xl));
+  }
+  .admin-coming-soon-look .admin-page-preview__region {
+    max-height: max(14rem, calc(100svh - 30rem));
+  }
+}
+
 
 /* Admin pages fill the workspace on one grid and set no maximum width. */
 .admin-stone { --font-heading: var(--admin-font-ui); }

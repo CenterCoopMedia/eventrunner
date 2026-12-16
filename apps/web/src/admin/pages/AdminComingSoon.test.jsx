@@ -33,7 +33,7 @@ vi.mock('../components/RichTextEditor.jsx', async () => {
 vi.mock('../editHold.jsx', () => ({ EditHold: ({ children }) => children }));
 const previewed = vi.hoisted(() => ({ page: null }));
 vi.mock('../components/ComingSoonPreview.jsx', () => ({
-  default: ({ page }) => { previewed.page = page; return null; },
+  default: ({ page, children }) => { previewed.page = page; return children ?? null; },
 }));
 
 import AdminComingSoon, { toForm, toPage } from './AdminComingSoon.jsx';
@@ -54,13 +54,14 @@ beforeEach(() => {
 describe('AdminComingSoon', () => {
   it('opens an unedited site with blank fields, both buttons on and nothing to save', () => {
     page();
-    expect(screen.getByLabelText(/^Label/)).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: /^Label/ })).toHaveValue('');
     expect(screen.getByLabelText(/^Headline/)).toHaveAttribute('placeholder', 'Example Summit');
     expect(screen.getByRole('switch', { name: 'Show the registration button' })).toBeChecked();
     expect(screen.getByRole('switch', { name: 'Show the pitch button' })).toBeChecked();
     expect(saveBar()).toBeNull();
     expect(previewed.page).toEqual({
-      label: null, headline: null, message: null, image: null, imageDark: null, alt: null,
+      label: null, labelStyle: 'text', labelSize: 'medium', labelTilt: null,
+      headline: null, message: null, image: null, imageDark: null, alt: null,
       imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
       showRegistration: true, showPitch: true, actionsFirst: false,
     });
@@ -69,7 +70,7 @@ describe('AdminComingSoon', () => {
 
   it('sends only the edited fields, with the stored values the server compares', async () => {
     page();
-    fireEvent.change(screen.getByLabelText(/^Label/), { target: { value: 'Opening in spring' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /^Label/ }), { target: { value: 'Opening in spring' } });
     fireEvent.click(screen.getByRole('switch', { name: 'Show the pitch button' }));
     expect(previewed.page).toMatchObject({ label: 'Opening in spring', showPitch: false });
     fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));
@@ -84,7 +85,7 @@ describe('AdminComingSoon', () => {
   // #2002: this editor writes the live settings, not a draft.
   it('says beside Save changes that saving updates the live site', () => {
     page();
-    fireEvent.change(screen.getByLabelText(/^Label/), { target: { value: 'Opening in spring' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /^Label/ }), { target: { value: 'Opening in spring' } });
     const save = within(saveBar()).getByRole('button', { name: 'Save changes' });
     expect(save).toHaveAccessibleDescription('Saving updates the live site.');
     expect(within(saveBar()).getByText('Saving updates the live site.')).toBeVisible();
@@ -119,7 +120,7 @@ describe('AdminComingSoon', () => {
 
   it('round-trips stored values through the form unchanged', () => {
     const stored = {
-      label: 'Soon', headline: 'May', message: '<p>Hi</p>', image: 'cms-images/a1/x.jpg', imageDark: 'cms-images/a1/x-night.jpg', alt: 'Hall',
+      label: 'Soon', labelStyle: 'tag', labelSize: 'large', labelTilt: 'right', headline: 'May', message: '<p>Hi</p>', image: 'cms-images/a1/x.jpg', imageDark: 'cms-images/a1/x-night.jpg', alt: 'Hall',
       imageLayout: 'background', imageFade: 20, imageFocusX: 30, imageFocusY: 70,
       showRegistration: false, showPitch: true, actionsFirst: true,
     };
@@ -129,6 +130,21 @@ describe('AdminComingSoon', () => {
     expect(toPage({ ...toForm(stored), image: '' })).toMatchObject({
       image: null, imageDark: null, alt: null, imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
     });
+  });
+
+  it('styles the label as a leaning tag or hides it, and sends only what shows (issue 2090)', async () => {
+    page();
+    expect(screen.queryByRole('combobox', { name: /Tag lean/ })).toBeNull();
+    fireEvent.change(screen.getByRole('combobox', { name: /Label style/ }), { target: { value: 'tag' } });
+    fireEvent.change(screen.getByRole('combobox', { name: /Tag lean/ }), { target: { value: 'left' } });
+    fireEvent.change(screen.getByRole('combobox', { name: /Label size/ }), { target: { value: 'large' } });
+    expect(previewed.page).toMatchObject({ labelStyle: 'tag', labelSize: 'large', labelTilt: 'left' });
+    fireEvent.change(screen.getByRole('combobox', { name: /Label style/ }), { target: { value: 'hidden' } });
+    expect(screen.queryByRole('combobox', { name: /Label size/ })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: /Tag lean/ })).toBeNull();
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(sent()).toBeTruthy());
+    expect(sent().changes).toEqual({ comingSoonPage: { labelStyle: 'hidden', labelSize: null } });
   });
 
   it('removes the old dark picture with a replaced image, says so, and puts both back on request (issue 2055)', async () => {

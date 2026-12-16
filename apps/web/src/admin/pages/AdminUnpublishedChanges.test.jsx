@@ -1064,7 +1064,7 @@ describe('the Unpublished changes page', () => {
     await renderAt('/admin/unpublished');
     expect(within(main()).queryByRole('link', { name: 'Edit the coming-soon page' })).toBeNull();
     act(() => drafts.get('cmsPages').onError(new Error('offline')));
-    expect(within(main()).getByRole('link', { name: 'Edit the coming-soon page' })).toHaveAttribute('href', '/admin/settings/coming-soon');
+    expect(within(main()).getByRole('link', { name: 'Edit the coming-soon page' })).toHaveAttribute('href', '/admin/coming-soon');
   });
 
   it('keeps the rows and says so when the list cannot be refreshed; says so plainly before it has any', async () => {

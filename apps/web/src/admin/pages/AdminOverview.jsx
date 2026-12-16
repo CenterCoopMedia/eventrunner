@@ -205,6 +205,15 @@ export default function AdminOverview() {
         }
       />
 
+      {/* The coming-soon page one click away (issue #2090). The same words
+          whether the site is open or not: the live launch value arrives after
+          the first frame, and a line that changed then would move the page. */}
+      <p className="text-admin-sm text-admin-ink-secondary">
+        Before the site opens, visitors see the coming-soon page.{' '}
+        <Link to="/admin/coming-soon" className="font-semibold text-admin-ink-link underline underline-offset-2">
+          Edit the coming-soon page
+        </Link>
+      </p>
       {/* Quiet: nothing until ten seconds, then the slow notice with a Try
           again that replaces a stalled request, a retry's included.
           Known and not fixed here: pressing that notice's Try again removes

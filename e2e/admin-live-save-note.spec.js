@@ -44,7 +44,7 @@ for (const { name, width, height } of [
       await cdp.send('Network.emulateNetworkConditions', {
         offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8,
       });
-      await page.goto('/admin/settings/coming-soon');
+      await page.goto('/admin/coming-soon');
       const label = page.getByRole('textbox', { name: /^Label/ });
       await expect(label).toBeEditable(SLOW_LOAD);
       const loaded = await page.evaluate(() => globalThis.__shift);

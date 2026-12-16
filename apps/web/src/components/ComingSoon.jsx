@@ -45,6 +45,11 @@ function text(value) {
   return typeof value === 'string' && value.trim() && !value.includes('[Replace]') ? value.trim() : '';
 }
 
+// The label's size and lean (#2090, shared/comingSoonPage). A lean is a
+// still turn, never a motion, so reduced motion has nothing to stop.
+const LABEL_SIZES = { small: 'text-caption', medium: 'text-body', large: 'text-lead' };
+const LABEL_TILTS = { none: '', left: '-rotate-2', right: 'rotate-2' };
+
 export default function ComingSoon() {
   const { eventConfig, theme } = useEventConfig();
   // The site's movement (#2055) plays here too: the headline's words and
@@ -86,9 +91,15 @@ export default function ComingSoon() {
   const details = (
     <>
       {logo ? <img src={logo} width={logoSize?.width} height={logoSize?.height} alt={organizer || name} className="mb-xl h-12 w-auto max-w-[12rem] object-contain" /> : null}
-      <p className="font-data text-caption font-semibold uppercase tracking-wide text-text-secondary">
-        {page.label}
-      </p>
+      {page.labelStyle === 'hidden' ? null : (
+        <p className={`font-data ${LABEL_SIZES[page.labelSize]} font-semibold uppercase tracking-wide ${page.labelStyle === 'tag' ? '' : 'text-text-secondary'}`.trimEnd()}>
+          {page.labelStyle === 'tag' ? (
+            // The tag takes the filled action's own pair, accent under
+            // surface text, which the theme keeps readable in both modes.
+            <span className={`inline-block rounded-brand bg-accent px-xs py-3xs text-surface ${LABEL_TILTS[page.labelTilt]}`.trimEnd()}>{page.label}</span>
+          ) : page.label}
+        </p>
+      )}
       {/* The page's one display title balances its lines even when the site
           runs its headlines the full width (that option's rule outranks a
           class), so it never leaves one word on its last line (#1997). This
