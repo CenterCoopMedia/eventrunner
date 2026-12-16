@@ -200,7 +200,7 @@
      on the bar the placeholder and the selected order say what each is.
      Inside the opened Filters, sort shows its label. */
   .schedule-screen--cards .schedule-bar .schedule-search > div > label,
-  .schedule-screen--cards .schedule-bar__find > div:not(.schedule-search):not(.schedule-facets) > label {
+  .schedule-screen--cards .schedule-bar__sort label {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;

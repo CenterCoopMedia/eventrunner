@@ -48,7 +48,9 @@ export default function ScheduleCards({
         const label = formatSessionStart(eventConfig, group.entries[0].session, language)?.startLabel;
         const start = label ? startParts(label) : null;
         return (
-          <li key={group.key || 'unscheduled'} className="schedule-slot">
+          // Keyed by its first session: under "Most saved" one start time can
+          // form two separate groups, and each needs its own key.
+          <li key={group.entries[0].session.id} className="schedule-slot">
             <p className="schedule-slot__time" aria-hidden="true">
               {start ? (
                 <>

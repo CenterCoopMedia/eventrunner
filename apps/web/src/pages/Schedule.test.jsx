@@ -1477,6 +1477,62 @@ describe('the session-card layout', () => {
     expect(screen.queryByText(/how many attendees bookmarked a session/)).toBeNull();
   });
 
+  it('gives each talk its own start and a fragment target', () => {
+    cards();
+    const talk = document.getElementById('cx-l1');
+    expect(talk).not.toBeNull();
+    expect(talk).toHaveAttribute('tabindex', '-1');
+    expect(talk.querySelector('time')).toHaveTextContent('1:00 PM');
+    expect(talk).toHaveTextContent('part of [Fixture] Lightning talks');
+  });
+
+  it('keeps a split time group apart under Most saved while a filter narrows it', () => {
+    countsHolder.countsById = new Map([['cx-a', 9], ['cx-l', 5], ['cx-b', 1]]);
+    try {
+      const { container } = cards({ features: { schedule: true, sessionBookmarks: true } });
+      fireEvent.change(screen.getByLabelText('Sort sessions'), { target: { value: 'saved' } });
+      const titles = () => [...container.querySelectorAll('.session-tile__title')].map((h) => h.textContent);
+      expect(titles()).toEqual(['[Fixture] Shared reporter', '[Fixture] Lightning talks', '[Fixture] Tip line']);
+      const bar = container.querySelector('.schedule-bar');
+      fireEvent.click(within(bar).getByRole('checkbox', { name: /Workshop/ }));
+      fireEvent.click(within(bar).getByRole('checkbox', { name: /Lightning/ }));
+      expect(titles()).toEqual(['[Fixture] Lightning talks', '[Fixture] Tip line']);
+    } finally {
+      countsHolder.countsById = new Map();
+    }
+  });
+
+  it('keeps focus on sort when the bar moves it into Filters at phone width', () => {
+    let width = 1200;
+    const queries = new Map();
+    const matches = (query) => (query === '(max-width: 639px)' ? width <= 639 : query === '(min-width: 64rem)' && width >= 1024);
+    vi.stubGlobal('matchMedia', (query) => {
+      if (!queries.has(query)) {
+        const listeners = new Set();
+        queries.set(query, {
+          get matches() { return matches(query); },
+          addEventListener: (_, listener) => listeners.add(listener),
+          removeEventListener: (_, listener) => listeners.delete(listener),
+          notify: () => listeners.forEach((listener) => listener({ matches: matches(query) })),
+        });
+      }
+      return queries.get(query);
+    });
+    try {
+      cards({ features: { schedule: true, sessionBookmarks: true } });
+      screen.getByLabelText('Sort sessions').focus();
+      act(() => { width = 400; queries.forEach((media) => media.notify()); });
+      const sort = screen.getByLabelText('Sort sessions');
+      expect(sort).toHaveFocus();
+      expect(sort.closest('.schedule-facets')).not.toBeNull();
+      expect(screen.getByRole('button', { name: /Filters/ })).toHaveAttribute('aria-expanded', 'true');
+      act(() => { width = 1200; queries.forEach((media) => media.notify()); });
+      expect(screen.getByLabelText('Sort sessions')).toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('switches days from the bar and keeps the day in the URL', () => {
     const { container } = cards();
     fireEvent.click(within(container.querySelector('.schedule-bar')).getByRole('button', { name: 'Day two' }));

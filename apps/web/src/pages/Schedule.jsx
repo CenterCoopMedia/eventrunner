@@ -119,6 +119,9 @@ function dayClass(isActive) {
   ].join(' ');
 }
 
+// The controls a session-card bar may move across the phone breakpoint.
+const CARD_MOVE_CONTROLS = 'input, select, button';
+
 export default function Schedule() {
   const { language, text } = usePublicLanguage();
   const { eventConfig, features, theme } = useEventConfig();
@@ -157,8 +160,24 @@ export default function Schedule() {
     filtersToggleRef.current?.focus();
     setFiltersExpanded(false);
   };
+  // The session cards move sort and the formats into Filters on a phone
+  // (#2055). They render at the settled width, so on a resize the focused
+  // control is still in the document here; its place is noted and focus
+  // goes to the same control in its new place once that has rendered.
+  const pendingCardFocus = useRef(null);
   useLayoutEffect(() => {
     if (compactFilters === settledCompactFilters) return;
+    if (cardLayout) {
+      const active = document.activeElement;
+      const host = active?.closest?.('[data-card-move]');
+      if (host) {
+        const controls = [...host.querySelectorAll(CARD_MOVE_CONTROLS)];
+        pendingCardFocus.current = { place: host.dataset.cardMove, index: controls.indexOf(active) };
+        if (compactFilters) setFiltersExpanded(true);
+      }
+      setSettledCompactFilters(compactFilters);
+      return;
+    }
     // Keep the outgoing controls present for this layout pass. Otherwise
     // the browser can blur a hidden facet or an unmounted toggle before
     // an effect gets to inspect activeElement. Settle the new layout only
@@ -175,6 +194,14 @@ export default function Schedule() {
     }
     setSettledCompactFilters(compactFilters);
   }, [compactFilters, settledCompactFilters, cardLayout]);
+  useLayoutEffect(() => {
+    const pending = pendingCardFocus.current;
+    if (!pending) return;
+    pendingCardFocus.current = null;
+    const host = document.querySelector(`.schedule-bar [data-card-move="${pending.place}"]`);
+    const controls = host ? [...host.querySelectorAll(CARD_MOVE_CONTROLS)] : [];
+    (controls[pending.index] ?? controls[0])?.focus();
+  }, [settledCompactFilters]);
 
   // The whole view lives in the URL (issue #164): the search, the facet
   // filters, the day, and the sort all round trip through query parameters,
@@ -626,7 +653,7 @@ export default function Schedule() {
     </>
   );
   // On a phone the cards' Filters panel also holds sort and the formats.
-  const cardPanelHasContent = compactFilters ? Boolean(sortControl || formatGroup || trackGroup) : Boolean(trackGroup);
+  const cardPanelHasContent = settledCompactFilters ? Boolean(sortControl || formatGroup || trackGroup) : Boolean(trackGroup);
 
   // The take-it-with-you tools (issue #166). The session-card layout sets
   // them below its sticky bar, so the bar holds only what narrows the day.
@@ -734,7 +761,7 @@ export default function Schedule() {
                   <div ref={searchRef} className="schedule-search">
                     {searchControl}
                   </div>
-                  {compactFilters ? null : sortControl}
+                  {!settledCompactFilters && sortControl ? <div className="schedule-bar__sort" data-card-move="sort">{sortControl}</div> : null}
                   {cardPanelHasContent ? filtersToggle : null}
                   {cardPanelHasContent ? (
                     <div
@@ -744,8 +771,8 @@ export default function Schedule() {
                       className={`schedule-facets${filtersExpanded ? ' motion-enter' : ''}`}
                       hidden={!filtersExpanded}
                     >
-                      {compactFilters && sortControl ? <div className="schedule-facet schedule-facet--sort">{sortControl}</div> : null}
-                      {compactFilters && formatGroup ? <div className="schedule-facet">{formatGroup}</div> : null}
+                      {settledCompactFilters && sortControl ? <div className="schedule-facet schedule-facet--sort" data-card-move="sort">{sortControl}</div> : null}
+                      {settledCompactFilters && formatGroup ? <div className="schedule-facet" data-card-move="formats">{formatGroup}</div> : null}
                       {trackGroup ? <div className="schedule-facet">{trackGroup}</div> : null}
                     </div>
                   ) : null}
@@ -753,8 +780,8 @@ export default function Schedule() {
                 <div role="group" aria-label={text('Take the schedule with you', 'Llévate el programa')} className="schedule-tools">
                   {iconTools}
                 </div>
-                {!compactFilters && formatGroup ? (
-                  <div className="schedule-bar__types schedule-facet">{formatGroup}</div>
+                {!settledCompactFilters && formatGroup ? (
+                  <div className="schedule-bar__types schedule-facet" data-card-move="formats">{formatGroup}</div>
                 ) : null}
               </div>
             ) : (

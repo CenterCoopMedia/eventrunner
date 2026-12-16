@@ -12,7 +12,9 @@ import { useId, useState } from 'react';
 import { useLocation } from 'react-router';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
-import { formatSessionTimeRange } from '../../lib/sessionTime.js';
+import { formatSessionStart, formatSessionTimeRange } from '../../lib/sessionTime.js';
+import { sessionMovement } from 'shared/venue';
+import TransferLine from '../TransferLine.jsx';
 import { resolveTracks } from '../../lib/scheduleGrid.js';
 import AssetImage from '../media/AssetImage.jsx';
 import Avatar from '../editorial/Avatar.jsx';
@@ -55,14 +57,27 @@ function Faces({ speakers }) {
   );
 }
 
-function Talk({ talk, features, search }) {
+// One talk inside its block, as a calling point does it (CallingPoints.jsx):
+// its own start, the recorded move from the block's room when there is one,
+// the relationship in words, and the talk's id as the page's fragment target
+// (/schedule#talk-id), so a link to a talk lands on it.
+function Talk({ talk, parent, eventConfig, features, search, language, text }) {
   const speakers = useSessionSpeakerNames(talk.speakerIds);
+  const start = formatSessionStart(eventConfig, talk, language);
+  const movement = sessionMovement(eventConfig, parent, talk);
   return (
-    <li className="session-tile__talk">
-      <Link to={{ pathname: `/schedule/${talk.id}`, search }} lang={talk.publicLanguage} className="font-semibold text-text-primary hover:underline">
-        {talk.title}
-      </Link>
+    <li id={talk.id} tabIndex={-1} className="session-tile__talk">
+      <p className="font-data text-caption text-text-secondary">
+        {start ? <time dateTime={start.startIso}>{start.startLabel}</time> : text('Time to be announced', 'Hora por confirmar')}
+      </p>
+      <p>
+        <Link to={{ pathname: `/schedule/${talk.id}`, search }} lang={talk.publicLanguage} className="font-semibold text-text-primary hover:underline">
+          {talk.title}
+        </Link>
+        <span className="sr-only">{text(` — part of ${parent.title}`, ` — parte de ${parent.title}`)}</span>
+      </p>
       <SpeakerNames speakers={speakers} features={features} className="text-caption text-text-secondary" />
+      <TransferLine movement={movement} />
     </li>
   );
 }
@@ -148,7 +163,9 @@ export default function SessionTile({
         ) : null}
         {talks.length > 0 ? (
           <ul className="session-tile__talks" aria-label={text(`Talks in ${session.title}`, `Charlas de ${session.title}`)}>
-            {talks.map((talk) => <Talk key={talk.id} talk={talk} features={features} search={search} />)}
+            {talks.map((talk) => (
+              <Talk key={talk.id} talk={talk} parent={session} eventConfig={eventConfig} features={features} search={search} language={language} text={text} />
+            ))}
           </ul>
         ) : null}
         {/* The foot, on its own thin rule: when, where and which track on
