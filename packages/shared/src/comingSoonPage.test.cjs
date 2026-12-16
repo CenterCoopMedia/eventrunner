@@ -15,6 +15,7 @@ test('a site with no saved coming-soon page shows the built-in page', () => {
       headline: 'Example Summit',
       message: null,
       image: null,
+      imageDark: null,
       alt: '',
       imageLayout: 'right',
       imageFade: 50,
@@ -34,6 +35,7 @@ test('saved values replace the built-in text, and the buttons can be hidden', ()
     headline: 'See you in May',
     message: '<p>Tickets soon.</p>',
     image: 'cms-images/a1/hall.jpg',
+    imageDark: ' cms-images/a1/hall-night.jpg ',
     alt: 'The hall',
     imageLayout: 'background',
     imageFade: 0,
@@ -48,6 +50,7 @@ test('saved values replace the built-in text, and the buttons can be hidden', ()
     headline: 'See you in May',
     message: '<p>Tickets soon.</p>',
     image: 'cms-images/a1/hall.jpg',
+    imageDark: 'cms-images/a1/hall-night.jpg',
     alt: 'The hall',
     imageLayout: 'background',
     imageFade: 0,
@@ -57,6 +60,8 @@ test('saved values replace the built-in text, and the buttons can be hidden', ()
     showPitch: false,
     actionsFirst: true,
   });
+  // The dark picture goes with the image.
+  assert.equal(resolveComingSoonPage({ imageDark: 'cms-images/a1/hall-night.jpg' }, 'Example Summit').imageDark, null);
 });
 
 test('comingSoonPageErrors accepts nothing saved and a cleared value, and names each problem', () => {
@@ -71,6 +76,20 @@ test('comingSoonPageErrors accepts nothing saved and a cleared value, and names 
   ]);
   assert.deepEqual(comingSoonPageErrors({ image: 'profile-photos/u1/me.jpg', alt: 'Me' }), [
     'comingSoonPage.image: must be under cms-images/ or branding/; choose the image from the media library',
+  ]);
+});
+
+test('comingSoonPageErrors checks the picture for dark mode like the image, and only with one (issue 2055)', () => {
+  assert.deepEqual(comingSoonPageErrors({ image: 'cms-images/a1/x.jpg', alt: 'Hall', imageDark: 'cms-images/a1/x-night.jpg' }), []);
+  assert.deepEqual(comingSoonPageErrors({ image: 'cms-images/a1/x.jpg', alt: 'Hall', imageDark: null }), []);
+  assert.deepEqual(comingSoonPageErrors({ image: 'cms-images/a1/x.jpg', alt: 'Hall', imageDark: 'https://example.org/n.jpg' }), [
+    'comingSoonPage.imageDark: must be a storage object path from the media library, not a URL',
+  ]);
+  assert.deepEqual(comingSoonPageErrors({ image: 'cms-images/a1/x.jpg', alt: 'Hall', imageDark: 'profile-photos/u1/me.jpg' }), [
+    'comingSoonPage.imageDark: must be under cms-images/ or branding/; choose the image from the media library',
+  ]);
+  assert.deepEqual(comingSoonPageErrors({ imageDark: 'cms-images/a1/x-night.jpg' }), [
+    'comingSoonPage.imageDark: choose the main image first; the dark picture takes its place on a dark page',
   ]);
 });
 

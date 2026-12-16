@@ -28,6 +28,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postcss from 'postcss';
 import { describe, expect, it } from 'vitest';
+import { NIGHT_EDGE_CSS } from '../components/eventHeroNight.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(here, '..');
@@ -55,7 +56,10 @@ const SOURCES = sourceFiles().map((file) => ({
 }));
 const STYLESHEETS = sourceFiles(SRC, /\.css$/).map((file) => (
   postcss.parse(fs.readFileSync(file, 'utf8'), { from: file })
-));
+)).concat(
+  // The night hero's edge rules ship as a string that EventHero renders.
+  postcss.parse(NIGHT_EDGE_CSS, { from: path.join(SRC, 'components/eventHeroNight.js') }),
+);
 const CONTROL_PAINT = new Set(['background-color', 'border-color', 'color']);
 const CONTROL_STYLES = new Set(['components/publicControls.css', 'admin/components/adminControls.css']);
 const ANIMATABLE = new Set(['transform', 'opacity']);
@@ -303,7 +307,7 @@ describe('the stylesheet', () => {
     const offenders = [];
     for (const decl of DECLARATIONS) {
       for (const gradient of gradients(decl.value)) {
-        if (shades(gradient) && !captionContrastGradient(decl, gradient) && !brandBannerGradient(decl, gradient)) {
+        if (shades(gradient) && !captionContrastGradient(decl, gradient) && !brandBannerGradient(decl, gradient) && !nightPictureEdge(decl, gradient)) {
           offenders.push(`${place(decl)} → ${gradient}`);
         }
       }
@@ -340,6 +344,23 @@ function brandBannerGradient(decl, gradient) {
     && stops.length === 2
     && stops[0] === 'rgb(var(--color-accent-rgb))'
     && stops[1] === 'rgb(var(--color-accent-strong-rgb))';
+}
+
+/**
+ * A picture made for dark mode fades into the dark ground at its edges
+ * (#2055). Its mask only sets how much of the picture shows: every stop
+ * is transparent or black (`#0000`, `#000`), so it paints no colour. Only on
+ * the night picture's own selectors in eventHeroNight.js and
+ * comingSoonNight.css.
+ */
+function nightPictureEdge(decl, gradient) {
+  const own = { 'components/eventHeroNight.js': 'event-hero--night', 'components/comingSoonNight.css': 'coming-soon__night' };
+  const night = own[stylesheetFile(decl)];
+  if (!night || !decl.parent.selector.includes(night)
+      || !['mask-image', '-webkit-mask-image'].includes(decl.prop)) return false;
+  return topLevelParts(gradient)
+    .filter((part) => !/^(to\b|\d+deg$)/.test(part))
+    .every((stop) => /^(transparent|black|#0000|#000)(\s+[\d.]+%){0,2}$/.test(stop));
 }
 
 /** Every gradient function in a value, as its argument text. */

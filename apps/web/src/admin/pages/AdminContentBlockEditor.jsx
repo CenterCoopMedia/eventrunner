@@ -56,7 +56,8 @@ import {
   validateRequiredContent,
   valueFieldsOf,
 } from '../contentDoc.js';
-import { REPLACED_IMAGE_NOTE, blockWithReplacedImage, replacesStoredImage } from '../imageReplacement.js';
+import { REPLACED_IMAGE_NOTE, blockWithReplacedImage, dropsDarkImage, replacesStoredImage } from '../imageReplacement.js';
+import DroppedDarkImageNote from '../components/DroppedDarkImageNote.jsx';
 import { uniqueEditorialId } from '../editorialId.js';
 import { nextStoredOrder } from '../reorder.js';
 import { contentEditIsDirty, contentEditSnapshot, createFormBaseline } from '../contentEditState.js';
@@ -215,7 +216,10 @@ function linkTargetWarning(blockTypeId, fieldId, value, features, pageRows) {
 }
 
 /** One control per registry field, chosen by the field's declared type. */
-function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor, features, pageRows, fixedHero, newMapBlockHref, storedImageUrl = '' }) {
+function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor, features, pageRows, fixedHero, newMapBlockHref, storedImage = null }) {
+  const storedImageUrl = storedImage?.url ?? '';
+  // A new picture takes the old one's picture for dark mode with it (imageReplacement.js).
+  const droppedDark = blockTypeId === 'image' && dropsDarkImage(storedImage, values);
   const { publicTheme, theme } = useEventConfig();
   const secondaryTheme = publicTheme ?? theme;
   const secondary = useMemo(() => secondaryButtonText(secondaryTheme), [secondaryTheme]);
@@ -325,6 +329,25 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
                   error={error}
                   rows={2}
                 />
+              </div>
+            );
+          }
+          // Only the home hero draws a picture for dark mode (#2055). It
+          // shares the day picture's description, so a pick leaves alt.
+          if (blockTypeId === 'image' && field.id === 'darkUrl') {
+            if (!fixedHero) return null;
+            return (
+              <div key={field.id} className="sm:col-span-2">
+                <ImagePicker help={hint} label={label} folder="cms-images" value={droppedDark ? '' : value}
+                  onChange={(next) => onChange(field.id, next)}
+                  onSelectionChange={(next) => onChange(field.id, next)}
+                  error={error} />
+                {droppedDark ? (
+                  <DroppedDarkImageNote onRestore={() => {
+                    onChange('url', storedImage.url);
+                    onChange('alt', storedImage.alt ?? '');
+                  }} />
+                ) : null}
               </div>
             );
           }
@@ -947,7 +970,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         pageRows={pagesLoading ? null : pageRows}
         fixedHero={sectionId === 'hero' && page?.current?.path === '/'}
         newMapBlockHref={canAddMap ? newBlockHref : undefined}
-        storedImageUrl={existingRow?.current?.blockType === 'image' ? existingRow.current.url : ''}
+        storedImage={existingRow?.current?.blockType === 'image' ? existingRow.current : null}
       />
       {content.blockType === 'map' ? (
         <MapBlock block={content.values} preview />
@@ -955,7 +978,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       {content.blockType === 'cta' ? <ButtonPreview values={content.values} /> : null}
       {content.blockType === 'image' ? (
         <ImagePlacementPreview
-          image={{ ...toContentFields(content), descriptionOverride: existingRow?.current?.descriptionOverride }}
+          image={{ ...toContentFields(blockWithReplacedImage(content, existingRow?.current)), descriptionOverride: existingRow?.current?.descriptionOverride }}
           hero={sectionId === 'hero' && ['home', 'schedule'].includes(pageId) ? pageId : undefined}
           eventName={eventConfig.name}
         />

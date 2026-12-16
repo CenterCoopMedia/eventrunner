@@ -303,6 +303,36 @@ describe('the Homepage hero image field', () => {
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ collection: 'cmsContent', docIds: [photo.id] });
   });
 
+  it('removes the old dark picture with a replaced hero picture, says so, and puts both back (issue 2055)', async () => {
+    const night = { ...photo, darkUrl: 'cms-images/live-night.jpg' };
+    adminSources.cmsContent = [night];
+    fetch.mockResolvedValueOnce(okResponse({ docId: photo.id }));
+    await renderBranding();
+    const darkPicker = () => screen.getByRole('textbox', { name: /Image for dark mode/ });
+    expect(darkPicker()).toHaveValue(night.darkUrl);
+    fireEvent.change(getByLabelText('Homepage hero image'), { target: { value: 'cms-images/new.jpg' } });
+    expect(screen.getByText(/The picture for dark mode was removed with the old picture/)).toBeInTheDocument();
+    expect(darkPicker()).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Put the old picture back' }));
+    expect(getByLabelText('Homepage hero image')).toHaveValue(photo.url);
+    expect(darkPicker()).toHaveValue(night.darkUrl);
+    expect(screen.queryByText(/removed with the old picture/)).not.toBeInTheDocument();
+    fireEvent.change(getByLabelText('Homepage hero image'), { target: { value: 'cms-images/new.jpg' } });
+    fireEvent.change(getByLabelText('Alt text'), { target: { value: 'Guests in the hall' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Draft saved. Publish to show it on your site.');
+    expect(JSON.parse(fetch.mock.calls[0][1].body).fields).toEqual({
+      url: 'cms-images/new.jpg', alt: 'Guests in the hall', caption: '__cms_delete_field__', darkUrl: '__cms_delete_field__',
+    });
+  });
+
+  it('previews the hero in the site’s mode, so a dark site shows its dark picture (issue 2055)', async () => {
+    adminSources.cmsContent = [{ ...photo, darkUrl: 'cms-images/live-night.jpg' }];
+    await renderBranding({ ...PRESET_THEME, mode: 'dark' });
+    const preview = screen.getByRole('region', { name: 'Image preview' });
+    expect(preview.querySelector('source')).toHaveAttribute('media', 'all');
+  });
+
   it('guards local image edits on Branding navigation and reload', async () => {
     adminSources.cmsContent = [photo];
     await renderBranding();
@@ -1005,6 +1035,49 @@ describe('publishing the theme', () => {
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual({ light: { primary: hex('101010') } });
+  });
+
+  it('changes nothing but the style when one is picked, and gives its look only on request (issue 2055)', async () => {
+    const own = {
+      preset: 'zine', brandColor: hex('2f5a43'), mode: 'dark', motifSet: 'windowsill', nameplateMark: true,
+      sectionBand: 'tickets', texture: 'flat', fonts: { heading: 'young-serif' }, logos: { primary: 'branding/logo.svg' },
+    };
+    await renderBranding(own);
+    const sent = () => JSON.parse(fetch.mock.calls.at(-1)[1].body).theme;
+    const publish = async (count) => {
+      fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(count));
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Page style', exact: true }));
+    fireEvent.change(getByLabelText('Site style'), { target: { value: 'sketchbook' } });
+    await publish(1);
+    expect(sent()).toMatchObject({
+      preset: 'sketchbook', movement: 'off', cards: 'ruled', motifSet: 'windowsill', nameplateMark: true,
+      sectionBand: 'tickets', texture: 'flat', fonts: { heading: 'young-serif' }, brandColor: hex('2f5a43'), mode: 'dark',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use this style’s look' }));
+    const list = within(document.getElementById('style-look-changes')).getByRole('list');
+    expect(within(list).getByText('Movement: Gentle')).toBeInTheDocument();
+    expect(within(list).getByText('Illustration set: The style’s own')).toBeInTheDocument();
+    expect(within(list).getByText('Heading font: The style’s own')).toBeInTheDocument();
+    // Shown, not yet in the draft.
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Put these in the draft' }));
+    await publish(2);
+    const look = sent();
+    expect(look).toMatchObject({
+      preset: 'sketchbook', movement: 'gentle', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten', scheduleLayout: 'cards',
+      nameplateMark: false, sectionBand: 'none', fonts: {}, brandColor: hex('2f5a43'), mode: 'dark',
+      logos: { primary: 'branding/logo.svg' },
+    });
+    expect(look).not.toHaveProperty('motifSet');
+    expect(look).not.toHaveProperty('texture');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await publish(3);
+    expect(sent()).toMatchObject({ movement: 'off', motifSet: 'windowsill', nameplateMark: true, texture: 'flat', fonts: { heading: 'young-serif' } });
   });
 
   it('posts the WHOLE document: preset, picks, brand colour, tokens, motif set, mode', async () => {

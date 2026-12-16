@@ -77,7 +77,20 @@ export function injectSnapshotHtml(html, { routes, attributes, display }) {
   const src = attribute('src');
   const srcset = attribute('srcSet');
   const sizes = attribute('sizes');
-  const preload = src ? `<link rel="preload" as="image" fetchpriority="high" href="${src}"${srcset ? ` imagesrcset="${srcset}" imagesizes="${sizes}"` : ''}>` : '';
+  // A hero with a picture made for dark (#2055) names it in a <source>
+  // just before the <img>. Each picture is preloaded only where it shows.
+  const night = /<source\b[^>]*>(?=<img\b[^>]*class="event-hero__art")/.exec(routes[0].html)?.[0];
+  const nightAttribute = (name) => new RegExp(`\\s${name}="([^"]*)"`, 'i').exec(night ?? '')?.[1];
+  const nightMedia = nightAttribute('media');
+  const nightSrcset = nightAttribute('srcSet');
+  const link = (set, media) => `<link rel="preload" as="image" fetchpriority="high"${set}${media ? ` media="${media}"` : ''}>`;
+  const day = src ? ` href="${src}"${srcset ? ` imagesrcset="${srcset}" imagesizes="${sizes}"` : ''}` : '';
+  const dark = nightSrcset ? ` imagesrcset="${nightSrcset}" imagesizes="${nightAttribute('sizes') ?? '100vw'}"` : '';
+  // An always-dark site shows only the night picture (media "all").
+  const preload = !day ? ''
+    : !dark || !nightMedia ? link(day)
+      : nightMedia === 'all' ? link(dark)
+        : link(day, `not all and ${nightMedia}`) + link(dark, nightMedia);
   const displayMatches = `(${matchesDisplay.toString()})(location.search, ${JSON.stringify(display).replace(/</g, '\\u003c')})`;
   const headBootstrap = `<script>
     (() => {

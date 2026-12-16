@@ -335,6 +335,7 @@ export default function Home() {
           place={plate.edition}
           tagline={tagline}
           image={demoHero(theme) ?? lead}
+          modePolicy={theme?.mode}
           logo={uploadedBrandingSrc(theme?.logos?.primary)}
           logoSize={storedImageSize(theme?.logos?.primary)}
           logoPlacement={THEME_HERO_LOGOS.includes(theme?.heroLogo) ? theme.heroLogo : 'off'}

@@ -722,6 +722,7 @@ export default function Schedule() {
       <EventHero
         compact
         image={demoHero(theme, { compact: true }) ?? getSectionBlocks?.('hero')?.find((block) => block.blockType === 'image')}
+        modePolicy={theme?.mode}
       />
       <header className="schedule-page-header">
         <div>

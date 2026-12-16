@@ -79,6 +79,7 @@ import PercentField from '../components/PercentField.jsx';
 import { THEME_SITE_STYLE_FIELDS, accentOwnLine, findAccentWords, resolveHeroLayout, resolveSiteStyle } from 'shared/themeAppearance';
 import { resolveComingSoonPage } from 'shared/comingSoonPage';
 import { SITE_STYLE_CHOICES, SITE_STYLE_LEGENDS } from '../siteStyleChoices.js';
+import StyleLookAction from '../components/StyleLookAction.jsx';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import {
@@ -256,7 +257,7 @@ function seedColor(colors, key) {
 }
 
 /** The editable form for a stored config/theme document. */
-function toForm(theme) {
+export function toForm(theme) {
   const colors = {};
   for (const key of THEME_COLOR_KEYS) colors[key] = seedColor(theme?.colors, key);
   // A role left blank is the style's to decide. Naming one outright is the
@@ -601,6 +602,14 @@ const CONFLICT_LABELS = {
   texture: 'Surface',
   radius: 'Corners',
   density: 'Spacing',
+};
+
+// The settings "Use this style's look" lists, by the names their controls use.
+const STYLE_LOOK_LABELS = {
+  ...CONFLICT_LABELS,
+  ...Object.fromEntries(Object.entries(FONT_ROLE_LABELS).map(([role, label]) => [`fonts.${role}`, label])),
+  hyphenateWords: 'Hyphenate words',
+  optionPicks: 'Style options',
 };
 
 function brandingTaskForField(field) {
@@ -1122,6 +1131,9 @@ export default function AdminBranding() {
                       Best for: {copy.bestFor}
                     </span>
                   </p>
+                ) : null}
+                {copy ? (
+                  <StyleLookAction form={form} setForm={setForm} styleLabel={copy.label} labels={STYLE_LOOK_LABELS} />
                 ) : null}
               </div>
             </Panel>

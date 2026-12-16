@@ -8,7 +8,7 @@ const FIELD_LABELS = {
   captionMode: 'Caption display', captionAlign: 'Caption alignment',
   day: 'Day', startTime: 'Start time', endTime: 'End time', location: 'Location',
   featured: 'Featured', sections: 'Sections', items: 'Items', links: 'Links',
-  image: 'Image', imagePath: 'Image', imageAlt: 'Image description', logo: 'Logo',
+  image: 'Image', darkUrl: 'Image for dark mode', imageDark: 'Image for dark mode', imagePath: 'Image', imageAlt: 'Image description', logo: 'Logo',
   logoPath: 'Logo', buttonLabel: 'Button text', buttonHref: 'Button link',
   publishAt: 'Publish time', expiresAt: 'End time', pinned: 'Pinned',
   text: 'Text', attribution: 'Attribution', benefits: 'Benefits', external: 'Opens another site',

@@ -11,6 +11,8 @@
 // original then loads as the src.
 import { useEffect, useState } from 'react';
 import { imageBlockSources, imageSizeSrcSet, peekImageSizeSrcSet } from './mediaSource.js';
+import { THEME_MODE_POLICIES } from 'shared/themeAppearance';
+import { prefersDark } from './modeRuntime.js';
 
 /**
  * @param {unknown} path the original's object path
@@ -123,6 +125,51 @@ export function useSizedImageSources(url) {
     pending: display.pending,
     onError: () => {
       display.onError();
+    },
+  };
+}
+
+/**
+ * A picture with a version made for dark mode (#2055): the day picture's
+ * sources, and the `<source>` that shows the night one on a dark page.
+ * The page's HTML chooses, so the prerendered page and its preload ask
+ * for one picture only, and a site that follows the reader's system
+ * switches with it. A site that is always light never names the night
+ * picture; one that is always dark always shows it. The shown picture waits
+ * for its display sizes, so its original never downloads first.
+ *
+ * @param {unknown} dayUrl the picture's url
+ * @param {unknown} nightUrl the picture for dark, or nothing
+ * @param {unknown} modePolicy config/theme.mode
+ * @returns {{ day: ReturnType<typeof useSizedImageSources>,
+ *   source: { media: string, srcSet: string|undefined }|null }}
+ */
+export function useModePicture(dayUrl, nightUrl, modePolicy) {
+  const policy = THEME_MODE_POLICIES.includes(modePolicy) ? modePolicy : 'light';
+  const shown = typeof nightUrl === 'string' && nightUrl.trim() && dayUrl && policy !== 'light' ? nightUrl.trim() : null;
+  const day = useSizedImageSources(dayUrl);
+  const night = useSizedImageSources(shown);
+  if (!shown) return { day, source: null };
+  // Only the picture the page shows waits for its sizes. Until they are
+  // known neither candidate is named, so the shown picture is the first
+  // one asked for; the other joins when its own sizes are known.
+  const pending = policy === 'dark' || prefersDark() ? night.pending : day.pending;
+  const dayReady = !pending && !day.pending;
+  return {
+    day: {
+      ...day,
+      pending,
+      src: dayReady ? day.src : undefined,
+      srcSet: dayReady ? day.srcSet : undefined,
+      onError: () => {
+        night.onError();
+        day.onError();
+      },
+    },
+    source: {
+      media: policy === 'dark' ? 'all' : '(prefers-color-scheme: dark)',
+      srcSet: pending || night.pending ? undefined : night.srcSet ?? night.src,
+      path: night.path,
     },
   };
 }

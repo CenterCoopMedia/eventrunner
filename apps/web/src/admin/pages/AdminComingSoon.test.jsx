@@ -60,7 +60,7 @@ describe('AdminComingSoon', () => {
     expect(screen.getByRole('switch', { name: 'Show the pitch button' })).toBeChecked();
     expect(saveBar()).toBeNull();
     expect(previewed.page).toEqual({
-      label: null, headline: null, message: null, image: null, alt: null,
+      label: null, headline: null, message: null, image: null, imageDark: null, alt: null,
       imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
       showRegistration: true, showPitch: true, actionsFirst: false,
     });
@@ -119,7 +119,7 @@ describe('AdminComingSoon', () => {
 
   it('round-trips stored values through the form unchanged', () => {
     const stored = {
-      label: 'Soon', headline: 'May', message: '<p>Hi</p>', image: 'cms-images/a1/x.jpg', alt: 'Hall',
+      label: 'Soon', headline: 'May', message: '<p>Hi</p>', image: 'cms-images/a1/x.jpg', imageDark: 'cms-images/a1/x-night.jpg', alt: 'Hall',
       imageLayout: 'background', imageFade: 20, imageFocusX: 30, imageFocusY: 70,
       showRegistration: false, showPitch: true, actionsFirst: true,
     };
@@ -127,8 +127,26 @@ describe('AdminComingSoon', () => {
     // Beside the text there is no fade; with no picture its settings clear.
     expect(toPage(toForm({ ...stored, imageLayout: 'left' })).imageFade).toBeNull();
     expect(toPage({ ...toForm(stored), image: '' })).toMatchObject({
-      image: null, alt: null, imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
+      image: null, imageDark: null, alt: null, imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
     });
+  });
+
+  it('removes the old dark picture with a replaced image, says so, and puts both back on request (issue 2055)', async () => {
+    eventConfig = { name: 'Example Summit', comingSoonPage: { image: 'cms-images/a1/x.jpg', imageDark: 'cms-images/a1/x-night.jpg', alt: 'Hall' } };
+    page();
+    expect(screen.queryByText(/removed with the old picture/)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Image$/), { target: { value: 'cms-images/a1/y.jpg' } });
+    expect(screen.getByText(/The picture for dark mode was removed with the old picture/)).toBeTruthy();
+    expect(previewed.page).toMatchObject({ image: 'cms-images/a1/y.jpg', imageDark: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Put the old picture back' }));
+    expect(screen.queryByText(/removed with the old picture/)).toBeNull();
+    expect(previewed.page).toMatchObject({ image: 'cms-images/a1/x.jpg', imageDark: 'cms-images/a1/x-night.jpg', alt: 'Hall' });
+    expect(saveBar()).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Image$/), { target: { value: 'cms-images/a1/y.jpg' } });
+    fireEvent.change(screen.getByLabelText(/^Image description/), { target: { value: 'Lobby' } });
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(sent()).toBeTruthy());
+    expect(sent().changes).toEqual({ comingSoonPage: { image: 'cms-images/a1/y.jpg', imageDark: null, alt: 'Lobby' } });
   });
 
   it('offers the layout, fade and focal point once there is a picture, and sends them', async () => {

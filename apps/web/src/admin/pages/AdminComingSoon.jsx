@@ -27,6 +27,8 @@ import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import AdminPageHeader from '../components/adminChrome.jsx';
 import ComingSoonPreview from '../components/ComingSoonPreview.jsx';
+import DroppedDarkImageNote from '../components/DroppedDarkImageNote.jsx';
+import { dropsDarkImage } from '../imageReplacement.js';
 // Loaded with the page, not behind a fallback, so the panels below it
 // never move when it arrives.
 import RichTextEditor from '../components/RichTextEditor.jsx';
@@ -39,6 +41,7 @@ const LABELS = {
   'comingSoonPage.headline': 'Headline',
   'comingSoonPage.message': 'Message',
   'comingSoonPage.image': 'Image',
+  'comingSoonPage.imageDark': 'Image for dark mode',
   'comingSoonPage.alt': 'Image description',
   'comingSoonPage.imageLayout': 'Layout',
   'comingSoonPage.imageFade': 'Fade',
@@ -70,6 +73,7 @@ export function toForm(page) {
     headline: str(page?.headline),
     message: str(page?.message),
     image: str(page?.image),
+    imageDark: str(page?.imageDark),
     alt: str(page?.alt),
     imageLayout: ['background', 'left', 'right'].includes(page?.imageLayout) ? page.imageLayout : 'right',
     imageFade: percent(page?.imageFade),
@@ -94,6 +98,7 @@ export function toPage(form) {
     headline: orNull(form.headline),
     message: orNull(form.message),
     image,
+    imageDark: image ? orNull(form.imageDark) : null,
     alt: image ? orNull(form.alt) : null,
     // The picture's settings go with the picture; with no image they clear.
     imageLayout: image ? form.imageLayout : null,
@@ -104,6 +109,19 @@ export function toPage(form) {
     showPitch: form.showPitch,
     actionsFirst: form.actionsFirst,
   };
+}
+
+/**
+ * The form as a save leaves it: a new image takes the loaded image's
+ * picture for dark mode with it, unless staff changed that picture too
+ * (imageReplacement.js).
+ */
+export function withoutDroppedDark(form, loaded) {
+  const drops = dropsDarkImage(
+    { url: loaded?.image, darkUrl: loaded?.imageDark },
+    { url: form.image, darkUrl: form.imageDark },
+  );
+  return drops ? { ...form, imageDark: '' } : form;
 }
 
 /** How many stored fields differ between two forms. */
@@ -156,7 +174,9 @@ export default function AdminComingSoon() {
     if (unconfirmedSave) pendingRef.current?.focus();
   }, [unconfirmedSave]);
 
-  const draft = useMemo(() => toPage(form), [form]);
+  const saveForm = withoutDroppedDark(form, baseline.current.form);
+  const droppedDark = saveForm !== form;
+  const draft = useMemo(() => toPage(saveForm), [saveForm]);
   const changedCount = changedFields(form, baseline.current.form);
   const leaveGuard = useUnsavedNavigation(changedCount > 0 || saving, { blocked: saving });
 
@@ -191,7 +211,8 @@ export default function AdminComingSoon() {
     event.preventDefault();
     if (saving) return;
     const loaded = baseline.current;
-    const next = { comingSoonPage: toPage(form) };
+    const saved = withoutDroppedDark(form, loaded.form);
+    const next = { comingSoonPage: toPage(saved) };
     const invalid = fieldErrorList(next.comingSoonPage);
     if (invalid.length > 0) {
       setError({ clientValidation: true, message: 'Check the coming-soon page before saving.', fieldErrors: invalid });
@@ -205,7 +226,8 @@ export default function AdminComingSoon() {
     try {
       await call('updateEventConfig', { event: edit });
       if (baseline.current === loaded) {
-        baseline.current = { form, stored: applySettingsChanges(loaded.stored, edit.changes) };
+        baseline.current = { form: saved, stored: applySettingsChanges(loaded.stored, edit.changes) };
+        if (saved !== form) setForm((current) => (current === form ? saved : current));
       }
       setStatus('Saved. The coming-soon page shows it now.');
       showToast('Coming-soon page saved.', { announce: false });
@@ -301,6 +323,24 @@ export default function AdminComingSoon() {
                   maxLength={COMING_SOON_TEXT_LIMITS.alt}
                   error={errorFor('alt')}
                 />
+              ) : null}
+              {form.image.trim() ? (
+                <ImagePicker
+                  label="Image for dark mode (optional)"
+                  folder="cms-images"
+                  hint="Shown in place of the image when the site is dark, under the same description. Leave it empty to use the image in both modes."
+                  value={droppedDark ? '' : form.imageDark}
+                  onChange={(value) => set('imageDark', value)}
+                  onSelectionChange={(value) => set('imageDark', value)}
+                  error={errorFor('imageDark')}
+                />
+              ) : null}
+              {droppedDark ? (
+                <DroppedDarkImageNote onRestore={() => setForm((current) => ({
+                  ...current,
+                  image: baseline.current.form.image,
+                  alt: baseline.current.form.alt,
+                }))} />
               ) : null}
               {form.image.trim() ? (
                 <>

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { injectSnapshotHtml } from '../snapshotHtml.js';
+import { NIGHT_EDGE_CSS } from './components/eventHeroNight.js';
 
-function documentFor(route, { search = '', width = 390, paints = [], visibility = 'visible', paintSupported = true } = {}) {
+function documentFor(route, { search = '', width = 390, paints = [], visibility = 'visible', paintSupported = true, picture = '' } = {}) {
   const html = injectSnapshotHtml(`<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="/app.css"><link rel="modulepreload" href="/assets/shared.js" crossorigin>
     <link rel="modulepreload" href="/assets/index-test.js" crossorigin data-app-entry></head>
@@ -9,7 +10,7 @@ function documentFor(route, { search = '', width = 390, paints = [], visibility 
     routes: ['/', '/schedule', '/speakers'].flatMap((path) => ['compact', 'standard', 'wide'].map((viewport) => ({
       route: path,
       viewport,
-      html: `<main data-layout="${viewport}"><h1>${path}</h1><p>Cost: $$ and $&amp;</p><img class="event-hero__art" src="/demo/hero.jpg" srcSet="/demo/small.webp 640w, /demo/hero.jpg 1200w" sizes="100vw"></main>`,
+      html: `<main data-layout="${viewport}"><h1>${path}</h1><p>Cost: $$ and $&amp;</p>${picture}<img class="event-hero__art" src="/demo/hero.jpg" srcSet="/demo/small.webp 640w, /demo/hero.jpg 1200w" sizes="100vw"></main>`,
     }))),
     attributes: { 'data-theme': 'newsroom', 'data-motif-set': 'press' },
     display: { style: 'newsroom', mode: 'light' },
@@ -50,6 +51,23 @@ describe('parser snapshot selection', () => {
     const script = document.head.querySelector('script');
     const stylesheet = document.head.querySelector('link[rel="stylesheet"]');
     expect(script.compareDocumentPosition(stylesheet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('preloads a dark-mode hero picture only where it shows (issue 2055)', () => {
+    const night = '/demo/night-small.webp 640w, /demo/night.jpg 1200w';
+    // The hero's night edge rules ride in its own <style>, ahead of the picture.
+    const follows = documentFor('/', { picture: `<style>${NIGHT_EDGE_CSS}</style><source media="(prefers-color-scheme: dark)" srcSet="${night}" sizes="100vw"/>` });
+    expect([...follows.querySelectorAll('#root style')].map((style) => style.textContent)).toEqual([NIGHT_EDGE_CSS]);
+    const [day, dark] = follows.head.querySelectorAll('link[as="image"]');
+    expect(day.getAttribute('href')).toBe('/demo/hero.jpg');
+    expect(day.getAttribute('media')).toBe('not all and (prefers-color-scheme: dark)');
+    expect(dark.getAttribute('imagesrcset')).toBe(night);
+    expect(dark.getAttribute('media')).toBe('(prefers-color-scheme: dark)');
+    const alwaysDark = documentFor('/', { picture: `<source media="all" srcSet="${night}" sizes="100vw"/>` });
+    const hints = alwaysDark.head.querySelectorAll('link[as="image"]');
+    expect(hints).toHaveLength(1);
+    expect(hints[0].getAttribute('imagesrcset')).toBe(night);
+    expect(hints[0].hasAttribute('media')).toBe(false);
   });
 
   it('renders the requested public route without installing another route or an account page', () => {

@@ -16,11 +16,12 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditHold } from '../editHold.jsx';
 import { useEditHoldCanSave } from '../editHoldContext.js';
 import { MAX_CREDIT_LENGTH } from 'shared/imageCaption';
-import { REPLACED_IMAGE_NOTE, replacedImageText, replacedImageTranslations, replacesStoredImage } from '../imageReplacement.js';
+import { REPLACED_IMAGE_NOTE, dropsDarkImage, replacedImageText, replacedImageTranslations, replacesStoredImage } from '../imageReplacement.js';
+import DroppedDarkImageNote from './DroppedDarkImageNote.jsx';
 
 // Both entry points edit cmsContent/hero__<field>. Theme configuration never
 // holds a second copy. Read merged live/draft rows, as the content editor does.
-const EDITED_FIELDS = ['url', 'alt', 'caption', 'credit', 'captionMode', 'captionAlign'];
+const EDITED_FIELDS = ['url', 'darkUrl', 'alt', 'caption', 'credit', 'captionMode', 'captionAlign'];
 
 export default function HomeHeroImageEditor({ page, rows, ready, disabled = false, branding = false, onEditStateChange }) {
   const call = useAdminApi();
@@ -47,6 +48,8 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
   const dirty = edit !== null && EDITED_FIELDS.some((field) => edit[field] !== baseline?.[field]);
   const unavailable = !ready || !section || (!image && !section.allowedBlocks?.includes('image'));
   const fieldErrors = new Map((error?.fieldErrors ?? []).map((item) => [item.field, item.message]));
+  // A new picture takes the old one's picture for dark mode with it (imageReplacement.js).
+  const droppedDark = dropsDarkImage(image?.current, values);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -87,6 +90,11 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
     setStatus('');
     const cleanValues = { ...values, url: values.url.trim(), alt: values.alt.trim() };
     const fields = { url: cleanValues.url, alt: cleanValues.alt };
+    // The picture for dark mode (#2055) is sent only when edited here, so
+    // a save never clears one set from the content editor.
+    const darkUrl = typeof values.darkUrl === 'string' ? values.darkUrl.trim() : '';
+    if (edit !== null && darkUrl !== String(baseline?.darkUrl ?? '').trim()) fields.darkUrl = darkUrl || DELETE_FIELD_SENTINEL;
+    cleanValues.darkUrl = darkUrl;
     for (const key of ['captionMode', 'captionAlign']) {
       if (values[key]) fields[key] = values[key];
       else if (baseline?.[key] || image?.current?.[key]) fields[key] = DELETE_FIELD_SENTINEL;
@@ -95,7 +103,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
     // overwrites a newer caption or credit saved from the content editor.
     // A save that replaces the saved picture follows imageReplacement.js,
     // read against the latest saved block.
-    const replaced = replacedImageText(image?.current, cleanValues, { reset: DELETE_FIELD_SENTINEL });
+    const replaced = replacedImageText(image?.current, cleanValues, { darkKey: 'darkUrl', reset: DELETE_FIELD_SENTINEL });
     if (replaced) {
       Object.assign(fields, replaced);
       // The form and its baseline show what the save leaves.
@@ -195,6 +203,22 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
         />
         {replacesStoredImage(image?.current?.url, values.url) ? <p className="text-admin-sm">{REPLACED_IMAGE_NOTE}</p> : null}
         {values.url ? (
+          <ImagePicker help="Shown in place of the image when the site is dark, under the same alt text. Leave it empty to use the image in both modes."
+            label="Image for dark mode (optional)"
+            folder="cms-images"
+            value={droppedDark ? '' : values.darkUrl ?? ''}
+            onChange={(value) => change('darkUrl', value)}
+            onSelectionChange={(value) => change('darkUrl', value)}
+            error={fieldErrors.get('darkUrl')}
+          />
+        ) : null}
+        {droppedDark ? (
+          <DroppedDarkImageNote onRestore={() => {
+            change('url', image.current.url);
+            change('alt', image.current.alt ?? '');
+          }} />
+        ) : null}
+        {values.url ? (
           <div className="grid gap-sm sm:grid-cols-2">
             <TextField help="Leave this blank to use the caption from the media library."
               label="Caption (optional)"
@@ -216,7 +240,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
             <ImagePlacementFields values={values} onChange={change} errorFor={(field) => fieldErrors.get(field)} />
           </div>
         ) : null}
-        <ImagePlacementPreview image={{ ...values, descriptionOverride: image?.current?.descriptionOverride }} hero="home" eventName={eventConfig.name} />
+        <ImagePlacementPreview image={{ ...values, ...(droppedDark ? { darkUrl: '' } : {}), descriptionOverride: image?.current?.descriptionOverride }} hero="home" eventName={eventConfig.name} />
         <div className="flex flex-wrap gap-xs">
           <button type="button" className={secondaryButtonClass} disabled={unconfirmed} onClick={() => save(false)}>
             <BusyLabel busy={busy} pending="Saving the draft…">Save draft</BusyLabel>
@@ -233,7 +257,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
       <EditConflictNotice
         conflict={editConflict.conflict}
         latest={image?.current}
-        labels={{ url: branding ? 'Homepage hero image' : 'Hero image', alt: 'Alt text', caption: 'Caption (optional)', credit: 'Credit (optional)' }}
+        labels={{ url: branding ? 'Homepage hero image' : 'Hero image', darkUrl: 'Image for dark mode', alt: 'Alt text', caption: 'Caption (optional)', credit: 'Credit (optional)' }}
         timeZone={eventConfig?.timezone}
         busy={busy || unconfirmed}
         onSaveMine={() => {

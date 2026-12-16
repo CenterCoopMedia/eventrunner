@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { MemoryRouter } from 'react-router';
 import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import EventHero from './EventHero.jsx';
+import { NIGHT_EDGE_CSS } from './eventHeroNight.js';
+import { renderToString } from 'react-dom/server';
 import { readyManifest, stubManifests, TEST_GENERATION } from '../test/imageSizeManifests.js';
 import { resetImageSizeCacheForTest } from '../lib/mediaSource.js';
 import { IMAGE_RETRY_DELAY_MS } from '../lib/useImageRetry.js';
@@ -41,6 +43,81 @@ describe('EventHero artwork', () => {
     expect(img).toHaveAttribute('fetchpriority', 'high');
     expect(img).toHaveStyle({ objectPosition: '10% 90%' });
     expect(screen.getByText('The registration hall.')).toHaveClass('event-hero__caption');
+  });
+
+  describe('a picture made for dark (issue 2055)', () => {
+    const NIGHT = 'cms-images/d4e5f6/hall-night.jpg';
+    beforeEach(() => {
+      stubManifests({ [IMAGE.url]: readyManifest(IMAGE.url, 2400), [NIGHT]: readyManifest(NIGHT, 2400) });
+    });
+
+    it.each([
+      ['system', '(prefers-color-scheme: dark)'],
+      ['dark', 'all'],
+    ])('names it in a source for a %s site, after both sizes are known', async (modePolicy, media) => {
+      const { container } = render(<EventHero name="Summit" modePolicy={modePolicy} image={{ ...IMAGE, darkUrl: NIGHT }} />);
+      const img = screen.getByAltText(IMAGE.alt);
+      // Neither picture is asked for before its display sizes are read.
+      expect(img).not.toHaveAttribute('src');
+      expect(img).not.toHaveAttribute('srcset');
+      expect(container.querySelector('source')).not.toHaveAttribute('srcset');
+      await waitFor(() => {
+        expect(container.querySelector('source')).toHaveAttribute('srcset');
+        // The figure redraws once it has read the library caption, so the
+        // picture is found again rather than held.
+        expect(screen.getByAltText(IMAGE.alt)).toHaveAttribute('srcset');
+      });
+      const source = container.querySelector('source');
+      expect(source.parentElement.tagName).toBe('PICTURE');
+      expect(source).toHaveAttribute('media', media);
+      expect(source.getAttribute('srcset')).toContain(encodeURIComponent('cms-images/d4e5f6/_sizes/'));
+      expect(screen.getByAltText(IMAGE.alt).getAttribute('srcset')).toContain(encodeURIComponent('cms-images/a1b2c3/_sizes/'));
+      expect(container.querySelector('.event-hero')).toHaveClass('event-hero--night');
+    });
+
+    it.each([
+      ['system', NIGHT, IMAGE.url],
+      ['dark', IMAGE.url, NIGHT],
+    ])('shows a %s site\'s picture while the other mode\'s sizes never arrive', async (modePolicy, stalled, shownPath) => {
+      const ready = stubManifests({ [IMAGE.url]: readyManifest(IMAGE.url, 2400), [NIGHT]: readyManifest(NIGHT, 2400) });
+      const stalledDir = encodeURIComponent(stalled.slice(0, stalled.lastIndexOf('/')));
+      vi.stubGlobal('fetch', vi.fn((url) => (String(url).includes(stalledDir) ? new Promise(() => {}) : ready(url))));
+      const { container } = render(<EventHero name="Summit" modePolicy={modePolicy} image={{ ...IMAGE, darkUrl: NIGHT }} />);
+      const shownDir = encodeURIComponent(`${shownPath.slice(0, shownPath.lastIndexOf('/'))}/_sizes/`);
+      // jsdom's system scheme is light, so a system site shows the day picture.
+      await waitFor(() => {
+        const named = [screen.getByAltText(IMAGE.alt).getAttribute('srcset'), container.querySelector('source')?.getAttribute('srcset')];
+        expect(named.filter(Boolean).join(' ')).toContain(shownDir);
+      });
+      expect(screen.getByAltText(IMAGE.alt).style.visibility).not.toBe('hidden');
+    });
+
+    it.each([['light'], [undefined]])('is never named for a %s site, nor without one', async (modePolicy) => {
+      const { container } = render(<EventHero name="Summit" modePolicy={modePolicy} image={{ ...IMAGE, darkUrl: NIGHT }} />);
+      await waitFor(() => expect(screen.getByAltText(IMAGE.alt)).toHaveAttribute('srcset'));
+      expect(container.querySelector('picture, source')).toBeNull();
+      expect(container.querySelector('.event-hero--night')).toBeNull();
+      const plain = render(<EventHero name="Summit" modePolicy="dark" image={IMAGE} />);
+      expect(plain.container.querySelector('picture, source')).toBeNull();
+    });
+
+    it('carries its edge rules in one style element only when it draws a night picture', () => {
+      const night = render(<EventHero name="Summit" modePolicy="system" image={{ ...IMAGE, darkUrl: NIGHT }} />);
+      const styles = night.container.querySelectorAll('style');
+      expect(styles).toHaveLength(1);
+      expect(styles[0].textContent).toBe(NIGHT_EDGE_CSS);
+      expect(NIGHT_EDGE_CSS).toContain(':root[data-mode=dark] .event-hero--night .event-hero__art { border: 0 }');
+      expect(NIGHT_EDGE_CSS).toContain('.event-hero--band .event-hero__art { -webkit-mask-image');
+      expect(NIGHT_EDGE_CSS).toContain('@media (max-width: 639px)');
+      // The server render escapes none of it, so the prerendered text and the client's match.
+      expect(NIGHT_EDGE_CSS).not.toMatch(/[<>&"'/]/);
+      expect(renderToString(<EventHero name="Summit" modePolicy="system" image={{ ...IMAGE, darkUrl: NIGHT }} />))
+        .toContain(`<style>${NIGHT_EDGE_CSS}</style>`);
+      const light = render(<EventHero name="Summit" modePolicy="light" image={{ ...IMAGE, darkUrl: NIGHT }} />);
+      expect(light.container.querySelector('style')).toBeNull();
+      const compact = render(<EventHero compact modePolicy="dark" image={{ ...IMAGE, darkUrl: NIGHT }} />);
+      expect(compact.container.querySelector('style')).toBeNull();
+    });
   });
 
   it('falls back to the original when a size fails to load', async () => {

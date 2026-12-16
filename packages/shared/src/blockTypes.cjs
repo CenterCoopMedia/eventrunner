@@ -80,6 +80,8 @@ const BLOCK_TYPES = Object.freeze({
       'left; both default to the center.',
     fields: [
       field('url', 'url', true),
+      // A picture made for dark mode, shown in url's place on a dark page (#2055).
+      field('darkUrl', 'url', false),
       field('alt', 'string', true),
       field('caption', 'string', false),
       field('credit', 'string', false),

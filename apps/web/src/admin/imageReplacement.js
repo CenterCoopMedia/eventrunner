@@ -22,11 +22,13 @@ export function replacesStoredImage(storedImage, currentImage) {
  *
  * @param {object|null|undefined} stored  the placement as saved now
  * @param {object} current                the placement as the form will save it
- * @param {{ imageKey?: string, reset: unknown }} options
+ * @param {{ imageKey?: string, darkKey?: string, reset: unknown }} options
+ *   with `darkKey`, an untouched picture for dark mode goes out as `reset` too
  */
-export function replacedImageText(stored, current, { imageKey = 'url', reset }) {
+export function replacedImageText(stored, current, { imageKey = 'url', darkKey, reset }) {
   if (!replacesStoredImage(stored?.[imageKey], current?.[imageKey])) return null;
   const out = {};
+  if (darkKey && dropsDarkImage(stored, current, { imageKey, darkKey })) out[darkKey] = reset;
   for (const key of TEXT_KEYS) {
     const typed = trimmed(current[key]);
     const old = trimmed(stored[key]);
@@ -34,6 +36,18 @@ export function replacedImageText(stored, current, { imageKey = 'url', reset }) 
     else if (old) out[key] = reset;
   }
   return out;
+}
+
+/**
+ * True when the form replaces the stored picture but still holds the stored
+ * picture for dark mode (issue 2055). That picture was made for the old one,
+ * so the save drops it, as it drops the old caption. A dark picture staff
+ * chose or cleared after the change is theirs and is kept.
+ */
+export function dropsDarkImage(stored, current, { imageKey = 'url', darkKey = 'darkUrl' } = {}) {
+  if (!replacesStoredImage(stored?.[imageKey], current?.[imageKey])) return false;
+  const old = trimmed(stored?.[darkKey]);
+  return Boolean(old && trimmed(current?.[darkKey]) === old);
 }
 
 const TRANSLATED_KEYS = ['alt', 'caption'];
@@ -67,7 +81,7 @@ export function replacedImageTranslations(stored, current, { imageKey = 'url', i
 /**
  * An image block's form content as a save will send it: with a different
  * picture than the stored block, the old picture's untouched caption,
- * credit and translated descriptions are dropped. Other content is returned
+ * credit, picture for dark mode and translated descriptions are dropped. Other content is returned
  * as it is.
  *
  * @param {{ blockType: string, values?: object, translations?: object }} content
@@ -75,7 +89,7 @@ export function replacedImageTranslations(stored, current, { imageKey = 'url', i
  */
 export function blockWithReplacedImage(content, stored) {
   if (content.blockType !== 'image') return content;
-  const text = replacedImageText(stored, content.values ?? {}, { reset: '' });
+  const text = replacedImageText(stored, content.values ?? {}, { darkKey: 'darkUrl', reset: '' });
   const translations = replacedImageTranslations(stored, content, { image: content.values?.url });
   if (!text && !translations) return content;
   return {
@@ -86,3 +100,5 @@ export function blockWithReplacedImage(content, stored) {
 }
 
 export const REPLACED_IMAGE_NOTE = 'Saving with a different picture clears the old caption and credit, unless you change them.';
+
+export const DROPPED_DARK_IMAGE_NOTE = 'The picture for dark mode was removed with the old picture. Choose one for the new picture, or put the old picture back to keep both.';

@@ -138,7 +138,7 @@ describe('ComingSoon', () => {
     expect(layer.style.opacity).toBe('1');
   });
 
-  // The look sheet lets this page take the scrollbar gutter (#2055). Only a
+  // The look sheet lets this page take the scrollbar gutter (issue 2055). Only a
   // theme that uses the look marks the page, so the sheet alone (as Branding
   // leaves it) never moves a stock site's gutter.
   it('marks a background page for the look only when the theme uses it', async () => {
@@ -151,6 +151,26 @@ describe('ComingSoon', () => {
     const drawn = page();
     await loadedImage('The hall');
     expect(drawn.container.querySelector('.coming-soon').classList).toContain('coming-soon--look');
+  });
+
+  it('shows the picture made for dark on a dark page, in the same place (issue 2055)', async () => {
+    const night = 'cms-images/a2/hall-night.jpg';
+    stubManifests({ 'cms-images/a1/hall.jpg': readyManifest('cms-images/a1/hall.jpg', 2400), [night]: readyManifest(night, 2400) });
+    for (const [imageLayout, mode, media] of [['right', 'system', '(prefers-color-scheme: dark)'], ['background', 'dark', 'all']]) {
+      state.theme = { mode };
+      state.eventConfig = { ...EVENT, comingSoonPage: { image: 'cms-images/a1/hall.jpg', imageDark: night, alt: 'The hall', imageLayout } };
+      const { container, unmount } = page();
+      await loadedImage('The hall');
+      const source = container.querySelector('picture > source');
+      expect(source).toHaveAttribute('media', media);
+      expect(source.getAttribute('srcset')).toContain(encodeURIComponent('cms-images/a2/_sizes/'));
+      unmount();
+    }
+    // An always-light site never names it.
+    state.theme = { mode: 'light' };
+    const { container } = page();
+    await loadedImage('The hall');
+    expect(container.querySelector('picture, source')).toBeNull();
   });
 
   it('loads the library sizes, not the original, and shows the picture only once loaded', async () => {

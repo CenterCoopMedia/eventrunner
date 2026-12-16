@@ -1,0 +1,8 @@
+/* The coming-soon picture made for dark (#2055) fades into the dark
+   ground on every edge, with no line. It loads with the image layout, not
+   in the first download. The build adds the -webkit- forms. */
+:root[data-mode='dark'] .coming-soon__night {
+  border: 0;
+  mask-image: linear-gradient(90deg,#0000,#000 18% 82%,#0000), linear-gradient(#0000,#000 18% 82%,#0000);
+  mask-composite: intersect;
+}

@@ -209,7 +209,9 @@ describe('AdminContentBlockEditor value fields', () => {
 
     // ImagePicker's own affordance — a bare TextField never renders this.
     const content = within(screen.getByRole('heading', { name: 'Content', level: 2 }).closest('section'));
-    expect(content.getByRole('button', { name: /choose or upload/i })).toBeInTheDocument();
+    // The home hero's picture has a second picker, for dark mode (#2055).
+    expect(content.getAllByRole('button', { name: /choose or upload/i })).toHaveLength(2);
+    expect(content.getByRole('textbox', { name: 'Image for dark mode (optional)' })).toHaveValue('');
     const urlInput = content.getByRole('textbox', { name: 'Image' });
     expect(urlInput).not.toHaveAttribute('type', 'url');
     expect(screen.queryByLabelText('Image size')).not.toBeInTheDocument();
@@ -233,7 +235,7 @@ describe('AdminContentBlockEditor value fields', () => {
     const content = within(screen.getByRole('heading', { name: 'Content', level: 2 }).closest('section'));
     const alt = content.getByLabelText('Alt text');
     const choose = (name) => {
-      fireEvent.click(content.getByRole('button', { name: /choose or upload/i }));
+      fireEvent.click(content.getAllByRole('button', { name: /choose or upload/i })[0]);
       fireEvent.click(screen.getByRole('button', { name }));
     };
 
@@ -769,6 +771,29 @@ describe('AdminContentBlockEditor value fields', () => {
   });
 });
 
+
+describe('the home hero’s picture for dark mode (issue 2055)', () => {
+  it('removes it with a replaced picture, says so, and puts both back', async () => {
+    contentLive = [{
+      id: 'hero__photo', section: 'hero', field: 'photo', blockType: 'image', order: 1, visible: true,
+      url: 'cms-images/old.jpg', darkUrl: 'cms-images/old-night.jpg', alt: 'The stage',
+    }];
+    await renderAt('/admin/pages/home/sections/hero/blocks/photo');
+    const dark = () => screen.getByRole('textbox', { name: 'Image for dark mode (optional)' });
+    expect(dark()).toHaveValue('cms-images/old-night.jpg');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Image' }), { target: { value: 'cms-images/new.jpg' } });
+    expect(screen.getByText(/The picture for dark mode was removed with the old picture/)).toBeInTheDocument();
+    expect(dark()).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Put the old picture back' }));
+    expect(screen.getByRole('textbox', { name: 'Image' })).toHaveValue('cms-images/old.jpg');
+    expect(dark()).toHaveValue('cms-images/old-night.jpg');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Image' }), { target: { value: 'cms-images/new.jpg' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('cmsUpdateContent'))).toBe(true));
+    const call = fetch.mock.calls.find(([url]) => String(url).includes('cmsUpdateContent'));
+    expect(JSON.parse(call[1].body).fields).toMatchObject({ url: 'cms-images/new.jpg', darkUrl: '' });
+  });
+});
 
 describe('content editing workspace', () => {
   beforeEach(() => {

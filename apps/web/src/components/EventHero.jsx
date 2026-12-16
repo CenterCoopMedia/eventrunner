@@ -1,5 +1,5 @@
 import WayfindingIcon from './editorial/WayfindingIcon.jsx';
-import { focalPosition, useSizedImageSources } from '../lib/useImageSizeSrcSet.js';
+import { focalPosition, useModePicture } from '../lib/useImageSizeSrcSet.js';
 import { isSafeHref } from '../lib/sanitizeHtml.js';
 import { useImageRetry } from '../lib/useImageRetry.js';
 import ImageFigure from './media/ImageFigure.jsx';
@@ -10,6 +10,7 @@ import { revealWords } from './WordReveal.jsx';
 import { accentOwnLine as takesOwnLine, findAccentWords } from 'shared/themeAppearance';
 
 import ScrollCue from './ScrollCue.jsx';
+import { NIGHT_EDGE_CSS } from './eventHeroNight.js';
 
 // The specks of a lively site, loaded only for one (#2055). They sit out of
 // the flow, so their arrival moves nothing; the scroll cue takes room, so it
@@ -52,6 +53,8 @@ export default function EventHero({
   accentWords = '',
   accentOwnLine,
   scrollCueTarget = null,
+  // config/theme.mode: a dark page shows the block's darkUrl (#2055).
+  modePolicy,
   children,
 }) {
   const movement = siteStyle?.movement ?? 'off';
@@ -75,9 +78,10 @@ export default function EventHero({
   const nameHidden = showLogo && logoPlacement === 'instead';
   const alt = typeof image?.alt === 'string' ? image.alt.trim() : '';
   const src = image?.url && isSafeHref(image.url) && alt ? image.url : null;
-  // The artwork can fill the whole hero on a phone, and a style can give it
-  // the full width at any size, so the slot is stated as the viewport.
-  const art = useSizedImageSources(src);
+  // On a dark page a picture made for dark takes the day one's place in
+  // the same box, so a mode switch moves nothing. The caption and alt
+  // stay the day picture's: both show one scene.
+  const { day: art, source: night } = useModePicture(src, image?.darkUrl && isSafeHref(image.darkUrl) ? image.darkUrl : null, modePolicy);
   // Where the picture sits (shared/themeAppearance THEME_HERO_LAYOUTS):
   // beside the copy, behind it, in a band above it, or below it. The image
   // layout covers the picture with the surface-colored layer the
@@ -91,6 +95,9 @@ export default function EventHero({
     ? { ...image, captionMode: 'below' } : image;
   const rootRef = useRef(null);
   const scrim = useOverlayOpacity(rootRef, fade, fullImage);
+  // The artwork can fill the whole hero on a phone, and a style can give it
+  // the full width at any size, so the slot is stated as the viewport.
+  const artImage = <img className="event-hero__art" src={art.src} srcSet={art.srcSet} sizes={art.srcSet ? '100vw' : undefined} onError={art.onError} alt={alt} style={{ objectPosition: focalPosition(image), ...(art.pending ? { visibility: 'hidden' } : null) }} {...imageLoading(!lazy)} />
   const figure = src ? <ImageFigure
     placement={placement}
     assetPath={art.path}
@@ -98,7 +105,12 @@ export default function EventHero({
     mediaClassName="event-hero__media"
     legacyCaptionClass="event-hero__caption"
   >
-      <img className="event-hero__art" src={art.src} srcSet={art.srcSet} sizes={art.srcSet ? '100vw' : undefined} onError={art.onError} alt={alt} style={{ objectPosition: focalPosition(image), ...(art.pending ? { visibility: 'hidden' } : null) }} {...imageLoading(!lazy)} />
+      {night ? (
+        <picture className="contents">
+          <source media={night.media} srcSet={night.srcSet} sizes="100vw" />
+          {artImage}
+        </picture>
+      ) : artImage}
       {image.demoTransitSign ? (
         <div className="event-hero__sign" aria-hidden="true">
           <WayfindingIcon name="transit" /><span>→</span>
@@ -121,11 +133,13 @@ export default function EventHero({
       className={[
         'event-hero',
         src ? 'event-hero--illustrated' : '',
+        night ? 'event-hero--night' : '',
         LAYOUT_CLASSES[shownLayout] ?? '',
       ].filter(Boolean).join(' ')}
     >
       {fullImage ? <div className="event-hero__scrim" aria-hidden="true" style={{ opacity: scrim }} />
         : shownLayout === 'split' && src ? <div className="event-hero__veil" aria-hidden="true" /> : null}
+      {night ? <style>{NIGHT_EDGE_CSS}</style> : null}
       {figure}
       {movement === 'lively' ? <Suspense fallback={null}><Specks /></Suspense> : null}
       <div className="event-hero__copy">

@@ -12,13 +12,16 @@ const DESCRIPTION_FIELDS = ['alt', 'caption', 'credit'];
 // path. Replacement changes only the fields the site renders as images.
 function imagePlacements(collection, id, doc) {
   const placements = [];
-  const add = (keys, description = null) => {
+  const add = (keys, description = null, dark = null) => {
     const value = keys.reduce((record, key) => record?.[key], doc);
-    if (typeof value === 'string' && value) placements.push({ keys, value, description });
+    if (typeof value === 'string' && value) placements.push({ keys, value, description, dark });
   };
   switch (collection.replace(/_drafts$/, '')) {
     case 'cmsContent':
-      if (doc?.blockType === 'image') add(['url'], 'library');
+      // The picture for dark mode shares the day picture's description, and
+      // a replaced day picture takes it away (dark: the key it clears).
+      if (doc?.blockType === 'image') add(['url'], 'library', 'darkUrl');
+      if (doc?.blockType === 'image') add(['darkUrl']);
       if (doc?.blockType === 'banner') add(['image'], 'alt');
       if (doc?.blockType === 'gallery' && Array.isArray(doc.images)) {
         doc.images.forEach((_, index) => add(['images', index, 'url'], 'alt'));
@@ -45,7 +48,8 @@ function imagePlacements(collection, id, doc) {
       } else if (id === 'event') {
         add(['seo', 'defaultOgImagePath']);
         add(['venue', 'map', 'image'], 'library');
-        add(['comingSoonPage', 'image'], 'alt');
+        add(['comingSoonPage', 'image'], 'alt', 'imageDark');
+        add(['comingSoonPage', 'imageDark']);
       }
       break;
   }
@@ -74,9 +78,9 @@ function replacementReferences(doc, docPath, paths, bucket) {
   const [collection, id] = docPath.split('/');
   const label = [doc?.title, doc?.name, doc?.section && doc?.field && `${doc.section} · ${doc.field}`]
     .find((value) => typeof value === 'string' && value.trim())?.trim().slice(0, 120);
-  return imagePlacements(collection, id, doc).flatMap(({ keys, value }) => (
+  return imagePlacements(collection, id, doc).flatMap(({ keys, value, description }) => (
     paths.filter((path) => namesAsset(value, path, bucket))
-      .map((path) => ({ path, docPath, field: keys.join('.'), ...(label ? { label } : {}) }))
+      .map((path) => ({ path, docPath, field: keys.join('.'), ...(label ? { label } : {}), ...(description ? {} : { described: false }) }))
   ));
 }
 
@@ -125,6 +129,15 @@ function withReplacement(object, keys, offset, placement, source, target, keepDe
   return next;
 }
 
+function withoutKey(object, parent, key) {
+  if (parent.length === 0) {
+    const { [key]: _dropped, ...rest } = object;
+    return rest;
+  }
+  const [head, ...tail] = parent;
+  return { ...object, [head]: withoutKey(object[head], tail, key) };
+}
+
 function replaceImageFields({ collection, id, doc, expected, source, target, bucket, keepDescription }) {
   const placements = new Map(imagePlacements(collection, id, doc).map((entry) => [entry.keys.join('.'), entry]));
   let next = doc;
@@ -145,6 +158,17 @@ function replaceImageFields({ collection, id, doc, expected, source, target, buc
       }
       next = withReplacement(next, placement.keys, 0, placement, source, target, keepDescription);
       changed.push(field);
+    }
+  }
+  // A picture for dark mode was made for the day picture it sits with, so a
+  // replaced day picture drops it, as the editors do (imageReplacement.js),
+  // unless the same replacement swaps that dark picture too.
+  for (const field of changed) {
+    const { keys, dark } = placements.get(field);
+    const parent = keys.slice(0, -1);
+    const darkField = [...parent, dark].join('.');
+    if (dark && !changed.includes(darkField) && parent.reduce((object, key) => object?.[key], next)?.[dark] !== undefined) {
+      next = withoutKey(next, parent, dark);
     }
   }
   if (changed.length > 0 && collection === 'config' && id === 'theme' && !keepDescription) {
