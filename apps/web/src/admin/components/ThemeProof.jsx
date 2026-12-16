@@ -649,15 +649,16 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
   // colour edit does not replay it.
   const introChoice = themeDoc?.loadingScreen;
   const introLogo = themeDoc?.logos?.primary;
+  const introMark = themeDoc?.logos?.mark;
   const introName = previewConfig.eventConfig?.name;
   const introHtml = useMemo(
     () => loadingScreenHtml({
-      theme: { loadingScreen: introChoice, logos: { primary: introLogo } },
+      theme: { loadingScreen: introChoice, logos: { primary: introLogo, mark: introMark } },
       eventName: introName,
       bucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ?? '',
       preview: true,
     }),
-    [introChoice, introLogo, introName],
+    [introChoice, introLogo, introMark, introName],
   );
   useEffect(() => {
     const stops = [playIntro(frameRoot, introHtml)];
