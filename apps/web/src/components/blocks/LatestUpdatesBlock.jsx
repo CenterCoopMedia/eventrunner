@@ -7,7 +7,7 @@ import { useBlockHeading } from './blockHeading.js';
 
 const linkClass = 'break-words underline underline-offset-4';
 
-export function subscribeLatestUpdates(onNext) {
+export function subscribeLatestUpdates(onNext, onSettled) {
   // Draft pages also link to published posts. One listener supplies all
   // Latest updates blocks on the current page.
   return subscribeContentCollection('cmsUpdates', 'published', (docs) => {
@@ -17,7 +17,7 @@ export function subscribeLatestUpdates(onNext) {
       const count = validLatestUpdatesCount(block.count) ? block.count : DEFAULT_LATEST_UPDATES_COUNT;
       return [{ ...block, updates: updates.slice(0, count) }];
     });
-  });
+  }, undefined, onSettled);
 }
 
 export default function LatestUpdatesBlock({ block }) {

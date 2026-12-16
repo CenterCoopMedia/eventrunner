@@ -162,6 +162,7 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
   const [storedOverlay, setOverlay] = useState({ readSource, ...EMPTY_OVERLAY });
   const overlay = storedOverlay.readSource === readSource ? storedOverlay : EMPTY_OVERLAY;
   const [publicPagesConfirmed, setPublicPagesConfirmed] = useState(false);
+  const [latestUpdatesPending, setLatestUpdatesPending] = useState(false);
   const snapshotSpeakers = useSyncExternalStore(subscribeSpeakerSnapshot, readSpeakerSnapshot, readSpeakerSnapshot);
   const sessionRef = useRef(null);
   const requestedRef = useRef(new Set());
@@ -364,11 +365,13 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
   // page's wait offers retry(), which subscribes the stream again (#1405).
   const contextValue = useMemo(() => ({
     ...value,
-    liveDataReady: neededCollections.every((name) => !streamAnswers(name) || overlay.settled.includes(name)),
+    liveDataReady: !latestUpdatesPending
+      && neededCollections.every((name) => !streamAnswers(name) || overlay.settled.includes(name)),
+    setLatestUpdatesPending,
     isPending: (name) => neededCollections.includes(name) && streamAnswers(name)
       && overlay[overlayKey(name)] == null,
     retry: (name) => sessionRef.current.retry(name),
-  }), [value, neededCollections, overlay]);
+  }), [value, neededCollections, overlay, latestUpdatesPending]);
 
   return <ContentContext.Provider value={contextValue}>{children}</ContentContext.Provider>;
 }

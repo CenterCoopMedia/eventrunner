@@ -196,9 +196,14 @@ export default function BlockRenderer({ block, run }) {
   const recover = useContext(BlockRecoveryContext);
   const placeholder = block ? <BlockPlaceholder block={block} /> : null;
   return (
-    <Suspense fallback={recover && placeholder ? (
-      <LoadingState pageLoad recover onRetry={reloadPage} phase={Renderer} placeholder={placeholder} />
-    ) : placeholder}>
+    <Suspense fallback={(
+      <>
+        <span hidden data-block-render-pending="" />
+        {recover && placeholder
+          ? <LoadingState pageLoad recover onRetry={reloadPage} phase={Renderer} placeholder={placeholder} />
+          : placeholder}
+      </>
+    )}>
       <Renderer block={block} run={run} />
     </Suspense>
   );

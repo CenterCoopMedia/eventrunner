@@ -141,8 +141,9 @@ async function capturePage(browser, url, width, clock) {
     await page.clock.setFixedTime(clock);
     await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
     if (await page.locator('html').getAttribute('data-live-data') !== null) {
-      await page.locator('html[data-live-data="ready"]').waitFor({ state: 'attached', timeout: 60_000 })
-        .catch((error) => { throw new Error(`Public data did not settle for ${url} (issue 1600)`, { cause: error }); });
+      await page.locator('html[data-live-data="ready"]:not(:has([data-page-load], [data-block-render-pending]))')
+        .waitFor({ state: 'attached', timeout: 60_000 })
+        .catch((error) => { throw new Error(`Public data and renderers did not settle for ${url} (issue 1600)`, { cause: error }); });
     } else {
       // Remove after every active site and its rollback build serve the marker.
       let previous = null;
