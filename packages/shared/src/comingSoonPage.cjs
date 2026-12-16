@@ -16,7 +16,9 @@ const COMING_SOON_DEFAULT_IMAGE_LAYOUT = 'right';
 // The small line above the headline (#2090): its size, a plain line or a
 // filled tag in the accent color, or hidden; a tag may lean a little, as if
 // placed by hand. The first value of each is the default. Medium is one step
-// above the caption size the line had before it could be set.
+// above the caption size the line had before it could be set, and every site
+// without a saved size takes it: the old size was too small to read (Joe,
+// Dec. 16, 2026), so keeping it for unedited sites is the rejected option.
 const COMING_SOON_LABEL_CHOICES = Object.freeze({
   labelSize: Object.freeze(['medium', 'small', 'large']),
   labelStyle: Object.freeze(['text', 'tag', 'hidden']),

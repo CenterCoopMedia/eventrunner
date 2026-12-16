@@ -123,10 +123,11 @@ export function toPage(form) {
   const image = orNull(form.image);
   return {
     label: orNull(form.label),
+    // Size and lean are kept while a style hides their controls, so a
+    // label hidden for a while comes back as it was.
     labelStyle: form.labelStyle,
-    // Size and lean go with a label that shows; a lean only with a tag.
-    labelSize: form.labelStyle === 'hidden' ? null : form.labelSize,
-    labelTilt: form.labelStyle === 'tag' ? form.labelTilt : null,
+    labelSize: form.labelSize,
+    labelTilt: form.labelTilt,
     headline: orNull(form.headline),
     message: orNull(form.message),
     image,

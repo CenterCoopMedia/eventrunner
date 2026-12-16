@@ -60,7 +60,7 @@ describe('AdminComingSoon', () => {
     expect(screen.getByRole('switch', { name: 'Show the pitch button' })).toBeChecked();
     expect(saveBar()).toBeNull();
     expect(previewed.page).toEqual({
-      label: null, labelStyle: 'text', labelSize: 'medium', labelTilt: null,
+      label: null, labelStyle: 'text', labelSize: 'medium', labelTilt: 'none',
       headline: null, message: null, image: null, imageDark: null, alt: null,
       imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
       showRegistration: true, showPitch: true, actionsFirst: false,
@@ -132,7 +132,7 @@ describe('AdminComingSoon', () => {
     });
   });
 
-  it('styles the label as a leaning tag or hides it, and sends only what shows (issue 2090)', async () => {
+  it('styles the label as a leaning tag or hides it, keeping its size and lean (issue 2090)', async () => {
     page();
     expect(screen.queryByRole('combobox', { name: /Tag lean/ })).toBeNull();
     fireEvent.change(screen.getByRole('combobox', { name: /Label style/ }), { target: { value: 'tag' } });
@@ -144,7 +144,8 @@ describe('AdminComingSoon', () => {
     expect(screen.queryByRole('combobox', { name: /Tag lean/ })).toBeNull();
     fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(sent()).toBeTruthy());
-    expect(sent().changes).toEqual({ comingSoonPage: { labelStyle: 'hidden', labelSize: null } });
+    // The size and lean stay saved, so showing the label again restores them.
+    expect(sent().changes).toEqual({ comingSoonPage: { labelStyle: 'hidden', labelSize: 'large', labelTilt: 'left' } });
   });
 
   it('removes the old dark picture with a replaced image, says so, and puts both back on request (issue 2055)', async () => {
