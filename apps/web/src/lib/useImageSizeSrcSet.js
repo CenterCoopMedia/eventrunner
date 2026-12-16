@@ -12,6 +12,7 @@
 import { useEffect, useState } from 'react';
 import { imageBlockSources, imageSizeSrcSet, peekImageSizeSrcSet } from './mediaSource.js';
 import { THEME_MODE_POLICIES } from 'shared/themeAppearance';
+import { prefersDark } from './modeRuntime.js';
 
 /**
  * @param {unknown} path the original's object path
@@ -134,8 +135,8 @@ export function useSizedImageSources(url) {
  * The page's HTML chooses, so the prerendered page and its preload ask
  * for one picture only, and a site that follows the reader's system
  * switches with it. A site that is always light never names the night
- * picture; one that is always dark always shows it. Both wait for their
- * display sizes, so neither original starts to download first.
+ * picture; one that is always dark always shows it. The shown picture waits
+ * for its display sizes, so its original never downloads first.
  *
  * @param {unknown} dayUrl the picture's url
  * @param {unknown} nightUrl the picture for dark, or nothing
@@ -149,15 +150,17 @@ export function useModePicture(dayUrl, nightUrl, modePolicy) {
   const day = useSizedImageSources(dayUrl);
   const night = useSizedImageSources(shown);
   if (!shown) return { day, source: null };
-  const pending = day.pending || night.pending;
+  // Only the picture the page shows waits for its sizes. Until they are
+  // known neither candidate is named, so the shown picture is the first
+  // one asked for; the other joins when its own sizes are known.
+  const pending = policy === 'dark' || prefersDark() ? night.pending : day.pending;
+  const dayReady = !pending && !day.pending;
   return {
     day: {
       ...day,
       pending,
-      src: pending ? undefined : day.src,
-      // Neither candidate until both are known, so the shown mode's picture
-      // is the first one asked for.
-      srcSet: pending ? undefined : day.srcSet,
+      src: dayReady ? day.src : undefined,
+      srcSet: dayReady ? day.srcSet : undefined,
       onError: () => {
         night.onError();
         day.onError();
@@ -165,7 +168,7 @@ export function useModePicture(dayUrl, nightUrl, modePolicy) {
     },
     source: {
       media: policy === 'dark' ? 'all' : '(prefers-color-scheme: dark)',
-      srcSet: pending ? undefined : night.srcSet ?? night.src,
+      srcSet: pending || night.pending ? undefined : night.srcSet ?? night.src,
       path: night.path,
     },
   };

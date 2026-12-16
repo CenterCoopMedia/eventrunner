@@ -148,7 +148,7 @@ async function scanUsage({
 
   const record = (hits) => {
     for (const hit of hits) {
-      usage[hit.path].push({ docPath: hit.docPath, field: hit.field, ...(hit.label ? { label: hit.label } : {}) });
+      usage[hit.path].push({ docPath: hit.docPath, field: hit.field, ...(hit.label ? { label: hit.label } : {}), ...(hit.described === false ? { described: false } : {}) });
     }
   };
 

@@ -75,6 +75,23 @@ describe('EventHero artwork', () => {
       expect(container.querySelector('.event-hero')).toHaveClass('event-hero--night');
     });
 
+    it.each([
+      ['system', NIGHT, IMAGE.url],
+      ['dark', IMAGE.url, NIGHT],
+    ])('shows a %s site\'s picture while the other mode\'s sizes never arrive', async (modePolicy, stalled, shownPath) => {
+      const ready = stubManifests({ [IMAGE.url]: readyManifest(IMAGE.url, 2400), [NIGHT]: readyManifest(NIGHT, 2400) });
+      const stalledDir = encodeURIComponent(stalled.slice(0, stalled.lastIndexOf('/')));
+      vi.stubGlobal('fetch', vi.fn((url) => (String(url).includes(stalledDir) ? new Promise(() => {}) : ready(url))));
+      const { container } = render(<EventHero name="Summit" modePolicy={modePolicy} image={{ ...IMAGE, darkUrl: NIGHT }} />);
+      const shownDir = encodeURIComponent(`${shownPath.slice(0, shownPath.lastIndexOf('/'))}/_sizes/`);
+      // jsdom's system scheme is light, so a system site shows the day picture.
+      await waitFor(() => {
+        const named = [screen.getByAltText(IMAGE.alt).getAttribute('srcset'), container.querySelector('source')?.getAttribute('srcset')];
+        expect(named.filter(Boolean).join(' ')).toContain(shownDir);
+      });
+      expect(screen.getByAltText(IMAGE.alt).style.visibility).not.toBe('hidden');
+    });
+
     it.each([['light'], [undefined]])('is never named for a %s site, nor without one', async (modePolicy) => {
       const { container } = render(<EventHero name="Summit" modePolicy={modePolicy} image={{ ...IMAGE, darkUrl: NIGHT }} />);
       await waitFor(() => expect(screen.getByAltText(IMAGE.alt)).toHaveAttribute('srcset'));

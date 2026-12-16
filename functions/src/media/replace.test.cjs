@@ -208,6 +208,32 @@ test('a picture for dark mode is replaced and leaves the day picture\'s descript
   assert.deepEqual(soon.next.comingSoonPage, { ...page.comingSoonPage, imageDark: target });
 });
 
+test('a replaced day picture drops its picture for dark mode, unless the same replacement swaps both (issue 2055)', () => {
+  const night = 'cms-images/night/hall.jpg';
+  const block = { blockType: 'image', url: source, darkUrl: night, alt: 'The hall' };
+  const page = { comingSoonPage: { image: source, imageDark: night, alt: 'The hall' } };
+  const args = { source: { id: 'old', path: source, alt: 'Old' }, target: { id: 'new', path: target, alt: 'New' }, bucket: bucketName, keepDescription: false };
+  const hero = replaceImageFields({ ...args, collection: 'cmsContent', id: 'hero__image', doc: block, expected: ['url'] });
+  assert.deepEqual(hero.next, { blockType: 'image', url: target, alt: 'New' });
+  const soon = replaceImageFields({ ...args, collection: 'config', id: 'event', doc: page, expected: ['comingSoonPage.image'] });
+  assert.deepEqual(soon.next.comingSoonPage, { image: target, alt: 'New' });
+  const both = replaceImageFields({ ...args, collection: 'cmsContent', id: 'hero__image', doc: { ...block, darkUrl: source }, expected: ['url', 'darkUrl'] });
+  assert.deepEqual([both.next.url, both.next.darkUrl], [target, target]);
+});
+
+test('a picture for dark mode alone is replaced with an asset that has no description (issue 2055)', async () => {
+  const { db, call } = fixture();
+  const night = 'cms-images/night/hall.jpg';
+  await db.collection('media_assets').doc('old').update({ path: night });
+  await db.collection('media_assets').doc('new').update({ alt: '' });
+  await db.collection('cmsContent').doc('hero__night').set({ blockType: 'image', url: 'cms-images/day/hall.jpg', darkUrl: night, alt: 'The hall' });
+  const references = (await scanReplacementUsage({ db, paths: [night], bucket: bucketName }))[night];
+  assert.deepEqual(references, [{ docPath: 'cmsContent/hero__night', field: 'darkUrl', described: false }]);
+  const result = await call({ requestId, mediaReplacement: { assetId: 'old', replacementId: 'new', references } });
+  assert.notEqual(result.body?.error?.code, 'missing-image-description');
+  assert.equal(result.code, 200);
+});
+
 test('a timeline image without replacement alt text refuses the whole request before any writes', async () => {
   const { db, call } = fixture();
   const timelineSource = 'cms-images/old/edition.png';

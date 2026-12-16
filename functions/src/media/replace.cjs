@@ -103,7 +103,10 @@ async function replaceGroup({ db, queueRef, group, key, plan, bucket, targetExis
   });
 }
 
-function needsDescription({ docPath, field }) {
+// A placement that shares another picture's description (described: false,
+// replacementPlacements.cjs) takes none from the replacement.
+function needsDescription({ docPath, field, described }) {
+  if (described === false) return false;
   return docPath.startsWith('cmsContent') || docPath.startsWith('cmsUpdates')
     || docPath.startsWith(TIMELINE_COLLECTION) || field === 'venue.map.image';
 }
@@ -127,7 +130,7 @@ async function prepare({ db, bucket, body, actor, res }) {
     return null;
   }
   const usage = await scanReplacementUsage({ db, paths: [source.path], bucket: bucket.name });
-  const places = usage[source.path].map(({ docPath, field, label }) => ({ docPath, field, ...(label ? { label } : {}) }));
+  const places = usage[source.path].map(({ docPath, field, label, described }) => ({ docPath, field, ...(label ? { label } : {}), ...(described === false ? { described } : {}) }));
   const operatorOnly = isBrandingAsset(oldRow) || isBrandingAsset(newRow) || referencedByBranding(places);
   if (operatorOnly && actor.tier !== 'operator') {
     sendError(res, 403, 'forbidden', BRANDING_REFUSAL);
