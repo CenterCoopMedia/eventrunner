@@ -193,23 +193,15 @@ function formatVenueAddress(venue) {
 }
 
 /**
- * The public address of the client's logo, for the email header: the
- * uploaded primary logo, else the uploaded square mark, the order the site
- * header uses. Only an uploaded file (`branding/{assetId}/{name}`) counts: a
- * flat seeded path is a placeholder. Only PNG, JPEG and GIF count, because
- * many mail apps do not show SVG or WebP. Anything else gives '' and the
- * email has no logo row.
+ * The public address of the email copy of the client's logo, which
+ * getEventConfig found (email/logo.cjs), or '' for no logo row.
  *
- * @param {object} theme
- * @param {string|undefined} bucket
+ * @param {object} config the loaded config
  */
-function emailLogoUrl(theme, bucket) {
-  if (!bucket) return '';
-  const path = [theme?.logos?.primary, theme?.logos?.mark]
-    .map((value) => (typeof value === 'string' ? value.trim() : ''))
-    .find((value) => value.split('/').length > 2 && !value.includes('..') && !value.startsWith('/')
-      && /\.(png|jpe?g|gif)$/i.test(value));
-  if (!path) return '';
+function emailLogoUrl(config) {
+  const bucket = config?.tierA?.storageBucket;
+  const path = config?.emailLogo?.path;
+  if (!bucket || typeof path !== 'string' || !path) return '';
   return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(path)}?alt=media`;
 }
 
@@ -302,7 +294,7 @@ function buildGlobalTokens(config, { now = () => new Date() } = {}) {
     brand_ink: brand.ink,
     brand_canvas: brand.canvas,
     brand_heading_font: brand.headingFont,
-    logo_url: emailLogoUrl(theme, config?.tierA?.storageBucket),
+    logo_url: emailLogoUrl(config),
     // UTC, not the local clock: a laptop and a CI runner in different
     // timezones must render the same token for the same instant.
     current_year: String(now().getUTCFullYear()),

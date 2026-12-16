@@ -467,22 +467,20 @@ test('the social links footer lists safe accounts and drops the rest', () => {
   assert.equal(internals.buildSocialLinksHtml({ handles: 'nope' }), '');
 });
 
-test('the email header uses the uploaded raster logo the site header would, and nothing else', () => {
-  const tokens = (logos) => buildGlobalTokens({ theme: { logos }, tierA: { storageBucket: 'er-x.appspot.com' } }).logo_url;
-  assert.equal(tokens({ primary: 'branding/abc123/logo.png' }),
-    'https://firebasestorage.googleapis.com/v0/b/er-x.appspot.com/o/branding%2Fabc123%2Flogo.png?alt=media');
-  // A placeholder or vector primary gives way to an uploaded raster mark.
-  assert.equal(tokens({ primary: 'branding/logo.svg', mark: 'branding/def456/mark.png' }),
-    'https://firebasestorage.googleapis.com/v0/b/er-x.appspot.com/o/branding%2Fdef456%2Fmark.png?alt=media');
-  assert.equal(tokens({ primary: 'branding/abc123/logo.svg' }), '');
-  assert.equal(tokens({ primary: 'branding/logo.png', mark: 'branding/mark.png' }), '');
-  assert.equal(tokens(undefined), '');
+test('the email header uses the email copy that config load found, and nothing else', () => {
+  const url = (config) => buildGlobalTokens(config).logo_url;
+  const emailLogo = { path: 'branding/abc123/_sizes/7/email.png', width: 112, height: 112 };
+  assert.equal(url({ emailLogo, tierA: { storageBucket: 'er-x.appspot.com' } }),
+    'https://firebasestorage.googleapis.com/v0/b/er-x.appspot.com/o/branding%2Fabc123%2F_sizes%2F7%2Femail.png?alt=media');
+  // No copy, even with an uploaded original, means no logo.
+  assert.equal(url({ theme: { logos: { primary: 'branding/abc123/logo.png' } }, tierA: { storageBucket: 'er-x.appspot.com' } }), '');
+  assert.equal(url({ emailLogo, tierA: {} }), '');
 });
 
 test('the layout shows the logo above the event name only when there is one', () => {
   const template = getDefaultTemplate('account.welcome');
   const withLogo = render({ template, tokenValues: { first_name: 'Ada' },
-    config: { ...CONFIG, theme: { logos: { primary: 'branding/abc123/logo.png' } }, tierA: { ...CONFIG.tierA, storageBucket: 'er-x.appspot.com' } } });
+    config: { ...CONFIG, emailLogo: { path: 'branding/abc123/_sizes/7/email.png', width: 112, height: 112 }, tierA: { ...CONFIG.tierA, storageBucket: 'er-x.appspot.com' } } });
   assert.match(withLogo.html, /<img src="https:\/\/firebasestorage[^"]+" alt="Example Summit 2027" height="56"/);
   assert.ok(withLogo.html.indexOf('<img') < withLogo.html.indexOf('font-size:22px'));
   // The footer names the host in words; the logo is the event's, not the host's.
