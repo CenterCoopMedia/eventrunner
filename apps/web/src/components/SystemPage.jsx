@@ -29,7 +29,7 @@ import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePageSectionBlocks } from '../lib/usePageSectionBlocks.js';
 import SectionBlocks from './blocks/SectionBlocks.jsx';
-import { AboveTitleContext } from './blocks/blockHeading.js';
+import { AboveTitleContext, useAboveTitle } from './blocks/blockHeading.js';
 import { blocksDrawNow, loadBlockRenderers } from './blocks/registry.jsx';
 import { PullQuoteBudget } from './blocks/pullQuoteBudget.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
@@ -85,6 +85,7 @@ import { resolvePageLayout, sectionLayoutOf, sectionsBySlot, statedPageLayout } 
  */
 function SlotSections({ pageId, sections, getSectionBlocks, renderSection }) {
   const uid = useId();
+  const aboveTitle = useAboveTitle();
   const drawn = sections
     .map((section) => {
       const blocks = getSectionBlocks(section.id);
@@ -92,7 +93,7 @@ function SlotSections({ pageId, sections, getSectionBlocks, renderSection }) {
       const custom = renderSection ? renderSection(section, blocks, editLink) : undefined;
       if (custom !== undefined) return { section, node: custom };
       if (blocks.length === 0) return { section, node: null };
-      const naming = sectionNaming({ id: `section-${section.id}`, title: section.label, lang: section.publicLanguage, hidden: section.hideLabel === true, blocks }, uid);
+      const naming = sectionNaming({ id: `section-${section.id}`, title: section.label, lang: section.publicLanguage, hidden: section.hideLabel === true, blocks, aboveTitle }, uid);
       return {
         section,
         node: (

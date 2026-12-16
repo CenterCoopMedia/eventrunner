@@ -492,6 +492,21 @@ describe('SystemPage links that lead nowhere', () => {
     expect(screen.getByRole('heading', { name: 'Meet the sponsors' }).tagName).toBe('H2');
   });
 
+  it('gives the blocks after a banner above the page title h2 headings, with no skipped level', async () => {
+    const { loadBlockRenderers } = await import('./blocks/registry.jsx');
+    await loadBlockRenderers(['banner', 'sponsor_package']);
+    page = { id: 'schedule', sections: [{ ...section('promo', 'above'), hideLabel: true }] };
+    blocksBySection = {
+      promo: [
+        { section: 'promo', field: 'banner', blockType: 'banner', heading: 'Sponsor the summit', order: 0 },
+        { section: 'promo', field: 'silver', blockType: 'sponsor_package', name: 'Silver', order: 1 },
+      ],
+    };
+    renderPage();
+    expect(screen.getByText('Sponsor the summit').tagName).toBe('P');
+    expect(screen.getByRole('heading', { name: 'Silver' }).tagName).toBe('H2');
+  });
+
   it('keeps a visible section title as the heading and its blocks a level under it', async () => {
     const { loadBlockRenderers } = await import('./blocks/registry.jsx');
     await loadBlockRenderers(['banner']);

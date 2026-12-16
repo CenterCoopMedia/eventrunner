@@ -11,7 +11,9 @@
 //
 // - when it opens with a banner, the banner's heading is an h2, with the
 //   blocks after it a level under it;
-// - otherwise every block heading is an h2.
+// - otherwise every block heading is an h2. That includes a section above
+//   the page title, where a banner's heading is plain text (BannerBlock,
+//   AboveTitleContext), so the blocks after it have no h2 above them.
 //
 // The hidden name's id is built from the caller's useId, never from the
 // section id: a section labelled "Sponsor name" has the anchor
@@ -19,7 +21,7 @@
 import { bannerFields } from './blocks/bannerBlockFields.js';
 
 /**
- * @param {{ id: string, title: string, lang?: string, hidden?: boolean, blocks?: object[] }} section
+ * @param {{ id: string, title: string, lang?: string, hidden?: boolean, blocks?: object[], aboveTitle?: boolean }} section
  * @param {string} uid the calling component's useId(); one per component is enough
  * @returns {{
  *   section: Record<string, unknown>,   // props for the <section>
@@ -29,11 +31,11 @@ import { bannerFields } from './blocks/bannerBlockFields.js';
  *   headingLevel: 2 | 3,                // for block headings drawn outside SectionBlocks
  * }}
  */
-export function sectionNaming({ id, title, lang, hidden = false, blocks = [] }, uid) {
+export function sectionNaming({ id, title, lang, hidden = false, blocks = [], aboveTitle = false }, uid) {
   if (!hidden) return { section: { 'aria-labelledby': id }, head: true, name: null, blocks: {}, headingLevel: 3 };
   const nameId = `${uid}${id}`;
   const first = blocks[0];
-  const banner = first?.blockType === 'banner' && Boolean(bannerFields(first));
+  const banner = !aboveTitle && first?.blockType === 'banner' && Boolean(bannerFields(first));
   return {
     section: { id, tabIndex: -1, 'aria-labelledby': nameId },
     head: false,
