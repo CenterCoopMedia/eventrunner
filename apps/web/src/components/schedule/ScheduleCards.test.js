@@ -18,5 +18,11 @@ describe('groupByStart', () => {
     const entry = (id, startTime) => ({ session: { id, startTime } });
     const groups = groupByStart([entry('a', '10:00'), entry('b', '11:00'), entry('c', '10:00')]);
     expect(groups.map((group) => group.entries.map((e) => e.session.id))).toEqual([['a'], ['b'], ['c']]);
+    expect(groups.map((group) => group.key)).toEqual(['10:00#0', '11:00#0', '10:00#1']);
+  });
+
+  it('keeps a group’s key when its sessions trade places', () => {
+    const entry = (id) => ({ session: { id, startTime: '10:00' } });
+    expect(groupByStart([entry('a'), entry('b')])[0].key).toBe(groupByStart([entry('b'), entry('a')])[0].key);
   });
 });

@@ -34,8 +34,14 @@ export function groupByStart(entries) {
   for (const entry of entries) {
     const key = entry.session.startTime ?? '';
     const last = groups[groups.length - 1];
-    if (last && last.key === key) last.entries.push(entry);
-    else groups.push({ key, entries: [entry] });
+    if (last && last.start === key) last.entries.push(entry);
+    else {
+      // The key is the start time and which run of it this is: unique when
+      // "Most saved" splits one time into two groups, and unchanged when
+      // live counts reorder the sessions inside a group.
+      const run = groups.filter((group) => group.start === key).length;
+      groups.push({ start: key, key: `${key || 'unscheduled'}#${run}`, entries: [entry] });
+    }
   }
   return groups;
 }
@@ -50,9 +56,7 @@ export default function ScheduleCards({
         const label = formatSessionStart(eventConfig, group.entries[0].session, language)?.startLabel;
         const start = label ? startParts(label) : null;
         return (
-          // Keyed by its first session: under "Most saved" one start time can
-          // form two separate groups, and each needs its own key.
-          <li key={group.entries[0].session.id} className="schedule-slot">
+          <li key={group.key} className="schedule-slot">
             <p className="schedule-slot__time" aria-hidden="true">
               {start ? (
                 <>
