@@ -313,14 +313,14 @@ describe('FeedbackModal', () => {
     expect(screen.getByLabelText('What is this about?')).not.toHaveFocus();
   });
 
-  it('wraps Tab from Send to the category and Shift+Tab back to Send', () => {
+  it('wraps Tab from Send to Close and Shift+Tab back to Send', () => {
     render(<FeedbackModal onClose={() => {}} />);
-    const category = screen.getByLabelText('What is this about?');
+    const close = screen.getByRole('button', { name: 'Close' });
     const submit = screen.getByRole('button', { name: 'Send feedback' });
     submit.focus();
     expect(fireEvent.keyDown(submit, { key: 'Tab' })).toBe(false);
-    expect(category).toHaveFocus();
-    expect(fireEvent.keyDown(category, { key: 'Tab', shiftKey: true })).toBe(false);
+    expect(close).toHaveFocus();
+    expect(fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })).toBe(false);
     expect(submit).toHaveFocus();
   });
 
@@ -336,10 +336,11 @@ describe('FeedbackModal', () => {
 
     expect(screen.getByLabelText('What is this about?')).toBeDisabled();
     expect(submit).toHaveAttribute('aria-disabled', 'true');
+    const close = screen.getByRole('button', { name: 'Close' });
     expect(fireEvent.keyDown(submit, { key: 'Tab' })).toBe(false);
-    expect(message).toHaveFocus();
+    expect(close).toHaveFocus();
     expect(message).toHaveAttribute('readonly');
-    expect(fireEvent.keyDown(message, { key: 'Tab', shiftKey: true })).toBe(false);
+    expect(fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })).toBe(false);
     expect(submit).toHaveFocus();
 
     const cancel = screen.getByRole('button', { name: 'Cancel' });

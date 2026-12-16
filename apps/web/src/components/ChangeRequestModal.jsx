@@ -33,7 +33,7 @@ import BusyLabel from './BusyLabel.jsx';
 import { useScreenshotFiles } from '@screenshot-ui/ScreenshotField.jsx';
 import { encodeScreenshots, SIGNED_IN_SCREENSHOT_MIB } from '@screenshot-ui/browser.mjs';
 import PublicScreenshotField from './forms/PublicScreenshotField.jsx';
-import { DraftDismissalPrompt, useWritingDialogDraft } from './WritingDialogDraft.jsx';
+import { DraftDismissalPrompt, useWritingDialogDraft, WritingDialogHeading } from './WritingDialogDraft.jsx';
 
 /** The server's limits (functions/src/admin/changeRequests.cjs). */
 export const MAX_MESSAGE_LENGTH = 2000;
@@ -73,6 +73,7 @@ export default function ChangeRequestModal({ onClose, user, initialPage = '' }) 
     const dialog = dialogRef.current;
     if (typeof dialog?.showModal === 'function') dialog.showModal();
     else if (dialog) dialog.setAttribute('open', '');
+    formRef.current?.querySelector('textarea')?.focus();
     return () => {
       if (opener && typeof opener.focus === 'function' && opener.isConnected) opener.focus();
     };
@@ -119,19 +120,19 @@ export default function ChangeRequestModal({ onClose, user, initialPage = '' }) 
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className={`public-dialog motion-enter ${DIALOG_FRAME_CLASS}`}
+      className={`public-dialog public-writing-dialog motion-enter ${DIALOG_FRAME_CLASS}`}
       onKeyDown={wrapModalTab}
       onCancel={draft.handleCancel}
       onClose={draft.handleNativeClose}
     >
       <div className="flex flex-col gap-md">
         {!sent ? (
-          <h2 id={titleId} className="font-heading text-h3 font-semibold text-text-primary">
+          <WritingDialogHeading id={titleId} draft={draft} submitting={submitting}>
             Request a change
-          </h2>
+          </WritingDialogHeading>
         ) : null}
         {sent ? (
-          <div className="flex flex-col gap-md">
+          <div className="public-writing-dialog__receipt flex flex-col gap-md">
             <h2 id={titleId} className="font-heading text-h3 font-semibold text-text-primary">
               Request sent
             </h2>

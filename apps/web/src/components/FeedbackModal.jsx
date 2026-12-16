@@ -52,7 +52,7 @@ import LoadingStatus from './LoadingStatus.jsx';
 import { useScreenshotFiles } from '@screenshot-ui/ScreenshotField.jsx';
 import { encodeScreenshots, PUBLIC_SCREENSHOT_MIB, ScreenshotReadError } from '@screenshot-ui/browser.mjs';
 import PublicScreenshotField from './forms/PublicScreenshotField.jsx';
-import { DraftDismissalPrompt, useWritingDialogDraft } from './WritingDialogDraft.jsx';
+import { DraftDismissalPrompt, useWritingDialogDraft, WritingDialogHeading } from './WritingDialogDraft.jsx';
 import './PublicDialog.css';
 
 /**
@@ -209,19 +209,19 @@ export default function FeedbackModal({ onClose }) {
       ref={dialogRef}
       aria-labelledby={titleId}
       tabIndex={-1}
-      className={`public-dialog motion-enter ${DIALOG_FRAME_CLASS}`}
+      className={`public-dialog public-writing-dialog motion-enter ${DIALOG_FRAME_CLASS}`}
       onKeyDown={wrapModalTab}
       onCancel={draft.handleCancel}
       onClose={draft.handleNativeClose}
     >
       <div className="flex flex-col gap-md">
         {!receipt ? (
-          <h2 id={titleId} className="font-heading text-h3 font-semibold text-text-primary">
+          <WritingDialogHeading id={titleId} draft={draft} submitting={submitting}>
             Share feedback
-          </h2>
+          </WritingDialogHeading>
         ) : null}
         {receipt ? (
-          <div className="flex flex-col gap-md">
+          <div className="public-writing-dialog__receipt flex flex-col gap-md">
             <h2
               ref={receiptHeadingRef}
               id={titleId}

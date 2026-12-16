@@ -119,8 +119,8 @@ function DialogSpecimen() {
         <div className={DIALOG_FRAME_CLASS}>
           <h3 className="font-heading text-h3 font-semibold text-text-primary">Share feedback</h3>
           <p className="mt-sm text-body text-text-secondary">
-            The form itself is the shared field set, drawn in Inputs. What the frame carries is the
-            strong rule, the page ground, and the reading width.
+            On a phone, the feedback form opens against the bottom edge and keeps Close visible
+            as the form scrolls. Type a draft and press Close to try the keep or discard choice.
           </p>
           <div className="mt-md flex flex-wrap justify-end gap-xs">
             <span className={secondaryActionClass}>Cancel</span>

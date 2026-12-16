@@ -111,6 +111,7 @@ test.describe.serial('change requests', () => {
 
   test('a visitor sends a request from the footer by keyboard, and it writes an audit row', async () => {
     await setFlag(true);
+    await visitor.setViewportSize({ width: 390, height: 640 });
     await visitor.goto('/faq');
     const button = footerButton(visitor);
     await expect(button).toBeVisible();
@@ -123,6 +124,20 @@ test.describe.serial('change requests', () => {
     const field = dialog.getByLabel('What should change?');
     await expect(field).toBeFocused();
     await visitor.keyboard.type(message);
+    await dialog.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    });
+    const bounds = await dialog.boundingBox();
+    expect(Math.round(bounds.x)).toBe(0);
+    expect(Math.round(bounds.width)).toBe(390);
+    expect(Math.round(bounds.y + bounds.height)).toBe(640);
+    const close = dialog.getByRole('button', { name: 'Close', exact: true });
+    expect((await close.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await close.click();
+    await expect(dialog.getByText('Discard your draft?')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Keep writing' }).click();
+    await expect(field).toHaveValue(message);
+    await expect(field).toBeFocused();
     await visitor.keyboard.press('Tab');
     const pageField = dialog.getByLabel('Page (optional)');
     await expect(pageField).toBeFocused();
