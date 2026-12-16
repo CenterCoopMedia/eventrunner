@@ -7,17 +7,33 @@ import './saveBar.css';
 // The height each floating bar on screen gives its variable, per document.
 const barHeights = new WeakMap();
 
+const inPageOrder = (a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+
 /** Record `bar`'s height for `heightVar` (null when it has no box) and set
- * the variable to the tallest bar on screen, or clear it when none is. */
-function giveHeight(root, heightVar, bar, height) {
+ * the variable, or clear it when no bar is on screen. Bars that do not
+ * stack share one place, so the variable is the tallest. Bars that stack
+ * (`stack`) sit one after another in page order, away from the edge they
+ * float on (down from the top, or up from the bottom on a phone): each is
+ * given the heights of the bars before it as `--admin-float-offset`, and the
+ * variable is their total (#2071). A bar never moves for one after it in
+ * the page. */
+function giveHeight(root, heightVar, bar, height, stack) {
   let byVar = barHeights.get(root);
   if (!byVar) barHeights.set(root, (byVar = new Map()));
   let bars = byVar.get(heightVar);
   if (!bars) byVar.set(heightVar, (bars = new Map()));
   if (height === null) bars.delete(bar);
   else bars.set(bar, height);
+  let total = 0;
+  if (stack) {
+    if (height === null) bar.style.removeProperty('--admin-float-offset');
+    for (const each of [...bars.keys()].sort(inPageOrder)) {
+      each.style.setProperty('--admin-float-offset', `${total}px`);
+      total += bars.get(each);
+    }
+  }
   if (bars.size === 0) root.style.removeProperty(heightVar);
-  else root.style.setProperty(heightVar, `${Math.max(...bars.values())}px`);
+  else root.style.setProperty(heightVar, `${stack ? total : Math.max(...bars.values())}px`);
 }
 
 /**
@@ -26,11 +42,13 @@ function giveHeight(root, heightVar, bar, height) {
  * `heightVar`, so on a phone toasts and the work stay clear of it.
  *
  * Bars that share `heightVar` each give their own height and the tallest on
- * screen wins. A bar in a hidden part of the page (a Branding task not on
- * screen) has no box and gives none, so it cannot zero or clear the height
- * of a bar that is on screen (#1910).
+ * screen wins; with `stack`, they sit one after another and give their total
+ * instead, so two edit holds on one page do not cover each other (#2071). A
+ * bar in a hidden part of the page (a Branding task not on screen) has no box
+ * and gives none, so it cannot zero or clear the height of a bar that is on
+ * screen (#1910).
  */
-export function useFloatingBar(barRef, shown, heightVar) {
+export function useFloatingBar(barRef, shown, heightVar, { stack = false } = {}) {
   useLayoutEffect(() => {
     const bar = barRef.current;
     if (!shown || !bar || typeof ResizeObserver === 'undefined') return undefined;
@@ -39,7 +57,7 @@ export function useFloatingBar(barRef, shown, heightVar) {
     const place = () => {
       const onScreen = bar.getClientRects().length > 0;
       if (onScreen && work) bar.style.setProperty('--admin-save-bar-start', `${work.getBoundingClientRect().left}px`);
-      giveHeight(root, heightVar, bar, onScreen ? bar.offsetHeight : null);
+      giveHeight(root, heightVar, bar, onScreen ? bar.offsetHeight : null, stack);
     };
     const observer = new ResizeObserver(place);
     observer.observe(bar);
@@ -47,9 +65,9 @@ export function useFloatingBar(barRef, shown, heightVar) {
     place();
     return () => {
       observer.disconnect();
-      giveHeight(root, heightVar, bar, null);
+      giveHeight(root, heightVar, bar, null, stack);
     };
-  }, [barRef, shown, heightVar]);
+  }, [barRef, shown, heightVar, stack]);
 }
 
 /**

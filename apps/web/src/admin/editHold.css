@@ -10,8 +10,9 @@
   color: rgb(var(--admin-ground-raised-rgb));
   font-size: var(--admin-text-sm);
 }
-/* A holder with unsaved changes who is asked sees both bars. */
-.admin-hold-bar--float { inset-block-start: var(--admin-save-bar-height, 0px); }
+/* A holder with unsaved changes who is asked sees both bars. Two holds on
+   one page stack, each after the bars before it (SaveBar.jsx, #2071). */
+.admin-hold-bar--float { inset-block-start: calc(var(--admin-save-bar-height, 0px) + var(--admin-float-offset, 0px)); }
 /* An ask from a hidden part of the page sits after both (editHoldAsks.jsx). */
 .admin-hold-bar--ask { inset-block-start: calc(var(--admin-save-bar-height, 0px) + var(--admin-hold-bar-height, 0px)); }
 .admin-hold-bar--panel {
@@ -87,7 +88,7 @@
 
 @media (max-width: 639px) {
   .admin-hold-bar--float {
-    inset-block: auto var(--admin-save-bar-height, 0px);
+    inset-block: auto calc(var(--admin-save-bar-height, 0px) + var(--admin-float-offset, 0px));
   }
   .admin-hold-bar--ask {
     inset-block: auto calc(var(--admin-save-bar-height, 0px) + var(--admin-hold-bar-height, 0px));
