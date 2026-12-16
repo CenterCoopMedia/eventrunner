@@ -192,3 +192,12 @@
     box-shadow: none;
   }
 }
+
+/* A coming-soon page with its picture behind fills the window on a site
+   that uses the look; the gutter index.css keeps from 76rem (#1947) would
+   show as a bare strip down its right edge. Its content does not change
+   after the first paint, so no scrollbar arrives later. A site without the
+   look keeps its gutter. */
+@media (min-width: 76rem) {
+  :root:has(.coming-soon--behind) { scrollbar-gutter: auto; }
+}
