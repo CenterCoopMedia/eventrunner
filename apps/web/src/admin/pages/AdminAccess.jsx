@@ -589,7 +589,7 @@ export default function AdminAccess() {
 
       <Panel
         title="Grant access"
-        description={`Add a team member by email. Staff access can end within ${MAX_STAFF_ACCESS_DAYS} days; leave the end time empty for ongoing access. Times use your time zone.`}
+        description={`Add a team member by email. Staff access can end within ${MAX_STAFF_ACCESS_DAYS} days. Leave the end time empty for ongoing access.`}
       >
         <details className="admin-access-roles mb-sm text-admin-sm text-admin-ink-secondary">
           <summary className="cursor-pointer font-semibold text-admin-ink">What each role can open</summary>
@@ -622,6 +622,7 @@ export default function AdminAccess() {
               <div className="w-full max-w-xs sm:w-auto">
                 <TextField
                   label="Access ends (optional)"
+                  hint="Enter a time in your time zone. Saved times and confirmations use the event’s time zone."
                   type="datetime-local"
                   value={form.endsAt}
                   onChange={(value) => setForm((f) => ({ ...f, endsAt: value }))}
