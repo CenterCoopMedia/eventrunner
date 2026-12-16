@@ -68,10 +68,21 @@
 // reset is gated on the pathname having actually changed, which is the
 // half of the old rule that was right.
 //
+// A HISTORY STEP THE ROUTER FOLDS AWAY STILL LANDS (#2047). React Router
+// commits each navigation in a transition, so Back, Forward and Back in
+// quick succession can fold into one commit that keeps the location, its
+// key and its type the reader started from. Nothing above re-runs, and a
+// page that showed a hidden section again for that step (ContentPage)
+// would leave the reader where they were. The browser still reports each
+// step, so a step re-runs the landing too, but only once the router shows
+// the entry the browser is on (the key React Router keeps in history.state).
+// A step the router has not committed yet is left to the commit's own run.
+// A step is a POP: it resolves the fragment and never resets to the top.
+//
 // NOTHING ANIMATES, IN ANY MOTION SETTING — lib/scrollToTop.js states why,
 // and both this and the back-to-top control go through it so there is one
 // answer rather than two.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { scrollToElement, scrollToTop } from '../lib/scrollToTop.js';
 
@@ -200,14 +211,26 @@ export default function ScrollReset() {
   // run, so an effect that re-runs for the SAME navigation — which is what
   // React does under StrictMode — does not mistake the repeat for a
   // same-page move and swallow the top reset.
-  const lastRun = useRef({ key: null, pathname: null, samePage: false });
+  const lastRun = useRef({ key: null, pathname: null, samePage: false, steps: 0, step: false });
+  // One count per Back or Forward step, from the browser itself (#2047).
+  const [steps, setSteps] = useState(0);
+  useEffect(() => {
+    const step = () => setSteps((count) => count + 1);
+    window.addEventListener('popstate', step);
+    return () => window.removeEventListener('popstate', step);
+  }, []);
 
   useEffect(() => {
     if (lastRun.current.key !== key) {
-      lastRun.current = { key, pathname, samePage: lastRun.current.pathname === pathname };
+      lastRun.current = { key, pathname, samePage: lastRun.current.pathname === pathname, steps, step: false };
+    } else if (lastRun.current.steps !== steps) {
+      lastRun.current.steps = steps;
+      if (window.history.state?.key !== key) return undefined;
+      lastRun.current.step = true;
     }
-    const { samePage } = lastRun.current;
-    if (!movesReader(state, navigationType, samePage)) return undefined;
+    const { samePage, step } = lastRun.current;
+    const type = step ? 'POP' : navigationType;
+    if (!movesReader(state, type, samePage)) return undefined;
     const id = fragmentId(hash);
 
     /**
@@ -217,7 +240,7 @@ export default function ScrollReset() {
      * position the reader left, and this must not throw that away.
      */
     const openAtTop = () => {
-      if (samePage || navigationType === 'POP') return;
+      if (samePage || type === 'POP') return;
       scrollToTop();
     };
 
@@ -317,7 +340,7 @@ export default function ScrollReset() {
       cancelLanding?.();
       close();
     };
-  }, [key, pathname, hash, state, navigationType]);
+  }, [key, pathname, hash, state, navigationType, steps]);
 
   return null;
 }

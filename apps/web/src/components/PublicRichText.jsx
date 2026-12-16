@@ -3,10 +3,11 @@ import { joinEventPath } from 'shared/config/publicPath';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { sanitizeHtml } from '../lib/sanitizeHtml.js';
 
-export default function PublicRichText({ value, ...props }) {
+export default function PublicRichText({ value, liftHeadings = false, ...props }) {
   const { localize, rootHref, navigate } = usePublicLanguage();
   const html = sanitizeHtml(value, {
     omitEmbedSourceHeadings: true,
+    liftHeadings,
     routeLink: rootHref && ((href) => {
       if (!internalRoutePath(href)) return null;
       const to = localize(href);

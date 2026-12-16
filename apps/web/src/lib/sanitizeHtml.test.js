@@ -88,4 +88,31 @@ describe('isSafeHref', () => {
       expect(isSafeHref(href)).toBe(false);
     }
   });
+
+  // Issue 2039.
+  describe('liftHeadings', () => {
+    it('moves each heading up a level and keeps its written size when none is an h2', () => {
+      expect(sanitizeHtml('<h3>Rooms</h3><p>x</p><h4>Late arrivals</h4>', { liftHeadings: true }))
+        .toBe('<h2 data-size="h3">Rooms</h2><p>x</p><h3 data-size="h4">Late arrivals</h3>');
+    });
+
+    it('keeps the levels of a text that already has an h2', () => {
+      const html = '<h2>Getting here</h2><h3>By train</h3>';
+      expect(sanitizeHtml(html, { liftHeadings: true })).toBe(html);
+    });
+
+    it('keeps the inline formatting inside a lifted heading', () => {
+      expect(sanitizeHtml('<h3>Rooms <em>near</em> the venue</h3>', { liftHeadings: true }))
+        .toBe('<h2 data-size="h3">Rooms <em>near</em> the venue</h2>');
+    });
+
+    it('changes nothing without the option, or with no headings', () => {
+      expect(sanitizeHtml('<h3>Rooms</h3>')).toBe('<h3>Rooms</h3>');
+      expect(sanitizeHtml('<p>Rooms</p>', { liftHeadings: true })).toBe('<p>Rooms</p>');
+    });
+
+    it('drops an authored data-size, so only a lift sets one', () => {
+      expect(sanitizeHtml('<h2 data-size="h4">Rooms</h2>')).toBe('<h2>Rooms</h2>');
+    });
+  });
 });

@@ -8,7 +8,7 @@
 import { Suspense, lazy, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router';
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import ScrollReset, { FRAGMENT_WINDOW_MS } from './ScrollReset.jsx';
 
 let scrollTo;
@@ -491,6 +491,56 @@ describe('ScrollReset, on a POP navigation', () => {
     renderHistory(['/travel#rooms', '/faq'], 1);
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById('rooms'));
+  });
+});
+
+describe('ScrollReset, after a history step the router folds away', () => {
+  // React Router commits in a transition, so Back, Forward and Back in quick
+  // succession can end on the location the reader started from, with its
+  // key and type unchanged. The browser still reports each step (#2047).
+  let shownKey;
+  function KeyProbe() {
+    shownKey = useLocation().key;
+    return null;
+  }
+  function renderFolded(path) {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <ScrollReset />
+        <KeyProbe />
+        <Link to="/travel">Another page</Link>
+        <h2 id="rooms">Rooms</h2>
+      </MemoryRouter>,
+    );
+    scrollTo.mockClear();
+    scrollIntoView.mockClear();
+  }
+  // The browser is on `key`'s entry, as React Router records it.
+  function browserStep(key) {
+    window.history.replaceState({ key }, '');
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+  }
+  afterEach(() => window.history.replaceState(null, ''));
+
+  it('lands on the fragment the router still shows', () => {
+    renderFolded('/travel#rooms');
+    browserStep(shownKey);
+    expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById('rooms'));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('leaves a step the router has not committed to that commit', () => {
+    renderFolded('/travel#rooms');
+    browserStep('another-entry');
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('never takes the reader to the top, even after a forward navigation', () => {
+    renderFolded('/faq');
+    fireEvent.click(screen.getByText('Another page'));
+    scrollTo.mockClear();
+    browserStep(shownKey);
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 });
 

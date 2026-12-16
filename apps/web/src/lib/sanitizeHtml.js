@@ -136,8 +136,30 @@ function cleanTree(sourceRoot, doc, { routeLink, omitEmbedSourceHeadings }) {
 }
 
 /**
+ * Move every heading up one level, keeping its look through data-size, when
+ * none is an h2 (#2039). A section with a hidden title has no h2 of its own,
+ * so a rich text that opens with a Heading 3 would follow the page h1 with
+ * an h3. A text with a Heading 2 already has its top level, and lifting it
+ * would merge its levels, so it keeps them.
+ */
+function liftHeadings(container, doc) {
+  const headings = container.querySelectorAll('h2, h3, h4');
+  if (headings.length === 0 || container.querySelector('h2')) return;
+  for (const heading of headings) {
+    const level = Number(heading.localName[1]);
+    const lifted = doc.createElement(`h${level - 1}`);
+    lifted.setAttribute('data-size', heading.localName);
+    lifted.append(...heading.childNodes);
+    heading.replaceWith(lifted);
+  }
+}
+
+/**
  * Sanitize a CMS richtext value to the allowlisted subset. Always returns a
  * string; non-strings and parse failures come back as ''.
+ *
+ * `liftHeadings` moves the text's headings up a level for a section whose
+ * block headings are h2 (see liftHeadings above).
  */
 export function sanitizeHtml(html, options = {}) {
   if (typeof html !== 'string' || html === '') return '';
@@ -146,6 +168,7 @@ export function sanitizeHtml(html, options = {}) {
     if (!doc?.body) return '';
     const container = doc.createElement('div');
     container.appendChild(cleanTree(doc.body, doc, options));
+    if (options.liftHeadings) liftHeadings(container, doc);
     return container.innerHTML;
   } catch {
     // Never let a pathological document take the renderer down with it.

@@ -425,6 +425,25 @@ describe('SystemPage links that lead nowhere', () => {
     }
   });
   // A hidden section title is not a heading nobody can see (issue #2018).
+  // Issue 2039.
+  it('moves rich-text headings up a level in a hidden-title section, with the same look', async () => {
+    const { loadBlockRenderers } = await import('./blocks/registry.jsx');
+    await loadBlockRenderers(['richtext']);
+    page = { id: 'schedule', sections: [{ ...section('hidden', 'main'), hideLabel: true }, section('shown', 'main')] };
+    blocksBySection = {
+      hidden: [{ section: 'hidden', field: 'body', blockType: 'richtext', value: '<h3>Getting here</h3><p>By train.</p>', order: 0 }],
+      shown: [{ section: 'shown', field: 'body', blockType: 'richtext', value: '<h3>Parking</h3><p>Lot B.</p>', order: 0 }],
+    };
+    renderPage();
+    const lifted = screen.getByRole('heading', { name: 'Getting here' });
+    expect(lifted.tagName).toBe('H2');
+    expect(lifted).toHaveAttribute('data-size', 'h3');
+    // Under a visible section title the authored level stays.
+    const kept = screen.getByRole('heading', { name: 'Parking' });
+    expect(kept.tagName).toBe('H3');
+    expect(kept).not.toHaveAttribute('data-size');
+  });
+
   it('names a hidden-title section by its title without a heading, with a leading banner as its h2', async () => {
     const { loadBlockRenderers } = await import('./blocks/registry.jsx');
     await loadBlockRenderers(['banner', 'sponsor_package']);

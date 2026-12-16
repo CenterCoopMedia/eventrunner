@@ -1745,6 +1745,13 @@
   .rich-text h4 {
     @apply text-lead;
   }
+  /* A heading moved up a level keeps the size it was written at (#2039). */
+  .rich-text [data-size="h3"] {
+    @apply text-h3;
+  }
+  .rich-text [data-size="h4"] {
+    @apply text-lead;
+  }
   .rich-text a {
     @apply text-accent underline decoration-accent/40 underline-offset-2;
     text-underline-position: from-font;
