@@ -1,5 +1,5 @@
-// One session as a card on the session-card schedule (#2055), after the
-// 2026 Summit's program: the format chip, the title, the speakers' faces,
+// One session as a card on the session-card schedule (#2055), as the
+// approved design sets it: the format chip, the title, the speakers' faces,
 // the session's own words with "Show more", when and where, and the same
 // actions the ruled row has. The card surface is the site's card style
 // (`.site-card`, components/siteStyle.css), so sketch, soft shadow or ruled
@@ -113,7 +113,7 @@ export default function SessionTile({
   return (
     <li className="session-tile site-card" data-type-slot={typeSlot}>
       <article>
-        {/* The top row, as the Summit's program sets it: the format chip
+        {/* The top row, as the approved design sets it: the format chip
             at the left, the saved figure and the bookmark at the right. The
             chip is data, named as the format, not an eyebrow label; the
             title under it is the card's heading. */}

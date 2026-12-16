@@ -662,7 +662,7 @@
     min-inline-size: 0;
   }
   /* Back to top on the session cards: a round 44px arrow on the accent, as
-     the Summit's program draws it. Its words stay in the button as its
+     the approved design draws it. Its words stay in the button as its
      name, out of sight. The day's foot keeps clear of it. */
   body:has(.schedule-screen--cards) .back-to-top {
     inline-size: 2.75rem;
