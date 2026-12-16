@@ -185,9 +185,13 @@
     align-items: center;
     gap: var(--space-xs) var(--space-md);
   }
+  /* The days take their own width but give way to the bar's, so many or
+     long day names wrap inside it instead of running off the page. */
   .schedule-screen--cards .schedule-bar .schedule-days {
     margin-block-start: 0;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    max-inline-size: 100%;
   }
   .schedule-screen--cards .schedule-bar__find {
     display: flex;
