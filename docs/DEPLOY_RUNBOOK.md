@@ -1054,10 +1054,14 @@ run the Deploy workflow for the client.
 2. Open `https://console.cloud.google.com/auth/branding?project=<GCP_PROJECT_ID>`. Set **App name**
    to the event name and **User support email** to the support address. Under **App domain**, set the
    home page to `https://<domain>` and the privacy policy to `https://<domain>/privacy`. Leave the logo
-   empty: a logo starts Google's brand verification. Select **Save**.
+   empty. Select **Save**. For an app in production with external users, Google can keep these
+   settings as a draft until it verifies the brand. The **Branding** page then shows a verification
+   status. Follow its steps
+   ([brand verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification)).
 
-After the deploy, the build log line names the domain, and the Google window on the site says
-"Sign in to <event name>".
+After step 1 and the deploy, the build log line names the domain, and the Google window on the site
+says "Sign in to <domain>". After Google publishes the branding of step 2, the window shows the
+event name.
 
 ## 9. Site publisher (optional, per client)
 
