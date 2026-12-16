@@ -101,6 +101,10 @@ const SCRIPT = `(() => {
   Promise.all([entrance, appDrawn]).then(() => end(false));
 })();`;
 
+// Each mode policy as a fixed script literal, so no theme text is written
+// into the script.
+const MODE_LITERALS = Object.freeze({ light: "'light'", dark: "'dark'", system: "'system'" });
+
 /**
  * The intro markup for a build, or '' when the site has not turned it on.
  * It shows the uploaded primary logo, the one the header draws, with the
@@ -131,7 +135,7 @@ export function loadingScreenHtml({ theme, eventName = '', bucket = '', site = '
   // sets it. The app then finds the mode already in place, so it neither
   // flashes light nor cancels the entrance with its mode-swap reset.
   const policy = THEME_MODE_POLICIES.includes(theme?.mode) ? theme.mode : DEFAULT_MODE_POLICY;
-  const mode = `<script>(() => { const policy = ${JSON.stringify(policy)}; let mode = policy; if (policy === 'system') { try { mode = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch { mode = 'light'; } } const root = document.documentElement; root.dataset.mode = mode; root.style.colorScheme = mode; })();</script>`;
+  const mode = `<script>(() => { const policy = ${MODE_LITERALS[policy] ?? MODE_LITERALS[DEFAULT_MODE_POLICY]}; let mode = policy; if (policy === 'system') { try { mode = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch { mode = 'light'; } } const root = document.documentElement; root.dataset.mode = mode; root.style.colorScheme = mode; })();</script>`;
   if (preview) return `<div id="site-intro" aria-hidden="true"><style>${STYLE}</style>${mark}${label}</div>`;
   const mount = typeof site === 'string' && site.trim() ? ` data-site="${escapeHtml(site.trim())}"` : '';
   return `${mode}<div id="site-intro" aria-hidden="true"${mount}><style>${STYLE}</style>${mark}${label}</div><script>${SCRIPT}</script>`;

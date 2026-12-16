@@ -3,6 +3,17 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import loadingScreen, { loadingScreenHtml } from './loadingScreen.js';
 
+// The screen's markup and its scripts, parsed apart as a browser would.
+function parts(html) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const scripts = [...template.content.querySelectorAll('script')].map((script) => {
+    script.remove();
+    return script.textContent;
+  });
+  return { scripts, markup: template.innerHTML };
+}
+
 describe('loadingScreenHtml', () => {
   it('writes nothing for a site that has not turned it on', () => {
     expect(loadingScreenHtml({ theme: {}, eventName: 'Summit' })).toBe('');
@@ -49,8 +60,8 @@ describe('loadingScreenHtml', () => {
 
   it('waits for the app to replace its boot screen, even one not parsed yet', async () => {
     const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
-    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
-    document.body.innerHTML = `${html.replace(/<script>[\s\S]*?<\/script>/g, '')}<div id="root"></div>`;
+    const { scripts, markup } = parts(html);
+    document.body.innerHTML = `${markup}<div id="root"></div>`;
     sessionStorage.clear();
     const savedMatchMedia = globalThis.matchMedia;
     globalThis.matchMedia = () => ({ matches: true });
@@ -82,8 +93,8 @@ describe('loadingScreenHtml', () => {
 
   it('shows the boot screen\'s late words and button while a stalled module holds the parse open', async () => {
     const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
-    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
-    document.body.innerHTML = `${html.replace(/<script>[\s\S]*?<\/script>/g, '')}<div id="root"></div>`;
+    const { scripts, markup } = parts(html);
+    document.body.innerHTML = `${markup}<div id="root"></div>`;
     sessionStorage.clear();
     const savedMatchMedia = globalThis.matchMedia;
     globalThis.matchMedia = () => ({ matches: true });
@@ -108,8 +119,8 @@ describe('loadingScreenHtml', () => {
 
   it('gives way at once when the boot screen offers its reload button', async () => {
     const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
-    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
-    document.body.innerHTML = `${html.replace(/<script>[\s\S]*?<\/script>/g, '')}<div id="root"><div id="app-boot"><button hidden>Reload this page</button></div></div>`;
+    const { scripts, markup } = parts(html);
+    document.body.innerHTML = `${markup}<div id="root"><div id="app-boot"><button hidden>Reload this page</button></div></div>`;
     sessionStorage.clear();
     const savedMatchMedia = globalThis.matchMedia;
     globalThis.matchMedia = () => ({ matches: true });
@@ -126,8 +137,8 @@ describe('loadingScreenHtml', () => {
 
   it('shows the boot screen\'s wait message, which it covers', async () => {
     const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
-    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
-    document.body.innerHTML = `${html.replace(/<script>[\s\S]*?<\/script>/g, '')}<div id="root"><div id="app-boot"><p aria-hidden="true"></p><button hidden>Reload this page</button></div></div>`;
+    const { scripts, markup } = parts(html);
+    document.body.innerHTML = `${markup}<div id="root"><div id="app-boot"><p aria-hidden="true"></p><button hidden>Reload this page</button></div></div>`;
     sessionStorage.clear();
     const savedMatchMedia = globalThis.matchMedia;
     globalThis.matchMedia = () => ({ matches: true });
@@ -145,8 +156,8 @@ describe('loadingScreenHtml', () => {
 
   it('marks a visit for its own site, so a second site on the host still plays', () => {
     const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit', site: '/spring' });
-    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
-    document.body.innerHTML = `${html.replace(/<script>[\s\S]*?<\/script>/g, '')}<div id="root"><div id="app-boot"></div></div>`;
+    const { scripts, markup } = parts(html);
+    document.body.innerHTML = `${markup}<div id="root"><div id="app-boot"></div></div>`;
     sessionStorage.clear();
     sessionStorage.setItem('site-intro-seen:/autumn', '1');
     const savedMatchMedia = globalThis.matchMedia;
