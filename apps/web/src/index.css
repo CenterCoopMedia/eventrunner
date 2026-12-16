@@ -2732,12 +2732,13 @@
    page's opening. The block draws the ornament across its full width, so a
    two-column row gets one drawing above both columns, and the boundaries on
    its first line give their own rule to it: one separator per boundary.
-   With no divider on, nothing here matches. */
+   With no divider on, nothing here matches. The ornament is ::after because
+   a block can already draw with ::before (Atlas's .map-grid sheet). */
 [data-opening-divider] [data-opening] {
   position: relative;
   padding-block-start: 2rem;
 }
-[data-opening-divider] [data-opening]::before {
+[data-opening-divider] [data-opening]::after {
   content: '';
   position: absolute;
   inset-block-start: 0;
@@ -2758,16 +2759,16 @@
 }
 /* The set's drawing and an uploaded SVG take the page's ink, as the motif
    slots do. An uploaded picture keeps its own colors. */
-[data-opening-divider='set'] [data-opening]::before,
-[data-opening-divider='mask'] [data-opening]::before {
+[data-opening-divider='set'] [data-opening]::after,
+[data-opening-divider='mask'] [data-opening]::after {
   background-color: rgb(var(--color-ink-motif-rgb));
   -webkit-mask: var(--motif-divider) center / contain no-repeat;
   mask: var(--motif-divider) center / contain no-repeat;
 }
-[data-opening-divider='mask'] [data-opening]::before {
+[data-opening-divider='mask'] [data-opening]::after {
   -webkit-mask-image: var(--opening-divider-art);
   mask-image: var(--opening-divider-art);
 }
-[data-opening-divider='art'] [data-opening]::before {
+[data-opening-divider='art'] [data-opening]::after {
   background: var(--opening-divider-art) center / contain no-repeat;
 }

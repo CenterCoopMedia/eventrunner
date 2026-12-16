@@ -13,8 +13,7 @@ function ruleFacts(page) {
   return page.evaluate(() => {
     const main = document.querySelector('main');
     const openings = [...main.querySelectorAll('[data-opening]')];
-    const ornament = openings[0] ? getComputedStyle(openings[0], '::before') : null;
-    const shown = (element) => getComputedStyle(element).display !== 'none' && element.getBoundingClientRect().height > 0;
+    const ornament = openings[0] ? getComputedStyle(openings[0], '::after') : null;    const shown = (element) => getComputedStyle(element).display !== 'none' && element.getBoundingClientRect().height > 0;
     const rules = [...main.querySelectorAll('.section-boundary > :first-child')].map((rule) => ({
       head: rule.parentElement.querySelector('.section-head')?.textContent.trim() ?? '',
       shown: shown(rule),
@@ -27,6 +26,8 @@ function ruleFacts(page) {
       ornamentWidth: ornament ? parseFloat(ornament.width) : 0,
       blockWidth: openings[0]?.getBoundingClientRect().width ?? 0,
       dividers: [...main.querySelectorAll('.motif--divider, .motif-art--divider')].filter(shown).length,
+      // Atlas draws its coordinate sheet with each .map-grid's ::before.
+      sheets: [...main.querySelectorAll('.map-grid')].map((grid) => getComputedStyle(grid, '::before').backgroundImage),
       rules,
     };
   });
@@ -80,6 +81,39 @@ test.describe('the set’s divider', () => {
     const facts = await ruleFacts(page);
     expect(facts.next).toMatch(/^Venue/);
     expect(facts.dividers).toBe(0);
+  });
+
+  test('leaves Atlas’s coordinate sheet on the schedule block it opens', async ({ page }) => {
+    await adminDb().doc('config/theme').set({ ...saved, setDividers: true, motifSet: 'botanical', preset: 'atlas' });
+    try {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto('/schedule');
+      await expect(page.locator('main [data-opening]')).toHaveCount(1, { timeout: 20_000 });
+      await expect(page.locator('main .map-grid').first()).toBeVisible();
+      const facts = await ruleFacts(page);
+      expect(facts.ornamentWidth).toBeGreaterThan(0);
+      expect(facts.sheets.length).toBeGreaterThan(0);
+      for (const sheet of facts.sheets) expect(sheet).toContain('linear-gradient');
+      // Where a day's block is itself the opening (My Schedule's first day),
+      // it draws the ornament and keeps its sheet. The seeded Schedule opens
+      // on the screen around the days, so the mark is moved onto the first
+      // day to read the CSS for that case; the marker watches the page's
+      // children, not its attributes, so the moved mark holds.
+      const moved = await page.evaluate(() => {
+        const main = document.querySelector('main');
+        main.querySelector('[data-opening]').removeAttribute('data-opening');
+        const day = main.querySelector('.map-grid');
+        day.setAttribute('data-opening', '');
+        return {
+          sheet: getComputedStyle(day, '::before').backgroundImage,
+          ornament: parseFloat(getComputedStyle(day, '::after').width) || 0,
+        };
+      });
+      expect(moved.sheet).toContain('linear-gradient');
+      expect(moved.ornament).toBeGreaterThan(0);
+    } finally {
+      await adminDb().doc('config/theme').set({ ...saved, setDividers: true, motifSet: 'botanical' });
+    }
   });
 });
 
