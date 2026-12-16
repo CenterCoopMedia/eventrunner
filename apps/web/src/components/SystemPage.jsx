@@ -29,6 +29,7 @@ import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePageSectionBlocks } from '../lib/usePageSectionBlocks.js';
 import SectionBlocks from './blocks/SectionBlocks.jsx';
+import { AboveTitleContext } from './blocks/blockHeading.js';
 import { blocksDrawNow, loadBlockRenderers } from './blocks/registry.jsx';
 import { PullQuoteBudget } from './blocks/pullQuoteBudget.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
@@ -181,12 +182,14 @@ export default function SystemPage({
     <PullQuoteBudget sections={readingOrder} getSectionBlocks={getSectionBlocks}>
       <article {...(stated.density ? { 'data-density': stated.density } : null)} {...articleProps}>
         {shapeDrawsAbove ? (
-          <SlotSections
-            pageId={page?.id}
-            sections={slots.above}
-            getSectionBlocks={getSectionBlocks}
-            renderSection={renderSection}
-          />
+          <AboveTitleContext.Provider value>
+            <SlotSections
+              pageId={page?.id}
+              sections={slots.above}
+              getSectionBlocks={getSectionBlocks}
+              renderSection={renderSection}
+            />
+          </AboveTitleContext.Provider>
         ) : null}
         {core}
         {aboveOnly ? null : (

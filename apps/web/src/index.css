@@ -2279,6 +2279,9 @@
     object-fit: contain;
   }
   .event-hero__title {
+    /* A headline rule, kept when the title is a <p> (a banner above the
+       page title, #2018), so it never takes body text's hyphens. */
+    hyphens: manual;
     font-size: min(var(--hero-title-size), var(--hero-title-fit));
     line-height: .98;
     font-style: var(--hero-title-style);
