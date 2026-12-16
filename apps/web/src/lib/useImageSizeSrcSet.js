@@ -155,6 +155,9 @@ export function useModePicture(dayUrl, nightUrl, modePolicy) {
       ...day,
       pending,
       src: pending ? undefined : day.src,
+      // Neither candidate until both are known, so the shown mode's picture
+      // is the first one asked for.
+      srcSet: pending ? undefined : day.srcSet,
       onError: () => {
         night.onError();
         day.onError();

@@ -57,16 +57,19 @@ describe('EventHero artwork', () => {
       const img = screen.getByAltText(IMAGE.alt);
       // Neither picture is asked for before its display sizes are read.
       expect(img).not.toHaveAttribute('src');
+      expect(img).not.toHaveAttribute('srcset');
       expect(container.querySelector('source')).not.toHaveAttribute('srcset');
       await waitFor(() => {
         expect(container.querySelector('source')).toHaveAttribute('srcset');
-        expect(img).toHaveAttribute('srcset');
+        // The figure redraws once it has read the library caption, so the
+        // picture is found again rather than held.
+        expect(screen.getByAltText(IMAGE.alt)).toHaveAttribute('srcset');
       });
       const source = container.querySelector('source');
       expect(source.parentElement.tagName).toBe('PICTURE');
       expect(source).toHaveAttribute('media', media);
       expect(source.getAttribute('srcset')).toContain(encodeURIComponent('cms-images/d4e5f6/_sizes/'));
-      expect(img.getAttribute('srcset')).toContain(encodeURIComponent('cms-images/a1b2c3/_sizes/'));
+      expect(screen.getByAltText(IMAGE.alt).getAttribute('srcset')).toContain(encodeURIComponent('cms-images/a1b2c3/_sizes/'));
       expect(container.querySelector('.event-hero')).toHaveClass('event-hero--night');
     });
 

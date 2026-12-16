@@ -23,41 +23,43 @@ function valueWords(field, value) {
  *   labels: Record<string, string> }} props labels name each setting
  */
 export default function StyleLookAction({ form, setForm, styleLabel, labels }) {
-  const [shown, setShown] = useState(null);
+  const [open, setOpen] = useState(false);
   const [applied, setApplied] = useState(null);
   // A look applied to another style has nothing to undo here.
   const undo = applied?.preset === form.preset ? applied : null;
+  // Worked out from the draft as it is now, so the list always shows what
+  // Apply would do, even after another control changes.
+  const look = open ? styleLook(form) : null;
 
   function review() {
     setApplied(null);
-    setShown(styleLook(form));
+    setOpen(true);
   }
 
   function apply() {
-    const look = styleLook(form);
-    setApplied({ preset: form.preset, before: form, changes: look.changes });
+    setApplied({ preset: form.preset, before: form, after: look.next, changes: look.changes });
     setForm(look.next);
-    setShown(null);
+    setOpen(false);
   }
 
   function putBack() {
-    setForm((current) => undoStyleLook(current, undo.before, undo.changes));
+    setForm((current) => undoStyleLook(current, undo.before, undo.after, undo.changes));
     setApplied(null);
   }
 
-  const changes = shown?.changes ?? [];
+  const changes = look?.changes ?? [];
   return (
     <div className="flex flex-col gap-xs">
       <div>
-        <button type="button" className={secondaryButtonClass} aria-expanded={shown ? 'true' : 'false'} aria-controls="style-look-changes" onClick={shown ? () => setShown(null) : review}>
+        <button type="button" className={secondaryButtonClass} aria-expanded={look ? 'true' : 'false'} aria-controls="style-look-changes" onClick={open ? () => setOpen(false) : review}>
           Use this style’s look
         </button>
       </div>
       <div id="style-look-changes" aria-live="polite" className="flex flex-col gap-xs">
-        {shown && changes.length === 0 ? (
+        {look && changes.length === 0 ? (
           <p className="text-admin-sm">Your draft already has the {styleLabel} look.</p>
         ) : null}
-        {shown && changes.length > 0 ? (
+        {look && changes.length > 0 ? (
           <>
             <p className="text-admin-sm">
               These settings change to the {styleLabel} look. Your colors, logos, pictures and words stay as they are.
@@ -69,7 +71,7 @@ export default function StyleLookAction({ form, setForm, styleLabel, labels }) {
             </ul>
             <div className="flex flex-wrap gap-xs">
               <button type="button" className={primaryButtonClass} onClick={apply}>Put these in the draft</button>
-              <button type="button" className={secondaryButtonClass} onClick={() => setShown(null)}>Cancel</button>
+              <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>Cancel</button>
             </div>
           </>
         ) : null}

@@ -66,7 +66,7 @@ describe('styleLook', () => {
     const { changes } = styleLook(toForm(THEME));
     expect(changes.map((change) => change.field).sort()).toEqual([
       'buttons', 'cards', 'fonts.heading', 'fonts.body', 'fonts.data', 'fonts.mono', 'fullWidthHeadlines', 'headlineAccent',
-      'hideHeroMark', 'loadingScreen', 'motifMotion', 'motifSet', 'movement', 'nameplateMark', 'sectionBand', 'setDividers', 'texture',
+      'hideHeroMark', 'loadingScreen', 'motifMotion', 'motifSet', 'movement', 'nameplateMark', 'scheduleLayout', 'sectionBand', 'setDividers', 'texture',
     ].sort());
     expect(styleLook(styleLook(toForm(THEME)).next).changes).toEqual([]);
   });
@@ -75,11 +75,12 @@ describe('styleLook', () => {
     expect(styleLook(toForm({ ...KEPT, ...OLD_LOOK }))).toBeNull();
   });
 
-  it('undoes only what it changed, keeping edits made since', () => {
+  it('undoes only what it changed, keeping edits made since, even to a setting it changed', () => {
     const before = toForm(THEME);
     const look = styleLook(before);
     const edited = { ...look.next, brandColor: hex('123456'), fonts: { ...look.next.fonts, mono: 'serif-editorial' } };
-    const undone = undoStyleLook(edited, before, look.changes);
-    expect(toThemeDoc(undone)).toEqual(toThemeDoc({ ...before, brandColor: hex('123456') }));
+    const undone = undoStyleLook(edited, before, look.next, look.changes);
+    // The font chosen after the look stays; everything else the look set goes back.
+    expect(toThemeDoc(undone)).toEqual(toThemeDoc({ ...before, brandColor: hex('123456'), fonts: { ...before.fonts, mono: 'serif-editorial' } }));
   });
 });

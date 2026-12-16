@@ -56,20 +56,21 @@ export function styleLook(form) {
 }
 
 /**
- * The form with the settings a look changed put back as they were, and
- * everything edited since left alone.
+ * The form with the settings a look changed put back as they were. A
+ * setting edited since the look was applied keeps its new value.
  *
  * @param {object} form the form now
  * @param {object} before the form the look was applied to
+ * @param {object} applied the form the look produced
  * @param {Array<{ field: string }>} changes what the look changed
  */
-export function undoStyleLook(form, before, changes) {
+export function undoStyleLook(form, before, applied, changes) {
   const next = { ...form, fonts: { ...form.fonts } };
   for (const { field } of changes) {
     if (field.startsWith('fonts.')) {
       const role = field.slice('fonts.'.length);
-      next.fonts[role] = before.fonts[role];
-    } else {
+      if (form.fonts[role] === applied.fonts[role]) next.fonts[role] = before.fonts[role];
+    } else if (field === 'optionPicks' ? samePicks(form.optionPicks, applied.optionPicks) : form[field] === applied[field]) {
       next[field] = before[field];
     }
   }
