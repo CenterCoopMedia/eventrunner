@@ -490,7 +490,7 @@ export function ControlGroup({ label, options, value, onChange }) {
   );
 }
 
-export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeChange }) {
+export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeChange, replay = 0 }) {
   const [frameRoot, setFrameRoot] = useState(null);
   const [compareRoot, setCompareRoot] = useState(null);
   const columnRef = useRef(null);
@@ -679,6 +679,9 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
     >
       <div id={lightPaneId} className="min-w-0">
         <PreviewFrame
+          // A new replay count reloads the frame, so its movement plays again
+          // on the page, size and mode already chosen.
+          key={`light-${replay}`}
           path={path}
           scopeId={PREVIEW_SCOPE_ID}
           onReady={setFrameRoot}
@@ -704,6 +707,7 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
       ) : null}
       {compare ? (
         <PreviewFrame
+          key={`dark-${replay}`}
           path={path}
           scopeId={PREVIEW_COMPARE_SCOPE_ID}
           onReady={setCompareRoot}

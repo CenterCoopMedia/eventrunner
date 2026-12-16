@@ -1636,7 +1636,7 @@ export default function AdminBranding() {
             </div>
           ) : null}
           <ThemeProof
-            key={previewReplay}
+            replay={previewReplay}
             themeDoc={candidate}
             styleName={copy?.label ?? STORED_PALETTE_LABEL}
             isDirty={isDirty}

@@ -734,6 +734,20 @@ describe('the staff workflow', () => {
     expect(theme).toMatchObject({ movement: 'lively', loadingScreen: 'off', cards: 'ruled', buttons: 'offset', headlineAccent: 'none', texture: 'grid' });
   });
 
+  it('replays the movement on the preview page and mode already chosen', async () => {
+    await renderBranding(PRESET_THEME);
+    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    const page = getByLabelText('Page');
+    const other = [...page.querySelectorAll('option')].map((option) => option.value).find((value) => value !== page.value);
+    fireEvent.change(page, { target: { value: other } });
+    fireEvent.change(getByLabelText('Mode'), { target: { value: 'dark' } });
+    const before = previewIframe();
+    fireEvent.click(screen.getByRole('button', { name: 'Play the movement again' }));
+    await waitFor(() => expect(previewIframe()).not.toBe(before));
+    expect(getByLabelText('Page')).toHaveValue(other);
+    expect(getByLabelText('Mode')).toHaveValue('dark');
+  });
+
   it('asks for one brand colour and derives the supporting shades from it', async () => {
     // The operator picks the client's colour. The emphasis and soft steps
     // are worked out for both modes, so there is nothing else to get wrong.
