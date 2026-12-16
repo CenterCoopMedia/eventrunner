@@ -239,7 +239,8 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
       // itself. An emailed code proves the address; the code sign-in then
       // adds Google to that account (keepGoogleForLink).
       if (err?.code === 'google-link-needed' && allowEmailCode) {
-        setEmail(err.email);
+        // sendCodeTo changes the email only with the new challenge, so a
+        // failed send keeps any earlier code usable.
         if (await sendCodeTo(err.email)) setLinkNotice(true);
         return;
       }
