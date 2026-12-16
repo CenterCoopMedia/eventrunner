@@ -52,7 +52,7 @@ test('CMS loading activity is labelled, motion-aware, and removed when the reque
     await expect(reading).toHaveCount(0);
     await expect(page.locator('.loading-status__activity')).toHaveCount(0);
     await expect(page.getByRole('status').filter({ hasText: /^Figures read at / })).toHaveCount(1);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(320);
   } finally {
     release();
   }
