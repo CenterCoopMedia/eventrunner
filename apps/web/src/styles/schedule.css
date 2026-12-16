@@ -235,6 +235,13 @@
     block-size: 1.25rem;
   }
   .schedule-screen--cards .icon-action { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
+  .schedule-screen--cards .schedule-tool {
+    display: inline-flex;
+    gap: var(--space-3xs);
+    padding-inline: var(--space-2xs);
+    font-family: var(--font-data);
+    font-size: var(--text-caption, 0.8125rem);
+  }
   .schedule-screen--cards .icon-action[aria-pressed='true'] { color: rgb(var(--color-accent-rgb)); }
 
   /* Phone: only the search and Filters stick, so the first session starts

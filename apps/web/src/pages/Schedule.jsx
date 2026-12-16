@@ -621,18 +621,21 @@ export default function Schedule() {
                 ) : null}
     </>
   );
-  // The session cards draw the same tools as a compact group of icons
-  // (#2055), each named for assistive technology and in its tooltip.
-  const iconTool = (name, label) => (
+  // The session cards draw the same tools as a compact, unboxed group
+  // (#2055): an icon and a short word each, so a touch screen with no
+  // hover still says what each does. The full name is the accessible name
+  // and contains the short word.
+  const toolClass = `${iconActionClass} schedule-tool`;
+  const iconTool = (name, short) => (
     <>
       <ActionIcon name={name} />
-      <span className="sr-only">{label}</span>
+      <span className="schedule-tool__label" aria-hidden="true">{short}</span>
     </>
   );
   const iconTools = (
     <>
       {features.sessionBookmarks ? (
-        <Link to="/schedule/mine" className={iconActionClass} title={text('My schedule', 'Mi programa')}>
+        <Link to="/schedule/mine" className={toolClass} aria-label={text('My schedule', 'Mi programa')}>
           {iconTool('mine', text('My schedule', 'Mi programa'))}
         </Link>
       ) : null}
@@ -642,15 +645,15 @@ export default function Schedule() {
           onClick={() => {
             downloadIcs(icsFileName(eventConfig.shortName || eventConfig.name), buildIcsCalendar(eventConfig, visibleSessions));
           }}
-          className={iconActionClass}
-          title={text('Download schedule (.ics)', 'Descargar el programa (.ics)')}
+          className={toolClass}
+          aria-label={text('Download schedule (.ics)', 'Descargar el programa (.ics)')}
         >
-          {iconTool('download', text('Download schedule (.ics)', 'Descargar el programa (.ics)'))}
+          {iconTool('download', '.ics')}
         </button>
       ) : null}
       {visibleSessions.length > 0 ? (
-        <button type="button" onClick={() => window.print()} className={iconActionClass} title={text('Print the schedule', 'Imprimir el programa')}>
-          {iconTool('print', text('Print the schedule', 'Imprimir el programa'))}
+        <button type="button" onClick={() => window.print()} className={toolClass} aria-label={text('Print the schedule', 'Imprimir el programa')}>
+          {iconTool('print', text('Print', 'Imprimir'))}
         </button>
       ) : null}
       {features.schedulePdf && visibleSessions.length > 0 ? (
@@ -658,10 +661,10 @@ export default function Schedule() {
           type="button"
           onClick={onDownloadPdf}
           disabled={pdfState.status === 'loading'}
-          className={iconActionClass}
-          title={text('Download schedule (PDF)', 'Descargar el programa (PDF)')}
+          className={toolClass}
+          aria-label={text('Download schedule (PDF)', 'Descargar el programa (PDF)')}
         >
-          {iconTool('pdf', text('Download schedule (PDF)', 'Descargar el programa (PDF)'))}
+          {iconTool('pdf', 'PDF')}
         </button>
       ) : null}
     </>

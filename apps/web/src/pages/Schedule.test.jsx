@@ -1455,7 +1455,9 @@ describe('the session-card layout', () => {
   it('keeps print, the calendar file and plain text as named icon tools', () => {
     const { container } = cards({ features: { schedule: true, icsExport: true, sessionBookmarks: true } });
     const tools = within(container.querySelector('.schedule-bar')).getByRole('group', { name: 'Take the schedule with you' });
-    expect(within(tools).getByRole('button', { name: 'Print the schedule' })).toHaveAttribute('title', 'Print the schedule');
+    // Each tool shows a short word beside its icon, inside its full name.
+    expect(within(tools).getByRole('button', { name: 'Print the schedule' })).toHaveTextContent('Print');
+    expect(within(tools).getByRole('button', { name: 'Download schedule (.ics)' })).toHaveTextContent('.ics');
     expect(within(tools).getByRole('button', { name: 'Download schedule (.ics)' })).toBeInTheDocument();
     expect(within(tools).getByRole('link', { name: 'My schedule' })).toHaveAttribute('href', '/schedule/mine');
     expect(screen.getByText('Plain text schedule')).toBeInTheDocument();
