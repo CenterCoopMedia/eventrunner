@@ -103,7 +103,7 @@ async function measurePhoto(image, pending = false) {
   let geometry;
   // The live block and caption chunk can replace the snapshot's image.
   await expect.poll(async () => {
-    geometry = await image.evaluateAll(([node], pending) => {
+    geometry = await image.evaluateAll(([node, ...others], pending) => {
       if (!node) return null;
       if (pending) {
         if (globalThis.getComputedStyle(node).visibility !== 'hidden') return null;
@@ -112,9 +112,23 @@ async function measurePhoto(image, pending = false) {
         return null;
       }
       const { width, height, x } = node.getBoundingClientRect();
-      const column = node.closest('.space-y-lg').getBoundingClientRect();
+      const columnNode = node.closest('.space-y-lg');
+      if (!columnNode) {
+        // Name where the photo was drawn instead (#2118).
+        const ancestors = [];
+        for (let at = node; at && at !== globalThis.document.body; at = at.parentElement) {
+          const data = [...at.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}]`).join('');
+          ancestors.push(`${at.tagName.toLowerCase()}${at.id ? `#${at.id}` : ''}${at.classList.length ? `.${[...at.classList].join('.')}` : ''}${data}`);
+        }
+        return { missingColumn: { matches: others.length + 1, path: globalThis.location.pathname, ancestors } };
+      }
+      const column = columnNode.getBoundingClientRect();
       return { width, height, offset: x - column.x, columnWidth: column.width };
     }, pending);
+    if (geometry?.missingColumn) {
+      const { matches, path: at, ancestors } = geometry.missingColumn;
+      throw new Error(`The photo on ${at} is not in a .space-y-lg column (${matches} matching image(s)). Ancestors, nearest first:\n  ${ancestors.join('\n  ')}`);
+    }
     return geometry?.width ?? 0;
   }).toBeGreaterThan(0);
   return geometry;
