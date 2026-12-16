@@ -12,9 +12,11 @@ function blockSize(entry) {
   return Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.target.getBoundingClientRect().height);
 }
 
-export function useSiteTopBlockSize(ref, enabled) {
+// `target` is the screen element itself (a callback ref's state), so the
+// observers attach whenever it mounts, including after a live change
+// turns the schedule on.
+export function useSiteTopBlockSize(target, enabled) {
   useEffect(() => {
-    const target = ref.current;
     if (!enabled || !target || typeof ResizeObserver !== 'function') return undefined;
     // On a phone the bar steps aside (display: contents, size 0) and its
     // find row is what sticks, so the bar's size is the larger of the two.
@@ -36,5 +38,5 @@ export function useSiteTopBlockSize(ref, enabled) {
       observer.disconnect();
       for (const [name] of sources) target.style.removeProperty(name);
     };
-  }, [ref, enabled]);
+  }, [target, enabled]);
 }

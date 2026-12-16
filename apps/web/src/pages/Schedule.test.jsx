@@ -1533,6 +1533,34 @@ describe('the session-card layout', () => {
     }
   });
 
+  it('moves focus to search when a phone-only Filters toggle goes away', () => {
+    let width = 400;
+    const queries = new Map();
+    const matches = (query) => (query === '(max-width: 639px)' ? width <= 639 : query === '(min-width: 64rem)' && width >= 1024);
+    vi.stubGlobal('matchMedia', (query) => {
+      if (!queries.has(query)) {
+        const listeners = new Set();
+        queries.set(query, {
+          get matches() { return matches(query); },
+          addEventListener: (_, listener) => listeners.add(listener),
+          removeEventListener: (_, listener) => listeners.delete(listener),
+          notify: () => listeners.forEach((listener) => listener({ matches: matches(query) })),
+        });
+      }
+      return queries.get(query);
+    });
+    try {
+      // No tracks: wide, Filters would hold nothing the bar does not show.
+      renderSchedule({ eventConfig: { ...tracked, tracks: [] }, scheduleData: sessions, speakers, theme: { scheduleLayout: 'cards' } });
+      screen.getByRole('button', { name: /Filters/ }).focus();
+      act(() => { width = 1200; queries.forEach((media) => media.notify()); });
+      expect(screen.queryByRole('button', { name: /Filters/ })).toBeNull();
+      expect(screen.getByRole('searchbox')).toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('switches days from the bar and keeps the day in the URL', () => {
     const { container } = cards();
     fireEvent.click(within(container.querySelector('.schedule-bar')).getByRole('button', { name: 'Day two' }));

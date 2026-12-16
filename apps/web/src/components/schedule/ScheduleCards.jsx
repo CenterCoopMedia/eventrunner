@@ -22,7 +22,9 @@ import SessionTile from './SessionTile.jsx';
  */
 export function startParts(label) {
   const text = String(label ?? '').trim();
-  const match = /^(.*\d)\s*([^\d\s].*)$/.exec(text);
+  // Only a day period splits off ("AM", "p. m."); a 24-hour "13:30"
+  // stays whole, so the minutes never drop into the period's place.
+  const match = /^(.*\d)\s*([^\d\s:.,].*)$/.exec(text);
   return match ? { clock: match[1], period: match[2] } : { clock: text, period: '' };
 }
 

@@ -174,6 +174,10 @@ export default function Schedule() {
         const controls = [...host.querySelectorAll(CARD_MOVE_CONTROLS)];
         pendingCardFocus.current = { place: host.dataset.cardMove, index: controls.indexOf(active) };
         if (compactFilters) setFiltersExpanded(true);
+      } else if (active && active === filtersToggleRef.current && !compactFilters) {
+        // Filters may hold only what the wide bar shows inline; if the
+        // toggle goes, focus goes to the search beside it.
+        pendingCardFocus.current = { place: 'search', index: 0 };
       }
       setSettledCompactFilters(compactFilters);
       return;
@@ -198,7 +202,14 @@ export default function Schedule() {
     const pending = pendingCardFocus.current;
     if (!pending) return;
     pendingCardFocus.current = null;
-    const host = document.querySelector(`.schedule-bar [data-card-move="${pending.place}"]`);
+    const toggle = filtersToggleRef.current;
+    if (pending.place === 'search' && toggle?.isConnected) {
+      toggle.focus();
+      return;
+    }
+    const host = pending.place === 'search'
+      ? searchRef.current
+      : document.querySelector(`.schedule-bar [data-card-move="${pending.place}"]`);
     const controls = host ? [...host.querySelectorAll(CARD_MOVE_CONTROLS)] : [];
     (controls[pending.index] ?? controls[0])?.focus();
   }, [settledCompactFilters]);
@@ -271,8 +282,8 @@ export default function Schedule() {
   // Each format keeps one color slot across days and in the filter bar.
   const typeSlots = useMemo(() => sessionTypeSlots(formatOptions.map((option) => option.value)), [formatOptions]);
   // The cards' bar sticks under the header, so it needs the header's height.
-  const screenRef = useRef(null);
-  useSiteTopBlockSize(screenRef, cardLayout && sessionsByDay.size > 0);
+  const [screenElement, setScreenElement] = useState(null);
+  useSiteTopBlockSize(screenElement, cardLayout);
   const formatChoices = useMemo(() => (cardLayout
     ? formatOptions.map((option) => ({
         value: option.value,
@@ -751,7 +762,7 @@ export default function Schedule() {
           {/* The screen view and the printed programme are two views of the
               same day, and exactly one of them is ever in the layout — and
               in the accessibility tree — at a time. */}
-          <div ref={screenRef} className={cardLayout ? 'schedule-screen schedule-screen--cards' : 'schedule-screen'}>
+          <div ref={setScreenElement} className={cardLayout ? 'schedule-screen schedule-screen--cards' : 'schedule-screen'}>
             {cardLayout ? (
               // The session cards' one bar (#2055): days, search, sort, the
               // Filters toggle and the tools on one row, the format chips on
