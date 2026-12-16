@@ -197,7 +197,7 @@ export default function ContactForm({ inbox }) {
       ) : null}
       <div>
         <button type="submit" className={primaryActionClass} aria-disabled={sending ? 'true' : undefined}>
-          {sending ? text('Sending…', 'Enviando…') : text('Send message', 'Enviar mensaje')}
+          {sending ? text('Sending your message…', 'Enviando su mensaje…') : text('Send message', 'Enviar mensaje')}
         </button>
       </div>
     </form>

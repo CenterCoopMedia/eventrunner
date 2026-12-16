@@ -72,7 +72,7 @@ describe('ContactForm', () => {
     fill();
     const send = screen.getByRole('button', { name: 'Send message' });
     fireEvent.click(send);
-    fireEvent.click(screen.getByRole('button', { name: 'Sending…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sending your message…' }));
     expect(postMock).toHaveBeenCalledTimes(1);
     answer({ ok: false, code: 'unconfirmed', error: 'We could not confirm that your message was sent.' });
     await screen.findByRole('alert');
