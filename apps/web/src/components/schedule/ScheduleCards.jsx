@@ -28,6 +28,15 @@ export function startParts(label) {
   return match ? { clock: match[1], period: match[2] } : { clock: text, period: '' };
 }
 
+/**
+ * One row per session, keyed by the session: the ranked ("Most saved")
+ * order, where live counts move sessions past each other and each must
+ * keep its card, focus and open state.
+ */
+export function rankedRows(entries) {
+  return entries.map((entry) => ({ start: entry.session.startTime ?? '', key: entry.session.id, entries: [entry] }));
+}
+
 /** Entries grouped by start time, in their given order. */
 export function groupByStart(entries) {
   const groups = [];
@@ -47,12 +56,12 @@ export function groupByStart(entries) {
 }
 
 export default function ScheduleCards({
-  entries, eventConfig, features, bookmarkedIds, backIssue, countsById, now, typeSlots,
+  entries, eventConfig, features, bookmarkedIds, backIssue, countsById, now, typeSlots, ranked = false,
 }) {
   const { language, text } = usePublicLanguage();
   return (
     <ol data-schedule-results="" className="schedule-cards">
-      {groupByStart(entries).map((group) => {
+      {(ranked ? rankedRows(entries) : groupByStart(entries)).map((group) => {
         const label = formatSessionStart(eventConfig, group.entries[0].session, language)?.startLabel;
         const start = label ? startParts(label) : null;
         return (

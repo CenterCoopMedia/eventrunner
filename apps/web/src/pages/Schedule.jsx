@@ -954,6 +954,7 @@ export default function Schedule() {
                   countsById={countsById}
                   now={now}
                   typeSlots={typeSlots}
+                  ranked={sort !== 'time'}
                 />
               ) : (
                 // The time-ordered list. It is the other first-class view,

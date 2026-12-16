@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupByStart, startParts } from './ScheduleCards.jsx';
+import { groupByStart, rankedRows, startParts } from './ScheduleCards.jsx';
 
 describe('startParts', () => {
   it('splits a day period off a 12-hour start', () => {
@@ -24,5 +24,12 @@ describe('groupByStart', () => {
   it('keeps a group’s key when its sessions trade places', () => {
     const entry = (id) => ({ session: { id, startTime: '10:00' } });
     expect(groupByStart([entry('a'), entry('b')])[0].key).toBe(groupByStart([entry('b'), entry('a')])[0].key);
+  });
+});
+
+describe('rankedRows', () => {
+  it('gives each session its own row, keyed by the session', () => {
+    const rows = rankedRows([{ session: { id: 'c', startTime: '10:00' } }, { session: { id: 'a', startTime: '10:00' } }]);
+    expect(rows.map((row) => row.key)).toEqual(['c', 'a']);
   });
 });
