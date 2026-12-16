@@ -87,6 +87,8 @@ import FooterContent from './FooterContent.jsx';
 import Header from './Header.jsx';
 import { quietActionClass } from './controlClasses.js';
 import { buildNameplate } from './editorial/Nameplate.jsx';
+import { openingDividerDrawing, useSectionDivider } from './editorial/Motif.jsx';
+import { useOpeningDivider } from '../lib/openingDivider.js';
 import RegistrationAction from './RegistrationAction.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { isChunkLoadError, recoverChunk } from '../lib/chunkReload.js';
@@ -343,6 +345,11 @@ export default function Layout() {
   const menuButtonRef = useRef(null);
   const navId = useId();
   const navRef = useRef(null);
+  // The page's one divider ornament: decided here, once per page, from what
+  // the page rendered (lib/openingDivider.js). A site with no divider gets
+  // no attribute and no observer.
+  const mainRef = useRef(null);
+  const openingDivider = openingDividerDrawing(useSectionDivider());
   const accountActionsId = useId();
   const accountActionsRef = useRef(null);
   const headerFocusRef = useRef(null);
@@ -472,6 +479,8 @@ export default function Layout() {
   // The theme's treatment, unless this page states one of its own.
   const headerVariant = resolveHeader(theme?.header, pageHeaderTreatment(layout.header));
   const navPlacement = layout.navPlacement ?? resolveNavPlacement(theme) ?? DEFAULT_NAV_PLACEMENT;
+  // The side rail moves <main> into another parent, which replaces it.
+  useOpeningDivider(mainRef, Boolean(openingDivider), navPlacement);
   // Only the event bar prefers the short name.
   const plate = buildNameplate(eventConfig, { compact: headerVariant === 'compact', language });
   const readOnlyDemo = isReadOnlyDemo(eventConfig);
@@ -624,8 +633,11 @@ export default function Layout() {
   // draws it when a control sends the reader here.
   const main = (
     <main
+      ref={mainRef}
       id="main-content"
       tabIndex={-1}
+      data-opening-divider={openingDivider?.kind}
+      style={openingDivider?.style}
       className={
         navPlacement === 'side'
           ? 'min-w-0 flex-1 pb-2xl pt-xl'
