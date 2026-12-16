@@ -50,6 +50,7 @@ function nativeClose(dialog) {
 }
 
 const exits = [
+  ['Close', ({ dialog }) => fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))],
   ['Cancel', ({ cancel }) => fireEvent.click(cancel)],
   ['Escape', ({ dialog }) => dispatchEscape(dialog)],
   ['native close', ({ dialog }) => nativeClose(dialog)],

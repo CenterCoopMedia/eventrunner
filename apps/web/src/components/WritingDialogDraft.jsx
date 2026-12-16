@@ -89,7 +89,8 @@ export function WritingDialogHeading({ id, draft, submitting, children }) {
       <button
         type="button"
         className={`public-writing-dialog__close ${secondaryActionClass}`}
-        aria-disabled={submitting || draft.confirming || undefined}
+        disabled={draft.confirming}
+        aria-disabled={submitting || undefined}
         onClick={draft.requestDismissal}
       >
         Close
