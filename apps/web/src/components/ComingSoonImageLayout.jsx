@@ -2,6 +2,7 @@
 // (ComingSoon.jsx). It loads only for a page that has an image, so the public
 // bundle carries no image layout for the pages that do not.
 import { useRef } from 'react';
+import './comingSoonNight.css';
 import { useOverlayOpacity } from '../lib/useOverlayOpacity.js';
 import { useDecodedReveal, useModePicture } from '../lib/useImageSizeSrcSet.js';
 import { imageAspect } from '../lib/mediaSource.js';

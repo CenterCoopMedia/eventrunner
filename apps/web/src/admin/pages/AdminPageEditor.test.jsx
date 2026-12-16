@@ -1551,7 +1551,8 @@ describe('page editor', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Hero 0 blocks' }));
     const alt = screen.getByLabelText('Alt text');
     const choose = (name) => {
-      fireEvent.click(screen.getByRole('button', { name: /choose or upload/i }));
+      // The first picker is the main picture's; the one for dark mode follows it.
+      fireEvent.click(screen.getAllByRole('button', { name: /choose or upload/i })[0]);
       fireEvent.click(screen.getByRole('button', { name }));
     };
 

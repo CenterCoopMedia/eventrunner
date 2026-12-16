@@ -43,16 +43,18 @@ export function ImagePlacementFields({ values, onChange, errorFor }) {
   );
 }
 
-export function ImagePlacementPreview({ image, hero, eventName, children }) {
-  // The hero preview follows the site's mode, as the public hero does, so
-  // a picture for dark mode shows here when the site is dark.
+/** The hero follows the site's mode, as the public hero does, so a picture for dark mode shows when the site is dark. */
+function HeroPreview({ image, hero, eventName }) {
   const { publicTheme, theme } = useEventConfig();
-  const modePolicy = (publicTheme ?? theme)?.mode;
+  return <EventHero name={eventName} image={image} compact={hero === 'schedule'} modePolicy={(publicTheme ?? theme)?.mode} />;
+}
+
+export function ImagePlacementPreview({ image, hero, eventName, children }) {
   if (!image.url?.trim() || !image.alt?.trim()) return null;
   return (
     <div role="region" aria-label="Image preview" className="mt-sm min-w-0">
       <p className="mb-2xs text-admin-sm font-semibold text-admin-ink">Image preview</p>
-      {children ?? (hero ? <EventHero name={eventName} image={image} compact={hero === 'schedule'} modePolicy={modePolicy} /> : <ImageBlock block={image} />)}
+      {children ?? (hero ? <HeroPreview image={image} hero={hero} eventName={eventName} /> : <ImageBlock block={image} />)}
     </div>
   );
 }

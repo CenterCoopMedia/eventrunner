@@ -344,17 +344,20 @@ function brandBannerGradient(decl, gradient) {
 
 /**
  * A picture made for dark mode fades into the dark ground at its edges
- * (#2055). Its mask only sets how much of the picture shows: every stop is
- * `transparent` or `#000`, so it paints no colour. Only on the night
- * picture's own selectors in index.css.
+ * (#2055). Its mask fades (`--night-x`, `--night-y`) only set how much of
+ * the picture shows: every stop is `transparent` (`#0000`) or `#000`, so they paint
+ * no colour. Only on the night picture's own selectors in index.css and
+ * comingSoonNight.css.
  */
 function nightPictureEdge(decl, gradient) {
-  if (stylesheetFile(decl) !== 'index.css'
-      || !/(event-hero--night|coming-soon__night)/.test(decl.parent.selector)
-      || !['mask-image', '-webkit-mask-image'].includes(decl.prop)) return false;
+  const hero = stylesheetFile(decl) === 'index.css' && /event-hero--night/.test(decl.parent.selector)
+    && ['--night-x', '--night-y'].includes(decl.prop);
+  const soon = stylesheetFile(decl) === 'components/comingSoonNight.css' && decl.parent.selector.includes('coming-soon__night')
+    && decl.prop === 'mask-image';
+  if (!hero && !soon) return false;
   return topLevelParts(gradient)
-    .filter((part) => !/^to\b/.test(part))
-    .every((stop) => /^(transparent|#000)(\s+[\d.]+%)?$/.test(stop));
+    .filter((part) => !/^(to\b|\d+deg$)/.test(part))
+    .every((stop) => /^(transparent|#0000|#000)(\s+[\d.]+%){0,2}$/.test(stop));
 }
 
 /** Every gradient function in a value, as its argument text. */
