@@ -648,6 +648,33 @@ describe('a style switched on a live site', () => {
     }
   });
 
+  // Branding's preview frame gets the candidate's runtime sheet scoped to
+  // the frame, over the page's build, whatever style that build has.
+  it.each(THEME_PRESET_IDS)('previews every colour %s would have built with, in a Branding frame', (id) => {
+    const from = id === 'civic' ? 'newsroom' : 'civic';
+    const frame = topLevelRules(scopeThemeCss(buildRuntimeThemeCss({ preset: id }), 'preview'));
+    for (const mode of ['light', 'dark']) {
+      const built = {
+        ...declarations(':root', PRESET_RULES[id]),
+        ...declarations(`:root[data-mode='${mode}']`, PRESET_RULES[id]),
+        ...declarations(`:root[data-theme='${id}'][data-mode='${mode}']`, PRESET_RULES[id]),
+      };
+      const previewed = {
+        ...declarations(':root', PRESET_RULES[from]),
+        ...declarations(`[data-mode='${mode}']`, PRESET_RULES[from]),
+        ...declarations('#preview', frame),
+        ...declarations(`#preview[data-theme][data-mode='${mode}']`, frame),
+      };
+      // Not new here: a style's :root remap of the pull-quote rule outranks
+      // the mode block in a frame but not on the root, so the preview draws
+      // the remap and the built site does not (as before this change).
+      const colours = Object.keys(declarations(`:root[data-theme='${id}'][data-mode='${mode}']`, PRESET_RULES[id]))
+        .filter((name) => name !== '--pull-quote-rule-rgb');
+      const wrong = colours.filter((name) => resolve(previewed, name) !== resolve(built, name));
+      expect(wrong, `${id} ${mode}`).toEqual([]);
+    }
+  });
+
   // A site from before presets can store only some colours, so its build
   // skips the aliases over the rest. The build carries them under any
   // data-theme, which such a site does not set until a style is switched on.
