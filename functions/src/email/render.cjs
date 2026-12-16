@@ -193,19 +193,23 @@ function formatVenueAddress(venue) {
 }
 
 /**
- * The public address of the client's uploaded primary logo, for the email
- * header. Only an uploaded file (`branding/{assetId}/{name}`) counts: a flat
- * seeded path is a placeholder. Only PNG, JPEG and GIF count, because many
- * mail apps do not show SVG or WebP. Anything else gives '' and the email
- * keeps its plain header.
+ * The public address of the client's logo, for the email header: the
+ * uploaded primary logo, else the uploaded square mark, the order the site
+ * header uses. Only an uploaded file (`branding/{assetId}/{name}`) counts: a
+ * flat seeded path is a placeholder. Only PNG, JPEG and GIF count, because
+ * many mail apps do not show SVG or WebP. Anything else gives '' and the
+ * email has no logo row.
  *
  * @param {object} theme
  * @param {string|undefined} bucket
  */
 function emailLogoUrl(theme, bucket) {
-  const path = typeof theme?.logos?.primary === 'string' ? theme.logos.primary.trim() : '';
-  if (!bucket || path.split('/').length < 3 || path.includes('..') || path.startsWith('/')) return '';
-  if (!/\.(png|jpe?g|gif)$/i.test(path)) return '';
+  if (!bucket) return '';
+  const path = [theme?.logos?.primary, theme?.logos?.mark]
+    .map((value) => (typeof value === 'string' ? value.trim() : ''))
+    .find((value) => value.split('/').length > 2 && !value.includes('..') && !value.startsWith('/')
+      && /\.(png|jpe?g|gif)$/i.test(value));
+  if (!path) return '';
   return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(path)}?alt=media`;
 }
 
@@ -498,7 +502,7 @@ function render({ template, override = null, tokenValues = {}, config, now }) {
     }
     values[key.toLowerCase()] = value;
   }
-  values.host_label = values.logo_url ? 'Hosted by' : values.operator_name ? `Hosted by ${values.operator_name}` : '';
+  values.host_label = values.operator_name ? `Hosted by ${values.operator_name}` : '';
 
   return {
     subject: substitute(effective.subject, 'text', values, config, warnings),

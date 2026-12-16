@@ -27,7 +27,6 @@ const LAYOUT_TOKENS = [
   'logo_url',
   'event_name',
   'event_details',
-  'operator_name',
   'host_label',
   'postal_address_html',
   'social_links_html',
@@ -80,17 +79,19 @@ function wrap(innerHtml, { preheader = '', language = 'en' } = {}) {
     preheader ? `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${preheader}</div>` : '',
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:{{brand_canvas}};">',
     '<tr><td align="center" style="padding:24px 0;">',
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border-top:6px solid {{brand_primary}};">',
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border-top:18px solid {{brand_primary}};">',
     '<tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:28px 32px 20px 32px;border-bottom:1px solid #e6e6e6;">',
+    // The site's logo (render.cjs emailLogoUrl). With images blocked its alt
+    // text names the event; with no logo the row is absent.
+    '{{#if logo_url}}<img src="{{logo_url}}" alt="{{event_name}}" height="56" style="display:block;height:56px;width:auto;max-width:240px;border:0;margin:0 0 16px 0;">{{/if}}',
     '<p style="margin:0;font-family:{{brand_heading_font}};font-size:22px;line-height:1.3;font-weight:bold;color:{{brand_primary}};">{{event_name}}</p>',
     '{{#if event_details}}<p style="margin:6px 0 0 0;font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.4;color:#555555;">{{event_details}}</p>{{/if}}',
     '</td></tr>',
     '<tr><td style="padding:28px 32px 32px 32px;font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;color:{{brand_ink}};">',
     innerHtml,
     '</td></tr>',
-    // Keep the host's uploaded raster logo on a white cell in mail clients.
     '<tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:20px 32px 28px 32px;border-top:1px solid #e6e6e6;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#676767;">',
-    host + '{{#if logo_url}}<img src="{{logo_url}}" alt="{{operator_name}}" width="120" style="display:block;width:120px;height:auto;border:0;margin:0 0 14px 0;">{{/if}}',
+    host,
     '<p style="margin:0 0 8px 0;">{{postal_address_html}}</p>',
     // The event's social accounts (#231). Guarded on the TEXT token because
     // `{{#if}}` reads plain values only; both are empty together, so an

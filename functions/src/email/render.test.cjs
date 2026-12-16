@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const { assertLinearTime } = require('../../../scripts/lib/linear-time.cjs');
 
 const { render, validateTemplateBody, buildGlobalTokens, internals } = require('./render.cjs');
+const { getDefaultTemplate } = require('./templates.cjs');
 
 const TEMPLATE = {
   id: 'test.sample',
@@ -466,11 +467,26 @@ test('the social links footer lists safe accounts and drops the rest', () => {
   assert.equal(internals.buildSocialLinksHtml({ handles: 'nope' }), '');
 });
 
-test('the email header uses an uploaded raster primary logo, and nothing else', () => {
-  const tokens = (primary) => buildGlobalTokens({ theme: { logos: { primary } }, tierA: { storageBucket: 'er-x.appspot.com' } }).logo_url;
-  assert.equal(tokens('branding/abc123/logo.png'),
+test('the email header uses the uploaded raster logo the site header would, and nothing else', () => {
+  const tokens = (logos) => buildGlobalTokens({ theme: { logos }, tierA: { storageBucket: 'er-x.appspot.com' } }).logo_url;
+  assert.equal(tokens({ primary: 'branding/abc123/logo.png' }),
     'https://firebasestorage.googleapis.com/v0/b/er-x.appspot.com/o/branding%2Fabc123%2Flogo.png?alt=media');
-  assert.equal(tokens('branding/abc123/logo.svg'), '');
-  assert.equal(tokens('branding/logo.png'), '');
+  // A placeholder or vector primary gives way to an uploaded raster mark.
+  assert.equal(tokens({ primary: 'branding/logo.svg', mark: 'branding/def456/mark.png' }),
+    'https://firebasestorage.googleapis.com/v0/b/er-x.appspot.com/o/branding%2Fdef456%2Fmark.png?alt=media');
+  assert.equal(tokens({ primary: 'branding/abc123/logo.svg' }), '');
+  assert.equal(tokens({ primary: 'branding/logo.png', mark: 'branding/mark.png' }), '');
   assert.equal(tokens(undefined), '');
+});
+
+test('the layout shows the logo above the event name only when there is one', () => {
+  const template = getDefaultTemplate('account.welcome');
+  const withLogo = render({ template, tokenValues: { first_name: 'Ada' },
+    config: { ...CONFIG, theme: { logos: { primary: 'branding/abc123/logo.png' } }, tierA: { ...CONFIG.tierA, storageBucket: 'er-x.appspot.com' } } });
+  assert.match(withLogo.html, /<img src="https:\/\/firebasestorage[^"]+" alt="Example Summit 2027" height="56"/);
+  assert.ok(withLogo.html.indexOf('<img') < withLogo.html.indexOf('font-size:22px'));
+  // The footer names the host in words; the logo is the event's, not the host's.
+  assert.ok(withLogo.html.includes(`Hosted by ${CONFIG.event.legal.operatorName}</p>`));
+  const without = render({ template, tokenValues: { first_name: 'Ada' }, config: CONFIG });
+  assert.ok(!without.html.includes('<img'));
 });
