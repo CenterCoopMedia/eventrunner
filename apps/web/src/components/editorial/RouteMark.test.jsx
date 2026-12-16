@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import RouteMark from './RouteMark.jsx';
 import WayfindingIcon, { WAYFINDING_ICONS } from './WayfindingIcon.jsx';
+import * as generatorTokens from '../../../../../scripts/lib/tokens.cjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(here, '..', '..', '..', '..', '..');
@@ -20,6 +21,10 @@ const themeCss = fs.readFileSync(
   path.resolve(here, '..', '..', 'generated', 'theme.css'),
   'utf8',
 );
+// A build ships only its own style's blocks, so Atlas is read from the
+// stylesheet an Atlas site gets.
+const { buildTokenCss } = generatorTokens.default ?? generatorTokens;
+const atlasCss = buildTokenCss({ preset: 'atlas' });
 
 describe('RouteMark', () => {
   it('sets the letter in the sign face with the line name beside it', () => {
@@ -44,7 +49,7 @@ describe('RouteMark', () => {
   it('is never a pill: the radius follows the theme scale, sharp in Atlas', () => {
     expect(indexCss).toMatch(/\.route-mark \{[^}]*border-radius: var\(--route-mark-radius\);/);
     expect(indexCss).not.toMatch(/\.route-mark \{[^}]*border-radius: 9999px/);
-    const atlas = themeCss.match(/\[data-theme='atlas'\]\[data-mode='light'\] \{[^}]*\}/)[0];
+    const atlas = atlasCss.match(/\[data-theme='atlas'\]\[data-mode='light'\] \{[^}]*\}/)[0];
     expect(atlas).toContain('--route-mark-rgb:');
     expect(atlas).toContain('--route-mark-ink-rgb:');
   });
@@ -106,7 +111,7 @@ describe('map grid', () => {
     expect(themeCss).toContain('--map-grid-size: 0;');
     // The generated stylesheet names each block by style ID, not by label:
     // the runtime catalog carries no labels since the copy split.
-    const atlas = themeCss.match(/atlas — light[\s\S]*?\}/)[0];
+    const atlas = atlasCss.match(/atlas — light[\s\S]*?\}/)[0];
     expect(atlas).toContain('--map-grid-rgb:');
   });
 
