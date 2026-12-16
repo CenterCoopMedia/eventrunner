@@ -462,13 +462,19 @@ describe('AdminEventSettings: live changes while editing', () => {
     expect(saveBar()).not.toBeNull();
   });
 
-  it('keeps a date typed without its time when the live time zone changes too', () => {
+  it('applies a held live time zone once the partial date is complete', () => {
     const view = render(page());
     fireEvent.change(dateTimeInputs('Announced').date, { target: { value: '2026-11-01' } });
     eventConfig = storedEvent({ timezone: 'America/Chicago', shortName: 'THEIRS' });
     view.rerender(page());
     expect(screen.getByLabelText(/^Short name/).value).toBe('THEIRS');
     expect(dateTimeInputs('Announced').date.value).toBe('2026-11-01');
+    expect(screen.getByText(/On the event’s clock \(America\/New_York\)/)).toBeInTheDocument();
+
+    fireEvent.change(dateTimeInputs('Announced').time, { target: { value: '09:30' } });
+    expect(screen.getByText(/On the event’s clock \(America\/Chicago\)/)).toBeInTheDocument();
+    expect(dateTimeInputs('Announced').date.value).toBe('2026-11-01');
+    expect(dateTimeInputs('Announced').time.value).toBe('09:30');
   });
 
   it('keeps the conflict expectation of a field edited only in its spaces', async () => {
