@@ -48,8 +48,9 @@
 // set's bundled drawing.
 //
 // SECTION DIVIDERS. With an uploaded divider, or with the site's
-// setDividers switch and a set that draws one, the divider opens each
-// section in place of the strong rule (SectionHead.jsx, #1824).
+// setDividers switch and a set that draws one, a page draws the divider once,
+// between its opening and its first section (lib/openingDivider.js, #2065),
+// and every section head opens on the hairline (SectionHead.jsx).
 //
 // A motif is decorative. It is `aria-hidden`, it never carries meaning, and
 // `pointer-events: none` keeps it out of the way of everything that does. A
@@ -111,9 +112,10 @@ export function useOptionalTheme() {
 }
 
 /**
- * What opens a section in place of the strong rule: the owner's uploaded
- * divider, the set's divider under the setDividers switch, or nothing (the
- * rule stays). The `none` set draws no divider, so it keeps the rule.
+ * The page's divider: the owner's uploaded divider, the set's divider under
+ * the setDividers switch, or nothing (section heads keep the strong rule).
+ * With one, the page draws it once and section heads take the hairline. The
+ * `none` set draws no divider, so it keeps the rule.
  *
  * @returns {{ src: string|null }|null}
  */
