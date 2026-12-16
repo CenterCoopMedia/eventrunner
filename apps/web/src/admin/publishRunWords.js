@@ -47,6 +47,12 @@ export function publishRunCounts(row) {
   };
 }
 
+const CONFIG_SAVED = Object.freeze({
+  theme: 'Saved Branding.',
+  event: 'Saved the event settings.',
+  features: 'Saved Features.',
+});
+
 const RUN_WORDS = Object.freeze({
   done: { word: 'Done', tone: 'done' },
   running: { word: 'Running', tone: 'info' },
@@ -71,6 +77,11 @@ export function runSummary(row) {
   if (row.launch === 'open' || row.launch === 'coming-soon') {
     const sentence = row.launch === 'open' ? 'Opened the site to visitors.' : 'Showed the coming-soon page again.';
     return { id: row.id, word: known.word, tone: known.tone, sentence };
+  }
+  // A saved settings doc the site build reads (functions/src/admin/config.cjs)
+  // publishes no records either; its row carries the site rebuild.
+  if (CONFIG_SAVED[row.config]) {
+    return { id: row.id, word: known.word, tone: known.tone, sentence: CONFIG_SAVED[row.config] };
   }
   let sentence;
   const action = replacing ? 'image placements updated' : 'published';

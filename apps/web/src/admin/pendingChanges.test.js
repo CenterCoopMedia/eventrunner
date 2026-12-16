@@ -182,6 +182,12 @@ describe('runSummary', () => {
       .toBe('Showed the coming-soon page again.');
   });
 
+  it('names a saved settings row by the settings, not by a record count', () => {
+    for (const [config, sentence] of [['theme', 'Saved Branding.'], ['event', 'Saved the event settings.'], ['features', 'Saved Features.']]) {
+      expect(runSummary({ id: `q-${config}`, status: 'done', request: {}, progress: {}, config }).sentence).toBe(sentence);
+    }
+  });
+
   const request = { cmsContent: ['a', 'b', 'c'], cmsPages: ['home'] };
 
   it('reads a done run, with any skipped changes', () => {
