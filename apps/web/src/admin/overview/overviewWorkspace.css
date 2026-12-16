@@ -210,8 +210,7 @@
   }
 }
 
-/* Two figures a row from a phone up; 22.5rem keeps 320px in one column. */
-@media (min-width: 22.5rem) {
+@media (min-width: 320px) {
   .admin-overview-workspace .admin-register-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

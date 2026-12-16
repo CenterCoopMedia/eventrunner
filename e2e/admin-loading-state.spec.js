@@ -16,7 +16,7 @@ test('CMS loading activity is labelled, motion-aware, and removed when the reque
 
   try {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 320, height: 844 });
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/overview');
     // The status line under the title says what is loading from the first
@@ -32,6 +32,11 @@ test('CMS loading activity is labelled, motion-aware, and removed when the reque
     // The panels already stand at their final size, with no figures in them.
     const figures = page.locator('section', { has: page.getByRole('heading', { name: 'Event figures', exact: true }) });
     await expect(figures).toHaveAttribute('aria-busy', 'true');
+    const firstRow = figures.locator('.admin-register-item').first();
+    const secondFigure = figures.locator('.admin-register-item').nth(1);
+    await expect(firstRow).toBeVisible();
+    await expect(secondFigure).toBeVisible();
+    expect((await secondFigure.boundingBox()).y).toBe((await firstRow.boundingBox()).y);
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(spinner).toHaveCSS('animation-name', 'none');
@@ -40,13 +45,14 @@ test('CMS loading activity is labelled, motion-aware, and removed when the reque
     if (await endTour.isVisible()) await endTour.click();
     const evidenceDir = path.resolve('test-results/admin-visual-evidence');
     await fs.mkdir(evidenceDir, { recursive: true });
-    await page.screenshot({ path: path.join(evidenceDir, 'admin-loading-390-reduced-motion.png'), fullPage: true });
+    await page.screenshot({ path: path.join(evidenceDir, 'admin-loading-320-reduced-motion.png'), fullPage: true });
 
     release();
     await expect(figures).not.toHaveAttribute('aria-busy');
     await expect(reading).toHaveCount(0);
     await expect(page.locator('.loading-status__activity')).toHaveCount(0);
     await expect(page.getByRole('status').filter({ hasText: /^Figures read at / })).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally {
     release();
   }
