@@ -59,6 +59,10 @@
      overlay scrollbars and need no room. */
   @media (min-width: 76rem) {
     :root { scrollbar-gutter: stable; }
+    /* A coming-soon page with its picture behind fills the window; the kept
+       gutter would show as a bare strip down its right edge. Its content
+       does not change after the first paint, so no scrollbar arrives later. */
+    :root:has(.coming-soon--behind) { scrollbar-gutter: auto; }
   }
 
   body {
