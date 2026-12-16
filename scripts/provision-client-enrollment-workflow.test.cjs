@@ -21,14 +21,14 @@ test('only the short post-build enrollment job serializes the shared client-list
   assert.match(enrollment, /operation: enroll/);
   assert.match(writer, /concurrency:\s+group: auto-deploy-environments\s+cancel-in-progress: false\s+queue: max/);
   const workflowSettings = workflow.slice(0, workflow.indexOf('jobs:'));
-  assert.ok(workflowSettings.includes("group: provision-${{ (github.event_name == 'schedule' || inputs.team_sync) && 'team-sync' || inputs.application_id }}"));
+  assert.ok(workflowSettings.includes("group: provision-${{ (github.event_name == 'schedule' || inputs.team_sync) && 'team-sync' || inputs.sync_owners && 'owner-sync' || inputs.application_id }}"));
   assert.match(writer, /--application "\$APPLICATION_ID" --enroll-auto-deploy/);
   assert.match(writer, /--application "\$APPLICATION_ID" --remove-auto-deploy/);
 });
 
 test('a team_sync dispatch runs only the team sync, in the same group as the scheduled one', () => {
   assert.match(workflow, /team_sync:\s+description: [^\n]+\s+required: false\s+type: boolean\s+default: false/);
-  assert.match(workflow, /name: Guard the run\n\s+if: github\.event_name == 'workflow_dispatch' && !inputs\.team_sync\n/);
+  assert.match(workflow, /name: Guard the run\n\s+if: github\.event_name == 'workflow_dispatch' && !inputs\.team_sync && !inputs\.sync_owners\n/);
   assert.match(workflow, /name: Sync console teams to sites\n\s+if: \(github\.event_name == 'schedule' \|\| inputs\.team_sync\) && !github\.event\.repository\.fork\n/);
   assert.match(workflow, /provision:\n\s+name: Build the site\n\s+needs: guard\n/);
 });
@@ -59,6 +59,15 @@ test('publisher setup runs alone as the provisioner, without capacity, build rec
   assert.ok(stopped.includes('!inputs.sync_publisher'));
   assert.ok(enrollment.includes('!inputs.sync_publisher'));
   assert.match(workflow, /Set up the site publisher \{0\}/);
+});
+
+test('an owner sync runs alone on main as the provisioner, with no application id', () => {
+  assert.match(workflow, /sync_owners:\s+description: [^\n]+\s+required: false\s+type: boolean\s+default: false/);
+  const job = workflow.match(/\n {2}sync-owners:\n([\s\S]*?)(?=\n {2}[a-z0-9-]+:\n)/)?.[1] || '';
+  assert.match(job, /if: github\.event_name == 'workflow_dispatch' && inputs\.sync_owners && !inputs\.team_sync && !github\.event\.repository\.fork && github\.ref == 'refs\/heads\/main'/);
+  assert.match(job, /environment: provisioning/);
+  assert.match(job, /run: node scripts\/provision-client\.cjs --sync-owners/);
+  assert.doesNotMatch(job, /secrets\./);
 });
 
 test('enrollment uses the existing trusted identity and exposes only its App key', () => {

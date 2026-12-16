@@ -1654,6 +1654,7 @@ The workflow's first job reads capacity before any site resources are created. T
    | Variable | `CONSOLE_PUBLIC_URL` | `https://console.eventrunner.org` |
    | Variable | `CONSOLE_MAIL_FROM` | The console's sender |
    | Variable, optional | `EVENT_SUPPORT_ADMIN_EMAILS` | Comma-separated CCM support identities for site operator access, permanent project Editor access and token signing on the existing compute runtime account. The workflow supplies the default list when unset or empty. |
+   | Variable, optional | `EVENT_PROJECT_OWNER_EMAILS` | Comma-separated operators who own every client project. The workflow supplies the default when unset or empty. Google can refuse `roles/owner` for a user through the API, because a user must accept an invitation to become an owner. Then the operator gets `roles/resourcemanager.projectIamAdmin`, which lets them grant themselves any role. |
    | Variable, optional | `EVENT_SUPPORT_SIGNERS` | Comma-separated `<project>=serviceAccount:<email>` entries. Each service account gets Token Creator on that one project's compute account at build and on **Sync access**. That account is the site's runtime identity, so the grant lets the listed account sign in as any site user and act with the runtime's access to the site's data. List only a test site: the Console deploy account is listed for the rehearsal site so the post-deploy report check can sign in there (docs/operator/problem-reports.md). |
    | Variable | `CLOUDFLARE_ZONE_ID` | The `eventrunner.org` zone |
    | Variable | `PROVISIONER_APP_ID`, `PROVISIONER_INSTALLATION_ID` | The provisioner App |
@@ -1679,6 +1680,14 @@ gh workflow run provision-client.yml --repo CenterCoopMedia/eventrunner --ref ma
 The access sync requires a `ready` or `launched` application, its matching completed build record and the saved client project. It reads the project and refuses a project whose id, active state or `eventrunner-request` owner label does not match the application. These checks prevent a stale or edited build record from changing another client's policy. They use the same owner label as provisioning and remain required while the existing-site maintenance path exists.
 
 After those checks, the sync reads the existing compute account and its IAM policy. It adds only missing configured support users to the account's unconditional `roles/iam.serviceAccountTokenCreator` binding, preserves every other member and binding, and reads the policy again. A missing readback fails the run. An already-correct policy gets no write. This mode does not build or deploy the client, enroll automatic deployments, sync the Console team, change project roles, site access, content or providers, or send mail.
+
+The `deploy-identity` step also gives each operator in `EVENT_PROJECT_OWNER_EMAILS` `roles/owner` on the client project, or `roles/resourcemanager.projectIamAdmin` where Google refuses Owner, and reads the grant back. Without this, the provisioner service account is the project's only owner, and no person can change its IAM. To give the same access on every built client project, run:
+
+```sh
+gh workflow run provision-client.yml --repo CenterCoopMedia/eventrunner --ref main -f sync_owners=true
+```
+
+The owner sync makes the same request, build record and owner-label checks as the access sync for each `ready` or `launched` application. It logs which role each operator holds after readback. A project that fails does not stop the others, and fails the run. A second run writes nothing, except one more Owner request where Google refused it before.
 
 10. **Check the organization's policies on the client folder.** `iam.allowedPolicyMemberDomains` can refuse the `allUsers` binding public functions need. Allow public invocation on the client folder where required, or the deploy fails. Provisioning grants the compute account its required roles explicitly; it does not depend on automatic Editor grants.
 
