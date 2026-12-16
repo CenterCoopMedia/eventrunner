@@ -151,7 +151,7 @@ const THEME_DOC_KEYS = Object.freeze([
   'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers',
   'avatarStyle', 'avatarMotion',
   // The public-site style of #2055 (shared/themeAppearance THEME_SITE_STYLE_FIELDS).
-  'movement', 'loadingScreen', 'cards', 'buttons', 'headlineAccent', 'headlineAccentWords',
+  'movement', 'loadingScreen', 'cards', 'buttons', 'headlineAccent', 'headlineAccentWords', 'headlineAccentOwnLine',
 ]);
 
 /** The longest logo description a theme may store. */

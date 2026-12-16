@@ -4,6 +4,7 @@ export {
   THEME_ACCENT_WORDS_MAX,
   accentWordRange,
   findAccentWords,
+  accentOwnLine,
   THEME_LOOK_SWITCHES,
   resolveThemeOptions,
   THEME_SECTION_BANDS,

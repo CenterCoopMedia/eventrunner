@@ -49,6 +49,7 @@ export default function EventHero({
   // hero is as it was.
   siteStyle = null,
   accentWords = '',
+  accentOwnLine,
   scrollCueTarget = null,
   children,
 }) {
@@ -120,7 +121,7 @@ export default function EventHero({
         {showLogo ? (
           <img key={logoRetry.attempt} className="event-hero__logo mb-sm block" src={logo} width={logoSize?.width} height={logoSize?.height} alt="" onError={logoRetry.onError} />
         ) : null}
-        {name ? <Name id={nameId} className={`event-hero__title font-heading${nameHidden ? ' sr-only' : ''}`}>{movement !== 'off' || accent ? revealWords(name, { accent, accentWords }) : name}</Name> : null}
+        {name ? <Name id={nameId} className={`event-hero__title font-heading${nameHidden ? ' sr-only' : ''}`}>{movement !== 'off' || accent ? revealWords(name, { accent, accentWords, ownLine: accentOwnLine }) : name}</Name> : null}
         {dates || place ? (
           <p className="event-hero__dateline font-data">
             {dates ? <span>{dates}</span> : null}

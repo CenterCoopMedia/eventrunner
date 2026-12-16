@@ -1095,6 +1095,10 @@ function validateTheme(theme) {
     }
   }
 
+  if (theme.headlineAccentOwnLine != null && typeof theme.headlineAccentOwnLine !== 'boolean') {
+    errors.push(`theme.headlineAccentOwnLine: must be true or false, got ${JSON.stringify(theme.headlineAccentOwnLine)}`);
+  }
+
   if (theme.logoAlt != null) {
     if (typeof theme.logoAlt !== 'string' || theme.logoAlt.trim() !== theme.logoAlt) {
       errors.push('theme.logoAlt: must be a string without surrounding spaces');

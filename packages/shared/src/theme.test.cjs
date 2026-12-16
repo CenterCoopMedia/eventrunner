@@ -862,3 +862,16 @@ test('the handwritten words match whole words in order, else fall back to the la
   assert.equal(findAccentWords(words, 'Brooklyn'), null);
   assert.equal(findAccentWords(words, ''), null);
 });
+
+test('highlighted words at an end of the headline take their own line unless the organizer says otherwise', () => {
+  const { accentOwnLine } = require('./themeAppearance.cjs');
+  const words = ['Harbor', 'Valley', 'Open', 'Press', 'Day'];
+  assert.equal(accentOwnLine(words, 'Harbor Valley'), true);
+  assert.equal(accentOwnLine(words, 'Press Day'), true);
+  assert.equal(accentOwnLine(words, 'Open Press'), false);
+  assert.equal(accentOwnLine(words, 'Open Press', true), true);
+  assert.equal(accentOwnLine(words, 'Harbor Valley', false), false);
+  // The last-word fallback stays inline, as the accent always was.
+  assert.equal(accentOwnLine(words, ''), false);
+  assert.equal(accentOwnLine(words, 'Brooklyn', true), false);
+});

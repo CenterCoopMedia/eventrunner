@@ -772,12 +772,15 @@ describe('the staff workflow', () => {
     fireEvent.change(screen.getByLabelText('Highlighted words'), { target: { value: 'Brooklyn' } });
     expect(await screen.findByText(/does not have these words, so its last word is highlighted/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Highlighted words'), { target: { value: '  Harbor Valley ' } });
+    const ownLine = screen.getByRole('checkbox', { name: 'Put them on their own line' });
+    const shown = ownLine.checked;
+    fireEvent.click(ownLine);
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
-    expect(theme).toMatchObject({ headlineAccent: 'handwritten', headlineAccentWords: 'Harbor Valley' });
+    expect(theme).toMatchObject({ headlineAccent: 'handwritten', headlineAccentWords: 'Harbor Valley', headlineAccentOwnLine: !shown });
   });
 
   it('asks for one brand colour and derives the supporting shades from it', async () => {

@@ -1031,6 +1031,10 @@ test('validateTheme takes the handwritten words as trimmed plain text of bounded
     assert.equal(ok, false, String(bad));
     assert.ok(errors.some((e) => e.startsWith('theme.headlineAccentWords:')));
   }
+  assert.equal(validateTheme({ ...base, headlineAccentOwnLine: false }).ok, true);
+  const { ok, errors } = validateTheme({ ...base, headlineAccentOwnLine: 'yes' });
+  assert.equal(ok, false);
+  assert.ok(errors.some((e) => e.startsWith('theme.headlineAccentOwnLine:')));
 });
 
 test('validateTheme takes each look switch as true or false only', () => {

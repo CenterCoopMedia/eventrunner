@@ -213,6 +213,22 @@ describe('EventHero site style (issue 2055)', () => {
     expect(words.map((word) => Boolean(word.closest('.headline-accent')))).toEqual([true, true, false, false, false]);
   });
 
+  it('puts words that start the name on a line of their own inside the one heading', async () => {
+    const style = { movement: 'off', headlineAccent: 'handwritten' };
+    const { container, findByRole, rerender } = render(
+      <EventHero name="Harbor Valley Open Press Day" nameAs="h1" accentWords="Harbor Valley" siteStyle={style} />,
+    );
+    expect(await findByRole('heading', { level: 1, name: 'Harbor Valley Open Press Day' })).toBeInTheDocument();
+    expect(container.querySelectorAll('h1')).toHaveLength(1);
+    expect(container.querySelector('.headline-accent').className).toBe('headline-accent headline-accent--line headline-accent--lead');
+    // A phrase in the middle stays in the line unless the organizer asks.
+    rerender(<EventHero name="Harbor Valley Open Press Day" nameAs="h1" accentWords="Open Press" siteStyle={style} />);
+    expect(container.querySelector('.headline-accent').className).toBe('headline-accent');
+    rerender(<EventHero name="Harbor Valley Open Press Day" nameAs="h1" accentWords="Open Press" accentOwnLine siteStyle={style} />);
+    expect(container.querySelector('.headline-accent').className).toBe('headline-accent headline-accent--line headline-accent--lead');
+    expect(container.querySelector('h1').textContent).toBe('Harbor Valley Open Press Day');
+  });
+
   it('falls back to the last word when the named words are not in the name', async () => {
     const { container } = render(
       <EventHero name="Harbor Valley Open Press Day" nameAs="h1" accentWords="Brooklyn" siteStyle={{ movement: 'off', headlineAccent: 'handwritten' }} />,

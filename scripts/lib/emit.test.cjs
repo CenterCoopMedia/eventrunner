@@ -335,7 +335,7 @@ test('features ship the flags only, without the document bookkeeping, issue 2061
 test('the theme snapshot carries the logo placement choices, issue 1167', () => {
   const { demoSnapshot } = require('./demo-event.cjs');
   const snapshot = demoSnapshot();
-  snapshot.theme = { ...snapshot.theme, headerLogo: 'logo', footerLogo: false, heroLogo: 'above', logoAlt: 'Summit logo', headlineAccentWords: 'Harbor Valley' };
+  snapshot.theme = { ...snapshot.theme, headerLogo: 'logo', footerLogo: false, heroLogo: 'above', logoAlt: 'Summit logo', headlineAccentWords: 'Harbor Valley', headlineAccentOwnLine: true };
   const js = emitEventConfig(snapshot);
   const vm = require('node:vm');
   const context = {};
@@ -345,6 +345,7 @@ test('the theme snapshot carries the logo placement choices, issue 1167', () => 
   assert.equal(context.theme.heroLogo, 'above');
   assert.equal(context.theme.logoAlt, 'Summit logo');
   assert.equal(context.theme.headlineAccentWords, 'Harbor Valley');
+  assert.equal(context.theme.headlineAccentOwnLine, true);
 });
 
 test('scheduleData.js carries the speakers page shelf: the count and the first four headshots, in directory order (issue 615)', () => {

@@ -465,12 +465,32 @@ function accentWordRange(words, phrase = '') {
   return findAccentWords(words, phrase) ?? [words.length - 1, words.length - 1];
 }
 
+/**
+ * Whether the highlighted words take a line of their own (#2055). Only
+ * words the organizer named and the headline holds can: the last-word
+ * fallback stays inline, as the accent always was. A stored true or false
+ * wins; without one, a phrase that starts or ends the headline takes its
+ * own line and one in the middle stays inline.
+ *
+ * @param {string[]} words the headline's words, in order
+ * @param {string} [phrase]
+ * @param {boolean} [ownLine] the organizer's choice, when stored
+ * @returns {boolean}
+ */
+function accentOwnLine(words, phrase = '', ownLine) {
+  const found = findAccentWords(words, phrase);
+  if (!found) return false;
+  if (typeof ownLine === 'boolean') return ownLine;
+  return found[0] === 0 || found[1] === words.length - 1;
+}
+
 module.exports = {
   THEME_SITE_STYLE_FIELDS,
   resolveSiteStyle,
   THEME_ACCENT_WORDS_MAX,
   accentWordRange,
   findAccentWords,
+  accentOwnLine,
   THEME_LOOK_SWITCHES,
   resolveThemeOptions,
   THEME_SECTION_BANDS,
