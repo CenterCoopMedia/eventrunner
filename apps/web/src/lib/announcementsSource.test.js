@@ -28,7 +28,7 @@ describe('subscribeAnnouncements', () => {
 
   it('passes through the rows stored on that document', () => {
     let onSuccess;
-    onSnapshotMock.mockImplementation((_target, success) => {
+    onSnapshotMock.mockImplementation((_target, _options, success) => {
       onSuccess = success;
       return vi.fn();
     });
@@ -45,7 +45,7 @@ describe('subscribeAnnouncements', () => {
 
   it('passes an empty list when the projection document is missing', () => {
     let onSuccess;
-    onSnapshotMock.mockImplementation((_target, success) => {
+    onSnapshotMock.mockImplementation((_target, _options, success) => {
       onSuccess = success;
       return vi.fn();
     });
@@ -59,7 +59,7 @@ describe('subscribeAnnouncements', () => {
 
   it('passes an empty list when the snapshot is not a document', () => {
     let onSuccess;
-    onSnapshotMock.mockImplementation((_target, success) => {
+    onSnapshotMock.mockImplementation((_target, _options, success) => {
       onSuccess = success;
       return vi.fn();
     });

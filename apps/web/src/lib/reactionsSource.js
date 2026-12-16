@@ -10,7 +10,7 @@
 // mock this module rather than the SDK, matching lib/bookmarksSource.js.
 import { subscribeToFirebase } from './firebaseLoader.js';
 import { functionsOrigin } from './firebaseSettings.js';
-import { subscribeWithRetry } from './retrySubscription.js';
+import { SERVER_CONFIRMATION, skipEmptyCache, subscribeWithRetry } from './retrySubscription.js';
 import { postAuthedOrThrow } from './authedWrite.js';
 
 /** The fixed reaction vocabulary — must match functions/src/schedule/reactions.cjs REACTION_KINDS. */
@@ -47,10 +47,11 @@ export function subscribeSessionReactions(sessionId, onNext, onError) {
     (onListenerError) =>
       onSnapshot(
         doc(db, 'sessionReactions', sessionId),
-        (snapshot) => {
+        SERVER_CONFIRMATION,
+        skipEmptyCache((snapshot) => {
           const stored = snapshot.exists() ? snapshot.data()?.counts : null;
           onNext({ ...emptyCounts(), ...stored });
-        },
+        }),
         onListenerError,
       ),
     (error) => {
@@ -82,7 +83,8 @@ export function subscribeMySessionReaction(sessionId, uid, onNext, onError) {
     (onListenerError) =>
       onSnapshot(
         doc(db, 'sessionReactions', sessionId, 'users', uid),
-        (snapshot) => onNext(snapshot.exists() ? snapshot.data()?.emoji ?? null : null),
+        SERVER_CONFIRMATION,
+        skipEmptyCache((snapshot) => onNext(snapshot.exists() ? snapshot.data()?.emoji ?? null : null)),
         onListenerError,
       ),
     (error) => {

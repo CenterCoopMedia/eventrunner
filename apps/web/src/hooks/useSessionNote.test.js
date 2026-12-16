@@ -684,4 +684,50 @@ describe('useSessionNote', () => {
     expect(other.getByLabelText('Private note').value).toBe('');
     other.unmount();
   });
+
+  // An offline delete reaches the listener as a cache-only "missing", which
+  // sessionNotesSource drops (#2058), so these listeners get no answer for it.
+  it('clearing a note offline keeps the cleared text until the server answers', async () => {
+    const clearing = deferred();
+    saveMock.mockImplementationOnce(() => clearing.promise);
+    subscribeMock.mockImplementation((_uid, _sessionId, onNext) => { onNext('old note'); return () => {}; });
+    const { result, rerender } = renderHook(() => useSessionNote('u1', 's1'));
+
+    act(() => { result.current.edit(''); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    rerender();
+    expect(result.current.draft).toBe('');
+    expect(result.current.state).toBe('saving');
+
+    await act(async () => {
+      subscribeMock.mock.calls[0][2]('');
+      clearing.resolve();
+      await clearing.promise;
+    });
+    expect(result.current.draft).toBe('');
+    expect(result.current.state).toBe('saved');
+  });
+
+  it('a page opened again while that clear is unconfirmed waits, and never shows the old note', async () => {
+    const clearing = deferred();
+    saveMock.mockImplementationOnce(() => clearing.promise);
+    subscribeMock.mockImplementationOnce((_uid, _sessionId, onNext) => { onNext('old note'); return () => {}; });
+    const first = renderHook(() => useSessionNote('u1', 's1'));
+    act(() => { first.result.current.edit(''); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    first.unmount();
+
+    subscribeMock.mockImplementationOnce(() => () => {});
+    const again = renderHook(() => useSessionNote('u1', 's1'));
+    expect(again.result.current.state).toBe('loading');
+    expect(again.result.current.draft).toBe('');
+
+    await act(async () => {
+      subscribeMock.mock.calls[1][2]('');
+      clearing.resolve();
+      await clearing.promise;
+    });
+    expect(again.result.current.draft).toBe('');
+    expect(again.result.current.state).toBe('saved');
+  });
 });
