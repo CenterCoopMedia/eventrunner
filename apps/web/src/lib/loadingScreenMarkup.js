@@ -15,6 +15,7 @@ const STYLE = `
 #site-intro { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-content: center; justify-items: center; gap: var(--space-md, 16px); pointer-events: none; color: rgb(var(--color-text-primary-rgb)); background: rgb(var(--color-surface-rgb)); }
 #site-intro img { inline-size: min(40vw, 10rem); block-size: auto; }
 #site-intro .site-intro__name { font-family: var(--font-heading, serif); font-size: clamp(1.5rem, 4vw, 2.5rem); font-weight: 600; text-align: center; max-inline-size: 20ch; }
+#site-intro .site-intro__wait { margin: 0; min-block-size: 1.5em; font: 1rem/1.5 var(--font-body, system-ui, sans-serif); text-align: center; }
 #site-intro[data-intro-state='leaving'] { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   #site-intro .site-intro__mark { animation: site-intro-mark var(--motion-reveal, 800ms) var(--motion-settle, cubic-bezier(0, 0, 0.58, 1)) both; }
@@ -73,13 +74,22 @@ const SCRIPT = `(() => {
   // A boot screen that offers its reload button is stuck: the intro gives
   // way at once so the reader can see the message and the button.
   const stuck = () => document.querySelector('#app-boot button:not([hidden])');
-  const observer = new MutationObserver(() => { if (drawn()) ready(); else if (stuck()) end(true); });
+  // The boot screen's wait message, which the intro covers, is shown on the
+  // intro too, in a line kept for it so nothing moves when it appears.
+  const wait = document.createElement('p');
+  wait.className = 'site-intro__wait';
+  intro.append(wait);
+  const mirror = () => {
+    const words = document.querySelector('#app-boot > p')?.textContent ?? '';
+    if (wait.textContent !== words) wait.textContent = words;
+  };
+  const observer = new MutationObserver(() => { if (drawn()) ready(); else if (stuck()) end(true); else mirror(); });
   // This runs before the parser reaches #app-boot, so the check waits
   // until the document is parsed; the app may already have drawn by then.
   const watch = () => {
     if (drawn()) ready();
     else if (stuck()) end(true);
-    else observer.observe(document.getElementById('root') || document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    else { mirror(); observer.observe(document.getElementById('root') || document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] }); }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch, { once: true }); else watch();
   Promise.all([entrance, appDrawn]).then(() => end(false));

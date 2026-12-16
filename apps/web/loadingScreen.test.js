@@ -98,6 +98,25 @@ describe('loadingScreenHtml', () => {
     }
   });
 
+  it('shows the boot screen\'s wait message, which it covers', async () => {
+    const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
+    document.body.innerHTML = `${html.replace(/<script>[\s\S]*?<\/script>/g, '')}<div id="root"><div id="app-boot"><p aria-hidden="true"></p><button hidden>Reload this page</button></div></div>`;
+    sessionStorage.clear();
+    const savedMatchMedia = globalThis.matchMedia;
+    globalThis.matchMedia = () => ({ matches: true });
+    try {
+      scripts.forEach((script) => new Function(script)());
+      const wait = document.querySelector('#site-intro .site-intro__wait');
+      expect(wait.textContent).toBe('');
+      document.querySelector('#app-boot > p').textContent = 'Opening this site…';
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(wait.textContent).toBe('Opening this site…');
+    } finally {
+      globalThis.matchMedia = savedMatchMedia;
+    }
+  });
+
   it('never takes the pointer and has no timer', () => {
     const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
     expect(html).toContain('pointer-events: none');
