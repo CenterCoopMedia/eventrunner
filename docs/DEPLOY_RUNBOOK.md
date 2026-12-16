@@ -841,6 +841,19 @@ Find `<GOOD_VERSION_ID>` in the Console's release history. The Firebase CLI has 
 lists releases, and `hosting:clone` takes a version as `<SITE_ID>@<VERSION_ID>`, not as a channel.
 This affects the served static bundle only — it does not touch functions, rules, or content.
 
+New client sites keep the current Hosting release and three earlier releases on the live channel.
+For an existing site, run this from the repository root with the authorized gcloud account. First
+omit `--apply` to read the current setting. Apply the approved retention only after recording which
+releases remain available for rollback.
+
+```bash
+set -o pipefail
+gcloud auth print-access-token |
+  node scripts/set-release-retention.cjs hosting <GCP_PROJECT_ID> <SITE_ID> --apply
+```
+
+The output gives the previous and confirmed count and the live release before and after the change.
+
 ### Functions
 
 There is no one-click functions rollback the way Hosting has one; the fix is to redeploy the prior
@@ -1174,22 +1187,26 @@ gcloud iam service-accounts add-iam-policy-binding "${PUBLISHER_SA_EMAIL}" \
   --role="roles/iam.serviceAccountUser"
 ```
 
-Create the registry and job in the client's project and region. Set `EVENT_FIREBASE_REGION` and
+Create the registry and job from the repository root in the client's project and region. Set `EVENT_FIREBASE_REGION` and
 `EVENT_FUNCTIONS_SERVICE_ACCOUNT` in your shell to match the client's GitHub Environment if it
 overrides either default. The initial container exits with an error if invoked. The first Deploy
 installs the publisher image and uses its entrypoint.
 
 ```sh
 (
-  set -eu
+  set -euo pipefail
   project="<GCP_PROJECT_ID>"
   region="${EVENT_FIREBASE_REGION:-us-central1}"
+  retention=(--apply --dry-run)
   if ! gcloud artifacts repositories describe run-of-show \
       --location "$region" --project "$project" >/dev/null; then
     gcloud artifacts repositories create run-of-show \
       --repository-format=docker --location "$region" --project "$project" \
       --description="Run of Show site-publisher images"
+    retention=(--apply)
   fi
+  gcloud auth print-access-token |
+    node scripts/set-release-retention.cjs publisher "$project" "$region" "${retention[@]}"
   if ! gcloud run jobs describe site-publisher --region "$region" --project "$project" >/dev/null; then
     gcloud run jobs create site-publisher \
       --image us-docker.pkg.dev/cloudrun/container/job:latest --command=/bin/false \
@@ -1285,8 +1302,7 @@ worth knowing before an incident:
   rollback, either disable the publisher (`EVENT_SITE_PUBLISHER_ENABLED=false`, then deploy) or roll
   the code back properly — revert on `main` and let the deploy rebuild the image.
 - **Rolling back the code is a deploy.** Reverting on `main` rebuilds and repushes the image under
-  the new commit SHA and updates the job, so the next publish uses the rolled-back code. The old
-  image stays in Artifact Registry under its own SHA tag; nothing is overwritten.
+  the new commit SHA and updates the job, so the next publish uses the rolled-back code.
 
 ### 9.3.1 The publisher does not redeploy the SSR meta functions
 
@@ -1314,8 +1330,12 @@ and a failed publisher row just means the snapshot is stale until the next publi
 The job runs on demand — once per CMS publish, plus whatever an operator starts by hand. There is
 no idle cost: a Cloud Run job bills only while an execution is running, and it has no minimum
 instances and no request-serving footprint between executions. One execution is a few minutes of 2
-vCPU / 4 GiB, so a normal editing day costs cents. What accumulates instead is Artifact Registry
-storage, one image per deployed commit — prune old tags if a client's project has years of them:
+vCPU / 4 GiB, so a normal editing day costs cents. Each new publisher build pushes one tagged
+manifest. The `run-of-show` repository keeps the current publisher image and three earlier images
+when cleanup is active. Artifact Registry removes older versions in its background cleanup.
+Existing repositories start in dry-run mode because earlier builds pushed multiple manifests per
+tag. Inspect the provider's dry-run deletion log and verify it preserves the four newest published
+tags and the current job image before applying cleanup without `--dry-run`. To inspect the images:
 
 ```sh
 gcloud artifacts docker images list \

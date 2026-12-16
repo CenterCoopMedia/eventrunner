@@ -226,7 +226,7 @@ test('the publisher job is opt-in per client and skipped on a bootstrap run', ()
 test('the publisher image is built into the client\'s own Artifact Registry, tagged by commit', () => {
   const build = step('Build and push the site-publisher image');
   assert.match(build, /\$\{region\}-docker\.pkg\.dev\/\$\{EVENT_FIREBASE_PROJECT_ID\}\/run-of-show\/site-publisher:\$\{GITHUB_SHA\}/);
-  assert.match(build, /docker build -f publisher\/Dockerfile/);
+  assert.match(build, /docker build --provenance=false --sbom=false -f publisher\/Dockerfile/);
   // A floating tag would make "what is this client running" unanswerable.
   assert.doesNotMatch(build, /site-publisher:latest/);
 });
