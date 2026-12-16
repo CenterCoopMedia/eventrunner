@@ -47,6 +47,7 @@ const {
   THEME_IMAGE_TREATMENTS,
   THEME_AVATAR_STYLES,
   THEME_LOOK_SWITCHES,
+  THEME_SITE_STYLE_FIELDS,
   THEME_LOGO_ALT_MAX,
   THEME_LOGO_SLOTS,
   THEME_MOTIF_ART_SLOTS,
@@ -1029,6 +1030,8 @@ function validateTheme(theme) {
     ['imageTreatment', THEME_IMAGE_TREATMENTS],
     // The stand-in for a person with no photo (#1830).
     ['avatarStyle', THEME_AVATAR_STYLES],
+    // The public-site style (#2055).
+    ...Object.entries(THEME_SITE_STYLE_FIELDS),
   ];
   for (const [field, allowed] of enums) {
     if (theme[field] == null) continue;

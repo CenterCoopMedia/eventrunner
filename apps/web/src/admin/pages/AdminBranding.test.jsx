@@ -568,11 +568,11 @@ describe('the proof', () => {
 });
 
 describe('the staff workflow', () => {
-  it('groups the work into four tasks and keeps the real preview mounted', async () => {
+  it('groups the work into five tasks and keeps the real preview mounted', async () => {
     await renderBranding(PRESET_THEME);
     const taskNav = screen.getByRole('group', { name: 'Branding tasks' });
     expect(within(taskNav).getAllByRole('button').map((button) => button.getAttribute('aria-label')))
-      .toEqual(['Identity', 'Page style', 'Workspace', 'Advanced']);
+      .toEqual(['Identity', 'Page style', 'Look and movement', 'Workspace', 'Advanced']);
     const proof = previewIframe();
     expect(screen.getByRole('button', { name: 'Identity', exact: true })).toHaveAttribute('aria-pressed', 'true');
     expect(panelTitles()).toEqual(['Logo and icon', 'Homepage hero image', 'Page preview']);
@@ -595,9 +595,14 @@ describe('the staff workflow', () => {
     expect(getByLabelText('Admin colors')).toBeVisible();
     expect(previewIframe()).toBe(proof);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    expect(panelTitles()).toEqual(['Look and movement', 'Page preview']);
+    expect(screen.getByRole('group', { name: 'Movement' })).toBeVisible();
+    expect(previewIframe()).toBe(proof);
+
     openAdvanced();
     expect(panelTitles()).toEqual(['Advanced', 'Page preview']);
-    expect(getByLabelText('Surface')).toBeVisible();
+    expect(getByLabelText('Corners')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Identity', exact: true }));
     expect(getByLabelText('Primary logo')).toHaveValue('branding/draft.svg');
     expect(getByLabelText('Primary logo')).toBeVisible();
@@ -663,7 +668,7 @@ describe('the staff workflow', () => {
       'aria-pressed',
       'false',
     );
-    for (const label of ['Heading face', 'Illustration set', 'Surface', 'Corners', 'Spacing']) {
+    for (const label of ['Heading face', 'Illustration set', 'Corners', 'Spacing']) {
       expect(getByLabelText(label).closest('[hidden]'), label).not.toBeNull();
     }
     expect(getByLabelText('Surface — light').closest('[hidden]')).not.toBeNull();
@@ -673,7 +678,7 @@ describe('the staff workflow', () => {
       'aria-pressed',
       'true',
     );
-    for (const label of ['Heading face', 'Illustration set', 'Surface', 'Corners', 'Spacing']) {
+    for (const label of ['Heading face', 'Illustration set', 'Corners', 'Spacing']) {
       expect(getByLabelText(label).closest('[hidden]'), label).toBeNull();
     }
     expect(getByLabelText('Surface — light').closest('[hidden]')).toBeNull();
@@ -694,8 +699,9 @@ describe('the staff workflow', () => {
       radius: null,
       density: null,
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    expect(within(screen.getByRole('group', { name: 'Page background' })).getByRole('radio', { name: 'Your style’s own' })).toBeChecked();
     openAdvanced();
-    expect(getByLabelText('Surface')).toHaveValue('');
     expect(getByLabelText('Corners')).toHaveValue('');
     expect(getByLabelText('Spacing')).toHaveValue('');
 
@@ -706,6 +712,55 @@ describe('the staff workflow', () => {
     expect(theme.texture).toBeUndefined();
     expect(theme.radius).toBeUndefined();
     expect(theme.density).toBeUndefined();
+  });
+
+  it('starts every look and movement choice on today\'s look, and saves the one picked', async () => {
+    await renderBranding(PRESET_THEME);
+    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    const checked = (legend) => within(screen.getByRole('group', { name: legend })).getAllByRole('radio').find((radio) => radio.checked);
+    expect(['Movement', 'Loading screen', 'Cards', 'Buttons', 'Headline accent'].map((legend) => checked(legend).value))
+      .toEqual(['off', 'off', 'ruled', 'flat', 'none']);
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'Movement' })).getByRole('radio', { name: 'Lively' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Buttons' })).getByRole('radio', { name: 'Offset' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Page background' })).getByRole('radio', { name: 'Grid' }));
+    await waitFor(() => expect(previewIframe().contentDocument.documentElement.dataset.movement).toBe('lively'));
+    expect(previewIframe().contentDocument.documentElement.dataset.buttons).toBe('offset');
+
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(theme).toMatchObject({ movement: 'lively', loadingScreen: 'off', cards: 'ruled', buttons: 'offset', headlineAccent: 'none', texture: 'grid' });
+  });
+
+  it('replays the movement on the preview page and mode already chosen', async () => {
+    await renderBranding(PRESET_THEME);
+    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    const page = getByLabelText('Page');
+    const other = [...page.querySelectorAll('option')].map((option) => option.value).find((value) => value !== page.value);
+    fireEvent.change(page, { target: { value: other } });
+    fireEvent.change(getByLabelText('Mode'), { target: { value: 'dark' } });
+    const before = previewIframe();
+    fireEvent.click(screen.getByRole('button', { name: 'Play the movement again' }));
+    await waitFor(() => expect(previewIframe()).not.toBe(before));
+    expect(getByLabelText('Page')).toHaveValue(other);
+    expect(getByLabelText('Mode')).toHaveValue('dark');
+  });
+
+  it('plays the loading screen in the preview when it is picked', async () => {
+    await renderBranding(PRESET_THEME);
+    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    expect(previewDocument()?.getElementById('site-intro') ?? null).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Loading screen' })).getByRole('radio', { name: 'Your logo' }));
+    await waitFor(() => expect(previewDocument().getElementById('site-intro')).not.toBeNull());
+    const intro = previewDocument().getElementById('site-intro');
+    expect(intro.querySelector('.site-intro__name')?.textContent).toBeTruthy();
+    // The frame runs no script: the screen brings none, and the editor ends
+    // it, here at a scroll in the frame.
+    expect(previewDocument().querySelectorAll('script')).toHaveLength(0);
+    fireEvent.scroll(previewIframe().contentWindow);
+    expect(previewDocument().getElementById('site-intro')).toBeNull();
   });
 
   it('asks for one brand colour and derives the supporting shades from it', async () => {

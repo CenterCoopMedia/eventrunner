@@ -24,6 +24,7 @@ import { specimenBoundary } from './specimenBoundary.js';
 import { isDemoModeFlag } from './src/lib/demoModeFlag.js';
 import { offlineBundle } from './offlineBundle.js';
 import shellTitle from './shellTitle.js';
+import loadingScreen from './loadingScreen.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // react-router's package exports name only its development build, whose
@@ -75,6 +76,12 @@ function eventAssetBase(mode) {
   return assetBase;
 }
 
+// The site's mount, which keys the loading screen's once-per-visit mark.
+function eventMount(mode) {
+  const env = loadEnv(mode, here, ['VITE_EVENT_PUBLIC_URL', 'VITE_DEMO_MODE']);
+  return isDemoModeFlag(env.VITE_DEMO_MODE) ? '' : parseEventPublicBase(env.VITE_EVENT_PUBLIC_URL).mount;
+}
+
 function nonBlockingEntry() {
   return {
     name: 'non-blocking-entry',
@@ -120,7 +127,8 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
         return storagePreconnectTags({ bucket: env.VITE_FIREBASE_STORAGE_BUCKET, demo: isDemoModeFlag(env.VITE_DEMO_MODE) });
       },
     },
-  }, nonBlockingEntry(), shellTitle({ generatedDir }), snapshotHtml(), specimenBoundary(), buildVersion(process.env.EVENT_BUILD_COMMIT),
+  }, nonBlockingEntry(), shellTitle({ generatedDir }),
+  loadingScreen({ generatedDir, bucket: loadEnv(mode, here, 'VITE_').VITE_FIREBASE_STORAGE_BUCKET ?? '', site: eventMount(mode) }), snapshotHtml(), specimenBoundary(), buildVersion(process.env.EVENT_BUILD_COMMIT),
   offlineBundle({
     root: here,
     generatedDir,

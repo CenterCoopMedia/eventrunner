@@ -28,6 +28,7 @@
 // A caller that passes no scope element still gets the document-wide
 // behaviour, which is what the theme editor's own chrome-free surfaces use.
 import { buildRuntimeThemeCss, resolveRootAttributes } from '../lib/themeRuntime.js';
+import { SITE_STYLE_DATASET_KEYS, writeSiteStyleAttributes } from '../lib/themeAttributes.js';
 import { applyMode, prefersDark } from '../lib/modeRuntime.js';
 import { resolveMode, resolveShape } from 'shared/theme';
 
@@ -51,6 +52,7 @@ let savedMotifSet = null;
 let savedNoHyphenation = false;
 let savedImageTreatment = '';
 let savedThemeOptions = '';
+let savedSiteStyle = null;
 const previewDocuments = new Set();
 // Every mounted framed preview, with its scoped candidate CSS. A document's
 // one preview stylesheet is rebuilt from all of them, so a second frame
@@ -65,7 +67,7 @@ function writeScopedStyles(doc) {
 }
 
 function clearPreviewAttributes(element) {
-  for (const attribute of ['texture', 'density', 'theme', 'motifSet', 'mode', 'noHyphenation', 'imageTreatment', 'themeOptions']) {
+  for (const attribute of ['texture', 'density', 'theme', 'motifSet', 'mode', 'noHyphenation', 'imageTreatment', 'themeOptions', ...SITE_STYLE_DATASET_KEYS]) {
     delete element.dataset[attribute];
   }
 }
@@ -115,8 +117,9 @@ export function scopeThemeCss(css, scopeId) {
 export function applyThemePreview(themeDoc, { scope = null, mode = null, scopes = null } = {}) {
   const css = buildRuntimeThemeCss(themeDoc);
   const shape = resolveShape(themeDoc);
-  const { theme, motifSet, noHyphenation, imageTreatment, themeOptions } = resolveRootAttributes(themeDoc);
+  const { theme, motifSet, noHyphenation, imageTreatment, themeOptions, siteStyle } = resolveRootAttributes(themeDoc);
   const writeOptionalAttributes = (element) => {
+    writeSiteStyleAttributes(element, siteStyle);
     if (imageTreatment) element.dataset.imageTreatment = imageTreatment;
     else delete element.dataset.imageTreatment;
     if (themeOptions) element.dataset.themeOptions = themeOptions;
@@ -163,6 +166,9 @@ export function applyThemePreview(themeDoc, { scope = null, mode = null, scopes 
     savedNoHyphenation = document.documentElement.hasAttribute('data-no-hyphenation');
     savedImageTreatment = document.documentElement.dataset.imageTreatment ?? '';
     savedThemeOptions = document.documentElement.dataset.themeOptions ?? '';
+    savedSiteStyle = Object.fromEntries(SITE_STYLE_DATASET_KEYS.map(
+      (key) => [key, document.documentElement.dataset[key] ?? null],
+    ));
   }
   styleEl.textContent = css;
   if (shape.texture) document.documentElement.dataset.texture = shape.texture;
@@ -213,6 +219,7 @@ export function clearThemePreview() {
     else delete document.documentElement.dataset.imageTreatment;
     if (savedThemeOptions) document.documentElement.dataset.themeOptions = savedThemeOptions;
     else delete document.documentElement.dataset.themeOptions;
+    writeSiteStyleAttributes(document.documentElement, savedSiteStyle);
     savedTexture = null;
   }
   if (savedDensity !== null) {

@@ -148,6 +148,13 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     avatarMotion: theme.avatarMotion,
     // The person stand-in (#1830): directories render it on first paint.
     avatarStyle: theme.avatarStyle,
+    // The site style (#2055): the shell writes its attributes and the
+    // loading screen decides on first paint.
+    movement: theme.movement,
+    loadingScreen: theme.loadingScreen,
+    cards: theme.cards,
+    buttons: theme.buttons,
+    headlineAccent: theme.headlineAccent,
     // The header the theme names for its public pages (design brief §2.1).
     // A document from before the field existed has none, and the shell
     // resolves that to the base header.

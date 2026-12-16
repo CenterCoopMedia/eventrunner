@@ -65,6 +65,7 @@ import { projectContent } from '../../contexts/PublicLanguageRuntime.jsx';
 import EventConfigContext, { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import ContentContext, { useContent } from '../../contexts/ContentContext.jsx';
 import { themeFallbackWarnings } from '../../lib/themeRuntime.js';
+import { loadingScreenHtml } from '../../lib/loadingScreenMarkup.js';
 import { ViewportProvider } from '../../lib/viewport.js';
 import {
   PREVIEW_COMPARE_SCOPE_ID,
@@ -490,7 +491,40 @@ export function ControlGroup({ label, options, value, onChange }) {
   );
 }
 
-export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeChange }) {
+// The loading screen in a preview frame: the same markup the build writes
+// into a site's HTML, put at the top of the frame's body. The frame runs no
+// script, so the editor plays it as the site's script would: it ends when
+// its entrance has played, or at once on a scroll, tap or key in the
+// frame, and a reader who asked for less motion does not see it.
+const INTRO_ENDS = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
+function playIntro(root, html) {
+  const doc = root?.ownerDocument;
+  const view = doc?.defaultView;
+  if (!doc?.body || !view || !html) return () => {};
+  doc.getElementById('site-intro')?.remove();
+  if (view.matchMedia && !view.matchMedia('(prefers-reduced-motion: no-preference)').matches) return () => {};
+  const template = doc.createElement('template');
+  template.innerHTML = html;
+  const intro = template.content.firstElementChild;
+  doc.body.prepend(intro);
+  // The markup's own handler for a lost logo does not run here either.
+  intro.querySelector('img')?.addEventListener('error', (event) => event.target.remove(), { once: true });
+  const remove = () => {
+    INTRO_ENDS.forEach((type) => view.removeEventListener(type, remove, true));
+    intro.remove();
+  };
+  INTRO_ENDS.forEach((type) => view.addEventListener(type, remove, { capture: true, passive: true }));
+  const animations = typeof intro.getAnimations === 'function' ? intro.getAnimations({ subtree: true }) : [];
+  Promise.all(animations.map((animation) => animation.finished.catch(() => {}))).then(() => {
+    if (!intro.isConnected) return;
+    intro.addEventListener('transitionend', remove, { once: true });
+    intro.dataset.introState = 'leaving';
+    if (view.getComputedStyle(intro).transitionDuration.split(',').every((d) => parseFloat(d) === 0)) remove();
+  });
+  return remove;
+}
+
+export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeChange, replay = 0 }) {
   const [frameRoot, setFrameRoot] = useState(null);
   const [compareRoot, setCompareRoot] = useState(null);
   const columnRef = useRef(null);
@@ -609,6 +643,27 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
     [realConfig, stress, stressConfig, themeDoc],
   );
 
+  // The loading screen plays when a frame loads, on a replay (which loads
+  // new frames), and when its own choice, the logo or the name changes; a
+  // colour edit does not replay it.
+  const introChoice = themeDoc?.loadingScreen;
+  const introLogo = themeDoc?.logos?.primary;
+  const introName = previewConfig.eventConfig?.name;
+  const introHtml = useMemo(
+    () => loadingScreenHtml({
+      theme: { loadingScreen: introChoice, logos: { primary: introLogo } },
+      eventName: introName,
+      bucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ?? '',
+      preview: true,
+    }),
+    [introChoice, introLogo, introName],
+  );
+  useEffect(() => {
+    const stops = [playIntro(frameRoot, introHtml)];
+    if (compare) stops.push(playIntro(compareRoot, introHtml));
+    return () => stops.forEach((stop) => stop());
+  }, [introHtml, frameRoot, compareRoot, compare]);
+
   // The warning reads the preview document, not the admin page. Fonts in
   // that document finish after the first paint, so the same theme is judged
   // again when a frame loads, swaps, or reports loading, loadingdone, or
@@ -679,6 +734,9 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
     >
       <div id={lightPaneId} className="min-w-0">
         <PreviewFrame
+          // A new replay count reloads the frame, so its movement plays again
+          // on the page, size and mode already chosen.
+          key={`light-${replay}`}
           path={path}
           scopeId={PREVIEW_SCOPE_ID}
           onReady={setFrameRoot}
@@ -704,6 +762,7 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
       ) : null}
       {compare ? (
         <PreviewFrame
+          key={`dark-${replay}`}
           path={path}
           scopeId={PREVIEW_COMPARE_SCOPE_ID}
           onReady={setCompareRoot}

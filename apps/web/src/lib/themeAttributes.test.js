@@ -27,3 +27,17 @@ describe('resolveRootAttributes, look switches', () => {
     expect(resolveRootAttributes({ fullWidthHeadlines: true }).themeOptions).toBe('full-width-headlines');
   });
 });
+
+describe('resolveRootAttributes, site style (issue 2055)', () => {
+  it('writes no attribute for a site that never chose, so launched sites render unchanged', () => {
+    for (const theme of [{}, { movement: 'off', cards: 'ruled', buttons: 'flat', headlineAccent: 'none' }, { movement: 'wild', cards: 3 }]) {
+      expect(Object.values(resolveRootAttributes(theme).siteStyle).every((value) => value === null)).toBe(true);
+    }
+  });
+
+  it('names each chosen value, and gives the loading screen no attribute', () => {
+    expect(resolveRootAttributes({
+      movement: 'lively', loadingScreen: 'logo', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten',
+    }).siteStyle).toEqual({ movement: 'lively', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten' });
+  });
+});

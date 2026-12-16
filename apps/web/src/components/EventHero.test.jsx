@@ -6,6 +6,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MemoryRouter } from 'react-router';
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import EventHero from './EventHero.jsx';
 import { readyManifest, stubManifests, TEST_GENERATION } from '../test/imageSizeManifests.js';
 import { resetImageSizeCacheForTest } from '../lib/mediaSource.js';
@@ -162,3 +164,40 @@ describe('the hero in dark mode', () => {
   });
 });
 
+
+describe('EventHero site style (issue 2055)', () => {
+  it('draws the name as it was when the site never chose', () => {
+    const { container } = render(<EventHero name="Collaborative Summit" nameAs="h1" />);
+    expect(container.querySelector('.word-reveal__word')).toBeNull();
+    expect(container.querySelector('.site-specks')).toBeNull();
+  });
+
+  it('splits the name into words with movement on, keeping its accessible name', async () => {
+    const { container, findByRole } = render(
+      <MemoryRouter><EventHero name="Collaborative Summit 2026" nameAs="h1" siteStyle={{ movement: 'lively', headlineAccent: 'handwritten' }} scrollCueTarget="next" /></MemoryRouter>,
+    );
+    expect(await findByRole('heading', { level: 1, name: 'Collaborative Summit 2026' })).toBeInTheDocument();
+    const words = [...container.querySelectorAll('.word-reveal__word')];
+    expect(words.map((word) => word.textContent)).toEqual(['Collaborative', 'Summit', '2026']);
+    expect(words.map((word) => word.classList.contains('headline-accent'))).toEqual([false, false, true]);
+    await waitFor(() => expect(container.querySelector('.site-specks[aria-hidden="true"]')).not.toBeNull());
+    expect(await findByRole('link', { name: /Read on/ })).toHaveAttribute('href', '/#next');
+  });
+
+  it('says the scroll cue in the reader\'s language', async () => {
+    const spanish = { ...englishLanguage, language: 'es', text: (en, es) => es };
+    const { findByRole } = render(
+      <LanguageContext.Provider value={spanish}>
+        <MemoryRouter><EventHero name="Cumbre" nameAs="h1" siteStyle={{ movement: 'gentle' }} scrollCueTarget="next" /></MemoryRouter>
+      </LanguageContext.Provider>,
+    );
+    expect(await findByRole('link', { name: /Sigue leyendo/ })).toHaveAttribute('href', '/#next');
+  });
+
+  it('stops growing the word stagger, so a long headline\'s last word is not held back', () => {
+    const name = 'One two three four five six seven eight nine ten eleven twelve';
+    const { container } = render(<EventHero name={name} nameAs="h1" siteStyle={{ movement: 'lively' }} />);
+    const steps = [...container.querySelectorAll('.word-reveal__word')].map((word) => word.style.getPropertyValue('--word-index'));
+    expect(steps).toEqual(['0', '1', '2', '3', '4', '5', '6', '6', '6', '6', '6', '6']);
+  });
+});

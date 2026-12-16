@@ -75,7 +75,8 @@ import { useAdminContent } from '../useAdminContent.js';
 import HomeHeroImageEditor from '../components/HomeHeroImageEditor.jsx';
 import PictureChoice from '../components/PictureChoice.jsx';
 import PercentField from '../components/PercentField.jsx';
-import { resolveHeroLayout } from 'shared/themeAppearance';
+import { THEME_SITE_STYLE_FIELDS, resolveHeroLayout, resolveSiteStyle } from 'shared/themeAppearance';
+import { SITE_STYLE_CHOICES, SITE_STYLE_LEGENDS } from '../siteStyleChoices.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import {
@@ -105,6 +106,7 @@ import { choiceCopy, presetCopy } from '../presetCopy.js';
 import {
   CheckboxField,
   DestructiveConfirm,
+  FieldError,
   Notice,
   Panel,
   SaveStatus,
@@ -297,6 +299,8 @@ function toForm(theme) {
     imageTreatment: pick(theme?.imageTreatment, THEME_IMAGE_TREATMENTS) || 'none',
     avatarStyle: pick(theme?.avatarStyle, THEME_AVATAR_STYLES) || 'none',
     avatarMotion: theme?.avatarMotion === true,
+    // The site style (#2055): each field resolved, today's look when unset.
+    ...resolveSiteStyle(theme),
     brandColor: typeof theme?.brandColor === 'string' ? theme.brandColor : '',
     // Blank means "the style decides". Seeding these to a concrete value
     // would let a save pin a style to a shape nobody chose.
@@ -424,6 +428,7 @@ export function toThemeDoc(form) {
   doc.imageTreatment = form.imageTreatment;
   doc.avatarStyle = form.avatarStyle;
   doc.avatarMotion = form.avatarMotion;
+  for (const field of Object.keys(THEME_SITE_STYLE_FIELDS)) doc[field] = form[field];
   // Written every time, the brand default included. EventConfigProvider
   // overlays the live document on the built snapshot shallowly, so a saved
   // document that omitted the field would inherit whatever scheme the
@@ -516,7 +521,6 @@ const FONT_SET_LABELS = {
 };
 
 const RADIUS_LABELS = { sharp: 'Sharp', small: 'Small', editorial: 'Editorial (4px)', soft: 'Soft', round: 'Round' };
-const TEXTURE_LABELS = { paper: 'Paper grain', flat: 'Flat' };
 const DENSITY_LABELS = { tight: 'Tight', comfortable: 'Comfortable', loose: 'Loose' };
 
 /** config/theme.mode, in words an operator can act on (design brief §3.3). */
@@ -549,6 +553,7 @@ const MOTIF_SET_LABELS = {
 const BRANDING_TASKS = [
   { id: 'identity', label: 'Identity', description: 'Logos and icon' },
   { id: 'page-style', label: 'Page style', description: 'Style, colors, layout and light or dark' },
+  { id: 'look', label: 'Look and movement', description: 'Movement, loading screen, cards, background, buttons and headline accent' },
   { id: 'workspace', label: 'Workspace', description: 'Colors for the admin' },
   { id: 'advanced', label: 'Advanced', description: 'Type, illustrations, shape and color overrides' },
 ];
@@ -580,6 +585,7 @@ const CONFLICT_LABELS = {
   imageTreatment: 'Photo style',
   avatarStyle: 'People without a photo',
   avatarMotion: 'Let the drawn faces move',
+  ...SITE_STYLE_LEGENDS,
   texture: 'Surface',
   radius: 'Corners',
   density: 'Spacing',
@@ -590,6 +596,7 @@ function brandingTaskForField(field) {
     || ['theme.headerLogo', 'theme.footerLogo', 'theme.logoAlt', 'theme.heroLogo', 'theme.heroLayout', 'theme.heroFade'].includes(field)) return 'identity';
   if (field === 'theme.brandColor' || /^theme\.tokens\.(light|dark)\.(surfaceAlt|accent)$/.test(field)) return 'page-style';
   if (field === 'theme.adminScheme') return 'workspace';
+  if (['theme.texture', ...Object.keys(THEME_SITE_STYLE_FIELDS).map((key) => `theme.${key}`)].includes(field)) return 'look';
   if (['theme.preset', 'theme.mode', 'theme.header', 'theme.navPlacement', 'theme.optionPicks.nameplate',
     'theme.optionPicks.component'].includes(field)) return 'page-style';
   return 'advanced';
@@ -621,6 +628,8 @@ export default function AdminBranding() {
   const leaveGuard = useUnsavedNavigation(heroEdit.dirty || heroEdit.busy, { blocked: saving || heroEdit.busy });
   const [status, setStatus] = useState('');
   const [activeTask, setActiveTask] = useState('identity');
+  // Bumped by Play the movement again: the preview remounts and replays.
+  const [previewReplay, setPreviewReplay] = useState(0);
   const [moreLogosOpen, setMoreLogosOpen] = useState(false);
   const [overrideMode, setOverrideMode] = useState('light');
   const errorRef = useRef(null);
@@ -1182,6 +1191,52 @@ export default function AdminBranding() {
           </section>
 
           <section
+            id="admin-theme-look"
+            aria-labelledby="admin-theme-task-look"
+            hidden={activeTask !== 'look'}
+            className="admin-branding-section"
+          >
+            {/* The public site's look and movement, after the 2026 Summit
+                site (#2055). Each choice starts on today's look; the preview
+                shows the candidate, and Play again replays its movement. */}
+            <Panel
+              title="Look and movement"
+              description="How the public site looks and moves. Each one starts as your site is today. The preview shows your choice before you publish."
+            >
+              <div className="grid gap-md">
+                {Object.entries(SITE_STYLE_LEGENDS).map(([field, legend]) => (
+                  <div key={field}>
+                    <PictureChoice
+                      legend={legend}
+                      choices={field === 'texture'
+                        ? [{ value: '', name: 'Your style’s own', summary: 'The background your site style comes with.', shapes: SITE_STYLE_CHOICES.texture[0].shapes }, ...SITE_STYLE_CHOICES.texture]
+                        : SITE_STYLE_CHOICES[field]}
+                      columns={field === 'texture' ? 5 : SITE_STYLE_CHOICES[field].length}
+                      value={form[field]}
+                      onChange={(value) => setForm((c) => ({ ...c, [field]: value }))}
+                    />
+                    {fieldErrors.get(`theme.${field}`) ? (
+                      <FieldError id={`admin-theme-${field}-error`} message={fieldErrors.get(`theme.${field}`)} />
+                    ) : null}
+                  </div>
+                ))}
+                <div>
+                  <button
+                    type="button"
+                    className={secondaryButtonClass}
+                    onClick={() => setPreviewReplay((count) => count + 1)}
+                  >
+                    Play the movement again
+                  </button>
+                  <p className="mt-2xs text-admin-sm text-admin-ink-secondary">
+                    Reopens the preview so the movement plays from the start. Readers who ask their device for less motion see the finished page.
+                  </p>
+                </div>
+              </div>
+            </Panel>
+          </section>
+
+          <section
             id="admin-theme-workspace"
             aria-labelledby="admin-theme-task-workspace"
             hidden={activeTask !== 'workspace'}
@@ -1367,17 +1422,6 @@ export default function AdminBranding() {
                   Surface and shape
                 </h3>
                 <div className="admin-branding-grid mt-sm grid gap-sm">
-                  <SelectField
-                    label="Surface"
-                    value={form.texture}
-                    options={[
-                      { value: '', label: 'The style’s own surface' },
-                      ...TEXTURE_IDS.map((id) => ({ value: id, label: TEXTURE_LABELS[id] ?? id })),
-                    ]}
-                    onChange={(value) => setForm((c) => ({ ...c, texture: value }))}
-                    hint="Paper grain paints a faint dot pattern behind the page; flat removes it."
-                    error={fieldErrors.get('theme.texture')}
-                  />
                   <SelectField
                     label="Corners"
                     value={form.radius}
@@ -1592,6 +1636,7 @@ export default function AdminBranding() {
             </div>
           ) : null}
           <ThemeProof
+            replay={previewReplay}
             themeDoc={candidate}
             styleName={copy?.label ?? STORED_PALETTE_LABEL}
             isDirty={isDirty}

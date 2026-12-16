@@ -271,7 +271,7 @@ export function SponsorStrip({ id, title, lang, titleHidden = false, level = 2, 
   const naming = sectionNaming({ id, title, lang, hidden: titleHidden }, uid);
 
   return (
-    <section {...naming.section} className="page-section">
+    <section {...naming.section} className="page-section" data-reveal="">
       {naming.name}
       {titleHidden ? null : <SectionHead level={level} id={id} title={title} action={action} />}
       {lede ? (

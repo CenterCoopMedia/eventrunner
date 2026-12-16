@@ -97,6 +97,8 @@ import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useMediaQuery } from '../lib/viewport.js';
 import { useImageRetry } from '../lib/useImageRetry.js';
 import { useMenu } from '../lib/useMenu.js';
+import { watchSiteMotion } from '../lib/siteMotionWatch.js';
+import './siteMotion.css';
 
 // The feedback dialog and the change request dialog (issue #188) each sit
 // behind a flag that is off by default and open only on a press, so they
@@ -347,6 +349,10 @@ export default function Layout() {
   const accountActionsRef = useRef(null);
   const headerFocusRef = useRef(null);
   const compactHeader = useMediaQuery('(max-width: 639px)');
+  // The site's movement (#2055): reveals, count-up, the header on scroll,
+  // following data-movement on this page's root (or its preview frame).
+  const surfaceRef = useRef(null);
+  useEffect(() => watchSiteMotion(surfaceRef.current), []);
   const [settledCompactHeader, setSettledCompactHeader] = useState(compactHeader);
   useLayoutEffect(() => {
     const menu = menuButtonRef.current;
@@ -637,7 +643,7 @@ export default function Layout() {
   );
 
   return (
-    <div className="page-surface flex min-h-screen min-h-svh flex-col" data-historical-demo={historicalDemo && theme?.preset === 'newsroom' ? 'nclocal' : undefined}
+    <div ref={surfaceRef} className="page-surface flex min-h-screen min-h-svh flex-col" data-historical-demo={historicalDemo && theme?.preset === 'newsroom' ? 'nclocal' : undefined}
       onFocusCapture={(event) => {
         const target = event.target;
         headerFocusRef.current = navRef.current?.contains(target) || accountActionsRef.current?.contains(target) ? target : null;

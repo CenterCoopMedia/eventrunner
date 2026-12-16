@@ -1,0 +1,35 @@
+/* The first paint of public-site movement (#2055): the headline's words and
+   the page's entrance, which play before any script has run. The rest of
+   the movement is lib/siteMotion.css, loaded with lib/siteMotion.js only
+   on a site that turned movement on. */
+
+[data-movement] {
+  --word-travel: -0.3em;
+  --stagger-scale: 1;
+}
+[data-movement='lively'] {
+  --word-travel: -0.6em;
+  --stagger-scale: 1.4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-movement] .word-reveal__word {
+    display: inline-block;
+    animation: word-reveal var(--motion-reveal) var(--motion-settle) both;
+    animation-delay: calc(var(--word-index, 0) * var(--motion-stagger) * var(--stagger-scale));
+  }
+  /* The page settles in when it opens. It starts visible. */
+  [data-movement] #main-content {
+    animation: page-settle var(--motion-signature) var(--motion-settle) both;
+  }
+}
+
+@keyframes word-reveal {
+  from { opacity: 0; transform: translateY(var(--word-travel)); }
+  60% { opacity: 1; transform: translateY(0.05em); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes page-settle {
+  from { opacity: 0.4; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}

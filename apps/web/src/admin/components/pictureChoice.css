@@ -15,6 +15,9 @@
 .admin-picture-choice__sheet { fill: rgb(var(--admin-ground-soft-rgb)); stroke: rgb(var(--admin-rule-control-rgb)); }
 .admin-picture-choice__ink { fill: rgb(var(--admin-ink-secondary-rgb)); }
 .admin-picture-choice__option[data-selected] .admin-picture-choice__ink { fill: rgb(var(--admin-action-rgb)); }
+.admin-picture-choice__ink .admin-picture-choice__outline { fill: none; stroke: rgb(var(--admin-ink-secondary-rgb)); stroke-width: 1; }
+.admin-picture-choice__option[data-selected] .admin-picture-choice__ink .admin-picture-choice__outline { stroke: rgb(var(--admin-action-rgb)); }
+.admin-picture-choice__ink .admin-picture-choice__faint { opacity: 0.35; }
 .admin-picture-choice__head { display: flex; align-items: center; gap: var(--space-2xs); }
 .admin-picture-choice__head input { flex: none; width: 1.125rem; height: 1.125rem; accent-color: rgb(var(--admin-action-rgb)); }
 .admin-picture-choice__name { font-size: var(--admin-text-sm); font-weight: 600; color: rgb(var(--admin-ink-rgb)); }

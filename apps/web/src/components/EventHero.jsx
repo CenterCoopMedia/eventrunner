@@ -4,8 +4,17 @@ import { isSafeHref } from '../lib/sanitizeHtml.js';
 import { useImageRetry } from '../lib/useImageRetry.js';
 import ImageFigure from './media/ImageFigure.jsx';
 import { imageLoading } from '../lib/imageLoading.js';
-import { useRef } from 'react';
+import { Suspense, lazy, useRef } from 'react';
 import { useOverlayOpacity } from '../lib/useOverlayOpacity.js';
+import { revealWords } from './WordReveal.jsx';
+
+import ScrollCue from './ScrollCue.jsx';
+
+// The specks of a lively site, loaded only for one (#2055). They sit out of
+// the flow, so their arrival moves nothing; the scroll cue takes room, so it
+// is drawn with the hero.
+const Specks = lazy(() => import('./Specks.jsx'));
+
 
 // Written out whole: Tailwind keeps a layered rule only for a class name it
 // finds in the source (tailwind.config.js content).
@@ -34,8 +43,15 @@ export default function EventHero({
   logoPlacement = 'off',
   layout = 'split',
   fade = 50,
+  // The site style (#2055): movement draws the word reveal, the specks
+  // (lively) and the scroll cue to `scrollCueTarget`; the handwritten
+  // accent sets the name's last word. Absent, the hero is as it was.
+  siteStyle = null,
+  scrollCueTarget = null,
   children,
 }) {
+  const movement = siteStyle?.movement ?? 'off';
+  const accent = siteStyle?.headlineAccent === 'handwritten';
   // The organizer's logo above the name, or in its place (#1167). The name
   // stays in the document as the heading either way, so assistive tech and
   // search read the event name. A logo that fails twice leaves the name in
@@ -97,11 +113,12 @@ export default function EventHero({
       {fullImage ? <div className="event-hero__scrim" aria-hidden="true" style={{ opacity: scrim }} />
         : shownLayout === 'split' && src ? <div className="event-hero__veil" aria-hidden="true" /> : null}
       {figure}
+      {movement === 'lively' ? <Suspense fallback={null}><Specks /></Suspense> : null}
       <div className="event-hero__copy">
         {showLogo ? (
           <img key={logoRetry.attempt} className="event-hero__logo mb-sm block" src={logo} width={logoSize?.width} height={logoSize?.height} alt="" onError={logoRetry.onError} />
         ) : null}
-        {name ? <Name id={nameId} className={`event-hero__title font-heading${nameHidden ? ' sr-only' : ''}`}>{name}</Name> : null}
+        {name ? <Name id={nameId} className={`event-hero__title font-heading${nameHidden ? ' sr-only' : ''}`}>{movement !== 'off' || accent ? revealWords(name, { accent }) : name}</Name> : null}
         {dates || place ? (
           <p className="event-hero__dateline font-data">
             {dates ? <span>{dates}</span> : null}
@@ -111,6 +128,7 @@ export default function EventHero({
         ) : null}
         {typeof tagline === 'string' && tagline.trim() ? <p className="event-hero__tagline font-body">{tagline}</p> : null}
         {children}
+        {movement !== 'off' && scrollCueTarget ? <ScrollCue target={scrollCueTarget} /> : null}
       </div>
     </div>
   );

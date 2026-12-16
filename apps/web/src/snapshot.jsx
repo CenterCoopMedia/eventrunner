@@ -70,6 +70,9 @@ export async function renderSnapshots() {
       'data-motif-set': attributes.motifSet,
       ...(attributes.imageTreatment ? { 'data-image-treatment': attributes.imageTreatment } : {}),
       ...(attributes.themeOptions ? { 'data-theme-options': attributes.themeOptions } : {}),
+      ...Object.fromEntries(Object.entries(attributes.siteStyle)
+        .filter(([, value]) => value)
+        .map(([key, value]) => [`data-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`, value])),
       'data-texture': theme.texture,
       'data-density': theme.density,
       'data-mode': theme.mode === 'dark' ? 'dark' : 'light',

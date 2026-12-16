@@ -16,7 +16,7 @@ import EventHero from '../components/EventHero.jsx';
 import { demoHero } from '../lib/demoHero.js';
 import { uploadedBrandingSrc } from '../lib/mediaSource.js';
 import { storedImageSize } from '../lib/storedImageSize.js';
-import { THEME_HERO_LOGOS, resolveHeroLayout } from 'shared/themeAppearance';
+import { THEME_HERO_LOGOS, resolveHeroLayout, resolveSiteStyle } from 'shared/themeAppearance';
 import { buildNameplate } from '../components/editorial/Nameplate.jsx';
 import LiveUpdatesCard from '../components/LiveUpdatesCard.jsx';
 import {
@@ -72,7 +72,7 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
           heading face, the day's date and hours in the mono face so the
           figures line up as a column (brief §2.1, §3.2). */}
       {days.length === 0 ? null : (
-        <section aria-labelledby="event-days">
+        <section aria-labelledby="event-days" data-reveal="">
           <SectionHead level={2} id="event-days" title={text('Dates', 'Fechas')} />
           <ul className="mt-sm">
             {days.map((day) => (
@@ -95,7 +95,7 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
         </section>
       )}
       {facts ? (
-        <section {...factsNaming.section}>
+        <section {...factsNaming.section} data-reveal="">
           {factsNaming.name}
           {facts.titleHidden ? null : <SectionHead level={2} id={facts.id} title={facts.title} lang={facts.language} action={facts.action} />}
           <div className="mt-sm">
@@ -339,6 +339,8 @@ export default function Home() {
           logoSize={storedImageSize(theme?.logos?.primary)}
           logoPlacement={THEME_HERO_LOGOS.includes(theme?.heroLogo) ? theme.heroLogo : 'off'}
           {...resolveHeroLayout(theme)}
+          siteStyle={resolveSiteStyle(theme)}
+          scrollCueTarget="home-content"
         >
           {subtitle?.value ? <p lang={subtitle.publicLanguage} className="mt-sm text-body text-text-secondary text-pretty">{subtitle.value}</p> : null}
           {registrationAction || heroCtas.length || pitchOpen ? (
@@ -353,6 +355,7 @@ export default function Home() {
           ) : null}
         </EventHero>
       </section>
+      <span id="home-content" tabIndex={-1} />
 
       {features?.liveUpdates ? (
         <div className="my-xl">

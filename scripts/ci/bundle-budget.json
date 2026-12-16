@@ -3,10 +3,10 @@
   "initialHeadroomRule": "Raise an initial limit only with the coordinator's approval recorded in the PR body, fresh public and demo measurements, and a reason. For an approved initial JS increase, add 2% to the larger measurement and round up to a multiple of 100 bytes.",
   "initial": {
     "raw": 430900,
-    "gzip": 133963
+    "gzip": 137700
   },
   "initialCss": {
-    "raw": 195000,
+    "raw": 199800,
     "gzip": 29000
   },
   "lazyChunk": {

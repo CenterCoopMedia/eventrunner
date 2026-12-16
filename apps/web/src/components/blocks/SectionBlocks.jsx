@@ -148,8 +148,10 @@ export default function SectionBlocks({ blocks, layout = 'reading', headingLevel
       </div>
     );
   }
+  // Movement settles each block in turn as it reaches the screen (#2055);
+  // the attribute does nothing on a site with movement off.
   return (
-    <div className="space-y-lg">
+    <div className="space-y-lg" data-reveal-group="">
       {withHeadings(renderBlocks(blocks, true), headingLevel, leadHeading)}
     </div>
   );

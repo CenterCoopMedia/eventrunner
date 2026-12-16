@@ -117,7 +117,8 @@ const pendingLoop = (decl) => {
       && selector === '.admin-busy-mark'
       && decl.value === 'admin-request-spin 900ms linear infinite')
     || motifBreathing(decl)
-    || avatarArtLoop(decl);
+    || avatarArtLoop(decl)
+    || livelyLoop(decl);
 };
 // The nameplate mark's breathing (#1824): the one ambient loop, because a
 // site turns it on (theme.motifMotion) and Joe asked for it by name.
@@ -136,6 +137,20 @@ function avatarArtLoop(decl) {
   return stylesheetFile(decl) === 'components/editorial/avatarArt/avatarArt.css'
     && motionAllowed(decl)
     && (decl.parent.selector ?? '').split(',').every((part) => part.trim().startsWith(AVATAR_ART_MOTION));
+}
+
+// The specks and the scroll cue's nod (#2055): the two loops a lively site
+// runs (theme.movement, as data-movement), only inside the no-preference
+// query. Gentle runs none.
+const LIVELY_LOOPS = Object.freeze([
+  'speck-drift var(--motion-drift) var(--motion-settle) infinite alternate',
+  'scroll-cue-nod calc(var(--motion-drift) / 6) var(--motion-settle) infinite',
+]);
+function livelyLoop(decl) {
+  return stylesheetFile(decl) === 'lib/siteMotion.css'
+    && motionAllowed(decl)
+    && LIVELY_LOOPS.includes(decl.value)
+    && topLevelParts(decl.parent.selector ?? '').every((part) => part.trim().startsWith("[data-movement='lively'] "));
 }
 
 /**
@@ -170,6 +185,10 @@ const hoverGuarded = (node) => inQuery(node, 'hover: hover');
 const DECLARATIONS = [];
 /** A stylesheet of the admin, the one surface that may cast a shadow. */
 const ADMIN_FILE = /[\\/]src[\\/]admin[\\/]/;
+// A rule of the public movement stylesheet that applies only on a site
+// that turned movement on (issue 2055).
+const publicMovementRule = (decl) => stylesheetFile(decl) === 'lib/siteMotion.css'
+  && topLevelParts(decl.parent.selector ?? '').every((part) => part.trim().startsWith('[data-movement'));
 STYLESHEETS.forEach((root) => root.walkDecls((decl) => DECLARATIONS.push(decl)));
 
 /** Every rule selector, with its node. */
@@ -178,7 +197,7 @@ STYLESHEETS.forEach((root) => root.walkRules((rule) => RULES.push(rule)));
 
 const MOTION_PROPS = /^(transition|animation)(-|$)/;
 /** The only durations the system owns. */
-const DURATION_TOKENS = ['--motion-fast', '--motion-base', '--motion-slow', '--motion-signature'];
+const DURATION_TOKENS = ['--motion-fast', '--motion-base', '--motion-slow', '--motion-signature', '--motion-reveal', '--motion-drift', '--motion-stagger'];
 
 describe('the stylesheet', () => {
   it('never animates every property at once', () => {
@@ -226,7 +245,8 @@ describe('the stylesheet', () => {
     const offenders = [];
     for (const decl of DECLARATIONS) {
       if (!MOTION_PROPS.test(decl.prop) || motionReduced(decl) || decl.value === 'none' || pendingLoop(decl)) continue;
-      if (decl.prop === 'transition-property' || decl.prop === 'animation-name') continue;
+      // These name or pause a move; they spend no time of their own.
+      if (decl.prop === 'transition-property' || decl.prop === 'animation-name' || decl.prop === 'animation-play-state') continue;
       if (!DURATION_TOKENS.some((token) => decl.value.includes(token))) {
         offenders.push(place(decl));
       }
@@ -250,16 +270,20 @@ describe('the stylesheet', () => {
     expect(reduced.filter((decl) => decl.prop === 'animation-duration').map(place)).toEqual([]);
   });
 
-  it('draws no shadow but the admin floating layer, and no blurred panel', () => {
+  it('draws no shadow but the admin floating layer, and no blurred panel, outside an opted-in public site', () => {
     const offenders = DECLARATIONS.filter(
       (decl) =>
-        (decl.prop === 'box-shadow' && !(decl.value === 'var(--admin-shadow-float)' && ADMIN_FILE.test(decl.source?.input.file ?? '')))
+        ((decl.prop === 'box-shadow' && !(decl.value === 'var(--admin-shadow-float)' && ADMIN_FILE.test(decl.source?.input.file ?? '')))
         || decl.prop === 'backdrop-filter'
-        || decl.prop === '-webkit-backdrop-filter',
+        || decl.prop === '-webkit-backdrop-filter')
+        && !publicMovementRule(decl),
     ).map(place);
-    // Shadow decorates nothing (§2.1) and a frosted panel is glassmorphism
-    // (§2.4). Elevation is the rule and the ground, except the one admin
-    // shadow on a layer that floats over the work (a menu, a side panel).
+    // Elevation is the rule and the ground, except the one admin shadow on a
+    // layer that floats over the work (a menu, a side panel). The owner lifted
+    // this for public sites that turn movement on (issue 2055): the frosted
+    // header and the offset buttons' shadow, in the movement stylesheet and
+    // only under data-movement. Shared components the admin renders stay
+    // covered.
     expect(offenders, 'use a rule and a ground instead').toEqual([]);
   });
 

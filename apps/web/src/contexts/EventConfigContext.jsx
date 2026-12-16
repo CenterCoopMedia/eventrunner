@@ -13,11 +13,14 @@
 import {
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import EventConfigContext from './eventConfigContextObject.js';
+
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 import {
   eventConfig as snapshotEventConfig,
   features as snapshotFeatures,
@@ -25,7 +28,7 @@ import {
 } from '@generated/eventConfig.js';
 import { subscribeConfigDoc } from '../lib/configSource.js';
 import { IS_DEMO } from '../lib/demoMode.js';
-import { resolveRootAttributes } from '../lib/themeAttributes.js';
+import { resolveRootAttributes, writeSiteStyleAttributes } from '../lib/themeAttributes.js';
 import { loadPresetRemaps, presetRemapsLoaded } from '../lib/presetRemaps.js';
 import { startModeSync } from '../lib/modeRuntime.js';
 import { getRouteTitlePart, subscribeRouteTitle } from '../lib/useDocumentTitle.js';
@@ -369,6 +372,14 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
     else delete root.dataset.imageTreatment;
     if (themeOptions) root.dataset.themeOptions = themeOptions;
     else delete root.dataset.themeOptions;
+  }, [appliedThemeDoc]);
+
+  // The site style's attributes (issue 2055) are written before the browser
+  // paints: the look and the movement read them, so a card or headline that
+  // drew first would move when they arrived. The server render of the demo
+  // snapshot writes them into its HTML instead, and has no layout effects.
+  useBeforePaint(() => {
+    writeSiteStyleAttributes(document.documentElement, resolveRootAttributes(appliedThemeDoc).siteStyle);
   }, [appliedThemeDoc]);
 
   // Light or dark (design brief §3.3). config/theme.mode states the policy;

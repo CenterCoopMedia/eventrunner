@@ -1,0 +1,164 @@
+/* Public-site movement (#2055), after the 2026 Summit site. Every rule keys
+   on data-movement, which the shell writes on <html> (and the Branding
+   preview on its frame) only when the organizer turns movement on, so a
+   launched site that never chose draws none of this. The at-rest look of
+   cards, offset buttons, backgrounds and the headline accent is the site
+   style's own stylesheet; this file moves them.
+
+   Every move sits inside the no-preference query; under reduced motion the
+   page is drawn finished. The headline words and the page entrance are
+   components/siteMotion.css, because they play at first paint; this file
+   arrives with lib/siteMotion.js. Nothing here hides an element on its own: the
+   waiting state is set by the observer that reveals it (lib/siteMotion.js),
+   and only while the element is off screen. */
+
+[data-movement] {
+  --reveal-travel: 14px;
+  --reveal-tilt: -0.5deg;
+  /* An anchor lands below the sticky header, not under it. */
+  scroll-padding-block-start: var(--site-header-block, 0px);
+}
+[data-movement='lively'] {
+  --reveal-travel: 24px;
+  --reveal-tilt: -1deg;
+}
+
+/* ---- Colors this movement adds, set for each mode on its own. The frost
+   keeps header text at 4.5:1 or more with page text right under it. Dark is
+   not light inverted: under a dark frost the page's light strokes show
+   through brighter, so the frost is denser; the dark hairline nearly
+   vanishes on a dark ground, so the rule is the strong rule, softened;
+   light specks on a dark ground read stronger, so they are fainter. */
+[data-movement] {
+  --frost-fill: rgb(var(--color-surface-rgb) / 0.94);
+  --frost-rule: rgb(var(--rule-hairline-rgb));
+  --speck-strength: 1;
+}
+[data-mode='dark'][data-movement],
+[data-mode='dark'] [data-movement] {
+  --frost-fill: rgb(var(--color-surface-rgb) / 0.96);
+  --frost-rule: rgb(var(--rule-strong-rgb) / 0.45);
+  --speck-strength: 0.65;
+}
+
+/* ---- The header stays in reach and turns to frosted paper once the page
+   has scrolled (siteMotion's sentinel writes data-scrolled). */
+[data-movement] #site-top {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 30;
+}
+[data-movement][data-scrolled] #site-top {
+  background-color: var(--frost-fill);
+  box-shadow: 0 1px 0 var(--frost-rule);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-movement][data-scrolled] #site-top {
+    background-color: rgb(var(--color-surface-rgb));
+  }
+}
+/* Letter heads stick under the header rather than behind it. */
+[data-movement] .attendee-index__letter {
+  inset-block-start: var(--site-header-block, 0px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The scroll cue and in-page links glide; the reader started them. */
+  [data-movement] {
+    scroll-behavior: smooth;
+  }
+
+  /* ---- Reveal: rise and settle from a slight tilt, once per visit. */
+  [data-movement] [data-reveal-state='waiting'] {
+    opacity: 0;
+    transform: translate3d(0, var(--reveal-travel), 0) rotate(var(--reveal-tilt));
+  }
+  [data-movement] [data-reveal-state='shown'] {
+    transition:
+      opacity var(--motion-signature) var(--motion-settle) calc(var(--reveal-step, 0) * var(--motion-stagger) * var(--stagger-scale)),
+      transform var(--motion-signature) var(--motion-settle) calc(var(--reveal-step, 0) * var(--motion-stagger) * var(--stagger-scale));
+  }
+
+  /* ---- Specks drift behind the hero (lively only) and rest when the
+     layer is off screen or the tab is hidden. */
+  [data-movement='lively'] .site-specks__speck {
+    animation: speck-drift var(--motion-drift) var(--motion-settle) infinite alternate;
+    animation-delay: calc(var(--speck-index, 0) * var(--motion-drift) / -7);
+  }
+  [data-movement='lively'] .site-specks[data-specks-offscreen] .site-specks__speck,
+  [data-movement='lively'][data-page-hidden] .site-specks__speck {
+    animation-play-state: paused;
+  }
+
+  /* ---- The scroll cue nods now and then (lively only). */
+  [data-movement='lively'] .scroll-cue__mark {
+    animation: scroll-cue-nod calc(var(--motion-drift) / 6) var(--motion-settle) infinite;
+  }
+
+  /* ---- Offset buttons press into their shadow (the transform's
+     transition is publicControls.css's). The site style sets the shadow at
+     rest through --offset-shadow-x, --offset-shadow-y and
+     --offset-shadow-color. */
+  [data-movement][data-buttons='offset'] .public-action:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active {
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 var(--offset-shadow-color, rgb(var(--color-text-primary-rgb)));
+  }
+
+  /* ---- A card that holds a link lifts when the pointer finds it. */
+  [data-movement] .site-card:has(a[href], button) {
+    transition: transform var(--motion-base) var(--motion-settle);
+  }
+  [data-movement] .site-card:has(a[href], button):active {
+    transform: translate(1px, 1px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  [data-movement][data-buttons='offset'] .public-action:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):hover {
+    transform: translate(-2px, -2px);
+    box-shadow: calc(var(--offset-shadow-x, 3px) + 2px) calc(var(--offset-shadow-y, 3px) + 2px) 0 var(--offset-shadow-color, rgb(var(--color-text-primary-rgb)));
+  }
+  [data-movement] .site-card:has(a[href], button):hover {
+    transform: translate(-2px, -2px);
+  }
+}
+
+@keyframes speck-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--speck-dx, 12px), var(--speck-dy, -24px), 0); }
+}
+@keyframes scroll-cue-nod {
+  0%, 80%, 100% { transform: none; }
+  90% { transform: translateY(4px); }
+}
+
+/* ---- Specks: decorative dots in the secondary ink. Never in the way. */
+.site-specks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.site-specks__speck {
+  position: absolute;
+  inset-inline-start: var(--speck-x);
+  inset-block-start: var(--speck-y);
+  inline-size: var(--speck-size);
+  block-size: var(--speck-size);
+  border-radius: 50%;
+  background-color: rgb(var(--color-text-secondary-rgb) / calc(var(--speck-opacity, 0.25) * var(--speck-strength, 1)));
+}
+
+
+@media print {
+  [data-reveal-state] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .site-specks,
+  .scroll-cue {
+    display: none;
+  }
+}
