@@ -300,7 +300,7 @@ describe('one editor at a time', () => {
     expect(keepHold).not.toHaveBeenCalled();
   });
 
-  it('keeps the height of the bar in sight when a hidden bar shares it', async () => {
+  it('stacks the bars in sight in page order and gives their total height, while a hidden bar gives none', async () => {
     const listeners = [];
     vi.mocked(subscribeHold).mockImplementation((key, onNext) => {
       listeners.push(onNext);
@@ -330,12 +330,18 @@ describe('one editor at a time', () => {
     await act(async () => {});
     act(() => listeners.forEach((onNext) => onNext({ ...QUINN, since: at(9, 5) })));
     expect(screen.getAllByRole('region', { hidden: true })).toHaveLength(3);
-    // The tallest bar on screen; the one that starts hidden gives nothing.
-    expect(height()).toBe('60px');
+    // Two bars on screen stack, so neither covers the other's buttons
+    // (#2071): the second sits after the first, and the page makes room for
+    // both. The one that starts hidden gives nothing.
+    const [first, second] = screen.getAllByRole('region', { hidden: true });
+    const offset = (bar) => bar.style.getPropertyValue('--admin-float-offset');
+    expect(height()).toBe('108px');
+    expect([offset(first), offset(second)]).toEqual(['0px', '48px']);
     // The image's task is switched away while the other bar stays on screen.
     screen.getByTestId('image').hidden = true;
     act(() => observed.forEach((callback) => callback([])));
     expect(height()).toBe('48px');
+    expect([offset(first), offset(second)]).toEqual(['0px', '']);
     view.unmount();
     expect(height()).toBe('');
     sizes.mockRestore();

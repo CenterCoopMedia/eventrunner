@@ -368,7 +368,7 @@ export function EditHoldBar({ hold, onLeave, label, placement = 'float' }) {
   const messageRef = useRef(null);
   const titleId = useId();
   const shown = hold.barred;
-  useFloatingBar(barRef, shown && placement === 'float', '--admin-hold-bar-height');
+  useFloatingBar(barRef, shown && placement === 'float', '--admin-hold-bar-height', { stack: true });
 
   // A confirmation belongs to the state it was opened in.
   const reading = hold.state === 'held' || hold.state === 'taken';
