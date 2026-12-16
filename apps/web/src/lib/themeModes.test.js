@@ -188,6 +188,22 @@ describe('the public more-contrast preference', () => {
     }
   });
 
+  // The committed stylesheet carries the site's stored colours, not the
+  // style's defaults, so its one style block is checked as shipped.
+  it('the committed stylesheet keeps the reading targets for its own style', () => {
+    const shipped = THEME_PRESET_IDS.filter((id) => css.includes(`:root[data-theme='${id}'][data-mode='light']`));
+    expect(shipped).toHaveLength(1);
+    for (const mode of ['light', 'dark']) {
+      const selector = `:root[data-theme='${shipped[0]}'][data-mode='${mode}']`;
+      const scope = { ...baseline, ...declarations(selector), ...declarations(`${selector}${PUBLIC_CONTRAST_SCOPE}`, rules) };
+      for (const ground of ['--color-surface-rgb', '--color-surface-alt-rgb']) {
+        for (const [text, minimum] of [['--color-text-primary-rgb', 7], ['--color-text-secondary-rgb', 7], ['--color-border-control-rgb', 4.5]]) {
+          expect(contrastRatio(channels(resolve(scope, text)), channels(resolve(scope, ground))), `${mode}: ${text} on ${ground}`).toBeGreaterThanOrEqual(minimum);
+        }
+      }
+    }
+  });
+
   it('runtime overrides match the generated preference values after brand and Advanced choices', () => {
     for (const preset of THEME_PRESET_IDS) {
       const theme = { preset, brandColor: rgbToHex([245, 220, 130]), tokens: { light: { inkMuted: rgbToHex([105, 105, 105]) } } };
