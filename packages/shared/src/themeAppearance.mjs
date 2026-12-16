@@ -1,6 +1,8 @@
 export {
   THEME_SITE_STYLE_FIELDS,
   resolveSiteStyle,
+  THEME_ACCENT_WORDS_MAX,
+  accentWordRange,
   THEME_LOOK_SWITCHES,
   resolveThemeOptions,
   THEME_SECTION_BANDS,

@@ -57,6 +57,7 @@ import {
   THEME_IMAGE_TREATMENTS,
   THEME_AVATAR_STYLES,
   THEME_LOGO_ALT_MAX,
+  THEME_ACCENT_WORDS_MAX,
   THEME_SECTION_BANDS,
   configuredThemeColor,
   contrastRatio,
@@ -312,6 +313,7 @@ function toForm(theme) {
     headerLogo: THEME_HEADER_LOGOS.includes(theme?.headerLogo) ? theme.headerLogo : '',
     footerLogo: typeof theme?.footerLogo === 'boolean' ? theme.footerLogo : '',
     logoAlt: typeof theme?.logoAlt === 'string' ? theme.logoAlt : '',
+    headlineAccentWords: typeof theme?.headlineAccentWords === 'string' ? theme.headlineAccentWords : '',
     heroLogo: ['off', 'above', 'instead'].includes(theme?.heroLogo) ? theme.heroLogo : '',
     // Blank means "not chosen", which draws the split hero.
     heroLayout: THEME_HERO_LAYOUTS.includes(theme?.heroLayout) ? theme.heroLayout : '',
@@ -412,6 +414,9 @@ export function toThemeDoc(form) {
   // snapshot field by field, so an omitted description would bring back
   // the snapshot's old text. Blank means "use the event name".
   doc.logoAlt = form.logoAlt.trim();
+  // Written even when blank, for the same reason. Blank means "the last
+  // word", as the accent has always marked.
+  doc.headlineAccentWords = form.headlineAccentWords.trim();
   if (form.heroLogo) doc.heroLogo = form.heroLogo;
   if (form.heroLayout) doc.heroLayout = form.heroLayout;
   if (form.heroLayout === 'image') doc.heroFade = form.heroFade;
@@ -572,6 +577,7 @@ const CONFLICT_LABELS = {
   heroLayout: 'Homepage hero layout',
   heroFade: 'Fade',
   logoAlt: 'Logo description',
+  headlineAccentWords: 'Handwritten words',
   footerLogo: 'Show the logo in the footer',
   navPlacement: 'Where the navigation sits',
   mode: 'Light or dark',
@@ -597,7 +603,7 @@ function brandingTaskForField(field) {
     || ['theme.headerLogo', 'theme.footerLogo', 'theme.logoAlt', 'theme.heroLogo', 'theme.heroLayout', 'theme.heroFade'].includes(field)) return 'identity';
   if (field === 'theme.brandColor' || /^theme\.tokens\.(light|dark)\.(surfaceAlt|accent)$/.test(field)) return 'page-style';
   if (field === 'theme.adminScheme') return 'workspace';
-  if (['theme.texture', ...Object.keys(THEME_SITE_STYLE_FIELDS).map((key) => `theme.${key}`)].includes(field)) return 'look';
+  if (['theme.texture', 'theme.headlineAccentWords', ...Object.keys(THEME_SITE_STYLE_FIELDS).map((key) => `theme.${key}`)].includes(field)) return 'look';
   if (['theme.preset', 'theme.mode', 'theme.header', 'theme.navPlacement', 'theme.optionPicks.nameplate',
     'theme.optionPicks.component'].includes(field)) return 'page-style';
   return 'advanced';
@@ -1218,6 +1224,19 @@ export default function AdminBranding() {
                     />
                     {fieldErrors.get(`theme.${field}`) ? (
                       <FieldError id={`admin-theme-${field}-error`} message={fieldErrors.get(`theme.${field}`)} />
+                    ) : null}
+                    {field === 'headlineAccent' && form.headlineAccent === 'handwritten' ? (
+                      <div className="mt-sm">
+                        <TextField
+                          label="Handwritten words"
+                          value={form.headlineAccentWords}
+                          onChange={(value) => setForm((c) => ({ ...c, headlineAccentWords: value }))}
+                          placeholder={String(eventConfig?.name ?? '').trim().split(/\s+/).pop() ?? ''}
+                          maxLength={THEME_ACCENT_WORDS_MAX}
+                          hint="Words from the homepage headline to set by hand, such as two words of your event name. Leave it blank for the last word. If the headline no longer has these words, the last word is used."
+                          error={fieldErrors.get('theme.headlineAccentWords')}
+                        />
+                      </div>
                     ) : null}
                   </div>
                 ))}

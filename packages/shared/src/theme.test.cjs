@@ -843,3 +843,18 @@ test('resolveSiteStyle gives today\'s look for any field a site never set (issue
   assert.deepEqual(resolveSiteStyle({ movement: 'fast', loadingScreen: 'yes' }), today);
   assert.deepEqual(resolveSiteStyle({ movement: 'gentle', loadingScreen: 'logo' }), { ...today, movement: 'gentle', loadingScreen: 'logo' });
 });
+
+test('the handwritten words match whole words in order, else fall back to the last word', () => {
+  const { accentWordRange } = require('./themeAppearance.cjs');
+  const words = ['Harbor', 'Valley', 'Open', 'Press', 'Day'];
+  assert.deepEqual(accentWordRange(words, 'harbor valley'), [0, 1]);
+  assert.deepEqual(accentWordRange(words, '  PRESS   day '), [3, 4]);
+  assert.deepEqual(accentWordRange(['Hello,', 'world!'], 'hello'), [0, 0]);
+  assert.deepEqual(accentWordRange(words, ''), [4, 4]);
+  assert.deepEqual(accentWordRange(words, undefined), [4, 4]);
+  assert.deepEqual(accentWordRange(words, 'Vall'), [4, 4]);
+  assert.deepEqual(accentWordRange(words, 'Valley Harbor'), [4, 4]);
+  // Naming every word would leave no plain headline, so the last word is used.
+  assert.deepEqual(accentWordRange(words, words.join(' ')), [4, 4]);
+  assert.equal(accentWordRange(['Summit'], 'Summit'), null);
+});

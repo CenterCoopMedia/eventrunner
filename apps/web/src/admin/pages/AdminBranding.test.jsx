@@ -764,6 +764,20 @@ describe('the staff workflow', () => {
     expect(previewDocument().getElementById('site-intro')).toBeNull();
   });
 
+  it('asks which words are handwritten only while the accent is on, and saves them', async () => {
+    await renderBranding(PRESET_THEME);
+    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    expect(screen.queryByLabelText('Handwritten words')).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Headline accent' })).getByRole('radio', { name: 'Handwritten' }));
+    fireEvent.change(screen.getByLabelText('Handwritten words'), { target: { value: '  Harbor Valley ' } });
+
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(theme).toMatchObject({ headlineAccent: 'handwritten', headlineAccentWords: 'Harbor Valley' });
+  });
+
   it('asks for one brand colour and derives the supporting shades from it', async () => {
     // The operator picks the client's colour. The emphasis and soft steps
     // are worked out for both modes, so there is nothing else to get wrong.

@@ -126,13 +126,16 @@
   padding-block-start: 0;
 }
 
-/* ---- Headline accent: the marked word in the handwritten face, on the
+/* ---- Headline accent: the marked words in the handwritten face, on the
    script set's stack so the metric-matched local face stands in until
-   Caveat arrives. WordReveal marks the word only when the site picked the
-   accent, so the rule keys on the word itself: it is drawn in the same
-   frame as the headline, and not one frame later when the shell writes
-   data-headline-accent on <html>, which moved the hero. */
-.word-reveal__word.headline-accent {
+   Caveat arrives. WordReveal wraps them only when the site picked the
+   accent, so the rule keys on that phrase itself: it is drawn in the same
+   frame as the headline, not a frame later when the shell writes
+   data-headline-accent on <html>, which moved the hero. The phrase is one
+   inline block, so a phrase that fits on a line stays whole and sits on
+   the headline's baseline; a longer one still wraps inside itself. */
+.headline-accent {
+  display: inline-block;
   font-family: 'Caveat', 'script-casual fallback', 'Segoe Script', 'Bradley Hand', cursive;
   font-weight: 400;
   font-size: 1.2em;

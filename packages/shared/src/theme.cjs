@@ -15,6 +15,7 @@ const {
   THEME_LOOK_SWITCHES,
   THEME_SITE_STYLE_FIELDS,
   resolveSiteStyle,
+  THEME_ACCENT_WORDS_MAX,
   THEME_HERO_LOGOS,
   THEME_HERO_LAYOUTS,
   resolveHeaderLogo,
@@ -150,7 +151,7 @@ const THEME_DOC_KEYS = Object.freeze([
   'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers',
   'avatarStyle', 'avatarMotion',
   // The public-site style of #2055 (shared/themeAppearance THEME_SITE_STYLE_FIELDS).
-  'movement', 'loadingScreen', 'cards', 'buttons', 'headlineAccent',
+  'movement', 'loadingScreen', 'cards', 'buttons', 'headlineAccent', 'headlineAccentWords',
 ]);
 
 /** The longest logo description a theme may store. */
@@ -1326,6 +1327,7 @@ module.exports = {
   THEME_LOOK_SWITCHES,
   THEME_SITE_STYLE_FIELDS,
   resolveSiteStyle,
+  THEME_ACCENT_WORDS_MAX,
   THEME_HERO_LOGOS,
   THEME_HERO_LAYOUTS,
   THEME_LOGO_ALT_MAX,

@@ -179,7 +179,7 @@ describe('EventHero site style (issue 2055)', () => {
     expect(await findByRole('heading', { level: 1, name: 'Collaborative Summit 2026' })).toBeInTheDocument();
     const words = [...container.querySelectorAll('.word-reveal__word')];
     expect(words.map((word) => word.textContent)).toEqual(['Collaborative', 'Summit', '2026']);
-    expect(words.map((word) => word.classList.contains('headline-accent'))).toEqual([false, false, true]);
+    expect(words.map((word) => Boolean(word.closest('.headline-accent')))).toEqual([false, false, true]);
     await waitFor(() => expect(container.querySelector('.site-specks[aria-hidden="true"]')).not.toBeNull());
     expect(await findByRole('link', { name: /Read on/ })).toHaveAttribute('href', '/#next');
   });
@@ -199,5 +199,24 @@ describe('EventHero site style (issue 2055)', () => {
     const { container } = render(<EventHero name={name} nameAs="h1" siteStyle={{ movement: 'lively' }} />);
     const steps = [...container.querySelectorAll('.word-reveal__word')].map((word) => word.style.getPropertyValue('--word-index'));
     expect(steps).toEqual(['0', '1', '2', '3', '4', '5', '6', '6', '6', '6', '6', '6']);
+  });
+
+  it('draws the named words as one handwritten phrase, leaving the heading text alone', async () => {
+    const { container, findByRole } = render(
+      <EventHero name="Harbor Valley Open Press Day" nameAs="h1" accentWords="harbor valley" siteStyle={{ movement: 'off', headlineAccent: 'handwritten' }} />,
+    );
+    expect(await findByRole('heading', { level: 1, name: 'Harbor Valley Open Press Day' })).toBeInTheDocument();
+    const accents = container.querySelectorAll('.headline-accent');
+    expect(accents).toHaveLength(1);
+    expect(accents[0].textContent).toBe('Harbor Valley');
+    const words = [...container.querySelectorAll('.word-reveal__word')];
+    expect(words.map((word) => Boolean(word.closest('.headline-accent')))).toEqual([true, true, false, false, false]);
+  });
+
+  it('falls back to the last word when the named words are not in the name', async () => {
+    const { container } = render(
+      <EventHero name="Harbor Valley Open Press Day" nameAs="h1" accentWords="Brooklyn" siteStyle={{ movement: 'off', headlineAccent: 'handwritten' }} />,
+    );
+    await waitFor(() => expect(container.querySelector('.headline-accent')?.textContent).toBe('Day'));
   });
 });

@@ -45,8 +45,10 @@ export default function EventHero({
   fade = 50,
   // The site style (#2055): movement draws the word reveal, the specks
   // (lively) and the scroll cue to `scrollCueTarget`; the handwritten
-  // accent sets the name's last word. Absent, the hero is as it was.
+  // accent sets `accentWords` of the name, or its last word. Absent, the
+  // hero is as it was.
   siteStyle = null,
+  accentWords = '',
   scrollCueTarget = null,
   children,
 }) {
@@ -118,7 +120,7 @@ export default function EventHero({
         {showLogo ? (
           <img key={logoRetry.attempt} className="event-hero__logo mb-sm block" src={logo} width={logoSize?.width} height={logoSize?.height} alt="" onError={logoRetry.onError} />
         ) : null}
-        {name ? <Name id={nameId} className={`event-hero__title font-heading${nameHidden ? ' sr-only' : ''}`}>{movement !== 'off' || accent ? revealWords(name, { accent }) : name}</Name> : null}
+        {name ? <Name id={nameId} className={`event-hero__title font-heading${nameHidden ? ' sr-only' : ''}`}>{movement !== 'off' || accent ? revealWords(name, { accent, accentWords }) : name}</Name> : null}
         {dates || place ? (
           <p className="event-hero__dateline font-data">
             {dates ? <span>{dates}</span> : null}

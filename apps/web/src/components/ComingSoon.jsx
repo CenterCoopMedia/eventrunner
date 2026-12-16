@@ -91,7 +91,7 @@ export default function ComingSoon() {
           class), so it never leaves one word on its last line (#1997). This
           overrides the option for this title by decision; an inline style
           costs no CSS bytes. */}
-      <h1 ref={headlineRef} className="mt-sm font-heading text-nameplate font-semibold text-text-primary" style={{ textWrap: 'balance' }}>{movement !== 'off' || accent ? revealWords(page.headline, { accent }) : page.headline}</h1>
+      <h1 ref={headlineRef} className="mt-sm font-heading text-nameplate font-semibold text-text-primary" style={{ textWrap: 'balance' }}>{movement !== 'off' || accent ? revealWords(page.headline, { accent, accentWords: theme?.headlineAccentWords }) : page.headline}</h1>
       {dates || place ? (
         <p className="mt-md border-t-hairline border-t-rule-hairline pt-md font-data text-lead text-text-primary">
           {dates ? <time>{dates}</time> : null}
