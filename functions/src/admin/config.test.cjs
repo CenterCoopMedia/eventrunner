@@ -72,12 +72,13 @@ function fakeDb(seed = {}) {
     const key = `${col}/${id}`;
     return {
       _key: key,
+      id,
       async get() {
         const data = docs.get(key);
         return { exists: data !== undefined, data: () => data };
       },
-      async set(data) {
-        applySet(key, data);
+      async set(data, options) {
+        applySet(key, options?.merge ? { ...docs.get(key), ...data } : data);
       },
     };
   }
@@ -142,6 +143,10 @@ function fakeDb(seed = {}) {
           set(ref, data) {
             ops.push({ key: ref._key, data });
           },
+          create(ref, data) {
+            if (docs.has(ref._key)) throw new Error(`already exists: ${ref._key}`);
+            ops.push({ key: ref._key, data });
+          },
         };
         const result = await fn(tx);
         if ([...reads].some(([key, v]) => versionOf(key) !== v)) continue;
@@ -181,8 +186,28 @@ function makeDeps(seed = {}) {
       },
     },
     getConfig: async () => ({ bootstrap: { adminEmails: [ADMIN_EMAIL] } }),
+    // No site publisher unless a test configures one.
+    env: {},
     now: () => NOW,
     log: { warn() {}, error() {} },
+  };
+}
+
+// A site publisher as deploy-client.yml configures it, and its Cloud Run API
+// at the network boundary: each invoke is recorded and answered as started.
+function withPublisher(deps) {
+  const invokes = [];
+  return {
+    ...deps,
+    env: { EVENT_SITE_PUBLISHER_JOB: 'site-publisher', EVENT_FIREBASE_PROJECT_ID: 'demo-project', EVENT_FIREBASE_REGION: 'us-central1' },
+    fetchImpl: async (url, init) => {
+      if (String(url).includes('metadata.google.internal')) {
+        return new Response(JSON.stringify({ access_token: 'token' }), { status: 200 });
+      }
+      invokes.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : null });
+      return new Response(JSON.stringify({ metadata: { name: 'executions/run-1' } }), { status: 200 });
+    },
+    invokes,
   };
 }
 
@@ -504,6 +529,49 @@ test('a valid theme write lands with stamps, audit row, and admin log', async ()
     email: ADMIN_EMAIL,
     at: new Date(NOW),
   });
+});
+
+test('a saved theme, event or features doc asks the site publisher for one rebuild', async () => {
+  for (const [create, body, docId, seed] of [
+    [createUpdateThemeHandler, { theme: validTheme() }, 'theme', {}],
+    [eventHandler, { event: { changes: { tagline: 'New tagline' }, expected: { tagline: null } } }, 'event', {}],
+    [featuresHandler, { features: { changes: { schedule: false }, expected: { schedule: true } } }, 'features',
+      { 'config/features': { schedule: true } }],
+  ]) {
+    const deps = withPublisher(makeDeps(seed));
+    const res = makeRes();
+    await create(deps)(makeReq(body), res);
+    assert.equal(res.statusCode, 200, docId);
+    const rows = deps.db.rows('cmsPublishQueue');
+    assert.equal(rows.length, 1, `${docId}: one queue row, written with the save`);
+    assert.equal(rows[0].config, docId);
+    assert.equal(rows[0].requestedBy, ADMIN_EMAIL);
+    assert.equal(deps.invokes.length, 1, `${docId}: one publisher invoke`);
+    assert.match(deps.invokes[0].url, /\/jobs\/site-publisher:run$/);
+    assert.equal(res.body.publisher.status, 'invoked');
+    assert.equal(typeof res.body.queueId, 'string');
+  }
+});
+
+test('a save with no publisher, a badges save and a refused save request no rebuild', async () => {
+  const off = makeDeps();
+  const res = makeRes();
+  await createUpdateThemeHandler(off)(makeReq({ theme: validTheme() }), res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { docPath: 'config/theme' });
+  assert.equal(off.db.rows('cmsPublishQueue').length, 0);
+
+  const badges = withPublisher(makeDeps());
+  await createUpdateBadgesHandler(badges)(makeReq({ badges: validBadges() }), makeRes());
+  assert.equal(badges.db.rows('cmsPublishQueue').length, 0);
+  assert.equal(badges.invokes.length, 0);
+
+  const refused = withPublisher(makeDeps());
+  const refusedRes = makeRes();
+  await createUpdateThemeHandler(refused)(makeReq({ theme: { colors: { primary: 'not-a-color' } } }), refusedRes);
+  assert.equal(refusedRes.statusCode, 400);
+  assert.equal(refused.db.rows('cmsPublishQueue').length, 0);
+  assert.equal(refused.invokes.length, 0);
 });
 
 test('a preset-only theme publishes with a full colors map', async () => {

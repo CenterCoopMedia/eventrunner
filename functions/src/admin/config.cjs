@@ -78,6 +78,12 @@ const {
 const { findThemeContrastFailures, resolveLegacyColors, themePresetId } = require('shared/theme');
 const { lifecycleStampErrors } = require('./lifecycleStamps.cjs');
 const { VENUE_MAP_RESETTABLE_KEYS } = require('shared/venue');
+const { publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier } = require('../cms/publisher.cjs');
+
+// The config docs the site build bakes into its snapshot for first paint
+// (scripts/publish-site.cjs readSiteDocs). A save of one asks the site
+// publisher for a rebuild, so first paint never shows the previous settings.
+const SNAPSHOT_CONFIG_DOCS = new Set(['event', 'features', 'theme']);
 
 /** The shared event checks, plus the lifecycle stamps this endpoint saves. */
 function validateEventWithStamps(event) {
@@ -544,11 +550,11 @@ async function removedPlaceReferences({ db, tx, stored, written }) {
  *
  * @param {{ db: FirebaseFirestore.Firestore, docId: string, payload: object,
  *           expected?: object, actor: { uid: string, email: string, tier?: 'operator'|'staff' },
- *           now?: () => number }} args
+ *           now?: () => number, rebuild?: FirebaseFirestore.DocumentReference|null }} args
  * @returns {Promise<{ ok: true, docPath: string } |
  *                    { ok: false, status: 400|403|409, code: string, message: string }>}
  */
-async function applyConfigWrite({ db, docId, payload, expected, actor, now = Date.now }) {
+async function applyConfigWrite({ db, docId, payload, expected, actor, now = Date.now, rebuild = null }) {
   const tier = actor?.tier === 'operator' ? 'operator' : 'staff';
   const validate = WRITABLE_CONFIG_DOCS[docId];
   if (!validate) {
@@ -742,6 +748,14 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
       if (docId === 'theme' || docId === 'event') await requireAvailableMediaReferences({ db, tx, fields: written });
       const at = new Date(now());
       writeConfigVersion({ tx, ref, historyRef, docPath, fields: written, at, actor });
+      // The publish-queue row that carries the site rebuild's status, written
+      // with the save as cmsSetSiteLaunch writes one (functions/src/cms/launch.cjs).
+      if (rebuild) {
+        tx.create(rebuild, {
+          status: 'done', request: {}, config: docId, progress: {}, plannedChunks: 0,
+          requestedBy: actor.email, requestedAt: at, updatedAt: at, finishedAt: at,
+        });
+      }
       return at.toISOString();
     });
   } catch (err) {
@@ -769,9 +783,13 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
  * @param {{ db: object,
  *           auth: { verifyIdToken: (t: string) => Promise<object> },
  *           getConfig: () => Promise<object>,
+ *           env?: Record<string, string|undefined>, fetchImpl?: typeof fetch,
+ *           notifyOperator?: (event: object) => Promise<unknown>,
  *           now?: () => number, log?: Pick<Console, 'warn'|'error'> }} deps
  */
-function createConfigWriteHandler({ docId, action }, { db, auth, getConfig, now = Date.now, log = console }) {
+function createConfigWriteHandler({ docId, action }, {
+  db, auth, getConfig, env = process.env, fetchImpl, notifyOperator, now = Date.now, log = console,
+}) {
   // An unknown doc id falls to the strictest tier; applyConfigWrite then
   // refuses it by name, so the two refusals agree on who gets past the gate.
   const tier = CONFIG_DOC_TIERS[docId] ?? 'operator';
@@ -797,9 +815,13 @@ function createConfigWriteHandler({ docId, action }, { db, auth, getConfig, now 
     // The tier rides on the actor: a staff CHANGE to an operator-only key is
     // refused inside the transaction, by name, against the stored values.
     const actor = { uid: gate.uid, email: gate.email, tier: gate.tier };
+    // Only a site with a publisher gets a queue row; elsewhere the next deploy
+    // rebuilds the snapshot (docs/DEPLOY_RUNBOOK.md, site publisher).
+    const rebuild = SNAPSHOT_CONFIG_DOCS.has(docId) && resolvePublisherConfig(env).configured
+      ? db.collection('cmsPublishQueue').doc() : null;
     let result;
     try {
-      result = await applyConfigWrite({ db, docId, payload, expected, actor, now });
+      result = await applyConfigWrite({ db, docId, payload, expected, actor, now, rebuild });
     } catch (err) {
       log.error(`${action} write failed`, err);
       return internal(res, 'The configuration could not be saved. Keep this page open and contact support for help.');
@@ -812,7 +834,15 @@ function createConfigWriteHandler({ docId, action }, { db, auth, getConfig, now 
     } catch (err) {
       log.warn('admin_logs write failed', err);
     }
-    res.status(200).json({ docPath: result.docPath, ...(docId === 'event' ? { updatedAt: result.updatedAt } : {}) });
+    // Fail-soft, as after a content publish: the save committed, and a failed
+    // rebuild alerts the operator; visitors read the live document meanwhile.
+    const publisher = rebuild
+      ? await requestSitePublish({ db, queueId: rebuild.id, env, fetchImpl, notifyOperator, now, log }) : undefined;
+    res.status(200).json({
+      docPath: result.docPath,
+      ...(docId === 'event' ? { updatedAt: result.updatedAt } : {}),
+      ...(rebuild ? { queueId: rebuild.id, publisher } : {}),
+    });
   };
 }
 
@@ -839,13 +869,13 @@ function buildHandlers() {
     const { getAuth } = require('firebase-admin/auth');
     const { getEventConfig } = require('../core/config.cjs');
     const db = getDb();
-    return { db, auth: getAuth(), getConfig: () => getEventConfig({ db }) };
+    return withPublisherNotifier({ db, auth: getAuth(), getConfig: () => getEventConfig({ db }) });
   };
 
   const { withEventCors } = require('../core/http.cjs');
 
   const expose = (create) =>
-    onRequest({ region }, withEventCors(async (req, res) => {
+    onRequest({ region, secrets: publisherNotificationSecrets() }, withEventCors(async (req, res) => {
       await create(buildDeps())(req, res);
     }));
 
