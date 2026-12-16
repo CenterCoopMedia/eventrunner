@@ -195,6 +195,19 @@ test('a banner picture takes the new description and drops the translated one fo
   assert.deepEqual(replace(true).next.translations, doc.translations);
 });
 
+test('a picture for dark mode is replaced and leaves the day picture\'s description alone (issue 2055)', () => {
+  const day = 'cms-images/day/hall.jpg';
+  const block = { blockType: 'image', url: day, darkUrl: source, alt: 'The hall', caption: 'Doors at nine' };
+  const page = { comingSoonPage: { image: day, imageDark: source, alt: 'The hall' } };
+  const args = { source: { id: 'old', path: source, alt: 'Old' }, target: { id: 'new', path: target, alt: 'New' }, bucket: bucketName, keepDescription: false };
+  const hero = replaceImageFields({ ...args, collection: 'cmsContent', id: 'hero__image', doc: block, expected: ['darkUrl'] });
+  assert.deepEqual([hero.changed, hero.failed], [['darkUrl'], []]);
+  assert.deepEqual(hero.next, { ...block, darkUrl: target });
+  const soon = replaceImageFields({ ...args, collection: 'config', id: 'event', doc: page, expected: ['comingSoonPage.imageDark'] });
+  assert.deepEqual([soon.changed, soon.failed], [['comingSoonPage.imageDark'], []]);
+  assert.deepEqual(soon.next.comingSoonPage, { ...page.comingSoonPage, imageDark: target });
+});
+
 test('a timeline image without replacement alt text refuses the whole request before any writes', async () => {
   const { db, call } = fixture();
   const timelineSource = 'cms-images/old/edition.png';

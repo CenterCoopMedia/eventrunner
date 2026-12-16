@@ -3,7 +3,7 @@
 // bundle carries no image layout for the pages that do not.
 import { useRef } from 'react';
 import { useOverlayOpacity } from '../lib/useOverlayOpacity.js';
-import { useDecodedReveal, useSizedImageSources } from '../lib/useImageSizeSrcSet.js';
+import { useDecodedReveal, useModePicture } from '../lib/useImageSizeSrcSet.js';
 import { imageAspect } from '../lib/mediaSource.js';
 
 // The original upload (the srcset's last candidate, #333) leaves the list
@@ -20,7 +20,7 @@ function withoutOriginal(srcSet) {
   return wide ? copies.join(', ') : srcSet;
 }
 
-export default function ComingSoonImageLayout({ page, image, details, footer, look = false }) {
+export default function ComingSoonImageLayout({ page, image, details, footer, look = false, modePolicy }) {
   const layout = page.imageLayout;
   const background = layout === 'background';
   const focus = { objectPosition: `${page.imageFocusX}% ${page.imageFocusY}%` };
@@ -30,8 +30,9 @@ export default function ComingSoonImageLayout({ page, image, details, footer, lo
   // behind the page it shows only whole. No fetch priority: the Firebase
   // SDK, and with it a staff member opening the site, waits for such a
   // picture (lib/firebaseLoader.js).
-  const art = useSizedImageSources(page.image);
-  const reveal = useDecodedReveal(`${art.src}|${art.srcSet}`);
+  // On a dark page the picture made for dark takes its place (#2055).
+  const { day: art, source: night } = useModePicture(page.image, page.imageDark, modePolicy);
+  const reveal = useDecodedReveal(`${art.src}|${art.srcSet}|${night?.srcSet ?? ''}`);
   const sized = {
     // A library path waits for its manifest (src undefined until then); any
     // other value keeps the URL ComingSoon resolved.
@@ -57,12 +58,18 @@ export default function ComingSoonImageLayout({ page, image, details, footer, lo
     : '(min-width: 768px) 50vw, 100vw';
   // Behind the page only; a picture beside the text is the main picture.
   const hidden = reveal.shown ? null : { opacity: 0 };
+  const shown = (img, sizes) => night ? (
+    <picture className="contents">
+      <source media={night.media} srcSet={withoutOriginal(night.srcSet)} sizes={sizes} />
+      {img}
+    </picture>
+  ) : img;
 
   return (
     <div ref={rootRef} className={`coming-soon ${background ? `coming-soon--behind ${look ? 'coming-soon--look ' : ''}relative isolate ` : ''}flex min-h-screen min-h-svh flex-col bg-surface text-text-primary`}>
       {background ? (
         <>
-          <img {...sized} sizes={art.srcSet ? behindSizes : undefined} className="absolute inset-0 -z-10 h-full w-full object-cover" style={{ ...focus, ...hidden }} />
+          {shown(<img {...sized} sizes={art.srcSet ? behindSizes : undefined} className="absolute inset-0 -z-10 h-full w-full object-cover" style={{ ...focus, ...hidden }} />, behindSizes)}
           <div aria-hidden="true" className="absolute inset-0 -z-10 bg-surface" style={{ opacity: overlay }} />
         </>
       ) : null}
@@ -71,12 +78,12 @@ export default function ComingSoonImageLayout({ page, image, details, footer, lo
           {background ? details : (
             <div className="grid items-center gap-xl md:grid-cols-2">
               {/* First in reading order, so it stacks above the text on a phone. */}
-              <img
+              {shown(<img
                 {...sized}
                 sizes={art.srcSet ? besideSizes : undefined}
-                className={`aspect-video w-full rounded-brand bg-surface-alt object-cover md:aspect-[4/5]${layout === 'right' ? ' md:order-last' : ''}`}
+                className={`${night ? 'coming-soon__night' : 'bg-surface-alt'} aspect-video w-full rounded-brand object-cover md:aspect-[4/5]${layout === 'right' ? ' md:order-last' : ''}`}
                 style={focus}
-              />
+              />, besideSizes)}
               <div className="min-w-0">{details}</div>
             </div>
           )}

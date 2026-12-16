@@ -11,6 +11,7 @@
 // original then loads as the src.
 import { useEffect, useState } from 'react';
 import { imageBlockSources, imageSizeSrcSet, peekImageSizeSrcSet } from './mediaSource.js';
+import { THEME_MODE_POLICIES } from 'shared/themeAppearance';
 
 /**
  * @param {unknown} path the original's object path
@@ -123,6 +124,46 @@ export function useSizedImageSources(url) {
     pending: display.pending,
     onError: () => {
       display.onError();
+    },
+  };
+}
+
+/**
+ * A picture with a version made for dark mode (#2055): the day picture's
+ * sources, and the `<source>` that shows the night one on a dark page.
+ * The page's HTML chooses, so the prerendered page and its preload ask
+ * for one picture only, and a site that follows the reader's system
+ * switches with it. A site that is always light never names the night
+ * picture; one that is always dark always shows it. Both wait for their
+ * display sizes, so neither original starts to download first.
+ *
+ * @param {unknown} dayUrl the picture's url
+ * @param {unknown} nightUrl the picture for dark, or nothing
+ * @param {unknown} modePolicy config/theme.mode
+ * @returns {{ day: ReturnType<typeof useSizedImageSources>,
+ *   source: { media: string, srcSet: string|undefined }|null }}
+ */
+export function useModePicture(dayUrl, nightUrl, modePolicy) {
+  const policy = THEME_MODE_POLICIES.includes(modePolicy) ? modePolicy : 'light';
+  const shown = typeof nightUrl === 'string' && nightUrl.trim() && dayUrl && policy !== 'light' ? nightUrl.trim() : null;
+  const day = useSizedImageSources(dayUrl);
+  const night = useSizedImageSources(shown);
+  if (!shown) return { day, source: null };
+  const pending = day.pending || night.pending;
+  return {
+    day: {
+      ...day,
+      pending,
+      src: pending ? undefined : day.src,
+      onError: () => {
+        night.onError();
+        day.onError();
+      },
+    },
+    source: {
+      media: policy === 'dark' ? 'all' : '(prefers-color-scheme: dark)',
+      srcSet: pending ? undefined : night.srcSet ?? night.src,
+      path: night.path,
     },
   };
 }

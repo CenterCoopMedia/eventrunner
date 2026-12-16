@@ -51,6 +51,7 @@ describe('valueFieldsOf', () => {
   it('is unaffected for a type with no order field of its own', () => {
     expect(valueFieldsOf('image').map((f) => f.id)).toEqual([
       'url',
+      'darkUrl',
       'alt',
       'caption',
       'credit',

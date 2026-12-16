@@ -209,7 +209,9 @@ describe('AdminContentBlockEditor value fields', () => {
 
     // ImagePicker's own affordance — a bare TextField never renders this.
     const content = within(screen.getByRole('heading', { name: 'Content', level: 2 }).closest('section'));
-    expect(content.getByRole('button', { name: /choose or upload/i })).toBeInTheDocument();
+    // The home hero's picture has a second picker, for dark mode (#2055).
+    expect(content.getAllByRole('button', { name: /choose or upload/i })).toHaveLength(2);
+    expect(content.getByRole('textbox', { name: 'Image for dark mode (optional)' })).toHaveValue('');
     const urlInput = content.getByRole('textbox', { name: 'Image' });
     expect(urlInput).not.toHaveAttribute('type', 'url');
     expect(screen.queryByLabelText('Image size')).not.toBeInTheDocument();
@@ -233,7 +235,7 @@ describe('AdminContentBlockEditor value fields', () => {
     const content = within(screen.getByRole('heading', { name: 'Content', level: 2 }).closest('section'));
     const alt = content.getByLabelText('Alt text');
     const choose = (name) => {
-      fireEvent.click(content.getByRole('button', { name: /choose or upload/i }));
+      fireEvent.click(content.getAllByRole('button', { name: /choose or upload/i })[0]);
       fireEvent.click(screen.getByRole('button', { name }));
     };
 

@@ -328,6 +328,19 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
               </div>
             );
           }
+          // Only the home hero draws a picture for dark mode (#2055). It
+          // shares the day picture's description, so a pick leaves alt.
+          if (blockTypeId === 'image' && field.id === 'darkUrl') {
+            if (!fixedHero) return null;
+            return (
+              <div key={field.id} className="sm:col-span-2">
+                <ImagePicker help={hint} label={label} folder="cms-images" value={value}
+                  onChange={(next) => onChange(field.id, next)}
+                  onSelectionChange={(next) => onChange(field.id, next)}
+                  error={error} />
+              </div>
+            );
+          }
           // Only the image block's `url` and a banner's `image` name a
           // Storage object path — route them through the media
           // library picker, exactly as AdminBranding's logo slots do. cta and

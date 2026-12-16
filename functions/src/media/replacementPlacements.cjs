@@ -19,6 +19,8 @@ function imagePlacements(collection, id, doc) {
   switch (collection.replace(/_drafts$/, '')) {
     case 'cmsContent':
       if (doc?.blockType === 'image') add(['url'], 'library');
+      // The picture for dark mode shares the day picture's description.
+      if (doc?.blockType === 'image') add(['darkUrl']);
       if (doc?.blockType === 'banner') add(['image'], 'alt');
       if (doc?.blockType === 'gallery' && Array.isArray(doc.images)) {
         doc.images.forEach((_, index) => add(['images', index, 'url'], 'alt'));
@@ -46,6 +48,7 @@ function imagePlacements(collection, id, doc) {
         add(['seo', 'defaultOgImagePath']);
         add(['venue', 'map', 'image'], 'library');
         add(['comingSoonPage', 'image'], 'alt');
+        add(['comingSoonPage', 'imageDark']);
       }
       break;
   }

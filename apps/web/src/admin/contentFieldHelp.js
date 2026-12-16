@@ -54,6 +54,7 @@ const FIELD_HINTS = Object.freeze({
   richtext: { value: 'Write the page text and use the toolbar to add headings, lists or links.' },
   image: {
     url: 'Choose or upload the picture for this content block.',
+    darkUrl: 'Shown in place of the image when the site is dark, under the same alt text. Leave it empty to use the image in both modes.',
     alt: 'Describe the picture for people who cannot see it.',
     caption: 'Leave this blank to use the caption from the media library.',
     credit: 'Name the photographer or source here. Leave this blank to use the credit from the media library.',

@@ -20,7 +20,7 @@ import { REPLACED_IMAGE_NOTE, replacedImageText, replacedImageTranslations, repl
 
 // Both entry points edit cmsContent/hero__<field>. Theme configuration never
 // holds a second copy. Read merged live/draft rows, as the content editor does.
-const EDITED_FIELDS = ['url', 'alt', 'caption', 'credit', 'captionMode', 'captionAlign'];
+const EDITED_FIELDS = ['url', 'darkUrl', 'alt', 'caption', 'credit', 'captionMode', 'captionAlign'];
 
 export default function HomeHeroImageEditor({ page, rows, ready, disabled = false, branding = false, onEditStateChange }) {
   const call = useAdminApi();
@@ -87,6 +87,11 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
     setStatus('');
     const cleanValues = { ...values, url: values.url.trim(), alt: values.alt.trim() };
     const fields = { url: cleanValues.url, alt: cleanValues.alt };
+    // The picture for dark mode (#2055) is sent only when edited here, so
+    // a save never clears one set from the content editor.
+    const darkUrl = typeof values.darkUrl === 'string' ? values.darkUrl.trim() : '';
+    if (edit !== null && darkUrl !== String(baseline?.darkUrl ?? '').trim()) fields.darkUrl = darkUrl || DELETE_FIELD_SENTINEL;
+    cleanValues.darkUrl = darkUrl;
     for (const key of ['captionMode', 'captionAlign']) {
       if (values[key]) fields[key] = values[key];
       else if (baseline?.[key] || image?.current?.[key]) fields[key] = DELETE_FIELD_SENTINEL;
@@ -195,6 +200,16 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
         />
         {replacesStoredImage(image?.current?.url, values.url) ? <p className="text-admin-sm">{REPLACED_IMAGE_NOTE}</p> : null}
         {values.url ? (
+          <ImagePicker help="Shown in place of the image when the site is dark, under the same alt text. Leave it empty to use the image in both modes."
+            label="Image for dark mode (optional)"
+            folder="cms-images"
+            value={values.darkUrl ?? ''}
+            onChange={(value) => change('darkUrl', value)}
+            onSelectionChange={(value) => change('darkUrl', value)}
+            error={fieldErrors.get('darkUrl')}
+          />
+        ) : null}
+        {values.url ? (
           <div className="grid gap-sm sm:grid-cols-2">
             <TextField help="Leave this blank to use the caption from the media library."
               label="Caption (optional)"
@@ -233,7 +248,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
       <EditConflictNotice
         conflict={editConflict.conflict}
         latest={image?.current}
-        labels={{ url: branding ? 'Homepage hero image' : 'Hero image', alt: 'Alt text', caption: 'Caption (optional)', credit: 'Credit (optional)' }}
+        labels={{ url: branding ? 'Homepage hero image' : 'Hero image', darkUrl: 'Image for dark mode', alt: 'Alt text', caption: 'Caption (optional)', credit: 'Credit (optional)' }}
         timeZone={eventConfig?.timezone}
         busy={busy || unconfirmed}
         onSaveMine={() => {

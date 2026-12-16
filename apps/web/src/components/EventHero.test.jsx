@@ -43,6 +43,43 @@ describe('EventHero artwork', () => {
     expect(screen.getByText('The registration hall.')).toHaveClass('event-hero__caption');
   });
 
+  describe('a picture made for dark (issue 2055)', () => {
+    const NIGHT = 'cms-images/d4e5f6/hall-night.jpg';
+    beforeEach(() => {
+      stubManifests({ [IMAGE.url]: readyManifest(IMAGE.url, 2400), [NIGHT]: readyManifest(NIGHT, 2400) });
+    });
+
+    it.each([
+      ['system', '(prefers-color-scheme: dark)'],
+      ['dark', 'all'],
+    ])('names it in a source for a %s site, after both sizes are known', async (modePolicy, media) => {
+      const { container } = render(<EventHero name="Summit" modePolicy={modePolicy} image={{ ...IMAGE, darkUrl: NIGHT }} />);
+      const img = screen.getByAltText(IMAGE.alt);
+      // Neither picture is asked for before its display sizes are read.
+      expect(img).not.toHaveAttribute('src');
+      expect(container.querySelector('source')).not.toHaveAttribute('srcset');
+      await waitFor(() => {
+        expect(container.querySelector('source')).toHaveAttribute('srcset');
+        expect(img).toHaveAttribute('srcset');
+      });
+      const source = container.querySelector('source');
+      expect(source.parentElement.tagName).toBe('PICTURE');
+      expect(source).toHaveAttribute('media', media);
+      expect(source.getAttribute('srcset')).toContain(encodeURIComponent('cms-images/d4e5f6/_sizes/'));
+      expect(img.getAttribute('srcset')).toContain(encodeURIComponent('cms-images/a1b2c3/_sizes/'));
+      expect(container.querySelector('.event-hero')).toHaveClass('event-hero--night');
+    });
+
+    it.each([['light'], [undefined]])('is never named for a %s site, nor without one', async (modePolicy) => {
+      const { container } = render(<EventHero name="Summit" modePolicy={modePolicy} image={{ ...IMAGE, darkUrl: NIGHT }} />);
+      await waitFor(() => expect(screen.getByAltText(IMAGE.alt)).toHaveAttribute('srcset'));
+      expect(container.querySelector('picture, source')).toBeNull();
+      expect(container.querySelector('.event-hero--night')).toBeNull();
+      const plain = render(<EventHero name="Summit" modePolicy="dark" image={IMAGE} />);
+      expect(plain.container.querySelector('picture, source')).toBeNull();
+    });
+  });
+
   it('falls back to the original when a size fails to load', async () => {
     render(<EventHero name="Summit" image={IMAGE} />);
     await waitFor(() => expect(screen.getByAltText(IMAGE.alt)).toHaveAttribute('srcset'));

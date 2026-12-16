@@ -39,6 +39,7 @@ const LABELS = {
   'comingSoonPage.headline': 'Headline',
   'comingSoonPage.message': 'Message',
   'comingSoonPage.image': 'Image',
+  'comingSoonPage.imageDark': 'Image for dark mode',
   'comingSoonPage.alt': 'Image description',
   'comingSoonPage.imageLayout': 'Layout',
   'comingSoonPage.imageFade': 'Fade',
@@ -70,6 +71,7 @@ export function toForm(page) {
     headline: str(page?.headline),
     message: str(page?.message),
     image: str(page?.image),
+    imageDark: str(page?.imageDark),
     alt: str(page?.alt),
     imageLayout: ['background', 'left', 'right'].includes(page?.imageLayout) ? page.imageLayout : 'right',
     imageFade: percent(page?.imageFade),
@@ -94,6 +96,7 @@ export function toPage(form) {
     headline: orNull(form.headline),
     message: orNull(form.message),
     image,
+    imageDark: image ? orNull(form.imageDark) : null,
     alt: image ? orNull(form.alt) : null,
     // The picture's settings go with the picture; with no image they clear.
     imageLayout: image ? form.imageLayout : null,
@@ -300,6 +303,17 @@ export default function AdminComingSoon() {
                   onChange={(value) => set('alt', value)}
                   maxLength={COMING_SOON_TEXT_LIMITS.alt}
                   error={errorFor('alt')}
+                />
+              ) : null}
+              {form.image.trim() ? (
+                <ImagePicker
+                  label="Image for dark mode (optional)"
+                  folder="cms-images"
+                  hint="Shown in place of the image when the site is dark, under the same description. Leave it empty to use the image in both modes."
+                  value={form.imageDark}
+                  onChange={(value) => set('imageDark', value)}
+                  onSelectionChange={(value) => set('imageDark', value)}
+                  error={errorFor('imageDark')}
                 />
               ) : null}
               {form.image.trim() ? (

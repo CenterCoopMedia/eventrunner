@@ -402,7 +402,8 @@ test('publishes image dimensions and every image\'s copies', async () => {
       image('hall', hall),
       image('hall-again', hall),
       { ...image('foyer', foyer), section: 'hero' },
-      { ...image('missing', missing), section: 'hero' },
+      // Its picture for dark mode (#2055) is read with the hero's.
+      { ...image('missing', missing), section: 'hero', darkUrl: hall },
       // Reused below the hero, it keeps the hero's place in the read order.
       image('foyer-again', foyer),
       image('external', 'https://example.org/photo.jpg'),
@@ -434,10 +435,11 @@ test('publishes image dimensions and every image\'s copies', async () => {
       return { ok: true, json: async () => manifest };
     },
   });
+  // The hall is a hero's dark picture, so it is read first with the hero's.
   assert.deepEqual(requested.filter((object) => object.endsWith('manifest.json')), [
+    'cms-images/first/_sizes/manifest.json',
     'cms-images/second/_sizes/manifest.json',
     'cms-images/third/_sizes/manifest.json',
-    'cms-images/first/_sizes/manifest.json',
     'speaker-photos/ada/asset-1/_sizes/manifest.json',
   ]);
   // A manifest without a height, or none at all, sends the read to the file.
@@ -454,7 +456,7 @@ test('publishes image dimensions and every image\'s copies', async () => {
     emitted,
     /export const imageDimensions = \{\s+'cms-images\/first\/hall\.jpg': \{\s+width: 1200,\s+height: 800,/,
   );
-  assert.match(emitted, /export const imageSizes = \{\s+'cms-images\/second\/foyer\.webp': \{\s+width: 1200,/);
+  assert.match(emitted, /export const imageSizes = \{\s+'cms-images\/first\/hall\.jpg': \{\s+width: 1200,/);
 });
 
 // Speakers come from the one-way `speakers_public` projection, never from

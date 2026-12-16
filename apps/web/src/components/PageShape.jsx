@@ -88,7 +88,7 @@ function ScheduleShape({ status }) {
   const caption = 'font-data text-caption';
   return (
     <SystemPage pageId="schedule" aboveOnly>
-      <EventHero compact image={demoHero(theme, { compact: true }) ?? getSectionBlocks?.('hero')?.find((block) => block.blockType === 'image')} />
+      <EventHero compact modePolicy={theme?.mode} image={demoHero(theme, { compact: true }) ?? getSectionBlocks?.('hero')?.find((block) => block.blockType === 'image')} />
       <header className="schedule-page-header">
         <div>
           <h1 lang={page?.publicLanguage} className={H1}>{scheduleTitle(page, text)}</h1>

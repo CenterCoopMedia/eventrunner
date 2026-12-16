@@ -60,7 +60,7 @@ describe('AdminComingSoon', () => {
     expect(screen.getByRole('switch', { name: 'Show the pitch button' })).toBeChecked();
     expect(saveBar()).toBeNull();
     expect(previewed.page).toEqual({
-      label: null, headline: null, message: null, image: null, alt: null,
+      label: null, headline: null, message: null, image: null, imageDark: null, alt: null,
       imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
       showRegistration: true, showPitch: true, actionsFirst: false,
     });
@@ -119,7 +119,7 @@ describe('AdminComingSoon', () => {
 
   it('round-trips stored values through the form unchanged', () => {
     const stored = {
-      label: 'Soon', headline: 'May', message: '<p>Hi</p>', image: 'cms-images/a1/x.jpg', alt: 'Hall',
+      label: 'Soon', headline: 'May', message: '<p>Hi</p>', image: 'cms-images/a1/x.jpg', imageDark: 'cms-images/a1/x-night.jpg', alt: 'Hall',
       imageLayout: 'background', imageFade: 20, imageFocusX: 30, imageFocusY: 70,
       showRegistration: false, showPitch: true, actionsFirst: true,
     };
@@ -127,7 +127,7 @@ describe('AdminComingSoon', () => {
     // Beside the text there is no fade; with no picture its settings clear.
     expect(toPage(toForm({ ...stored, imageLayout: 'left' })).imageFade).toBeNull();
     expect(toPage({ ...toForm(stored), image: '' })).toMatchObject({
-      image: null, alt: null, imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
+      image: null, imageDark: null, alt: null, imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
     });
   });
 

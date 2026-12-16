@@ -303,7 +303,7 @@ describe('the stylesheet', () => {
     const offenders = [];
     for (const decl of DECLARATIONS) {
       for (const gradient of gradients(decl.value)) {
-        if (shades(gradient) && !captionContrastGradient(decl, gradient) && !brandBannerGradient(decl, gradient)) {
+        if (shades(gradient) && !captionContrastGradient(decl, gradient) && !brandBannerGradient(decl, gradient) && !nightPictureEdge(decl, gradient)) {
           offenders.push(`${place(decl)} → ${gradient}`);
         }
       }
@@ -340,6 +340,21 @@ function brandBannerGradient(decl, gradient) {
     && stops.length === 2
     && stops[0] === 'rgb(var(--color-accent-rgb))'
     && stops[1] === 'rgb(var(--color-accent-strong-rgb))';
+}
+
+/**
+ * A picture made for dark mode fades into the dark ground at its edges
+ * (#2055). Its mask only sets how much of the picture shows: every stop is
+ * `transparent` or `#000`, so it paints no colour. Only on the night
+ * picture's own selectors in index.css.
+ */
+function nightPictureEdge(decl, gradient) {
+  if (stylesheetFile(decl) !== 'index.css'
+      || !/(event-hero--night|coming-soon__night)/.test(decl.parent.selector)
+      || !['mask-image', '-webkit-mask-image'].includes(decl.prop)) return false;
+  return topLevelParts(gradient)
+    .filter((part) => !/^to\b/.test(part))
+    .every((stop) => /^(transparent|#000)(\s+[\d.]+%)?$/.test(stop));
 }
 
 /** Every gradient function in a value, as its argument text. */

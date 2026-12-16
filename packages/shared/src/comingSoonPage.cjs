@@ -67,6 +67,8 @@ function resolveComingSoonPage(page, eventName) {
     headline: text(source.headline) || eventName,
     message: hasRichText(source.message) ? source.message : null,
     image: image || null,
+    // Shown in the image's place on a dark page (#2055); only with an image.
+    imageDark: image ? text(source.imageDark) || null : null,
     alt: image ? text(source.alt) : '',
     imageLayout: COMING_SOON_IMAGE_LAYOUTS.includes(source.imageLayout) ? source.imageLayout : COMING_SOON_DEFAULT_IMAGE_LAYOUT,
     imageFade: percent(source.imageFade, COMING_SOON_DEFAULT_FADE),

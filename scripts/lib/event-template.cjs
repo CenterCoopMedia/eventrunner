@@ -453,8 +453,9 @@ async function exportTemplate({ db, projectId, pageIds = null, now = Date.now })
     if (referencesStorage(picked.value)) {
       // A block that shows a stored file stays behind; the operator copies
       // the file into the new bucket and adds the block again there.
-      const named = strings(picked.value).find((t) => STORAGE_URL_RE.test(t) || STORAGE_PATH_RE.test(t.trim()));
-      assets.push({ ref: `cmsContent/${doc.id}`, value: storageObjectPath(named) });
+      // Every file it names: a picture can have a second one for dark mode.
+      const named = strings(picked.value).filter((t) => STORAGE_URL_RE.test(t) || STORAGE_PATH_RE.test(t.trim()));
+      for (const value of new Set(named.map(storageObjectPath))) assets.push({ ref: `cmsContent/${doc.id}`, value });
       continue;
     }
     if (picked.dropped.includes('translations')) {

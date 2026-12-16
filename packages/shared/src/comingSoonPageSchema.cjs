@@ -11,7 +11,7 @@ const { MAX_ALT_LENGTH } = require('./imageCaption.cjs');
 const { COMING_SOON_IMAGE_LAYOUTS, COMING_SOON_PERCENT_KEYS, isPlainObject } = require('./comingSoonPage.cjs');
 
 const COMING_SOON_PAGE_KEYS = Object.freeze([
-  'label', 'headline', 'message', 'image', 'alt', 'imageLayout', 'imageFade', 'imageFocusX', 'imageFocusY',
+  'label', 'headline', 'message', 'image', 'imageDark', 'alt', 'imageLayout', 'imageFade', 'imageFocusX', 'imageFocusY',
   'showRegistration', 'showPitch', 'actionsFirst',
 ]);
 const COMING_SOON_TEXT_LIMITS = Object.freeze({ label: 40, headline: 160, message: 4000, alt: MAX_ALT_LENGTH });
@@ -58,6 +58,18 @@ function comingSoonPageErrors(page) {
       errors.push(`comingSoonPage.image: must be under ${MEDIA_LIBRARY_PREFIXES.join(' or ')}; choose the image from the media library`);
     } else if (typeof page.alt !== 'string' || !page.alt.trim()) {
       errors.push('comingSoonPage.alt: describe the image for visitors who cannot see it');
+    }
+  }
+  // The picture for a dark page (#2055) replaces the image there, so it
+  // needs one, and comes from the library the same way.
+  const dark = typeof page.imageDark === 'string' ? page.imageDark.trim() : page.imageDark;
+  if (dark != null && dark !== '') {
+    if (typeof dark !== 'string' || !storageObjectPath(dark)) {
+      errors.push('comingSoonPage.imageDark: must be a storage object path from the media library, not a URL');
+    } else if (!isMediaLibraryPath(storageObjectPath(dark))) {
+      errors.push(`comingSoonPage.imageDark: must be under ${MEDIA_LIBRARY_PREFIXES.join(' or ')}; choose the image from the media library`);
+    } else if (image == null || image === '') {
+      errors.push('comingSoonPage.imageDark: choose the main image first; the dark picture takes its place on a dark page');
     }
   }
   return errors;

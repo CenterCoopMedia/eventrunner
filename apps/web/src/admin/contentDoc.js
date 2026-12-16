@@ -276,6 +276,7 @@ const EDITORIAL_FIELD_LABELS = Object.freeze({
   richtext: { value: 'Text' },
   image: {
     url: 'Image',
+    darkUrl: 'Image for dark mode',
     alt: 'Alt text',
     caption: 'Caption',
     credit: 'Credit',

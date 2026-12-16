@@ -2242,6 +2242,28 @@
   :root[data-mode='dark'] .event-hero__art {
     border: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
   }
+  /* A picture made for dark (#2055) is no plate: it fades into the dark
+     ground on every edge, with no line, softest toward the copy. Only a
+     hero with one carries the class, and only a dark page draws it so;
+     the full-image layout already melts under its scrim. */
+  :root[data-mode='dark'] .event-hero--night .event-hero__art { border: 0; }
+  :root[data-mode='dark'] .event-hero--band.event-hero--night .event-hero__art {
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+  }
+  :root[data-mode='dark'] .event-hero--night:not(.event-hero--image, .event-hero--band) .event-hero__art {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 40%), linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to right, transparent, #000 40%), linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+    mask-composite: intersect;
+  }
+  /* The coming-soon picture beside the text does the same on every edge. */
+  :root[data-mode='dark'] .coming-soon__night {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent), linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent), linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+    mask-composite: intersect;
+  }
   .tabular-nums { font-variant-numeric: tabular-nums; }
   /* The full-image layout: the photograph fills the hero behind the copy,
      under a surface-colored layer whose opacity EventHero sets from the
@@ -2509,6 +2531,11 @@
     .event-hero__media { position: relative; block-size: 14rem; }
     .event-hero__art { inline-size: 100%; block-size: 100%; z-index: 0; }
     .event-hero__veil { display: none; }
+    /* Above the copy on a phone, the night picture fades down into it. */
+    :root[data-mode='dark'] .event-hero--night:not(.event-hero--image, .event-hero--band) .event-hero__art {
+      -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+      mask-image: linear-gradient(to bottom, #000 55%, transparent);
+    }
     .event-hero__tagline { font-size: var(--text-body); }
     .event-hero__caption {
       position: relative;
