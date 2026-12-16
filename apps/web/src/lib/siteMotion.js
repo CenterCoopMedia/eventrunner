@@ -23,6 +23,7 @@
 //   data-specks         a layer of specks that pauses when off screen
 
 import './siteMotion.css';
+import { observeSize } from './observeSize.js';
 
 const REVEAL = '[data-reveal], [data-reveal-group] > *';
 const MOTION_QUERY = '(prefers-reduced-motion: no-preference)';
@@ -135,14 +136,9 @@ function followHeader(root) {
   const view = doc.defaultView;
   const header = root.querySelector('#site-top');
   if (!header || !view) return () => {};
-  const measure = (size) => root.style.setProperty('--site-header-block', `${Math.ceil(size ?? header.offsetHeight)}px`);
-  let headerSize = null;
-  if (typeof view.ResizeObserver === 'function') {
-    headerSize = new view.ResizeObserver(([entry]) => measure(entry.borderBoxSize?.[0]?.blockSize));
-    headerSize.observe(header);
-  } else {
-    measure();
-  }
+  const measure = () => root.style.setProperty('--site-header-block', `${Math.ceil(header.getBoundingClientRect().height)}px`);
+  measure();
+  const headerSize = observeSize(header, measure);
   let sentinel = null;
   let scrolled = null;
   if (typeof view.IntersectionObserver === 'function') {
@@ -158,7 +154,7 @@ function followHeader(root) {
     scrolled.observe(sentinel);
   }
   return () => {
-    headerSize?.disconnect();
+    headerSize.disconnect();
     scrolled?.disconnect();
     sentinel?.remove();
     root.removeAttribute('data-scrolled');
