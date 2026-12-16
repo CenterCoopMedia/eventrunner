@@ -238,7 +238,11 @@ export function AuthProvider({ children }) {
     async () => {
       if (loading) return (await signInRequests()).askAgainWhenReady();
       const { auth, signInWithPopup, GoogleAuthProvider } = await loadFirebase();
-      return signInWithPopup(auth, new GoogleAuthProvider());
+      try {
+        return await signInWithPopup(auth, new GoogleAuthProvider());
+      } catch (error) {
+        throw (await signInRequests()).keepGoogleForLink(error, GoogleAuthProvider);
+      }
     },
     [loading],
   );

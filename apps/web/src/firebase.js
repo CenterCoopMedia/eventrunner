@@ -14,7 +14,7 @@ import { restartFirestoreNetwork } from './lib/firestoreNetwork.js';
 import { mountedProjectId } from './lib/eventBrowserState.js';
 import { emulatorPorts, useEmulators, appCheckSiteKey } from './lib/firebaseSettings.js';
 
-export { GoogleAuthProvider, onAuthStateChanged, signInWithCustomToken, signInWithPopup, signOut } from 'firebase/auth';
+export { GoogleAuthProvider, linkWithCredential, onAuthStateChanged, signInWithCustomToken, signInWithPopup, signOut } from 'firebase/auth';
 export { collection, doc, getDoc, getDocFromServer, getDocs, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 
 // The build sets VITE_SIGN_IN_DOMAIN to the site's own domain when Google

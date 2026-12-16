@@ -118,6 +118,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
   const [rateLimitMessage, setRateLimitMessage] = useState(null); // 429 w/o a countdown hint
   const [busy, setBusy] = useState(null); // null | 'send' | 'verify' | 'google'
   const [error, setError] = useState(null); // { field: 'email'|'code'|null, message }
+  const [linkNotice, setLinkNotice] = useState(false); // Google waits for this address's code
 
   const errorRef = useRef(null);
   const codeInputRef = useRef(null);
@@ -155,6 +156,11 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
       });
       return;
     }
+    await sendCodeTo(address);
+  }
+
+  // Resolves true when the code was sent.
+  async function sendCodeTo(address) {
     setBusy('send');
     try {
       const result = await sendOtpCode(address);
@@ -171,6 +177,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
       } else {
         setStep('code');
       }
+      return true;
     } catch (err) {
       if (err instanceof OtpRequestError && err.status === 429) {
         // Friendly rate-limit copy, announced via role="status" below. When
@@ -191,6 +198,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
         // the code step must still be visible.
         failWith(null, err);
       }
+      return false;
     } finally {
       setBusy(null);
     }
@@ -218,12 +226,21 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
 
   async function googleSignIn() {
     setError(null);
+    setLinkNotice(false);
     setBusy('google');
     try {
       await signInWithGoogle();
       showToast(text('Signed in.', 'Sesión iniciada.'));
       onSignedIn?.();
     } catch (err) {
+      // The address already has an account that Google cannot join by
+      // itself. An emailed code proves the address; the code sign-in then
+      // adds Google to that account (keepGoogleForLink).
+      if (err?.code === 'google-link-needed' && allowEmailCode) {
+        setEmail(err.email);
+        if (await sendCodeTo(err.email)) setLinkNotice(true);
+        return;
+      }
       // Closing the popup is a choice, not an error.
       if (
         err?.code !== 'auth/popup-closed-by-user' &&
@@ -326,6 +343,14 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
         </form>
       ) : (
         <form onSubmit={submitCode} noValidate className="space-y-sm">
+          {linkNotice && (
+            <p role="status" className="text-text-primary text-pretty">
+              {text(
+                'This email address already has an account. We emailed you a sign-in code. Enter it below, and Continue with Google will open this account from then on.',
+                'Esta dirección de correo ya tiene una cuenta. Te enviamos un código para iniciar sesión. Escríbelo abajo y, desde entonces, Continuar con Google abrirá esta cuenta.',
+              )}
+            </p>
+          )}
           <p id="signin-code-hint" className="text-text-primary text-pretty">
             We emailed a six-digit code to <strong>{email}</strong>. Enter it
             here within {expiresInMinutes} minutes.
@@ -420,6 +445,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
               onClick={() => {
                 setStep('email');
                 setError(null);
+                setLinkNotice(false);
                 setChallengeId(null);
                 setExpiresAt(null);
                 setRetryAt(null);
