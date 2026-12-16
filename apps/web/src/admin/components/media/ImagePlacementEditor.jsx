@@ -1,5 +1,6 @@
 import { CAPTION_ALIGNMENTS, CAPTION_MODES } from 'shared/imageCaption';
 import EventHero from '../../../components/EventHero.jsx';
+import { useEventConfig } from '../../../contexts/EventConfigContext.jsx';
 import ImageBlock from '../../../components/blocks/ImageBlock.jsx';
 import { contentFieldHelp } from '../../contentFieldHelp.js';
 import { SelectField } from '../formControls.jsx';
@@ -43,11 +44,15 @@ export function ImagePlacementFields({ values, onChange, errorFor }) {
 }
 
 export function ImagePlacementPreview({ image, hero, eventName, children }) {
+  // The hero preview follows the site's mode, as the public hero does, so
+  // a picture for dark mode shows here when the site is dark.
+  const { publicTheme, theme } = useEventConfig();
+  const modePolicy = (publicTheme ?? theme)?.mode;
   if (!image.url?.trim() || !image.alt?.trim()) return null;
   return (
     <div role="region" aria-label="Image preview" className="mt-sm min-w-0">
       <p className="mb-2xs text-admin-sm font-semibold text-admin-ink">Image preview</p>
-      {children ?? (hero ? <EventHero name={eventName} image={image} compact={hero === 'schedule'} /> : <ImageBlock block={image} />)}
+      {children ?? (hero ? <EventHero name={eventName} image={image} compact={hero === 'schedule'} modePolicy={modePolicy} /> : <ImageBlock block={image} />)}
     </div>
   );
 }

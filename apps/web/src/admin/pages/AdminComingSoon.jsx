@@ -27,6 +27,8 @@ import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import AdminPageHeader from '../components/adminChrome.jsx';
 import ComingSoonPreview from '../components/ComingSoonPreview.jsx';
+import DroppedDarkImageNote from '../components/DroppedDarkImageNote.jsx';
+import { dropsDarkImage } from '../imageReplacement.js';
 // Loaded with the page, not behind a fallback, so the panels below it
 // never move when it arrives.
 import RichTextEditor from '../components/RichTextEditor.jsx';
@@ -109,6 +111,19 @@ export function toPage(form) {
   };
 }
 
+/**
+ * The form as a save leaves it: a new image takes the loaded image's
+ * picture for dark mode with it, unless staff changed that picture too
+ * (imageReplacement.js).
+ */
+export function withoutDroppedDark(form, loaded) {
+  const drops = dropsDarkImage(
+    { url: loaded?.image, darkUrl: loaded?.imageDark },
+    { url: form.image, darkUrl: form.imageDark },
+  );
+  return drops ? { ...form, imageDark: '' } : form;
+}
+
 /** How many stored fields differ between two forms. */
 function changedFields(a, b) {
   const pageA = toPage(a);
@@ -159,7 +174,9 @@ export default function AdminComingSoon() {
     if (unconfirmedSave) pendingRef.current?.focus();
   }, [unconfirmedSave]);
 
-  const draft = useMemo(() => toPage(form), [form]);
+  const saveForm = withoutDroppedDark(form, baseline.current.form);
+  const droppedDark = saveForm !== form;
+  const draft = useMemo(() => toPage(saveForm), [saveForm]);
   const changedCount = changedFields(form, baseline.current.form);
   const leaveGuard = useUnsavedNavigation(changedCount > 0 || saving, { blocked: saving });
 
@@ -194,7 +211,8 @@ export default function AdminComingSoon() {
     event.preventDefault();
     if (saving) return;
     const loaded = baseline.current;
-    const next = { comingSoonPage: toPage(form) };
+    const saved = withoutDroppedDark(form, loaded.form);
+    const next = { comingSoonPage: toPage(saved) };
     const invalid = fieldErrorList(next.comingSoonPage);
     if (invalid.length > 0) {
       setError({ clientValidation: true, message: 'Check the coming-soon page before saving.', fieldErrors: invalid });
@@ -208,7 +226,8 @@ export default function AdminComingSoon() {
     try {
       await call('updateEventConfig', { event: edit });
       if (baseline.current === loaded) {
-        baseline.current = { form, stored: applySettingsChanges(loaded.stored, edit.changes) };
+        baseline.current = { form: saved, stored: applySettingsChanges(loaded.stored, edit.changes) };
+        if (saved !== form) setForm((current) => (current === form ? saved : current));
       }
       setStatus('Saved. The coming-soon page shows it now.');
       showToast('Coming-soon page saved.', { announce: false });
@@ -310,11 +329,18 @@ export default function AdminComingSoon() {
                   label="Image for dark mode (optional)"
                   folder="cms-images"
                   hint="Shown in place of the image when the site is dark, under the same description. Leave it empty to use the image in both modes."
-                  value={form.imageDark}
+                  value={droppedDark ? '' : form.imageDark}
                   onChange={(value) => set('imageDark', value)}
                   onSelectionChange={(value) => set('imageDark', value)}
                   error={errorFor('imageDark')}
                 />
+              ) : null}
+              {droppedDark ? (
+                <DroppedDarkImageNote onRestore={() => setForm((current) => ({
+                  ...current,
+                  image: baseline.current.form.image,
+                  alt: baseline.current.form.alt,
+                }))} />
               ) : null}
               {form.image.trim() ? (
                 <>

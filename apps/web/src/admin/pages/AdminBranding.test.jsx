@@ -303,6 +303,36 @@ describe('the Homepage hero image field', () => {
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ collection: 'cmsContent', docIds: [photo.id] });
   });
 
+  it('removes the old dark picture with a replaced hero picture, says so, and puts both back (issue 2055)', async () => {
+    const night = { ...photo, darkUrl: 'cms-images/live-night.jpg' };
+    adminSources.cmsContent = [night];
+    fetch.mockResolvedValueOnce(okResponse({ docId: photo.id }));
+    await renderBranding();
+    const darkPicker = () => screen.getByRole('textbox', { name: /Image for dark mode/ });
+    expect(darkPicker()).toHaveValue(night.darkUrl);
+    fireEvent.change(getByLabelText('Homepage hero image'), { target: { value: 'cms-images/new.jpg' } });
+    expect(screen.getByText(/The picture for dark mode was removed with the old picture/)).toBeInTheDocument();
+    expect(darkPicker()).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Put the old picture back' }));
+    expect(getByLabelText('Homepage hero image')).toHaveValue(photo.url);
+    expect(darkPicker()).toHaveValue(night.darkUrl);
+    expect(screen.queryByText(/removed with the old picture/)).not.toBeInTheDocument();
+    fireEvent.change(getByLabelText('Homepage hero image'), { target: { value: 'cms-images/new.jpg' } });
+    fireEvent.change(getByLabelText('Alt text'), { target: { value: 'Guests in the hall' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Draft saved. Publish to show it on your site.');
+    expect(JSON.parse(fetch.mock.calls[0][1].body).fields).toEqual({
+      url: 'cms-images/new.jpg', alt: 'Guests in the hall', caption: '__cms_delete_field__', darkUrl: '__cms_delete_field__',
+    });
+  });
+
+  it('previews the hero in the site’s mode, so a dark site shows its dark picture (issue 2055)', async () => {
+    adminSources.cmsContent = [{ ...photo, darkUrl: 'cms-images/live-night.jpg' }];
+    await renderBranding({ ...PRESET_THEME, mode: 'dark' });
+    const preview = screen.getByRole('region', { name: 'Image preview' });
+    expect(preview.querySelector('source')).toHaveAttribute('media', 'all');
+  });
+
   it('guards local image edits on Branding navigation and reload', async () => {
     adminSources.cmsContent = [photo];
     await renderBranding();

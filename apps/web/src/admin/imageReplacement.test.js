@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { replacedImageText, replacedImageTranslations, replacesStoredImage } from './imageReplacement.js';
+import { blockWithReplacedImage, dropsDarkImage, replacedImageText, replacedImageTranslations, replacesStoredImage } from './imageReplacement.js';
 
 const stored = { url: 'cms-images/a/old.jpg', caption: 'Old stage', credit: 'Old photographer' };
 const RESET = '__reset__';
@@ -49,5 +49,30 @@ describe('translated descriptions when a save replaces the picture', () => {
   it('drops a language left empty', () => {
     const only = { url: 'old.jpg', translations: { es: { alt: 'Escenario' } } };
     expect(replacedImageTranslations(only, only, { image: 'new.jpg' })).toEqual({});
+  });
+});
+
+describe('the picture for dark mode when a save replaces the picture (issue 2055)', () => {
+  const day = { url: 'cms-images/a/old.jpg', darkUrl: 'cms-images/a/old-night.jpg', alt: 'Stage' };
+
+  it('drops the old dark picture with the old picture, unless staff changed it', () => {
+    expect(dropsDarkImage(day, { ...day, url: 'cms-images/b/new.jpg' })).toBe(true);
+    expect(dropsDarkImage(day, { url: 'cms-images/b/new.jpg', darkUrl: 'cms-images/b/new-night.jpg' })).toBe(false);
+    expect(dropsDarkImage(day, { url: 'cms-images/b/new.jpg', darkUrl: '' })).toBe(false);
+    expect(dropsDarkImage(day, day)).toBe(false);
+    expect(dropsDarkImage({ url: day.url }, { url: 'cms-images/b/new.jpg' })).toBe(false);
+  });
+
+  it('sends the reset only when asked for the dark key', () => {
+    const next = { ...day, url: 'cms-images/b/new.jpg' };
+    expect(replacedImageText(day, next, { darkKey: 'darkUrl', reset: RESET })).toEqual({ darkUrl: RESET });
+    expect(replacedImageText(day, next, { reset: RESET })).toEqual({});
+  });
+
+  it('clears the block’s dark picture in the content a save sends', () => {
+    const content = { blockType: 'image', values: { ...day, url: 'cms-images/b/new.jpg' } };
+    expect(blockWithReplacedImage(content, day).values.darkUrl).toBe('');
+    const chosen = { blockType: 'image', values: { ...day, url: 'cms-images/b/new.jpg', darkUrl: 'cms-images/b/new-night.jpg' } };
+    expect(blockWithReplacedImage(chosen, day).values.darkUrl).toBe('cms-images/b/new-night.jpg');
   });
 });

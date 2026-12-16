@@ -131,6 +131,24 @@ describe('AdminComingSoon', () => {
     });
   });
 
+  it('removes the old dark picture with a replaced image, says so, and puts both back on request (issue 2055)', async () => {
+    eventConfig = { name: 'Example Summit', comingSoonPage: { image: 'cms-images/a1/x.jpg', imageDark: 'cms-images/a1/x-night.jpg', alt: 'Hall' } };
+    page();
+    expect(screen.queryByText(/removed with the old picture/)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Image$/), { target: { value: 'cms-images/a1/y.jpg' } });
+    expect(screen.getByText(/The picture for dark mode was removed with the old picture/)).toBeTruthy();
+    expect(previewed.page).toMatchObject({ image: 'cms-images/a1/y.jpg', imageDark: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Put the old picture back' }));
+    expect(screen.queryByText(/removed with the old picture/)).toBeNull();
+    expect(previewed.page).toMatchObject({ image: 'cms-images/a1/x.jpg', imageDark: 'cms-images/a1/x-night.jpg', alt: 'Hall' });
+    expect(saveBar()).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Image$/), { target: { value: 'cms-images/a1/y.jpg' } });
+    fireEvent.change(screen.getByLabelText(/^Image description/), { target: { value: 'Lobby' } });
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(sent()).toBeTruthy());
+    expect(sent().changes).toEqual({ comingSoonPage: { image: 'cms-images/a1/y.jpg', imageDark: null, alt: 'Lobby' } });
+  });
+
   it('offers the layout, fade and focal point once there is a picture, and sends them', async () => {
     eventConfig = { name: 'Example Summit', comingSoonPage: { image: 'cms-images/a1/x.jpg', alt: 'Hall' } };
     page();
