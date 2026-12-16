@@ -210,7 +210,7 @@
   }
 }
 
-@media (min-width: 320px) {
+@media (min-width: 20rem) {
   .admin-overview-workspace .admin-register-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
