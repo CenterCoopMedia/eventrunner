@@ -124,6 +124,22 @@ describe('count-up', () => {
     expect(figure.dataset.countUp).toBe('done');
   });
 
+  it('keeps a live edit that lands on the text the count last wrote', async () => {
+    const frames = [];
+    window.requestAnimationFrame = (callback) => { frames.push(callback); return frames.length; };
+    stop = startSiteMotion(document.documentElement);
+    const figure = document.getElementById('figure');
+    observing(figure).report([[figure, true]]);
+    frames.shift()(1000);
+    frames.shift()(1500);
+    const shown = figure.firstChild.nodeValue;
+    figure.firstChild.nodeValue = shown; // the new published figure
+    await Promise.resolve();
+    frames.shift()?.(10000);
+    expect(figure.textContent).toBe(shown);
+    expect(figure.dataset.countUp).toBe('done');
+  });
+
   it('ends a count on the printed value when the reader turns on reduced motion', () => {
     const frames = [];
     window.requestAnimationFrame = (callback) => { frames.push(callback); return frames.length; };

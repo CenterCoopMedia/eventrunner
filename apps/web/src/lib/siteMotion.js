@@ -85,23 +85,37 @@ function countUp(element, duration) {
   let written = finalText;
   let start = null;
   let frame = 0;
+  // Any write to the figure but the count's own is the page's: a live edit
+  // can land on the very text the count last wrote, so the text alone
+  // cannot tell them apart. The count's own records are taken as it writes.
+  let rewritten = false;
+  const observer = typeof view.MutationObserver === 'function'
+    ? new view.MutationObserver(() => { rewritten = true; })
+    : null;
+  observer?.observe(node, { characterData: true });
+  const write = (text) => {
+    written = text;
+    node.nodeValue = text;
+    observer?.takeRecords();
+  };
+  const leftAlone = () => !rewritten && node.nodeValue === written;
   element.dataset.countUp = 'running';
   const finish = () => {
     if (frame) view.cancelAnimationFrame(frame);
     frame = 0;
-    if (node.nodeValue === written) node.nodeValue = finalText;
+    if (leftAlone()) write(finalText);
+    observer?.disconnect();
     element.dataset.countUp = 'done';
   };
   const step = (now) => {
     frame = 0;
-    if (node.nodeValue !== written) return; // the page rewrote it; leave the new value
+    if (!leftAlone()) { finish(); return; } // the page rewrote it; leave the new value
     start ??= now;
     const t = Math.min(1, (now - start) / duration);
     const eased = 1 - (1 - t) ** 3;
-    written = t >= 1 ? finalText : plan.format(plan.target * eased);
-    node.nodeValue = written;
+    write(t >= 1 ? finalText : plan.format(plan.target * eased));
     if (t < 1) frame = view.requestAnimationFrame(step);
-    else element.dataset.countUp = 'done';
+    else finish();
   };
   frame = view.requestAnimationFrame(step);
   return finish;
