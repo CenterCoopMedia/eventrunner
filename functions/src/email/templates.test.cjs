@@ -293,10 +293,12 @@ test('auth.otp renders the code into both html and text', () => {
     tokenValues: { code: '482913', expiry_minutes: '10' },
     config: CONFIG,
   });
-  assert.ok(out.html.includes('482913'));
-  assert.ok(out.text.includes('482913'));
+  // The code leads the subject and stands alone in its own element and line,
+  // so mail apps detect it and one selection copies all of it.
+  assert.equal(out.subject, '482913 is your sign-in code for Example Summit 2027');
+  assert.match(out.html, /user-select:all;">482913<\/div>/);
+  assert.match(out.text, /\n482913\n/);
   assert.ok(out.text.includes('10 minutes'));
-  assert.ok(out.subject.includes('Example Summit 2027'));
   // {{brand_primary}} substituted into the header band:
   assert.ok(out.html.includes(rgbToHex([29, 78, 122])));
   assert.ok(out.html.includes('help@example.org'));
