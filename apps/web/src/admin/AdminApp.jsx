@@ -357,8 +357,9 @@ export default function AdminApp() {
               </DeferredAdminPage>
             }
           />
-          {/* Under Event settings, so staff reach it (AdminLayout sectionTier). */}
-          <Route path="settings/coming-soon" element={<DeferredAdminPage label="the coming-soon page"><AdminComingSoon /></DeferredAdminPage>} />
+          <Route path="coming-soon" element={<DeferredAdminPage label="the coming-soon page"><AdminComingSoon /></DeferredAdminPage>} />
+          {/* The editor's address until #2090; links already sent keep working. */}
+          <Route path="settings/coming-soon" element={<Navigate to="/admin/coming-soon" replace />} />
           <Route path="features" element={<DeferredAdminPage label="features"><AdminFeatureSettings /></DeferredAdminPage>} />
           <Route path="badges" element={<DeferredAdminPage label="badges"><AdminBadgeSettings /></DeferredAdminPage>} />
           <Route path="registration-form" element={<DeferredAdminPage label="registration form"><AdminRegistrationForm /></DeferredAdminPage>} />

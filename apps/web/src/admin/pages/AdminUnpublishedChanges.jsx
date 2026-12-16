@@ -532,7 +532,7 @@ export default function AdminUnpublishedChanges() {
             ) : null}
             {/* The editor needs no draft counts, so a failed count does not hide it. */}
             {ready || error ? (
-              <Link to="/admin/settings/coming-soon" className={secondaryButtonClass}>
+              <Link to="/admin/coming-soon" className={secondaryButtonClass}>
                 Edit the coming-soon page
               </Link>
             ) : null}

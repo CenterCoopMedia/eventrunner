@@ -559,6 +559,16 @@ describe('admin route gating', () => {
     expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
   });
 
+  it('opens the coming-soon editor under Content for a staff admin, from its old Settings address too', async () => {
+    operatorProbeShouldSucceed = false;
+    currentUser = { uid: 'staff-1', email: 'staff@example.org', getIdToken: async () => 'id-token' };
+    await renderAt('/admin/settings/coming-soon');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Coming-soon page' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Coming-soon page' })).toHaveAttribute('aria-current', 'page');
+  });
+
   it('opens the email log for a staff admin: the log is staff visible', async () => {
     operatorProbeShouldSucceed = false;
     currentUser = { uid: 'staff-1', email: 'staff@example.org', getIdToken: async () => 'id-token' };
@@ -812,7 +822,7 @@ describe('admin route gating', () => {
     currentUser = { uid: 'staff-1', email: 'staff@example.org', getIdToken: async () => 'id-token' };
     await renderAt('/admin/features');
     const refusal = screen.getByRole('heading', { name: 'This section needs operator access' }).parentElement;
-    expect(refusal.textContent).toContain('Overview, Set up your event, Pages, Updates, Timeline, Media, Materials, Version history, Unpublished changes, Sessions, Session pitches, Speakers, Organizations, Attendees, Ticketing, Invoices, Badges, Announcements, Scheduled reminders, Live updates, Email log, Import records, Feedback, Feed moderation, Change requests, Data export and Event');
+    expect(refusal.textContent).toContain('Overview, Set up your event, Pages, Coming-soon page, Updates, Timeline, Media, Materials, Version history, Unpublished changes, Sessions, Session pitches, Speakers, Organizations, Attendees, Ticketing, Invoices, Badges, Announcements, Scheduled reminders, Live updates, Email log, Import records, Feedback, Feed moderation, Change requests, Data export and Event');
     expect(refusal.textContent).not.toMatch(/deployment settings/);
   });
 });

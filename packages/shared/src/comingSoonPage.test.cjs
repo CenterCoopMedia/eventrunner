@@ -12,6 +12,9 @@ test('a site with no saved coming-soon page shows the built-in page', () => {
   for (const page of [undefined, null, {}, { label: '  ', headline: '', message: '<p><br></p>', image: null }]) {
     assert.deepEqual(resolveComingSoonPage(page, 'Example Summit'), {
       label: COMING_SOON_DEFAULT_LABEL,
+      labelSize: 'medium',
+      labelStyle: 'text',
+      labelTilt: 'none',
       headline: 'Example Summit',
       message: null,
       image: null,
@@ -32,6 +35,9 @@ test('a site with no saved coming-soon page shows the built-in page', () => {
 test('saved values replace the built-in text, and the buttons can be hidden', () => {
   const page = {
     label: ' Opening soon ',
+    labelSize: 'large',
+    labelStyle: 'tag',
+    labelTilt: 'left',
     headline: 'See you in May',
     message: '<p>Tickets soon.</p>',
     image: 'cms-images/a1/hall.jpg',
@@ -47,6 +53,9 @@ test('saved values replace the built-in text, and the buttons can be hidden', ()
   };
   assert.deepEqual(resolveComingSoonPage(page, 'Example Summit'), {
     label: 'Opening soon',
+    labelSize: 'large',
+    labelStyle: 'tag',
+    labelTilt: 'left',
     headline: 'See you in May',
     message: '<p>Tickets soon.</p>',
     image: 'cms-images/a1/hall.jpg',
@@ -101,6 +110,12 @@ test('comingSoonPageErrors names a bad layout and out-of-range settings', () => 
     'comingSoonPage.imageFocusY: must be a whole number from 0 to 100, or null',
   ]);
   assert.deepEqual(comingSoonPageErrors({ imageLayout: 'left', imageFade: 0, imageFocusX: 100, imageFocusY: null }), []);
+  assert.deepEqual(comingSoonPageErrors({ labelSize: 'huge', labelStyle: 'sticker', labelTilt: 5 }), [
+    'comingSoonPage.labelSize: must be one of medium, small, large or null',
+    'comingSoonPage.labelStyle: must be one of text, tag, hidden or null',
+    'comingSoonPage.labelTilt: must be one of none, left, right or null',
+  ]);
+  assert.deepEqual(comingSoonPageErrors({ labelSize: 'small', labelStyle: 'hidden', labelTilt: null }), []);
 });
 
 test('a message that is only a divider or a picture is kept, not replaced by the built-in text', () => {

@@ -8,10 +8,12 @@
 
 const { MEDIA_LIBRARY_PREFIXES, isMediaLibraryPath, storageObjectPath } = require('./venueFields.cjs');
 const { MAX_ALT_LENGTH } = require('./imageCaption.cjs');
-const { COMING_SOON_IMAGE_LAYOUTS, COMING_SOON_PERCENT_KEYS, isPlainObject } = require('./comingSoonPage.cjs');
+const {
+  COMING_SOON_IMAGE_LAYOUTS, COMING_SOON_LABEL_CHOICES, COMING_SOON_PERCENT_KEYS, isPlainObject,
+} = require('./comingSoonPage.cjs');
 
 const COMING_SOON_PAGE_KEYS = Object.freeze([
-  'label', 'headline', 'message', 'image', 'imageDark', 'alt', 'imageLayout', 'imageFade', 'imageFocusX', 'imageFocusY',
+  'label', 'labelSize', 'labelStyle', 'labelTilt', 'headline', 'message', 'image', 'imageDark', 'alt', 'imageLayout', 'imageFade', 'imageFocusX', 'imageFocusY',
   'showRegistration', 'showPitch', 'actionsFirst',
 ]);
 const COMING_SOON_TEXT_LIMITS = Object.freeze({ label: 40, headline: 160, message: 4000, alt: MAX_ALT_LENGTH });
@@ -36,8 +38,10 @@ function comingSoonPageErrors(page) {
     if (typeof value !== 'string') errors.push(`comingSoonPage.${key}: must be text or null`);
     else if (value.length > max) errors.push(`comingSoonPage.${key}: must be at most ${max} characters`);
   }
-  if (page.imageLayout != null && !COMING_SOON_IMAGE_LAYOUTS.includes(page.imageLayout)) {
-    errors.push(`comingSoonPage.imageLayout: must be one of ${COMING_SOON_IMAGE_LAYOUTS.join(', ')} or null`);
+  for (const [key, choices] of Object.entries({ imageLayout: COMING_SOON_IMAGE_LAYOUTS, ...COMING_SOON_LABEL_CHOICES })) {
+    if (page[key] != null && !choices.includes(page[key])) {
+      errors.push(`comingSoonPage.${key}: must be one of ${choices.join(', ')} or null`);
+    }
   }
   for (const key of COMING_SOON_PERCENT_KEYS) {
     const value = page[key];

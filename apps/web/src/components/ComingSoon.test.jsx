@@ -57,6 +57,22 @@ describe('ComingSoon', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
+  it('draws the label at a medium size, as a leaning accent tag, or not at all (issue 2090)', () => {
+    const { unmount } = page();
+    expect(screen.getByText('Coming soon')).toHaveClass('text-body', 'text-text-secondary');
+    unmount();
+    state.eventConfig = { ...EVENT, comingSoonPage: { labelStyle: 'tag', labelSize: 'large', labelTilt: 'left' } };
+    const tagged = page();
+    expect(screen.getByText('Coming soon')).toHaveClass('bg-accent', 'text-surface');
+    expect(screen.getByText('Coming soon').style.rotate).toBe('-2deg');
+    expect(screen.getByText('Coming soon').parentElement).toHaveClass('text-lead');
+    tagged.unmount();
+    state.eventConfig = { ...EVENT, comingSoonPage: { labelStyle: 'hidden' } };
+    page();
+    expect(screen.queryByText('Coming soon')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Example Summit' })).toBeInTheDocument();
+  });
+
   it('shows the saved label, headline, message and image, and hides the buttons turned off', async () => {
     state.eventConfig = {
       ...EVENT,

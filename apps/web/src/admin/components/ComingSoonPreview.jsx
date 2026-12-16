@@ -26,8 +26,11 @@ const FALLBACK_SCALE = { desktop: 0.6, phone: 1 };
 const FRAME_RULE = 2;
 const SCOPE_ID = 'admin-coming-soon-preview';
 
-/** @param {{ page: object }} props the unsaved comingSoonPage value */
-export default function ComingSoonPreview({ page }) {
+/**
+ * @param {{ page: object, children?: import('react').ReactNode }} props the
+ *   unsaved comingSoonPage value, and the controls drawn under the preview
+ */
+export default function ComingSoonPreview({ page, children }) {
   const config = useEventConfig();
   const frameConfig = useMemo(
     () => ({ ...config, eventConfig: { ...config.eventConfig, comingSoonPage: page } }),
@@ -99,6 +102,7 @@ export default function ComingSoonPreview({ page }) {
           </EventConfigContext.Provider>
         </AuthContext.Provider>
       </div>
+      {children}
     </section>
   );
 }
