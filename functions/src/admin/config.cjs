@@ -618,6 +618,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
   // two, silently breaking OTP delivery. The transaction body may retry, so
   // it derives its writes from `fields` without mutating it.
   let updatedAt;
+  let rebuilt = false;
   try {
     updatedAt = await db.runTransaction(async (tx) => {
       let opened = fields;
@@ -746,11 +747,18 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
         }
       }
       if (docId === 'theme' || docId === 'event') await requireAvailableMediaReferences({ db, tx, fields: written });
+      // A repeated or concurrent save of the same values changes nothing the
+      // build reads, so it asks for no second rebuild.
+      rebuilt = false;
+      if (rebuild) {
+        const before = await tx.get(ref);
+        rebuilt = !isDeepStrictEqual(stripStamps(before.exists ? before.data() : {}), stripStamps(written));
+      }
       const at = new Date(now());
       writeConfigVersion({ tx, ref, historyRef, docPath, fields: written, at, actor });
       // The publish-queue row that carries the site rebuild's status, written
       // with the save as cmsSetSiteLaunch writes one (functions/src/cms/launch.cjs).
-      if (rebuild) {
+      if (rebuilt) {
         tx.create(rebuild, {
           status: 'done', request: {}, config: docId, progress: {}, plannedChunks: 0,
           requestedBy: actor.email, requestedAt: at, updatedAt: at, finishedAt: at,
@@ -772,7 +780,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
     }
     throw err;
   }
-  return { ok: true, docPath, updatedAt };
+  return { ok: true, docPath, updatedAt, rebuilt };
 }
 
 /**
@@ -836,12 +844,12 @@ function createConfigWriteHandler({ docId, action }, {
     }
     // Fail-soft, as after a content publish: the save committed, and a failed
     // rebuild alerts the operator; visitors read the live document meanwhile.
-    const publisher = rebuild
+    const publisher = result.rebuilt
       ? await requestSitePublish({ db, queueId: rebuild.id, env, fetchImpl, notifyOperator, now, log }) : undefined;
     res.status(200).json({
       docPath: result.docPath,
       ...(docId === 'event' ? { updatedAt: result.updatedAt } : {}),
-      ...(rebuild ? { queueId: rebuild.id, publisher } : {}),
+      ...(result.rebuilt ? { queueId: rebuild.id, publisher } : {}),
     });
   };
 }

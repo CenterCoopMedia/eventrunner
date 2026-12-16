@@ -553,6 +553,23 @@ test('a saved theme, event or features doc asks the site publisher for one rebui
   }
 });
 
+test('saving the same values again, twice in a row or at once, asks for no second rebuild', async () => {
+  const deps = withPublisher(makeDeps());
+  const handler = createUpdateThemeHandler(deps);
+  const first = makeRes();
+  await handler(makeReq({ theme: validTheme() }), first);
+  assert.equal(first.body.publisher.status, 'invoked');
+  const repeat = makeRes();
+  await handler(makeReq({ theme: validTheme() }), repeat);
+  assert.equal(repeat.statusCode, 200);
+  assert.equal('queueId' in repeat.body, false);
+  const both = [makeRes(), makeRes()];
+  await Promise.all(both.map((res) => handler(makeReq({ theme: validTheme() }), res)));
+  assert.deepEqual(both.map((res) => res.statusCode), [200, 200]);
+  assert.equal(deps.db.rows('cmsPublishQueue').length, 1);
+  assert.equal(deps.invokes.length, 1);
+});
+
 test('a save with no publisher, a badges save and a refused save request no rebuild', async () => {
   const off = makeDeps();
   const res = makeRes();
