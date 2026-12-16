@@ -46,7 +46,7 @@ function Faces({ speakers }) {
       {shown.map((speaker) => (
         <span key={speaker.id} className="session-tile__face">
           {speaker.headshotPath ? (
-            <AssetImage path={speaker.headshotPath} alt="" sizes="2.5rem" />
+            <AssetImage path={speaker.headshotPath} alt="" decorative sizes="2.5rem" />
           ) : (
             <Avatar name={speaker.displayName} size="sm" />
           )}
