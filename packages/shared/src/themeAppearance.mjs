@@ -3,6 +3,7 @@ export {
   resolveSiteStyle,
   THEME_ACCENT_WORDS_MAX,
   accentWordRange,
+  findAccentWords,
   THEME_LOOK_SWITCHES,
   resolveThemeOptions,
   THEME_SECTION_BANDS,

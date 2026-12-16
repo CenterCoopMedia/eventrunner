@@ -76,7 +76,8 @@ import { useAdminContent } from '../useAdminContent.js';
 import HomeHeroImageEditor from '../components/HomeHeroImageEditor.jsx';
 import PictureChoice from '../components/PictureChoice.jsx';
 import PercentField from '../components/PercentField.jsx';
-import { THEME_SITE_STYLE_FIELDS, resolveHeroLayout, resolveSiteStyle } from 'shared/themeAppearance';
+import { THEME_SITE_STYLE_FIELDS, findAccentWords, resolveHeroLayout, resolveSiteStyle } from 'shared/themeAppearance';
+import { resolveComingSoonPage } from 'shared/comingSoonPage';
 import { SITE_STYLE_CHOICES, SITE_STYLE_LEGENDS } from '../siteStyleChoices.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
@@ -577,7 +578,7 @@ const CONFLICT_LABELS = {
   heroLayout: 'Homepage hero layout',
   heroFade: 'Fade',
   logoAlt: 'Logo description',
-  headlineAccentWords: 'Handwritten words',
+  headlineAccentWords: 'Highlighted words',
   footerLogo: 'Show the logo in the footer',
   navPlacement: 'Where the navigation sits',
   mode: 'Light or dark',
@@ -628,6 +629,16 @@ export default function AdminBranding() {
   const { showToast } = useToast();
 
   const [form, setForm] = useState(() => toForm(theme));
+  // The headlines the highlighted words mark: the homepage's (its stored
+  // title, else the event name) and the coming-soon page's.
+  const accentHeadlines = useMemo(() => {
+    const name = String(eventConfig?.name ?? '').trim();
+    const stored = contentRows.find((row) => row.current?.section === 'hero' && row.current?.field === 'title')?.current?.value;
+    const home = typeof stored === 'string' && stored.trim() ? stored.trim() : name;
+    // A site that never set up its coming-soon page has nothing more to check.
+    const soon = eventConfig?.comingSoonPage ? resolveComingSoonPage(eventConfig.comingSoonPage, name || 'Event site').headline : home;
+    return [home, soon];
+  }, [contentRows, eventConfig?.name, eventConfig?.comingSoonPage]);
   const [published, setPublished] = useState(null);
   const [error, setError] = useState(null);
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
@@ -684,6 +695,18 @@ export default function AdminBranding() {
   }, [sources.theme, theme, reseedFromTheme]);
 
   const candidate = useMemo(() => toThemeDoc(form), [form]);
+  // Said beside the field as the organizer types: words a headline does not
+  // hold are not an error, the accent falls back to that headline's last word.
+  const accentWordsWarning = useMemo(() => {
+    const words = form.headlineAccentWords.trim();
+    if (!words) return '';
+    const [home, soon] = accentHeadlines;
+    const missing = (headline) => Boolean(headline) && !findAccentWords(headline.split(/\s+/), words);
+    if (missing(home) && (soon === home || missing(soon))) return `The headline “${home}” does not have these words, so its last word is highlighted.`;
+    if (missing(home)) return `The homepage headline “${home}” does not have these words, so its last word is highlighted.`;
+    if (soon !== home && missing(soon)) return `The coming-soon headline “${soon}” does not have these words, so its last word is highlighted there.`;
+    return '';
+  }, [form.headlineAccentWords, accentHeadlines]);
   // Use the acknowledged publish while the listener still has the theme
   // that preceded it. A later snapshot becomes the live baseline again.
   const acknowledged = published?.previous === storedTheme ? published.doc : null;
@@ -1225,15 +1248,16 @@ export default function AdminBranding() {
                     {fieldErrors.get(`theme.${field}`) ? (
                       <FieldError id={`admin-theme-${field}-error`} message={fieldErrors.get(`theme.${field}`)} />
                     ) : null}
-                    {field === 'headlineAccent' && form.headlineAccent === 'handwritten' ? (
+                    {field === 'headlineAccent' && form.headlineAccent && form.headlineAccent !== 'none' ? (
                       <div className="mt-sm">
                         <TextField
-                          label="Handwritten words"
+                          label="Highlighted words"
                           value={form.headlineAccentWords}
                           onChange={(value) => setForm((c) => ({ ...c, headlineAccentWords: value }))}
-                          placeholder={String(eventConfig?.name ?? '').trim().split(/\s+/).pop() ?? ''}
+                          placeholder={accentHeadlines[0]?.trim().split(/\s+/).pop() ?? ''}
                           maxLength={THEME_ACCENT_WORDS_MAX}
-                          hint="Words from the homepage headline to set by hand, such as two words of your event name. Leave it blank for the last word. If the headline no longer has these words, the last word is used."
+                          hint="Words of the headline to set in the accent, such as two words of your event name. Leave it blank for the last word."
+                          warning={accentWordsWarning}
                           error={fieldErrors.get('theme.headlineAccentWords')}
                         />
                       </div>

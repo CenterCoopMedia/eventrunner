@@ -423,19 +423,38 @@ function resolveSiteStyle(theme) {
   return out;
 }
 
-/** The longest phrase an organizer may mark for the handwritten accent. */
+/** The longest phrase an organizer may highlight in a headline. */
 const THEME_ACCENT_WORDS_MAX = 80;
 
 const wordKey = (word) => word.toLocaleLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 
 /**
- * Which words of a headline the handwritten accent marks (#2055), as
- * [first, last] word indexes. `phrase` is the organizer's text, matched to
- * consecutive whole words of the headline, ignoring case and the
- * punctuation at a word's edges, at its first match. A blank phrase, or one
- * the headline no longer holds (the name was edited later), marks the last
- * word, as the accent always has; it is never an error. A one-word
- * headline marks nothing, so the accent never takes the whole name.
+ * Where the organizer's highlighted words sit in a headline (#2055), as
+ * [first, last] word indexes, or null when the headline does not hold
+ * them. Matched to consecutive whole words, ignoring case and the
+ * punctuation at a word's edges, at the first match. Naming every word is
+ * no match: the accent never takes the whole headline.
+ *
+ * @param {string[]} words the headline's words, in order
+ * @param {string} [phrase]
+ * @returns {[number, number]|null}
+ */
+function findAccentWords(words, phrase = '') {
+  if (!Array.isArray(words)) return null;
+  const wanted = String(phrase ?? '').trim().split(/\s+/).map(wordKey).filter(Boolean);
+  if (!wanted.length || wanted.length >= words.length) return null;
+  const keys = words.map(wordKey);
+  for (let start = 0; start + wanted.length <= keys.length; start += 1) {
+    if (wanted.every((word, i) => keys[start + i] === word)) return [start, start + wanted.length - 1];
+  }
+  return null;
+}
+
+/**
+ * Which words of a headline the accent marks (#2055), as [first, last]
+ * word indexes. The organizer's words where the headline holds them;
+ * otherwise (blank, or the name was edited later) the last word, as the
+ * accent always has. Never an error. A one-word headline marks nothing.
  *
  * @param {string[]} words the headline's words, in order
  * @param {string} [phrase]
@@ -443,14 +462,7 @@ const wordKey = (word) => word.toLocaleLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p
  */
 function accentWordRange(words, phrase = '') {
   if (!Array.isArray(words) || words.length < 2) return null;
-  const wanted = String(phrase ?? '').trim().split(/\s+/).map(wordKey).filter(Boolean);
-  const keys = words.map(wordKey);
-  if (wanted.length && wanted.length < words.length) {
-    for (let start = 0; start + wanted.length <= keys.length; start += 1) {
-      if (wanted.every((word, i) => keys[start + i] === word)) return [start, start + wanted.length - 1];
-    }
-  }
-  return [words.length - 1, words.length - 1];
+  return findAccentWords(words, phrase) ?? [words.length - 1, words.length - 1];
 }
 
 module.exports = {
@@ -458,6 +470,7 @@ module.exports = {
   resolveSiteStyle,
   THEME_ACCENT_WORDS_MAX,
   accentWordRange,
+  findAccentWords,
   THEME_LOOK_SWITCHES,
   resolveThemeOptions,
   THEME_SECTION_BANDS,

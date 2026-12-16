@@ -764,12 +764,14 @@ describe('the staff workflow', () => {
     expect(previewDocument().getElementById('site-intro')).toBeNull();
   });
 
-  it('asks which words are handwritten only while the accent is on, and saves them', async () => {
+  it('asks which words to highlight only while the accent is on, and saves them', async () => {
     await renderBranding(PRESET_THEME);
     fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
-    expect(screen.queryByLabelText('Handwritten words')).toBeNull();
+    expect(screen.queryByLabelText('Highlighted words')).toBeNull();
     fireEvent.click(within(screen.getByRole('group', { name: 'Headline accent' })).getByRole('radio', { name: 'Handwritten' }));
-    fireEvent.change(screen.getByLabelText('Handwritten words'), { target: { value: '  Harbor Valley ' } });
+    fireEvent.change(screen.getByLabelText('Highlighted words'), { target: { value: 'Brooklyn' } });
+    expect(await screen.findByText(/does not have these words, so its last word is highlighted/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Highlighted words'), { target: { value: '  Harbor Valley ' } });
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));

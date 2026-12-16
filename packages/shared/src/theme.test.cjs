@@ -857,4 +857,8 @@ test('the handwritten words match whole words in order, else fall back to the la
   // Naming every word would leave no plain headline, so the last word is used.
   assert.deepEqual(accentWordRange(words, words.join(' ')), [4, 4]);
   assert.equal(accentWordRange(['Summit'], 'Summit'), null);
+  const { findAccentWords } = require('./themeAppearance.cjs');
+  assert.deepEqual(findAccentWords(words, 'open press'), [2, 3]);
+  assert.equal(findAccentWords(words, 'Brooklyn'), null);
+  assert.equal(findAccentWords(words, ''), null);
 });
