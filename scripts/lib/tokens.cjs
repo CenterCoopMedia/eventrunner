@@ -49,6 +49,7 @@ const {
   THEME_MODE_POLICIES,
   THEME_DENSITY_STEPS,
   DEFAULT_MODE_POLICY,
+  DEFAULT_PRESET_ID,
   deriveRuleColors,
   deriveMoreContrastColors,
   getPreset,
@@ -897,6 +898,27 @@ function buildTokenCss(theme, { tokensDir } = {}) {
     lines.push('/* Theme presets (brief §3.4, §4). A theme remaps the same custom');
     lines.push('   properties: no block below introduces a property name the blocks');
     lines.push('   above do not already carry. data-theme picks which one wins. */');
+    // A document with no preset can store a sparse palette, and then its
+    // blocks above skip every alias whose colour it lacks. The runtime
+    // stylesheet writes a switched-on style's colours but not those aliases,
+    // so they ride here, under any data-theme: a site with no preset has no
+    // such attribute, so this matches nothing until a style is switched on.
+    if (!activePreset) {
+      const full = colorTokensFromPalettes(getPreset(DEFAULT_PRESET_ID).palette, tokens);
+      const have = new Set(names);
+      const aliases = full.names.filter((name) => !have.has(name) && full.values.light[name].startsWith('var('));
+      for (const mode of aliases.length ? THEME_MODES : []) {
+        lines.push('');
+        lines.push(
+          ...colorBlock(
+            modeSelector(`[data-theme][data-mode='${mode}']`),
+            aliases,
+            full.values[mode],
+            `Aliases a style switched on before the next build needs — ${mode}.`,
+          ),
+        );
+      }
+    }
     for (const id of activePreset ? [activePreset] : []) {
       const preset = { names, values };
       for (const mode of THEME_MODES) {

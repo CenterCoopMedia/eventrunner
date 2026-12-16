@@ -647,4 +647,30 @@ describe('a style switched on a live site', () => {
       expect(wrong, `${id} ${mode}`).toEqual([]);
     }
   });
+
+  // A site from before presets can store only some colours, so its build
+  // skips the aliases over the rest. The build carries them under any
+  // data-theme, which such a site does not set until a style is switched on.
+  it.each(THEME_PRESET_IDS)('gets every colour %s would have built with, from a sparse palette with no style', (id) => {
+    const legacy = topLevelRules(buildTokenCss({ preset: null, colors: { primary: `#${'2a9d8f'}`, ink: `#${'2c3e50'}` } }));
+    const runtime = topLevelRules(buildRuntimeThemeCss({ preset: id }));
+    expect(Object.keys(declarations(":root[data-mode='light']", legacy))).not.toContain('--color-surface-rgb');
+    for (const mode of ['light', 'dark']) {
+      const built = {
+        ...declarations(':root', PRESET_RULES[id]),
+        ...declarations(`:root[data-mode='${mode}']`, PRESET_RULES[id]),
+        ...declarations(`:root[data-theme='${id}'][data-mode='${mode}']`, PRESET_RULES[id]),
+      };
+      const switched = {
+        ...declarations(':root', legacy),
+        ...declarations(':root', runtime),
+        ...declarations(`:root[data-mode='${mode}']`, legacy),
+        ...declarations(`:root[data-theme][data-mode='${mode}']`, legacy),
+        ...declarations(`:root[data-theme][data-mode='${mode}']`, runtime),
+      };
+      const colours = Object.keys(declarations(`:root[data-theme='${id}'][data-mode='${mode}']`, PRESET_RULES[id]));
+      const wrong = colours.filter((name) => resolve(switched, name) !== resolve(built, name));
+      expect(wrong, `${id} ${mode}`).toEqual([]);
+    }
+  });
 });
