@@ -139,7 +139,13 @@
   font-family: 'Caveat', 'script-casual fallback', 'Segoe Script', 'Bradley Hand', cursive;
   font-weight: 400;
   font-size: 1.2em;
-  line-height: 1;
+  /* 0.8 of the larger face is about the heading's own line, so a line
+     with the phrase is no taller than one without it. */
+  line-height: 0.8;
+  /* A style's heading case and tracking are for its serif or sans, not a
+     hand: the phrase is written as typed. */
+  text-transform: none;
+  letter-spacing: normal;
   color: var(--look-accent-ink);
 }
 /* The script's slant leans into the next word: give an inline phrase
@@ -152,13 +158,12 @@
 .headline-accent--lead {
   margin-inline-start: -0.07em;
 }
-/* A phrase on its own line is a block inside the one heading. Its line
-   is set tighter than the face's own, so the script line and the serif
-   line under it sit at the heading's usual rhythm. */
+/* A phrase on its own line is a block inside the one heading, on the
+   same line height, so the script line and the serif line under it keep
+   the heading's rhythm. */
 .headline-accent--line {
   display: block;
   inline-size: fit-content;
-  line-height: 0.82;
 }
 
 @media (forced-colors: active) {
