@@ -113,26 +113,31 @@ export default function SessionTile({
   return (
     <li className="session-tile site-card" data-type-slot={typeSlot}>
       <article>
+        {/* The title leads, with the saved figure and the bookmark beside
+            it; the format chip sits under the title, never above it (the
+            eyebrow ban, docs/interface-guidelines.md). */}
         <div className="session-tile__head">
-          <SessionTypeChip format={session.type} slot={typeSlot} />
-          <SessionState state={state} />
+          <h3 id={session.id} lang={session.publicLanguage} className="session-tile__title font-heading font-semibold text-text-primary">
+            <Link to={{ pathname: `/schedule/${session.id}`, search }} className="hover:underline">
+              {session.title}
+            </Link>
+          </h3>
           <span className="session-tile__keep">
             <SavedCount
               count={savedCount}
               title={text('How many attendees bookmarked this session', 'Cuántas personas guardaron esta sesión')}
             />
-            {/* The bookmark sits where the eye lands first, beside the
-                figure it adds to, as the Summit's program does. */}
             {!backIssue && features.sessionBookmarks ? (
               <BookmarkAction session={session} bookmarked={bookmarked} iconOnly />
             ) : null}
           </span>
         </div>
-        <h3 id={session.id} lang={session.publicLanguage} className="session-tile__title font-heading font-semibold text-text-primary">
-          <Link to={{ pathname: `/schedule/${session.id}`, search }} className="hover:underline">
-            {session.title}
-          </Link>
-        </h3>
+        {session.type || state ? (
+          <div className="session-tile__kind">
+            <SessionTypeChip format={session.type} slot={typeSlot} />
+            <SessionState state={state} />
+          </div>
+        ) : null}
         {speakers.length > 0 ? (
           <div className="session-tile__people">
             <Faces speakers={speakers} />

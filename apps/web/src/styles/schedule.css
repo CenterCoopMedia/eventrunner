@@ -221,7 +221,16 @@
   }
   .schedule-screen--cards .schedule-bar .schedule-facets[hidden] { display: none; }
   .schedule-screen--cards .schedule-bar .schedule-facet + .schedule-facet { margin-block-start: 0; }
-  .schedule-screen--cards .schedule-bar__types { flex: 1 0 100%; }
+  /* The format chips keep to one row and scroll sideways when there are
+     many, so the sticky bar never grows tall enough to cover the cards. */
+  .schedule-screen--cards .schedule-bar__types { flex: 1 0 100%; min-inline-size: 0; }
+  .schedule-screen--cards .schedule-bar__types > fieldset {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    padding-block-end: var(--space-3xs);
+  }
+  .schedule-screen--cards .schedule-bar__types > fieldset > * { flex: none; }
   /* The tools: a compact group of icons, no boxes. */
   .schedule-screen--cards .schedule-tools {
     display: flex;
@@ -268,6 +277,11 @@
       overflow-y: auto;
     }
     .schedule-screen--cards .schedule-tools { margin-block-start: var(--space-2xs); }
+  }
+  /* On a phone the saved figure's meaning moves into its tooltip and its
+     accessible name, so the first session starts higher. */
+  @media (max-width: 39.99rem) {
+    .schedule-saved-legend--cards { display: none; }
   }
 
   /* Facets as rows of chips. The checkbox stays the control (keyboard,
@@ -456,9 +470,9 @@
   }
   .session-tile__keep {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: var(--space-2xs);
-    margin-inline-start: auto;
   }
   .session-tile__foot {
     margin-block-start: auto;
@@ -482,6 +496,13 @@
     flex: none;
   }
   .session-tile__head {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-xs);
+  }
+  .session-tile__head .session-tile__title { flex: 1 1 auto; min-inline-size: 0; }
+  .session-tile__head .session-tile__keep { margin-block-start: calc(-1 * var(--space-2xs)); }
+  .session-tile__kind {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

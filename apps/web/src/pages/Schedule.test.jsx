@@ -1475,8 +1475,13 @@ describe('the session-card layout', () => {
     expect(within(foot).getByRole('button', { name: 'Add to calendar' })).toHaveAttribute('aria-expanded', 'false');
     expect(within(foot).getByRole('link', { name: 'Session details' })).toHaveAttribute('href', '/schedule/cx-b');
     expect(foot).toHaveTextContent('Room 2');
-    // The saved figure explains itself; the page head carries no legend.
-    expect(screen.queryByText(/how many attendees bookmarked a session/)).toBeNull();
+    // The page head keeps the legend, which a phone hides; the figure
+    // also carries its meaning (SavedCount).
+    expect(screen.getByText(/how many attendees bookmarked a session/).closest('.schedule-saved-legend--cards')).not.toBeNull();
+    // The title leads the card; the format chip sits under it.
+    const title = card.querySelector('.session-tile__title');
+    const chip = card.querySelector('.session-tile__kind .session-type');
+    expect(title.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('gives each talk its own start and a fragment target', () => {
@@ -1561,6 +1566,16 @@ describe('the session-card layout', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('keeps an organizer’s short day label rather than the date it begins', () => {
+    const { container } = renderSchedule({
+      eventConfig: { ...tracked, days: [{ ...tracked.days[0], label: 'Thurs' }] },
+      scheduleData: sessions.filter((session) => session.dayId === 'fx-day-1'),
+      speakers,
+      theme: { scheduleLayout: 'cards' },
+    });
+    expect(container.querySelector('section.schedule-day--cards h2')).toHaveTextContent('Thurs');
   });
 
   it('switches days from the bar and keeps the day in the URL', () => {

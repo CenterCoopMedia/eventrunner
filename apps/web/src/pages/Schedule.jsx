@@ -503,8 +503,11 @@ export default function Schedule() {
   const backIssue = activeDay ? isBackIssue(activeDay, eventConfig) : false;
   const hasAnySession = sessionsByDay.size > 0;
   const activeDayDate = activeDay ? formatDayDate(activeDay, eventConfig.timezone, language) : null;
-  const cardDateIsHead = Boolean(cardLayout && activeDayDate && activeDayDate.toLocaleLowerCase(language)
-    .startsWith(publicDayName(activeDay, days, language).toLocaleLowerCase(language)));
+  // Only a whole word: "Thurs" is the organizer's own label, not the date's.
+  const activeDayName = activeDay ? publicDayName(activeDay, days, language) : '';
+  const cardDateIsHead = Boolean(cardLayout && activeDayDate && activeDayName
+    && activeDayDate.toLocaleLowerCase(language).startsWith(activeDayName.toLocaleLowerCase(language))
+    && !/^\p{L}/u.test(activeDayDate.slice(activeDayName.length)));
   const nameplate = buildNameplate(eventConfig, { language });
   const dateline = [nameplate.dates, nameplate.edition].filter(Boolean).join(' · ');
   const eventZoneLabel = activeDay
@@ -737,11 +740,11 @@ export default function Schedule() {
           {/* The legend for the saved figure (issue #165). It sits on the
               schedule header because the figure is meaningless without it:
               a number is not self-describing. */}
-          {/* The session cards carry the meaning on the figure itself, as
-              its tooltip (SessionTile), so the head stays short there. */}
-          {features.sessionBookmarks && !cardLayout ? (
+          {/* On a phone the session cards carry the meaning on the figure
+              itself (SessionTile), so the head stays short there. */}
+          {features.sessionBookmarks ? (
             <Legend
-              className="mt-2xs"
+              className={cardLayout ? 'mt-2xs schedule-saved-legend--cards' : 'mt-2xs'}
               items={[{ term: 'Saved', meaning: 'how many attendees bookmarked a session' }]}
             />
           ) : null}
