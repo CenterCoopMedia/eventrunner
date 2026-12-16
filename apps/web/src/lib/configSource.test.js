@@ -66,10 +66,12 @@ describe('subscribeConfigDoc', () => {
 
     const onNext = vi.fn();
     const onStatus = vi.fn();
-    subscribeConfigDoc('features', onNext, onStatus);
+    const onSettled = vi.fn();
+    subscribeConfigDoc('features', onNext, onStatus, onSettled);
     expect(capturedOptions).toEqual({ includeMetadataChanges: true });
     capturedSuccess({ exists: () => true, data: () => ({ socialFeed: true }), metadata: { fromCache: true } });
     expect(onStatus).toHaveBeenLastCalledWith('cached');
+    expect(onSettled).not.toHaveBeenCalled();
     capturedSuccess({ exists: () => true, data: () => ({ socialFeed: true }), metadata: { fromCache: false } });
     expect(onStatus).toHaveBeenLastCalledWith('confirmed');
     expect(onNext).toHaveBeenCalledTimes(2);
@@ -78,6 +80,7 @@ describe('subscribeConfigDoc', () => {
     capturedError(new Error('offline'));
     expect(onStatus).toHaveBeenLastCalledWith('gone');
     expect(onStatus).toHaveBeenCalledTimes(4);
+    expect(onSettled).toHaveBeenCalledTimes(3);
     warn.mockRestore();
   });
 

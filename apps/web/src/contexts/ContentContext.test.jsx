@@ -13,8 +13,8 @@ const { subscriptions, onScheduleSubscribed, streamAnswers, subscribeContentColl
     streamAnswers: vi.fn(() => false),
     subscriptions,
     onScheduleSubscribed,
-    subscribeContentCollection: vi.fn((name, readSource, onNext) => {
-      const subscription = { readSource, onNext };
+    subscribeContentCollection: vi.fn((name, readSource, onNext, _onConfirmed, onSettled) => {
+      const subscription = { readSource, onNext, onSettled };
       subscriptions.set(name, subscription);
       if (name === 'cmsSchedule') onScheduleSubscribed(subscription);
       return () => subscriptions.delete(name);
@@ -82,6 +82,31 @@ beforeEach(() => {
 });
 
 describe('ContentProvider', () => {
+  it('waits for the current route’s first live answers or fallbacks', () => {
+    streamAnswers.mockImplementation((name) => ['cmsContent', 'cmsPages', 'cmsUpdates'].includes(name));
+    function Ready() {
+      const { liveDataReady, getBlock } = useContent();
+      return <div role="status">{`${liveDataReady}: ${getBlock('hero', 'title')?.value}`}</div>;
+    }
+    const page = (pathname) => <ContentProvider pathname={pathname}><Ready /></ContentProvider>;
+    const view = render(page('/'));
+    expect(screen.getByRole('status')).toHaveTextContent(/^false:/);
+
+    act(() => {
+      const content = subscriptions.get('cmsContent');
+      content.onNext([{ id: 'hero__title', value: 'A live title', visible: true }]);
+      content.onSettled();
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('false: A live title');
+    act(() => subscriptions.get('cmsPages').onSettled());
+    expect(screen.getByRole('status')).toHaveTextContent('true: A live title');
+
+    view.rerender(page('/updates'));
+    expect(screen.getByRole('status')).toHaveTextContent('false: A live title');
+    act(() => subscriptions.get('cmsUpdates').onSettled());
+    expect(screen.getByRole('status')).toHaveTextContent('true: A live title');
+  });
+
   it('holds a route stream pending until its live answer arrives, and retries it', () => {
     // cmsSchedule has no live answer coming, as in the demo build.
     streamAnswers.mockImplementation((name) => name !== 'cmsSchedule');

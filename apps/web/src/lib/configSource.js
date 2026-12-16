@@ -27,7 +27,7 @@ import { recordPublicRead, readSavedPublicBuild } from './savedPublicBuild.js';
  * listener asks for metadata changes, because the SDK reports a cached
  * answer that the server merely confirms only to such a listener.
  */
-export function subscribeConfigDoc(docId, onNext, onStatus) {
+export function subscribeConfigDoc(docId, onNext, onStatus, onSettled) {
   return subscribeToFirebase(({ db, doc, onSnapshot }) => {
     const next = (snapshot) => {
       const fromCache = snapshot.metadata?.fromCache;
@@ -39,16 +39,18 @@ export function subscribeConfigDoc(docId, onNext, onStatus) {
         recordPublicRead(`config/${docId}`, 'cache');
         onStatus?.('gone');
       }
+      if (fromCache === false) onSettled?.();
     };
     const ref = doc(db, 'config', docId);
     return subscribeWithRetry(
       (onError) =>
-        onStatus
+        onStatus || onSettled
           ? onSnapshot(ref, { includeMetadataChanges: true }, next, onError)
           : onSnapshot(ref, next, onError),
       (error) => {
         recordPublicRead(`config/${docId}`, 'interrupted');
         onStatus?.('gone');
+        onSettled?.();
         // Fail soft: the generated snapshot (or last-known overlay) keeps
         // rendering. The SDK has already torn this listener down, so
         // subscribeWithRetry schedules a fresh one rather than staying
@@ -59,5 +61,8 @@ export function subscribeConfigDoc(docId, onNext, onStatus) {
         );
       },
     );
-  }, () => onStatus?.('gone'));
+  }, () => {
+    onStatus?.('gone');
+    onSettled?.();
+  });
 }

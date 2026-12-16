@@ -91,9 +91,11 @@ describe('subscribeContentCollection', () => {
     });
 
     const onNext = vi.fn();
-    subscribeContentCollection('cmsContent', 'published', onNext);
+    const onSettled = vi.fn();
+    subscribeContentCollection('cmsContent', 'published', onNext, undefined, onSettled);
     expect(() => capturedError(new Error('permission denied'))).not.toThrow();
     expect(onNext).not.toHaveBeenCalled();
+    expect(onSettled).toHaveBeenCalledOnce();
   });
 
   it('re-attaches a fresh listener after a delay when the listener errors, and data flows again', () => {

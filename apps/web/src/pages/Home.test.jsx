@@ -30,8 +30,11 @@ let features;
 let organizationsData;
 let sectionBlocks;
 let receiveUpdates;
-const unsubscribeUpdates = vi.fn();
-const subscribeContentCollection = vi.fn((_name, _source, onNext) => {
+const { unsubscribeUpdates, subscribeContentCollection } = vi.hoisted(() => ({
+  unsubscribeUpdates: vi.fn(),
+  subscribeContentCollection: vi.fn(),
+}));
+subscribeContentCollection.mockImplementation((_name, _source, onNext) => {
   receiveUpdates = onNext;
   return unsubscribeUpdates;
 });
@@ -81,7 +84,9 @@ describe('Latest updates on Home', () => {
 
   it('waits for published posts and lists the three newest even when an older post is pinned', async () => {
     const view = render(<Home />);
-    await waitFor(() => expect(subscribeContentCollection).toHaveBeenCalledWith('cmsUpdates', 'published', expect.any(Function)));
+    await waitFor(() => expect(subscribeContentCollection).toHaveBeenCalledWith(
+      'cmsUpdates', 'published', expect.any(Function), undefined, expect.any(Function),
+    ));
     expect(screen.queryByRole('heading', { name: 'News' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'All updates' })).toBeNull();
 

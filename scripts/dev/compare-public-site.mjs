@@ -139,17 +139,21 @@ async function capturePage(browser, url, width, clock) {
     // One clock for the whole run, so a ticking countdown shows the same value
     // in every capture.
     await page.clock.setFixedTime(clock);
-    // A live site keeps a data connection open, so network idle never comes,
-    // and it paints its saved snapshot before live content and theme arrive.
-    // Wait until the text and the first screen hold still for two seconds.
     await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
-    let previous = null;
-    let steady = 0;
-    for (let waited = 0; waited < 20_000 && steady < 2; waited += 1_000) {
-      await page.waitForTimeout(1_000);
-      const current = `${await page.locator('body').innerText()}\n${(await page.screenshot()).toString('base64')}`;
-      steady = current === previous ? steady + 1 : 0;
-      previous = current;
+    if (await page.locator('html').getAttribute('data-live-data') !== null) {
+      await page.locator('html[data-live-data="ready"]:not(:has([data-page-load], [data-block-render-pending]))')
+        .waitFor({ state: 'attached', timeout: 60_000 })
+        .catch((error) => { throw new Error(`Public data and renderers did not settle for ${url} (issue 1600)`, { cause: error }); });
+    } else {
+      // Remove after every active site and its rollback build serve the marker.
+      let previous = null;
+      let steady = 0;
+      for (let waited = 0; waited < 20_000 && steady < 2; waited += 1_000) {
+        await page.waitForTimeout(1_000);
+        const current = `${await page.locator('body').innerText()}\n${(await page.screenshot()).toString('base64')}`;
+        steady = current === previous ? steady + 1 : 0;
+        previous = current;
+      }
     }
     // Full-page captures include lazy images below the viewport; load and
     // decode them first, as dev/check-public-site.mjs does.
@@ -267,8 +271,7 @@ async function main() {
     for (const { name, url } of pages) {
       for (const width of WIDTHS) {
         const { png, text } = await capturePage(browser, url, width, clock);
-        // Live data can still arrive after the settle wait (ruling, Dec. 2,
-        // 2026). A page that renders differently twice in a row is flagged.
+        // Later changes can still land after the first live data has rendered.
         const again = await capturePage(browser, url, width, clock);
         if (!png.equals(again.png) || text !== again.text) {
           differences += 1;

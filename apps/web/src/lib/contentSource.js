@@ -54,7 +54,7 @@ export const streamAnswers = (name) => (IS_DEMO
  *
  * @param {(docs: Array<object>) => void} onNext receives `{ id, ...data }`
  */
-export function subscribeSpeakersPublic(onNext) {
+export function subscribeSpeakersPublic(onNext, onSettled) {
   if (IS_DEMO) return NO_OVERLAY;
   const saved = Boolean(readSavedPublicBuild());
   return subscribeToFirebase(({ db, collection, onSnapshot }) => {
@@ -66,16 +66,18 @@ export function subscribeSpeakersPublic(onNext) {
     const next = (snapshot) => {
       if (saved) recordPublicRead('speakers_public', snapshot.metadata?.fromCache === false ? 'server' : 'cache');
       deliver(snapshot);
+      if (snapshot.metadata?.fromCache === false) onSettled?.();
     };
     const target = collection(db, 'speakers_public');
     return subscribeWithRetry(
       (onError) => onSnapshot(target, SERVER_CONFIRMATION, next, onError),
       (error) => {
         if (saved) recordPublicRead('speakers_public', 'interrupted');
+        onSettled?.();
         console.warn('speakers_public subscription failed; keeping snapshot values and retrying.', error);
       },
     );
-  });
+  }, onSettled);
 }
 
 /**
@@ -94,14 +96,20 @@ export function subscribeSpeakersPublic(onNext) {
  * @param {(docs: Array<object>) => void} onNext
  * @param {(confirmed: boolean) => void} [onConfirmed]
  */
-export function subscribeContentCollection(name, readSource, onNext, onConfirmed) {
+export function subscribeContentCollection(name, readSource, onNext, onConfirmed, onSettled) {
   if (IS_DEMO) {
     if (!streamAnswers(name)) return NO_OVERLAY;
     let active = true;
     import('../../../../scripts/lib/demo-updates.json').then(({ default: updates }) => {
-      if (active) onNext(updates);
+      if (active) {
+        onNext(updates);
+        onSettled?.();
+      }
     }, (error) => {
-      if (active) console.warn('Demo updates could not load.', error);
+      if (active) {
+        onSettled?.();
+        console.warn('Demo updates could not load.', error);
+      }
     });
     return () => { active = false; };
   }
@@ -122,12 +130,14 @@ export function subscribeContentCollection(name, readSource, onNext, onConfirmed
       if (saved) recordPublicRead(name, fromCache === false ? 'server' : 'cache');
       deliver(snapshot);
       onConfirmed?.(fromCache === false);
+      if (fromCache === false) onSettled?.();
     };
     return subscribeWithRetry(
       (onError) => onSnapshot(target, SERVER_CONFIRMATION, next, onError),
       (error) => {
         if (saved) recordPublicRead(name, 'interrupted');
         onConfirmed?.(false);
+        onSettled?.();
         // Fail soft: the generated snapshot (or last-known live values) keeps
         // rendering. The SDK has already torn this listener down, so
         // subscribeWithRetry schedules a fresh one rather than staying
@@ -138,5 +148,5 @@ export function subscribeContentCollection(name, readSource, onNext, onConfirmed
         );
       },
     );
-  });
+  }, onSettled);
 }

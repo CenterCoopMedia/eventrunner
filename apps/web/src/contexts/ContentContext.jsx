@@ -63,7 +63,7 @@ const ContentContext = createContext(null);
 
 const EMPTY_OVERLAY = {
   cmsContent: null, cmsPages: null, cmsUpdates: null, cmsSchedule: null,
-  cmsOrganizations: null, cmsTimeline: null, speakers: null,
+  cmsOrganizations: null, cmsTimeline: null, speakers: null, settled: [],
 };
 
 // The overlay slot a stream fills.
@@ -162,6 +162,7 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
   const [storedOverlay, setOverlay] = useState({ readSource, ...EMPTY_OVERLAY });
   const overlay = storedOverlay.readSource === readSource ? storedOverlay : EMPTY_OVERLAY;
   const [publicPagesConfirmed, setPublicPagesConfirmed] = useState(false);
+  const [latestUpdatesPending, setLatestUpdatesPending] = useState(false);
   const snapshotSpeakers = useSyncExternalStore(subscribeSpeakerSnapshot, readSpeakerSnapshot, readSpeakerSnapshot);
   const sessionRef = useRef(null);
   const requestedRef = useRef(new Set());
@@ -332,9 +333,14 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
       const onConfirmed = name === 'cmsPages' && readSource === 'published'
         ? (confirmed) => { if (active && session.active) setPublicPagesConfirmed(confirmed); }
         : undefined;
+      const onSettled = () => {
+        if (active && session.active) setOverlay((prev) => (
+          prev.settled.includes(name) ? prev : { ...prev, settled: [...prev.settled, name] }
+        ));
+      };
       const unsubscribe = name === 'speakers_public'
-        ? subscribeSpeakersPublic(onNext)
-        : subscribeContentCollection(name, readSource, onNext, onConfirmed);
+        ? subscribeSpeakersPublic(onNext, onSettled)
+        : subscribeContentCollection(name, readSource, onNext, onConfirmed, onSettled);
       session.subscriptions.set(name, () => {
         active = false;
         unsubscribe?.();
@@ -359,10 +365,13 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
   // page's wait offers retry(), which subscribes the stream again (#1405).
   const contextValue = useMemo(() => ({
     ...value,
+    liveDataReady: !latestUpdatesPending
+      && neededCollections.every((name) => !streamAnswers(name) || overlay.settled.includes(name)),
+    setLatestUpdatesPending,
     isPending: (name) => neededCollections.includes(name) && streamAnswers(name)
       && overlay[overlayKey(name)] == null,
     retry: (name) => sessionRef.current.retry(name),
-  }), [value, neededCollections, overlay]);
+  }), [value, neededCollections, overlay, latestUpdatesPending]);
 
   return <ContentContext.Provider value={contextValue}>{children}</ContentContext.Provider>;
 }
