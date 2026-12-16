@@ -23,6 +23,7 @@
 
 const { buildTokenCss } = require('./tokens.cjs');
 const { publicContentDoc } = require('shared/seed');
+const { KNOWN_FEATURE_KEYS } = require('shared/config');
 
 /** Publish-model and seed bookkeeping stripped from every emitted doc. */
 const STRIPPED_FIELDS = Object.freeze([
@@ -99,6 +100,19 @@ function stripBookkeeping(doc) {
     if (!STRIPPED_FIELDS.includes(k)) out[k] = v;
   }
   return out;
+}
+
+/**
+ * The feature flags only, the keys config/features may hold
+ * (shared/config validateFeatures). Its writer bookkeeping, such as
+ * `updatedAt`, is not a flag and would change the bundle on every save
+ * (#2061).
+ *
+ * @param {object} features
+ * @returns {object}
+ */
+function featureFlags(features) {
+  return Object.fromEntries(Object.entries(features ?? {}).filter(([key]) => KNOWN_FEATURE_KEYS.includes(key)));
 }
 
 function header(lines) {
@@ -191,7 +205,7 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     '',
     `export const eventConfig = ${jsValue(stripBookkeeping(event))};`,
     '',
-    `export const features = ${jsValue(features)};`,
+    `export const features = ${jsValue(featureFlags(features))};`,
     '',
     `export const theme = ${themeLiteral};`,
     '',

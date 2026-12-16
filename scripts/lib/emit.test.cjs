@@ -320,6 +320,18 @@ test('the theme snapshot preserves deployment palette and density overrides for 
   assert.equal(context.theme.density, 'comfortable');
 });
 
+test('features ship the flags only, without the document bookkeeping, issue 2061', () => {
+  const { demoSnapshot } = require('./demo-event.cjs');
+  const snapshot = demoSnapshot();
+  snapshot.features = { ...snapshot.features, updates: true, updatedAt: { _seconds: 1, _nanoseconds: 0 }, updatedBy: 'admin@example.test', seeded: true };
+  const js = emitEventConfig(snapshot);
+  const vm = require('node:vm');
+  const context = {};
+  vm.runInNewContext(js.replace(/export const /g, 'var ').replace(/export default eventConfig;/, ''), context);
+  assert.equal(context.features.updates, true);
+  for (const key of ['updatedAt', 'updatedBy', 'seeded']) assert.equal(Object.hasOwn(context.features, key), false, key);
+});
+
 test('the theme snapshot carries the logo placement choices, issue 1167', () => {
   const { demoSnapshot } = require('./demo-event.cjs');
   const snapshot = demoSnapshot();
