@@ -71,8 +71,13 @@ for (const variant of ['standard', 'masthead', 'compact', 'minimal']) {
           await expect(home).toBeFocused();
           if (width === 390) await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
           const measured = await page.locator('header').evaluate((header) => {
-            const link = header.querySelector('a');
-            const title = header.querySelector('.site-header-title, .sr-only')
+            // The standard header can hold two copies of the identity, one
+            // display: none at each width; measure the one that renders. The
+            // icon's own link is aria-hidden and repeats the name's link.
+            const shown = (selector, root = header) => [...root.querySelectorAll(selector)]
+              .find((node) => node.getClientRects().length > 0) ?? null;
+            const link = shown('a:not([aria-hidden])');
+            const title = shown('.site-header-title, .sr-only')
               ?? link.querySelector('.inline-flex') ?? link;
             const box = title?.getBoundingClientRect();
             const style = title && globalThis.getComputedStyle(title);
@@ -89,11 +94,11 @@ for (const variant of ['standard', 'masthead', 'compact', 'minimal']) {
                 }
               }
             }
-            const logo = header.querySelector('img');
+            const logo = shown('img');
             const logoBox = logo?.getBoundingClientRect();
             // Beside the icon, the standard header stacks the name and the date
             // line in one column; the icon is centred on that column.
-            const stack = header.querySelector('.site-header-identity-block.flex > :last-child')?.getBoundingClientRect();
+            const stack = shown('.site-header-identity-block.flex > :last-child')?.getBoundingClientRect();
             const stage = header.querySelector('.stage').getBoundingClientRect();
             return {
               width: globalThis.innerWidth,
