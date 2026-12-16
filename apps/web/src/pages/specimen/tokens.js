@@ -112,6 +112,8 @@ export const COLOUR_GROUPS = Object.freeze([
       '--color-on-button-secondary-rgb',
       '--color-button-secondary-edge-rgb',
       '--color-ink-motif-rgb',
+      '--look-card-surface-rgb',
+      '--look-card-muted-rgb',
     ]),
   }),
   Object.freeze({
