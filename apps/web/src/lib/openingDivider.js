@@ -63,18 +63,18 @@ export function openingBlock(main) {
 }
 
 /**
- * The boundaries the ornament stands for: the block's first boundary and
- * any other that starts on the same line, such as the second column of a
- * two-column row. Their own rules give way to the ornament.
+ * The boundary the ornament stands for: the block's first. Its own rule
+ * gives way to the ornament. In a two-column row the other columns' heads
+ * start on the same line only while the row is laid out in columns, which
+ * the row's own media query decides, so index.css hides their rules there
+ * rather than this comparing positions that a resize can catch mid-layout.
  *
  * @param {Element} block
  * @returns {Element[]}
  */
 export function openingBoundaries(block) {
-  const boundaries = [...(block.matches(BOUNDARY) ? [block] : []), ...block.querySelectorAll(BOUNDARY)].filter(drawn);
-  if (boundaries.length === 0) return [];
-  const top = boundaries[0].getBoundingClientRect().top;
-  return boundaries.filter((boundary) => Math.abs(boundary.getBoundingClientRect().top - top) < 1);
+  const first = [...(block.matches(BOUNDARY) ? [block] : []), ...block.querySelectorAll(BOUNDARY)].find(drawn);
+  return first ? [first] : [];
 }
 
 /**
@@ -126,8 +126,8 @@ export function useOpeningDivider(mainRef, active, mount) {
     mark();
     const mutations = new MutationObserver(mark);
     mutations.observe(main, { childList: true, subtree: true });
-    // A two-column row stacks on a phone, which changes which boundaries
-    // share the first line.
+    // A section that a media query shows or hides changes which block is
+    // first.
     const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(mark) : null;
     sizes?.observe(main);
     return () => {

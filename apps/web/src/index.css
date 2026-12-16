@@ -2748,6 +2748,14 @@
 [data-opening-divider] [data-opening-boundary] > :first-child {
   display: none;
 }
+/* A summary row in columns (from 64rem, .stage-row): every cell's head
+   starts on the ornament's line, so each gives its rule to the one
+   drawing. Stacked, only the first cell's does (the mark above). */
+@media (min-width: 64rem) {
+  [data-opening-divider] .stage-row[data-opening] > * > .section-boundary > :first-child {
+    display: none;
+  }
+}
 /* The set's drawing and an uploaded SVG take the page's ink, as the motif
    slots do. An uploaded picture keeps its own colors. */
 [data-opening-divider='set'] [data-opening]::before,

@@ -32,7 +32,9 @@ describe('the page’s opening block', () => {
       <section id="details">${head(700)}</section></article>`);
     const block = openingBlock(main);
     expect(block.id).toBe('row');
-    expect(openingBoundaries(block)).toHaveLength(2);
+    // The row's other columns give their rules up in index.css, from the
+    // width where the row is laid out in columns.
+    expect(openingBoundaries(block)).toHaveLength(1);
   });
 
   it('skips a section that draws nothing, so a hidden or empty first section passes it on', () => {
@@ -78,9 +80,11 @@ describe('the page’s opening block', () => {
 });
 
 describe('the boundaries the drawing stands for', () => {
-  it('takes only the boundaries on the first line, so a stacked second column keeps its rule', () => {
-    const block = page(`<div class="stage-row"><section id="a">${head(400)}</section><section id="b">${head(650)}</section></div>`).firstElementChild;
-    expect(openingBoundaries(block).map((boundary) => boundary.parentElement.id)).toEqual(['a']);
+  it('takes the block’s first boundary only, whatever the layout, so a resize cannot catch it mid-layout', () => {
+    for (const second of [400, 650]) {
+      const block = page(`<div class="stage-row"><section id="a">${head(400)}</section><section id="b">${head(second)}</section></div>`).firstElementChild;
+      expect(openingBoundaries(block).map((boundary) => boundary.parentElement.id)).toEqual(['a']);
+    }
   });
 
   it('takes the first boundary even when padding puts it below the block’s own top', () => {
