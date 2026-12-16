@@ -449,7 +449,7 @@ test('each style keeps its own conviction in its recommended configuration', () 
   assert.equal(resolveComponentFonts(configuration('sketchbook'))['--callout-font'], 'script-casual');
   assert.deepEqual(
     Object.fromEntries(Object.keys(THEME_SITE_STYLE_FIELDS).map((field) => [field, configuration('sketchbook')[field]])),
-    { movement: 'gentle', loadingScreen: 'logo', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten' },
+    { movement: 'gentle', loadingScreen: 'logo', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten', scheduleLayout: 'cards' },
   );
 
   // Field Guide is observational: plate linework on by default, and the
@@ -838,7 +838,7 @@ test('BRAND_STEP_KEYS names every key a brand colour derives', () => {
 
 test('resolveSiteStyle gives today\'s look for any field a site never set (issue 2055)', () => {
   const { resolveSiteStyle } = require('./theme.cjs');
-  const today = { movement: 'off', loadingScreen: 'off', cards: 'ruled', buttons: 'flat', headlineAccent: 'none' };
+  const today = { movement: 'off', loadingScreen: 'off', cards: 'ruled', buttons: 'flat', headlineAccent: 'none', scheduleLayout: 'list' };
   assert.deepEqual(resolveSiteStyle(undefined), today);
   assert.deepEqual(resolveSiteStyle({ movement: 'fast', loadingScreen: 'yes' }), today);
   assert.deepEqual(resolveSiteStyle({ movement: 'gentle', loadingScreen: 'logo' }), { ...today, movement: 'gentle', loadingScreen: 'logo' });
@@ -886,7 +886,7 @@ test('the look stylesheet is in use only when a look option differs from today\'
   assert.equal(siteLookInUse({}), false);
   assert.equal(siteLookInUse(undefined), false);
   assert.equal(siteLookInUse({ movement: 'lively', loadingScreen: 'logo', texture: 'paper' }), false);
-  for (const theme of [{ cards: 'sketch' }, { cards: 'soft-shadow' }, { buttons: 'offset' }, { headlineAccent: 'handwritten' }, { texture: 'parchment' }, { texture: 'grid' }]) {
+  for (const theme of [{ cards: 'sketch' }, { cards: 'soft-shadow' }, { buttons: 'offset' }, { headlineAccent: 'handwritten' }, { scheduleLayout: 'cards' }, { texture: 'parchment' }, { texture: 'grid' }]) {
     assert.equal(siteLookInUse(theme), true, JSON.stringify(theme));
   }
 });

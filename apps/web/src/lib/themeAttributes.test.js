@@ -37,7 +37,7 @@ describe('resolveRootAttributes, site style (issue 2055)', () => {
 
   it('names each chosen value, and gives the loading screen no attribute', () => {
     expect(resolveRootAttributes({
-      movement: 'lively', loadingScreen: 'logo', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten',
-    }).siteStyle).toEqual({ movement: 'lively', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten' });
+      movement: 'lively', loadingScreen: 'logo', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten', scheduleLayout: 'cards',
+    }).siteStyle).toEqual({ movement: 'lively', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten', scheduleLayout: 'cards' });
   });
 });

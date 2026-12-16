@@ -80,11 +80,12 @@ Typography, spacing, and rules establish structure. Use the brand and semantic c
 
 **The eyebrow ban is absolute.** No text sits directly above a heading. Not an eyebrow label, not a chip, not a small line of description copy, and not a plain small-caps folio — a folio stacked above a headline is still an eyebrow, and a reviewer rejects it. The rule holds at every size, on every surface, in every preset. A folio lives beside a rule at a section boundary, in a margin, or in a running header. Where a label must sit near a title, put it below the title or beside it.
 
-Three things are **not** eyebrows and must never be "fixed" to satisfy this rule:
+Four things are **not** eyebrows and must never be "fixed" to satisfy this rule:
 
 - Metadata inside the rule-bounded nameplate block. The dates and the edition line are the nameplate device, wherever they sit inside it.
 - A form `<label>` above its own input. That is a control label.
 - A meaningful image caption or credit inside the homepage hero's figure below 640px. It stays with its image before the title.
+- A label that carries data in a card's top row, such as a schedule card's format chip beside its saved count and bookmark. It is a fact about the item, named for a screen reader ("Format: Workshop"), not a kicker for the heading.
 
 Cards, boxes, and chrome: A public site's cards follow `config/theme.cards`: ruled (a rule opens each card, the default), sketch, or soft shadow, drawn on `.site-card` by the site style's look stylesheet. The admin is ruled, and elevation there is tint, not shadow; its floating layers are the one exception (The admin surface, below).
 
@@ -393,7 +394,7 @@ The redesign is at least as fast as the admin it replaces. Loading the admin and
 
 The list the design brief settles in §2.4, recorded here so a review has one place to look. This is holistic guidance, not a checklist to game: A reviewer may reject a pattern this list does not name, and may accept a listed pattern only where the brief grants an exception.
 
-- **Eyebrow furniture.** Nothing sits directly above a heading. See Editorial devices above for the full rule and its three non-exceptions.
+- **Eyebrow furniture.** Nothing sits directly above a heading. See Editorial devices above for the full rule and its four non-exceptions.
 - **Decorative gradients.** No gradient blobs, no purple-heavy gradients, no gradient as a background event. A Banner block's Brand gradient is the one allowed section background gradient: two brand tokens, text gated at 4.5:1 against every stop (design brief §2.4). An image caption overlay uses white text on a black gradient bar with at least 85% opacity at both stops. This keeps the caption readable over any image.
 - **Glassmorphism.** No frosted panels, no blurred translucent overlays used as style.
 - **Zero-padded decorative numbers.** No `01` / `02` / `03` motifs.

@@ -160,6 +160,7 @@ const PRESET_APPEARANCE = Object.freeze({
       cards: 'sketch',
       buttons: 'offset',
       headlineAccent: 'handwritten',
+      scheduleLayout: 'cards',
     },
   },
   nclocal: {

@@ -399,6 +399,8 @@ function resolveThemeOptions(theme) {
  * - cards: today's ruled cards, drawn sketch cards, or a soft shadow.
  * - buttons: today's flat buttons, or a solid offset shadow.
  * - headlineAccent: a handwritten accent face on marked headline words.
+ * - scheduleLayout: today's ruled programme, or session cards beside large
+ *   start times with a filter bar that stays in reach.
  */
 const THEME_SITE_STYLE_FIELDS = Object.freeze({
   movement: Object.freeze(['off', 'gentle', 'lively']),
@@ -406,6 +408,7 @@ const THEME_SITE_STYLE_FIELDS = Object.freeze({
   cards: Object.freeze(['ruled', 'sketch', 'soft-shadow']),
   buttons: Object.freeze(['flat', 'offset']),
   headlineAccent: Object.freeze(['none', 'handwritten']),
+  scheduleLayout: Object.freeze(['list', 'cards']),
 });
 
 /**
@@ -414,7 +417,7 @@ const THEME_SITE_STYLE_FIELDS = Object.freeze({
  *
  * @param {object} theme
  * @returns {{ movement: string, loadingScreen: string, cards: string,
- *             buttons: string, headlineAccent: string }}
+ *             buttons: string, headlineAccent: string, scheduleLayout: string }}
  */
 function resolveSiteStyle(theme) {
   const out = {};
@@ -495,7 +498,8 @@ const LOOK_TEXTURES = Object.freeze(['parchment', 'grid']);
 
 /**
  * Whether a theme uses anything the look stylesheet draws (#2055): cards,
- * buttons or a headline accent other than today's, or a drawn page ground.
+ * buttons, a headline accent or a schedule layout other than today's, or a
+ * drawn page ground.
  * A site that keeps today's look never downloads that stylesheet.
  *
  * @param {object} theme config/theme
@@ -503,7 +507,7 @@ const LOOK_TEXTURES = Object.freeze(['parchment', 'grid']);
  */
 function siteLookInUse(theme) {
   const style = resolveSiteStyle(theme);
-  return ['cards', 'buttons', 'headlineAccent'].some((field) => style[field] !== THEME_SITE_STYLE_FIELDS[field][0])
+  return ['cards', 'buttons', 'headlineAccent', 'scheduleLayout'].some((field) => style[field] !== THEME_SITE_STYLE_FIELDS[field][0])
     || LOOK_TEXTURES.includes(theme?.texture);
 }
 

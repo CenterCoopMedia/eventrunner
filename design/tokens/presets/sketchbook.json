@@ -168,7 +168,8 @@
     "loadingScreen": "logo",
     "cards": "sketch",
     "buttons": "offset",
-    "headlineAccent": "handwritten"
+    "headlineAccent": "handwritten",
+    "scheduleLayout": "cards"
   },
   "$tokens-note": "Hairline rules, the data face for folios, a handwritten pull quote and centred section heads.",
   "tokens": {

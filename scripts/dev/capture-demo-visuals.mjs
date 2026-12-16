@@ -49,6 +49,9 @@ const COMMITTED_SITE = pagesSiteModule.pagesSite({});
 export const BASE_PATH = COMMITTED_SITE.demoBase;
 export const CANONICAL_ORIGIN = COMMITTED_SITE.origin;
 export const NO_RESULTS_QUERY = 'visual-no-session-match-398399';
+// One session on the program in each schedule layout: the ruled list, the
+// grid and the session cards (#2055).
+const SESSION_ON_PROGRAM = '.session-block, .schedule-grid__entry, .session-tile';
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -231,7 +234,7 @@ async function settlePage(page, shot) {
   if (shot.state === 'no-results') {
     await page.getByText(new RegExp(`No sessions on .+ match “${NO_RESULTS_QUERY}”`)).waitFor();
   } else {
-    await page.locator(shot.route === 'program' ? '.session-block, .schedule-grid__entry' : '.event-hero__title').first().waitFor();
+    await page.locator(shot.route === 'program' ? SESSION_ON_PROGRAM : '.event-hero__title').first().waitFor();
   }
   await page.evaluate(async () => {
     await globalThis.document.fonts.ready;
@@ -260,7 +263,7 @@ async function applyCaptureState(page, shot) {
 }
 
 async function measurePage(page) {
-  return page.evaluate((noResultsQuery) => {
+  return page.evaluate(({ noResultsQuery, sessionOnProgram }) => {
     const doc = globalThis.document;
     const box = (element) => {
       if (!element) return null;
@@ -278,7 +281,7 @@ async function measurePage(page) {
       src: (img.currentSrc || img.src).split('?')[0], alt: img.alt,
       complete: img.complete, naturalWidth: img.naturalWidth, box: box(img),
     }));
-    const firstSession = box(doc.querySelector('.session-block, .schedule-grid__entry'));
+    const firstSession = box(doc.querySelector(sessionOnProgram));
     const settings = [...doc.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Demo settings');
     const exit = [...doc.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Exit preview');
     return {
@@ -294,6 +297,7 @@ async function measurePage(page) {
       firstSession,
       scheduleView: doc.querySelector('.schedule-grid') ? 'grid'
         : doc.querySelector('.session-block') ? 'list'
+          : doc.querySelector('.session-tile') ? 'cards'
           : doc.querySelector('.schedule-screen') ? 'empty' : null,
       firstSessionInViewport: firstSession ? firstSession.y < viewport.height && firstSession.bottom > 0 : null,
       hero: box(doc.querySelector('.event-hero')),
@@ -314,7 +318,7 @@ async function measurePage(page) {
         element.textContent.startsWith('No sessions on ') && element.textContent.includes(noResultsQuery)
       )),
     };
-  }, NO_RESULTS_QUERY);
+  }, { noResultsQuery: NO_RESULTS_QUERY, sessionOnProgram: SESSION_ON_PROGRAM });
 }
 
 /** Capture creation must be trustworthy; visual findings stay explicit data. */

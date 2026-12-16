@@ -18,6 +18,7 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useMyBookmarks } from '../hooks/useMyBookmarks.js';
 import { useBookmarkCounts } from '../hooks/useBookmarkCounts.js';
 import { useEventClock } from '../hooks/useEventClock.js';
+import { useScheduleBarBlockSize } from '../hooks/useScheduleBarBlockSize.js';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import SystemPage from '../components/SystemPage.jsx';
@@ -34,6 +35,11 @@ import SearchField from '../components/forms/SearchField.jsx';
 import FilterGroup from '../components/forms/FilterGroup.jsx';
 import SortControl from '../components/forms/SortControl.jsx';
 import ScheduleGrid from '../components/ScheduleGrid.jsx';
+import ScheduleCards from '../components/schedule/ScheduleCards.jsx';
+import { SessionTypeIcon } from '../components/schedule/SessionTypeChip.jsx';
+import { sessionTypeLabel, sessionTypeSlots } from '../lib/sessionTypes.js';
+import ActionIcon, { iconActionClass } from '../components/session/ActionIcon.jsx';
+import { resolveSiteStyle } from 'shared/themeAppearance';
 import SchedulePrint from '../components/SchedulePrint.jsx';
 import HorizontalScrollRegion from '../components/HorizontalScrollRegion.jsx';
 import { resolveTracks } from '../lib/scheduleGrid.js';
@@ -113,6 +119,9 @@ function dayClass(isActive) {
   ].join(' ');
 }
 
+// The controls a session-card bar may move across the phone breakpoint.
+const CARD_MOVE_CONTROLS = 'input, select, button';
+
 export default function Schedule() {
   const { language, text } = usePublicLanguage();
   const { eventConfig, features, theme } = useEventConfig();
@@ -132,6 +141,9 @@ export default function Schedule() {
   // grid it has no room for.
   const wide = useMediaQuery(WIDE_VIEWPORT);
   const compactFilters = useMediaQuery('(max-width: 639px)');
+  // The session-card layout (#2055), an organizer's choice in every style.
+  // Its filters always sit behind one Filters toggle, at every width.
+  const cardLayout = resolveSiteStyle(theme).scheduleLayout === 'cards';
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const filtersId = useId();
   const filtersRef = useRef(null);
@@ -143,13 +155,33 @@ export default function Schedule() {
   // The toggle answers Escape as well as the panel: A screen reader can read
   // the open panel while focus stays on the toggle (#1928).
   const closeFiltersOnEscape = (event) => {
-    if (event.key !== 'Escape' || !compactFilters || !filtersExpanded) return;
+    if (event.key !== 'Escape' || !(compactFilters || cardLayout) || !filtersExpanded) return;
     event.stopPropagation();
     filtersToggleRef.current?.focus();
     setFiltersExpanded(false);
   };
+  // The session cards move sort and the formats into Filters on a phone
+  // (#2055). They render at the settled width, so on a resize the focused
+  // control is still in the document here; its place is noted and focus
+  // goes to the same control in its new place once that has rendered.
+  const pendingCardFocus = useRef(null);
   useLayoutEffect(() => {
     if (compactFilters === settledCompactFilters) return;
+    if (cardLayout) {
+      const active = document.activeElement;
+      const host = active?.closest?.('[data-card-move]');
+      if (host) {
+        const controls = [...host.querySelectorAll(CARD_MOVE_CONTROLS)];
+        pendingCardFocus.current = { place: host.dataset.cardMove, index: controls.indexOf(active) };
+        if (compactFilters) setFiltersExpanded(true);
+      } else if (active && active === filtersToggleRef.current && !compactFilters) {
+        // Filters may hold only what the wide bar shows inline; if the
+        // toggle goes, focus goes to the search beside it.
+        pendingCardFocus.current = { place: 'search', index: 0 };
+      }
+      setSettledCompactFilters(compactFilters);
+      return;
+    }
     // Keep the outgoing controls present for this layout pass. Otherwise
     // the browser can blur a hidden facet or an unmounted toggle before
     // an effect gets to inspect activeElement. Settle the new layout only
@@ -158,14 +190,29 @@ export default function Schedule() {
     const toggle = filtersToggleRef.current;
     if (compactFilters && panel?.contains(panel.ownerDocument.activeElement)) {
       setFiltersExpanded(true);
-    } else if (!compactFilters && toggle === toggle?.ownerDocument.activeElement) {
+    } else if (!compactFilters && !cardLayout && toggle === toggle?.ownerDocument.activeElement) {
       const target = panel?.querySelector('input[type="checkbox"]:checked:not(:disabled)')
         ?? panel?.querySelector('input[type="checkbox"]:not(:disabled)')
         ?? searchRef.current?.querySelector('input[type="search"]');
       target?.focus();
     }
     setSettledCompactFilters(compactFilters);
-  }, [compactFilters, settledCompactFilters]);
+  }, [compactFilters, settledCompactFilters, cardLayout]);
+  useLayoutEffect(() => {
+    const pending = pendingCardFocus.current;
+    if (!pending) return;
+    pendingCardFocus.current = null;
+    const toggle = filtersToggleRef.current;
+    if (pending.place === 'search' && toggle?.isConnected) {
+      toggle.focus();
+      return;
+    }
+    const host = pending.place === 'search'
+      ? searchRef.current
+      : document.querySelector(`.schedule-bar [data-card-move="${pending.place}"]`);
+    const controls = host ? [...host.querySelectorAll(CARD_MOVE_CONTROLS)] : [];
+    (controls[pending.index] ?? controls[0])?.focus();
+  }, [settledCompactFilters]);
 
   // The whole view lives in the URL (issue #164): the search, the facet
   // filters, the day, and the sort all round trip through query parameters,
@@ -232,6 +279,22 @@ export default function Schedule() {
   // config/event.tracks. Counts describe the whole programme, so a count is
   // true whichever day is open.
   const formatOptions = useMemo(() => collectFormats(visibleSessions), [visibleSessions]);
+  // Each format keeps one color slot across days and in the filter bar.
+  const typeSlots = useMemo(() => sessionTypeSlots(formatOptions.map((option) => option.value)), [formatOptions]);
+  // The cards' bar sticks under the header, so it needs the header's height.
+  const [screenElement, setScreenElement] = useState(null);
+  useScheduleBarBlockSize(screenElement, cardLayout);
+  const formatChoices = useMemo(() => (cardLayout
+    ? formatOptions.map((option) => ({
+        value: option.value,
+        label: (
+          <span className="session-type" data-type-slot={typeSlots.get(option.value)}>
+            <SessionTypeIcon format={option.value} />
+            {sessionTypeLabel(option.label)} ({option.count})
+          </span>
+        ),
+      }))
+    : formatOptions), [cardLayout, formatOptions, typeSlots]);
   const trackOptions = useMemo(
     () =>
       resolveTracks(eventConfig).map((column) => ({
@@ -429,7 +492,9 @@ export default function Schedule() {
 
   const activeDay = days.find((d) => d.id === activeDayId) ?? null;
   // A time/track grid groups sessions and cannot preserve a popularity rank.
-  const showGrid = sort === 'time' && wide && columns.length > 0 && entries.length > 0;
+  // The session cards replace the grid: parallel sessions sit side by side
+  // in their time group instead.
+  const showGrid = !cardLayout && sort === 'time' && wide && columns.length > 0 && entries.length > 0;
   // The back issue (brief §2.1): a day the event has moved past, or a whole
   // event the operator has archived. Nothing is hidden — the palette drops
   // to the archive tokens, the day head says so, and the controls that act
@@ -437,6 +502,12 @@ export default function Schedule() {
   const archived = eventIsArchived(eventConfig);
   const backIssue = activeDay ? isBackIssue(activeDay, eventConfig) : false;
   const hasAnySession = sessionsByDay.size > 0;
+  const activeDayDate = activeDay ? formatDayDate(activeDay, eventConfig.timezone, language) : null;
+  // Only a whole word: "Thurs" is the organizer's own label, not the date's.
+  const activeDayName = activeDay ? publicDayName(activeDay, days, language) : '';
+  const cardDateIsHead = Boolean(cardLayout && activeDayDate && activeDayName
+    && activeDayDate.toLocaleLowerCase(language).startsWith(activeDayName.toLocaleLowerCase(language))
+    && !/^\p{L}/u.test(activeDayDate.slice(activeDayName.length)));
   const nameplate = buildNameplate(eventConfig, { language });
   const dateline = [nameplate.dates, nameplate.edition].filter(Boolean).join(' · ');
   const eventZoneLabel = activeDay
@@ -446,58 +517,10 @@ export default function Schedule() {
       )
     : null;
 
-  return (
-    <SystemPage pageId="schedule">
-      <EventHero
-        compact
-        image={demoHero(theme, { compact: true }) ?? getSectionBlocks?.('hero')?.find((block) => block.blockType === 'image')}
-      />
-      <header className="schedule-page-header">
-        <div>
-          <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">{scheduleTitle(page, text)}</h1>
-          {dateline ? <p className="schedule-dateline mt-xs font-data text-caption text-text-secondary">{dateline}</p> : null}
-          {IS_DEMO ? (
-            <p className="mt-2xs text-body text-text-secondary">
-              Selected historical program. Tracks and format chips are demo groupings.
-            </p>
-          ) : null}
-          {eventZoneLabel ? (
-            <p className="mt-2xs font-data text-caption text-text-secondary">
-              {text(`All times are shown in ${eventZoneLabel}.`, `El programa usa la zona horaria ${eventZoneLabel}.`)}
-            </p>
-          ) : null}
-          {/* The legend for the saved figure (issue #165). It sits on the
-              schedule header because the figure is meaningless without it:
-              a number is not self-describing. */}
-          {features.sessionBookmarks ? (
-            <Legend
-              className="mt-2xs"
-              items={[{ term: 'Saved', meaning: 'how many attendees bookmarked a session' }]}
-            />
-          ) : null}
-        </div>
-      </header>
-
-      {isPending('cmsSchedule') && !hasAnySession ? (
-        <div className="mt-lg">
-          <LoadingState pageLoad shape="schedule" label={text('Loading the schedule…', 'Cargando el programa…')}
-            recover onRetry={() => retry('cmsSchedule')} />
-        </div>
-      ) : !hasAnySession || !activeDay ? (
-        <div className="mt-lg">
-          <EmptyState
-            title={text('The schedule isn’t published yet', 'El programa aún no se ha publicado')}
-            description={text('Sessions appear here as soon as they’re announced — check back closer to the event.', 'Aquí aparecerán las sesiones cuando se anuncien. Vuelve a consultar el programa cuando se acerque el evento.')}
-          />
-        </div>
-      ) : (
-        <>
-          {/* The screen view and the printed programme are two views of the
-              same day, and exactly one of them is ever in the layout — and
-              in the accessibility tree — at a time. */}
-          <div className="schedule-screen">
-            {days.length > 1 ? (
-              <div
+  // The controls both bars share, each built once (#2055): the ruled list
+  // and the session cards place them differently, never twice.
+  const dayButtons = days.length > 1 ? (
+    <div
                 role="group"
                 aria-label={text('Event days', 'Días del evento')}
                 className="schedule-days mt-sm flex flex-wrap"
@@ -517,15 +540,9 @@ export default function Schedule() {
                   );
                 })}
               </div>
-            ) : null}
-
-          {/* Search and the take-it-with-you tools stay visible at every
-              width. Only the facets collapse on phones; the one set of
-              controls retains its URL-backed selections while hidden. */}
-          <div className="schedule-controls no-print mt-sm">
-            <div className="schedule-toolbar">
-              <div ref={searchRef} className="schedule-search">
-                <SearchField
+  ) : null;
+  const searchControl = (
+    <SearchField
                   label={text('Search this day', 'Buscar en este día')}
                   value={inputQuery}
                   onChange={updateQuery}
@@ -538,18 +555,17 @@ export default function Schedule() {
                   }
                   placeholder={text('Title, room, speaker…', 'Título, sala, ponente…')}
                 />
-              </div>
-              <div className="schedule-toolbar__actions">
-                {sortOptions.length > 1 ? (
-                  <SortControl
+  );
+  const sortControl = sortOptions.length > 1 ? (
+    <SortControl
                     label={text('Sort sessions', 'Ordenar sesiones')}
                     options={sortOptions}
                     value={sort}
                     onChange={(next) => updateView({ sort: next })}
                   />
-                ) : null}
-                {(compactFilters || settledCompactFilters) && hasFilters ? (
-                  <button
+  ) : null;
+  const filtersToggle = (
+    <button
                     type="button"
                     ref={filtersToggleRef}
                     className={`${quietActionClass} schedule-filters-toggle`}
@@ -573,7 +589,96 @@ export default function Schedule() {
                       <path d="m4 6 4 4 4-4" />
                     </svg>
                   </button>
+  );
+  const formatGroup = formatOptions.length > 0 ? (
+    <FilterGroup
+                      legend={text('Format', 'Formato')}
+                      options={formatChoices}
+                      selected={formats}
+                      onChange={(next) => updateView({ formats: next })}
+                      clearLabel={text('Clear format filter', 'Quitar el filtro de formato')}
+                    />
+  ) : null;
+  const trackGroup = trackOptions.length > 0 ? (
+    <FilterGroup
+                      legend={text('Track', 'Tema')}
+                      options={trackOptions}
+                      selected={tracks}
+                      onChange={(next) => updateView({ tracks: next })}
+                      clearLabel={text('Clear track filter', 'Quitar el filtro de tema')}
+                    />
+  ) : null;
+
+  // The PDF download's progress and failure, under whichever tools set it.
+  const toolStatus = (
+    <>
+                {pdfState.status === 'loading' ? (
+                  <div className="basis-full">
+                    <LoadingState label={text('Downloading the schedule…', 'Descargando el programa…')} rows={0} recover onRetry={onDownloadPdf} />
+                  </div>
                 ) : null}
+                {pdfState.status === 'error' ? (
+                  <p role="status" className="basis-full font-data text-caption text-text-secondary">
+                    {pdfState.message}
+                  </p>
+                ) : null}
+    </>
+  );
+  // The session cards draw the same tools as a compact, unboxed group
+  // (#2055): an icon and a short word each, so a touch screen with no
+  // hover still says what each does. The full name is the accessible name
+  // and contains the short word.
+  const toolClass = `${iconActionClass} schedule-tool`;
+  const iconTool = (name, short) => (
+    <>
+      <ActionIcon name={name} />
+      <span className="schedule-tool__label" aria-hidden="true">{short}</span>
+    </>
+  );
+  const iconTools = (
+    <>
+      {features.sessionBookmarks ? (
+        <Link to="/schedule/mine" className={toolClass} aria-label={text('My schedule', 'Mi programa')}>
+          {iconTool('mine', text('My schedule', 'Mi programa'))}
+        </Link>
+      ) : null}
+      {features.icsExport && !archived && visibleSessions.length > 0 ? (
+        <button
+          type="button"
+          onClick={() => {
+            downloadIcs(icsFileName(eventConfig.shortName || eventConfig.name), buildIcsCalendar(eventConfig, visibleSessions));
+          }}
+          className={toolClass}
+          aria-label={text('Download schedule (.ics)', 'Descargar el programa (.ics)')}
+        >
+          {iconTool('download', '.ics')}
+        </button>
+      ) : null}
+      {visibleSessions.length > 0 ? (
+        <button type="button" onClick={() => window.print()} className={toolClass} aria-label={text('Print the schedule', 'Imprimir el programa')}>
+          {iconTool('print', text('Print', 'Imprimir'))}
+        </button>
+      ) : null}
+      {features.schedulePdf && visibleSessions.length > 0 ? (
+        <button
+          type="button"
+          onClick={onDownloadPdf}
+          disabled={pdfState.status === 'loading'}
+          className={toolClass}
+          aria-label={text('Download schedule (PDF)', 'Descargar el programa (PDF)')}
+        >
+          {iconTool('pdf', 'PDF')}
+        </button>
+      ) : null}
+    </>
+  );
+  // On a phone the cards' Filters panel also holds sort and the formats.
+  const cardPanelHasContent = settledCompactFilters ? Boolean(sortControl || formatGroup || trackGroup) : Boolean(trackGroup);
+
+  // The take-it-with-you tools (issue #166). The session-card layout sets
+  // them below its sticky bar, so the bar holds only what narrows the day.
+  const tools = (
+    <>
               {/* Controls do not print: a button on paper is a lie. Print
                   uses the handout below; PDF asks the server for the same
                   programme behind its feature flag. */}
@@ -608,16 +713,115 @@ export default function Schedule() {
                     {text('Download schedule (PDF)', 'Descargar el programa (PDF)')}
                   </button>
                 ) : null}
-                {pdfState.status === 'loading' ? (
-                  <div className="basis-full">
-                    <LoadingState label={text('Downloading the schedule…', 'Descargando el programa…')} rows={0} recover onRetry={onDownloadPdf} />
+                {cardLayout ? null : toolStatus}
+    </>
+  );
+
+  return (
+    <SystemPage pageId="schedule">
+      <EventHero
+        compact
+        image={demoHero(theme, { compact: true }) ?? getSectionBlocks?.('hero')?.find((block) => block.blockType === 'image')}
+      />
+      <header className="schedule-page-header">
+        <div>
+          <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">{scheduleTitle(page, text)}</h1>
+          {dateline ? <p className="schedule-dateline mt-xs font-data text-caption text-text-secondary">{dateline}</p> : null}
+          {IS_DEMO ? (
+            <p className="mt-2xs text-body text-text-secondary">
+              Selected historical program. Tracks and format chips are demo groupings.
+            </p>
+          ) : null}
+          {eventZoneLabel ? (
+            <p className="mt-2xs font-data text-caption text-text-secondary">
+              {text(`All times are shown in ${eventZoneLabel}.`, `El programa usa la zona horaria ${eventZoneLabel}.`)}
+            </p>
+          ) : null}
+          {/* The legend for the saved figure (issue #165). It sits on the
+              schedule header because the figure is meaningless without it:
+              a number is not self-describing. */}
+          {/* On a phone the session cards carry the meaning on the figure
+              itself (SessionTile), so the head stays short there. */}
+          {features.sessionBookmarks ? (
+            <Legend
+              className={cardLayout ? 'mt-2xs schedule-saved-legend--cards' : 'mt-2xs'}
+              items={[{ term: 'Saved', meaning: 'how many attendees bookmarked a session' }]}
+            />
+          ) : null}
+        </div>
+      </header>
+
+      {isPending('cmsSchedule') && !hasAnySession ? (
+        <div className="mt-lg">
+          <LoadingState pageLoad shape="schedule" label={text('Loading the schedule…', 'Cargando el programa…')}
+            recover onRetry={() => retry('cmsSchedule')} />
+        </div>
+      ) : !hasAnySession || !activeDay ? (
+        <div className="mt-lg">
+          <EmptyState
+            title={text('The schedule isn’t published yet', 'El programa aún no se ha publicado')}
+            description={text('Sessions appear here as soon as they’re announced — check back closer to the event.', 'Aquí aparecerán las sesiones cuando se anuncien. Vuelve a consultar el programa cuando se acerque el evento.')}
+          />
+        </div>
+      ) : (
+        <>
+          {/* The screen view and the printed programme are two views of the
+              same day, and exactly one of them is ever in the layout — and
+              in the accessibility tree — at a time. */}
+          <div ref={setScreenElement} className={cardLayout ? 'schedule-screen schedule-screen--cards' : 'schedule-screen'}>
+            {cardLayout ? (
+              // The session cards' one bar (#2055): days, search, sort, the
+              // Filters toggle and the tools on one row, the format chips on
+              // a second. On a phone only search and Filters stick; the days
+              // and the tools scroll with the page, and sort and the chips
+              // move into Filters (styles/schedule.css).
+              <div className="schedule-bar no-print">
+                {dayButtons}
+                <div className="schedule-bar__find">
+                  <div ref={searchRef} className="schedule-search">
+                    {searchControl}
                   </div>
+                  {!settledCompactFilters && sortControl ? <div className="schedule-bar__sort" data-card-move="sort">{sortControl}</div> : null}
+                  {cardPanelHasContent ? filtersToggle : null}
+                  {cardPanelHasContent ? (
+                    <div
+                      id={filtersId}
+                      ref={filtersRef}
+                      onKeyDown={closeFiltersOnEscape}
+                      className={`schedule-facets${filtersExpanded ? ' motion-enter' : ''}`}
+                      hidden={!filtersExpanded}
+                    >
+                      {settledCompactFilters && sortControl ? <div className="schedule-facet schedule-facet--sort" data-card-move="sort">{sortControl}</div> : null}
+                      {settledCompactFilters && formatGroup ? <div className="schedule-facet" data-card-move="formats">{formatGroup}</div> : null}
+                      {trackGroup ? <div className="schedule-facet">{trackGroup}</div> : null}
+                    </div>
+                  ) : null}
+                </div>
+                <div role="group" aria-label={text('Take the schedule with you', 'Llévate el programa')} className="schedule-tools">
+                  {iconTools}
+                </div>
+                {!settledCompactFilters && formatGroup ? (
+                  <div className="schedule-bar__types schedule-facet" data-card-move="formats">{formatGroup}</div>
                 ) : null}
-                {pdfState.status === 'error' ? (
-                  <p role="status" className="basis-full font-data text-caption text-text-secondary">
-                    {pdfState.message}
-                  </p>
+              </div>
+            ) : (
+              <>
+                {dayButtons}
+
+          {/* Search and the take-it-with-you tools stay visible at every
+              width. Only the facets collapse on phones; the one set of
+              controls retains its URL-backed selections while hidden. */}
+          <div className="schedule-controls no-print mt-sm">
+            <div className="schedule-toolbar">
+              <div ref={searchRef} className="schedule-search">
+                {searchControl}
+              </div>
+              <div className="schedule-toolbar__actions">
+                {sortControl}
+                {(compactFilters || settledCompactFilters) && hasFilters ? (
+                  filtersToggle
                 ) : null}
+                {tools}
               </div>
             </div>
             {hasFilters ? (
@@ -629,31 +833,22 @@ export default function Schedule() {
                 hidden={compactFilters && settledCompactFilters && !filtersExpanded}
               >
                 {/* A group renders only when its facet has something to offer. */}
-                {formatOptions.length > 0 ? (
+                {formatGroup ? (
                   <div className="schedule-facet">
-                    <FilterGroup
-                      legend={text('Format', 'Formato')}
-                      options={formatOptions}
-                      selected={formats}
-                      onChange={(next) => updateView({ formats: next })}
-                      clearLabel={text('Clear format filter', 'Quitar el filtro de formato')}
-                    />
+                    {formatGroup}
                   </div>
                 ) : null}
-                {trackOptions.length > 0 ? (
+                {trackGroup ? (
                   <div className="schedule-facet">
-                    <FilterGroup
-                      legend={text('Track', 'Tema')}
-                      options={trackOptions}
-                      selected={tracks}
-                      onChange={(next) => updateView({ tracks: next })}
-                      clearLabel={text('Clear track filter', 'Quitar el filtro de tema')}
-                    />
+                    {trackGroup}
                   </div>
                 ) : null}
               </div>
             ) : null}
           </div>
+              </>
+            )}
+            {cardLayout ? toolStatus : null}
 
           {/* The sheet the programme is drawn on (brief §4.6): a faint
               coordinate grid, below hairline contrast and inert to the
@@ -666,17 +861,27 @@ export default function Schedule() {
               key={activeDay.id}
               ref={resultsSectionRef}
               aria-labelledby={`day-${activeDay.id}`}
-              className={backIssue ? 'back-issue map-grid mt-md' : 'map-grid mt-md'}
+              className={[backIssue ? 'back-issue map-grid mt-md' : 'map-grid mt-md', cardLayout ? 'schedule-day--cards' : ''].filter(Boolean).join(' ')}
               {...(backIssue ? { 'data-back-issue': 'true' } : null)}
             >
               {/* The day head is a folio on a rule (brief §2.1): the standing
                   head of the day, with the date sitting on the same rule. It is
                   never stacked above the heading — it IS the heading. */}
+              {cardLayout ? (
+                // The day's number, set large beside its head (#2055). It is
+                // the day's real place in the program, so it is sequence
+                // data, and the head beside it says the same in words.
+                <p className="schedule-day-mark" aria-hidden="true">{days.indexOf(activeDay) + 1}</p>
+              ) : null}
               <SectionHead
                 variant="folio"
                 level={2}
                 id={`day-${activeDay.id}`}
-                title={publicDayName(activeDay, days, language)}
+                // The cards say the day once (#2055): where the date already
+                // opens with the day's name ("Thursday, June 10"), the date is
+                // the head; a configured name ("Day one") keeps the head and
+                // the date stays on the folio.
+                title={cardDateIsHead ? activeDayDate : publicDayName(activeDay, days, language)}
                 folio={
                   <>
                     {/* "PLATE III · SATURDAY 14 MARCH" (visual story, Field
@@ -686,7 +891,7 @@ export default function Schedule() {
                         only where the page is a plate book: the token, not a
                         theme test in here, decides that. */}
                     <PlateNumber position={days.indexOf(activeDay) + 1} />
-                    {formatDayDate(activeDay, eventConfig.timezone, language) ? (
+                    {!cardDateIsHead && formatDayDate(activeDay, eventConfig.timezone, language) ? (
                       <time dateTime={activeDay.date}>
                         {formatDayDate(activeDay, eventConfig.timezone, language)}
                       </time>
@@ -696,7 +901,7 @@ export default function Schedule() {
                         (brief §2.4). */}
                     {backIssue ? (
                       <>
-                        {formatDayDate(activeDay, eventConfig.timezone, language) ? ' · ' : null}
+                        {!cardDateIsHead && formatDayDate(activeDay, eventConfig.timezone, language) ? ' · ' : null}
                         {text('Back issue', 'Archivo')}
                       </>
                     ) : null}
@@ -739,6 +944,18 @@ export default function Schedule() {
                     now={now}
                   />
                 </HorizontalScrollRegion>
+              ) : cardLayout ? (
+                <ScheduleCards
+                  entries={entries}
+                  eventConfig={eventConfig}
+                  features={features}
+                  bookmarkedIds={bookmarkedIds}
+                  backIssue={backIssue}
+                  countsById={countsById}
+                  now={now}
+                  typeSlots={typeSlots}
+                  ranked={sort !== 'time'}
+                />
               ) : (
                 // The time-ordered list. It is the other first-class view,
                 // not a lesser one (visual story, Civic, moment 1): fixed

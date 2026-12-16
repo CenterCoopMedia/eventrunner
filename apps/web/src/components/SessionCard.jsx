@@ -24,7 +24,7 @@ import CallingPoints from './CallingPoints.jsx';
 /**
  * Resolve a session's `speakerIds` against the live `speakers_public`
  * projection `useContent().speakers` carries (ADR 0001, decision 8; issue #22).
- * Returns the ordered list of `{ id, displayName, slug }` the caller
+ * Returns the ordered list of `{ id, displayName, slug, headshotPath }` the caller
  * renders as links to `/speakers/:slug` — an id with no matching document
  * (not yet approved, or removed since the session was saved) is silently
  * dropped rather than rendered as a broken link, the same "no document,
@@ -35,7 +35,7 @@ import CallingPoints from './CallingPoints.jsx';
  * without re-deriving the same list a different way.
  *
  * @param {string[] | undefined} speakerIds
- * @returns {Array<{ id: string, displayName: string, slug: string }>}
+ * @returns {Array<{ id: string, displayName: string, slug: string, headshotPath: string | null }>}
  */
 export function useSessionSpeakerNames(speakerIds) {
   const { speakers } = useContent();
@@ -49,6 +49,8 @@ export function useSessionSpeakerNames(speakerIds) {
         id: speaker.id,
         displayName: speaker.displayName,
         slug: typeof speaker.slug === 'string' && speaker.slug ? speaker.slug : speaker.id,
+        // The session cards draw faces (#2055); the ruled row does not.
+        headshotPath: typeof speaker.headshotPath === 'string' && speaker.headshotPath ? speaker.headshotPath : null,
       }));
   }, [speakerIds, speakers]);
 }
