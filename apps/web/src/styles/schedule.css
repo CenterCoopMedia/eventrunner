@@ -371,13 +371,16 @@
     border: 1px solid rgb(var(--session-type) / 0.45);
     border-radius: var(--radius-base);
     background-color: rgb(var(--session-type) / 0.12);
-    color: rgb(var(--session-type));
+    /* The word keeps the page's own ink, which holds 4.5:1 on any tint;
+       the format's color is the edge, the tint and the icon. */
+    color: rgb(var(--color-text-primary-rgb));
     padding: 0.125rem var(--space-2xs);
     font-family: var(--font-data);
     font-size: var(--text-caption, 0.8125rem);
     font-weight: 600;
     line-height: 1.3;
   }
+  .schedule-screen--cards .session-type__icon { color: rgb(var(--session-type)); }
   .session-type__icon {
     inline-size: 1em;
     block-size: 1em;
