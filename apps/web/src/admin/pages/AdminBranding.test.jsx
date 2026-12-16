@@ -1007,6 +1007,49 @@ describe('publishing the theme', () => {
     expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual({ light: { primary: hex('101010') } });
   });
 
+  it('changes nothing but the style when one is picked, and gives its look only on request (issue 2055)', async () => {
+    const own = {
+      preset: 'zine', brandColor: hex('2f5a43'), mode: 'dark', motifSet: 'windowsill', nameplateMark: true,
+      sectionBand: 'tickets', texture: 'flat', fonts: { heading: 'young-serif' }, logos: { primary: 'branding/logo.svg' },
+    };
+    await renderBranding(own);
+    const sent = () => JSON.parse(fetch.mock.calls.at(-1)[1].body).theme;
+    const publish = async (count) => {
+      fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(count));
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Page style', exact: true }));
+    fireEvent.change(getByLabelText('Site style'), { target: { value: 'sketchbook' } });
+    await publish(1);
+    expect(sent()).toMatchObject({
+      preset: 'sketchbook', movement: 'off', cards: 'ruled', motifSet: 'windowsill', nameplateMark: true,
+      sectionBand: 'tickets', texture: 'flat', fonts: { heading: 'young-serif' }, brandColor: hex('2f5a43'), mode: 'dark',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use this style’s look' }));
+    const list = within(document.getElementById('style-look-changes')).getByRole('list');
+    expect(within(list).getByText('Movement: Gentle')).toBeInTheDocument();
+    expect(within(list).getByText('Illustration set: The style’s own')).toBeInTheDocument();
+    expect(within(list).getByText('Heading font: The style’s own')).toBeInTheDocument();
+    // Shown, not yet in the draft.
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Put these in the draft' }));
+    await publish(2);
+    const look = sent();
+    expect(look).toMatchObject({
+      preset: 'sketchbook', movement: 'gentle', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten',
+      nameplateMark: false, sectionBand: 'none', fonts: {}, brandColor: hex('2f5a43'), mode: 'dark',
+      logos: { primary: 'branding/logo.svg' },
+    });
+    expect(look).not.toHaveProperty('motifSet');
+    expect(look).not.toHaveProperty('texture');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await publish(3);
+    expect(sent()).toMatchObject({ movement: 'off', motifSet: 'windowsill', nameplateMark: true, texture: 'flat', fonts: { heading: 'young-serif' } });
+  });
+
   it('posts the WHOLE document: preset, picks, brand colour, tokens, motif set, mode', async () => {
     // config/theme is a whole-doc replace, so a field this form forgets to
     // send is a field the save deletes. That is how the preset pipeline
