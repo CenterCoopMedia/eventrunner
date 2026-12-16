@@ -494,7 +494,9 @@
     border-block-start: 1px solid rgb(var(--rule-hairline-rgb));
     padding-block-start: var(--space-2xs);
   }
-  .session-tile__foot .session-actions { margin-inline-start: auto; flex: none; }
+  /* The icons keep beside the facts; with materials or a recording too,
+     the group shrinks to the card and wraps inside it. */
+  .session-tile__foot .session-actions { margin-inline-start: auto; flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%; justify-content: flex-end; }
   .session-tile__fact {
     display: inline-flex;
     align-items: center;
