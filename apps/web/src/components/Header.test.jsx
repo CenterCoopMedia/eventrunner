@@ -3,7 +3,7 @@
 // One contract, four treatments. Every one of them draws the site identity
 // and the navigation, none of them is a heading, and none of them puts text
 // over an image.
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { THEME_HEADERS } from 'shared/theme';
@@ -165,10 +165,19 @@ describe('Header treatments', () => {
     expect(screen.getByRole('link', { name: /Harbour Summit/ })).toHaveAttribute('href', '/');
   });
 
-  it('keeps the icon and the name in one link where the icon stands in for the name on phones', () => {
+  it('keeps the icon and the name in one link on phones where the icon stands in for the name', () => {
+    // From 640px the name shows, so the stacked block applies; on a phone
+    // the name yields to the icon and the date line is hidden, so the icon
+    // and the name share one link there. Each copy is display: none where
+    // the other applies (jsdom applies no stylesheet, so the classes are
+    // what is asserted), which keeps it out of the accessibility tree.
     const { container } = renderHeader({ variant: 'standard', markKind: 'icon', identity: 'icon', mark: <img src="/branding/mark.svg" alt="" /> });
-    expect(container.querySelector('a[aria-hidden]')).toBeNull();
-    expect(container.querySelector('.site-header-identity span.inline-flex img')).toBeTruthy();
+    const [stackedCopy, rowCopy] = container.querySelectorAll('.site-header-identity-block');
+    expect(stackedCopy).toHaveClass('flex', 'max-sm:hidden');
+    expect(stackedCopy.querySelector('a[aria-hidden="true"] img')).toBeTruthy();
+    expect(rowCopy).toHaveClass('sm:hidden');
+    expect(rowCopy.querySelector('a[aria-hidden]')).toBeNull();
+    expect(rowCopy.querySelector('.site-header-identity span.inline-flex img')).toBeTruthy();
   });
 
   it('keeps the icon in the name row when there is no date line', () => {
@@ -180,6 +189,70 @@ describe('Header treatments', () => {
     const { container } = renderHeader({ variant, name: 'New Jersey Local News Day' });
     const title = container.querySelector('.site-header-title');
     expect(title).toHaveClass('truncate', 'max-sm:whitespace-normal', 'max-sm:line-clamp-2');
+  });
+
+  describe('the name yields to the navigation from 1024px', () => {
+    // jsdom has no layout: each nav link states where it sits, and the
+    // second link sits on a second line until the name has stepped as far
+    // as `wrapsUntil`.
+    const FIT_ORDER = [undefined, 'step', 'two'];
+    let wrapsUntil;
+    function renderFitting({ wide = true } = {}) {
+      vi.stubGlobal('matchMedia', (query) => ({
+        matches: wide && query === '(min-width: 1024px)', media: query, addEventListener() {}, removeEventListener() {},
+      }));
+      render(
+        <MemoryRouter>
+          <Header {...PROPS}>
+            <nav className="site-header-nav" aria-label="Main">
+              <ul>
+                <li><a href="/schedule">Schedule</a></li>
+                <li><a href="/speakers">Speakers</a></li>
+              </ul>
+            </nav>
+          </Header>
+        </MemoryRouter>,
+      );
+    }
+
+    beforeEach(() => {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
+        const bar = this.closest('.site-header-bar');
+        const title = bar?.querySelector('.site-header-title');
+        const step = title?.dataset.fit;
+        const wrapped = this.matches('li') && this.previousElementSibling && FIT_ORDER.indexOf(step) < FIT_ORDER.indexOf(wrapsUntil);
+        const top = wrapped ? 40 : 0;
+        return { top, bottom: top + 20, height: 20, left: 0, right: 80, width: 80, x: 0, y: top };
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      wrapsUntil = undefined;
+    });
+
+    it('leaves a name that fits at its own size', () => {
+      renderFitting();
+      expect(document.querySelector('.site-header-title').dataset.fit).toBeUndefined();
+    });
+
+    it('steps the name down once the navigation would wrap beside it', () => {
+      wrapsUntil = 'step';
+      renderFitting();
+      expect(document.querySelector('.site-header-title').dataset.fit).toBe('step');
+    });
+
+    it('lets the name take two lines when one step is not enough', () => {
+      wrapsUntil = 'two';
+      renderFitting();
+      expect(document.querySelector('.site-header-title').dataset.fit).toBe('two');
+    });
+
+    it('does nothing below 1024px, where the navigation has a row of its own', () => {
+      wrapsUntil = 'two';
+      renderFitting({ wide: false });
+      expect(document.querySelector('.site-header-title').dataset.fit).toBeUndefined();
+    });
   });
 
   it.each([...THEME_HEADERS])('%s sets the name at one weight, the masthead’s', (variant) => {

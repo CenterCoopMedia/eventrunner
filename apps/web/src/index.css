@@ -2705,3 +2705,21 @@
 .section-boundary + section > .section-boundary > :first-child {
   display: none;
 }
+
+/* The header name gives way to the navigation from 1024px (Header.jsx,
+   useNameFit): one step smaller, then two lines at that step. Unlayered
+   and after the utilities, so it outranks the title's own truncate and
+   size by source order as well as specificity. */
+@media (min-width: 1024px) {
+  .site-header-title[data-fit] {
+    font-size: var(--text-lead);
+    line-height: var(--text-lead-leading);
+  }
+  .site-header-title[data-fit='two'] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    max-inline-size: 16rem;
+  }
+}

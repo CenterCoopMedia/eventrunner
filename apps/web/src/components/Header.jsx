@@ -10,6 +10,7 @@
 // from 1024px, the navigation on a second row below that, and one hairline
 // under the whole header. The ticket button sat in its own band between two
 // rules before, which read as three stacked strips (Dec. 3, 2026).
+import { useLayoutEffect, useRef } from 'react';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { DEFAULT_HEADER, THEME_HEADERS } from 'shared/themeAppearance';
 import Nameplate from './editorial/Nameplate.jsx';
@@ -26,6 +27,57 @@ function Dateline({ dates, place, className = '' }) {
       {[dates, place].filter(Boolean).join(' · ')}
     </p>
   );
+}
+
+/** Whether the bar's top navigation has broken onto a second line. */
+function navWraps(bar) {
+  const links = [...(bar.querySelector(':scope > .site-header-nav > ul:first-child')?.children ?? [])]
+    .filter((item) => item.getBoundingClientRect().height > 0);
+  if (links.length < 2) return false;
+  const top = links[0].getBoundingClientRect().top;
+  return links.some((item) => item.getBoundingClientRect().top - top > 2);
+}
+
+// THE NAME YIELDS TO THE NAVIGATION. From 1024px the bar is one row: the
+// identity, the navigation and the actions share it, and a name too long
+// for its share pushed the navigation onto a second line, which made the
+// bar taller. Where that happens the name steps down to the lead size, and
+// if the navigation still wraps, takes two lines at that size (index.css,
+// .site-header-title[data-fit]). A name that fits is not touched. This runs
+// in a layout effect before the first paint, then on a window resize, on a
+// change to the bar's content (the account control settling, a language
+// switch), and once the web fonts have loaded and changed the name's width.
+// It writes only an attribute, which the mutation observer does not watch.
+function useNameFit(barRef, name) {
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar || typeof globalThis.matchMedia !== 'function') return undefined;
+    const wide = globalThis.matchMedia('(min-width: 1024px)');
+    const fit = () => {
+      const titles = [...bar.querySelectorAll('.site-header-title')];
+      for (const step of wide.matches ? [null, 'step', 'two'] : [null]) {
+        for (const title of titles) {
+          if (step) title.dataset.fit = step;
+          else delete title.dataset.fit;
+        }
+        if (!navWraps(bar)) break;
+      }
+    };
+    fit();
+    const changes = typeof MutationObserver === 'function' ? new MutationObserver(fit) : null;
+    changes?.observe(bar, { childList: true, subtree: true, characterData: true });
+    globalThis.addEventListener?.('resize', fit);
+    const fonts = globalThis.document?.fonts;
+    fonts?.addEventListener?.('loadingdone', fit);
+    let live = true;
+    fonts?.ready?.then(() => { if (live) fit(); });
+    return () => {
+      live = false;
+      changes?.disconnect();
+      globalThis.removeEventListener?.('resize', fit);
+      fonts?.removeEventListener?.('loadingdone', fit);
+    };
+  }, [barRef, name]);
 }
 
 /**
@@ -59,6 +111,8 @@ export default function Header({
   actions = null,
 }) {
   const markArt = useMotifArt('nameplate-mark');
+  const barRef = useRef(null);
+  useNameFit(barRef, name);
   // A theme document is unvalidated runtime data (fail-soft
   // overlay), so an unrecognized value renders the base header.
   const treatment = THEME_HEADERS.includes(variant) ? variant : DEFAULT_HEADER;
@@ -152,29 +206,35 @@ export default function Header({
     // and the icon is centred on the two lines, so the date starts at the
     // name's edge rather than under the icon, and the bar is no taller than
     // the icon. The icon repeats the name's link, so it is left out of the
-    // tab order and the accessibility tree. That needs a name that always
-    // shows: where the icon stands in for the name on phones, the icon and
-    // the name stay in one link.
-    const besideIcon = centred && mark && nameShown && !logoAndName && (dates || place);
-    identityNode = besideIcon ? (
-      <div className="site-header-identity-block flex min-w-0 items-center gap-xs">
+    // tab order and the accessibility tree. That needs a name that shows:
+    // where the icon stands in for the name on phones (where the date line
+    // is hidden too), the icon and the name stay in one link there. The
+    // copy that does not apply is display: none, which takes it out of the
+    // accessibility tree and the tab order, so there is never a second link.
+    const stacked = (className = '') => (
+      <div className={`site-header-identity-block flex min-w-0 items-center gap-xs${className}`}>
         <Link to={to} tabIndex={-1} aria-hidden="true" className="shrink-0">{mark}</Link>
         <div className="min-w-0">
           <p className="site-header-identity font-heading text-h3 text-text-primary">{identityLink(named)}</p>
           <Dateline dates={dates} place={place} className="site-header-dateline" />
         </div>
       </div>
-    ) : (
-      <div className="site-header-identity-block">
+    );
+    const inRow = (className = '') => (
+      <div className={`site-header-identity-block${className}`}>
         <p className="site-header-identity font-heading text-h3 text-text-primary">{identityLink(wordmark)}</p>
         <Dateline dates={dates} place={place} className="site-header-dateline" />
       </div>
     );
+    const besideIcon = centred && mark && !logoAndName && (dates || place);
+    if (!besideIcon) identityNode = inRow();
+    else if (nameShown) identityNode = stacked();
+    else identityNode = <div className="min-w-0">{stacked(' max-sm:hidden')}{inRow(' sm:hidden')}</div>;
   }
 
   return (
     <div className={`site-header-treatment site-header--${treatment} border-b-hairline border-b-rule-hairline`}>
-      <div className="site-header-bar">
+      <div ref={barRef} className="site-header-bar">
         {identityNode}
         {mobileControl}
         {children}
