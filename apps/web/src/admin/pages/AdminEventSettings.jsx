@@ -463,25 +463,29 @@ export default function AdminEventSettings() {
   // What this form last loaded or saved: the save bar's count, Discard's
   // target, and the values the save's conflict check expects.
   const baseline = useRef({ form, stored: liveEventConfig ?? eventConfig });
-  // Each live event document is merged in once, field by field.
-  const mergedLive = useRef(sources.event === 'live' ? (liveEventConfig ?? eventConfig) : null);
+  // Apply a live document when it arrives and revisit fields a partial date held.
+  const mergedLive = useRef({
+    document: sources.event === 'live' ? (liveEventConfig ?? eventConfig) : null,
+    partial: [],
+  });
   // What Discard shows: the latest live settings, with the fields a
   // confirmed save sent until the listener brings the saved document.
   const discardTarget = useRef(baseline.current);
   const acceptSnapshot = useSnapshotOrder();
   const formNow = useRef(form);
-  const stampProblemsNow = useRef({});
+  const [stampProblems, setStampProblems] = useState({});
   useLayoutEffect(() => {
     formNow.current = form;
-    stampProblemsNow.current = stampProblems;
   });
 
   useLayoutEffect(() => {
     if (sources.event !== 'live') return;
     const liveStored = liveEventConfig ?? eventConfig;
+    const partial = canEditLifecycle ? Object.keys(stampProblems).filter((key) => stampProblems[key]) : [];
+    if (liveStored === mergedLive.current.document
+      && !mergedLive.current.partial.some((key) => !partial.includes(key))) return;
     if (!acceptSnapshot(liveStored?.updatedAt)) return;
-    if (liveStored === mergedLive.current) return;
-    mergedLive.current = liveStored;
+    mergedLive.current = { document: liveStored, partial };
     const current = formNow.current;
     const loaded = baseline.current;
     // A field counts as edited when its saved value or its typed value
@@ -495,9 +499,6 @@ export default function AdminEventSettings() {
     // A date typed without its time lives in its field, not in the form:
     // it counts as an edit, so the live value does not replace it, and nor
     // does a live time zone, which would reset the field.
-    const partial = canEditLifecycle
-      ? Object.keys(stampProblemsNow.current).filter((key) => stampProblemsNow.current[key])
-      : [];
     for (const key of partial.length ? [...partial, 'timezone'] : []) {
       merged.form[key] = current[key];
       merged.base[key] = loaded.form[key];
@@ -508,7 +509,7 @@ export default function AdminEventSettings() {
     if (!same(merged.form, current)) setForm(merged.form);
     // payloadOptions follows adminTier, which is settled before the page shows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sources.event, eventConfig, liveEventConfig]);
+  }, [sources.event, eventConfig, liveEventConfig, stampProblems, canEditLifecycle]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -582,7 +583,6 @@ export default function AdminEventSettings() {
   // A date field with a part missing, or a time the clocks skip or pass
   // twice, stops the save. Each field reports its own problem; the problem
   // is shown once a save is attempted.
-  const [stampProblems, setStampProblems] = useState({});
   const [showStampErrors, setShowStampErrors] = useState(false);
   const stampProblem = (key) => (problem) => setStampProblems((previous) => (
     (previous[key] ?? null) === problem ? previous : { ...previous, [key]: problem }
