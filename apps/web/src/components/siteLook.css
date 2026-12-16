@@ -605,17 +605,12 @@
   }
   .session-tile__head {
     display: flex;
-    align-items: flex-start;
-    gap: var(--space-xs);
-  }
-  .session-tile__head .session-tile__title { flex: 1 1 auto; min-inline-size: 0; }
-  .session-tile__head .session-tile__keep { margin-block-start: calc(-1 * var(--space-2xs)); }
-  .session-tile__kind {
-    display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2xs) var(--space-xs);
+    min-block-size: 2.75rem;
   }
+  .session-tile__head .session-tile__keep { margin-inline-start: auto; }
   .session-tile__title {
     font-size: var(--text-h4, 1.25rem);
     line-height: 1.25;
@@ -666,6 +661,32 @@
     flex: 1 1 10rem;
     min-inline-size: 0;
   }
+  /* Back to top on the session cards: a round 44px arrow on the accent, as
+     the Summit's program draws it. Its words stay in the button as its
+     name, out of sight. The day's foot keeps clear of it. */
+  body:has(.schedule-screen--cards) .back-to-top {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    padding: 0;
+    border-radius: 50%;
+    border-color: transparent;
+    background-color: rgb(var(--color-accent-rgb));
+    color: rgb(var(--color-surface-rgb));
+  }
+  body:has(.schedule-screen--cards) .back-to-top__icon {
+    display: block;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+  }
+  body:has(.schedule-screen--cards) .back-to-top__label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .schedule-screen--cards { padding-block-end: 4.5rem; }
 }
 
 @media screen and (min-width: 64rem) {
@@ -685,4 +706,5 @@
   }
   .schedule-slot__clock { font-size: 2.25rem; }
   .schedule-slot__sessions { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
+
 }

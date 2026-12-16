@@ -160,13 +160,19 @@ export default function BackToTop({ targetId, footerId }) {
       <button
         type="button"
         // On its own ground, so the text under it never shows through.
-        className={`${quietActionClass} bg-surface`}
+        className={`${quietActionClass} back-to-top bg-surface`}
         onClick={() => {
           scrollToTop(view);
           focusAsDestination(topFocusTarget(targetId, doc));
         }}
       >
-        Back to top
+        {/* The words are the control everywhere. The session-card schedule
+            (#2055, components/siteLook.css) draws it as a round arrow, as
+            the Summit's program does; the words stay its name. */}
+        <svg className="back-to-top__icon hidden" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
+        </svg>
+        <span className="back-to-top__label">Back to top</span>
       </button>
     </div>
   );

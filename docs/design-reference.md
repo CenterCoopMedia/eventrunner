@@ -325,7 +325,7 @@ Keyboard-first, on the token system, in `apps/web/src/components/forms/`. Every 
 - **Dialog** — a native dialog opened as a modal, so focus is trapped, the page behind is inert, and Escape closes it. Focus returns to the control that opened it. The scrim is tinted ink, never a blur.
 - **External link** — any link that opens a new tab says so inside the link's own name.
 
-**The eyebrow ban is absolute.** Nothing sits directly above a heading — not a label, not a chip, not a small line of description, not a plain folio. It holds at every size, in every style. Three things are not eyebrows and must never be "fixed": Metadata inside the rule-bounded nameplate block, a form `<label>` above its own input, and a meaningful image caption or credit inside the homepage hero's figure below 640px, where it stays with its image before the title.
+**The eyebrow ban is absolute.** Nothing sits directly above a heading — not a label, not a chip, not a small line of description, not a plain folio. It holds at every size, in every style. Four things are not eyebrows and must never be "fixed": Metadata inside the rule-bounded nameplate block, a form `<label>` above its own input, a meaningful image caption or credit inside the homepage hero's figure below 640px, where it stays with its image before the title, and a label that carries data in a card's top row, such as a schedule card's format chip, named for a screen reader.
 
 **Elevation is tint, not shadow.** Where a surface must sit above another, shift its tone. The admin's floating layers — menus, side panels, toasts, a dragged row — are the one exception and take one soft shadow.
 

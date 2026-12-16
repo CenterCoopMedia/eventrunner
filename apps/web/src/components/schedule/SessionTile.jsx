@@ -113,15 +113,13 @@ export default function SessionTile({
   return (
     <li className="session-tile site-card" data-type-slot={typeSlot}>
       <article>
-        {/* The title leads, with the saved figure and the bookmark beside
-            it; the format chip sits under the title, never above it (the
-            eyebrow ban, docs/interface-guidelines.md). */}
+        {/* The top row, as the Summit's program sets it: the format chip
+            at the left, the saved figure and the bookmark at the right. The
+            chip is data, named as the format, not an eyebrow label; the
+            title under it is the card's heading. */}
         <div className="session-tile__head">
-          <h3 id={session.id} lang={session.publicLanguage} className="session-tile__title font-heading font-semibold text-text-primary">
-            <Link to={{ pathname: `/schedule/${session.id}`, search }} className="hover:underline">
-              {session.title}
-            </Link>
-          </h3>
+          <SessionTypeChip format={session.type} slot={typeSlot} named />
+          <SessionState state={state} />
           <span className="session-tile__keep">
             <SavedCount
               count={savedCount}
@@ -132,12 +130,11 @@ export default function SessionTile({
             ) : null}
           </span>
         </div>
-        {session.type || state ? (
-          <div className="session-tile__kind">
-            <SessionTypeChip format={session.type} slot={typeSlot} />
-            <SessionState state={state} />
-          </div>
-        ) : null}
+        <h3 id={session.id} lang={session.publicLanguage} className="session-tile__title font-heading font-semibold text-text-primary">
+          <Link to={{ pathname: `/schedule/${session.id}`, search }} className="hover:underline">
+            {session.title}
+          </Link>
+        </h3>
         {speakers.length > 0 ? (
           <div className="session-tile__people">
             <Faces speakers={speakers} />

@@ -1411,7 +1411,7 @@ describe('the session-card layout', () => {
     const { container } = cards();
     const chips = [...container.querySelectorAll('.session-tile .session-type')];
     // Sentence case on the chip; the record keeps the organizer's word.
-    expect(chips.map((chip) => chip.textContent)).toEqual(['Panel', 'Workshop', 'Lightning']);
+    expect(chips.map((chip) => chip.textContent)).toEqual(['Format: Panel', 'Format: Workshop', 'Format: Lightning']);
     expect(new Set(chips.map((chip) => chip.dataset.typeSlot)).size).toBe(3);
   });
 
@@ -1478,10 +1478,13 @@ describe('the session-card layout', () => {
     // The page head keeps the legend, which a phone hides; the figure
     // also carries its meaning (SavedCount).
     expect(screen.getByText(/how many attendees bookmarked a session/).closest('.schedule-saved-legend--cards')).not.toBeNull();
-    // The title leads the card; the format chip sits under it.
+    // The format chip leads the top row, named as data, and the title is
+    // the heading under it.
     const title = card.querySelector('.session-tile__title');
-    const chip = card.querySelector('.session-tile__kind .session-type');
-    expect(title.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const chip = card.querySelector('.session-tile__head .session-type');
+    expect(chip).toHaveTextContent(/^Format: /);
+    expect(chip.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(card).getByRole('heading', { level: 3 })).toBe(title);
   });
 
   it('gives each talk its own start and a fragment target', () => {

@@ -3,6 +3,7 @@
 // is always printed, so color is never the only signal (§8.1). The icon is
 // decorative; the word is what a screen reader hears.
 import { sessionTypeIcon, sessionTypeLabel } from '../../lib/sessionTypes.js';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 
 // 16 by 16 strokes, drawn in currentColor.
 const ICONS = {
@@ -24,12 +25,17 @@ export function SessionTypeIcon({ format, className = 'session-type__icon' }) {
 }
 
 /**
- * @param {{ format?: unknown, slot?: number }} props
+ * `named` says what the chip is to a screen reader ("Format: Workshop"),
+ * where it sits before the card's heading (SessionTile).
+ *
+ * @param {{ format?: unknown, slot?: number, named?: boolean }} props
  */
-export default function SessionTypeChip({ format, slot = 1 }) {
+export default function SessionTypeChip({ format, slot = 1, named = false }) {
+  const { text } = usePublicLanguage();
   if (typeof format !== 'string' || !format) return null;
   return (
     <span className="session-type" data-type-slot={slot}>
+      {named ? <span className="sr-only">{text('Format: ', 'Formato: ')}</span> : null}
       <SessionTypeIcon format={format} />
       {sessionTypeLabel(format)}
     </span>
