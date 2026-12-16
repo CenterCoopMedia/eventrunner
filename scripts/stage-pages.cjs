@@ -10,7 +10,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { PUBLIC_HTML_FILES, isPublicFile } = require('./lib/pages-public-files.cjs');
 const { pagesSite } = require('./lib/pages-site.cjs');
-const { escapeXml } = require('./lib/site-manifest.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -66,7 +65,7 @@ function writeSitemap(output, files, site) {
   const sitemap = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...urls.map((url) => `  <url><loc>${escapeXml(url)}</loc></url>`),
+    ...urls.map((url) => `  <url><loc>${url.replaceAll('&', '&amp;')}</loc></url>`),
     '</urlset>',
     '',
   ].join('\n');
