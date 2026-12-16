@@ -477,11 +477,23 @@ test('the email header uses the email copy that config load found, and nothing e
   assert.equal(url({ emailLogo, tierA: {} }), '');
 });
 
+test('the logo box keeps the copy proportions inside 56px high and 240px wide', () => {
+  const size = (width, height) => {
+    const tokens = buildGlobalTokens({ emailLogo: { path: 'branding/a1/_sizes/1/email.png', width, height } });
+    return [tokens.logo_width, tokens.logo_height];
+  };
+  assert.deepEqual(size(112, 112), ['56', '56']);
+  assert.deepEqual(size(280, 112), ['140', '56']);
+  // A wide wordmark meets the width cap and shrinks in height with it.
+  assert.deepEqual(size(896, 112), ['240', '30']);
+  assert.deepEqual(buildGlobalTokens({}).logo_width, '');
+});
+
 test('the layout shows the logo above the event name only when there is one', () => {
   const template = getDefaultTemplate('account.welcome');
   const withLogo = render({ template, tokenValues: { first_name: 'Ada' },
     config: { ...CONFIG, emailLogo: { path: 'branding/abc123/_sizes/7/email.png', width: 112, height: 112 }, tierA: { ...CONFIG.tierA, storageBucket: 'er-x.appspot.com' } } });
-  assert.match(withLogo.html, /<img src="https:\/\/firebasestorage[^"]+" alt="Example Summit 2027" height="56"/);
+  assert.match(withLogo.html, /<img src="https:\/\/firebasestorage[^"]+" alt="Example Summit 2027" width="56" height="56"/);
   assert.ok(withLogo.html.indexOf('<img') < withLogo.html.indexOf('font-size:22px'));
   // The footer names the host in words; the logo is the event's, not the host's.
   assert.ok(withLogo.html.includes(`Hosted by ${CONFIG.event.legal.operatorName}</p>`));

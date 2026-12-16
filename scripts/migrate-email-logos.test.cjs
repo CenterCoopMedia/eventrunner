@@ -6,15 +6,22 @@ const sharp = require('sharp');
 
 const { migrateEmailLogos } = require('./migrate-email-logos.cjs');
 
-const SOURCE = 'branding/def456/mark.png';
-const MANIFEST = 'branding/def456/_sizes/manifest.json';
+const MARK = 'branding/def456/mark.png';
+const OLD = 'branding/aaa111/old-logo.png';
+const manifestPath = (source) => `${source.split('/').slice(0, -1).join('/')}/_sizes/manifest.json`;
+const ready = (source, generation) => ({
+  status: 'ready', source, sourceGeneration: generation, width: 724, height: 724, sizes: [{ target: 320 }],
+});
 
-function fakes({ theme, manifest, original }) {
+function fakes({ theme, manifests = {}, originals = {} }) {
   const objects = new Map();
-  if (manifest) objects.set(MANIFEST, Buffer.from(JSON.stringify(manifest)));
-  if (original) objects.set(`${SOURCE}#${manifest?.sourceGeneration}`, original);
+  for (const [source, manifest] of Object.entries(manifests)) {
+    objects.set(manifestPath(source), Buffer.from(JSON.stringify(manifest)));
+  }
+  for (const [key, buffer] of Object.entries(originals)) objects.set(key, buffer);
   const saves = [];
   const bucket = {
+    getFiles: async ({ prefix }) => [[...objects.keys()].filter((name) => name.startsWith(prefix)).map((name) => ({ name }))],
     file: (name, { generation } = {}) => ({
       download: async () => {
         const key = generation ? `${name}#${generation}` : name;
@@ -31,36 +38,41 @@ function fakes({ theme, manifest, original }) {
   return { db, bucket, saves, objects };
 }
 
-const THEME = { logos: { primary: 'branding/logo.svg', mark: SOURCE } };
-const READY = { status: 'ready', source: SOURCE, sourceGeneration: '9', width: 724, height: 724, sizes: [{ target: 320 }] };
-
-test('adds the email copy and its manifest entry, and touches nothing else', async () => {
-  const original = await sharp({ create: { width: 724, height: 724, channels: 4, background: { r: 47, g: 90, b: 67, alpha: 1 } } }).png().toBuffer();
-  const { db, bucket, saves, objects } = fakes({ theme: THEME, manifest: READY, original });
+test('adds an email copy to every ready branding upload, and touches nothing else', async () => {
+  const png = await sharp({ create: { width: 724, height: 724, channels: 4, background: { r: 47, g: 90, b: 67, alpha: 1 } } })
+    .png().toBuffer();
+  const { db, bucket, saves, objects } = fakes({
+    theme: { logos: { primary: 'branding/logo.svg', mark: MARK } },
+    manifests: { [MARK]: ready(MARK, '9'), [OLD]: ready(OLD, '4') },
+    originals: { [`${MARK}#9`]: png, [`${OLD}#4`]: png },
+  });
   const result = await migrateEmailLogos({ db, bucket });
-  assert.equal(result.status, 'written');
-  assert.equal(result.height, 112);
-  assert.deepEqual(saves.map((save) => save.name), ['branding/def456/_sizes/9/email.png', MANIFEST]);
-  const manifest = JSON.parse(objects.get(MANIFEST).toString('utf8'));
-  assert.deepEqual(manifest.sizes, READY.sizes);
-  assert.deepEqual(manifest.email, { path: 'branding/def456/_sizes/9/email.png', width: 112, height: 112, bytes: result.bytes });
-  assert.ok(saves.every((save) => save.options.metadata.metadata.imageSizeOf === SOURCE));
+  assert.equal(result.written, 2);
+  assert.ok(result.logoBytes > 0);
+  assert.deepEqual(saves.map((save) => save.name).sort(), [
+    'branding/aaa111/_sizes/4/email.png', manifestPath(OLD),
+    'branding/def456/_sizes/9/email.png', manifestPath(MARK),
+  ].sort());
+  const manifest = JSON.parse(objects.get(manifestPath(MARK)).toString('utf8'));
+  assert.deepEqual(manifest.sizes, [{ target: 320 }]);
+  assert.deepEqual(manifest.email, { path: 'branding/def456/_sizes/9/email.png', width: 112, height: 112, bytes: result.logoBytes });
+  assert.ok(saves.every((save) => save.options.metadata.metadata.imageSizeOf));
 
-  // A second run reads the manifest and stops.
-  assert.equal((await migrateEmailLogos({ db, bucket })).status, 'present');
-  assert.equal(saves.length, 2);
+  // A second run only reads.
+  const again = await migrateEmailLogos({ db, bucket });
+  assert.equal(again.present, 2);
+  assert.equal(saves.length, 4);
 });
 
-test('writes nothing without a logo, a ready manifest, or the listed original', async () => {
+test('writes nothing for a manifest that is not ready or whose original moved on', async () => {
   const render = () => { throw new Error('no render expected'); };
-  for (const [state, expected] of [
-    [{ theme: {} }, 'no-logo'],
-    [{ theme: THEME }, 'no-ready-manifest'],
-    [{ theme: THEME, manifest: { ...READY, status: 'refused' } }, 'no-ready-manifest'],
-    [{ theme: THEME, manifest: READY }, 'source-changed'],
-  ]) {
-    const { db, bucket, saves } = fakes(state);
-    assert.equal((await migrateEmailLogos({ db, bucket, render })).status, expected);
-    assert.equal(saves.length, 0);
-  }
+  const { db, bucket, saves } = fakes({
+    theme: {},
+    manifests: { [MARK]: { ...ready(MARK, '9'), status: 'refused' }, [OLD]: ready(OLD, '4') },
+  });
+  const result = await migrateEmailLogos({ db, bucket, render });
+  assert.equal(result['not-ready'], 1);
+  assert.equal(result['source-changed'], 1);
+  assert.equal(result.logoBytes, null);
+  assert.equal(saves.length, 0);
 });

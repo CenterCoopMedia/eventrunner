@@ -25,6 +25,8 @@ const LAYOUT_TOKENS = [
   'brand_canvas',
   'brand_heading_font',
   'logo_url',
+  'logo_width',
+  'logo_height',
   'event_name',
   'event_details',
   'host_label',
@@ -83,7 +85,7 @@ function wrap(innerHtml, { preheader = '', language = 'en' } = {}) {
     '<tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:28px 32px 20px 32px;border-bottom:1px solid #e6e6e6;">',
     // The site's logo (render.cjs emailLogoUrl). With images blocked its alt
     // text names the event; with no logo the row is absent.
-    '{{#if logo_url}}<img src="{{logo_url}}" alt="{{event_name}}" height="56" style="display:block;height:56px;width:auto;max-width:240px;border:0;margin:0 0 16px 0;">{{/if}}',
+    '{{#if logo_url}}<img src="{{logo_url}}" alt="{{event_name}}" width="{{logo_width}}" height="{{logo_height}}" style="display:block;width:{{logo_width}}px;height:{{logo_height}}px;border:0;margin:0 0 16px 0;">{{/if}}',
     '<p style="margin:0;font-family:{{brand_heading_font}};font-size:22px;line-height:1.3;font-weight:bold;color:{{brand_primary}};">{{event_name}}</p>',
     '{{#if event_details}}<p style="margin:6px 0 0 0;font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.4;color:#555555;">{{event_details}}</p>{{/if}}',
     '</td></tr>',

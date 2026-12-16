@@ -255,6 +255,21 @@ function emailBrand(theme) {
   };
 }
 
+// The header logo's box: 56px high, at most 240px wide, the copy's own
+// proportions kept, as width and height attributes Outlook honors too.
+const EMAIL_LOGO_HEIGHT = 56;
+const EMAIL_LOGO_MAX_WIDTH = 240;
+
+/** @param {{ width?: number, height?: number }|null|undefined} logo */
+function emailLogoSize(logo) {
+  if (!(logo?.width > 0) || !(logo?.height > 0)) return { logo_width: '', logo_height: '' };
+  const scale = Math.min(EMAIL_LOGO_HEIGHT / logo.height, EMAIL_LOGO_MAX_WIDTH / logo.width);
+  return {
+    logo_width: String(Math.max(1, Math.round(logo.width * scale))),
+    logo_height: String(Math.max(1, Math.round(logo.height * scale))),
+  };
+}
+
 /**
  * Global token values available to every template (ADR 0001, decision 9), from the
  * loaded config (core/config.cjs shape: { event, theme, tierA, ... }).
@@ -295,6 +310,7 @@ function buildGlobalTokens(config, { now = () => new Date() } = {}) {
     brand_canvas: brand.canvas,
     brand_heading_font: brand.headingFont,
     logo_url: emailLogoUrl(config),
+    ...emailLogoSize(config?.emailLogo),
     // UTC, not the local clock: a laptop and a CI runner in different
     // timezones must render the same token for the same instant.
     current_year: String(now().getUTCFullYear()),
