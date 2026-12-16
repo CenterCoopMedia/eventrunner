@@ -142,6 +142,7 @@ const EXCLUDED_REASONS = Object.freeze({
   email_templates: 'reseeded fresh by init',
   admin_logs: 'operational records',
   system_errors: 'operational records',
+  system_error_counts: 'operational records',
   feedback: 'operational records',
   change_requests: 'operational records',
   live_updates: 'operational records',

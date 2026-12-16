@@ -16,7 +16,10 @@
  *      (client_error_rate_limits/{ipHash}), the same shape as
  *      auth/challenges.cjs's takeRateLimitSlot. Bounds the number of
  *      durable writes one source can cause.
- *   4. PII redaction (redact.cjs) — applied AFTER the benign filter and
+ *   4. A page file that failed twice on the build Hosting still serves is
+ *      a visitor's network, so it is counted, not logged one by one
+ *      (countChunkNetworkFailure).
+ *   5. PII redaction (redact.cjs) — applied AFTER the benign filter and
  *      BEFORE the Firestore write, so a redacted (but still noisy) report
  *      never gets a false pass from the benign filter matching redacted
  *      text instead of the original.
@@ -42,6 +45,13 @@ const MAX_BODY_BYTES = 32 * 1024;
 
 const RATE_LIMIT_MAX = 30;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+
+// apps/web/src/lib/chunkReload.js sends this when a page file fails twice on
+// the build the network still serves. Hosting serves that file, so the
+// visitor's own connection failed and nobody can act on one report. It is
+// counted instead, and alerts once enough different visitors hit it.
+const CHUNK_NETWORK_PREFIX = 'A page file still failed to load';
+const CHUNK_NETWORK_ALERT_VISITORS = 5;
 
 /** @param {unknown} value @param {number} max @returns {string|null} */
 function truncateString(value, max) {
@@ -106,6 +116,34 @@ async function takeClientErrorRateLimitSlot({ db, ipHash, now = Date.now }) {
 }
 
 /**
+ * Count one same-build page-file failure in system_error_counts/chunk-network.
+ * The doc keeps the hashed visitors since the last alert. The report that
+ * brings them to CHUNK_NETWORK_ALERT_VISITORS starts the next count and is
+ * the one that alerts. A visitor who reports again adds to the total only.
+ *
+ * @returns {Promise<{ alert: boolean }>}
+ */
+async function countChunkNetworkFailure({ db, ipHash, message, url, now = Date.now }) {
+  const ref = db.collection('system_error_counts').doc('chunk-network');
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const data = (snap.exists && snap.data()) || {};
+    const visitors = Array.isArray(data.visitors) ? data.visitors : [];
+    const known = visitors.includes(ipHash);
+    const alert = !known && visitors.length + 1 >= CHUNK_NETWORK_ALERT_VISITORS;
+    tx.set(ref, {
+      total: (Number.isInteger(data.total) ? data.total : 0) + 1,
+      visitors: alert ? [] : known ? visitors : [...visitors, ipHash],
+      alerts: (Number.isInteger(data.alerts) ? data.alerts : 0) + (alert ? 1 : 0),
+      lastMessage: message,
+      lastUrl: url,
+      lastAt: new Date(now()),
+    });
+    return { alert };
+  });
+}
+
+/**
  * @param {{ db: FirebaseFirestore.Firestore, notifyOperator?: (e: object) => Promise<object>,
  *           now?: () => number, log?: Pick<Console, 'error'> }} deps
  */
@@ -162,10 +200,22 @@ function createLogClientErrorHandler({ db, notifyOperator, now = Date.now, log =
       return;
     }
 
+    let reported = redactText(message);
+    if (message.startsWith(CHUNK_NETWORK_PREFIX)) {
+      const { alert } = await countChunkNetworkFailure({
+        db, ipHash: clientIpHash, message: reported, url: url ? redactUrl(url) : null, now,
+      });
+      if (!alert) {
+        res.status(201).json({ ok: true });
+        return;
+      }
+      reported = `${CHUNK_NETWORK_ALERT_VISITORS} visitors could not load a page file since the last alert. Latest: ${reported}`;
+    }
+
     const result = await logError({
       db,
       kind: 'client-error',
-      message: redactText(message),
+      message: reported,
       stack: stack ? redactText(stack) : null,
       url: url ? redactUrl(url) : null,
       userAgent,
@@ -214,6 +264,6 @@ module.exports = {
   internals: {
     truncateString, hashIp, extractClientIp,
     MAX_MESSAGE_LEN, MAX_STACK_LEN, MAX_URL_LEN, MAX_USER_AGENT_LEN, MAX_CONTEXT_LEN, MAX_BODY_BYTES,
-    RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS,
+    RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS, CHUNK_NETWORK_PREFIX, CHUNK_NETWORK_ALERT_VISITORS,
   },
 };

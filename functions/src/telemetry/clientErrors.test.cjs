@@ -180,6 +180,68 @@ test('a benign (stale-bundle) report is dropped with 204 and no write', async ()
   assert.equal(db.store.size, 0);
 });
 
+// --- same-build page-file failures --------------------------------------------------
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const sameBuildFailure = 'A page file still failed to load. File assets/ContentPage-abc.js. Build index-def.';
+const systemErrors = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('system_errors/')).map(([, v]) => v);
+const report = (handler, ip, message = sameBuildFailure) => {
+  const res = fakeRes();
+  return handler(fakeReq({ body: { message, url: 'https://site.example/home' }, headers: { 'x-forwarded-for': ip } }), res).then(() => res);
+};
+
+test('the web app still words a same-build page-file failure the way the counter expects', () => {
+  const web = fs.readFileSync(path.join(__dirname, '../../../apps/web/src/lib/chunkReload.js'), 'utf8');
+  assert.ok(web.includes(`const RECOVERY_FAILURE = '${internals.CHUNK_NETWORK_PREFIX}';`));
+});
+
+test('a same-build page-file failure is counted, not logged, until enough visitors hit it', async () => {
+  const db = fakeDb();
+  const notify = fakeNotify();
+  const handler = createLogClientErrorHandler({ db, notifyOperator: notify });
+  const below = internals.CHUNK_NETWORK_ALERT_VISITORS - 1;
+  for (let i = 1; i <= below; i += 1) {
+    assert.equal((await report(handler, `198.51.100.${i}`)).statusCode, 201);
+  }
+  assert.deepEqual(systemErrors(db), []);
+  const count = db.store.get('system_error_counts/chunk-network');
+  assert.equal(count.total, below);
+  assert.equal(count.visitors.length, below);
+  assert.ok(count.visitors.every((v) => /^[0-9a-f]{64}$/.test(v)), 'only hashed visitors are kept');
+  assert.match(count.lastMessage, /^A page file still failed to load/);
+
+  await report(handler, '198.51.100.99');
+  const rows = systemErrors(db);
+  assert.equal(rows.length, 1, 'the visitor that reaches the threshold opens one alerting row');
+  assert.equal(rows[0].kind, 'client-error');
+  assert.match(rows[0].message, new RegExp(`^${internals.CHUNK_NETWORK_ALERT_VISITORS} visitors could not load a page file since the last alert\\. Latest: A page file still failed to load`));
+  const after = db.store.get('system_error_counts/chunk-network');
+  assert.deepEqual([after.total, after.visitors, after.alerts], [internals.CHUNK_NETWORK_ALERT_VISITORS, [], 1]);
+
+  await report(handler, '198.51.100.1');
+  assert.equal(systemErrors(db).length, 1, 'the count starts again after an alert');
+});
+
+test('one visitor reporting the same failure again never alerts', async () => {
+  const db = fakeDb();
+  const handler = createLogClientErrorHandler({ db });
+  for (let i = 0; i < internals.CHUNK_NETWORK_ALERT_VISITORS + 2; i += 1) await report(handler, '203.0.113.7');
+  assert.deepEqual(systemErrors(db), []);
+  const count = db.store.get('system_error_counts/chunk-network');
+  assert.equal(count.total, internals.CHUNK_NETWORK_ALERT_VISITORS + 2);
+  assert.equal(count.visitors.length, 1);
+});
+
+test('any other client error is still logged one by one', async () => {
+  const db = fakeDb();
+  const handler = createLogClientErrorHandler({ db });
+  await report(handler, '203.0.113.8', 'TypeError: x is undefined');
+  assert.equal(systemErrors(db).length, 1);
+  assert.equal(db.store.has('system_error_counts/chunk-network'), false);
+});
+
 // --- rate limiting -----------------------------------------------------------------
 
 test('bounds writes per IP: the (N+1)th report within the window is rate-limited', async () => {
