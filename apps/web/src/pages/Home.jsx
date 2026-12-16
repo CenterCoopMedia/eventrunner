@@ -340,6 +340,8 @@ export default function Home() {
           logoPlacement={THEME_HERO_LOGOS.includes(theme?.heroLogo) ? theme.heroLogo : 'off'}
           {...resolveHeroLayout(theme)}
           siteStyle={resolveSiteStyle(theme)}
+          accentWords={theme?.headlineAccentWords}
+          accentOwnLine={theme?.headlineAccentOwnLine}
           scrollCueTarget="home-content"
         >
           {subtitle?.value ? <p lang={subtitle.publicLanguage} className="mt-sm text-body text-text-secondary text-pretty">{subtitle.value}</p> : null}

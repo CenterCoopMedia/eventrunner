@@ -57,6 +57,8 @@ import {
   resolveThemePalettes,
   secondaryButtonColors,
   SECONDARY_BUTTON_PROPERTIES,
+  lookColors,
+  LOOK_PROPERTIES,
   themePresetId,
 } from 'shared/theme';
 
@@ -127,6 +129,7 @@ export const FONT_SETS = {
   'libre-franklin':
     "'Libre Franklin', 'Franklin Gothic', 'Helvetica Neue', Helvetica, Arial, sans-serif",
   'young-serif': "'Young Serif', Georgia, serif",
+  playfair: "'Playfair Display', Georgia, 'Times New Roman', serif",
 };
 
 // config/theme.radius id → [--radius-base, --radius-large] (ADR 0001, decision 10).
@@ -225,6 +228,7 @@ export function buildRuntimeThemeCss(themeDoc) {
 
   const palettes = resolveThemePalettes(themeDoc);
   const secondaryButton = secondaryButtonColors(palettes);
+  const look = lookColors(palettes);
   const modeLines = { light: [], dark: [] };
   // The light palette again, without the admin token: what paper gets.
   const printLines = [];
@@ -253,6 +257,14 @@ export function buildRuntimeThemeCss(themeDoc) {
     const colored = Object.keys(COLOR_PROPS).some((key) => palette[key]);
     for (const [part, { property, fallback }] of colored ? Object.entries(SECONDARY_BUTTON_PROPERTIES) : []) {
       const value = secondaryButton[mode] ? secondaryButton[mode][part].join(' ') : fallback;
+      modeLines[mode].push(`  ${property}: ${value};`);
+      if (forPrint) printLines.push(`  ${property}: ${value};`);
+    }
+    // The look's measured colours (#2055): the card's ground and muted text
+    // and the handwritten headline ink, so a restyled site moves them with
+    // its palette.
+    for (const [part, { property, fallback }] of colored ? Object.entries(LOOK_PROPERTIES) : []) {
+      const value = look[mode] ? look[mode][part].join(' ') : fallback;
       modeLines[mode].push(`  ${property}: ${value};`);
       if (forPrint) printLines.push(`  ${property}: ${value};`);
     }

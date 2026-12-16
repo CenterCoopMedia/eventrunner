@@ -208,6 +208,13 @@ const FONT_SETS = Object.freeze({
     faces: Object.freeze([{ file: 'young-serif-latin', weight: '400 700' }]),
     stack: "'Young Serif', Georgia, serif",
   }),
+  // A high-contrast display serif for Sketchbook headings. One static 600
+  // file: headings set at 600, so no range is claimed.
+  playfair: Object.freeze({
+    family: 'Playfair Display',
+    faces: Object.freeze([{ file: 'playfair-display-600-latin', weight: '600' }]),
+    stack: "'Playfair Display', Georgia, 'Times New Roman', serif",
+  }),
 });
 
 /**

@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
-const state = vi.hoisted(() => ({ eventConfig: {}, pitchOpen: true }));
-vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: state.eventConfig, theme: {} }) }));
+const state = vi.hoisted(() => ({ eventConfig: {}, theme: {}, pitchOpen: true }));
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: state.eventConfig, theme: state.theme }) }));
 vi.mock('../lib/useRegistrationLink.js', () => ({ useRegistrationLink: () => ({ href: '/tickets', label: 'Get tickets' }) }));
 vi.mock('../lib/usePitchCallOpen.js', () => ({ usePitchCallOpen: () => state.pitchOpen }));
 vi.mock('./RegistrationAction.jsx', () => ({
@@ -34,6 +34,7 @@ async function loadedImage(alt) {
 describe('ComingSoon', () => {
   beforeEach(() => {
     state.eventConfig = { ...EVENT };
+    state.theme = {};
     state.pitchOpen = true;
     resetImageSizeCacheForTest();
     stubManifests({
@@ -41,7 +42,10 @@ describe('ComingSoon', () => {
       'cms-images/a1/hall.jpg': readyManifest('cms-images/a1/hall.jpg', 2400),
     });
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.head.querySelectorAll('link[data-site-look]').forEach((link) => link.remove());
+  });
 
   it('shows the built-in page on a site nobody edited', () => {
     page();
@@ -132,6 +136,21 @@ describe('ComingSoon', () => {
     expect(layer.className).toContain('bg-surface');
     // With no readable theme colors the layer stays opaque, so text never drops below AA.
     expect(layer.style.opacity).toBe('1');
+  });
+
+  // The look sheet lets this page take the scrollbar gutter (#2055). Only a
+  // theme that uses the look marks the page, so the sheet alone (as Branding
+  // leaves it) never moves a stock site's gutter.
+  it('marks a background page for the look only when the theme uses it', async () => {
+    state.eventConfig = { ...EVENT, comingSoonPage: { image: 'cms-images/a1/hall.jpg', alt: 'The hall', imageLayout: 'background' } };
+    const { container, unmount } = page();
+    await loadedImage('The hall');
+    expect(container.querySelector('.coming-soon').classList).not.toContain('coming-soon--look');
+    unmount();
+    state.theme = { cards: 'sketch' };
+    const drawn = page();
+    await loadedImage('The hall');
+    expect(drawn.container.querySelector('.coming-soon').classList).toContain('coming-soon--look');
   });
 
   it('loads the library sizes, not the original, and shows the picture only once loaded', async () => {

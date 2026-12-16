@@ -48,6 +48,7 @@ const {
   THEME_AVATAR_STYLES,
   THEME_LOOK_SWITCHES,
   THEME_SITE_STYLE_FIELDS,
+  THEME_ACCENT_WORDS_MAX,
   THEME_LOGO_ALT_MAX,
   THEME_LOGO_SLOTS,
   THEME_MOTIF_ART_SLOTS,
@@ -1083,6 +1084,21 @@ function validateTheme(theme) {
   if (theme.footerLogo != null && typeof theme.footerLogo !== 'boolean') {
     errors.push(`theme.footerLogo: must be true or false, got ${JSON.stringify(theme.footerLogo)}`);
   }
+  // The headline words the handwritten accent marks (#2055). Free text the
+  // page matches to the headline; one it no longer holds marks the last
+  // word, so only its shape is checked here.
+  if (theme.headlineAccentWords != null) {
+    if (typeof theme.headlineAccentWords !== 'string' || theme.headlineAccentWords.trim() !== theme.headlineAccentWords) {
+      errors.push('theme.headlineAccentWords: must be a string without surrounding spaces');
+    } else if (theme.headlineAccentWords.length > THEME_ACCENT_WORDS_MAX) {
+      errors.push(`theme.headlineAccentWords: must be at most ${THEME_ACCENT_WORDS_MAX} characters`);
+    }
+  }
+
+  if (theme.headlineAccentOwnLine != null && typeof theme.headlineAccentOwnLine !== 'boolean') {
+    errors.push(`theme.headlineAccentOwnLine: must be true or false, got ${JSON.stringify(theme.headlineAccentOwnLine)}`);
+  }
+
   if (theme.logoAlt != null) {
     if (typeof theme.logoAlt !== 'string' || theme.logoAlt.trim() !== theme.logoAlt) {
       errors.push('theme.logoAlt: must be a string without surrounding spaces');

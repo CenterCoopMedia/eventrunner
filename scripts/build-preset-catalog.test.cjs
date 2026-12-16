@@ -17,6 +17,9 @@ const { PRESET_REMAPS } = require('shared/presetRemaps');
 
 /** What one style moves on its own, from the remaps output. */
 const remapsOf = (presetId) => PRESET_REMAPS.presets[presetId] || {};
+const sourceOf = (presetId) => JSON.parse(fs.readFileSync(
+  require('node:path').join(__dirname, '..', 'design', 'tokens', 'presets', `${presetId}.json`), 'utf8',
+));
 /** What a choice moves, from the remaps output. */
 const bodyOf = (presetId, group, choiceId) => remapsOf(presetId).options?.[group]?.[choiceId];
 
@@ -41,7 +44,8 @@ test('the first-paint subset agrees with the full catalog', () => {
   assert.deepEqual(Object.keys(PRESET_APPEARANCE), Object.keys(PRESETS));
   for (const [id, preset] of Object.entries(PRESETS)) {
     const defaults = Object.fromEntries(Object.entries(preset.options).map(([group, spec]) => [group, spec.default]));
-    assert.deepEqual(PRESET_APPEARANCE[id], { id, shape: preset.shape, motifSet: preset.motifSet, optionDefaults: defaults });
+    const siteStyle = sourceOf(id).siteStyle || {};
+    assert.deepEqual(PRESET_APPEARANCE[id], { id, shape: preset.shape, motifSet: preset.motifSet, optionDefaults: defaults, siteStyle });
   }
 });
 
@@ -217,15 +221,16 @@ test('the two illustrated styles ship their own set on; the other four ship none
   }
 });
 
-test('a texture is opted into by name; only Zine opts in', () => {
+test('a texture is opted into by name; only Zine and Sketchbook opt in', () => {
   // Nothing paints a texture it did not ask for: the CSS gate requires
   // [data-texture='paper'] explicitly (apps/web/src/index.css), so a style
   // that names nothing renders flat and a first paint cannot leak a dot
-  // pattern. Zine names `paper` on purpose — the copier grain is what "made
-  // at a copier" looks like, and brief §4.3 allows it there and only there.
-  assert.equal(PRESETS.zine.shape.texture, 'paper');
+  // pattern. Zine names `paper` for its copier grain; Sketchbook names it
+  // for the warm paper ground of #2055.
+  const paper = ['zine', 'sketchbook'];
+  for (const id of paper) assert.equal(PRESETS[id].shape.texture, 'paper', `${id} ships paper`);
   for (const id of Object.keys(PRESETS)) {
-    if (id === 'zine') continue;
+    if (paper.includes(id)) continue;
     assert.equal(PRESETS[id].shape.texture, 'flat', `${id} ships flat`);
   }
 });

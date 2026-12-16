@@ -90,7 +90,7 @@ const DOC_TARGET = path.join(ROOT, 'design', 'tokens', 'presets', 'README.md');
  * picker only.
  */
 const PRESET_ORDER = Object.freeze([
-  'civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine', 'nclocal',
+  'civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine', 'sketchbook', 'nclocal',
 ]);
 
 /** Strip every `$`-prefixed note key, at every depth. */
@@ -178,7 +178,8 @@ function renderingValues(preset) {
 
 /**
  * What the public shell reads at first paint: the id, the shape, the motif
- * default and each option group's default. The full catalog carries
+ * default, each option group's default and the site style choices a fresh
+ * pick turns on (#2055). The full catalog carries
  * palettes and admin tokens the generated stylesheet already applies, so
  * leaving it out keeps it out of every public page's first download.
  *
@@ -188,7 +189,10 @@ function renderingValues(preset) {
 function appearanceValues(preset) {
   const optionDefaults = {};
   for (const [group, spec] of Object.entries(preset.options || {})) optionDefaults[group] = spec.default;
-  return { id: preset.id, shape: preset.shape, motifSet: preset.motifSet, optionDefaults };
+  return {
+    id: preset.id, shape: preset.shape, motifSet: preset.motifSet, optionDefaults,
+    siteStyle: preset.siteStyle || {},
+  };
 }
 
 /**

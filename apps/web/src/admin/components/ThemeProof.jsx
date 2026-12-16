@@ -78,6 +78,7 @@ import { PREVIEW_DOCUMENT, syncProofStyles } from '../previewDocument.js';
 import { COMPARE_SPLIT_KEY, readSplit, writeSplit } from '../layoutPreference.js';
 import PaneSplitter, { SPLITTER_WIDTH } from './PaneSplitter.jsx';
 import { observeSize } from '../../lib/observeSize.js';
+import { linkSiteLook } from '../../components/siteLookSheet.js';
 import {
   CheckboxField,
   Notice,
@@ -526,6 +527,9 @@ function playIntro(root, html) {
 }
 
 export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeChange, replay = 0 }) {
+  // Any look option may be picked here, so the proof always has the look
+  // stylesheet; the style sync copies it into the frames.
+  useLayoutEffect(() => { linkSiteLook(); }, []);
   const [frameRoot, setFrameRoot] = useState(null);
   const [compareRoot, setCompareRoot] = useState(null);
   const columnRef = useRef(null);

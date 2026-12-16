@@ -38,7 +38,7 @@
     "--lead-image-aspect": "3 / 2",
     "--lead-image-width": "22rem"
   },
-  "$hero-note": "The event hero keeps one content contract while each preset composes its photograph, veil, title, and the one permitted decorative mark. Hidden route and press marks keep those devices exclusive to Atlas and Zine. From 640px up the copy has its own column and the photograph fills the rest: --hero-art-width is the share the photograph asks for, and --hero-copy-min-inline-size is the narrowest the copy column may get, so the copy wins when both cannot fit (issue 345). The veil is drawn over the photograph only, from its leading edge, so its gradient stops are measured across the photograph. --hero-inset-inline is the copy's inset from the hero's edge, at every width and with or without a photograph, so no word or button touches the coloured band's edge (issue 478). It grows from the small step on phones to the extra-large step on wide screens. --hero-title-fit caps the title size from 640px up at a share of the copy column's width (the copy is a size container), so a long word such as \"Neighborhood\" fits its line instead of breaking at an arbitrary letter; below the cap the style's own --hero-title-size applies. --hero-title-fit-narrow is the same cap for the phone title. The column minimum never exceeds the hero's own width, so a large root text size cannot push the copy past the hero's edge.",
+  "$hero-note": "The event hero keeps one content contract while each preset composes its photograph, veil, title, and the one permitted decorative mark. Hidden route and press marks keep those devices exclusive to Atlas and Zine. From 640px up the copy has its own column and the photograph fills the rest: --hero-art-width is the share the photograph asks for, and --hero-copy-min-inline-size is the narrowest the copy column may get, so the copy wins when both cannot fit (issue 345). The veil is drawn over the photograph only, from its leading edge, so its gradient stops are measured across the photograph. --hero-inset-inline is the copy's inset from the hero's edge, at every width and with or without a photograph, so no word or button touches the coloured band's edge (issue 478). It grows from the small step on phones to the extra-large step on wide screens. --hero-title-fit caps the title size from 640px up at a share of the copy column's width (the copy is a size container), so a long word such as \"Neighborhood\" fits its line instead of breaking at an arbitrary letter; below the cap the style's own --hero-title-size applies. --hero-title-fit-narrow is the same cap for the phone title. --hero-title-advance is the heading face's average glyph advance in em, used to size a title whose highlighted words take their own line to its longest line; the default suits a wide face set in capitals, and a style with a narrower heading face sets its own. The column minimum never exceeds the hero's own width, so a large root text size cannot push the copy past the hero's edge.",
   "hero": {
     "--hero-rule-block-start": "var(--rule-hairline-width) solid rgb(var(--rule-hairline-rgb))",
     "--hero-art-width": "70%",
@@ -52,6 +52,7 @@
     "--hero-title-size": "clamp(2.7rem, 5.8vw, 5.75rem)",
     "--hero-title-fit": "13cqi",
     "--hero-title-fit-narrow": "16cqi",
+    "--hero-title-advance": "0.62",
     "--hero-title-style": "normal",
     "--hero-title-weight": "var(--weight-bold)",
     "--hero-title-tracking": "-.045em",
@@ -177,6 +178,10 @@
     "--definition-list-term-tracking": "0em",
     "--definition-list-term-width": "9rem",
     "--definition-list-pad-block": "var(--space-xs)"
+  },
+  "$page-ground-note": "The paper ground's dot (index.css, data-texture='paper'). The default is the ink at 4% in both modes, as before. A style that wants a dot of its own in each mode points this at a property its stylesheet sets per mode.",
+  "page-ground": {
+    "--paper-dot": "rgb(var(--color-text-primary-rgb) / 0.04)"
   },
   "$pull-quote-note": "A quoted sentence from a speaker or a session, with its attribution (record §3.1). One per page at most. The TEXT is the callout device: PullQuote renders its sentence through Callout.jsx, so the face, the size, the ink and the angle come from the callout contract and Zine's handwritten line is the same element as every other style's quote. What this contract holds is the frame around the sentence: the rules above and below, the rule at the inline start, the marks, the alignment, and the attribution's face. Every style draws quotation marks, because the editor tells operators not to type them: either the large opening mark above the sentence (--pull-quote-mark-display) or the inline pair around it (--pull-quote-quotes-display), never both and never neither. The Quote device option group in each preset remaps both contracts.",
   "pull-quote": {

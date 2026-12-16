@@ -202,6 +202,7 @@
   --hero-title-size: clamp(2.7rem, 5.8vw, 5.75rem);
   --hero-title-fit: 13cqi;
   --hero-title-fit-narrow: 16cqi;
+  --hero-title-advance: 0.62;
   --hero-title-style: normal;
   --hero-title-weight: var(--weight-bold);
   --hero-title-tracking: -.045em;
@@ -291,6 +292,9 @@
   --definition-list-term-tracking: 0em;
   --definition-list-term-width: 9rem;
   --definition-list-pad-block: var(--space-xs);
+
+  /* Tier 3 — page-ground contract (brief §3.1). */
+  --paper-dot: rgb(var(--color-text-primary-rgb) / 0.04);
 
   /* Tier 3 — pull-quote contract (brief §3.1). */
   --pull-quote-rule-block-width: var(--rule-strong-width);
@@ -515,6 +519,9 @@
   --color-button-secondary-rgb: 9 58 70;
   --color-on-button-secondary-rgb: 255 255 255;
   --color-button-secondary-edge-rgb: 9 58 70;
+  --look-card-surface-rgb: 255 255 255;
+  --look-card-muted-rgb: 103 103 103;
+  --look-accent-ink-rgb: 0 28 40;
   --color-ink-motif-rgb: var(--color-text-secondary-rgb);
   --rule-hairline-rgb: 222 222 222;
   --rule-strong-rgb: 124 124 124;
@@ -584,6 +591,9 @@
   --color-button-secondary-rgb: 9 58 70;
   --color-on-button-secondary-rgb: 255 255 255;
   --color-button-secondary-edge-rgb: 9 58 70;
+  --look-card-surface-rgb: 255 255 255;
+  --look-card-muted-rgb: 103 103 103;
+  --look-accent-ink-rgb: 0 28 40;
   --color-ink-motif-rgb: var(--color-text-secondary-rgb);
   --rule-hairline-rgb: 222 222 222;
   --rule-strong-rgb: 124 124 124;
@@ -653,6 +663,9 @@
   --color-button-secondary-rgb: 194 206 209;
   --color-on-button-secondary-rgb: 0 28 40;
   --color-button-secondary-edge-rgb: 194 206 209;
+  --look-card-surface-rgb: 38 67 77;
+  --look-card-muted-rgb: 194 206 209;
+  --look-accent-ink-rgb: 193 196 220;
   --color-ink-motif-rgb: var(--color-text-secondary-rgb);
   --rule-hairline-rgb: 35 59 69;
   --rule-strong-rgb: 137 148 153;
@@ -726,6 +739,9 @@
   --color-button-secondary-rgb: 9 58 70;
   --color-on-button-secondary-rgb: 255 255 255;
   --color-button-secondary-edge-rgb: 9 58 70;
+  --look-card-surface-rgb: 255 255 255;
+  --look-card-muted-rgb: 103 103 103;
+  --look-accent-ink-rgb: 0 28 40;
   --color-ink-motif-rgb: var(--color-text-secondary-rgb);
   --rule-hairline-rgb: 222 222 222;
   --rule-strong-rgb: 124 124 124;
@@ -795,6 +811,9 @@
   --color-button-secondary-rgb: 194 206 209;
   --color-on-button-secondary-rgb: 0 28 40;
   --color-button-secondary-edge-rgb: 194 206 209;
+  --look-card-surface-rgb: 38 67 77;
+  --look-card-muted-rgb: 194 206 209;
+  --look-accent-ink-rgb: 193 196 220;
   --color-ink-motif-rgb: var(--color-text-secondary-rgb);
   --rule-hairline-rgb: 35 59 69;
   --rule-strong-rgb: 137 148 153;
@@ -921,6 +940,9 @@
     --color-button-secondary-rgb: 9 58 70;
     --color-on-button-secondary-rgb: 255 255 255;
     --color-button-secondary-edge-rgb: 9 58 70;
+    --look-card-surface-rgb: 255 255 255;
+    --look-card-muted-rgb: 103 103 103;
+    --look-accent-ink-rgb: 0 28 40;
     --color-ink-motif-rgb: var(--color-text-secondary-rgb);
     --rule-hairline-rgb: 222 222 222;
     --rule-strong-rgb: 124 124 124;
@@ -1342,6 +1364,12 @@
   font-display: swap;
   src: url('/fonts/young-serif-latin.woff2') format('woff2');
 }
+@font-face {
+  font-family: 'Playfair Display';
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/playfair-display-600-latin.woff2') format('woff2');
+}
 
 /* Local fallbacks for the Latin glyphs covered by the bundled faces. */
 @font-face {
@@ -1761,6 +1789,16 @@
   size-adjust: 123.92%;
   ascent-override: 84.41%;
   descent-override: 29.53%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E,U+A0-AC,U+AE-FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2026;
+}
+@font-face {
+  font-family: 'playfair fallback';
+  font-weight: 600;
+  src: local('Times New Roman Bold'), local('Liberation Serif Bold'), local('Times New Roman'), local('Liberation Serif');
+  size-adjust: 106.47%;
+  ascent-override: 101.63%;
+  descent-override: 23.57%;
   line-gap-override: 0%;
   unicode-range: U+20-7E,U+A0-AC,U+AE-FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2026;
 }

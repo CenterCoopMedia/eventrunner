@@ -1022,6 +1022,21 @@ test('validateTheme accepts the site style fields and the new page backgrounds, 
   }
 });
 
+test('validateTheme takes the handwritten words as trimmed plain text of bounded length', () => {
+  const base = { colors: {} };
+  assert.equal(validateTheme({ ...base, headlineAccentWords: 'Harbor Valley' }).ok, true);
+  assert.equal(validateTheme({ ...base, headlineAccentWords: '' }).ok, true);
+  for (const bad of [42, ' Harbor Valley', 'x'.repeat(81)]) {
+    const { ok, errors } = validateTheme({ ...base, headlineAccentWords: bad });
+    assert.equal(ok, false, String(bad));
+    assert.ok(errors.some((e) => e.startsWith('theme.headlineAccentWords:')));
+  }
+  assert.equal(validateTheme({ ...base, headlineAccentOwnLine: false }).ok, true);
+  const { ok, errors } = validateTheme({ ...base, headlineAccentOwnLine: 'yes' });
+  assert.equal(ok, false);
+  assert.ok(errors.some((e) => e.startsWith('theme.headlineAccentOwnLine:')));
+});
+
 test('validateTheme takes each look switch as true or false only', () => {
   const base = { colors: {} };
   const on = { ...base, hideHeroMark: true, fullWidthHeadlines: true, motifMotion: true, setDividers: true, avatarMotion: true };

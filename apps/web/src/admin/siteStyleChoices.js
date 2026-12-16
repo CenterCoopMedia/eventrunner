@@ -33,7 +33,7 @@ const CHOICES = {
   texture: [
     { value: 'flat', name: 'Flat', summary: 'A plain page color.', shapes: PAGE },
     { value: 'paper', name: 'Paper', summary: 'A faint dot grain behind the page.', shapes: [...PAGE, ...[12, 24, 36, 48].flatMap((x) => [[x, 34, 0.5, 0, 'dot'], [x + 6, 4, 0.5, 0, 'dot']])] },
-    { value: 'parchment', name: 'Parchment', summary: 'A warm wash of your accent color with a fine fibre grain.', shapes: [[1, 1, 62, 38, 'faint'], ...PAGE] },
+    { value: 'parchment', name: 'Parchment', summary: 'A fine paper grain behind the page.', shapes: [[1, 1, 62, 38, 'faint'], ...PAGE] },
     { value: 'grid', name: 'Grid', summary: 'Light drafting lines behind the page.', shapes: [...[16, 32, 48].map((x) => [x, 1, 0.4, 38, 'faint']), ...[13, 26].map((y) => [1, y, 62, 0.4, 'faint']), ...PAGE] },
   ],
   buttons: [
@@ -42,7 +42,7 @@ const CHOICES = {
   ],
   headlineAccent: [
     { value: 'none', name: 'None', summary: 'Headlines in your heading font only.', shapes: [[8, 12, 22, 5], [32, 12, 22, 5], [8, 24, 40]] },
-    { value: 'handwritten', name: 'Handwritten', summary: 'The last word of the homepage headline in a handwritten face, in your accent color.', shapes: [[8, 12, 22, 5], [32, 12, 22, 5, 'round'], [8, 24, 40]] },
+    { value: 'handwritten', name: 'Handwritten', summary: 'Words of the homepage headline in a handwritten face, in your accent color. The last word, unless you name others.', shapes: [[8, 12, 22, 5], [32, 12, 22, 5, 'round'], [8, 24, 40]] },
   ],
 };
 

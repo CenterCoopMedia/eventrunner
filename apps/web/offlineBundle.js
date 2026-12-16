@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { isCanonicalPagePath } from 'shared/routing';
 import { criticalFontTags } from './criticalFonts.js';
 import { isNetworkOnlyPath } from './src/lib/offlineRoutes.js';
@@ -63,8 +64,14 @@ export function offlineBundle({ root, generatedDir, project }) {
         for (const [, url] of html.matchAll(/href="([^"]+\.css)"/g)) {
           if (url.startsWith(base)) files.add(url.slice(base.length));
         }
+        // The look stylesheet is linked at run time too, when the live theme
+        // turns a look option on before the next build (siteLookSheet.js).
+        for (const file of Object.keys(bundle)) {
+          if (/(^|\/)siteLook-[\w-]+\.css$/.test(file)) files.add(file);
+        }
         const css = readFileSync(path.join(generatedDir, 'theme.css'), 'utf8');
-        for (const tag of criticalFontTags(css)) files.add(tag.attrs.href.slice(1));
+        const { theme } = await import(/* @vite-ignore */ pathToFileURL(path.join(generatedDir, 'eventConfig.js')).href);
+        for (const tag of criticalFontTags(css, theme)) files.add(tag.attrs.href.slice(1));
         this.emitFile({
           type: 'asset',
           fileName: OFFLINE_INPUTS_FILE,

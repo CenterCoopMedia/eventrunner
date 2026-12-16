@@ -1,0 +1,444 @@
+{
+  "$schema-note": "Defines one complete site style. The file supplies two color palettes, four font roles, shape, texture, density, a default illustration set, and curated options.",
+  "$story": "Design rationale: eventrunner #2055, a warm, handmade gathering look for community conferences.",
+  "$palette-note": "Color channels use [r, g, b] numbers. The generator writes RGB triples. The dark palette is authored separately.",
+  "id": "sketchbook",
+  "label": "Sketchbook",
+  "summary": "A warm paper page with a high-contrast serif, a handwritten accent, drawn cards and buttons that lift when pressed.",
+  "bestFor": "Use this style for community gatherings, member summits and festivals that should feel friendly and handmade.",
+  "$palette-words-light": "cream paper, parchment band, blue-grey ink, slate pencil, deep teal, pine shadow, sea-glass tint, brick red",
+  "$palette-words-dark": "warm charcoal, lamplit board, paper-white ink, chalk grey, sea-glass teal, pale mint, deep pine, ember red",
+  "palette": {
+    "light": {
+      "surface": [
+        245,
+        240,
+        230
+      ],
+      "surfaceAlt": [
+        237,
+        232,
+        220
+      ],
+      "ink": [
+        18,
+        28,
+        38
+      ],
+      "inkMuted": [
+        79,
+        93,
+        107
+      ],
+      "primary": [
+        26,
+        106,
+        96
+      ],
+      "primaryDark": [
+        23,
+        89,
+        79
+      ],
+      "primaryLight": [
+        95,
+        191,
+        179
+      ],
+      "accent": [
+        181,
+        68,
+        44
+      ],
+      "success": [
+        30,
+        100,
+        62
+      ],
+      "warning": [
+        136,
+        84,
+        8
+      ],
+      "danger": [
+        170,
+        40,
+        44
+      ],
+      "highlight": [
+        122,
+        88,
+        12
+      ],
+      "keynote": [
+        100,
+        62,
+        156
+      ]
+    },
+    "dark": {
+      "surface": [
+        27,
+        25,
+        23
+      ],
+      "surfaceAlt": [
+        34,
+        32,
+        29
+      ],
+      "ink": [
+        239,
+        232,
+        218
+      ],
+      "inkMuted": [
+        195,
+        187,
+        174
+      ],
+      "primary": [
+        95,
+        191,
+        179
+      ],
+      "primaryDark": [
+        140,
+        214,
+        204
+      ],
+      "primaryLight": [
+        30,
+        84,
+        77
+      ],
+      "accent": [
+        232,
+        140,
+        112
+      ],
+      "success": [
+        122,
+        202,
+        150
+      ],
+      "warning": [
+        230,
+        176,
+        90
+      ],
+      "danger": [
+        244,
+        138,
+        142
+      ],
+      "highlight": [
+        224,
+        192,
+        110
+      ],
+      "keynote": [
+        190,
+        166,
+        244
+      ]
+    }
+  },
+  "$font-note": "Uses Playfair Display for headings, Source Sans 3 for body text and data, and IBM Plex Mono for identifiers. The handwritten accent is Caveat, set through the callout component font and the headline accent choice.",
+  "fonts": {
+    "heading": "playfair",
+    "body": "sans-humanist",
+    "data": "sans-humanist",
+    "mono": "sans-humanist"
+  },
+  "$component-fonts-note": "The callout font is a component token, not a fifth semantic font role. A client can point it at the heading font to remove the script face.",
+  "componentFonts": {
+    "--callout-font": "script-casual"
+  },
+  "$shape-note": "Soft corners and paper grain by default. Paper appears only when data-texture is paper; a client can pick Flat, Parchment or Grid.",
+  "shape": {
+    "radius": "soft",
+    "texture": "paper",
+    "density": "comfortable"
+  },
+  "motifSet": "none",
+  "$site-style-note": "The public-site style choices of #2055 that a fresh pick of this style turns on. A launched site keeps what it stored.",
+  "siteStyle": {
+    "movement": "gentle",
+    "loadingScreen": "logo",
+    "cards": "sketch",
+    "buttons": "offset",
+    "headlineAccent": "handwritten"
+  },
+  "$tokens-note": "Hairline rules, the data face for folios, a handwritten pull quote and centred section heads.",
+  "tokens": {
+    "--paper-dot": "var(--look-paper-dot, rgb(var(--color-text-primary-rgb) / 0.04))",
+    "--hero-title-advance": "0.5",
+    "--folio-font": "var(--font-data)",
+    "--section-rule-width": "var(--rule-strong-width)",
+    "--definition-list-term-width": "10rem",
+    "--pull-quote-mark-display": "block",
+    "--pull-quote-quotes-display": "none",
+    "--pull-quote-pad-block": "var(--space-lg)",
+    "--notice-bar-urgent-rule-width": "var(--rule-nameplate-width)",
+    "--table-head-transform": "uppercase",
+    "--table-head-tracking": "0.04em",
+    "--hero-art-width": "56%",
+    "--hero-copy-pad-inline-start": "0",
+    "--hero-copy-border-inline-start": "0",
+    "--hero-veil-background": "linear-gradient(90deg, rgb(var(--color-surface-alt-rgb) / .95) 0%, rgb(var(--color-surface-alt-rgb) / 0) 34%)",
+    "--standfirst-font": "var(--font-body)",
+    "--standfirst-weight": "var(--weight-regular)"
+  },
+  "options": {
+    "headingFace": {
+      "label": "Heading face",
+      "prompt": "Choose the heading typeface.",
+      "default": "playfair",
+      "choices": [
+        {
+          "id": "playfair",
+          "label": "Playfair Display",
+          "why": "Uses a high-contrast display serif with warm, rounded curves.",
+          "fonts": {
+            "heading": "playfair"
+          }
+        },
+        {
+          "id": "fraunces",
+          "label": "Fraunces",
+          "why": "Uses a softer serif with a little more weight for longer headings.",
+          "fonts": {
+            "heading": "fraunces"
+          }
+        },
+        {
+          "id": "young-serif",
+          "label": "Young Serif",
+          "why": "Uses a chunky, friendly serif for short, bold headings.",
+          "fonts": {
+            "heading": "young-serif"
+          }
+        }
+      ]
+    },
+    "nameplate": {
+      "label": "Header style",
+      "prompt": "Choose the header layout.",
+      "default": "centred-sign",
+      "choices": [
+        {
+          "id": "centred-sign",
+          "label": "Centred sign",
+          "why": "Centres the event name with the dates below it, like a sign over a door. A hairline rule closes the header.",
+          "tokens": {
+            "--nameplate-align": "center",
+            "--nameplate-rule-width": "var(--rule-hairline-width)",
+            "--nameplate-meta-placement": "block",
+            "--nameplate-gap": "var(--space-xs)"
+          }
+        },
+        {
+          "id": "rule-bounded-bar",
+          "label": "Rule-bounded bar",
+          "why": "Places the event name at the left and dates at the right. A strong rule closes the header.",
+          "tokens": {
+            "--nameplate-align": "start",
+            "--nameplate-rule-width": "var(--rule-strong-width)",
+            "--nameplate-meta-placement": "inline"
+          }
+        },
+        {
+          "id": "stacked-with-deck",
+          "label": "Stacked with a deck",
+          "why": "Places the event name above a short factual description. A hairline rule closes the header.",
+          "tokens": {
+            "--nameplate-align": "start",
+            "--nameplate-rule-width": "var(--rule-hairline-width)",
+            "--nameplate-meta-placement": "block",
+            "--nameplate-gap": "var(--space-xs)"
+          }
+        }
+      ]
+    },
+    "component": {
+      "label": "Schedule style",
+      "prompt": "Choose the schedule row style.",
+      "default": "hairline-row",
+      "choices": [
+        {
+          "id": "hairline-row",
+          "label": "Hairline row",
+          "why": "Uses one row for the title, time, track, and speaker. Hairline rules separate the rows.",
+          "tokens": {
+            "--session-card-lead-scale": "1",
+            "--session-card-rule-width": "var(--rule-hairline-width)"
+          }
+        },
+        {
+          "id": "lead-and-rest",
+          "label": "Lead and rest",
+          "why": "Makes the first session larger than the remaining sessions. Use it when one session must lead the list.",
+          "tokens": {
+            "--session-card-lead-scale": "1.35",
+            "--session-card-rule-width": "var(--rule-hairline-width)"
+          }
+        }
+      ]
+    },
+    "longReadOpening": {
+      "label": "Long read opening",
+      "prompt": "Choose how the first paragraph of a Long read page opens.",
+      "default": "standfirst",
+      "choices": [
+        {
+          "id": "drop-cap",
+          "label": "Drop cap",
+          "why": "Enlarges the first letter of the first paragraph to the height of three lines, in the heading typeface.",
+          "tokens": {
+            "--drop-cap-float": "left",
+            "--drop-cap-size": "3.1em",
+            "--drop-cap-pad-inline-end": "var(--space-xs)"
+          }
+        },
+        {
+          "id": "standfirst",
+          "label": "Standfirst",
+          "why": "Sets the first paragraph at the lead size, as a summary of the page.",
+          "tokens": {
+            "--long-read-opening-size": "var(--text-lead)",
+            "--long-read-opening-leading": "var(--text-lead-leading)"
+          }
+        },
+        {
+          "id": "plain",
+          "label": "Plain",
+          "why": "Keeps the first paragraph at body size with no drop cap.",
+          "tokens": {
+            "--drop-cap-float": "none"
+          }
+        }
+      ]
+    },
+    "quote": {
+      "label": "Quote device",
+      "prompt": "Choose how a quoted sentence is set.",
+      "default": "handwritten",
+      "choices": [
+        {
+          "id": "handwritten",
+          "label": "Handwritten",
+          "why": "Sets the quote in the handwritten face at a small angle between hairline rules.",
+          "tokens": {
+            "--pull-quote-rule-block-width": "var(--rule-hairline-width)"
+          }
+        },
+        {
+          "id": "ruled-with-mark",
+          "label": "Ruled with an opening mark",
+          "why": "Sets the quote between strong rules with a large opening mark in the heading typeface.",
+          "tokens": {
+            "--pull-quote-rule-block-width": "var(--rule-strong-width)"
+          }
+        },
+        {
+          "id": "side-rule",
+          "label": "Side rule",
+          "why": "Sets the quote beside one strong rule with no rules above or below; the quotation marks sit inline around the sentence.",
+          "tokens": {
+            "--pull-quote-rule-block-width": "0",
+            "--pull-quote-rule-inline-width": "var(--rule-strong-width)",
+            "--pull-quote-pad-inline": "var(--space-md)",
+            "--pull-quote-mark-display": "none",
+            "--pull-quote-quotes-display": "inline"
+          }
+        }
+      ]
+    },
+    "directory": {
+      "label": "Directory style",
+      "prompt": "Choose how the speaker shelf and the attendee index are set.",
+      "default": "tall-portraits",
+      "choices": [
+        {
+          "id": "portrait-shelf",
+          "label": "Portrait shelf",
+          "why": "Sets square portraits on the alternate ground, ruled at the hairline.",
+          "tokens": {
+            "--directory-portrait-aspect": "1 / 1"
+          }
+        },
+        {
+          "id": "tall-portraits",
+          "label": "Tall portraits",
+          "why": "Sets portraits at three by four, like a profile picture in a print feature.",
+          "tokens": {
+            "--directory-portrait-aspect": "3 / 4"
+          }
+        }
+      ]
+    },
+    "sectionBoundary": {
+      "label": "Section boundary",
+      "prompt": "Choose how a section heading is ruled and labelled.",
+      "default": "rule-and-folio",
+      "choices": [
+        {
+          "id": "rule-and-folio",
+          "label": "Rule and folio",
+          "why": "Draws the section rule with the folio at the far end of the heading line.",
+          "tokens": {
+            "--section-folio-display": "inline"
+          }
+        },
+        {
+          "id": "rule-only",
+          "label": "Rule only",
+          "why": "Draws the section rule and hides the folio beside the heading.",
+          "tokens": {
+            "--section-folio-display": "none"
+          }
+        },
+        {
+          "id": "folio-in-margin",
+          "label": "Folio in the margin",
+          "why": "Places the folio where the margin column opens beside the text measure on wide screens. On narrow screens it returns to the end of the line.",
+          "tokens": {
+            "--section-folio-placement": "margin"
+          }
+        }
+      ]
+    },
+    "tableRules": {
+      "label": "Table rules",
+      "prompt": "Choose how a table is ruled.",
+      "default": "ruled-head",
+      "choices": [
+        {
+          "id": "hairline-rows",
+          "label": "Hairline rows",
+          "why": "Rules the rows and the head at the hairline and draws no column rules.",
+          "tokens": {
+            "--table-head-rule-width": "var(--rule-hairline-width)"
+          }
+        },
+        {
+          "id": "ruled-head",
+          "label": "Ruled head",
+          "why": "Closes the head with a strong rule and rules the rows at the hairline, with no column rules.",
+          "tokens": {
+            "--table-head-rule-width": "var(--rule-strong-width)"
+          }
+        },
+        {
+          "id": "full-grid",
+          "label": "Full grid",
+          "why": "Rules the rows and the columns at the hairline, with the head closed at the width the style sets.",
+          "tokens": {
+            "--table-column-rule-width": "var(--rule-hairline-width)"
+          }
+        }
+      ]
+    }
+  }
+}

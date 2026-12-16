@@ -1,0 +1,216 @@
+/* The public site's look at rest (#2055): drawn and shadowed cards, offset
+   buttons, page grounds and the handwritten headline accent. Every style
+   can pick each one; a site that picks nothing gets no attribute and none
+   of these rules. Movement and hover/press travel live in components/siteMotion.css
+   and lib/siteMotion.css.
+
+   Light and dark are designed separately. Each mode sets its own values
+   from that mode's own palette roles, which every style authors by hand
+   for each mode; nothing here inverts or derives a dark value from a light
+   one. Light: a card is lighter than the page, edged in ink, and its offset
+   layer is a tint of the brand. Dark: a card is a lifted panel, edged in a
+   softened ink, and the offset layer is darker than the page, so it reads
+   as depth and not as a glow. */
+
+:root {
+  /* The card's ground and muted text are measured on the palette
+     (lookCardColors), so a dark page in light mode still gets a readable
+     card. */
+  --look-card-surface: rgb(var(--look-card-surface-rgb, var(--color-surface-rgb)));
+  --look-card-edge: rgb(var(--color-text-primary-rgb));
+  --look-card-offset: rgb(var(--color-accent-soft-rgb) / 0.55);
+  --look-card-shadow:
+    0 1px 2px rgb(var(--color-text-primary-rgb) / 0.06),
+    0 8px 24px rgb(var(--color-text-primary-rgb) / 0.09);
+  --offset-shadow-color: rgb(var(--color-accent-strong-rgb));
+  --look-accent-ink: rgb(var(--look-accent-ink-rgb, var(--color-accent-strong-rgb)));
+  --look-paper-dot: rgb(var(--color-text-primary-rgb) / 0.05);
+  --look-grain-strength: 0.06;
+  --look-grid-line: rgb(var(--color-accent-rgb) / 0.08);
+}
+
+:root[data-mode='dark'] {
+  --look-card-edge: color-mix(in srgb, rgb(var(--color-text-primary-rgb)) 55%, rgb(var(--color-surface-rgb)));
+  --look-card-offset: color-mix(in srgb, rgb(var(--color-surface-rgb)) 45%, rgb(0 0 0));
+  --look-card-shadow:
+    0 1px 2px rgb(0 0 0 / 0.4),
+    0 10px 28px rgb(0 0 0 / 0.45);
+  --offset-shadow-color: color-mix(in srgb, rgb(var(--color-surface-rgb)) 35%, rgb(0 0 0));
+  --look-accent-ink: rgb(var(--look-accent-ink-rgb, var(--color-accent-rgb)));
+  /* The grain is dark in both modes: on a dark page a light grain glows.
+     It needs more strength to show on dark. */
+  /* A cream dot on a dark page reads as dust; a dot darker than the page
+     reads as the paper's tooth. */
+  --look-paper-dot: rgb(0 0 0 / 0.35);
+  --look-grain-strength: 0.18;
+  --look-grid-line: rgb(var(--color-text-primary-rgb) / 0.06);
+}
+
+/* ---- Six slots for marking a kind of item (a session format, a tier).
+   Each is an RGB triple from a palette role the style authors for each
+   mode, so it is already that mode's readable tone; a chip uses it as a
+   full-strength edge or text and as a faint fill. */
+:root {
+  --look-type-1-rgb: var(--color-accent-rgb);
+  --look-type-2-rgb: var(--semantic-keynote-rgb, var(--color-accent-rgb));
+  --look-type-3-rgb: var(--semantic-highlight-rgb, var(--color-accent-rgb));
+  --look-type-4-rgb: var(--semantic-success-rgb, var(--color-accent-rgb));
+  --look-type-5-rgb: var(--semantic-warning-rgb, var(--color-accent-rgb));
+  --look-type-6-rgb: var(--color-text-secondary-rgb);
+}
+
+/* ---- Page grounds. Paper is drawn in index.css. Both sit behind the page
+   on the same overlay, never take the pointer and hold no content. */
+:root[data-texture='parchment'] .page-surface::before,
+:root[data-texture='grid'] .page-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+:root[data-texture='parchment'] .page-surface::before {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+  /* The grain tile is black noise; the layer's opacity is the mode's
+     texture strength. */
+  opacity: var(--look-grain-strength);
+}
+:root[data-texture='grid'] .page-surface::before {
+  background-image:
+    linear-gradient(var(--look-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--look-grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* ---- Offset buttons at rest. lib/siteMotion.css grows and shrinks the
+   offset on hover and press through --offset-shadow-x/-y. */
+[data-buttons='offset'] .public-action {
+  --offset-shadow-x: 3px;
+  --offset-shadow-y: 3px;
+  box-shadow: var(--offset-shadow-x) var(--offset-shadow-y) 0 var(--offset-shadow-color);
+}
+[data-buttons='offset'] .public-action:disabled,
+[data-buttons='offset'] .public-action[aria-disabled='true'] {
+  box-shadow: none;
+}
+
+/* A drawn or shadowed card is its own edge, so the clip that keeps a ruled
+   first row from doubling the section rule (index.css .info-cards) would
+   cut its top edge and its shadow. */
+[data-cards='sketch'] .section-boundary + div > .info-cards,
+[data-cards='soft-shadow'] .section-boundary + div > .info-cards {
+  clip-path: none;
+}
+
+/* ---- Cards. Ruled is today's look and draws nothing here. A drawn or
+   shadowed card is its own edge, so the rule a fact draws above its term
+   goes inside one. */
+[data-cards='sketch'] .site-card,
+[data-cards='soft-shadow'] .site-card {
+  --definition-list-rule-width: 0;
+  /* The card paints its own ground, so its muted text is the one measured
+     on that ground (lookCardColors): the muted ink wherever it reads. */
+  --color-text-secondary-rgb: var(--look-card-muted-rgb, var(--brand-ink-muted-rgb));
+  padding: var(--space-md);
+  background-color: var(--look-card-surface);
+}
+[data-cards='sketch'] .site-card {
+  position: relative;
+  border: 2px solid var(--look-card-edge);
+  border-radius: 12px;
+  box-shadow: -4px 4px 0 var(--look-card-offset);
+}
+[data-cards='soft-shadow'] .site-card {
+  border-radius: var(--radius-large);
+  box-shadow: var(--look-card-shadow);
+}
+[data-cards='sketch'] .site-card > :first-child,
+[data-cards='soft-shadow'] .site-card > :first-child {
+  border-block-start-width: 0;
+  padding-block-start: 0;
+}
+
+/* ---- Headline accent: the marked words in the handwritten face, on the
+   script set's stack so the metric-matched local face stands in until
+   Caveat arrives. WordReveal wraps them only when the site picked the
+   accent, so the rule keys on that phrase itself: it is drawn in the same
+   frame as the headline, not a frame later when the shell writes
+   data-headline-accent on <html>, which moved the hero. The phrase is one
+   inline block, so a phrase that fits on a line stays whole and sits on
+   the headline's baseline; a longer one still wraps inside itself. */
+.headline-accent {
+  display: inline-block;
+  font-family: 'Caveat', 'script-casual fallback', 'Segoe Script', 'Bradley Hand', cursive;
+  font-weight: 400;
+  font-size: 1.2em;
+  /* 0.8 of the larger face is about the heading's own line, so a line
+     with the phrase is no taller than one without it. */
+  line-height: 0.8;
+  /* A style's heading case and tracking are for its serif or sans, not a
+     hand: the phrase is written as typed. */
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--look-accent-ink);
+}
+/* The script's slant leans into the next word: give an inline phrase
+   room after it. */
+.headline-accent:not(.headline-accent--line) {
+  margin-inline-end: 0.12em;
+}
+/* Caveat's side bearing sets its first stroke right of the column; pull a
+   phrase that leads a line back to the edge of the lines below it. */
+.headline-accent--lead {
+  margin-inline-start: -0.07em;
+}
+/* A phrase on its own line is a block inside the one heading, on the
+   same line height, so the script line and the serif line under it keep
+   the heading's rhythm. */
+.headline-accent--line {
+  display: block;
+  inline-size: fit-content;
+  /* Room for the J and y tails above the serif capitals below. */
+  margin-block-end: 0.06em;
+}
+/* With the phrase on its own line, the hero title is sized to its longest
+   serif line: that line's characters times the style's average glyph
+   advance fill the copy column. It never drops below the usual share and
+   never passes the style's own size. Phones keep their size. */
+@media (min-width: 640px) {
+  .event-hero__title--fit-line {
+    font-size: min(
+      var(--hero-title-size),
+      max(var(--hero-title-fit), calc(100cqi / (var(--hero-title-line-chars) * var(--hero-title-advance))))
+    );
+  }
+}
+
+@media (forced-colors: active) {
+  [data-cards] .site-card {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  [data-buttons='offset'] .public-action {
+    box-shadow: none;
+  }
+}
+
+/* A coming-soon page with its picture behind fills the window on a site
+   that uses the look; the gutter index.css keeps from 76rem (#1947) would
+   show as a bare strip down its right edge. Its content does not change
+   after the first paint, so no scrollbar arrives later. The page marks
+   itself only when its theme uses the look, so a site without it keeps
+   its gutter even after Branding has linked this sheet. */
+@media (min-width: 76rem) {
+  :root:has(.coming-soon--behind.coming-soon--look) { scrollbar-gutter: auto; }
+}
+
+/* A reader who asks for more contrast gets the card's muted text at the
+   full ink, measured on the card, rather than the page's boosted muted
+   ink. */
+@media (prefers-contrast: more) {
+  [data-cards='sketch'] .site-card,
+  [data-cards='soft-shadow'] .site-card {
+    --color-text-secondary-rgb: var(--color-text-primary-rgb);
+  }
+}

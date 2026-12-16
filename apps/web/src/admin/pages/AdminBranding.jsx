@@ -57,6 +57,7 @@ import {
   THEME_IMAGE_TREATMENTS,
   THEME_AVATAR_STYLES,
   THEME_LOGO_ALT_MAX,
+  THEME_ACCENT_WORDS_MAX,
   THEME_SECTION_BANDS,
   configuredThemeColor,
   contrastRatio,
@@ -75,7 +76,8 @@ import { useAdminContent } from '../useAdminContent.js';
 import HomeHeroImageEditor from '../components/HomeHeroImageEditor.jsx';
 import PictureChoice from '../components/PictureChoice.jsx';
 import PercentField from '../components/PercentField.jsx';
-import { THEME_SITE_STYLE_FIELDS, resolveHeroLayout, resolveSiteStyle } from 'shared/themeAppearance';
+import { THEME_SITE_STYLE_FIELDS, accentOwnLine, findAccentWords, resolveHeroLayout, resolveSiteStyle } from 'shared/themeAppearance';
+import { resolveComingSoonPage } from 'shared/comingSoonPage';
 import { SITE_STYLE_CHOICES, SITE_STYLE_LEGENDS } from '../siteStyleChoices.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
@@ -312,6 +314,9 @@ function toForm(theme) {
     headerLogo: THEME_HEADER_LOGOS.includes(theme?.headerLogo) ? theme.headerLogo : '',
     footerLogo: typeof theme?.footerLogo === 'boolean' ? theme.footerLogo : '',
     logoAlt: typeof theme?.logoAlt === 'string' ? theme.logoAlt : '',
+    headlineAccentWords: typeof theme?.headlineAccentWords === 'string' ? theme.headlineAccentWords : '',
+    // null until the organizer decides: the page then works it out.
+    headlineAccentOwnLine: typeof theme?.headlineAccentOwnLine === 'boolean' ? theme.headlineAccentOwnLine : null,
     heroLogo: ['off', 'above', 'instead'].includes(theme?.heroLogo) ? theme.heroLogo : '',
     // Blank means "not chosen", which draws the split hero.
     heroLayout: THEME_HERO_LAYOUTS.includes(theme?.heroLayout) ? theme.heroLayout : '',
@@ -412,6 +417,10 @@ export function toThemeDoc(form) {
   // snapshot field by field, so an omitted description would bring back
   // the snapshot's old text. Blank means "use the event name".
   doc.logoAlt = form.logoAlt.trim();
+  // Written even when blank, for the same reason. Blank means "the last
+  // word", as the accent has always marked.
+  doc.headlineAccentWords = form.headlineAccentWords.trim();
+  if (typeof form.headlineAccentOwnLine === 'boolean') doc.headlineAccentOwnLine = form.headlineAccentOwnLine;
   if (form.heroLogo) doc.heroLogo = form.heroLogo;
   if (form.heroLayout) doc.heroLayout = form.heroLayout;
   if (form.heroLayout === 'image') doc.heroFade = form.heroFade;
@@ -518,6 +527,7 @@ const FONT_SET_LABELS = {
   'sans-humanist': 'Sans humanist',
   'script-casual': 'Script casual',
   'young-serif': 'Young Serif',
+  playfair: 'Playfair Display',
 };
 
 const RADIUS_LABELS = { sharp: 'Sharp', small: 'Small', editorial: 'Editorial (4px)', soft: 'Soft', round: 'Round' };
@@ -571,6 +581,8 @@ const CONFLICT_LABELS = {
   heroLayout: 'Homepage hero layout',
   heroFade: 'Fade',
   logoAlt: 'Logo description',
+  headlineAccentWords: 'Highlighted words',
+  headlineAccentOwnLine: 'Put them on their own line',
   footerLogo: 'Show the logo in the footer',
   navPlacement: 'Where the navigation sits',
   mode: 'Light or dark',
@@ -596,7 +608,7 @@ function brandingTaskForField(field) {
     || ['theme.headerLogo', 'theme.footerLogo', 'theme.logoAlt', 'theme.heroLogo', 'theme.heroLayout', 'theme.heroFade'].includes(field)) return 'identity';
   if (field === 'theme.brandColor' || /^theme\.tokens\.(light|dark)\.(surfaceAlt|accent)$/.test(field)) return 'page-style';
   if (field === 'theme.adminScheme') return 'workspace';
-  if (['theme.texture', ...Object.keys(THEME_SITE_STYLE_FIELDS).map((key) => `theme.${key}`)].includes(field)) return 'look';
+  if (['theme.texture', 'theme.headlineAccentWords', 'theme.headlineAccentOwnLine', ...Object.keys(THEME_SITE_STYLE_FIELDS).map((key) => `theme.${key}`)].includes(field)) return 'look';
   if (['theme.preset', 'theme.mode', 'theme.header', 'theme.navPlacement', 'theme.optionPicks.nameplate',
     'theme.optionPicks.component'].includes(field)) return 'page-style';
   return 'advanced';
@@ -621,6 +633,18 @@ export default function AdminBranding() {
   const { showToast } = useToast();
 
   const [form, setForm] = useState(() => toForm(theme));
+  // The headlines the highlighted words mark: the homepage's (its published
+  // title, else the event name) and the coming-soon page's. The preview and
+  // visitors see published content, so an unpublished draft title is not
+  // the headline these words are placed in.
+  const accentHeadlines = useMemo(() => {
+    const name = String(eventConfig?.name ?? '').trim();
+    const stored = contentRows.find((row) => row.live?.section === 'hero' && row.live?.field === 'title')?.live?.value;
+    const home = typeof stored === 'string' && stored.trim() ? stored.trim() : name;
+    // A site that never set up its coming-soon page has nothing more to check.
+    const soon = eventConfig?.comingSoonPage ? resolveComingSoonPage(eventConfig.comingSoonPage, name || 'Event site').headline : home;
+    return [home, soon];
+  }, [contentRows, eventConfig?.name, eventConfig?.comingSoonPage]);
   const [published, setPublished] = useState(null);
   const [error, setError] = useState(null);
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
@@ -677,6 +701,18 @@ export default function AdminBranding() {
   }, [sources.theme, theme, reseedFromTheme]);
 
   const candidate = useMemo(() => toThemeDoc(form), [form]);
+  // Said beside the field as the organizer types: words a headline does not
+  // hold are not an error, the accent falls back to that headline's last word.
+  const accentWordsWarning = useMemo(() => {
+    const words = form.headlineAccentWords.trim();
+    if (!words) return '';
+    const [home, soon] = accentHeadlines;
+    const missing = (headline) => Boolean(headline) && !findAccentWords(headline.split(/\s+/), words);
+    if (missing(home) && (soon === home || missing(soon))) return `The headline “${home}” does not have these words, so its last word is highlighted.`;
+    if (missing(home)) return `The homepage headline “${home}” does not have these words, so its last word is highlighted.`;
+    if (soon !== home && missing(soon)) return `The coming-soon headline “${soon}” does not have these words, so its last word is highlighted there.`;
+    return '';
+  }, [form.headlineAccentWords, accentHeadlines]);
   // Use the acknowledged publish while the listener still has the theme
   // that preceded it. A later snapshot becomes the live baseline again.
   const acknowledged = published?.previous === storedTheme ? published.doc : null;
@@ -1217,6 +1253,30 @@ export default function AdminBranding() {
                     />
                     {fieldErrors.get(`theme.${field}`) ? (
                       <FieldError id={`admin-theme-${field}-error`} message={fieldErrors.get(`theme.${field}`)} />
+                    ) : null}
+                    {field === 'headlineAccent' && form.headlineAccent && form.headlineAccent !== 'none' ? (
+                      <div className="mt-sm">
+                        <TextField
+                          label="Highlighted words"
+                          value={form.headlineAccentWords}
+                          onChange={(value) => setForm((c) => ({ ...c, headlineAccentWords: value }))}
+                          placeholder={accentHeadlines[0]?.trim().split(/\s+/).pop() ?? ''}
+                          maxLength={THEME_ACCENT_WORDS_MAX}
+                          hint="Words of the headline to set in the accent, such as two words of your event name. Leave it blank for the last word."
+                          warning={accentWordsWarning}
+                          error={fieldErrors.get('theme.headlineAccentWords')}
+                        />
+                        {form.headlineAccentWords.trim() ? (
+                          <div className="mt-xs">
+                            <CheckboxField
+                              label="Put them on their own line"
+                              checked={form.headlineAccentOwnLine ?? accentOwnLine(accentHeadlines[0].split(/\s+/), form.headlineAccentWords)}
+                              onChange={(checked) => setForm((c) => ({ ...c, headlineAccentOwnLine: checked }))}
+                              hint="The rest of the headline starts on the next line. Words at the start or end of the headline start with this on."
+                            />
+                          </div>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
                 ))}

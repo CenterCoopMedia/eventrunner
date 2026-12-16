@@ -200,6 +200,10 @@ The first limit was 165,000 raw and 25,000 gzip bytes, the demo measurement plus
 
 The NC Local style added about 5,400 raw bytes, which took the demo to 168,006 raw and 24,370 gzip. The limit is now 190,000 raw and 28,000 gzip bytes. The owner chose this room for design work, including loading animations, because the rest of the site is light.
 
+## 2026-12-15: the Sketchbook style and look options
+
+The coordinator approved a higher initial JavaScript limit for the Sketchbook style and the look options the owner approved. Local builds of main with #2072 and #2078 (Node 22.23.5, gzip level 9) measure 426,990 raw / 135,995 gzip bytes normal and 431,472 raw / 136,978 gzip bytes demo. The initial limits rise from 430,900 raw / 137,700 gzip to 440,200 / 139,800, the demo measurement plus 2%, rounded up to 100 bytes. The CSS, lazy and Firebase limits do not change.
+
 ## Enforced limits
 
 - The initial graph can use at most 1,080,000 raw bytes and 292,000 gzip bytes.

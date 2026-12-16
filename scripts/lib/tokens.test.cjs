@@ -396,7 +396,7 @@ test('every option a preset offers remaps a token the contracts already declare'
   }
 });
 
-test('the bundled library retains 23 families and adds Cabin and Young Serif', () => {
+test('the bundled library retains 23 families and adds Cabin, Young Serif and Playfair Display', () => {
   // Owner calibration, 2026-08-27: "Keep the full 23-family font library
   // (licensing/loading/fallback/performance verified)". The library is the
   // repo's, not the reader's — a deployed site loads two to four families —
@@ -405,18 +405,19 @@ test('the bundled library retains 23 families and adds Cabin and Young Serif', (
     path.join(__dirname, '..', '..', 'apps', 'web', 'public', 'fonts', 'README.md'),
     'utf8',
   );
-  assert.equal(THEME_FONT_SET_IDS.length, 25, 'the original 23 set ids plus Cabin and Young Serif');
+  assert.equal(THEME_FONT_SET_IDS.length, 26, 'the original 23 set ids plus Cabin, Young Serif and Playfair Display');
   assert.ok(THEME_FONT_SET_IDS.includes('cabin'), 'NC Local controls use the requested Cabin family');
   assert.ok(THEME_FONT_SET_IDS.includes('young-serif'), 'Young Serif is a bundled set any role can pick');
+  assert.ok(THEME_FONT_SET_IDS.includes('playfair'), 'Playfair Display is the Sketchbook heading face');
 
   // LICENSING. Every set has a row in the README table, and every row states
-  // a licence. Five faces carry their licence text beside the binary.
+  // a licence. Six faces carry their licence text beside the binary.
   for (const setId of THEME_FONT_SET_IDS) {
     const row = readme.split('\n').find((line) => line.includes(`\`${setId}\``));
     assert.ok(row, `${setId} has a row in apps/web/public/fonts/README.md`);
     assert.match(row, /SIL OFL 1\.1/, `${setId} states its licence`);
   }
-  for (const file of ['karrik', 'bagnard', 'avara', 'fragment-mono', 'young-serif']) {
+  for (const file of ['karrik', 'bagnard', 'avara', 'fragment-mono', 'young-serif', 'playfair-display']) {
     assert.ok(
       fs.existsSync(path.join(
         __dirname, '..', '..', 'apps', 'web', 'public', 'fonts', 'licenses', `${file}-OFL.txt`,

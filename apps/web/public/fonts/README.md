@@ -78,6 +78,7 @@ declares.
 | `overpass-mono-latin.woff2` | Overpass Mono | 400–700 var | `overpass-mono` | 21 KB | SIL OFL 1.1 |
 | `libre-franklin-latin.woff2` | Libre Franklin | 400–700 var | `libre-franklin` | 27 KB | SIL OFL 1.1 |
 | `young-serif-latin.woff2` | Young Serif | 400 700 (one 400 file) | `young-serif` | 18 KB | SIL OFL 1.1 |
+| `playfair-display-600-latin.woff2` | Playfair Display | 600 | `playfair` | 23 KB | SIL OFL 1.1 |
 
 ## Who drew them, and where they came from
 
@@ -108,6 +109,7 @@ carry the same OFL 1.1 text in their upstream Google Fonts repository.
 | Avara | Raphaël Bastide (Velvetyne) | `licenses/avara-OFL.txt` |
 | Fragment Mono | Wei Huang | `licenses/fragment-mono-OFL.txt` |
 | Young Serif | The Young Serif Project Authors (noirblancrouge) | <https://github.com/noirblancrouge/YoungSerif>; `licenses/young-serif-OFL.txt` |
+| Playfair Display | The Playfair Display Project Authors (Claus Eggers Sørensen) | Google Fonts latin file, unmodified; `licenses/playfair-display-OFL.txt` |
 
 ## How a face was prepared
 

@@ -11,7 +11,7 @@ const sourceSha = 'a'.repeat(40);
 const os = require('node:os');
 const local = 'http://127.0.0.1:12345';
 
-test('the 51-image matrix covers breakpoints, all themes on phone/desktop, and five interaction states', async () => {
+test('the capture matrix covers breakpoints, all themes on phone/desktop, and five interaction states', async () => {
   const { captureMatrix, WIDTHS, HEIGHT, captureName } = await load();
   const { THEME_PRESET_IDS } = require('shared/theme');
   assert.deepEqual([...WIDTHS], [485, 639, 640, 1165]);
@@ -19,8 +19,8 @@ test('the 51-image matrix covers breakpoints, all themes on phone/desktop, and f
   const before = captureMatrix('before');
   const after = captureMatrix('after');
   assert.equal(before.length, 12);
-  assert.equal(after.length, 39);
-  assert.equal(before.length + after.length, 51);
+  // Eleven fixed shots, then each style on phone and desktop in both modes.
+  assert.equal(after.length, 11 + 4 * THEME_PRESET_IDS.length);
   for (const matrix of [before, after]) {
     assert.equal(new Set(matrix.map(captureName)).size, matrix.length);
     for (const width of WIDTHS) for (const presentation of ['ordinary', 'preview']) {

@@ -13,11 +13,12 @@ import { useRegistrationLink } from '../lib/useRegistrationLink.js';
 import { assetUrl, brandingSrc } from '../lib/mediaSource.js';
 import { storedImageSize } from '../lib/storedImageSize.js';
 import { COMING_SOON_DEFAULT_MESSAGE, resolveComingSoonPage } from 'shared/comingSoonPage';
-import { Suspense, lazy, useEffect, useRef } from 'react';
-import { resolveSiteStyle } from 'shared/themeAppearance';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react';
+import { resolveSiteStyle, siteLookInUse } from 'shared/themeAppearance';
 import { watchSiteMotion } from '../lib/siteMotionWatch.js';
 import { revealWords } from './WordReveal.jsx';
 import './siteMotion.css';
+import { linkSiteLook } from './siteLookSheet.js';
 import PublicRichText from './PublicRichText.jsx';
 import { formatEventDateRange } from '../lib/eventTime.js';
 import { RegistrationLink } from './RegistrationAction.jsx';
@@ -50,6 +51,8 @@ export default function ComingSoon() {
   // the page's entrance.
   const headlineRef = useRef(null);
   useEffect(() => watchSiteMotion(headlineRef.current), []);
+  const lookInUse = siteLookInUse(theme);
+  useLayoutEffect(() => { if (lookInUse) linkSiteLook(); }, [lookInUse]);
   const { movement, headlineAccent } = resolveSiteStyle(theme);
   const accent = headlineAccent === 'handwritten';
   const name = text(eventConfig?.name) || 'Event site';
@@ -91,7 +94,7 @@ export default function ComingSoon() {
           class), so it never leaves one word on its last line (#1997). This
           overrides the option for this title by decision; an inline style
           costs no CSS bytes. */}
-      <h1 ref={headlineRef} className="mt-sm font-heading text-nameplate font-semibold text-text-primary" style={{ textWrap: 'balance' }}>{movement !== 'off' || accent ? revealWords(page.headline, { accent }) : page.headline}</h1>
+      <h1 ref={headlineRef} className="mt-sm font-heading text-nameplate font-semibold text-text-primary" style={{ textWrap: 'balance' }}>{movement !== 'off' || accent ? revealWords(page.headline, { accent, accentWords: theme?.headlineAccentWords, ownLine: theme?.headlineAccentOwnLine }) : page.headline}</h1>
       {dates || place ? (
         <p className="mt-md border-t-hairline border-t-rule-hairline pt-md font-data text-lead text-text-primary">
           {dates ? <time>{dates}</time> : null}
@@ -122,7 +125,7 @@ export default function ComingSoon() {
   // Nothing is laid out until the layout arrives, so nothing moves when it does.
   return (
     <Suspense fallback={<div className={SHELL} />}>
-      <ImageLayout page={page} image={image} details={details} footer={footer} />
+      <ImageLayout page={page} image={image} details={details} footer={footer} look={lookInUse} />
     </Suspense>
   );
 }

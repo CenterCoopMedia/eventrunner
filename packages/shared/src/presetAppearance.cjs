@@ -32,6 +32,7 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'full-grid',
     },
+    siteStyle: {},
   },
   newsroom: {
     id: 'newsroom',
@@ -51,6 +52,7 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'ruled-head',
     },
+    siteStyle: {},
   },
   broadsheet: {
     id: 'broadsheet',
@@ -70,6 +72,7 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'full-grid',
     },
+    siteStyle: {},
   },
   atlas: {
     id: 'atlas',
@@ -89,6 +92,7 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'full-grid',
     },
+    siteStyle: {},
   },
   'field-guide': {
     id: 'field-guide',
@@ -109,6 +113,7 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'ruled-head',
     },
+    siteStyle: {},
   },
   zine: {
     id: 'zine',
@@ -129,6 +134,33 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'ruled-head',
     },
+    siteStyle: {},
+  },
+  sketchbook: {
+    id: 'sketchbook',
+    shape: {
+      radius: 'soft',
+      texture: 'paper',
+      density: 'comfortable',
+    },
+    motifSet: 'none',
+    optionDefaults: {
+      headingFace: 'playfair',
+      nameplate: 'centred-sign',
+      component: 'hairline-row',
+      longReadOpening: 'standfirst',
+      quote: 'handwritten',
+      directory: 'tall-portraits',
+      sectionBoundary: 'rule-and-folio',
+      tableRules: 'ruled-head',
+    },
+    siteStyle: {
+      movement: 'gentle',
+      loadingScreen: 'logo',
+      cards: 'sketch',
+      buttons: 'offset',
+      headlineAccent: 'handwritten',
+    },
   },
   nclocal: {
     id: 'nclocal',
@@ -148,6 +180,7 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'ruled-head',
     },
+    siteStyle: {},
   },
 });
 

@@ -430,13 +430,15 @@
   .page-surface:has(#main-content [data-page-load][data-loading-stage]:not([data-loading-stage='prolonged'])) > #site-footer {
     display: none;
   }
+  /* --paper-dot lets a style set the dot per mode; unset, it is the ink
+     at 4% in both modes, as it always was. */
   :root[data-texture='paper'] .page-surface::before {
     content: '';
     position: absolute;
     inset: 0;
     pointer-events: none;
     background-image: radial-gradient(
-      rgb(var(--color-text-primary-rgb) / 0.04) 1px,
+      var(--paper-dot, rgb(var(--color-text-primary-rgb) / 0.04)) 1px,
       transparent 1px
     );
     background-size: 24px 24px;

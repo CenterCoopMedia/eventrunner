@@ -1,6 +1,6 @@
 {
   "$schema-note": "Tier 2 of the design brief (2026-08-27) §3.1. Theme meaning. Tier 3, Tailwind, and components read these.",
-  "$color-note": "Every color token is mode-scoped (brief §3.3) and every name ends in -rgb, because the value is a space-separated RGB triple. Four ops resolve a color: themeKey takes the light value from config/theme.colors and derives the dark value with deriveDarkColors (packages/shared/src/theme.cjs); alias points at another token and emits var(); rule computes a rule weight from the mode's ink and surface; secondaryButton takes the secondary color button's ground, label or edge, measured for contrast on the mode's palette (secondaryButtonColors, packages/shared/src/theme.cjs); primitive takes fixed channels from primitives.json.",
+  "$color-note": "Every color token is mode-scoped (brief §3.3) and every name ends in -rgb, because the value is a space-separated RGB triple. Four ops resolve a color: themeKey takes the light value from config/theme.colors and derives the dark value with deriveDarkColors (packages/shared/src/theme.cjs); alias points at another token and emits var(); rule computes a rule weight from the mode's ink and surface; secondaryButton takes the secondary color button's ground, label or edge, measured for contrast on the mode's palette (secondaryButtonColors, packages/shared/src/theme.cjs); look takes the ground a drawn or shadowed card paints and its muted text, raised toward the ink only where the muted ink falls short of 4.6:1 on that ground, and the handwritten headline ink, the brand ink where it holds 3:1 on the page and band, else the ink (lookColors, packages/shared/src/theme.cjs); primitive takes fixed channels from primitives.json.",
   "color": {
     "--brand-primary-rgb": { "themeKey": "primary" },
     "--brand-primary-dark-rgb": { "themeKey": "primaryDark" },
@@ -27,6 +27,9 @@
     "--color-button-secondary-rgb": { "secondaryButton": "ground" },
     "--color-on-button-secondary-rgb": { "secondaryButton": "label" },
     "--color-button-secondary-edge-rgb": { "secondaryButton": "edge" },
+    "--look-card-surface-rgb": { "look": "surface" },
+    "--look-card-muted-rgb": { "look": "muted" },
+    "--look-accent-ink-rgb": { "look": "accent" },
     "--color-ink-motif-rgb": { "alias": "--color-text-secondary-rgb" },
 
     "--rule-hairline-rgb": { "rule": "hairline" },

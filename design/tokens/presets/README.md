@@ -630,6 +630,107 @@ Choose how a table is ruled.
 - **Ruled head** *(default)*: Closes the head with a strong rule and rules the rows at the hairline, with no column rules.
 - **Full grid**: Rules the rows and the columns at the hairline, with the head closed at the width the style sets.
 
+## Sketchbook
+
+`data-theme="sketchbook"`
+
+A warm paper page with a high-contrast serif, a handwritten accent, drawn cards and buttons that lift when pressed.
+
+Use this style for community gatherings, member summits and festivals that should feel friendly and handmade.
+
+| | |
+|---|---|
+| Headings | `playfair` |
+| Body | `sans-humanist` |
+| Data | `sans-humanist` |
+| Figures and code | `sans-humanist` |
+| Corners | soft |
+| Surface | paper |
+| Density | comfortable |
+| Illustrations | none |
+
+**schema-note.** Defines one complete site style. The file supplies two color palettes, four font roles, shape, texture, density, a default illustration set, and curated options.
+
+**story.** Design rationale: eventrunner #2055, a warm, handmade gathering look for community conferences.
+
+**palette-note.** Color channels use [r, g, b] numbers. The generator writes RGB triples. The dark palette is authored separately.
+
+**palette-words-light.** cream paper, parchment band, blue-grey ink, slate pencil, deep teal, pine shadow, sea-glass tint, brick red
+
+**palette-words-dark.** warm charcoal, lamplit board, paper-white ink, chalk grey, sea-glass teal, pale mint, deep pine, ember red
+
+**font-note.** Uses Playfair Display for headings, Source Sans 3 for body text and data, and IBM Plex Mono for identifiers. The handwritten accent is Caveat, set through the callout component font and the headline accent choice.
+
+**component-fonts-note.** The callout font is a component token, not a fifth semantic font role. A client can point it at the heading font to remove the script face.
+
+**shape-note.** Soft corners and paper grain by default. Paper appears only when data-texture is paper; a client can pick Flat, Parchment or Grid.
+
+**site-style-note.** The public-site style choices of #2055 that a fresh pick of this style turns on. A launched site keeps what it stored.
+
+**tokens-note.** Hairline rules, the data face for folios, a handwritten pull quote and centred section heads.
+
+### Heading face: `headingFace`
+
+Choose the heading typeface.
+
+- **Playfair Display** *(default)*: Uses a high-contrast display serif with warm, rounded curves.
+- **Fraunces**: Uses a softer serif with a little more weight for longer headings.
+- **Young Serif**: Uses a chunky, friendly serif for short, bold headings.
+
+### Header style: `nameplate`
+
+Choose the header layout.
+
+- **Centred sign** *(default)*: Centres the event name with the dates below it, like a sign over a door. A hairline rule closes the header.
+- **Rule-bounded bar**: Places the event name at the left and dates at the right. A strong rule closes the header.
+- **Stacked with a deck**: Places the event name above a short factual description. A hairline rule closes the header.
+
+### Schedule style: `component`
+
+Choose the schedule row style.
+
+- **Hairline row** *(default)*: Uses one row for the title, time, track, and speaker. Hairline rules separate the rows.
+- **Lead and rest**: Makes the first session larger than the remaining sessions. Use it when one session must lead the list.
+
+### Long read opening: `longReadOpening`
+
+Choose how the first paragraph of a Long read page opens.
+
+- **Drop cap**: Enlarges the first letter of the first paragraph to the height of three lines, in the heading typeface.
+- **Standfirst** *(default)*: Sets the first paragraph at the lead size, as a summary of the page.
+- **Plain**: Keeps the first paragraph at body size with no drop cap.
+
+### Quote device: `quote`
+
+Choose how a quoted sentence is set.
+
+- **Handwritten** *(default)*: Sets the quote in the handwritten face at a small angle between hairline rules.
+- **Ruled with an opening mark**: Sets the quote between strong rules with a large opening mark in the heading typeface.
+- **Side rule**: Sets the quote beside one strong rule with no rules above or below; the quotation marks sit inline around the sentence.
+
+### Directory style: `directory`
+
+Choose how the speaker shelf and the attendee index are set.
+
+- **Portrait shelf**: Sets square portraits on the alternate ground, ruled at the hairline.
+- **Tall portraits** *(default)*: Sets portraits at three by four, like a profile picture in a print feature.
+
+### Section boundary: `sectionBoundary`
+
+Choose how a section heading is ruled and labelled.
+
+- **Rule and folio** *(default)*: Draws the section rule with the folio at the far end of the heading line.
+- **Rule only**: Draws the section rule and hides the folio beside the heading.
+- **Folio in the margin**: Places the folio where the margin column opens beside the text measure on wide screens. On narrow screens it returns to the end of the line.
+
+### Table rules: `tableRules`
+
+Choose how a table is ruled.
+
+- **Hairline rows**: Rules the rows and the head at the hairline and draws no column rules.
+- **Ruled head** *(default)*: Closes the head with a strong rule and rules the rows at the hairline, with no column rules.
+- **Full grid**: Rules the rows and the columns at the hairline, with the head closed at the width the style sets.
+
 ## NC Local
 
 `data-theme="nclocal"`

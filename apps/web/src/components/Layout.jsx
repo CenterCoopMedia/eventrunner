@@ -101,6 +101,8 @@ import { useImageRetry } from '../lib/useImageRetry.js';
 import { useMenu } from '../lib/useMenu.js';
 import { watchSiteMotion } from '../lib/siteMotionWatch.js';
 import './siteMotion.css';
+import { linkSiteLook } from './siteLookSheet.js';
+import { siteLookInUse } from 'shared/themeAppearance';
 
 // The feedback dialog and the change request dialog (issue #188) each sit
 // behind a flag that is off by default and open only on a press, so they
@@ -337,6 +339,8 @@ function MoreMenu({ items, active, label }) {
 
 export default function Layout() {
   const { eventConfig, features, theme } = useEventConfig();
+  const lookInUse = siteLookInUse(theme);
+  useLayoutEffect(() => { if (lookInUse) linkSiteLook(); }, [lookInUse]);
   const { pages, getPage, getSectionBlocks } = usePublicContent();
   const { available, language, text } = usePublicLanguage();
   const { user, loading: authLoading, authStalled } = useAuth();

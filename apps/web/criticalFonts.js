@@ -1,6 +1,17 @@
-/** Preload the snapshot's heading, body and data faces; leave other faces lazy. */
-export function criticalFontTags(css) {
+import { resolveSiteStyle } from 'shared/themeAppearance';
+
+// The face siteLook.css sets the handwritten headline accent in. The accent
+// marks a word of the hero headline, so a late swap moves the hero.
+const ACCENT_FAMILY = 'Caveat';
+
+/**
+ * Preload the snapshot's heading, body and data faces, and the accent face
+ * when the snapshot theme turns the handwritten accent on; leave other
+ * faces lazy.
+ */
+export function criticalFontTags(css, theme) {
   const families = new Set();
+  if (resolveSiteStyle(theme).headlineAccent === 'handwritten') families.add(ACCENT_FAMILY);
   for (const role of ['heading', 'body', 'data']) {
     const value = new RegExp(`--font-${role}:\\s*([^;]+);`).exec(css)?.[1];
     if (value && !value.trim().startsWith('var(')) {

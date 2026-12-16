@@ -21,6 +21,7 @@ export {
   THEME_AVATAR_STYLES,
   THEME_LOOK_SWITCHES,
   THEME_SITE_STYLE_FIELDS,
+  THEME_ACCENT_WORDS_MAX,
   resolveSiteStyle,
   THEME_HERO_LOGOS,
   THEME_HERO_LAYOUTS,
@@ -92,4 +93,6 @@ export {
   secondaryButtonText,
   secondaryButtonColors,
   SECONDARY_BUTTON_PROPERTIES,
+  lookColors,
+  LOOK_PROPERTIES,
 } from './theme.cjs';

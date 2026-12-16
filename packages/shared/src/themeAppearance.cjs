@@ -124,15 +124,19 @@ const THEME_PRESET_IDS = Object.freeze(Object.keys(PRESET_APPEARANCE));
 
 /**
  * The `config/theme` a staff member gets the moment they pick a style: the
- * style id and its recommended option picks, nothing else.
+ * style id, its recommended option picks and every site style field (#2055).
+ * A style that names no site style writes each field's first value, today's
+ * look, so leaving a style that turned the fields on also turns them off.
  *
  * @param {string} id a preset id
- * @returns {{ preset: string, optionPicks: Record<string, string> }|null}
+ * @returns {{ preset: string, optionPicks: Record<string, string>,
+ *             movement: string, loadingScreen: string, cards: string,
+ *             buttons: string, headlineAccent: string }|null}
  */
 function recommendedConfiguration(id) {
   const preset = presetAppearance(id);
   if (!preset) return null;
-  return { preset: id, optionPicks: { ...preset.optionDefaults } };
+  return { preset: id, optionPicks: { ...preset.optionDefaults }, ...resolveSiteStyle(preset.siteStyle) };
 }
 
 /**
@@ -420,9 +424,97 @@ function resolveSiteStyle(theme) {
   return out;
 }
 
+/** The longest phrase an organizer may highlight in a headline. */
+const THEME_ACCENT_WORDS_MAX = 80;
+
+const wordKey = (word) => word.toLocaleLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+
+/**
+ * Where the organizer's highlighted words sit in a headline (#2055), as
+ * [first, last] word indexes, or null when the headline does not hold
+ * them. Matched to consecutive whole words, ignoring case and the
+ * punctuation at a word's edges, at the first match. Naming every word is
+ * no match: the accent never takes the whole headline.
+ *
+ * @param {string[]} words the headline's words, in order
+ * @param {string} [phrase]
+ * @returns {[number, number]|null}
+ */
+function findAccentWords(words, phrase = '') {
+  if (!Array.isArray(words)) return null;
+  const wanted = String(phrase ?? '').trim().split(/\s+/).map(wordKey).filter(Boolean);
+  if (!wanted.length) return null;
+  // A word of punctuation alone ("&") has no key: match on the words that
+  // do, then map back to the headline's own word indexes.
+  const keyed = words.map((word, index) => ({ key: wordKey(word), index })).filter((word) => word.key);
+  if (wanted.length >= keyed.length) return null;
+  for (let start = 0; start + wanted.length <= keyed.length; start += 1) {
+    if (wanted.every((word, i) => keyed[start + i].key === word)) {
+      return [keyed[start].index, keyed[start + wanted.length - 1].index];
+    }
+  }
+  return null;
+}
+
+/**
+ * Which words of a headline the accent marks (#2055), as [first, last]
+ * word indexes. The organizer's words where the headline holds them;
+ * otherwise (blank, or the name was edited later) the last word, as the
+ * accent always has. Never an error. A one-word headline marks nothing.
+ *
+ * @param {string[]} words the headline's words, in order
+ * @param {string} [phrase]
+ * @returns {[number, number]|null}
+ */
+function accentWordRange(words, phrase = '') {
+  if (!Array.isArray(words) || words.length < 2) return null;
+  return findAccentWords(words, phrase) ?? [words.length - 1, words.length - 1];
+}
+
+/**
+ * Whether the highlighted words take a line of their own (#2055). Only
+ * words the organizer named and the headline holds can: the last-word
+ * fallback stays inline, as the accent always was. A stored true or false
+ * wins; without one, a phrase that starts or ends the headline takes its
+ * own line and one in the middle stays inline.
+ *
+ * @param {string[]} words the headline's words, in order
+ * @param {string} [phrase]
+ * @param {boolean} [ownLine] the organizer's choice, when stored
+ * @returns {boolean}
+ */
+function accentOwnLine(words, phrase = '', ownLine) {
+  const found = findAccentWords(words, phrase);
+  if (!found) return false;
+  if (typeof ownLine === 'boolean') return ownLine;
+  return found[0] === 0 || found[1] === words.length - 1;
+}
+
+/** The page grounds the look stylesheet draws. */
+const LOOK_TEXTURES = Object.freeze(['parchment', 'grid']);
+
+/**
+ * Whether a theme uses anything the look stylesheet draws (#2055): cards,
+ * buttons or a headline accent other than today's, or a drawn page ground.
+ * A site that keeps today's look never downloads that stylesheet.
+ *
+ * @param {object} theme config/theme
+ * @returns {boolean}
+ */
+function siteLookInUse(theme) {
+  const style = resolveSiteStyle(theme);
+  return ['cards', 'buttons', 'headlineAccent'].some((field) => style[field] !== THEME_SITE_STYLE_FIELDS[field][0])
+    || LOOK_TEXTURES.includes(theme?.texture);
+}
+
 module.exports = {
   THEME_SITE_STYLE_FIELDS,
   resolveSiteStyle,
+  THEME_ACCENT_WORDS_MAX,
+  accentWordRange,
+  findAccentWords,
+  accentOwnLine,
+  siteLookInUse,
   THEME_LOOK_SWITCHES,
   resolveThemeOptions,
   THEME_SECTION_BANDS,

@@ -169,6 +169,8 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     cards: theme.cards,
     buttons: theme.buttons,
     headlineAccent: theme.headlineAccent,
+    headlineAccentWords: theme.headlineAccentWords,
+    headlineAccentOwnLine: theme.headlineAccentOwnLine,
     // The header the theme names for its public pages (design brief §2.1).
     // A document from before the field existed has none, and the shell
     // resolves that to the base header.

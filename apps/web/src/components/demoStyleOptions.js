@@ -33,6 +33,11 @@ const STYLE_COPY = Object.freeze({
     summary:
       'High-contrast layout with bold display type, monospaced text, and limited accent color.',
   }),
+  sketchbook: Object.freeze({
+    label: 'Sketchbook',
+    summary:
+      'Warm paper layout with a display serif, a handwritten accent, drawn cards, and buttons that lift.',
+  }),
 });
 
 export const DEMO_STYLE_OPTIONS = Object.freeze(

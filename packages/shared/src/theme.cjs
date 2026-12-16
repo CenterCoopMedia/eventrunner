@@ -15,6 +15,7 @@ const {
   THEME_LOOK_SWITCHES,
   THEME_SITE_STYLE_FIELDS,
   resolveSiteStyle,
+  THEME_ACCENT_WORDS_MAX,
   THEME_HERO_LOGOS,
   THEME_HERO_LAYOUTS,
   resolveHeaderLogo,
@@ -87,6 +88,7 @@ const THEME_FONT_SET_IDS = Object.freeze([
   'karrik', 'bagnard', 'avara', 'fragment-mono',
   'besley', 'vollkorn', 'overpass', 'overpass-mono', 'libre-franklin',
   'young-serif',
+  'playfair',
 ]);
 
 /**
@@ -149,7 +151,7 @@ const THEME_DOC_KEYS = Object.freeze([
   'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers',
   'avatarStyle', 'avatarMotion',
   // The public-site style of #2055 (shared/themeAppearance THEME_SITE_STYLE_FIELDS).
-  'movement', 'loadingScreen', 'cards', 'buttons', 'headlineAccent',
+  'movement', 'loadingScreen', 'cards', 'buttons', 'headlineAccent', 'headlineAccentWords', 'headlineAccentOwnLine',
 ]);
 
 /** The longest logo description a theme may store. */
@@ -1273,6 +1275,57 @@ const SECONDARY_BUTTON_PROPERTIES = Object.freeze({
 });
 
 /**
+ * What a drawn or shadowed card (#2055) paints, per mode: its ground and its
+ * muted text. The ground follows the palette, not the mode's name: where the
+ * ink is darker than the page the card is the page mixed 35% into white,
+ * lighter than the page; where the ink is lighter it is the band mixed 88%
+ * with the ink, a lifted panel. A ground on which the ink would fall below
+ * 4.5:1 is the page itself. The muted ink stands where it holds
+ * LOOK_CARD_MUTED_CONTRAST on that ground, and is moved toward the ink in
+ * fixed steps only where it does not, so a palette that already reads keeps
+ * its colour. A mode whose palette lacks a color is null; the stylesheet
+ * then keeps the page and the muted ink.
+ *
+ * @param {{ light: Record<string, number[]>, dark: Record<string, number[]> }} palettes
+ * @returns {Record<'light'|'dark', { surface: number[], muted: number[], accent: number[] }|null>}
+ */
+const LOOK_CARD_MUTED_CONTRAST = 4.6;
+function lookColors(palettes) {
+  const result = {};
+  for (const mode of ['light', 'dark']) {
+    const palette = palettes[mode] ?? {};
+    const { surface, ink, inkMuted } = palette;
+    if (!isRgb(surface) || !isRgb(ink) || !isRgb(inkMuted)) {
+      result[mode] = null;
+      continue;
+    }
+    const band = isRgb(palette.surfaceAlt) ? palette.surfaceAlt : surface;
+    let card = relativeLuminance(ink) < relativeLuminance(surface)
+      ? mixRgb(surface, [255, 255, 255], 0.65)
+      : mixRgb(band, ink, 0.12);
+    if (contrastRatio(ink, card) < 4.5) card = surface;
+    let muted = inkMuted;
+    for (let step = 1; step <= 20 && contrastRatio(muted, card) < LOOK_CARD_MUTED_CONTRAST; step += 1) {
+      muted = mixRgb(inkMuted, ink, step / 20);
+    }
+    // The handwritten headline words (siteLook.css) are large text on the
+    // page or the hero band: the mode's brand ink where it holds 3:1 on
+    // both, otherwise the heading ink.
+    const brand = mode === 'light' ? palette.primaryDark : palette.primary;
+    const accent = isRgb(brand) && [surface, band].every((ground) => contrastRatio(brand, ground) >= 3) ? brand : ink;
+    result[mode] = { surface: card, muted, accent };
+  }
+  return result;
+}
+
+/** The custom properties the look reads, and what each says unmeasured. */
+const LOOK_PROPERTIES = Object.freeze({
+  surface: Object.freeze({ property: '--look-card-surface-rgb', fallback: 'var(--color-surface-rgb)' }),
+  muted: Object.freeze({ property: '--look-card-muted-rgb', fallback: 'var(--color-text-secondary-rgb)' }),
+  accent: Object.freeze({ property: '--look-accent-ink-rgb', fallback: 'var(--color-text-primary-rgb)' }),
+});
+
+/**
  * Each ticket button style's label contrast on a theme, measured in both
  * modes. The theme publish gate holds every pair at 4.5:1 for a palette
  * published since the gate, so a failure here names an older palette; the
@@ -1302,6 +1355,8 @@ module.exports = {
   secondaryButtonText,
   secondaryButtonColors,
   SECONDARY_BUTTON_PROPERTIES,
+  lookColors,
+  LOOK_PROPERTIES,
   THEME_MODES,
   THEME_MODE_POLICIES,
   DEFAULT_MODE_POLICY,
@@ -1325,6 +1380,7 @@ module.exports = {
   THEME_LOOK_SWITCHES,
   THEME_SITE_STYLE_FIELDS,
   resolveSiteStyle,
+  THEME_ACCENT_WORDS_MAX,
   THEME_HERO_LOGOS,
   THEME_HERO_LAYOUTS,
   THEME_LOGO_ALT_MAX,

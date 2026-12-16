@@ -7,6 +7,7 @@ import { imageLoading } from '../lib/imageLoading.js';
 import { Suspense, lazy, useRef } from 'react';
 import { useOverlayOpacity } from '../lib/useOverlayOpacity.js';
 import { revealWords } from './WordReveal.jsx';
+import { accentOwnLine as takesOwnLine, findAccentWords } from 'shared/themeAppearance';
 
 import ScrollCue from './ScrollCue.jsx';
 
@@ -45,13 +46,26 @@ export default function EventHero({
   fade = 50,
   // The site style (#2055): movement draws the word reveal, the specks
   // (lively) and the scroll cue to `scrollCueTarget`; the handwritten
-  // accent sets the name's last word. Absent, the hero is as it was.
+  // accent sets `accentWords` of the name, or its last word. Absent, the
+  // hero is as it was.
   siteStyle = null,
+  accentWords = '',
+  accentOwnLine,
   scrollCueTarget = null,
   children,
 }) {
   const movement = siteStyle?.movement ?? 'off';
   const accent = siteStyle?.headlineAccent === 'handwritten';
+  // With the highlighted words on a line of their own, the rest of the
+  // name is a shorter line, so the title is sized to that line's length
+  // (siteLook.css) and not to the panel's usual share.
+  const nameText = typeof name === 'string' ? name : typeof name?.props?.children === 'string' ? name.props.children : '';
+  const nameWords = nameText.trim().split(/\s+/).filter(Boolean);
+  const ownLine = accent && takesOwnLine(nameWords, accentWords, accentOwnLine);
+  const found = ownLine ? findAccentWords(nameWords, accentWords) : null;
+  const lineChars = found
+    ? Math.max(nameWords.slice(0, found[0]).join(' ').length, nameWords.slice(found[1] + 1).join(' ').length)
+    : 0;
   // The organizer's logo above the name, or in its place (#1167). The name
   // stays in the document as the heading either way, so assistive tech and
   // search read the event name. A logo that fails twice leaves the name in
@@ -118,7 +132,7 @@ export default function EventHero({
         {showLogo ? (
           <img key={logoRetry.attempt} className="event-hero__logo mb-sm block" src={logo} width={logoSize?.width} height={logoSize?.height} alt="" onError={logoRetry.onError} />
         ) : null}
-        {name ? <Name id={nameId} className={`event-hero__title font-heading${nameHidden ? ' sr-only' : ''}`}>{movement !== 'off' || accent ? revealWords(name, { accent }) : name}</Name> : null}
+        {name ? <Name id={nameId} className={`event-hero__title font-heading${lineChars ? ' event-hero__title--fit-line' : ''}${nameHidden ? ' sr-only' : ''}`} style={lineChars ? { '--hero-title-line-chars': lineChars } : undefined}>{movement !== 'off' || accent ? revealWords(name, { accent, accentWords, ownLine: accentOwnLine }) : name}</Name> : null}
         {dates || place ? (
           <p className="event-hero__dateline font-data">
             {dates ? <span>{dates}</span> : null}

@@ -30,6 +30,7 @@ const {
   resolveAdminScheme,
   DEFAULT_PRESET_ID,
   recommendedConfiguration,
+  THEME_SITE_STYLE_FIELDS,
   deriveBrandSteps,
   BRAND_STEP_KEYS,
   resolveThemePalettes,
@@ -364,14 +365,14 @@ test('the font roles are heading, body, data, and mono — accent is not one of 
   assert.ok(!THEME_FONT_ROLES.includes('accent'));
 });
 
-test('all seven styles are first-class, in picker order, led by the default', () => {
+test('all eight styles are first-class, in picker order, led by the default', () => {
   // Owner calibration, 2026-08-27. The stability tier is withdrawn: no style
   // carries a tier, nothing is labelled experimental, and the catalog is one
   // flat ordered list. Order is a recommendation, and Institutional leads it
   // because a fresh deployment starts there.
   assert.deepEqual(
     [...THEME_PRESET_IDS],
-    ['civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine', 'nclocal'],
+    ['civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine', 'sketchbook', 'nclocal'],
   );
   assert.equal(THEME_PRESET_IDS[0], DEFAULT_PRESET_ID);
   assert.equal(DEFAULT_PRESET_ID, 'civic');
@@ -397,6 +398,11 @@ test('every style ships one recommended configuration that clears contrast in bo
         `${id}.${group} recommends a choice it offers`,
       );
     }
+    // A fresh pick writes every site style field (#2055), so leaving a style
+    // that turned one on turns it off again.
+    for (const [field, allowed] of Object.entries(THEME_SITE_STYLE_FIELDS)) {
+      assert.ok(allowed.includes(configuration[field]), `${id} writes an allowed ${field}`);
+    }
     assert.deepEqual(
       findThemeContrastFailures(configuration),
       [],
@@ -404,6 +410,13 @@ test('every style ships one recommended configuration that clears contrast in bo
     );
   }
   assert.equal(recommendedConfiguration('not-a-style'), null);
+  // Only Sketchbook turns the site style on; every other style writes
+  // today's look, each field's first value.
+  for (const id of THEME_PRESET_IDS.filter((presetId) => presetId !== 'sketchbook')) {
+    for (const [field, allowed] of Object.entries(THEME_SITE_STYLE_FIELDS)) {
+      assert.equal(recommendedConfiguration(id)[field], allowed[0], `${id} keeps today's ${field}`);
+    }
+  }
 });
 
 test('each style keeps its own conviction in its recommended configuration', () => {
@@ -427,6 +440,16 @@ test('each style keeps its own conviction in its recommended configuration', () 
   assert.equal(
     resolvePresetTokens(configuration('zine'))['--session-card-rule-width'],
     'var(--rule-strong-width)',
+  );
+
+  // Sketchbook is a warm, handmade gathering: a paper ground, the display
+  // serif, the handwritten callout, and the #2055 site style switched on.
+  assert.equal(resolveShape(configuration('sketchbook')).texture, 'paper');
+  assert.equal(resolveFontRoles(configuration('sketchbook')).heading, 'playfair');
+  assert.equal(resolveComponentFonts(configuration('sketchbook'))['--callout-font'], 'script-casual');
+  assert.deepEqual(
+    Object.fromEntries(Object.keys(THEME_SITE_STYLE_FIELDS).map((field) => [field, configuration('sketchbook')[field]])),
+    { movement: 'gentle', loadingScreen: 'logo', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten' },
   );
 
   // Field Guide is observational: plate linework on by default, and the
@@ -819,4 +842,76 @@ test('resolveSiteStyle gives today\'s look for any field a site never set (issue
   assert.deepEqual(resolveSiteStyle(undefined), today);
   assert.deepEqual(resolveSiteStyle({ movement: 'fast', loadingScreen: 'yes' }), today);
   assert.deepEqual(resolveSiteStyle({ movement: 'gentle', loadingScreen: 'logo' }), { ...today, movement: 'gentle', loadingScreen: 'logo' });
+});
+
+test('the handwritten words match whole words in order, else fall back to the last word', () => {
+  const { accentWordRange } = require('./themeAppearance.cjs');
+  const words = ['Harbor', 'Valley', 'Open', 'Press', 'Day'];
+  assert.deepEqual(accentWordRange(words, 'harbor valley'), [0, 1]);
+  assert.deepEqual(accentWordRange(words, '  PRESS   day '), [3, 4]);
+  assert.deepEqual(accentWordRange(['Hello,', 'world!'], 'hello'), [0, 0]);
+  // A word of punctuation alone still matches, at the headline's own indexes.
+  const arts = ['Arts', '&', 'Culture', 'Summit'];
+  assert.deepEqual(accentWordRange(arts, 'Arts & Culture'), [0, 2]);
+  assert.deepEqual(accentWordRange(arts, 'culture summit'), [2, 3]);
+  assert.deepEqual(accentWordRange(arts, 'Arts & Culture Summit'), [3, 3]);
+  assert.deepEqual(accentWordRange(words, ''), [4, 4]);
+  assert.deepEqual(accentWordRange(words, undefined), [4, 4]);
+  assert.deepEqual(accentWordRange(words, 'Vall'), [4, 4]);
+  assert.deepEqual(accentWordRange(words, 'Valley Harbor'), [4, 4]);
+  // Naming every word would leave no plain headline, so the last word is used.
+  assert.deepEqual(accentWordRange(words, words.join(' ')), [4, 4]);
+  assert.equal(accentWordRange(['Summit'], 'Summit'), null);
+  const { findAccentWords } = require('./themeAppearance.cjs');
+  assert.deepEqual(findAccentWords(words, 'open press'), [2, 3]);
+  assert.equal(findAccentWords(words, 'Brooklyn'), null);
+  assert.equal(findAccentWords(words, ''), null);
+});
+
+test('highlighted words at an end of the headline take their own line unless the organizer says otherwise', () => {
+  const { accentOwnLine } = require('./themeAppearance.cjs');
+  const words = ['Harbor', 'Valley', 'Open', 'Press', 'Day'];
+  assert.equal(accentOwnLine(words, 'Harbor Valley'), true);
+  assert.equal(accentOwnLine(words, 'Press Day'), true);
+  assert.equal(accentOwnLine(words, 'Open Press'), false);
+  assert.equal(accentOwnLine(words, 'Open Press', true), true);
+  assert.equal(accentOwnLine(words, 'Harbor Valley', false), false);
+  // The last-word fallback stays inline, as the accent always was.
+  assert.equal(accentOwnLine(words, ''), false);
+  assert.equal(accentOwnLine(words, 'Brooklyn', true), false);
+});
+
+test('the look stylesheet is in use only when a look option differs from today\'s', () => {
+  const { siteLookInUse } = require('./themeAppearance.cjs');
+  assert.equal(siteLookInUse({}), false);
+  assert.equal(siteLookInUse(undefined), false);
+  assert.equal(siteLookInUse({ movement: 'lively', loadingScreen: 'logo', texture: 'paper' }), false);
+  for (const theme of [{ cards: 'sketch' }, { cards: 'soft-shadow' }, { buttons: 'offset' }, { headlineAccent: 'handwritten' }, { texture: 'parchment' }, { texture: 'grid' }]) {
+    assert.equal(siteLookInUse(theme), true, JSON.stringify(theme));
+  }
+});
+
+test('a drawn card keeps its ink and muted text readable in every style and mode, and keeps a muted ink that already reads', () => {
+  const { lookColors, contrastRatio, resolveThemePalettes, THEME_PRESET_IDS } = require('./theme.cjs');
+  const hex = (digits) => `#${digits}`;
+  // A dark page under the light policy, which Branding accepts.
+  const inverted = { preset: 'civic', tokens: { light: { surface: hex('101010'), surfaceAlt: hex('202020'), ink: hex('f0f0f0'), inkMuted: hex('cccccc'), primary: hex('eeeeee'), primaryDark: hex('dddddd') } } };
+  for (const theme of [...THEME_PRESET_IDS.map((preset) => ({ preset })), inverted]) {
+    const palettes = resolveThemePalettes(theme);
+    const colors = lookColors(palettes);
+    for (const mode of ['light', 'dark']) {
+      const { surface, muted } = colors[mode];
+      const label = `${theme.preset} ${mode}`;
+      assert.ok(contrastRatio(palettes[mode].ink, surface) >= 4.5, label);
+      assert.ok(contrastRatio(muted, surface) >= 4.5, label);
+      if (contrastRatio(palettes[mode].inkMuted, surface) >= 4.6) assert.deepEqual(muted, palettes[mode].inkMuted, label);
+      const { accent } = colors[mode];
+      for (const ground of [palettes[mode].surface, palettes[mode].surfaceAlt]) assert.ok(contrastRatio(accent, ground) >= 3, `${label} accent`);
+    }
+  }
+  // A brand ink too close to the hero band falls back to the heading ink.
+  const grey = { preset: 'civic', tokens: { dark: { surface: hex('000000'), surfaceAlt: hex('323232'), ink: hex('ffffff'), inkMuted: hex('ffffff'), primary: hex('757575'), primaryDark: hex('757575') } } };
+  const greyPalettes = resolveThemePalettes(grey);
+  assert.deepEqual(lookColors(greyPalettes).dark.accent, greyPalettes.dark.ink);
+  assert.deepEqual(lookColors({ light: {}, dark: {} }), { light: null, dark: null });
 });

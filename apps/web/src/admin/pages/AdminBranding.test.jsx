@@ -609,7 +609,7 @@ describe('the staff workflow', () => {
     expect(previewIframe()).toBe(proof);
   });
 
-  it('offers all seven styles with no second tier, and says who each suits', async () => {
+  it('offers every style with no second tier, and says who each suits', async () => {
     await renderBranding(PRESET_THEME);
     const picker = getByLabelText('Site style');
     expect(picker).toHaveValue('broadsheet');
@@ -622,6 +622,7 @@ describe('the staff workflow', () => {
       'Atlas',
       'Field Guide',
       'Zine',
+      'Sketchbook',
       'NC Local',
     ]);
     // Nothing carries a warning label.
@@ -763,6 +764,34 @@ describe('the staff workflow', () => {
     expect(previewDocument().querySelectorAll('script')).toHaveLength(0);
     fireEvent.scroll(previewIframe().contentWindow);
     expect(previewDocument().getElementById('site-intro')).toBeNull();
+  });
+
+  it('asks which words to highlight only while the accent is on, and saves them', async () => {
+    await renderBranding(PRESET_THEME);
+    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    expect(screen.queryByLabelText('Highlighted words')).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Headline accent' })).getByRole('radio', { name: 'Handwritten' }));
+    fireEvent.change(screen.getByLabelText('Highlighted words'), { target: { value: 'Brooklyn' } });
+    expect(await screen.findByText(/does not have these words, so its last word is highlighted/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Highlighted words'), { target: { value: '  Harbor Valley ' } });
+    const ownLine = screen.getByRole('checkbox', { name: 'Put them on their own line' });
+    const shown = ownLine.checked;
+    fireEvent.click(ownLine);
+
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(theme).toMatchObject({ headlineAccent: 'handwritten', headlineAccentWords: 'Harbor Valley', headlineAccentOwnLine: !shown });
+  });
+
+  it('places the highlighted words in the published headline, not a draft', async () => {
+    adminSources.cmsContent = [{ id: 'hero__title', section: 'hero', field: 'title', blockType: 'text', value: 'Harbor Valley Summit' }];
+    adminSources.cmsContent_drafts = [{ id: 'hero__title', section: 'hero', field: 'title', blockType: 'text', value: 'Annual Harbor Valley Summit' }];
+    await renderBranding({ ...PRESET_THEME, headlineAccent: 'handwritten', headlineAccentWords: 'Harbor Valley' });
+    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    // The published title starts with the words, so they take their own line.
+    expect(screen.getByRole('checkbox', { name: 'Put them on their own line' })).toBeChecked();
   });
 
   it('asks for one brand colour and derives the supporting shades from it', async () => {

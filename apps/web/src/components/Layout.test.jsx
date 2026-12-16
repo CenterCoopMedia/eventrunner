@@ -2130,3 +2130,26 @@ describe('mobile Menu focus across breakpoints', () => {
       : screen.getByRole('link', { name: 'Sign in' })).toHaveFocus();
   });
 });
+
+describe('the look stylesheet (issue 2055)', () => {
+  afterEach(() => { document.head.querySelectorAll('link[data-site-look]').forEach((link) => link.remove()); });
+
+  it('alone lets a coming-soon picture take the scrollbar gutter, so a site without the look keeps it', () => {
+    const lookCss = fs.readFileSync(path.resolve(here, 'siteLook.css'), 'utf8');
+    expect(indexCss).toMatch(/:root \{ scrollbar-gutter: stable; \}/);
+    expect(indexCss).not.toContain('coming-soon--behind');
+    expect(lookCss).toMatch(/@media \(min-width: 76rem\) \{\s*:root:has\(\.coming-soon--behind\.coming-soon--look\) \{ scrollbar-gutter: auto; \}/);
+  });
+
+  it('is never asked for by a site that keeps today\'s look', () => {
+    renderShell({}, { themeDoc: { cards: 'ruled', buttons: 'flat', texture: 'paper' } });
+    expect(document.head.querySelector('link[data-site-look]')).toBeNull();
+  });
+
+  it('is linked once when a look option is on', () => {
+    renderShell({}, { themeDoc: { cards: 'sketch' } });
+    const links = document.head.querySelectorAll('link[data-site-look][rel="stylesheet"]');
+    // Its address is the built file's; the test environment stubs CSS.
+    expect(links).toHaveLength(1);
+  });
+});
