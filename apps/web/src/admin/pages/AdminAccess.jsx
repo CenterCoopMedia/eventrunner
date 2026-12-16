@@ -59,6 +59,7 @@ import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailur
 import { readStamp } from '../adminWriteClock.js';
 import BusyLabel, { useBusyLate } from '../../components/BusyLabel.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import { useAdminApi } from '../adminApi.js';
@@ -135,7 +136,7 @@ export function nextEndReloadDelay(accounts, nowMs) {
  *           previousTier: 'operator'|'staff'|null|undefined,
  *           expiresAt?: string|null, previousTemporary?: boolean }} change
  */
-export function describeChange({ email, tier, previousTier, expiresAt = null, previousTemporary = false, action }) {
+export function describeChange({ email, tier, previousTier, expiresAt = null, previousTemporary = false, action }, timeZone) {
   if (action === 'resend') {
     return {
       title: `Send sign-in instructions to ${email}`,
@@ -153,7 +154,7 @@ export function describeChange({ email, tier, previousTier, expiresAt = null, pr
     };
   }
   const word = TIER_WORDS[tier].label.toLowerCase();
-  const ends = tier === 'staff' && expiresAt ? formatEndTime(expiresAt) : null;
+  const ends = tier === 'staff' && expiresAt ? formatEndTime(expiresAt, timeZone) : null;
   // Said whenever a grant will end: when, and what it does not mean.
   const endSentence = ends
     ? ` Access ends ${ends}. Until then, staff can edit and publish content.`
@@ -216,9 +217,9 @@ export function describeChange({ email, tier, previousTier, expiresAt = null, pr
 }
 
 /** The sentence a completed change is reported in. */
-export function describeResult({ email, tier, previousTier, expiresAt = null }) {
+export function describeResult({ email, tier, previousTier, expiresAt = null }, timeZone) {
   if (tier === null || tier === 'none') return `Access removed for ${email}.`;
-  const until = tier === 'staff' && expiresAt ? ` until ${formatEndTime(expiresAt)}` : '';
+  const until = tier === 'staff' && expiresAt ? ` until ${formatEndTime(expiresAt, timeZone)}` : '';
   if (tier === 'staff' && previousTier === 'staff') {
     return until ? `${email} keeps staff access${until}.` : `${email} keeps staff access with no end time.`;
   }
@@ -254,9 +255,9 @@ function busyWords({ action, tier }) {
  * The still surface a pending change is confirmed on. The page owns the
  * focus moves; this only exposes the two elements they land on.
  */
-function ChangeConfirm({ change, busy, error, onConfirm, onCancel, surfaceRef, errorRef }) {
+function ChangeConfirm({ change, busy, error, onConfirm, onCancel, surfaceRef, errorRef, timeZone }) {
   const headingId = useId();
-  const words = describeChange(change);
+  const words = describeChange(change, timeZone);
   const ground = words.destructive
     ? 'border-admin-rule-alarm bg-admin-ground-alarm'
     : 'border-admin-rule-strong bg-admin-ground-proof';
@@ -299,6 +300,7 @@ export default function AdminAccess() {
   const call = useAdminApi();
   const { showToast } = useToast();
   const { user, refreshAdminStatus } = useAuth();
+  const { eventConfig: { timezone: timeZone } } = useEventConfig();
 
   // null until the first load answers; then the list, even when a LATER
   // reload fails (those keep the last values).
@@ -464,7 +466,7 @@ export default function AdminAccess() {
         setResult({
           tone: 'info',
           message: expiresAt
-            ? `${email} already has staff access until ${formatEndTime(expiresAt)}.`
+            ? `${email} already has staff access until ${formatEndTime(expiresAt, timeZone)}.`
             : `${email} already has ${TIER_WORDS[form.tier].label.toLowerCase()} access.`,
         });
         return;
@@ -520,7 +522,7 @@ export default function AdminAccess() {
           tier: nextTier,
           previousTier: standing,
           expiresAt: endStated ? response.expiresAt : expiresAt,
-        });
+        }, timeZone);
       // The line on the page is the record and it announces; the bar
       // repeats it silently.
       const mail = response?.emailResult ? emailNotice(response.emailResult, true) : null;
@@ -643,6 +645,7 @@ export default function AdminAccess() {
           onCancel={close}
           surfaceRef={surfaceRef}
           errorRef={errorRef}
+          timeZone={timeZone}
         />
       ) : null}
 
@@ -704,7 +707,7 @@ export default function AdminAccess() {
               description="Nobody is listed. Grant access above."
             />
           ) : (
-            <AdminAccessList accounts={accounts} callerEmail={callerEmail} busy={busy} onOpen={open} listRef={listRef} />
+            <AdminAccessList accounts={accounts} callerEmail={callerEmail} busy={busy} onOpen={open} listRef={listRef} timeZone={timeZone} />
           )}
         </>
       )}
