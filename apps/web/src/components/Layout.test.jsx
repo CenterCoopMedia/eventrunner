@@ -2113,7 +2113,7 @@ describe('mobile Menu focus across breakpoints', () => {
   });
 });
 
-describe('the look stylesheet (#2055)', () => {
+describe('the look stylesheet (issue 2055)', () => {
   afterEach(() => { document.head.querySelectorAll('link[data-site-look]').forEach((link) => link.remove()); });
 
   it('is never asked for by a site that keeps today\'s look', () => {
