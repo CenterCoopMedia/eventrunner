@@ -57,6 +57,8 @@ import {
   resolveThemePalettes,
   secondaryButtonColors,
   SECONDARY_BUTTON_PROPERTIES,
+  lookCardColors,
+  LOOK_CARD_PROPERTIES,
   themePresetId,
 } from 'shared/theme';
 
@@ -226,6 +228,7 @@ export function buildRuntimeThemeCss(themeDoc) {
 
   const palettes = resolveThemePalettes(themeDoc);
   const secondaryButton = secondaryButtonColors(palettes);
+  const lookCard = lookCardColors(palettes);
   const modeLines = { light: [], dark: [] };
   // The light palette again, without the admin token: what paper gets.
   const printLines = [];
@@ -254,6 +257,13 @@ export function buildRuntimeThemeCss(themeDoc) {
     const colored = Object.keys(COLOR_PROPS).some((key) => palette[key]);
     for (const [part, { property, fallback }] of colored ? Object.entries(SECONDARY_BUTTON_PROPERTIES) : []) {
       const value = secondaryButton[mode] ? secondaryButton[mode][part].join(' ') : fallback;
+      modeLines[mode].push(`  ${property}: ${value};`);
+      if (forPrint) printLines.push(`  ${property}: ${value};`);
+    }
+    // The look card's muted text (#2055), measured on the card this palette
+    // paints, so a restyled site moves it with its palette.
+    for (const [part, { property, fallback }] of colored ? Object.entries(LOOK_CARD_PROPERTIES) : []) {
+      const value = lookCard[mode] ? lookCard[mode][part].join(' ') : fallback;
       modeLines[mode].push(`  ${property}: ${value};`);
       if (forPrint) printLines.push(`  ${property}: ${value};`);
     }

@@ -519,6 +519,7 @@
   --color-button-secondary-rgb: 9 58 70;
   --color-on-button-secondary-rgb: 255 255 255;
   --color-button-secondary-edge-rgb: 9 58 70;
+  --look-card-muted-rgb: 103 103 103;
   --color-ink-motif-rgb: var(--color-text-secondary-rgb);
   --rule-hairline-rgb: 222 222 222;
   --rule-strong-rgb: 124 124 124;
@@ -588,6 +589,7 @@
   --color-button-secondary-rgb: 9 58 70;
   --color-on-button-secondary-rgb: 255 255 255;
   --color-button-secondary-edge-rgb: 9 58 70;
+  --look-card-muted-rgb: 103 103 103;
   --color-ink-motif-rgb: var(--color-text-secondary-rgb);
   --rule-hairline-rgb: 222 222 222;
   --rule-strong-rgb: 124 124 124;
@@ -657,6 +659,7 @@
   --color-button-secondary-rgb: 194 206 209;
   --color-on-button-secondary-rgb: 0 28 40;
   --color-button-secondary-edge-rgb: 194 206 209;
+  --look-card-muted-rgb: 194 206 209;
   --color-ink-motif-rgb: var(--color-text-secondary-rgb);
   --rule-hairline-rgb: 35 59 69;
   --rule-strong-rgb: 137 148 153;
@@ -730,6 +733,7 @@
   --color-button-secondary-rgb: 9 58 70;
   --color-on-button-secondary-rgb: 255 255 255;
   --color-button-secondary-edge-rgb: 9 58 70;
+  --look-card-muted-rgb: 103 103 103;
   --color-ink-motif-rgb: var(--color-text-secondary-rgb);
   --rule-hairline-rgb: 222 222 222;
   --rule-strong-rgb: 124 124 124;
@@ -799,6 +803,7 @@
   --color-button-secondary-rgb: 194 206 209;
   --color-on-button-secondary-rgb: 0 28 40;
   --color-button-secondary-edge-rgb: 194 206 209;
+  --look-card-muted-rgb: 194 206 209;
   --color-ink-motif-rgb: var(--color-text-secondary-rgb);
   --rule-hairline-rgb: 35 59 69;
   --rule-strong-rgb: 137 148 153;
@@ -925,6 +930,7 @@
     --color-button-secondary-rgb: 9 58 70;
     --color-on-button-secondary-rgb: 255 255 255;
     --color-button-secondary-edge-rgb: 9 58 70;
+    --look-card-muted-rgb: 103 103 103;
     --color-ink-motif-rgb: var(--color-text-secondary-rgb);
     --rule-hairline-rgb: 222 222 222;
     --rule-strong-rgb: 124 124 124;

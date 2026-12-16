@@ -885,3 +885,21 @@ test('the look stylesheet is in use only when a look option differs from today\'
     assert.equal(siteLookInUse(theme), true, JSON.stringify(theme));
   }
 });
+
+test('a drawn card holds its muted text at 4.5:1 in every style and mode, and keeps a muted ink that already reads', () => {
+  const { lookCardColors, contrastRatio, resolveThemePalettes, THEME_PRESET_IDS } = require('./theme.cjs');
+  const mix = (from, to, share) => from.map((channel, i) => Math.round(channel * share + to[i] * (1 - share)));
+  const card = (palette, mode) => (mode === 'light'
+    ? mix(palette.surface, [255, 255, 255], 0.35)
+    : mix(palette.surfaceAlt ?? palette.surface, palette.ink, 0.88));
+  for (const id of THEME_PRESET_IDS) {
+    const palettes = resolveThemePalettes({ preset: id });
+    const colors = lookCardColors(palettes);
+    for (const mode of ['light', 'dark']) {
+      const ground = card(palettes[mode], mode);
+      assert.ok(contrastRatio(colors[mode].muted, ground) >= 4.5, `${id} ${mode}`);
+      if (contrastRatio(palettes[mode].inkMuted, ground) >= 4.6) assert.deepEqual(colors[mode].muted, palettes[mode].inkMuted, `${id} ${mode}`);
+    }
+  }
+  assert.deepEqual(lookCardColors({ light: {}, dark: {} }), { light: null, dark: null });
+});

@@ -107,6 +107,9 @@
 [data-cards='sketch'] .site-card,
 [data-cards='soft-shadow'] .site-card {
   --definition-list-rule-width: 0;
+  /* The card paints its own ground, so its muted text is the one measured
+     on that ground (lookCardColors): the muted ink wherever it reads. */
+  --color-text-secondary-rgb: var(--look-card-muted-rgb, var(--brand-ink-muted-rgb));
   padding: var(--space-md);
   background-color: var(--look-card-surface);
 }

@@ -1275,6 +1275,44 @@ const SECONDARY_BUTTON_PROPERTIES = Object.freeze({
 });
 
 /**
+ * The muted text a drawn or shadowed card (#2055) draws, per mode. The card
+ * paints its own ground (components/siteLook.css: in light the page mixed
+ * 35% into white, in dark the band mixed 88% with the ink), which can sit
+ * close enough to the muted ink that caption-size notes fall below 4.5:1.
+ * The muted ink stands where it holds LOOK_CARD_MUTED_CONTRAST on that
+ * ground, and is moved toward the ink in fixed steps only where it does not,
+ * so a palette that already reads keeps its colour. A mode whose palette
+ * lacks a color is null; the stylesheet then keeps the muted ink.
+ *
+ * @param {{ light: Record<string, number[]>, dark: Record<string, number[]> }} palettes
+ * @returns {Record<'light'|'dark', { muted: number[] }|null>}
+ */
+const LOOK_CARD_MUTED_CONTRAST = 4.6;
+function lookCardColors(palettes) {
+  const result = {};
+  for (const mode of ['light', 'dark']) {
+    const palette = palettes[mode] ?? {};
+    const ground = mode === 'light' ? palette.surface : (isRgb(palette.surfaceAlt) ? palette.surfaceAlt : palette.surface);
+    if (!isRgb(ground) || !isRgb(palette.ink) || !isRgb(palette.inkMuted)) {
+      result[mode] = null;
+      continue;
+    }
+    const card = mode === 'light' ? mixRgb(ground, [255, 255, 255], 0.65) : mixRgb(ground, palette.ink, 0.12);
+    let muted = palette.inkMuted;
+    for (let step = 1; step <= 20 && contrastRatio(muted, card) < LOOK_CARD_MUTED_CONTRAST; step += 1) {
+      muted = mixRgb(palette.inkMuted, palette.ink, step / 20);
+    }
+    result[mode] = { muted };
+  }
+  return result;
+}
+
+/** The custom property a look card's muted text reads, and its fallback. */
+const LOOK_CARD_PROPERTIES = Object.freeze({
+  muted: Object.freeze({ property: '--look-card-muted-rgb', fallback: 'var(--color-text-secondary-rgb)' }),
+});
+
+/**
  * Each ticket button style's label contrast on a theme, measured in both
  * modes. The theme publish gate holds every pair at 4.5:1 for a palette
  * published since the gate, so a failure here names an older palette; the
@@ -1304,6 +1342,8 @@ module.exports = {
   secondaryButtonText,
   secondaryButtonColors,
   SECONDARY_BUTTON_PROPERTIES,
+  lookCardColors,
+  LOOK_CARD_PROPERTIES,
   THEME_MODES,
   THEME_MODE_POLICIES,
   DEFAULT_MODE_POLICY,
