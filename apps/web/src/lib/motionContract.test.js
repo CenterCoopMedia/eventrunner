@@ -185,6 +185,10 @@ const hoverGuarded = (node) => inQuery(node, 'hover: hover');
 const DECLARATIONS = [];
 /** A stylesheet of the admin, the one surface that may cast a shadow. */
 const ADMIN_FILE = /[\\/]src[\\/]admin[\\/]/;
+// A rule of the public movement stylesheet that applies only on a site
+// that turned movement on (issue 2055).
+const publicMovementRule = (decl) => stylesheetFile(decl) === 'lib/siteMotion.css'
+  && topLevelParts(decl.parent.selector ?? '').every((part) => part.trim().startsWith('[data-movement'));
 STYLESHEETS.forEach((root) => root.walkDecls((decl) => DECLARATIONS.push(decl)));
 
 /** Every rule selector, with its node. */
@@ -266,16 +270,20 @@ describe('the stylesheet', () => {
     expect(reduced.filter((decl) => decl.prop === 'animation-duration').map(place)).toEqual([]);
   });
 
-  it('casts no admin shadow but the floating layer, and blurs no admin panel', () => {
+  it('draws no shadow but the admin floating layer, and no blurred panel, outside an opted-in public site', () => {
     const offenders = DECLARATIONS.filter(
-      (decl) => ADMIN_FILE.test(decl.source?.input.file ?? '') && (
-        (decl.prop === 'box-shadow' && decl.value !== 'var(--admin-shadow-float)')
+      (decl) =>
+        ((decl.prop === 'box-shadow' && !(decl.value === 'var(--admin-shadow-float)' && ADMIN_FILE.test(decl.source?.input.file ?? '')))
         || decl.prop === 'backdrop-filter'
-        || decl.prop === '-webkit-backdrop-filter'),
+        || decl.prop === '-webkit-backdrop-filter')
+        && !publicMovementRule(decl),
     ).map(place);
-    // The admin is ruled; only a layer that floats over the work (a menu, a
-    // side panel) casts a shadow (interface guidelines, The admin surface).
-    // Public sites follow the Summit reference and may cast both (#2055).
+    // Elevation is the rule and the ground, except the one admin shadow on a
+    // layer that floats over the work (a menu, a side panel). The owner lifted
+    // this for public sites that turn movement on (issue 2055): the frosted
+    // header and the offset buttons' shadow, in the movement stylesheet and
+    // only under data-movement. Shared components the admin renders stay
+    // covered.
     expect(offenders, 'use a rule and a ground instead').toEqual([]);
   });
 

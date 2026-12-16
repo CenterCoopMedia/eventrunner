@@ -748,6 +748,19 @@ describe('the staff workflow', () => {
     expect(getByLabelText('Mode')).toHaveValue('dark');
   });
 
+  it('plays the loading screen in the preview when it is picked', async () => {
+    await renderBranding(PRESET_THEME);
+    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    expect(previewDocument()?.getElementById('site-intro') ?? null).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Loading screen' })).getByRole('radio', { name: 'Your logo' }));
+    await waitFor(() => expect(previewDocument().getElementById('site-intro')).not.toBeNull());
+    const intro = previewDocument().getElementById('site-intro');
+    expect(intro.hasAttribute('data-preview')).toBe(true);
+    expect(intro.querySelector('.site-intro__name')?.textContent).toBeTruthy();
+    // The preview sets its own mode, so the screen brings no mode script.
+    expect(previewDocument().head.innerHTML).not.toContain('root.dataset.mode');
+  });
+
   it('asks for one brand colour and derives the supporting shades from it', async () => {
     // The operator picks the client's colour. The emphasis and soft steps
     // are worked out for both modes, so there is nothing else to get wrong.

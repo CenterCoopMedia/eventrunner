@@ -65,6 +65,7 @@ import { projectContent } from '../../contexts/PublicLanguageRuntime.jsx';
 import EventConfigContext, { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import ContentContext, { useContent } from '../../contexts/ContentContext.jsx';
 import { themeFallbackWarnings } from '../../lib/themeRuntime.js';
+import { loadingScreenHtml } from '../../lib/loadingScreenMarkup.js';
 import { ViewportProvider } from '../../lib/viewport.js';
 import {
   PREVIEW_COMPARE_SCOPE_ID,
@@ -490,6 +491,26 @@ export function ControlGroup({ label, options, value, onChange }) {
   );
 }
 
+// The loading screen in a preview frame: the same markup and script the
+// build writes into a site's HTML, put at the top of the frame's body. A
+// script that arrives through markup does not run, so it is made again in
+// the frame's own document and runs there, against that frame.
+function playIntro(root, html) {
+  const doc = root?.ownerDocument;
+  if (!doc?.body || !html) return () => {};
+  doc.getElementById('site-intro')?.remove();
+  const template = doc.createElement('template');
+  template.innerHTML = html;
+  for (const old of template.content.querySelectorAll('script')) {
+    const script = doc.createElement('script');
+    script.textContent = old.textContent;
+    old.replaceWith(script);
+  }
+  const nodes = [...template.content.childNodes];
+  doc.body.prepend(...nodes);
+  return () => nodes.forEach((node) => node.remove());
+}
+
 export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeChange, replay = 0 }) {
   const [frameRoot, setFrameRoot] = useState(null);
   const [compareRoot, setCompareRoot] = useState(null);
@@ -608,6 +629,27 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
     () => ({ ...(stress ? stressConfig : realConfig), theme: themeDoc }),
     [realConfig, stress, stressConfig, themeDoc],
   );
+
+  // The loading screen plays when a frame loads, on a replay (which loads
+  // new frames), and when its own choice, the logo or the name changes; a
+  // colour edit does not replay it.
+  const introChoice = themeDoc?.loadingScreen;
+  const introLogo = themeDoc?.logos?.primary;
+  const introName = previewConfig.eventConfig?.name;
+  const introHtml = useMemo(
+    () => loadingScreenHtml({
+      theme: { loadingScreen: introChoice, logos: { primary: introLogo } },
+      eventName: introName,
+      bucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ?? '',
+      preview: true,
+    }),
+    [introChoice, introLogo, introName],
+  );
+  useEffect(() => {
+    const stops = [playIntro(frameRoot, introHtml)];
+    if (compare) stops.push(playIntro(compareRoot, introHtml));
+    return () => stops.forEach((stop) => stop());
+  }, [introHtml, frameRoot, compareRoot, compare]);
 
   // The warning reads the preview document, not the admin page. Fonts in
   // that document finish after the first paint, so the same theme is judged
