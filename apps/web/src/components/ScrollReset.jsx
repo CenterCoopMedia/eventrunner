@@ -222,7 +222,7 @@ function usePublicScrollHistory({ pathname, search, hash, key }, navigationType)
     const onEntry = () => (window.history.state?.key ?? 'default') === key;
     const entry = `eventrunner:scroll:${import.meta.env.BASE_URL}:${key}:${pathname}`;
     const documentNavigation = window.performance.getEntriesByType?.('navigation')[0]?.type;
-    const saved = offsets.current.get(key) ?? (
+    const saved = offsets.current.get(entry) ?? (
       documentNavigation === 'reload' || documentNavigation === 'back_forward' ? readSavedOffset(entry) : 0
     );
     let pending = navigationType === 'POP' && Number.isFinite(saved) && saved > 0;
@@ -242,11 +242,11 @@ function usePublicScrollHistory({ pathname, search, hash, key }, navigationType)
       if (scroller.scrollHeight - scroller.clientHeight < saved) return;
       stopRestoring();
       if (window.scrollY !== saved) scrollToPosition(saved);
-      offsets.current.set(key, saved);
+      offsets.current.set(entry, saved);
     }
 
     function remember() {
-      if (!pending && onEntry()) offsets.current.set(key, window.scrollY);
+      if (!pending && onEntry()) offsets.current.set(entry, window.scrollY);
     }
 
     function cancelRestoring() {
@@ -255,11 +255,13 @@ function usePublicScrollHistory({ pathname, search, hash, key }, navigationType)
     }
 
     function persist() {
-      if (!onEntry() || pending) return;
       // The browser may have taken its history snapshot before pagehide.
-      // Tab storage is available to the replacement document either way.
+      // Save earlier entries too, since a reload clears this document's map.
+      if (onEntry() && !pending && !offsets.current.has(entry)) remember();
       try {
-        window.sessionStorage.setItem(entry, String(offsets.current.get(key) ?? window.scrollY));
+        for (const [savedEntry, offset] of offsets.current) {
+          window.sessionStorage.setItem(savedEntry, String(offset));
+        }
       } catch {
         // The browser's own restoration and the in-document history still work.
       }
