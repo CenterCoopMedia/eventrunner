@@ -8,7 +8,7 @@
 import fs from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import {
-  ADMIN_EMAIL, PROJECT_ID, adminDb, callFunction, ensureUser, idTokenFor, signIn,
+  ADMIN_EMAIL, APP_BASE_URL, PROJECT_ID, adminAuth, adminDb, callFunction, ensureUser, idTokenFor, signIn,
 } from './helpers.mjs';
 
 const TARGET_EMAIL = 'e2e-badge-target@example.test';
@@ -125,6 +125,22 @@ test.describe.serial('custom badge reports', () => {
       await expect(trigger).toBeFocused();
       await reporter.keyboard.press('Enter');
       await expect(send).toBeFocused();
+      if (width === 'desktop') {
+        const refuse = async (route) => {
+          const headers = {
+            'access-control-allow-origin': APP_BASE_URL,
+            'access-control-allow-headers': 'authorization, content-type',
+            'access-control-allow-methods': 'POST, OPTIONS',
+          };
+          if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+          return route.fulfill({ status: 403, headers, json: { error: { message: 'This report could not be saved.' } } });
+        };
+        await reporter.route('**/reportCustomBadge', refuse);
+        await send.press('Enter');
+        await expect(reporter.getByRole('alert')).toHaveText('This report could not be saved.');
+        await expect(reporter.getByRole('button', { name: 'Try again', exact: true })).toBeFocused();
+        await reporter.unroute('**/reportCustomBadge', refuse);
+      }
       const response = reporter.waitForResponse((entry) => entry.url().endsWith('/reportCustomBadge') && entry.request().method() === 'POST');
       await reporter.keyboard.press('Enter');
       expect((await response).status()).toBe(202);
@@ -144,6 +160,32 @@ test.describe.serial('custom badge reports', () => {
       expect(projected).not.toContain(reporterUid);
     });
   }
+
+  test('an account switch on the current page closes the other account’s badge report', async ({ page }) => {
+    const alternateEmail = 'e2e-badge-alternate@example.test';
+    const alternateUid = await ensureUser(alternateEmail);
+    await db.doc(`users/${alternateUid}`).set({
+      registrationStatus: 'approved', role: 'attendee', displayName: 'Fictional Alternate', profileVisibility: 'attendees_only',
+    });
+    try {
+      await signIn(page, REPORTER_EMAIL);
+      await page.goto(`/attendees/${targetUid}`);
+      const trigger = page.getByRole('button', { name: `Report badge “${label}”`, exact: true });
+      await trigger.click();
+      await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      // Exchange an emulator-only token inside the open document so a full
+      // navigation cannot mask state that survived the account change.
+      await page.evaluate(async (token) => {
+        const { auth, signInWithCustomToken } = await import('/src/firebase.js');
+        await signInWithCustomToken(auth, token);
+      }, await adminAuth().createCustomToken(alternateUid));
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.getByRole('button', { name: 'Send report', exact: true })).toHaveCount(0);
+      await expect(page).toHaveURL(`/attendees/${targetUid}`);
+    } finally {
+      await db.doc(`users/${alternateUid}`).delete();
+    }
+  });
 
   for (const [width, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     test(`the directory offers the same Report control by keyboard at ${width} width (issue 1534)`, async () => {

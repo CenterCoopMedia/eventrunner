@@ -140,8 +140,9 @@ export default function AttendeeProfile() {
     && canStoreCustomBadgeReport(profile, { targetUid: uid, reporterUid: viewerUid });
   const reportContact = customBadges.length > 0 ? badgeReportContact(eventConfig?.legal) : null;
 
-  // The open report, or null once its badge is gone (a live update can remove it).
-  const reporting = canReport && customBadges.includes(selected) ? selected : null;
+  // The report belongs to the account that opened it and the badge it saw.
+  const reporting = canReport && selected?.uid === viewerUid && customBadges.includes(selected?.badge)
+    ? selected.badge : null;
   if (selected !== null && reporting === null) setSelected(null);
 
   function closeReport() {
@@ -214,7 +215,7 @@ export default function AttendeeProfile() {
                       // Open only: closing or switching here would unmount a report mid-send and
                       // lose its answer. The panel closes itself (Cancel, Escape, Done).
                       aria-disabled={(reporting !== null && reporting !== badge) || undefined}
-                      onClick={() => setSelected(reporting ?? badge)}
+                      onClick={() => setSelected({ uid: viewerUid, badge: reporting ?? badge })}
                     >
                       Report
                     </button>
