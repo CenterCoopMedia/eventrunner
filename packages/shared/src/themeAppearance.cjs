@@ -498,7 +498,8 @@ const LOOK_TEXTURES = Object.freeze(['parchment', 'grid']);
 
 /**
  * Whether a theme uses anything the look stylesheet draws (#2055): cards,
- * buttons or a headline accent other than today's, or a drawn page ground.
+ * buttons, a headline accent or a schedule layout other than today's, or a
+ * drawn page ground.
  * A site that keeps today's look never downloads that stylesheet.
  *
  * @param {object} theme config/theme
@@ -506,7 +507,7 @@ const LOOK_TEXTURES = Object.freeze(['parchment', 'grid']);
  */
 function siteLookInUse(theme) {
   const style = resolveSiteStyle(theme);
-  return ['cards', 'buttons', 'headlineAccent'].some((field) => style[field] !== THEME_SITE_STYLE_FIELDS[field][0])
+  return ['cards', 'buttons', 'headlineAccent', 'scheduleLayout'].some((field) => style[field] !== THEME_SITE_STYLE_FIELDS[field][0])
     || LOOK_TEXTURES.includes(theme?.texture);
 }
 

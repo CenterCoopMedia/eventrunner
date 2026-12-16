@@ -18,7 +18,7 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useMyBookmarks } from '../hooks/useMyBookmarks.js';
 import { useBookmarkCounts } from '../hooks/useBookmarkCounts.js';
 import { useEventClock } from '../hooks/useEventClock.js';
-import { useSiteTopBlockSize } from '../hooks/useSiteTopBlockSize.js';
+import { useScheduleBarBlockSize } from '../hooks/useScheduleBarBlockSize.js';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import SystemPage from '../components/SystemPage.jsx';
@@ -283,7 +283,7 @@ export default function Schedule() {
   const typeSlots = useMemo(() => sessionTypeSlots(formatOptions.map((option) => option.value)), [formatOptions]);
   // The cards' bar sticks under the header, so it needs the header's height.
   const [screenElement, setScreenElement] = useState(null);
-  useSiteTopBlockSize(screenElement, cardLayout);
+  useScheduleBarBlockSize(screenElement, cardLayout);
   const formatChoices = useMemo(() => (cardLayout
     ? formatOptions.map((option) => ({
         value: option.value,
