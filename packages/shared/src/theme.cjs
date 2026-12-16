@@ -1287,10 +1287,10 @@ const SECONDARY_BUTTON_PROPERTIES = Object.freeze({
  * then keeps the page and the muted ink.
  *
  * @param {{ light: Record<string, number[]>, dark: Record<string, number[]> }} palettes
- * @returns {Record<'light'|'dark', { surface: number[], muted: number[] }|null>}
+ * @returns {Record<'light'|'dark', { surface: number[], muted: number[], accent: number[] }|null>}
  */
 const LOOK_CARD_MUTED_CONTRAST = 4.6;
-function lookCardColors(palettes) {
+function lookColors(palettes) {
   const result = {};
   for (const mode of ['light', 'dark']) {
     const palette = palettes[mode] ?? {};
@@ -1308,15 +1308,21 @@ function lookCardColors(palettes) {
     for (let step = 1; step <= 20 && contrastRatio(muted, card) < LOOK_CARD_MUTED_CONTRAST; step += 1) {
       muted = mixRgb(inkMuted, ink, step / 20);
     }
-    result[mode] = { surface: card, muted };
+    // The handwritten headline words (siteLook.css) are large text on the
+    // page or the hero band: the mode's brand ink where it holds 3:1 on
+    // both, otherwise the heading ink.
+    const brand = mode === 'light' ? palette.primaryDark : palette.primary;
+    const accent = isRgb(brand) && [surface, band].every((ground) => contrastRatio(brand, ground) >= 3) ? brand : ink;
+    result[mode] = { surface: card, muted, accent };
   }
   return result;
 }
 
-/** The custom properties a look card reads, and what each says unmeasured. */
-const LOOK_CARD_PROPERTIES = Object.freeze({
+/** The custom properties the look reads, and what each says unmeasured. */
+const LOOK_PROPERTIES = Object.freeze({
   surface: Object.freeze({ property: '--look-card-surface-rgb', fallback: 'var(--color-surface-rgb)' }),
   muted: Object.freeze({ property: '--look-card-muted-rgb', fallback: 'var(--color-text-secondary-rgb)' }),
+  accent: Object.freeze({ property: '--look-accent-ink-rgb', fallback: 'var(--color-text-primary-rgb)' }),
 });
 
 /**
@@ -1349,8 +1355,8 @@ module.exports = {
   secondaryButtonText,
   secondaryButtonColors,
   SECONDARY_BUTTON_PROPERTIES,
-  lookCardColors,
-  LOOK_CARD_PROPERTIES,
+  lookColors,
+  LOOK_PROPERTIES,
   THEME_MODES,
   THEME_MODE_POLICIES,
   DEFAULT_MODE_POLICY,

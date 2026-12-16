@@ -114,6 +114,7 @@ export const COLOUR_GROUPS = Object.freeze([
       '--color-ink-motif-rgb',
       '--look-card-surface-rgb',
       '--look-card-muted-rgb',
+      '--look-accent-ink-rgb',
     ]),
   }),
   Object.freeze({
