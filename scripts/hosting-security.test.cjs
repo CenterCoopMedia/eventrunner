@@ -78,6 +78,20 @@ test('Hosting ships the SPA shell without a root index shadowing the function', 
   assert.equal(config.hosting.rewrites[routeMeta].function.functionId, 'routeMeta');
 });
 
+test('Hosting writes only valid Google verification files from client config', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'event-google-verification-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'index.html'), '<div id="root"></div>');
+  const files = ['google123abc.html', 'google_other-file.html'];
+  prepareHostingShell(dir, JSON.stringify(files));
+  for (const file of files) {
+    assert.equal(fs.readFileSync(path.join(dir, file), 'utf8'), `google-site-verification: ${file}`);
+  }
+  for (const value of ['not json', '{}', '["../google123.html"]', '["other.html"]', '[1]']) {
+    assert.throws(() => prepareHostingShell(dir, value), /must be a JSON array of google\*\.html file names/);
+  }
+});
+
 test('hashed files stay for a year, and nothing else is immutable', () => {
   const cacheRules = config.hosting.headers.flatMap(({ source, headers }) => headers
     .filter(({ key }) => key === 'Cache-Control').map(({ value }) => [source, value]));

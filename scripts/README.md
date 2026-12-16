@@ -272,6 +272,15 @@ deployment, and every ordinary code deploy, never runs it at all. `write-site-fi
 covers that other path with the same builders, so a site never goes without a sitemap and a robots
 file between the first deploy and the first content publish.
 
+### `prepare-hosting-shell.cjs`
+
+The Hosting predeploy prepares the app shell for both workflow deploys and CMS-triggered publisher
+deploys. Set the client Environment variable `EVENT_GOOGLE_SITE_VERIFICATION_FILES` to a JSON array
+such as `["google123abc.html"]` when Google requires HTML file verification. The predeploy writes
+each file with the content `google-site-verification: <file-name>`. Only `google*.html` file names
+made from letters, numbers, underscores and hyphens are accepted; invalid config stops the deploy.
+Leave the variable unset for clients that do not need it.
+
 ### `write-site-files.cjs`
 
 Writes sitemap.xml, robots.txt, and the web manifest from a generated content snapshot rather than
