@@ -164,6 +164,20 @@
 .headline-accent--line {
   display: block;
   inline-size: fit-content;
+  /* Room for the J and y tails above the serif capitals below. */
+  margin-block-end: 0.06em;
+}
+/* With the phrase on its own line, the hero title is sized to its longest
+   serif line: that line's characters times the style's average glyph
+   advance fill the copy column. It never drops below the usual share and
+   never passes the style's own size. Phones keep their size. */
+@media (min-width: 640px) {
+  .event-hero__title--fit-line {
+    font-size: min(
+      var(--hero-title-size),
+      max(var(--hero-title-fit), calc(100cqi / (var(--hero-title-line-chars) * var(--hero-title-advance))))
+    );
+  }
 }
 
 @media (forced-colors: active) {

@@ -54,6 +54,7 @@ const PRESET_REMAPS = Object.freeze({
     '--hero-copy-border-inline-start': '0 solid transparent',
     '--hero-copy-pad-block-end': 'var(--space-2xl)',
     '--hero-title-size': 'clamp(2.7rem, 5.8vw, 5.75rem)',
+    '--hero-title-advance': '0.62',
     '--hero-title-style': 'normal',
     '--hero-title-weight': 'var(--weight-bold)',
     '--hero-title-tracking': '-.045em',
@@ -1264,6 +1265,7 @@ const PRESET_REMAPS = Object.freeze({
       },
       tokens: {
         '--paper-dot': 'var(--look-paper-dot)',
+        '--hero-title-advance': '0.5',
         '--folio-font': 'var(--font-data)',
         '--section-rule-width': 'var(--rule-strong-width)',
         '--definition-list-term-width': '10rem',

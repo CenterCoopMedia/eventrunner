@@ -173,6 +173,7 @@
   "$tokens-note": "Hairline rules, the data face for folios, a handwritten pull quote and centred section heads.",
   "tokens": {
     "--paper-dot": "var(--look-paper-dot)",
+    "--hero-title-advance": "0.5",
     "--folio-font": "var(--font-data)",
     "--section-rule-width": "var(--rule-strong-width)",
     "--definition-list-term-width": "10rem",

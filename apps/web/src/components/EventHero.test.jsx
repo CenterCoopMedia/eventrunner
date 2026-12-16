@@ -229,6 +229,19 @@ describe('EventHero site style (issue 2055)', () => {
     expect(container.querySelector('h1').textContent).toBe('Harbor Valley Open Press Day');
   });
 
+  it('sizes the title to its longest line when the words take their own line', () => {
+    const style = { movement: 'off', headlineAccent: 'handwritten' };
+    const { container, rerender } = render(
+      <EventHero name="Harbor Valley Open Press Day" nameAs="h1" accentWords="Harbor Valley" siteStyle={style} />,
+    );
+    const title = container.querySelector('h1');
+    expect(title).toHaveClass('event-hero__title--fit-line');
+    expect(title.style.getPropertyValue('--hero-title-line-chars')).toBe('14');
+    rerender(<EventHero name="Harbor Valley Open Press Day" nameAs="h1" accentWords="Open Press" siteStyle={style} />);
+    expect(container.querySelector('h1')).not.toHaveClass('event-hero__title--fit-line');
+    expect(container.querySelector('h1').style.getPropertyValue('--hero-title-line-chars')).toBe('');
+  });
+
   it('falls back to the last word when the named words are not in the name', async () => {
     const { container } = render(
       <EventHero name="Harbor Valley Open Press Day" nameAs="h1" accentWords="Brooklyn" siteStyle={{ movement: 'off', headlineAccent: 'handwritten' }} />,

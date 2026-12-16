@@ -202,6 +202,7 @@
   --hero-title-size: clamp(2.7rem, 5.8vw, 5.75rem);
   --hero-title-fit: 13cqi;
   --hero-title-fit-narrow: 16cqi;
+  --hero-title-advance: 0.62;
   --hero-title-style: normal;
   --hero-title-weight: var(--weight-bold);
   --hero-title-tracking: -.045em;
