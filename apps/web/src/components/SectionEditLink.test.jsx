@@ -38,6 +38,10 @@ describe('SectionEditLink', () => {
     expect(link).toHaveTextContent(/^Edit section$/);
     // It never reaches paper.
     expect(link).toHaveClass('no-print');
+    // A line of its own, so it never runs into the hero's "Read on" cue,
+    // and only as wide as its words.
+    expect(link).toHaveClass('flex', 'w-fit');
+    expect(link).not.toHaveClass('inline-flex');
   });
 
   it('shows for both admin tiers: the probe answer is the only thing it reads', () => {

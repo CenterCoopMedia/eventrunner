@@ -33,7 +33,10 @@ export default function SectionEditLink({ pageId, sectionId, label, className = 
       // The visible words stay short; the name says which section, and it
       // starts with the visible words so a voice command still finds it.
       aria-label={`Edit section: ${label || sectionId}`}
-      className={`${textControlStateClass} touch-target inline-flex items-center font-data text-caption font-medium text-text-primary underline underline-offset-4 no-print ${className}`}
+      // A line of its own: placed after a section's content it never runs
+      // into the next inline control, such as the hero's "Read on" cue. In
+      // a heading's row it is a flex item either way.
+      className={`${textControlStateClass} touch-target flex w-fit items-center font-data text-caption font-medium text-text-primary underline underline-offset-4 no-print ${className}`}
     >
       Edit section
     </Link>
