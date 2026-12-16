@@ -1,5 +1,7 @@
 'use strict';
 
+const { rgbToHex } = require('shared/theme');
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -30,7 +32,7 @@ const CONFIG = {
   },
   // Non-hex sentinels: the renderer copies any string through the token,
   // and hex literals stay banned outside email/templates/ (ADR 0001, decision 10).
-  theme: { colors: { primary: 'BRAND_PRIMARY_SENTINEL', ink: 'BRAND_INK_SENTINEL' } },
+  theme: { colors: { primary: rgbToHex([29, 78, 122]), ink: rgbToHex([26, 26, 46]) } },
   tierA: { publicUrl: 'https://summit.example.org' },
 };
 
@@ -296,7 +298,7 @@ test('auth.otp renders the code into both html and text', () => {
   assert.ok(out.text.includes('10 minutes'));
   assert.ok(out.subject.includes('Example Summit 2027'));
   // {{brand_primary}} substituted into the header band:
-  assert.ok(out.html.includes('BRAND_PRIMARY_SENTINEL'));
+  assert.ok(out.html.includes(rgbToHex([29, 78, 122])));
   assert.ok(out.html.includes('help@example.org'));
   assert.equal(out.usedFallback, false);
   assert.deepEqual(out.warnings, []);

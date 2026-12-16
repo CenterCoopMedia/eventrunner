@@ -1,10 +1,13 @@
 'use strict';
 
+const { rgbToHex } = require('shared/theme');
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { assertLinearTime } = require('../../../scripts/lib/linear-time.cjs');
 
 const { render, validateTemplateBody, buildGlobalTokens, internals } = require('./render.cjs');
+const { getDefaultTemplate } = require('./templates.cjs');
 
 const TEMPLATE = {
   id: 'test.sample',
@@ -366,27 +369,51 @@ test('the event_dates token is readable in the email subject and both bodies', (
   assert.equal(out.text, 'May 13, 2027 to May 14, 2027');
 });
 
-test('buildGlobalTokens accepts seeded color aliases and prefers canonical colors', () => {
-  const aliased = buildGlobalTokens({
-    ...CONFIG,
-    theme: { colors: { brandPrimary: 'rgb(18, 52, 86)', brandInk: 'rgb(35, 69, 103)' } },
-  });
-  assert.equal(aliased.brand_primary, 'rgb(18, 52, 86)');
-  assert.equal(aliased.brand_ink, 'rgb(35, 69, 103)');
-
-  const mixed = buildGlobalTokens({
+test('buildGlobalTokens reads the palette and heading face the site resolves', () => {
+  // A preset document: the preset palette and tokens.light, never the stored
+  // colors map, which keeps whatever the last save wrote.
+  const lnd = buildGlobalTokens({
     ...CONFIG,
     theme: {
-      colors: {
-        primary: 'rgb(171, 205, 239)',
-        brandPrimary: 'rgb(18, 52, 86)',
-        ink: 'rgb(52, 86, 120)',
-        brandInk: 'rgb(35, 69, 103)',
+      preset: 'sketchbook',
+      fonts: { heading: 'young-serif' },
+      colors: { primary: rgbToHex([208, 28, 31]) },
+      tokens: { light: { primary: rgbToHex([47, 90, 67]), ink: rgbToHex([20, 39, 28]), surface: rgbToHex([244, 228, 201]) } },
+    },
+  });
+  assert.equal(lnd.brand_primary, rgbToHex([47, 90, 67]));
+  assert.equal(lnd.brand_ink, rgbToHex([20, 39, 28]));
+  assert.equal(lnd.brand_canvas, rgbToHex([244, 228, 201]));
+  assert.equal(lnd.brand_heading_font, "'Young Serif', Georgia, serif");
+
+  // A dark-only site: its light palette's brand becomes the accent, its dark
+  // ground the body ink, and its light ink the canvas around the white card.
+  const dark = buildGlobalTokens({
+    ...CONFIG,
+    theme: {
+      preset: 'sketchbook',
+      mode: 'dark',
+      tokens: {
+        light: { primary: rgbToHex([47, 90, 67]) },
+        dark: { primary: rgbToHex([156, 196, 173]), ink: rgbToHex([239, 232, 218]), surface: rgbToHex([16, 32, 26]) },
       },
     },
   });
-  assert.equal(mixed.brand_primary, 'rgb(171, 205, 239)');
-  assert.equal(mixed.brand_ink, 'rgb(52, 86, 120)');
+  assert.equal(dark.brand_primary, rgbToHex([47, 90, 67]));
+  assert.equal(dark.brand_ink, rgbToHex([16, 32, 26]));
+  assert.equal(dark.brand_canvas, rgbToHex([239, 232, 218]));
+
+  // A pre-preset document in the seed spelling: the canonical key wins, a
+  // primary too light for white text falls back to ink, and a mid-grey surface
+  // leaves the neutral canvas.
+  const legacy = buildGlobalTokens({
+    ...CONFIG,
+    theme: { colors: { primary: rgbToHex([171, 205, 239]), brandPrimary: rgbToHex([18, 52, 86]), brandInk: rgbToHex([52, 86, 120]), surface: rgbToHex([153, 153, 153]) } },
+  });
+  assert.equal(legacy.brand_primary, rgbToHex([52, 86, 120]));
+  assert.equal(legacy.brand_ink, rgbToHex([52, 86, 120]));
+  assert.equal(legacy.brand_canvas, rgbToHex([244, 244, 244]));
+  assert.match(legacy.brand_heading_font, /^'Merriweather'/);
 });
 
 // current_year must come from UTC, not the machine's local clock (issue
@@ -440,11 +467,36 @@ test('the social links footer lists safe accounts and drops the rest', () => {
   assert.equal(internals.buildSocialLinksHtml({ handles: 'nope' }), '');
 });
 
-test('the email header uses an uploaded raster primary logo, and nothing else', () => {
-  const tokens = (primary) => buildGlobalTokens({ theme: { logos: { primary } }, tierA: { storageBucket: 'er-x.appspot.com' } }).logo_url;
-  assert.equal(tokens('branding/abc123/logo.png'),
-    'https://firebasestorage.googleapis.com/v0/b/er-x.appspot.com/o/branding%2Fabc123%2Flogo.png?alt=media');
-  assert.equal(tokens('branding/abc123/logo.svg'), '');
-  assert.equal(tokens('branding/logo.png'), '');
-  assert.equal(tokens(undefined), '');
+test('the email header uses the email copy that config load found, and nothing else', () => {
+  const url = (config) => buildGlobalTokens(config).logo_url;
+  const emailLogo = { path: 'branding/abc123/_sizes/7/email.png', width: 112, height: 112 };
+  assert.equal(url({ emailLogo, tierA: { storageBucket: 'er-x.appspot.com' } }),
+    'https://firebasestorage.googleapis.com/v0/b/er-x.appspot.com/o/branding%2Fabc123%2F_sizes%2F7%2Femail.png?alt=media');
+  // No copy, even with an uploaded original, means no logo.
+  assert.equal(url({ theme: { logos: { primary: 'branding/abc123/logo.png' } }, tierA: { storageBucket: 'er-x.appspot.com' } }), '');
+  assert.equal(url({ emailLogo, tierA: {} }), '');
+});
+
+test('the logo box keeps the copy proportions inside 56px high and 240px wide', () => {
+  const size = (width, height) => {
+    const tokens = buildGlobalTokens({ emailLogo: { path: 'branding/a1/_sizes/1/email.png', width, height } });
+    return [tokens.logo_width, tokens.logo_height];
+  };
+  assert.deepEqual(size(112, 112), ['56', '56']);
+  assert.deepEqual(size(280, 112), ['140', '56']);
+  // A wide wordmark meets the width cap and shrinks in height with it.
+  assert.deepEqual(size(896, 112), ['240', '30']);
+  assert.deepEqual(buildGlobalTokens({}).logo_width, '');
+});
+
+test('the layout shows the logo above the event name only when there is one', () => {
+  const template = getDefaultTemplate('account.welcome');
+  const withLogo = render({ template, tokenValues: { first_name: 'Ada' },
+    config: { ...CONFIG, emailLogo: { path: 'branding/abc123/_sizes/7/email.png', width: 112, height: 112 }, tierA: { ...CONFIG.tierA, storageBucket: 'er-x.appspot.com' } } });
+  assert.match(withLogo.html, /<img src="https:\/\/firebasestorage[^"]+" alt="Example Summit 2027" width="56" height="56"/);
+  assert.ok(withLogo.html.indexOf('<img') < withLogo.html.indexOf('font-size:22px'));
+  // The footer names the host in words; the logo is the event's, not the host's.
+  assert.ok(withLogo.html.includes(`Hosted by ${CONFIG.event.legal.operatorName}</p>`));
+  const without = render({ template, tokenValues: { first_name: 'Ada' }, config: CONFIG });
+  assert.ok(!without.html.includes('<img'));
 });

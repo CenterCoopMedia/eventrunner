@@ -66,6 +66,9 @@ const {
   IMAGE_SIZE_TYPE,
   imageSizePaths,
   imageSizeCopyPath,
+  IMAGE_EMAIL_HEIGHT,
+  IMAGE_EMAIL_TYPE,
+  imageEmailCopyPath,
   isImageSizePath,
 } = require('shared/imageSizes');
 
@@ -149,6 +152,28 @@ function isPixelLimitError(err) {
 }
 
 /**
+ * The email copy of an image renderImageSizes has already checked:
+ * IMAGE_EMAIL_HEIGHT high, never enlarged, upright, as a palette PNG that
+ * keeps a logo's transparency at a small byte count.
+ *
+ * @param {Buffer} buffer
+ * @returns {Promise<{ width: number, height: number, buffer: Buffer }>}
+ */
+async function renderEmailCopy(buffer, { sharp = require('sharp') } = {}) {
+  let output;
+  try {
+    output = await sharp(buffer, inputOptions())
+      .rotate()
+      .resize({ height: IMAGE_EMAIL_HEIGHT, withoutEnlargement: true })
+      .png({ palette: true, compressionLevel: 9, effort: 10 })
+      .toBuffer({ resolveWithObject: true });
+  } catch (err) {
+    throw new ImageSizeRefusal(isPixelLimitError(err) ? 'too-many-pixels' : 'unreadable');
+  }
+  return { width: output.info.width, height: output.info.height, buffer: output.data };
+}
+
+/**
  * Render every display size of one image. Pure apart from the decoder.
  *
  * @param {Buffer} buffer the original's bytes
@@ -157,7 +182,7 @@ function isPixelLimitError(err) {
  *   sizes: Array<{ target: number, width: number, height: number, buffer: Buffer }> }>}
  * @throws {ImageSizeRefusal}
  */
-async function renderImageSizes(buffer, { sharp = require('sharp') } = {}) {
+async function renderImageSizes(buffer, { sharp = require('sharp'), email = false } = {}) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) throw new ImageSizeRefusal('not-an-image');
   if (buffer.length > MAX_SOURCE_BYTES) throw new ImageSizeRefusal('too-large');
   const type = sniffImageType(buffer);
@@ -203,7 +228,7 @@ async function renderImageSizes(buffer, { sharp = require('sharp') } = {}) {
     }
     sizes.push({ target, width: output.info.width, height: output.info.height, buffer: output.data });
   }
-  return { type, width, height, sizes };
+  return { type, width, height, sizes, email: email ? await renderEmailCopy(buffer, { sharp }) : null };
 }
 
 function isNotFound(err) {
@@ -313,6 +338,7 @@ function createImageSizesHandler({ bucket, log = console, now = Date.now, render
     if (!paths) return { status: 'skipped', reason: 'out-of-scope' };
     const generation = eventGeneration(object);
     if (!generation) return { status: 'skipped', reason: 'no-generation' };
+    const emailPath = imageEmailCopyPath(name, generation);
 
     const initial = await sourceState(name, generation);
     if (initial !== 'current') return outcome(initial);
@@ -337,7 +363,7 @@ function createImageSizesHandler({ bucket, log = console, now = Date.now, render
 
     let rendered;
     try {
-      rendered = await render(buffer);
+      rendered = await render(buffer, { email: Boolean(emailPath) });
     } catch (err) {
       if (err instanceof ImageSizeRefusal) return refuse(err.reason);
       log.error(`mediaImageSizes failed for ${name}`, err);
@@ -362,12 +388,26 @@ function createImageSizesHandler({ bucket, log = console, now = Date.now, render
       });
       written.push({ target: size.target, width: size.width, height: size.height, path, bytes: size.buffer.length });
     }
+    let email = null;
+    if (emailPath && rendered.email) {
+      await bucket.file(emailPath).save(rendered.email.buffer, {
+        resumable: false,
+        contentType: IMAGE_EMAIL_TYPE,
+        metadata: {
+          contentType: IMAGE_EMAIL_TYPE,
+          cacheControl: SIZE_CACHE_CONTROL,
+          metadata: { imageSizeOf: name },
+        },
+      });
+      email = { path: emailPath, width: rendered.email.width, height: rendered.email.height, bytes: rendered.email.buffer.length };
+    }
     const state = await publish(name, paths, generation, {
       status: 'ready',
       sourceType: rendered.type,
       width: rendered.width,
       height: rendered.height,
       sizes: written,
+      ...(email ? { email } : {}),
     });
     if (state !== 'current') return outcome(state);
 
@@ -435,8 +475,9 @@ function buildHandlers(env = process.env) {
       timeoutSeconds: 120,
       // One image at a time per instance: decoding is the memory cost,
       // and two at once could pass the limit. Each upload also fires up to
-      // five short runs for its own writes, so the cap leaves room for those;
-      // it still bounds the bill when many files land together.
+      // six short runs for its own writes (a branding upload adds its email
+      // copy), so the cap leaves room for those; it still bounds the bill
+      // when many files land together.
       concurrency: 1,
       maxInstances: 10,
       retry: false,
@@ -459,6 +500,7 @@ module.exports = {
   createImageSizesHandler,
   createImageSizesCleanupHandler,
   renderImageSizes,
+  renderEmailCopy,
   sniffImageType,
   ImageSizeRefusal,
   get handlers() {

@@ -14,6 +14,7 @@ const {
   imageSizeSource,
   imageSizePaths,
   imageSizeCopyPath,
+  imageEmailCopyPath,
   isImageSizePath,
   readImageSizeManifest,
 } = require('./imageSizes.cjs');
@@ -172,6 +173,22 @@ describe('readImageSizeManifest', () => {
     }));
     assert.deepEqual(read.sizes.map((size) => size.width), [320, 640]);
   });
+});
+
+test('only a branding upload has an email copy, read back from a ready manifest', () => {
+  const logo = 'branding/abc123/logo.png';
+  assert.equal(imageEmailCopyPath(logo, '7'), 'branding/abc123/_sizes/7/email.png');
+  assert.equal(imageEmailCopyPath('cms-images/abc123/photo.png', '7'), null);
+  assert.equal(imageEmailCopyPath(logo, 'x'), null);
+  const manifest = {
+    status: 'ready', source: logo, sourceGeneration: '7', width: 800, height: 400, sizes: [],
+    email: { path: 'branding/abc123/_sizes/7/email.png', width: 224, height: 112, bytes: 900 },
+  };
+  assert.deepEqual(readImageSizeManifest(logo, manifest).email,
+    { path: 'branding/abc123/_sizes/7/email.png', width: 224, height: 112 });
+  // A copy from another generation is not this one's.
+  const stale = { ...manifest, email: { ...manifest.email, path: 'branding/abc123/_sizes/6/email.png' } };
+  assert.equal(readImageSizeManifest(logo, stale).email, undefined);
 });
 
 test('isImageSizePath knows the objects the function writes', () => {

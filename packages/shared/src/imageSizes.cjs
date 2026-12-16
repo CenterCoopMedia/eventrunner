@@ -147,11 +147,18 @@ function readImageSizeManifest(path, manifest) {
     if (!byWidth.has(width)) byWidth.set(width, { width, target, path: expected });
   }
   const sizes = [...byWidth.values()].sort((a, b) => a.width - b.width);
+  const email = manifest.email;
+  const emailPath = imageEmailCopyPath(path, generation);
+  const emailCopy = emailPath && email && email.path === emailPath
+    && positiveInteger(email.width) && positiveInteger(email.height)
+    ? { path: emailPath, width: email.width, height: email.height }
+    : null;
   return {
     generation,
     width: manifest.width,
     ...(positiveInteger(manifest.height) ? { height: manifest.height } : {}),
     sizes,
+    ...(emailCopy ? { email: emailCopy } : {}),
   };
 }
 
@@ -162,6 +169,30 @@ function readImageSizeManifest(path, manifest) {
  * @param {unknown} path
  * @returns {boolean}
  */
+/**
+ * The email header logo copy (#2091): twice its 56px display height, as a
+ * PNG because mail apps do not all show WebP. Only branding uploads get one,
+ * since only the theme's logo appears in email.
+ */
+const IMAGE_EMAIL_HEIGHT = 112;
+const IMAGE_EMAIL_TYPE = 'image/png';
+const IMAGE_EMAIL_FOLDERS = Object.freeze(['branding']);
+
+/**
+ * Where the email copy of one generation of an upload goes, or null when
+ * the upload gets none.
+ *
+ * @param {string} path the original's object path
+ * @param {string} generation the original's generation
+ * @returns {string|null}
+ */
+function imageEmailCopyPath(path, generation) {
+  const source = imageSizeSource(path);
+  if (!source || !IMAGE_EMAIL_FOLDERS.includes(source.folder)) return null;
+  if (typeof generation !== 'string' || !GENERATION.test(generation)) return null;
+  return `${imageSizePaths(path).prefix}${generation}/email.png`;
+}
+
 function isImageSizePath(path) {
   return typeof path === 'string' && path.split('/').includes(IMAGE_SIZE_SEGMENT);
 }
@@ -173,6 +204,9 @@ module.exports = {
   imageSizeSource,
   imageSizePaths,
   imageSizeCopyPath,
+  IMAGE_EMAIL_HEIGHT,
+  IMAGE_EMAIL_TYPE,
+  imageEmailCopyPath,
   isImageSizePath,
   readImageSizeManifest,
 };

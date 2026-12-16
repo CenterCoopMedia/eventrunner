@@ -30,6 +30,7 @@ const {
   DEFAULT_HEADER,
   DEFAULT_MODE_POLICY,
   DEFAULT_PRESET_ID,
+  THEME_FONT_STACKS,
   hexToRgb,
   resolveLegacyColors,
   rgbToHex,
@@ -53,8 +54,9 @@ const CSS_VARIABLE_STEM = Object.freeze({
 });
 
 /**
- * Font set ids (ADR 0001, decision 10) → the stack the generator writes, and the
- * self-hosted woff2 faces it needs.
+ * Font set ids (ADR 0001, decision 10) → the self-hosted woff2 faces the
+ * generator declares, with the stack every surface shares
+ * (`shared/theme` THEME_FONT_STACKS).
  *
  * `faces` is the list of `@font-face` blocks the set emits: one entry per
  * file, each naming the weight that file really carries. A variable face
@@ -71,26 +73,28 @@ const CSS_VARIABLE_STEM = Object.freeze({
  * fetches only the faces the rendered preset and its picked options use.
  * See the header of `scripts/lib/tokens.cjs`.
  */
-const FONT_SETS = Object.freeze({
+function withStacks(sets) {
+  return Object.freeze(Object.fromEntries(Object.entries(sets).map(
+    ([id, set]) => [id, Object.freeze({ ...set, stack: THEME_FONT_STACKS[id] })],
+  )));
+}
+
+const FONT_SETS = withStacks({
   'serif-editorial': Object.freeze({
     family: 'Source Serif 4',
     faces: Object.freeze([{ file: 'source-serif-4-latin', weight: '400 700' }]),
-    stack: "'Source Serif 4', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif",
   }),
   'sans-humanist': Object.freeze({
     family: 'Source Sans 3',
     faces: Object.freeze([{ file: 'source-sans-3-latin', weight: '400 700' }]),
-    stack: "'Source Sans 3', 'Segoe UI', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif",
   }),
   'script-casual': Object.freeze({
     family: 'Caveat',
     faces: Object.freeze([{ file: 'caveat-latin', weight: '400' }]),
-    stack: "'Caveat', 'Segoe Script', 'Bradley Hand', cursive",
   }),
   'caslon-display': Object.freeze({
     family: 'Libre Caslon Display',
     faces: Object.freeze([{ file: 'libre-caslon-display-latin', weight: '400' }]),
-    stack: "'Libre Caslon Display', 'Libre Caslon Text', Georgia, 'Times New Roman', serif",
   }),
   'caslon-text': Object.freeze({
     family: 'Libre Caslon Text',
@@ -98,32 +102,26 @@ const FONT_SETS = Object.freeze({
       { file: 'libre-caslon-text-400-latin', weight: '400' },
       { file: 'libre-caslon-text-700-latin', weight: '700' },
     ]),
-    stack: "'Libre Caslon Text', Georgia, 'Times New Roman', serif",
   }),
   baskerville: Object.freeze({
     family: 'Libre Baskerville',
     faces: Object.freeze([{ file: 'libre-baskerville-latin', weight: '400 700' }]),
-    stack: "'Libre Baskerville', Baskerville, Georgia, 'Times New Roman', serif",
   }),
   spectral: Object.freeze({
     family: 'Spectral',
     faces: Object.freeze([{ file: 'spectral-600-latin', weight: '600' }]),
-    stack: "'Spectral', 'Source Serif 4', Georgia, serif",
   }),
   fraunces: Object.freeze({
     family: 'Fraunces',
     faces: Object.freeze([{ file: 'fraunces-latin', weight: '400 700' }]),
-    stack: "'Fraunces', 'Source Serif 4', Georgia, serif",
   }),
   newsreader: Object.freeze({
     family: 'Newsreader',
     faces: Object.freeze([{ file: 'newsreader-latin', weight: '400 700' }]),
-    stack: "'Newsreader', 'Source Serif 4', Georgia, serif",
   }),
   'plex-sans': Object.freeze({
     family: 'IBM Plex Sans',
     faces: Object.freeze([{ file: 'ibm-plex-sans-latin', weight: '400 700' }]),
-    stack: "'IBM Plex Sans', 'Segoe UI', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif",
   }),
   'plex-mono': Object.freeze({
     family: 'IBM Plex Mono',
@@ -131,17 +129,14 @@ const FONT_SETS = Object.freeze({
       { file: 'ibm-plex-mono-400-latin', weight: '400' },
       { file: 'ibm-plex-mono-600-latin', weight: '600' },
     ]),
-    stack: "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
   }),
   'archivo-condensed': Object.freeze({
     family: 'Archivo Condensed',
     faces: Object.freeze([{ file: 'archivo-condensed-latin', weight: '400 700' }]),
-    stack: "'Archivo Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif",
   }),
   cabin: Object.freeze({
     family: 'Cabin',
     faces: Object.freeze([{ file: 'cabin-latin', weight: '400 700' }]),
-    stack: "'Cabin', Arial, sans-serif",
   }),
   merriweather: Object.freeze({
     family: 'Merriweather',
@@ -149,71 +144,58 @@ const FONT_SETS = Object.freeze({
       { file: 'merriweather-400-latin', weight: '400' },
       { file: 'merriweather-700-latin', weight: '700' },
     ]),
-    stack: "'Merriweather', Georgia, 'Times New Roman', serif",
   }),
   'public-sans': Object.freeze({
     family: 'Public Sans',
     faces: Object.freeze([{ file: 'public-sans-latin', weight: '400 700' }]),
-    stack: "'Public Sans', 'Helvetica Neue', Helvetica, Arial, ui-sans-serif, system-ui, sans-serif",
   }),
   karrik: Object.freeze({
     family: 'Karrik',
     faces: Object.freeze([{ file: 'karrik-latin', weight: '400' }]),
-    stack: "'Karrik', 'Arial Black', Impact, sans-serif",
   }),
   bagnard: Object.freeze({
     family: 'Bagnard',
     faces: Object.freeze([{ file: 'bagnard-latin', weight: '400' }]),
-    stack: "'Bagnard', Georgia, 'Times New Roman', serif",
   }),
   avara: Object.freeze({
     family: 'Avara',
     faces: Object.freeze([{ file: 'avara-latin', weight: '700' }]),
-    stack: "'Avara', Georgia, 'Times New Roman', serif",
   }),
   'fragment-mono': Object.freeze({
     family: 'Fragment Mono',
     faces: Object.freeze([{ file: 'fragment-mono-latin', weight: '400' }]),
-    stack: "'Fragment Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
   }),
   besley: Object.freeze({
     family: 'Besley',
     faces: Object.freeze([{ file: 'besley-latin', weight: '400 700' }]),
-    stack: "'Besley', 'Clarendon', Georgia, 'Times New Roman', serif",
   }),
   vollkorn: Object.freeze({
     family: 'Vollkorn',
     faces: Object.freeze([{ file: 'vollkorn-latin', weight: '400 700' }]),
-    stack: "'Vollkorn', Georgia, 'Times New Roman', serif",
   }),
   overpass: Object.freeze({
     family: 'Overpass',
     faces: Object.freeze([{ file: 'overpass-latin', weight: '400 700' }]),
-    stack: "'Overpass', 'Helvetica Neue', Helvetica, Arial, ui-sans-serif, system-ui, sans-serif",
   }),
   'overpass-mono': Object.freeze({
     family: 'Overpass Mono',
     faces: Object.freeze([{ file: 'overpass-mono-latin', weight: '400 700' }]),
-    stack: "'Overpass Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
   }),
   'libre-franklin': Object.freeze({
     family: 'Libre Franklin',
     faces: Object.freeze([{ file: 'libre-franklin-latin', weight: '400 700' }]),
-    stack: "'Libre Franklin', 'Franklin Gothic', 'Helvetica Neue', Helvetica, Arial, sans-serif",
   }),
   // One static weight. The face claims 400-700 so a bold heading draws the
   // real regular glyphs instead of a browser-synthesized bold.
   'young-serif': Object.freeze({
     family: 'Young Serif',
     faces: Object.freeze([{ file: 'young-serif-latin', weight: '400 700' }]),
-    stack: "'Young Serif', Georgia, serif",
   }),
   // A high-contrast display serif for Sketchbook headings. One static 600
   // file: headings set at 600, so no range is claimed.
   playfair: Object.freeze({
     family: 'Playfair Display',
     faces: Object.freeze([{ file: 'playfair-display-600-latin', weight: '600' }]),
-    stack: "'Playfair Display', Georgia, 'Times New Roman', serif",
   }),
 });
 

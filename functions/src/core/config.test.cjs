@@ -62,6 +62,18 @@ test('loads all six config docs, missing docs become null (features {})', async 
   assert.equal(config.tierA.slug, 'demo');
 });
 
+test('finds the email copy of the theme logo once per load', async () => {
+  const theme = { logos: { primary: 'branding/abc123/logo.png' } };
+  const db = fakeDb({ theme });
+  const manifest = {
+    status: 'ready', source: 'branding/abc123/logo.png', sourceGeneration: '2', width: 900, height: 300, sizes: [],
+    email: { path: 'branding/abc123/_sizes/2/email.png', width: 336, height: 112, bytes: 5000 },
+  };
+  const getBucket = () => ({ file: () => ({ download: async () => [Buffer.from(JSON.stringify(manifest))] }) });
+  const config = await getEventConfig({ db, env: ENV, forceRefresh: true, getBucket });
+  assert.deepEqual(config.emailLogo, { path: 'branding/abc123/_sizes/2/email.png', width: 336, height: 112 });
+});
+
 test('caches per container with a 5-minute TTL', async () => {
   const db = fakeDb({ event: { name: 'E' } });
   let clock = 0;

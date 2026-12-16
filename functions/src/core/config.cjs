@@ -2,6 +2,7 @@
 
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
+const { loadEmailLogo } = require('../email/logo.cjs');
 
 /**
  * Config loader for the functions runtime (ADR 0001, decision 4).
@@ -67,15 +68,22 @@ let cache = null; // { loadedAt, value }
  * transaction; this display/config cache is not an authorization source.
  *
  * @param {{ db: FirebaseFirestore.Firestore, env?: Record<string, string|undefined>,
- *           now?: () => number, forceRefresh?: boolean }} deps
+ *           now?: () => number, forceRefresh?: boolean, getBucket?: () => object }} deps
  * @returns {Promise<{ event: object|null, features: object, theme: object|null,
  *   badges: object|null, providers: object|null, bootstrap: object|null,
- *   tierA: ReturnType<typeof getTierA> }>}
+ *   tierA: ReturnType<typeof getTierA>,
+ *   emailLogo: { path: string, width: number, height: number }|null }>}
  *   Missing docs load as null (features as {}) — a handler that requires a
  *   seeded doc checks and fails itself; a half-seeded deployment must not
  *   crash every function in the container.
  */
-async function getEventConfig({ db, env = process.env, now = Date.now, forceRefresh = false }) {
+async function getEventConfig({
+  db,
+  env = process.env,
+  now = Date.now,
+  forceRefresh = false,
+  getBucket = () => require('./storage.cjs').getBucket(env),
+}) {
   if (!forceRefresh && cache && now() - cache.loadedAt < CACHE_TTL_MS) {
     return cache.value;
   }
@@ -93,6 +101,8 @@ async function getEventConfig({ db, env = process.env, now = Date.now, forceRefr
     providers: docs.providers,
     bootstrap: docs.bootstrap,
     tierA: getTierA(env),
+    // Where the email copy of the theme's logo is, read once per cache load.
+    emailLogo: await loadEmailLogo(docs.theme, getBucket),
   };
   cache = { loadedAt: now(), value };
   return value;

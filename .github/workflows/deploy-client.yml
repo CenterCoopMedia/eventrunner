@@ -393,6 +393,15 @@ jobs:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: node scripts/migrate-ticket-dates.cjs
 
+      # Runs after the functions deploy, so the email code that reads the copy
+      # is live. Additive; a manifest that lists the copy stops it (#2091).
+      - name: Add the email copy of the theme logo
+        if: inputs.bootstrap != true
+        env:
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
+          EVENT_STORAGE_BUCKET: ${{ vars.EVENT_STORAGE_BUCKET }}
+        run: node scripts/migrate-email-logos.cjs
+
   publisher:
     name: Update the site-publisher Cloud Run job
     needs: [guard, shared, validate-env]

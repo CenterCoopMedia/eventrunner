@@ -1,5 +1,7 @@
 'use strict';
 
+const { rgbToHex } = require('shared/theme');
+
 // The three pitch emails (issue #324), rendered through the shipped
 // registry and render.cjs: token escaping, edited wording, and validation.
 const test = require('node:test');
@@ -15,7 +17,7 @@ const CONFIG = {
     legal: { postalAddressHtml: 'Example Org<br>1 Main St', supportEmail: 'help@example.org' },
     social: { handles: [] },
   },
-  theme: { colors: { primary: 'BRAND_PRIMARY_SENTINEL' } },
+  theme: { colors: { primary: rgbToHex([29, 78, 122]) } },
   tierA: { publicUrl: 'https://summit.example.org' },
 };
 const HOSTILE_TITLE = '<script>alert(1)</script> & "quotes"';
@@ -27,7 +29,7 @@ test('the receipt escapes the pitch title in html and keeps it plain in text', (
   assert.ok(out.html.includes('&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot;'));
   assert.ok(!out.html.includes('<script>'));
   assert.ok(out.text.includes(`We received “${HOSTILE_TITLE}”.`));
-  assert.ok(out.html.includes('BRAND_PRIMARY_SENTINEL'), 'the shared branded layout wraps the body');
+  assert.ok(out.html.includes(rgbToHex([29, 78, 122])), 'the shared branded layout wraps the body');
   assert.ok(out.text.includes('Example Org\n1 Main St'), 'the text footer carries the postal block');
   assert.ok(!out.text.includes('A note from the organizers'));
 });

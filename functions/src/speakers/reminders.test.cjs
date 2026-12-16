@@ -1,5 +1,7 @@
 'use strict';
 
+const { rgbToHex } = require('shared/theme');
+
 // The shipped speaker.reminder template, rendered through the same path
 // the endpoint uses (renderReminder → render → withLegalFooter), plus the
 // request checks and the CSV cell rule. The handler's auth, dedupe and
@@ -23,7 +25,7 @@ const CONFIG = {
     days: [{ id: 'day-1', date: '2027-05-13' }],
     social: { handles: [] },
   },
-  theme: { colors: { primary: 'BRAND_PRIMARY_SENTINEL', ink: 'BRAND_INK_SENTINEL' } },
+  theme: { colors: { primary: rgbToHex([29, 78, 122]), ink: rgbToHex([26, 26, 46]) } },
   tierA: { publicUrl: 'https://site.example.test/events/conference/' },
 };
 const ACTOR = { uid: 'staff-1', email: 'staff@example.test' };

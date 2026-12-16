@@ -255,6 +255,8 @@ test('the trigger writes each copy under the original generation, and a manifest
   }
   // The original stays exactly as uploaded.
   assert.equal(bucket.objects.get(SOURCE).buffer, original);
+  // Only branding uploads get an email copy.
+  assert.ok(![...bucket.objects.keys()].some((key) => key.endsWith('email.png')));
 
   const manifest = manifestOf(bucket);
   assert.equal(manifest.status, 'ready');
@@ -272,6 +274,24 @@ test('the trigger writes each copy under the original generation, and a manifest
   assert.ok(manifest.sizes.every((size) => size.bytes > 0));
   // The manifest is public, like the image: it names no person.
   assert.doesNotMatch(JSON.stringify(manifest), /@/);
+});
+
+test('a branding upload also gets a small PNG email copy, listed in its manifest', async () => {
+  const name = 'branding/abc123/logo.jpg';
+  const original = await cameraJpeg({ width: 2400, height: 1600 });
+  const bucket = fakeBucket({ [name]: original });
+  const handler = createImageSizesHandler({ bucket, log: quietLog, now: () => NOW });
+
+  assert.equal((await handler(finalized(name, { size: String(original.length) }))).status, 'ready');
+  const emailPath = 'branding/abc123/_sizes/1/email.png';
+  const saved = bucket.objects.get(emailPath);
+  assert.equal(saved.options.contentType, 'image/png');
+  assert.equal(saved.options.metadata.metadata.imageSizeOf, name);
+  const meta = await sharp(saved.buffer).metadata();
+  assert.equal(meta.format, 'png');
+  assert.equal(meta.height, 112);
+  const manifest = JSON.parse(bucket.objects.get('branding/abc123/_sizes/manifest.json').buffer.toString('utf8'));
+  assert.deepEqual(manifest.email, { path: emailPath, width: meta.width, height: 112, bytes: saved.buffer.length });
 });
 
 test('a small original gets a ready manifest with no copies', async () => {

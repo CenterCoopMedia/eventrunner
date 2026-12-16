@@ -147,11 +147,12 @@ Adding a font set is a deliberate, reviewable pull request:
 
 1. Add the `woff2` here, Latin-subset and under 60 KB.
 2. Add the row above, with the designer, the licence, and how it was prepared.
-3. Add the set id to `FONT_SETS` in `scripts/lib/theme.cjs` — family, stack,
-   and the faces to emit — and to `FONT_SETS` in
-   `apps/web/src/lib/themeCss.js`. `THEME_FONT_SET_IDS` in
-   `packages/shared/src/theme.cjs` is the allowlist the server validates
-   against; `themeRuntime.parity.test.js` fails if the three drift.
+3. Add the set id to `THEME_FONT_SET_IDS` (the allowlist the server
+   validates against) and its stack to `THEME_FONT_STACKS`, both in
+   `packages/shared/src/theme.cjs`; the site generator, the browser runtime
+   and email headings read that stack. Add the family and the faces to emit
+   to `FONT_SETS` in `scripts/lib/theme.cjs`. `themeRuntime.parity.test.js`
+   fails if the generator's set ids drift from the shared ones.
 4. Add the measured local fallbacks and restrict their glyph range to the
    intersection of the bundled faces in the set.
 5. Point a preset's type map or one of its heading options at the set id.
