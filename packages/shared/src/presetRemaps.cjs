@@ -1264,7 +1264,7 @@ const PRESET_REMAPS = Object.freeze({
         '--callout-font': 'script-casual',
       },
       tokens: {
-        '--paper-dot': 'var(--look-paper-dot)',
+        '--paper-dot': 'var(--look-paper-dot, rgb(var(--color-text-primary-rgb) / 0.04))',
         '--hero-title-advance': '0.5',
         '--folio-font': 'var(--font-data)',
         '--section-rule-width': 'var(--rule-strong-width)',

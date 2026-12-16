@@ -442,10 +442,15 @@ const wordKey = (word) => word.toLocaleLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p
 function findAccentWords(words, phrase = '') {
   if (!Array.isArray(words)) return null;
   const wanted = String(phrase ?? '').trim().split(/\s+/).map(wordKey).filter(Boolean);
-  if (!wanted.length || wanted.length >= words.length) return null;
-  const keys = words.map(wordKey);
-  for (let start = 0; start + wanted.length <= keys.length; start += 1) {
-    if (wanted.every((word, i) => keys[start + i] === word)) return [start, start + wanted.length - 1];
+  if (!wanted.length) return null;
+  // A word of punctuation alone ("&") has no key: match on the words that
+  // do, then map back to the headline's own word indexes.
+  const keyed = words.map((word, index) => ({ key: wordKey(word), index })).filter((word) => word.key);
+  if (wanted.length >= keyed.length) return null;
+  for (let start = 0; start + wanted.length <= keyed.length; start += 1) {
+    if (wanted.every((word, i) => keyed[start + i].key === word)) {
+      return [keyed[start].index, keyed[start + wanted.length - 1].index];
+    }
   }
   return null;
 }

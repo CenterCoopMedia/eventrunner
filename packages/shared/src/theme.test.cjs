@@ -850,6 +850,11 @@ test('the handwritten words match whole words in order, else fall back to the la
   assert.deepEqual(accentWordRange(words, 'harbor valley'), [0, 1]);
   assert.deepEqual(accentWordRange(words, '  PRESS   day '), [3, 4]);
   assert.deepEqual(accentWordRange(['Hello,', 'world!'], 'hello'), [0, 0]);
+  // A word of punctuation alone still matches, at the headline's own indexes.
+  const arts = ['Arts', '&', 'Culture', 'Summit'];
+  assert.deepEqual(accentWordRange(arts, 'Arts & Culture'), [0, 2]);
+  assert.deepEqual(accentWordRange(arts, 'culture summit'), [2, 3]);
+  assert.deepEqual(accentWordRange(arts, 'Arts & Culture Summit'), [3, 3]);
   assert.deepEqual(accentWordRange(words, ''), [4, 4]);
   assert.deepEqual(accentWordRange(words, undefined), [4, 4]);
   assert.deepEqual(accentWordRange(words, 'Vall'), [4, 4]);
