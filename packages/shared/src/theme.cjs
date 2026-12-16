@@ -1275,40 +1275,47 @@ const SECONDARY_BUTTON_PROPERTIES = Object.freeze({
 });
 
 /**
- * The muted text a drawn or shadowed card (#2055) draws, per mode. The card
- * paints its own ground (components/siteLook.css: in light the page mixed
- * 35% into white, in dark the band mixed 88% with the ink), which can sit
- * close enough to the muted ink that caption-size notes fall below 4.5:1.
- * The muted ink stands where it holds LOOK_CARD_MUTED_CONTRAST on that
- * ground, and is moved toward the ink in fixed steps only where it does not,
- * so a palette that already reads keeps its colour. A mode whose palette
- * lacks a color is null; the stylesheet then keeps the muted ink.
+ * What a drawn or shadowed card (#2055) paints, per mode: its ground and its
+ * muted text. The ground follows the palette, not the mode's name: where the
+ * ink is darker than the page the card is the page mixed 35% into white,
+ * lighter than the page; where the ink is lighter it is the band mixed 88%
+ * with the ink, a lifted panel. A ground on which the ink would fall below
+ * 4.5:1 is the page itself. The muted ink stands where it holds
+ * LOOK_CARD_MUTED_CONTRAST on that ground, and is moved toward the ink in
+ * fixed steps only where it does not, so a palette that already reads keeps
+ * its colour. A mode whose palette lacks a color is null; the stylesheet
+ * then keeps the page and the muted ink.
  *
  * @param {{ light: Record<string, number[]>, dark: Record<string, number[]> }} palettes
- * @returns {Record<'light'|'dark', { muted: number[] }|null>}
+ * @returns {Record<'light'|'dark', { surface: number[], muted: number[] }|null>}
  */
 const LOOK_CARD_MUTED_CONTRAST = 4.6;
 function lookCardColors(palettes) {
   const result = {};
   for (const mode of ['light', 'dark']) {
     const palette = palettes[mode] ?? {};
-    const ground = mode === 'light' ? palette.surface : (isRgb(palette.surfaceAlt) ? palette.surfaceAlt : palette.surface);
-    if (!isRgb(ground) || !isRgb(palette.ink) || !isRgb(palette.inkMuted)) {
+    const { surface, ink, inkMuted } = palette;
+    if (!isRgb(surface) || !isRgb(ink) || !isRgb(inkMuted)) {
       result[mode] = null;
       continue;
     }
-    const card = mode === 'light' ? mixRgb(ground, [255, 255, 255], 0.65) : mixRgb(ground, palette.ink, 0.12);
-    let muted = palette.inkMuted;
+    const band = isRgb(palette.surfaceAlt) ? palette.surfaceAlt : surface;
+    let card = relativeLuminance(ink) < relativeLuminance(surface)
+      ? mixRgb(surface, [255, 255, 255], 0.65)
+      : mixRgb(band, ink, 0.12);
+    if (contrastRatio(ink, card) < 4.5) card = surface;
+    let muted = inkMuted;
     for (let step = 1; step <= 20 && contrastRatio(muted, card) < LOOK_CARD_MUTED_CONTRAST; step += 1) {
-      muted = mixRgb(palette.inkMuted, palette.ink, step / 20);
+      muted = mixRgb(inkMuted, ink, step / 20);
     }
-    result[mode] = { muted };
+    result[mode] = { surface: card, muted };
   }
   return result;
 }
 
-/** The custom property a look card's muted text reads, and its fallback. */
+/** The custom properties a look card reads, and what each says unmeasured. */
 const LOOK_CARD_PROPERTIES = Object.freeze({
+  surface: Object.freeze({ property: '--look-card-surface-rgb', fallback: 'var(--color-surface-rgb)' }),
   muted: Object.freeze({ property: '--look-card-muted-rgb', fallback: 'var(--color-text-secondary-rgb)' }),
 });
 

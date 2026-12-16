@@ -886,19 +886,20 @@ test('the look stylesheet is in use only when a look option differs from today\'
   }
 });
 
-test('a drawn card holds its muted text at 4.5:1 in every style and mode, and keeps a muted ink that already reads', () => {
+test('a drawn card keeps its ink and muted text readable in every style and mode, and keeps a muted ink that already reads', () => {
   const { lookCardColors, contrastRatio, resolveThemePalettes, THEME_PRESET_IDS } = require('./theme.cjs');
-  const mix = (from, to, share) => from.map((channel, i) => Math.round(channel * share + to[i] * (1 - share)));
-  const card = (palette, mode) => (mode === 'light'
-    ? mix(palette.surface, [255, 255, 255], 0.35)
-    : mix(palette.surfaceAlt ?? palette.surface, palette.ink, 0.88));
-  for (const id of THEME_PRESET_IDS) {
-    const palettes = resolveThemePalettes({ preset: id });
+  const hex = (digits) => `#${digits}`;
+  // A dark page under the light policy, which Branding accepts.
+  const inverted = { preset: 'civic', tokens: { light: { surface: hex('101010'), surfaceAlt: hex('202020'), ink: hex('f0f0f0'), inkMuted: hex('cccccc'), primary: hex('eeeeee'), primaryDark: hex('dddddd') } } };
+  for (const theme of [...THEME_PRESET_IDS.map((preset) => ({ preset })), inverted]) {
+    const palettes = resolveThemePalettes(theme);
     const colors = lookCardColors(palettes);
     for (const mode of ['light', 'dark']) {
-      const ground = card(palettes[mode], mode);
-      assert.ok(contrastRatio(colors[mode].muted, ground) >= 4.5, `${id} ${mode}`);
-      if (contrastRatio(palettes[mode].inkMuted, ground) >= 4.6) assert.deepEqual(colors[mode].muted, palettes[mode].inkMuted, `${id} ${mode}`);
+      const { surface, muted } = colors[mode];
+      const label = `${theme.preset} ${mode}`;
+      assert.ok(contrastRatio(palettes[mode].ink, surface) >= 4.5, label);
+      assert.ok(contrastRatio(muted, surface) >= 4.5, label);
+      if (contrastRatio(palettes[mode].inkMuted, surface) >= 4.6) assert.deepEqual(muted, palettes[mode].inkMuted, label);
     }
   }
   assert.deepEqual(lookCardColors({ light: {}, dark: {} }), { light: null, dark: null });
