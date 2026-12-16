@@ -145,6 +145,12 @@ describe('InfoCards', () => {
     expect(screen.getByText('1 Test Way').tagName).toBe('DD');
     // The line under the fact is that card's own.
     expect(within(lists[1].parentElement).getByText('Ten minutes on foot from the station.')).toBeInTheDocument();
+    // It is part of the fact's description, a <dd> of the fact's own pair,
+    // so at wide widths it takes the description's column and never runs
+    // under the term.
+    const lineHolder = screen.getByText('Ten minutes on foot from the station.').closest('dd');
+    expect(lineHolder?.parentElement).toHaveClass('definition-list__pair');
+    expect(lineHolder?.parentElement).toBe(screen.getByText('Test Hall').parentElement);
     // No evidence fields are drawn, because a fact carries none.
     expect(container.querySelectorAll('[data-numeric]')).toHaveLength(0);
   });
