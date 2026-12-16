@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-#
 # The `site-publisher` Cloud Run job (ADR 0001, decision 4; issue #36).
 #
 # The image is a packaging of this repository, nothing more: the logic it
@@ -23,7 +21,7 @@
 # (npm run prepare:functions) — functions/package.json depends on it by
 # path, so `npm ci` cannot resolve the workspace tree without it.
 
-FROM node:22.23.5-slim
+FROM mirror.gcr.io/library/node:22.23.5-slim
 
 # vite and firebase-tools are devDependencies of the workspace root: the
 # job BUILDS the site, so a production-only install has nothing to build
