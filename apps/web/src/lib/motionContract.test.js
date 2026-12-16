@@ -189,6 +189,11 @@ const ADMIN_FILE = /[\\/]src[\\/]admin[\\/]/;
 // that turned movement on (issue 2055).
 const publicMovementRule = (decl) => stylesheetFile(decl) === 'lib/siteMotion.css'
   && topLevelParts(decl.parent.selector ?? '').every((part) => part.trim().startsWith('[data-movement'));
+// A rule of the look stylesheet that applies only on a site that picked a
+// drawn card or an offset button (issue 2055): the root carries data-cards
+// or data-buttons only then.
+const publicLookRule = (decl) => stylesheetFile(decl) === 'components/siteLook.css'
+  && topLevelParts(decl.parent.selector ?? '').every((part) => /^\[data-(cards|buttons)[=\]]/.test(part.trim()));
 STYLESHEETS.forEach((root) => root.walkDecls((decl) => DECLARATIONS.push(decl)));
 
 /** Every rule selector, with its node. */
@@ -276,14 +281,16 @@ describe('the stylesheet', () => {
         ((decl.prop === 'box-shadow' && !(decl.value === 'var(--admin-shadow-float)' && ADMIN_FILE.test(decl.source?.input.file ?? '')))
         || decl.prop === 'backdrop-filter'
         || decl.prop === '-webkit-backdrop-filter')
-        && !publicMovementRule(decl),
+        && !publicMovementRule(decl)
+        && !publicLookRule(decl),
     ).map(place);
     // Elevation is the rule and the ground, except the one admin shadow on a
     // layer that floats over the work (a menu, a side panel). The owner lifted
     // this for public sites that turn movement on (issue 2055): the frosted
     // header and the offset buttons' shadow, in the movement stylesheet and
-    // only under data-movement. Shared components the admin renders stay
-    // covered.
+    // only under data-movement, and the drawn cards' and offset buttons'
+    // shadows in the look stylesheet, only under data-cards or data-buttons.
+    // Shared components the admin renders stay covered.
     expect(offenders, 'use a rule and a ground instead').toEqual([]);
   });
 
