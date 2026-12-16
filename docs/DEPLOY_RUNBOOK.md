@@ -1073,7 +1073,17 @@ publishes work, and the crawler snapshot refreshes at the next deploy.
 
 ### 9.1 One-time setup per client
 
-Run this section as the client project provisioner before enabling the publisher.
+For a client the site builder made, run the **Provision client** workflow on `main` with the
+client's request ID as `application_id` and `sync_publisher` checked
+(`scripts/provision-client.cjs --sync-publisher`). It runs as the provisioner, the only identity
+that owns a client project and so the only one that can make the IAM grants below. It checks that
+the request, its build record, the project's owner label and the GitHub Environment all name the
+same client. Then it does every step in this section, reads each grant back, and sets the two
+Environment variables last, so a refused grant leaves the publisher off. A second run changes
+nothing. It does not deploy: run one Deploy of `main` for the client afterwards.
+
+The commands below are what that mode does. Run them by hand only for a project the site builder
+did not make, as the client project provisioner, before enabling the publisher.
 
 Enable the two APIs the job needs (`run.googleapis.com` is already in §2's list):
 

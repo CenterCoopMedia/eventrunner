@@ -20,7 +20,7 @@ name: Provision client
 # operator and staff lists. It lives in this workflow because the provisioner's
 # Workload Identity condition names it.
 
-run-name: ${{ inputs.team_sync && 'Sync client teams' || inputs.sync_access && format('Sync access {0}', inputs.application_id) || inputs.sync_event_mount && format('Sync event mount {0}', inputs.application_id) || inputs.attempt_id && format('Provision {0} [attempt {1}]', inputs.application_id, inputs.attempt_id) || inputs.application_id && format('Provision {0}', inputs.application_id) || 'Sync client teams' }}
+run-name: ${{ inputs.team_sync && 'Sync client teams' || inputs.sync_access && format('Sync access {0}', inputs.application_id) || inputs.sync_event_mount && format('Sync event mount {0}', inputs.application_id) || inputs.sync_publisher && format('Set up the site publisher {0}', inputs.application_id) || inputs.attempt_id && format('Provision {0} [attempt {1}]', inputs.application_id, inputs.attempt_id) || inputs.application_id && format('Provision {0}', inputs.application_id) || 'Sync client teams' }}
 
 on:
   workflow_dispatch:
@@ -45,6 +45,11 @@ on:
         default: false
       sync_event_mount:
         description: Apply the published or standalone address with a full deploy for one completed event.
+        required: false
+        type: boolean
+        default: false
+      sync_publisher:
+        description: Set up the site publisher on one completed client and turn it on (Deploy Runbook §9.1). Deploy the client afterwards.
         required: false
         type: boolean
         default: false
@@ -101,6 +106,7 @@ jobs:
           PROVISION_ATTEMPT_ID: ${{ inputs.attempt_id }}
           SYNC_ACCESS: ${{ inputs.sync_access }}
           SYNC_EVENT_MOUNT: ${{ inputs.sync_event_mount }}
+          SYNC_PUBLISHER: ${{ inputs.sync_publisher }}
           TEST_MODE: ${{ inputs.test_mode }}
         run: |
           if ! printf '%s' "$APPLICATION_ID" | grep -Eq '^[A-Za-z0-9_-]{1,200}$'; then
@@ -119,31 +125,35 @@ jobs:
             echo "::error::Event mount sync is a separate operation." >&2
             exit 1
           fi
+          if [ "$SYNC_PUBLISHER" = "true" ] && { [ "$TEST_MODE" = "true" ] || [ "$SYNC_ACCESS" = "true" ] || [ "$SYNC_EVENT_MOUNT" = "true" ]; }; then
+            echo "::error::Publisher setup is a separate operation." >&2
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ !inputs.sync_access && !inputs.sync_event_mount }}
+        if: ${{ !inputs.sync_access && !inputs.sync_event_mount && !inputs.sync_publisher }}
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: ${{ !inputs.sync_access && !inputs.sync_event_mount }}
+        if: ${{ !inputs.sync_access && !inputs.sync_event_mount && !inputs.sync_publisher }}
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - name: Prepare the shared package for Console Functions
-        if: ${{ !inputs.sync_access && !inputs.sync_event_mount }}
+        if: ${{ !inputs.sync_access && !inputs.sync_event_mount && !inputs.sync_publisher }}
         run: |
           npm run prepare:functions
           node scripts/prepare-functions.cjs --copy
       - name: Install capacity check dependencies
-        if: ${{ !inputs.sync_access && !inputs.sync_event_mount }}
+        if: ${{ !inputs.sync_access && !inputs.sync_event_mount && !inputs.sync_publisher }}
         run: npm ci --ignore-scripts --workspace packages/shared --workspace console/functions --include-workspace-root=false
       - name: Authenticate the capacity check to Google Cloud
-        if: ${{ !inputs.sync_access && !inputs.sync_event_mount }}
+        if: ${{ !inputs.sync_access && !inputs.sync_event_mount && !inputs.sync_publisher }}
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.WIF_PROVIDER }}
           service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
       - name: Check capacity before provisioning
-        if: ${{ !inputs.sync_access && !inputs.sync_event_mount }}
+        if: ${{ !inputs.sync_access && !inputs.sync_event_mount && !inputs.sync_publisher }}
         env:
           APPLICATION_ID: ${{ inputs.application_id }}
           PROVISION_ATTEMPT_ID: ${{ inputs.attempt_id }}
@@ -209,6 +219,7 @@ jobs:
           APPLICATION_ID: ${{ inputs.application_id }}
           SYNC_ACCESS: ${{ inputs.sync_access }}
           SYNC_EVENT_MOUNT: ${{ inputs.sync_event_mount }}
+          SYNC_PUBLISHER: ${{ inputs.sync_publisher }}
           TEST_MODE: ${{ inputs.test_mode }}
           CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
           CONSOLE_CLIENT_ROUTE_MAP_BUCKET: ${{ vars.CONSOLE_CLIENT_ROUTE_MAP_BUCKET }}
@@ -228,6 +239,8 @@ jobs:
             node scripts/provision-client.cjs --application "$APPLICATION_ID" --sync-access
           elif [ "$SYNC_EVENT_MOUNT" = "true" ]; then
             node scripts/provision-client.cjs --application "$APPLICATION_ID" --sync-event-mount
+          elif [ "$SYNC_PUBLISHER" = "true" ]; then
+            node scripts/provision-client.cjs --application "$APPLICATION_ID" --sync-publisher
           elif [ "$TEST_MODE" = "true" ]; then
             node scripts/provision-client.cjs --application "$APPLICATION_ID" --test-mode
           else
@@ -236,7 +249,7 @@ jobs:
       - name: Record a run that stopped
         # A timeout or a cancel never reaches the script's own failure record.
         # This also runs after a failure the script recorded, and then does nothing.
-        if: ${{ (failure() || cancelled()) && steps.auth.outcome == 'success' && !inputs.sync_access && !inputs.sync_event_mount }}
+        if: ${{ (failure() || cancelled()) && steps.auth.outcome == 'success' && !inputs.sync_access && !inputs.sync_event_mount && !inputs.sync_publisher }}
         env:
           APPLICATION_ID: ${{ inputs.application_id }}
           PROVISION_ATTEMPT_ID: ${{ inputs.attempt_id }}
@@ -249,7 +262,7 @@ jobs:
   enroll-auto-deploy:
     name: Enroll automatic deployments
     needs: provision
-    if: ${{ github.event_name == 'workflow_dispatch' && needs.provision.result == 'success' && !inputs.test_mode && !inputs.sync_access && !inputs.sync_event_mount }}
+    if: ${{ github.event_name == 'workflow_dispatch' && needs.provision.result == 'success' && !inputs.test_mode && !inputs.sync_access && !inputs.sync_event_mount && !inputs.sync_publisher }}
     permissions:
       contents: read
       id-token: write
