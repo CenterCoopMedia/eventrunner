@@ -491,6 +491,9 @@ export default function Schedule() {
   const archived = eventIsArchived(eventConfig);
   const backIssue = activeDay ? isBackIssue(activeDay, eventConfig) : false;
   const hasAnySession = sessionsByDay.size > 0;
+  const activeDayDate = activeDay ? formatDayDate(activeDay, eventConfig.timezone, language) : null;
+  const cardDateIsHead = Boolean(cardLayout && activeDayDate && activeDayDate.toLocaleLowerCase(language)
+    .startsWith(publicDayName(activeDay, days, language).toLocaleLowerCase(language)));
   const nameplate = buildNameplate(eventConfig, { language });
   const dateline = [nameplate.dates, nameplate.edition].filter(Boolean).join(' · ');
   const eventZoneLabel = activeDay
@@ -857,11 +860,11 @@ export default function Schedule() {
                 variant="folio"
                 level={2}
                 id={`day-${activeDay.id}`}
-                // The cards say the day once: the date is the head, and the
-                // folio keeps only what is not the date (#2055).
-                title={cardLayout
-                  ? formatDayDate(activeDay, eventConfig.timezone, language) || publicDayName(activeDay, days, language)
-                  : publicDayName(activeDay, days, language)}
+                // The cards say the day once (#2055): where the date already
+                // opens with the day's name ("Thursday, June 10"), the date is
+                // the head; a configured name ("Day one") keeps the head and
+                // the date stays on the folio.
+                title={cardDateIsHead ? activeDayDate : publicDayName(activeDay, days, language)}
                 folio={
                   <>
                     {/* "PLATE III · SATURDAY 14 MARCH" (visual story, Field
@@ -871,7 +874,7 @@ export default function Schedule() {
                         only where the page is a plate book: the token, not a
                         theme test in here, decides that. */}
                     <PlateNumber position={days.indexOf(activeDay) + 1} />
-                    {!cardLayout && formatDayDate(activeDay, eventConfig.timezone, language) ? (
+                    {!cardDateIsHead && formatDayDate(activeDay, eventConfig.timezone, language) ? (
                       <time dateTime={activeDay.date}>
                         {formatDayDate(activeDay, eventConfig.timezone, language)}
                       </time>
@@ -881,7 +884,7 @@ export default function Schedule() {
                         (brief §2.4). */}
                     {backIssue ? (
                       <>
-                        {!cardLayout && formatDayDate(activeDay, eventConfig.timezone, language) ? ' · ' : null}
+                        {!cardDateIsHead && formatDayDate(activeDay, eventConfig.timezone, language) ? ' · ' : null}
                         {text('Back issue', 'Archivo')}
                       </>
                     ) : null}

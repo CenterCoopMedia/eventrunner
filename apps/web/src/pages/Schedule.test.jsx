@@ -1539,8 +1539,11 @@ describe('the session-card layout', () => {
     expect(screen.getByRole('heading', { name: '[Fixture] Day two' })).toBeInTheDocument();
     expect(container.querySelector('.schedule-day-mark')).toHaveTextContent('2');
     // The day is said once: the head is the date, and no folio repeats it.
+    // A configured name keeps the head, with the date once on the folio.
     const section = container.querySelector('section.schedule-day--cards');
     const head = section.querySelector('h2');
+    expect(head).toHaveTextContent('Day two');
     expect(within(section).getAllByText(head.textContent)).toHaveLength(1);
+    expect(section.querySelector(`time[datetime="${tracked.days[1].date}"]`)).not.toBeNull();
   });
 });

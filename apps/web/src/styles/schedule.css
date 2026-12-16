@@ -159,6 +159,11 @@
   [data-movement] .schedule-screen--cards {
     --schedule-stick: var(--site-top-block-size, 0px);
   }
+  /* A link to a session or a talk (/schedule#id) lands below the header
+     and the bar, not under them. */
+  .schedule-screen--cards [id] {
+    scroll-margin-block-start: calc(var(--schedule-stick) + var(--schedule-bar-block-size, 10rem) + var(--space-sm));
+  }
   .schedule-screen--cards .schedule-bar {
     position: sticky;
     inset-block-start: var(--schedule-stick);
