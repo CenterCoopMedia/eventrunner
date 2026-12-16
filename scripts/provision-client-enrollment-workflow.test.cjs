@@ -38,7 +38,7 @@ test('the capacity check runs in the trusted guard before the job that creates s
   assert.match(guard, /environment: provisioning/);
   assert.match(guard, /Refuse to run outside refs\/heads\/main[\s\S]*Authenticate the capacity check[\s\S]*--check-capacity/);
   assert.match(guard, /prepare-functions\.cjs --copy[\s\S]*Install capacity check dependencies/);
-  assert.match(guard, /name: Check capacity before provisioning\n\s+if: \$\{\{ !inputs\.sync_access && !inputs\.sync_event_mount \}\}/);
+  assert.match(guard, /name: Check capacity before provisioning\n\s+if: \$\{\{ !inputs\.sync_access && !inputs\.sync_event_mount && !inputs\.sync_publisher \}\}/);
   assert.match(workflow, /provision:\n\s+name: Build the site\n\s+needs: guard\n/);
 });
 
@@ -49,6 +49,16 @@ test('existing-site access sync uses the provisioner identity without build fina
   assert.ok(stopped.includes('!inputs.sync_access'));
   assert.ok(enrollment.includes('!inputs.sync_access'));
   assert.match(workflow, /Sync access \{0\}/);
+});
+
+test('publisher setup runs alone as the provisioner, without capacity, build records or enrollment', () => {
+  assert.match(workflow, /sync_publisher:\s+description: [^\n]+\s+required: false\s+type: boolean\s+default: false/);
+  assert.match(workflow, /elif \[ "\$SYNC_PUBLISHER" = "true" \]; then\s+node scripts\/provision-client\.cjs --application "\$APPLICATION_ID" --sync-publisher/);
+  assert.match(workflow, /if \[ "\$SYNC_PUBLISHER" = "true" \] && \{ \[ "\$TEST_MODE" = "true" \] \|\| \[ "\$SYNC_ACCESS" = "true" \] \|\| \[ "\$SYNC_EVENT_MOUNT" = "true" \]; \}; then/);
+  const stopped = workflow.match(/- name: Record a run that stopped([\s\S]*?)(?=\n\n {2}enroll-auto-deploy:)/)?.[1] || '';
+  assert.ok(stopped.includes('!inputs.sync_publisher'));
+  assert.ok(enrollment.includes('!inputs.sync_publisher'));
+  assert.match(workflow, /Set up the site publisher \{0\}/);
 });
 
 test('enrollment uses the existing trusted identity and exposes only its App key', () => {

@@ -20,7 +20,7 @@ const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { acceptInvite, inviteMember } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
 const { getTeam } = require('../console/functions/src/organizations.cjs');
-const { SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, syncAccess, syncEventMount, syncTeams } = require('./provision-client.cjs');
+const { PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, syncAccess, syncEventMount, syncPublisher, syncTeams } = require('./provision-client.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
 
@@ -116,6 +116,9 @@ function fakeCloud(options = {}) {
     ownershipState: options.ownershipState || null,
     domainIssues: options.domainIssues || [],
     httpsServing: options.httpsServing ?? true,
+    jobs: {},
+    publisherRepository: null,
+    iamRefused: options.iamRefused || null,
   };
   const calls = [];
   const hasDns = (type, name) => state.dns.some((r) => r.type === type && r.name === name);
@@ -147,6 +150,10 @@ function fakeCloud(options = {}) {
       return answer({ version: 3, etag: 'e', bindings: state.policies[`${url.host}${p.replace(':getIamPolicy', '')}`] || [] });
     }
     if (p.endsWith(':setIamPolicy')) {
+      // A caller without setIamPolicy on the resource, as an Editor is.
+      if (state.iamRefused && p.includes(state.iamRefused)) {
+        return answer({ error: { message: 'Permission denied on resource', status: 'PERMISSION_DENIED' } }, 403);
+      }
       if (state.policyRefusals > 0) {
         state.policyRefusals -= 1;
         return answer({ error: { message: 'Service account does not exist.' } }, 400);
@@ -175,6 +182,14 @@ function fakeCloud(options = {}) {
       return answer({ billingAccountName: state.billing });
     }
     if (url.host === 'serviceusage.googleapis.com') {
+      const one = /^\/v1\/projects\/[^/]+\/services\/([a-z.]+)(:enable)?$/.exec(p);
+      if (one) {
+        if (one[2]) {
+          state.services.add(one[1]);
+          return done();
+        }
+        return answer({ name: p, state: state.services.has(one[1]) ? 'ENABLED' : 'DISABLED' });
+      }
       if (p.endsWith(':batchEnable')) {
         if (body.serviceIds.length > 20) return answer({ error: { message: 'SU_MAX_BATCH_SIZE_EXCEEDED' } }, 400);
         state.batches.push(body.serviceIds);
@@ -275,6 +290,19 @@ function fakeCloud(options = {}) {
       }
       const email = p.split('/').at(-1);
       return state.accounts.has(email) ? answer({ name: p, projectId: PROJECT, email }) : answer({}, 404);
+    }
+    if (url.host === 'run.googleapis.com') {
+      if (method === 'POST' && p.endsWith('/jobs')) {
+        const name = `${p}/${url.searchParams.get('jobId')}`;
+        state.jobs[name] = body;
+        return done(body);
+      }
+      return state.jobs[p] ? answer(state.jobs[p]) : answer({}, 404);
+    }
+    if (url.host === 'artifactregistry.googleapis.com' && (p.endsWith('/run-of-show') || url.searchParams.get('repositoryId') === 'run-of-show')) {
+      if (method === 'GET') return state.publisherRepository ? answer(state.publisherRepository) : answer({}, 404);
+      state.publisherRepository = { ...body, path: p };
+      return done();
     }
     if (url.host === 'artifactregistry.googleapis.com') {
       if (method === 'GET') return state.repository ? answer(state.repository) : answer({}, 404);
@@ -1612,6 +1640,124 @@ test('existing-site access sync refuses mismatched application, build and projec
     await existingSite(fake, setupOptions);
     assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), code, label);
     assert.equal(fake.calls.some((call) => call.url.includes(':getIamPolicy') || call.url.includes(':setIamPolicy')), false, label);
+  }
+});
+
+const PUBLISHER = `site-publisher@${PROJECT}.iam.gserviceaccount.com`;
+const PROJECT_KEY = `cloudresourcemanager.googleapis.com/v3/projects/${PROJECT}`;
+const PUBLISHER_KEY = `iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${PUBLISHER}`;
+const jobKey = (region = 'us-central1') => `run.googleapis.com/v2/projects/${PROJECT}/locations/${region}/jobs/site-publisher`;
+const quiet = (fake) => ({ ...fake.deps, log: { log() {}, error() {}, warn() {} } });
+
+async function builtSite(fake, { variables = {}, record = {} } = {}) {
+  await existingSite(fake, { record: { resources: { environment: 'nclocal' }, ...record } });
+  fake.state.environment = { name: 'nclocal' };
+  fake.state.variables = {
+    EVENTRUNNER_REQUEST_ID: 'a1',
+    EVENT_FIREBASE_PROJECT_ID: PROJECT,
+    WIF_SERVICE_ACCOUNT: DEPLOY,
+    EVENT_SITE_PUBLISHER_ENABLED: 'false',
+    ...variables,
+  };
+}
+
+const writesOf = (calls) => calls.filter((call) => call.method !== 'GET' && !policyCall(call, 'get')
+  && !call.url.endsWith('/access_tokens') && !call.url.includes(':testIamPermissions'));
+
+test('publisher setup makes the runbook 9.1 account, grants, registry and job, then turns the publisher on', async () => {
+  const fake = setup();
+  await builtSite(fake);
+  fake.state.policies[PROJECT_KEY] = [{ role: 'roles/datastore.user', members: [`serviceAccount:${COMPUTE}`] }];
+  const appBefore = fake.db.read('applications/a1');
+  const buildBefore = fake.db.read('console_builds/a1');
+
+  assert.equal(await syncPublisher({ appId: 'a1', deps: fake.deps }), 0);
+
+  assert.ok(fake.state.accounts.has(PUBLISHER));
+  assert.ok(fake.state.services.has('run.googleapis.com') && fake.state.services.has('artifactregistry.googleapis.com'));
+  const project = bindingsOf(fake, PROJECT_KEY);
+  for (const role of PUBLISHER_ROLES) assert.ok(holds(project, role, `serviceAccount:${PUBLISHER}`), role);
+  assert.deepEqual(project.filter((b) => b.members.includes(`serviceAccount:${PUBLISHER}`)).map((b) => b.role).sort(), [...PUBLISHER_ROLES].sort(),
+    'the publisher holds the four roles and nothing more');
+  assert.ok(holds(project, 'roles/datastore.user', `serviceAccount:${COMPUTE}`), 'existing bindings stay');
+  assert.deepEqual(bindingsOf(fake, PUBLISHER_KEY), [{ role: 'roles/iam.serviceAccountUser', members: [`serviceAccount:${DEPLOY}`] }]);
+  assert.deepEqual(bindingsOf(fake, jobKey()), [{ role: 'roles/run.jobsExecutorWithOverrides', members: [`serviceAccount:${COMPUTE}`] }]);
+  assert.match(fake.state.publisherRepository.path, new RegExp(`/projects/${PROJECT}/locations/us-central1/repositories$`));
+  assert.equal(fake.state.publisherRepository.format, 'DOCKER');
+  const job = fake.state.jobs[`/v2/projects/${PROJECT}/locations/us-central1/jobs/site-publisher`].template.template;
+  assert.equal(job.serviceAccount, PUBLISHER);
+  assert.equal(job.maxRetries, 0);
+  assert.deepEqual(job.containers[0].command, ['/bin/false']);
+  assert.equal(fake.state.variables.EVENT_SITE_PUBLISHER_ENABLED, 'true');
+  assert.equal(fake.state.variables.EVENT_PUBLISHER_SERVICE_ACCOUNT, PUBLISHER);
+  assert.equal(fake.state.runs.length, 0, 'no deploy');
+  assert.deepEqual(fake.db.read('applications/a1'), appBefore);
+  assert.deepEqual(fake.db.read('console_builds/a1'), buildBefore);
+
+  const before = fake.calls.length;
+  assert.equal(await syncPublisher({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(writesOf(fake.calls.slice(before)), [], 'a second run changes nothing');
+});
+
+test('publisher setup keeps the publisher off when the provider refuses a grant', async () => {
+  for (const refused of [`/projects/${PROJECT}:setIamPolicy`, `/serviceAccounts/${PUBLISHER}:setIamPolicy`, '/jobs/site-publisher:setIamPolicy']) {
+    const fake = setup({ cloud: { iamRefused: refused } });
+    await builtSite(fake);
+    assert.equal(await syncPublisher({ appId: 'a1', deps: quiet(fake) }), 1, refused);
+    assert.equal(fake.state.variables.EVENT_SITE_PUBLISHER_ENABLED, 'false', refused);
+    assert.equal(fake.state.variables.EVENT_PUBLISHER_SERVICE_ACCOUNT, undefined, refused);
+  }
+});
+
+test('publisher setup fails when a grant does not read back', async () => {
+  const fake = setup();
+  await builtSite(fake);
+  const fetch = fake.deps.fetch;
+  fake.deps.fetch = async (address, init) => {
+    const response = await fetch(address, init);
+    if (address.endsWith('/jobs/site-publisher:setIamPolicy')) fake.state.policies[jobKey()] = [];
+    return response;
+  };
+  assert.equal(await syncPublisher({ appId: 'a1', deps: quiet(fake) }), 1);
+  assert.equal(fake.state.variables.EVENT_SITE_PUBLISHER_ENABLED, 'false');
+});
+
+test('publisher setup follows the environment region and functions account', async () => {
+  const runtime = `functions-runtime@${PROJECT}.iam.gserviceaccount.com`;
+  const fake = setup();
+  await builtSite(fake, { variables: { EVENT_FIREBASE_REGION: 'us-east1', EVENT_FUNCTIONS_SERVICE_ACCOUNT: runtime } });
+  assert.equal(await syncPublisher({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(bindingsOf(fake, jobKey('us-east1')), [{ role: 'roles/run.jobsExecutorWithOverrides', members: [`serviceAccount:${runtime}`] }]);
+  assert.match(fake.state.publisherRepository.path, /\/locations\/us-east1\/repositories$/);
+});
+
+test('publisher setup refuses a request, project or environment that do not match before any IAM call', async () => {
+  const cases = [
+    ['unfinished application', 2, async (fake) => { await builtSite(fake); await fake.db.doc('applications/a1').update({ status: 'building' }); }],
+    ['unfinished build', 2, (fake) => builtSite(fake, { record: { state: 'running' } })],
+    ['no environment on the record', 1, (fake) => builtSite(fake, { record: { resources: { environment: '' } } })],
+    ['other project owner', 1, async (fake) => { await builtSite(fake); fake.state.project.labels = { 'eventrunner-request': 'other' }; }],
+    ['environment of another request', 1, (fake) => builtSite(fake, { variables: { EVENTRUNNER_REQUEST_ID: 'other' } })],
+    ['environment of another project', 1, (fake) => builtSite(fake, { variables: { EVENT_FIREBASE_PROJECT_ID: 'er-other-project' } })],
+    ['environment deploying as another account', 1, (fake) => builtSite(fake, { variables: { WIF_SERVICE_ACCOUNT: 'x@other.iam.gserviceaccount.com' } })],
+    ['bad region', 1, (fake) => builtSite(fake, { variables: { EVENT_FIREBASE_REGION: '../x' } })],
+  ];
+  for (const [label, code, arrange] of cases) {
+    const fake = setup();
+    await arrange(fake);
+    assert.equal(await syncPublisher({ appId: 'a1', deps: quiet(fake) }), code, label);
+    assert.equal(fake.calls.some((call) => policyCall(call, 'get') || policyCall(call, 'set')), false, label);
+    assert.equal(fake.state.variables.EVENT_SITE_PUBLISHER_ENABLED, 'false', label);
+  }
+});
+
+test('the publisher setup runs from the command line alone', async () => {
+  const fake = setup();
+  await builtSite(fake);
+  assert.equal(await main(['--application', 'a1', '--sync-publisher'], fake.deps.env, () => fake.deps), 0);
+  assert.equal(fake.state.variables.EVENT_SITE_PUBLISHER_ENABLED, 'true');
+  for (const other of ['--sync-access', '--sync-event-mount', '--test-mode', '--mark-stopped', '--enroll-auto-deploy', '--guard-attempt', '--check-capacity']) {
+    assert.equal(parseArgs(['--application', 'a1', '--sync-publisher', other]), null, other);
   }
 });
 

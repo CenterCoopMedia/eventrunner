@@ -13,6 +13,7 @@
  *   node scripts/provision-client.cjs --application <id> --restore-auto-deploy
  *   node scripts/provision-client.cjs --application <id> --sync-access
  *   node scripts/provision-client.cjs --application <id> --sync-event-mount
+ *   node scripts/provision-client.cjs --application <id> --sync-publisher
  *   node scripts/provision-client.cjs --sync-teams
  *
  * Each step reads the current state and does nothing when it is already right,
@@ -80,6 +81,7 @@ const FIRESTORE = 'https://firestore.googleapis.com/v1';
 const IDENTITY = 'https://identitytoolkit.googleapis.com';
 const IAM = 'https://iam.googleapis.com/v1';
 const ARTIFACTS = 'https://artifactregistry.googleapis.com/v1';
+const RUN = 'https://run.googleapis.com/v2';
 const CLOUDFLARE = 'https://api.cloudflare.com/client/v4';
 const POSTMARK = 'https://api.postmarkapp.com';
 const STRIPE = 'https://api.stripe.com/v1';
@@ -189,6 +191,22 @@ const WIF_MAPPING = Object.freeze({
 });
 
 const ARTIFACT_REPOSITORY = 'gcf-artifacts';
+
+// The site publisher (docs/DEPLOY_RUNBOOK.md §9.1). deploy-client.yml names
+// the same repository and job. The job's own account holds these roles and
+// nothing more: they are the whole reach of a compromised publisher image.
+const PUBLISHER_ACCOUNT = 'site-publisher';
+const PUBLISHER_REPOSITORY = 'run-of-show';
+const PUBLISHER_JOB = 'site-publisher';
+const PUBLISHER_ROLES = Object.freeze([
+  'roles/datastore.user',
+  'roles/firebasehosting.admin',
+  'roles/storage.objectViewer',
+  'roles/serviceusage.serviceUsageConsumer',
+]);
+const PUBLISHER_SERVICES = Object.freeze(['run.googleapis.com', 'artifactregistry.googleapis.com']);
+const PLACEHOLDER_IMAGE = 'us-docker.pkg.dev/cloudrun/container/job:latest';
+const DEFAULT_REGION = 'us-central1';
 const CLEANUP_POLICY = 'firebase-functions-cleanup';
 const CLEANUP_OLDER_THAN = '86400s';
 
@@ -393,8 +411,9 @@ const policyHolds = (bindings, { role, member }) => bindings.some((binding) => (
   binding.role === role && !binding.condition && binding.members?.includes(member)
 ));
 
-async function readPolicy(ctx, label, resource, { readJson = {}, readQuery = '' } = {}) {
-  return google(ctx, `${label}: read`, `${resource}:getIamPolicy${readQuery}`, { method: 'POST', json: readJson, readOnly: true });
+async function readPolicy(ctx, label, resource, { readVia = 'POST', readJson = {}, readQuery = '' } = {}) {
+  const url = `${resource}:getIamPolicy${readQuery}`;
+  return google(ctx, `${label}: read`, url, readVia === 'GET' ? {} : { method: 'POST', json: readJson, readOnly: true });
 }
 
 async function requirePolicyGrants(ctx, label, resource, wanted, options = {}) {
@@ -2511,46 +2530,63 @@ async function markStopped({ appId, runId, deps }) {
  * request before this writes the existing compute account's policy.
  * @returns {Promise<number>} the exit code
  */
-async function syncAccess({ appId, deps }) {
+/**
+ * One completed client's request, build record and project, checked before
+ * any repair touches it. Returns `{ code }` when the request is not one this
+ * run may touch, otherwise a context for `google()`.
+ */
+async function builtClient(label, appId, deps) {
   const { db, log } = deps;
   const [appSnap, recordSnap] = await Promise.all([
     db.collection('applications').doc(appId).get(),
     db.collection(BUILD_COLLECTION).doc(appId).get(),
   ]);
   if (!appSnap.exists) {
-    log.error(`access sync: request ${appId} does not exist`);
-    return 2;
+    log.error(`${label}: request ${appId} does not exist`);
+    return { code: 2 };
   }
   if (!CONSOLE_REQUEST_GROUPS.built.includes(appSnap.data().status)) {
-    log.error(`access sync: request ${appId} is not ready or launched`);
-    return 2;
+    log.error(`${label}: request ${appId} is not ready or launched`);
+    return { code: 2 };
   }
   if (!recordSnap.exists) {
-    log.error(`access sync: request ${appId} has no build record`);
-    return 2;
+    log.error(`${label}: request ${appId} has no build record`);
+    return { code: 2 };
   }
   const record = recordSnap.data();
   if (record.appId !== appId || record.state !== 'done') {
-    log.error(`access sync: request ${appId} has no matching completed build`);
-    return 2;
+    log.error(`${label}: request ${appId} has no matching completed build`);
+    return { code: 2 };
   }
   const savedProjectId = record.resources?.projectId;
   const projectId = normalizeProjectId(savedProjectId);
   if (!projectId || projectId !== savedProjectId) {
-    log.error(`access sync: request ${appId} has no valid saved project`);
-    return 2;
+    log.error(`${label}: request ${appId} has no valid saved project`);
+    return { code: 2 };
   }
+  return { ctx: { appId, projectId, deps, resources: record.resources } };
+}
 
-  const ctx = { appId, projectId, deps };
+/** Read the client project and check it was made for this request. */
+async function requireOwnProject(ctx, label) {
+  const { appId, projectId } = ctx;
+  const project = await google(ctx, `${label}: read the project`, projectResource(ctx));
+  const number = typeof project.name === 'string' ? project.name.match(/^projects\/(\d+)$/)?.[1] : null;
+  if (project.projectId !== projectId || project.labels?.[OWNER_LABEL] !== ownerLabel(appId)) {
+    throw new Error(`project ${projectId} was not made for this request`);
+  }
+  if (project.state !== 'ACTIVE') throw new Error(`project ${projectId} is ${project.state || 'unknown'}`);
+  if (!number) throw new Error(`project ${projectId} has no valid project number`);
+  ctx.projectNumber = number;
+}
+
+async function syncAccess({ appId, deps }) {
+  const { log } = deps;
+  const { code, ctx } = await builtClient('access sync', appId, deps);
+  if (!ctx) return code;
+  const { projectId } = ctx;
   try {
-    const project = await google(ctx, 'access sync: read the project', projectResource(ctx));
-    const number = typeof project.name === 'string' ? project.name.match(/^projects\/(\d+)$/)?.[1] : null;
-    if (project.projectId !== projectId || project.labels?.[OWNER_LABEL] !== ownerLabel(appId)) {
-      throw new Error(`project ${projectId} was not made for this request`);
-    }
-    if (project.state !== 'ACTIVE') throw new Error(`project ${projectId} is ${project.state || 'unknown'}`);
-    if (!number) throw new Error(`project ${projectId} has no valid project number`);
-    ctx.projectNumber = number;
+    await requireOwnProject(ctx, 'access sync');
 
     const compute = computeAccount(ctx);
     const resource = accountResource(ctx, compute);
@@ -2570,6 +2606,109 @@ async function syncAccess({ appId, deps }) {
     return 0;
   } catch (err) {
     log.error(`access sync: request ${appId} failed:`, err.message);
+    return 1;
+  }
+}
+
+/**
+ * Turn the site publisher on for one completed client (docs/DEPLOY_RUNBOOK.md
+ * §9.1). Only the provisioner owns a client project, so only it can make the
+ * IAM grants. Every part reads first and writes only what is missing, so a
+ * second run changes nothing. It does not deploy: the next Deploy of `main`
+ * builds the publisher image and puts it on the job.
+ * @returns {Promise<number>} the exit code
+ */
+async function syncPublisher({ appId, deps }) {
+  const { log } = deps;
+  const { code, ctx } = await builtClient('publisher setup', appId, deps);
+  if (!ctx) return code;
+  const { projectId } = ctx;
+  const environment = ctx.resources?.environment;
+  try {
+    if (!environment) throw new Error('the build record names no deployment environment');
+    await requireOwnProject(ctx, 'publisher setup');
+    const target = await readEnvironment(ctx, environment);
+    const { existing, stored } = target;
+    if (!existing || stored.get(OWNER_VARIABLE) !== appId || stored.get('EVENT_FIREBASE_PROJECT_ID') !== projectId) {
+      throw new Error('the deployment environment does not match the request and project');
+    }
+    const region = stored.get('EVENT_FIREBASE_REGION') || DEFAULT_REGION;
+    const runtime = stored.get('EVENT_FUNCTIONS_SERVICE_ACCOUNT') || computeAccount(ctx);
+    if (!/^[a-z]+-[a-z]+\d+$/.test(region)) throw new Error('EVENT_FIREBASE_REGION is not a region');
+    if (!/^[a-z0-9-]+@[a-z0-9.-]+\.gserviceaccount\.com$/.test(runtime)) throw new Error('EVENT_FUNCTIONS_SERVICE_ACCOUNT is not a service account');
+    const deployEmail = `${DEPLOY_ACCOUNT}@${projectId}.iam.gserviceaccount.com`;
+    if (stored.get('WIF_SERVICE_ACCOUNT') !== deployEmail) throw new Error('the environment does not deploy as this project\'s deploy account');
+    const publisherEmail = `${PUBLISHER_ACCOUNT}@${projectId}.iam.gserviceaccount.com`;
+    const notes = [];
+
+    for (const service of PUBLISHER_SERVICES) {
+      const url = `${USAGE}/projects/${ctx.projectNumber}/services/${service}`;
+      if ((await google(ctx, `read ${service}`, url)).state === 'ENABLED') continue;
+      await finish(ctx, `enable ${service}`, USAGE, await google(ctx, `enable ${service}`, `${url}:enable`, { method: 'POST', json: {} }));
+      notes.push(`enabled ${service}`);
+    }
+
+    const account = accountResource(ctx, publisherEmail);
+    if (!(await google(ctx, 'read the publisher account', account, { allow: [404] }))) {
+      await createAndRead(
+        () => google(ctx, 'create the publisher account', `${IAM}/projects/${projectId}/serviceAccounts`, {
+          method: 'POST',
+          json: { accountId: PUBLISHER_ACCOUNT, serviceAccount: { displayName: `Event Runner site publisher (${environment})` } },
+        }),
+        () => google(ctx, 'confirm the publisher account', account, { visibleAfterCreate: true }),
+      );
+      notes.push('created the publisher account');
+    }
+
+    const projectGrants = PUBLISHER_ROLES.map((role) => ({ role, member: serviceAccount(publisherEmail) }));
+    const projectRead = { readJson: { options: { requestedPolicyVersion: 3 } } };
+    if (await grant(ctx, 'publisher project roles', projectResource(ctx), projectGrants, projectRead)) notes.push('granted the publisher project roles');
+    await requirePolicyGrants(ctx, 'publisher project roles', projectResource(ctx), projectGrants, projectRead);
+
+    const actAs = [{ role: 'roles/iam.serviceAccountUser', member: serviceAccount(deployEmail) }];
+    const accountRead = { readQuery: '?options.requestedPolicyVersion=3' };
+    if (await grant(ctx, 'act as the publisher account', account, actAs, accountRead)) notes.push('let deploy act as the publisher account');
+    await requirePolicyGrants(ctx, 'act as the publisher account', account, actAs, accountRead);
+
+    const repositories = `${ARTIFACTS}/projects/${projectId}/locations/${region}/repositories`;
+    if (!(await google(ctx, 'read the publisher repository', `${repositories}/${PUBLISHER_REPOSITORY}`, { allow: [404] }))) {
+      const op = await google(ctx, 'create the publisher repository', `${repositories}?repositoryId=${PUBLISHER_REPOSITORY}`, {
+        method: 'POST', json: { format: 'DOCKER', description: 'Run of Show site-publisher images' },
+      });
+      await finish(ctx, 'create the publisher repository', ARTIFACTS, op);
+      notes.push('created the publisher repository');
+    }
+
+    const jobs = `${RUN}/projects/${projectId}/locations/${region}/jobs`;
+    const job = `${jobs}/${PUBLISHER_JOB}`;
+    if (!(await google(ctx, 'read the publisher job', job, { allow: [404] }))) {
+      // A placeholder that fails if started. The first Deploy puts the image on it.
+      const op = await google(ctx, 'create the publisher job', `${jobs}?jobId=${PUBLISHER_JOB}`, {
+        method: 'POST',
+        json: { template: { template: {
+          containers: [{ image: PLACEHOLDER_IMAGE, command: ['/bin/false'] }],
+          maxRetries: 0,
+          serviceAccount: publisherEmail,
+        } } },
+      });
+      await finish(ctx, 'create the publisher job', RUN, op);
+      notes.push('created the publisher job');
+    }
+
+    const executor = [{ role: 'roles/run.jobsExecutorWithOverrides', member: serviceAccount(runtime) }];
+    const jobRead = { readVia: 'GET' };
+    if (await grant(ctx, 'publisher job executor', job, executor, jobRead)) notes.push('let the functions start the publisher job');
+    await requirePolicyGrants(ctx, 'publisher job executor', job, executor, jobRead);
+
+    const written = await writeEnvironmentVariables(ctx, target, {
+      EVENT_SITE_PUBLISHER_ENABLED: 'true',
+      EVENT_PUBLISHER_SERVICE_ACCOUNT: publisherEmail,
+    });
+    if (written) notes.push(`wrote ${written} environment variable${written === 1 ? '' : 's'}`);
+    log.log(`publisher setup: request ${appId} ${summary(notes)}. The next Deploy of main installs the publisher image.`);
+    return 0;
+  } catch (err) {
+    log.error(`publisher setup: request ${appId} failed:`, err.message);
     return 1;
   }
 }
@@ -2630,6 +2769,7 @@ function parseArgs(argv) {
     else if (argv[i] === '--restore-auto-deploy') args.restoreAutoDeploy = true;
     else if (argv[i] === '--sync-access') args.syncAccess = true;
     else if (argv[i] === '--sync-event-mount') args.syncEventMount = true;
+    else if (argv[i] === '--sync-publisher') args.syncPublisher = true;
     else if (argv[i] === '--if-purge-due') args.removeDue = true;
     else if (argv[i] === '--for-archive') args.forArchive = true;
     else if (argv[i] === '--confirm-site') args.confirmSite = argv[++i] || '';
@@ -2637,13 +2777,14 @@ function parseArgs(argv) {
   }
   const modes = [args.enrollAutoDeploy, args.removeAutoDeploy, args.restoreAutoDeploy].filter(Boolean).length;
   const enrollment = modes > 0;
+  const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher].filter(Boolean).length;
   return APP_ID_RE.test(args.appId) && !(enrollment && (args.testMode || args.markStopped))
-    && !(args.guardAttempt && (args.testMode || args.markStopped || enrollment || args.syncEventMount || args.syncAccess || args.removeDue || args.confirmSite !== undefined))
-    && !(args.checkCapacity && (args.guardAttempt || args.testMode || args.markStopped || enrollment || args.syncEventMount || args.syncAccess || args.removeDue || args.confirmSite !== undefined))
+    && !(args.guardAttempt && (args.testMode || args.markStopped || enrollment || syncs > 0 || args.removeDue || args.confirmSite !== undefined))
+    && !(args.checkCapacity && (args.guardAttempt || args.testMode || args.markStopped || enrollment || syncs > 0 || args.removeDue || args.confirmSite !== undefined))
     && modes <= 1
-    && !((args.syncAccess || args.syncEventMount)
+    && !(syncs > 0
       && (args.testMode || args.markStopped || enrollment || args.removeDue || args.confirmSite !== undefined))
-    && !(args.syncAccess && args.syncEventMount)
+    && syncs <= 1
     && (!args.removeDue || args.removeAutoDeploy)
     && (!args.forArchive || (args.removeAutoDeploy && !args.removeDue && args.confirmSite === undefined))
     && (args.confirmSite === undefined || (args.removeAutoDeploy && Boolean(args.confirmSite))) ? args : null;
@@ -2700,7 +2841,7 @@ function realDeps(env) {
 async function main(argv = process.argv.slice(2), env = process.env, makeDeps = realDeps) {
   const args = parseArgs(argv);
   if (!args) {
-    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --enroll-auto-deploy | --remove-auto-deploy [--confirm-site <name> | --if-purge-due | --for-archive] | --restore-auto-deploy | --sync-access | --sync-event-mount] | --sync-teams');
+    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --enroll-auto-deploy | --remove-auto-deploy [--confirm-site <name> | --if-purge-due | --for-archive] | --restore-auto-deploy | --sync-access | --sync-event-mount | --sync-publisher] | --sync-teams');
     return 2;
   }
   const deps = makeDeps(env);
@@ -2715,6 +2856,7 @@ async function main(argv = process.argv.slice(2), env = process.env, makeDeps = 
   if (args.enrollAutoDeploy || args.removeAutoDeploy || args.restoreAutoDeploy) return enrollAutoDeploy({ appId: args.appId, remove: args.removeAutoDeploy, removeDue: args.removeDue, forArchive: args.forArchive, restore: args.restoreAutoDeploy, confirmSite: args.confirmSite, deps });
   if (args.syncAccess) return syncAccess({ appId: args.appId, deps });
   if (args.syncEventMount) return syncEventMount({ appId: args.appId, deps });
+  if (args.syncPublisher) return syncPublisher({ appId: args.appId, deps });
   return provision({ appId: args.appId, testMode: args.testMode, deps });
 }
 
@@ -2728,4 +2870,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { COMPUTE_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, requiredRecords, syncAccess, syncEventMount, syncTeams };
+module.exports = { COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, requiredRecords, syncAccess, syncEventMount, syncPublisher, syncTeams };
