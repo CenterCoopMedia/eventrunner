@@ -517,9 +517,10 @@ function playIntro(root, html) {
   const animations = typeof intro.getAnimations === 'function' ? intro.getAnimations({ subtree: true }) : [];
   Promise.all(animations.map((animation) => animation.finished.catch(() => {}))).then(() => {
     if (!intro.isConnected) return;
-    intro.addEventListener('transitionend', remove, { once: true });
     intro.dataset.introState = 'leaving';
-    if (view.getComputedStyle(intro).transitionDuration.split(',').every((d) => parseFloat(d) === 0)) remove();
+    // Gone when its fade ends or is cancelled, or at once with no fade.
+    const fades = typeof intro.getAnimations === 'function' ? intro.getAnimations() : [];
+    Promise.all(fades.map((fade) => fade.finished.catch(() => {}))).then(remove);
   });
   return remove;
 }
@@ -648,15 +649,16 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
   // colour edit does not replay it.
   const introChoice = themeDoc?.loadingScreen;
   const introLogo = themeDoc?.logos?.primary;
+  const introMark = themeDoc?.logos?.mark;
   const introName = previewConfig.eventConfig?.name;
   const introHtml = useMemo(
     () => loadingScreenHtml({
-      theme: { loadingScreen: introChoice, logos: { primary: introLogo } },
+      theme: { loadingScreen: introChoice, logos: { primary: introLogo, mark: introMark } },
       eventName: introName,
       bucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ?? '',
       preview: true,
     }),
-    [introChoice, introLogo, introName],
+    [introChoice, introLogo, introMark, introName],
   );
   useEffect(() => {
     const stops = [playIntro(frameRoot, introHtml)];

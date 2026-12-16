@@ -57,9 +57,12 @@ const SCRIPT = `(() => {
     ended = true;
     observer.disconnect();
     if (!matchMedia('(prefers-reduced-motion: no-preference)').matches) { remove(); return; }
-    intro.addEventListener('transitionend', remove, { once: true });
     intro.dataset.introState = 'leaving';
-    if (getComputedStyle(intro).transitionDuration.split(',').every((d) => parseFloat(d) === 0)) remove();
+    // The fade is the intro's own transition. It is gone once that ends or
+    // is cancelled, and at once when no fade started (a print preview hides
+    // the intro, so it has none).
+    const fades = typeof intro.getAnimations === 'function' ? intro.getAnimations() : [];
+    Promise.all(fades.map((fade) => fade.finished.catch(() => {}))).then(remove);
   };
   const endNow = () => end(true);
   inputs.forEach((type) => addEventListener(type, endNow, { capture: true, passive: true }));
@@ -107,7 +110,7 @@ const MODE_LITERALS = Object.freeze({ light: "'light'", dark: "'dark'", system: 
 
 /**
  * The intro markup for a build, or '' when the site has not turned it on.
- * It shows the uploaded primary logo, the one the header draws, with the
+ * It shows the event's uploaded logo, the one the header draws, with the
  * event's name under it.
  *
  * With `preview`, it is the screen alone, for the Branding preview: that
@@ -120,8 +123,12 @@ const MODE_LITERALS = Object.freeze({ light: "'light'", dark: "'dark'", system: 
 export function loadingScreenHtml({ theme, eventName = '', bucket = '', site = '', preview = false }) {
   if (resolveSiteStyle(theme).loadingScreen !== 'logo') return '';
   const name = typeof eventName === 'string' ? eventName.trim() : '';
-  const logo = typeof theme?.logos?.primary === 'string' ? theme.logos.primary.trim() : '';
-  const uploaded = logo.split('/').length > 2 && bucket.trim();
+  // The uploaded primary logo, else the uploaded square mark, the order the
+  // header uses. A seeded placeholder is not the event's own logo.
+  const logo = [theme?.logos?.primary, theme?.logos?.mark]
+    .map((value) => (typeof value === 'string' ? value.trim() : ''))
+    .find((value) => value.split('/').length > 2) ?? '';
+  const uploaded = logo && bucket.trim();
   const src = uploaded
     ? `${STORAGE_ORIGIN}/v0/b/${encodeURIComponent(bucket.trim())}/o/${encodeURIComponent(logo)}?alt=media`
     : '';

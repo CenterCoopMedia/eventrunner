@@ -23,7 +23,7 @@ const CHOICES = {
   ],
   loadingScreen: [
     { value: 'off', name: 'None', summary: 'The page opens straight away.', shapes: PAGE },
-    { value: 'logo', name: 'Your logo', summary: 'Your logo turns in with the event name on a reader’s first page, while it loads. A scroll, tap or key skips it. The screen is built into the site: a change here, or to the logo or event name, reaches it at the next rebuild, not when you publish.', shapes: [[32, 16, 6, 0, 'dot'], [20, 26, 24]] },
+    { value: 'logo', name: 'Your logo', summary: 'Your logo turns in with the event name on a reader’s first page, while it loads. A scroll, tap or key skips it. The loading screen shows after the next site update.', shapes: [[32, 16, 6, 0, 'dot'], [20, 26, 24]] },
   ],
   cards: [
     { value: 'ruled', name: 'Ruled', summary: 'A thin line above each card, as now.', shapes: [0, 1, 2].flatMap((i) => [[5 + i * 19, 10, 16, 1], [5 + i * 19, 15, 12], [5 + i * 19, 21, 9]]) },
