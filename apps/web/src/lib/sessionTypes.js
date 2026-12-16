@@ -50,9 +50,11 @@ export function sessionTypeSlots(formats) {
 
 /**
  * A format as a chip says it, in sentence case ("Break", "Lightning talk"):
- * the first letter raised, the rest as the organizer typed it.
+ * an all-lowercase format has its first letter raised; a format the
+ * organizer cased themselves ("iOS workshop") is kept exactly as typed.
  */
 export function sessionTypeLabel(format, language = 'en') {
   if (typeof format !== 'string' || !format) return '';
+  if (format !== format.toLocaleLowerCase(language)) return format;
   return format.charAt(0).toLocaleUpperCase(language) + format.slice(1);
 }
