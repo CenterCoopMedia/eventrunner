@@ -9,6 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { PUBLIC_HTML_FILES, isPublicFile } = require('./lib/pages-public-files.cjs');
+const { pagesSite } = require('./lib/pages-site.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -31,7 +32,7 @@ function collectPublicFiles(source, current = source) {
   return files.sort();
 }
 
-function stagePages({ root = ROOT } = {}) {
+function stagePages({ root = ROOT, site = pagesSite() } = {}) {
   const source = path.join(root, 'docs');
   const output = path.join(root, 'dist', 'pages');
   const files = collectPublicFiles(source);
@@ -47,7 +48,29 @@ function stagePages({ root = ROOT } = {}) {
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.copyFileSync(path.join(source, file), destination);
   }
+  writeSitemap(output, files, site);
   return { output, files };
+}
+
+/**
+ * List every staged page that search engines may index, at the deployed
+ * address, and name the sitemap in robots.txt. Pages marked noindex (the
+ * legacy redirect stubs) stay out.
+ */
+function writeSitemap(output, files, site) {
+  const urls = files
+    .filter((file) => file.endsWith('index.html'))
+    .filter((file) => !/<meta name="robots" content="noindex/.test(fs.readFileSync(path.join(output, file), 'utf8')))
+    .map((file) => `${site.url}${file.slice(0, -'index.html'.length)}`);
+  const sitemap = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...urls.map((url) => `  <url><loc>${url}</loc></url>`),
+    '</urlset>',
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(output, 'sitemap.xml'), sitemap);
+  fs.writeFileSync(path.join(output, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${site.url}sitemap.xml\n`);
 }
 
 function main() {

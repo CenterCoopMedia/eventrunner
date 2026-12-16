@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { stagePages } = require('./stage-pages.cjs');
 const { PUBLIC_HTML_FILES, isPublicFile } = require('./lib/pages-public-files.cjs');
+const { parsePagesBaseUrl } = require('./lib/pages-site.cjs');
 
 function withSite(fn) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'stage-pages-'));
@@ -74,5 +75,20 @@ test('staging refuses symlinks and paths that escape the public source tree', ()
     fs.symlinkSync(path.join(root, 'docs', 'index.html'), path.join(root, 'docs', 'linked.html'));
     assert.throws(() => stagePages({ root }), /symbolic link/);
     assert.ok(!fs.existsSync(path.join(root, 'dist', 'pages')));
+  });
+});
+
+test('the sitemap lists indexable pages at the deployed address and robots.txt names it', () => {
+  withSite((root, write) => {
+    write('demo/stub/index.html', '<meta name="robots" content="noindex, follow">');
+    const site = parsePagesBaseUrl('https://eventrunner.org/');
+    const { output } = stagePages({ root, site });
+    const sitemap = fs.readFileSync(path.join(output, 'sitemap.xml'), 'utf8');
+    assert.match(sitemap, /<loc>https:\/\/eventrunner\.org\/<\/loc>/);
+    assert.match(sitemap, /<loc>https:\/\/eventrunner\.org\/features\/<\/loc>/);
+    assert.match(sitemap, /<loc>https:\/\/eventrunner\.org\/docs\/<\/loc>/);
+    assert.doesNotMatch(sitemap, /demo\/stub/);
+    assert.equal(fs.readFileSync(path.join(output, 'robots.txt'), 'utf8').match(/^Sitemap: (.+)$/m)[1],
+      'https://eventrunner.org/sitemap.xml');
   });
 });
