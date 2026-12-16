@@ -220,6 +220,14 @@
     flex: 1 0 100%;
   }
   .schedule-screen--cards .schedule-bar .schedule-facets[hidden] { display: none; }
+  /* The opened Filters is held under the viewport's height and scrolls
+     inside, so the sticky bar never covers the cards or puts a choice
+     out of reach. */
+  .schedule-screen--cards .schedule-bar__find .schedule-facets {
+    max-block-size: 60vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
   .schedule-screen--cards .schedule-bar .schedule-facet + .schedule-facet { margin-block-start: 0; }
   /* The format chips keep to one row and scroll sideways when there are
      many, so the sticky bar never grows tall enough to cover the cards. */
@@ -271,10 +279,6 @@
       padding: var(--space-xs);
       margin-inline: calc(-1 * var(--space-xs));
       flex-wrap: wrap;
-    }
-    .schedule-screen--cards .schedule-bar__find .schedule-facets {
-      max-block-size: 60vh;
-      overflow-y: auto;
     }
     .schedule-screen--cards .schedule-tools { margin-block-start: var(--space-2xs); }
   }
