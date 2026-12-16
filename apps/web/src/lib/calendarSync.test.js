@@ -236,7 +236,7 @@ describe('syncBookmarksToCalendar', () => {
       previous: { calendarId: 'kept' }, fetchImpl, onCalendarMissing: missing,
     });
     expect(result.calendarId).toBe('kept');
-    expect(result.failed).toBe(1);
+    expect(result).toMatchObject({ failed: 0, unconfirmed: 1 });
     expect(missing).not.toHaveBeenCalled();
     expect(fetchImpl.mock.calls.some(([url]) => url.endsWith('/calendars'))).toBe(false);
   });
@@ -414,7 +414,7 @@ describe('Calendar v3 reconciliation contract (issues 547 and 548)', () => {
     provider.events.set('old-b', marked('old-b'));
     provider.failures.set('DELETE /calendar/v3/calendars/c1/events/old-a', 503);
     const failed = await syncBookmarksToCalendar({ ...args, sessions: [], previous: migrated, fetchImpl: provider.fetchImpl });
-    expect(failed).toMatchObject({ deleted: 1, failed: 1 });
+    expect(failed).toMatchObject({ deleted: 1, failed: 0, unconfirmed: 1 });
     expect(provider.live().map((event) => event.id).sort()).toEqual(['old-a', 'personal']);
     provider.failures.clear();
     expect(await syncBookmarksToCalendar({ ...args, sessions: [], previous: failed, fetchImpl: provider.fetchImpl }))

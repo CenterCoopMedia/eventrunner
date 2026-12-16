@@ -66,7 +66,7 @@ it('serializes content edits during a pass, removes the final bookmark and retai
 });
 
 it('reports partial failures and repairs them on a manual retry without another grant', async () => {
-  const network = async (url, init) => init.method === 'POST' ? calendarResponse(503) : provider.fetchImpl(url, init);
+  const network = async (url, init) => init.method === 'POST' ? calendarResponse(429) : provider.fetchImpl(url, init);
   vi.stubGlobal('fetch', network);
   render(card());
   start();
@@ -78,6 +78,23 @@ it('reports partial failures and repairs them on a manual retry without another 
   await screen.findByText(/Your calendar is up to date/);
   expect(provider.live()).toHaveLength(1);
   expect(auth.grant).toHaveBeenCalledTimes(1);
+});
+
+it('reports a stored event whose response was lost and reconciles it on retry', async () => {
+  vi.stubGlobal('fetch', async (url, init) => {
+    const answer = await provider.fetchImpl(url, init);
+    if (init.method === 'POST') throw new TypeError('Connection lost');
+    return answer;
+  });
+  render(card());
+  start();
+  await screen.findByText(/calendar changes could not be confirmed/);
+  expect(screen.getByRole('status')).toHaveTextContent('Check your Google Calendar');
+  expect(provider.live()).toHaveLength(1);
+  vi.stubGlobal('fetch', provider.fetchImpl);
+  start();
+  await screen.findByText(/Your calendar is up to date/);
+  expect(provider.live()).toHaveLength(1);
 });
 
 it.each([
@@ -113,7 +130,7 @@ it('leaves a refused popup grant unwritten', async () => {
 });
 
 it('clears a missing calendar before a failed replacement and reuses the next successful creation', async () => {
-  vi.stubGlobal('fetch', async (url, init) => calendarResponse(init.method === 'GET' ? 404 : 503));
+  vi.stubGlobal('fetch', async (url, init) => calendarResponse(init.method === 'GET' ? 404 : 400));
   render(card());
   start();
   await screen.findByText(/could not be updated just now/);
