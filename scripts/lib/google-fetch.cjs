@@ -1,6 +1,7 @@
 'use strict';
 
 const { createRequire } = require('node:module');
+const { transportError } = require('../../console/functions/src/retryHttp.cjs');
 
 // The one HTTP boundary for every Google API call the pinned firebase-tools makes:
 // functions, Cloud Run invoker IAM, hosting, rules, indexes and the inventory
@@ -19,9 +20,16 @@ const MAX_QUOTA_ATTEMPTS = 3;
 // 16 seconds (30 seconds in all), Google's truncated exponential backoff for
 // temporary errors. Both failed deploys in #1950 (Dec. 11 and Dec. 13, 2026) lost
 // to a single 503 on one call (invoker IAM, then the inventory read) after the
-// deploy work itself had succeeded.
+// deploy work itself had succeeded. A read whose connection breaks (ECONNRESET,
+// EPIPE) got no answer, so it gets the same attempts: sending a read again is safe.
+// A write that loses its connection may have landed, so it fails at once.
 const MAX_ATTEMPTS = 5;
 const FIRST_BACKOFF_MS = 2000;
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function backoff(attempt) {
+  return FIRST_BACKOFF_MS * 2 ** (attempt - 1);
+}
 
 const GOOGLE_API_HOST = /(^|\.)googleapis\.com$/;
 
@@ -71,7 +79,21 @@ function createGoogleFetch(fetch, {
     // 503 before a 429 does not use up the quota retries.
     const attempts = { quota: 0, other: 0 };
     for (;;) {
-      const response = await dispatch(resource, options);
+      let response;
+      try {
+        response = await dispatch(resource, options);
+      } catch (error) {
+        if (!READ_METHODS.has(method) || !transportError(error) || options?.signal?.aborted) throw error;
+        const attempt = ++attempts.other;
+        const reason = error.cause?.code || error.name;
+        if (attempt >= MAX_ATTEMPTS) {
+          log.warn(`google api: no answer (${reason}) after ${attempt} attempts; giving up`);
+          throw error;
+        }
+        log.warn(`google api: no answer (${reason}), retry ${attempt}/${MAX_ATTEMPTS - 1} in ${backoff(attempt) / 1000}s`);
+        await wait(backoff(attempt));
+        continue;
+      }
       const quota = isPacedWrite && response.status === 429;
       // Pause every queued write at once, before this caller retries or gives up.
       if (quota) resumeAt = Math.max(resumeAt, now() + QUOTA_WAIT_MS);
@@ -88,9 +110,8 @@ function createGoogleFetch(fetch, {
       if (quota) {
         log.warn(`google api: write quota 429, retry ${attempt}/${limit - 1}; pausing writes for ${QUOTA_WAIT_MS / 1000}s`);
       } else {
-        const delay = FIRST_BACKOFF_MS * 2 ** (attempt - 1);
-        log.warn(`google api: temporary ${response.status}, retry ${attempt}/${limit - 1} in ${delay / 1000}s`);
-        await wait(delay);
+        log.warn(`google api: temporary ${response.status}, retry ${attempt}/${limit - 1} in ${backoff(attempt) / 1000}s`);
+        await wait(backoff(attempt));
       }
     }
   };

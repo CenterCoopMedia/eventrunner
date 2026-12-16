@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { once } = require('node:events');
 const { main, probe, runChecks } = require('./smoke-test.cjs');
+const { MAX_ATTEMPTS } = require('./lib/google-fetch.cjs');
 const { endpoints } = require('../.github/smoke-endpoints.json');
 const { createDeliveryWebhookHandler } = require('../functions/src/email/send.cjs');
 const { createTicketingWebhookHandler } = require('../functions/src/ticketing/webhook.cjs');
@@ -142,7 +143,10 @@ async function smokeServer(t, statuses) {
     const count = counts.get(req.url) || 0;
     counts.set(req.url, count + 1);
     const sequence = statuses[req.url] || [200];
-    res.writeHead(sequence[Math.min(count, sequence.length - 1)]);
+    const answer = sequence[Math.min(count, sequence.length - 1)];
+    // 'reset' drops the connection without an answer, as a broken socket does.
+    if (answer === 'reset') return req.socket.destroy();
+    res.writeHead(answer);
     res.end();
   });
   t.after(() => new Promise((resolve, reject) => {
@@ -226,6 +230,27 @@ test('persistent 500s time out naming only endpoints never ready', { timeout: 50
     `FAIL 500  ${base}/getSentEmail`,
     `FAIL 503  ${base}/sendOtpCode`,
   ]);
+});
+
+test('HTTP: a check whose connection breaks after readiness is sent again and passes', { timeout: 5000 }, async (t) => {
+  const { checks, counts } = await smokeServer(t, {
+    '/getSentEmail': [204, 'reset', 204],
+    '/sendOtpCode': [204, 'reset', 'reset', 204],
+  });
+  const waits = [];
+  assert.equal(await runChecks(checks, { wait: async (delay) => { waits.push(delay); } }), 0);
+  assert.equal(counts.get('/getSentEmail'), 3, 'readiness, the broken check, its repeat');
+  assert.equal(counts.get('/sendOtpCode'), 4, 'two breaks in a row are still sent again');
+  assert.equal(counts.get('/public'), 1);
+  assert.deepEqual(waits, [2000, 2000, 4000]);
+  assert.equal(console.error.mock.calls.length, 3, 'each repeat is logged');
+});
+
+test('HTTP: a check that never gets an answer fails after the bounded attempts', { timeout: 5000 }, async (t) => {
+  const { checks, counts, base } = await smokeServer(t, { '/getSentEmail': [204, 'reset'] });
+  assert.equal(await runChecks(checks, { wait: async () => {} }), 1);
+  assert.equal(counts.get('/getSentEmail'), 1 + MAX_ATTEMPTS);
+  assert.ok(console.log.mock.calls.some(({ arguments: [line] }) => line.startsWith(`FAIL ERR  ${base}/getSentEmail  (fetch failed)`)));
 });
 
 test('HTTP: a real 500 after readiness fails without retrying the check', { timeout: 5000 }, async (t) => {

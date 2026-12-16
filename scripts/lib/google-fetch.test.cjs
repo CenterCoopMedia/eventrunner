@@ -135,6 +135,10 @@ function sdkBoundary(t, statuses) {
   globalThis.fetch = createGoogleFetch(async (url) => {
     calls.push(url);
     const status = statuses[Math.min(calls.length, statuses.length) - 1];
+    // undici's rejection when the peer drops the connection mid-request.
+    if (status === 'reset') {
+      throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }) });
+    }
     return new Response(JSON.stringify({ error: { code: status, message: `sentinel ${status}` } }),
       { status, headers: { 'content-type': 'application/json' } });
   }, { pacedOrigins: [FUNCTIONS, RUN], now: () => clock,
@@ -160,6 +164,35 @@ test('repeated 503s fail after the bounded attempts with the status and Google m
   assert.equal(boundary.calls.length, MAX_ATTEMPTS);
   assert.deepEqual(boundary.waits.filter((delay) => delay !== 1500), [2000, 4000, 8000, 16000]);
   assert.match(boundary.logs.at(-1), /503 after 5 attempts/);
+});
+
+test('a read whose connection breaks is sent again and succeeds', async (t) => {
+  const boundary = sdkBoundary(t, ['reset', 200]);
+  const inventory = boundary.client('https://cloudfunctions.googleapis.com');
+  const response = await inventory.get('/v2/projects/demo/locations/-/functions');
+  assert.equal(response.status, 200);
+  assert.equal(boundary.calls.length, 2);
+  assert.deepEqual(boundary.waits, [2000]);
+  assert.match(boundary.logs[0], /no answer \(ECONNRESET\), retry 1\/4/);
+});
+
+test('a read that keeps losing its connection fails with the cause, and a write is never sent again', async () => {
+  const broken = () => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }) });
+  const calls = [];
+  const waits = [];
+  const logs = [];
+  const googleFetch = createGoogleFetch(async (url, options) => { calls.push(options?.method || 'GET'); throw broken(); },
+    { pacedOrigins: [FUNCTIONS, RUN], wait: async (delay) => { waits.push(delay); }, log: { warn: (line) => logs.push(line) } });
+  await assert.rejects(googleFetch(`${FUNCTIONS}/v2/projects/demo/locations/-/functions`), (error) => error.cause.code === 'EPIPE');
+  assert.equal(calls.length, MAX_ATTEMPTS);
+  assert.deepEqual(waits, [2000, 4000, 8000, 16000]);
+  assert.match(logs.at(-1), /no answer \(EPIPE\) after 5 attempts/);
+  calls.length = 0;
+  waits.length = 0;
+  await assert.rejects(googleFetch(`${RUN}/v1/projects/demo/locations/us-central1/services/fn:setIamPolicy`, { method: 'POST', body: '{}' }),
+    (error) => error.cause.code === 'EPIPE');
+  assert.deepEqual(calls, ['POST']);
+  assert.deepEqual(waits.filter((delay) => delay !== 1500), []);
 });
 
 test('a 403 fails at once and a non-Google host or stream body is never retried', async (t) => {

@@ -24,7 +24,9 @@ const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 const { setTimeout: sleep } = require('node:timers/promises');
 
+const { retryHttp, transportError } = require('../console/functions/src/retryHttp.cjs');
 const { parseArgv, unknownFlags } = require('./lib/args.cjs');
+const { MAX_ATTEMPTS, FIRST_BACKOFF_MS } = require('./lib/google-fetch.cjs');
 const { buildSmokeUrls } = require('./lib/deploy-matrix.cjs');
 
 const FLAGS = ['region', 'project-id', 'public-url', 'endpoints-file', 'help'];
@@ -45,26 +47,49 @@ function usage() {
   ].join('\n');
 }
 
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 /**
+ * One check. A read whose connection breaks (ECONNRESET, EPIPE) got no answer,
+ * so it is sent again, up to `attempts` times with the Google API backoff
+ * (scripts/lib/google-fetch.cjs). An answer, a timeout or a write is final.
+ *
  * @param {string} url
- * @param {{ method?: string, expectedStatus?: number, timeoutMs?: number }} [opts]
+ * @param {{ method?: string, expectedStatus?: number, timeoutMs?: number,
+ *           attempts?: number, wait?: (ms: number) => Promise<void> }} [opts]
  * @returns {Promise<{ url: string, ok: boolean, status: number|null, error: string|null }>}
  */
-async function probe(url, { method = 'GET', expectedStatus, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+async function probe(url, {
+  method = 'GET', expectedStatus, timeoutMs = REQUEST_TIMEOUT_MS, attempts = 1, wait = sleep,
+} = {}) {
+  let timedOut = false;
+  const send = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+    try {
+      const res = await fetch(url, { method, redirect: 'manual', signal: controller.signal });
+      return { status: res.status };
+    } finally {
+      clearTimeout(timer);
+      // This status-only check does not consume the response body.
+      controller.abort();
+    }
+  };
   try {
-    const res = await fetch(url, { method, redirect: 'manual', signal: controller.signal });
+    const { status } = await retryHttp(send, {
+      attempts: READ_METHODS.has(method) ? attempts : 1,
+      retryStatus: () => false,
+      retryError: (err) => !timedOut && transportError(err),
+      backoff: (attempt) => FIRST_BACKOFF_MS * 2 ** (attempt - 1),
+      sleep: wait,
+      onRetry: ({ attempt }) => console.error(`smoke-test: no answer from ${url}; attempt ${attempt} of ${attempts}`),
+    });
     // Only known POST-only webhooks have an expected 405 on OPTIONS.
-    const ok = res.status < 400 || res.status === expectedStatus;
-    return { url, ok, status: res.status, error: null };
+    const ok = status < 400 || status === expectedStatus;
+    return { url, ok, status, error: null };
   } catch (err) {
     return { url, ok: false, status: null,
-      error: controller.signal.aborted ? `request timed out after ${timeoutMs} ms` : err.message };
-  } finally {
-    clearTimeout(timer);
-    // This status-only check does not consume the response body.
-    controller.abort();
+      error: timedOut ? `request timed out after ${timeoutMs} ms` : err.message };
   }
 }
 
@@ -119,8 +144,9 @@ async function runChecks(checks, readinessOptions) {
 
   const results = [];
   for (const check of checks) {
-    // Run each check exactly once after every function has answered a preflight.
-    results.push(await probe(check.url, check));
+    // Run each check once after every function has answered a preflight. Only a
+    // broken connection is sent again; a real error answer is the result.
+    results.push(await probe(check.url, { ...check, attempts: MAX_ATTEMPTS, wait: readinessOptions?.wait }));
   }
 
   const failed = results.filter((r) => !r.ok);
