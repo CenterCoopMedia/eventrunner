@@ -1,6 +1,7 @@
 'use strict';
 
-// Option picks can move the heading face, and they live in the remaps.
+// Option picks can move the heading face, and they live in the remaps
+// (apps/web/src/presetRemapsPaths.test.js holds this require in place).
 require('shared/presetRemaps');
 const {
   THEME_FONT_STACKS,

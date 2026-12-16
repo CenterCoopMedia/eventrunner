@@ -46,12 +46,16 @@ describe('the preset remaps reach every path that resolves a style', () => {
     expect(tokens).not.toMatch(/require\('shared\/theme'\)/u);
   });
 
-  it('is never needed in Cloud Functions, which call no style resolver', () => {
-    // The functions bundle resolves palettes and contrast, which the catalog
-    // carries; the remaps stay out of the deploy. A function that started
-    // resolving a style would need to require shared/presetRemaps first.
+  it('is required by every Cloud Function module that resolves a style', () => {
+    // Email resolves the client's heading face (functions/src/email/render.cjs),
+    // and a picked heading-face option lives in the remaps. Any other function
+    // that resolves a style must require shared/presetRemaps the same way, or
+    // the resolver throws at send time.
     const offenders = sourceFiles(path.join(root, 'functions', 'src'))
-      .filter((file) => RESOLVERS.test(fs.readFileSync(file, 'utf8')))
+      .filter((file) => {
+        const source = fs.readFileSync(file, 'utf8');
+        return RESOLVERS.test(source) && !/require\('shared\/presetRemaps'\)/u.test(source);
+      })
       .map((file) => path.relative(root, file));
     expect(offenders).toEqual([]);
   });
