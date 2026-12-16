@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MemoryRouter } from 'react-router';
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import EventHero from './EventHero.jsx';
 import { readyManifest, stubManifests, TEST_GENERATION } from '../test/imageSizeManifests.js';
 import { resetImageSizeCacheForTest } from '../lib/mediaSource.js';
@@ -181,6 +182,16 @@ describe('EventHero site style (issue 2055)', () => {
     expect(words.map((word) => word.classList.contains('headline-accent'))).toEqual([false, false, true]);
     await waitFor(() => expect(container.querySelector('.site-specks[aria-hidden="true"]')).not.toBeNull());
     expect(await findByRole('link', { name: /Read on/ })).toHaveAttribute('href', '/#next');
+  });
+
+  it('says the scroll cue in the reader\'s language', async () => {
+    const spanish = { ...englishLanguage, language: 'es', text: (en, es) => es };
+    const { findByRole } = render(
+      <LanguageContext.Provider value={spanish}>
+        <MemoryRouter><EventHero name="Cumbre" nameAs="h1" siteStyle={{ movement: 'gentle' }} scrollCueTarget="next" /></MemoryRouter>
+      </LanguageContext.Provider>,
+    );
+    expect(await findByRole('link', { name: /Sigue leyendo/ })).toHaveAttribute('href', '/#next');
   });
 
   it('stops growing the word stagger, so a long headline\'s last word is not held back', () => {

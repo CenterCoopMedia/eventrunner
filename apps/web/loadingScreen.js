@@ -5,7 +5,7 @@ import { loadingScreenHtml } from './src/lib/loadingScreenMarkup.js';
 export { loadingScreenHtml };
 
 /** Vite plugin: writes the mode script into <head> and the intro at the top of <body> for a built site. */
-export default function loadingScreen({ generatedDir, bucket = '' }) {
+export default function loadingScreen({ generatedDir, bucket = '', site = '' }) {
   return {
     name: 'loading-screen',
     apply: 'build',
@@ -13,7 +13,7 @@ export default function loadingScreen({ generatedDir, bucket = '' }) {
       order: 'pre',
       async handler(html) {
         const { eventConfig, theme } = await import(/* @vite-ignore */ pathToFileURL(path.join(generatedDir, 'eventConfig.js')).href);
-        const intro = loadingScreenHtml({ theme, eventName: eventConfig?.name, bucket });
+        const intro = loadingScreenHtml({ theme, eventName: eventConfig?.name, bucket, site });
         if (!intro) return html;
         // The mode script goes in <head>, so no paint can come before it;
         // the screen itself opens <body>. Callbacks, so `$&` in a name stays

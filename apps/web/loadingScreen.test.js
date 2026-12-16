@@ -117,6 +117,23 @@ describe('loadingScreenHtml', () => {
     }
   });
 
+  it('marks a visit for its own site, so a second site on the host still plays', () => {
+    const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit', site: '/spring' });
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
+    document.body.innerHTML = `${html.replace(/<script>[\s\S]*?<\/script>/g, '')}<div id="root"><div id="app-boot"></div></div>`;
+    sessionStorage.clear();
+    sessionStorage.setItem('site-intro-seen:/autumn', '1');
+    const savedMatchMedia = globalThis.matchMedia;
+    globalThis.matchMedia = () => ({ matches: true });
+    try {
+      scripts.forEach((script) => new Function(script)());
+      expect(document.getElementById('site-intro')).not.toBeNull();
+      expect(sessionStorage.getItem('site-intro-seen:/spring')).toBe('1');
+    } finally {
+      globalThis.matchMedia = savedMatchMedia;
+    }
+  });
+
   it('never takes the pointer and has no timer', () => {
     const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
     expect(html).toContain('pointer-events: none');
