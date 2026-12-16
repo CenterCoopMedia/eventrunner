@@ -16,7 +16,7 @@ import { useContent } from '../contexts/ContentContext.jsx';
 import SectionBlocks from './blocks/SectionBlocks.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
 import { sectionNaming } from './sectionNaming.jsx';
-import { BlockHeadingContext } from './blocks/blockHeading.js';
+import { BlockHeadingContext, useAboveTitle } from './blocks/blockHeading.js';
 import PublishedTimeline from './timeline/PublishedTimeline.jsx';
 
 /**
@@ -34,8 +34,10 @@ import PublishedTimeline from './timeline/PublishedTimeline.jsx';
 export default function HistorySection({ id, title, lang, blocks, layout = 'reading', action = null, titleHidden = false, showTimeline = true }) {
   const { timeline } = useContent();
   const uid = useId();
+  // Above the page title a banner is plain text, so it is no h2 (#2018).
+  const aboveTitle = useAboveTitle();
   if (blocks.length === 0 && (!showTimeline || !timeline?.length)) return null;
-  const naming = sectionNaming({ id, title, lang, hidden: titleHidden, blocks }, uid);
+  const naming = sectionNaming({ id, title, lang, hidden: titleHidden, blocks, aboveTitle }, uid);
   return (
     <section {...naming.section} className="page-section" data-reveal="">
       {naming.name}
