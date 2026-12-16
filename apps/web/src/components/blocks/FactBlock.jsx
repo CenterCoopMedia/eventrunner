@@ -24,10 +24,15 @@ export function factDraws(block) {
   return Boolean(text(block?.label) && text(block?.value));
 }
 
-export default function FactBlock({ block }) {
+/**
+ * @param {{ block: object, more?: import('react').ReactNode }} props
+ *   `more`: lines that belong to the fact's description (a key facts card's
+ *   lines), drawn in the description's column.
+ */
+export default function FactBlock({ block, more = null }) {
   if (!factDraws(block)) return null;
   return (
-    <DefinitionPair term={text(block.label)} note={text(block.note)} lang={block.publicLanguage}>
+    <DefinitionPair term={text(block.label)} note={text(block.note)} more={more} lang={block.publicLanguage}>
       {text(block.value)}
     </DefinitionPair>
   );

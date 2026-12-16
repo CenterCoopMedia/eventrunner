@@ -30,16 +30,20 @@ function text(value) {
  *   term: import('react').ReactNode,
  *   children: import('react').ReactNode,   // the description
  *   note?: import('react').ReactNode,      // one line under it, in the data face
+ *   more?: import('react').ReactNode,      // further lines that belong to the description
  *   className?: string,
  *   lang?: string,
  * }} props
  */
-export function DefinitionPair({ term, children, note = null, className = '', lang }) {
+export function DefinitionPair({ term, children, note = null, more = null, className = '', lang }) {
   return (
     <div lang={lang} className={['definition-list__pair', className].filter(Boolean).join(' ')}>
       <dt className="definition-list__term font-semibold text-text-primary">{term}</dt>
       <dd className="text-body text-text-primary text-pretty">{children}</dd>
       {note ? <dd className="font-data text-caption text-text-secondary text-pretty">{note}</dd> : null}
+      {/* Every part of the description is a <dd>, so at wide widths each
+          one takes the description's column and none runs under the term. */}
+      {more ? <dd>{more}</dd> : null}
     </div>
   );
 }

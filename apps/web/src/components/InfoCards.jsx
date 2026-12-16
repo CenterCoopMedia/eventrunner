@@ -149,6 +149,21 @@ function arrangementClass(columns, count) {
 }
 
 /**
+ * A card's lines. No bullets: the card is already the group, and a disc in
+ * front of two short lines inside it is a mark that separates nothing.
+ */
+function cardLines(lines, className) {
+  if (!lines.length) return null;
+  return (
+    <ul className={className}>
+      {lines.map((block, index) => (
+        <ListItemBlock key={blockKey(block, index)} block={block} />
+      ))}
+    </ul>
+  );
+}
+
+/**
  * The cards, already grouped. The caller groups them because it has to know
  * whether the section holds anything this arrangement can draw before it
  * writes the section's own heading: a section holding only some type this
@@ -174,31 +189,24 @@ export default function InfoCards({ cards, columns = 'auto' }) {
               sets it. */}
           {card.lead?.blockType === 'fact' ? (
             <dl className="definition-list">
-              <FactBlock block={card.lead} />
+              {/* The lines under a fact belong to its description, so they
+                  sit in the description's column, under the value, and
+                  never run under the term. */}
+              <FactBlock block={card.lead} more={cardLines(card.lines, 'mt-2xs space-y-3xs')} />
             </dl>
           ) : card.lead ? (
-            <dl>
-              <StatBlock block={card.lead} />
-            </dl>
-          ) : null}
-          {card.lines.length ? (
-            // No bullets: the card is already the group, and a disc in
-            // front of two short lines inside it is a mark that separates
-            // nothing. The rule at the top of a card with no fact above it
-            // is the one the fact would otherwise have drawn, so a card
-            // opens on a rule either way.
-            <ul
-              className={
-                card.lead
-                  ? 'mt-xs space-y-3xs'
-                  : 'space-y-3xs border-t-hairline border-t-rule-hairline pt-sm'
-              }
-            >
-              {card.lines.map((block, index) => (
-                <ListItemBlock key={blockKey(block, index)} block={block} />
-              ))}
-            </ul>
-          ) : null}
+            <>
+              <dl>
+                <StatBlock block={card.lead} />
+              </dl>
+              {cardLines(card.lines, 'mt-xs space-y-3xs')}
+            </>
+          ) : (
+            // The rule at the top of a card with no fact above it is the
+            // one the fact would otherwise have drawn, so a card opens on a
+            // rule either way.
+            cardLines(card.lines, 'space-y-3xs border-t-hairline border-t-rule-hairline pt-sm')
+          )}
         </div>
       ))}
     </div>
