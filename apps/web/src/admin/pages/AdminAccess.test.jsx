@@ -28,6 +28,12 @@ vi.mock('../../contexts/AuthContext.jsx', () => ({
   }),
 }));
 
+const EVENT_ZONE = 'America/Los_Angeles';
+vi.mock('../../contexts/EventConfigContext.jsx', async (actual) => ({
+  ...await actual(),
+  useEventConfig: () => ({ eventConfig: { timezone: EVENT_ZONE } }),
+}));
+
 import AdminAccess, { describeChange, describeResult, nextEndReloadDelay } from './AdminAccess.jsx';
 import { formatEndTime } from '../components/AdminAccessList.jsx';
 import { TIER_SCOPE } from '../AdminLayout.jsx';
@@ -608,9 +614,9 @@ describe('staff access with an end time', () => {
 
   it('shows each end time under the role, and says in words when a grant has ended or cannot be read', async () => {
     await renderPage({ list: TEMP_LIST });
-    expect(rowFor('demo@example.org').textContent).toContain(`Access ends ${formatEndTime(ENDS)}`);
+    expect(rowFor('demo@example.org').textContent).toContain(`Access ends ${formatEndTime(ENDS, EVENT_ZONE)}`);
     expect(rowFor('ended@example.org').textContent).toContain('Ended');
-    expect(rowFor('ended@example.org').textContent).toContain(`Access ended ${formatEndTime('2026-10-01T12:00:00.000Z')}. No access now.`);
+    expect(rowFor('ended@example.org')).toHaveTextContent('Access ended Oct 1, 2026, 5:00 AM PDT. No access now.');
     expect(rowFor('bad@example.org').textContent).toContain('The end time cannot be read. No access now.');
     expect(rowFor('bad@example.org').textContent).toContain('No access');
     expect(rowFor('demo@example.org').textContent).not.toContain('Ended');
@@ -631,10 +637,10 @@ describe('staff access with an end time', () => {
     fireEvent.change(screen.getByLabelText('Access ends (optional)'), { target: { value: localValue(ends.toISOString()) } });
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
 
-    const surface = screen.getByRole('region', { name: 'Grant staff access to demo@example.org until ' + formatEndTime(ends.toISOString()) });
+    const surface = screen.getByRole('region', { name: 'Grant staff access to demo@example.org until ' + formatEndTime(ends.toISOString(), EVENT_ZONE) });
     // The scope, the end, and that the end does not make the account read-only.
     expect(surface.textContent).toContain(`run ${TIER_SCOPE.staff}`);
-    expect(surface.textContent).toContain(`Access ends ${formatEndTime(ends.toISOString())}.`);
+    expect(surface.textContent).toContain(`Access ends ${formatEndTime(ends.toISOString(), EVENT_ZONE)}.`);
     expect(surface.textContent).toContain('Until then, staff can edit and publish content. ');
 
     fireEvent.click(within(surface).getByRole('button', { name: 'Grant staff access' }));
@@ -667,7 +673,7 @@ describe('staff access with an end time', () => {
     fireEvent.change(screen.getByLabelText('Access ends (optional)'), { target: { value: localValue(ends.toISOString()) } });
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
     const surface = screen.getByRole('region', { name: 'Change when access ends for desk@example.org' });
-    expect(surface.textContent).toContain(`desk@example.org keeps staff access until ${formatEndTime(ends.toISOString())}, then loses it.`);
+    expect(surface.textContent).toContain(`desk@example.org keeps staff access until ${formatEndTime(ends.toISOString(), EVENT_ZONE)}, then loses it.`);
   });
 
   it('staff with no end time, for an account with one, makes the grant permanent, and says so', async () => {
@@ -688,7 +694,7 @@ describe('staff access with an end time', () => {
       fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'demo@example.org' } });
       fireEvent.change(screen.getByLabelText('Access ends (optional)'), { target: { value: localValue(ENDS) } });
       fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
-      expect(screen.getByText(`demo@example.org already has staff access until ${formatEndTime(ENDS)}.`)).toBeInTheDocument();
+      expect(screen.getByText(`demo@example.org already has staff access until ${formatEndTime(ENDS, EVENT_ZONE)}.`)).toBeInTheDocument();
       expect(screen.queryByRole('region', CONFIRMATION_REGION)).toBeNull();
     } finally {
       vi.useRealTimers();

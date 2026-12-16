@@ -4,6 +4,7 @@ import { RemoveItemButton } from './listItemControls.jsx';
 import AdminTableScroll from './AdminTableScroll.jsx';
 import './adminAccessList.css';
 import Avatar, { useAvatarStyle } from '../../components/editorial/Avatar.jsx';
+import { formatPublishedAt } from '../versionHistory.js';
 
 /** The tier word and its badge tone. The word is always rendered; the tone agrees with it. */
 export const TIER_WORDS = Object.freeze({
@@ -11,27 +12,9 @@ export const TIER_WORDS = Object.freeze({
   staff: { label: 'Staff', tone: 'neutral' },
 });
 
-const END_TIME_FORMAT = {
-  year: 'numeric',
-  month: 'short',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-  timeZoneName: 'short',
-};
-
-/**
- * An end time as people read it, in the browser's own time zone and with
- * the zone named, so an operator in one zone and a reader in another do
- * not read the same words as two times.
- *
- * @param {string|null|undefined} iso
- * @returns {string}
- */
-export function formatEndTime(iso) {
+export function formatEndTime(iso, timeZone) {
   const ms = typeof iso === 'string' ? Date.parse(iso) : Number.NaN;
-  if (!Number.isFinite(ms)) return 'an unreadable time';
-  return new Intl.DateTimeFormat(undefined, END_TIME_FORMAT).format(new Date(ms));
+  return formatPublishedAt(ms, timeZone) ?? 'an unreadable time';
 }
 
 /** Whether an account row holds a staff grant with an end time (readable or not). */
@@ -43,12 +26,12 @@ export function isTemporary(account) {
  * The words under the tier badge for a staff grant with an end time. The
  * server decided the state by its own clock.
  */
-function EndTimeLine({ account }) {
+function EndTimeLine({ account, timeZone }) {
   if (!isTemporary(account)) return null;
   const text = account.expiryState === 'active'
-    ? `Access ends ${formatEndTime(account.expiresAt)}.`
+    ? `Access ends ${formatEndTime(account.expiresAt, timeZone)}.`
     : account.expiryState === 'expired'
-      ? `Access ended ${formatEndTime(account.expiresAt)}. No access now.`
+      ? `Access ended ${formatEndTime(account.expiresAt, timeZone)}. No access now.`
       : 'The end time cannot be read. No access now.';
   return <p className="mt-2xs text-admin-sm text-admin-ink-secondary">{text}</p>;
 }
@@ -73,7 +56,7 @@ function GalleyHead({ children, align = 'start' }) {
  * with its actions under the account (adminAccessList.css). Every action is
  * a word; the role change names the role it gives.
  */
-export default function AdminAccessList({ accounts, callerEmail, busy, onOpen, listRef }) {
+export default function AdminAccessList({ accounts, callerEmail, busy, onOpen, listRef, timeZone }) {
   // The site's drawn faces (#1830), seeded by the address; none by default.
   const drawsFaces = useAvatarStyle() !== 'none';
   return (
@@ -119,7 +102,7 @@ export default function AdminAccessList({ accounts, callerEmail, busy, onOpen, l
                     </StatusBadge>
                   ) : null}
                 </div>
-                <EndTimeLine account={account} />
+                <EndTimeLine account={account} timeZone={timeZone} />
               </td>
               <td className="admin-access-table__actions px-md py-sm text-end align-top">
                 <div className="flex flex-wrap items-center justify-end gap-xs">
