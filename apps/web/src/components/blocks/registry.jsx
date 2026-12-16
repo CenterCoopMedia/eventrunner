@@ -198,7 +198,7 @@ export default function BlockRenderer({ block, run }) {
   return (
     <Suspense fallback={(
       <>
-        <span hidden data-block-render-pending="" />
+        <span hidden aria-hidden="true" data-block-render-pending="" />
         {recover && placeholder
           ? <LoadingState pageLoad recover onRetry={reloadPage} phase={Renderer} placeholder={placeholder} />
           : placeholder}
