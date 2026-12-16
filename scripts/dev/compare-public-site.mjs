@@ -140,8 +140,20 @@ async function capturePage(browser, url, width, clock) {
     // in every capture.
     await page.clock.setFixedTime(clock);
     await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
-    await page.locator('html[data-live-data="ready"]').waitFor({ state: 'attached', timeout: 60_000 })
-      .catch((error) => { throw new Error(`Public data did not settle for ${url} (issue 1600)`, { cause: error }); });
+    if (await page.locator('html').getAttribute('data-live-data') !== null) {
+      await page.locator('html[data-live-data="ready"]').waitFor({ state: 'attached', timeout: 60_000 })
+        .catch((error) => { throw new Error(`Public data did not settle for ${url} (issue 1600)`, { cause: error }); });
+    } else {
+      // Remove after every active site and its rollback build serve the marker.
+      let previous = null;
+      let steady = 0;
+      for (let waited = 0; waited < 20_000 && steady < 2; waited += 1_000) {
+        await page.waitForTimeout(1_000);
+        const current = `${await page.locator('body').innerText()}\n${(await page.screenshot()).toString('base64')}`;
+        steady = current === previous ? steady + 1 : 0;
+        previous = current;
+      }
+    }
     // Full-page captures include lazy images below the viewport; load and
     // decode them first, as dev/check-public-site.mjs does.
     await page.evaluate(async () => {

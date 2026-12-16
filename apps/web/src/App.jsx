@@ -94,7 +94,7 @@ function LiveDataSignal() {
     const frame = requestAnimationFrame(() => { root.dataset.liveData = 'ready'; });
     return () => {
       cancelAnimationFrame(frame);
-      delete root.dataset.liveData;
+      root.dataset.liveData = 'pending';
     };
   }, [pathname, search, configReady, contentReady]);
   return null;
