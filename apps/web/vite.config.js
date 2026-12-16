@@ -26,6 +26,7 @@ import { isDemoModeFlag } from './src/lib/demoModeFlag.js';
 import { offlineBundle } from './offlineBundle.js';
 import shellTitle from './shellTitle.js';
 import loadingScreen from './loadingScreen.js';
+import { signInDomain } from './signInDomain.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // react-router's package exports name only its development build, whose
@@ -132,7 +133,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       },
     },
   }, nonBlockingEntry(), shellTitle({ generatedDir }),
-  loadingScreen({ generatedDir, bucket: loadEnv(mode, here, 'VITE_').VITE_FIREBASE_STORAGE_BUCKET ?? '', site: eventMount(mode) }), snapshotHtml(), specimenBoundary(), buildVersion(process.env.EVENT_BUILD_COMMIT),
+  loadingScreen({ generatedDir, bucket: loadEnv(mode, here, 'VITE_').VITE_FIREBASE_STORAGE_BUCKET ?? '', site: eventMount(mode) }), snapshotHtml(), specimenBoundary(), signInDomain({ envDir: here }), buildVersion(process.env.EVENT_BUILD_COMMIT),
   offlineBundle({
     root: here,
     generatedDir,
