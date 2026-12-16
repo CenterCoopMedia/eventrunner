@@ -19,6 +19,7 @@ import { hasRichTextContent, isSafeRichTextHref } from 'shared/richText';
 import { sanitizeHtml } from '../../lib/sanitizeHtml.js';
 import { mapEmbedInput } from '../mapEmbedInput.js';
 import { richTextCleanupNotice } from './richTextCleanupNotice.js';
+import { observeSize } from '../../lib/observeSize.js';
 import './RichTextEditor.css';
 import {
   FieldError,
@@ -384,9 +385,7 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
   useLayoutEffect(() => {
     const groups = groupsRef.current;
     markRowEnds(groups);
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(() => markRowEnds(groups));
-    observer.observe(groups);
+    const observer = observeSize(groups, () => markRowEnds(groups));
     return () => observer.disconnect();
   }, []);
 

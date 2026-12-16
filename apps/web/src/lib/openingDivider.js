@@ -15,6 +15,7 @@
 // first frame a reader sees is already the final one.
 
 import { useLayoutEffect } from 'react';
+import { observeSize } from './observeSize.js';
 
 const BOUNDARY = '.section-boundary';
 export const OPENING = 'data-opening';
@@ -128,11 +129,10 @@ export function useOpeningDivider(mainRef, active, mount) {
     mutations.observe(main, { childList: true, subtree: true });
     // A section that a media query shows or hides changes which block is
     // first.
-    const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(mark) : null;
-    sizes?.observe(main);
+    const sizes = observeSize(main, mark);
     return () => {
       mutations.disconnect();
-      sizes?.disconnect();
+      sizes.disconnect();
       clearOpening(main);
     };
   }, [mainRef, active, mount]);

@@ -340,6 +340,8 @@ describe('one editor at a time', () => {
     // The image's task is switched away while the other bar stays on screen.
     screen.getByTestId('image').hidden = true;
     act(() => observed.forEach((callback) => callback([])));
+    // observeSize places the bars at the next frame (#1419).
+    await act(() => new Promise((resolve) => { requestAnimationFrame(resolve); }));
     expect(height()).toBe('48px');
     expect([offset(first), offset(second)]).toEqual(['0px', '']);
     view.unmount();

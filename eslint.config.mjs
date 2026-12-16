@@ -111,6 +111,14 @@ export default [
           selector: "MemberExpression[object.type='MemberExpression'][object.property.name=/^(key|code)$/][object.object.name=/^(e|ev|evt|event|nativeEvent)$/]",
           message: "event.key can be undefined. Read it with keyName() from lib/keyName.js.",
         },
+        {
+          // A callback that changes layout in the same frame makes the
+          // browser report "ResizeObserver loop completed with undelivered
+          // notifications". observeSize defers each callback to the next
+          // frame, and it constructs its observer through a local name.
+          selector: "NewExpression[callee.name='ResizeObserver'], NewExpression[callee.property.name='ResizeObserver']",
+          message: "Observe sizes with observeSize() from lib/observeSize.js, not a ResizeObserver of your own.",
+        },
       ],
       // Without these two, components referenced only from JSX are reported
       // as unused vars.

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useEditHoldCanSave } from '../editHoldContext.js';
 import { useMountedElement } from '../../lib/useMountedElement.js';
+import { observeSize } from '../../lib/observeSize.js';
 import './saveBar.css';
 
 // The height each floating bar on screen gives its variable, per document.
@@ -53,7 +54,7 @@ function giveHeight(root, heightVar, bar, height, stack) {
 export function useFloatingBar(barRef, shown, heightVar, { stack = false } = {}) {
   const bar = useMountedElement(barRef);
   useLayoutEffect(() => {
-    if (!shown || !bar || typeof ResizeObserver === 'undefined') return undefined;
+    if (!shown || !bar) return undefined;
     const root = bar.ownerDocument.documentElement;
     const work = bar.ownerDocument.getElementById('admin-content');
     const place = () => {
@@ -61,9 +62,7 @@ export function useFloatingBar(barRef, shown, heightVar, { stack = false } = {})
       if (onScreen && work) bar.style.setProperty('--admin-save-bar-start', `${work.getBoundingClientRect().left}px`);
       giveHeight(root, heightVar, bar, onScreen ? bar.offsetHeight : null, stack);
     };
-    const observer = new ResizeObserver(place);
-    observer.observe(bar);
-    if (work) observer.observe(work);
+    const observer = observeSize([bar, work].filter(Boolean), place);
     place();
     return () => {
       observer.disconnect();
