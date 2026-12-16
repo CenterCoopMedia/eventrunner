@@ -11,6 +11,7 @@ vi.mock('../contexts/ContentContext.jsx', () => ({
 }));
 
 import HistorySection from './HistorySection.jsx';
+import { AboveTitleContext } from './blocks/blockHeading.js';
 
 const STORY = { section: 'history', field: 'story', blockType: 'richtext', value: '<p>How the event began.</p>' };
 // As ContentContext serves them: prepared, oldest first.
@@ -72,5 +73,22 @@ describe('HistorySection', () => {
     const heading = screen.getByRole('heading', { level: 2, name: 'History' });
     const link = within(heading.parentElement).getByRole('link', { name: 'Edit section' });
     expect(heading.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('above the page title, gives its entries h2 headings after a banner drawn as text', async () => {
+    // Issue 2018: the banner is no h2 there, so nothing may sit under one.
+    const { loadBlockRenderers } = await import('./blocks/registry.jsx');
+    await loadBlockRenderers(['banner']);
+    timeline = EDITIONS;
+    render(
+      <MemoryRouter>
+        <AboveTitleContext.Provider value>
+          <HistorySection id="section-history" title="History" titleHidden
+            blocks={[{ section: 'history', field: 'banner', blockType: 'banner', heading: 'Ten years of the summit', order: 0 }]} />
+        </AboveTitleContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Ten years of the summit').tagName).toBe('P');
+    expect(screen.getByRole('heading', { name: /The first meeting/ }).tagName).toBe('H2');
   });
 });

@@ -8,7 +8,7 @@
 import { Suspense, lazy, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router';
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import ScrollReset, { FRAGMENT_WINDOW_MS } from './ScrollReset.jsx';
 
 let scrollTo;
@@ -491,6 +491,81 @@ describe('ScrollReset, on a POP navigation', () => {
     renderHistory(['/travel#rooms', '/faq'], 1);
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById('rooms'));
+  });
+});
+
+describe('ScrollReset, after a history step the router folds away', () => {
+  // React Router commits in a transition, so Back, Forward and Back in quick
+  // succession can end on the location the reader started from, with its
+  // key and type unchanged. The browser still reports each step (#2047).
+  let shownKey;
+  function KeyProbe() {
+    shownKey = useLocation().key;
+    return null;
+  }
+  function renderFolded(path) {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <ScrollReset />
+        <KeyProbe />
+        <Link to="/travel">Another page</Link>
+        <h2 id="rooms">Rooms</h2>
+      </MemoryRouter>,
+    );
+    scrollTo.mockClear();
+    scrollIntoView.mockClear();
+  }
+  // The browser is on `key`'s entry, as React Router records it.
+  function browserStep(key) {
+    window.history.replaceState({ key }, '');
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+  }
+  afterEach(() => window.history.replaceState(null, ''));
+
+  it('lands on the fragment the router still shows', () => {
+    renderFolded('/travel#rooms');
+    browserStep(shownKey);
+    expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById('rooms'));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('leaves a step the router has not committed to that commit', () => {
+    renderFolded('/travel#rooms');
+    browserStep('another-entry');
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('keeps a landing that waits for its target through a step on the first entry', async () => {
+    // The first entry has no key in history.state, and the router calls it
+    // 'default'. The step must not cancel the wait for a target not drawn yet.
+    function Late() {
+      const [shown, setShown] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setShown(true)}>Draw</button>
+          {shown ? <h2 id="late">Late</h2> : null}
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/travel#late']}>
+        <ScrollReset />
+        <Late />
+      </MemoryRouter>,
+    );
+    scrollIntoView.mockClear();
+    window.history.replaceState({ idx: 0 }, '');
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    fireEvent.click(screen.getByRole('button', { name: 'Draw' }));
+    await waitFor(() => expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById('late')));
+  });
+
+  it('never takes the reader to the top, even after a forward navigation', () => {
+    renderFolded('/faq');
+    fireEvent.click(screen.getByText('Another page'));
+    scrollTo.mockClear();
+    browserStep(shownKey);
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 });
 
