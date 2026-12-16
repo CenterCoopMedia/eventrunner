@@ -679,6 +679,7 @@ describe("server-only collections stay deny-all", () => {
     "unsubscribe_rate_limits",
     "system_errors",
     "client_error_rate_limits",
+    "system_error_counts",
     "web_vitals_daily",
     "email_templates",
     // The change request rate limit (issue #188), one document per account.
