@@ -1,5 +1,7 @@
 'use strict';
 
+const { rgbToHex } = require('shared/theme');
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { assertLinearTime } = require('../../../scripts/lib/linear-time.cjs');
@@ -366,27 +368,51 @@ test('the event_dates token is readable in the email subject and both bodies', (
   assert.equal(out.text, 'May 13, 2027 to May 14, 2027');
 });
 
-test('buildGlobalTokens accepts seeded color aliases and prefers canonical colors', () => {
-  const aliased = buildGlobalTokens({
-    ...CONFIG,
-    theme: { colors: { brandPrimary: 'rgb(18, 52, 86)', brandInk: 'rgb(35, 69, 103)' } },
-  });
-  assert.equal(aliased.brand_primary, 'rgb(18, 52, 86)');
-  assert.equal(aliased.brand_ink, 'rgb(35, 69, 103)');
-
-  const mixed = buildGlobalTokens({
+test('buildGlobalTokens reads the palette and heading face the site resolves', () => {
+  // A preset document: the preset palette and tokens.light, never the stored
+  // colors map, which keeps whatever the last save wrote.
+  const lnd = buildGlobalTokens({
     ...CONFIG,
     theme: {
-      colors: {
-        primary: 'rgb(171, 205, 239)',
-        brandPrimary: 'rgb(18, 52, 86)',
-        ink: 'rgb(52, 86, 120)',
-        brandInk: 'rgb(35, 69, 103)',
+      preset: 'sketchbook',
+      fonts: { heading: 'young-serif' },
+      colors: { primary: rgbToHex([208, 28, 31]) },
+      tokens: { light: { primary: rgbToHex([47, 90, 67]), ink: rgbToHex([20, 39, 28]), surface: rgbToHex([244, 228, 201]) } },
+    },
+  });
+  assert.equal(lnd.brand_primary, rgbToHex([47, 90, 67]));
+  assert.equal(lnd.brand_ink, rgbToHex([20, 39, 28]));
+  assert.equal(lnd.brand_canvas, rgbToHex([244, 228, 201]));
+  assert.equal(lnd.brand_heading_font, "'Young Serif', Georgia, serif");
+
+  // A dark-only site: its light palette's brand becomes the accent, its dark
+  // ground the body ink, and its light ink the canvas around the white card.
+  const dark = buildGlobalTokens({
+    ...CONFIG,
+    theme: {
+      preset: 'sketchbook',
+      mode: 'dark',
+      tokens: {
+        light: { primary: rgbToHex([47, 90, 67]) },
+        dark: { primary: rgbToHex([156, 196, 173]), ink: rgbToHex([239, 232, 218]), surface: rgbToHex([16, 32, 26]) },
       },
     },
   });
-  assert.equal(mixed.brand_primary, 'rgb(171, 205, 239)');
-  assert.equal(mixed.brand_ink, 'rgb(52, 86, 120)');
+  assert.equal(dark.brand_primary, rgbToHex([47, 90, 67]));
+  assert.equal(dark.brand_ink, rgbToHex([16, 32, 26]));
+  assert.equal(dark.brand_canvas, rgbToHex([239, 232, 218]));
+
+  // A pre-preset document in the seed spelling: the canonical key wins, a
+  // primary too light for white text falls back to ink, and a mid-grey surface
+  // leaves the neutral canvas.
+  const legacy = buildGlobalTokens({
+    ...CONFIG,
+    theme: { colors: { primary: rgbToHex([171, 205, 239]), brandPrimary: rgbToHex([18, 52, 86]), brandInk: rgbToHex([52, 86, 120]), surface: rgbToHex([153, 153, 153]) } },
+  });
+  assert.equal(legacy.brand_primary, rgbToHex([52, 86, 120]));
+  assert.equal(legacy.brand_ink, rgbToHex([52, 86, 120]));
+  assert.equal(legacy.brand_canvas, rgbToHex([244, 244, 244]));
+  assert.match(legacy.brand_heading_font, /^'Merriweather'/);
 });
 
 // current_year must come from UTC, not the machine's local clock (issue

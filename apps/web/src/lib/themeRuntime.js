@@ -3,6 +3,7 @@ import {
   THEME_MODES,
   THEME_MODE_POLICIES,
   THEME_FONT_ROLES,
+  THEME_FONT_STACKS,
   THEME_TEXTURES,
   THEME_DENSITIES,
   THEME_PRESET_IDS,
@@ -18,7 +19,7 @@ import {
   hexToRgb,
   themePresetId,
 } from 'shared/theme';
-import { COLOR_PROPS, FONT_SETS, RADIUS_SCALES } from './themeCss.js';
+import { COLOR_PROPS, RADIUS_SCALES } from './themeCss.js';
 
 // The preview uses the same CSS and attributes as the live site.
 export { buildRuntimeThemeCss } from './themeCss.js';
@@ -37,9 +38,7 @@ export const THEME_COLOR_KEYS = Object.freeze(Object.keys(COLOR_PROPS));
 /** config/theme.colors key → the custom property it overrides. */
 export const THEME_COLOR_PROPERTIES = Object.freeze({ ...COLOR_PROPS });
 /** Bundled font-set ids (ADR 0001, decision 10). */
-export const FONT_SET_IDS = Object.freeze(Object.keys(FONT_SETS));
-/** Set id → the stack a role resolves to. Must match the generator's. */
-export const FONT_SET_STACKS = Object.freeze({ ...FONT_SETS });
+export const FONT_SET_IDS = Object.freeze(Object.keys(THEME_FONT_STACKS));
 /** config/theme.fonts roles (brief §3.2). */
 export { THEME_FONT_ROLES };
 /** config/theme.radius ids. */
@@ -120,7 +119,7 @@ function isPlainObject(v) {
  * @returns {{ family: string, fallback: string }|null}
  */
 export function fontSetFaces(setId) {
-  const stack = FONT_SETS[setId];
+  const stack = THEME_FONT_STACKS[setId];
   if (!stack) return null;
   const families = stack.split(',').map((part) => part.trim().replace(/^['"]|['"]$/g, ''));
   return { family: families[0], fallback: families.slice(1).join(', ') };

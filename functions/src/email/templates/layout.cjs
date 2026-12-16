@@ -5,17 +5,25 @@
  *
  * wrap() returns a full email-safe document — table-based layout, inline
  * styles — with the tokens left UNRENDERED: render.cjs substitutes them
- * later against the loaded config. Brand colors come through tokens
- * ({{brand_primary}}), so only neutral greys appear as hex fallbacks here
+ * later against the loaded config. Brand colors and the heading face come
+ * through tokens (render.cjs emailBrand), so only neutral greys appear as hex
+ * fallbacks here
  * (this directory is the one place ESLint permits hex literals).
  *
  * Any template whose html passes through wrap() must list LAYOUT_TOKENS in
  * its `tokens` array, or render.cjs's unknown-token check rejects it.
  */
 
+/** What render.cjs uses when the client's palette has no color fit for white. */
+const EMAIL_INK_FALLBACK = '#111111';
+const EMAIL_CANVAS_FALLBACK = '#f4f4f4';
+
 /** Tokens referenced by the wrapper itself. */
 const LAYOUT_TOKENS = [
   'brand_primary',
+  'brand_ink',
+  'brand_canvas',
+  'brand_heading_font',
   'logo_url',
   'event_name',
   'event_details',
@@ -64,17 +72,20 @@ function wrap(innerHtml, { preheader = '', language = 'en' } = {}) {
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     '<meta name="color-scheme" content="light">',
     '<meta name="supported-color-schemes" content="light">',
+    // Links in template and saved bodies carry no inline color; this gives
+    // them the client's accent where the mail app keeps a <style> block.
+    '<style>a{color:{{brand_primary}};}</style>',
     '</head>',
-    '<body style="margin:0;padding:0;background-color:#f4f4f4;">',
+    '<body style="margin:0;padding:0;background-color:{{brand_canvas}};">',
     preheader ? `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${preheader}</div>` : '',
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f4f4;">',
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:{{brand_canvas}};">',
     '<tr><td align="center" style="padding:24px 0;">',
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border-top:6px solid {{brand_primary}};">',
     '<tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:28px 32px 20px 32px;border-bottom:1px solid #e6e6e6;">',
-    '<p style="margin:0;font-family:Merriweather,Georgia,\'Times New Roman\',serif;font-size:22px;line-height:1.3;font-weight:bold;color:{{brand_primary}};">{{event_name}}</p>',
+    '<p style="margin:0;font-family:{{brand_heading_font}};font-size:22px;line-height:1.3;font-weight:bold;color:{{brand_primary}};">{{event_name}}</p>',
     '{{#if event_details}}<p style="margin:6px 0 0 0;font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.4;color:#555555;">{{event_details}}</p>{{/if}}',
     '</td></tr>',
-    '<tr><td style="padding:28px 32px 32px 32px;font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;color:#111111;">',
+    '<tr><td style="padding:28px 32px 32px 32px;font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;color:{{brand_ink}};">',
     innerHtml,
     '</td></tr>',
     // Keep the host's uploaded raster logo on a white cell in mail clients.
@@ -97,4 +108,4 @@ function wrap(innerHtml, { preheader = '', language = 'en' } = {}) {
   ].join('\n');
 }
 
-module.exports = { wrap, LAYOUT_TOKENS, TEXT_FOOTER, TEXT_FOOTER_ES };
+module.exports = { wrap, LAYOUT_TOKENS, TEXT_FOOTER, TEXT_FOOTER_ES, EMAIL_INK_FALLBACK, EMAIL_CANVAS_FALLBACK };

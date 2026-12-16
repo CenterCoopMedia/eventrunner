@@ -92,6 +92,47 @@ const THEME_FONT_SET_IDS = Object.freeze([
 ]);
 
 /**
+ * Font set id → the CSS stack every surface writes for it: the site
+ * generator, the browser runtime and email headings. The first family is the
+ * bundled face; the rest is what a reader sees without it.
+ */
+const THEME_FONT_STACKS = Object.freeze({
+  'serif-editorial':
+    "'Source Serif 4', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif",
+  'sans-humanist':
+    "'Source Sans 3', 'Segoe UI', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif",
+  'script-casual': "'Caveat', 'Segoe Script', 'Bradley Hand', cursive",
+  'caslon-display':
+    "'Libre Caslon Display', 'Libre Caslon Text', Georgia, 'Times New Roman', serif",
+  'caslon-text': "'Libre Caslon Text', Georgia, 'Times New Roman', serif",
+  baskerville: "'Libre Baskerville', Baskerville, Georgia, 'Times New Roman', serif",
+  spectral: "'Spectral', 'Source Serif 4', Georgia, serif",
+  fraunces: "'Fraunces', 'Source Serif 4', Georgia, serif",
+  newsreader: "'Newsreader', 'Source Serif 4', Georgia, serif",
+  'plex-sans':
+    "'IBM Plex Sans', 'Segoe UI', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif",
+  'plex-mono': "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+  'archivo-condensed': "'Archivo Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif",
+  merriweather: "'Merriweather', Georgia, 'Times New Roman', serif",
+  cabin: "'Cabin', Arial, sans-serif",
+  'public-sans':
+    "'Public Sans', 'Helvetica Neue', Helvetica, Arial, ui-sans-serif, system-ui, sans-serif",
+  karrik: "'Karrik', 'Arial Black', Impact, sans-serif",
+  bagnard: "'Bagnard', Georgia, 'Times New Roman', serif",
+  avara: "'Avara', Georgia, 'Times New Roman', serif",
+  'fragment-mono': "'Fragment Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+  besley: "'Besley', 'Clarendon', Georgia, 'Times New Roman', serif",
+  vollkorn: "'Vollkorn', Georgia, 'Times New Roman', serif",
+  overpass:
+    "'Overpass', 'Helvetica Neue', Helvetica, Arial, ui-sans-serif, system-ui, sans-serif",
+  'overpass-mono': "'Overpass Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+  'libre-franklin':
+    "'Libre Franklin', 'Franklin Gothic', 'Helvetica Neue', Helvetica, Arial, sans-serif",
+  'young-serif': "'Young Serif', Georgia, serif",
+  playfair: "'Playfair Display', Georgia, 'Times New Roman', serif",
+});
+
+/**
  * What each density step is worth, as a multiplier the stylesheet can do
  * arithmetic with.
  *
@@ -1362,6 +1403,7 @@ module.exports = {
   DEFAULT_MODE_POLICY,
   THEME_FONT_ROLES,
   THEME_FONT_SET_IDS,
+  THEME_FONT_STACKS,
   THEME_TEXTURES,
   DEFAULT_TEXTURE,
   THEME_HEADERS,

@@ -42,6 +42,7 @@
 import {
   THEME_MODES,
   THEME_FONT_ROLES,
+  THEME_FONT_STACKS,
   THEME_TEXTURES,
   THEME_DENSITY_STEPS,
   THEME_MOTIF_SET_IDS,
@@ -92,46 +93,6 @@ const RULE_PROPS = {
   nameplate: '--rule-nameplate-rgb',
 };
 
-// Bundled font-set allowlist (ADR 0001, decision 10). config/theme.fonts names a set id;
-// the stacks must match the @font-face families self-hosted in public/fonts
-// (declared in generated/theme.css — the runtime override only swaps which
-// family a role resolves to, it never introduces a remote font).
-export const FONT_SETS = {
-  'serif-editorial':
-    "'Source Serif 4', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif",
-  'sans-humanist':
-    "'Source Sans 3', 'Segoe UI', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif",
-  'script-casual': "'Caveat', 'Segoe Script', 'Bradley Hand', cursive",
-  'caslon-display':
-    "'Libre Caslon Display', 'Libre Caslon Text', Georgia, 'Times New Roman', serif",
-  'caslon-text': "'Libre Caslon Text', Georgia, 'Times New Roman', serif",
-  baskerville: "'Libre Baskerville', Baskerville, Georgia, 'Times New Roman', serif",
-  spectral: "'Spectral', 'Source Serif 4', Georgia, serif",
-  fraunces: "'Fraunces', 'Source Serif 4', Georgia, serif",
-  newsreader: "'Newsreader', 'Source Serif 4', Georgia, serif",
-  'plex-sans':
-    "'IBM Plex Sans', 'Segoe UI', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif",
-  'plex-mono': "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-  'archivo-condensed': "'Archivo Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif",
-  merriweather: "'Merriweather', Georgia, 'Times New Roman', serif",
-  cabin: "'Cabin', Arial, sans-serif",
-  'public-sans':
-    "'Public Sans', 'Helvetica Neue', Helvetica, Arial, ui-sans-serif, system-ui, sans-serif",
-  karrik: "'Karrik', 'Arial Black', Impact, sans-serif",
-  bagnard: "'Bagnard', Georgia, 'Times New Roman', serif",
-  avara: "'Avara', Georgia, 'Times New Roman', serif",
-  'fragment-mono': "'Fragment Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-  besley: "'Besley', 'Clarendon', Georgia, 'Times New Roman', serif",
-  vollkorn: "'Vollkorn', Georgia, 'Times New Roman', serif",
-  overpass:
-    "'Overpass', 'Helvetica Neue', Helvetica, Arial, ui-sans-serif, system-ui, sans-serif",
-  'overpass-mono': "'Overpass Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-  'libre-franklin':
-    "'Libre Franklin', 'Franklin Gothic', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-  'young-serif': "'Young Serif', Georgia, serif",
-  playfair: "'Playfair Display', Georgia, 'Times New Roman', serif",
-};
-
 // config/theme.radius id → [--radius-base, --radius-large] (ADR 0001, decision 10).
 export const RADIUS_SCALES = {
   sharp: ['0px', '2px'],
@@ -178,7 +139,7 @@ export function buildRuntimeThemeCss(themeDoc) {
   const roles = resolveFontRoles(themeDoc);
   for (const role of THEME_FONT_ROLES) {
     const setId = roles[role];
-    const stack = FONT_SETS[setId];
+    const stack = THEME_FONT_STACKS[setId];
     if (stack) rootLines.push(`  --font-${role}: ${fontStackWithFallback(setId, stack)};`);
   }
   // A document that names no preset overrides only what it names outright,
@@ -215,7 +176,7 @@ export function buildRuntimeThemeCss(themeDoc) {
   // the component reset above names every component token's default, and
   // written first, a picked face lost to it.
   for (const [name, setId] of Object.entries(resolveComponentFonts(themeDoc))) {
-    const stack = FONT_SETS[setId];
+    const stack = THEME_FONT_STACKS[setId];
     if (stack) rootLines.push(`  ${name}: ${fontStackWithFallback(setId, stack)};`);
   }
 

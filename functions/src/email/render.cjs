@@ -1,10 +1,21 @@
 'use strict';
 
-const { configuredThemeColor } = require('shared/theme');
+// Option picks can move the heading face, and they live in the remaps.
+require('shared/presetRemaps');
+const {
+  THEME_FONT_STACKS,
+  contrastRatio,
+  relativeLuminance,
+  resolveFontRoles,
+  resolveMode,
+  resolveThemePalettes,
+  rgbToHex,
+} = require('shared/theme');
 const { listSocialAccounts } = require('shared/config');
 const { isCalendarDate } = require('shared/eventDateTime');
 const { joinEventPath } = require('shared/config/publicPath');
 const { eventPublicAddress } = require('../core/config.cjs');
+const { EMAIL_INK_FALLBACK, EMAIL_CANVAS_FALLBACK } = require('./templates/layout.cjs');
 
 /**
  * Template renderer (ADR 0001, decision 9).
@@ -197,6 +208,56 @@ function emailLogoUrl(theme, bucket) {
   return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(path)}?alt=media`;
 }
 
+const WHITE = [255, 255, 255];
+const EMAIL_HEADING_FALLBACK = THEME_FONT_STACKS.merriweather;
+// The lightest canvas that still reads as light around the white card.
+const EMAIL_CANVAS_MIN_LUMINANCE = 0.6;
+
+/**
+ * The client's site look, reduced to what a light email can carry. It reads
+ * the resolvers the site renders with (resolveMode, resolveThemePalettes,
+ * resolveFontRoles), never the stored `colors` map, which changes only when a
+ * theme is saved and never holds a dark-only site's palette.
+ *
+ * A site that renders dark has its light role in `ink` and its dark role in
+ * `surface`, so the picks go by lightness, not by role name:
+ *   - accent: the first color that holds 4.5:1 on the white card, from
+ *     primary and primaryDark of the rendered mode, then of the other mode
+ *     (a dark site's accents are light, its light palette's are not), then
+ *     ink and surface. It colors the top rule, the event name, links and the
+ *     filled buttons whose label is white.
+ *   - ink: the darker of ink and surface, when it holds 4.5:1 on white.
+ *   - canvas: the lighter of ink and surface, when it is light. Mail apps in
+ *     dark mode invert light pages and leave dark ones alone, so a dark
+ *     canvas would put a dark frame around a white card.
+ *
+ * @param {object} theme config/theme
+ * @returns {{ primary: string, ink: string, canvas: string, headingFont: string }}
+ */
+function emailBrand(theme) {
+  const palettes = resolveThemePalettes(theme);
+  const mode = resolveMode(theme?.mode, false);
+  const palette = palettes[mode];
+  const other = palettes[mode === 'dark' ? 'light' : 'dark'];
+  const isRgb = (rgb) => Array.isArray(rgb);
+  const onWhite = (rgb) => isRgb(rgb) && contrastRatio(rgb, WHITE) >= 4.5;
+  const grounds = [palette.ink, palette.surface].filter(isRgb)
+    .sort((a, b) => relativeLuminance(a) - relativeLuminance(b));
+  const darkest = grounds[0];
+  const lightest = grounds[grounds.length - 1];
+  const accent = [palette.primary, palette.primaryDark, other.primary, other.primaryDark, palette.ink, palette.surface]
+    .find(onWhite);
+  const ink = onWhite(darkest) ? rgbToHex(darkest) : EMAIL_INK_FALLBACK;
+  return {
+    primary: accent ? rgbToHex(accent) : ink,
+    ink,
+    canvas: isRgb(lightest) && relativeLuminance(lightest) >= EMAIL_CANVAS_MIN_LUMINANCE
+      ? rgbToHex(lightest)
+      : EMAIL_CANVAS_FALLBACK,
+    headingFont: THEME_FONT_STACKS[resolveFontRoles(theme).heading] || EMAIL_HEADING_FALLBACK,
+  };
+}
+
 /**
  * Global token values available to every template (ADR 0001, decision 9), from the
  * loaded config (core/config.cjs shape: { event, theme, tierA, ... }).
@@ -212,6 +273,7 @@ function buildGlobalTokens(config, { now = () => new Date() } = {}) {
   const event = config?.event || {};
   const theme = config?.theme || {};
   const { publicBase } = eventPublicAddress(config?.tierA?.publicUrl);
+  const brand = emailBrand(theme);
   return {
     event_name: event.name || '',
     event_short_name: event.shortName || '',
@@ -231,8 +293,10 @@ function buildGlobalTokens(config, { now = () => new Date() } = {}) {
     sender_name: event.sender?.name || '',
     sender_email: event.sender?.email || '',
     operator_name: event.legal?.operatorName || '',
-    brand_primary: configuredThemeColor(theme.colors, 'primary'),
-    brand_ink: configuredThemeColor(theme.colors, 'ink'),
+    brand_primary: brand.primary,
+    brand_ink: brand.ink,
+    brand_canvas: brand.canvas,
+    brand_heading_font: brand.headingFont,
     logo_url: emailLogoUrl(theme, config?.tierA?.storageBucket),
     // UTC, not the local clock: a laptop and a CI runner in different
     // timezones must render the same token for the same instant.
