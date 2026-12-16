@@ -633,11 +633,13 @@ export default function AdminBranding() {
   const { showToast } = useToast();
 
   const [form, setForm] = useState(() => toForm(theme));
-  // The headlines the highlighted words mark: the homepage's (its stored
-  // title, else the event name) and the coming-soon page's.
+  // The headlines the highlighted words mark: the homepage's (its published
+  // title, else the event name) and the coming-soon page's. The preview and
+  // visitors see published content, so an unpublished draft title is not
+  // the headline these words are placed in.
   const accentHeadlines = useMemo(() => {
     const name = String(eventConfig?.name ?? '').trim();
-    const stored = contentRows.find((row) => row.current?.section === 'hero' && row.current?.field === 'title')?.current?.value;
+    const stored = contentRows.find((row) => row.live?.section === 'hero' && row.live?.field === 'title')?.live?.value;
     const home = typeof stored === 'string' && stored.trim() ? stored.trim() : name;
     // A site that never set up its coming-soon page has nothing more to check.
     const soon = eventConfig?.comingSoonPage ? resolveComingSoonPage(eventConfig.comingSoonPage, name || 'Event site').headline : home;

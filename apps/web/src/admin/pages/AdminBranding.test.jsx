@@ -783,6 +783,15 @@ describe('the staff workflow', () => {
     expect(theme).toMatchObject({ headlineAccent: 'handwritten', headlineAccentWords: 'Harbor Valley', headlineAccentOwnLine: !shown });
   });
 
+  it('places the highlighted words in the published headline, not a draft', async () => {
+    adminSources.cmsContent = [{ id: 'hero__title', section: 'hero', field: 'title', blockType: 'text', value: 'Harbor Valley Summit' }];
+    adminSources.cmsContent_drafts = [{ id: 'hero__title', section: 'hero', field: 'title', blockType: 'text', value: 'Annual Harbor Valley Summit' }];
+    await renderBranding({ ...PRESET_THEME, headlineAccent: 'handwritten', headlineAccentWords: 'Harbor Valley' });
+    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    // The published title starts with the words, so they take their own line.
+    expect(screen.getByRole('checkbox', { name: 'Put them on their own line' })).toBeChecked();
+  });
+
   it('asks for one brand colour and derives the supporting shades from it', async () => {
     // The operator picks the client's colour. The emphasis and soft steps
     // are worked out for both modes, so there is nothing else to get wrong.
