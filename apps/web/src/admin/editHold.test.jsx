@@ -349,6 +349,43 @@ describe('one editor at a time', () => {
     vi.unstubAllGlobals();
   });
 
+  it('stacks bars that mount only once their hold is known, as in a read-only automated browser (issue 2071)', async () => {
+    // An automated browser reads until Edit (#1974): barred while the holds
+    // load, with nothing to say yet, so each bar mounts a commit later.
+    const webdriver = Object.getOwnPropertyDescriptor(Navigator.prototype, 'webdriver');
+    Object.defineProperty(Navigator.prototype, 'webdriver', { configurable: true, get: () => true });
+    const listeners = [];
+    vi.mocked(subscribeHold).mockImplementation((key, onNext) => {
+      listeners.push(onNext);
+      return () => {};
+    });
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      disconnect() {}
+    });
+    const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}]);
+    const sizes = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(56);
+    render(
+      <>
+        <EditHold holdKey="cmsContent/attendees"><input aria-label="Attendees" /></EditHold>
+        <EditHold holdKey="cmsContent/speakers"><input aria-label="Speakers" /></EditHold>
+      </>,
+    );
+    await act(async () => {});
+    // Nothing to say while the holds load: no bar yet.
+    expect(screen.queryAllByRole('region', { hidden: true })).toHaveLength(0);
+    act(() => listeners.forEach((onNext) => onNext(null)));
+    const bars = screen.getAllByRole('region', { hidden: true });
+    expect(bars.map((bar) => bar.textContent)).toEqual([expect.stringContaining('No one is editing this now.'), expect.stringContaining('No one is editing this now.')]);
+    expect(bars.map((bar) => bar.style.getPropertyValue('--admin-float-offset'))).toEqual(['0px', '56px']);
+    expect(document.documentElement.style.getPropertyValue('--admin-hold-bar-height')).toBe('112px');
+    sizes.mockRestore();
+    rects.mockRestore();
+    vi.unstubAllGlobals();
+    if (webdriver) Object.defineProperty(Navigator.prototype, 'webdriver', webdriver);
+    else delete Navigator.prototype.webdriver;
+  });
+
   it('leaves an ask in the bar when the bar is in sight', async () => {
     const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}]);
     render(<><EditHoldAsks /><Editor /></>);

@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, use
 import { registerEditHold, showHiddenAsk } from '../lib/editHoldRegistry.js';
 import { keyName } from '../lib/keyName.js';
 import { observeSize } from '../lib/observeSize.js';
+import { useMountedElement } from '../lib/useMountedElement.js';
 import { claimsOnOpen } from './agentBrowser.js';
 import { EditHoldContext, EditHoldSaveContext } from './editHoldContext.js';
 import AdminIcon from './components/AdminIcon.jsx';
@@ -415,14 +416,14 @@ export function EditHoldBar({ hold, onLeave, label, placement = 'float' }) {
   // ask to the holder then shows in the admin shell (editHoldAsks.jsx), so
   // the holder sees it wherever they are on the page (#1910).
   const [hidden, setHidden] = useState(false);
+  const element = useMountedElement(barRef);
   useLayoutEffect(() => {
-    const element = barRef.current;
     if (!shown || !element) return undefined;
     const measure = () => setHidden(element.getClientRects().length === 0);
     measure();
     const observer = observeSize(element, measure);
     return () => observer.disconnect();
-  }, [shown]);
+  }, [shown, element]);
   const latest = useRef(hold);
   latest.current = hold;
   const asker = hold.asker?.name;

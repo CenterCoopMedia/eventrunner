@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useEditHoldCanSave } from '../editHoldContext.js';
+import { useMountedElement } from '../../lib/useMountedElement.js';
 import './saveBar.css';
 
 // The height each floating bar on screen gives its variable, per document.
@@ -46,11 +47,12 @@ function giveHeight(root, heightVar, bar, height, stack) {
  * instead, so two edit holds on one page do not cover each other (#2071). A
  * bar in a hidden part of the page (a Branding task not on screen) has no box
  * and gives none, so it cannot zero or clear the height of a bar that is on
- * screen (#1910).
+ * screen (#1910). The bar is placed when it mounts, even when that is after
+ * it became shown (useMountedElement).
  */
 export function useFloatingBar(barRef, shown, heightVar, { stack = false } = {}) {
+  const bar = useMountedElement(barRef);
   useLayoutEffect(() => {
-    const bar = barRef.current;
     if (!shown || !bar || typeof ResizeObserver === 'undefined') return undefined;
     const root = bar.ownerDocument.documentElement;
     const work = bar.ownerDocument.getElementById('admin-content');
@@ -67,7 +69,7 @@ export function useFloatingBar(barRef, shown, heightVar, { stack = false } = {})
       observer.disconnect();
       giveHeight(root, heightVar, bar, null, stack);
     };
-  }, [barRef, shown, heightVar, stack]);
+  }, [bar, shown, heightVar, stack]);
 }
 
 /**
