@@ -32,9 +32,18 @@ describe('loadingScreenHtml', () => {
     expect(html).toContain('aria-hidden="true"');
   });
 
+  it('shows the uploaded mark when the primary logo is a seeded placeholder, as the header does', () => {
+    const html = loadingScreenHtml({
+      theme: { loadingScreen: 'logo', logos: { primary: 'branding/logo.svg', mark: 'branding/abc/icon.png' } },
+      eventName: 'Summit',
+      bucket: 'site-bucket',
+    });
+    expect(html).toContain('src="https://firebasestorage.googleapis.com/v0/b/site-bucket/o/branding%2Fabc%2Ficon.png?alt=media"');
+  });
+
   it('shows the name alone for a seeded placeholder logo, escaped', () => {
     const html = loadingScreenHtml({
-      theme: { loadingScreen: 'logo', logos: { primary: 'branding/logo.svg' } },
+      theme: { loadingScreen: 'logo', logos: { primary: 'branding/logo.svg', mark: 'branding/mark.svg' } },
       eventName: 'News <& Views>',
       bucket: 'site-bucket',
     });
@@ -68,6 +77,8 @@ describe('loadingScreenHtml', () => {
     const readyState = Object.getOwnPropertyDescriptor(Document.prototype, 'readyState');
     Object.defineProperty(document, 'readyState', { configurable: true, get: () => 'loading' });
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    // jsdom runs no animations: the fade is a stand-in that never ends.
+    document.getElementById('site-intro').getAnimations = (options) => (options?.subtree ? [] : [{ finished: new Promise(() => {}) }]);
     try {
       scripts.forEach((script) => new Function(script)());
       // The parser reaches the boot screen after the intro's script ran.
@@ -79,7 +90,6 @@ describe('loadingScreenHtml', () => {
       expect(leaving()).toBeUndefined();
       document.getElementById('app-boot').remove();
       await settle();
-      // jsdom runs no transitions, so the fade starts and stops there.
       expect(leaving()).toBe('leaving');
       // A scroll during the fade ends it at once.
       window.dispatchEvent(new Event('scroll'));
@@ -88,6 +98,37 @@ describe('loadingScreenHtml', () => {
       globalThis.matchMedia = savedMatchMedia;
       delete document.readyState;
       if (!readyState) Reflect.deleteProperty(document, 'readyState');
+    }
+  });
+
+  it('is gone when its fade ends or is cancelled, and at once when no fade started', async () => {
+    const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
+    const { scripts, markup } = parts(html);
+    const savedMatchMedia = globalThis.matchMedia;
+    globalThis.matchMedia = () => ({ matches: true });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    try {
+      // A print preview during the intro hides it, so no fade starts.
+      for (const ending of ['finish', 'cancel', 'none']) {
+        document.body.innerHTML = markup;
+        sessionStorage.clear();
+        let finish;
+        let cancel;
+        const fade = { finished: new Promise((resolve, reject) => { finish = resolve; cancel = reject; }) };
+        document.getElementById('site-intro').getAnimations = (options) => (options?.subtree || ending === 'none' ? [] : [fade]);
+        scripts.forEach((script) => new Function(script)());
+        await settle();
+        if (ending === 'none') {
+          expect(document.getElementById('site-intro')).toBeNull();
+          continue;
+        }
+        expect(document.getElementById('site-intro').dataset.introState).toBe('leaving');
+        if (ending === 'finish') finish(); else cancel(new DOMException('cancelled', 'AbortError'));
+        await settle();
+        expect(document.getElementById('site-intro')).toBeNull();
+      }
+    } finally {
+      globalThis.matchMedia = savedMatchMedia;
     }
   });
 

@@ -752,6 +752,8 @@ describe('the staff workflow', () => {
     await renderBranding(PRESET_THEME);
     fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
     expect(previewDocument()?.getElementById('site-intro') ?? null).toBeNull();
+    // jsdom runs no animations: an entrance that never ends keeps the screen up.
+    previewIframe().contentWindow.Element.prototype.getAnimations = () => [{ finished: new Promise(() => {}) }];
     fireEvent.click(within(screen.getByRole('group', { name: 'Loading screen' })).getByRole('radio', { name: 'Your logo' }));
     await waitFor(() => expect(previewDocument().getElementById('site-intro')).not.toBeNull());
     const intro = previewDocument().getElementById('site-intro');
