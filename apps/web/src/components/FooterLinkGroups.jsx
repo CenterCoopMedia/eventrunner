@@ -21,6 +21,7 @@ import { PublicLink as Link } from './PublicLink.jsx';
 import { internalRoutePath } from 'shared/languageUrls';
 import { isSafeHref } from '../lib/sanitizeHtml.js';
 import { withoutSwitchedOffLinks } from '../lib/linkTargets.js';
+import { contactLinkUrl } from '../lib/contactRoute.js';
 
 /** The id of the home page section this component draws. */
 export const FOOTER_SECTION_ID = 'footer';
@@ -29,10 +30,14 @@ export const FOOTER_SECTION_ID = 'footer';
  * The drawable links of the footer section, grouped by `group` in reading
  * order. Empty when the home page states no footer section.
  *
- * @param {{ homePage: object|null, blocks: object[], features: object|null, pages?: object[] }} args
+ * A mailto: link to the contact form's inbox leads to the form instead
+ * (lib/contactRoute.js), since a mailto: link does nothing without a mail app.
+ *
+ * @param {{ homePage: object|null, blocks: object[], features: object|null, pages?: object[],
+ *           contact?: { inbox: string|null, route: string|null } }} args
  * @returns {Array<[string, object[]]>}
  */
-export function footerLinkGroups({ homePage, blocks, features, pages }) {
+export function footerLinkGroups({ homePage, blocks, features, pages, contact = { inbox: null, route: null } }) {
   const stated = (homePage?.sections ?? []).some((section) => section?.id === FOOTER_SECTION_ID);
   if (!stated) return [];
   const groups = new Map();
@@ -42,7 +47,8 @@ export function footerLinkGroups({ homePage, blocks, features, pages }) {
     if (!block.url || !isSafeHref(block.url)) continue;
     const name = typeof block.group === 'string' ? block.group.trim() : '';
     if (!groups.has(name)) groups.set(name, []);
-    groups.get(name).push(block);
+    const url = contactLinkUrl(block.url, contact);
+    groups.get(name).push(url === block.url ? block : { ...block, url });
   }
   return [...groups.entries()];
 }

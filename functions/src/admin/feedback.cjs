@@ -438,6 +438,8 @@ module.exports = {
   },
   internals: {
     truncateString,
+    feedbackRateLimitWindow,
+    SUBMISSION_KEY_RE,
     MAX_MESSAGE_LEN,
     MAX_EMAIL_LEN,
     MAX_USER_AGENT_LEN,

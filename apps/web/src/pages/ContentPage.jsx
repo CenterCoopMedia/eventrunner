@@ -47,6 +47,8 @@ import { inputClass, primaryActionClass, quietActionClass } from '../components/
 import { useRouteResult } from '../lib/routeResult.js';
 import { useContentPending, useContentWait } from '../components/useContentWait.jsx';
 import LoadingState from '../components/LoadingState.jsx';
+import ContactForm from '../components/ContactForm.jsx';
+import { CONTACT_PATH, contactInbox } from '../lib/contactRoute.js';
 
 // Pages seeded from the §5.5 legal templates. While
 // config/event.legal.reviewRequired is set, both carry a visible public
@@ -315,6 +317,9 @@ export default function ContentPage() {
   // never reaches the long-page gate, the filter, or the section index.
   // A switched-off map section is not a missing one (shared/seed
   // publicContentDoc keeps its id in sectionsOff): no map at all then.
+  // The contact form (#2099) closes the Contact page of an event that
+  // configures an inbox for it. Like the map, it is not a section.
+  const contactFormInbox = page.path === CONTACT_PATH ? contactInbox(eventConfig) : null;
   const trailingMap =
     map && page.id === VENUE_MAP_PAGE_ID
       && !(page.sections ?? []).some((section) => section.id === VENUE_MAP_SECTION_ID)
@@ -451,9 +456,9 @@ export default function ContentPage() {
           <SectionIndexNav sections={indexSections} />
         </div>
       ) : null}
-      {baseSections.length === 0 && !trailingMap && missingPerformanceClauses.length === 0 && contentPending ? (
+      {baseSections.length === 0 && !trailingMap && !contactFormInbox && missingPerformanceClauses.length === 0 && contentPending ? (
         <LoadingState pageLoad label={text('Loading this page…', 'Cargando…')} recover onRetry={retryContent} />
-      ) : baseSections.length === 0 && !trailingMap && missingPerformanceClauses.length === 0 ? (
+      ) : baseSections.length === 0 && !trailingMap && !contactFormInbox && missingPerformanceClauses.length === 0 ? (
         <EmptyState
           title="Nothing here yet"
           description="This page is published but has no visible content. Check back soon."
@@ -558,6 +563,19 @@ export default function ContentPage() {
           ) : null}
         </>
       )}
+      {contactFormInbox ? (
+        <section aria-labelledby="section-contact-form" className={baseSections.length === 0 ? undefined : 'mt-2xl'}>
+          <SectionHead
+            level={2}
+            id="section-contact-form"
+            title={text('Send a message', 'Envíe un mensaje')}
+            tabIndex={-1}
+          />
+          <div className="mt-md">
+            <ContactForm inbox={contactFormInbox} />
+          </div>
+        </section>
+      ) : null}
       {missingPerformanceClauses.length > 0 ? (
         <section className="mt-2xl" lang="en" aria-labelledby="field-performance-privacy">
           <SectionHead level={2} id="field-performance-privacy" title="Field performance monitoring" />

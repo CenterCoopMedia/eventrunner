@@ -3,14 +3,16 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
 import LaunchGate from './LaunchGate.jsx';
 
-const state = vi.hoisted(() => ({ comingSoon: true, isAdmin: false }));
+const state = vi.hoisted(() => ({ comingSoon: true, isAdmin: false, legal: {} }));
 vi.mock('../lib/launchSource.js', () => ({ snapshotComingSoon: () => false, useComingSoon: () => state.comingSoon }));
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ isAdmin: state.isAdmin }) }));
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { legal: state.legal } }) }));
 vi.mock('./ComingSoon.jsx', () => ({ default: () => <h1>Coming soon</h1> }));
 
 beforeEach(() => {
   state.comingSoon = true;
   state.isAdmin = false;
+  state.legal = {};
 });
 
 function at(path) {
@@ -40,4 +42,16 @@ it.each([
   at(path);
   expect(screen.getByText('Site page')).toBeVisible();
   expect(screen.queryByRole('heading', { name: 'Coming soon' })).not.toBeInTheDocument();
+});
+
+// Issue #2099: the open pages' footers lead to the Contact page on an event
+// with a contact form, so that page stays open too. Without one it stays held.
+it('keeps the Contact page open before launch only on an event with a contact form', async () => {
+  const held = at('/contact');
+  expect(await screen.findByRole('heading', { name: 'Coming soon' })).toBeVisible();
+  held.unmount();
+
+  state.legal = { contactEmail: 'organizers@example.org' };
+  at('/contact');
+  expect(screen.getByText('Site page')).toBeVisible();
 });

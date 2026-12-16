@@ -301,6 +301,7 @@ function toForm(eventConfig) {
       operatorName: legal.operatorName ?? '',
       supportEmail: legal.supportEmail ?? '',
       conductEmail: legal.conductEmail ?? '',
+      contactEmail: legal.contactEmail ?? '',
     },
     seo: {
       description: seo.description ?? '',
@@ -408,6 +409,7 @@ function toPayload(form, { includeSender = true, includeLifecycle = true } = {})
       operatorName: orNull(form.legal.operatorName),
       supportEmail: orNull(form.legal.supportEmail),
       conductEmail: orNull(form.legal.conductEmail),
+      contactEmail: orNull(form.legal.contactEmail),
     },
     seo: {
       description: orNull(form.seo.description),
@@ -1151,6 +1153,14 @@ export default function AdminEventSettings() {
                 value={form.legal.conductEmail}
                 onChange={(value) => setGroup('legal', { conductEmail: value })}
                 error={errorFor('legal.conductEmail')}
+              />
+              <TextField
+                label="Contact form inbox"
+                hint="Messages from the site's Contact page arrive here. Leave empty for no contact form."
+                type="email"
+                value={form.legal.contactEmail}
+                onChange={(value) => setGroup('legal', { contactEmail: value })}
+                error={errorFor('legal.contactEmail')}
               />
             </div>
           </Panel>

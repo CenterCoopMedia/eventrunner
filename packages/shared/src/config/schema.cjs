@@ -91,6 +91,8 @@ const LEGAL_KEYS = Object.freeze([
   'postalAddressHtml',
   'supportEmail',
   'conductEmail',
+  // The inbox the site's contact form sends to (issue #2099). Unset: no form.
+  'contactEmail',
   'reviewRequired',
 ]);
 /** Keys `config/event.social` may carry. */
@@ -689,7 +691,7 @@ function validateEventConfig(event) {
           errors.push(`legal.${key}: must be null or a string`);
         }
       }
-      for (const key of ['supportEmail', 'conductEmail']) {
+      for (const key of ['supportEmail', 'conductEmail', 'contactEmail']) {
         const value = legal[key];
         if (value != null && value !== '' && !isEmailAddress(value)) {
           errors.push(`legal.${key}: must be null or an email address, got ${JSON.stringify(value)}`);

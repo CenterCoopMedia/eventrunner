@@ -1957,6 +1957,58 @@ describe('deployed historical demo shell', () => {
   });
 });
 
+// Issue #2099: a mailto: link does nothing without a mail app, so a site
+// with a contact form sends its footer links to the Contact page.
+describe('Layout footer contact links', () => {
+  const HOME_DOC = { id: 'home', path: '/', sections: [{ id: 'footer', label: 'Footer links' }] };
+  const CONTACT_PAGE = { id: 'contact', label: 'Contact', path: '/contact', order: 7, visible: true, systemPage: false };
+  const contactLink = {
+    id: 'footer__contact', section: 'footer', field: 'contact', blockType: 'link_group',
+    group: 'About', label: 'Contact the organizers', url: 'mailto:Help@Example.org', visible: true, order: 0,
+  };
+  const withForm = (legal) => ({ ...FIXTURE_EVENT, legal: { contactEmail: 'help@example.org', ...legal } });
+  afterEach(() => { sectionBlocks = {}; });
+
+  it('leads the organizers link to the Contact page and drops the duplicate support link', () => {
+    sectionBlocks = { footer: [contactLink] };
+    renderShell({}, {
+      event: withForm({ operatorName: 'Example Trust', supportEmail: 'help@example.org' }),
+      pageDoc: HOME_DOC,
+      pageDocs: [...FIXTURE_PAGES, CONTACT_PAGE],
+    });
+    expect(screen.getByRole('link', { name: 'Contact the organizers' })).toHaveAttribute('href', '/contact');
+    expect(screen.queryByRole('link', { name: 'Contact support' })).not.toBeInTheDocument();
+    expect(screen.getByText('Operated by Example Trust')).toBeInTheDocument();
+  });
+
+  it('leads a lone support link to the Contact page', () => {
+    renderShell({}, {
+      event: withForm({ supportEmail: 'help@example.org' }),
+      pageDocs: [...FIXTURE_PAGES, CONTACT_PAGE],
+    });
+    expect(screen.getByRole('link', { name: 'Contact support' })).toHaveAttribute('href', '/contact');
+  });
+
+  it('keeps mailto: links when there is no public Contact page to hold the form', () => {
+    sectionBlocks = { footer: [contactLink] };
+    renderShell({}, {
+      event: withForm({ supportEmail: 'help@example.org' }),
+      pageDoc: HOME_DOC,
+      pageDocs: [...FIXTURE_PAGES, { ...CONTACT_PAGE, visible: false }],
+    });
+    expect(screen.getByRole('link', { name: 'Contact the organizers' })).toHaveAttribute('href', 'mailto:Help@Example.org');
+    expect(screen.getByRole('link', { name: 'Contact support' })).toHaveAttribute('href', 'mailto:help@example.org');
+  });
+
+  it('keeps a support address that is not the contact inbox as mailto:', () => {
+    renderShell({}, {
+      event: withForm({ supportEmail: 'platform@example.net' }),
+      pageDocs: [...FIXTURE_PAGES, CONTACT_PAGE],
+    });
+    expect(screen.getByRole('link', { name: 'Contact support' })).toHaveAttribute('href', 'mailto:platform@example.net');
+  });
+});
+
 
 describe('Layout mobile navigation', () => {
   afterEach(() => vi.unstubAllGlobals());

@@ -79,6 +79,7 @@ import { brandingSrc, uploadedBrandingSrc } from '../lib/mediaSource.js';
 import { storedImageSize } from '../lib/storedImageSize.js';
 import useAccountViews from '../hooks/useAccountViews.js';
 import FooterLinkGroups, { FOOTER_SECTION_ID, footerLinkGroups } from './FooterLinkGroups.jsx';
+import { contactFormRoute, contactInbox, contactLinkUrl } from '../lib/contactRoute.js';
 // The footer's page links and text load with the shell: their data is there on
 // the first render, and a footer that grew when a late chunk arrived moved on
 // every short or still-loading page.
@@ -507,7 +508,15 @@ export default function Layout() {
   const homePage = getPage('home') ?? getPage('/');
   const footerSection = (homePage?.sections ?? []).find((section) => section?.id === FOOTER_SECTION_ID);
   const footerBlocks = footerSection ? getSectionBlocks(FOOTER_SECTION_ID) : [];
-  const footerGroups = footerLinkGroups({ homePage, blocks: footerBlocks, features, pages });
+  const contact = { inbox: contactInbox(eventConfig), route: contactFormRoute({ eventConfig, pages, features }) };
+  const footerGroups = footerLinkGroups({ homePage, blocks: footerBlocks, features, pages, contact });
+  // "Contact support" leads to the contact form when it writes to the same
+  // inbox, and is left out when a footer link already leads there (#2099).
+  const supportUrl = supportEmail ? contactLinkUrl(`mailto:${supportEmail}`, contact) : null;
+  const supportLinkShown = Boolean(supportUrl) && !readOnlyDemo && !(
+    supportUrl === contact.route
+    && footerGroups.some(([, links]) => links.some((block) => block.url === contact.route))
+  );
   // Text and images in the same section (FooterContent.jsx, #1192).
   const footerContent = footerBlocks.filter((block) => block.blockType === 'richtext' || block.blockType === 'image');
   const primaryNavItems = compactHeader || navPlacement === 'side' ? navItems : navItems.slice(0, TOP_MENU_SIZE);
@@ -799,12 +808,17 @@ export default function Layout() {
               linkClass={FOOTER_LINK_CLASS}
             />
             </div>
-            {operatorName || supportEmail ? (
+            {operatorName || supportLinkShown ? (
               <p className="mt-sm">
                 {operatorName ? `Operated by ${operatorName}` : null}
-                {operatorName && supportEmail && !readOnlyDemo ? ' · ' : null}
-                {supportEmail && !readOnlyDemo ? (
-                  <a href={`mailto:${supportEmail}`} className={FOOTER_LINK_CLASS}>
+                {operatorName && supportLinkShown ? ' · ' : null}
+                {supportLinkShown && supportUrl === contact.route ? (
+                  <Link to={supportUrl} className={FOOTER_LINK_CLASS}>
+                    Contact support
+                  </Link>
+                ) : null}
+                {supportLinkShown && supportUrl !== contact.route ? (
+                  <a href={supportUrl} className={FOOTER_LINK_CLASS}>
                     Contact support
                   </a>
                 ) : null}
