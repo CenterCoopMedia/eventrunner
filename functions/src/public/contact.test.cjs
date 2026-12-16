@@ -152,10 +152,26 @@ test('a failed send answers 502 send-failed, and a new key sends again', async (
   assert.equal(out.statusCode, 502);
   assert.equal(out.body.error.code, 'send-failed');
 
+});
+
+test('an outcome not yet known answers 503 unconfirmed, so the client keeps its key', async () => {
+  const outcomes = [
+    { status: 'sent', skipped: true, accepted: false }, // replay of a send still in flight
+    { status: 'failed', ambiguous: true }, // provider answer lost after acceptance
+    { status: 'failed', skipped: true, uncertain: true }, // replay of that claim
+  ];
+  for (const outcome of outcomes) {
+    const { handler } = setup({ mail: { async send() { return outcome; } } });
+    const out = res();
+    await handler(req(BODY), out);
+    assert.equal(out.statusCode, 503, JSON.stringify(outcome));
+    assert.equal(out.body.error.code, 'unconfirmed');
+  }
   const thrown = setup({ mail: { async send() { throw new Error('provider down'); } } });
-  const out2 = res();
-  await thrown.handler(req(BODY), out2);
-  assert.equal(out2.statusCode, 502);
+  const out = res();
+  await thrown.handler(req(BODY), out);
+  assert.equal(out.statusCode, 503);
+  assert.equal(out.body.error.code, 'unconfirmed');
 });
 
 test('refuses a malformed address, topic, message or key', async () => {

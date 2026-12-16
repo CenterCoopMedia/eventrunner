@@ -21,9 +21,11 @@
  * of the same text replays the row, and the send-once key stops a second
  * email. Changed text under a used key answers 409.
  *
- * A failed send answers 502 with code `send-failed`. The client keeps the
- * message and sends it again under a new key, because the send-once claim
- * of a failed key reports the same failure on every replay.
+ * A definite failed send answers 502 with code `send-failed`. The client
+ * keeps the message and sends it again under a new key, because the
+ * send-once claim of a failed key reports the same failure on every replay.
+ * An outcome that is not yet known answers 503 `unconfirmed`, and the client
+ * keeps the key (see the handler).
  */
 
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
@@ -157,8 +159,20 @@ function createSubmitContactMessageHandler({ db, sendEmail, getConfig, now = Dat
         onceKey: `contact-message:${submissionKey}`,
       }, { reportPreviousFailure: true });
     } catch (err) {
+      // A throw after the claim leaves the provider's answer unknown.
       log.error('contact message send failed', err);
-      result = { status: 'failed' };
+      result = { status: 'failed', ambiguous: true };
+    }
+    // An outcome that may yet change, or may have reached the inbox, is
+    // `unconfirmed`: the client keeps the message and its key, so a retry
+    // replays this claim instead of sending a second email. A replay of a
+    // send still in flight (accepted: false), a provider answer lost after
+    // acceptance (ambiguous), or a claim recorded as uncertain all land here.
+    if (result?.status === 'sent' && result.accepted === false) {
+      return sendError(res, 503, 'unconfirmed', 'Your message is still being sent.');
+    }
+    if (result?.status !== 'sent' && (result?.ambiguous || result?.uncertain)) {
+      return sendError(res, 503, 'unconfirmed', 'We could not confirm that your message was sent.');
     }
     if (result?.status !== 'sent') {
       return sendError(res, 502, 'send-failed', 'Your message could not be sent.');
