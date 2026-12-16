@@ -41,7 +41,7 @@ Local builds of `main` at `5b635a77` and of the change, with the same environmen
 | Normal | 424,035 | 425,584 | 133,939 | 134,440 | 188,326 | 193,263 | 27,419 | 28,583 |
 | Demo | 428,552 | 430,101 | 134,992 | 135,524 | 189,193 | 194,130 | 27,472 | 28,629 |
 
-The initial ceiling is now 431,000 raw / 136,000 gzip bytes, and the stylesheet ceiling 195,000 / 29,000. The reasons are in the [budget](public-bundle-budget.md).
+The initial ceiling is now 431,000 raw / 136,000 gzip bytes, and the stylesheet ceiling 155,100 / 26,400. The reasons are in the [budget](public-bundle-budget.md).
 
 ## 2026-11-12: Firebase loads after the public snapshot (#625)
 

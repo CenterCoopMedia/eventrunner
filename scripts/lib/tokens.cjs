@@ -47,7 +47,6 @@ const {
   THEME_FONT_ROLES,
   THEME_MODES,
   THEME_MODE_POLICIES,
-  THEME_PRESET_IDS,
   THEME_DENSITY_STEPS,
   DEFAULT_MODE_POLICY,
   deriveRuleColors,
@@ -884,19 +883,22 @@ function buildTokenCss(theme, { tokensDir } = {}) {
       ),
     );
 
-    // One block per (preset, mode) pair (brief §3.4). The ACTIVE preset's
-    // pair carries this deployment's resolved palette — its stored colors
-    // and its per-mode overrides — because a [data-theme][data-mode] block
-    // outranks the attribute-free baselines above and would otherwise undo
-    // them. Every other preset carries its own designed palette.
+    // One block per mode for the ACTIVE preset (brief §3.4). It carries
+    // this deployment's resolved palette — its stored colors and its
+    // per-mode overrides — because a [data-theme][data-mode] block outranks
+    // the attribute-free baselines above and would otherwise undo them.
+    // The other styles are not written here: a site that changes its style
+    // before the next build gets the new one's palette from the runtime
+    // stylesheet (apps/web/src/lib/themeCss.js), which is installed before
+    // the root's data-theme changes, and so do the demo's style switch and
+    // Branding's preview. Shipping all of them cost every site about 7 KB
+    // a style.
     lines.push('');
     lines.push('/* Theme presets (brief §3.4, §4). A theme remaps the same custom');
     lines.push('   properties: no block below introduces a property name the blocks');
     lines.push('   above do not already carry. data-theme picks which one wins. */');
-    for (const id of THEME_PRESET_IDS) {
-      const preset = id === activePreset
-        ? { names, values }
-        : colorTokensFromPalettes(getPreset(id).palette, tokens);
+    for (const id of activePreset ? [activePreset] : []) {
+      const preset = { names, values };
       for (const mode of THEME_MODES) {
         lines.push('');
         lines.push(
@@ -904,8 +906,7 @@ function buildTokenCss(theme, { tokensDir } = {}) {
             modeSelector(`[data-theme='${id}'][data-mode='${mode}']`),
             preset.names,
             preset.values[mode],
-            `${id} — ${mode}` +
-            (id === activePreset ? ', the active preset, with this deployment\'s overrides.' : '.'),
+            `${id} — ${mode}, the active preset, with this deployment's overrides.`,
           ),
         );
       }
@@ -920,10 +921,9 @@ function buildTokenCss(theme, { tokensDir } = {}) {
       ...firstPaintDarkBlock(policy, Object.keys(contrastValues), contrastValues,
         'More contrast before data-mode lands.', ':root:not([data-mode]):not(:has(.admin-room))'),
     ];
-    for (const id of THEME_PRESET_IDS) {
-      const presetPalettes = id === activePreset ? palettes : getPreset(id).palette;
+    for (const id of activePreset ? [activePreset] : []) {
       for (const mode of THEME_MODES) {
-        contrastLines.push(...moreContrastBlock(modeSelector(`[data-theme='${id}'][data-mode='${mode}']`), presetPalettes[mode]));
+        contrastLines.push(...moreContrastBlock(modeSelector(`[data-theme='${id}'][data-mode='${mode}']`), palettes[mode]));
       }
     }
     lines.push('', '@media screen and (prefers-contrast: more) {', ...contrastLines.flatMap((line) => line.split('\n').map((part) => `  ${part}`)), '}');

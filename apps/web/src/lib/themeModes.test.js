@@ -134,6 +134,11 @@ function channels(triple) {
 
 const baseline = declarations(':root');
 
+// A build ships only its own style's (data-theme, data-mode) blocks, so
+// each style is read from the stylesheet a site with that style gets.
+const PRESET_CSS = Object.fromEntries(THEME_PRESET_IDS.map((id) => [id, buildTokenCss({ preset: id })]));
+const PRESET_RULES = Object.fromEntries(THEME_PRESET_IDS.map((id) => [id, topLevelRules(PRESET_CSS[id])]));
+
 const MORE_CONTRAST_QUERY = '@media screen and (prefers-contrast: more)';
 const PUBLIC_CONTRAST_SCOPE = ':not(:has(.admin-room))';
 const MORE_CONTRAST_NAMES = [
@@ -149,11 +154,14 @@ function moreContrastRules(source) {
 
 describe('the public more-contrast preference', () => {
   const rules = moreContrastRules(css);
-  const scopes = [':root', ...['light', 'dark'].map((mode) => `:root[data-mode='${mode}']`),
-    ...THEME_PRESET_IDS.flatMap((id) => ['light', 'dark'].map((mode) => `:root[data-theme='${id}'][data-mode='${mode}']`))];
+  const presetContrast = Object.fromEntries(THEME_PRESET_IDS.map((id) => [id, moreContrastRules(PRESET_CSS[id])]));
+  const scopes = [
+    ...[':root', ...['light', 'dark'].map((mode) => `:root[data-mode='${mode}']`)].map((scope) => [scope, rules]),
+    ...THEME_PRESET_IDS.flatMap((id) => ['light', 'dark'].map((mode) => [`:root[data-theme='${id}'][data-mode='${mode}']`, presetContrast[id]])),
+  ];
 
-  it.each(scopes)('defines every affected token in %s and excludes the admin', (scope) => {
-    const colors = declarations(`${scope}${PUBLIC_CONTRAST_SCOPE}`, rules);
+  it.each(scopes)('defines every affected token in %s and excludes the admin', (scope, scopeRules) => {
+    const colors = declarations(`${scope}${PUBLIC_CONTRAST_SCOPE}`, scopeRules);
     expect(Object.keys(colors).sort()).toEqual(MORE_CONTRAST_NAMES);
   });
 
@@ -167,7 +175,11 @@ describe('the public more-contrast preference', () => {
   it.each(THEME_PRESET_IDS)('%s keeps the reading targets on both grounds in both modes', (id) => {
     for (const mode of ['light', 'dark']) {
       const selector = `:root[data-theme='${id}'][data-mode='${mode}']`;
-      const scope = { ...baseline, ...declarations(selector), ...declarations(`${selector}${PUBLIC_CONTRAST_SCOPE}`, rules) };
+      const scope = {
+        ...declarations(':root', PRESET_RULES[id]),
+        ...declarations(selector, PRESET_RULES[id]),
+        ...declarations(`${selector}${PUBLIC_CONTRAST_SCOPE}`, presetContrast[id]),
+      };
       for (const ground of ['--color-surface-rgb', '--color-surface-alt-rgb']) {
         for (const [text, minimum] of [['--color-text-primary-rgb', 7], ['--color-text-secondary-rgb', 7], ['--color-border-control-rgb', 4.5]]) {
           expect(contrastRatio(channels(resolve(scope, text)), channels(resolve(scope, ground))), `${mode}: ${text} on ${ground}`).toBeGreaterThanOrEqual(minimum);
@@ -215,8 +227,8 @@ const THEMES = [
   },
   ...THEME_PRESET_IDS.map((id) => ({
     id,
-    light: declarations(`:root[data-theme='${id}'][data-mode='light']`),
-    dark: declarations(`:root[data-theme='${id}'][data-mode='dark']`),
+    light: declarations(`:root[data-theme='${id}'][data-mode='light']`, PRESET_RULES[id]),
+    dark: declarations(`:root[data-theme='${id}'][data-mode='dark']`, PRESET_RULES[id]),
   })),
 ];
 
@@ -585,5 +597,38 @@ describe('motif sets', () => {
     // it is already covered by the per-theme body above.
     expect(baseline['--color-ink-motif-rgb'] ?? css).toBeTruthy();
     expect(css).toMatch(/--motif-section-mark: (none|url\('\/motifs\/)/);
+  });
+});
+
+// A build ships only its own style's blocks (scripts/lib/tokens.cjs). A site
+// that switches style before its next build relies on the runtime
+// stylesheet, which EventConfigContext installs before the root's
+// data-theme changes, to carry the new style's whole palette.
+describe('a style switched on a live site', () => {
+  it.each(THEME_PRESET_IDS)('gets every colour %s would have built with, from the runtime stylesheet alone', (id) => {
+    // Built with another style, then switched: the build's own style block
+    // no longer matches, so the root and mode blocks plus the runtime
+    // stylesheet are all the page has.
+    const from = id === 'civic' ? 'newsroom' : 'civic';
+    const runtime = topLevelRules(buildRuntimeThemeCss({ preset: id }));
+    for (const mode of ['light', 'dark']) {
+      const built = {
+        ...declarations(':root', PRESET_RULES[id]),
+        ...declarations(`:root[data-mode='${mode}']`, PRESET_RULES[id]),
+        ...declarations(`:root[data-theme='${id}'][data-mode='${mode}']`, PRESET_RULES[id]),
+      };
+      // In cascade order: each :root block, then each mode block, the
+      // runtime one last in each tier because it is appended later.
+      const switched = {
+        ...declarations(':root', PRESET_RULES[from]),
+        ...declarations(':root', runtime),
+        ...declarations(`:root[data-mode='${mode}']`, PRESET_RULES[from]),
+        ...declarations(`:root[data-theme][data-mode='${mode}']`, runtime),
+      };
+      const colours = Object.keys(declarations(`:root[data-theme='${id}'][data-mode='${mode}']`, PRESET_RULES[id]));
+      expect(colours.length).toBeGreaterThan(20);
+      const wrong = colours.filter((name) => resolve(switched, name) !== resolve(built, name));
+      expect(wrong, `${id} ${mode}`).toEqual([]);
+    }
   });
 });

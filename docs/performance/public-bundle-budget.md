@@ -28,13 +28,24 @@ node scripts/ci/bundle-budget.cjs --dist docs/demo
 The committed limits are:
 
 - 430,900 raw bytes and 133,963 gzip bytes for the initial graph.
-- 195,000 raw bytes and 29,000 gzip bytes for the stylesheets `index.html` names, which block first paint.
+- 155,100 raw bytes and 26,400 gzip bytes for the stylesheets `index.html` names, which block first paint.
 - 180,000 raw bytes and 49,945 gzip bytes for each deferred chunk.
 - 560,000 raw bytes and 164,979 gzip bytes for the named `firebase-sdk` chunk. This exception covers the static dependencies of the deferred Firebase runtime. Storage, Firestore Lite and dynamic App Check remain outside that group and retain the ordinary deferred ceiling.
 
 Every gzip figure is measured after each content hash in an emitted file name is replaced with fixed text of the same length. Raw figures are bytes as built.
 
 Follow the approval and measurement rule in `scripts/ci/bundle-budget.json` when proposing a higher initial limit. The [bundle report](public-bundle-report.md) records the measurements for #1122.
+
+### 2026-12-16: each site ships only its own style's palette blocks
+
+The generated stylesheet carried a light, dark and more-contrast palette block for every site style, about 7 KB a style, on every site. A site now ships only the blocks for its own style. A site that changes its style before the next build gets the new style's palette from the runtime stylesheet, which is installed before the page's style attribute changes. The demo's style switch and Branding's preview take the same path.
+
+| Build | Initial CSS before | Initial CSS after |
+| --- | --- | --- |
+| Public (`apps/web/dist`) | 193,930 raw, 28,321 gzip | 151,133 raw, 25,810 gzip |
+| Demo (`docs/demo`) | 194,831 raw, 28,372 gzip | 152,034 raw, 25,860 gzip |
+
+The stylesheet limit falls to the larger measurement plus 2%, rounded up to a multiple of 100 bytes, so the saving stays.
 
 ### 2026-12-12: gzip measured with hashes in file names fixed (#1870)
 
