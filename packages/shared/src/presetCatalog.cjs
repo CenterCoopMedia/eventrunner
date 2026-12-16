@@ -984,8 +984,8 @@ const PRESETS = Object.freeze({
         keynote: [100, 62, 156],
       },
       dark: {
-        surface: [31, 29, 26],
-        surfaceAlt: [42, 39, 35],
+        surface: [27, 25, 23],
+        surfaceAlt: [34, 32, 29],
         ink: [239, 232, 218],
         inkMuted: [195, 187, 174],
         primary: [95, 191, 179],
