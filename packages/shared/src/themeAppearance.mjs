@@ -5,6 +5,7 @@ export {
   accentWordRange,
   findAccentWords,
   accentOwnLine,
+  siteLookInUse,
   THEME_LOOK_SWITCHES,
   resolveThemeOptions,
   THEME_SECTION_BANDS,

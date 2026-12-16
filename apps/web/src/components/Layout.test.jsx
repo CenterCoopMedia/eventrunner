@@ -2112,3 +2112,19 @@ describe('mobile Menu focus across breakpoints', () => {
       : screen.getByRole('link', { name: 'Sign in' })).toHaveFocus();
   });
 });
+
+describe('the look stylesheet (#2055)', () => {
+  afterEach(() => { document.head.querySelectorAll('link[data-site-look]').forEach((link) => link.remove()); });
+
+  it('is never asked for by a site that keeps today\'s look', () => {
+    renderShell({}, { themeDoc: { cards: 'ruled', buttons: 'flat', texture: 'paper' } });
+    expect(document.head.querySelector('link[data-site-look]')).toBeNull();
+  });
+
+  it('is linked once when a look option is on', () => {
+    renderShell({}, { themeDoc: { cards: 'sketch' } });
+    const links = document.head.querySelectorAll('link[data-site-look][rel="stylesheet"]');
+    // Its address is the built file's; the test environment stubs CSS.
+    expect(links).toHaveLength(1);
+  });
+});

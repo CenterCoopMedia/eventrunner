@@ -875,3 +875,13 @@ test('highlighted words at an end of the headline take their own line unless the
   assert.equal(accentOwnLine(words, ''), false);
   assert.equal(accentOwnLine(words, 'Brooklyn', true), false);
 });
+
+test('the look stylesheet is in use only when a look option differs from today\'s', () => {
+  const { siteLookInUse } = require('./themeAppearance.cjs');
+  assert.equal(siteLookInUse({}), false);
+  assert.equal(siteLookInUse(undefined), false);
+  assert.equal(siteLookInUse({ movement: 'lively', loadingScreen: 'logo', texture: 'paper' }), false);
+  for (const theme of [{ cards: 'sketch' }, { cards: 'soft-shadow' }, { buttons: 'offset' }, { headlineAccent: 'handwritten' }, { texture: 'parchment' }, { texture: 'grid' }]) {
+    assert.equal(siteLookInUse(theme), true, JSON.stringify(theme));
+  }
+});

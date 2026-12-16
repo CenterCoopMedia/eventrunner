@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import { resolveGeneratedDir } from './generatedDir.js';
 import { buildVersion } from './buildVersion.js';
 import { criticalFontTags } from './criticalFonts.js';
+import { siteLookTags } from './siteLookTags.js';
 import { storagePreconnectTags } from './storagePreconnect.js';
 import { snapshotHtml } from './snapshotHtml.js';
 import { specimenBoundary } from './specimenBoundary.js';
@@ -120,7 +121,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
         return criticalFontTags(readFileSync(path.join(generatedDir, 'theme.css'), 'utf8'), theme);
       },
     },
-  }, {
+  }, siteLookTags({ generatedDir }), {
     name: 'storage-preconnect',
     apply: 'build',
     transformIndexHtml: {

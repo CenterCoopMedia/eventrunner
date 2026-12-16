@@ -13,11 +13,12 @@ import { useRegistrationLink } from '../lib/useRegistrationLink.js';
 import { assetUrl, brandingSrc } from '../lib/mediaSource.js';
 import { storedImageSize } from '../lib/storedImageSize.js';
 import { COMING_SOON_DEFAULT_MESSAGE, resolveComingSoonPage } from 'shared/comingSoonPage';
-import { Suspense, lazy, useEffect, useRef } from 'react';
-import { resolveSiteStyle } from 'shared/themeAppearance';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react';
+import { resolveSiteStyle, siteLookInUse } from 'shared/themeAppearance';
 import { watchSiteMotion } from '../lib/siteMotionWatch.js';
 import { revealWords } from './WordReveal.jsx';
 import './siteMotion.css';
+import { linkSiteLook } from './siteLookSheet.js';
 import PublicRichText from './PublicRichText.jsx';
 import { formatEventDateRange } from '../lib/eventTime.js';
 import { RegistrationLink } from './RegistrationAction.jsx';
@@ -50,6 +51,8 @@ export default function ComingSoon() {
   // the page's entrance.
   const headlineRef = useRef(null);
   useEffect(() => watchSiteMotion(headlineRef.current), []);
+  const lookInUse = siteLookInUse(theme);
+  useLayoutEffect(() => { if (lookInUse) linkSiteLook(); }, [lookInUse]);
   const { movement, headlineAccent } = resolveSiteStyle(theme);
   const accent = headlineAccent === 'handwritten';
   const name = text(eventConfig?.name) || 'Event site';

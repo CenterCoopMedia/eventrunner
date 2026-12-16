@@ -484,6 +484,23 @@ function accentOwnLine(words, phrase = '', ownLine) {
   return found[0] === 0 || found[1] === words.length - 1;
 }
 
+/** The page grounds the look stylesheet draws. */
+const LOOK_TEXTURES = Object.freeze(['parchment', 'grid']);
+
+/**
+ * Whether a theme uses anything the look stylesheet draws (#2055): cards,
+ * buttons or a headline accent other than today's, or a drawn page ground.
+ * A site that keeps today's look never downloads that stylesheet.
+ *
+ * @param {object} theme config/theme
+ * @returns {boolean}
+ */
+function siteLookInUse(theme) {
+  const style = resolveSiteStyle(theme);
+  return ['cards', 'buttons', 'headlineAccent'].some((field) => style[field] !== THEME_SITE_STYLE_FIELDS[field][0])
+    || LOOK_TEXTURES.includes(theme?.texture);
+}
+
 module.exports = {
   THEME_SITE_STYLE_FIELDS,
   resolveSiteStyle,
@@ -491,6 +508,7 @@ module.exports = {
   accentWordRange,
   findAccentWords,
   accentOwnLine,
+  siteLookInUse,
   THEME_LOOK_SWITCHES,
   resolveThemeOptions,
   THEME_SECTION_BANDS,
