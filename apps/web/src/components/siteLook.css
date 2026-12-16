@@ -198,10 +198,11 @@
 /* A coming-soon page with its picture behind fills the window on a site
    that uses the look; the gutter index.css keeps from 76rem (#1947) would
    show as a bare strip down its right edge. Its content does not change
-   after the first paint, so no scrollbar arrives later. A site without the
-   look keeps its gutter. */
+   after the first paint, so no scrollbar arrives later. The page marks
+   itself only when its theme uses the look, so a site without it keeps
+   its gutter even after Branding has linked this sheet. */
 @media (min-width: 76rem) {
-  :root:has(.coming-soon--behind) { scrollbar-gutter: auto; }
+  :root:has(.coming-soon--behind.coming-soon--look) { scrollbar-gutter: auto; }
 }
 
 /* A reader who asks for more contrast gets the card's muted text at the

@@ -125,7 +125,7 @@ export default function ComingSoon() {
   // Nothing is laid out until the layout arrives, so nothing moves when it does.
   return (
     <Suspense fallback={<div className={SHELL} />}>
-      <ImageLayout page={page} image={image} details={details} footer={footer} />
+      <ImageLayout page={page} image={image} details={details} footer={footer} look={lookInUse} />
     </Suspense>
   );
 }

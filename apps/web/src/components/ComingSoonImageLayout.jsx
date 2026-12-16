@@ -20,7 +20,7 @@ function withoutOriginal(srcSet) {
   return wide ? copies.join(', ') : srcSet;
 }
 
-export default function ComingSoonImageLayout({ page, image, details, footer }) {
+export default function ComingSoonImageLayout({ page, image, details, footer, look = false }) {
   const layout = page.imageLayout;
   const background = layout === 'background';
   const focus = { objectPosition: `${page.imageFocusX}% ${page.imageFocusY}%` };
@@ -59,7 +59,7 @@ export default function ComingSoonImageLayout({ page, image, details, footer }) 
   const hidden = reveal.shown ? null : { opacity: 0 };
 
   return (
-    <div ref={rootRef} className={`coming-soon ${background ? 'coming-soon--behind relative isolate ' : ''}flex min-h-screen min-h-svh flex-col bg-surface text-text-primary`}>
+    <div ref={rootRef} className={`coming-soon ${background ? `coming-soon--behind ${look ? 'coming-soon--look ' : ''}relative isolate ` : ''}flex min-h-screen min-h-svh flex-col bg-surface text-text-primary`}>
       {background ? (
         <>
           <img {...sized} sizes={art.srcSet ? behindSizes : undefined} className="absolute inset-0 -z-10 h-full w-full object-cover" style={{ ...focus, ...hidden }} />

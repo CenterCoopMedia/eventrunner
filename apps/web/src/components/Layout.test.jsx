@@ -2120,7 +2120,7 @@ describe('the look stylesheet (issue 2055)', () => {
     const lookCss = fs.readFileSync(path.resolve(here, 'siteLook.css'), 'utf8');
     expect(indexCss).toMatch(/:root \{ scrollbar-gutter: stable; \}/);
     expect(indexCss).not.toContain('coming-soon--behind');
-    expect(lookCss).toMatch(/@media \(min-width: 76rem\) \{\s*:root:has\(\.coming-soon--behind\) \{ scrollbar-gutter: auto; \}/);
+    expect(lookCss).toMatch(/@media \(min-width: 76rem\) \{\s*:root:has\(\.coming-soon--behind\.coming-soon--look\) \{ scrollbar-gutter: auto; \}/);
   });
 
   it('is never asked for by a site that keeps today\'s look', () => {
