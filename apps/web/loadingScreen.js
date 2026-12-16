@@ -40,16 +40,21 @@ const SCRIPT = `(() => {
   if (seen || crawler || reduced || location.hash.length > 1) { intro.remove(); return; }
   const inputs = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
   let ended = false;
-  const end = (now) => {
-    if (ended) return;
-    ended = true;
+  // Input ends the screen at once, even while it fades out.
+  const remove = () => {
     inputs.forEach((type) => removeEventListener(type, endNow, true));
     document.removeEventListener('visibilitychange', endNow);
+    intro.remove();
+  };
+  const end = (now) => {
+    if (now) { observer.disconnect(); remove(); return; }
+    if (ended) return;
+    ended = true;
     observer.disconnect();
-    if (now || !matchMedia('(prefers-reduced-motion: no-preference)').matches) { intro.remove(); return; }
-    intro.addEventListener('transitionend', () => intro.remove(), { once: true });
+    if (!matchMedia('(prefers-reduced-motion: no-preference)').matches) { remove(); return; }
+    intro.addEventListener('transitionend', remove, { once: true });
     intro.dataset.introState = 'leaving';
-    if (getComputedStyle(intro).transitionDuration.split(',').every((d) => parseFloat(d) === 0)) intro.remove();
+    if (getComputedStyle(intro).transitionDuration.split(',').every((d) => parseFloat(d) === 0)) remove();
   };
   const endNow = () => end(true);
   inputs.forEach((type) => addEventListener(type, endNow, { capture: true, passive: true }));

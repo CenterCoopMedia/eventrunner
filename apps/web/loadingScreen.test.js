@@ -70,6 +70,9 @@ describe('loadingScreenHtml', () => {
       await settle();
       // jsdom runs no transitions, so the fade starts and stops there.
       expect(leaving()).toBe('leaving');
+      // A scroll during the fade ends it at once.
+      window.dispatchEvent(new Event('scroll'));
+      expect(leaving()).toBe('gone');
     } finally {
       globalThis.matchMedia = savedMatchMedia;
       delete document.readyState;
