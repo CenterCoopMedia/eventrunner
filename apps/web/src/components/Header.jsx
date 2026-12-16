@@ -43,7 +43,8 @@ function navWraps(bar) {
 // for its share pushed the navigation onto a second line, which made the
 // bar taller. Where that happens the name steps down to the lead size, and
 // if the navigation still wraps, takes two lines at that size (index.css,
-// .site-header-title[data-fit]). A name that fits is not touched. This runs
+// .site-header-title[data-fit]). A name that fits is not touched, and nor is
+// one whose size is not what wraps the navigation. This runs
 // in a layout effect before the first paint, then on a window resize, on a
 // change to the bar's content (the account control settling, a language
 // switch), and once the web fonts have loaded and changed the name's width.
@@ -55,13 +56,20 @@ function useNameFit(barRef, name) {
     const wide = globalThis.matchMedia('(min-width: 1024px)');
     const fit = () => {
       const titles = [...bar.querySelectorAll('.site-header-title')];
-      for (const step of wide.matches ? [null, 'step', 'two'] : [null]) {
+      const set = (step) => {
         for (const title of titles) {
           if (step) title.dataset.fit = step;
           else delete title.dataset.fit;
         }
-        if (!navWraps(bar)) break;
+      };
+      for (const step of wide.matches ? [null, 'step', 'two'] : [null]) {
+        set(step);
+        if (!navWraps(bar)) return;
       }
+      // Something other than the name holds the navigation back (a date
+      // line wider than the name, in the compact bar): a smaller name would
+      // not help, so it keeps its own size.
+      set(null);
     };
     fit();
     const changes = typeof MutationObserver === 'function' ? new MutationObserver(fit) : null;

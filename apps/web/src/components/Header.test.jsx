@@ -220,7 +220,8 @@ describe('Header treatments', () => {
         const bar = this.closest('.site-header-bar');
         const title = bar?.querySelector('.site-header-title');
         const step = title?.dataset.fit;
-        const wrapped = this.matches('li') && this.previousElementSibling && FIT_ORDER.indexOf(step) < FIT_ORDER.indexOf(wrapsUntil);
+        const wrapped = this.matches('li') && this.previousElementSibling
+          && (wrapsUntil === 'always' || FIT_ORDER.indexOf(step) < FIT_ORDER.indexOf(wrapsUntil));
         const top = wrapped ? 40 : 0;
         return { top, bottom: top + 20, height: 20, left: 0, right: 80, width: 80, x: 0, y: top };
       });
@@ -246,6 +247,12 @@ describe('Header treatments', () => {
       wrapsUntil = 'two';
       renderFitting();
       expect(document.querySelector('.site-header-title').dataset.fit).toBe('two');
+    });
+
+    it('keeps the name at its own size when no step stops the navigation wrapping', () => {
+      wrapsUntil = 'always';
+      renderFitting();
+      expect(document.querySelector('.site-header-title').dataset.fit).toBeUndefined();
     });
 
     it('does nothing below 1024px, where the navigation has a row of its own', () => {
