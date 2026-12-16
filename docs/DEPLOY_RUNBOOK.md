@@ -1034,6 +1034,35 @@ redirect works when the same read shows `HOST_ACTIVE`, `OWNERSHIP_ACTIVE` and `C
 record can take about 30 minutes to show as found, because resolvers keep the earlier empty answer
 for the zone's negative-cache time.
 
+#### Google sign-in on the site's own domain
+
+Google's sign-in window says "Sign in to <auth domain>". By default that is
+`<project>.firebaseapp.com`. Every web build checks whether the site's own domain (the host of
+`EVENT_PUBLIC_URL`) can take its place (`apps/web/signInDomain.js`). It uses the domain when Hosting
+serves `https://<domain>/__/auth/handler` and the project's Google OAuth client accepts that address
+as a redirect URI. Otherwise it keeps the default. The build log shows the result in a
+`sign-in domain:` line. The site uses its own domain only when a person is on that domain; its other
+addresses keep the default.
+
+Google has no API for either step below, so do them in the Cloud console of the client project. Then
+run the Deploy workflow for the client.
+
+1. Open `https://console.cloud.google.com/apis/credentials?project=<GCP_PROJECT_ID>`. Open **Web
+   client (auto created by Google Service)**. Under **Authorized redirect URIs**, select **Add URI**,
+   enter `https://<domain>/__/auth/handler`, and select **Save**. Keep the existing
+   `firebaseapp.com` entry.
+2. Open `https://console.cloud.google.com/auth/branding?project=<GCP_PROJECT_ID>`. Set **App name**
+   to the event name and **User support email** to the support address. Under **App domain**, set the
+   home page to `https://<domain>` and the privacy policy to `https://<domain>/privacy`. Leave the logo
+   empty. Select **Save**. For an app in production with external users, Google can keep these
+   settings as a draft until it verifies the brand. The **Branding** page then shows a verification
+   status. Follow its steps
+   ([brand verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification)).
+
+After step 1 and the deploy, the build log line names the domain, and the Google window on the site
+says "Sign in to <domain>". After Google publishes the branding of step 2, the window shows the
+event name.
+
 ## 9. Site publisher (optional, per client)
 
 **What it does.** The frontend reads CMS content from Firestore at runtime, so a publish is already

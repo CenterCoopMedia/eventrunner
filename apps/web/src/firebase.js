@@ -17,9 +17,15 @@ import { emulatorPorts, useEmulators, appCheckSiteKey } from './lib/firebaseSett
 export { GoogleAuthProvider, onAuthStateChanged, signInWithCustomToken, signInWithPopup, signOut } from 'firebase/auth';
 export { collection, doc, getDoc, getDocFromServer, getDocs, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 
+// The build sets VITE_SIGN_IN_DOMAIN to the site's own domain when Google
+// sign-in works there (signInDomain.js). Use it only on that domain: the
+// site's other addresses keep the default, which the CSP frame-src allows.
+const signInDomain = import.meta.env.VITE_SIGN_IN_DOMAIN;
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  authDomain: signInDomain && globalThis.location?.hostname === signInDomain
+    ? signInDomain
+    : import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
   storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
