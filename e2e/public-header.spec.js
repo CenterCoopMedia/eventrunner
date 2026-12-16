@@ -71,8 +71,13 @@ for (const variant of ['standard', 'masthead', 'compact', 'minimal']) {
           await expect(home).toBeFocused();
           if (width === 390) await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
           const measured = await page.locator('header').evaluate((header) => {
-            const link = header.querySelector('a');
-            const title = header.querySelector('.site-header-title, .sr-only')
+            // The standard header can hold two copies of the identity, one
+            // display: none at each width; measure the one that renders. The
+            // icon's own link is aria-hidden and repeats the name's link.
+            const shown = (selector, root = header) => [...root.querySelectorAll(selector)]
+              .find((node) => node.getClientRects().length > 0) ?? null;
+            const link = shown('a:not([aria-hidden])');
+            const title = shown('.site-header-title, .sr-only')
               ?? link.querySelector('.inline-flex') ?? link;
             const box = title?.getBoundingClientRect();
             const style = title && globalThis.getComputedStyle(title);
@@ -89,8 +94,11 @@ for (const variant of ['standard', 'masthead', 'compact', 'minimal']) {
                 }
               }
             }
-            const logo = header.querySelector('img');
+            const logo = shown('img');
             const logoBox = logo?.getBoundingClientRect();
+            // Beside the icon, the standard header stacks the name and the date
+            // line in one column; the icon is centred on that column.
+            const stack = shown('.site-header-identity-block.flex > :last-child')?.getBoundingClientRect();
             const stage = header.querySelector('.stage').getBoundingClientRect();
             return {
               width: globalThis.innerWidth,
@@ -109,6 +117,9 @@ for (const variant of ['standard', 'masthead', 'compact', 'minimal']) {
               titleScrollWidth: title.scrollWidth,
               titleClientWidth: title.clientWidth,
               logoRatio: logoBox ? logoBox.width / logoBox.height : null,
+              logoMid: logoBox ? logoBox.top + logoBox.height / 2 : null,
+              titleMid: box ? box.top + box.height / 2 : null,
+              stackMid: stack ? stack.top + stack.height / 2 : null,
               naturalLogoRatio: logo ? logo.naturalWidth / logo.naturalHeight : null,
               screenReaderOnly: style?.position === 'absolute', words,
             };
@@ -129,6 +140,9 @@ for (const variant of ['standard', 'masthead', 'compact', 'minimal']) {
               expect(measured.titleHeight).toBeLessThanOrEqual(measured.lineHeight * 2 + 1);
               expect(measured.words.every((word) => word.lines === 1), JSON.stringify(measured.words)).toBe(true);
               expect(measured.titleClientWidth).toBeGreaterThanOrEqual(Math.max(...measured.words.map((word) => word.width)));
+              // The name is one line, so the icon beside it is centred on it,
+              // or on the name and date column where the two stack beside it.
+              if (logo === 'square') expect(Math.abs(measured.logoMid - (measured.stackMid ?? measured.titleMid))).toBeLessThanOrEqual(1);
             }
           }
         }

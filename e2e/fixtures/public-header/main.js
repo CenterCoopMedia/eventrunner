@@ -16,15 +16,20 @@ const svg = shape === 'wide'
   ? '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="48"><rect width="240" height="48" fill="rgb(21,94,117)"/><text x="12" y="33" font-size="28" fill="white">News gathering</text></svg>'
   : '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="rgb(21,94,117)"/><text x="7" y="33" font-size="26" fill="white">NG</text></svg>';
 const name = '2027 NC News & Information Summit';
+// The square shape stands for the event icon (Layout's MARK_SIZE), the
+// wide one for an uploaded logo.
+const markKind = shape === 'square' ? 'icon' : 'logo';
 const mark = shape === 'none' ? null : h('img', {
   alt: '', src: `data:image/svg+xml,${encodeURIComponent(svg)}`,
-  className: `site-logo${variant === 'masthead' ? ' site-logo--masthead' : ''}`,
+  ...(markKind === 'icon'
+    ? { className: 'site-header-icon h-10 w-10', width: 40, height: 40 }
+    : { className: `site-logo${variant === 'masthead' ? ' site-logo--masthead' : ''}` }),
 });
 
 createRoot(globalThis.document.getElementById('root')).render(
   h(MemoryRouter, null,
     h('header', { className: 'bg-surface' }, h('div', { className: 'stage' },
-      h(Header, { variant, name, dates: 'March 12, 2027', place: 'Raleigh, NC', mark, identity,
+      h(Header, { variant, name, dates: 'March 12, 2027', place: 'Raleigh, NC', mark, markKind, identity,
         mobileControl: h('button', { type: 'button', className: `site-header-menu no-print ${quietActionClass}`, 'data-mobile-visible': phone },
           'Menu', h('svg', { 'aria-hidden': 'true', viewBox: '0 0 16 16', width: 16, height: 16, className: 'disclosure-chevron' },
             h('path', { d: 'm4 6 4 4 4-4', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }))) },

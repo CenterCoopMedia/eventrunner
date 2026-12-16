@@ -2043,6 +2043,7 @@
    backlight, and a handout is read across a room. */
 /* Event heroes: shared content and controls, authored preset compositions. */
 @layer components {
+  /* The running header's name is one truncated line (Nameplate oneLine). */
   .site-header-treatment .nameplate__name > a > span {
     max-inline-size: 100%;
   }
@@ -2125,6 +2126,11 @@
   .site-header-bar > .nameplate { padding: 0; border: 0; background-image: none; }
   .site-header-bar > .nameplate::before { content: none; }
   .site-header-bar .nameplate__lockup { justify-content: flex-start; }
+  /* Beside the icon or the motif mark, the name row takes its baseline from
+     the mark's bottom edge (an image has no text baseline), which set the
+     date line below the name. Centring the line on the row keeps it level
+     with the name. An uploaded logo keeps the lockup it always had. */
+  .site-header-bar .nameplate__lockup:has(> .nameplate__name :is(.site-header-icon, .motif)) { align-items: center; }
   @media (min-width: 1024px) {
     /* The empty track supplies spacing in a compact desktop header. Keep
        the gaps before the nav and actions without a second spacer gap. */
@@ -2701,4 +2707,22 @@
 }
 .section-boundary + section > .section-boundary > :first-child {
   display: none;
+}
+
+/* The header name gives way to the navigation from 1024px (Header.jsx,
+   useNameFit): one step smaller, then two lines at that step. Unlayered
+   and after the utilities, so it outranks the title's own truncate and
+   size by source order as well as specificity. */
+@media (min-width: 1024px) {
+  .site-header-title[data-fit] {
+    font-size: var(--text-lead);
+    line-height: var(--text-lead-leading);
+  }
+  .site-header-title[data-fit='two'] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    max-inline-size: 16rem;
+  }
 }

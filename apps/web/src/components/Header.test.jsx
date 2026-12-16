@@ -3,7 +3,7 @@
 // One contract, four treatments. Every one of them draws the site identity
 // and the navigation, none of them is a heading, and none of them puts text
 // over an image.
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { THEME_HEADERS } from 'shared/theme';
@@ -110,6 +110,23 @@ describe('Header treatments', () => {
     expect(screen.getByRole('link', { name: '2027 NC News & Information Summit', exact: true })).toHaveAttribute('href', '/');
   });
 
+  it.each(['standard', 'masthead'])('%s centres the icon on the one-line name', (variant) => {
+    // From 640px the header name never wraps: it truncates to one line, so
+    // the icon is centred on that line (on a phone it may take two lines,
+    // and the icon is centred on both). #252's start alignment is for a name that wraps,
+    // which only the page's own Nameplate does (Nameplate.test.jsx).
+    // jsdom lays flex out only through the class, so the classes are what is
+    // asserted; e2e/public-header.spec.js measures the rendered boxes.
+    // With no date line the icon shares the name's row (with one, the
+    // standard header stacks the two lines beside it; test below).
+    const { container } = renderHeader({ variant, markKind: 'icon', identity: 'name', dates: null, place: null, mark: <img src="/branding/mark.svg" alt="" /> });
+    const row = container.querySelector('span.inline-flex');
+    expect(row, 'the wordmark is not one flex row').toBeTruthy();
+    expect(row.className).toContain('items-center');
+    expect(row.className).not.toContain('items-start');
+    expect(row.querySelector('.site-header-title')).toHaveClass('truncate');
+  });
+
   it.each([...THEME_HEADERS].filter((variant) => variant !== 'minimal'))('%s keeps the mark beside the first line when the wordmark wraps', (variant) => {
     // `items-start`, not `items-center` (issue #252): centring aligned the
     // mark with the middle of the whole row, so a wrapped name stranded it
@@ -117,11 +134,149 @@ describe('Header treatments', () => {
     // mark and has no wrapping wordmark row, so it is not in this list.
     // jsdom lays flex out only through the class, so the alignment class is
     // what is asserted — the same shape the nameplate's own test pins.
+    // A mark with no kind stated is an uploaded logo (Header's default).
     const { container } = renderHeader({ variant, mark: <img src="/branding/mark.svg" alt="" /> });
     const row = container.querySelector('span.inline-flex');
     expect(row, 'the wordmark is not one flex row').toBeTruthy();
     expect(row.className).toContain('items-start');
     expect(row.className).not.toContain('items-center');
+  });
+
+  it.each([...THEME_HEADERS])('%s keeps an uploaded logo start-aligned, as launched sites draw it', (variant) => {
+    const { container } = renderHeader({ variant, markKind: 'logo', identity: 'both', mark: <img src="/branding/logo.png" alt="" /> });
+    const row = container.querySelector('.site-header-wordmark--both');
+    expect(row.className).toContain('items-start');
+    expect(row.className).not.toContain('items-center');
+  });
+
+  it('stacks the name and the date line beside the icon in the standard header', () => {
+    const { container } = renderHeader({ variant: 'standard', markKind: 'icon', identity: 'name', mark: <img src="/branding/mark.svg" alt="" /> });
+    const block = container.querySelector('.site-header-identity-block');
+    expect(block).toHaveClass('flex', 'items-center');
+    const [iconLink, column] = block.children;
+    expect(iconLink.querySelector('img')).toBeTruthy();
+    expect(iconLink).toHaveAttribute('aria-hidden', 'true');
+    expect(iconLink).toHaveAttribute('tabindex', '-1');
+    // The date starts at the name's edge: both sit in the column beside it.
+    expect(column.querySelector('.site-header-title')).toBeTruthy();
+    expect(column.querySelector('.site-header-dateline')).toBeTruthy();
+    expect(column.querySelector('img')).toBeNull();
+    // One link in the tab order still carries the name.
+    expect(screen.getByRole('link', { name: /Harbour Summit/ })).toHaveAttribute('href', '/');
+  });
+
+  it('keeps the icon and the name in one link on phones where the icon stands in for the name', () => {
+    // From 640px the name shows, so the stacked block applies; on a phone
+    // the name yields to the icon and the date line is hidden, so the icon
+    // and the name share one link there. Each copy is display: none where
+    // the other applies (jsdom applies no stylesheet, so the classes are
+    // what is asserted), which keeps it out of the accessibility tree.
+    const { container } = renderHeader({ variant: 'standard', markKind: 'icon', identity: 'icon', mark: <img src="/branding/mark.svg" alt="" /> });
+    const [stackedCopy, rowCopy] = container.querySelectorAll('.site-header-identity-block');
+    expect(stackedCopy).toHaveClass('flex', 'max-sm:hidden');
+    expect(stackedCopy.querySelector('a[aria-hidden="true"] img')).toBeTruthy();
+    expect(rowCopy).toHaveClass('sm:hidden');
+    expect(rowCopy.querySelector('a[aria-hidden]')).toBeNull();
+    expect(rowCopy.querySelector('.site-header-identity span.inline-flex img')).toBeTruthy();
+  });
+
+  it('keeps the icon in the name row when there is no date line', () => {
+    const { container } = renderHeader({ variant: 'standard', markKind: 'icon', identity: 'name', dates: null, place: null, mark: <img src="/branding/mark.svg" alt="" /> });
+    expect(container.querySelector('.site-header-identity span.inline-flex img')).toBeTruthy();
+  });
+
+  it.each([...THEME_HEADERS])('%s lets a long name take two lines on a phone, then an ellipsis', (variant) => {
+    const { container } = renderHeader({ variant, name: 'New Jersey Local News Day' });
+    const title = container.querySelector('.site-header-title');
+    expect(title).toHaveClass('truncate', 'max-sm:whitespace-normal', 'max-sm:line-clamp-2');
+  });
+
+  describe('the name yields to the navigation from 1024px', () => {
+    // jsdom has no layout: each nav link states where it sits, and the
+    // second link sits on a second line until the name has stepped as far
+    // as `wrapsUntil`.
+    const FIT_ORDER = [undefined, 'step', 'two'];
+    let wrapsUntil;
+    function renderFitting({ wide = true } = {}) {
+      vi.stubGlobal('matchMedia', (query) => ({
+        matches: wide && query === '(min-width: 1024px)', media: query, addEventListener() {}, removeEventListener() {},
+      }));
+      render(
+        <MemoryRouter>
+          <Header {...PROPS}>
+            <nav className="site-header-nav" aria-label="Main">
+              <ul>
+                <li><a href="/schedule">Schedule</a></li>
+                <li><a href="/speakers">Speakers</a></li>
+              </ul>
+            </nav>
+          </Header>
+        </MemoryRouter>,
+      );
+    }
+
+    beforeEach(() => {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
+        const bar = this.closest('.site-header-bar');
+        const title = bar?.querySelector('.site-header-title');
+        const step = title?.dataset.fit;
+        const wrapped = this.matches('li') && this.previousElementSibling
+          && (wrapsUntil === 'always' || FIT_ORDER.indexOf(step) < FIT_ORDER.indexOf(wrapsUntil));
+        const top = wrapped ? 40 : 0;
+        return { top, bottom: top + 20, height: 20, left: 0, right: 80, width: 80, x: 0, y: top };
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      wrapsUntil = undefined;
+    });
+
+    it('leaves a name that fits at its own size', () => {
+      renderFitting();
+      expect(document.querySelector('.site-header-title').dataset.fit).toBeUndefined();
+    });
+
+    it('steps the name down once the navigation would wrap beside it', () => {
+      wrapsUntil = 'step';
+      renderFitting();
+      expect(document.querySelector('.site-header-title').dataset.fit).toBe('step');
+    });
+
+    it('lets the name take two lines when one step is not enough', () => {
+      wrapsUntil = 'two';
+      renderFitting();
+      expect(document.querySelector('.site-header-title').dataset.fit).toBe('two');
+    });
+
+    it('keeps the name at its own size when no step stops the navigation wrapping', () => {
+      wrapsUntil = 'always';
+      renderFitting();
+      expect(document.querySelector('.site-header-title').dataset.fit).toBeUndefined();
+    });
+
+    it('does nothing below 1024px, where the navigation has a row of its own', () => {
+      wrapsUntil = 'two';
+      renderFitting({ wide: false });
+      expect(document.querySelector('.site-header-title').dataset.fit).toBeUndefined();
+    });
+  });
+
+  it.each([...THEME_HEADERS])('%s sets the name at one weight, the masthead’s', (variant) => {
+    const { container } = renderHeader({ variant });
+    expect(container.querySelector('.site-header-title')).toHaveClass('font-bold');
+  });
+
+  it('centres the icon on the one-line name in the compact bar', () => {
+    // The compact bar reuses the Nameplate row. A page's own Nameplate keeps
+    // items-start for #252; the header asks for a one-line row.
+    const { container } = renderHeader({ variant: 'compact', markKind: 'icon', mark: <img src="/branding/mark.svg" alt="" /> });
+    const row = container.querySelector('.site-header-treatment .nameplate__name > a > span');
+    expect(row, 'the compact name is not one linked row').toBeTruthy();
+    expect(row.querySelector('img')).toBeTruthy();
+    expect(row.className).toContain('items-center');
+    expect(row.className).not.toContain('items-start');
+    expect(row.querySelector('.site-header-title')).toHaveClass('truncate');
   });
 
   it('renders no dateline at all rather than an empty line', () => {

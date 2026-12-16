@@ -10,6 +10,7 @@
 // from 1024px, the navigation on a second row below that, and one hairline
 // under the whole header. The ticket button sat in its own band between two
 // rules before, which read as three stacked strips (Dec. 3, 2026).
+import { useLayoutEffect, useRef } from 'react';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { DEFAULT_HEADER, THEME_HEADERS } from 'shared/themeAppearance';
 import Nameplate from './editorial/Nameplate.jsx';
@@ -28,6 +29,65 @@ function Dateline({ dates, place, className = '' }) {
   );
 }
 
+/** Whether the bar's top navigation has broken onto a second line. */
+function navWraps(bar) {
+  const links = [...(bar.querySelector(':scope > .site-header-nav > ul:first-child')?.children ?? [])]
+    .filter((item) => item.getBoundingClientRect().height > 0);
+  if (links.length < 2) return false;
+  const top = links[0].getBoundingClientRect().top;
+  return links.some((item) => item.getBoundingClientRect().top - top > 2);
+}
+
+// THE NAME YIELDS TO THE NAVIGATION. From 1024px the bar is one row: the
+// identity, the navigation and the actions share it, and a name too long
+// for its share pushed the navigation onto a second line, which made the
+// bar taller. Where that happens the name steps down to the lead size, and
+// if the navigation still wraps, takes two lines at that size (index.css,
+// .site-header-title[data-fit]). A name that fits is not touched, and nor is
+// one whose size is not what wraps the navigation. This runs
+// in a layout effect before the first paint, then on a window resize, on a
+// change to the bar's content (the account control settling, a language
+// switch), and once the web fonts have loaded and changed the name's width.
+// It writes only an attribute, which the mutation observer does not watch.
+function useNameFit(barRef, name) {
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar || typeof globalThis.matchMedia !== 'function') return undefined;
+    const wide = globalThis.matchMedia('(min-width: 1024px)');
+    const fit = () => {
+      const titles = [...bar.querySelectorAll('.site-header-title')];
+      const set = (step) => {
+        for (const title of titles) {
+          if (step) title.dataset.fit = step;
+          else delete title.dataset.fit;
+        }
+      };
+      for (const step of wide.matches ? [null, 'step', 'two'] : [null]) {
+        set(step);
+        if (!navWraps(bar)) return;
+      }
+      // Something other than the name holds the navigation back (a date
+      // line wider than the name, in the compact bar): a smaller name would
+      // not help, so it keeps its own size.
+      set(null);
+    };
+    fit();
+    const changes = typeof MutationObserver === 'function' ? new MutationObserver(fit) : null;
+    changes?.observe(bar, { childList: true, subtree: true, characterData: true });
+    globalThis.addEventListener?.('resize', fit);
+    const fonts = globalThis.document?.fonts;
+    fonts?.addEventListener?.('loadingdone', fit);
+    let live = true;
+    fonts?.ready?.then(() => { if (live) fit(); });
+    return () => {
+      live = false;
+      changes?.disconnect();
+      globalThis.removeEventListener?.('resize', fit);
+      fonts?.removeEventListener?.('loadingdone', fit);
+    };
+  }, [barRef, name]);
+}
+
 /**
  * @param {{
  *   variant?: 'standard' | 'masthead' | 'compact' | 'minimal',
@@ -36,6 +96,7 @@ function Dateline({ dates, place, className = '' }) {
  *   place?: string | null,       // the venue's city and region, or its name
  *   mark?: import('react').ReactNode,
  *   identity?: 'icon' | 'name' | 'logo' | 'both', // what `mark` is: an icon (the name yields to it on phones), an icon beside a name that always shows, the logo instead of the name, or the logo with it
+ *   markKind?: 'icon' | 'logo',  // the event icon (one size, centred on the name) or an uploaded logo
  *   to?: string,                 // where the identity links
  *   motifMark?: boolean,         // the motif set's nameplate mark beside the name (theme.nameplateMark)
  *   mobileControl?: import('react').ReactNode, // small-screen navigation disclosure
@@ -50,6 +111,7 @@ export default function Header({
   place = null,
   mark = null,
   identity = 'icon',
+  markKind = 'logo',
   to = '/',
   motifMark = false,
   children = null,
@@ -57,6 +119,8 @@ export default function Header({
   actions = null,
 }) {
   const markArt = useMotifArt('nameplate-mark');
+  const barRef = useRef(null);
+  useNameFit(barRef, name);
   // A theme document is unvalidated runtime data (fail-soft
   // overlay), so an unrecognized value renders the base header.
   const treatment = THEME_HEADERS.includes(variant) ? variant : DEFAULT_HEADER;
@@ -72,8 +136,12 @@ export default function Header({
   const titleClass = logoOnly
     ? ' sr-only'
     : mark && !nameShown ? ' site-header-title--with-mark' : '';
+  // One weight in every treatment, the masthead's, so the name does not
+  // change weight when a reader goes from Home to an inner page. On a phone
+  // the name may take two lines beside Menu rather than end in an ellipsis
+  // after a few words; past two lines it still ends in one.
   const title = (
-    <span className={`site-header-title block min-w-0 max-w-full truncate${titleClass}`}>
+    <span className={`site-header-title block min-w-0 max-w-full truncate max-sm:whitespace-normal max-sm:line-clamp-2 font-bold${titleClass}`}>
       {name}
     </span>
   );
@@ -88,8 +156,12 @@ export default function Header({
   const named = motifNode
     ? <span className="site-header-named inline-flex min-w-0 max-w-full items-center gap-xs">{motifNode}{title}</span>
     : title;
+  // The title is always one line (truncate), so the icon is centred on it.
+  // An uploaded logo keeps the start alignment it always had, so a launched
+  // site with a logo draws its header as before.
+  const centred = markKind === 'icon';
   const wordmark = (
-    <span className={`inline-flex max-w-full items-start gap-xs${logoAndName ? ' site-header-wordmark--both' : ''}`}>
+    <span className={`inline-flex max-w-full ${centred ? 'items-center' : 'items-start'} gap-xs${logoAndName ? ' site-header-wordmark--both' : ''}`}>
       {mark}
       {named}
     </span>
@@ -131,22 +203,46 @@ export default function Header({
         edition={place}
         to={to}
         mark={logoAndName ? null : (mark || motifNode)}
+        oneLine={markKind !== 'logo'}
       />
     );
   } else {
     // standard — the base: the name, the dates and place under it, the
     // navigation. No device, nothing decorative.
-    identityNode = (
-      <div className="site-header-identity-block">
+    //
+    // Beside the event icon, the name and the date line stack to its right
+    // and the icon is centred on the two lines, so the date starts at the
+    // name's edge rather than under the icon, and the bar is no taller than
+    // the icon. The icon repeats the name's link, so it is left out of the
+    // tab order and the accessibility tree. That needs a name that shows:
+    // where the icon stands in for the name on phones (where the date line
+    // is hidden too), the icon and the name stay in one link there. The
+    // copy that does not apply is display: none, which takes it out of the
+    // accessibility tree and the tab order, so there is never a second link.
+    const stacked = (className = '') => (
+      <div className={`site-header-identity-block flex min-w-0 items-center gap-xs${className}`}>
+        <Link to={to} tabIndex={-1} aria-hidden="true" className="shrink-0">{mark}</Link>
+        <div className="min-w-0">
+          <p className="site-header-identity font-heading text-h3 text-text-primary">{identityLink(named)}</p>
+          <Dateline dates={dates} place={place} className="site-header-dateline" />
+        </div>
+      </div>
+    );
+    const inRow = (className = '') => (
+      <div className={`site-header-identity-block${className}`}>
         <p className="site-header-identity font-heading text-h3 text-text-primary">{identityLink(wordmark)}</p>
         <Dateline dates={dates} place={place} className="site-header-dateline" />
       </div>
     );
+    const besideIcon = centred && mark && !logoAndName && (dates || place);
+    if (!besideIcon) identityNode = inRow();
+    else if (nameShown) identityNode = stacked();
+    else identityNode = <div className="min-w-0">{stacked(' max-sm:hidden')}{inRow(' sm:hidden')}</div>;
   }
 
   return (
     <div className={`site-header-treatment site-header--${treatment} border-b-hairline border-b-rule-hairline`}>
-      <div className="site-header-bar">
+      <div ref={barRef} className="site-header-bar">
         {identityNode}
         {mobileControl}
         {children}

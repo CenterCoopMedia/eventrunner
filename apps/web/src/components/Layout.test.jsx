@@ -543,6 +543,24 @@ describe('Layout header', () => {
     }
   });
 
+  it('draws the icon at one size in every header treatment', () => {
+    // Home states the masthead and an inner page the running header: the icon
+    // keeps its box between them, so it and the name beside it stay put.
+    for (const header of ['standard', 'masthead', 'compact', 'minimal']) {
+      const { container } = renderShell({ mark: 'branding/mark.svg' }, { header });
+      const icon = container.querySelector('header img');
+      expect(icon, header).toHaveClass('h-10', 'w-10');
+      expect(icon, header).toHaveAttribute('width', '40');
+      expect(icon, header).toHaveAttribute('height', '40');
+    }
+  });
+
+  it('keeps an uploaded logo larger under the masthead, as launched sites draw it', () => {
+    const logo = (header) => renderShell({ primary: 'branding/client/logo.png' }, { header, themeDoc: { headerLogo: 'logo' } }).container.querySelector('header img.site-logo');
+    expect(logo('masthead')).toHaveClass('site-logo--masthead');
+    expect(logo('standard')).not.toHaveClass('site-logo--masthead');
+  });
+
   it('leaves every page its own h1: the header identity is not a heading', () => {
     for (const path of ['/', '/schedule']) {
       const { container } = renderShell({}, { path });
