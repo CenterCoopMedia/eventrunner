@@ -182,4 +182,11 @@ describe('EventHero site style (issue 2055)', () => {
     await waitFor(() => expect(container.querySelector('.site-specks[aria-hidden="true"]')).not.toBeNull());
     expect(await findByRole('link', { name: /Read on/ })).toHaveAttribute('href', '/#next');
   });
+
+  it('stops growing the word stagger, so a long headline\'s last word is not held back', () => {
+    const name = 'One two three four five six seven eight nine ten eleven twelve';
+    const { container } = render(<EventHero name={name} nameAs="h1" siteStyle={{ movement: 'lively' }} />);
+    const steps = [...container.querySelectorAll('.word-reveal__word')].map((word) => word.style.getPropertyValue('--word-index'));
+    expect(steps).toEqual(['0', '1', '2', '3', '4', '5', '6', '6', '6', '6', '6', '6']);
+  });
 });

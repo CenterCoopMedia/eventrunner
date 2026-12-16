@@ -36,14 +36,11 @@ const STYLE = `
 const SCRIPT = `(() => {
   const intro = document.getElementById('site-intro');
   if (!intro) return;
-  // The Branding preview plays the screen on every replay, so only a
-  // reader's reduced-motion setting removes it there.
-  const preview = intro.hasAttribute('data-preview');
   let seen = false;
-  if (!preview) try { seen = sessionStorage.getItem('site-intro-seen') === '1'; sessionStorage.setItem('site-intro-seen', '1'); } catch { seen = false; }
-  const crawler = !preview && /bot|crawl|spider|slurp|facebookexternalhit|embedly|preview/i.test(navigator.userAgent);
+  try { seen = sessionStorage.getItem('site-intro-seen') === '1'; sessionStorage.setItem('site-intro-seen', '1'); } catch { seen = false; }
+  const crawler = /bot|crawl|spider|slurp|facebookexternalhit|embedly|preview/i.test(navigator.userAgent);
   const reduced = !matchMedia('(prefers-reduced-motion: no-preference)').matches;
-  if (seen || crawler || reduced || (!preview && location.hash.length > 1)) { intro.remove(); return; }
+  if (seen || crawler || reduced || location.hash.length > 1) { intro.remove(); return; }
   const inputs = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
   let ended = false;
   // Input ends the screen at once, even while it fades out.
@@ -100,8 +97,9 @@ const SCRIPT = `(() => {
  * It shows the uploaded primary logo, the one the header draws, with the
  * event's name under it.
  *
- * With `preview`, the markup is for the Branding preview frame: it carries
- * no mode script, since the preview sets the mode itself.
+ * With `preview`, it is the screen alone, for the Branding preview: that
+ * frame runs no script and sets its own mode, so the editor plays and ends
+ * the screen itself.
  *
  * @param {{ theme?: object, eventName?: string, bucket?: string, preview?: boolean }} build
  * @returns {string}
@@ -125,6 +123,6 @@ export function loadingScreenHtml({ theme, eventName = '', bucket = '', preview 
   // flashes light nor cancels the entrance with its mode-swap reset.
   const policy = THEME_MODE_POLICIES.includes(theme?.mode) ? theme.mode : DEFAULT_MODE_POLICY;
   const mode = `<script>(() => { const policy = ${JSON.stringify(policy)}; let mode = policy; if (policy === 'system') { try { mode = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch { mode = 'light'; } } const root = document.documentElement; root.dataset.mode = mode; root.style.colorScheme = mode; })();</script>`;
-  if (preview) return `<div id="site-intro" aria-hidden="true" data-preview=""><style>${STYLE}</style>${mark}${label}</div><script>${SCRIPT}</script>`;
+  if (preview) return `<div id="site-intro" aria-hidden="true"><style>${STYLE}</style>${mark}${label}</div>`;
   return `${mode}<div id="site-intro" aria-hidden="true"><style>${STYLE}</style>${mark}${label}</div><script>${SCRIPT}</script>`;
 }

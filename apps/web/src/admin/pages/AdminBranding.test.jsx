@@ -755,10 +755,12 @@ describe('the staff workflow', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Loading screen' })).getByRole('radio', { name: 'Your logo' }));
     await waitFor(() => expect(previewDocument().getElementById('site-intro')).not.toBeNull());
     const intro = previewDocument().getElementById('site-intro');
-    expect(intro.hasAttribute('data-preview')).toBe(true);
     expect(intro.querySelector('.site-intro__name')?.textContent).toBeTruthy();
-    // The preview sets its own mode, so the screen brings no mode script.
-    expect(previewDocument().head.innerHTML).not.toContain('root.dataset.mode');
+    // The frame runs no script: the screen brings none, and the editor ends
+    // it, here at a scroll in the frame.
+    expect(previewDocument().querySelectorAll('script')).toHaveLength(0);
+    fireEvent.scroll(previewIframe().contentWindow);
+    expect(previewDocument().getElementById('site-intro')).toBeNull();
   });
 
   it('asks for one brand colour and derives the supporting shades from it', async () => {

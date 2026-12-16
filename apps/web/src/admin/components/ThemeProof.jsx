@@ -491,24 +491,37 @@ export function ControlGroup({ label, options, value, onChange }) {
   );
 }
 
-// The loading screen in a preview frame: the same markup and script the
-// build writes into a site's HTML, put at the top of the frame's body. A
-// script that arrives through markup does not run, so it is made again in
-// the frame's own document and runs there, against that frame.
+// The loading screen in a preview frame: the same markup the build writes
+// into a site's HTML, put at the top of the frame's body. The frame runs no
+// script, so the editor plays it as the site's script would: it ends when
+// its entrance has played, or at once on a scroll, tap or key in the
+// frame, and a reader who asked for less motion does not see it.
+const INTRO_ENDS = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
 function playIntro(root, html) {
   const doc = root?.ownerDocument;
-  if (!doc?.body || !html) return () => {};
+  const view = doc?.defaultView;
+  if (!doc?.body || !view || !html) return () => {};
   doc.getElementById('site-intro')?.remove();
+  if (view.matchMedia && !view.matchMedia('(prefers-reduced-motion: no-preference)').matches) return () => {};
   const template = doc.createElement('template');
   template.innerHTML = html;
-  for (const old of template.content.querySelectorAll('script')) {
-    const script = doc.createElement('script');
-    script.textContent = old.textContent;
-    old.replaceWith(script);
-  }
-  const nodes = [...template.content.childNodes];
-  doc.body.prepend(...nodes);
-  return () => nodes.forEach((node) => node.remove());
+  const intro = template.content.firstElementChild;
+  doc.body.prepend(intro);
+  // The markup's own handler for a lost logo does not run here either.
+  intro.querySelector('img')?.addEventListener('error', (event) => event.target.remove(), { once: true });
+  const remove = () => {
+    INTRO_ENDS.forEach((type) => view.removeEventListener(type, remove, true));
+    intro.remove();
+  };
+  INTRO_ENDS.forEach((type) => view.addEventListener(type, remove, { capture: true, passive: true }));
+  const animations = typeof intro.getAnimations === 'function' ? intro.getAnimations({ subtree: true }) : [];
+  Promise.all(animations.map((animation) => animation.finished)).catch(() => {}).then(() => {
+    if (!intro.isConnected) return;
+    intro.addEventListener('transitionend', remove, { once: true });
+    intro.dataset.introState = 'leaving';
+    if (view.getComputedStyle(intro).transitionDuration.split(',').every((d) => parseFloat(d) === 0)) remove();
+  });
+  return remove;
 }
 
 export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeChange, replay = 0 }) {
