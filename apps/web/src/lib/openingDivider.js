@@ -1,7 +1,8 @@
 // THE PAGE'S ONE ORNAMENT. With the set's divider switched on, or a divider
 // uploaded, a page draws the drawing once: where the opening (the hero or
-// the page title) gives way to the content, above the first block that
-// renders, across that block's full width. Every other section boundary
+// the page title, with any intro under it) gives way to the content, above
+// the first block that renders a section heading, across that block's full
+// width. Every other section boundary
 // keeps the hairline rule (SectionHead.jsx).
 //
 // Which block is first is a fact of the rendered page, not of any one
@@ -23,10 +24,17 @@ function drawn(element) {
   return element.getBoundingClientRect().height > 1;
 }
 
-/** A block that is content: a section, or anything that opens one. */
+/**
+ * A block that is content: a section boundary, or a block that draws one. A
+ * section with no boundary of its own (a page header, an introduction whose
+ * heading is hidden) is still part of the opening, so the ornament goes where
+ * the first section heading opens, as the first of the old per-section
+ * dividers did.
+ */
 function isContent(element) {
   if (!drawn(element)) return false;
-  return element.matches('section') || element.matches(BOUNDARY) || Boolean(element.querySelector(BOUNDARY));
+  if (element.matches(BOUNDARY)) return true;
+  return [...element.querySelectorAll(BOUNDARY)].some(drawn);
 }
 
 /**

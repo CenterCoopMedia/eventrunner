@@ -2737,9 +2737,6 @@
   position: relative;
   padding-block-start: 2rem;
 }
-[data-opening-divider] [data-opening]:not(:has([data-opening-boundary])) {
-  padding-block-start: calc(2rem + var(--section-rule-gap) * var(--density-step, 1));
-}
 [data-opening-divider] [data-opening]::before {
   content: '';
   position: absolute;

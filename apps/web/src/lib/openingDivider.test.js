@@ -48,12 +48,17 @@ describe('the page’s opening block', () => {
     expect(openingBlock(main).id).toBe('around');
   });
 
-  it('is a section with no heading of its own, which takes the drawing with no rule to give up', () => {
+  it('counts a section with no heading of its own (a page header, an intro) as part of the opening', () => {
     const main = page(`<article><h1>About</h1><section id="intro"><p>Words.</p></section>
       <section id="next">${head(300)}</section></article>`);
     const block = openingBlock(main);
-    expect(block.id).toBe('intro');
-    expect(openingBoundaries(block)).toHaveLength(0);
+    expect(block.id).toBe('next');
+    expect(openingBoundaries(block)).toHaveLength(1);
+  });
+
+  it('is nothing on a page whose sections draw no heading', () => {
+    const main = page('<article><h1>Speakers</h1><section id="grid"><p>Cards.</p></section></article>');
+    expect(openingBlock(main)).toBeNull();
   });
 
   it('passes over the controls between a title and the content, such as a page filter', () => {
