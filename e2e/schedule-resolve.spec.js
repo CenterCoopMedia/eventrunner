@@ -3,6 +3,43 @@ import { adminDb } from './helpers.mjs';
 
 const RESULTS = '[data-schedule-results]';
 
+test('a reader returns to the same schedule row after Back and a lazy reload', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto('/schedule');
+  const row = page.locator(`${RESULTS} a[href^="/schedule/"]`).nth(6);
+  await row.scrollIntoViewIfNeeded();
+  await page.evaluate(() => globalThis.document.fonts.ready);
+  const scrollY = () => page.evaluate(() => Math.round(globalThis.scrollY));
+  const start = await scrollY();
+  expect(start).toBeGreaterThan(500);
+  const href = await row.getAttribute('href');
+  await row.click();
+  await expect(page).toHaveURL(href);
+  await page.goBack();
+  await expect(row).toBeInViewport();
+  await expect.poll(scrollY).toBe(start);
+
+  // Hold the lazy route until the browser has drawn its shorter loading shell.
+  let release;
+  const waiting = new Promise((resolve) => { release = resolve; });
+  let requested;
+  const loaded = new Promise((resolve) => { requested = resolve; });
+  await page.route(/\/src\/pages\/Schedule\.jsx(?:\?|$)/, async (route) => {
+    requested();
+    await waiting;
+    await route.continue();
+  });
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await loaded;
+    await expect(page.locator(RESULTS)).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(row).toBeInViewport();
+  await expect.poll(scrollY).toBe(start);
+});
+
 async function openSchedule(page, width = 900) {
   await page.setViewportSize({ width, height: 900 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
