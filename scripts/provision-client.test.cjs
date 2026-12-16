@@ -20,7 +20,7 @@ const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { acceptInvite, inviteMember } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
 const { getTeam } = require('../console/functions/src/organizations.cjs');
-const { PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, syncAccess, syncEventMount, syncPublisher, syncTeams } = require('./provision-client.cjs');
+const { PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
 
@@ -153,6 +153,13 @@ function fakeCloud(options = {}) {
       // A caller without setIamPolicy on the resource, as an Editor is.
       if (state.iamRefused && p.includes(state.iamRefused)) {
         return answer({ error: { message: 'Permission denied on resource', status: 'PERMISSION_DENIED' } }, 403);
+      }
+      // Google refuses Owner for a user through setIamPolicy; it needs an accepted invitation.
+      const before = state.policies[`${url.host}${p.replace(':setIamPolicy', '')}`] || [];
+      const newOwner = (body.policy.bindings || []).some((b) => b.role === 'roles/owner'
+        && b.members.some((m) => m.startsWith('user:') && !holds(before, 'roles/owner', m)));
+      if (options.ownerRefused && newOwner) {
+        return answer({ error: { message: 'User must accept an invitation to become an owner.', status: 'FAILED_PRECONDITION' } }, 400);
       }
       if (state.policyRefusals > 0) {
         state.policyRefusals -= 1;
@@ -1758,6 +1765,70 @@ test('the publisher setup runs from the command line alone', async () => {
   assert.equal(fake.state.variables.EVENT_SITE_PUBLISHER_ENABLED, 'true');
   for (const other of ['--sync-access', '--sync-event-mount', '--test-mode', '--mark-stopped', '--enroll-auto-deploy', '--guard-attempt', '--check-capacity']) {
     assert.equal(parseArgs(['--application', 'a1', '--sync-publisher', other]), null, other);
+  }
+});
+
+const OWNER_ENV = { EVENT_PROJECT_OWNER_EMAILS: 'Operator@Example.org' };
+const capture = (fake) => {
+  const lines = [];
+  fake.deps.log = { log: (...a) => lines.push(a.join(' ')), error: (...a) => lines.push(a.join(' ')), warn() {} };
+  return lines;
+};
+
+test('owner sync makes the operator an owner of a built client project, reads it back, and changes nothing on a second run', async () => {
+  const fake = setup({ env: OWNER_ENV });
+  await existingSite(fake);
+  fake.state.policies[PROJECT_KEY] = [{ role: 'roles/editor', members: ['user:operator@example.org'] }];
+  const lines = capture(fake);
+  assert.equal(await syncOwners({ deps: fake.deps }), 0);
+  assert.ok(holds(bindingsOf(fake, PROJECT_KEY), 'roles/owner', 'user:operator@example.org'));
+  assert.ok(holds(bindingsOf(fake, PROJECT_KEY), 'roles/editor', 'user:operator@example.org'), 'other bindings stay');
+  assert.ok(lines.includes('owner sync: a1 operator@example.org holds roles/owner, read back'), lines.join('\n'));
+  assert.ok(lines.includes('owner sync: 1 client project, 0 failed'));
+  const before = fake.calls.length;
+  assert.equal(await syncOwners({ deps: fake.deps }), 0);
+  assert.equal(fake.calls.slice(before).filter((call) => policyCall(call, 'set')).length, 0);
+});
+
+test('owner sync falls back to Project IAM Admin when Google refuses Owner for a user, once per run', async () => {
+  const fake = setup({ env: OWNER_ENV, cloud: { ownerRefused: true } });
+  await existingSite(fake);
+  const lines = capture(fake);
+  assert.equal(await syncOwners({ deps: fake.deps }), 0);
+  const project = bindingsOf(fake, PROJECT_KEY);
+  assert.ok(!holds(project, 'roles/owner', 'user:operator@example.org'));
+  assert.ok(holds(project, 'roles/resourcemanager.projectIamAdmin', 'user:operator@example.org'));
+  assert.ok(lines.includes('owner sync: a1 operator@example.org holds roles/resourcemanager.projectIamAdmin, read back'), lines.join('\n'));
+  const writes = fake.calls.filter((call) => policyCall(call, 'set'));
+  assert.equal(writes.length, 2, 'one refused Owner write, one Project IAM Admin write, no retries');
+
+  const before = fake.calls.length;
+  assert.equal(await syncOwners({ deps: fake.deps }), 0);
+  assert.equal(fake.calls.slice(before).filter((call) => policyCall(call, 'set')).length, 1, 'a rerun asks for Owner once more and writes nothing else');
+});
+
+test('owner sync fails the run for a project it may not touch, and needs a named operator', async () => {
+  const fake = setup({ env: OWNER_ENV });
+  await existingSite(fake, { project: { labels: { 'eventrunner-request': 'other' } } });
+  capture(fake);
+  assert.equal(await syncOwners({ deps: fake.deps }), 1);
+  assert.equal(fake.calls.some((call) => policyCall(call, 'get') || policyCall(call, 'set')), false);
+
+  const nobody = setup();
+  await existingSite(nobody);
+  capture(nobody);
+  assert.equal(await syncOwners({ deps: nobody.deps }), 2);
+  assert.equal(parseArgs(['--sync-owners']).syncOwners, true);
+  assert.equal(parseArgs(['--sync-owners', '--application', 'a1']), null);
+});
+
+test('a new build makes the operator a project owner', async () => {
+  for (const ownerRefused of [false, true]) {
+    const fake = setup({ env: OWNER_ENV, cloud: { ownerRefused } });
+    assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+    const project = bindingsOf(fake, PROJECT_KEY);
+    assert.equal(holds(project, 'roles/owner', 'user:operator@example.org'), !ownerRefused);
+    assert.equal(holds(project, 'roles/resourcemanager.projectIamAdmin', 'user:operator@example.org'), ownerRefused);
   }
 });
 

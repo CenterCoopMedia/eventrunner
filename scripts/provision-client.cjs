@@ -15,6 +15,7 @@
  *   node scripts/provision-client.cjs --application <id> --sync-event-mount
  *   node scripts/provision-client.cjs --application <id> --sync-publisher
  *   node scripts/provision-client.cjs --sync-teams
+ *   node scripts/provision-client.cjs --sync-owners
  *
  * Each step reads the current state and does nothing when it is already right,
  * so a failed run is repaired by running it again. Each step writes to the
@@ -207,6 +208,9 @@ const PUBLISHER_ROLES = Object.freeze([
 const PUBLISHER_SERVICES = Object.freeze(['run.googleapis.com', 'artifactregistry.googleapis.com']);
 const PLACEHOLDER_IMAGE = 'us-docker.pkg.dev/cloudrun/container/job:latest';
 const DEFAULT_REGION = 'us-central1';
+
+const OWNER_ROLE = 'roles/owner';
+const OWNER_FALLBACK_ROLE = 'roles/resourcemanager.projectIamAdmin';
 const CLEANUP_POLICY = 'firebase-functions-cleanup';
 const CLEANUP_OLDER_THAN = '86400s';
 
@@ -349,7 +353,7 @@ async function finish(ctx, label, origin, operation) {
  *
  * @returns {Promise<number>} how many bindings it added or removed
  */
-async function grant(ctx, label, resource, wanted, { readVia = 'POST', readJson = {}, readQuery = '', agents = {}, revoke = [] } = {}) {
+async function grant(ctx, label, resource, wanted, { readVia = 'POST', readJson = {}, readQuery = '', agents = {}, revoke = [], retryStatuses = [400, 409] } = {}) {
   for (let attempt = 1; ; attempt += 1) {
     const policy = await google(ctx, `${label}: read`, `${resource}:getIamPolicy${readQuery}`, readVia === 'GET' ? {} : { method: 'POST', json: readJson, readOnly: true });
     let bindings = (policy.bindings || []).map((binding) => ({ ...binding, members: [...(binding.members || [])] }));
@@ -375,7 +379,7 @@ async function grant(ctx, label, resource, wanted, { readVia = 'POST', readJson 
       await google(ctx, `${label}: write`, `${resource}:setIamPolicy`, { method: 'POST', json: { policy: { ...policy, bindings } }, replay: Boolean(policy.etag) });
       return missing.length + held.length;
     } catch (err) {
-      if (attempt >= IAM_ATTEMPTS || ![400, 409].includes(err.status)) throw err;
+      if (attempt >= IAM_ATTEMPTS || !retryStatuses.includes(err.status)) throw err;
       await ctx.deps.sleep(IAM_WAIT_MS);
     }
   }
@@ -450,6 +454,43 @@ function supportAdminEmails(ctx) {
     throw new Error('EVENT_SUPPORT_ADMIN_EMAILS must contain comma-separated email addresses');
   }
   return emails;
+}
+
+/** Operators who own every client project, from EVENT_PROJECT_OWNER_EMAILS. */
+function projectOwnerEmails(ctx) {
+  const emails = [...new Set((ctx.deps.env.EVENT_PROJECT_OWNER_EMAILS || '')
+    .split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))];
+  if (emails.some((email) => email.length > 254 || !EMAIL_ADDRESS_RE.test(email))) {
+    throw new Error('EVENT_PROJECT_OWNER_EMAILS must contain comma-separated email addresses');
+  }
+  return emails;
+}
+
+/**
+ * Make each operator in EVENT_PROJECT_OWNER_EMAILS an owner of the client
+ * project. Google can refuse Owner for a user through setIamPolicy (the user
+ * must accept a console invitation). Then the operator gets Project IAM Admin,
+ * which lets them grant themselves any role. Each result is read back.
+ * @returns {Promise<Array<{ email: string, role: string }>>} the role each operator holds
+ */
+async function grantProjectOwners(ctx) {
+  const readJson = { options: { requestedPolicyVersion: 3 } };
+  const held = [];
+  for (const email of projectOwnerEmails(ctx)) {
+    const member = `user:${email}`;
+    let role = OWNER_ROLE;
+    try {
+      // One write, no retry: a refusal here is Google's answer, not propagation.
+      await grant(ctx, 'project owner', projectResource(ctx), [{ role, member }], { readJson, retryStatuses: [409] });
+    } catch (err) {
+      if (![400, 403].includes(err.status)) throw err;
+      role = OWNER_FALLBACK_ROLE;
+      await grant(ctx, 'project IAM admin', projectResource(ctx), [{ role, member }], { readJson });
+    }
+    await requirePolicyGrants(ctx, `project ${role === OWNER_ROLE ? 'owner' : 'IAM admin'}`, projectResource(ctx), [{ role, member }], { readJson });
+    held.push({ email, role });
+  }
+  return held;
 }
 
 // Keep resource identities for deletion, including DNS proof after a provider
@@ -775,6 +816,8 @@ async function stepDeployIdentity(ctx) {
     ...supportAdminEmails(ctx).map((email) => ({ role: 'roles/iam.serviceAccountTokenCreator', member: `user:${email}` })),
     ...supportSigners(ctx).map((member) => ({ role: 'roles/iam.serviceAccountTokenCreator', member })),
   ])) notes.push('let compute and CCM support sign tokens');
+
+  for (const { role } of await grantProjectOwners(ctx)) notes.push(`an operator holds ${role}`);
 
   await identityPool(ctx, notes);
 
@@ -2714,6 +2757,40 @@ async function syncPublisher({ appId, deps }) {
 }
 
 /**
+ * Give the operators in EVENT_PROJECT_OWNER_EMAILS ownership of every built
+ * client's project (or Project IAM Admin where Google refuses Owner). One
+ * project's failure does not stop the others and fails the run.
+ * @returns {Promise<number>} the exit code
+ */
+async function syncOwners({ deps }) {
+  const { db, log } = deps;
+  if (projectOwnerEmails({ deps }).length === 0) {
+    log.error('owner sync: EVENT_PROJECT_OWNER_EMAILS names nobody');
+    return 2;
+  }
+  const built = await Promise.all(CONSOLE_REQUEST_GROUPS.built.map((status) => db.collection('applications').where('status', '==', status).get()));
+  let failed = 0;
+  let checked = 0;
+  for (const app of built.flatMap((snap) => snap.docs)) {
+    checked += 1;
+    const { ctx } = await builtClient('owner sync', app.id, deps);
+    if (!ctx) {
+      failed += 1;
+      continue;
+    }
+    try {
+      await requireOwnProject(ctx, 'owner sync');
+      for (const { email, role } of await grantProjectOwners(ctx)) log.log(`owner sync: ${app.id} ${email} holds ${role}, read back`);
+    } catch (err) {
+      failed += 1;
+      log.error(`owner sync: ${app.id} failed:`, err.message);
+    }
+  }
+  log.log(`owner sync: ${checked} client project${checked === 1 ? '' : 's'}, ${failed} failed`);
+  return failed > 0 ? 1 : 0;
+}
+
+/**
  * The scheduled team sync (#839): each built site gets its console team's
  * changes since the build, without a rebuild. A site with no project or no
  * config/bootstrap is skipped with a warning. Any other failure does not
@@ -2755,6 +2832,7 @@ async function syncTeams({ deps }) {
 
 function parseArgs(argv) {
   if (argv.length === 1 && argv[0] === '--sync-teams') return { syncTeams: true };
+  if (argv.length === 1 && argv[0] === '--sync-owners') return { syncOwners: true };
   const args = { appId: '', testMode: false, markStopped: false };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--application') {
@@ -2841,11 +2919,12 @@ function realDeps(env) {
 async function main(argv = process.argv.slice(2), env = process.env, makeDeps = realDeps) {
   const args = parseArgs(argv);
   if (!args) {
-    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --enroll-auto-deploy | --remove-auto-deploy [--confirm-site <name> | --if-purge-due | --for-archive] | --restore-auto-deploy | --sync-access | --sync-event-mount | --sync-publisher] | --sync-teams');
+    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --enroll-auto-deploy | --remove-auto-deploy [--confirm-site <name> | --if-purge-due | --for-archive] | --restore-auto-deploy | --sync-access | --sync-event-mount | --sync-publisher] | --sync-teams | --sync-owners');
     return 2;
   }
   const deps = makeDeps(env);
   if (args.syncTeams) return syncTeams({ deps });
+  if (args.syncOwners) return syncOwners({ deps });
   if (args.checkCapacity) return checkProvisionCapacity({ appId: args.appId, deps });
   if (args.guardAttempt) {
     if (!APP_ID_RE.test(env.PROVISION_ATTEMPT_ID || '')) return 2;
@@ -2870,4 +2949,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, requiredRecords, syncAccess, syncEventMount, syncPublisher, syncTeams };
+module.exports = { COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, requiredRecords, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams };
