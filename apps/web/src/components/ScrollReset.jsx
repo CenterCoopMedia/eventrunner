@@ -74,9 +74,10 @@
 // key and its type the reader started from. Nothing above re-runs, and a
 // page that showed a hidden section again for that step (ContentPage)
 // would leave the reader where they were. The browser still reports each
-// step, so a step re-runs the landing too, but only once the router shows
+// step, so a step re-runs the landing too, but only when the router shows
 // the entry the browser is on (the key React Router keeps in history.state).
-// A step the router has not committed yet is left to the commit's own run.
+// A step the router has not committed yet changes nothing here, so a landing
+// still waiting for its target keeps waiting, and the commit's own run lands.
 // A step is a POP: it resolves the fragment and never resets to the top.
 //
 // NOTHING ANIMATES, IN ANY MOTION SETTING — lib/scrollToTop.js states why,
@@ -212,10 +213,18 @@ export default function ScrollReset() {
   // React does under StrictMode — does not mistake the repeat for a
   // same-page move and swallow the top reset.
   const lastRun = useRef({ key: null, pathname: null, samePage: false, steps: 0, step: false });
-  // One count per Back or Forward step, from the browser itself (#2047).
+  // One count per Back or Forward step that leaves the router on the entry
+  // the browser shows (#2047). React Router keeps the entry's key in
+  // history.state; the first entry has none and reads as 'default'. A step
+  // the router has not committed yet counts nothing, so a landing still
+  // waiting for its target is left alone, and the commit's own run lands.
+  const shownKey = useRef(key);
+  shownKey.current = key;
   const [steps, setSteps] = useState(0);
   useEffect(() => {
-    const step = () => setSteps((count) => count + 1);
+    const step = () => {
+      if ((window.history.state?.key ?? 'default') === shownKey.current) setSteps((count) => count + 1);
+    };
     window.addEventListener('popstate', step);
     return () => window.removeEventListener('popstate', step);
   }, []);
@@ -225,7 +234,6 @@ export default function ScrollReset() {
       lastRun.current = { key, pathname, samePage: lastRun.current.pathname === pathname, steps, step: false };
     } else if (lastRun.current.steps !== steps) {
       lastRun.current.steps = steps;
-      if (window.history.state?.key !== key) return undefined;
       lastRun.current.step = true;
     }
     const { samePage, step } = lastRun.current;

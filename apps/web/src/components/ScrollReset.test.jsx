@@ -535,6 +535,31 @@ describe('ScrollReset, after a history step the router folds away', () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
+  it('keeps a landing that waits for its target through a step on the first entry', async () => {
+    // The first entry has no key in history.state, and the router calls it
+    // 'default'. The step must not cancel the wait for a target not drawn yet.
+    function Late() {
+      const [shown, setShown] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setShown(true)}>Draw</button>
+          {shown ? <h2 id="late">Late</h2> : null}
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/travel#late']}>
+        <ScrollReset />
+        <Late />
+      </MemoryRouter>,
+    );
+    scrollIntoView.mockClear();
+    window.history.replaceState({ idx: 0 }, '');
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    fireEvent.click(screen.getByRole('button', { name: 'Draw' }));
+    await waitFor(() => expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById('late')));
+  });
+
   it('never takes the reader to the top, even after a forward navigation', () => {
     renderFolded('/faq');
     fireEvent.click(screen.getByText('Another page'));
