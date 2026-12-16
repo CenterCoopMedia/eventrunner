@@ -111,8 +111,9 @@ describe('Header treatments', () => {
   });
 
   it.each(['standard', 'masthead'])('%s centres the icon on the one-line name', (variant) => {
-    // The header name never wraps: it truncates to one line, so the icon is
-    // centred on that line. #252's start alignment is for a name that wraps,
+    // From 640px the header name never wraps: it truncates to one line, so
+    // the icon is centred on that line (on a phone it may take two lines,
+    // and the icon is centred on both). #252's start alignment is for a name that wraps,
     // which only the page's own Nameplate does (Nameplate.test.jsx).
     // jsdom lays flex out only through the class, so the classes are what is
     // asserted; e2e/public-header.spec.js measures the rendered boxes.
@@ -164,9 +165,21 @@ describe('Header treatments', () => {
     expect(screen.getByRole('link', { name: /Harbour Summit/ })).toHaveAttribute('href', '/');
   });
 
+  it('keeps the icon and the name in one link where the icon stands in for the name on phones', () => {
+    const { container } = renderHeader({ variant: 'standard', markKind: 'icon', identity: 'icon', mark: <img src="/branding/mark.svg" alt="" /> });
+    expect(container.querySelector('a[aria-hidden]')).toBeNull();
+    expect(container.querySelector('.site-header-identity span.inline-flex img')).toBeTruthy();
+  });
+
   it('keeps the icon in the name row when there is no date line', () => {
     const { container } = renderHeader({ variant: 'standard', markKind: 'icon', identity: 'name', dates: null, place: null, mark: <img src="/branding/mark.svg" alt="" /> });
     expect(container.querySelector('.site-header-identity span.inline-flex img')).toBeTruthy();
+  });
+
+  it.each([...THEME_HEADERS])('%s lets a long name take two lines on a phone, then an ellipsis', (variant) => {
+    const { container } = renderHeader({ variant, name: 'New Jersey Local News Day' });
+    const title = container.querySelector('.site-header-title');
+    expect(title).toHaveClass('truncate', 'max-sm:whitespace-normal', 'max-sm:line-clamp-2');
   });
 
   it.each([...THEME_HEADERS])('%s sets the name at one weight, the masthead’s', (variant) => {

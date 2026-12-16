@@ -75,9 +75,11 @@ export default function Header({
     ? ' sr-only'
     : mark && !nameShown ? ' site-header-title--with-mark' : '';
   // One weight in every treatment, the masthead's, so the name does not
-  // change weight when a reader goes from Home to an inner page.
+  // change weight when a reader goes from Home to an inner page. On a phone
+  // the name may take two lines beside Menu rather than end in an ellipsis
+  // after a few words; past two lines it still ends in one.
   const title = (
-    <span className={`site-header-title block min-w-0 max-w-full truncate font-bold${titleClass}`}>
+    <span className={`site-header-title block min-w-0 max-w-full truncate max-sm:whitespace-normal max-sm:line-clamp-2 font-bold${titleClass}`}>
       {name}
     </span>
   );
@@ -150,8 +152,10 @@ export default function Header({
     // and the icon is centred on the two lines, so the date starts at the
     // name's edge rather than under the icon, and the bar is no taller than
     // the icon. The icon repeats the name's link, so it is left out of the
-    // tab order and the accessibility tree.
-    const besideIcon = centred && mark && !logoAndName && (dates || place);
+    // tab order and the accessibility tree. That needs a name that always
+    // shows: where the icon stands in for the name on phones, the icon and
+    // the name stay in one link.
+    const besideIcon = centred && mark && nameShown && !logoAndName && (dates || place);
     identityNode = besideIcon ? (
       <div className="site-header-identity-block flex min-w-0 items-center gap-xs">
         <Link to={to} tabIndex={-1} aria-hidden="true" className="shrink-0">{mark}</Link>
