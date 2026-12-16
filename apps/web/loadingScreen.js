@@ -93,7 +93,8 @@ export function loadingScreenHtml({ theme, eventName = '', bucket = '' }) {
     : '';
   if (!src && !name) return '';
   const mark = src
-    ? `<img class="site-intro__mark" src="${escapeHtml(src)}" alt="" decoding="async" fetchpriority="high">`
+    // A logo deleted since the build shows no broken image: the name stays.
+    ? `<img class="site-intro__mark" src="${escapeHtml(src)}" alt="" decoding="async" fetchpriority="high" onerror="this.remove()">`
     : '';
   const label = name ? `<span class="site-intro__name">${escapeHtml(name)}</span>` : '';
   // The visitor's mode from the first paint, set the way modeRuntime.js
@@ -104,7 +105,7 @@ export function loadingScreenHtml({ theme, eventName = '', bucket = '' }) {
   return `${mode}<div id="site-intro" aria-hidden="true"><style>${STYLE}</style>${mark}${label}</div><script>${SCRIPT}</script>`;
 }
 
-/** Vite plugin: writes the intro at the top of <body> for a built site. */
+/** Vite plugin: writes the mode script into <head> and the intro at the top of <body> for a built site. */
 export default function loadingScreen({ generatedDir, bucket = '' }) {
   return {
     name: 'loading-screen',
@@ -114,8 +115,14 @@ export default function loadingScreen({ generatedDir, bucket = '' }) {
       async handler(html) {
         const { eventConfig, theme } = await import(/* @vite-ignore */ pathToFileURL(path.join(generatedDir, 'eventConfig.js')).href);
         const intro = loadingScreenHtml({ theme, eventName: eventConfig?.name, bucket });
-        // A callback, so `$&` in a name stays literal text.
-        return intro ? html.replace('<body>', () => `<body>\n    ${intro}`) : html;
+        if (!intro) return html;
+        // The mode script goes in <head>, so no paint can come before it;
+        // the screen itself opens <body>. Callbacks, so `$&` in a name stays
+        // literal text.
+        const at = intro.indexOf('<div id="site-intro"');
+        return html
+          .replace('</head>', () => `  ${intro.slice(0, at)}\n  </head>`)
+          .replace('<body>', () => `<body>\n    ${intro.slice(at)}`);
       },
     },
   };

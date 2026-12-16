@@ -1,5 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadingScreenHtml } from './loadingScreen.js';
+import loadingScreen, { loadingScreenHtml } from './loadingScreen.js';
 
 describe('loadingScreenHtml', () => {
   it('writes nothing for a site that has not turned it on', () => {
@@ -15,6 +17,7 @@ describe('loadingScreenHtml', () => {
     });
     expect(html).toContain('src="https://firebasestorage.googleapis.com/v0/b/site-bucket/o/branding%2Fabc%2Flogo.png?alt=media"');
     expect(html).toContain('<span class="site-intro__name">Summit</span>');
+    expect(html).toContain('onerror="this.remove()"');
     expect(html).toContain('aria-hidden="true"');
   });
 
@@ -96,5 +99,25 @@ describe('loadingScreenHtml', () => {
     const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
     expect(html).toContain('pointer-events: none');
     expect(html).not.toMatch(/setTimeout|setInterval/);
+  });
+
+  it('writes the mode script into the head and the screen at the top of the body', async () => {
+    // Inside the project, where the test runner can load it; ignored by git.
+    fs.mkdirSync(path.join(import.meta.dirname, 'node_modules'), { recursive: true });
+    const generatedDir = fs.mkdtempSync(path.join(import.meta.dirname, 'node_modules', '.intro-test-'));
+    try {
+      fs.writeFileSync(path.join(generatedDir, 'eventConfig.js'),
+        "export const eventConfig = { name: 'Summit $&' };\nexport const theme = { loadingScreen: 'logo', mode: 'dark' };\n");
+      const html = await loadingScreen({ generatedDir }).transformIndexHtml.handler(
+        '<html><head><link rel="stylesheet" href="/a.css"></head><body><div id="root"></div></body></html>');
+      const head = html.slice(0, html.indexOf('</head>'));
+      const body = html.slice(html.indexOf('<body>'));
+      expect(head).toContain('root.dataset.mode = mode');
+      expect(head).not.toContain('site-intro');
+      expect(body.indexOf('<div id="site-intro"')).toBeLessThan(body.indexOf('<div id="root">'));
+      expect(body).toContain('Summit $&#38;');
+    } finally {
+      fs.rmSync(generatedDir, { recursive: true, force: true });
+    }
   });
 });
