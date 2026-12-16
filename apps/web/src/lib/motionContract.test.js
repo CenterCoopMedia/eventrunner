@@ -504,16 +504,14 @@ describe('every class string the app ships', () => {
     expect(found, 'prefix it with motion-safe:').toEqual([]);
   });
 
-  it('rounds to a pill in the admin only in a listed chip', () => {
-    // The admin draws no pill-shaped decoration. A purposeful compact chip
-    // is not decoration (issue #475): it is the shape of one short value
-    // with its own remove control. So in the admin the shape is allowed in
-    // the files listed in CHIP_FILES and nowhere else, and each listed file
-    // is held to the chip's semantics below. Public sites may draw round
-    // badges (#2055).
-    const found = hits(/\brounded-full\b/)
-      .filter((hit) => hit.startsWith('admin/'))
-      .filter((hit) => !CHIP_FILES.includes(hit.replace(/:\d+$/, '')));
+  it('rounds to a pill only in a listed chip', () => {
+    // Pill-shaped DECORATION is still rejected (§2.4), and a circular crop
+    // is still a generic-template tell. A purposeful compact chip is not
+    // decoration (issue #475): it is the shape of one short value with its
+    // own remove control. So the shape is allowed in the files listed in
+    // CHIP_FILES and nowhere else, and each listed file is held to the
+    // chip's semantics below rather than to a ban on the shape.
+    const found = hits(/\brounded-full\b/).filter((hit) => !CHIP_FILES.includes(hit.replace(/:\d+$/, '')));
     expect(found, 'a full round belongs to a listed chip; see docs/interface-guidelines.md, Chips').toEqual([]);
   });
 
@@ -538,8 +536,8 @@ describe('every class string the app ships', () => {
     ]);
   });
 
-  it('draws no admin shadow utility and no blurred admin panel', () => {
-    expect(hits(/\b(shadow-(sm|md|lg|xl|2xl|inner)|backdrop-blur[\w-]*)\b/).filter((hit) => hit.startsWith('admin/'))).toEqual([]);
+  it('draws no shadow and no blurred panel', () => {
+    expect(hits(/\b(shadow-(sm|md|lg|xl|2xl|inner)|backdrop-blur[\w-]*)\b/)).toEqual([]);
   });
 
   it('casts the admin floating-layer shadow inside the admin only', () => {
