@@ -431,7 +431,7 @@ describe('SystemPage links that lead nowhere', () => {
     page = {
       id: 'schedule',
       sections: [
-        { ...section('promo', 'above'), hideLabel: true },
+        { ...section('promo', 'main'), hideLabel: true },
         { ...section('packages', 'main'), hideLabel: true },
       ],
     };
@@ -464,10 +464,53 @@ describe('SystemPage links that lead nowhere', () => {
     expect(within(packages).getByRole('heading', { name: 'Gold' }).tagName).toBe('H2');
   });
 
+  // A banner above the page title is not a heading, so the page's h1 opens
+  // the outline (issue #2018).
+  it('draws a banner above the page title as visible text, and the h1 stays the first heading', async () => {
+    const { loadBlockRenderers } = await import('./blocks/registry.jsx');
+    await loadBlockRenderers(['banner']);
+    page = {
+      id: 'schedule',
+      sections: [{ ...section('promo', 'above'), hideLabel: true }, { ...section('later', 'main'), hideLabel: true }],
+    };
+    blocksBySection = {
+      promo: [{ section: 'promo', field: 'banner', blockType: 'banner', heading: 'Sponsor the summit', text: 'Reach every attendee.', order: 0 }],
+      later: [{ section: 'later', field: 'banner', blockType: 'banner', heading: 'Meet the sponsors', order: 0 }],
+    };
+    const { container } = renderPage();
+    const above = screen.getByText('Sponsor the summit');
+    expect(above.tagName).toBe('P');
+    expect(above).toHaveClass('event-hero__title');
+    expect(screen.queryByRole('heading', { name: 'Sponsor the summit' })).not.toBeInTheDocument();
+    // The section keeps its name.
+    expect(screen.getByRole('region', { name: 'promo label' })).toContainElement(above);
+    // One h1, and it is the page's first heading.
+    const headings = [...container.querySelectorAll('h1, h2, h3, h4, h5, h6')];
+    expect(headings.filter((h) => h.tagName === 'H1')).toHaveLength(1);
+    expect(headings[0].tagName).toBe('H1');
+    // A banner after the page title is still a heading.
+    expect(screen.getByRole('heading', { name: 'Meet the sponsors' }).tagName).toBe('H2');
+  });
+
+  it('gives the blocks after a banner above the page title h2 headings, with no skipped level', async () => {
+    const { loadBlockRenderers } = await import('./blocks/registry.jsx');
+    await loadBlockRenderers(['banner', 'sponsor_package']);
+    page = { id: 'schedule', sections: [{ ...section('promo', 'above'), hideLabel: true }] };
+    blocksBySection = {
+      promo: [
+        { section: 'promo', field: 'banner', blockType: 'banner', heading: 'Sponsor the summit', order: 0 },
+        { section: 'promo', field: 'silver', blockType: 'sponsor_package', name: 'Silver', order: 1 },
+      ],
+    };
+    renderPage();
+    expect(screen.getByText('Sponsor the summit').tagName).toBe('P');
+    expect(screen.getByRole('heading', { name: 'Silver' }).tagName).toBe('H2');
+  });
+
   it('keeps a visible section title as the heading and its blocks a level under it', async () => {
     const { loadBlockRenderers } = await import('./blocks/registry.jsx');
     await loadBlockRenderers(['banner']);
-    page = { id: 'schedule', sections: [section('promo', 'above')] };
+    page = { id: 'schedule', sections: [section('promo', 'main')] };
     blocksBySection = {
       promo: [{ section: 'promo', field: 'banner', blockType: 'banner', heading: 'Sponsor the summit', order: 0 }],
     };

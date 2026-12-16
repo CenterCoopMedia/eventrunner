@@ -8,6 +8,17 @@ import { createContext, useContext } from 'react';
 
 export const BlockHeadingContext = createContext({ level: 3 });
 
+// Sections in a system page's `above` slot sit before the page's h1
+// (SystemPage.jsx). A banner there keeps its title as visible text, not a
+// heading, so the h1 still opens the page outline (#2018). Every system
+// page core draws that h1.
+export const AboveTitleContext = createContext(false);
+
+/** @returns {boolean} */
+export function useAboveTitle() {
+  return useContext(AboveTitleContext);
+}
+
 /** @returns {{ level: 2 | 3 }} */
 export function useBlockHeading() {
   return useContext(BlockHeadingContext);
