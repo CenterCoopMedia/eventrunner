@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { ADMIN_EMAIL, APP_BASE_URL, signIn } from './helpers.mjs';
 import { eventConfig } from '../apps/web/src/generated/eventConfig.js';
+import generatorTokens from '../scripts/lib/tokens.cjs';
 
 const EVIDENCE = path.resolve('test-results/admin-visual-evidence');
 const THEMES = ['civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine'];
@@ -329,6 +330,11 @@ test('a pending Schedule request offers recovery after a minute and still accept
 test('shared public controls keep readable edges across generated presets and modes', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const { dialog } = await openFeedback(page);
+  // A build ships only its own style's blocks, so each style's scoped
+  // blocks come from the stylesheet a site in that style gets. They outrank
+  // the page's attribute-free and mode-only blocks on the dialog, as the
+  // shipped blocks did when every style was built in.
+  await page.addStyleTag({ content: THEMES.map((preset) => generatorTokens.buildTokenCss({ preset })).join('\n') });
   const results = [];
   for (const theme of THEMES) {
     for (const mode of ['light', 'dark']) {

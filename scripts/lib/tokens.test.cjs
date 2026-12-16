@@ -258,12 +258,14 @@ test('printing from dark mode gets the light edition', () => {
 
 // ------------------------------------------------------- presets (brief §4)
 
-test('every preset gets a block per mode, and none introduces a property name', () => {
-  const css = buildTokenCss(THEME);
-  const baseline = new Set(
-    [...css.matchAll(/(--[\w-]+):/g)].map((m) => m[1]),
-  );
+test('the active preset gets a block per mode, no other preset is shipped, and none introduces a property name', () => {
   for (const id of THEME_PRESET_IDS) {
+    const css = buildTokenCss({ ...THEME, preset: id });
+    const baseline = new Set(
+      [...css.matchAll(/(--[\w-]+):/g)].map((m) => m[1]),
+    );
+    const shipped = new Set([...css.matchAll(/\[data-theme='([\w-]+)'\]/g)].map((m) => m[1]));
+    assert.deepEqual([...shipped], [id], `${id} ships only its own blocks`);
     for (const mode of ['light', 'dark']) {
       const block = new RegExp(
         `\\[data-theme='${id}'\\]\\[data-mode='${mode}'\\] \\{([^}]*)\\}`,
@@ -279,6 +281,18 @@ test('every preset gets a block per mode, and none introduces a property name', 
   }
 });
 
+test('a theme with no known preset ships no preset block and keeps its palette in the mode blocks', () => {
+  for (const theme of [{ ...THEME, preset: undefined }, { ...THEME, preset: 'no-such-style' }]) {
+    const css = buildTokenCss(theme);
+    assert.doesNotMatch(css, /\[data-theme='/);
+    for (const mode of ['light', 'dark']) {
+      const block = css.match(new RegExp(`:root\\[data-mode='${mode}'\\],\\n[^{]*\\{([^}]*)\\}`));
+      assert.ok(block, `${mode} block`);
+      assert.match(block[1], /--brand-surface-rgb: \d+ \d+ \d+;/);
+    }
+  }
+});
+
 test('every palette block matches a scoped element as well as :root', () => {
   // The admin's live-preview frame renders the client's real pages inside a
   // hairline chase on the admin ground (brief §5.2). It carries data-theme,
@@ -286,7 +300,7 @@ test('every palette block matches a scoped element as well as :root', () => {
   // an element that is not the root — otherwise the frame would inherit the
   // room's values and the preview would be a lie. The admin blocks stay
   // root-only, which is what keeps "emitted once per mode" narrow.
-  const css = buildTokenCss(THEME);
+  const css = buildTokenCss({ ...THEME, preset: 'zine' });
   for (const attributes of [
     "[data-mode='light']",
     "[data-mode='dark']",
@@ -307,12 +321,10 @@ test("the active preset's block carries this deployment's overrides", () => {
   const css = buildTokenCss({ preset: 'civic', tokens: { light: { surface: override } } });
   const active = css.match(/\[data-theme='civic'\]\[data-mode='light'\] \{([^}]*)\}/);
   assert.match(active[1], /--brand-surface-rgb: 18 52 86;/);
-  // A preset that is not active keeps its own designed palette.
-  const other = css.match(/\[data-theme='atlas'\]\[data-mode='light'\] \{([^}]*)\}/);
-  assert.match(
-    other[1],
-    new RegExp(`--brand-surface-rgb: ${getPreset('atlas').palette.light.surface.join(' ')};`),
-  );
+  // The more-contrast twin is the active preset's too, and no other style
+  // is shipped (the runtime stylesheet brings one a site switches to).
+  assert.match(css, /prefers-contrast: more[\s\S]*\[data-theme='civic'\]\[data-mode='light'\]:not\(:has\(\.admin-room\)\)/);
+  assert.doesNotMatch(css, /\[data-theme='atlas'\]/);
 });
 
 test('more contrast follows the existing first-paint mode policy without changing ordinary values', () => {
