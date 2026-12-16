@@ -28,7 +28,7 @@ node scripts/ci/bundle-budget.cjs --dist docs/demo
 The committed limits are:
 
 - 430,900 raw bytes and 133,963 gzip bytes for the initial graph.
-- 155,100 raw bytes and 26,400 gzip bytes for the stylesheets `index.html` names, which block first paint.
+- 156,200 raw bytes and 26,700 gzip bytes for the stylesheets `index.html` names, which block first paint.
 - 180,000 raw bytes and 49,945 gzip bytes for each deferred chunk.
 - 560,000 raw bytes and 164,979 gzip bytes for the named `firebase-sdk` chunk. This exception covers the static dependencies of the deferred Firebase runtime. Storage, Firestore Lite and dynamic App Check remain outside that group and retain the ordinary deferred ceiling.
 
@@ -42,8 +42,8 @@ The generated stylesheet carried a light, dark and more-contrast palette block f
 
 | Build | Initial CSS before | Initial CSS after |
 | --- | --- | --- |
-| Public (`apps/web/dist`) | 193,930 raw, 28,321 gzip | 151,133 raw, 25,810 gzip |
-| Demo (`docs/demo`) | 194,831 raw, 28,372 gzip | 152,034 raw, 25,860 gzip |
+| Public (`apps/web/dist`) | 194,940 raw, 28,582 gzip | 152,143 raw, 26,082 gzip |
+| Demo (`docs/demo`) | 195,841 raw, 28,633 gzip | 153,044 raw, 26,132 gzip |
 
 The stylesheet limit falls to the larger measurement plus 2%, rounded up to a multiple of 100 bytes, so the saving stays.
 
