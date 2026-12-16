@@ -1,6 +1,7 @@
 // Optional calendar sync. Tokens stay in memory; only the dedicated
 // calendar id is saved locally, scoped to the Firebase account and project.
 import { GoogleAuthProvider, linkWithPopup, reauthenticateWithPopup } from 'firebase/auth';
+import { responseOutcome, UNCONFIRMED } from './authedWrite.js';
 import { resolveSessionInstants } from './sessionTime.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
@@ -93,18 +94,34 @@ export function clearCalendarId(user) {
 }
 
 async function call(doFetch, token, method, path, body, signal) {
-  const response = await doFetch(`${DISCOVERY}${path}`, {
-    method,
-    signal,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const write = method !== 'GET';
+  signal?.throwIfAborted();
+  let response;
+  try {
+    response = await doFetch(`${DISCOVERY}${path}`, {
+      method,
+      signal,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (error) {
+    if (write) throw new CalendarAccessError(UNCONFIRMED);
+    throw error;
+  }
   if (!response.ok) {
+    if (write && responseOutcome(response.status) === UNCONFIRMED) {
+      throw new CalendarAccessError(UNCONFIRMED, response.status);
+    }
     let payload;
     try { payload = await response.json(); } catch { /* A non-JSON refusal is unclassified. */ }
     throw new CalendarAccessError(providerErrorKind(response.status, payload), response.status);
   }
-  return response.status === 204 ? null : response.json();
+  try {
+    return response.status === 204 ? null : await response.json();
+  } catch (error) {
+    if (write) throw new CalendarAccessError(UNCONFIRMED, response.status);
+    throw error;
+  }
 }
 
 export function calendarEventBody(session, { eventConfig }) {
@@ -147,6 +164,7 @@ export async function syncBookmarksToCalendar({
     const calendar = await request('POST', '/calendars', {
       summary: eventConfig.name ? `${eventConfig.name} — my sessions` : 'My event sessions',
     });
+    if (typeof calendar?.id !== 'string' || !calendar.id) throw new CalendarAccessError(UNCONFIRMED);
     // Save before any event write: a partial failure must not create a
     // second calendar on the next attempt.
     onCalendarCreated(calendar.id);
@@ -219,15 +237,19 @@ export async function syncBookmarksToCalendar({
     listed = listed.nextPageToken ? await listPage(path, listed.nextPageToken) : null;
   }
 
-  const applied = { calendarId, ownershipMigrated: true, created: 0, updated: 0, deleted: 0, failed: 0 };
+  const applied = { calendarId, ownershipMigrated: true, created: 0, updated: 0, deleted: 0, failed: 0, unconfirmed: 0 };
   const fatal = (error) => signal?.aborted || ['setup', 'scope', 'expired'].includes(error.kind);
+  const recordError = (error) => {
+    if (fatal(error)) throw error;
+    if (error.kind === UNCONFIRMED) applied.unconfirmed += 1;
+    else applied.failed += 1;
+  };
   const remove = async (remoteId) => {
     try {
       await request('DELETE', `${path}/${encodeURIComponent(remoteId)}`);
       applied.deleted += 1;
     } catch (error) {
-      if (fatal(error)) throw error;
-      if (![404, 410].includes(error.status)) applied.failed += 1;
+      if (fatal(error) || ![404, 410].includes(error.status)) recordError(error);
     }
   };
 
@@ -291,8 +313,7 @@ export async function syncBookmarksToCalendar({
         if (id !== keptId) await remove(id);
       }
     } catch (error) {
-      if (fatal(error)) throw error;
-      applied.failed += 1;
+      recordError(error);
     }
   }
   return applied;

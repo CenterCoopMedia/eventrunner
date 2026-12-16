@@ -1,6 +1,7 @@
 // Optional calendar sync, scoped to the current signed-in account.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { UNCONFIRMED } from '../../lib/authedWrite.js';
 import {
   CalendarScopeRefusedError,
   clearCalendarId,
@@ -79,12 +80,17 @@ export default function CalendarSyncCard({ sessions, eventConfig }) {
           result.failed > 0 ? `, ${result.failed} could not be written this pass` : ''
         }.`,
       );
-      setState(result.failed ? 'partial' : 'synced');
+      setState(result.unconfirmed ? UNCONFIRMED : result.failed ? 'partial' : 'synced');
     } catch (err) {
       if (controller.signal.aborted) return;
       if (err instanceof CalendarScopeRefusedError) {
         tokenRef.current = null;
         setState('refused');
+      } else if (err.kind === UNCONFIRMED) {
+        // An automatic retry could create another calendar if the first write landed.
+        tokenRef.current = null;
+        setSummary('');
+        setState(UNCONFIRMED);
       } else if (err.kind === 'setup') {
         tokenRef.current = null;
         setState('setup');
@@ -135,6 +141,10 @@ export default function CalendarSyncCard({ sessions, eventConfig }) {
       ) : state === 'error' ? (
         <p role="status" className="mt-xs text-body text-text-secondary">
           The calendar could not be updated just now. Try again, or use the .ics download from your schedule.
+        </p>
+      ) : state === UNCONFIRMED ? (
+        <p role="status" className="mt-xs text-body text-text-secondary">
+          Some calendar changes could not be confirmed. {summary} Check your Google Calendar before syncing again.
         </p>
       ) : state === 'partial' ? (
         <p role="status" className="mt-xs text-body text-text-secondary">
