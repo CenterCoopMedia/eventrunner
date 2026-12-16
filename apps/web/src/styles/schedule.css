@@ -232,13 +232,16 @@
   /* The format chips keep to one row and scroll sideways when there are
      many, so the sticky bar never grows tall enough to cover the cards. */
   .schedule-screen--cards .schedule-bar__types { flex: 1 0 100%; min-inline-size: 0; }
-  .schedule-screen--cards .schedule-bar__types > fieldset {
+  .schedule-screen--cards .schedule-bar__types > fieldset { flex-wrap: nowrap; min-inline-size: 0; }
+  .schedule-screen--cards .schedule-bar__types > fieldset > div:first-of-type {
+    flex-direction: row;
     flex-wrap: nowrap;
+    min-inline-size: 0;
     overflow-x: auto;
     overscroll-behavior-inline: contain;
-    padding-block-end: var(--space-3xs);
+    padding-block: var(--space-3xs);
   }
-  .schedule-screen--cards .schedule-bar__types > fieldset > * { flex: none; }
+  .schedule-screen--cards .schedule-bar__types > fieldset > div:first-of-type > * { flex: none; }
   /* The tools: a compact group of icons, no boxes. */
   .schedule-screen--cards .schedule-tools {
     display: flex;
