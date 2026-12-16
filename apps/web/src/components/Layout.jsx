@@ -78,12 +78,12 @@ import { buildNavItems, TOP_MENU_SIZE } from '../lib/siteNavigation.js';
 import { brandingSrc, uploadedBrandingSrc } from '../lib/mediaSource.js';
 import { storedImageSize } from '../lib/storedImageSize.js';
 import useAccountViews from '../hooks/useAccountViews.js';
-import FooterLinkGroups, { FOOTER_SECTION_ID, footerLinkGroups } from './FooterLinkGroups.jsx';
+import FooterLinkGroups, { FOOTER_SECTION_ID, footerHrefKey, footerLinkGroups } from './FooterLinkGroups.jsx';
 import { contactFormRoute, contactInbox, contactLinkUrl } from '../lib/contactRoute.js';
 // The footer's page links and text load with the shell: their data is there on
 // the first render, and a footer that grew when a late chunk arrived moved on
 // every short or still-loading page.
-import FooterPageLinks from './FooterPageLinks.jsx';
+import FooterPageLinks, { footerPageItems } from './FooterPageLinks.jsx';
 import FooterContent from './FooterContent.jsx';
 import Header from './Header.jsx';
 import { quietActionClass } from './controlClasses.js';
@@ -508,15 +508,16 @@ export default function Layout() {
   const homePage = getPage('home') ?? getPage('/');
   const footerSection = (homePage?.sections ?? []).find((section) => section?.id === FOOTER_SECTION_ID);
   const footerBlocks = footerSection ? getSectionBlocks(FOOTER_SECTION_ID) : [];
+  // The footer draws each destination once (#2099): the site-pages list
+  // first, then the footer section's links, then "Contact support", each
+  // leaving out an href an earlier one drew. A mailto: link to the contact
+  // form's inbox leads to the form.
   const contact = { inbox: contactInbox(eventConfig), route: contactFormRoute({ eventConfig, pages, features }) };
-  const footerGroups = footerLinkGroups({ homePage, blocks: footerBlocks, features, pages, contact });
-  // "Contact support" leads to the contact form when it writes to the same
-  // inbox, and is left out when a footer link already leads there (#2099).
+  const footerPages = footerPageItems({ pages, defaultItems: navItems, footerPageGroup: eventConfig?.footerPageGroup, features });
+  const footerTaken = new Set(footerPages.map((item) => footerHrefKey(item.to)));
+  const footerGroups = footerLinkGroups({ homePage, blocks: footerBlocks, features, pages, contact, taken: footerTaken });
   const supportUrl = supportEmail ? contactLinkUrl(`mailto:${supportEmail}`, contact) : null;
-  const supportLinkShown = Boolean(supportUrl) && !readOnlyDemo && !(
-    supportUrl === contact.route
-    && footerGroups.some(([, links]) => links.some((block) => block.url === contact.route))
-  );
+  const supportLinkShown = Boolean(supportUrl) && !readOnlyDemo && !footerTaken.has(footerHrefKey(supportUrl));
   // Text and images in the same section (FooterContent.jsx, #1192).
   const footerContent = footerBlocks.filter((block) => block.blockType === 'richtext' || block.blockType === 'image');
   const primaryNavItems = compactHeader || navPlacement === 'side' ? navItems : navItems.slice(0, TOP_MENU_SIZE);
@@ -801,7 +802,7 @@ export default function Layout() {
             </p>
             <FooterContent blocks={footerContent} />
             <div className="grid gap-sm lg:grid-cols-2 lg:gap-lg">
-            <FooterPageLinks pages={pages} defaultItems={navItems} linkClass={FOOTER_LINK_CLASS} />
+            <FooterPageLinks items={footerPages} linkClass={FOOTER_LINK_CLASS} />
             <FooterLinkGroups
               label={footerSection?.label || 'Footer links'}
               groups={footerGroups}

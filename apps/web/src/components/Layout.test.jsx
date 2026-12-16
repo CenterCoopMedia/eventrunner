@@ -1163,8 +1163,11 @@ describe('Layout footer', () => {
           link('press', 'Press', 'Press kit', 'https://example.org/press', 2),
         ],
       };
+      // The site-pages list here names the FAQ only, so the section's own
+      // /travel link is not a repeat of a site-pages link.
+      const event = { ...FIXTURE_EVENT, footerPageGroup: { pageIds: ['faq'] } };
       for (const path of ['/', '/travel']) {
-        const { container, unmount } = renderShell({}, { path, pageDoc: HOME_DOC });
+        const { container, unmount } = renderShell({}, { path, event, pageDoc: HOME_DOC });
         const nav = footer(container).querySelector(FOOTER_NAV);
         expect(nav).not.toBeNull();
         expect(within(nav).getByRole('list', { name: 'About' })).toBeInTheDocument();
@@ -1966,7 +1969,14 @@ describe('Layout footer contact links', () => {
     id: 'footer__contact', section: 'footer', field: 'contact', blockType: 'link_group',
     group: 'About', label: 'Contact the organizers', url: 'mailto:Help@Example.org', visible: true, order: 0,
   };
-  const withForm = (legal) => ({ ...FIXTURE_EVENT, legal: { contactEmail: 'help@example.org', ...legal } });
+  // A site-pages list without Contact, so the other footer links can lead there.
+  const withForm = (legal) => ({
+    ...FIXTURE_EVENT,
+    footerPageGroup: { pageIds: ['faq'] },
+    legal: { contactEmail: 'help@example.org', ...legal },
+  });
+  const footer = (root) => root.querySelector('footer');
+  const contactLinks = () => screen.queryAllByRole('link').filter((a) => a.getAttribute('href') === '/contact');
   afterEach(() => { sectionBlocks = {}; });
 
   it('leads the organizers link to the Contact page and drops the duplicate support link', () => {
@@ -1981,6 +1991,19 @@ describe('Layout footer contact links', () => {
     expect(screen.getByText('Operated by Example Trust')).toBeInTheDocument();
   });
 
+  it('draws one Contact link when the site-pages list already has the Contact page', () => {
+    sectionBlocks = { footer: [contactLink] };
+    renderShell({}, {
+      event: { ...withForm({ supportEmail: 'help@example.org' }), footerPageGroup: { pageIds: ['faq', 'contact'] } },
+      pageDoc: HOME_DOC,
+      pageDocs: [...FIXTURE_PAGES, CONTACT_PAGE],
+    });
+    expect(within(footer(document.body)).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact');
+    expect(screen.queryByRole('link', { name: 'Contact the organizers' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Contact support' })).not.toBeInTheDocument();
+    expect(contactLinks().filter((a) => footer(document.body).contains(a))).toHaveLength(1);
+  });
+
   it('leads a lone support link to the Contact page', () => {
     renderShell({}, {
       event: withForm({ supportEmail: 'help@example.org' }),
@@ -1989,7 +2012,7 @@ describe('Layout footer contact links', () => {
     expect(screen.getByRole('link', { name: 'Contact support' })).toHaveAttribute('href', '/contact');
   });
 
-  it('keeps mailto: links when there is no public Contact page to hold the form', () => {
+  it('keeps mailto: links when there is no public Contact page, still drawing each address once', () => {
     sectionBlocks = { footer: [contactLink] };
     renderShell({}, {
       event: withForm({ supportEmail: 'help@example.org' }),
@@ -1997,7 +2020,7 @@ describe('Layout footer contact links', () => {
       pageDocs: [...FIXTURE_PAGES, { ...CONTACT_PAGE, visible: false }],
     });
     expect(screen.getByRole('link', { name: 'Contact the organizers' })).toHaveAttribute('href', 'mailto:Help@Example.org');
-    expect(screen.getByRole('link', { name: 'Contact support' })).toHaveAttribute('href', 'mailto:help@example.org');
+    expect(screen.queryByRole('link', { name: 'Contact support' })).not.toBeInTheDocument();
   });
 
   it('keeps a support address that is not the contact inbox as mailto:', () => {

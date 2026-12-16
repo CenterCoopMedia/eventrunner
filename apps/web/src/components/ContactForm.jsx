@@ -35,6 +35,8 @@ const TOPICS = Object.freeze([
   ['other', 'Something else', 'Otro tema'],
 ]);
 
+const ALERT_CLASS = 'rounded-brand border-hairline border-danger/40 bg-danger/10 px-sm py-xs text-body text-danger';
+
 /** @param {{ inbox: string }} props the configured contact inbox */
 export default function ContactForm({ inbox }) {
   const { text } = usePublicLanguage();
@@ -50,29 +52,37 @@ export default function ContactForm({ inbox }) {
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState(null);
   const [sentTo, setSentTo] = useState(null);
+  // The form's height when a send succeeds: the thank-you holds it, so the
+  // page below does not rise when the form gives way to it.
+  const [heldHeight, setHeldHeight] = useState(null);
 
+  const fallback = text('You can also email the organizers at', 'También puede escribir a los organizadores a');
   const inboxLink = (
     <a href={`mailto:${inbox}`} className="underline underline-offset-2">{inbox}</a>
   );
 
-  function failureText(result) {
-    if (result.code === 'send-failed') {
-      return text(
-        'Your message could not be sent. It is still in the form, so you can try again.',
-        'No se pudo enviar su mensaje. Sigue en el formulario para que pueda intentarlo de nuevo.',
-      );
-    }
-    if (result.code === 'rate-limited') {
-      return text(
-        'Too many messages came from this connection. Your message is still in the form. Try again later.',
-        'Llegaron demasiados mensajes desde esta conexión. Su mensaje sigue en el formulario. Inténtelo más tarde.',
-      );
-    }
-    return text(
+  const failures = {
+    'send-failed': text(
+      'Your message could not be sent. It is still in the form, so you can try again.',
+      'No se pudo enviar su mensaje. Sigue en el formulario para que pueda intentarlo de nuevo.',
+    ),
+    'rate-limited': text(
+      'Too many messages came from this connection. Your message is still in the form. Try again later.',
+      'Llegaron demasiados mensajes desde esta conexión. Su mensaje sigue en el formulario. Inténtelo más tarde.',
+    ),
+    unconfirmed: text(
       'We could not confirm that your message was sent. Check your connection and try again. Your message is still in the form.',
       'No pudimos confirmar que su mensaje se envió. Revise su conexión e inténtelo de nuevo. Su mensaje sigue en el formulario.',
-    );
-  }
+    ),
+  };
+  const failureText = (result) => failures[result.code] ?? failures.unconfirmed;
+  const emailError = text('Enter the email address the organizers should reply to.', 'Escriba el correo electrónico al que deben responder los organizadores.');
+  const emptyError = text('Write your message.', 'Escriba su mensaje.');
+  const longError = text(
+    `Keep your message to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`,
+    `Su mensaje no debe pasar de ${MAX_MESSAGE_LENGTH.toLocaleString('es')} caracteres.`,
+  );
+  const longest = (list) => list.reduce((a, b) => (b.length > a.length ? b : a), '');
 
   async function onSubmit(event) {
     event.preventDefault();
@@ -80,15 +90,12 @@ export default function ContactForm({ inbox }) {
     const payload = { email: email.trim().toLowerCase(), topic, message: message.trim() };
     const found = {};
     if (!EMAIL_RE.test(payload.email)) {
-      found.email = text('Enter the email address the organizers should reply to.', 'Escriba el correo electrónico al que deben responder los organizadores.');
+      found.email = emailError;
     }
     if (!payload.message) {
-      found.message = text('Write your message.', 'Escriba su mensaje.');
+      found.message = emptyError;
     } else if (payload.message.length > MAX_MESSAGE_LENGTH) {
-      found.message = text(
-        `Keep your message to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`,
-        `Su mensaje no debe pasar de ${MAX_MESSAGE_LENGTH.toLocaleString('es')} caracteres.`,
-      );
+      found.message = longError;
     }
     setErrors(found);
     if (Object.keys(found).length > 0) {
@@ -115,6 +122,7 @@ export default function ContactForm({ inbox }) {
     pendingRef.current = false;
     setSending(false);
     if (result.ok) {
+      setHeldHeight(formRef.current?.offsetHeight ?? null);
       submissionKey.reset();
       setSentTo(payload.email);
       setMessage('');
@@ -127,7 +135,7 @@ export default function ContactForm({ inbox }) {
 
   if (sentTo) {
     return (
-      <div className="flex flex-col items-start gap-sm">
+      <div className="flex flex-col items-start gap-sm" style={heldHeight ? { minHeight: heldHeight } : undefined}>
         <p role="status" className="text-body text-text-primary">
           {text(
             `Thank you. Your message was sent to the organizers. They will reply to ${sentTo}.`,
@@ -159,6 +167,7 @@ export default function ContactForm({ inbox }) {
         onChange={setEmail}
         readOnly={sending}
         error={errors.email}
+        reserveError={emailError}
       />
       <SelectField
         label={text('Topic', 'Tema')}
@@ -176,6 +185,7 @@ export default function ContactForm({ inbox }) {
         onChange={setMessage}
         readOnly={sending}
         error={errors.message}
+        reserveError={longest([emptyError, longError])}
       />
       <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, overflow: 'hidden' }}>
         <label htmlFor={`${id}-website`}>Leave this field blank</label>
@@ -188,17 +198,22 @@ export default function ContactForm({ inbox }) {
           onChange={(event) => setWebsite(event.target.value)}
         />
       </div>
-      {failure ? (
-        <p role="alert" className="rounded-brand border-hairline border-danger/40 bg-danger/10 px-sm py-xs text-body text-danger">
-          {failure}{' '}
-          {text('You can also email the organizers at ', 'También puede escribir a los organizadores a ')}
-          {inboxLink}.
-        </p>
-      ) : null}
       <div>
         <button type="submit" className={primaryActionClass} aria-disabled={sending ? 'true' : undefined}>
           {sending ? text('Sending your message…', 'Enviando su mensaje…') : text('Send message', 'Enviar mensaje')}
         </button>
+      </div>
+      {/* Under the button, in a slot that holds the longest alert from the
+          first paint, so an alert that appears moves nothing on the page. */}
+      <div className="grid">
+        <p aria-hidden="true" className={`invisible col-start-1 row-start-1 ${ALERT_CLASS}`}>
+          {longest(Object.values(failures))} {fallback} {inbox}.
+        </p>
+        {failure ? (
+          <p role="alert" className={`col-start-1 row-start-1 ${ALERT_CLASS}`}>
+            {failure} {fallback} {inboxLink}.
+          </p>
+        ) : null}
       </div>
     </form>
   );
