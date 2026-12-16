@@ -80,6 +80,7 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   // values either way (fail soft for every other consumer); a consumer that
   // must fail closed reads `available` instead.
   const [status, setStatus] = useState({ event: null, features: null, theme: null, badges: null });
+  const [settled, setSettled] = useState([]);
   const subscriptionsRef = useRef(new Map());
   const needsBadges = publicSubscriptionsForRoute(pathname, search).includes('badges');
 
@@ -94,6 +95,7 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
         (next) => {
           setStatus((prev) => (prev[docId] === next ? prev : { ...prev, [docId]: next }));
         },
+        () => setSettled((prev) => prev.includes(docId) ? prev : [...prev, docId]),
       ));
     }
     return () => {
@@ -240,6 +242,7 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   // state, which moves only when the overlay does, and the two change
   // together.
   const [appliedThemeDoc, setAppliedThemeDoc] = useState(snapshotTheme);
+  const [fallbackThemeDoc, setFallbackThemeDoc] = useState(null);
   // A failed chunk load is tried again, a bounded number of times; each
   // tick re-runs the overlay effect below.
   const [themeLoadRetry, setThemeLoadRetry] = useState(0);
@@ -275,12 +278,19 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
       themeLoadAttempts.current = 0;
       setAppliedThemeDoc(runtimeThemeDoc);
     }, () => {
-      if (cancelled || themeLoadAttempts.current >= THEME_RETRY_DELAYS.length) return;
+      if (cancelled) return;
+      if (themeLoadAttempts.current >= THEME_RETRY_DELAYS.length) {
+        setFallbackThemeDoc(runtimeThemeDoc);
+        return;
+      }
       const delay = THEME_RETRY_DELAYS[themeLoadAttempts.current];
       themeLoadAttempts.current += 1;
       timer = setTimeout(() => setThemeLoadRetry((tick) => tick + 1), delay);
     }).catch(() => {
-      if (!cancelled) console.error('Could not build the runtime theme stylesheet.');
+      if (!cancelled) {
+        setFallbackThemeDoc(runtimeThemeDoc);
+        console.error('Could not build the runtime theme stylesheet.');
+      }
     });
     return () => {
       cancelled = true;
@@ -392,8 +402,11 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   const mode = appliedThemeDoc.mode;
   useEffect(() => startModeSync(mode), [mode]);
 
+  const liveDataReady = (demoMode || CONFIG_DOC_IDS.every((docId) => settled.includes(docId)))
+    && (runtimeThemeDoc == null || runtimeThemeDoc === appliedThemeDoc || runtimeThemeDoc === fallbackThemeDoc);
+  const contextValue = useMemo(() => ({ ...value, liveDataReady }), [value, liveDataReady]);
   return (
-    <EventConfigContext.Provider value={value}>
+    <EventConfigContext.Provider value={contextValue}>
       {children}
     </EventConfigContext.Provider>
   );

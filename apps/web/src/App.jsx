@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useLocation, useRoutes, useSearchParams } from 'react-router';
 import { EventConfigProvider, useEventConfig } from './contexts/EventConfigContext.jsx';
 import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
-import { ContentProvider } from './contexts/ContentContext.jsx';
+import { ContentProvider, useContent } from './contexts/ContentContext.jsx';
 import { mayHaveSpanish, PublicLanguageProvider } from './contexts/PublicLanguageProvider.jsx';
 import { ProfileProvider } from './contexts/ProfileContext.jsx';
 import { ToastProvider } from './contexts/ToastContext.jsx';
@@ -77,10 +77,27 @@ function ContentGate({ children }) {
   return (
     <ContentProvider readSource={readSource} pathname={pathname} search={search} publicTools={IS_DEMO || features.webmcpPublic === true}
       languageNeedsSchedule={features.schedule && mayHaveSpanish(eventConfig)}>
+      <LiveDataSignal />
       <FieldVitals />
       {children}
     </ContentProvider>
   );
+}
+
+function LiveDataSignal() {
+  const { pathname, search } = useLocation();
+  const { liveDataReady: configReady } = useEventConfig();
+  const { liveDataReady: contentReady } = useContent();
+  useEffect(() => {
+    if (!configReady || !contentReady) return undefined;
+    const root = document.documentElement;
+    const frame = requestAnimationFrame(() => { root.dataset.liveData = 'ready'; });
+    return () => {
+      cancelAnimationFrame(frame);
+      delete root.dataset.liveData;
+    };
+  }, [pathname, search, configReady, contentReady]);
+  return null;
 }
 
 function NetworkOnlySavedRoute() {

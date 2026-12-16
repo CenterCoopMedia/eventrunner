@@ -63,7 +63,7 @@ const ContentContext = createContext(null);
 
 const EMPTY_OVERLAY = {
   cmsContent: null, cmsPages: null, cmsUpdates: null, cmsSchedule: null,
-  cmsOrganizations: null, cmsTimeline: null, speakers: null,
+  cmsOrganizations: null, cmsTimeline: null, speakers: null, settled: [],
 };
 
 // The overlay slot a stream fills.
@@ -332,9 +332,14 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
       const onConfirmed = name === 'cmsPages' && readSource === 'published'
         ? (confirmed) => { if (active && session.active) setPublicPagesConfirmed(confirmed); }
         : undefined;
+      const onSettled = () => {
+        if (active && session.active) setOverlay((prev) => (
+          prev.settled.includes(name) ? prev : { ...prev, settled: [...prev.settled, name] }
+        ));
+      };
       const unsubscribe = name === 'speakers_public'
-        ? subscribeSpeakersPublic(onNext)
-        : subscribeContentCollection(name, readSource, onNext, onConfirmed);
+        ? subscribeSpeakersPublic(onNext, onSettled)
+        : subscribeContentCollection(name, readSource, onNext, onConfirmed, onSettled);
       session.subscriptions.set(name, () => {
         active = false;
         unsubscribe?.();
@@ -359,6 +364,7 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
   // page's wait offers retry(), which subscribes the stream again (#1405).
   const contextValue = useMemo(() => ({
     ...value,
+    liveDataReady: neededCollections.every((name) => !streamAnswers(name) || overlay.settled.includes(name)),
     isPending: (name) => neededCollections.includes(name) && streamAnswers(name)
       && overlay[overlayKey(name)] == null,
     retry: (name) => sessionRef.current.retry(name),
