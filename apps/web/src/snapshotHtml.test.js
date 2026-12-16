@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { injectSnapshotHtml } from '../snapshotHtml.js';
+import { NIGHT_EDGE_CSS } from './components/eventHeroNight.js';
 
 function documentFor(route, { search = '', width = 390, paints = [], visibility = 'visible', paintSupported = true, picture = '' } = {}) {
   const html = injectSnapshotHtml(`<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -54,7 +55,9 @@ describe('parser snapshot selection', () => {
 
   it('preloads a dark-mode hero picture only where it shows (issue 2055)', () => {
     const night = '/demo/night-small.webp 640w, /demo/night.jpg 1200w';
-    const follows = documentFor('/', { picture: `<source media="(prefers-color-scheme: dark)" srcSet="${night}" sizes="100vw"/>` });
+    // The hero's night edge rules ride in its own <style>, ahead of the picture.
+    const follows = documentFor('/', { picture: `<style>${NIGHT_EDGE_CSS}</style><source media="(prefers-color-scheme: dark)" srcSet="${night}" sizes="100vw"/>` });
+    expect([...follows.querySelectorAll('#root style')].map((style) => style.textContent)).toEqual([NIGHT_EDGE_CSS]);
     const [day, dark] = follows.head.querySelectorAll('link[as="image"]');
     expect(day.getAttribute('href')).toBe('/demo/hero.jpg');
     expect(day.getAttribute('media')).toBe('not all and (prefers-color-scheme: dark)');

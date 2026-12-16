@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { MemoryRouter } from 'react-router';
 import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import EventHero from './EventHero.jsx';
+import { NIGHT_EDGE_CSS } from './eventHeroNight.js';
+import { renderToString } from 'react-dom/server';
 import { readyManifest, stubManifests, TEST_GENERATION } from '../test/imageSizeManifests.js';
 import { resetImageSizeCacheForTest } from '../lib/mediaSource.js';
 import { IMAGE_RETRY_DELAY_MS } from '../lib/useImageRetry.js';
@@ -80,6 +82,24 @@ describe('EventHero artwork', () => {
       expect(container.querySelector('.event-hero--night')).toBeNull();
       const plain = render(<EventHero name="Summit" modePolicy="dark" image={IMAGE} />);
       expect(plain.container.querySelector('picture, source')).toBeNull();
+    });
+
+    it('carries its edge rules in one style element only when it draws a night picture', () => {
+      const night = render(<EventHero name="Summit" modePolicy="system" image={{ ...IMAGE, darkUrl: NIGHT }} />);
+      const styles = night.container.querySelectorAll('style');
+      expect(styles).toHaveLength(1);
+      expect(styles[0].textContent).toBe(NIGHT_EDGE_CSS);
+      expect(NIGHT_EDGE_CSS).toContain(':root[data-mode=dark] .event-hero--night .event-hero__art { border: 0 }');
+      expect(NIGHT_EDGE_CSS).toContain('.event-hero--band .event-hero__art { -webkit-mask-image');
+      expect(NIGHT_EDGE_CSS).toContain('@media (max-width: 639px)');
+      // The server render escapes none of it, so the prerendered text and the client's match.
+      expect(NIGHT_EDGE_CSS).not.toMatch(/[<>&"'/]/);
+      expect(renderToString(<EventHero name="Summit" modePolicy="system" image={{ ...IMAGE, darkUrl: NIGHT }} />))
+        .toContain(`<style>${NIGHT_EDGE_CSS}</style>`);
+      const light = render(<EventHero name="Summit" modePolicy="light" image={{ ...IMAGE, darkUrl: NIGHT }} />);
+      expect(light.container.querySelector('style')).toBeNull();
+      const compact = render(<EventHero compact modePolicy="dark" image={{ ...IMAGE, darkUrl: NIGHT }} />);
+      expect(compact.container.querySelector('style')).toBeNull();
     });
   });
 

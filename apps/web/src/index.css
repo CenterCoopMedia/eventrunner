@@ -2242,24 +2242,6 @@
   :root[data-mode='dark'] .event-hero__art {
     border: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
   }
-  /* A picture made for dark (#2055) is no plate: it fades into the dark
-     ground with no line, softest toward the copy. Each layout sets the
-     two fades; only a dark page draws them. The full-image layout already
-     melts under its scrim. The build adds the -webkit- forms but does not
-     shorten custom properties, so the fades are written short: #0000 is
-     transparent, and a fade runs top to bottom unless it says 90deg. */
-  :root[data-mode='dark'] .event-hero--night:not(.event-hero--image) .event-hero__art {
-    border: 0;
-    mask-image: var(--night-x), var(--night-y);
-    mask-composite: intersect;
-  }
-  .event-hero--night .event-hero__art {
-    --night-x: linear-gradient(#000,#000);
-    --night-y: linear-gradient(#0000,#000 14% 86%,#0000);
-  }
-  .event-hero--night:not(.event-hero--image, .event-hero--band) .event-hero__art {
-    --night-x: linear-gradient(90deg,#0000,#000 40%);
-  }
   .tabular-nums { font-variant-numeric: tabular-nums; }
   /* The full-image layout: the photograph fills the hero behind the copy,
      under a surface-colored layer whose opacity EventHero sets from the
@@ -2527,11 +2509,6 @@
     .event-hero__media { position: relative; block-size: 14rem; }
     .event-hero__art { inline-size: 100%; block-size: 100%; z-index: 0; }
     .event-hero__veil { display: none; }
-    /* Above the copy on a phone, the night picture fades down into it. */
-    .event-hero--night:not(.event-hero--image, .event-hero--band) .event-hero__art {
-      --night-x: linear-gradient(#000,#000);
-      --night-y: linear-gradient(#000 55%,#0000);
-    }
     .event-hero__tagline { font-size: var(--text-body); }
     .event-hero__caption {
       position: relative;
