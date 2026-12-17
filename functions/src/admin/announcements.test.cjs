@@ -185,6 +185,33 @@ test('deleteAnnouncement removes an existing row and logs the action', async () 
   assert.ok([...db.docs.keys()].some((key) => key.startsWith('admin_logs/')));
 });
 
+// #1790: the admin list reads live, so a press can repeat one that already
+// finished, or land at the same moment as another.
+test('deleteAnnouncement: a repeated press and two presses at once each delete once', async () => {
+  const logRows = (db) => [...db.docs.keys()].filter((key) => key.startsWith('admin_logs/'));
+  const press = async (db) => {
+    const response = res();
+    await createDeleteAnnouncementHandler(deps(db))(req({ id: 'a1' }), response);
+    return response;
+  };
+  const db = fakeDb({ 'announcements/a1': input() });
+  const first = await press(db);
+  const again = await press(db);
+  assert.deepEqual([first.statusCode, again.statusCode], [200, 200]);
+  assert.deepEqual(again.body, first.body);
+  assert.equal(logRows(db).length, 1);
+
+  // This file's fake runs transactions without conflict checks, so the
+  // concurrent case uses the shared fake, which retries like Firestore.
+  const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+  const both = makeFakeDb({ 'config/bootstrap': { adminEmails: ['admin@example.org'] }, 'announcements/a1': input() });
+  const [a, b] = await Promise.all([press(both), press(both)]);
+  assert.deepEqual([a.statusCode, b.statusCode], [200, 200]);
+  assert.equal(both.read('announcements', 'a1'), undefined);
+  assert.deepEqual(both.read('announcements_public', 'current').announcements, []);
+  assert.equal(both.ids('admin_logs').length, 1);
+});
+
 test('syncPublicAnnouncements adds a row when its window opens and drops it when the window ends', async () => {
   const db = fakeDb({
     'announcements/later': input(),
@@ -228,11 +255,11 @@ test('saveAnnouncement leaves no canonical row when the public document does not
   assert.deepEqual(stored, [`announcements/${saved.body.id}`]);
 });
 
-test('announcement handlers require an existing row for delete and a valid record for save', async () => {
+test('announcement delete of a missing row succeeds; save requires a valid record', async () => {
   const d = deps();
   const missing = res();
   await createDeleteAnnouncementHandler(d)(req({ id: 'missing' }), missing);
-  assert.equal(missing.statusCode, 404);
+  assert.equal(missing.statusCode, 200);
 
   const invalid = res();
   await createSaveAnnouncementHandler(d)(req({ announcement: input({ message: '<>' }) }), invalid);

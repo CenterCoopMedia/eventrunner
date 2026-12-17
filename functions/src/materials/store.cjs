@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmationWhenSent, mergeOpenedFields, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { mergeOpenedFields, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 const { randomUUID } = require('node:crypto');
 
@@ -554,19 +554,20 @@ async function updateSessionMaterial({ db, materialId, patch, expected, actor, n
  * @param {{ db: object, materialId: string,
  *           actor: { uid: string, email?: string|null, isAdmin: boolean, speakerId: string|null },
  *           now?: () => number }} args
- * @returns {Promise<{ sessionId: string }>}
+ * @returns {Promise<{ sessionId: string|null }>} null when it was already gone
  */
-async function deleteSessionMaterial({ db, materialId, actor, now = Date.now, expectedVersion }) {
+async function deleteSessionMaterial({ db, materialId, actor, now = Date.now }) {
   const materialRef = db.collection(MATERIALS).doc(materialId);
   const result = await db.runTransaction(async (tx) => {
     const snap = await tx.get(materialRef);
-    if (!snap.exists) throw new MaterialNotFoundError(materialId);
+    // Already gone: an earlier press deleted it, so this one gets the same
+    // success and records nothing (#1790).
+    if (!snap.exists) return null;
     const current = snap.data();
 
     const isOwner = !actor.isAdmin && actor.speakerId != null && actor.speakerId === current.submittedBySpeakerId;
     if (!actor.isAdmin && !isOwner) throw new NotAuthorizedError();
 
-    requireConfirmationWhenSent(expectedVersion, materialRef.path, current);
     const sessionRef = db.collection(SESSIONS).doc(current.sessionId);
     const sessionSnap = await tx.get(sessionRef);
     tx.delete(materialRef);
@@ -576,6 +577,7 @@ async function deleteSessionMaterial({ db, materialId, actor, now = Date.now, ex
     }
     return { sessionId: current.sessionId };
   });
+  if (result === null) return { sessionId: null };
   await logAdminWrite({
     db, action: 'deleteSessionMaterial', materialId, sessionId: result.sessionId, actor, now,
   });
@@ -722,7 +724,7 @@ function buildHandlers() {
             return badRequest(res, 'materialId: must be a non-empty string');
           }
           try {
-            const result = await deleteSessionMaterial({ db, materialId, actor, expectedVersion: req.body.expectedVersion });
+            const result = await deleteSessionMaterial({ db, materialId, actor });
             res.status(200).json(result);
           } catch (err) {
             sendStoreError(res, err, console);

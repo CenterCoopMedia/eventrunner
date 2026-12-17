@@ -51,9 +51,9 @@
  */
 
 const crypto = require('node:crypto');
-const { requireConfirmationWhenSent, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
+const { mergeOpenedFields, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
-const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { internals: pagesInternals } = require('../cms/pages.cjs');
 const { validUpdateCategory, UPDATE_CATEGORY_MAX } = require('shared/update');
@@ -226,16 +226,16 @@ function createDeleteLiveUpdateHandler({ db, auth, getConfig, now = Date.now, lo
       deleted = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists) return false;
-        requireConfirmationWhenSent(req.body.expectedVersion, ref.path, snap.data());
         tx.delete(ref);
         return true;
       });
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('deleteLiveUpdate failed', err);
       return internal(res, 'The live update could not be deleted. Keep this page open and contact support for help.');
     }
-    if (!deleted) return notFound(res, 'Live update not found.');
+    // Already gone: an earlier press deleted it, so this one gets the same
+    // success and records nothing (#1790).
+    if (!deleted) return res.status(200).json({ id, deleted: true });
     await logAdminAction({
       db,
       action: 'deleteLiveUpdate',

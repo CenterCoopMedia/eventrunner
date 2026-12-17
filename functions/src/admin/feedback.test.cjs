@@ -607,6 +607,35 @@ test('updateFeedbackStatus marks a row reviewed and logs the action', async () =
   assert.equal(logEntry.action, 'updateFeedbackStatus');
 });
 
+// #1790: the admin list reads live, so a press can repeat one that already
+// finished, or land at the same moment as another. The shared fake retries a
+// transaction whose reads changed, as Firestore does.
+test('updateFeedbackStatus: a repeated press and two presses at once each write once', async () => {
+  const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+  const seed = () => makeFakeDb({
+    'config/bootstrap': { adminEmails: ['admin@example.org'] },
+    'feedback/f1': { message: 'x', status: 'new' },
+  });
+  const press = async (db, at) => {
+    const res = fakeRes();
+    await createUpdateFeedbackStatusHandler({ db, auth: fakeAuth, getConfig, now: () => at })(adminReq({ id: 'f1', status: 'reviewed' }), res);
+    return res;
+  };
+  const db = seed();
+  const first = await press(db, NOW);
+  const again = await press(db, NOW + 60_000);
+  assert.deepEqual([first.statusCode, again.statusCode], [200, 200]);
+  assert.deepEqual(again.body, first.body);
+  assert.equal(db.read('feedback', 'f1').reviewedAt.getTime(), NOW);
+  assert.equal(db.ids('admin_logs').length, 1);
+
+  const both = seed();
+  const [a, b] = await Promise.all([press(both, NOW), press(both, NOW)]);
+  assert.deepEqual([a.statusCode, b.statusCode], [200, 200]);
+  assert.equal(both.read('feedback', 'f1').status, 'reviewed');
+  assert.equal(both.ids('admin_logs').length, 1);
+});
+
 test('updateFeedbackStatus rejects an unknown status', async () => {
   const db = fakeDb();
   await db.collection('feedback').doc('f1').set({ message: 'x', status: 'new' });

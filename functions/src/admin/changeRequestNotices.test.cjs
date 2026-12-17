@@ -448,6 +448,17 @@ test('retry: staff retry a failed email with a new attempt and a new send-once k
   assert.equal(mailer.sent.length, 1);
 });
 
+// #1790: the request list reads live, so two staff can press retry at once.
+test('retry: two presses at once send the email once and record one retry', async () => {
+  const db = makeFakeDb({ seed: { [`change_requests/${KEY}`]: storedRequest({ status: 'done', notices: { done: failedRecord('done') } }) } });
+  const mailer = makeMailer();
+  const results = await Promise.all([retry(db, mailer, { id: KEY, slot: 'done' }), retry(db, mailer, { id: KEY, slot: 'done' })]);
+  assert.deepEqual(results.map((res) => res.statusCode).sort(), [200, 409]);
+  assert.equal(results.find((res) => res.statusCode === 409).body.error.code, 'in-progress');
+  assert.equal(mailer.sent.length, 1);
+  assert.equal(adminLogs(db).length, 1);
+});
+
 test('retry: an email whose delivery is unknown, or a stale queued one, needs the Email log check', async () => {
   for (const record of [
     failedRecord('done', { state: 'uncertain' }),

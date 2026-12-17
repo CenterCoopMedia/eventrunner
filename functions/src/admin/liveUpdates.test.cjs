@@ -382,10 +382,39 @@ test('deleteLiveUpdate removes the entry and logs', async () => {
   assert.equal(entry.action, 'deleteLiveUpdate');
 });
 
-test('deleteLiveUpdate 404s when nothing exists, gates on admin', async () => {
+// #1790: the admin list reads live, so a press can repeat one that already
+// finished, or land at the same moment as another.
+test('deleteLiveUpdate: a repeated press and two presses at once each delete once', async () => {
+  const logRows = (db) => [...db.docs.keys()].filter((key) => key.startsWith('admin_logs/'));
+  const db = fakeDb({ 'live_updates/u1': { message: 'x' } });
+  const press = async () => {
+    const res = fakeRes();
+    await createDeleteLiveUpdateHandler(deps({ db }))(adminReq({ id: 'u1' }), res);
+    return res;
+  };
+  const first = await press();
+  const again = await press();
+  assert.deepEqual([first.statusCode, again.statusCode], [200, 200]);
+  assert.deepEqual(again.body, first.body);
+  assert.equal(logRows(db).length, 1);
+
+  const both = fakeDb({ 'live_updates/u1': { message: 'x' } });
+  const pressBoth = async () => {
+    const res = fakeRes();
+    await createDeleteLiveUpdateHandler(deps({ db: both }))(adminReq({ id: 'u1' }), res);
+    return res;
+  };
+  const [a, b] = await Promise.all([pressBoth(), pressBoth()]);
+  assert.deepEqual([a.statusCode, b.statusCode], [200, 200]);
+  assert.equal(both.docs.has('live_updates/u1'), false);
+  assert.equal(logRows(both).length, 1);
+});
+
+test('deleteLiveUpdate succeeds when nothing exists, gates on admin', async () => {
   let res = fakeRes();
   await createDeleteLiveUpdateHandler(deps())(adminReq({ id: 'ghost' }), res);
-  assert.equal(res.statusCode, 404);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { id: 'ghost', deleted: true });
   res = fakeRes();
   const db = fakeDb({ 'live_updates/u1': {} });
   await createDeleteLiveUpdateHandler(deps({ db }))({ method: 'POST', headers: {}, body: { id: 'u1' } }, res);
