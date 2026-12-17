@@ -568,3 +568,15 @@ test('a replay after a lost audit write restores the sent row without a second e
   const restored = (await rows()).map((snap) => snap.data().action);
   assert.deepEqual(restored, ['ticketing.cancellation-notice-sent']);
 });
+
+test('a replay of a send the provider has not accepted yet leaves the audit row alone', async () => {
+  const db = fixture({ 'tickets/ticket-1': { externalId: 'ticket-1', orderId: 'order-1', status: 'cancelled', email: 'attendee@example.org' } });
+  const attention = { action: 'ticketing.cancellation-notice-needs-attention', details: { failed: 1 } };
+  const sendEmail = async () => ({ status: 'sent', skipped: true, accepted: false });
+  const { createHash } = require('node:crypto');
+  const id = createHash('sha256').update('ticket-cancelled:ticket-1').digest('hex');
+  await db.collection('admin_logs').doc(id).set(attention);
+  const result = await sendCancellationNotice({ db, getConfig, ticketId: 'ticket-1', before: { status: 'valid' }, env, sendEmail });
+  assert.deepEqual(result, { sent: false, failed: false });
+  assert.deepEqual((await db.collection('admin_logs').doc(id).get()).data(), attention);
+});

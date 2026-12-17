@@ -280,8 +280,11 @@ async function sendCancellationNotice({ db, getConfig, ticketId, before, sendEma
     source: 'ticketing-cancellation', storeRendered: false,
   }, { reportPreviousFailure: true });
   const failed = outcome.status !== 'sent';
-  // Written on every pass, replays included: a retry after a failed audit
-  // write restores the row, and its id keeps it one row per ticket.
+  // A replay whose earlier send the provider has not accepted yet may still
+  // fail, so it writes nothing; that send records its own result.
+  if (outcome.skipped && !failed && outcome.accepted !== true) return { sent: false, failed: false };
+  // Every other pass writes the row, confirmed replays included: a retry
+  // after a lost audit write restores it, and its id keeps one row per ticket.
   const ref = db.collection('admin_logs').doc(createHash('sha256').update(`ticket-cancelled:${ticketId}`).digest('hex'));
   await ref.set({
     action: failed ? 'ticketing.cancellation-notice-needs-attention' : 'ticketing.cancellation-notice-sent',
