@@ -793,7 +793,8 @@ test('a delete with nothing left succeeds and records nothing; any account data 
   assert.deepEqual(limit.db.read('session_pitch_rate_limits', rateLimitIdFor('uid-left')), { accountDeletedAt: T0 });
 });
 
-test('a directory document that outlived the account is found and removed by the next delete (#2136)', async () => {
+// #2136: another writer may remove users/{uid} alone.
+test('a directory document that outlived the account is found and removed by the next delete', async () => {
   for (const collection of ['users_public', 'schedule_shares', 'organization_representatives']) {
     const d = deps(makeFakeDb({ [`${collection}/uid-left`]: { displayName: 'Left' } }), { auth: makeAuth({}), bucket: makeBucket([]) });
     const res = await remove(d, 'uid-left');
