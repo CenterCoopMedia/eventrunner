@@ -9,7 +9,7 @@ import AdminIcon from './components/AdminIcon.jsx';
 import { useFloatingBar } from './components/SaveBar.jsx';
 import './editHold.css';
 import {
-  accountName, askHold, claimAdopts, claimHold, giveHold, holdOwner, isMine, keepHold, leaveHold, newInstance, openInstance, sendHoldExit,
+  accountName, askHold, claimAdopts, claimHold, closedInThisTab, giveHold, holdOwner, isMine, keepHold, leaveHold, newInstance, openInstance, sendHoldExit,
   subscribeHold,
 } from './editHoldSource.js';
 
@@ -123,7 +123,11 @@ export function useEditHold(key) {
       // A hold given to this editor after its ask counts as Edit.
       if (isMine(hold, instance)) { readerRef.current = false; setReader(false); }
       matchVisibility();
-      if (hold) setConfirmedClaim((confirmed) => (confirmed === instance ? null : confirmed));
+      // A delivery that still shows the hold of an editor this tab closed
+      // was sent before this claim landed; it does not end the wait for it.
+      // Reopening a record used to read as "You are editing this in another
+      // tab" until the next delivery (#1996).
+      if (hold && !closedInThisTab(hold)) setConfirmedClaim((confirmed) => (confirmed === instance ? null : confirmed));
       setSeen((previous) => ({
         key, instance, hold, hadIt: (previous.instance === instance && previous.hadIt) || isMine(hold, instance),
       }));

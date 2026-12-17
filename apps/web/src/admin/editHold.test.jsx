@@ -21,6 +21,8 @@ vi.mock('./editHoldSource.js', () => ({
   openInstance: () => () => {},
   isMine: (entry, instance) => Boolean(entry && entry.uid === 'rowan' && entry.tab === 'tab-1' && entry.instance === instance),
   claimAdopts: vi.fn(),
+  // A closed editor of this tab: editor-0 in tab-1.
+  closedInThisTab: (held) => Boolean(held && held.uid === 'rowan' && held.tab === 'tab-1' && held.instance === 'editor-0'),
   claimHold: vi.fn(),
   askHold: vi.fn(),
   keepHold: vi.fn(),
@@ -44,7 +46,7 @@ beforeEach(() => {
   }
   vi.mocked(newInstance).mockReset().mockReturnValue('editor-1');
   // As claimHold: Rowan's hold from another tab or an earlier load is taken over.
-  vi.mocked(claimAdopts).mockReset().mockImplementation((held) => held.uid === 'rowan' && held.tab !== 'tab-1');
+  vi.mocked(claimAdopts).mockReset().mockImplementation((held) => held.uid === 'rowan' && (held.tab !== 'tab-1' || held.instance === 'editor-0'));
   vi.mocked(sendHoldExit).mockReset();
   vi.mocked(accountName).mockReset().mockResolvedValue(null);
   vi.mocked(subscribeHold).mockReset().mockImplementation((key, onNext) => {
@@ -152,6 +154,27 @@ describe('one editor at a time', () => {
     expect(screen.getByLabelText('Title')).toBeEnabled();
     push({ ...ME, since: at(14, 14) });
     expect(screen.getByText('You are editing this. Anyone else who opens it can only read it.')).toBeInTheDocument();
+  });
+
+  it('keeps a reopened editor enabled when a delivery after its claim still shows the closed editor\'s hold', async () => {
+    let finishClaim;
+    vi.mocked(claimHold).mockImplementation(() => new Promise((resolve) => { finishClaim = resolve; }));
+    await open();
+    await act(async () => finishClaim(true));
+    // The editor this tab closed a moment ago still holds it in this delivery.
+    push({ ...ME, instance: 'editor-0', since: at(14, 10) });
+    expect(screen.getByLabelText('Title')).toBeEnabled();
+    expect(screen.queryByText(/Read only/)).toBeNull();
+    push({ ...ME, since: at(14, 14) });
+    expect(screen.getByText('You are editing this. Anyone else who opens it can only read it.')).toBeInTheDocument();
+  });
+
+  it('still reads the same person\'s hold from another tab, delivered after the claim, as theirs', async () => {
+    vi.mocked(claimHold).mockResolvedValue(true);
+    await open();
+    push({ ...ME, tab: 'tab-0', instance: 'editor-0', since: at(14, 16) });
+    expect(screen.getByLabelText('Title')).toBeDisabled();
+    expect(screen.getByText(/Read only\. You are editing this in another tab\./)).toBeInTheDocument();
   });
 
   it('still locks the editor for another person\'s hold, or an open editor in this tab, while the claim is out', async () => {
