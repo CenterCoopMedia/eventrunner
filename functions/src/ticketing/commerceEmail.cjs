@@ -218,6 +218,83 @@ async function sendPaymentNotice({ db, getConfig, orderId, sendEmail, env = proc
   return { sent: outcome.status === 'sent' && !outcome.skipped, notice };
 }
 
+const ADMITTING = ['valid', 'pending_info'];
+const ENDED = ['cancelled', 'refunded'];
+
+/**
+ * The holder's notice that a ticket stopped admitting them (#1051): staff
+ * canceled it, staff recorded a refund for it, or a full Stripe refund ended
+ * it. The ticket write is the wake-up; the move from an admitting status to
+ * an ended one is the only cause. Ended statuses never admit again, so one
+ * notice per ticket id is the send-once key; a ticket issued again has a new
+ * id. A failed or uncertain send leaves an attention row in the order's
+ * audit list, the same as a confirmation.
+ */
+async function holderAccount(db, ticket, email) {
+  if (ticket.claimedByUid) return (await db.collection('users').doc(ticket.claimedByUid).get()).data() ?? null;
+  const matches = await db.collection('users').where('email', '==', email).limit(2).get();
+  return matches.docs.length === 1 ? matches.docs[0].data() : null;
+}
+
+async function sendCancellationNotice({ db, getConfig, ticketId, before, sendEmail, env = process.env, now = () => new Date() }) {
+  if (!ADMITTING.includes(before?.status)) return { sent: false, skipped: 'no-change' };
+  // Event Runner sells and ends only Stripe tickets. Another provider's
+  // system mails its own attendees.
+  if ((env.EVENT_TICKETING_PROVIDER || '').trim() !== 'stripe') return { sent: false, skipped: 'not-ours' };
+  const policy = await checkDemoWrites({ db });
+  throwIfDemoPolicyUnavailable(policy);
+  if (!policy.ok) return { sent: false, skipped: 'read-only-demo' };
+  const ticket = (await db.collection('tickets').doc(ticketId).get()).data();
+  if (!ticket || !ENDED.includes(ticket.status) || !normalizeEmail(ticket.email) || !ticket.orderId) {
+    return { sent: false, skipped: 'no-change' };
+  }
+  const order = (await db.collection('ticket_orders').doc(ticket.orderId).get()).data();
+  if (!order || order.provider !== 'stripe' || !scopeMatches(order, stripeScope(env))) {
+    return { sent: false, skipped: 'not-ours' };
+  }
+  const to = normalizeEmail(ticket.email);
+  const config = await getConfig();
+  const event = config?.event;
+  // The holder's own account first (the claimed one, else the one account
+  // with this address), then the order's language when the holder bought
+  // it, then the event default.
+  const account = await holderAccount(db, ticket, to);
+  const language = account?.registrationLanguage
+    ? attendeeLanguage(account, event)
+    : attendeeLanguage(to === normalizeEmail(order.purchaserEmail) ? order : null, event);
+  const publicBase = confirmationPublicBase(env);
+  const tokenValues = {
+    first_name: ticket.firstName || '', order_reference: ticket.orderId, ticket_type: ticket.ticketClass || '',
+    refunded: ticket.status === 'refunded' ? 'yes' : '',
+    cta_url: attendeeUrl(joinEventPath(publicBase, '/tickets/mine'), language),
+  };
+  const { template, override } = await loadTemplate({ db, id: 'ticket.cancelled', now: () => now().getTime() });
+  const rendered = renderAttendeeTemplate({ template, override, tokenValues, config, now, language });
+  let send = sendEmail;
+  if (!send) {
+    const { getEmailProvider } = require('../email/providers/index.cjs');
+    send = createEmailCore({ db, provider: getEmailProvider({ env }), getConfig }).send;
+  }
+  const outcome = await send({
+    to, ...rendered, tag: 'ticket.cancelled', onceKey: `ticket-cancelled:${ticketId}`,
+    source: 'ticketing-cancellation', storeRendered: false,
+  }, { reportPreviousFailure: true });
+  const failed = outcome.status !== 'sent';
+  // A replay whose earlier send the provider has not accepted yet may still
+  // fail, so it writes nothing; that send records its own result.
+  if (outcome.skipped && !failed && outcome.accepted !== true) return { sent: false, failed: false };
+  // Every other pass writes the row, confirmed replays included: a retry
+  // after a lost audit write restores it, and its id keeps one row per ticket.
+  const ref = db.collection('admin_logs').doc(createHash('sha256').update(`ticket-cancelled:${ticketId}`).digest('hex'));
+  await ref.set({
+    action: failed ? 'ticketing.cancellation-notice-needs-attention' : 'ticketing.cancellation-notice-sent',
+    docPath: `ticket_orders/${ticket.orderId}`, orderId: ticket.orderId, uid: null, actorUid: null, at: now(),
+    reason: failed ? 'The cancellation email to the ticket holder could not be confirmed. Review the email log.' : null,
+    ticketIds: [ticketId], details: { failed: failed ? 1 : 0 },
+  });
+  return { sent: !failed && !outcome.skipped, failed };
+}
+
 const CHECK_GRACE_MS = 10 * 60 * 1000;
 const CHECK_AUDIENCE = 'eventrunner-order-email-check';
 const CHECK_WORKFLOW = '.github/workflows/email-reconcile.yml';
@@ -322,6 +399,14 @@ function buildHandlers() {
       await sendOrderConfirmations({ db, getConfig: () => getEventConfig({ db }), auth: getAuth(), orderId: event.params.orderId });
       await sendPaymentNotice({ db, getConfig: () => getEventConfig({ db }), orderId: event.params.orderId });
     }),
+    onTicketCancellationNotice: onDocumentWritten({ region, document: 'tickets/{ticketId}', retry: true, secrets }, async (event) => {
+      const before = event.data?.before?.exists ? event.data.before.data() : null;
+      if (!before || !event.data?.after?.exists) return;
+      const { getDb } = require('../core/firestore.cjs');
+      const { getEventConfig } = require('../core/config.cjs');
+      const db = getDb();
+      await sendCancellationNotice({ db, getConfig: () => getEventConfig({ db }), ticketId: event.params.ticketId, before });
+    }),
     orderEmailCheck: onRequest({ region, timeoutSeconds: 120 }, (req, res) => orderEmailCheckHandler({
       db: () => require('../core/firestore.cjs').getDb(),
     })(req, res)),
@@ -329,6 +414,6 @@ function buildHandlers() {
 }
 
 module.exports = {
-  findUnconfirmedOrders, orderEmailCheckHandler, sendOrderConfirmations, sendPaymentNotice,
+  findUnconfirmedOrders, orderEmailCheckHandler, sendCancellationNotice, sendOrderConfirmations, sendPaymentNotice,
   get handlers() { return buildHandlers(); }, internals: { receiptAmount, addOnSummary },
 };

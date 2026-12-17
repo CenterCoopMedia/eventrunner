@@ -109,6 +109,8 @@ test('listTemplateIds includes account, speaker, claim, and native ticket confir
     // §6.3 phase 4: could not be finished before the provider that
     // parameterizes them existed (issue #33).
     'ticket.attendee_confirmation',
+    // Issue #1051: a ticket that admitted its holder was canceled or refunded.
+    'ticket.cancelled',
     'ticket.claim_prompt',
     'ticket.get_ticket',
     'ticket.order_confirmation',

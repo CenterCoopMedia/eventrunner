@@ -73,6 +73,8 @@ const AUDIT_LABELS = {
   'check-in-corrected': 'Check-in corrected',
   'confirmation-sent': 'Confirmation sent',
   'confirmation-needs-attention': 'Confirmation needs attention',
+  'cancellation-notice-sent': 'Cancellation email sent',
+  'cancellation-notice-needs-attention': 'Cancellation email needs attention',
   'hold-released': 'Held seats released',
   comp: 'Complimentary tickets issued',
   order_reserved: 'Order placed',

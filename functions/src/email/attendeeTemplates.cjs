@@ -188,6 +188,22 @@ const SPANISH = {
       'Si quieres agregar algo, responde a este correo.',
     ],
   }),
+  'ticket.cancelled': spanish({
+    subject: 'Se canceló tu entrada para {{event_name}}',
+    html: [
+      '<p>Hola{{#if first_name}}, {{first_name}}{{/if}}:</p>',
+      '<p>Se canceló tu entrada{{#if ticket_type}} {{ticket_type}}{{/if}} para {{event_name}} (pedido {{order_reference}}). Ya no te da acceso al evento.</p>',
+      '{{#if refunded}}<p>Se reembolsó el pago de esta entrada. Tu banco puede tardar unos días en mostrarlo.</p>{{/if}}',
+      '<p>Si crees que es un error, responde a este correo.</p>',
+      '<p><a href="{{cta_url}}">Consulta tus entradas</a></p>',
+    ],
+    text: [
+      'Hola{{#if first_name}}, {{first_name}}{{/if}}:', '',
+      'Se canceló tu entrada{{#if ticket_type}} {{ticket_type}}{{/if}} para {{event_name}} (pedido {{order_reference}}). Ya no te da acceso al evento.', '',
+      '{{#if refunded}}Se reembolsó el pago de esta entrada. Tu banco puede tardar unos días en mostrarlo.\n\n{{/if}}Si crees que es un error, responde a este correo.', '',
+      'Consulta tus entradas: {{cta_url}}',
+    ],
+  }),
   'changeRequest.received': changeNotice('Recibimos tu solicitud de cambio para {{event_name}}', 'Recibimos tu solicitud de cambio. El equipo del evento la revisará.'),
   'changeRequest.done': changeNotice('Se completó tu solicitud de cambio para {{event_name}}', 'El equipo del evento marcó tu solicitud de cambio como completada.'),
   'changeRequest.declined': changeNotice('Novedades sobre tu solicitud de cambio para {{event_name}}', 'El equipo del evento leyó tu solicitud de cambio y no tiene previsto hacer este cambio.'),

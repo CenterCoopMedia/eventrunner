@@ -3,12 +3,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
-const { findUnconfirmedOrders, orderEmailCheckHandler, sendOrderConfirmations, sendPaymentNotice } = require('./commerceEmail.cjs');
+const { findUnconfirmedOrders, orderEmailCheckHandler, sendCancellationNotice, sendOrderConfirmations, sendPaymentNotice } = require('./commerceEmail.cjs');
 const { createEmailCore } = require('../email/send.cjs');
 const { resetTemplateCacheForTest } = require('../email/templates.cjs');
 const { createOnTicketWritten } = require('./entitlement.cjs');
 
-const env = { EVENT_PUBLIC_URL: 'https://event.example.org', EVENT_TICKETING_EVENT_ID: 'synthetic-event', EVENT_STRIPE_ACCOUNT_ID: 'acct_synthetic', EVENT_STRIPE_MODE: 'test' };
+const env = { EVENT_TICKETING_PROVIDER: 'stripe', EVENT_PUBLIC_URL: 'https://event.example.org', EVENT_TICKETING_EVENT_ID: 'synthetic-event', EVENT_STRIPE_ACCOUNT_ID: 'acct_synthetic', EVENT_STRIPE_MODE: 'test' };
 const config = { event: { name: 'Synthetic conference', historicalDemo: false, sender: { email: 'organizer@example.org', name: 'Synthetic organizer' }, legal: { operatorName: 'Synthetic organizer', supportEmail: 'help@example.org', postalAddressHtml: 'Synthetic test address' } }, tierA: { publicUrl: env.EVENT_PUBLIC_URL } };
 const getConfig = async () => config;
 const order = { id: 'order-1', provider: 'stripe', eventId: env.EVENT_TICKETING_EVENT_ID, stripeAccountId: env.EVENT_STRIPE_ACCOUNT_ID, livemode: false, inventoryState: 'sold', paymentStatus: 'succeeded', purchaserEmail: 'buyer@example.org', totalAmount: 10000, currency: 'usd', ticketIds: ['ticket-1', 'ticket-2'] };
@@ -482,4 +482,101 @@ test('a payment notice is sent only for its current state', async () => {
     assert.equal((await sendPaymentNotice({ db, getConfig, orderId: 'order-1', env, sendEmail })).skipped, 'no-notice', state.status);
   }
   assert.equal(sent.length, 0);
+});
+
+test('an admitting ticket that ends gets one cancellation email in the holder language, and a repeat sends nothing', async () => {
+  const bilingual = { ...config, event: { ...config.event, contentLanguages: { default: 'en', available: ['en', 'es'] } } };
+  const db = fixture({
+    'tickets/ticket-1': { externalId: 'ticket-1', orderId: 'order-1', status: 'cancelled', email: 'attendee@example.org', firstName: 'Luz', claimedByUid: 'uid-luz' },
+    'tickets/ticket-2': { externalId: 'ticket-2', orderId: 'order-1', status: 'refunded', email: 'buyer@example.org', firstName: 'Ada' },
+    'users/uid-luz': { email: 'attendee@example.org', registrationLanguage: 'es' },
+  });
+  const sent = [];
+  const provider = { name: 'test', async send(message) { sent.push(message); return { status: 'sent', providerMessageId: `synthetic-${sent.length}` }; } };
+  const sendEmail = createEmailCore({ db, provider, getConfig: async () => bilingual }).send;
+  const run = (ticketId) => sendCancellationNotice({ db, getConfig: async () => bilingual, ticketId, before: { status: 'valid' }, env, sendEmail });
+  assert.equal((await run('ticket-1')).sent, true);
+  assert.equal((await run('ticket-1')).sent, false);
+  assert.equal((await run('ticket-2')).sent, true);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].to, 'attendee@example.org');
+  assert.equal(sent[0].subject, 'Se canceló tu entrada para Synthetic conference');
+  assert.match(sent[0].text, /Consulta tus entradas: https:\/\/event\.example\.org\/tickets\/mine\?lang=es/);
+  assert.doesNotMatch(sent[0].text, /reembolsó/);
+  assert.equal(sent[1].subject, 'Your ticket for Synthetic conference was canceled');
+  assert.match(sent[1].text, /The payment for this ticket was refunded/);
+  const audit = (await db.collection('admin_logs').get()).docs.map((snap) => snap.data());
+  assert.deepEqual(audit.map((row) => row.action).sort(), ['ticketing.cancellation-notice-sent', 'ticketing.cancellation-notice-sent']);
+});
+
+test('no cancellation email without the move from admitting to ended, or for another provider', async () => {
+  const db = fixture({
+    'tickets/ticket-1': { externalId: 'ticket-1', orderId: 'order-1', status: 'refunded', email: 'attendee@example.org' },
+    'tickets/ticket-2': { externalId: 'ticket-2', orderId: 'order-1', status: 'valid', email: 'attendee@example.org' },
+    'ticket_orders/order-2': { ...order, id: 'order-2', provider: 'eventbrite' },
+    'tickets/ticket-3': { externalId: 'ticket-3', orderId: 'order-2', status: 'cancelled', email: 'attendee@example.org' },
+  });
+  const sent = [];
+  const sendEmail = async (message) => { sent.push(message); return { status: 'sent' }; };
+  const run = (ticketId, before) => sendCancellationNotice({ db, getConfig, ticketId, before, env, sendEmail });
+  assert.equal((await run('ticket-1', { status: 'cancelled' })).skipped, 'no-change');
+  assert.equal((await run('ticket-1', null)).skipped, 'no-change');
+  assert.equal((await run('ticket-2', { status: 'valid' })).skipped, 'no-change');
+  assert.equal((await run('ticket-3', { status: 'valid' })).skipped, 'not-ours');
+  const manualSite = await sendCancellationNotice({ db, getConfig, ticketId: 'ticket-1', before: { status: 'valid' }, env: { ...env, EVENT_TICKETING_PROVIDER: 'manual' }, sendEmail });
+  assert.equal(manualSite.skipped, 'not-ours');
+  assert.equal(sent.length, 0);
+});
+
+test('a failed cancellation email leaves an attention row in the order audit list', async () => {
+  const db = fixture({ 'tickets/ticket-1': { externalId: 'ticket-1', orderId: 'order-1', status: 'cancelled', email: 'attendee@example.org' } });
+  const provider = { name: 'test', async send() { return { status: 'failed', error: 'synthetic outage', retryable: false }; } };
+  const sendEmail = createEmailCore({ db, provider, getConfig }).send;
+  const result = await sendCancellationNotice({ db, getConfig, ticketId: 'ticket-1', before: { status: 'pending_info' }, env, sendEmail });
+  assert.equal(result.failed, true);
+  const [row] = (await db.collection('admin_logs').get()).docs.map((snap) => snap.data());
+  assert.equal(row.action, 'ticketing.cancellation-notice-needs-attention');
+  assert.equal(row.orderId, 'order-1');
+  assert.deepEqual(row.ticketIds, ['ticket-1']);
+});
+
+test('an unclaimed holder gets the language of the one account with that address', async () => {
+  const bilingual = { ...config, event: { ...config.event, contentLanguages: { default: 'en', available: ['en', 'es'] } } };
+  const db = fixture({
+    'tickets/ticket-1': { externalId: 'ticket-1', orderId: 'order-1', status: 'refunded', email: 'Holder@Example.org', firstName: 'Luz' },
+    'users/uid-luz': { email: 'holder@example.org', registrationLanguage: 'es' },
+  });
+  const sent = [];
+  const sendEmail = async (message) => { sent.push(message); return { status: 'sent' }; };
+  await sendCancellationNotice({ db, getConfig: async () => bilingual, ticketId: 'ticket-1', before: { status: 'valid' }, env, sendEmail });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].subject, 'Se canceló tu entrada para Synthetic conference');
+});
+
+test('a replay after a lost audit write restores the sent row without a second email', async () => {
+  const db = fixture({ 'tickets/ticket-1': { externalId: 'ticket-1', orderId: 'order-1', status: 'cancelled', email: 'attendee@example.org' } });
+  const sent = [];
+  const provider = { name: 'test', async send(message) { sent.push(message); return { status: 'sent', providerMessageId: 'synthetic-1' }; } };
+  const sendEmail = createEmailCore({ db, provider, getConfig }).send;
+  const run = () => sendCancellationNotice({ db, getConfig, ticketId: 'ticket-1', before: { status: 'valid' }, env, sendEmail });
+  await run();
+  const rows = async () => (await db.collection('admin_logs').get()).docs;
+  for (const snap of await rows()) await snap.ref.delete();
+  assert.equal((await rows()).length, 0);
+  await run();
+  assert.equal(sent.length, 1);
+  const restored = (await rows()).map((snap) => snap.data().action);
+  assert.deepEqual(restored, ['ticketing.cancellation-notice-sent']);
+});
+
+test('a replay of a send the provider has not accepted yet leaves the audit row alone', async () => {
+  const db = fixture({ 'tickets/ticket-1': { externalId: 'ticket-1', orderId: 'order-1', status: 'cancelled', email: 'attendee@example.org' } });
+  const attention = { action: 'ticketing.cancellation-notice-needs-attention', details: { failed: 1 } };
+  const sendEmail = async () => ({ status: 'sent', skipped: true, accepted: false });
+  const { createHash } = require('node:crypto');
+  const id = createHash('sha256').update('ticket-cancelled:ticket-1').digest('hex');
+  await db.collection('admin_logs').doc(id).set(attention);
+  const result = await sendCancellationNotice({ db, getConfig, ticketId: 'ticket-1', before: { status: 'valid' }, env, sendEmail });
+  assert.deepEqual(result, { sent: false, failed: false });
+  assert.deepEqual((await db.collection('admin_logs').doc(id).get()).data(), attention);
 });
