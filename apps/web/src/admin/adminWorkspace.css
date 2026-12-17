@@ -113,6 +113,9 @@
     top: 0;
   }
 }
+/* The admin specimen shows title bands as examples inside its column, so
+   their rule keeps the column's inset like every other divider (#2166). */
+.admin-specimen .admin-job-line { margin-inline: 0; padding-inline: 0; }
 /* The title row: the title takes the room, the actions keep the end. */
 .admin-job-line__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-sm) var(--space-md); }
 .admin-job-line__actions { flex-wrap: wrap; justify-content: flex-end; }
@@ -139,7 +142,10 @@
   .admin-job-line__heading > .admin-job-line__actions { flex: 1 1 100%; }
   .admin-job-line__heading > .admin-job-line__actions:not(.admin-job-line__lead) { justify-content: flex-start; }
   .admin-job-line__heading > .admin-job-line__actions:not(.admin-job-line__lead) > :not(.admin-action-menu) { flex: 1 1 auto; }
-  .admin-job-line .admin-job-line__actions > * { padding-inline: var(--space-xs); }
+  /* Bordered buttons trade side padding for room to grow. Text links and
+     wrappers sit flush, so their words line up with the title (issue #2166). */
+  .admin-job-line .admin-job-line__actions > .admin-button { padding-inline: var(--space-xs); }
+  .admin-job-line .admin-job-line__actions > :not(.admin-button, .admin-action-menu) { padding-inline: 0; }
   .admin-job-line__actions > :is(:has(+ .admin-action-menu), :last-child:not(.admin-action-menu)) { flex: 1 1 auto; }
   .admin-job-line__dock {
     position: fixed;
