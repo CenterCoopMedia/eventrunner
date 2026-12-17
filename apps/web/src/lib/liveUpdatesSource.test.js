@@ -184,6 +184,13 @@ describe('readableAudiences', () => {
       .toEqual(['everyone', 'attendees']);
   });
 
+  it('adds attendees for a removed speaker who keeps the account, unless staff revoked it', () => {
+    expect(readableAudiences({ signedIn: true, profile: { registrationStatus: 'pending', speakerId: null, removedSpeakerId: 'spk-2' } }))
+      .toEqual(['everyone', 'attendees']);
+    expect(readableAudiences({ signedIn: true, profile: { registrationStatus: 'revoked', speakerId: null, removedSpeakerId: 'spk-2' } }))
+      .toEqual(['everyone']);
+  });
+
   it('gives a speaker or an admin all three', () => {
     expect(readableAudiences({ signedIn: true, profile: { registrationStatus: 'pending', speakerId: 'spk-1' } }))
       .toEqual(['everyone', 'attendees', 'speakers']);

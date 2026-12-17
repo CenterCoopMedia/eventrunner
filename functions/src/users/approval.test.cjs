@@ -206,6 +206,18 @@ test('revoking a pending account is refused — the table has no such edge', asy
   assert.equal(db.read('users', 'uid-ada').registrationStatus, 'pending');
 });
 
+test('a pending removed speaker can be revoked without being approved first', async () => {
+  const db = seeded({ registrationStatus: 'pending', removedSpeakerId: 'spk-1' });
+  const res = makeRes();
+
+  await revoke(db)(req('admin'), res);
+
+  assert.equal(res.statusCode, 200);
+  const account = db.read('users', 'uid-ada');
+  assert.equal(account.registrationStatus, 'revoked');
+  assert.equal(account.revocationReason, 'admin_revocation');
+});
+
 test('revoking an already revoked account is an unchanged no-op', async () => {
   const db = seeded({ registrationStatus: 'revoked' });
   const res = makeRes();

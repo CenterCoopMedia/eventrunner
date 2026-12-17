@@ -39,6 +39,7 @@ const { logAdminAction } = require('../cms/store.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH } = require('shared/imageCaption');
 const { scanUsage } = require('./usage.cjs');
+const { accountOwnsSpeaker } = require('shared/speaker');
 
 /**
  * Storage namespaces the media library owns, and the content types each
@@ -630,7 +631,7 @@ function createSpeakerPhotoUploadHandler({
       const stored = snap.exists ? (snap.data() || {}) : null;
       // A missing speaker and someone else's speaker answer the same way.
       // Issue #361.
-      if (!stored || typeof stored.uid !== 'string' || !stored.uid || stored.uid !== decoded.uid) {
+      if (!accountOwnsSpeaker(stored, decoded.uid)) {
         return sendError(res, 403, 'forbidden', 'You may only upload a photo for your own speaker profile.');
       }
     }
@@ -762,7 +763,7 @@ function createSpeakerPhotoDeleteHandler({ db, bucket, auth, getConfig, log = co
         const snap = await tx.get(speakerRef);
         const stored = snap.exists ? (snap.data() || {}) : null;
         if (!isAdmin) {
-          if (!stored || typeof stored.uid !== 'string' || !stored.uid || stored.uid !== decoded.uid) {
+          if (!accountOwnsSpeaker(stored, decoded.uid)) {
             throw httpFailure(403, 'forbidden', 'You may only delete a photo from your own speaker profile.');
           }
         }

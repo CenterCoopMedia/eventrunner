@@ -294,8 +294,8 @@ service cloud.firestore {
     //
     // users/{uid} is the account record. The owner reads and edits their own
     // profile fields; everything else about the account is server-owned —
-    // `speakerId`, `registrationStatus`, `approvalSource`, `role`, `email`,
-    // and the derived `profileComplete` are written only by the
+    // `speakerId`, `removedSpeakerId`, `registrationStatus`, `approvalSource`,
+    // `role`, `email`, and the derived `profileComplete` are written only by the
     // invite/approval transactions and the users/ triggers (§3.4, §4.3). The
     // update rule therefore enumerates what the owner MAY change and denies
     // the write when any other key is touched; the list mirrors
@@ -560,7 +560,11 @@ service cloud.firestore {
       return request.auth != null
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && (requesterUserDoc().get('registrationStatus', '') == 'approved'
-            || requesterUserDoc().get('speakerId', null) != null);
+            || requesterUserDoc().get('speakerId', null) != null
+            // A removed speaker keeps their attendee account (#1815) until
+            // staff revoke it. The speaker-only grants below read speakerId alone.
+            || (requesterUserDoc().get('removedSpeakerId', null) != null
+                && requesterUserDoc().get('registrationStatus', '') != 'revoked'));
     }
 
     // Ticket resource grants (#557), mirroring decideSessionGrant in

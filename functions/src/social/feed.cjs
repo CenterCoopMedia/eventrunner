@@ -94,6 +94,7 @@ const {
 } = require('../core/errors.cjs');
 const { isValidDocId } = require('../cms/store.cjs');
 const { assertResourceGrant, SessionGrantError } = require('../ticketing/resourceAccess.cjs');
+const { hasAttendeeAccess } = require('shared/registration');
 const {
   MAX_SOCIAL_REQUEST_BYTES, socialRequestBytes, readSocialPost,
 } = require('shared/socialPost');
@@ -121,12 +122,12 @@ function feedOpen(features) {
 }
 
 /**
- * The account grant the rules call requesterIsApprovedAttendee: approved,
- * or linked to a speaker. A stored `role` grants nothing.
+ * The account grant the rules call requesterIsApprovedAttendee: the shared
+ * attendee predicate on the stored account. A stored `role` grants nothing.
  */
 function accountGrant(user) {
   if (!user || typeof user !== 'object') return false;
-  return user.registrationStatus === 'approved' || (user.speakerId !== undefined && user.speakerId !== null);
+  return hasAttendeeAccess({ ...user, role: undefined });
 }
 
 /** The deterministic report id for one (post, reporter) pair. */

@@ -202,9 +202,9 @@ test('re-approval after a removal keeps the ORIGINAL approvedAt', async () => {
   assert.deepEqual(db.read('speakers', 's1').approvedAt, AT);
 });
 
-test('setting status to removed severs both halves of the account link', async () => {
-  // A removed speaker who kept users.speakerId would keep the access that
-  // field grants in firestore.rules (§3.4) while vanishing from the site.
+test('setting status to removed ends speaker access and keeps the attendee account', async () => {
+  // users.speakerId is cleared, so every speaker-only grant fails closed.
+  // users.removedSpeakerId keeps attendee access; speakers.uid stays.
   const db = makeSpeakersDb({
     'speakers/s1': { firstName: 'A', lastName: 'B', slug: 'a-b', status: 'approved', uid: 'u1' },
     'users/u1': { uid: 'u1', speakerId: 's1', registrationStatus: 'pending' },
@@ -215,8 +215,45 @@ test('setting status to removed severs both halves of the account link', async (
 
   assert.equal(result.ok, true);
   assert.equal(db.read('users', 'u1').speakerId, null);
-  assert.equal(db.read('speakers', 's1').uid, null);
+  assert.equal(db.read('users', 'u1').removedSpeakerId, 's1');
+  assert.equal(db.read('speakers', 's1').uid, 'u1');
   assert.equal(db.read('speakers', 's1').status, 'removed');
+});
+
+test('a removed speaker set back to Draft relinks the kept account as accepted', async () => {
+  const db = makeSpeakersDb({
+    'speakers/s1': { firstName: 'A', lastName: 'B', slug: 'a-b', status: 'removed', uid: 'u1' },
+    'users/u1': { uid: 'u1', speakerId: null, removedSpeakerId: 's1', registrationStatus: 'pending' },
+  });
+  const result = await applyUpdateSpeaker({ db, speakerId: 's1', payload: { status: 'draft' }, expectedStatus: 'removed', actor: ACTOR, now: NOW });
+  assert.equal(result.ok, true);
+  assert.equal(db.read('speakers', 's1').status, 'accepted');
+  assert.equal(db.read('speakers', 's1').uid, 'u1');
+  assert.equal(db.read('users', 'u1').speakerId, 's1');
+  assert.equal(db.read('users', 'u1').removedSpeakerId, null);
+});
+
+test('a removed speaker whose account now holds another speaker goes back to an unlinked draft', async () => {
+  const db = makeSpeakersDb({
+    'speakers/s1': { firstName: 'A', lastName: 'B', slug: 'a-b', status: 'removed', uid: 'u1' },
+    'users/u1': { uid: 'u1', speakerId: 's2', removedSpeakerId: 's1', registrationStatus: 'pending' },
+  });
+  const result = await applyUpdateSpeaker({ db, speakerId: 's1', payload: { status: 'draft' }, expectedStatus: 'removed', actor: ACTOR, now: NOW });
+  assert.equal(result.ok, true);
+  assert.equal(db.read('speakers', 's1').status, 'draft');
+  assert.equal(db.read('speakers', 's1').uid, null);
+  assert.equal(db.read('users', 'u1').speakerId, 's2');
+  assert.equal(db.read('users', 'u1').removedSpeakerId, null);
+});
+
+test('a removed speaker whose account is gone goes back to an unlinked draft', async () => {
+  const db = makeSpeakersDb({
+    'speakers/s1': { firstName: 'A', lastName: 'B', slug: 'a-b', status: 'removed', uid: 'ghost' },
+  });
+  const result = await applyUpdateSpeaker({ db, speakerId: 's1', payload: { status: 'draft' }, expectedStatus: 'removed', actor: ACTOR, now: NOW });
+  assert.equal(result.ok, true);
+  assert.equal(db.read('speakers', 's1').status, 'draft');
+  assert.equal(db.read('speakers', 's1').uid, null);
 });
 
 test('unpublishing a speaker who has an account keeps them accepted and linked', async () => {
@@ -267,8 +304,8 @@ test('an unrelated edit to an already-removed speaker does not re-run the unlink
 });
 
 test('a removed speaker goes back only to draft; a draft may be published with no account', async () => {
-  // Owner decision (2026-11-08): removal cleared the account link, so the
-  // speaker returns to draft, where staff choose to publish or invite again.
+  // Owner decision (2026-11-08): a removed speaker returns to draft, where
+  // staff choose to publish or invite again.
   const db = makeSpeakersDb({
     'speakers/s1': { firstName: 'A', lastName: 'B', slug: 'a-b', status: 'removed', uid: null },
   });

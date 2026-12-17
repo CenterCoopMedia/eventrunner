@@ -130,8 +130,9 @@ async function applyApproveUser({ db, uid, now = () => new Date() }) {
  *
  * `approved → revoked` and `ticketed → revoked` under `admin_revocation`.
  * `pending → revoked` is NOT an edge of the table — an account that never
- * held a grant has nothing to revoke — so it is refused rather than
- * invented.
+ * held a grant has nothing to revoke — so it is refused, except for a
+ * removed speaker: a pending account with `removedSpeakerId` keeps attendee
+ * access, and staff must be able to end it without approving first.
  *
  * @param {{ db: object, uid: string, now?: () => Date }} deps
  */
@@ -161,7 +162,8 @@ async function applyRevokeUser({ db, uid, now = () => new Date() }) {
         previousStatus: current,
       };
     }
-    if (!isValidTransition(current, 'revoked', 'admin_revocation')) {
+    const retainedSpeakerAccess = current === 'pending' && data.removedSpeakerId != null;
+    if (!retainedSpeakerAccess && !isValidTransition(current, 'revoked', 'admin_revocation')) {
       return {
         ok: false,
         status: 409,

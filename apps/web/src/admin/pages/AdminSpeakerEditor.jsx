@@ -338,7 +338,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       const response = await call('deleteSpeaker', { speakerId, soft });
       showToast(
         soft
-          ? 'Speaker marked removed and hidden everywhere.'
+          ? 'Speaker marked removed and hidden everywhere. They keep their attendee account.'
           : `Speaker deleted and unlinked from ${
             response.unlinkedSessions.length + response.unlinkedDrafts.length
           } sessions.`,
@@ -509,7 +509,9 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
           <SelectField
             label="Status"
             width="md"
-            hint="Published puts the speaker on the site."
+            hint={form.status === 'removed'
+              ? 'Removed takes the speaker listing off the site. The person keeps their attendee account. Draft gives their speaker access back without a new invitation.'
+              : 'Published puts the speaker on the site.'}
             value={form.status}
             onChange={(value) => {
               set({ status: value });
@@ -541,7 +543,9 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
             <div className="admin-object-row__body">
               <h3 className="admin-object-row__title">Linked attendee account</h3>
               <p className="admin-object-row__description">
-                This speaker has an attendee account.
+                {speaker.status === 'removed'
+                  ? 'This removed speaker keeps their attendee account. Draft gives their speaker access back.'
+                  : 'This speaker has an attendee account.'}
               </p>
             </div>
           </div>
@@ -573,7 +577,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
                 <p className="text-admin-base text-admin-ink">
                   Marking the speaker removed hides them from the
                   public directory and every public surface, and leaves the sessions
-                  that reference them untouched.
+                  that reference them untouched. The person keeps their attendee account.
                 </p>
                 <DestructiveConfirm
                   trigger="Mark this speaker removed"
@@ -581,7 +585,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
                   busyLabel="Marking…"
                   busy={action === 'delete'}
                   disabled={saving}
-                  consequence="The record stays and keeps every field. The speaker disappears from the public directory and from every public surface, and the sessions that reference them are left alone."
+                  consequence="The record stays and keeps every field. The speaker listing disappears from the public directory and from every public surface, and the sessions that reference them are left alone. The person keeps their attendee account. Setting the speaker back to Draft gives their speaker access back without a new invitation."
                   onConfirm={() => remove(true)}
                 />
               </div>

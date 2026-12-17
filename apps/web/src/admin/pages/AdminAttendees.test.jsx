@@ -111,6 +111,10 @@ describe('AdminAttendees', () => {
     expect(table().getByRole('button', { name: 'Approve Ada Lovelace' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Revoke access' })).toBeNull();
 
+    // pending removed speaker: keeps attendee access, so staff can revoke it.
+    await pushRows([row({ removedSpeakerId: 'spk-1' })]);
+    expect(table().getByRole('button', { name: 'Revoke access' })).toBeInTheDocument();
+
     // admin-approved: revoke only — approving again would change nothing.
     await pushRows([row({ registrationStatus: 'approved', approvalSource: 'admin' })]);
     expect(screen.queryByRole('button', { name: 'Approve Ada Lovelace' })).toBeNull();
