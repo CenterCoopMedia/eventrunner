@@ -192,7 +192,7 @@ function ScheduleShape({ status }) {
 
 function SpeakersShape({ status }) {
   const { getPage } = usePublicContent();
-  const { text, language } = usePublicLanguage();
+  const { text } = usePublicLanguage();
   const drawsFaces = useDrawsFaces();
   const loaded = useLoadedSpeakers();
   const page = getPage?.('speakers');
@@ -205,7 +205,7 @@ function SpeakersShape({ status }) {
         const grid = arrangement === 'grid';
         return (
           <>
-            <h1 lang={page?.publicLanguage} className={H1}>{speakersTitle(page, text, language)}</h1>
+            <h1 lang={page?.publicLanguage} className={H1}>{speakersTitle(page, text)}</h1>
             {headshots.length === 0 ? <div className="mt-lg">{status}</div> : (
               <div className={grid ? 'portrait-shelf mt-lg grid gap-x-lg sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'portrait-shelf mt-lg'}>
                 {headshots.map((headshot, index) => {

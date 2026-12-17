@@ -34,7 +34,7 @@ import { useContentPending } from '../components/useContentWait.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 
 export default function Speakers() {
-  const { language, text } = usePublicLanguage();
+  const { text } = usePublicLanguage();
   const { features } = useEventConfig();
   // A drawn face stands in for a missing headshot when the site picks one (#1830).
   const drawsFaces = useAvatarStyle() !== 'none';
@@ -65,7 +65,7 @@ export default function Speakers() {
       {({ arrangement }) => (
         <>
           <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">
-            {speakersTitle(page, text, language)}
+            {speakersTitle(page, text)}
           </h1>
           {speakers.length === 0 && waiting ? (
             <div className="mt-lg">

@@ -103,13 +103,13 @@ describe('PageShape', () => {
     expect(screen.getByTestId('status')).toBeInTheDocument();
   });
 
-  it('keeps the speakers title rule: the client title in Spanish only', () => {
-    pages = { speakers: { id: 'speakers', label: 'Ponentes invitados', systemPage: true } };
+  it('keeps the speakers title rule: the client title in both languages (issue 1900)', () => {
+    pages = { speakers: { id: 'speakers', label: 'Featured guests', systemPage: true } };
     const { unmount } = draw('speakers');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Speakers');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Featured guests');
     unmount();
     draw('speakers', spanish);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ponentes invitados');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Featured guests');
   });
 
   it('draws an unknown speaker name as a bar, not a heading', () => {
