@@ -262,6 +262,10 @@
    line's own baseline; the slot keeps its width before the ring appears. */
 .admin-overview-workspace .admin-overview-reading {
   display: inline-flex;
+  /* The ring slot comes first and has no text, so the box's baseline would
+     sit at the slot's lower edge and stretch the status line 4.5 px taller
+     than the "Figures read" sentence that replaces it (#2094). */
+  vertical-align: top;
   align-items: center;
   gap: var(--space-2xs);
   --loading-activity-color: rgb(var(--admin-action-rgb));
