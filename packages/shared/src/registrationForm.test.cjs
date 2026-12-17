@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { assertLinearTime } = require('../../../scripts/lib/linear-time.cjs');
 const {
-  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions, askedWording, helpTextParts, questionOrder, rewordedConsent,
+  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions, savedAnswerRecord, askedWording, helpTextParts, questionOrder, rewordedConsent,
   MAX_CUSTOM_QUESTIONS, STANDARD_IDS,
 } = require('./registrationForm.cjs');
 
@@ -305,6 +305,20 @@ test('a save keeps the earlier question for an answer the attendee did not chang
   assert.equal(kept[0], earlier[0]);
   assert.equal(kept[1], current[1]);
   assert.deepEqual(keepAnsweredQuestions(current, null, previous.answers), current);
+});
+
+test('a saved record keeps answers to removed questions; questions still asked take the new answers (issue 1845)', () => {
+  const form = { standard: { organization: { enabled: true } }, custom: [] };
+  const previous = {
+    answers: { organization: 'Example News', q_gone: 'Yes please', q_unsnapped: 'Old' },
+    questions: [{ id: 'q_gone', name: 'Gone', label: 'Gone', help: '', kind: 'short_text', choices: [] }],
+  };
+  const record = savedAnswerRecord(form, previous, {});
+  // Organization is still asked and was left blank, so its old answer goes.
+  assert.deepEqual(record.answers, { q_gone: 'Yes please', q_unsnapped: 'Old' });
+  // An answer saved without a snapshot keeps having none.
+  assert.deepEqual(record.questions, [previous.questions[0]]);
+  assert.deepEqual(savedAnswerRecord(form, null, { organization: 'Example Times' }).answers, { organization: 'Example Times' });
 });
 
 test('an old snapshot without saved wording reads with the words it had, and says when help was not recorded', () => {

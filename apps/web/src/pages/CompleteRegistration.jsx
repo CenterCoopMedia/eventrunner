@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { activeQuestions, answerText, answeredQuestions, askedWording, checkAnswers, keepAnsweredQuestions, readRegistrationForm, rewordedConsent } from 'shared/registrationForm';
+import { activeQuestions, answerText, askedWording, checkAnswers, readRegistrationForm, rewordedConsent, savedAnswerRecord } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -326,8 +326,9 @@ export default function CompleteRegistration() {
       }
       const { answers, formRevision, answerRevision } = result;
       // Keep the questions as answered even if the live form has changed,
-      // and an unchanged answer's earlier question, as the server does.
-      const questions = keepAnsweredQuestions(answeredQuestions(submittedForm, answers), data.saved[target.id], answers, request.reanswered);
+      // an unchanged answer's earlier question and the snapshots of answers
+      // to removed questions, as the server does.
+      const { questions } = savedAnswerRecord(submittedForm, data.saved[target.id], answers, request.reanswered);
       data.setSaved(target.id, { answers, formRevision, answerRevision, questions });
       // The saved record is now the source, which also empties this target's draft.
       setValues(({ [target.id]: _saved, ...rest }) => rest);

@@ -28,7 +28,7 @@ const { createHash } = require('node:crypto');
 const { BOOTSTRAP_UNAVAILABLE, BootstrapUnavailableError, loadBootstrap, resolveAdminTier, verifyAuthToken } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { isValidDocId, logAdminAction } = require('../cms/store.cjs');
-const { answeredQuestions, checkAnswers, keepAnsweredQuestions, readRegistrationForm } = require('shared/registrationForm');
+const { checkAnswers, readRegistrationForm, savedAnswerRecord } = require('shared/registrationForm');
 const { getEventPhase } = require('shared/config');
 const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
 
@@ -135,14 +135,15 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
     const user = (await tx.get(userRef)).data();
     const recordedLocale = user?.registrationLanguage ?? (user ? locale : null);
     const answerRevision = (revision ?? 0) + 1;
+    // The questions as the attendee saw them, so a later change to the form
+    // never misreads these answers. An answer the attendee did not change
+    // keeps the question it was given under, even if staff have reworded
+    // that question since, and an answer to a removed question stays.
+    const stored = savedAnswerRecord(form, previous, checked.answers, reanswered);
     tx.set(answersRef, {
-      ...owner.fields, uid: owner.uid, answers: checked.answers, formRevision, answerRevision,
+      ...owner.fields, uid: owner.uid, answers: stored.answers, formRevision, answerRevision,
       ...(request ? { answerRequest: request } : {}),
-      // The questions as the attendee saw them, so a later change to the
-      // form never misreads these answers. An answer the attendee did not
-      // change keeps the question it was given under, even if staff have
-      // reworded that question since.
-      questions: keepAnsweredQuestions(answeredQuestions(form, checked.answers), previous, checked.answers, reanswered),
+      questions: stored.questions,
       ...(recordedLocale ? { registrationLanguage: recordedLocale } : {}),
       updatedAt: at, updatedBy: caller.email || caller.uid,
     });
@@ -153,7 +154,8 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
     }
     if (user && locale && !user.registrationLanguage) profile.registrationLanguage = locale;
     if (Object.keys(profile).length > 0) tx.set(userRef, { ...profile, updatedAt: at }, { merge: true });
-    return { answers: checked.answers, answerRevision };
+    // The stored answers, as a replay of this save returns them.
+    return { answers: stored.answers, answerRevision };
   });
 }
 
