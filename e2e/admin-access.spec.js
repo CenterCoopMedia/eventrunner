@@ -223,10 +223,15 @@ test.describe.serial('admin tiers and the Access page', () => {
     await operatorPage.goto('/admin/access');
     await expect(operatorPage.getByRole('heading', { level: 1, name: 'Access' })).toBeVisible();
     const longEnd = new Date(Date.now() + 2 * 24 * 3_600_000);
-    const pad = (n) => String(n).padStart(2, '0');
-    const localValue = `${longEnd.getFullYear()}-${pad(longEnd.getMonth() + 1)}-${pad(longEnd.getDate())}T${pad(longEnd.getHours())}:${pad(longEnd.getMinutes())}`;
+    // The field reads the date and time on the event's clock (issue #1636).
+    const eventZone = (await adminDb().doc('config/event').get()).data()?.timezone || 'UTC';
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: eventZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(longEnd).map((part) => [part.type, part.value]));
     await operatorPage.getByLabel('Email address').fill(LONG_EMAIL);
-    await operatorPage.getByLabel('Access ends (optional)').fill(localValue);
+    const endField = operatorPage.getByRole('group', { name: 'Access ends (optional)', exact: true });
+    await endField.getByLabel('Date', { exact: true }).fill(`${parts.year}-${parts.month}-${parts.day}`);
+    await endField.getByLabel('Time', { exact: true }).fill(`${parts.hour}:${parts.minute}`);
     await operatorPage.getByRole('button', { name: 'Grant access' }).click();
     const surface = operatorPage.getByRole('region', { name: new RegExp(`^Grant staff access to ${LONG_EMAIL} until `) });
     await expect(surface).toContainText('Until then, staff can edit and publish content.');
@@ -235,7 +240,7 @@ test.describe.serial('admin tiers and the Access page', () => {
     await expect(operatorPage.getByText(new RegExp(`^Staff access granted to ${LONG_EMAIL} until `)).first()).toBeVisible();
     const stored = (await bootstrapRef().get()).data();
     expect(stored.staffEmails).toContain(LONG_EMAIL);
-    // Minute precision in the field, in the browser's zone: the same minute.
+    // Minute precision in the field, on the event's clock: the same minute.
     expect(Math.abs(stored.staffExpiry[LONG_EMAIL].toMillis() - longEnd.getTime())).toBeLessThan(60_000);
 
     // The short one, through the endpoint, ends in a few seconds.
