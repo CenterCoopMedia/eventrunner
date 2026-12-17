@@ -55,6 +55,7 @@ const DRAFT = {
   linkUrl: 'https://example.org/schedule',
   linkLabel: 'Read the schedule',
 };
+const NO_SPANISH = { spanishSubject: '', spanishMessage: '', spanishLinkLabel: '' };
 
 const adminLogs = (db) => db.ids('admin_logs').map((id) => db.read('admin_logs', id));
 
@@ -83,7 +84,7 @@ test('save makes a new message with its own id each time; two may share a name',
 
   // Only the editable fields are stored: no audience, recipient, or send state.
   const stored = db.read('announcement_messages', first.body.message.id);
-  assert.deepEqual(Object.keys(stored).sort(), ['createdAt', 'linkLabel', 'linkUrl', 'message', 'name', 'subject', 'updatedAt']);
+  assert.deepEqual(Object.keys(stored).sort(), ['createdAt', 'linkLabel', 'linkUrl', 'message', 'name', 'spanishLinkLabel', 'spanishMessage', 'spanishSubject', 'subject', 'updatedAt']);
   assert.equal(stored.message, DRAFT.message);
 
   const list = await call(db, { action: 'list' });
@@ -101,7 +102,7 @@ test('load returns the content; an update or rename changes only the message it 
 
   const loaded = await call(db, { action: 'load', id: a });
   assert.equal(loaded.status, 200);
-  assert.deepEqual(loaded.body.message.draft, DRAFT);
+  assert.deepEqual(loaded.body.message.draft, { ...DRAFT, ...NO_SPANISH });
   assert.equal(loaded.body.message.name, 'Same name');
 
   const updated = await call(db, { action: 'save', id: a, name: 'Same name', draft: { ...DRAFT, subject: 'Changed' } });
@@ -173,7 +174,7 @@ test('remove deletes one message; a copy loaded before stays as it was', async (
   assert.deepEqual(removed.body, { removed: id });
   assert.equal(db.ids('announcement_messages').length, 0);
   assert.equal((await call(db, { action: 'load', id })).status, 404);
-  assert.deepEqual(copy, DRAFT);
+  assert.deepEqual(copy, { ...DRAFT, ...NO_SPANISH });
 });
 
 test('each change writes an admin_logs row with the actor and the id, never the name or the content', async () => {
@@ -279,4 +280,40 @@ test('two staff who edit one saved message: different fields both saved, the sam
 
   assert.equal((await save('Doors', { ...DRAFT, subject: 'Last' }, null)).status, 200);
   assert.equal(db.read('announcement_messages', id).subject, 'Last');
+});
+
+test('a saved message keeps its Spanish version and refuses half of one', async () => {
+  const db = seeded();
+  const spanish = { spanishSubject: 'Las puertas abren a las nueve', spanishMessage: 'Trae tu gafete.', spanishLinkLabel: 'Programa' };
+  const saved = await call(db, { action: 'save', name: 'Bilingual', draft: { ...DRAFT, ...spanish } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const loaded = await call(db, { action: 'load', id: saved.body.message.id });
+  assert.deepEqual(loaded.body.message.draft, { ...DRAFT, ...spanish });
+  const half = await call(db, { action: 'save', name: 'Half', draft: { ...DRAFT, spanishSubject: 'Solo asunto' } });
+  assert.equal(half.status, 400);
+  assert.match(JSON.stringify(half.body), /spanishMessage: must contain text/);
+});
+
+test('a message saved before the Spanish fields existed takes a Spanish version without a conflict', async () => {
+  const id = 'old-message-0001';
+  const db = seeded({ [`announcement_messages/${id}`]: { name: 'Old', ...DRAFT, updatedAt: new Date(0) } });
+  const opened = (await call(db, { action: 'load', id })).body.message;
+  assert.deepEqual(opened.draft, { ...DRAFT, ...NO_SPANISH });
+  const spanish = { spanishSubject: 'Las puertas abren a las nueve', spanishMessage: 'Trae tu gafete.', spanishLinkLabel: 'Programa' };
+  const saved = await call(db, { action: 'save', id, name: 'Old', draft: { ...DRAFT, ...spanish }, expected: { name: 'Old', draft: opened.draft } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(db.read('announcement_messages', id).spanishSubject, spanish.spanishSubject);
+});
+
+test('two editors whose separate changes would break the draft rules together are refused', async () => {
+  const db = seeded();
+  const plain = { subject: DRAFT.subject, message: DRAFT.message, linkUrl: '', linkLabel: '' };
+  const id = (await call(db, { action: 'save', name: 'Plain', draft: plain })).body.message.id;
+  const opened = { name: 'Plain', draft: plain };
+  const spanish = { spanishSubject: 'Las puertas abren a las nueve', spanishMessage: 'Trae tu gafete.' };
+  assert.equal((await call(db, { action: 'save', id, name: 'Plain', draft: { ...plain, ...spanish }, expected: opened })).status, 200);
+  const button = await call(db, { action: 'save', id, name: 'Plain', draft: { ...plain, linkUrl: DRAFT.linkUrl, linkLabel: DRAFT.linkLabel }, expected: opened });
+  assert.equal(button.status, 409);
+  assert.equal(button.body.error.code, 'edit-conflict');
+  assert.equal(db.read('announcement_messages', id).linkUrl, '');
 });

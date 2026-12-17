@@ -178,7 +178,7 @@ test.describe.serial('announcement email', () => {
     expect(stored.size).toBe(1);
     const savedId = stored.docs[0].id;
     // Content only: no audience, recipient, or send state.
-    expect(Object.keys(stored.docs[0].data()).sort()).toEqual(['createdAt', 'linkLabel', 'linkUrl', 'message', 'name', 'subject', 'updatedAt']);
+    expect(Object.keys(stored.docs[0].data()).sort()).toEqual(['createdAt', 'linkLabel', 'linkUrl', 'message', 'name', 'spanishLinkLabel', 'spanishMessage', 'spanishSubject', 'subject', 'updatedAt']);
 
     // Reopen the page; the message is still there. A draft with edits asks first.
     await page.reload();

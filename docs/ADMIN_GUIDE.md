@@ -872,8 +872,10 @@ Staff and operators can email one announcement to an audience. A banner and an e
 
    A revoked account is never in an audience. Each address gets one copy, even when two accounts share it.
 2. Write the **Subject** and the **Email message** in plain text. A blank line starts a new paragraph. You can add one button with **Button link (optional)** and **Button label (optional)**. The site puts the message inside the event's email header and footer.
-3. Select **Preview email**. The preview states the recipient count, how many addresses are left out because they unsubscribed, the sender, and where the unsubscribe link goes. It shows the email with links and remote images turned off, and the plain text version. A preview sends nothing.
-4. Select **Send a test to me** to get one copy at your own address. The subject starts with "Test:". Its unsubscribe link changes nothing.
+
+   On a bilingual site, **Spanish version (optional)** has a **Spanish subject** and a **Spanish message**, and a **Spanish button label** when the email has a button. Fill in all of them or none. People who use the site in Spanish get the Spanish version, and everyone else gets the English one. Leave them empty to send the English email to everyone. The Spanish button opens the same web address as the English one.
+3. Select **Preview email**. With a Spanish version, the preview shows both versions and how many recipients get the Spanish one. The preview states the recipient count, how many addresses are left out because they unsubscribed, the sender, and where the unsubscribe link goes. It shows the email with links and remote images turned off, and the plain text version. A preview sends nothing.
+4. Select **Send a test to me** to get one copy at your own address. The subject starts with "Test:". With a Spanish version you get a second copy in Spanish, and its subject starts with "Prueba:". Its unsubscribe link changes nothing.
 5. Select **Send to N recipients**. A confirmation repeats the count. Select **Send to N recipients** in the confirmation to send, or **Go back**. A sent email cannot be recalled.
 
 Any edit after the preview removes the preview, so you confirm only what you saw. If someone registers or unsubscribes between the preview and the confirmation, the server refuses the send and asks you to preview again.
@@ -882,7 +884,7 @@ Any edit after the preview removes the preview, so you confirm only what you saw
 
 **Saved messages.** Save a message you send often, and load it into a new email later. Saved messages are separate from site banners and from the speaker mail wording.
 
-- **Save.** Write the subject, the message, and the optional button. Enter a **Name for this message**, at most 80 characters, then select **Save new message**. The name is a label for you. Two saved messages can have the same name; the list shows when each one changed. A saved message keeps the subject, the message, and the button only. It keeps no audience and no address.
+- **Save.** Write the subject, the message, and the optional button. Enter a **Name for this message**, at most 80 characters, then select **Save new message**. The name is a label for you. Two saved messages can have the same name; the list shows when each one changed. A saved message keeps the subject, the message, the button and any Spanish version only. It keeps no audience and no address.
 - **Load.** Select **Load** on a saved message. The subject, the message, and the button go into the form as a new, unsent draft. The audience stays as you set it. Any preview goes away, so you preview again before you send. If your draft has changes you did not save, the page asks first: **Replace draft** or **Keep my draft**.
 - **Update.** After a load, **Update "name"** saves the form over that saved message. Until you select it, your changes do not change the saved message.
 - **Rename** changes the name only. **Remove** deletes the saved message after you confirm. A draft you loaded from it, and every past send, keep their own copy.

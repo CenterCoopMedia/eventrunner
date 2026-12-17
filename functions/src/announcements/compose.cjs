@@ -5,7 +5,11 @@
  * render, the delivery channel, and the preview receipt.
  *
  * THE DRAFT is plain text: a subject, a message, and an optional link with
- * a label. Staff never write HTML. The message becomes paragraphs in the
+ * a label. On a bilingual site staff may add a Spanish subject and message,
+ * and a Spanish link label when the email has a link; a recipient whose
+ * language is Spanish gets that version, everyone else the English one.
+ * Leaving the Spanish fields empty sends English to everyone. Staff never
+ * write HTML. The message becomes paragraphs in the
  * shared layout (email/templates/announcement.email.cjs), escaped.
  * validateDraft is the one check for these fields: the composer's preview
  * and send use it, and so does a saved message (messages.cjs, issue #496).
@@ -44,7 +48,7 @@ const { escapeHtml } = renderInternals;
 const MAX_SUBJECT_LENGTH = 150;
 const MAX_MESSAGE_LENGTH = 10000;
 const MAX_LINK_LABEL_LENGTH = 80;
-const DRAFT_KEYS = Object.freeze(['subject', 'message', 'linkUrl', 'linkLabel']);
+const DRAFT_KEYS = Object.freeze(['subject', 'message', 'linkUrl', 'linkLabel', 'spanishSubject', 'spanishMessage', 'spanishLinkLabel']);
 const BODY_SLOT = 'ANNOUNCEMENTBODYSLOT7f3a9c';
 const UNSUBSCRIBE_SLOT = 'ANNOUNCEMENTUNSUBSCRIBESLOT7f3a9c';
 const RESERVED_WORDS = Object.freeze([BODY_SLOT, UNSUBSCRIBE_SLOT]);
@@ -53,7 +57,8 @@ const PARAGRAPH_STYLE = 'margin:0 0 16px 0;';
 /**
  * @param {unknown} input
  * @returns {{ ok: boolean, errors: string[],
- *   value: { subject: string, message: string, link: { url: string, label: string }|null } }}
+ *   value: { subject: string, message: string, link: { url: string, label: string }|null,
+ *     spanish: { subject: string, message: string, linkLabel: string }|null } }}
  */
 function validateDraft(input) {
   const errors = [];
@@ -82,13 +87,49 @@ function validateDraft(input) {
     }
     if (url && rawLabel) link = { url, label: rawLabel };
   }
+  // The Spanish version is all or nothing: a subject without a message, or
+  // a Spanish email with a link but no Spanish link words, would send half
+  // a translation.
+  const esSubject = typeof draft.spanishSubject === 'string' ? draft.spanishSubject.replace(/\s+/g, ' ').trim() : '';
+  const esMessage = typeof draft.spanishMessage === 'string' ? draft.spanishMessage.replace(/\r\n?/g, '\n').trim() : '';
+  const esLabel = typeof draft.spanishLinkLabel === 'string' ? draft.spanishLinkLabel.replace(/\s+/g, ' ').trim() : '';
+  let spanish = null;
+  if (esSubject || esMessage) {
+    if (!esSubject) errors.push('spanishSubject: must contain text when the email has a Spanish message');
+    else if (esSubject.length > MAX_SUBJECT_LENGTH) errors.push(`spanishSubject: must be ${MAX_SUBJECT_LENGTH} characters or fewer`);
+    if (!esMessage) errors.push('spanishMessage: must contain text when the email has a Spanish subject');
+    else if (esMessage.length > MAX_MESSAGE_LENGTH) errors.push(`spanishMessage: must be ${MAX_MESSAGE_LENGTH} characters or fewer`);
+    if (rawUrl || rawLabel) {
+      if (!esLabel) errors.push('spanishLinkLabel: must contain text when a Spanish email has a link');
+      else if (esLabel.length > MAX_LINK_LABEL_LENGTH) errors.push(`spanishLinkLabel: must be ${MAX_LINK_LABEL_LENGTH} characters or fewer`);
+    } else if (esLabel) {
+      errors.push('spanishLinkLabel: must be empty when the email has no link');
+    }
+    spanish = { subject: esSubject, message: esMessage, linkLabel: rawUrl || rawLabel ? esLabel : '' };
+  } else if (esLabel) {
+    errors.push('spanishLinkLabel: must be empty when the email has no Spanish version');
+  }
   // The render puts the message and each recipient's link in place of these
   // two words after the token engine runs. Typed braces stay as typed; a
   // slot word in staff text would be replaced, so it is refused.
-  for (const [field, value] of [['subject', subject], ['message', message], ['linkLabel', rawLabel]]) {
+  for (const [field, value] of [['subject', subject], ['message', message], ['linkLabel', rawLabel],
+    ['spanishSubject', esSubject], ['spanishMessage', esMessage], ['spanishLinkLabel', esLabel]]) {
     if (RESERVED_WORDS.some((word) => value.includes(word))) errors.push(`${field}: must not contain a reserved word`);
   }
-  return { ok: errors.length === 0, errors, value: { subject, message, link } };
+  return { ok: errors.length === 0, errors, value: { subject, message, link, spanish } };
+}
+
+/** A validated draft in the composer's field names (saved messages, "Use this message"). */
+function composerFields(value) {
+  return {
+    subject: value?.subject ?? '',
+    message: value?.message ?? '',
+    linkUrl: value?.link?.url || '',
+    linkLabel: value?.link?.label || '',
+    spanishSubject: value?.spanish?.subject || '',
+    spanishMessage: value?.spanish?.message || '',
+    spanishLinkLabel: value?.spanish?.linkLabel || '',
+  };
 }
 
 /** The message as escaped paragraphs; a single line break stays a break. */
@@ -132,6 +173,24 @@ function renderAnnouncement({ config, draft, mode, now, language = 'en', english
     hasLegalFooterHtml: rendered.hasLegalFooterHtml,
     hasLegalFooterText: rendered.hasLegalFooterText,
   };
+}
+
+/**
+ * The staff-written Spanish version, in the Spanish frame, or null when the
+ * draft has none. The link goes to the same address as the English one.
+ */
+function renderSpanishAnnouncement({ config, draft, mode, now }) {
+  if (!draft.spanish) return null;
+  const link = draft.link ? { url: draft.link.url, label: draft.spanish.linkLabel } : null;
+  return renderAnnouncement({
+    config, mode, now, language: 'es',
+    draft: { subject: draft.spanish.subject, message: draft.spanish.message, link },
+  });
+}
+
+/** How many recipients read Spanish. */
+function spanishCount(recipients) {
+  return recipients.filter((r) => r.language === 'es').length;
 }
 
 /** One recipient's bodies, with their unsubscribe link in place. */
@@ -262,7 +321,10 @@ function previewBodies({ rendered, config }) {
 
 module.exports = {
   validateDraft,
+  composerFields,
   renderAnnouncement,
+  renderSpanishAnnouncement,
+  spanishCount,
   personalize,
   auditRedactFor,
   unsubscribeHeaders,
