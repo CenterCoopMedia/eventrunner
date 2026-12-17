@@ -1013,25 +1013,26 @@ test('local discovery fails closed when the functions source does not load', asy
   );
 });
 
-test('script-owned discovery config errors retain fixed reasons before bootstrap and ordinary deploys', async () => {
+test('discovery config errors stop bootstrap and ordinary deploys with a fixed diagnostic', async () => {
   const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'functions-config-'));
   try {
-    for (const [reason, config] of [
-      ['FUNCTIONS_CONFIG_CODEBASE', [{ source: 'functions', codebase: 'default' }, { source: 'other-functions', codebase: 'other' }]],
-      ['FUNCTIONS_CONFIG_SOURCE', { source: 'functions', codebase: 'default', prefix: 'nested' }],
+    // The script refuses a second codebase; firebase-tools refuses a missing source or a prefix.
+    for (const [refusal, diagnostic, config] of [
+      [/exactly one functions codebase/, /"code":"FUNCTIONS_CONFIG_CODEBASE"/, [{ source: 'functions', codebase: 'default' }, { source: 'other-functions', codebase: 'other' }]],
+      [/'prefix' is not supported/, /"type":"FirebaseError"/, { source: 'functions', codebase: 'default', prefix: 'nested' }],
     ]) {
       fs.writeFileSync(path.join(projectDir, 'firebase.json'), JSON.stringify({ functions: config }));
       let failure;
       await assert.rejects(discoverLocalFunctions(PROJECT, { projectDir, getDelegate: async () => ({}) }), (error) => {
         failure = error;
-        return error.code === reason;
+        return refusal.test(error.message);
       });
       for (const bootstrap of [false, true]) {
         const { code, calls, errors } = await runDeploy({ bootstrap, discover: async () => { throw failure; } });
         assert.equal(code, 1);
         assert.equal(calls.length, 0);
         assert.match(errors[0], /"phase":"pre-deploy-discovery"/);
-        assert.match(errors[0], new RegExp(`"code":"${reason}"`));
+        assert.match(errors[0], diagnostic);
       }
     }
   } finally {

@@ -50,10 +50,10 @@ npm run prepare:functions   # packs packages/shared into functions/vendor/ — r
 npm install
 npm run lint
 npm test
-npm run test:rules   # needs Java 21+ for the Firebase emulators
+npm run test:rules   # needs Java 25+ for the Firebase emulators
 ```
 
-The Firebase CLI is `firebase-tools` 15, a root devDependency, so `npx firebase` and `npm run firebase -- …` run the pinned version. Version 15 does not start the emulators on Java below 21. Keep it at 15.38.0 or later: 15.23.0 through 15.37.0 send emulator calls to `127.0.0.1` through `HTTPS_PROXY` and ignore `NO_PROXY`.
+The Firebase CLI is `firebase-tools` 16, a root devDependency, so `npx firebase` and `npm run firebase -- …` run the pinned version. Version 16 does not start the emulators on Java below 25.
 
 No `.env` and no cloud credentials are required for any of these — `test:rules` starts local Firestore and Storage emulators against a `demo-*` project id.
 
@@ -136,7 +136,7 @@ credential-free.
 ### Local CI on operator machines
 
 Run expensive checks on an operator machine before opening a PR. Use Node 22,
-Java 21, and Playwright Chromium with its sandbox enabled. The runner packs the
+Java 25, and Playwright Chromium with its sandbox enabled. The runner packs the
 shared package and installs the locked dependencies before testing. The emulator tests bind
 to localhost and use synthetic data. Run them in an isolated checkout with no
 production credentials. Keep concurrent emulator jobs on separate machines.
@@ -227,7 +227,7 @@ HTML has drifted from a fresh render — the same freshness rule
 Changes that match more than one row run the union of the selected tiers.
 The main branch protection rule requires the stable `CI gate` check.
 
-`npm run test:e2e` needs Java 21+ (the same Firestore/Storage emulators `test:rules` uses) and a Chromium build Playwright can find. It never runs `playwright install` itself: point `PLAYWRIGHT_BROWSERS_PATH` at an existing install, or run `npx playwright install --with-deps chromium` once yourself first — `.github/workflows/ci.yml`'s `e2e` job does the latter, cached.
+`npm run test:e2e` needs Java 25+ (the same Firestore/Storage emulators `test:rules` uses) and a Chromium build Playwright can find. It never runs `playwright install` itself: point `PLAYWRIGHT_BROWSERS_PATH` at an existing install, or run `npx playwright install --with-deps chromium` once yourself first — `.github/workflows/ci.yml`'s `e2e` job does the latter, cached.
 
 CI runs the full browser suite in three shards and the web unit tests in two. When only console code needs browser coverage, one emulator job runs the `console-*.spec.js` files. The CI gate requires every selected job to pass. To repeat one browser shard locally, run `PLAYWRIGHT_SHARD=2/3 npm run test:e2e`. To run the console specs, use `PLAYWRIGHT_CONSOLE_ONLY=true npm run test:e2e`. To run a second suite on the same machine, start it from another checkout: every emulator run picks free ports for the emulators and the dev server ([`scripts/dev/emulators.cjs`](scripts/dev/emulators.cjs)), and a variable such as `FIRESTORE_EMULATOR_PORT=8080` pins one. One checkout runs one e2e run at a time: `run-e2e.sh` and `tasks/director/capture.sh` refuse a second through [`scripts/dev/e2e-lock.sh`](scripts/dev/e2e-lock.sh), which needs `flock` (on macOS, `brew install flock`). For one web shard, run `npm run test -w apps/web -- --shard=1/2`.
 

@@ -55,7 +55,7 @@ page is a separate repository deployment decision.
 
 Follow the repository's [development setup](../CONTRIBUTING.md#dev-setup) first.
 Fresh application dependency installation needs `npm run prepare:functions`
-before `npm install`. Capture also needs Java 21 for the Firebase emulators.
+before `npm install`. Capture also needs Java 25 for the Firebase emulators.
 Use a fresh, task-owned emulator instance. The seed refuses an existing event
 other than the fictional Harborlight Forum.
 

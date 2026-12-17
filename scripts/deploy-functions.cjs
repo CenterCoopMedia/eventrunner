@@ -117,7 +117,7 @@ const DIAGNOSTIC_ERROR_CODES = new Set([
   'FUNCTIONS_ANALYSIS_FAILED', 'FUNCTIONS_NO_RUNTIME', 'FUNCTIONS_BAD_ENDPOINTS',
   'FUNCTIONS_RETRY_VALUE', 'FUNCTIONS_RETRY_REGIONS',
   'FUNCTIONS_INITIAL_REGIONS', 'FUNCTIONS_INITIAL_SELECTORS', 'FUNCTIONS_INITIAL_BUDGET', 'FUNCTIONS_INITIAL_EXISTS',
-  'FUNCTIONS_CONFIG_CODEBASE', 'FUNCTIONS_CONFIG_SOURCE',
+  'FUNCTIONS_CONFIG_CODEBASE',
   'MODULE_NOT_FOUND', 'ERR_MODULE_NOT_FOUND', 'ERR_PACKAGE_PATH_NOT_EXPORTED',
   'ERR_REQUIRE_ESM', 'ERR_REQUIRE_ASYNC_MODULE', 'ENOENT', 'EACCES',
 ]);
@@ -260,9 +260,6 @@ function readFunctionsConfig(projectDir) {
   const config = functionsProjectConfig.normalizeAndValidate(firebaseJson.functions);
   if (config.length !== 1 || config[0].codebase !== functionsProjectConfig.DEFAULT_CODEBASE) {
     throw Object.assign(new Error('firebase.json must define exactly one functions codebase named "default"'), { code: 'FUNCTIONS_CONFIG_CODEBASE' });
-  }
-  if (!config[0].source || config[0].prefix) {
-    throw Object.assign(new Error('the functions codebase must have a local source and no prefix'), { code: 'FUNCTIONS_CONFIG_SOURCE' });
   }
   return config;
 }
