@@ -93,7 +93,7 @@ export default function LayoutSection({ folio }) {
 
       <Figure
         name="Full-width track"
-        file="apps/web/src/index.css"
+        file="apps/web/src/pages/specimen/Specimen.css"
         contract="page"
         note="Running text and supporting details share one full-width track at every viewport size. Folios stay inside the stage at the end of the section rule."
       >
