@@ -39,7 +39,7 @@ const { isAlreadyExistsError } = require('./store.cjs');
 const { pageChangeHolds, sectionTokenRef, ensureSectionToken } = require('./sectionVisibility.cjs');
 const { PAGE_TEMPLATE_IDS, isKnownPageTemplate } = require('shared/pageTemplates');
 const { requireAdmin } = require('../core/auth.cjs');
-const { sendError, badRequest, notFound, forbidden, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { sendError, badRequest, forbidden, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { PAGE_PATH_SEGMENT_RE, SYSTEM_PAGE_ROUTES, isReservedPathSegment } = require('shared/routing');
 const { builtInSectionBlockTypes, isNavigationLink, navigationLinkUrl, pageEditRevision } = require('shared/page');
 const { collectionVariantErrors } = require('shared/contentLanguages');
@@ -547,17 +547,19 @@ function createDeletePageHandler({ db, auth, getConfig, store, now = Date.now, l
         const { holds, offSections } = live.exists
           ? await pageChangeHolds(db, new Map([[id, null]]), token, tx)
           : { holds: [], offSections: null };
-        const result = await store.deleteBoth({ db, tx, collection: PAGES_COLLECTION, docId: id, expectedVersion: req.body.expectedVersion });
+        const result = await store.deleteBoth({ db, tx, collection: PAGES_COLLECTION, docId: id });
         for (const { doc, fields } of holds) tx.update(doc.ref, fields);
         tx.update(token.ref, { updatedAt: new Date(now()), ...(offSections ? { offSections } : {}) });
         return result;
       });
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('cmsDeletePage failed', err);
       return internal(res, 'The page could not be deleted. Keep this page open and contact support for help.');
     }
-    if (deleted === 'missing') return notFound(res, 'Page not found.');
+    // Already gone: an earlier press deleted it, so this one gets the same
+    // success and records nothing (#1790). No revision: there is nothing
+    // this press could undo, so the page offers no Undo.
+    if (deleted === 'missing') return res.status(200).json({ id, deleted: true, publishedRevision: null });
     if (deleted === 'system') return forbidden(res, 'System pages cannot be deleted.');
     await writeAdminLog({ db, store, now, log }, {
       action: 'cmsDeletePage',

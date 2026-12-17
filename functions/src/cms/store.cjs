@@ -254,11 +254,11 @@ function isAlreadyExistsError(err) {
  *           collection: string, docId: string, now?: () => number }} args
  * @returns {Promise<{ livePath: string, draftPath: string, publishedRevision: number|null }>}
  */
-async function deleteBoth({ db, tx = null, collection, docId, now = Date.now, expectedVersion }) {
+async function deleteBoth({ db, tx = null, collection, docId, now = Date.now }) {
   const draftCol = draftCollectionFor(collection);
   if (!tx) {
     return db.runTransaction((ownedTx) => deleteBoth({
-      db, tx: ownedTx, collection, docId, now, expectedVersion,
+      db, tx: ownedTx, collection, docId, now,
     }));
   }
   const liveRef = db.collection(collection).doc(docId);
@@ -269,12 +269,13 @@ async function deleteBoth({ db, tx = null, collection, docId, now = Date.now, ex
   const revision = liveSnap.exists ? liveSnap.data()?.revision : null;
   const publishedRevision = Number.isSafeInteger(revision) && revision > 0 ? revision : null;
   const draftSnap = await tx.get(draftRef);
-  requireConfirmationWhenSent(expectedVersion, liveRef.path, liveSnap.data() ?? null, draftSnap.data() ?? null);
   const wasDirty = draftSnap.exists && draftSnap.data()?.status === 'dirty';
   await writePendingDelta({ db, tx, collection, delta: wasDirty ? -1 : 0, now });
   tx.delete(liveRef);
   tx.delete(draftRef);
-  return { livePath: `${collection}/${docId}`, draftPath: `${draftCol}/${docId}`, publishedRevision };
+  // `existed` false: an earlier press already deleted both, so the caller
+  // answers the same success and records nothing (#1790).
+  return { livePath: `${collection}/${docId}`, draftPath: `${draftCol}/${docId}`, publishedRevision, existed: liveSnap.exists || draftSnap.exists };
 }
 
 

@@ -232,7 +232,7 @@ test('deleteBoth inside a transaction still removes the pair, or neither', async
   });
   const paths = await db.runTransaction((tx) =>
     deleteBoth({ db, tx, collection: 'cmsSchedule', docId: 's1' }));
-  assert.deepEqual(paths, { livePath: 'cmsSchedule/s1', draftPath: 'cmsSchedule_drafts/s1', publishedRevision: 1 });
+  assert.deepEqual(paths, { livePath: 'cmsSchedule/s1', draftPath: 'cmsSchedule_drafts/s1', publishedRevision: 1, existed: true });
   assert.equal(db.read('cmsSchedule', 's1'), undefined);
   assert.equal(db.read('cmsSchedule_drafts', 's1'), undefined);
   // The transaction owns the writes: no batch of its own was committed.

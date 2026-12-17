@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmationWhenSent, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
+const { mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
 
 /**
  * Content-block endpoints under the two-revision publish model
@@ -770,7 +770,6 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
         const pendingDraft = draft?.status === 'dirty';
         const source = asDraft && pendingDraft ? draft : live ?? draft;
         if (!source) throw new RequestError(404, 'not-found', 'This block is no longer available to move.');
-        requireConfirmationWhenSent(req.body.expectedVersion, sourceLiveRef.path, live ?? null, draft ?? null);
         if (typeof source.field !== 'string' || !SECTION_FIELD_RE.test(source.field)) {
           throw new RequestError(400, 'bad-request', 'This block has an invalid saved address.');
         }
@@ -920,7 +919,7 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, now = Date.now, lo
     // An organization takes its representatives' access and its queued
     // edit with it, in the same transaction (issue #334): a new
     // organization at the same address must not inherit either.
-    const deletion = { db, collection: target.collection, docId: target.docId, expectedVersion: req.body.expectedVersion };
+    const deletion = { db, collection: target.collection, docId: target.docId };
     let paths;
     try {
       if (target.collection === 'cmsSchedule') {
@@ -959,7 +958,6 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, now = Date.now, lo
         paths = await deleteBoth(deletion);
       }
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       if (err?.httpError) {
         const { status, code, message } = err.httpError;
         return sendError(res, status, code, message);
@@ -968,7 +966,7 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, now = Date.now, lo
     }
     const { livePath, draftPath } = paths;
 
-    await logAdminAction({ db, action: 'cms-delete-content', docPath: livePath, actor, now, log });
+    if (paths.existed) await logAdminAction({ db, action: 'cms-delete-content', docPath: livePath, actor, now, log });
     res.status(200).json({
       deleted: [livePath, draftPath],
       publishedRevision: paths.publishedRevision,
