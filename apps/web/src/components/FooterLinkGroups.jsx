@@ -27,8 +27,8 @@ import { contactLinkUrl, mailtoAddress } from '../lib/contactRoute.js';
 export const FOOTER_SECTION_ID = 'footer';
 
 /**
- * One key per footer destination: a path without its trailing slash, or a
- * mailto: address in lower case.
+ * One key per footer destination: an in-site path without its trailing
+ * slash, a mailto: address in lower case, or any other URL whole.
  *
  * @param {string} url
  */
@@ -36,7 +36,12 @@ export function footerHrefKey(url) {
   const address = mailtoAddress(url);
   if (address) return `mailto:${address}`;
   const value = String(url ?? '').trim();
-  return value.length > 1 ? value.replace(/\/+$/, '') : value;
+  // Only an in-site path drops its trailing slash: the router serves /faq and
+  // /faq/ as one page, while an outside site may not.
+  if (!internalRoutePath(value)) return value;
+  const cut = value.search(/[?#]/);
+  const pathname = cut === -1 ? value : value.slice(0, cut);
+  return (pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname) + (cut === -1 ? '' : value.slice(cut));
 }
 
 /**
