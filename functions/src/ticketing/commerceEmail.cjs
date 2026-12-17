@@ -230,6 +230,12 @@ const ENDED = ['cancelled', 'refunded'];
  * id. A failed or uncertain send leaves an attention row in the order's
  * audit list, the same as a confirmation.
  */
+async function holderAccount(db, ticket, email) {
+  if (ticket.claimedByUid) return (await db.collection('users').doc(ticket.claimedByUid).get()).data() ?? null;
+  const matches = await db.collection('users').where('email', '==', email).limit(2).get();
+  return matches.docs.length === 1 ? matches.docs[0].data() : null;
+}
+
 async function sendCancellationNotice({ db, getConfig, ticketId, before, sendEmail, env = process.env, now = () => new Date() }) {
   if (!ADMITTING.includes(before?.status)) return { sent: false, skipped: 'no-change' };
   // Event Runner sells and ends only Stripe tickets. Another provider's
@@ -249,9 +255,10 @@ async function sendCancellationNotice({ db, getConfig, ticketId, before, sendEma
   const to = normalizeEmail(ticket.email);
   const config = await getConfig();
   const event = config?.event;
-  // The holder's own account first, then the order's language when the
-  // holder bought it, then the event default.
-  const account = ticket.claimedByUid ? (await db.collection('users').doc(ticket.claimedByUid).get()).data() : null;
+  // The holder's own account first (the claimed one, else the one account
+  // with this address), then the order's language when the holder bought
+  // it, then the event default.
+  const account = await holderAccount(db, ticket, to);
   const language = account?.registrationLanguage
     ? attendeeLanguage(account, event)
     : attendeeLanguage(to === normalizeEmail(order.purchaserEmail) ? order : null, event);
@@ -273,15 +280,15 @@ async function sendCancellationNotice({ db, getConfig, ticketId, before, sendEma
     source: 'ticketing-cancellation', storeRendered: false,
   }, { reportPreviousFailure: true });
   const failed = outcome.status !== 'sent';
-  if (failed || !outcome.skipped) {
-    const ref = db.collection('admin_logs').doc(createHash('sha256').update(`ticket-cancelled:${ticketId}`).digest('hex'));
-    await ref.set({
-      action: failed ? 'ticketing.cancellation-notice-needs-attention' : 'ticketing.cancellation-notice-sent',
-      docPath: `ticket_orders/${ticket.orderId}`, orderId: ticket.orderId, uid: null, actorUid: null, at: now(),
-      reason: failed ? 'The cancellation email to the ticket holder could not be confirmed. Review the email log.' : null,
-      ticketIds: [ticketId], details: { failed: failed ? 1 : 0 },
-    });
-  }
+  // Written on every pass, replays included: a retry after a failed audit
+  // write restores the row, and its id keeps it one row per ticket.
+  const ref = db.collection('admin_logs').doc(createHash('sha256').update(`ticket-cancelled:${ticketId}`).digest('hex'));
+  await ref.set({
+    action: failed ? 'ticketing.cancellation-notice-needs-attention' : 'ticketing.cancellation-notice-sent',
+    docPath: `ticket_orders/${ticket.orderId}`, orderId: ticket.orderId, uid: null, actorUid: null, at: now(),
+    reason: failed ? 'The cancellation email to the ticket holder could not be confirmed. Review the email log.' : null,
+    ticketIds: [ticketId], details: { failed: failed ? 1 : 0 },
+  });
   return { sent: !failed && !outcome.skipped, failed };
 }
 
