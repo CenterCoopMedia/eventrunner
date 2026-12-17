@@ -48,7 +48,7 @@ function figureCards(stats) {
     {
       title: 'Attendees',
       total: `${r.total} ${one(r.total, 'account', 'accounts')}`,
-      breakdown: REGISTRATION_STATUSES.map((status) => `${r.byStatus[status]} ${status}`),
+      breakdown: REGISTRATION_STATUSES.map((status) => `${r.byStatus[status]} ${{ pending: 'no ticket' }[status] ?? status}`),
       note: `${r.profileComplete} of ${r.total} ${one(r.total, 'profile', 'profiles')} complete.`,
       action: 'Manage attendees',
       href: '/admin/attendees',
