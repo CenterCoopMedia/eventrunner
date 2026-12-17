@@ -215,11 +215,14 @@ export default function AssetModal({
     setDeleteError(null);
     setSaveError(null);
     try {
-      await remove({ assetId: asset.id, force });
+      // A forced delete names the references this modal showed, so the
+      // server refuses it if the file gained a use since (#1790).
+      const reviewedUsage = force ? references.map(({ docPath, field }) => ({ docPath, field })) : undefined;
+      await remove({ assetId: asset.id, force, reviewedUsage });
       onChanged?.({ type: 'deleted', asset });
       onClose();
     } catch (err) {
-      if (err.code === 'asset-in-use') {
+      if (err.code === 'asset-in-use' || err.code === 'usage-changed') {
         // The server found references this modal's own scan may have missed
         // (a doc edited since it ran). Show them and ask again.
         setReferences(err.usage ?? references ?? []);

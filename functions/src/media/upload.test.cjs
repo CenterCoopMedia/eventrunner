@@ -91,6 +91,8 @@ const post = (body) => ({ method: 'POST', headers: { authorization: 'Bearer t' }
 
 // ---------------------------------------------------------------- pure bits
 
+const HOME_USAGE = [{ docPath: 'cmsPages/home', field: 'sections.0.image' }];
+
 test('safeObjectName strips directories and forces the declared extension', () => {
   assert.equal(safeObjectName('../../etc/Passwd.png', 'image/png'), 'passwd.png');
   assert.equal(safeObjectName('My Logo (final).JPG', 'image/jpeg'), 'my-logo-final.jpg');
@@ -348,10 +350,10 @@ test('mediaDelete with force deletes a referenced asset and reports what it brok
   const bucket = fakeBucket();
   await bucket.file(path).save(Buffer.from('x'), {});
   const res = fakeRes();
-  await createMediaDeleteHandler(deps(db, bucket))(post({ assetId: ASSET_ID, force: true }), res);
+  await createMediaDeleteHandler(deps(db, bucket))(post({ assetId: ASSET_ID, force: true, reviewedUsage: HOME_USAGE }), res);
 
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body.usage, [{ docPath: 'cmsPages/home', field: 'sections.0.image' }]);
+  assert.deepEqual(res.body.usage, HOME_USAGE);
   assert.deepEqual(db.ids('media_assets'), []);
 });
 
@@ -366,16 +368,18 @@ test('mediaDelete refuses a newly referenced asset before removing the object or
     await handler(post({ assetId: ASSET_ID, ...extra }), res);
     return res;
   }
-  const reviewed = (await call({ preview: true })).body.confirmationVersion;
+  // The page reviewed an unused file; a page then started using it.
   await db.collection('cmsPages').doc('home').set({ sections: [{ image: path }] });
   const before = db.writes.length;
-  const stale = await call({ force: true, expectedVersion: reviewed });
+  const stale = await call({ force: true, reviewedUsage: [] });
   assert.equal(stale.statusCode, 409);
-  assert.equal(stale.body.error.code, 'stale-confirmation');
+  assert.equal(stale.body.error.code, 'usage-changed');
+  assert.deepEqual(stale.body.usage, HOME_USAGE);
   assert.equal(db.writes.length, before);
   assert.deepEqual(bucket.deleted, []);
-  const expectedVersion = (await call({ preview: true })).body.confirmationVersion;
-  assert.equal((await call({ force: true, expectedVersion })).statusCode, 200);
+  // A forced delete that names no reviewed list is refused the same way.
+  assert.equal((await call({ force: true })).body.error.code, 'usage-changed');
+  assert.equal((await call({ force: true, reviewedUsage: stale.body.usage })).statusCode, 200);
   assert.deepEqual(bucket.deleted, [path]);
   assert.deepEqual(db.ids('media_assets'), []);
 });
@@ -388,13 +392,33 @@ test('mediaDelete clears a row whose object is already gone', async () => {
   assert.deepEqual(db.ids('media_assets'), []);
 });
 
-test('mediaDelete answers 404 for an unknown asset', async () => {
+test('mediaDelete of an asset that is already gone succeeds and records nothing', async () => {
+  const db = seededLibrary();
   const res = fakeRes();
-  await createMediaDeleteHandler(deps(seededLibrary(), fakeBucket()))(
-    post({ assetId: 'nope' }),
-    res,
-  );
-  assert.equal(res.statusCode, 404);
+  await createMediaDeleteHandler(deps(db, fakeBucket()))(post({ assetId: 'nope' }), res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(db.ids('admin_logs'), []);
+});
+
+// #1790: the library reads live, so a press can repeat one that already
+// finished, or land at the same moment as another.
+test('mediaDelete: a repeated press and two presses at once delete the file once', async () => {
+  for (const together of [false, true]) {
+    const db = seededLibrary();
+    const bucket = fakeBucket();
+    const path = `cms-images/${ASSET_ID}/hero.png`;
+    await bucket.file(path).save(Buffer.from('x'), {});
+    const press = async () => {
+      const res = fakeRes();
+      await createMediaDeleteHandler(deps(db, bucket))(post({ assetId: ASSET_ID }), res);
+      return res;
+    };
+    const results = together ? await Promise.all([press(), press()]) : [await press(), await press()];
+    assert.deepEqual(results.map((res) => res.statusCode), [200, 200], `together=${together}`);
+    assert.deepEqual(db.ids('media_assets'), []);
+    assert.ok(db.ids('admin_logs').length >= 1 && db.ids('admin_logs').length <= results.length);
+    if (!together) assert.equal(db.ids('admin_logs').length, 1);
+  }
 });
 
 test('mediaDelete rejects an assetId that is a path', async () => {
@@ -880,9 +904,10 @@ test('mediaDelete of an asset a theme slot references is refused for staff even 
 
   const allowed = fakeRes();
   const db2 = seed();
-  await createMediaDeleteHandler(operatorDeps(db2, fakeBucket()))(post({ assetId: ASSET_ID, force: true }), allowed);
+  const themeUsage = [{ docPath: 'config/theme', field: 'logos.primary' }];
+  await createMediaDeleteHandler(operatorDeps(db2, fakeBucket()))(post({ assetId: ASSET_ID, force: true, reviewedUsage: themeUsage }), allowed);
   assert.equal(allowed.statusCode, 200);
-  assert.deepEqual(allowed.body.usage, [{ docPath: 'config/theme', field: 'logos.primary' }]);
+  assert.deepEqual(allowed.body.usage, themeUsage);
 });
 
 test('mediaDelete of an unreferenced cms-images asset stays staff work', async () => {
@@ -917,16 +942,18 @@ test('mediaDelete of the asset config/event.seo.defaultOgImagePath names is refu
   assert.deepEqual(db.ids('media_assets'), [ASSET_ID]);
 
   const allowed = fakeRes();
-  await createMediaDeleteHandler(operatorDeps(seed(), fakeBucket()))(post({ assetId: ASSET_ID, force: true }), allowed);
+  const ogUsage = [{ docPath: 'config/event', field: 'seo.defaultOgImagePath' }];
+  await createMediaDeleteHandler(operatorDeps(seed(), fakeBucket()))(post({ assetId: ASSET_ID, force: true, reviewedUsage: ogUsage }), allowed);
   assert.equal(allowed.statusCode, 200);
-  assert.deepEqual(allowed.body.usage, [{ docPath: 'config/event', field: 'seo.defaultOgImagePath' }]);
+  assert.deepEqual(allowed.body.usage, ogUsage);
 });
 
 test('an asset config/event names anywhere else (a page image) is not branding', async () => {
   const path = `cms-images/${ASSET_ID}/hero.png`;
   const db = seededLibrary({ 'config/event': { venue: { mapPath: path }, seo: { defaultOgImagePath: 'branding/og.png' } } });
   const res = fakeRes();
-  await createMediaDeleteHandler(staffDeps(db, fakeBucket()))(post({ assetId: ASSET_ID, force: true }), res);
+  const reviewedUsage = [{ docPath: 'config/event', field: 'venue.mapPath' }];
+  await createMediaDeleteHandler(staffDeps(db, fakeBucket()))(post({ assetId: ASSET_ID, force: true, reviewedUsage }), res);
   assert.equal(res.statusCode, 200);
 });
 

@@ -1,6 +1,5 @@
 'use strict';
 
-const { confirmationVersion, requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * `mediaUpload` and `mediaDelete` (ADR 0001, decision 5) — the server
@@ -37,7 +36,7 @@ const {
   BOOTSTRAP_UNAVAILABLE, BootstrapUnavailableError, loadBootstrap, requireAdmin, resolveAdminTier, verifyAuthToken,
 } = require('../core/auth.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
-const { sendError, badRequest, methodNotAllowed, notFound, internal } = require('../core/errors.cjs');
+const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH } = require('shared/imageCaption');
 const { scanUsage } = require('./usage.cjs');
 
@@ -399,6 +398,23 @@ async function removeMediaFile({ db, bucket, ref, path, batch = db.batch() }) {
   await batch.commit();
 }
 
+/** The usage list the page reviewed, as sorted keys, or null when none was sent. */
+function readReviewedUsage(value) {
+  if (!Array.isArray(value)) return null;
+  const keys = [];
+  for (const entry of value) {
+    if (typeof entry?.docPath !== 'string' || typeof entry?.field !== 'string') return null;
+    keys.push(JSON.stringify([entry.docPath, entry.field]));
+  }
+  return keys.sort();
+}
+
+function sameUsage(reviewedKeys, references) {
+  if (reviewedKeys === null) return false;
+  const current = references.map(({ docPath, field }) => JSON.stringify([docPath, field])).sort();
+  return current.length === reviewedKeys.length && current.every((key, index) => key === reviewedKeys[index]);
+}
+
 /**
  * `mediaDelete`: remove an asset and its object.
  *
@@ -417,8 +433,7 @@ function createMediaDeleteHandler({ db, bucket, auth, getConfig, now = Date.now,
     const assetId = typeof req.body?.assetId === 'string' ? req.body.assetId.trim() : '';
     if (!assetId || assetId.includes('/')) return badRequest(res, 'assetId: required');
     const force = req.body?.force === true;
-    const preview = req.body?.preview === true;
-    const expectedVersion = req.body?.expectedVersion;
+    const reviewedUsage = readReviewedUsage(req.body?.reviewedUsage);
 
     const ref = db.collection('media_assets').doc(assetId);
     let snap;
@@ -428,9 +443,10 @@ function createMediaDeleteHandler({ db, bucket, auth, getConfig, now = Date.now,
       log.error('mediaDelete could not read the asset', err);
       return internal(res, 'The file could not be deleted. Keep this page open and contact support for help.');
     }
-    if (!snap.exists) return notFound(res, 'That asset is not in the media library.');
-    const { deleting, ...stored } = snap.data() || {};
-    const guarded = expectedVersion !== undefined || deleting === true;
+    // Already gone: an earlier press deleted it, so this one gets the same
+    // success and records nothing (#1790).
+    if (!snap.exists) return res.status(200).json({ assetId, path: '', usage: [] });
+    const stored = snap.data() || {};
     const path = typeof stored.path === 'string' ? stored.path : '';
     const operator = gate.tier === 'operator';
     if (isBrandingAsset(stored) && !operator) return sendError(res, 403, 'forbidden', BRANDING_REFUSAL);
@@ -446,17 +462,13 @@ function createMediaDeleteHandler({ db, bucket, auth, getConfig, now = Date.now,
         // first. Only --force gets past it, and only for an operator — a
         // staff member cannot prove the asset is not a theme slot's.
         log.error('mediaDelete usage scan failed', err);
-        if (preview || guarded || !force || !operator) return internal(res, 'The file could not be checked for usage. Keep this page open and contact support for help.');
+        if (!force || !operator) return internal(res, 'The file could not be checked for usage. Keep this page open and contact support for help.');
       }
     }
     // A theme slot's asset is branding whatever folder it sits in, and
     // force does not change whose it is.
     if (!operator && referencedByBranding(references)) {
       return sendError(res, 403, 'forbidden', BRANDING_REFUSAL);
-    }
-    const reviewedUsage = references.map(({ docPath, field }) => JSON.stringify([docPath, field])).sort();
-    if (preview) {
-      return res.status(200).json({ assetId, path, usage: references, confirmationVersion: confirmationVersion(ref.path, stored, reviewedUsage) });
     }
     if (references.length > 0 && !force) {
       return res.status(409).json({
@@ -469,26 +481,36 @@ function createMediaDeleteHandler({ db, bucket, auth, getConfig, now = Date.now,
         usage: references,
       });
     }
+    // A forced delete breaks the references the admin reviewed, and only
+    // those (#1790): the page sends the list it showed. A reference added
+    // since then is refused with the new list, so the admin reviews it.
+    if (references.length > 0 && !sameUsage(reviewedUsage, references)) {
+      return res.status(409).json({
+        error: {
+          code: 'usage-changed',
+          message: 'Where this file is used changed after you checked. Review the new list, then delete again.',
+        },
+        usage: references,
+      });
+    }
 
+    let gone = false;
     try {
-      if (guarded) {
-        requireConfirmationWhenSent(expectedVersion, ref.path, stored, reviewedUsage);
-        const reviewed = expectedVersion === undefined ? confirmationVersion(ref.path, stored, reviewedUsage) : expectedVersion;
-        await db.runTransaction(async (tx) => {
-          const current = await tx.get(ref);
-          if (!current.exists) throw new ConfirmationConflict();
-          const { deleting: reserved, ...asset } = current.data();
-          requireConfirmationWhenSent(reviewed, ref.path, asset, reviewedUsage);
-          // The row stays available for an idempotent retry if Storage fails.
-          if (reserved !== true) tx.update(ref, { deleting: true });
-        });
-      }
-      await removeMediaFile({ db, bucket, ref, path });
+      await db.runTransaction(async (tx) => {
+        const current = await tx.get(ref);
+        if (!current.exists) {
+          gone = true;
+          return;
+        }
+        // The row stays available for an idempotent retry if Storage fails.
+        if (current.data().deleting !== true) tx.update(ref, { deleting: true });
+      });
+      if (!gone) await removeMediaFile({ db, bucket, ref, path });
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('mediaDelete failed', err);
       return internal(res, 'The file could not be deleted. Keep this page open and contact support for help.');
     }
+    if (gone) return res.status(200).json({ assetId, path, usage: references });
 
     await logAdminAction({
       db,

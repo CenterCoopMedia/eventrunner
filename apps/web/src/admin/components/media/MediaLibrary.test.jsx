@@ -191,6 +191,8 @@ describe('the delete-with-usage-warning flow', () => {
       expect(call).toHaveBeenCalledWith('mediaDelete', {
         assetId: HERO.id,
         force: true,
+        // The list the modal showed, so a use added since is refused (#1790).
+        reviewedUsage: [{ docPath: 'cmsPages/home', field: 'sections.0.image' }],
       }),
     );
   });
