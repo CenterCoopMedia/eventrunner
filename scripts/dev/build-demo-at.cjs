@@ -10,7 +10,9 @@
  * scripts/dev/capture-demo-visuals.mjs has to be built from the PR base.
  * This script checks the commit out into a detached worktree in a temporary
  * directory, installs its own locked dependencies there, runs that commit's
- * own scripts/build-demo.cjs, and copies the result to --out. A commit from
+ * own scripts/build-demo.cjs, and copies the result to --out. That build is
+ * for this checkout's site address (PAGES_BASE_URL), so both captures share
+ * one demo path and origin even when the commit's own default differs. A commit from
  * before this change still has its docs/demo/ committed; that copy is used
  * as is, with no install and no build. The temporary worktree is always
  * removed. The current checkout is never changed.
@@ -22,6 +24,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { pagesSite } = require('../lib/pages-site.cjs');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
@@ -54,6 +57,11 @@ function buildSteps(committed) {
     ['npm', ['ci', '--no-audit', '--no-fund']],
     ['node', ['scripts/build-demo.cjs']],
   ];
+}
+
+/** The build environment: this checkout's site address, so the commit's demo is built for it. */
+function buildEnv(env = process.env) {
+  return { ...env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1', PAGES_BASE_URL: pagesSite(env).url };
 }
 
 function run(command, args, options = {}) {
@@ -97,7 +105,7 @@ function main(argv) {
     console.log(committed
       ? `build-demo-at: ${rev} has docs/demo committed; using it.`
       : `build-demo-at: building the demo of ${rev}.`);
-    const env = { ...process.env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' };
+    const env = buildEnv();
     for (const [command, args] of buildSteps(committed)) run(command, args, { cwd: worktree, env });
     const built = path.join(worktree, 'docs', 'demo');
     if (!fs.existsSync(path.join(built, 'index.html'))) {
@@ -128,4 +136,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildSteps, main, parseArgs, UsageError };
+module.exports = { buildEnv, buildSteps, main, parseArgs, UsageError };

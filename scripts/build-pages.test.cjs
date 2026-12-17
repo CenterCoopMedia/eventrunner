@@ -253,7 +253,7 @@ test('the About page distinguishes visitor and authorized admin demonstrations',
 });
 
 test('About and README preserve the appropriate visitor and admin demo destinations', () => {
-  const origin = 'https://centercoopmedia.github.io/eventrunner/';
+  const origin = DEFAULT_SITE.url;
   const landing = fs.readFileSync(path.join(ROOT, 'docs/project/index.html'), 'utf8');
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const landingLinks = [...landing.matchAll(/href="([^"]+)"/g)].map((match) => new URL(match[1], `${origin}project/`).href);
@@ -1093,7 +1093,13 @@ test('a link to the github.io project address follows the configured address', (
     site: address,
   });
   const legacy = 'https://centercoopmedia.github.io/eventrunner/demo/#/specimen';
-  assert.equal(resolveFor(DEFAULT_SITE)(legacy), legacy);
+  const current = 'https://eventrunner.org/demo/#/specimen';
+  const projectPath = pagesSite({ PAGES_BASE_URL: 'https://centercoopmedia.github.io/eventrunner/' });
+  assert.equal(resolveFor(projectPath)(legacy), legacy);
+  assert.equal(resolveFor(projectPath)(current), legacy);
+  assert.equal(resolveFor(DEFAULT_SITE)(legacy), current);
+  assert.equal(resolveFor(DEFAULT_SITE)(current), current);
+  assert.equal(resolveFor(CUSTOM_DOMAIN_SITE)(current), 'https://docs.eventrunner.org/demo/#/specimen');
   assert.equal(resolveFor(CUSTOM_DOMAIN_SITE)(legacy), 'https://docs.eventrunner.org/demo/#/specimen');
   assert.equal(
     resolveFor(CUSTOM_DOMAIN_SITE)('docs/handbook/faq.md'),

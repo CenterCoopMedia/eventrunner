@@ -326,11 +326,11 @@ existing "only when configured" behavior doing the right thing with what this pa
 
 Builds the public click-through demo and syncs it into `docs/demo/`, which GitHub Pages serves at
 `demo/` under the site address (`scripts/lib/pages-site.cjs`), today
-`https://centercoopmedia.github.io/eventrunner/demo/`. `docs/demo/` is build output and is not
+`https://eventrunner.org/demo/`. `docs/demo/` is build output and is not
 committed: `.github/workflows/pages.yml` runs this script on every push to `main` and deploys
 `docs/` with the result. The one script here that touches no
 Firestore at all: it is `vite build` with `VITE_DEMO_MODE=1` and `--base` set to the site's demo
-path (`/eventrunner/demo/` by default), run
+path (`/demo/` by default), run
 against the committed historical demo snapshot, followed by `write-site-files.cjs` writing a real
 sitemap.xml/robots.txt/manifest into the same output (public URL: the site's origin plus
 `--base`) — so the published demo carries real ones, not only the neutral fallback Vite copies from
@@ -369,7 +369,7 @@ git.
 ### `build-pages.cjs`
 
 Renders the documentation site GitHub Pages serves at `docs/` under the site address, today
-`https://centercoopmedia.github.io/eventrunner/docs/`. The Markdown in this repository is the only
+`https://eventrunner.org/docs/`. The Markdown in this repository is the only
 source; the HTML under `docs/docs/` is generated output and is committed.
 
 The site address is one value, in `scripts/lib/pages-site.cjs`: an https origin and a path base.
@@ -488,7 +488,7 @@ when it is done.
 
 ```sh
 VITE_DEMO_MODE=1 npm run build -w apps/web -- \
-  --base /eventrunner/demo/ --outDir /tmp/specimen-demo --emptyOutDir
+  --base /demo/ --outDir /tmp/specimen-demo --emptyOutDir
 PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node scripts/dev/capture-specimen.mjs \
   --dist /tmp/specimen-demo --out docs/plans/evidence/specimen
 ```
@@ -503,7 +503,7 @@ PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node scripts/dev/capture-specimen.mjs 
 | `--only <section id>` | capture one section, for example `specimen-controls`. |
 | `--scale <n>` | device scale factor. Default: 1. |
 | `--port <n>` | the port `--dist` is served on. Default: 8901. |
-| `--base-path <path>` | the path the build is served under. Default: `/eventrunner/demo/`. |
+| `--base-path <path>` | the path the build is served under. Default: `/demo/`. |
 
 Each file is named `<style>--<mode>--<width>.png`, and a section capture adds the section id. The
 book is a long page, so a full-page PNG at 1440 runs to about 2MB: `--scale 0.5` brings one under

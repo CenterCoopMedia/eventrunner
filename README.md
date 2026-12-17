@@ -6,17 +6,17 @@ A white-label event CMS for conferences and gatherings. Each client event gets i
 
 **Status:** Preparing for the first outside client, NC Local. Code and tests record what the app does. The [decision records](docs/adr/), starting with [ADR 0001](docs/adr/0001-event-platform-v1.md), record why; the [feature triage](docs/plans/2026-08-16-event-platform-v1-triage.md) records the v1 scope. Work is tracked on the [roadmap](docs/ROADMAP.md) and the [project board](https://github.com/orgs/CenterCoopMedia/projects/2). Milestones 1 to 4 and the public-site parity milestone are complete. The registration and pitch steppers ([ADR 0008](docs/adr/0008-registration-and-pitch-steppers.md)) are built. The client console is live at [console.eventrunner.org](https://console.eventrunner.org): a client opens one signup link, accepts the agreement, fills in setup, and the site builder makes their site with no keys, files or DNS ([ADR 0007](docs/adr/0007-client-console-self-serve-onboarding.md)). Sites are archived for seven days before they are deleted.
 
-Site: [centercoopmedia.github.io/eventrunner](https://centercoopmedia.github.io/eventrunner/)
-Documentation: [centercoopmedia.github.io/eventrunner/docs](https://centercoopmedia.github.io/eventrunner/docs/)
+Site: [eventrunner.org](https://eventrunner.org/)
+Documentation: [eventrunner.org/docs](https://eventrunner.org/docs/)
 Handbook: [wiki](https://github.com/CenterCoopMedia/eventrunner/wiki)
 
 ## Demos
 
 ### Static visitor preview
 
-[Open the static visitor preview](https://centercoopmedia.github.io/eventrunner/demo/). It is an NC Local past-event mock-up of the March 27, 2026 NC News & Information Summit in Raleigh. Its selected historical program includes eight named sessions, 25 public speakers, and documented partner roles. It does not reproduce the full agenda or represent an official NC Local site, endorsement, or future event. See the [historical content and sources](docs/nclocal-demo.md).
+[Open the static visitor preview](https://eventrunner.org/demo/). It is an NC Local past-event mock-up of the March 27, 2026 NC News & Information Summit in Raleigh. Its selected historical program includes eight named sessions, 25 public speakers, and documented partner roles. It does not reproduce the full agenda or represent an official NC Local site, endorsement, or future event. See the [historical content and sources](docs/nclocal-demo.md).
 
-The preview is read-only, needs no account, and has no admin panel. Sign-in, registration, ticket claims, email actions, the attendee directory, and calendar exports are disabled. Compare all six site styles in light or dark mode, or open the [specimen book](https://centercoopmedia.github.io/eventrunner/demo/#/specimen) for interface components.
+The preview is read-only, needs no account, and has no admin panel. Sign-in, registration, ticket claims, email actions, the attendee directory, and calendar exports are disabled. Compare all six site styles in light or dark mode, or open the [specimen book](https://eventrunner.org/demo/#/specimen) for interface components.
 
 ### Hosted admin/client demo
 

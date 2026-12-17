@@ -4,7 +4,7 @@
 /**
  * Static showcase build — the click-through demo published from GitHub Pages
  * at `demo/` under the site address in scripts/lib/pages-site.cjs (today
- * https://centercoopmedia.github.io/eventrunner/demo/).
+ * https://eventrunner.org/demo/).
  *
  * It is the ordinary `vite build` of apps/web with two switches thrown:
  *

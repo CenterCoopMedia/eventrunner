@@ -55,11 +55,11 @@ test('static demo metadata identifies the historical fixture and escapes source 
   assert.match(result, /name="twitter:description" content="Historical &quot;2026&quot; program"/);
 });
 
-test('defaults target the Pages subpath and docs/demo', () => {
+test('defaults target the custom domain and docs/demo', () => {
   const options = parseArgs([], {});
-  assert.equal(DEFAULT_BASE, '/eventrunner/demo/');
-  assert.equal(options.base, '/eventrunner/demo/');
-  assert.equal(options.origin, 'https://centercoopmedia.github.io');
+  assert.equal(DEFAULT_BASE, '/demo/');
+  assert.equal(options.base, '/demo/');
+  assert.equal(options.origin, 'https://eventrunner.org');
   assert.equal(options.out, DEFAULT_OUT);
   assert.equal(options.dryRun, false);
   assert.ok(DEFAULT_BASE.endsWith('/'));
@@ -70,7 +70,7 @@ test('the base and origin follow the Pages site address for both bases', () => {
   const custom = parseArgs([], { PAGES_BASE_URL: 'https://docs.eventrunner.org/' });
   assert.equal(custom.base, '/demo/');
   assert.equal(custom.origin, 'https://docs.eventrunner.org');
-  const project = parseArgs([], { PAGES_BASE_URL: '' });
+  const project = parseArgs([], { PAGES_BASE_URL: 'https://centercoopmedia.github.io/eventrunner/' });
   assert.equal(project.base, '/eventrunner/demo/');
   assert.equal(project.origin, 'https://centercoopmedia.github.io');
   // --base still wins over the address's own demo path.
@@ -222,8 +222,8 @@ test('listFilesRecursive: nested paths use forward slashes, missing dir is empty
 // build:demo` / `node scripts/build-demo.cjs --check`), the same as every
 // other end-to-end demo-build behavior this file's own header describes.
 
-test('the demo public URL is derived from GitHub Pages\' own origin', () => {
-  assert.equal(DEMO_ORIGIN, 'https://centercoopmedia.github.io');
+test('the demo public URL is derived from the committed site address', () => {
+  assert.equal(DEMO_ORIGIN, 'https://eventrunner.org');
 });
 
 test('main is exported as an async function, for the site-files write it now awaits', () => {

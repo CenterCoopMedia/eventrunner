@@ -129,7 +129,7 @@ test('Pages markup checks report missing required metadata', () => {
       path.join(root, 'docs', 'index.html'),
       '<html><head><title>Example</title></head><body></body></html>',
     );
-    assert.deepEqual(checkPages(root), [
+    assert.deepEqual(checkPages(root, PROJECT_PATH_SITE), [
       'docs/index.html: missing doctype',
       'docs/index.html: missing language',
       'docs/index.html: missing viewport',
@@ -168,8 +168,8 @@ test('Pages checks map the Eventrunner base and scan generated HTML', () => {
       `${generatedPage('Guide', `${SITE}docs/admin-guide/`)}<script src="/eventrunner/demo/assets/app.js"></script></body></html>`,
     );
 
-    assert.deepEqual(checkPages(root), []);
-    const resolved = localTargetPath(generated, '/eventrunner/docs/admin-guide/', root);
+    assert.deepEqual(checkPages(root, PROJECT_PATH_SITE), []);
+    const resolved = localTargetPath(generated, '/eventrunner/docs/admin-guide/', root, PROJECT_PATH_SITE.base);
     assert.equal(resolved.error, undefined);
     assert.equal(resolved.path, path.join(root, 'docs', 'docs', 'admin-guide'));
   });
@@ -240,11 +240,11 @@ test('links into the deploy-built demo are checked only once a local build exist
   withTempRoot((root) => {
     writeLanding(root, '<a href="./demo/">Demo</a><a href="./demo/#/specimen">Specimen</a><a href="./missing/">Missing</a>');
     // The Pages workflow builds docs/demo; a clean checkout has none.
-    assert.deepEqual(checkPages(root), ['docs/index.html: missing ./missing/']);
+    assert.deepEqual(checkPages(root, PROJECT_PATH_SITE), ['docs/index.html: missing ./missing/']);
 
     fs.mkdirSync(path.join(root, 'docs', 'demo'), { recursive: true });
     fs.writeFileSync(path.join(root, 'docs', 'demo', 'index.html'), '<html><body><script src="./assets/app.js"></script></body></html>');
-    assert.deepEqual(checkPages(root), [
+    assert.deepEqual(checkPages(root, PROJECT_PATH_SITE), [
       'docs/demo/index.html: missing ./assets/app.js',
       'docs/index.html: missing ./missing/',
     ]);
@@ -262,7 +262,7 @@ test('generated documentation pages require complete public metadata while the i
       '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"><meta name="description" content="Guide"><title>Guide</title><link rel="icon" type="image/svg+xml" href="../../favicon.svg"></head><body></body></html>',
     );
 
-    assert.deepEqual(checkPages(root), [
+    assert.deepEqual(checkPages(root, PROJECT_PATH_SITE), [
       'docs/docs/guide/index.html: missing canonical',
       'docs/docs/guide/index.html: missing og:title',
       'docs/docs/guide/index.html: missing og:description',
@@ -289,7 +289,7 @@ test('documentation checks reject unsafe and unsupported URL schemes', () => {
   withTempRoot((root) => {
     writeLanding(root, '<a href="javascript:alert(1)">Bad</a><a href="data:text/plain,unsafe">Data</a><a href="vbscript:msgbox(1)">VB</a><a href="ftp://example.test/file">FTP</a>');
 
-    assert.deepEqual(checkPages(root), [
+    assert.deepEqual(checkPages(root, PROJECT_PATH_SITE), [
       'docs/index.html: javascript:alert(1) (unsupported URL scheme: javascript:)',
       'docs/index.html: data:text/plain,unsafe (unsupported URL scheme: data:)',
       'docs/index.html: vbscript:msgbox(1) (unsupported URL scheme: vbscript:)',
@@ -303,7 +303,7 @@ test('documentation checks reject unsafe and unsupported URL schemes', () => {
 test('Pages checks reject unsupported root-relative paths', () => {
   withTempRoot((root) => {
     writeLanding(root, '<script src="/other-site/app.js"></script>');
-    assert.deepEqual(checkPages(root), [
+    assert.deepEqual(checkPages(root, PROJECT_PATH_SITE), [
       'docs/index.html: /other-site/app.js (unsupported root-relative path (expected /eventrunner/))',
     ]);
   });
@@ -314,7 +314,7 @@ test('Pages checks require index.html for relative directory links', () => {
     fs.mkdirSync(path.join(root, 'docs', 'guide'), { recursive: true });
     writeLanding(root, '<a href="guide/">Guide</a>');
 
-    assert.deepEqual(checkPages(root), ['docs/index.html: missing guide/']);
+    assert.deepEqual(checkPages(root, PROJECT_PATH_SITE), ['docs/index.html: missing guide/']);
   });
 });
 
@@ -333,7 +333,7 @@ test('Pages checks refuse a site link into the folders Pages does not serve', ()
 
     // The files stay in the repository, so only the link is wrong. A page
     // inside those folders is not served, so its own links are not refused.
-    assert.deepEqual(checkPages(root), [
+    assert.deepEqual(checkPages(root, PROJECT_PATH_SITE), [
       'docs/index.html: ./plans/plan.md (Pages does not serve docs/plans; link to the file on GitHub)',
       'docs/index.html: /eventrunner/pr-evidence/pr-1/ (Pages does not serve docs/pr-evidence; link to the file on GitHub)',
     ]);
@@ -352,7 +352,7 @@ test('Pages checks refuse raw source links even when the file is present in the 
       '<a href="../README.md">Repository overview</a>',
       '<a href="https://github.com/CenterCoopMedia/eventrunner/blob/main/docs/adr/decision.md">Decision on GitHub</a>',
     ].join(''));
-    assert.deepEqual(checkPages(root), [
+    assert.deepEqual(checkPages(root, PROJECT_PATH_SITE), [
       'docs/index.html: ./adr/decision.md (Pages does not serve docs/adr/decision.md; link to the file on GitHub)',
       'docs/index.html: ./DEPLOY_RUNBOOK.md (Pages does not serve docs/DEPLOY_RUNBOOK.md; link to the file on GitHub)',
       'docs/index.html: ../README.md (Pages does not serve README.md; link to the file on GitHub)',

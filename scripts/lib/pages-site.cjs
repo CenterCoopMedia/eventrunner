@@ -11,12 +11,12 @@
  * root-relative link, the demo's Vite base, and the checker's path mapping
  * move together.
  *
- * The committed default is the project path on github.io. A deploy can serve
- * the site from another address without a code change: set PAGES_BASE_URL
- * (in the Pages workflow, the repository variable of the same name). For the
- * custom domain that value is `https://eventrunner.org/`, which serves
- * from `/`. docs/DEPLOY_RUNBOOK.md §10 gives the order of the switch; setting
- * it before the domain is connected breaks every link on the live site.
+ * The committed default is the custom domain, `https://eventrunner.org/`,
+ * which serves from `/`. A deploy can serve the site from another address
+ * without a code change: set PAGES_BASE_URL (in the Pages workflow, the
+ * repository variable of the same name). docs/DEPLOY_RUNBOOK.md §10 gives the
+ * order of a domain change; a base that does not match the served address
+ * breaks every link on the live site.
  *
  * No dependencies: the documentation CI tier runs on the runner's Node with no
  * `npm ci`.
@@ -28,8 +28,8 @@
 /** The project's own GitHub Pages address. GitHub redirects it to a custom domain once one is set. */
 const GITHUB_PAGES_URL = 'https://centercoopmedia.github.io/eventrunner/';
 
-/** The address the committed site is built for. The custom domain is `https://eventrunner.org/`. */
-const DEFAULT_PAGES_BASE_URL = GITHUB_PAGES_URL;
+/** The address the committed site is built for. */
+const DEFAULT_PAGES_BASE_URL = 'https://eventrunner.org/';
 
 /**
  * Parse and check one site address.

@@ -6,17 +6,17 @@
   <title>ADR 0001: Event platform v1 — Event Runner</title>
   <meta name="description" content="Read ADR 0001: Event platform v1 in the Event Runner repository on GitHub.">
   <meta name="robots" content="noindex, follow">
-  <link rel="canonical" href="https://centercoopmedia.github.io/eventrunner/docs/decisions/0001-event-platform-v1/">
-  <link rel="icon" type="image/svg+xml" href="/eventrunner/favicon.svg">
-  <link rel="icon" type="image/png" sizes="32x32" href="/eventrunner/favicon-32.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/eventrunner/apple-touch-icon.png">
+  <link rel="canonical" href="https://eventrunner.org/docs/decisions/0001-event-platform-v1/">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Event Runner">
   <meta property="og:title" content="ADR 0001: Event platform v1 — Event Runner">
   <meta property="og:description" content="Read ADR 0001: Event platform v1 in the Event Runner repository on GitHub.">
-  <meta property="og:url" content="https://centercoopmedia.github.io/eventrunner/docs/decisions/0001-event-platform-v1/">
-  <meta property="og:image" content="https://centercoopmedia.github.io/eventrunner/og-default.png">
+  <meta property="og:url" content="https://eventrunner.org/docs/decisions/0001-event-platform-v1/">
+  <meta property="og:image" content="https://eventrunner.org/og-default.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -24,25 +24,25 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ADR 0001: Event platform v1 — Event Runner">
   <meta name="twitter:description" content="Read ADR 0001: Event platform v1 in the Event Runner repository on GitHub.">
-  <meta name="twitter:image" content="https://centercoopmedia.github.io/eventrunner/og-default.png">
+  <meta name="twitter:image" content="https://eventrunner.org/og-default.png">
   <meta name="twitter:image:alt" content="Event Runner guides">
   <meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#191a1c" media="(prefers-color-scheme: dark)">
 
-  <link rel="preload" href="/eventrunner/fonts/source-sans-3-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/eventrunner/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/eventrunner/tokens.css">
-  <link rel="stylesheet" href="/eventrunner/styles.css">
-  <link rel="stylesheet" href="/eventrunner/docs.css">
-  <script src="/eventrunner/scroll-regions.js" defer></script>
-  <script src="/eventrunner/docs-ui.js" defer></script>
+  <link rel="preload" href="/fonts/source-sans-3-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/docs.css">
+  <script src="/scroll-regions.js" defer></script>
+  <script src="/docs-ui.js" defer></script>
 </head>
 <body class="docs-site">
   <a class="skip-link" href="#main">Skip to content</a>
 
   <div class="wrap">
     <header class="site-header">
-      <a class="brand" href="/eventrunner/">
+      <a class="brand" href="/">
         <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
           <g transform="scale(0.4)" stroke-linecap="round" stroke-linejoin="round">
             <path d="M7 44h7 M8 50h4" fill="none" stroke="rgb(var(--color-accent-rgb))" stroke-width="3.5"/>
@@ -64,16 +64,16 @@
         </span>
       </a>
       <nav aria-label="Site">
-        <a href="/eventrunner/features/">Features</a>
-        <a href="/eventrunner/how-it-works/">How it works</a>
-        <a href="/eventrunner/docs/" aria-current="location">Guides</a>
-        <a href="/eventrunner/project/">About</a>
-        <a class="btn nav-cta" href="/eventrunner/demo/">Try the demo</a>
+        <a href="/features/">Features</a>
+        <a href="/how-it-works/">How it works</a>
+        <a href="/docs/" aria-current="location">Guides</a>
+        <a href="/project/">About</a>
+        <a class="btn nav-cta" href="/demo/">Try the demo</a>
       </nav>
     </header>
       <nav class="breadcrumbs" aria-label="Breadcrumb">
         <ol>
-        <li><a href="/eventrunner/">Home</a></li>
+        <li><a href="/">Home</a></li>
         <li><span aria-current="page">ADR 0001: Event platform v1</span></li>
         </ol>
       </nav>
@@ -83,19 +83,19 @@
       <p>Architecture decisions, deployment instructions, and contributor records stay with the source code. Event organizers and attendees can use the guides on this site.</p>
       <div class="handoff-actions">
         <a class="btn" href="https://github.com/CenterCoopMedia/eventrunner/blob/main/docs/adr/0001-event-platform-v1.md">Read this document on GitHub</a>
-        <a class="btn btn-ghost" href="/eventrunner/docs/">Browse the guides</a>
+        <a class="btn btn-ghost" href="/docs/">Browse the guides</a>
       </div>
     </main>
     <footer class="site-footer">
       <div>
-        <a class="footer-brand" href="/eventrunner/"><strong>Event Runner</strong></a>
+        <a class="footer-brand" href="/"><strong>Event Runner</strong></a>
         <p>Built and supported by the Center for Cooperative Media at Montclair State University.</p>
       </div>
       <nav class="footer-links" aria-label="Footer">
-        <a href="/eventrunner/support/">Support</a>
-        <a href="/eventrunner/privacy/">Privacy</a>
-        <a href="/eventrunner/terms-of-service/">Terms</a>
-        <a href="/eventrunner/project/">About the project</a>
+        <a href="/support/">Support</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms-of-service/">Terms</a>
+        <a href="/project/">About the project</a>
       </nav>
     </footer>
   </div>

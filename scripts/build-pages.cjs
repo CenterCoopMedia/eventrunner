@@ -52,7 +52,12 @@ const {
   pagesInOrder,
   routesBySource,
 } = require('./lib/pages-manifest.cjs');
-const { GITHUB_PAGES_URL, pagesSite, parsePagesBaseUrl } = require('./lib/pages-site.cjs');
+const {
+  DEFAULT_PAGES_BASE_URL,
+  GITHUB_PAGES_URL,
+  pagesSite,
+  parsePagesBaseUrl,
+} = require('./lib/pages-site.cjs');
 const { LANDING_PAGES } = require('./lib/pages-public-files.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -316,9 +321,9 @@ function themeColorProblems(landingHtml) {
  * repository becomes an absolute GitHub URL, and is reported so a reviewer
  * can see which links leave the documentation site.
  *
- * A link to the project's github.io address is moved to the configured site
- * address, so a rendered page never sends a reader through the redirect
- * GitHub adds once a custom domain is set.
+ * A link to the project's github.io address or to the committed default
+ * address is moved to the configured site address, so a rendered page never
+ * sends a reader through GitHub's redirect or to a domain the site has left.
  *
  * @param {{ source: string, routes: Map<string,string>, departures: Array, errors: Array,
  *           site?: ReturnType<typeof pagesSite> }} context
@@ -330,8 +335,8 @@ function linkResolver({ source, routes, departures, errors, site = pagesSite() }
     if (target === '' || target.startsWith('#')) return target;
 
     if (EXTERNAL_SCHEME_RE.test(target)) {
-      if (target.startsWith(GITHUB_PAGES_URL)) {
-        return `${site.url}${target.slice(GITHUB_PAGES_URL.length)}`;
+      for (const known of [GITHUB_PAGES_URL, DEFAULT_PAGES_BASE_URL]) {
+        if (target.startsWith(known)) return `${site.url}${target.slice(known.length)}`;
       }
       // A link that already points at a GitHub blob page for a document
       // this site publishes is rewritten to the published route: raw blob
