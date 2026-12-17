@@ -197,12 +197,17 @@ async function applyDeleteSpeaker({ db, speakerId, soft = false, actor, now = Da
         throw err;
       }
 
-      for (const session of [...sessions, ...drafts]) {
-        tx.set(
-          session.ref,
-          { speakerIds: session.speakerIds.filter((id) => id !== speakerId) },
-          { merge: true },
-        );
+      for (const session of sessions) {
+        tx.set(session.ref, { speakerIds: session.speakerIds.filter((id) => id !== speakerId) }, { merge: true });
+      }
+      // A draft's stamp moves with its content (#1790): a publish bound to
+      // the stamp the admin saw stops rather than publishing this change.
+      for (const draft of drafts) {
+        tx.set(draft.ref, {
+          speakerIds: draft.speakerIds.filter((id) => id !== speakerId),
+          updatedAt: at,
+          updatedBy: actor.email,
+        }, { merge: true });
       }
       // Both halves of the pair in the same commit (seam #3). A `uid` that
       // names an account which no longer exists clears nothing rather than

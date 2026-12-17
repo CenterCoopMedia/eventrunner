@@ -1,10 +1,18 @@
 'use strict';
 
 const { badRequest, internal, sendError } = require('../core/errors.cjs');
-const { matchesConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { ConfirmationConflict } = require('../core/confirmation.cjs');
 const { internals, isValidDocId, logAdminAction } = require('./store.cjs');
 
-async function publishMenuOrder({ db, ids, queueRef, actor, now, log, publish, res, expectedVersion }) {
+/** Whether `reviewed` names exactly these positions, as plain values (#1790). */
+function sameOrder(reviewed, current) {
+  if (!reviewed || typeof reviewed !== 'object' || Array.isArray(reviewed)) return false;
+  const ids = Object.keys(current);
+  return Object.keys(reviewed).length === ids.length
+    && ids.every((id) => Object.hasOwn(reviewed, id) && reviewed[id] === current[id]);
+}
+
+async function publishMenuOrder({ db, ids, queueRef, actor, now, log, publish, res, reviewedOrder }) {
   if (!Array.isArray(ids) || !ids.length || !ids.every(isValidDocId) || new Set(ids).size !== ids.length) {
     return badRequest(res, 'The menu order could not be read. Refresh the page and try again.');
   }
@@ -23,17 +31,27 @@ async function publishMenuOrder({ db, ids, queueRef, actor, now, log, publish, r
       const snapshots = [...live.docs, ...drafts.docs];
       const storedIds = new Set(snapshots.map((doc) => doc.id));
       if (storedIds.size !== ids.length || ids.some((id) => !storedIds.has(id))) return 'menu-list-changed';
-      const orderOf = ({ docs }) => Object.fromEntries(docs.map((doc) => [doc.id, doc.data().order ?? null]));
-      if (!matchesConfirmationWhenSent(expectedVersion, orderOf(live), orderOf(drafts))) return 'stale';
-
       const changed = snapshots.filter((doc) => doc.data().order !== positions.get(doc.id));
+      // Already in this order: the same success, with nothing written.
+      if (!changed.length) return { changed: false, results: {} };
+      // The browser sends the positions it showed, live and draft, so a
+      // reorder made in another tab is not overwritten unseen.
+      const orderOf = ({ docs }) => Object.fromEntries(docs.map((doc) => [doc.id, doc.data().order ?? null]));
+      if (reviewedOrder !== undefined && !(sameOrder(reviewedOrder?.live, orderOf(live))
+        && sameOrder(reviewedOrder?.drafts, orderOf(drafts)))) return 'stale';
       const published = live.docs.filter((doc) => doc.data().order !== positions.get(doc.id)).map((doc) => doc.id);
       // Reserve one write for the publish record. The order is committed as a unit.
       if (changed.length + 1 > internals.MAX_WRITES_PER_BATCH) return 'menu-too-large';
-      for (const doc of changed) tx.update(doc.ref, { order: positions.get(doc.id) });
-      if (!published.length) return { changed: changed.length > 0, results: {} };
-
       const timestamp = new Date(now());
+      // A draft's stamp moves with its content (#1790), so a page publish
+      // bound to the stamp it showed does not go out with an order it did not.
+      const draftIds = new Set(drafts.docs.map((doc) => doc.ref.path));
+      for (const doc of changed) {
+        const stamp = draftIds.has(doc.ref.path) ? { updatedAt: timestamp, updatedBy: actor.email } : {};
+        tx.update(doc.ref, { order: positions.get(doc.id), ...stamp });
+      }
+      if (!published.length) return { changed: true, results: {} };
+
       const progress = { cmsPages: { published, skipped: [], chunksCommitted: 1 } };
       tx.create(queueRef, {
         status: 'done', menuOrder: true, request: { cmsPages: published }, progress, plannedChunks: 1,

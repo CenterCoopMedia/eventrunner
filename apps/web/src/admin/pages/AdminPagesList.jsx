@@ -273,9 +273,8 @@ export default function AdminPagesList() {
     setNotice(null);
     setResume(null);
     try {
-      // Only the pages with something to publish: cmsPublish republishes any
-      // doc that has a draft, bumping its revision, so sending clean pages
-      // would churn revisions for no change.
+      // Only the pages with something to publish. cmsPublish skips a clean
+      // page that is already live, so this keeps the result to real changes.
       const response = await publish({
         collection: 'cmsPages',
         docIds: ids,
