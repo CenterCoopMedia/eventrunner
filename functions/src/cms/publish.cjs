@@ -244,6 +244,10 @@ function createCmsPublishHandler({
         const { status, progress } = current.data() || {};
         if (status === 'running' || status === 'done') return { status };
         const cmsSchedule = remainingPublishIds(request.cmsSchedule ?? [], progress?.cmsSchedule);
+        // A skipped session could leave its child published without its
+        // parent, so a session edited since the stamps stops the resume
+        // instead; publishing again from the list builds a fresh set (#1790).
+        if (cmsSchedule.length && !await draftStampsMatch(db, { cmsSchedule }, reviewedAt)) return { status: 'stale' };
         const refusal = await structuralRefusal({ db }, { cmsSchedule });
         if (refusal) return { status: 'refused', refusal };
         tx.set(queueRef, {
@@ -255,6 +259,7 @@ function createCmsPublishHandler({
         return { status: 'claimed' };
       });
       if (claim.status === 'refused') return badRequest(res, claim.refusal);
+      if (claim.status === 'stale') return sendError(res, 409, 'stale-confirmation', DRAFTS_CHANGED);
       if (claim.status === 'done') {
         const latest = (await queueRef.get()).data() || {};
         return res.status(200).json({ queueId: queueRef.id, status: 'done', results: latest.progress || {} });

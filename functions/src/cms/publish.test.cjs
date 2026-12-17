@@ -801,6 +801,24 @@ test('a publish or menu order without the shown stamps is refused before anythin
   assert.equal(db.writes.length, 0);
 });
 
+// Issue #1790: skipping an edited session could publish its child without
+// it, so a resume with an edited session stops instead.
+test('a resume stops when a session in it changed since the stamps', async () => {
+  const db = parentAndChildDb();
+  await db.collection('cmsPublishQueue').doc('q1').set({
+    status: 'failed',
+    request: { cmsSchedule: ['session-parent', 'session-clinic'] },
+    reviewedAt: { cmsSchedule: { 'session-parent': 1, 'session-clinic': null } },
+    progress: {},
+  });
+  const res = fakeRes();
+  await createCmsPublishHandler({ ...deps(db), env: {} })(req({ body: { queueId: 'q1' } }), res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.code, 'stale-confirmation');
+  assert.equal(db.read('cmsPublishQueue', 'q1').status, 'failed');
+  assert.deepEqual(db.ids('cmsSchedule'), []);
+});
+
 test('a resume re-checks the parent rule against the world as it is now', async () => {
   const db = parentAndChildDb();
   const failed = db.collection('cmsPublishQueue').doc('q1');
