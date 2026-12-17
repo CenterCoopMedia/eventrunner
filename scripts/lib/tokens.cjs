@@ -221,7 +221,19 @@ function colorTokensFromPalettes(palettes, tokens) {
  * @param {object} tokens loadTokens() result
  */
 function resolveColorTokens(theme, tokens) {
-  return colorTokensFromPalettes(resolveThemePalettes(theme), tokens);
+  const colors = colorTokensFromPalettes(resolveThemePalettes(theme), tokens);
+  // A style's remap of a tier 3 colour replaces its alias in the mode
+  // blocks. Written on :root, it lost to them (#2080).
+  for (const [name, value] of Object.entries(resolvePresetTokens(theme))) {
+    if (!isColorToken(name) || !colors.names.includes(name)) continue;
+    for (const mode of THEME_MODES) colors.values[mode][name] = value;
+  }
+  return colors;
+}
+
+/** A colour token: its value is an RGB triple or an alias of one, set per mode. */
+function isColorToken(name) {
+  return name.endsWith('-rgb');
 }
 
 /**
@@ -600,7 +612,8 @@ function rootBlock(theme, tokens) {
       'An option remaps existing tier 2 and tier 3 tokens and never adds a ' +
       'property name (brief §3.4), so every name here is declared above.',
     );
-    for (const [name, value] of Object.entries(presetTokens)) push(name, value);
+    // Colour remaps ride in the mode blocks (resolveColorTokens).
+    for (const [name, value] of Object.entries(presetTokens)) if (!isColorToken(name)) push(name, value);
     for (const [name, value] of Object.entries(componentStacks)) push(name, value);
   }
 

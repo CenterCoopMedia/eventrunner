@@ -63,6 +63,13 @@ describe('buildRuntimeThemeCss', () => {
     expect(declared.at(-1)).toBe("'Karrik', 'karrik fallback', 'Arial Black', Impact, sans-serif");
   });
 
+  it("writes a style's colour remap, and its reset, in the mode blocks where the alias is (issue 2080)", () => {
+    const rule = (css) => screenModeBlocks(css).map((block) => /--pull-quote-rule-rgb: ([^;]+);/.exec(block)?.[1]);
+    expect(rule(buildRuntimeThemeCss({ preset: 'civic' }))).toEqual(['var(--rule-hairline-rgb)', 'var(--rule-hairline-rgb)']);
+    // Switching to a style that does not remap it restores the contract's alias.
+    expect(rule(buildRuntimeThemeCss({ preset: 'atlas' }))).toEqual(['var(--rule-strong-rgb)', 'var(--rule-strong-rgb)']);
+  });
+
   it('derives a dark block from a document that names one palette', () => {
     const css = buildRuntimeThemeCss({
       colors: { surface: hex('F7F7F5'), ink: hex('16212C'), primary: hex('155E75') },
