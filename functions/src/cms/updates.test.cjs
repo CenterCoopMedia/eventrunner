@@ -87,7 +87,7 @@ function fakeStore() {
     writes,
     deletes,
     logs,
-    async writeDraft(args) { writes.push(args); },
+    async writeDraft(args) { writes.push(args); return { savedAt: args.now() }; },
     async deleteBoth(args) {
       deletes.push(args);
       const has = (path) => Boolean(args.db?.docs?.has(path));
@@ -265,7 +265,7 @@ test('cmsSaveUpdate writes the DRAFT collection only', async () => {
   const res = fakeRes();
   await createSaveUpdateHandler(d)(adminReq({ id: 'venue-change', update: validUpdate() }), res);
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body, { id: 'venue-change', status: 'dirty' });
+  assert.deepEqual(res.body, { id: 'venue-change', status: 'dirty', savedAt: 1700000000000 });
   const write = d.store.writes[0];
   assert.equal(write.collection, 'cmsUpdates');
   assert.equal(write.docId, 'venue-change');
@@ -545,7 +545,7 @@ test('a future publishAt never gates publish: the saved draft goes live at once'
   // scheduling, and nothing in the publish path reads it.
   const { makeFakeDb } = require('./firestoreFake.cjs');
   const store = require('./store.cjs');
-  const { createCmsPublishHandler } = require('./publish.cjs');
+  const { createStampedPublishHandler } = require('./publishStampsFake.cjs');
   const db = makeFakeDb({ 'config/bootstrap': BOOTSTRAP_DOC });
   const d = { ...deps(), db, store };
   const nextYear = new Date(1700000000000 + 365 * 24 * 60 * 60 * 1000).toISOString();
@@ -557,7 +557,7 @@ test('a future publishAt never gates publish: the saved draft goes live at once'
   assert.equal(db.read('cmsUpdates_drafts', 'next-year').status, 'dirty');
 
   res = fakeRes();
-  await createCmsPublishHandler(d)(adminReq({ collection: 'cmsUpdates', docIds: ['next-year'] }, STAFF_TOKEN), res);
+  await createStampedPublishHandler(d)(adminReq({ collection: 'cmsUpdates', docIds: ['next-year'] }, STAFF_TOKEN), res);
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body.results.cmsUpdates.published, ['next-year']);
   const live = db.read('cmsUpdates', 'next-year');
@@ -620,7 +620,7 @@ test('cmsSaveUpdate refuses a bad category with 400 naming the field and writes 
 test('a category and the featured flag survive a save and a publish, into the live doc and its history', async () => {
   const { makeFakeDb } = require('./firestoreFake.cjs');
   const store = require('./store.cjs');
-  const { createCmsPublishHandler } = require('./publish.cjs');
+  const { createStampedPublishHandler } = require('./publishStampsFake.cjs');
   const db = makeFakeDb({ 'config/bootstrap': BOOTSTRAP_DOC });
   const d = { ...deps(), db, store };
 
@@ -633,7 +633,7 @@ test('a category and the featured flag survive a save and a publish, into the li
   assert.equal(db.read('cmsUpdates_drafts', 'tagged').category, 'Travel');
 
   res = fakeRes();
-  await createCmsPublishHandler(d)(adminReq({ collection: 'cmsUpdates', docIds: ['tagged'] }, STAFF_TOKEN), res);
+  await createStampedPublishHandler(d)(adminReq({ collection: 'cmsUpdates', docIds: ['tagged'] }, STAFF_TOKEN), res);
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body.results.cmsUpdates.published, ['tagged']);
   const live = db.read('cmsUpdates', 'tagged');

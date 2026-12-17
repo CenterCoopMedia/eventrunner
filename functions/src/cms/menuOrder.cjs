@@ -36,7 +36,7 @@ async function publishMenuOrder({ db, ids, queueRef, actor, now, log, publish, r
       // The browser sends the positions it showed, live and draft, so a
       // reorder made in another tab is not overwritten unseen.
       const orderOf = ({ docs }) => Object.fromEntries(docs.map((doc) => [doc.id, doc.data().order ?? null]));
-      if (reviewedOrder !== undefined && !(sameOrder(reviewedOrder?.live, orderOf(live))
+      if (!(sameOrder(reviewedOrder?.live, orderOf(live))
         && sameOrder(reviewedOrder?.drafts, orderOf(drafts)))) return 'stale';
       const published = live.docs.filter((doc) => doc.data().order !== positions.get(doc.id)).map((doc) => doc.id);
       // Reserve one write for the publish record. The order is committed as a unit.

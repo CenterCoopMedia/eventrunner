@@ -103,6 +103,8 @@ test.describe.serial('CMS edit -> publish -> public visibility', () => {
     const published = await callFunction('cmsPublish', {
       collection: 'cmsContent',
       docIds: ['hero__subtitle'],
+      // The stamp the save returned (#1790).
+      reviewedAt: { cmsContent: { hero__subtitle: updated.body.savedAt } },
     }, idToken);
     publishFinishedAt = Date.now();
     expect(published.status, `cmsPublish answered 200 (${JSON.stringify(published.body)})`).toBe(200);

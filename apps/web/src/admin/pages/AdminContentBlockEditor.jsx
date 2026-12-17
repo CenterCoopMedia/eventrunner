@@ -92,6 +92,7 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 import { blockEditorPath, pageSectionPath } from '../../lib/adminPaths.js';
 import { useEditHoldCanSave, useShownWhenHeld } from '../editHoldContext.js';
 import { EditHold } from '../editHold.jsx';
+import { savedStamp } from '../publishStamps.js';
 
 // Quill stays outside both the public entry and the general content-editor
 // route. It loads only when the registry says this particular field is rich
@@ -853,6 +854,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       const publishResponse = await call('cmsPublish', {
         collection: 'cmsContent',
         docIds: [docId],
+        reviewedAt: savedStamp('cmsContent', docId, response),
       });
       if (!mountedRef.current) return;
       reportPublish(publishResponse, [docId]);

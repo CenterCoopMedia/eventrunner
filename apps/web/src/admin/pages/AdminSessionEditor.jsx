@@ -61,6 +61,7 @@ import {
 } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useCommandRecent } from '../commandMenuRecents.js';
+import { reviewedAt, savedStamp } from '../publishStamps.js';
 
 const EMPTY = {
   id: '',
@@ -513,7 +514,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
         fields.speakerIds = nextForm.speakerIds;
       }
       const expected = creating ? undefined : editConflict.expected(Object.keys(fields));
-      await call(endpoint, {
+      const saved = await call(endpoint, {
         collection: 'cmsSchedule',
         docId,
         fields,
@@ -540,7 +541,15 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
         // this edit, so publishing from it can include an unrelated draft.
         const publishRow = { id: docId, current: fields };
         const ids = publishSetForSession(publishRow, rows);
-        const response = await call('cmsPublish', { collection: 'cmsSchedule', docIds: ids });
+        // This session's stamp is the one its save returned; a parent in the
+        // set is published as the list shows it (#1790).
+        const stamps = {
+          cmsSchedule: {
+            ...reviewedAt('cmsSchedule', ids, rows).cmsSchedule,
+            ...savedStamp('cmsSchedule', docId, saved).cmsSchedule,
+          },
+        };
+        const response = await call('cmsPublish', { collection: 'cmsSchedule', docIds: ids, reviewedAt: stamps });
         const verdict = summarizePublish(response, 'cmsSchedule', ids, 'sessions');
         if (!verdict.ok) throw new Error(verdict.message);
         message = verdict.message;

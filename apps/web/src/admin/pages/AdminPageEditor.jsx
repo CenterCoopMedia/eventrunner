@@ -68,6 +68,7 @@ import {
   templateLayout,
 } from 'shared/pageTemplates';
 import { summarizePublish } from '../publishResult.js';
+import { savedStamp } from '../publishStamps.js';
 import {
   CheckboxField,
   DestructiveConfirm,
@@ -818,6 +819,7 @@ function PageEditor({ mode, block, onCreated }) {
       const response = await call('cmsPublish', {
         collection: 'cmsPages',
         docIds: [payload.id],
+        reviewedAt: savedStamp('cmsPages', payload.id, saved),
       });
       reportPublish(response, [payload.id]);
     } catch (err) {

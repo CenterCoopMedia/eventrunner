@@ -17,6 +17,7 @@ import { EditHold } from '../editHold.jsx';
 import { useEditHoldCanSave } from '../editHoldContext.js';
 import { MAX_CREDIT_LENGTH } from 'shared/imageCaption';
 import { REPLACED_IMAGE_NOTE, dropsDarkImage, replacedImageText, replacedImageTranslations, replacesStoredImage } from '../imageReplacement.js';
+import { savedStamp } from '../publishStamps.js';
 import DroppedDarkImageNote from './DroppedDarkImageNote.jsx';
 
 // Both entry points edit cmsContent/hero__<field>. Theme configuration never
@@ -153,7 +154,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
         return;
       }
       const docId = response.docId ?? `hero__${field}`;
-      const result = await call('cmsPublish', { collection: 'cmsContent', docIds: [docId] });
+      const result = await call('cmsPublish', { collection: 'cmsContent', docIds: [docId], reviewedAt: savedStamp('cmsContent', docId, response) });
       const verdict = summarizePublish(result, 'cmsContent', [docId]);
       if (!verdict.ok) throw new Error(verdict.message);
       setStatus(verdict.message);

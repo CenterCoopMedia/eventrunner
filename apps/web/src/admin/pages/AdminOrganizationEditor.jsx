@@ -40,6 +40,7 @@ import {
 } from '../organizationDoc.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import { savedStamp } from '../publishStamps.js';
 import OrganizationRepresentatives from '../components/OrganizationRepresentatives.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import ImagePicker from '../components/media/ImagePicker.jsx';
@@ -274,9 +275,10 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
     let stage = 'save';
     try {
       let id = docId;
+      let saved;
       if (creating) {
         id = form.slug;
-        await call('cmsCreateContent', { ...body, docId: id });
+        saved = await call('cmsCreateContent', { ...body, docId: id });
         if (isCurrentRecord()) adopt(fields);
         // Created: this form never creates again, and the page moves to the
         // record's own address before the publish runs.
@@ -290,7 +292,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       } else {
         editConflict.refuseReverts(fields, row?.current);
         const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
-        await call('cmsUpdateContent', { ...body, docId: id, ...(expected ? { expected } : {}) });
+        saved = await call('cmsUpdateContent', { ...body, docId: id, ...(expected ? { expected } : {}) });
         if (isCurrentRecord()) {
           merge(fields);
           editConflict.clear();
@@ -302,7 +304,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
         stage = 'publish';
-        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [id] });
+        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [id], reviewedAt: savedStamp(COLLECTION, id, saved) });
         const verdict = summarizePublish(response, COLLECTION, [id], 'organizations');
         if (!verdict.ok) throw new Error(verdict.message);
         message = verdict.message;

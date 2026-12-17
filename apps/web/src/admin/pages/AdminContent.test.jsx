@@ -550,7 +550,7 @@ describe('creating and editing a block', () => {
     sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
     sources.cmsContent_drafts = [BODY_BLOCK_DRAFT];
     fetch
-      .mockResolvedValueOnce(okResponse({ docId: 'intro__body', status: 'dirty' }))
+      .mockResolvedValueOnce(okResponse({ docId: 'intro__body', status: 'dirty', savedAt: 1790000000000 }))
       .mockResolvedValueOnce(
         okResponse({
           queueId: 'q1',
@@ -565,7 +565,8 @@ describe('creating and editing a block', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(urlOf(0)).toMatch(/\/cmsUpdateContent$/);
     expect(urlOf(1)).toMatch(/\/cmsPublish$/);
-    expect(bodyOf(1)).toEqual({ collection: 'cmsContent', docIds: ['intro__body'] });
+    // The stamp the save returned (#1790).
+    expect(bodyOf(1)).toEqual({ collection: 'cmsContent', docIds: ['intro__body'], reviewedAt: { cmsContent: { intro__body: 1790000000000 } } });
     expect(await screen.findByText('Published.', { selector: 'p[role="status"]' })).toBeInTheDocument();
   });
 

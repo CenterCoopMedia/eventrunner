@@ -690,7 +690,7 @@ describe('restoring a version', () => {
         },
       ],
       others: {
-        cmsUpdateContent: { status: 'dirty' },
+        cmsUpdateContent: { status: 'dirty', savedAt: 1790000000000 },
         cmsPublish: { queueId: 'q1', status: 'done', results: { cmsContent: { published: ['hero__subtitle'], skipped: [] } } },
       },
     });
@@ -715,7 +715,10 @@ describe('restoring a version', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish now' }));
     await waitFor(() => expect(screen.getByText('Published.')).toBeInTheDocument());
-    expect(callMock).toHaveBeenCalledWith('cmsPublish', { collection: 'cmsContent', docIds: ['hero__subtitle'] });
+    // The restored draft's stamp, from the save's answer (#1790).
+    expect(callMock).toHaveBeenCalledWith('cmsPublish', {
+      collection: 'cmsContent', docIds: ['hero__subtitle'], reviewedAt: { cmsContent: { hero__subtitle: 1790000000000 } },
+    });
     await waitFor(() => expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('Version 3'));
   });
 

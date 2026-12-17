@@ -7,6 +7,7 @@ const {
   createCmsPublishHandler,
   createGetPublishQueueHandler,
 } = require('./publish.cjs');
+const { createStampedPublishHandler } = require('./publishStampsFake.cjs');
 const { makeFakeDb: makeBareFakeDb } = require('./firestoreFake.cjs');
 const { writeDraft } = require('./store.cjs');
 
@@ -87,7 +88,7 @@ test('publishing a draft requires the reviewed stamp when one is supplied', asyn
   const savedAt = new Date('2026-12-01T10:05:00Z');
   const changed = { text: 'Replacement heading', blockType: 'text', visible: true, status: 'dirty', updatedAt: savedAt };
   const db = makeFakeDb({ 'cmsContent_drafts/home__title': changed });
-  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
+  const handler = createStampedPublishHandler({ ...deps(db), env: {} });
   async function publish(stamp) {
     const res = fakeRes();
     await handler(req({ body: {
@@ -115,7 +116,7 @@ test('publishing the same draft again, or twice at once, publishes it once', asy
   const history = (db) => db.ids('cmsVersionHistory').length;
 
   const db = makeFakeDb({ 'cmsContent_drafts/home__title': draft });
-  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
+  const handler = createStampedPublishHandler({ ...deps(db), env: {} });
   const first = fakeRes();
   await handler(req({ body }), first);
   const again = fakeRes();
@@ -126,7 +127,7 @@ test('publishing the same draft again, or twice at once, publishes it once', asy
   assert.equal(history(db), 1);
 
   const raced = makeFakeDb({ 'cmsContent_drafts/home__title': draft });
-  const racing = createCmsPublishHandler({ ...deps(raced), env: {} });
+  const racing = createStampedPublishHandler({ ...deps(raced), env: {} });
   const a = fakeRes();
   const b = fakeRes();
   await Promise.all([racing(req({ body }), a), racing(req({ body }), b)]);
@@ -147,7 +148,7 @@ test('menu order changes only positions, even if a page editor saves with an old
     'cmsPages_drafts/page': draftPage, 'cmsPages_drafts/future': draftOnly,
     'config/event': { comingSoon: true },
   });
-  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
+  const handler = createStampedPublishHandler({ ...deps(db), env: {} });
   const res = fakeRes();
   const body = { menuOrder: ['link', 'future', 'page'], requestId: REQUEST_ID };
   await handler(req({ body }), res);
@@ -185,7 +186,7 @@ test('menu order already in place writes nothing; a changed order is refused whe
   };
   const shown = { live: { a: 0, b: 1 }, drafts: { a: 0 } };
   const db = makeFakeDb(seed);
-  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
+  const handler = createStampedPublishHandler({ ...deps(db), env: {} });
   const same = fakeRes();
   await handler(req({ body: { menuOrder: ['a', 'b'], requestId: REQUEST_ID, reviewedOrder: shown } }), same);
   assert.equal(same.statusCode, 200);
@@ -207,7 +208,7 @@ test('menu order already in place writes nothing; a changed order is refused whe
 test('menu order refuses an incomplete list before changing any page', async () => {
   const db = makeFakeDb({ 'cmsPages/first': { order: 0 }, 'cmsPages_drafts/new-page': { order: 1 } });
   const res = fakeRes();
-  await createCmsPublishHandler({ ...deps(db), env: {} })(
+  await createStampedPublishHandler({ ...deps(db), env: {} })(
     req({ body: { menuOrder: ['first'], requestId: REQUEST_ID } }), res,
   );
   assert.equal(res.statusCode, 409);
@@ -218,7 +219,7 @@ test('menu order refuses an incomplete list before changing any page', async () 
 test('menu order logs changes to draft-only pages without starting a public publish', async () => {
   const db = makeFakeDb({ 'cmsPages_drafts/first': { order: 0 }, 'cmsPages_drafts/second': { order: 1 } });
   const res = fakeRes();
-  await createCmsPublishHandler({ ...deps(db), env: {} })(
+  await createStampedPublishHandler({ ...deps(db), env: {} })(
     req({ body: { menuOrder: ['second', 'first'], requestId: REQUEST_ID } }), res,
   );
   assert.equal(res.statusCode, 200);
@@ -233,7 +234,7 @@ test('cmsPublish { collection, docIds } publishes, marks the queue row done, and
     'cmsContent_drafts/hero__title': { value: 'v1', visible: true, status: 'dirty', basedOnRevision: null },
   });
   const res = fakeRes();
-  await createCmsPublishHandler(deps(db))(
+  await createStampedPublishHandler(deps(db))(
     req({ body: { collection: 'cmsContent', docIds: ['hero__title'] } }),
     res,
   );
@@ -259,7 +260,7 @@ test('cmsPublish accepts a new request ID and refuses to overwrite its row', asy
     'cmsContent_drafts/first': { value: 'one', status: 'dirty' },
     'cmsContent_drafts/second': { value: 'two', status: 'dirty' },
   });
-  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
+  const handler = createStampedPublishHandler({ ...deps(db), env: {} });
   const body = { collection: 'cmsContent', requestId: REQUEST_ID };
   const first = fakeRes();
   await handler(req({ body: { ...body, docIds: ['first'], requestedBy: USER.email } }), first);
@@ -282,7 +283,7 @@ test('cmsPublish accepts a new request ID and refuses to overwrite its row', asy
 
 test('cmsPublish validates new request IDs and keeps them separate from resume', async () => {
   const db = makeFakeDb();
-  const handler = createCmsPublishHandler(deps(db));
+  const handler = createStampedPublishHandler(deps(db));
   for (const body of [
     { requestId: null },
     { requestId: 'queue/other' },
@@ -304,7 +305,7 @@ test('cmsPublish { all: true } publishes every dirty draft across collections, s
     'cmsPages_drafts/home': { label: 'Home', visible: true, status: 'dirty' },
   });
   const res = fakeRes();
-  await createCmsPublishHandler(deps(db))(req({ body: { all: true } }), res);
+  await createStampedPublishHandler(deps(db))(req({ body: { all: true } }), res);
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body.results.cmsContent.published, ['a']);
   assert.deepEqual(res.body.results.cmsPages.published, ['home']);
@@ -317,7 +318,7 @@ test('cmsPublish { all: true } publishes every dirty draft across collections, s
 test('cmsPublish { all: true } with nothing dirty is a no-op: no queue row', async () => {
   const db = makeFakeDb({ 'cmsContent_drafts/a': { value: '1', visible: true, status: 'clean' } });
   const res = fakeRes();
-  await createCmsPublishHandler(deps(db))(req({ body: { all: true } }), res);
+  await createStampedPublishHandler(deps(db))(req({ body: { all: true } }), res);
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, { queueId: null, status: 'done', results: {} });
   assert.equal(db.ids('cmsPublishQueue').length, 0);
@@ -325,7 +326,7 @@ test('cmsPublish { all: true } with nothing dirty is a no-op: no queue row', asy
 
 test('cmsPublish → 400 on unknown collection or bad docIds', async () => {
   const db = makeFakeDb();
-  const handler = createCmsPublishHandler(deps(db));
+  const handler = createStampedPublishHandler(deps(db));
   for (const body of [
     {},
     { collection: 'admin_logs', docIds: ['x'] },
@@ -353,7 +354,7 @@ test('cmsPublish failure mid-way → 500 with queueId, row failed; resume with {
   db.failAtCommit = 2;
 
   let res = fakeRes();
-  await createCmsPublishHandler(deps(db))(
+  await createStampedPublishHandler(deps(db))(
     req({ body: { collection: 'cmsSchedule', docIds: ids } }),
     res,
   );
@@ -369,7 +370,7 @@ test('cmsPublish failure mid-way → 500 with queueId, row failed; resume with {
 
   // Resume: only the remainder publishes, revisions never double-bump.
   res = fakeRes();
-  await createCmsPublishHandler(deps(db))(req({ body: { queueId } }), res);
+  await createStampedPublishHandler(deps(db))(req({ body: { queueId } }), res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.queueId, queueId);
   assert.equal(res.body.results.cmsSchedule.published.length, 134);
@@ -382,7 +383,7 @@ test('cmsPublish failure mid-way → 500 with queueId, row failed; resume with {
 
   // Resuming an already-done row is a cheap no-op answer.
   res = fakeRes();
-  await createCmsPublishHandler(deps(db))(req({ body: { queueId } }), res);
+  await createStampedPublishHandler(deps(db))(req({ body: { queueId } }), res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.status, 'done');
   assert.equal(db.ids('cmsVersionHistory').length, 134); // nothing re-published
@@ -418,7 +419,7 @@ test('the correlated row advances with committed chunks and keeps skips distinct
     };
     return batch;
   };
-  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
+  const handler = createStampedPublishHandler({ ...deps(db), env: {} });
   const failed = fakeRes();
   await handler(req({ body: { collection: 'cmsContent', docIds: ids, requestId: REQUEST_ID } }), failed);
 
@@ -459,7 +460,7 @@ test('the correlated row advances with committed chunks and keeps skips distinct
 
 test('cmsPublish resume of an unknown queueId → 404', async () => {
   const res = fakeRes();
-  await createCmsPublishHandler(deps(makeFakeDb()))(req({ body: { queueId: 'nope' } }), res);
+  await createStampedPublishHandler(deps(makeFakeDb()))(req({ body: { queueId: 'nope' } }), res);
   assert.equal(res.statusCode, 404);
 });
 
@@ -497,7 +498,7 @@ test('cmsPublish resume of a still-running row → 409, no writes', async () => 
     'cmsContent_drafts/a': { value: '1', visible: true, status: 'dirty' },
   });
   const res = fakeRes();
-  await createCmsPublishHandler(deps(db))(req({ body: { queueId: 'q1' } }), res);
+  await createStampedPublishHandler(deps(db))(req({ body: { queueId: 'q1' } }), res);
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.error.code, 'already-running');
   assert.equal(db.writes.length, 0); // no revision bump, no history row
@@ -505,14 +506,16 @@ test('cmsPublish resume of a still-running row → 409, no writes', async () => 
 
 test('cmsPublish: two resumes of one failed row at once publish it only once', async () => {
   const db = makeFakeDb({
-    'cmsPublishQueue/q1': { status: 'failed', request: { cmsContent: ['a'] }, progress: {} },
+    'cmsPublishQueue/q1': {
+      status: 'failed', request: { cmsContent: ['a'] }, progress: {}, reviewedAt: { cmsContent: { a: null } },
+    },
     'cmsContent_drafts/a': { value: '1', visible: true, status: 'dirty' },
   });
   const first = fakeRes();
   const second = fakeRes();
   await Promise.all([
-    createCmsPublishHandler(deps(db))(req({ body: { queueId: 'q1' } }), first),
-    createCmsPublishHandler(deps(db))(req({ body: { queueId: 'q1' } }), second),
+    createStampedPublishHandler(deps(db))(req({ body: { queueId: 'q1' } }), first),
+    createStampedPublishHandler(deps(db))(req({ body: { queueId: 'q1' } }), second),
   ]);
   assert.deepEqual([first.statusCode, second.statusCode].sort(), [200, 409]);
   const refused = first.statusCode === 409 ? first : second;
@@ -542,7 +545,7 @@ const publishOne = { collection: 'cmsContent', docIds: ['hero__title'] };
 test('cmsPublish skips the publisher when none is configured, and publishes anyway', async () => {
   const db = dirtyDb();
   const res = fakeRes();
-  await createCmsPublishHandler({ ...deps(db), env: {} })(req({ body: publishOne }), res);
+  await createStampedPublishHandler({ ...deps(db), env: {} })(req({ body: publishOne }), res);
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body.publisher, { status: 'skipped', reason: 'no-job-configured' });
   assert.equal(db.read('cmsPublishQueue', res.body.queueId).publisher, undefined);
@@ -560,7 +563,7 @@ test('cmsPublish invokes the publisher after the revision copy commits', async (
     return { ok: true, status: 200, async json() { return { metadata: { name: 'exec-1' } }; } };
   };
   const res = fakeRes();
-  await createCmsPublishHandler({ ...deps(db), env: PUBLISHER_ENV, fetchImpl })(
+  await createStampedPublishHandler({ ...deps(db), env: PUBLISHER_ENV, fetchImpl })(
     req({ body: publishOne }), res,
   );
   assert.equal(res.statusCode, 200);
@@ -581,7 +584,7 @@ test('a publisher invoke failure never fails the publish response', async () => 
       : { ok: false, status: 403, async text() { return 'missing run.invoker'; } }
   );
   const res = fakeRes();
-  await createCmsPublishHandler({
+  await createStampedPublishHandler({
     ...deps(db),
     env: PUBLISHER_ENV,
     fetchImpl,
@@ -600,7 +603,7 @@ test('a publisher invoke failure never fails the publish response', async () => 
 test('a publish with nothing dirty creates no row and never invokes the publisher', async () => {
   const db = makeFakeDb();
   let invoked = false;
-  const handler = createCmsPublishHandler({
+  const handler = createStampedPublishHandler({
     ...deps(db),
     env: PUBLISHER_ENV,
     fetchImpl: async () => { invoked = true; throw new Error('must not be called'); },
@@ -620,7 +623,7 @@ test('publishing never opens a coming-soon site', async () => {
   await db.collection('config').doc('launch').set({ comingSoon: true });
   for (const body of [publishOne, { all: true }]) {
     const res = fakeRes();
-    await createCmsPublishHandler(deps(db))(req({ body }), res);
+    await createStampedPublishHandler(deps(db))(req({ body }), res);
     assert.equal(res.statusCode, 200);
     assert.equal(db.read('config', 'launch').comingSoon, true);
   }
@@ -631,7 +634,7 @@ test('a failed publish never invokes the publisher — there is no new snapshot 
   db.failAtCommit = 1;
   let invoked = false;
   const res = fakeRes();
-  await createCmsPublishHandler({
+  await createStampedPublishHandler({
     ...deps(db),
     env: PUBLISHER_ENV,
     fetchImpl: async () => { invoked = true; throw new Error('must not be called'); },
@@ -670,10 +673,55 @@ function parentAndChildDb(extra = {}) {
   });
 }
 
+// Issue #1790: a session saved after the stamps were checked, but before
+// its chunk is read, stops the chunk. Skipping it would publish its child
+// with no live parent.
+test('a session saved during the publish stops its chunk, so no child goes live without it', async () => {
+  const db = parentAndChildDb();
+  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
+  const body = {
+    collection: 'cmsSchedule', docIds: ['session-parent', 'session-clinic'], requestId: REQUEST_ID,
+    reviewedAt: { cmsSchedule: { 'session-parent': null, 'session-clinic': null } },
+  };
+  // The queue row is created after the checks and before the chunk is read.
+  let saved = false;
+  const collection = db.collection;
+  db.collection = (name) => {
+    const col = collection.call(db, name);
+    if (name !== 'cmsPublishQueue') return col;
+    return { ...col, doc: (id) => {
+      const ref = col.doc(id);
+      return { ...ref, create: async (data) => {
+        const result = await ref.create(data);
+        if (!saved) {
+          saved = true;
+          await writeDraft({
+            db, collection: 'cmsSchedule', docId: 'session-parent', fields: { title: 'Workshop, renamed', dayId: 'day-2' },
+            visible: true, actor: { uid: 'editor', email: 'editor@example.org' }, now,
+          });
+        }
+        return result;
+      } };
+    } };
+  };
+  try {
+    const res = fakeRes();
+    await handler(req({ body }), res);
+    assert.equal(saved, true);
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.error.code, 'stale-confirmation');
+    assert.equal(res.body.queueId, REQUEST_ID);
+    assert.deepEqual(db.ids('cmsSchedule'), []);
+    assert.equal(db.read('cmsPublishQueue', REQUEST_ID).status, 'failed');
+  } finally {
+    db.collection = collection;
+  }
+});
+
 test('publishing a child whose parent is unpublished is refused, naming both', async () => {
   const db = parentAndChildDb();
   const res = fakeRes();
-  await createCmsPublishHandler(deps(db))(
+  await createStampedPublishHandler(deps(db))(
     req({ body: { collection: 'cmsSchedule', docIds: ['session-clinic'] } }),
     res,
   );
@@ -691,7 +739,7 @@ test('publishing a child whose parent is unpublished is refused, naming both', a
 test('publishing the pair together is accepted — that is the other way to satisfy it', async () => {
   const db = parentAndChildDb();
   const res = fakeRes();
-  await createCmsPublishHandler(deps(db))(
+  await createStampedPublishHandler(deps(db))(
     req({ body: { collection: 'cmsSchedule', docIds: ['session-clinic', 'session-parent'] } }),
     res,
   );
@@ -704,7 +752,7 @@ test('a parent already live satisfies it, and { all: true } does by construction
     'cmsSchedule/session-parent': { title: 'Workshop', dayId: 'day-2', visible: true, revision: 1 },
   });
   const res = fakeRes();
-  await createCmsPublishHandler(deps(live))(
+  await createStampedPublishHandler(deps(live))(
     req({ body: { collection: 'cmsSchedule', docIds: ['session-clinic'] } }),
     res,
   );
@@ -713,7 +761,7 @@ test('a parent already live satisfies it, and { all: true } does by construction
 
   const all = parentAndChildDb();
   const allRes = fakeRes();
-  await createCmsPublishHandler(deps(all))(req({ body: { all: true } }), allRes);
+  await createStampedPublishHandler(deps(all))(req({ body: { all: true } }), allRes);
   assert.equal(allRes.statusCode, 200);
   assert.deepEqual(all.ids('cmsSchedule').sort(), ['session-clinic', 'session-parent']);
 });
@@ -723,7 +771,7 @@ test('a docId with no draft publishes nothing, so it needs no parent', async () 
     'cmsSchedule/session-clinic': { title: 'Clinic', parentId: 'ghost', visible: true, revision: 1 },
   });
   const res = fakeRes();
-  await createCmsPublishHandler(deps(db))(
+  await createStampedPublishHandler(deps(db))(
     req({ body: { collection: 'cmsSchedule', docIds: ['session-clinic'] } }),
     res,
   );
@@ -732,32 +780,29 @@ test('a docId with no draft publishes nothing, so it needs no parent', async () 
 });
 
 // Issue #1790: a resume publishes only the drafts the admin reviewed when
-// the publish started; the row keeps their stamps.
-test('a resume refuses a draft edited since the stamps on the row, then publishes the reviewed one', async () => {
+// the publish started; the row keeps their stamps. A draft saved since is
+// skipped as a conflict and stays dirty, as an edit during a publish does.
+test('a resume skips a draft edited since the stamps on the row, and publishes the reviewed ones', async () => {
   const savedAt = new Date('2026-12-01T10:05:00Z');
   const db = makeFakeDb({
     'cmsContent_drafts/a': { text: 'Edited later', blockType: 'text', visible: true, status: 'dirty', updatedAt: new Date('2026-12-01T11:00:00Z') },
+    'cmsContent_drafts/b': { text: 'Reviewed', blockType: 'text', visible: true, status: 'dirty', updatedAt: savedAt },
     'cmsPublishQueue/q1': {
-      status: 'failed', request: { cmsContent: ['a'] }, progress: {},
-      reviewedAt: { cmsContent: { a: savedAt.getTime() } },
+      status: 'failed', request: { cmsContent: ['a', 'b'] }, progress: {},
+      reviewedAt: { cmsContent: { a: savedAt.getTime(), b: savedAt.getTime() } },
     },
   });
-  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
-  const stale = fakeRes();
-  await handler(req({ body: { queueId: 'q1' } }), stale);
-  assert.equal(stale.statusCode, 409);
-  assert.equal(stale.body.error.code, 'stale-confirmation');
-  assert.equal(db.read('cmsPublishQueue', 'q1').status, 'failed');
+  const res = fakeRes();
+  await createCmsPublishHandler({ ...deps(db), env: {} })(req({ body: { queueId: 'q1' } }), res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.results.cmsContent.published, ['b']);
+  assert.deepEqual(res.body.results.cmsContent.skipped, [{ docId: 'a', reason: 'conflict' }]);
   assert.equal(db.read('cmsContent', 'a'), undefined);
-
-  await db.collection('cmsContent_drafts').doc('a').set({ text: 'Reviewed', blockType: 'text', visible: true, status: 'dirty', updatedAt: savedAt });
-  const resumed = fakeRes();
-  await handler(req({ body: { queueId: 'q1' } }), resumed);
-  assert.equal(resumed.statusCode, 200);
-  assert.equal(db.read('cmsContent', 'a').text, 'Reviewed');
+  assert.equal(db.read('cmsContent_drafts', 'a').status, 'dirty');
+  assert.equal(db.read('cmsContent', 'b').text, 'Reviewed');
 });
 
-test('a resume refuses a row that holds content hashes from before the stamps', async () => {
+test('a resume refuses a row from before the stamps, with or without content hashes', async () => {
   const db = makeFakeDb({
     'cmsContent_drafts/a': { text: 'Edited', blockType: 'text', visible: true, status: 'dirty' },
     'cmsPublishQueue/q1': {
@@ -766,11 +811,57 @@ test('a resume refuses a row that holds content hashes from before the stamps', 
     },
   });
   const res = fakeRes();
+  await createStampedPublishHandler({ ...deps(db), env: {} })(req({ body: { queueId: 'q1' } }), res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.code, 'resume-unavailable');
+  assert.equal(db.read('cmsPublishQueue', 'q1').status, 'failed');
+  assert.equal(db.read('cmsContent', 'a'), undefined);
+
+  await db.collection('cmsPublishQueue').doc('q2').set({ status: 'failed', request: { cmsContent: ['a'] }, progress: {} });
+  const bare = fakeRes();
+  await createStampedPublishHandler({ ...deps(db), env: {} })(req({ body: { queueId: 'q2' } }), bare);
+  assert.equal(bare.statusCode, 409);
+  assert.equal(db.read('cmsPublishQueue', 'q2').status, 'failed');
+  assert.equal(db.read('cmsContent', 'a'), undefined);
+});
+
+// Issue #1790: every publish names the drafts as the admin saw them. A page
+// loaded before the stamps existed sends none and is asked to refresh.
+test('a publish or menu order without the shown stamps is refused before anything is written', async () => {
+  const db = makeFakeDb({
+    'cmsContent_drafts/a': { text: 'Draft', blockType: 'text', visible: true, status: 'dirty' },
+    'cmsPages/home': { order: 0, revision: 1 }, 'cmsPages/faq': { order: 1, revision: 1 },
+  });
+  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
+  for (const body of [
+    { collection: 'cmsContent', docIds: ['a'] },
+    { all: true },
+    { menuOrder: ['faq', 'home'], requestId: REQUEST_ID },
+  ]) {
+    const res = fakeRes();
+    await handler(req({ body }), res);
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.error.message, /Refresh it/);
+  }
+  assert.equal(db.writes.length, 0);
+});
+
+// Issue #1790: skipping an edited session could publish its child without
+// it, so a resume with an edited session stops instead.
+test('a resume stops when a session in it changed since the stamps', async () => {
+  const db = parentAndChildDb();
+  await db.collection('cmsPublishQueue').doc('q1').set({
+    status: 'failed',
+    request: { cmsSchedule: ['session-parent', 'session-clinic'] },
+    reviewedAt: { cmsSchedule: { 'session-parent': 1, 'session-clinic': null } },
+    progress: {},
+  });
+  const res = fakeRes();
   await createCmsPublishHandler({ ...deps(db), env: {} })(req({ body: { queueId: 'q1' } }), res);
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.error.code, 'stale-confirmation');
   assert.equal(db.read('cmsPublishQueue', 'q1').status, 'failed');
-  assert.equal(db.read('cmsContent', 'a'), undefined);
+  assert.deepEqual(db.ids('cmsSchedule'), []);
 });
 
 test('a resume re-checks the parent rule against the world as it is now', async () => {
@@ -779,10 +870,11 @@ test('a resume re-checks the parent rule against the world as it is now', async 
   await failed.set({
     status: 'failed',
     request: { cmsSchedule: ['session-clinic'] },
+    reviewedAt: { cmsSchedule: { 'session-clinic': null } },
     progress: {},
   });
   const res = fakeRes();
-  await createCmsPublishHandler(deps(db))(req({ body: { queueId: 'q1' } }), res);
+  await createStampedPublishHandler(deps(db))(req({ body: { queueId: 'q1' } }), res);
   assert.equal(res.statusCode, 400);
   assert.match(res.body.error.message, /which is not published/);
   // The row is left failed, not flipped to running.
@@ -795,9 +887,10 @@ test('a skipped schedule parent must be live before its pending child can resume
   await db.collection('cmsPublishQueue').doc('q1').set({
     status: 'failed',
     request: { cmsSchedule: ['session-parent', 'session-clinic'] },
+    reviewedAt: { cmsSchedule: { 'session-parent': null, 'session-clinic': null } },
     progress: { cmsSchedule: { published: [], skipped, chunksCommitted: 1 } },
   });
-  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
+  const handler = createStampedPublishHandler({ ...deps(db), env: {} });
   const refused = fakeRes();
   await handler(req({ body: { queueId: 'q1' } }), refused);
   assert.equal(refused.statusCode, 400);
@@ -824,7 +917,7 @@ test('the publish-set rule binds cmsSchedule only', async () => {
     },
   });
   const res = fakeRes();
-  await createCmsPublishHandler(deps(db))(
+  await createStampedPublishHandler(deps(db))(
     req({ body: { collection: 'cmsContent', docIds: ['hero__title'] } }),
     res,
   );
@@ -850,13 +943,13 @@ test('a failed publish row stays failed, with its error, through later publishes
   db.failAtCommit = 2;
 
   let res = fakeRes();
-  await createCmsPublishHandler(deps(db))(req({ body: { collection: 'cmsSchedule', docIds: ids } }), res);
+  await createStampedPublishHandler(deps(db))(req({ body: { collection: 'cmsSchedule', docIds: ids } }), res);
   assert.equal(res.statusCode, 500);
   const failedId = res.body.queueId;
 
   for (let later = 1; later <= 3; later += 1) {
     res = fakeRes();
-    await createCmsPublishHandler({ ...deps(db), now: () => NOW + later * 60_000 })(
+    await createStampedPublishHandler({ ...deps(db), now: () => NOW + later * 60_000 })(
       req({ body: later === 1 ? { collection: 'cmsContent', docIds: ['hero__title'] } : { all: true } }),
       res,
     );

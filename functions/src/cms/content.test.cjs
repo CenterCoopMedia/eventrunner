@@ -12,7 +12,7 @@ const {
   internals,
 } = require('./content.cjs');
 const { makeFakeDb: makeBareFakeDb } = require('./firestoreFake.cjs');
-const { createCmsPublishHandler } = require('./publish.cjs');
+const { createStampedPublishHandler } = require('./publishStampsFake.cjs');
 const { publishDocs } = require('./store.cjs');
 const { BLOCK_TYPES } = require('shared/blockTypes');
 
@@ -166,7 +166,8 @@ test('cmsCreateContent writes a dirty draft only — never the live collection',
     res,
   );
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body, { docPath: 'cmsContent_drafts/hero__title', docId: 'hero__title', status: 'dirty' });
+  // savedAt is the draft's new stamp, which a Save and publish sends back (#1790).
+  assert.deepEqual(res.body, { docPath: 'cmsContent_drafts/hero__title', docId: 'hero__title', status: 'dirty', savedAt: now() });
 
   const draft = db.read('cmsContent_drafts', 'hero__title');
   assert.equal(draft.value, 'Welcome');
@@ -737,7 +738,7 @@ test('draft recovery preserves the public page until the ordinary Publish flow r
   assert.equal(publisherCalls, 0);
 
   const published = fakeRes();
-  await createCmsPublishHandler(deps(db, { env: {} }))(req({ body: { all: true } }), published);
+  await createStampedPublishHandler(deps(db, { env: {} }))(req({ body: { all: true } }), published);
   assert.equal(published.statusCode, 200);
   assert.deepEqual(published.body.results.cmsContent.published, ['faq__answer', 'faq__parking']);
   assert.equal(db.read('cmsMeta', 'pending').counts.cmsContent, 0);
@@ -2044,7 +2045,7 @@ test('a valid timeline entry is stored trimmed, with a blank description as null
   const db = makeFakeDb();
   const res = await createEntry(db, 'edition-2024', { year: 2024, title: '  The first meeting ', description: '  ' });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
-  assert.deepEqual(res.body, { docPath: 'cmsTimeline_drafts/edition-2024', docId: 'edition-2024', status: 'dirty' });
+  assert.deepEqual(res.body, { docPath: 'cmsTimeline_drafts/edition-2024', docId: 'edition-2024', status: 'dirty', savedAt: now() });
   const draft = db.read('cmsTimeline_drafts', 'edition-2024');
   assert.equal(draft.year, 2024);
   assert.equal(draft.title, 'The first meeting');

@@ -527,7 +527,7 @@ test('cmsGetVersionHistory sends a real Timestamp as milliseconds, never as its 
 test('editing and publishing a content block yields a readable history entry', async () => {
   const store = require('./store.cjs');
   const { createCmsUpdateContentHandler } = require('./content.cjs');
-  const { createCmsPublishHandler } = require('./publish.cjs');
+  const { createStampedPublishHandler } = require('./publishStampsFake.cjs');
   const db = makeFakeDb();
   const SEED_ACTOR = { uid: 'init-event-script', email: 'init-event-script' };
   const docId = 'hero__subtitle';
@@ -559,7 +559,7 @@ test('editing and publishing a content block yields a readable history entry', a
   );
   assert.equal(res.statusCode, 200);
   res = fakeRes();
-  await createCmsPublishHandler(deps)(req({ body: { collection: 'cmsContent', docIds: [docId] } }), res);
+  await createStampedPublishHandler(deps)(req({ body: { collection: 'cmsContent', docIds: [docId] } }), res);
   assert.equal(res.statusCode, 200);
 
   res = fakeRes();

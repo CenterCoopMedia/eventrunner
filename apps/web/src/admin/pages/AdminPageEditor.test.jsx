@@ -856,7 +856,7 @@ describe('page editor', () => {
   it('publishes with cmsSavePage followed by cmsPublish for that one page', async () => {
     draftDocs = [SCHOLARSHIPS_DRAFT];
     fetch
-      .mockResolvedValueOnce(okResponse({ id: 'scholarships', status: 'dirty' }))
+      .mockResolvedValueOnce(okResponse({ id: 'scholarships', status: 'dirty', savedAt: 1790000000000 }))
       .mockResolvedValueOnce(okResponse({ queueId: 'q1', status: 'done' }));
     await renderAt('/admin/pages/scholarships');
 
@@ -866,7 +866,9 @@ describe('page editor', () => {
     expect(urlOf(0)).toMatch(/\/cmsSavePage$/);
     expect(bodyOf(0).create).toBeUndefined();
     expect(urlOf(1)).toMatch(/\/cmsPublish$/);
-    expect(bodyOf(1)).toEqual({ collection: 'cmsPages', docIds: ['scholarships'] });
+    expect(bodyOf(1)).toEqual({
+      collection: 'cmsPages', docIds: ['scholarships'], reviewedAt: { cmsPages: { scholarships: 1790000000000 } },
+    });
   });
 
   it('keeps the form and publishes nothing when a save already ran with its answer lost', async () => {

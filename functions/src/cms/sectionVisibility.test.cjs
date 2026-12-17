@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { createCmsPublishHandler } = require('./publish.cjs');
+const { createStampedPublishHandler } = require('./publishStampsFake.cjs');
 const { makeFakeDb } = require('./firestoreFake.cjs');
 const { writeDraft } = require('./store.cjs');
 const { visitorSectionStates, holdsBlock } = require('./sectionVisibility.cjs');
@@ -40,7 +40,7 @@ function page(sectionVisible) {
 
 async function publish(db, collection, docIds) {
   const res = { status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; }, set() { return this; } };
-  await createCmsPublishHandler(deps(db))({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { collection, docIds } }, res);
+  await createStampedPublishHandler(deps(db))({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { collection, docIds } }, res);
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
 }
 

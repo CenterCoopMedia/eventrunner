@@ -284,7 +284,7 @@ describe('the Homepage hero image field', () => {
       { ...photo, id: 'hero__hidden', field: 'hidden', visible: false, order: 2, url: 'cms-images/hidden.jpg' },
       { id: 'hero__title', section: 'hero', field: 'title', blockType: 'text', order: 0 },
     ];
-    fetch.mockResolvedValueOnce(okResponse({ docId: photo.id }))
+    fetch.mockResolvedValueOnce(okResponse({ docId: photo.id, savedAt: 1790000000000 }))
       .mockResolvedValueOnce(okResponse({ results: { cmsContent: { published: [photo.id], skipped: [] } } }));
     await renderBranding();
     expect(getByLabelText('Homepage hero image')).toHaveValue(photo.url);
@@ -300,7 +300,9 @@ describe('the Homepage hero image field', () => {
       expected: { url: photo.url, alt: photo.alt, caption: photo.caption },
     });
     expect(String(fetch.mock.calls[1][0])).toMatch(/\/cmsPublish$/);
-    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ collection: 'cmsContent', docIds: [photo.id] });
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
+      collection: 'cmsContent', docIds: [photo.id], reviewedAt: { cmsContent: { [photo.id]: 1790000000000 } },
+    });
   });
 
   it('removes the old dark picture with a replaced hero picture, says so, and puts both back (issue 2055)', async () => {

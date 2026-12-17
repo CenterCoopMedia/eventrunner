@@ -489,6 +489,7 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
     // the loser's ALREADY_EXISTS maps to the same 409 a pre-check would
     // have produced, instead of clobbering the first writer's draft.
     let docPath;
+    let savedAt;
     try {
       docPath = await db.runTransaction(async (tx) => {
         const liveSnap = await tx.get(db.collection(collection).doc(docId));
@@ -557,6 +558,7 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
           createOnly: true,
         });
         if (sectionRule.lock) tx.set(sectionRule.lock.ref, sectionRule.lock.data);
+        savedAt = written.savedAt;
         return written.docPath;
       });
     } catch (err) {
@@ -570,7 +572,7 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
       throw err;
     }
     await logAdminAction({ db, action: 'cms-create-content', docPath, actor, now, log });
-    res.status(200).json({ docPath, docId, status: 'dirty' });
+    res.status(200).json({ docPath, docId, status: 'dirty', savedAt });
   };
 }
 
@@ -608,6 +610,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
     // ONE transaction: the merge base, the speaker-reference reads, and the
     // draft write (see checkSpeakerReferences).
     let docPath;
+    let savedAt;
     try {
       docPath = await db.runTransaction(async (tx) => {
         const draftSnap = await tx.get(db.collection(draftCollectionFor(collection)).doc(docId));
@@ -723,6 +726,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
         });
         // After writeDraft: a Firestore transaction refuses a read after a write.
         if (heroLock) tx.set(heroLock.ref, heroLock.data);
+        savedAt = written.savedAt;
         return written.docPath;
       });
     } catch (err) {
@@ -736,7 +740,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
       throw err;
     }
     await logAdminAction({ db, action: 'cms-update-content', docPath, actor, now, log });
-    res.status(200).json({ docPath, docId, status: 'dirty' });
+    res.status(200).json({ docPath, docId, status: 'dirty', savedAt });
   };
 }
 

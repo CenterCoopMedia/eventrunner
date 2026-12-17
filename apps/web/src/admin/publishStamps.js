@@ -42,3 +42,17 @@ export function reviewedOrder(rows) {
     .map((row) => [row.id, row[side].order ?? null]));
   return { live: positions('live'), drafts: positions('draft') };
 }
+
+/**
+ * The stamp of a draft this screen just saved: the save answer's `savedAt`.
+ * A Save and publish sends it, so a save by someone else in between stops
+ * the publish.
+ *
+ * @param {string} collection
+ * @param {string} id
+ * @param {{ savedAt?: number }|null|undefined} saved the save's answer
+ * @returns {Record<string, Record<string, number|null>>}
+ */
+export function savedStamp(collection, id, saved) {
+  return { [collection]: { [id]: Number.isFinite(saved?.savedAt) ? saved.savedAt : null } };
+}

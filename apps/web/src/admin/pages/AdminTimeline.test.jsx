@@ -374,7 +374,7 @@ describe('the timeline entry editor', () => {
   it('saves and publishes in one press', async () => {
     await openNewEntry();
     fetch
-      .mockImplementationOnce(async () => response({ status: 'dirty' }))
+      .mockImplementationOnce(async () => response({ status: 'dirty', savedAt: 1790000000000 }))
       .mockImplementationOnce(async (_url, init) => published(JSON.parse(init.body).docIds));
     fillNewEntry();
     fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
@@ -382,7 +382,9 @@ describe('the timeline entry editor', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(endpointOf(0)).toBe('cmsCreateContent');
     expect(endpointOf(1)).toBe('cmsPublish');
-    expect(bodyOf(1)).toEqual({ collection: 'cmsTimeline', docIds: [bodyOf(0).docId] });
+    expect(bodyOf(1)).toEqual({
+      collection: 'cmsTimeline', docIds: [bodyOf(0).docId], reviewedAt: { cmsTimeline: { [bodyOf(0).docId]: 1790000000000 } },
+    });
     expect(await screen.findAllByText('Published.')).not.toHaveLength(0);
     await waitFor(() => expect(currentPath).toBe(`/admin/timeline/${bodyOf(0).docId}`));
   });
