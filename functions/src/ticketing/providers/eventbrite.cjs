@@ -1,4 +1,5 @@
 'use strict';
+const { PROMPT_COPY } = require('../promptCopy.cjs');
 
 /**
  * The `eventbrite` ticketing provider (ADR 0001, decision 6; issue #30).
@@ -688,7 +689,7 @@ function createEventbriteProvider({ env = process.env, fetchImpl = globalThis.fe
         return {
           send: true,
           templateId: 'ticket.claim_prompt',
-          ctaLabel: 'Claim your ticket',
+          ctaLabel: PROMPT_COPY.claim,
           ctaUrl: claimUrl(config),
           action: 'claim',
           bodyNote: null,
@@ -709,7 +710,7 @@ function createEventbriteProvider({ env = process.env, fetchImpl = globalThis.fe
       return {
         send: true,
         templateId: 'ticket.get_ticket',
-        ctaLabel: 'Get your ticket',
+        ctaLabel: PROMPT_COPY.getTicket,
         ctaUrl: action?.url ?? null,
         action: 'purchase',
         bodyNote: null,

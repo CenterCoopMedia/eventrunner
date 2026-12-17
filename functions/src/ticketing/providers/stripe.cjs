@@ -1,4 +1,5 @@
 'use strict';
+const { PROMPT_COPY } = require('../promptCopy.cjs');
 
 /** Organizer-owned Stripe account, hosted Checkout, and authoritative reconciliation. */
 const { createHash } = require('node:crypto');
@@ -425,7 +426,7 @@ function createStripeProvider({ env = process.env, db, stripeClient, now = () =>
       let publicBase;
       try { ({ publicBase } = parseEventPublicBase(env.EVENT_PUBLIC_URL)); } catch { return { send: false }; }
       if (!publicBase) return { send: false };
-      return { send: true, templateId: 'ticket.get_ticket', ctaLabel: 'Choose tickets',
+      return { send: true, templateId: 'ticket.get_ticket', ctaLabel: PROMPT_COPY.chooseTickets,
         ctaUrl: joinEventPath(publicBase, '/tickets'), action: 'purchase', bodyNote: null };
     },
 

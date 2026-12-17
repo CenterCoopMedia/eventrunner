@@ -171,7 +171,7 @@ describe('emailed-code sign-in', () => {
       `${functionsOrigin()}/sendOtpCode`,
       expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ email: 'attendee@example.org' }),
+        body: JSON.stringify({ email: 'attendee@example.org', lang: 'en' }),
       }),
     );
 

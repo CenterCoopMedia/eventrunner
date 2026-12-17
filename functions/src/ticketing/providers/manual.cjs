@@ -1,4 +1,5 @@
 'use strict';
+const { PROMPT_COPY } = require('../promptCopy.cjs');
 
 /**
  * The `manual`/CSV ticketing provider (ADR 0001, decision 6; issue #31).
@@ -199,7 +200,7 @@ function createManualProvider({ env = process.env, db = null, getConfig = null }
         return {
           send: true,
           templateId: 'ticket.claim_prompt',
-          ctaLabel: 'Claim your ticket',
+          ctaLabel: PROMPT_COPY.claim,
           ctaUrl: claimUrl(config),
           action: 'claim',
           bodyNote: null,
@@ -226,7 +227,7 @@ function createManualProvider({ env = process.env, db = null, getConfig = null }
         return {
           send: true,
           templateId: 'ticket.get_ticket',
-          ctaLabel: action.label ?? 'Register for the event',
+          ctaLabel: action.label ?? PROMPT_COPY.register,
           ctaUrl: action.url,
           action: 'purchase',
           bodyNote: null,
@@ -236,10 +237,10 @@ function createManualProvider({ env = process.env, db = null, getConfig = null }
       return {
         send: true,
         templateId: 'ticket.get_ticket',
-        ctaLabel: 'Contact the organizers',
+        ctaLabel: PROMPT_COPY.contactOrganizers,
         ctaUrl: null,
         action: 'await_approval',
-        bodyNote: 'An organizer will confirm your registration.',
+        bodyNote: PROMPT_COPY.organizerConfirms,
       };
     },
   };

@@ -69,6 +69,17 @@ function firstNameOf(displayName) {
 }
 
 /** ISO date → a short human string, event-local semantics not attempted here (matches render.cjs's other date formatting: pass-through). */
+/** Our own site's links open in the reader's language; another site's link is left alone. */
+function siteLink(url, config, language) {
+  const { attendeeUrl } = require('../email/attendeeTemplates.cjs');
+  try {
+    if (new URL(url).origin !== new URL(config?.tierA?.publicUrl).origin) return url;
+  } catch {
+    return url;
+  }
+  return attendeeUrl(url, language);
+}
+
 function formatClosesAt(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : '';
 }
@@ -170,7 +181,7 @@ async function sendRegistrationPrompt({
     return { sent: false, reason: 'suppressed' };
   }
 
-  const { renderAttendeeTemplate, attendeeUrl } = require('../email/attendeeTemplates.cjs');
+  const { renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
   const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
   const { getDefaultTemplate, loadTemplate } = require('../email/templates.cjs');
 
@@ -184,13 +195,13 @@ async function sendRegistrationPrompt({
   }
   const { override } = await loadTemplate({ db, id: prompt.templateId, now });
 
+  const { promptText } = require('./promptCopy.cjs');
   const language = attendeeLanguage(userDoc, config?.event);
   const tokenValues = {
     first_name: firstNameOf(userDoc.displayName),
-    cta_label: prompt.ctaLabel || '',
-    // Only the claim link is ours; a purchase link can be another site's.
-    cta_url: prompt.action === 'claim' ? attendeeUrl(prompt.ctaUrl || '', language) : prompt.ctaUrl || '',
-    provider_note: prompt.bodyNote || '',
+    cta_label: promptText(prompt.ctaLabel, language),
+    cta_url: siteLink(prompt.ctaUrl || '', config, language),
+    provider_note: promptText(prompt.bodyNote, language),
   };
   if (prompt.templateId === 'ticket.get_ticket') {
     tokenValues.registration_closes = formatClosesAt(config?.event?.registration?.closesAt);

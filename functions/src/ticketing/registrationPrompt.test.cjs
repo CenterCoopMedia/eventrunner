@@ -485,3 +485,22 @@ test('a Spanish account on a bilingual site gets the prompt in Spanish and the o
   assert.ok(cta, 'the Spanish button words are rendered');
   assert.equal(cta[1], 'https://eventbrite.example/e/1');
 });
+
+test('a Spanish prompt translates shipped provider wording, keeps staff labels, and adds lang=es only to our own links', async () => {
+  const spanishSite = { contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  const send = async (event, provider) => {
+    const db = makeFakeDb({ 'users/uid-ada': { ...user(), registrationLanguage: 'es' } });
+    const getConfig = async () => baseConfig({ event: { ...spanishSite, ...event } });
+    const calls = [];
+    await sendRegistrationPrompt({ db, provider: provider(db, getConfig), sendEmail: makeSendEmail(calls), getConfig, uid: 'uid-ada', now: () => T0, log: QUIET });
+    assert.equal(calls.length, 1);
+    return calls[0];
+  };
+  const waiting = await send({}, manual);
+  assert.match(waiting.text, /Un organizador confirmará tu registro\./);
+  assert.doesNotMatch(waiting.text, /An organizer/);
+  const staff = await send({ registration: { externalUrl: 'https://forms.example/r', actionLabel: 'Get your ticket' } }, manual);
+  assert.match(staff.text, /Get your ticket:\nhttps:\/\/forms\.example\/r\n/);
+  const own = await send({}, (db, getConfig) => stripe(db, getConfig));
+  assert.match(own.text, /Elige tus entradas:\nhttps:\/\/summit\.example\.org\/tickets\?lang=es/);
+});

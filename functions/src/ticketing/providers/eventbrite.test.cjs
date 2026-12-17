@@ -1021,6 +1021,6 @@ test('getRegistrationPrompt: the label stays this provider’s own, not the clie
     }),
   });
   const prompt = await p.getRegistrationPrompt({ trigger: 'account_created' });
-  assert.equal(prompt.ctaLabel, 'Get your ticket');
+  assert.equal(prompt.ctaLabel.en, 'Get your ticket');
   assert.equal(prompt.ctaUrl, 'https://eventbrite.com/e/demo');
 });

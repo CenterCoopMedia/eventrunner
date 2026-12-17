@@ -202,29 +202,18 @@ function spanishTemplateVariant(id) {
   return Object.hasOwn(SPANISH, id) ? SPANISH[id] : undefined;
 }
 
-// The shipped button words a ticket provider returns (ticketing/providers).
-// A label staff typed in the ticket settings is sent as written.
-const SPANISH_CTA_LABELS = {
-  'Claim your ticket': 'Reclama tu entrada',
-  'Get your ticket': 'Consigue tu entrada',
-  'Register for the event': 'Regístrate para el evento',
-  'Contact the organizers': 'Escribe a los organizadores',
-};
-
 // Spanish mail also needs Spanish dates and links that open the site in
 // Spanish. A value the sender passed wins over these defaults.
 function spanishTokens(tokenValues, config) {
   const globals = buildGlobalTokens(config);
   const event = config?.event || {};
   const dates = formatEventDates(event, 'es');
-  const label = tokenValues.cta_label;
   return {
     event_dates: dates,
     event_details: [dates, event.venue?.name].filter(Boolean).join(' · '),
     login_url: attendeeUrl(globals.login_url, 'es'),
     schedule_url: attendeeUrl(globals.schedule_url, 'es'),
     ...tokenValues,
-    ...(Object.hasOwn(SPANISH_CTA_LABELS, label) ? { cta_label: SPANISH_CTA_LABELS[label] } : {}),
   };
 }
 

@@ -73,21 +73,18 @@ test('ticket confirmations link the attendee profile only when a profile URL is 
   }
 });
 
-test('Spanish bodies get Spanish dates, Spanish site links and Spanish shipped button words', () => {
+test('Spanish bodies get Spanish dates and Spanish site links', () => {
   const config = {
     event: { name: 'Fixture Event', days: [{ date: '2027-05-01' }, { date: '2027-05-03' }], venue: { name: 'Hall' } },
     tierA: { publicUrl: 'https://example.test/' },
   };
   const template = getDefaultTemplate('ticket.claim_prompt');
-  const tokenValues = { first_name: 'Ada', cta_label: 'Claim your ticket', cta_url: 'https://example.test/claim?lang=es' };
+  const tokenValues = { first_name: 'Ada', cta_label: 'Reclama tu entrada', cta_url: 'https://example.test/claim?lang=es' };
   const spanish = renderAttendeeTemplate({ template, config, tokenValues, language: 'es' });
   assert.match(spanish.text, /del 1 de mayo de 2027 al 3 de mayo de 2027/);
   assert.match(spanish.text, /Reclama tu entrada:\nhttps:\/\/example.test\/claim\?lang=es/);
-  const custom = renderAttendeeTemplate({ template, config, tokenValues: { ...tokenValues, cta_label: 'Pick up at the desk' }, language: 'es' });
-  assert.match(custom.text, /Pick up at the desk:/);
   const english = renderAttendeeTemplate({ template, config, tokenValues, language: 'en' });
   assert.match(english.text, /May 1, 2027 to May 3, 2027/);
-  assert.match(english.text, /Claim your ticket:/);
   const welcome = renderAttendeeTemplate({
     template: getDefaultTemplate('account.welcome'), config, language: 'es',
     tokenValues: { first_name: 'Ada', profile_url: 'https://example.test/profile?lang=es' },
