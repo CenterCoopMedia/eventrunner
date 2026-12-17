@@ -36,13 +36,16 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const MAX_NAME_LENGTH = 80;
-const CONTENT_FIELDS = ['subject', 'message', 'linkUrl', 'linkLabel'];
+const CONTENT_FIELDS = ['subject', 'message', 'linkUrl', 'linkLabel', 'spanishSubject', 'spanishMessage', 'spanishLinkLabel'];
 const FIELD_LABELS = {
   name: 'Name for this message',
   subject: 'Subject',
   message: 'Email message',
   linkUrl: 'Button link (optional)',
   linkLabel: 'Button label (optional)',
+  spanishSubject: 'Spanish subject',
+  spanishMessage: 'Spanish message',
+  spanishLinkLabel: 'Spanish button label',
 };
 
 /** One open question in a row: replace the draft, rename, or remove. */
@@ -62,7 +65,8 @@ function RowQuestion({ title, children, headingRef }) {
 
 /**
  * @param {{
- *   draft: { subject: string, message: string, linkUrl: string, linkLabel: string },
+ *   draft: { subject: string, message: string, linkUrl: string, linkLabel: string,
+ *     spanishSubject: string, spanishMessage: string, spanishLinkLabel: string },
  *   dirty: boolean,
  *   loaded: { id: string, name: string } | null,
  *   onLoad: (message: { id: string, name: string, draft: object }) => void,

@@ -1243,7 +1243,7 @@ for (const backend of backends) {
     assert.equal(res.status, 200, JSON.stringify(res.body));
     const { send } = res.body;
     assert.equal(send.id, id);
-    assert.deepEqual(send.draft, { subject: DRAFT.subject, message: 'Doors open at nine.\n\nBring your badge {{event_name}} <b>.', linkUrl: DRAFT.linkUrl, linkLabel: DRAFT.linkLabel });
+    assert.deepEqual(send.draft, { subject: DRAFT.subject, message: 'Doors open at nine.\n\nBring your badge {{event_name}} <b>.', linkUrl: DRAFT.linkUrl, linkLabel: DRAFT.linkLabel, spanishSubject: '', spanishMessage: '', spanishLinkLabel: '' });
     assert.equal(send.subject, DRAFT.subject);
     assert.match(send.text, /Bring your badge \{\{event_name\}\} <b>\./);
     assert.match(send.html, /Bring your badge \{\{event_name\}\} &lt;b&gt;\./);
@@ -1350,5 +1350,88 @@ for (const backend of backends) {
     const again = await call(h.send, { body: { sendId: preview.body.sendId } });
     assert.equal(again.body.send.auditGaps, 1);
     assert.equal(h.mail.length, 2);
+  });
+}
+
+const SPANISH_DRAFT = {
+  ...DRAFT,
+  spanishSubject: 'Las puertas abren a las nueve',
+  spanishMessage: 'Las puertas abren a las nueve.\n\nTrae tu gafete.',
+  spanishLinkLabel: 'Lee el programa',
+};
+const BILINGUAL = {
+  event: { contentLanguages: { default: 'en', available: ['en', 'es'] } },
+  people: [
+    { uid: 'a', email: 'ada@example.org', registrationStatus: 'approved', speakerId: null, registrationLanguage: 'en' },
+    { uid: 'b', email: 'ben@example.org', registrationStatus: 'ticketed', speakerId: null, registrationLanguage: 'es' },
+    { uid: 'c', email: 'cy@example.org', registrationStatus: 'approved', speakerId: null },
+  ],
+};
+
+for (const backend of backends) {
+  const t = (name, fn) => test(`[${backend.name}] ${name}`, fn);
+
+  t('a Spanish subject without a Spanish message, or link words, is refused before any read', async () => {
+    const h = await harness({ backend, seedOptions: BILINGUAL });
+    for (const [draft, field] of [
+      [{ ...DRAFT, spanishSubject: 'Solo asunto' }, /spanishMessage: must contain text/],
+      [{ ...DRAFT, spanishMessage: 'Solo mensaje' }, /spanishSubject: must contain text/],
+      [{ ...SPANISH_DRAFT, spanishLinkLabel: '' }, /spanishLinkLabel: must contain text/],
+      [{ subject: 's', message: 'm', spanishLinkLabel: 'Enlace' }, /spanishLinkLabel: must be empty/],
+    ]) {
+      const res = await call(h.preview, { body: { draft, audience: 'registered' } });
+      assert.equal(res.status, 400);
+      assert.match(JSON.stringify(res.body), field);
+    }
+    assert.equal(h.mail.length, 0);
+  });
+
+  t('Spanish readers get the Spanish version; English and unsaved languages get English', async () => {
+    const h = await harness({ backend, seedOptions: BILINGUAL });
+    const { preview, sent } = await previewAndSend(h, { draft: SPANISH_DRAFT });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.equal(preview.body.spanish.recipientCount, 1);
+    assert.equal(preview.body.spanish.subject, SPANISH_DRAFT.spanishSubject);
+    assert.match(preview.body.spanish.html, /<html lang="es">/);
+    const byTo = Object.fromEntries(h.mail.map((m) => [m.to, m]));
+    assert.deepEqual(Object.keys(byTo).sort(), ['ada@example.org', 'ben@example.org', 'cy@example.org']);
+    assert.equal(byTo['ben@example.org'].subject, SPANISH_DRAFT.spanishSubject);
+    assert.match(byTo['ben@example.org'].text, /Trae tu gafete\./);
+    assert.match(byTo['ben@example.org'].text, /Lee el programa: https:\/\/example.org\/schedule/);
+    for (const to of ['ada@example.org', 'cy@example.org']) {
+      assert.equal(byTo[to].subject, DRAFT.subject);
+      assert.match(byTo[to].text, /Read the schedule: https:\/\/example.org\/schedule/);
+    }
+    const [record] = await docsOf(h.db, 'announcement_sends');
+    assert.equal(record.spanish.subject, SPANISH_DRAFT.spanishSubject);
+    assert.deepEqual(record.spanishDraft, { subject: SPANISH_DRAFT.spanishSubject, message: SPANISH_DRAFT.spanishMessage, linkLabel: SPANISH_DRAFT.spanishLinkLabel });
+    const detail = await call(h.detail, { body: { id: record.id } });
+    assert.deepEqual(detail.body.send.draft, SPANISH_DRAFT);
+    // A repeat confirmation is the same send: nobody gets a second copy.
+    const again = await call(h.send, { body: { sendId: preview.body.sendId, receipt: preview.body.receipt, draft: SPANISH_DRAFT, audience: 'registered' } });
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.equal(h.mail.length, 3);
+  });
+
+  t('an email with no Spanish version goes out in English to everyone', async () => {
+    const h = await harness({ backend, seedOptions: BILINGUAL });
+    const { preview, sent } = await previewAndSend(h, { draft: DRAFT });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.equal(preview.body.spanish, null);
+    assert.equal(h.mail.length, 3);
+    for (const message of h.mail) assert.equal(message.subject, DRAFT.subject);
+    const [record] = await docsOf(h.db, 'announcement_sends');
+    assert.equal(record.spanish, undefined);
+    assert.equal(record.recipients.some((r) => r.language), false);
+  });
+
+  t('a test send of a bilingual draft sends the English and the Spanish version to the sender', async () => {
+    const h = await harness({ backend, seedOptions: BILINGUAL });
+    const res = await call(h.testSend, { body: { draft: SPANISH_DRAFT } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(h.mail.map((m) => [m.to, m.subject]), [
+      [STAFF, `Test: ${DRAFT.subject}`],
+      [STAFF, `Prueba: ${SPANISH_DRAFT.spanishSubject}`],
+    ]);
   });
 }

@@ -46,6 +46,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
+import { contentLanguages } from 'shared/contentLanguages';
 import { zoneLabel } from '../../lib/eventTime.js';
 import { useAdminApi } from '../adminApi.js';
 import AdminIconControl from './AdminIconControl.jsx';
@@ -67,7 +68,9 @@ import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import AnnouncementSavedMessages from './AnnouncementSavedMessages.jsx';
 import BusyLabel, { COUNT_STALLED_WORDS } from '../../components/BusyLabel.jsx';
 
-const EMPTY_DRAFT = { audience: '', subject: '', message: '', linkUrl: '', linkLabel: '' };
+const EMPTY_DRAFT = {
+  audience: '', subject: '', message: '', linkUrl: '', linkLabel: '', spanishSubject: '', spanishMessage: '', spanishLinkLabel: '',
+};
 /** A safety bound on the continue loop: far above 5,000 / 200 calls. */
 const MAX_CALLS = 60;
 const BUSY_WAIT_MS = 3000;
@@ -115,7 +118,8 @@ export function countsSentence(send) {
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-const CONTENT_FIELDS = Object.freeze(['subject', 'message', 'linkUrl', 'linkLabel']);
+const CONTENT_FIELDS = Object.freeze(['subject', 'message', 'linkUrl', 'linkLabel', 'spanishSubject', 'spanishMessage', 'spanishLinkLabel']);
+const SPANISH_FIELDS = Object.freeze(['spanishSubject', 'spanishMessage', 'spanishLinkLabel']);
 const contentKey = (draft) => JSON.stringify(CONTENT_FIELDS.map((field) => draft[field]));
 // Matches no draft: saved content that could not be read back.
 const UNREAD_BASELINE = 'unread';
@@ -144,6 +148,18 @@ export function draftProblems(draft) {
   if (url && !absoluteWebAddress(url)) problems.linkUrl = 'Enter a full web address that starts with https://.';
   else if (!url && label) problems.linkUrl = 'Enter the web address the button opens, or clear the button label.';
   if (url && !label) problems.linkLabel = 'Write a label for the button, or clear the button link.';
+  // The Spanish version is optional, but all or nothing.
+  const esSubject = (draft.spanishSubject ?? '').trim();
+  const esMessage = (draft.spanishMessage ?? '').trim();
+  const esLabel = (draft.spanishLinkLabel ?? '').trim();
+  if (esSubject || esMessage) {
+    if (!esSubject) problems.spanishSubject = 'Write the Spanish subject, or clear the Spanish message.';
+    if (!esMessage) problems.spanishMessage = 'Write the Spanish message, or clear the Spanish subject.';
+    if ((url || label) && !esLabel) problems.spanishLinkLabel = 'Write the button label in Spanish.';
+  }
+  if (esLabel && (!(esSubject || esMessage) || !(url || label))) {
+    problems.spanishLinkLabel = 'Clear the Spanish button label: it needs a Spanish version and a button link.';
+  }
   return problems;
 }
 
@@ -152,10 +168,11 @@ function draftBody(draft) {
     subject: draft.subject,
     message: draft.message,
     ...(draft.linkUrl.trim() || draft.linkLabel.trim() ? { linkUrl: draft.linkUrl, linkLabel: draft.linkLabel } : {}),
+    ...Object.fromEntries(SPANISH_FIELDS.filter((field) => (draft[field] ?? '').trim()).map((field) => [field, draft[field]])),
   };
 }
 
-function PreviewFrame({ html, text }) {
+function PreviewFrame({ html, text, title = 'Email preview' }) {
   const srcDoc = useMemo(() => (html ? buildPreviewDoc(html, { fitWidth: true }) : null), [html]);
   return (
     <div className="flex flex-col gap-xs">
@@ -165,7 +182,7 @@ function PreviewFrame({ html, text }) {
             sandbox=""
             srcDoc={srcDoc}
             referrerPolicy="no-referrer"
-            title="Email preview"
+            title={title}
             className="block h-[28rem] w-full rounded-admin border-admin-hairline border-admin-rule-hairline [color-scheme:light]"
           />
           <p className="text-admin-xs text-admin-ink-secondary">Links are inactive and images are hidden.</p>
@@ -623,6 +640,9 @@ export default function AnnouncementEmailComposer() {
       message: content.message ?? '',
       linkUrl: content.linkUrl ?? '',
       linkLabel: content.linkLabel ?? '',
+      spanishSubject: content.spanishSubject ?? '',
+      spanishMessage: content.spanishMessage ?? '',
+      spanishLinkLabel: content.spanishLinkLabel ?? '',
     };
     setDraft(next);
     setBaseline(contentKey(next));
@@ -706,6 +726,11 @@ export default function AnnouncementEmailComposer() {
   const audienceHint = audiences.find((audience) => audience.id === selectedAudience)?.description;
   const count = preview?.recipientCount ?? 0;
   const problems = checked ? draftProblems(draft) : {};
+  // A bilingual site offers the Spanish version; a draft that already has
+  // one keeps showing it, so no text is sent that staff cannot see.
+  const showSpanish = contentLanguages(eventConfig).available.includes('es')
+    || SPANISH_FIELDS.some((field) => draft[field].trim() !== '');
+  const hasLink = draft.linkUrl.trim() !== '' || draft.linkLabel.trim() !== '';
 
   return (
     <div className="admin-email-workspace flex flex-col gap-md">
@@ -777,6 +802,41 @@ export default function AnnouncementEmailComposer() {
                   onChange={(value) => edit('linkLabel', value)}
                 />
               </div>
+              {showSpanish ? (
+                <fieldset className="flex min-w-0 flex-col gap-sm border-t-admin-hairline border-admin-rule-hairline pt-sm">
+                  <legend className="font-admin-ui text-admin-base font-bold text-admin-ink">Spanish version (optional)</legend>
+                  <p className="text-admin-sm text-admin-ink-secondary">
+                    Recipients who use the site in Spanish get this version. Leave both fields empty to send the English email to everyone.
+                  </p>
+                  <TextField help="Write the subject that Spanish readers see. Fill it in together with the Spanish message."
+                    label="Spanish subject"
+                    lang="es"
+                    value={draft.spanishSubject}
+                    maxLength={150}
+                    error={problems.spanishSubject}
+                    onChange={(value) => edit('spanishSubject', value)}
+                  />
+                  <TextAreaField help="Write the announcement for Spanish readers. Fill it in together with the Spanish subject."
+                    label="Spanish message"
+                    lang="es"
+                    value={draft.spanishMessage}
+                    rows={8}
+                    maxLength={10000}
+                    error={problems.spanishMessage}
+                    onChange={(value) => edit('spanishMessage', value)}
+                  />
+                  {hasLink || draft.spanishLinkLabel.trim() ? (
+                    <TextField help="The Spanish button opens the same web address as the English one."
+                      label="Spanish button label"
+                      lang="es"
+                      value={draft.spanishLinkLabel}
+                      maxLength={80}
+                      error={problems.spanishLinkLabel}
+                      onChange={(value) => edit('spanishLinkLabel', value)}
+                    />
+                  ) : null}
+                </fieldset>
+              ) : null}
               <div className="flex flex-wrap gap-xs">
                 <button type="submit" className={primaryButtonClass} aria-busy={busy === 'preview' ? 'true' : undefined}>
                   {busy === 'preview' ? 'Preparing…' : 'Preview'}
@@ -816,7 +876,25 @@ export default function AnnouncementEmailComposer() {
                 </p>
               ) : null}
               <p className="text-admin-sm text-admin-ink-secondary">{preview.unsubscribeNote}</p>
+              {preview.spanish ? (
+                <p className="text-admin-sm text-admin-ink">
+                  {preview.spanish.recipientCount > 0
+                    ? `${plural(preview.spanish.recipientCount, 'recipient uses', 'recipients use')} the site in Spanish and ${preview.spanish.recipientCount === 1 ? 'gets' : 'get'} the Spanish version. Everyone else gets the English version.`
+                    : 'No recipient uses the site in Spanish, so everyone gets the English version.'}
+                </p>
+              ) : null}
+              {preview.spanish ? <h4 className="text-admin-sm font-bold text-admin-ink">English version</h4> : null}
               <PreviewFrame html={preview.html} text={preview.text} />
+              {preview.spanish ? (
+                <>
+                  <h4 className="text-admin-sm font-bold text-admin-ink">Spanish version</h4>
+                  <dl className="admin-email-workspace__envelope grid grid-cols-[max-content_1fr] gap-x-sm gap-y-3xs text-admin-sm">
+                    <dt className="font-semibold text-admin-ink">Subject</dt>
+                    <dd className="text-admin-ink" lang="es">{preview.spanish.subject}</dd>
+                  </dl>
+                  <PreviewFrame html={preview.spanish.html} text={preview.spanish.text} title="Spanish email preview" />
+                </>
+              ) : null}
               {preview.canSend ? null : <Notice tone="caution" message={preview.blocker} />}
               {preview.canSend && !confirming ? (
                 <div className="flex flex-wrap gap-xs">

@@ -85,7 +85,7 @@ function isAlreadyExists(err) {
  * @returns {Promise<{ record: object } | { existing: true } | { error: [number, string, string] }>}
  */
 async function startSendRecord({
-  db, sendId, nowMs, audience, draft, rendered, channel, receipt, recipients, retryOf = null, createdBy,
+  db, sendId, nowMs, audience, draft, rendered, spanish = null, channel, receipt, recipients, retryOf = null, createdBy,
   extra = {}, guard = null, also = null,
 }) {
   const record = {
@@ -94,6 +94,11 @@ async function startSendRecord({
     subject: draft.subject,
     message: draft.message,
     link: draft.link,
+    // The staff-written Spanish text, for "Use this message"; a reminder's
+    // Spanish comes from the shipped wording, so it stores none.
+    ...(draft.spanish ? { spanishDraft: draft.spanish } : {}),
+    // The rendered Spanish version that recipients with language 'es' get.
+    ...(spanish ? { spanish } : {}),
     renderedSubject: rendered.subject,
     html: rendered.html,
     text: rendered.text,
@@ -242,7 +247,7 @@ async function runChunk({ db, sendId, lease, getConfig, provider, emailCore, now
       const url = data.mode === 'app'
         ? unsubscribeUrlFor({ config, sendId, key: data.unsubscribeKey, email: recipient.email })
         : null;
-      const spanish = recipient.language === 'es' ? data.reminder?.spanish : null;
+      const spanish = recipient.language === 'es' ? (data.spanish ?? null) : null;
       const bodies = personalize(spanish ?? data, url);
       return {
         to: recipient.email,

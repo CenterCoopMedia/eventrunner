@@ -77,11 +77,14 @@ const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { AUDIENCES, AudienceError, isAudience, listAudiences, resolveAudience } = require('./audience.cjs');
 const { readSuppressedIds, suppressionIdFor, testUnsubscribeUrl } = require('./suppression.cjs');
 const {
+  composerFields,
   personalize,
   previewBodies,
   receiptFor,
   renderAnnouncement,
+  renderSpanishAnnouncement,
   resolveChannel,
+  spanishCount,
   senderOf,
   unsubscribeNote,
   validateDraft,
@@ -205,9 +208,12 @@ async function resolveRetry({ db, retryOf, audience }) {
     throw new RetryError('retry-used', 'The failed addresses of this send were already sent again. Retry from that later send instead.');
   }
   if (earlier.status !== 'sent') throw new RetryError('retry-early', 'Finish this send before you retry its failed addresses.');
+  // A retried address keeps the language the earlier send gave it.
+  const spanishEmails = new Set((Array.isArray(earlier.recipients) ? earlier.recipients : [])
+    .filter((r) => r?.language === 'es').map((r) => r.email));
   const list = (Array.isArray(earlier.retryRecipients) ? earlier.retryRecipients : [])
     .filter((email) => typeof email === 'string')
-    .map((email) => ({ uid: null, email }));
+    .map((email) => ({ uid: null, email, ...(spanishEmails.has(email) ? { language: 'es' } : {}) }));
   if (list.length === 0) throw new RetryError('nothing-to-retry', 'This send has no failed addresses that can be sent again.');
   const suppressedIds = await readSuppressedIds(db, list.map((r) => suppressionIdFor(r.email)));
   const recipients = list.filter((r) => !suppressedIds.has(suppressionIdFor(r.email)));
@@ -289,12 +295,12 @@ function createListAnnouncementSendsHandler(deps) {
 
 /** A record's draft in the composer's field names, for "Use this message". */
 function draftOf(data) {
-  return {
-    subject: typeof data.subject === 'string' ? data.subject : '',
-    message: typeof data.message === 'string' ? data.message : '',
-    linkUrl: typeof data.link?.url === 'string' ? data.link.url : '',
-    linkLabel: typeof data.link?.label === 'string' ? data.link.label : '',
-  };
+  const text = (value) => (typeof value === 'string' ? value : '');
+  const link = typeof data.link?.url === 'string' ? { url: data.link.url, label: text(data.link.label) } : null;
+  const spanish = data.spanishDraft && typeof data.spanishDraft === 'object'
+    ? { subject: text(data.spanishDraft.subject), message: text(data.spanishDraft.message), linkLabel: text(data.spanishDraft.linkLabel) }
+    : null;
+  return composerFields({ subject: text(data.subject), message: text(data.message), link, spanish });
 }
 
 /** @param {Deps} deps */
@@ -370,14 +376,17 @@ function createPreviewAnnouncementEmailHandler(deps) {
       const policy = await checkDemoWrites({ db });
       const mode = channel.ok ? channel.mode : 'app';
       const retryOf = req.body?.retryOf ?? null;
+      const withLanguage = Boolean(draft.value.spanish);
       const { recipients, suppressed, unusable } = retryOf
         ? await resolveRetry({ db, retryOf, audience })
-        : await resolveAudience({ db, audience });
+        : await resolveAudience({ db, audience, event: config?.event, withLanguage });
       const rendered = renderAnnouncement({ config, draft: draft.value, mode });
+      const spanish = renderSpanishAnnouncement({ config, draft: draft.value, mode });
       const sender = senderOf(config);
       const shown = previewBodies({ rendered, config });
+      const shownSpanish = spanish ? previewBodies({ rendered: spanish, config }) : null;
       const receipt = channel.ok
-        ? receiptFor({ audience: receiptAudience(audience, retryOf), recipients, rendered, sender, channel })
+        ? receiptFor({ audience: receiptAudience(audience, retryOf), recipients, rendered, spanish, sender, channel })
         : null;
       const sendId = receipt ? await openSendId(db, receipt) : newId();
       let blocker = null;
@@ -396,6 +405,10 @@ function createPreviewAnnouncementEmailHandler(deps) {
         subject: rendered.subject,
         html: shown.html,
         text: shown.text,
+        // What recipients whose language is Spanish get, and how many they are.
+        spanish: spanish
+          ? { recipientCount: spanishCount(recipients), subject: spanish.subject, html: shownSpanish.html, text: shownSpanish.text }
+          : null,
         from: sender.from,
         replyTo: sender.replyTo,
         stream: channel.ok ? channel.stream : null,
@@ -430,18 +443,24 @@ function createSendAnnouncementTestHandler(deps) {
       const channel = await resolveChannel({ provider, config });
       if (!channel.ok) return sendError(res, 409, channel.code, channel.message);
       const rendered = renderAnnouncement({ config, draft: draft.value, mode: channel.mode });
-      const bodies = personalize(rendered, testUnsubscribeUrl(config));
-      result = await emailCore.send({
-        to: gate.email,
-        subject: `Test: ${rendered.subject}`,
-        html: bodies.html,
-        text: bodies.text,
-        hasLegalFooterHtml: rendered.hasLegalFooterHtml,
-        hasLegalFooterText: rendered.hasLegalFooterText,
-        tag: 'announcement.email',
-        source: TEST_SOURCE,
-        messageStream: channel.stream,
-      });
+      const spanish = renderSpanishAnnouncement({ config, draft: draft.value, mode: channel.mode });
+      // A draft with a Spanish version sends one test of each, English first.
+      for (const [version, prefix] of [[rendered, 'Test'], [spanish, 'Prueba']]) {
+        if (!version) continue;
+        const bodies = personalize(version, testUnsubscribeUrl(config));
+        result = await emailCore.send({
+          to: gate.email,
+          subject: `${prefix}: ${version.subject}`,
+          html: bodies.html,
+          text: bodies.text,
+          hasLegalFooterHtml: version.hasLegalFooterHtml,
+          hasLegalFooterText: version.hasLegalFooterText,
+          tag: 'announcement.email',
+          source: TEST_SOURCE,
+          messageStream: channel.stream,
+        });
+        if (result.status !== 'sent') break;
+      }
     } catch (err) {
       log.error('sendAnnouncementTest failed', err);
       return internal(res, 'The test email could not be sent. Keep this page open and contact support for help.');
@@ -481,16 +500,17 @@ async function startSend({ deps, gate, body, sendId, nowMs }) {
   try {
     audience = retryOf
       ? await resolveRetry({ db, retryOf, audience: body.audience })
-      : await resolveAudience({ db, audience: body.audience });
+      : await resolveAudience({ db, audience: body.audience, event: config?.event, withLanguage: Boolean(draft.value.spanish) });
   } catch (err) {
     if (err instanceof AudienceError) return { error: [400, 'bad-request', `Invalid announcement: ${err.message}`] };
     if (err instanceof RetryError) return { error: [409, err.code, err.message] };
     throw err;
   }
   const rendered = renderAnnouncement({ config, draft: draft.value, mode: channel.mode });
+  const spanish = renderSpanishAnnouncement({ config, draft: draft.value, mode: channel.mode });
   const sender = senderOf(config);
   const receipt = receiptFor({
-    audience: receiptAudience(body.audience, retryOf), recipients: audience.recipients, rendered, sender, channel,
+    audience: receiptAudience(body.audience, retryOf), recipients: audience.recipients, rendered, spanish, sender, channel,
   });
   if (receipt !== body.receipt || !isSendIdOf(sendId, receipt)) {
     return { error: [409, 'preview-stale', 'The audience or the email changed after the preview. Preview the email again.'] };
@@ -506,6 +526,7 @@ async function startSend({ deps, gate, body, sendId, nowMs }) {
     audience: body.audience,
     draft: draft.value,
     rendered,
+    spanish,
     channel,
     receipt,
     recipients: audience.recipients,

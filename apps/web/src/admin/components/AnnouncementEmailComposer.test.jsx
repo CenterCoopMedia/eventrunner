@@ -11,8 +11,9 @@ const call = vi.fn();
 vi.mock('../adminApi.js', () => ({ useAdminApi: () => call }));
 const showToast = vi.fn();
 vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast }) }));
+const site = vi.hoisted(() => ({ eventConfig: { timezone: 'UTC' } }));
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({
-  useEventConfig: () => ({ eventConfig: { timezone: 'UTC' } }),
+  useEventConfig: () => ({ eventConfig: site.eventConfig }),
 }));
 
 import AnnouncementEmailComposer, { countsSentence, draftProblems } from './AnnouncementEmailComposer.jsx';
@@ -864,5 +865,61 @@ describe('AnnouncementEmailComposer saved messages', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save new message' })); });
     const alert = within(savedPanel()).getByRole('alert');
     expect(alert).toHaveTextContent('The message could not be saved. Check the message and try again.');
+  });
+});
+
+describe('AnnouncementEmailComposer Spanish version', () => {
+  beforeEach(() => {
+    call.mockReset();
+    showToast.mockReset();
+    site.eventConfig = { timezone: 'UTC', contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  });
+  afterEach(() => { site.eventConfig = { timezone: 'UTC' }; });
+
+  it('shows the Spanish fields only on a bilingual site', async () => {
+    site.eventConfig = { timezone: 'UTC' };
+    respond({ listAnnouncementSends: listResponse([]) });
+    await renderLoaded();
+    expect(screen.queryByLabelText('Spanish subject')).toBeNull();
+  });
+
+  it('refuses half a Spanish version before any request, then sends both halves with the preview', async () => {
+    const previews = [];
+    respond({
+      listAnnouncementSends: listResponse([]),
+      previewAnnouncementEmail: (body) => {
+        previews.push(body);
+        return { ...PREVIEW, spanish: { recipientCount: 3, subject: 'Las puertas abren a las nueve', html: '<html lang="es"><body><p>Trae tu gafete.</p></body></html>', text: 'Trae tu gafete.' } };
+      },
+    });
+    await renderLoaded();
+    expect(screen.getByRole('group', { name: 'Spanish version (optional)' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Spanish button label')).toBeNull();
+    fillDraft();
+    fireEvent.change(screen.getByLabelText('Spanish subject'), { target: { value: 'Las puertas abren a las nueve' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText('Write the Spanish message, or clear the Spanish subject.')).toBeInTheDocument();
+    expect(previews).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText('Spanish message'), { target: { value: 'Trae tu gafete.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await screen.findByRole('heading', { name: 'Spanish version' });
+    expect(previews[0].draft).toEqual({
+      subject: 'Doors open at nine', message: 'Doors open at nine.',
+      spanishSubject: 'Las puertas abren a las nueve', spanishMessage: 'Trae tu gafete.',
+    });
+    expect(screen.getByText('3 recipients use the site in Spanish and get the Spanish version. Everyone else gets the English version.')).toBeInTheDocument();
+  });
+
+  it('asks for the Spanish button words when the email has a button', async () => {
+    respond({ listAnnouncementSends: listResponse([]) });
+    await renderLoaded();
+    fillDraft();
+    fireEvent.change(screen.getByLabelText('Button link (optional)'), { target: { value: 'https://example.org/schedule' } });
+    fireEvent.change(screen.getByLabelText('Button label (optional)'), { target: { value: 'Read the schedule' } });
+    fireEvent.change(screen.getByLabelText('Spanish subject'), { target: { value: 'Asunto' } });
+    fireEvent.change(screen.getByLabelText('Spanish message'), { target: { value: 'Mensaje' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText('Write the button label in Spanish.')).toBeInTheDocument();
   });
 });
