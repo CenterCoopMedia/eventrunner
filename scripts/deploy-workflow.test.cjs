@@ -136,12 +136,19 @@ test('web deployment passes the App Check site key and excludes the debug token'
   assert.doesNotMatch(workflow, /VITE_APP_CHECK_DEBUG_TOKEN/);
 });
 
-test('web deployment passes the client error reporting setting', () => {
+test('every client VITE_ variable the web build reads also reaches the publisher rebuild', () => {
+  // A publish rebuilds the site in the Cloud Run job. A variable missing there
+  // silently reverts the setting on the first CMS publish.
   const build = step('Build the web app against the generated snapshot');
-  assert.match(
-    build,
-    /VITE_ENABLE_CLIENT_ERROR_REPORTING: \$\{\{ vars\.VITE_ENABLE_CLIENT_ERROR_REPORTING \}\}/,
-  );
+  const publisher = step('Write the Cloud Run job environment');
+  const names = [...build.matchAll(/^\s+(VITE_\w+): \$\{\{ vars\.\1 \}\}$/gm)].map((match) => match[1]);
+  assert.ok(names.includes('VITE_ENABLE_CLIENT_ERROR_REPORTING'));
+  assert.ok(names.includes('VITE_ENABLE_SOCIAL_FEED'));
+  for (const name of names) {
+    assert.ok(publisher.includes(`${name}: \${{ vars.${name} }}`), `${name} must reach the publisher step`);
+    assert.ok(publisher.includes(`--arg ${name} "$${name}"`), `${name} must reach the jq arguments`);
+    assert.ok(publisher.includes(`${name}: $${name},`), `${name} must reach publisher-env.json`);
+  }
 });
 
 test('the code deploy and publisher image both carry the checkout commit into the build', () => {

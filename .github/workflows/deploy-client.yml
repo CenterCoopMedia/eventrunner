@@ -518,6 +518,7 @@ jobs:
           VITE_FIREBASE_MEASUREMENT_ID: ${{ vars.VITE_FIREBASE_MEASUREMENT_ID }}
           VITE_FIREBASE_APP_CHECK_SITE_KEY: ${{ vars.VITE_FIREBASE_APP_CHECK_SITE_KEY }}
           VITE_ENABLE_CLIENT_ERROR_REPORTING: ${{ vars.VITE_ENABLE_CLIENT_ERROR_REPORTING }}
+          VITE_ENABLE_SOCIAL_FEED: ${{ vars.VITE_ENABLE_SOCIAL_FEED }}
         run: |
           set -euo pipefail
           jq -n \
@@ -544,6 +545,7 @@ jobs:
             --arg VITE_FIREBASE_MEASUREMENT_ID "$VITE_FIREBASE_MEASUREMENT_ID" \
             --arg VITE_FIREBASE_APP_CHECK_SITE_KEY "$VITE_FIREBASE_APP_CHECK_SITE_KEY" \
             --arg VITE_ENABLE_CLIENT_ERROR_REPORTING "$VITE_ENABLE_CLIENT_ERROR_REPORTING" \
+            --arg VITE_ENABLE_SOCIAL_FEED "$VITE_ENABLE_SOCIAL_FEED" \
             '{
               EVENT_SLUG: $EVENT_SLUG,
               EVENT_FIREBASE_PROJECT_ID: $EVENT_FIREBASE_PROJECT_ID,
@@ -568,6 +570,7 @@ jobs:
               VITE_FIREBASE_MEASUREMENT_ID: $VITE_FIREBASE_MEASUREMENT_ID,
               VITE_FIREBASE_APP_CHECK_SITE_KEY: $VITE_FIREBASE_APP_CHECK_SITE_KEY,
               VITE_ENABLE_CLIENT_ERROR_REPORTING: $VITE_ENABLE_CLIENT_ERROR_REPORTING,
+              VITE_ENABLE_SOCIAL_FEED: $VITE_ENABLE_SOCIAL_FEED,
               VITE_EVENT_PUBLIC_URL: $EVENT_PUBLIC_URL
             }' > "$RUNNER_TEMP/publisher-env.json"
           echo "wrote $(jq -r 'keys | length' "$RUNNER_TEMP/publisher-env.json") variables"
@@ -709,6 +712,7 @@ jobs:
           # every sign-in request is refused as unattested.
           VITE_FIREBASE_APP_CHECK_SITE_KEY: ${{ vars.VITE_FIREBASE_APP_CHECK_SITE_KEY }}
           VITE_ENABLE_CLIENT_ERROR_REPORTING: ${{ vars.VITE_ENABLE_CLIENT_ERROR_REPORTING }}
+          VITE_ENABLE_SOCIAL_FEED: ${{ vars.VITE_ENABLE_SOCIAL_FEED }}
           VITE_EVENT_PUBLIC_URL: ${{ vars.EVENT_PUBLIC_URL }}
         run: npm run build
       - name: Write sitemap.xml, robots.txt, and the web manifest
