@@ -72,8 +72,12 @@ const FAILED_RUNS = 20;
 export const COUNT_ERROR = 'The changes could not be counted. Check your connection and try again.';
 const PAGES_UNREAD =
   'The page list could not be read, so content blocks do not say which page they are on. Check your connection.';
+// Every publish here sends the stamps this list shows (#1790), so a list
+// that is out of date cannot publish changes it does not show.
 const STALE_LIST =
-  'This list is out of date. Check your connection, or use Publish all for the latest changes.';
+  'This list is out of date. Check your connection, then try again.';
+const DRAFT_CHANGED =
+  'A change was saved after this list showed it. Check the list, then publish again.';
 const PART_WAY =
   'Some changes were not published. Resume the failed publish under Recent publishes.';
 const STILL_RUNNING =
@@ -83,6 +87,7 @@ const STILL_RUNNING =
 function errorText(err) {
   if (err?.queueId) return PART_WAY;
   if (err?.code === 'request-id-in-use') return 'Check Recent publishes for the status of this publish.';
+  if (err?.code === 'stale-confirmation') return DRAFT_CHANGED;
   if (err?.status === 409) return STILL_RUNNING;
   return 'The changes could not be published. Try again.';
 }
@@ -478,8 +483,7 @@ export default function AdminUnpublishedChanges() {
       } else if (key.startsWith('collection:')) {
         const group = groups.find((candidate) => `collection:${candidate.choice.id}` === key);
         // Past the server's cap the control refuses every press. So does a
-        // stale list: cmsPublish publishes any draft it is sent, so an id
-        // another admin has published since would go live a second time.
+        // stale list, whose ids and stamps may no longer be the current ones.
         if (!group || group.rows.length > MAX_COLLECTION_IDS || error) return;
         const ids = group.rows.map((row) => row.id);
         publish(event, key, { collection: group.choice.id, docIds: ids, reviewedAt: reviewedAtOfGroups([group]) }, (response) =>
