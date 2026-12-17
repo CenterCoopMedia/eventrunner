@@ -587,6 +587,27 @@ function keepAnsweredQuestions(current, previous, answers, reanswered = []) {
   });
 }
 
+/**
+ * The answers and snapshots a save stores: `answers` (checked against the
+ * current form) with their snapshots from keepAnsweredQuestions, plus each
+ * answer in `previous` to a question the form no longer asks, with its
+ * earlier snapshot. Staff still read those as "No longer on the form", so a
+ * save never drops them (#1845).
+ */
+function savedAnswerRecord(form, previous, answers, reanswered = []) {
+  const asked = new Set(activeQuestions(form).map((question) => question.id));
+  const earlierAnswers = isPlainObject(previous?.answers) ? previous.answers : {};
+  const removed = Object.fromEntries(Object.entries(earlierAnswers).filter(([id]) => !asked.has(id)));
+  const earlierQuestions = Array.isArray(previous?.questions) ? previous.questions : [];
+  return {
+    answers: { ...removed, ...answers },
+    questions: [
+      ...keepAnsweredQuestions(answeredQuestions(form, answers), previous, answers, reanswered),
+      ...earlierQuestions.filter((question) => question && Object.prototype.hasOwnProperty.call(removed, question.id)),
+    ],
+  };
+}
+
 // Questions whose answer is a consent: photo consent, directory listing and
 // custom yes or no questions.
 const CONSENT_KINDS = Object.freeze(['yes_no', 'directory']);
@@ -668,6 +689,7 @@ module.exports = {
   answerText,
   answeredQuestions,
   keepAnsweredQuestions,
+  savedAnswerRecord,
   rewordedConsent,
   askedWording,
   summarizeAnswers,

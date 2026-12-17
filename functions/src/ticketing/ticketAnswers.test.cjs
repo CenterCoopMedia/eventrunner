@@ -198,6 +198,24 @@ test('an answer the attendee did not change keeps the wording it was given under
   assert.equal(questions.get('q_shirt').help, 'Unisex sizes.');
 });
 
+test('a save keeps the answers and snapshots of questions staff removed or turned off since (issue 1845)', async () => {
+  const db = world();
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: ANSWERS });
+  await db.collection('config').doc('registration_form').set({
+    ...FORM, revision: 5, standard: { ...FORM.standard, dietary: { enabled: false } }, custom: [],
+  });
+  const res = await save(db, 'ada', { ticketId: 't-1', formRevision: 5, answers: { organization: 'Example Times', directoryListing: 'private' } });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  const stored = db.read('ticket_answers', 't-1');
+  const kept = { organization: 'Example Times', dietary: { choices: ['Vegan'], other: null }, directoryListing: 'private', q_shirt: 'M' };
+  assert.deepEqual(stored.answers, kept);
+  assert.deepEqual(res.body.answers, kept);
+  const questions = new Map(stored.questions.map((question) => [question.id, question]));
+  assert.deepEqual([...questions.keys()].sort(), ['dietary', 'directoryListing', 'organization', 'q_shirt']);
+  assert.equal(questions.get('q_shirt').label, 'T-shirt size');
+  assert.deepEqual(questions.get('q_shirt').choices, ['S', 'M']);
+});
+
 test('a consent answer given again on new wording records that wording; a bad list is refused (issue 1520)', async () => {
   const db = world();
   await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: ANSWERS });

@@ -5,6 +5,7 @@ export const {
   answerText,
   answeredQuestions,
   keepAnsweredQuestions,
+  savedAnswerRecord,
   rewordedConsent,
   askedWording,
   summarizeAnswers,
