@@ -658,12 +658,12 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
             db.collection(PAGES_COLLECTION).doc('home'),
           );
           const home = draftHome.exists ? draftHome.data() : liveHome.exists ? liveHome.data() : null;
-          // Home draws hero blocks even when the page draft lists no hero
-          // section (Home.jsx), so the hero is checked against a bare hero
-          // section then: its picture rule holds without a section record.
-          const section = home?.sections?.find((entry) => entry.id === extraFields.section)
-            ?? (extraFields.section === 'hero' ? { id: 'hero' } : null);
-          const homeWithId = { ...home, id: 'home', systemPage: true };
+          // A page draft that removes a section leaves the live page's
+          // section in force: Home still draws the hero's blocks, so the
+          // live hero's rules, one picture among them, still hold (#1571).
+          const sectionOf = (page) => page?.sections?.find((entry) => entry.id === extraFields.section);
+          const section = sectionOf(home) ?? (liveHome.exists ? sectionOf(liveHome.data()) : undefined);
+          const homeWithId = { ...home, id: 'home' };
           const allowed = section && builtInSectionBlockTypes(homeWithId, section);
           if (allowed && !allowed.includes(references.fields.blockType)) {
             throw new RequestError(400, 'bad-request', 'blockType: this built-in section cannot show that type.');
