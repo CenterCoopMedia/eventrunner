@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { buildSteps, main, parseArgs, UsageError } = require('./build-demo-at.cjs');
+const { buildEnv, buildSteps, main, parseArgs, UsageError } = require('./build-demo-at.cjs');
 
 const SHA = 'a'.repeat(40);
 
@@ -29,6 +29,14 @@ test('a commit with a committed demo is copied as is; any other commit installs 
     ['npm', ['ci', '--no-audit', '--no-fund']],
     ['node', ['scripts/build-demo.cjs']],
   ]);
+});
+
+test('the commit is built for this checkout\'s site address, so both captures share one demo path', () => {
+  assert.equal(buildEnv({}).PAGES_BASE_URL, 'https://eventrunner.org/');
+  const project = buildEnv({ PAGES_BASE_URL: 'https://centercoopmedia.github.io/eventrunner/', KEEP: '1' });
+  assert.equal(project.PAGES_BASE_URL, 'https://centercoopmedia.github.io/eventrunner/');
+  assert.equal(project.KEEP, '1');
+  assert.equal(project.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD, '1');
 });
 
 test('bad arguments and a non-empty output directory are refused before any worktree is made', () => {
