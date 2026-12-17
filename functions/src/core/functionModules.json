@@ -140,6 +140,7 @@
   "speakerPhotoUpload": "./src/media/upload.cjs",
   "speakerReminders": "./src/speakers/reminders.cjs",
   "submitChangeRequest": "./src/admin/changeRequests.cjs",
+  "submitContactMessage": "./src/public/contact.cjs",
   "submitFeedback": "./src/admin/feedback.cjs",
   "submitOwnSpeakerProfile": "./src/speakers/profileSteps.cjs",
   "submitSessionPitch": "./src/sessions/pitches.cjs",

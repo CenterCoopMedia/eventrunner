@@ -1451,3 +1451,31 @@ describe('ContentPage — links to a page that is hidden', () => {
     expect(screen.getByRole('link', { name: 'Read the guidelines' })).toHaveAttribute('href', '/guidelines#formats');
   });
 });
+
+// Issue #2099: the contact form closes the Contact page of an event that
+// configures an inbox for it, and appears nowhere else.
+describe('Contact page form', () => {
+  const withInbox = () => act(() => configSubscriptions.get('event')({
+    ...eventConfig, legal: { ...eventConfig.legal, contactEmail: 'organizers@example.org' },
+  }));
+
+  it('draws the form on the Contact page of an event with an inbox', async () => {
+    renderAt('/contact');
+    withInbox();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Send a message' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Your email')).toBeInTheDocument();
+    expect(screen.getAllByText('organizers@example.org')[0]).toHaveAttribute('href', 'mailto:organizers@example.org');
+  });
+
+  it('draws no form without an inbox, or on another page', async () => {
+    const first = renderAt('/contact');
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Send a message' })).not.toBeInTheDocument();
+    first.unmount();
+
+    renderAt('/travel');
+    withInbox();
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Send a message' })).not.toBeInTheDocument();
+  });
+});

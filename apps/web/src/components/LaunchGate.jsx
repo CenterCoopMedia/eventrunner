@@ -7,6 +7,8 @@
 import { Outlet, useLocation } from 'react-router';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { CONTACT_PATH, contactInbox } from '../lib/contactRoute.js';
 import { snapshotComingSoon, useComingSoon } from '../lib/launchSource.js';
 import { routePage } from '../lib/routePage.jsx';
 import DeferredPage from './DeferredPage.jsx';
@@ -24,9 +26,15 @@ const OPEN_PREFIXES = Object.freeze([
   'privacy', 'terms', 'guidelines', 'travel',
 ]);
 
-/** Whether a path is one of the pages that stay open while the site is coming soon. */
-function staysOpen(pathname) {
+/**
+ * Whether a path is one of the pages that stay open while the site is coming
+ * soon. The Contact page also stays open on an event with a contact form
+ * (#2099): the open pages' footers lead there, and so does an organizer's
+ * "write to us" before launch.
+ */
+function staysOpen(pathname, hasContactForm) {
   const first = String(pathname ?? '').split('/').filter(Boolean)[0] ?? '';
+  if (hasContactForm && `/${first}` === CONTACT_PATH) return true;
   return OPEN_PREFIXES.includes(first);
 }
 
@@ -34,6 +42,7 @@ export default function LaunchGate() {
   const comingSoon = useComingSoon();
   const { isAdmin } = useAuth();
   const { pathname } = useLocation();
+  const { eventConfig } = useEventConfig();
   if (!comingSoon) return <Outlet />;
   if (isAdmin) {
     return (
@@ -46,7 +55,7 @@ export default function LaunchGate() {
       </>
     );
   }
-  if (staysOpen(pathname)) return <Outlet />;
+  if (staysOpen(pathname, Boolean(contactInbox(eventConfig)))) return <Outlet />;
   return (
     <ErrorBoundary>
       <DeferredPage component={comingSoonPage.Component} label="the coming-soon page" routeKey={pathname} recover />

@@ -2057,6 +2057,18 @@ describe("feedback_rate_limits stays deny-all", () => {
   });
 });
 
+// Contact form (issue #2099): the message reaches the organizers by email;
+// its row and rate-limit slot are server-only.
+describe("contact_messages and contact_rate_limits stay deny-all", () => {
+  it("denies all access, admin included", async () => {
+    for (const path of ["contact_messages/k1", "contact_rate_limits/h1"]) {
+      await assertFails(getDoc(doc(anon(), path)));
+      await assertFails(getDoc(doc(admin(), path)));
+      await assertFails(setDoc(doc(admin(), path), { message: "x" }));
+    }
+  });
+});
+
 // Change requests (issue #188). Admins of either tier read them through the
 // admin page's listener; no client writes them, admin included, because
 // every write must commit with its admin_logs row on the server. The

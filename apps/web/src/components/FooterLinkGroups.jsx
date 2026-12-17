@@ -21,18 +21,41 @@ import { PublicLink as Link } from './PublicLink.jsx';
 import { internalRoutePath } from 'shared/languageUrls';
 import { isSafeHref } from '../lib/sanitizeHtml.js';
 import { withoutSwitchedOffLinks } from '../lib/linkTargets.js';
+import { contactLinkUrl, mailtoAddress } from '../lib/contactRoute.js';
 
 /** The id of the home page section this component draws. */
 export const FOOTER_SECTION_ID = 'footer';
 
 /**
+ * One key per footer destination: a path without its trailing slash, or a
+ * mailto: address in lower case.
+ *
+ * @param {string} url
+ */
+export function footerHrefKey(url) {
+  const address = mailtoAddress(url);
+  if (address) return `mailto:${address}`;
+  const value = String(url ?? '').trim();
+  return value.length > 1 ? value.replace(/\/+$/, '') : value;
+}
+
+/**
  * The drawable links of the footer section, grouped by `group` in reading
  * order. Empty when the home page states no footer section.
  *
- * @param {{ homePage: object|null, blocks: object[], features: object|null, pages?: object[] }} args
+ * A mailto: link to the contact form's inbox leads to the form instead
+ * (lib/contactRoute.js), since a mailto: link does nothing without a mail app.
+ * The footer draws each destination once (#2099): a link whose href is in
+ * `taken` (the site-pages list), or repeats an earlier link, is left out.
+ *
+ * @param {{ homePage: object|null, blocks: object[], features: object|null, pages?: object[],
+ *           contact?: { inbox: string|null, route: string|null }, taken?: Set<string> }} args
+ *   `taken` holds footerHrefKey values; this adds the keys it draws.
  * @returns {Array<[string, object[]]>}
  */
-export function footerLinkGroups({ homePage, blocks, features, pages }) {
+export function footerLinkGroups({
+  homePage, blocks, features, pages, contact = { inbox: null, route: null }, taken = new Set(),
+}) {
   const stated = (homePage?.sections ?? []).some((section) => section?.id === FOOTER_SECTION_ID);
   if (!stated) return [];
   const groups = new Map();
@@ -41,8 +64,12 @@ export function footerLinkGroups({ homePage, blocks, features, pages }) {
     if (typeof block.label !== 'string' || !block.label.trim()) continue;
     if (!block.url || !isSafeHref(block.url)) continue;
     const name = typeof block.group === 'string' ? block.group.trim() : '';
+    const url = contactLinkUrl(block.url, contact);
+    const key = footerHrefKey(url);
+    if (taken.has(key)) continue;
+    taken.add(key);
     if (!groups.has(name)) groups.set(name, []);
-    groups.get(name).push(block);
+    groups.get(name).push(url === block.url ? block : { ...block, url });
   }
   return [...groups.entries()];
 }

@@ -21,32 +21,42 @@ const UNCONFIRMED_RECEIPT =
  *   the feedback doc id, so a retry after a dropped response is idempotent
  *   instead of creating a duplicate row and a duplicate confirmation email.
  * @param {{ env?: object, fetchImpl?: typeof fetch, signal?: AbortSignal }} [deps]
- * @returns {Promise<{ ok: true, id?: string } | { ok: false, error: string }>}
+ * @returns {Promise<{ ok: true, id?: string } | { ok: false, error: string, code?: string }>}
  */
-export async function submitFeedback(payload, deps = {}) {
+export function submitFeedback(payload, deps = {}) {
+  return postPublicForm('submitFeedback', payload, {
+    demo: 'Feedback is disabled in this read-only demo.',
+    noFetch: 'This browser cannot send feedback right now.',
+    noOrigin: 'Feedback could not be sent. Try again later.',
+    unconfirmed: UNCONFIRMED_RECEIPT,
+  }, deps);
+}
+
+/**
+ * POST one public form to a functions endpoint. Never throws: a network
+ * failure or a non-2xx answer comes back as `{ ok: false, error, code? }`,
+ * where `code` is the server's error code when it sent one.
+ *
+ * @param {string} endpoint the function name, e.g. 'submitFeedback'
+ * @param {object} payload
+ * @param {{ demo: string, noFetch: string, noOrigin: string, unconfirmed: string }} messages
+ * @param {{ env?: object, fetchImpl?: typeof fetch, signal?: AbortSignal }} [deps]
+ */
+export async function postPublicForm(endpoint, payload, messages, deps = {}) {
   const {
     env = import.meta.env,
     fetchImpl = typeof fetch === 'function' ? fetch : null,
     signal,
   } = deps;
-  // Static demo build (lib/demoMode.js): unauthenticated by design, so
-  // nothing else gates this — the modal is only reachable when the event
-  // config turns the feature on (Layout.jsx), which the demo snapshot does
-  // not, but the seam must not depend on that staying true. Answered with
-  // the module's ordinary fail-soft shape so the modal shows it inline.
-  // Compile-time `false` in a normal client build.
-  if (IS_DEMO) {
-    return { ok: false, error: 'Feedback is disabled in this read-only demo.' };
-  }
-  if (!fetchImpl) {
-    return { ok: false, error: 'This browser cannot send feedback right now.' };
-  }
+  // Static demo build (lib/demoMode.js): public forms are unauthenticated by
+  // design, so nothing else gates this. Compile-time `false` in a normal
+  // client build.
+  if (IS_DEMO) return { ok: false, error: messages.demo };
+  if (!fetchImpl) return { ok: false, error: messages.noFetch };
   const origin = resolveFunctionsOrigin(env);
-  if (!origin) {
-    return { ok: false, error: 'Feedback could not be sent. Try again later.' };
-  }
+  if (!origin) return { ok: false, error: messages.noOrigin };
 
-  const unconfirmed = { ok: false, error: UNCONFIRMED_RECEIPT };
+  const unconfirmed = { ok: false, error: messages.unconfirmed };
   if (signal?.aborted) return unconfirmed;
 
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -65,7 +75,7 @@ export async function submitFeedback(payload, deps = {}) {
 
   async function request() {
     try {
-      const response = await fetchImpl(`${origin}/submitFeedback`, {
+      const response = await fetchImpl(`${origin}/${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -79,12 +89,13 @@ export async function submitFeedback(payload, deps = {}) {
       }
       if (!response.ok) {
         const message = typeof body?.error?.message === 'string' ? body.error.message : null;
-        return { ok: false, error: message || UNCONFIRMED_RECEIPT };
+        const code = typeof body?.error?.code === 'string' ? { code: body.error.code } : {};
+        return { ok: false, error: message || messages.unconfirmed, ...code };
       }
       return { ok: true, id: typeof body?.id === 'string' ? body.id : undefined };
     } catch {
       // A lost response does not tell us whether the server committed the
-      // feedback. The modal keeps the draft and its idempotency key.
+      // submission. The form keeps the draft and its idempotency key.
       return unconfirmed;
     }
   }

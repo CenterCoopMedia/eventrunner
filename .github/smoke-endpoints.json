@@ -99,6 +99,7 @@
     "removeEmailSuppression",
     "submitFeedback",
     "updateFeedbackStatus",
+    "submitContactMessage",
     "readRequestScreenshot",
     "submitSessionPitch",
     "updatePitchCall",

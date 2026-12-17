@@ -46,8 +46,37 @@ function describedBy(hint, hintId, error, errorId) {
   return [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
 }
 
-/** A labelled text-ish input. */
-export function TextField({ label, value, onChange, error, hint, type = 'text', ...rest }) {
+/**
+ * The message under a field. With `reserve` (the longest message the field
+ * can show), the field holds that message's height from its first paint, so
+ * an error that appears moves nothing below it. Both lines share one grid
+ * cell; the reserved one is invisible and hidden from readers.
+ *
+ * @param {{ id: string, error?: string|null, reserve?: string, mark?: boolean }} props
+ */
+function FieldError({ id, error, reserve, mark = false }) {
+  const shown = error ? (
+    <p id={id} className="col-start-1 row-start-1 text-caption text-danger">
+      {mark ? <span aria-hidden="true" className="font-semibold">!{' '}</span> : null}
+      {error}
+    </p>
+  ) : null;
+  if (!reserve) return shown;
+  return (
+    <div className="grid">
+      <p aria-hidden="true" className="invisible col-start-1 row-start-1 text-caption">
+        {mark ? '! ' : null}{reserve}
+      </p>
+      {shown}
+    </div>
+  );
+}
+
+/**
+ * A labelled text-ish input. Each field here takes `reserveError`, the
+ * longest error it can show, to hold that space before any error appears.
+ */
+export function TextField({ label, value, onChange, error, reserveError, hint, type = 'text', ...rest }) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -74,21 +103,14 @@ export function TextField({ label, value, onChange, error, hint, type = 'text', 
           aria-describedby={describedBy(hint, hintId, error, errorId)}
           {...rest}
         />
-        {error ? (
-          <p id={errorId} className="text-caption text-danger">
-            <span aria-hidden="true" className="font-semibold">
-              !{' '}
-            </span>
-            {error}
-          </p>
-        ) : null}
+        <FieldError id={errorId} error={error} reserve={reserveError} mark />
       </div>
     </div>
   );
 }
 
 /** A labelled multi-line input. */
-export function TextAreaField({ label, value, onChange, error, hint, rows = 3, ...rest }) {
+export function TextAreaField({ label, value, onChange, error, reserveError, hint, rows = 3, ...rest }) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -115,18 +137,14 @@ export function TextAreaField({ label, value, onChange, error, hint, rows = 3, .
           aria-describedby={describedBy(hint, hintId, error, errorId)}
           {...rest}
         />
-        {error ? (
-          <p id={errorId} className="text-caption text-danger">
-            {error}
-          </p>
-        ) : null}
+        <FieldError id={errorId} error={error} reserve={reserveError} />
       </div>
     </div>
   );
 }
 
 /** A labelled <select> over `options: [{ value, label }]`. */
-export function SelectField({ label, value, onChange, options, error, hint, ...rest }) {
+export function SelectField({ label, value, onChange, options, error, reserveError, hint, ...rest }) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -158,11 +176,7 @@ export function SelectField({ label, value, onChange, options, error, hint, ...r
             </option>
           ))}
         </select>
-        {error ? (
-          <p id={errorId} className="text-caption text-danger">
-            {error}
-          </p>
-        ) : null}
+        <FieldError id={errorId} error={error} reserve={reserveError} />
       </div>
     </div>
   );
