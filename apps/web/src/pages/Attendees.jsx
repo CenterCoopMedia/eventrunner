@@ -179,8 +179,9 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
   const canReport = Boolean(reporter)
     && canStoreCustomBadgeReport(profile, { targetUid: profile.id, reporterUid: reporter.uid });
 
-  // The open report, or null once its badge is gone (a live update can remove it).
-  const reporting = canReport && customBadges.includes(selected) ? selected : null;
+  // The report belongs to the account that opened it and the badge it saw.
+  const reporting = canReport && selected?.uid === reporter.uid && customBadges.includes(selected?.badge)
+    ? selected.badge : null;
   if (selected !== null && reporting === null) setSelected(null);
 
   function closeReport() {
@@ -256,7 +257,7 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
                   // Open only: closing or switching here would unmount a report mid-send and
                   // lose its answer. The panel closes itself (Cancel, Escape, Done).
                   aria-disabled={(reporting !== null && reporting !== badge) || undefined}
-                  onClick={() => setSelected(reporting ?? badge)}
+                  onClick={() => setSelected({ uid: reporter.uid, badge: reporting ?? badge })}
                 >
                   Report
                 </button>

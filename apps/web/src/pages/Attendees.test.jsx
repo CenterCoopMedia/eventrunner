@@ -297,6 +297,28 @@ describe('Attendees', () => {
       expect(screen.getByText(/To report a custom badge, write to/)).toBeInTheDocument();
     });
 
+    it('clears an open badge report when the directory viewer changes accounts', () => {
+      features.customBadges = true;
+      signedIn();
+      const page = (user) => (
+        <AuthContext.Provider value={{ user }}>
+          <MemoryRouter><Attendees /></MemoryRouter>
+        </AuthContext.Provider>
+      );
+      const { rerender } = render(page(reporter));
+      pushProfiles(entries);
+      const trigger = screen.getByRole('button', { name: 'Report Amara Diallo’s badge “News nerd”' });
+      fireEvent.click(trigger);
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+      profileValue = { ...profileValue, uid: 'viewer-2' };
+      rerender(page({ ...reporter, uid: 'viewer-2' }));
+      pushProfiles(entries);
+      expect(screen.getByRole('button', { name: 'Report Amara Diallo’s badge “News nerd”' }))
+        .toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('button', { name: 'Send report' })).toBeNull();
+    });
+
     it('sends the attendee and label from the directory, and returns focus to the trigger on Escape', async () => {
       features.customBadges = true;
       signedIn();

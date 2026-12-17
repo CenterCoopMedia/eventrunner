@@ -355,6 +355,27 @@ describe('AttendeeProfile', () => {
       expect(reportCustomBadgeMock).not.toHaveBeenCalled();
     });
 
+    it('clears the report when another eligible account takes over the current view', async () => {
+      signedIn();
+      withCustomBadges();
+      const page = (user) => (
+        <AuthContext.Provider value={{ user }}>
+          <MemoryRouter initialEntries={['/attendees/u1']}>
+            <Routes><Route path="/attendees/:uid" element={<AttendeeProfile />} /></Routes>
+          </MemoryRouter>
+        </AuthContext.Provider>
+      );
+      const { rerender } = render(page(reporter));
+      const trigger = await screen.findByRole('button', { name: 'Report badge “News nerd”' });
+      fireEvent.click(trigger);
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+      profileValue = { ...profileValue, uid: 'viewer-2' };
+      rerender(page({ ...reporter, uid: 'viewer-2' }));
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('button', { name: 'Send report' })).toBeNull();
+    });
+
     it('states a refusal and offers Try again', async () => {
       signedIn();
       withCustomBadges();
