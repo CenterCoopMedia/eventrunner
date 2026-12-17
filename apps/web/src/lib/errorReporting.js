@@ -28,6 +28,7 @@
 // is not ours. Firestore being offline does not cover a bare fetch.
 import { IS_DEMO } from './demoMode.js';
 import { afterPagesShown, routePage } from './routePage.jsx';
+import { DEPLOYMENT_ENV } from './deploymentEnv.js';
 
 const importSender = () => import('./clientErrorReport.js');
 let senderLoad = null;
@@ -54,7 +55,7 @@ export function loadClientErrorReport() {
  * @param {Record<string, string|boolean|undefined>} [env]
  * @returns {string|null}
  */
-export function resolveFunctionsOrigin(env = import.meta.env) {
+export function resolveFunctionsOrigin(env = DEPLOYMENT_ENV) {
   const override = env.VITE_FUNCTIONS_ORIGIN;
   if (override) return String(override).replace(/\/+$/, '');
   const project = env.VITE_FIREBASE_PROJECT_ID;
@@ -68,7 +69,7 @@ export function resolveFunctionsOrigin(env = import.meta.env) {
  * otherwise on in a production build, off in dev (including the emulator).
  * @param {Record<string, string|boolean|undefined>} [env]
  */
-export function isClientErrorReportingEnabled(env = import.meta.env) {
+export function isClientErrorReportingEnabled(env = DEPLOYMENT_ENV) {
   // Not even an explicit opt-in turns telemetry on in the demo: there is no
   // endpoint to receive it. Compile-time `false` in a normal client build.
   if (IS_DEMO) return false;
@@ -87,7 +88,7 @@ let installed = false;
  * @param {{ env?: object }} [opts]
  * @returns {() => void}
  */
-export function initErrorReporting({ env = import.meta.env } = {}) {
+export function initErrorReporting({ env = DEPLOYMENT_ENV } = {}) {
   if (installed || typeof window === 'undefined') return () => {};
   if (!isClientErrorReportingEnabled(env)) return () => {};
 

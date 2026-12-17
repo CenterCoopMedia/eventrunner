@@ -11,17 +11,10 @@
 import { resolveFunctionsOrigin } from './errorReporting.js';
 import { IS_DEMO } from './demoMode.js';
 import { CONFIRMED, UNCONFIRMED, postAuthed } from './authedWrite.js';
+import { DEPLOYMENT_ENV } from './deploymentEnv.js';
 
 /** Match Feedback's deadline and include the token lookup. */
 export const CHANGE_REQUEST_TIMEOUT_MS = 20_000;
-
-// Use named build-time replacements. The deployed chunk can compile a bare
-// import.meta.env to an empty object even when these settings are defined.
-const DEPLOYMENT_ENV = {
-  VITE_FUNCTIONS_ORIGIN: import.meta.env.VITE_FUNCTIONS_ORIGIN,
-  VITE_FIREBASE_PROJECT_ID: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  VITE_FIREBASE_REGION: import.meta.env.VITE_FIREBASE_REGION,
-};
 
 /**
  * POST one JSON body to a change request endpoint with the reader's token.

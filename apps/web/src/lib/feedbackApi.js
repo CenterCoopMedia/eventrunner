@@ -6,6 +6,7 @@
 // lib/errorReporting.js's reportClientError.
 import { resolveFunctionsOrigin } from './errorReporting.js';
 import { IS_DEMO } from './demoMode.js';
+import { DEPLOYMENT_ENV } from './deploymentEnv.js';
 
 /** Bound the entire request, including reading the response body. */
 export const FEEDBACK_REQUEST_TIMEOUT_MS = 20_000;
@@ -44,7 +45,7 @@ export function submitFeedback(payload, deps = {}) {
  */
 export async function postPublicForm(endpoint, payload, messages, deps = {}) {
   const {
-    env = import.meta.env,
+    env = DEPLOYMENT_ENV,
     fetchImpl = typeof fetch === 'function' ? fetch : null,
     signal,
   } = deps;
