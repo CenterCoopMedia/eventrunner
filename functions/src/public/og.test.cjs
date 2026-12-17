@@ -348,6 +348,19 @@ test('createUpdatesMetaHandler: an existing, visible update unfurls with its own
   assert.ok(res.sent.includes('Details here'));
 });
 
+test('createUpdatesMetaHandler: while the coming-soon page shows, an update link previews as the site', async () => {
+  const db = makeFakeDb({
+    'config/launch': { comingSoon: true },
+    'cmsUpdates/post-1': { title: 'Big news', body: 'Details here.', visible: true },
+  });
+  const handler = createUpdatesMetaHandler({ db, getConfig: async () => enabledConfig(), fetchTemplateFn });
+  const res = fakeRes();
+  await handler({ method: 'GET', path: '/updates/post-1', query: {} }, res);
+  assert.equal(res.statusCode, 200);
+  assert.ok(!res.sent.includes('Big news'));
+  assert.ok(!res.sent.includes('Details here'));
+});
+
 test('createUpdatesMetaHandler: missing-doc fallback serves event-level meta, not a 404', async () => {
   const db = makeFakeDb();
   const handler = createUpdatesMetaHandler({
@@ -810,6 +823,51 @@ test('routeMeta: the home route is titled with the event alone, never with the p
   assert.ok(res.sent.includes('<title>[Fixture] Harborlight Media Summit</title>'));
   assert.ok(!res.sent.includes('Home page'));
   assert.ok(res.sent.includes('<link rel="canonical" href="https://example.org/">'));
+});
+
+test('routeMeta: while the coming-soon page shows, every route describes the site, not its content', async () => {
+  const docs = {
+    ...SITE_DOCS,
+    'config/launch': { comingSoon: true },
+    'cmsContent/hero__title': { section: 'hero', field: 'title', blockType: 'text', value: 'Secret keynote reveal', visible: true },
+  };
+  const handler = routeHandler({}, docs);
+  for (const path of ['/travel', '/speakers/rae-okonkwo', '/schedule/s-101']) {
+    const res = await getRoute(handler, path);
+    assert.equal(res.statusCode, 200, path);
+    assert.ok(res.sent.includes('<title>[Fixture] Harborlight Media Summit</title>'), path);
+    assert.ok(res.sent.includes('<meta name="robots" content="noindex">'), path);
+    for (const content of ['Travel and venue', 'Rae Okonkwo', 'audience desk', 'Opening remarks', 'speaker-outline']) {
+      assert.ok(!res.sent.includes(content), `${path} leaks ${content}`);
+    }
+  }
+  const home = await getRoute(handler, '/');
+  assert.ok(home.sent.includes('<title>[Fixture] Harborlight Media Summit</title>'));
+  assert.ok(home.sent.includes('<link rel="canonical" href="https://example.org/">'));
+  assert.ok(!home.sent.includes('noindex'));
+  assert.ok(!home.sent.includes('Secret keynote reveal'));
+
+  const open = await getRoute(routeHandler({}, { ...SITE_DOCS, 'config/launch': { comingSoon: false } }), '/travel');
+  assert.ok(open.sent.includes('<title>Travel and venue · [Fixture] Harborlight Media Summit</title>'));
+});
+
+test('routeMeta: an unread coming-soon state serves the degraded shell, not published content', async () => {
+  const db = makeFakeDb(SITE_DOCS);
+  const collection = db.collection.bind(db);
+  db.collection = (name) => {
+    if (name === 'config') throw new Error('firestore is unavailable');
+    return collection(name);
+  };
+  const errors = [];
+  const handler = createRouteMetaHandler({
+    db, getConfig: async () => siteConfig(), fetchTemplateFn, log: { error: (...args) => errors.push(args) },
+  });
+  const res = await getRoute(handler, '/travel');
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.headers['Cache-Control'], SHORT_ROUTE_CACHE_CONTROL);
+  assert.ok(!res.sent.includes('Travel and venue'));
+  assert.ok(!res.sent.includes('noindex'));
+  assert.equal(errors.length, 1);
 });
 
 test('routeMeta: homepage requests select approved hero text and reciprocal URLs', async () => {

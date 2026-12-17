@@ -388,9 +388,9 @@ function asFakeDocs(records) {
  * `readSiteDocs` actually runs.
  */
 function fakeSiteDb({
-  event, features, theme, pages, sessions = [], speakers = [], organizations = [], updates = [], blocks = [],
+  event, features, theme, launch, pages, sessions = [], speakers = [], organizations = [], updates = [], blocks = [],
 }) {
-  const configDocs = { event, features, theme };
+  const configDocs = { event, features, theme, launch };
   const filterableCollection = (records) => ({
     async get() { return { docs: asFakeDocs(records) }; },
     where(field, op, value) {
@@ -496,6 +496,18 @@ test('live publisher and generated snapshot use the same block-only language alt
   const sitemap = (docs) => buildSiteArtifacts({ ...docs, publicUrl: 'https://example.org' }).sitemapXml;
   assert.equal(sitemap(live), sitemap(snapshot));
   assert.match(sitemap(live), /<loc>https:\/\/example.org\/travel\?lang=es<\/loc>/);
+});
+
+test('generateSiteFiles lists only the home page while the coming-soon page shows', async () => {
+  const distDir = fs.mkdtempSync(path.join(os.tmpdir(), 'publish-site-test-'));
+  try {
+    const db = fakeSiteDb({ ...SITE_DOCS, launch: { comingSoon: true } });
+    await generateSiteFiles({ db, distDir, publicUrl: 'https://example.org', log: quiet });
+    const sitemap = fs.readFileSync(path.join(distDir, 'sitemap.xml'), 'utf8');
+    assert.deepEqual(sitemap.match(/<loc>[^<]+<\/loc>/g), ['<loc>https://example.org/</loc>']);
+  } finally {
+    fs.rmSync(distDir, { recursive: true, force: true });
+  }
 });
 
 test('generateSiteFiles writes all three files, and the sitemap and robots agree with each other', async () => {
