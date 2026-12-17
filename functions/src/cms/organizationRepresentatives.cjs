@@ -1,6 +1,5 @@
 'use strict';
 
-const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * Organization representatives (issue #334): a sponsor or partner edits
@@ -61,7 +60,7 @@ const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/c
 const { requireAdmin, verifyAuthToken } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
-const { contentFieldsOf, isValidDocId, writeDraft } = require('./store.cjs');
+const { contentFieldsOf, draftStamp, isValidDocId, writeDraft } = require('./store.cjs');
 const {
   ORGANIZATIONS_COLLECTION,
   REPRESENTATIVE_FIELDS,
@@ -96,6 +95,34 @@ class Refusal extends Error {
     super(message);
     this.refusal = { status, code, message };
   }
+}
+
+// Apply and discard act only on the edit the admin reviewed (#1790). The
+// page reads the queue and the draft live and sends their stamps back as
+// plain milliseconds: the edit's submittedAt, and for apply the draft's
+// updatedAt (null without a draft).
+const EDIT_RESOLVED = Object.freeze({
+  status: 409, code: 'edit-resolved',
+  message: 'This edit was already applied or discarded. The page now shows the organization as saved.',
+});
+const NEWER_EDIT = Object.freeze({
+  status: 409, code: 'stale-confirmation',
+  message: 'The representative sent a newer edit after you opened this one. Review it again.',
+});
+const DRAFT_CHANGED = Object.freeze({
+  status: 409, code: 'stale-confirmation',
+  message: 'The organization changed after you opened this edit. Review it again.',
+});
+
+function reviewedStamps(value) {
+  const stamp = (item) => (item === null || Number.isFinite(item) ? item : undefined);
+  return isPlainObject(value) ? { submittedAt: stamp(value.submittedAt), draftSavedAt: stamp(value.draftSavedAt) } : {};
+}
+
+function submittedStamp(request) {
+  const at = request?.submittedAt;
+  if (at instanceof Date) return at.getTime();
+  return typeof at?.toMillis === 'function' ? at.toMillis() : null;
 }
 
 function isPlainObject(value) {
@@ -378,16 +405,15 @@ async function applyRevoke({ db, uid, actor, now }) {
   });
 }
 
-async function applyApprove({ db, organizationId, overwrite, actor, now, expectedVersion }) {
+async function applyApprove({ db, organizationId, overwrite, actor, now, reviewed = {} }) {
   const requestRef = db.collection(EDIT_REQUESTS).doc(organizationId);
   try {
     return await db.runTransaction(async (tx) => {
       const requestSnap = await tx.get(requestRef);
       const request = requestSnap.exists ? requestSnap.data() : null;
       const queued = isPlainObject(request?.fields) ? request.fields : {};
-      if (Object.keys(queued).length === 0) {
-        throw new Refusal(404, 'not-found', 'This organization has no edit waiting for review.');
-      }
+      if (Object.keys(queued).length === 0) throw new Refusal(EDIT_RESOLVED.status, EDIT_RESOLVED.code, EDIT_RESOLVED.message);
+      if (submittedStamp(request) !== reviewed.submittedAt) throw new Refusal(NEWER_EDIT.status, NEWER_EDIT.code, NEWER_EDIT.message);
       const senderUid = readUid(request.submittedByUid);
       const grantSnap = senderUid ? await tx.get(db.collection(REPRESENTATIVES).doc(senderUid)) : null;
       if (!grantSnap?.exists || grantSnap.data()?.organizationId !== organizationId) {
@@ -403,7 +429,8 @@ async function applyApprove({ db, organizationId, overwrite, actor, now, expecte
         ? contentFieldsOf(draftSnap.data())
         : liveSnap.exists ? contentFieldsOf(liveSnap.data()) : null;
       if (!current) throw new Refusal(404, 'not-found', `No organization with id "${organizationId}".`);
-      requireConfirmationWhenSent(expectedVersion, requestRef.path, request, current);
+      const draftSavedAt = draftSnap.exists ? draftStamp(draftSnap.data()) : null;
+      if (draftSavedAt !== reviewed.draftSavedAt) throw new Refusal(DRAFT_CHANGED.status, DRAFT_CHANGED.code, DRAFT_CHANGED.message);
 
       // Only the representative's own fields: a queue written by anything
       // else cannot widen what apply writes.
@@ -460,14 +487,13 @@ async function applyApprove({ db, organizationId, overwrite, actor, now, expecte
   }
 }
 
-async function applyDiscard({ db, organizationId, actor, now, expectedVersion }) {
+async function applyDiscard({ db, organizationId, actor, now, reviewed = {} }) {
   const requestRef = db.collection(EDIT_REQUESTS).doc(organizationId);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(requestRef);
-    if (!snap.exists) {
-      return { ok: false, status: 404, code: 'not-found', message: 'This organization has no edit waiting for review.' };
-    }
-    requireConfirmationWhenSent(expectedVersion, requestRef.path, snap.data());
+    if (!snap.exists) return { ok: false, ...EDIT_RESOLVED };
+    // A newer edit the admin has not seen is not discarded unseen.
+    if (submittedStamp(snap.data()) !== reviewed.submittedAt) return { ok: false, ...NEWER_EDIT };
     tx.delete(requestRef);
     tx.set(db.collection(ADMIN_LOGS).doc(), auditRow({
       action: 'discardOrganizationEdit',
@@ -505,13 +531,12 @@ function createOrganizationRepresentativesHandler({ db, auth, getConfig, now = D
           if (!email) return badRequest(res, 'email: enter the address of the account to add');
           result = await applyGrant({ db, auth, organizationId, email, actor, now });
         } else if (action === 'apply') {
-          result = await applyApprove({ db, organizationId, overwrite: body.overwrite === true, actor, now, expectedVersion: body.expectedVersion });
+          result = await applyApprove({ db, organizationId, overwrite: body.overwrite === true, actor, now, reviewed: reviewedStamps(body.reviewed) });
         } else {
-          result = await applyDiscard({ db, organizationId, actor, now, expectedVersion: body.expectedVersion });
+          result = await applyDiscard({ db, organizationId, actor, now, reviewed: reviewedStamps(body.reviewed) });
         }
       }
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error(`organizationRepresentatives ${action} failed`, err);
       return internal(res, 'The change could not be saved. Try again.');
     }

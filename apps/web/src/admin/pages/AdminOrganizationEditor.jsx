@@ -41,6 +41,7 @@ import {
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { savedStamp } from '../publishStamps.js';
+import { toMillis } from '../publishRunWords.js';
 import OrganizationRepresentatives from '../components/OrganizationRepresentatives.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import ImagePicker from '../components/media/ImagePicker.jsx';
@@ -514,6 +515,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
               key={docId}
               organizationId={docId}
               current={row?.current ?? null}
+              draftSavedAt={toMillis(row?.draft?.updatedAt)}
               grants={representatives.grantsFor(docId)}
               request={representatives.requestFor(docId)}
               listenerError={representatives.error}

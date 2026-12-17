@@ -812,7 +812,10 @@ describe('organization representatives', () => {
     fireEvent.click(within(review).getByRole('button', { name: 'Apply to draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(endpointOf(0)).toBe('organizationRepresentatives');
-    expect(bodyOf(0)).toEqual({ action: 'apply', organizationId: 'tide-media' });
+    // The edit and draft this page shows, as stamps (#1790).
+    expect(bodyOf(0)).toEqual({
+      action: 'apply', organizationId: 'tide-media', reviewed: { submittedAt: Date.parse('2026-10-20T10:00:00Z'), draftSavedAt: null },
+    });
     // Stated in place; the toast only repeats it.
     const applied = await screen.findAllByText('Edit applied to the draft. Publish to show it on the site.');
     expect(applied.some((node) => node.getAttribute('role') === 'status')).toBe(true);
@@ -894,7 +897,9 @@ describe('organization representatives', () => {
     fetch.mockResolvedValueOnce(response({ organizationId: 'tide-media', appliedFields: ['description', 'bio'] }));
     fireEvent.click(within(review).getByRole('button', { name: 'Apply and replace staff text' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-    expect(bodyOf(1)).toEqual({ action: 'apply', organizationId: 'tide-media', overwrite: true });
+    expect(bodyOf(1)).toEqual({
+      action: 'apply', organizationId: 'tide-media', overwrite: true, reviewed: { submittedAt: Date.parse('2026-10-20T10:00:00Z'), draftSavedAt: null },
+    });
   });
 
   it('will not apply over unsaved text in the same field', async () => {
@@ -914,7 +919,7 @@ describe('organization representatives', () => {
     fetch.mockResolvedValueOnce(response({ organizationId: 'tide-media' }));
     fireEvent.click(within(moment).getByRole('button', { name: 'Discard this edit' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(bodyOf(0)).toEqual({ action: 'discard', organizationId: 'tide-media' });
+    expect(bodyOf(0)).toEqual({ action: 'discard', organizationId: 'tide-media', reviewed: { submittedAt: Date.parse('2026-10-20T10:00:00Z') } });
   });
 
   it('adds a representative by address and removes one after a confirmation', async () => {
