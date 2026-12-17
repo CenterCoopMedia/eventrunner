@@ -44,3 +44,27 @@ test('Spanish attendee variants preserve required tokens in each body and Englis
   const english = renderAttendeeTemplate({ template, override: { html: template.html }, config, tokenValues: unnamed, language: 'es' });
   assert.match(english.text, /there/);
 });
+
+test('ticket confirmations link the attendee profile only when a profile URL is given', () => {
+  const config = { event: { name: 'Fixture Event' } };
+  const profileUrl = 'https://example.test/profile';
+  const base = { first_name: 'Ada', order_reference: 'order-1', ticket_count: '1', total_amount: '$1.00', cta_url: 'https://example.test/claim' };
+  for (const id of ['ticket.order_confirmation', 'ticket.attendee_confirmation']) {
+    const template = getDefaultTemplate(id);
+    for (const language of ['en', 'es']) {
+      const linked = renderAttendeeTemplate({ template, config, language, tokenValues: { ...base, profile_url: profileUrl } });
+      assert.ok(linked.html.includes(`href="${profileUrl}"`), `${id} ${language}`);
+      assert.match(linked.text, /^(Set up your attendee profile|Crea tu perfil de asistente): https:\/\/example\.test\/profile$/m, `${id} ${language}`);
+      const bare = renderAttendeeTemplate({ template, config, language, tokenValues: { ...base, profile_url: '' } });
+      assert.doesNotMatch(bare.html, /profile|perfil/i, `${id} ${language}`);
+      assert.doesNotMatch(bare.text, /profile|perfil/i, `${id} ${language}`);
+    }
+    // A saved override written before the profile token still renders.
+    const body = `Claim at ${template.requiredTokens.map((token) => `{{${token}}}`).join(' ')}`;
+    const override = { html: `<p>${body}</p>`, text: body };
+    assert.deepEqual(validateTemplateBody(template, override).errors, [], id);
+    const custom = renderAttendeeTemplate({ template, override, config, language: 'en', tokenValues: { ...base, profile_url: profileUrl } });
+    assert.match(custom.text, /^Claim at order-1 .*https:\/\/example.test\/claim/);
+    assert.doesNotMatch(custom.text, /profile/);
+  }
+});

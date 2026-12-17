@@ -73,6 +73,9 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
   }
   const publicBase = confirmationPublicBase(env);
   const config = await getConfig();
+  // Same base as the claim and order links. The templates leave the profile
+  // line out when profile_url is empty.
+  const profileUrl = joinEventPath(publicBase, '/profile');
   const event = config?.event;
   const purchaserLanguage = attendeeLanguage(order, event);
   let send = sendEmail;
@@ -132,7 +135,7 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
   for (const recipient of recipients) {
     const { template, override } = await loadTemplate({ db, id: recipient.templateId, now: () => now().getTime() });
     const { language } = recipient;
-    const tokenValues = { ...recipient.tokens, cta_url: attendeeUrl(recipient.tokens.cta_url, language) };
+    const tokenValues = { ...recipient.tokens, cta_url: attendeeUrl(recipient.tokens.cta_url, language), profile_url: attendeeUrl(profileUrl, language) };
     const rendered = renderAttendeeTemplate({ template, override, tokenValues, config, now, language });
     const addressKey = createHash('sha256').update(recipient.to).digest('hex');
     const onceKey = `ticket-confirmation:${orderId}:${recipient.templateId}:${addressKey}:${resendKey || 'initial'}`;
