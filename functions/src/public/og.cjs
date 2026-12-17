@@ -1,7 +1,10 @@
 'use strict';
 
+const { getEventPhase, httpsUrlHref, isValidCalendarDate } = require('shared/config');
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
+const { safeUrlHref } = require('shared/urlSafety');
+const { CURRENCY_EXPONENTS, publishedTicketCatalog } = require('shared/ticketCommerce');
 
 /**
  * The two server-rendered metadata functions. `updatesMeta` (below) covers
@@ -764,28 +767,262 @@ function dayMoment(date, time, timezone) {
   return offset ? `${date}T${time}${offset}` : `${date}T${time}`;
 }
 
-/** Drop the keys whose value is not a non-empty string. */
+/** Drop the keys whose value is not a non-empty string, trimming the rest. */
 function compactStrings(map) {
-  return Object.fromEntries(Object.entries(map).filter(([, v]) => isNonEmptyString(v)));
+  return Object.fromEntries(
+    Object.entries(map)
+      .filter(([, v]) => isNonEmptyString(v))
+      .map(([k, v]) => [k, v.trim()]),
+  );
+}
+
+const EVENT_ATTENDANCE_MODES = Object.freeze({
+  offline: 'https://schema.org/OfflineEventAttendanceMode',
+  online: 'https://schema.org/OnlineEventAttendanceMode',
+  mixed: 'https://schema.org/MixedEventAttendanceMode',
+});
+
+const EVENT_STATUS_SCHEDULED = 'https://schema.org/EventScheduled';
+
+const OFFER_AVAILABILITY = Object.freeze({
+  inStock: 'https://schema.org/InStock',
+  soldOut: 'https://schema.org/SoldOut',
+});
+
+const MAX_EVENT_JSON_LD_PERFORMERS = 100;
+
+function resolveTimestamp(now) {
+  const value = typeof now === 'function' ? now() : now;
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value : new Date();
+  if (typeof value === 'number' && Number.isFinite(value)) return new Date(value);
+  return new Date();
+}
+
+function sortedEventDays(event) {
+  return (Array.isArray(event?.days) ? event.days : [])
+    .filter((day) => day && isNonEmptyString(day.date) && isValidCalendarDate(day.date.trim()))
+    .map((day) => ({
+      ...day,
+      date: day.date.trim(),
+      startTime: isNonEmptyString(day.startTime) ? day.startTime.trim() : '',
+      endTime: isNonEmptyString(day.endTime) ? day.endTime.trim() : '',
+    }))
+    .sort((a, b) => {
+      const left = `${a.date}T${a.startTime}`;
+      const right = `${b.date}T${b.startTime}`;
+      return left < right ? -1 : left > right ? 1 : 0;
+    });
+}
+
+function buildEventLocation(event) {
+  const venue = (event?.venue && typeof event.venue === 'object' && !Array.isArray(event.venue)) ? event.venue : {};
+  const streetAddress = [venue.addressLine1, venue.addressLine2]
+    .filter(isNonEmptyString)
+    .map((part) => part.trim())
+    .join(', ');
+  const address = compactStrings({
+    streetAddress,
+    addressLocality: venue.city,
+    addressRegion: venue.region,
+    postalCode: venue.postalCode,
+    addressCountry: venue.country,
+  });
+  // Google Event rich results require location.address on Place. A venue name
+  // with no postal address fails Rich Results validation with "Missing field address".
+  const physical = Object.keys(address).length > 0
+    ? {
+      '@type': 'Place',
+      ...(isNonEmptyString(venue.name) ? { name: venue.name.trim() } : {}),
+      address: { '@type': 'PostalAddress', ...address },
+    }
+    : null;
+  const onlineUrl = httpsUrlHref(venue.onlineUrl);
+  const virtual = onlineUrl ? { '@type': 'VirtualLocation', url: onlineUrl } : null;
+
+  if (physical && virtual) {
+    return { location: [physical, virtual], eventAttendanceMode: EVENT_ATTENDANCE_MODES.mixed };
+  }
+  if (physical) {
+    return { location: physical, eventAttendanceMode: EVENT_ATTENDANCE_MODES.offline };
+  }
+  if (virtual) {
+    return { location: virtual, eventAttendanceMode: EVENT_ATTENDANCE_MODES.online };
+  }
+  return null;
+}
+
+function hasEventJsonLdCore(event) {
+  return Boolean(event && isNonEmptyString(event.name) && sortedEventDays(event).length > 0 && buildEventLocation(event));
+}
+
+function readInventoryCounters(rawInventory, expectedEventId) {
+  if (rawInventory == null) return { known: true, held: 0, sold: 0, types: {} };
+  if (typeof rawInventory !== 'object' || Array.isArray(rawInventory)) return { known: false };
+  if (expectedEventId && rawInventory.eventId && rawInventory.eventId !== expectedEventId) return { known: false };
+  if (!Number.isSafeInteger(rawInventory.held) || rawInventory.held < 0
+      || !Number.isSafeInteger(rawInventory.sold) || rawInventory.sold < 0) {
+    return { known: false };
+  }
+  const types = {};
+  if (rawInventory.types != null) {
+    if (typeof rawInventory.types !== 'object' || Array.isArray(rawInventory.types)) return { known: false };
+    for (const [id, entry] of Object.entries(rawInventory.types)) {
+      if (['constructor', 'prototype', '__proto__'].includes(id)) continue;
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)
+          || !Number.isSafeInteger(entry.held) || entry.held < 0
+          || !Number.isSafeInteger(entry.sold) || entry.sold < 0) {
+        return { known: false };
+      }
+      types[id] = { held: entry.held, sold: entry.sold };
+    }
+  }
+  return { known: true, held: rawInventory.held, sold: rawInventory.sold, types };
+}
+
+function laterIso(a, b) {
+  if (!a) return b || null;
+  if (!b) return a;
+  return Date.parse(a) >= Date.parse(b) ? a : b;
+}
+
+function earlierIso(a, b) {
+  if (!a) return b || null;
+  if (!b) return a;
+  return Date.parse(a) <= Date.parse(b) ? a : b;
+}
+
+function buildEventOffers({ event, ticketing, publicBase, at }) {
+  if (!ticketing || event?.historicalDemo === true) return null;
+  const catalog = publishedTicketCatalog(ticketing.catalog);
+  if (!catalog) return null;
+  if (['ended', 'archived'].includes(getEventPhase(event, at))) return null;
+
+  const exponent = CURRENCY_EXPONENTS[catalog.currency];
+  if (!Number.isInteger(exponent)) return null;
+  const priceCurrency = catalog.currency.toUpperCase();
+  const offerUrl = isNonEmptyString(publicBase) ? joinEventPath(publicBase, '/tickets') : null;
+  const atMs = at.getTime();
+  const inv = readInventoryCounters(ticketing.inventory, ticketing.eventId || null);
+  const eventRemaining = inv.known ? Math.max(0, catalog.capacity - inv.held - inv.sold) : null;
+  const paidAvailable = ticketing.connectionEnded !== true && ticketing.paidConfigured !== false;
+
+  const offers = [];
+  for (const type of catalog.ticketTypes) {
+    if (type.visibility !== 'public' || !type.active) continue;
+    // Google Event offers must be open to the general public; skip domain-restricted tiers.
+    if (Array.isArray(type.emailEndings) && type.emailEndings.length > 0) continue;
+    const validFrom = laterIso(catalog.salesStartAt, type.salesStartAt);
+    const salesEnd = earlierIso(catalog.salesEndAt, type.salesEndAt);
+    if (validFrom && salesEnd && Date.parse(validFrom) >= Date.parse(salesEnd)) continue;
+    if (salesEnd && Date.parse(salesEnd) <= atMs) continue;
+
+    const price = type.unitAmount === 0
+      ? 0
+      : Number((type.unitAmount / (10 ** exponent)).toFixed(exponent));
+
+    let availability = null;
+    if (!(validFrom && Date.parse(validFrom) > atMs) && inv.known) {
+      const counts = inv.types[type.id] || { held: 0, sold: 0 };
+      const typeRemaining = Math.min(eventRemaining, Math.max(0, type.capacity - counts.held - counts.sold));
+      if (typeRemaining < type.minPerOrder) {
+        availability = OFFER_AVAILABILITY.soldOut;
+      } else if (!catalog.salesPaused && (type.unitAmount === 0 || paidAvailable)) {
+        availability = OFFER_AVAILABILITY.inStock;
+      }
+    }
+
+    const offer = {
+      '@type': 'Offer',
+      name: type.name,
+      price,
+      priceCurrency,
+    };
+    if (offerUrl) offer.url = offerUrl;
+    if (availability) offer.availability = availability;
+    if (validFrom) offer.validFrom = validFrom;
+    offers.push(offer);
+  }
+
+  if (offers.length === 0) return null;
+  return offers.length === 1 ? offers[0] : offers;
+}
+
+function buildEventPerformers({ speakers, publicBase }) {
+  if (!Array.isArray(speakers) || speakers.length === 0) return null;
+  const entries = [];
+  for (const speaker of speakers) {
+    const name = speakerName(speaker);
+    if (!name) continue;
+    const slug = isNonEmptyString(speaker?.slug) ? speaker.slug.trim() : '';
+    const url = slug && ROUTE_KEY_RE.test(slug) && isNonEmptyString(publicBase)
+      ? joinEventPath(publicBase, `/speakers/${encodeURIComponent(slug)}`)
+      : null;
+    entries.push({ name, slug, url });
+  }
+  entries.sort((a, b) => {
+    const leftName = a.name.toLowerCase();
+    const rightName = b.name.toLowerCase();
+    if (leftName !== rightName) return leftName < rightName ? -1 : 1;
+    if (a.name !== b.name) return a.name < b.name ? -1 : 1;
+    return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
+  });
+
+  const seen = new Set();
+  const performers = [];
+  for (const entry of entries) {
+    const key = `${entry.name}\u0000${entry.url || ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    performers.push({
+      '@type': 'Person',
+      name: entry.name,
+      ...(entry.url ? { url: entry.url } : {}),
+    });
+  }
+  if (performers.length === 0) return null;
+  return performers.length === 1 ? performers[0] : performers;
 }
 
 /**
- * The schema.org Event block, built from `config/event` alone — the one
- * document that states what the event is, when it runs, and where.
+ * The schema.org Event block, built from real stored event, ticketing, and
+ * speaker data.
  *
- * Every field is omitted rather than guessed: a deployment that has not
- * filled in its venue emits an Event with no `location`, which is a
- * smaller claim than a location built out of blanks. An event with no
- * name emits nothing at all.
+ * Google Event rich results require `name`, `startDate`, and a valid
+ * `location` (a physical `Place` with `PostalAddress`, a `VirtualLocation`
+ * with an `https://` URL, or both). When any required field is absent, or the
+ * site is on its coming-soon page, this returns null rather than emitting an
+ * invalid Event block.
  *
- * The block describes the event, not the page, so its `url` is the site
- * rather than the route it is served on.
+ * Event Runner stores no cancellation or postponement state. An open site that
+ * is neither archived (`archivedAt` elapsed) nor a `historicalDemo` emits
+ * `EventScheduled`. `offers` comes only from a published Stripe ticket catalog,
+ * and `performer` comes only from approved `speakers_public` records.
  *
- * @param {{ event: object|null, url: string, imageUrl?: string|null }} args
+ * @param {{ event: object|null, url: string, publicBase?: string|null, imageUrl?: string|null,
+ *           speakers?: object[], ticketing?: object|null, comingSoon?: boolean,
+ *           now?: (() => number)|Date|number }} args
  * @returns {object|null}
  */
-function buildEventJsonLd({ event, url, imageUrl = null }) {
-  if (!event || !isNonEmptyString(event.name)) return null;
+function buildEventJsonLd({
+  event,
+  url,
+  publicBase = null,
+  imageUrl = null,
+  speakers = [],
+  ticketing = null,
+  comingSoon = false,
+  now = Date.now,
+}) {
+  if (comingSoon || !event || !isNonEmptyString(event.name)) return null;
+  const days = sortedEventDays(event);
+  if (days.length === 0) return null;
+  const resolvedLocation = buildEventLocation(event);
+  if (!resolvedLocation) return null;
+
+  const at = resolveTimestamp(now);
+  const linkBase = isNonEmptyString(publicBase) ? publicBase : (isNonEmptyString(url) ? url : null);
+  const zone = event.timezone;
+
   const data = {
     '@context': 'https://schema.org',
     '@type': 'Event',
@@ -794,33 +1031,35 @@ function buildEventJsonLd({ event, url, imageUrl = null }) {
   const description = eventMetaDescription(event);
   if (description) data.description = description;
   if (isNonEmptyString(url)) data.url = url;
-
-  const days = (Array.isArray(event.days) ? event.days : [])
-    .filter((day) => day && isNonEmptyString(day.date))
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  if (days.length > 0) {
-    const zone = event.timezone;
-    data.startDate = dayMoment(days[0].date, days[0].startTime, zone);
-    data.endDate = dayMoment(days[days.length - 1].date, days[days.length - 1].endTime, zone);
+  data.startDate = dayMoment(days[0].date, days[0].startTime, zone);
+  const lastDay = days[days.length - 1];
+  const endDate = dayMoment(lastDay.date, lastDay.endTime, zone);
+  if (!(days.length === 1 && data.startDate.includes('T') && !endDate.includes('T'))) {
+    data.endDate = endDate;
   }
-
-  const venue = (event.venue && typeof event.venue === 'object') ? event.venue : {};
-  const address = compactStrings({
-    streetAddress: [venue.addressLine1, venue.addressLine2].filter(isNonEmptyString).join(', '),
-    addressLocality: venue.city,
-    addressRegion: venue.region,
-    postalCode: venue.postalCode,
-    addressCountry: venue.country,
-  });
-  if (isNonEmptyString(venue.name) || Object.keys(address).length > 0) {
-    data.location = { '@type': 'Place' };
-    if (isNonEmptyString(venue.name)) data.location.name = venue.name.trim();
-    if (Object.keys(address).length > 0) data.location.address = { '@type': 'PostalAddress', ...address };
+  data.eventAttendanceMode = resolvedLocation.eventAttendanceMode;
+  if (event.historicalDemo !== true && getEventPhase(event, at) !== 'archived') {
+    data.eventStatus = EVENT_STATUS_SCHEDULED;
   }
+  data.location = resolvedLocation.location;
 
   const organizer = compactStrings({ name: event?.seo?.organizerName, url: event?.seo?.organizerUrl });
-  if (organizer.name) data.organizer = { '@type': 'Organization', ...organizer };
+  if (organizer.name) {
+    const organizerUrl = safeUrlHref(organizer.url);
+    data.organizer = {
+      '@type': 'Organization',
+      name: organizer.name,
+      ...(organizerUrl ? { url: organizerUrl } : {}),
+    };
+  }
   if (isNonEmptyString(imageUrl)) data.image = imageUrl;
+
+  const offers = buildEventOffers({ event, ticketing, publicBase: linkBase, at });
+  if (offers) data.offers = offers;
+
+  const performer = buildEventPerformers({ speakers, publicBase: linkBase });
+  if (performer) data.performer = performer;
+
   return data;
 }
 
@@ -877,6 +1116,7 @@ function speakerName(speaker) {
  */
 function resolveRouteMeta({
   config, subject, path, address, requestedLanguage, spanishSections, homeBlocks, degraded = false, comingSoon = false,
+  speakers = [], ticketing = null, now = Date.now,
 }) {
   const event = (config && config.event) || null;
   const selectedLanguage = selectContentLanguage(event, requestedLanguage);
@@ -920,7 +1160,16 @@ function resolveRouteMeta({
       ? Object.entries(urls).map(([locale, href]) => ({ locale, href: joinEventPath(publicBase, href) }))
       : [],
     noindex: false,
-    jsonLd: buildEventJsonLd({ event, url: mount ? publicBase : origin, imageUrl: image ? image.url : null }),
+    jsonLd: buildEventJsonLd({
+      event,
+      url: mount ? publicBase : origin,
+      publicBase,
+      imageUrl: image ? image.url : null,
+      speakers: config?.features?.speakers === true ? speakers : [],
+      ticketing,
+      comingSoon,
+      now,
+    }),
   };
 
   if (home) {
@@ -1026,6 +1275,48 @@ function buildRouteHtml({ template, meta }) {
     : `${html}\n${block}`;
 }
 
+async function readEventJsonLdContext({ db, config, log }) {
+  const result = { speakers: [], ticketing: null };
+  if (!config || !hasEventJsonLdCore(config.event)) return result;
+
+  const reads = [];
+  if (config.features?.speakers === true) {
+    reads.push(
+      db.collection('speakers_public').limit(MAX_EVENT_JSON_LD_PERFORMERS).get()
+        .then((snap) => {
+          result.speakers = snap.docs.map((doc) => doc.data());
+        })
+        .catch((err) => {
+          log.error('routeMeta could not read speakers for structured data', err);
+        }),
+    );
+  }
+  if (config.tierA?.ticketingProvider === 'stripe') {
+    reads.push(
+      db.getAll(
+        db.collection('ticket_catalog').doc('current'),
+        db.collection('ticket_inventory').doc('current'),
+        db.collection('ticket_catalog').doc('connection'),
+      )
+        .then(([catalogSnap, inventorySnap, connectionSnap]) => {
+          const connectionEnded = connectionSnap.exists && connectionSnap.data()?.ended === true;
+          result.ticketing = {
+            catalog: catalogSnap.exists ? catalogSnap.data() : null,
+            inventory: inventorySnap.exists ? inventorySnap.data() : null,
+            connectionEnded,
+            paidConfigured: isNonEmptyString(config.tierA?.stripeAccountId) && !connectionEnded,
+            eventId: config.tierA?.ticketingEventId || null,
+          };
+        })
+        .catch((err) => {
+          log.error('routeMeta could not read ticketing for structured data', err);
+        }),
+    );
+  }
+  if (reads.length > 0) await Promise.all(reads);
+  return result;
+}
+
 /**
  * @param {{ db: FirebaseFirestore.Firestore, getConfig: () => Promise<object>,
  *           fetchTemplateFn?: typeof fetchTemplate, now?: () => number,
@@ -1111,13 +1402,29 @@ function createRouteMetaHandler({
         }
       }
 
-      const spanishSections = await readRouteSpanishSections({ db, event: config?.event, path, subject })
-        .catch((err) => {
-          degraded = true;
-          log.error('routeMeta could not resolve translated page blocks', err);
-        });
+      const [spanishSections, jsonLdContext] = await Promise.all([
+        readRouteSpanishSections({ db, event: config?.event, path, subject })
+          .catch((err) => {
+            degraded = true;
+            log.error('routeMeta could not resolve translated page blocks', err);
+          }),
+        config && publicBase && !comingSoon && subject
+          ? readEventJsonLdContext({ db, config, log })
+          : Promise.resolve({ speakers: [], ticketing: null }),
+      ]);
       const meta = resolveRouteMeta({
-        config, subject, path, address, requestedLanguage: requestedContentLanguage(req), spanishSections, homeBlocks, degraded, comingSoon,
+        config,
+        subject,
+        path,
+        address,
+        requestedLanguage: requestedContentLanguage(req),
+        spanishSections,
+        homeBlocks,
+        degraded,
+        comingSoon,
+        speakers: jsonLdContext.speakers,
+        ticketing: jsonLdContext.ticketing,
+        now,
       });
       res.status(200);
       res.set('Content-Type', 'text/html; charset=utf-8');
