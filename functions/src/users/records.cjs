@@ -801,6 +801,9 @@ function createDeleteAttendeeHandler({
       }
       // Nothing remains: an earlier press, here or in another tab, already
       // deleted it. The goal holds, so this press gets the same success.
+      // anythingRemains does not yet look at the directory documents
+      // (users_public and the rest), which phase 1 removes with users/{uid}.
+      // That gap predates this answer; #2136 closes it.
       if (!(await anythingRemains({ db, getBucket, uid, signIn, log }))) {
         return res.status(200).json({ ok: true, uid, removed: removedCounts() });
       }
