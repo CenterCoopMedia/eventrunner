@@ -673,6 +673,51 @@ function parentAndChildDb(extra = {}) {
   });
 }
 
+// Issue #1790: a session saved after the stamps were checked, but before
+// its chunk is read, stops the chunk. Skipping it would publish its child
+// with no live parent.
+test('a session saved during the publish stops its chunk, so no child goes live without it', async () => {
+  const db = parentAndChildDb();
+  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
+  const body = {
+    collection: 'cmsSchedule', docIds: ['session-parent', 'session-clinic'], requestId: REQUEST_ID,
+    reviewedAt: { cmsSchedule: { 'session-parent': null, 'session-clinic': null } },
+  };
+  // The queue row is created after the checks and before the chunk is read.
+  let saved = false;
+  const collection = db.collection;
+  db.collection = (name) => {
+    const col = collection.call(db, name);
+    if (name !== 'cmsPublishQueue') return col;
+    return { ...col, doc: (id) => {
+      const ref = col.doc(id);
+      return { ...ref, create: async (data) => {
+        const result = await ref.create(data);
+        if (!saved) {
+          saved = true;
+          await writeDraft({
+            db, collection: 'cmsSchedule', docId: 'session-parent', fields: { title: 'Workshop, renamed', dayId: 'day-2' },
+            visible: true, actor: { uid: 'editor', email: 'editor@example.org' }, now,
+          });
+        }
+        return result;
+      } };
+    } };
+  };
+  try {
+    const res = fakeRes();
+    await handler(req({ body }), res);
+    assert.equal(saved, true);
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.error.code, 'stale-confirmation');
+    assert.equal(res.body.queueId, REQUEST_ID);
+    assert.deepEqual(db.ids('cmsSchedule'), []);
+    assert.equal(db.read('cmsPublishQueue', REQUEST_ID).status, 'failed');
+  } finally {
+    db.collection = collection;
+  }
+});
+
 test('publishing a child whose parent is unpublished is refused, naming both', async () => {
   const db = parentAndChildDb();
   const res = fakeRes();

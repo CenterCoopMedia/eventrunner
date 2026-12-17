@@ -23,6 +23,7 @@
  */
 
 const { draftCollectionFor } = require('./blockTypes.cjs');
+const { ConfirmationConflict } = require('../core/confirmation.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
 const {
@@ -468,6 +469,12 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       // edit during the publish, it stays dirty for the next publish.
       const unreviewed = (docId, j) => Boolean(reviewedAt)
         && draftStamp(draftSnaps[j].data()) !== reviewedAt[docId];
+      // A skipped session could leave its child live without its parent, so
+      // an edited session stops the chunk instead; nothing in it commits.
+      if (collection === 'cmsSchedule' && chunkIds.some((id, j) => draftSnaps[j].exists
+        && !alreadyLive.includes(id) && unreviewed(id, j))) {
+        throw new ConfirmationConflict();
+      }
 
       const batch = db.batch();
       const chunkPublished = [];

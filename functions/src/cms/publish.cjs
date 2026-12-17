@@ -30,7 +30,7 @@
 
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed } = require('../core/errors.cjs');
-const { confirmationVersion } = require('../core/confirmation.cjs');
+const { confirmationVersion, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('./blockTypes.cjs');
 const { syncSectionContent } = require('./sectionVisibility.cjs');
 const { listDirty, publishDocs, remainingPublishIds, logAdminAction, isValidDocId, isAlreadyExistsError, draftStamp, isAlreadyLive, internals } = require('./store.cjs');
@@ -43,6 +43,7 @@ const MAX_DOC_IDS = 2000;
 // The publish screens read drafts live, so the admin checks the list again
 // rather than reloading (#1790).
 const DRAFTS_CHANGED = 'A draft changed after this page showed it. Check the changes, then publish again.';
+const SESSION_CHANGED = 'A session changed while publishing. Check Recent publishes for what went live, then publish again.';
 // A request without the stamps comes from a page loaded before they existed.
 const OUT_OF_DATE_PAGE = 'This page is out of date. Refresh it, then publish again.';
 const QUEUE_LIST_DEFAULT = 20;
@@ -327,6 +328,12 @@ function createCmsPublishHandler({
         log.error('failed to mark publish queue row failed', markErr);
       }
       await logAdminAction({ db, action: 'cms-publish-failed', docPath: queueRef.path, actor, now, log });
+      if (err instanceof ConfirmationConflict) {
+        return res.status(409).json({
+          error: { code: err.code, message: SESSION_CHANGED },
+          queueId: queueRef.id,
+        });
+      }
       // Committed chunks stay committed and recorded on the row; the
       // client resumes with { queueId }.
       return res.status(500).json({
