@@ -904,7 +904,8 @@ function buildEventOffers({ event, ticketing, publicBase, at }) {
   const atMs = at.getTime();
   const inv = readInventoryCounters(ticketing.inventory, ticketing.eventId || null);
   const eventRemaining = inv.known ? Math.max(0, catalog.capacity - inv.held - inv.sold) : null;
-  const paidAvailable = ticketing.connectionEnded !== true && ticketing.paidConfigured !== false;
+  // Paid-offer InStock requires verified payment credentials; fail closed when unknown.
+  const paidAvailable = ticketing.connectionEnded !== true && ticketing.paidConfigured === true;
 
   const offers = [];
   for (const type of catalog.ticketTypes) {
@@ -1296,15 +1297,14 @@ async function readEventJsonLdContext({ db, config, log }) {
       db.getAll(
         db.collection('ticket_catalog').doc('current'),
         db.collection('ticket_inventory').doc('current'),
-        db.collection('ticket_catalog').doc('connection'),
       )
-        .then(([catalogSnap, inventorySnap, connectionSnap]) => {
-          const connectionEnded = connectionSnap.exists && connectionSnap.data()?.ended === true;
+        .then(([catalogSnap, inventorySnap]) => {
           result.ticketing = {
             catalog: catalogSnap.exists ? catalogSnap.data() : null,
             inventory: inventorySnap.exists ? inventorySnap.data() : null,
-            connectionEnded,
-            paidConfigured: isNonEmptyString(config.tierA?.stripeAccountId) && !connectionEnded,
+            // routeMeta never binds TICKETING_API_TOKEN, so paid-checkout credential
+            // readiness is unverified here; free ($0) offers and SoldOut still resolve.
+            paidConfigured: false,
             eventId: config.tierA?.ticketingEventId || null,
           };
         })

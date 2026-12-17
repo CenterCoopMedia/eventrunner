@@ -1372,7 +1372,8 @@ test('buildEventJsonLd: emits offers from real published Stripe ticketing catalo
     },
   ]);
 
-  // Sales paused or Stripe disconnected never claims InStock on paid tickets; free stays InStock when not paused.
+  // Sales paused, Stripe disconnected, or unverified payment credentials never claim InStock on paid tickets;
+  // free tickets stay InStock when not paused.
   const disconnected = buildEventJsonLd({
     event: SITE_EVENT,
     url: 'https://example.org',
@@ -1381,6 +1382,15 @@ test('buildEventJsonLd: emits offers from real published Stripe ticketing catalo
   });
   assert.equal('availability' in disconnected.offers[0], false);
   assert.equal(disconnected.offers[1].availability, 'https://schema.org/InStock');
+
+  const unverifiedPaid = buildEventJsonLd({
+    event: SITE_EVENT,
+    url: 'https://example.org',
+    ticketing: { catalog: SAMPLE_TICKET_CATALOG, inventory: null },
+    now,
+  });
+  assert.equal('availability' in unverifiedPaid.offers[0], false);
+  assert.equal(unverifiedPaid.offers[1].availability, 'https://schema.org/InStock');
 
   // Corrupt or mismatched inventory omits availability instead of guessing.
   const mismatched = buildEventJsonLd({
@@ -1572,7 +1582,9 @@ test('real client config shapes: LND and rehearsal configs pass Google Rich Resu
   assert.equal(parsed.eventAttendanceMode, 'https://schema.org/OfflineEventAttendanceMode');
   assert.equal(parsed.offers.length, 2);
   assert.equal(parsed.offers[0].price, 45);
+  assert.equal('availability' in parsed.offers[0], false, 'routeMeta omits paid InStock without payment-token verification');
   assert.equal(parsed.offers[1].price, 0);
+  assert.equal(parsed.offers[1].availability, 'https://schema.org/InStock');
   assert.deepEqual(parsed.performer, {
     '@type': 'Person',
     name: 'Rae Okonkwo',
