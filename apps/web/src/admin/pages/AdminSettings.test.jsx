@@ -1163,14 +1163,14 @@ describe('feature flags', () => {
     expect(await screen.findByText(/Features saved\./)).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
-  it('closes the turn-off confirmation without saving when another organizer takes the edit hold', async () => {
-    const { HeldFeatureOffConfirmation } = await import('./AdminFeatureSettings.jsx');
+  it('closes the turn-off confirmation without saving when another organizer takes the edit hold, on any page', async () => {
+    const { default: FeatureOffConfirmation } = await import('../components/FeatureOffConfirmation.jsx');
     const { EditHoldSaveContext } = await import('../editHoldContext.js');
     const onConfirm = vi.fn();
     const onClose = vi.fn();
     const view = (canSave) => (
       <EditHoldSaveContext.Provider value={canSave}>
-        <HeldFeatureOffConfirmation labels={['Public schedule']} onConfirm={onConfirm} onClose={onClose} />
+        <FeatureOffConfirmation labels={['Public schedule']} onConfirm={onConfirm} onClose={onClose} />
       </EditHoldSaveContext.Provider>
     );
     const { rerender } = render(view(true));

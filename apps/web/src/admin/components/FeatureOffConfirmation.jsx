@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useEditHoldCanSave } from '../editHoldContext.js';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
 
 /**
@@ -7,10 +9,19 @@ import TicketingConfirmation from './TicketingConfirmation.jsx';
  * feature switches asks here first and names what goes. Turning a feature on
  * does not ask: it hides nothing, and the switch turns it off again.
  *
+ * Inside an edit hold (the Features and Badges pages), the dialog closes when
+ * another organizer takes the hold: the hold has hidden this tab's save, so
+ * the confirm must not save. Outside a hold the context answers true.
+ *
  * @param {{ labels: string[], onConfirm: () => void, onClose: () => void }} props
  *   labels: each switch as the page that turns it off names it
  */
 export default function FeatureOffConfirmation({ labels, onConfirm, onClose }) {
+  const canSave = useEditHoldCanSave();
+  useEffect(() => {
+    if (!canSave) onClose();
+  }, [canSave, onClose]);
+  if (!canSave) return null;
   const one = labels.length === 1;
   // On the body: a switch may sit inside a page's own form, and the dialog has one.
   return createPortal(

@@ -34,7 +34,6 @@ import { SOCIAL_FEED_RELEASED } from '../socialFeedRelease.js';
 import '../components/switch.css';
 import { badgeReportContact } from '../../lib/badgeReportContact.js';
 import { EditHold } from '../editHold.jsx';
-import { useEditHoldCanSave } from '../editHoldContext.js';
 
 
 const FEATURE_GROUPS = [
@@ -127,18 +126,6 @@ function toForm(features) {
   const out = {};
   for (const key of KNOWN_FEATURE_KEYS) out[key] = features?.[key] === true;
   return out;
-}
-
-/**
- * The confirmation goes when another organizer takes the edit hold while it
- * is open: the hold has hidden this tab's save, so the confirm must not save.
- */
-export function HeldFeatureOffConfirmation({ onClose, ...props }) {
-  const canSave = useEditHoldCanSave();
-  useEffect(() => {
-    if (!canSave) onClose();
-  }, [canSave, onClose]);
-  return canSave ? <FeatureOffConfirmation onClose={onClose} {...props} /> : null;
 }
 
 export default function AdminFeatureSettings() {
@@ -313,7 +300,7 @@ export default function AdminFeatureSettings() {
         busy={saving}
       />
       {turningOff ? (
-        <HeldFeatureOffConfirmation
+        <FeatureOffConfirmation
           labels={turningOff.keys.map(featureLabel)}
           onConfirm={() => { setTurningOff(null); save(turningOff.loaded, turningOff.edit); }}
           onClose={() => setTurningOff(null)}
