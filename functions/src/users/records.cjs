@@ -48,8 +48,9 @@
  *
  * A call for an account whose document is already gone takes the RESUME
  * path: it re-checks the guards against the sign-in if one remains, writes
- * its own audit row first, and runs the sweep again. It answers 404 only
- * when nothing of the account remains.
+ * its own audit row first, and runs the sweep again. When nothing of the
+ * account remains, it writes nothing and answers 200 with nothing removed,
+ * the same success as the press that did the delete (#1790).
  *
  * Approve and revoke (approval.cjs) are not touched.
  */
