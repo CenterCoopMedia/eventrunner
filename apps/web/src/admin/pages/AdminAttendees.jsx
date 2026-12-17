@@ -127,7 +127,9 @@ function canApprove(row) {
 }
 
 function canRevoke(row) {
+  // A removed speaker keeps attendee access while pending; staff can end it.
   return ['ticketed', 'approved'].includes(row.registrationStatus) ||
+    (row.registrationStatus === 'pending' && row.removedSpeakerId != null) ||
     (row.registrationStatus === 'revoked' && row.revocationReason === 'entitlement_lost');
 }
 
