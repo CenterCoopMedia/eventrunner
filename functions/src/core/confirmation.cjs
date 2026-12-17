@@ -33,18 +33,6 @@ function matchesConfirmation(expectedVersion, ...values) {
   return typeof expectedVersion === 'string' && expectedVersion === confirmationVersion(...values);
 }
 
-/**
- * The old opt-in check, for actions whose admin view reads the record live
- * from Firestore and has no server read to take a version from. A missing
- * version passes. Every caller is named here so the list stays visible:
- * CMS and organization representatives. Each
- * one moves to state checks in its own transaction (#1790), and the check
- * is deleted with the last.
- */
-function matchesConfirmationWhenSent(expectedVersion, ...values) {
-  return expectedVersion === undefined || matchesConfirmation(expectedVersion, ...values);
-}
-
 const STALE_CONFIRMATION = 'This record changed after you reviewed it. Reload it and confirm again.';
 
 class ConfirmationConflict extends Error {
@@ -57,10 +45,6 @@ class ConfirmationConflict extends Error {
 
 function requireConfirmation(expectedVersion, ...values) {
   if (!matchesConfirmation(expectedVersion, ...values)) throw new ConfirmationConflict();
-}
-
-function requireConfirmationWhenSent(expectedVersion, ...values) {
-  if (!matchesConfirmationWhenSent(expectedVersion, ...values)) throw new ConfirmationConflict();
 }
 
 function sameValue(a, b) {
@@ -155,9 +139,7 @@ module.exports = {
   editConflictResult,
   confirmationVersion,
   matchesConfirmation,
-  matchesConfirmationWhenSent,
   requireConfirmation,
-  requireConfirmationWhenSent,
   mergeOpenedFields,
   ConfirmationConflict,
   EditConflict,
