@@ -37,8 +37,10 @@ function matchesConfirmation(expectedVersion, ...values) {
  * The old opt-in check, for actions whose admin view reads the record live
  * from Firestore and has no server read to take a version from. A missing
  * version passes. Every caller is named here so the list stays visible:
- * speakers, CMS, live updates, announcements, feedback, change requests,
- * users, organization representatives and custom badges.
+ * speakers, CMS, media, materials, live updates, announcements, feedback,
+ * change requests, organization representatives and custom badges. Each
+ * one moves to state checks in its own transaction (#1790), and the check
+ * is deleted with the last.
  */
 function matchesConfirmationWhenSent(expectedVersion, ...values) {
   return expectedVersion === undefined || matchesConfirmation(expectedVersion, ...values);

@@ -327,11 +327,6 @@ export default function AdminAttendees() {
   }
 
   function deleteFailed({ uid, name, error }) {
-    // A 404 means nothing of the account remains.
-    if (error?.status === 404) {
-      deleted({ name });
-      return;
-    }
     const stillListed = (rowsRef.current ?? []).some((listed) => listed.id === uid);
     if (refusedBeforeDelete(error) && stillListed) {
       setOpenUid(uid);
@@ -349,10 +344,7 @@ export default function AdminAttendees() {
       await call('deleteAttendee', { uid });
       deleted({ name });
     } catch (err) {
-      // A 404 on a retry means nothing of the account remains: the earlier
-      // call finished the work after all.
-      if (err?.status === 404) deleted({ name });
-      else deleteUnfinished({ uid, name, error: err });
+      deleteUnfinished({ uid, name, error: err });
     } finally {
       setRetrying(false);
     }

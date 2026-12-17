@@ -644,22 +644,6 @@ describe('AdminAttendees record and delete', () => {
     expect(document.activeElement).toBe(screen.getByText('Deleted the account for Ada Lovelace.'));
   });
 
-  it('treats a 404 on the retry as done: nothing of the account remains', async () => {
-    callMock.mockReset();
-    callMock.mockRejectedValueOnce(incompleteError());
-    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    await pushRows([row()]);
-    await deleteFromPanel();
-    await pushRows([]);
-
-    callMock.mockRejectedValueOnce(Object.assign(new Error('No such account.'), { code: 'not-found', status: 404 }));
-    fireEvent.click(screen.getByRole('button', { name: 'Try the delete again' }));
-    await act(async () => { await Promise.resolve(); });
-
-    expect(screen.getByText('Deleted the account for Ada Lovelace.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Try the delete again' })).toBeNull();
-  });
-
   // Review finding: phase 1 deletes users/{uid} before the sweep runs, so
   // the listener drops the row, and the panel with it, while the call is
   // still running. A failure the server did not shape (a gateway timeout,
