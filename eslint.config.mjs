@@ -119,6 +119,12 @@ export default [
           selector: "NewExpression[callee.name='ResizeObserver'], NewExpression[callee.property.name='ResizeObserver']",
           message: "Observe sizes with observeSize() from lib/observeSize.js, not a ResizeObserver of your own.",
         },
+        {
+          // Vite replaces only static import.meta.env.NAME reads. A bare or
+          // computed read can compile to {} in a production chunk (#2099).
+          selector: ":not(MemberExpression) > MemberExpression[object.type='MetaProperty'][property.name='env'], MemberExpression[computed=true][object.object.type='MetaProperty'][object.property.name='env']",
+          message: "Read each setting as import.meta.env.NAME, or pass DEPLOYMENT_ENV from lib/deploymentEnv.js.",
+        },
       ],
       // Without these two, components referenced only from JSX are reported
       // as unused vars.

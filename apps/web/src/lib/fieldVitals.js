@@ -1,5 +1,6 @@
 import { resolveFunctionsOrigin } from './errorReporting.js';
 import { routePage } from './routePage.jsx';
+import { DEPLOYMENT_ENV } from './deploymentEnv.js';
 
 const HELD_UP_EVENT = 'eventrunner:held-up';
 const MAX_SAMPLES = 100;
@@ -13,7 +14,7 @@ const loadReporter = import.meta.env.PROD
   && import.meta.env.VITE_DEMO_MODE !== 'true'
   ? routePage(() => import('./fieldVitalsReporter.js')).prefetch : null;
 
-export function fieldVitalsEnabled(env = import.meta.env) {
+export function fieldVitalsEnabled(env = DEPLOYMENT_ENV) {
   return env.PROD === true && env.DEV !== true
     && env.VITE_DEMO_MODE !== '1' && env.VITE_DEMO_MODE !== 'true';
 }

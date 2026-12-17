@@ -17,6 +17,7 @@
 import { IS_DEMO } from './demoMode.js';
 import { resolveFunctionsOrigin } from './errorReporting.js';
 import { ticketAccessState, ticketAccessText } from './ticketAccess.js';
+import { DEPLOYMENT_ENV } from './deploymentEnv.js';
 
 const RETRY_MESSAGE =
   'Your post was not confirmed. Check your connection, then select the button again. Your text is kept, and sending it again does not post it twice.';
@@ -29,7 +30,7 @@ const RETRY_MESSAGE =
  *   | { ok: false, kind: 'invalid'|'auth'|'forbidden'|'updating'|'not-included'|'closed'|'conflict'|'removed'|'limited'|'retry',
  *       error: string }>}
  */
-export async function createSocialPost({ user, text, parentPostId, submissionKey, env = import.meta.env, fetchImpl }) {
+export async function createSocialPost({ user, text, parentPostId, submissionKey, env = DEPLOYMENT_ENV, fetchImpl }) {
   if (IS_DEMO) return { ok: false, kind: 'closed', error: 'Posting is off in this read-only demo.' };
   if (!user || typeof user.getIdToken !== 'function') {
     return { ok: false, kind: 'auth', error: 'Sign in to post.' };

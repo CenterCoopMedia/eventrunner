@@ -16,6 +16,7 @@ import { db } from '../firebase.js';
 import { resolveFunctionsOrigin } from './errorReporting.js';
 import { subscribeWithRetry } from './retrySubscription.js';
 import { postAuthedOrThrow } from './authedWrite.js';
+import { DEPLOYMENT_ENV } from './deploymentEnv.js';
 
 const PAGE_SIZE = 20;
 
@@ -104,7 +105,7 @@ function requestError(code, status, message) {
 export async function markSocialNotificationRead({
   user,
   notificationId,
-  env = import.meta.env,
+  env = DEPLOYMENT_ENV,
   fetchImpl,
 }) {
   if (!user || typeof user.getIdToken !== 'function') {

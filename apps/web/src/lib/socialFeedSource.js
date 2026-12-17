@@ -44,6 +44,7 @@ import { IS_DEMO } from './demoMode.js';
 import { resolveFunctionsOrigin } from './errorReporting.js';
 import { ticketAccessState, ticketAccessText } from './ticketAccess.js';
 import { subscribeWithRetry } from './retrySubscription.js';
+import { DEPLOYMENT_ENV } from './deploymentEnv.js';
 
 const POSTS = 'social_posts';
 
@@ -177,7 +178,7 @@ const UNCONFIRMED_REPORT =
  *           env?: object, fetchImpl?: typeof fetch }} input
  * @returns {Promise<{ ok: true } | { ok: false, error: string, unconfirmed?: true }>}
  */
-export async function reportSocialPost({ user, postId, env = import.meta.env, fetchImpl }) {
+export async function reportSocialPost({ user, postId, env = DEPLOYMENT_ENV, fetchImpl }) {
   if (IS_DEMO) return { ok: false, error: 'Reports are off in this read-only demo.' };
   if (!user || typeof user.getIdToken !== 'function') {
     return { ok: false, error: 'Sign in to report a post.' };
