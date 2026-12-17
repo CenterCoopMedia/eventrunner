@@ -329,7 +329,11 @@ describe('page list', () => {
     expect(await screen.findByText('Menu order published. Page drafts stay unpublished.')).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(urlOf(0)).toMatch(/\/cmsPublish$/);
-    expect(bodyOf(0)).toEqual({ menuOrder: ['scholarships', 'faq'], requestId: expect.any(String) });
+    // The positions the list showed (#1790), so another tab's reorder is not overwritten unseen.
+    expect(bodyOf(0)).toEqual({
+      menuOrder: ['scholarships', 'faq'], requestId: expect.any(String),
+      reviewedOrder: { live: { faq: 0, scholarships: 1 }, drafts: {} },
+    });
   });
 
   it('marks the top menu after five published visible entries and moves the line with the order', async () => {
@@ -464,7 +468,10 @@ describe('page list', () => {
     expect(urlOf(0)).toMatch(/\/cmsPublish$/);
     // 'faq' is already published with no dirty draft — republishing it would
     // bump its revision for nothing.
-    expect(bodyOf(0)).toEqual({ collection: 'cmsPages', docIds: ['scholarships'], requestId: expect.any(String) });
+    expect(bodyOf(0)).toEqual({
+      collection: 'cmsPages', docIds: ['scholarships'], requestId: expect.any(String),
+      reviewedAt: { cmsPages: { scholarships: null } },
+    });
   });
 
   it('disables page moves while publish is running', async () => {

@@ -373,6 +373,8 @@ describe('the Unpublished changes page', () => {
     expect(String(fetch.mock.calls[0][0])).toMatch(/\/cmsPublish$/);
     expect(bodyOf(0)).toEqual({
       collection: 'cmsContent', docIds: ['hero__subtitle'], requestId: expect.any(String),
+      // The stamp of the draft shown (#1790): its updatedAt in milliseconds.
+      reviewedAt: { cmsContent: { hero__subtitle: Date.UTC(2026, 8, 23, 18, 2) } },
     });
     // "Published." shows at once and is not said yet: the run's last count
     // has not arrived (#1866).
@@ -747,7 +749,15 @@ describe('the Unpublished changes page', () => {
     button.focus();
     fireEvent.click(button);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(bodyOf(0)).toEqual({ all: true, requestId: expect.any(String) });
+    // Every draft the page shows, with its stamp (#1790); a draft saved
+    // since then is not published unseen.
+    expect(bodyOf(0)).toEqual({
+      all: true, requestId: expect.any(String),
+      reviewedAt: {
+        cmsContent: { hero__subtitle: Date.UTC(2026, 8, 23, 18, 2), hero__title: Date.UTC(2026, 8, 23, 18, 2) },
+        cmsSchedule: { opening: null },
+      },
+    });
     await waitFor(() => expect(resultText()).toBe('Published.'));
     pushDrafts();
     expect(document.activeElement).toBe(resultLine().parentElement);
@@ -1039,6 +1049,15 @@ describe('the Unpublished changes page', () => {
     )).toBeInTheDocument();
     expect(within(main()).queryByText(/marked failed within 90 minutes/)).toBeNull();
 
+    // A draft saved after the list showed it is not a run in progress (#1790).
+    fetch.mockResolvedValueOnce(refused(409, {
+      error: { code: 'stale-confirmation', message: 'A draft changed after this page showed it. Check the changes, then publish again.' },
+    }));
+    fireEvent.click(within(main()).getByRole('button', { name: 'Publish all (1)' }));
+    expect(await within(main()).findByText(
+      'A change was saved after this list showed it. Check the list, then publish again.',
+    )).toBeInTheDocument();
+
     fetch.mockResolvedValueOnce(refused(400, {
       error: { code: 'invalid-argument', message: 'cmsSchedule/child names parent opening, which is not published.' },
     }));
@@ -1075,7 +1094,7 @@ describe('the Unpublished changes page', () => {
     expect(within(main()).queryByText('The changes could not be counted. Check your connection and try again.')).toBeNull();
     act(() => drafts.get('cmsPages').onError(new Error('offline again')));
     expect(within(main()).getByText(
-      'This list is out of date. Check your connection, or use Publish all for the latest changes.',
+      'This list is out of date. Check your connection, then try again.',
     )).toHaveAttribute('role', 'status');
     expect(screen.getByRole('table', { name: /^Pages with unpublished changes/ })).toBeInTheDocument();
     act(() => runs.recent.onError(new Error('offline')));
@@ -1086,13 +1105,12 @@ describe('the Unpublished changes page', () => {
     await renderAt('/admin/unpublished');
     pushDrafts({ cmsPages: [{ id: 'home', label: 'Home', status: 'dirty' }] });
     act(() => drafts.get('cmsPages').onError(new Error('offline')));
-    // The row may have been published elsewhere since: sending its id again
-    // would publish a clean draft as a new live revision.
+    // The row's id and stamp may no longer be the current ones.
     const stale = screen.getByRole('button', { name: 'Publish 1 page' });
     expect(stale).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(stale);
     expect(within(main()).getByText(
-      'This list is out of date. Check your connection, or use Publish all for the latest changes.',
+      'This list is out of date. Check your connection, then try again.',
     )).toHaveAttribute('role', 'status');
     const all = screen.getByRole('button', { name: 'Publish all (1)' });
     expect(all).not.toHaveAttribute('aria-disabled');

@@ -38,6 +38,7 @@ import RecordList from '../components/RecordList.jsx';
 import SessionPopularityPanel from '../components/SessionPopularityPanel.jsx';
 import SessionScheduleGrid from '../components/SessionScheduleGrid.jsx';
 import AdminSessionEditor from './AdminSessionEditor.jsx';
+import { reviewedAt } from '../publishStamps.js';
 
 const titleOf = (row) => row.current.title || 'Untitled session';
 const NEW_SESSION = 'new/session';
@@ -107,7 +108,7 @@ export default function AdminSessionsList({ creating = false }) {
     setNotice(null);
     setResume(null);
     try {
-      const response = await publish({ collection: 'cmsSchedule', docIds: ids });
+      const response = await publish({ collection: 'cmsSchedule', docIds: ids, reviewedAt: reviewedAt('cmsSchedule', ids, rows) });
       reportPublish(response, ids);
     } catch (err) {
       reportFailure(err, ids);

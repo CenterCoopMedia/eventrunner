@@ -1,7 +1,6 @@
 'use strict';
 
 const { badRequest, internal, sendError } = require('../core/errors.cjs');
-const { ConfirmationConflict } = require('../core/confirmation.cjs');
 const { internals, isValidDocId, logAdminAction } = require('./store.cjs');
 
 /** Whether `reviewed` names exactly these positions, as plain values (#1790). */
@@ -71,8 +70,7 @@ async function publishMenuOrder({ db, ids, queueRef, actor, now, log, publish, r
     return sendError(res, 409, outcome, 'The page list changed. Check the list, then publish the menu order again.');
   }
   if (outcome === 'stale') {
-    const conflict = new ConfirmationConflict();
-    return sendError(res, conflict.status, conflict.code, conflict.message);
+    return sendError(res, 409, 'stale-confirmation', 'The menu order changed after this page showed it. Check the list, then publish the menu order again.');
   }
   if (outcome === 'menu-too-large') {
     return sendError(res, 400, outcome, 'This menu has too many changes to publish together. Contact support for help.');

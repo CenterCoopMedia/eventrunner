@@ -261,6 +261,8 @@ describe('the organizations list', () => {
     expect(endpointOf(0)).toBe('cmsPublish');
     expect(bodyOf(0)).toEqual({
       collection: 'cmsOrganizations', docIds: ['tide-media', 'new-grant'], requestId: expect.any(String),
+      // The stamps of the drafts shown (#1790); these fixtures have none.
+      reviewedAt: { cmsOrganizations: { 'tide-media': null, 'new-grant': null } },
     });
     // Stated in place, and repeated by the toast.
     expect(await screen.findAllByText('Published. The public site picks it up live.')).not.toHaveLength(0);

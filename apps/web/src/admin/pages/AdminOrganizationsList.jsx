@@ -37,6 +37,7 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import '../components/draftRows.css';
 import AdminOrganizationEditor from './AdminOrganizationEditor.jsx';
+import { reviewedAt } from '../publishStamps.js';
 
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 const nameOf = (row) => text(row.current?.name) ?? 'Unnamed organization';
@@ -110,7 +111,7 @@ export default function AdminOrganizationsList({ creating = false }) {
     setResult(null);
     setResume(null);
     try {
-      reportPublish(await publish({ collection: 'cmsOrganizations', docIds: ids }), ids);
+      reportPublish(await publish({ collection: 'cmsOrganizations', docIds: ids, reviewedAt: reviewedAt('cmsOrganizations', ids, rows) }), ids);
     } catch (err) {
       reportFailure(err, ids);
     } finally {
