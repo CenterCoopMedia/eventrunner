@@ -658,21 +658,25 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
             db.collection(PAGES_COLLECTION).doc('home'),
           );
           const home = draftHome.exists ? draftHome.data() : liveHome.exists ? liveHome.data() : null;
-          const section = home?.sections?.find((entry) => entry.id === extraFields.section);
-          const allowed = section && builtInSectionBlockTypes({ ...home, id: 'home' }, section);
+          // Home draws hero blocks even when the page draft lists no hero
+          // section (Home.jsx), so the hero is checked against a bare hero
+          // section then: its picture rule holds without a section record.
+          const section = home?.sections?.find((entry) => entry.id === extraFields.section)
+            ?? (extraFields.section === 'hero' ? { id: 'hero' } : null);
+          const homeWithId = { ...home, id: 'home', systemPage: true };
+          const allowed = section && builtInSectionBlockTypes(homeWithId, section);
           if (allowed && !allowed.includes(references.fields.blockType)) {
             throw new RequestError(400, 'bad-request', 'blockType: this built-in section cannot show that type.');
           }
           // A hero block that changes type is checked like a new block of
           // that type, under the section lock a create takes: a second image
           // is refused, and an image leaving its own place needs a counted
-          // place. A page draft that drops the hero section skips this check (#1571).
+          // place.
           if (allowed && extraFields.section === 'hero' && references.fields.blockType !== base.blockType) {
             const lockRef = db.collection(CONTENT_SECTION_LOCKS).doc(extraFields.section);
             const lockSnap = await tx.get(lockRef);
             const { revisions } = await readSectionRevisions(db, tx, extraFields.section);
             revisions.delete(docId);
-            const homeWithId = { ...home, id: 'home' };
             const nextType = references.fields.blockType;
             const others = heldBlockTypes([...revisions.values()], homeWithId, section);
             if (!sectionHasRoom(homeWithId, section, others, nextType)) {

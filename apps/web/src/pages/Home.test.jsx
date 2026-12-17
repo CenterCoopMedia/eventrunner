@@ -312,6 +312,18 @@ describe('Home lead image', () => {
     expect(container.querySelector('.event-hero__veil')).not.toBeNull();
   });
 
+  it('draws every hero text block, the subtitle first, then the rest in order', () => {
+    heroBlocks = [
+      { section: 'hero', field: 'title', blockType: 'text', value: 'Opening headline' },
+      { section: 'hero', field: 'note', blockType: 'text', value: 'Doors open at nine.' },
+      { section: 'hero', field: 'subtitle', blockType: 'text', value: 'Opening subtitle' },
+      { section: 'hero', field: 'blank', blockType: 'text', value: '  ' },
+    ];
+    const { container } = render(<Home />);
+    const lines = [...container.querySelectorAll('.event-hero p.text-body')].map((node) => node.textContent);
+    expect(lines).toEqual(['Opening subtitle', 'Doors open at nine.']);
+  });
+
   it('takes one lead image, not a gallery', () => {
     heroBlocks = [LEAD, { ...LEAD, field: 'second', url: 'https://example.org/other.jpg' }];
     const { container } = render(<Home />);
