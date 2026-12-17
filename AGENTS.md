@@ -58,7 +58,9 @@ Trailer and footer cleanup keeps the server ruleset's exact pattern.
 
 ## CI and scope
 
-This repository is public: use GitHub-hosted CI, never fleet or local suites.
+This repository is public: full suites run only on GitHub-hosted CI, never on
+the fleet. Run the focused tests or one spec locally when they prove your change
+or give a required measurement.
 Keep changes within the assigned task. Do not merge, deploy, change production,
 or change repository variables or secrets without explicit authorization.
 
