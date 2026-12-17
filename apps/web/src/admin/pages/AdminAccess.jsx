@@ -79,6 +79,7 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
 import AdminAccessList, { TIER_WORDS, formatEndTime, isTemporary } from '../components/AdminAccessList.jsx';
+import EventDateTimeField from '../components/EventDateTimeField.jsx';
 import { isUnconfirmedError } from '../../lib/authedWrite.js';
 
 const GRANT_TIERS = [
@@ -316,6 +317,9 @@ export default function AdminAccess() {
   const [form, setForm] = useState({ email: '', tier: 'staff', endsAt: '' });
   const [formError, setFormError] = useState(null);
   const [endsError, setEndsError] = useState(null);
+  // Why the end-time field cannot name an instant yet (a missing part, a
+  // skipped or repeated hour), or null.
+  const [endsProblem, setEndsProblem] = useState(null);
   // The one change awaiting confirmation, or null.
   const [pending, setPending] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -426,12 +430,15 @@ export default function AdminAccess() {
 
   /**
    * The end time in the field as an ISO instant, null when the field is
-   * empty or the tier is not staff, or an error sentence. The browser's
-   * clock only gives an early, friendly refusal; the server checks again.
+   * empty or the tier is not staff, or an error sentence. The field reads
+   * the date and time on the event's clock (issue #1636). Comparing with
+   * now only gives an early, friendly refusal; the server checks again.
    */
   function readEndsAt() {
-    if (form.tier !== 'staff' || form.endsAt.trim() === '') return { expiresAt: null };
-    const ms = new Date(form.endsAt).getTime();
+    if (form.tier !== 'staff') return { expiresAt: null };
+    if (endsProblem) return { error: endsProblem };
+    if (form.endsAt === '') return { expiresAt: null };
+    const ms = Date.parse(form.endsAt);
     if (!Number.isFinite(ms)) return { error: 'Enter a date and time.' };
     const now = Date.now();
     if (ms <= now) return { error: 'Pick a time later than now.' };
@@ -619,15 +626,24 @@ export default function AdminAccess() {
               />
             </div>
             {form.tier === 'staff' ? (
-              <div className="w-full max-w-xs sm:w-auto">
-                <TextField
-                  label="Access ends (optional)"
-                  hint="Enter a time in your time zone. Saved times and confirmations use the event’s time zone."
-                  type="datetime-local"
-                  value={form.endsAt}
-                  onChange={(value) => setForm((f) => ({ ...f, endsAt: value }))}
-                  error={endsError}
-                />
+              <div className="w-full min-w-0">
+                {/* Its own row, at a width that fits a date and a time. */}
+                <div className="sm:max-w-[36rem]">
+                  <EventDateTimeField
+                    label="Access ends (optional)"
+                    value={form.endsAt}
+                    timeZone={timeZone}
+                    clearable
+                    summaryPrefix="Access ends"
+                    emptySummary="No end time. Access stays until you change it."
+                    onChange={(value) => {
+                      setEndsError(null);
+                      setForm((f) => ({ ...f, endsAt: value ?? '' }));
+                    }}
+                    onProblemChange={setEndsProblem}
+                    error={endsError}
+                  />
+                </div>
               </div>
             ) : null}
             <button type="submit" className={primaryButtonClass} disabled={busy}>

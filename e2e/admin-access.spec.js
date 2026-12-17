@@ -222,11 +222,21 @@ test.describe.serial('admin tiers and the Access page', () => {
     await signIn(operatorPage, ADMIN_EMAIL);
     await operatorPage.goto('/admin/access');
     await expect(operatorPage.getByRole('heading', { level: 1, name: 'Access' })).toBeVisible();
-    const longEnd = new Date(Date.now() + 2 * 24 * 3_600_000);
+    // The field reads the date and time on the event's clock (issue #1636).
+    // Noon two days out: no clock change skips or repeats noon.
+    const eventZone = (await adminDb().doc('config/event').get()).data()?.timezone || 'UTC';
+    const wallClock = (instant) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: eventZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(instant).map((part) => [part.type, Number(part.value)]));
+    const day = wallClock(new Date(Date.now() + 2 * 24 * 3_600_000));
+    const noonAsUtc = Date.UTC(day.year, day.month - 1, day.day, 12);
+    const seen = wallClock(new Date(noonAsUtc));
+    const longEnd = new Date(noonAsUtc - (Date.UTC(seen.year, seen.month - 1, seen.day, seen.hour, seen.minute) - noonAsUtc));
     const pad = (n) => String(n).padStart(2, '0');
-    const localValue = `${longEnd.getFullYear()}-${pad(longEnd.getMonth() + 1)}-${pad(longEnd.getDate())}T${pad(longEnd.getHours())}:${pad(longEnd.getMinutes())}`;
     await operatorPage.getByLabel('Email address').fill(LONG_EMAIL);
-    await operatorPage.getByLabel('Access ends (optional)').fill(localValue);
+    const endField = operatorPage.getByRole('group', { name: 'Access ends (optional)', exact: true });
+    await endField.getByLabel('Date', { exact: true }).fill(`${day.year}-${pad(day.month)}-${pad(day.day)}`);
+    await endField.getByLabel('Time', { exact: true }).fill('12:00');
     await operatorPage.getByRole('button', { name: 'Grant access' }).click();
     const surface = operatorPage.getByRole('region', { name: new RegExp(`^Grant staff access to ${LONG_EMAIL} until `) });
     await expect(surface).toContainText('Until then, staff can edit and publish content.');
@@ -235,7 +245,7 @@ test.describe.serial('admin tiers and the Access page', () => {
     await expect(operatorPage.getByText(new RegExp(`^Staff access granted to ${LONG_EMAIL} until `)).first()).toBeVisible();
     const stored = (await bootstrapRef().get()).data();
     expect(stored.staffEmails).toContain(LONG_EMAIL);
-    // Minute precision in the field, in the browser's zone: the same minute.
+    // Minute precision in the field, on the event's clock: the same minute.
     expect(Math.abs(stored.staffExpiry[LONG_EMAIL].toMillis() - longEnd.getTime())).toBeLessThan(60_000);
 
     // The short one, through the endpoint, ends in a few seconds.
