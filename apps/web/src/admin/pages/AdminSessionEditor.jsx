@@ -34,7 +34,7 @@ import {
 } from '../sessionDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
-import { clashKey, endsAfterDay, roomClashes, roomKeys, roomWarning, rowClashes, speakerClashes } from '../sessionWarnings.js';
+import { clashKey, draftParentRoomClashes, endsAfterDay, roomClashes, roomKeys, roomWarning, rowClashes, speakerClashes } from '../sessionWarnings.js';
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import { NewTabNote } from '../../components/ExternalLink.jsx';
 import { formatSessionTimeRange } from '../../lib/sessionTime.js';
@@ -407,9 +407,18 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     return `This session’s published version and “${clash.title}” (${word}) ${what} on ${dayName(mine.dayId)}: this session ${timesOf(mine)}, “${clash.title}” ${theirDay}${timesOf(theirs)}.`;
   };
   const liveRoomNote = liveRoomClashes.map((clash) => liveNote(clash)).join(' ');
+  // Publishing this session also publishes a draft-only parent, so that
+  // parent's room clashes go live with it (#1572).
+  const parentClash = ready ? draftParentRoomClashes(clashForm, rows, eventConfig) : null;
+  const parentRoomNote = parentClash
+    ? [
+      `Publishing this session also publishes “${parentClash.parent.title}”, the unpublished session it is part of.`,
+      ...parentClash.clashes.map((clash) => `“${clash.title}”${versionWord(clash)} is in that session’s room ${spanText(clash)}.`),
+    ].join(' ')
+    : '';
   const scheduleNote = features.schedule ? '' : 'The public schedule is turned off. The site shows no sessions.';
-  const placeWarning = [formRoomWarning, liveRoomNote, liveRoomNote && scheduleNote].filter(Boolean).join(' ');
-  const placeClashes = [...formRoomClashes, ...liveRoomClashes];
+  const placeWarning = [formRoomWarning, liveRoomNote, liveRoomNote && scheduleNote, parentRoomNote].filter(Boolean).join(' ');
+  const placeClashes = [...formRoomClashes, ...liveRoomClashes, ...(parentClash?.clashes ?? [])];
   const peopleClashes = [...formSpeakerClashes, ...liveSpeakerClashes];
   const dayEnd = endsAfterDay(form, configuredDays);
   const placeOptions = [
