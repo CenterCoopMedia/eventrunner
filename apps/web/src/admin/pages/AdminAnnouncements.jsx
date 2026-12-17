@@ -33,22 +33,20 @@ import { DELETED_EDIT_NOTICE, EditConflictNotice, useEditConflict } from '../edi
 import { EditHold } from '../editHold.jsx';
 import { timeRangeError } from '../timeRangeError.js';
 import AdminIconControl from '../components/AdminIconControl.jsx';
+import EventDateTimeField from '../components/EventDateTimeField.jsx';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
+import { isKnownTimeZone } from '../../lib/eventDateTime.js';
 
+// Banner times are on the event's clock, like every other admin date (#1637):
+// the form holds stored RFC3339 instants, and EventDateTimeField reads and
+// writes them in config/event.timezone, not the organizer's device zone.
 const EMPTY_FORM = {
-  message: '', level: 'info', startsAt: '', endsAt: '', linkUrl: '', linkLabel: '',
+  message: '', level: 'info', startsAt: null, endsAt: null, linkUrl: '', linkLabel: '',
 };
 
-function localInputValue(value) {
+function storedInstant(value) {
   const millis = announcementTimeMs(value);
-  if (millis === null) return '';
-  const date = new Date(millis);
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16);
-}
-
-function isoValue(value) {
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toISOString() : value;
+  return millis === null ? null : new Date(millis).toISOString();
 }
 
 const SAVED_KEYS = ['message', 'level', 'startsAt', 'endsAt', 'link'];
@@ -57,15 +55,11 @@ const FIELD_LABELS = { message: 'Message', level: 'Priority', startsAt: 'Starts'
 /** A stored row in the shape saveAnnouncement reads, which is how the server compares an opened one. */
 function announcementOf(row) {
   if (!row) return null;
-  const at = (value) => {
-    const millis = announcementTimeMs(value);
-    return millis === null ? null : new Date(millis).toISOString();
-  };
   return {
     message: row.message ?? '',
     level: row.level,
-    startsAt: at(row.startsAt),
-    endsAt: at(row.endsAt),
+    startsAt: storedInstant(row.startsAt),
+    endsAt: storedInstant(row.endsAt),
     link: row.link ? { url: row.link.url, label: row.link.label } : null,
     // Lets the notice tell whether the listener has caught up with the refusal.
     updatedAt: row.updatedAt,
@@ -76,23 +70,23 @@ function formOf(row) {
   return {
     message: row.message ?? '',
     level: ANNOUNCEMENT_LEVELS.includes(row.level) ? row.level : 'info',
-    startsAt: localInputValue(row.startsAt),
-    endsAt: localInputValue(row.endsAt),
+    startsAt: storedInstant(row.startsAt),
+    endsAt: storedInstant(row.endsAt),
     linkUrl: row.link?.url ?? '',
     linkLabel: row.link?.label ?? '',
   };
 }
 
-function shownField(field, value) {
+function shownField(field, value, timeZone) {
   if (field === 'level') return value === 'urgent' ? 'Urgent' : 'Notice';
-  if (field === 'startsAt' || field === 'endsAt') return formatAnnouncementWhen(value);
+  if (field === 'startsAt' || field === 'endsAt') return formatAnnouncementWhen(value, timeZone);
   if (field === 'link') return value ? `${value.label} (${value.url})` : 'Empty';
   return value || 'Empty';
 }
 
-function formatAnnouncementWhen(value) {
+function formatAnnouncementWhen(value, timeZone) {
   const millis = announcementTimeMs(value);
-  return millis === null ? 'Date not set' : new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(millis));
+  return millis === null ? 'Date not set' : new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(millis));
 }
 
 function stateOf(row, nowMs = Date.now()) {
@@ -107,6 +101,9 @@ function stateOf(row, nowMs = Date.now()) {
 export default function AdminAnnouncements() {
   const call = useAdminApi();
   const { showToast } = useToast();
+  const { eventConfig } = useEventConfig();
+  // The same fallback EventDateTimeField uses, so the list and the form agree.
+  const timeZone = isKnownTimeZone(eventConfig?.timezone) ? eventConfig.timezone : 'UTC';
   const [rows, setRows] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [listError, setListError] = useState(null);
@@ -114,8 +111,14 @@ export default function AdminAnnouncements() {
   const listFailed = useListenerFailureReport('announcements-listener', { error: listError, hasRows: rows !== null, lastServerRead });
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  // A new key reloads the date fields from the form, including half-typed ones.
+  const [formKey, setFormKey] = useState(0);
+  const [startProblem, setStartProblem] = useState(null);
+  const [endProblem, setEndProblem] = useState(null);
   const [error, setError] = useState(null);
   const [checkedDates, setCheckedDates] = useState(false);
+  const startRef = useRef(null);
+  const endRef = useRef(null);
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [channel, setChannel] = useState('banners');
@@ -124,7 +127,7 @@ export default function AdminAnnouncements() {
   const edit = useEditConflict();
   const deleted = edit.conflict?.deleted === true;
   const saveId = deleted ? null : editingId;
-  const dateError = timeRangeError(announcementTimeMs(form.startsAt), announcementTimeMs(form.endsAt));
+  const dateError = timeRangeError(form.startsAt && Date.parse(form.startsAt), form.endsAt && Date.parse(form.endsAt));
 
   function focusMessage() { formRef.current?.querySelector('textarea')?.focus(); }
 
@@ -172,9 +175,14 @@ export default function AdminAnnouncements() {
   const latestRow = editingId ? rows?.find((row) => row.id === editingId) ?? null : null;
   const latest = announcementOf(latestRow);
 
+  function loadForm(next) {
+    setForm(next);
+    setFormKey((key) => key + 1);
+  }
+
   function startEdit(row) {
     setEditingId(row.id);
-    setForm(formOf(row));
+    loadForm(formOf(row));
     edit.adopt(announcementOf(row));
     setError(null);
     setCheckedDates(false);
@@ -183,7 +191,7 @@ export default function AdminAnnouncements() {
 
   function cancelEdit() {
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    loadForm(EMPTY_FORM);
     edit.adopt(null);
     setError(null);
     setCheckedDates(false);
@@ -196,12 +204,13 @@ export default function AdminAnnouncements() {
 
   async function save() {
     if (saving) return;
-    if (dateError) {
+    if (startProblem || endProblem || dateError) {
       flushSync(() => {
         setError(null);
         setCheckedDates(true);
       });
-      formRef.current?.elements.namedItem('endsAt')?.focus();
+      const field = (startProblem ? startRef : endRef).current;
+      (field?.querySelector('[aria-invalid="true"]') ?? field?.querySelector('input'))?.focus();
       return;
     }
     if (!beginSave(true)) return;
@@ -213,8 +222,8 @@ export default function AdminAnnouncements() {
         announcement: {
           message: form.message,
           level: form.level,
-          startsAt: isoValue(form.startsAt),
-          endsAt: isoValue(form.endsAt),
+          startsAt: form.startsAt,
+          endsAt: form.endsAt,
           link: hasLink ? { url: form.linkUrl, label: form.linkLabel } : null,
         },
         ...(saveId ? { expected: edit.expected(SAVED_KEYS) } : {}),
@@ -289,10 +298,10 @@ export default function AdminAnnouncements() {
               conflict={deleted ? null : edit.conflict}
               latest={latest}
               labels={FIELD_LABELS}
-              format={shownField}
+              format={(field, value) => shownField(field, value, timeZone)}
               busy={saving}
               onSaveMine={() => { edit.overrule(latest); save(); }}
-              onDiscardMine={() => { if (latestRow) setForm(formOf(latestRow)); edit.adopt(latest); }}
+              onDiscardMine={() => { if (latestRow) loadForm(formOf(latestRow)); edit.adopt(latest); }}
             />
             <ServerErrorSummary error={error ? { code: error.code, message: communicationsError(error, "The announcement could not be saved. Check the message and dates, then try again.") } : null} />
             <TextAreaField
@@ -312,24 +321,37 @@ export default function AdminAnnouncements() {
               onChange={(level) => setForm((current) => ({ ...current, level }))}
             />
             <div className="grid gap-sm md:grid-cols-2">
-              <TextField hint="In your device’s time zone."
-                label="Starts"
-                type="datetime-local"
-                value={form.startsAt}
-                disabled={saving}
-                required
-                onChange={(startsAt) => setForm((current) => ({ ...current, startsAt }))}
-              />
-              <TextField hint="In your device’s time zone."
-                label="Ends"
-                name="endsAt"
-                type="datetime-local"
-                value={form.endsAt}
-                error={checkedDates ? dateError : undefined}
-                disabled={saving}
-                required
-                onChange={(endsAt) => setForm((current) => ({ ...current, endsAt }))}
-              />
+              <div ref={startRef} className="min-w-0">
+                <EventDateTimeField
+                  key={`start-${formKey}`}
+                  label="Starts"
+                  value={form.startsAt}
+                  timeZone={eventConfig?.timezone}
+                  disabled={saving}
+                  required
+                  showError={checkedDates}
+                  summaryPrefix="Starts"
+                  emptySummary="No start time set."
+                  onChange={(startsAt) => setForm((current) => ({ ...current, startsAt }))}
+                  onProblemChange={setStartProblem}
+                />
+              </div>
+              <div ref={endRef} className="min-w-0">
+                <EventDateTimeField
+                  key={`end-${formKey}`}
+                  label="Ends"
+                  value={form.endsAt}
+                  timeZone={eventConfig?.timezone}
+                  disabled={saving}
+                  required
+                  showError={checkedDates}
+                  error={checkedDates ? dateError ?? null : null}
+                  summaryPrefix="Ends"
+                  emptySummary="No end time set."
+                  onChange={(endsAt) => setForm((current) => ({ ...current, endsAt }))}
+                  onProblemChange={setEndProblem}
+                />
+              </div>
             </div>
             <div className="grid gap-sm md:grid-cols-2">
               <TextField
@@ -379,7 +401,7 @@ export default function AdminAnnouncements() {
                       <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
                         <StatusBadge tone={stateOf(row, nowMs) === 'Active' ? 'ok' : 'info'}>{stateOf(row, nowMs)}</StatusBadge>
                         <span className="text-admin-sm tabular-nums text-admin-ink-secondary">
-                          {formatAnnouncementWhen(row.startsAt)} – {formatAnnouncementWhen(row.endsAt)}
+                          {formatAnnouncementWhen(row.startsAt, timeZone)} – {formatAnnouncementWhen(row.endsAt, timeZone)}
                         </span>
                       </div>
                       <p className="mt-3xs text-admin-base text-admin-ink">{row.message}</p>

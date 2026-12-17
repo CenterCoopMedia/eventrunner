@@ -11,6 +11,10 @@ vi.mock('../adminSource.js', () => ({
 const call = vi.fn();
 vi.mock('../adminApi.js', () => ({ useAdminApi: () => call }));
 vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+// Banner times are on the event's clock. A zone that is not the runner's
+// shows the saved instant does not depend on the device (#1637).
+let eventConfig = { timezone: 'America/Chicago' };
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig }) }));
 // The email composer has its own tests and its own endpoint calls.
 vi.mock('../components/AnnouncementEmailComposer.jsx', () => ({
   default: () => (
@@ -28,16 +32,24 @@ function renderPage() {
   return render(<MemoryRouter initialEntries={['/admin/announcements']}><AdminAnnouncements /></MemoryRouter>);
 }
 
+function enterWhen(label, date, time) {
+  fireEvent.change(screen.getByLabelText(`${label} Date`), { target: { value: date } });
+  fireEvent.change(screen.getByLabelText(`${label} Time`), { target: { value: time } });
+}
+
 function enterBanner() {
   const message = screen.getByRole('textbox', { name: 'Message' });
   fireEvent.change(message, { target: { value: 'Use the east entrance.' } });
-  fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '2026-10-02T09:00' } });
-  fireEvent.change(screen.getByLabelText('Ends'), { target: { value: '2026-10-02T11:00' } });
+  enterWhen('Starts', '2026-10-02', '09:00');
+  enterWhen('Ends', '2026-10-02', '11:00');
   return message;
 }
 
 describe('AdminAnnouncements', () => {
-  beforeEach(() => call.mockReset());
+  beforeEach(() => {
+    call.mockReset();
+    eventConfig = { timezone: 'America/Chicago' };
+  });
   afterEach(() => vi.useRealTimers());
 
   it('refreshes status at the start and end boundaries', () => {
@@ -84,30 +96,71 @@ describe('AdminAnnouncements', () => {
     renderPage();
     act(() => report([]));
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Use the east entrance.' } });
-    fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '2026-10-02T09:00' } });
+    enterWhen('Starts', '2026-10-02', '09:00');
     fireEvent.change(screen.getByLabelText('Link (optional)'), { target: { value: 'https://example.org/details' } });
     fireEvent.change(screen.getByLabelText('Link text (optional)'), { target: { value: 'Read details' } });
-    const end = screen.getByLabelText('Ends');
-    fireEvent.change(end, { target: { value: '2026-10-01T11:00' } });
+    enterWhen('Ends', '2026-10-01', '11:00');
+    const endTime = screen.getByLabelText('Ends Time');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(end).toHaveFocus();
-    expect(end).toHaveAttribute('aria-invalid', 'true');
-    expect(end).toHaveAccessibleDescription(/The end must be after the start/);
+    expect(endTime).toHaveFocus();
+    expect(endTime).toHaveAttribute('aria-invalid', 'true');
+    expect(endTime).toHaveAccessibleDescription(/The end must be after the start/);
     expect(call).not.toHaveBeenCalled();
 
-    fireEvent.change(end, { target: { value: '2026-10-02T11:00' } });
-    expect(end).not.toHaveAttribute('aria-invalid');
+    fireEvent.change(screen.getByLabelText('Ends Date'), { target: { value: '2026-10-02' } });
+    expect(endTime).not.toHaveAttribute('aria-invalid');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await act(async () => Promise.resolve());
+    // 9:00 and 11:00 on the event's clock (Central Daylight Time, UTC-5), whatever the device's zone.
     expect(call).toHaveBeenCalledWith('saveAnnouncement', {
       announcement: {
         message: 'Use the east entrance.',
         level: 'info',
-        startsAt: new Date('2026-10-02T09:00').toISOString(),
-        endsAt: new Date('2026-10-02T11:00').toISOString(),
+        startsAt: '2026-10-02T14:00:00.000Z',
+        endsAt: '2026-10-02T16:00:00.000Z',
         link: { url: 'https://example.org/details', label: 'Read details' },
       },
     });
+  });
+
+  it('refuses to save a banner without a start and focuses the start', () => {
+    renderPage();
+    act(() => report([]));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Use the east entrance.' } });
+    enterWhen('Ends', '2026-10-02', '11:00');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByLabelText('Starts Date')).toHaveFocus();
+    expect(screen.getByRole('group', { name: 'Starts' })).toHaveTextContent('Enter a date and a time.');
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('shows and loads banner times on the event clock, not the device clock', () => {
+    eventConfig = { timezone: 'Asia/Tokyo' };
+    renderPage();
+    act(() => report([{
+      id: 'a1', message: 'Doors open', level: 'info', link: null,
+      startsAt: new Date('2026-10-02T00:30:00Z'), endsAt: new Date('2026-10-02T02:00:00Z'),
+    }]));
+    // 00:30 UTC is 9:30 AM in Tokyo (UTC+9).
+    expect(screen.getByText('Oct 2, 2026, 9:30 AM – Oct 2, 2026, 11:00 AM')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByLabelText('Starts Date')).toHaveValue('2026-10-02');
+    expect(screen.getByLabelText('Starts Time')).toHaveValue('09:30');
+    expect(screen.getByLabelText('Ends Time')).toHaveValue('11:00');
+    expect(screen.getByRole('group', { name: 'Starts' })).toHaveTextContent(/Event time zone: .*Japan/);
+  });
+
+  it('clears half-typed times when an edit is cancelled', () => {
+    renderPage();
+    act(() => report([{
+      id: 'a1', message: 'Doors open', level: 'info', link: null,
+      startsAt: new Date('2026-10-02T14:00:00Z'), endsAt: new Date('2026-10-02T16:00:00Z'),
+    }]));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Starts Time'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByLabelText('Starts Date')).toHaveValue('');
+    expect(screen.getByLabelText('Ends Date')).toHaveValue('');
   });
 
   it('loads an existing row for editing', () => {
