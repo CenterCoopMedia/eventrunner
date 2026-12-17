@@ -4,7 +4,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { makeFakeDb: makeBareFakeDb } = require('../cms/firestoreFake.cjs');
-const { confirmationVersion } = require('../core/confirmation.cjs');
 const {
   ORGANIZER_OWNED_FIELDS,
   PER_ACCOUNT_STORES,
@@ -349,10 +348,16 @@ function deps(db, { auth = makeAuth({ 'uid-ada': 'ada@example.com', 'uid-bo': 'b
   return { db, auth, bucket: files, getConfig, getBucket: () => files, now: () => T0, log: QUIET };
 }
 
-async function remove(d, uid = 'uid-ada', token = 'admin', expectedVersion) {
+async function remove(d, uid = 'uid-ada', token = 'admin') {
   const res = makeRes();
-  await createDeleteAttendeeHandler(d)(req(token, { uid, ...(expectedVersion === undefined ? {} : { expectedVersion }) }), res);
+  await createDeleteAttendeeHandler(d)(req(token, { uid }), res);
   return res;
+}
+
+/** A delete that found nothing left: it succeeds and removes nothing. */
+function assertNothingRemoved(res) {
+  assert.equal(res.statusCode, 200);
+  assert.ok(Object.values(res.body.removed).every((count) => count === 0), JSON.stringify(res.body.removed));
 }
 
 /** Assert that nothing of uid-ada was touched. */
@@ -529,7 +534,7 @@ test('refuses a wrong method, a stranger, an attendee, an unverified admin, and 
   assert.equal((await remove(d, 'uid-ada', 'ada')).statusCode, 403);
   assert.equal((await remove(d, 'uid-ada', 'admin-unverified')).statusCode, 403);
 
-  for (const body of [{}, { uid: '' }, { uid: 'users/uid-ada' }, { uid: 'uid-ada', force: true }]) {
+  for (const body of [{}, { uid: '' }, { uid: 'users/uid-ada' }, { uid: 'uid-ada', force: true }, { uid: 'uid-ada', expectedVersion: 'v' }]) {
     const res = makeRes();
     await createDeleteAttendeeHandler(d)(req('admin', body), res);
     assert.equal(res.statusCode, 400, JSON.stringify(body));
@@ -705,39 +710,53 @@ for (const [step, breakIt] of [
     });
     assertNeighbourKept(d);
 
-    // Nothing remains now, so a third call is a 404 and records nothing.
+    // Nothing remains now, so a third call succeeds and records nothing.
     const third = await remove(d);
-    assert.equal(third.statusCode, 404);
+    assert.equal(third.statusCode, 200);
     assert.equal(adminLogs(d.db).length, 2);
   });
 }
 
-test('a confirmed account delete rejects replacement content and can resume cleanup after a failure', async () => {
+// #1790: the attendee list reads live, so a press may come from another
+// tab, after the delete finished, or at the same moment as another press.
+test('a second press after the delete finished succeeds and changes nothing', async () => {
   const d = deps(await fullySeeded());
-  const uid = 'uid-ada';
-  const oldVersion = confirmationVersion(`users/${uid}`, d.db.read('users', uid));
-  await d.db.collection('users').doc(uid).update({ displayName: 'Revised name' });
-  const before = d.db.writes.length;
-  const stale = await remove(d, uid, 'admin', oldVersion);
-  assert.equal(stale.statusCode, 409);
-  assert.equal(stale.body.error.code, 'stale-confirmation');
-  assert.equal(d.db.writes.length, before);
-  assert.ok(d.auth.users.has(uid));
+  const first = await remove(d);
+  assert.equal(first.statusCode, 200);
+  const writes = d.db.writes.length;
 
-  const expectedVersion = confirmationVersion(`users/${uid}`, d.db.read('users', uid));
-  d.auth.failDeleteOnce = true;
-  const first = await remove(d, uid, 'admin', expectedVersion);
-  assert.equal(first.body.error.code, 'delete-incomplete');
-  assert.equal(d.db.read('users', uid), undefined);
-  const resumed = await remove(d, uid, 'admin', expectedVersion);
-  assert.equal(resumed.statusCode, 200);
-  assert.ok(!d.auth.users.has(uid));
+  assertNothingRemoved(await remove(d));
+  assert.equal(d.db.writes.length, writes);
+  assert.equal(adminLogs(d.db).length, 1);
+  assertNeighbourKept(d);
 });
 
-test('404 only when no account, sign-in, saved session, note, notification, or photo remains', async () => {
+test('two presses at once both succeed, delete once, and release each claim once', async () => {
+  const single = deps(await fullySeeded());
+  await remove(single);
+  const d = deps(await fullySeeded());
+  const [a, b] = await Promise.all([remove(d), remove(d)]);
+  assert.deepEqual([a.statusCode, b.statusCode], [200, 200]);
+  assert.equal(d.db.read('users', 'uid-ada'), undefined);
+  assert.ok(!d.auth.users.has('uid-ada'));
+  // One delete. A press that found the sweep still running joins it as a
+  // resumed delete, which the audit names.
+  assert.deepEqual(adminLogs(d.db).filter((row) => !row.details?.resumed).length, 1);
+  // Counts and claims end where one press leaves them.
+  const touched = new Set([...d.db.writes, ...single.db.writes].map(({ path }) => path));
+  for (const path of touched) {
+    const cut = path.lastIndexOf('/');
+    const [collection, id] = [path.slice(0, cut), path.slice(cut + 1)];
+    if (collection === 'admin_logs') continue;
+    assert.deepEqual(d.db.read(collection, id), single.db.read(collection, id), path);
+  }
+  assertNeighbourKept(d);
+});
+
+test('a delete with nothing left succeeds and records nothing; any account data left resumes it', async () => {
   const d = deps(makeFakeDb(), { auth: makeAuth({}), bucket: makeBucket([]) });
   const nothing = await remove(d, 'uid-nobody');
-  assert.equal(nothing.statusCode, 404);
+  assert.equal(nothing.statusCode, 200);
   assert.deepEqual(adminLogs(d.db), []);
 
   // A note left behind with no account and no sign-in is still work to do.
@@ -872,8 +891,8 @@ test('a deleted session cannot claim, and a legacy orphan claim is released by t
   await d.db.collection('users').doc('uid-ada-new').set({ registrationStatus: 'pending' });
   const again = await claimTicket({ db: d.db, externalId: 'tkt-late', uid: 'uid-ada-new', email: 'ada@example.com' });
   assert.equal(again.claimed, true);
-  // And with nothing left, the call after that is a 404.
-  assert.equal((await remove(d)).statusCode, 404);
+  // And with nothing left, the call after that has nothing to remove.
+  assertNothingRemoved(await remove(d));
 });
 
 test('the sweep releases a legacy concurrent claim, while new stale-token claims are refused', async () => {
@@ -949,8 +968,8 @@ test('a delete clears the account’s change requests and rate-limit window, and
   assert.equal(retry.body.removed.changeRequests, 1);
   assert.deepEqual(d.db.ids('change_requests'), ['cr-bo-1']);
   assert.deepEqual(adminLogs(d.db).find((row) => row.details)?.details, { resumed: true });
-  // Nothing of the account remains, so the call after that is a 404.
-  assert.equal((await remove(d)).statusCode, 404);
+  // Nothing of the account remains, so the call after that has nothing to remove.
+  assertNothingRemoved(await remove(d));
 });
 
 // Review finding: the admin guide is what staff read when a delete is
@@ -1047,8 +1066,8 @@ test('a pitch verified before the delete cannot store after it, and one in fligh
   assert.equal(late.body.error.code, 'forbidden');
   assert.deepEqual(after.db.ids('session_pitches'), ['p-bo-1']);
   assert.deepEqual(after.db.read('session_pitch_rate_limits', limitId), { accountDeletedAt: T0 });
-  // The fence is not data of the account: with nothing else left, a retry is a 404.
-  assert.equal((await remove(after)).statusCode, 404);
+  // The fence is not data of the account: with nothing else left, a retry has nothing to remove.
+  assertNothingRemoved(await remove(after));
 
   // The transaction has read, and the delete commits before it does.
   const during = deps(await fullySeeded());

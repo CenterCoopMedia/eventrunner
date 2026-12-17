@@ -392,8 +392,10 @@ describe('report ordering against removal, flag changes, revocation and account 
       expect(res.body.removed.socialReports, uid).toBe(1);
     }
     expect(await reports()).toEqual([]);
-    // Nothing remains, so a third delete is a 404.
-    expect((await deleteAccount('sf-staff')).statusCode).toBe(404);
+    // Nothing remains, so a third delete succeeds and removes nothing.
+    const third = await deleteAccount('sf-staff');
+    expect(third.statusCode).toBe(200);
+    expect(third.body.removed.socialReports).toBe(0);
   });
 });
 
@@ -448,8 +450,10 @@ describe('author account cleanup against moderation', () => {
     expect(Object.keys(tombstone).sort()).toEqual(['createdAt', 'parentPostId', 'removedAt', 'state']);
     expect(await post('reply-ada')).toBeUndefined();
     expect((await auditRows()).filter((row) => row.action === 'removeSocialPost')).toHaveLength(1);
-    // A repeated cleanup resumes safely and leaves the tombstone.
-    expect((await deleteAccount('sf-ada')).statusCode).toBe(404);
+    // A repeated cleanup succeeds, removes nothing and leaves the tombstone.
+    const repeat = await deleteAccount('sf-ada');
+    expect(repeat.statusCode).toBe(200);
+    expect(repeat.body.removed.socialPosts).toBe(0);
     expect((await post('root-ada')).state).toBe('removed');
   });
 });
