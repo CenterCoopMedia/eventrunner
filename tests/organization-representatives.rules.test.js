@@ -233,7 +233,14 @@ describe('endpoints on the emulator', () => {
   });
 
   it('staff apply a queued edit to the draft only; the live document waits for publish', async () => {
-    const res = await staffCall({ action: 'apply', organizationId: 'org-b' });
+    // The stamps the organization page shows (#1790): the edit and the draft.
+    const queued = (await db.collection('organization_edit_requests').doc('org-b').get()).data();
+    const opened = await db.collection('cmsOrganizations_drafts').doc('org-b').get();
+    const reviewed = {
+      submittedAt: queued.submittedAt.toMillis(),
+      draftSavedAt: opened.exists ? opened.data().updatedAt?.toMillis() ?? null : null,
+    };
+    const res = await staffCall({ action: 'apply', organizationId: 'org-b', reviewed });
     expect(res.statusCode).toBe(200);
     const draft = (await db.collection('cmsOrganizations_drafts').doc('org-b').get()).data();
     expect(draft.description).toBe('B queued.');
