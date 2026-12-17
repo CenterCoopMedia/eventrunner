@@ -906,13 +906,13 @@ test('a speaker\'s own create, update, and delete write no audit row', async () 
   assert.deepEqual(adminLogs(db), []);
 });
 
-test('a refused admin write leaves no audit row', async () => {
+test('a refused admin write, or a delete of nothing, leaves no audit row', async () => {
   const db = fakeDb();
   await assert.rejects(
     addSessionMaterialLink({ db, sessionId: 'nope', url: 'https://example.org', label: 'x', actor: ADMIN, now }),
     SessionNotFoundError,
   );
-  await assert.rejects(deleteSessionMaterial({ db, materialId: 'nope', actor: ADMIN, now }), MaterialNotFoundError);
+  assert.deepEqual(await deleteSessionMaterial({ db, materialId: 'nope', actor: ADMIN, now }), { sessionId: null });
   assert.deepEqual(adminLogs(db), []);
 });
 
@@ -1044,6 +1044,25 @@ test('deleteSessionMaterial: admin delete decrements materialCount in the same t
   assert.equal(db.docs.has(`session_materials/${id}`), false);
 });
 
+// #1790: the materials list reads live, so a press can repeat one that
+// already finished, or land at the same moment as another. The shared fake
+// retries a transaction whose reads changed, as Firestore does; this file's
+// fake does not, so it cannot show the concurrent case.
+test('deleteSessionMaterial: a repeated press and two presses at once each delete and count once', async () => {
+  const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+  for (const together of [false, true]) {
+    const db = makeFakeDb(seedSession('s1'));
+    const { id } = await addSessionMaterialLink({ db, sessionId: 's1', url: 'https://x.org', label: 'Deck', actor: ADMIN, now });
+    await addSessionMaterialLink({ db, sessionId: 's1', url: 'https://y.org', label: 'Notes', actor: ADMIN, now });
+    const logsBefore = db.ids('admin_logs').length;
+    const press = () => deleteSessionMaterial({ db, materialId: id, actor: ADMIN, now });
+    const results = together ? await Promise.all([press(), press()]) : [await press(), await press()];
+    assert.deepEqual(results.map((result) => result.sessionId).sort(), [null, 's1'], `together=${together}`);
+    assert.equal(db.read('cmsSchedule', 's1').materialCount, 1, `together=${together}`);
+    assert.equal(db.ids('admin_logs').length - logsBefore, 1, `together=${together}`);
+  }
+});
+
 test('deleteSessionMaterial: materialCount never goes negative', async () => {
   const db = fakeDb(seedSession('s1', { materialCount: 0 }));
   const { id } = await addSessionMaterialLink({ db, sessionId: 's1', url: 'https://x.org', label: 'Deck', actor: ADMIN, now });
@@ -1073,12 +1092,9 @@ test('deleteSessionMaterial: a non-owning speaker cannot delete', async () => {
   );
 });
 
-test('deleteSessionMaterial: an unknown material rejects', async () => {
+test('deleteSessionMaterial: an unknown material is already gone, so it succeeds', async () => {
   const db = fakeDb();
-  await assert.rejects(
-    deleteSessionMaterial({ db, materialId: 'nope', actor: ADMIN }),
-    MaterialNotFoundError,
-  );
+  assert.deepEqual(await deleteSessionMaterial({ db, materialId: 'nope', actor: ADMIN }), { sessionId: null });
 });
 
 // --------------------------------------------------- unsafe URL rejection (P1)

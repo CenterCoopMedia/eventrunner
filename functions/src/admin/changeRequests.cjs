@@ -1,6 +1,5 @@
 'use strict';
 
-const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * Change requests (issue #188): one store, two entry points. A signed-in
@@ -751,12 +750,10 @@ function createDeleteChangeRequestHandler({ db, auth, getConfig, now = Date.now,
     if (!id) return badRequest(res, 'id: must be a change request id.');
 
     const ref = db.collection(COLLECTION).doc(id);
-    let found;
     try {
-      found = await db.runTransaction(async (tx) => {
+      await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
-        if (!snap.exists) return false;
-        requireConfirmationWhenSent(req.body.expectedVersion, ref.path, snap.data());
+        if (!snap.exists) return;
         tx.delete(ref);
         (snap.data()?.screenshotDigests ?? []).forEach((_, index) => tx.delete(screenshotRef(db, COLLECTION, id, index)));
         tx.set(db.collection(ADMIN_LOGS).doc(), auditRow({
@@ -765,14 +762,13 @@ function createDeleteChangeRequestHandler({ db, auth, getConfig, now = Date.now,
           actor: gate,
           at: new Date(now()),
         }));
-        return true;
       });
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('deleteChangeRequest failed', err);
       return internal(res, 'The request could not be removed. Try again.');
     }
-    if (!found) return notFound(res, 'No such change request.');
+    // Already gone: an earlier press deleted it, so this one gets the same
+    // success (#1790).
     res.status(200).json({ id, deleted: true });
   };
 }

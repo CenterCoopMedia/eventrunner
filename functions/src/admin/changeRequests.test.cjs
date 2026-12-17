@@ -576,14 +576,31 @@ test('delete: staff and operator both remove a request outright, and each remova
   assert.doesNotMatch(JSON.stringify(adminLogs(db)), /Fix the map|Second/);
 });
 
-test('delete: 401 with no token, 403 for a visitor, 400 for a bad id, 404 for an unknown id', async () => {
+// #1790: the admin list reads live, so a press can repeat one that already
+// finished, or land at the same moment as another.
+test('delete: a repeated press and two presses at once each remove once', async () => {
+  const db = makeFakeDb({ seed: { 'change_requests/cr1': storedRequest() } });
+  const first = await remove(db, { id: 'cr1' });
+  const again = await remove(db, { id: 'cr1' });
+  assert.deepEqual([first.statusCode, again.statusCode], [200, 200]);
+  assert.deepEqual(again.body, first.body);
+  assert.equal(adminLogs(db).length, 1);
+
+  const both = makeFakeDb({ seed: { 'change_requests/cr1': storedRequest() } });
+  const [a, b] = await Promise.all([remove(both, { id: 'cr1' }), remove(both, { id: 'cr1' })]);
+  assert.deepEqual([a.statusCode, b.statusCode], [200, 200]);
+  assert.equal(both.read('change_requests', 'cr1'), undefined);
+  assert.equal(adminLogs(both).length, 1);
+});
+
+test('delete: 401 with no token, 403 for a visitor, 400 for a bad id, 200 and no audit row for an unknown id', async () => {
   const db = makeFakeDb({ seed: { 'change_requests/cr1': storedRequest() } });
   assert.equal((await remove(db, { id: 'cr1' }, null)).statusCode, 401);
   assert.equal((await remove(db, { id: 'cr1' }, 'visitor')).statusCode, 403);
   for (const payload of [{}, { id: '' }, { id: '..' }, { id: 'a/b' }, null]) {
     assert.equal((await remove(db, payload)).statusCode, 400, JSON.stringify(payload));
   }
-  assert.equal((await remove(db, { id: 'cr-missing' })).statusCode, 404);
+  assert.equal((await remove(db, { id: 'cr-missing' })).statusCode, 200);
   assert.ok(db.read('change_requests', 'cr1'));
   assert.deepEqual(adminLogs(db), []);
 });

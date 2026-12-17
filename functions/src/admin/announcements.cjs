@@ -5,9 +5,9 @@
  * mutations use authenticated Functions endpoints and write admin_logs.
  */
 const crypto = require('node:crypto');
-const { requireConfirmationWhenSent, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
+const { mergeOpenedFields, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
-const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { internals: pagesInternals } = require('../cms/pages.cjs');
 const {
@@ -240,7 +240,6 @@ function createDeleteAnnouncementHandler({ db, auth, getConfig, now = Date.now, 
       outcome = await db.runTransaction(async (tx) => {
         const existing = await tx.get(ref);
         if (!existing.exists) return 'missing';
-        requireConfirmationWhenSent(req.body.expectedVersion, ref.path, existing.data());
         await tx.get(publicDoc(db));
         const snap = await tx.get(activeAnnouncementQuery(db, at));
         const announcements = projectAnnouncements(
@@ -253,11 +252,12 @@ function createDeleteAnnouncementHandler({ db, auth, getConfig, now = Date.now, 
         return 'deleted';
       });
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('deleteAnnouncement failed', err);
       return internal(res, 'The announcement could not be deleted. Keep this page open and contact support for help.');
     }
-    if (outcome === 'missing') return notFound(res, 'Announcement not found.');
+    // Already gone: an earlier press deleted it, so this one gets the same
+    // success and records nothing (#1790).
+    if (outcome === 'missing') return res.status(200).json({ id, deleted: true });
     await logAdminAction({
       db,
       action: 'deleteAnnouncement',

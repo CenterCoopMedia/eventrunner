@@ -1,6 +1,5 @@
 'use strict';
 
-const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * Feedback inbox (issue #28): a public bug/feedback
@@ -368,17 +367,18 @@ function createUpdateFeedbackStatusHandler({ db, auth, getConfig, now = Date.now
     try {
       found = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
-        if (!snap.exists) return false;
-        requireConfirmationWhenSent(req.body.expectedVersion, ref.path, snap.data());
+        if (!snap.exists) return 'missing';
+        // Already this status: a repeated press writes nothing (#1790).
+        if (snap.data()?.status === status) return 'unchanged';
         tx.update(ref, { status, reviewedAt: at, reviewedBy: gate.email });
-        return true;
+        return 'updated';
       });
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('updateFeedbackStatus failed', err);
       return internal(res, 'The feedback status could not be updated. Keep this page open and contact support for help.');
     }
-    if (!found) return notFound(res, 'Feedback not found.');
+    if (found === 'missing') return notFound(res, 'Feedback not found.');
+    if (found === 'unchanged') return res.status(200).json({ id, status });
     await logAdminAction({
       db,
       action: 'updateFeedbackStatus',

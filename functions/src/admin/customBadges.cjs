@@ -1,6 +1,5 @@
 'use strict';
 
-const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * Free-text custom badges on the server (issue #176, ADR 0011).
@@ -110,14 +109,14 @@ function policyVersionOf(snap) {
  * Remove one custom badge from a user's account document and record the
  * removal decision, in one transaction.
  *
- * @param {{ db: object, uid: string, badge: string, expectedVersion?: unknown,
+ * @param {{ db: object, uid: string, badge: string,
  *           actor?: { uid?: string }, reason?: string, reportId?: string|null,
  *           now?: () => Date }} args
- * @returns {Promise<{ ok: boolean, status?: number, code?: string,
- *                     message?: string, removed?: string, customBadges?: string[] }>}
+ * @returns {Promise<{ ok: boolean, status?: number, code?: string, message?: string,
+ *                     removed?: string, customBadges?: string[], already?: boolean }>}
  */
 async function applyRemoveCustomBadge({
-  db, uid, badge, expectedVersion, actor = {}, reason = 'other', reportId = null, now = () => new Date(),
+  db, uid, badge, actor = {}, reason = 'other', reportId = null, now = () => new Date(),
 }) {
   const ref = db.collection(USERS).doc(uid);
   const blockRef = db.collection(BLOCKS).doc(uid);
@@ -133,11 +132,15 @@ async function applyRemoveCustomBadge({
       return { ok: false, status: 404, code: 'not-found', message: 'No such account.' };
     }
     const stored = Array.isArray(snap.data()?.customBadges) ? snap.data().customBadges : [];
-    requireConfirmationWhenSent(expectedVersion, ref.path, stored);
     const key = foldCustomBadgeLabel(badge);
     const mismatch = reportProblem(reportSnap, uid, key);
     if (mismatch) return mismatch;
     const removed = stored.find((entry) => foldCustomBadgeLabel(entry) === key);
+    const labels = blockedLabels(blockSnap);
+    // Already removed and blocked: an earlier press did it, so this one gets
+    // the same success and writes nothing (#1790). A label that is gone but
+    // not blocked was reversed by an operator, so it stays a 404.
+    if (removed === undefined && labels.includes(key)) return { ok: true, removed: badge, customBadges: stored, already: true };
     if (removed === undefined) {
       return {
         ok: false,
@@ -148,7 +151,6 @@ async function applyRemoveCustomBadge({
     }
     const next = stored.filter((entry) => foldCustomBadgeLabel(entry) !== key);
     const at = now();
-    const labels = blockedLabels(blockSnap);
     tx.set(ref, { customBadges: next }, { merge: true });
     tx.set(blockRef, { uid, labels: labels.includes(key) ? labels : [...labels, key], updatedAt: at });
     tx.set(rowRef, {
@@ -404,10 +406,9 @@ function createRemoveUserCustomBadgeHandler({ db, auth, getConfig, now = () => n
     let result;
     try {
       result = await applyRemoveCustomBadge({
-        db, uid, badge, expectedVersion: req.body?.expectedVersion, actor: verdict, reason, reportId, now,
+        db, uid, badge, actor: verdict, reason, reportId, now,
       });
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('removeUserCustomBadge failed', err);
       return internal(res, 'The custom badge could not be removed. Keep this page open and contact support for help.');
     }
@@ -417,7 +418,7 @@ function createRemoveUserCustomBadgeHandler({ db, auth, getConfig, now = () => n
         : sendError(res, result.status, result.code, result.message);
     }
 
-    await logAdminAction({
+    if (!result.already) await logAdminAction({
       db,
       action: 'removeUserCustomBadge',
       docPath: `${USERS}/${uid}`,

@@ -110,6 +110,40 @@ test('normalizes stored and requested labels, removes every match, and records t
   assert.equal(logs[0].docPath, 'users/uid-ada');
 });
 
+// #1790: the attendee list reads live, so a press can repeat one that
+// already finished, or land at the same moment as another.
+test('a repeated removal and two removals at once each remove and record once', async () => {
+  const press = async (db) => {
+    const res = makeRes();
+    await remove(db)(req('admin', { uid: 'uid-ada', badge: 'First Timers' }), res);
+    return res;
+  };
+  const db = seeded(['First Timers', 'Scholarship']);
+  const first = await press(db);
+  const again = await press(db);
+  assert.deepEqual([first.statusCode, again.statusCode], [200, 200]);
+  assert.deepEqual(again.body.customBadges, ['Scholarship']);
+  assert.equal(adminLogs(db).length, 1);
+  assert.equal(db.ids('custom_badge_decisions').length, 1);
+
+  const both = seeded(['First Timers', 'Scholarship']);
+  const [a, b] = await Promise.all([press(both), press(both)]);
+  assert.deepEqual([a.statusCode, b.statusCode], [200, 200]);
+  assert.deepEqual(both.read('users', 'uid-ada').customBadges, ['Scholarship']);
+  assert.equal(adminLogs(both).length, 1);
+  assert.equal(both.ids('custom_badge_decisions').length, 1);
+});
+
+test('a removal pressed after an operator reversed it is a 404, not a second block', async () => {
+  const db = seeded(['First Timers']);
+  await remove(db)(req('admin', { uid: 'uid-ada', badge: 'First Timers' }), makeRes());
+  await reverse(db)(req('admin', { uid: 'uid-ada', badge: 'First Timers' }), makeRes());
+  const stale = makeRes();
+  await remove(db)(req('admin', { uid: 'uid-ada', badge: 'First Timers' }), stale);
+  assert.equal(stale.statusCode, 404);
+  assert.equal(db.ids('custom_badge_decisions').length, 2);
+});
+
 test('an account with no such badge answers 404 and writes no log', async () => {
   const db = seeded(['First Timers']);
   const res = makeRes();
