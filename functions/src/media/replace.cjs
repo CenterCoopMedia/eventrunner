@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { ConfirmationConflict } = require('../core/confirmation.cjs');
 
 const { isMediaLibraryPath, storageObjectPath } = require('shared/venue');
 const { MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH } = require('shared/imageCaption');
@@ -140,7 +140,6 @@ async function prepare({ db, bucket, body, actor, res }) {
     res.status(409).json({ error: { code: 'usage-changed', message: 'The image uses changed. Review the updated list.' }, usage: places });
     return null;
   }
-  requireConfirmationWhenSent(body.expectedVersion, oldSnap.ref.path, source, newSnap.ref.path, target, referenceKeys(places));
   if (!keepDescription && !target.alt && places.some(needsDescription)) {
     sendError(res, 400, 'missing-image-description', 'Add an image description to the replacement or keep the current one.');
     return null;

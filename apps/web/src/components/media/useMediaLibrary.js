@@ -93,7 +93,7 @@ export function useMediaLibrary({ folder = null } = {}) {
    * carried on the error, rather than this hook deciding for them.
    */
   const remove = useCallback(
-    ({ assetId, force = false }) => call('mediaDelete', { assetId, force }),
+    ({ assetId, force = false, reviewedUsage }) => call('mediaDelete', { assetId, force, ...(reviewedUsage ? { reviewedUsage } : {}) }),
     [call],
   );
   const replace = useCallback(
