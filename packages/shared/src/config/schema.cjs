@@ -369,6 +369,11 @@ function validateEventConfig(event) {
     if (typeof venue !== 'object' || Array.isArray(venue)) {
       errors.push('venue: must be an object or null');
     } else {
+      if (venue.onlineUrl != null && !isHttpsUrl(venue.onlineUrl)) {
+        errors.push(
+          `venue.onlineUrl: must be null or an https:// URL, got ${JSON.stringify(venue.onlineUrl)}`,
+        );
+      }
       const placeIds = new Set();
       if (venue.places != null) {
         if (!Array.isArray(venue.places)) {

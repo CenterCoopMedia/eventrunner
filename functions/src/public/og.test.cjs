@@ -1048,28 +1048,585 @@ test('routeMeta: what gets described is exactly what the shared predicate calls 
 
 // --------------------------------------------------------- structured data
 
-test('buildEventJsonLd: describes the event from config/event, and omits what is not configured', () => {
+const SAMPLE_TICKET_CATALOG = {
+  schemaVersion: 1,
+  revision: 2,
+  published: true,
+  salesPaused: false,
+  commercialTermsConfirmed: true,
+  showBeforeSignIn: true,
+  currency: 'usd',
+  capacity: 200,
+  maxPerOrder: 5,
+  refundPolicy: 'Full refund up to 7 days before the event.',
+  taxTreatment: 'not_collected',
+  salesStartAt: '2026-08-01T12:00:00.000Z',
+  salesEndAt: '2026-10-14T12:00:00.000Z',
+  ticketTypes: [
+    {
+      id: 'general',
+      name: 'General admission',
+      description: 'Full conference pass.',
+      unitAmount: 4500,
+      capacity: 150,
+      active: true,
+      visibility: 'public',
+      minPerOrder: 1,
+      maxPerOrder: 5,
+      salesStartAt: null,
+      salesEndAt: null,
+      emailEndings: [],
+    },
+    {
+      id: 'community',
+      name: 'Community pass',
+      description: 'Free community admission.',
+      unitAmount: 0,
+      capacity: 50,
+      active: true,
+      visibility: 'public',
+      minPerOrder: 1,
+      maxPerOrder: 2,
+      salesStartAt: null,
+      salesEndAt: null,
+      emailEndings: [],
+    },
+  ],
+  addOns: [],
+};
+
+/** Checks Google Event Rich Results required fields and recommended field shapes. */
+function assertValidGoogleEventRichResult(data) {
+  assert.equal(data['@context'], 'https://schema.org');
+  assert.equal(data['@type'], 'Event');
+  assert.equal(typeof data.name, 'string');
+  assert.ok(data.name.trim().length > 0, 'required: name');
+  assert.equal(typeof data.startDate, 'string');
+  assert.match(data.startDate, /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?:[+-]\d{2}:\d{2}|Z)?)?$/, 'required: startDate ISO-8601');
+
+  const locations = Array.isArray(data.location) ? data.location : [data.location];
+  assert.ok(locations.length > 0 && locations.every(Boolean), 'required: location');
+  for (const loc of locations) {
+    if (loc['@type'] === 'Place') {
+      assert.equal(loc.address?.['@type'], 'PostalAddress', 'required: Place.address');
+      const addressKeys = ['streetAddress', 'addressLocality', 'addressRegion', 'postalCode', 'addressCountry']
+        .filter((key) => typeof loc.address[key] === 'string' && loc.address[key].trim().length > 0);
+      assert.ok(addressKeys.length > 0, 'required: PostalAddress has at least one non-empty field');
+    } else if (loc['@type'] === 'VirtualLocation') {
+      assert.match(loc.url || '', /^https:\/\//, 'required: VirtualLocation.url');
+    } else {
+      assert.fail(`unexpected location @type: ${loc?.['@type']}`);
+    }
+  }
+
+  assert.ok([
+    'https://schema.org/OfflineEventAttendanceMode',
+    'https://schema.org/OnlineEventAttendanceMode',
+    'https://schema.org/MixedEventAttendanceMode',
+  ].includes(data.eventAttendanceMode), 'recommended: eventAttendanceMode');
+
+  if (data.eventStatus !== undefined) {
+    assert.ok([
+      'https://schema.org/EventScheduled',
+      'https://schema.org/EventCancelled',
+      'https://schema.org/EventPostponed',
+      'https://schema.org/EventRescheduled',
+      'https://schema.org/EventMovedOnline',
+    ].includes(data.eventStatus), 'recommended: eventStatus');
+  }
+  if (data.offers !== undefined) {
+    const offers = Array.isArray(data.offers) ? data.offers : [data.offers];
+    assert.ok(offers.length > 0);
+    for (const offer of offers) {
+      assert.equal(offer['@type'], 'Offer');
+      assert.equal(typeof offer.price, 'number');
+      assert.ok(offer.price >= 0);
+      assert.match(offer.priceCurrency || '', /^[A-Z]{3}$/);
+      assert.match(offer.url || '', /^https:\/\//);
+      if (offer.availability !== undefined) {
+        assert.ok([
+          'https://schema.org/InStock',
+          'https://schema.org/SoldOut',
+          'https://schema.org/PreOrder',
+        ].includes(offer.availability));
+      }
+    }
+  }
+  if (data.performer !== undefined) {
+    const performers = Array.isArray(data.performer) ? data.performer : [data.performer];
+    assert.ok(performers.length > 0);
+    for (const person of performers) {
+      assert.equal(person['@type'], 'Person');
+      assert.equal(typeof person.name, 'string');
+      assert.ok(person.name.trim().length > 0);
+    }
+  }
+}
+
+test('buildEventJsonLd: describes the event from config/event, and omits invalid blocks without required fields', () => {
   const data = buildEventJsonLd({
     event: SITE_EVENT,
     url: 'https://example.org',
-    imageUrl: 'https://example.org/branding/og-default.svg',
+    imageUrl: 'https://example.org/branding/og-default.png',
+    now: () => Date.parse('2026-09-01T12:00:00Z'),
   });
+  assertValidGoogleEventRichResult(data);
   assert.equal(data['@type'], 'Event');
   assert.equal(data.name, SITE_EVENT.name);
   // Offsets, not bare wall clocks: October in America/New_York is -04:00,
   // and a figure without one names 24 different instants.
   assert.equal(data.startDate, '2026-10-14T09:00-04:00');
   assert.equal(data.endDate, '2026-10-15T16:00-04:00');
+  assert.equal(data.eventAttendanceMode, 'https://schema.org/OfflineEventAttendanceMode');
+  assert.equal(data.eventStatus, 'https://schema.org/EventScheduled');
   assert.equal(data.location['@type'], 'Place');
+  assert.equal(data.location.name, '[Fixture] Harborlight Hall');
   assert.equal(data.location.address.postalCode, '58211');
   assert.equal(data.organizer.name, '[Fixture] Harborlight Cooperative');
-  assert.equal(data.image, 'https://example.org/branding/og-default.svg');
+  assert.equal(data.organizer.url, 'https://example.org/');
+  assert.equal(data.image, 'https://example.org/branding/og-default.png');
+  assert.equal('offers' in data, false);
+  assert.equal('performer' in data, false);
 
-  const bare = buildEventJsonLd({ event: { name: 'A' }, url: 'https://example.org', imageUrl: null });
-  assert.equal('startDate' in bare, false);
-  assert.equal('location' in bare, false);
-  assert.equal('image' in bare, false);
+  // Missing required fields (name, startDate, or location with address/onlineUrl) suppress the Event block.
+  assert.equal(buildEventJsonLd({ event: { name: 'A' }, url: 'https://example.org', imageUrl: null }), null);
+  assert.equal(buildEventJsonLd({ event: { ...SITE_EVENT, days: [] }, url: 'https://example.org' }), null);
+  assert.equal(buildEventJsonLd({ event: { ...SITE_EVENT, venue: {} }, url: 'https://example.org' }), null);
+  // A Place with only venue.name and no PostalAddress fails Google's required location.address check.
+  assert.equal(buildEventJsonLd({ event: { ...SITE_EVENT, venue: { name: 'Hall Only' } }, url: 'https://example.org' }), null);
+  assert.equal(buildEventJsonLd({ event: SITE_EVENT, url: 'https://example.org', comingSoon: true }), null);
   assert.equal(buildEventJsonLd({ event: null, url: 'https://example.org' }), null);
+});
+
+test('buildEventJsonLd: emits VirtualLocation and MixedEventAttendanceMode for online and hybrid events', () => {
+  const onlineOnly = buildEventJsonLd({
+    event: { ...SITE_EVENT, venue: { onlineUrl: 'https://watch.example.org/live' } },
+    url: 'https://example.org',
+  });
+  assertValidGoogleEventRichResult(onlineOnly);
+  assert.equal(onlineOnly.eventAttendanceMode, 'https://schema.org/OnlineEventAttendanceMode');
+  assert.deepEqual(onlineOnly.location, {
+    '@type': 'VirtualLocation',
+    url: 'https://watch.example.org/live',
+  });
+
+  const hybrid = buildEventJsonLd({
+    event: { ...SITE_EVENT, venue: { ...SITE_EVENT.venue, onlineUrl: 'https://watch.example.org/live' } },
+    url: 'https://example.org',
+  });
+  assertValidGoogleEventRichResult(hybrid);
+  assert.equal(hybrid.eventAttendanceMode, 'https://schema.org/MixedEventAttendanceMode');
+  assert.ok(Array.isArray(hybrid.location));
+  assert.equal(hybrid.location.length, 2);
+  assert.equal(hybrid.location[0]['@type'], 'Place');
+  assert.equal(hybrid.location[1]['@type'], 'VirtualLocation');
+  assert.equal(hybrid.location[1].url, 'https://watch.example.org/live');
+
+  // Non-https or malformed online URLs are ignored rather than emitted.
+  assert.equal(
+    buildEventJsonLd({ event: { ...SITE_EVENT, venue: { onlineUrl: 'http://watch.example.org/live' } }, url: 'https://example.org' }),
+    null,
+  );
+  assert.equal(
+    buildEventJsonLd({ event: { ...SITE_EVENT, venue: { onlineUrl: 'javascript:alert(1)' } }, url: 'https://example.org' }),
+    null,
+  );
+});
+
+test('buildEventJsonLd: eventStatus reflects archived and historicalDemo states without guessing cancellation', () => {
+  const archived = buildEventJsonLd({
+    event: { ...SITE_EVENT, announcedAt: '2026-05-01T09:00', archivedAt: '2026-11-01T00:00' },
+    url: 'https://example.org',
+    now: () => Date.parse('2026-12-01T12:00:00Z'),
+  });
+  assertValidGoogleEventRichResult(archived);
+  assert.equal('eventStatus' in archived, false);
+
+  const beforeArchive = buildEventJsonLd({
+    event: { ...SITE_EVENT, announcedAt: '2026-05-01T09:00', archivedAt: '2026-11-01T00:00' },
+    url: 'https://example.org',
+    now: () => Date.parse('2026-09-01T12:00:00Z'),
+  });
+  assert.equal(beforeArchive.eventStatus, 'https://schema.org/EventScheduled');
+
+  const demo = buildEventJsonLd({
+    event: { ...SITE_EVENT, historicalDemo: true },
+    url: 'https://example.org',
+    ticketing: { catalog: SAMPLE_TICKET_CATALOG, inventory: null, connectionEnded: false },
+    now: () => Date.parse('2026-09-01T12:00:00Z'),
+  });
+  assertValidGoogleEventRichResult(demo);
+  assert.equal('eventStatus' in demo, false);
+  assert.equal('offers' in demo, false);
+});
+
+test('buildEventJsonLd: emits offers from real published Stripe ticketing catalog and omits unknown offers', () => {
+  const now = () => Date.parse('2026-09-01T12:00:00Z');
+  const data = buildEventJsonLd({
+    event: SITE_EVENT,
+    url: 'https://example.org/conference',
+    publicBase: 'https://example.org/conference/',
+    ticketing: {
+      catalog: {
+        ...SAMPLE_TICKET_CATALOG,
+        ticketTypes: [
+          ...SAMPLE_TICKET_CATALOG.ticketTypes,
+          {
+            id: 'student',
+            name: 'Student pass',
+            description: 'Academic discount.',
+            unitAmount: 1500,
+            capacity: 25,
+            active: true,
+            visibility: 'public',
+            minPerOrder: 1,
+            maxPerOrder: 1,
+            salesStartAt: null,
+            salesEndAt: null,
+            emailEndings: ['edu'],
+          },
+          {
+            id: 'hidden-vip',
+            name: 'VIP',
+            description: 'Invite only.',
+            unitAmount: 0,
+            capacity: 10,
+            active: true,
+            visibility: 'hidden',
+            minPerOrder: 1,
+            maxPerOrder: 1,
+            salesStartAt: null,
+            salesEndAt: null,
+            emailEndings: [],
+          },
+          {
+            id: 'early-bird',
+            name: 'Early bird',
+            description: 'Ended tier.',
+            unitAmount: 2500,
+            capacity: 30,
+            active: true,
+            visibility: 'public',
+            minPerOrder: 1,
+            maxPerOrder: 2,
+            salesStartAt: '2026-08-01T12:00:00.000Z',
+            salesEndAt: '2026-08-15T12:00:00.000Z',
+            emailEndings: [],
+          },
+          {
+            id: 'late-wave',
+            name: 'Late wave',
+            description: 'Opens later.',
+            unitAmount: 6500,
+            capacity: 40,
+            active: true,
+            visibility: 'public',
+            minPerOrder: 1,
+            maxPerOrder: 2,
+            salesStartAt: '2026-09-15T12:00:00.000Z',
+            salesEndAt: null,
+            emailEndings: [],
+          },
+        ],
+      },
+      inventory: {
+        eventId: 'evt-1',
+        held: 0,
+        sold: 50,
+        types: { general: { held: 0, sold: 0 }, community: { held: 0, sold: 50 } },
+      },
+      eventId: 'evt-1',
+      connectionEnded: false,
+      paidConfigured: true,
+    },
+    now,
+  });
+
+  assertValidGoogleEventRichResult(data);
+  assert.deepEqual(data.offers, [
+    {
+      '@type': 'Offer',
+      name: 'General admission',
+      price: 45,
+      priceCurrency: 'USD',
+      url: 'https://example.org/conference/tickets',
+      availability: 'https://schema.org/InStock',
+      validFrom: '2026-08-01T12:00:00.000Z',
+    },
+    {
+      '@type': 'Offer',
+      name: 'Community pass',
+      price: 0,
+      priceCurrency: 'USD',
+      url: 'https://example.org/conference/tickets',
+      availability: 'https://schema.org/SoldOut',
+      validFrom: '2026-08-01T12:00:00.000Z',
+    },
+    {
+      '@type': 'Offer',
+      name: 'Late wave',
+      price: 65,
+      priceCurrency: 'USD',
+      url: 'https://example.org/conference/tickets',
+      validFrom: '2026-09-15T12:00:00.000Z',
+    },
+  ]);
+
+  // Sales paused, Stripe disconnected, or unverified payment credentials never claim InStock on paid tickets;
+  // free tickets stay InStock when not paused.
+  const disconnected = buildEventJsonLd({
+    event: SITE_EVENT,
+    url: 'https://example.org',
+    ticketing: { catalog: SAMPLE_TICKET_CATALOG, inventory: null, connectionEnded: true, paidConfigured: false },
+    now,
+  });
+  assert.equal('availability' in disconnected.offers[0], false);
+  assert.equal(disconnected.offers[1].availability, 'https://schema.org/InStock');
+
+  const unverifiedPaid = buildEventJsonLd({
+    event: SITE_EVENT,
+    url: 'https://example.org',
+    ticketing: { catalog: SAMPLE_TICKET_CATALOG, inventory: null },
+    now,
+  });
+  assert.equal('availability' in unverifiedPaid.offers[0], false);
+  assert.equal(unverifiedPaid.offers[1].availability, 'https://schema.org/InStock');
+
+  // Corrupt or mismatched inventory omits availability instead of guessing.
+  const mismatched = buildEventJsonLd({
+    event: SITE_EVENT,
+    url: 'https://example.org',
+    ticketing: {
+      catalog: SAMPLE_TICKET_CATALOG,
+      inventory: { eventId: 'other-event', held: 0, sold: 0, types: {} },
+      eventId: 'evt-1',
+      connectionEnded: false,
+      paidConfigured: true,
+    },
+    now,
+  });
+  assert.equal('availability' in mismatched.offers[0], false);
+
+  // External registration URL with no published catalog has unknown price, so offers is omitted.
+  const externalOnly = buildEventJsonLd({
+    event: { ...SITE_EVENT, registration: { externalUrl: 'https://register.example.org/summit' } },
+    url: 'https://example.org',
+    ticketing: null,
+    now,
+  });
+  assert.equal('offers' in externalOnly, false);
+
+  // Unpublished catalog emits no offers.
+  const unpublished = buildEventJsonLd({
+    event: SITE_EVENT,
+    url: 'https://example.org',
+    ticketing: { catalog: { ...SAMPLE_TICKET_CATALOG, published: false }, inventory: null },
+    now,
+  });
+  assert.equal('offers' in unpublished, false);
+});
+
+test('buildEventJsonLd: emits performers from approved speakers_public records in deterministic order', () => {
+  const data = buildEventJsonLd({
+    event: SITE_EVENT,
+    url: 'https://example.org',
+    publicBase: 'https://example.org/',
+    speakers: [
+      { displayName: 'Zora Lin', slug: 'zora-lin' },
+      { firstName: 'Ada', lastName: 'Lovelace', slug: 'ada-lovelace' },
+      { displayName: '   ', slug: 'blank' },
+      { displayName: 'Bad Slug Speaker', slug: 'bad/slug' },
+    ],
+  });
+  assertValidGoogleEventRichResult(data);
+  assert.deepEqual(data.performer, [
+    { '@type': 'Person', name: 'Ada Lovelace', url: 'https://example.org/speakers/ada-lovelace' },
+    { '@type': 'Person', name: 'Bad Slug Speaker' },
+    { '@type': 'Person', name: 'Zora Lin', url: 'https://example.org/speakers/zora-lin' },
+  ]);
+});
+
+test('real client config shapes: LND and rehearsal configs pass Google Rich Results rules', async () => {
+  // Real LND shape: blank venue strings, single day, no speakers, no Stripe catalog.
+  const lndEvent = {
+    name: 'New Jersey Local News Day',
+    shortName: 'New Jersey Local News Day',
+    tagline: 'A day of showcasing and celebrating local news in New Jersey.',
+    timezone: 'America/New_York',
+    announcedAt: null,
+    archivedAt: null,
+    days: [{ id: 'day-1', label: 'Day 1', date: '2027-04-08', startTime: '09:00', endTime: '17:00' }],
+    venue: {
+      name: '', addressLine1: '', addressLine2: null, city: '', region: '', postalCode: '', country: '',
+      mapUrl: null, places: [], movements: [], map: null,
+    },
+    registration: { opensAt: null, closesAt: null, externalUrl: null, actionLabel: null },
+    seo: {
+      description: 'A day of showcasing and celebrating local news in New Jersey.',
+      defaultOgImagePath: 'branding/og-default.svg',
+      organizerName: 'Center for Cooperative Media',
+      organizerUrl: 'https://centerforcooperativemedia.org/',
+    },
+  };
+  // Blank venue emits no Event block at all (even when comingSoon is false), avoiding Critical missing-location errors.
+  assert.equal(buildEventJsonLd({ event: lndEvent, url: 'https://njlocalnewsday.com', comingSoon: false }), null);
+
+  let lndSpeakerQueries = 0;
+  const lndDb = makeFakeDb({ ...SITE_DOCS, 'config/launch': { comingSoon: false } });
+  const origCollection = lndDb.collection.bind(lndDb);
+  lndDb.collection = (name) => {
+    if (name === 'speakers_public') lndSpeakerQueries += 1;
+    return origCollection(name);
+  };
+  const lndHandler = createRouteMetaHandler({
+    db: lndDb,
+    getConfig: async () => siteConfig({
+      event: lndEvent,
+      tierA: { publicUrl: 'https://njlocalnewsday.com', storageBucket: 'fixture-bucket.appspot.com' },
+    }),
+    fetchTemplateFn,
+  });
+  const lndHtml = (await getRoute(lndHandler, '/')).sent;
+  assert.ok(!lndHtml.includes('application/ld+json'), 'open LND site without a venue emits no Event block');
+  assert.equal(lndSpeakerQueries, 0, 'skips speaker reads when the Event block will not be emitted');
+
+  // Once LND fills in its physical venue address, the emitted Event block satisfies Google Rich Results requirements.
+  const lndWithVenue = buildEventJsonLd({
+    event: {
+      ...lndEvent,
+      venue: {
+        ...lndEvent.venue,
+        name: 'Montclair State University',
+        addressLine1: '1 Normal Ave',
+        city: 'Montclair',
+        region: 'NJ',
+        postalCode: '07043',
+        country: 'US',
+      },
+    },
+    url: 'https://njlocalnewsday.com',
+    imageUrl: 'https://njlocalnewsday.com/branding/og-default.png',
+    now: () => Date.parse('2027-01-15T15:00:00Z'),
+  });
+  assertValidGoogleEventRichResult(lndWithVenue);
+  assert.equal(lndWithVenue.startDate, '2027-04-08T09:00-04:00');
+  assert.equal(lndWithVenue.endDate, '2027-04-08T17:00-04:00');
+  assert.equal(lndWithVenue.eventAttendanceMode, 'https://schema.org/OfflineEventAttendanceMode');
+  assert.equal(lndWithVenue.eventStatus, 'https://schema.org/EventScheduled');
+  assert.equal(lndWithVenue.location.name, 'Montclair State University');
+  assert.equal(lndWithVenue.location.address.addressLocality, 'Montclair');
+
+  // Real rehearsal shape: all-null venue fields, open site, one published speaker.
+  const rehearsalEvent = {
+    name: 'Rehearsal Summit 2027',
+    shortName: 'Rehearsal',
+    tagline: 'This is our tagline.',
+    timezone: 'America/New_York',
+    announcedAt: null,
+    archivedAt: null,
+    days: [{ id: 'day-1', label: 'Day 1', date: '2027-03-15', startTime: '09:00', endTime: '17:00' }],
+    venue: {
+      name: null, addressLine1: null, addressLine2: null, city: null, region: null, postalCode: null, country: null,
+      mapUrl: null, places: [], movements: [], map: null,
+    },
+    registration: { opensAt: null, closesAt: null, externalUrl: null, actionLabel: null },
+    seo: {
+      description: 'One-sentence description of the event for search and social cards.',
+      defaultOgImagePath: 'branding/og-default.svg',
+      organizerName: 'Rehearsal organization',
+      organizerUrl: 'https://rehearsal.example.org',
+    },
+  };
+  assert.equal(buildEventJsonLd({ event: rehearsalEvent, url: 'https://rehearsal.example.org' }), null);
+
+  // Rehearsal with a configured venue, published speaker, and published Stripe catalog emits all required and recommended fields.
+  const rehearsalFullHandler = createRouteMetaHandler({
+    db: makeFakeDb({
+      ...SITE_DOCS,
+      'ticket_catalog/current': {
+        ...SAMPLE_TICKET_CATALOG,
+        salesStartAt: '2027-01-01T12:00:00.000Z',
+        salesEndAt: '2027-03-15T12:00:00.000Z',
+      },
+    }),
+    getConfig: async () => siteConfig({
+      event: {
+        ...rehearsalEvent,
+        venue: {
+          ...rehearsalEvent.venue,
+          name: 'Rehearsal Hall',
+          addressLine1: '100 Main St',
+          city: 'Montclair',
+          region: 'NJ',
+          postalCode: '07043',
+          country: 'US',
+        },
+      },
+      tierA: {
+        publicUrl: 'https://rehearsal.example.org',
+        storageBucket: 'fixture-bucket.appspot.com',
+        ticketingProvider: 'stripe',
+        stripeAccountId: 'acct_rehearsal123',
+        ticketingEventId: 'evt-rehearsal',
+      },
+    }),
+    fetchTemplateFn,
+    now: () => Date.parse('2027-02-01T15:00:00Z'),
+  });
+  const rehearsalHtml = (await getRoute(rehearsalFullHandler, '/')).sent;
+  const match = rehearsalHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(match, 'rehearsal with a venue emits Event JSON-LD');
+  const parsed = JSON.parse(match[1]);
+  assertValidGoogleEventRichResult(parsed);
+  assert.equal(parsed.eventStatus, 'https://schema.org/EventScheduled');
+  assert.equal(parsed.eventAttendanceMode, 'https://schema.org/OfflineEventAttendanceMode');
+  assert.equal(parsed.offers.length, 2);
+  assert.equal(parsed.offers[0].price, 45);
+  assert.equal('availability' in parsed.offers[0], false, 'routeMeta omits paid InStock without payment-token verification');
+  assert.equal(parsed.offers[1].price, 0);
+  assert.equal(parsed.offers[1].availability, 'https://schema.org/InStock');
+  assert.deepEqual(parsed.performer, {
+    '@type': 'Person',
+    name: 'Rae Okonkwo',
+    url: 'https://rehearsal.example.org/speakers/rae-okonkwo',
+  });
+});
+
+test('routeMeta: omits performers when speakers feature is off, and stays 200 when optional structured-data reads fail', async () => {
+  const offHandler = createRouteMetaHandler({
+    db: makeFakeDb(SITE_DOCS),
+    getConfig: async () => siteConfig({ features: { schedule: true, speakers: false, sponsors: true } }),
+    fetchTemplateFn,
+  });
+  const offRes = await getRoute(offHandler, '/travel');
+  const offParsed = JSON.parse(offRes.sent.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  assert.equal('performer' in offParsed, false);
+
+  const failingDb = makeFakeDb(SITE_DOCS);
+  const origCollection = failingDb.collection.bind(failingDb);
+  failingDb.collection = (name) => {
+    if (name === 'speakers_public') {
+      return {
+        limit: () => ({ get: async () => { throw new Error('speakers read failed'); } }),
+        where: (...args) => origCollection(name).where(...args),
+      };
+    }
+    return origCollection(name);
+  };
+  const errors = [];
+  const resilient = createRouteMetaHandler({
+    db: failingDb,
+    getConfig: async () => siteConfig(),
+    fetchTemplateFn,
+    log: { error: (...args) => errors.push(args) },
+  });
+  const res = await getRoute(resilient, '/travel');
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.headers['Cache-Control'], ROUTE_CACHE_CONTROL);
+  assert.equal(errors.length, 1);
+  const parsed = JSON.parse(res.sent.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  assertValidGoogleEventRichResult(parsed);
+  assert.equal('performer' in parsed, false);
 });
 
 test('routeMeta: the served HTML carries a parseable Event block that cannot close its own script tag', async () => {
@@ -1126,6 +1683,7 @@ test('buildEventJsonLd: a day whose event names no timezone keeps the bare wall 
     event: {
       name: 'A',
       days: [{ id: 'd1', date: '2026-10-14', startTime: '09:00', endTime: '17:00' }],
+      venue: SITE_EVENT.venue,
     },
     url: 'https://example.org',
   });
@@ -1133,13 +1691,30 @@ test('buildEventJsonLd: a day whose event names no timezone keeps the bare wall 
   assert.equal(data.endDate, '2026-10-14T17:00');
 });
 
-test('buildEventJsonLd: a day with no times at all stays a plain date', () => {
+test('buildEventJsonLd: a day with no times at all stays a plain date, and a single timed day without endTime omits endDate', () => {
   const data = buildEventJsonLd({
-    event: { name: 'A', timezone: 'America/New_York', days: [{ id: 'd1', date: '2026-10-14' }] },
+    event: {
+      name: 'A',
+      timezone: 'America/New_York',
+      days: [{ id: 'd1', date: '2026-10-14' }],
+      venue: SITE_EVENT.venue,
+    },
     url: 'https://example.org',
   });
   assert.equal(data.startDate, '2026-10-14');
   assert.equal(data.endDate, '2026-10-14');
+
+  const startOnly = buildEventJsonLd({
+    event: {
+      name: 'A',
+      timezone: 'America/New_York',
+      days: [{ id: 'd1', date: '2026-10-14', startTime: '09:00' }],
+      venue: SITE_EVENT.venue,
+    },
+    url: 'https://example.org',
+  });
+  assert.equal(startOnly.startDate, '2026-10-14T09:00-04:00');
+  assert.equal('endDate' in startOnly, false);
 });
 
 // --------------------------------------------------------------- social image

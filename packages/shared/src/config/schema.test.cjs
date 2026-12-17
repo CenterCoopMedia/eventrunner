@@ -281,6 +281,22 @@ test('validateEventConfig accepts a venue with no recorded movement at all', () 
   );
 });
 
+test('validateEventConfig accepts null or https:// venue.onlineUrl and rejects unsafe values', () => {
+  assert.deepEqual(
+    validateEventConfig({ ...VALID_EVENT, venue: { onlineUrl: 'https://watch.example.org/summit' } }),
+    { ok: true, errors: [] },
+  );
+  assert.deepEqual(
+    validateEventConfig({ ...VALID_EVENT, venue: { onlineUrl: null } }),
+    { ok: true, errors: [] },
+  );
+  for (const bad of ['http://watch.example.org', 'javascript:alert(1)', 'https:watch.example.org', '', 42]) {
+    const result = validateEventConfig({ ...VALID_EVENT, venue: { onlineUrl: bad } });
+    assert.equal(result.ok, false, JSON.stringify(bad));
+    assert.ok(result.errors.some((e) => e.startsWith('venue.onlineUrl:')), JSON.stringify(result.errors));
+  }
+});
+
 test('validateEventConfig accepts places and the one-way movements between them', () => {
   const result = validateEventConfig({
     ...VALID_EVENT,
