@@ -1,6 +1,6 @@
 'use strict';
 
-const { mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
+const { mergeOpenedFields, EditConflict } = require('../core/confirmation.cjs');
 
 /**
  * News/announcement post admin endpoints (ADR 0001, decision 4;
@@ -261,18 +261,13 @@ function createDeleteUpdateHandler({ db, auth, getConfig, store, now = Date.now,
     if (!isNonEmptyString(id) || !DOC_ID_RE.test(id)) {
       return badRequest(res, 'id: must be a valid update id');
     }
-    const [draftSnap, liveSnap] = await Promise.all([
-      db.collection(UPDATES_DRAFTS).doc(id).get(),
-      db.collection(UPDATES_COLLECTION).doc(id).get(),
-    ]);
-    if (!draftSnap.exists && !liveSnap.exists) return notFound(res, 'Update not found.');
-
     let deleted;
     try {
       // Tombstone and both deletes commit together. A tombstone that lands
       // first can be followed by a save that already read the old docs.
       deleted = await db.runTransaction(async (tx) => {
-        const result = await store.deleteBoth({ db, tx, collection: UPDATES_COLLECTION, docId: id, expectedVersion: req.body.expectedVersion });
+        const result = await store.deleteBoth({ db, tx, collection: UPDATES_COLLECTION, docId: id });
+        if (!result.existed) return result;
         tx.set(db.collection(UPDATES_DELETED).doc(id), {
           deletedAt: new Date(now()),
           deletedBy: gate.uid,
@@ -280,10 +275,13 @@ function createDeleteUpdateHandler({ db, auth, getConfig, store, now = Date.now,
         return result;
       });
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('cmsDeleteUpdate failed', err);
       return internal(res, 'The update could not be deleted. Keep this page open and contact support for help.');
     }
+    // Already gone: an earlier press deleted it, so this one gets the same
+    // success and records nothing (#1790). No revision: there is nothing
+    // this press could undo, so the page offers no Undo.
+    if (!deleted.existed) return res.status(200).json({ id, deleted: true, publishedRevision: null });
     await writeAdminLog({ db, store, now, log }, {
       action: 'cmsDeleteUpdate',
       docPath: `${UPDATES_COLLECTION}/${id}`,

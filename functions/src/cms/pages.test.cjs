@@ -887,10 +887,40 @@ test('cmsDeletePage deletes both revisions of a non-system page and logs', async
   assert.equal(d.store.logs[0].docPath, 'cmsPages/extra');
 });
 
-test('cmsDeletePage 404s when neither revision exists', async () => {
+test('cmsDeletePage answers a page that is already gone with the same success and no revision', async () => {
   const res = fakeRes();
   await createDeletePageHandler(deps())(adminReq({ id: 'ghost' }), res);
-  assert.equal(res.statusCode, 404);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { id: 'ghost', deleted: true, publishedRevision: null });
+});
+
+// Issue #1790: a repeat or a concurrent second delete gets the same success
+// with no revision; only the delete that removed the page logs.
+test('cmsDeletePage repeated or sent twice at once deletes once with one audit row', async () => {
+  const seed = {
+    'cmsPages/extra': { id: 'extra', systemPage: false, revision: 2 },
+    'cmsPages_drafts/extra': { id: 'extra', systemPage: false, status: 'clean' },
+  };
+  const db = fakeDb(seed);
+  const handler = createDeletePageHandler(deps({ db, store: require('./store.cjs') }));
+  const first = fakeRes();
+  await handler(adminReq({ id: 'extra' }), first);
+  const again = fakeRes();
+  await handler(adminReq({ id: 'extra' }), again);
+  assert.equal(first.statusCode, 200);
+  assert.equal(first.body.publishedRevision, 2);
+  assert.deepEqual(again.body, { id: 'extra', deleted: true, publishedRevision: null });
+  assert.equal(db.ids('admin_logs').length, 1);
+
+  const raced = fakeDb(seed);
+  const racing = createDeletePageHandler(deps({ db: raced, store: require('./store.cjs') }));
+  const a = fakeRes();
+  const b = fakeRes();
+  await Promise.all([racing(adminReq({ id: 'extra' }), a), racing(adminReq({ id: 'extra' }), b)]);
+  assert.deepEqual([a.statusCode, b.statusCode], [200, 200]);
+  assert.deepEqual([a.body.publishedRevision, b.body.publishedRevision].sort(), [2, null]);
+  assert.equal(raced.read('cmsPages', 'extra'), undefined);
+  assert.equal(raced.ids('admin_logs').length, 1);
 });
 
 test('cmsDeletePage gates on admin', async () => {

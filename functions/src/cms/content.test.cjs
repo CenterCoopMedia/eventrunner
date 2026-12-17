@@ -905,6 +905,45 @@ test('cmsDeleteContent removes live and draft in one transaction and logs the ac
   assert.equal(db.ids('admin_logs').length, 1);
 });
 
+// Issue #1790: a second click, or a second tab, on a block that is already
+// deleted gets the same success with no revision, so the browser offers no
+// Undo for it. Only the delete that removed the block writes an audit row.
+test('cmsDeleteContent repeated answers the same success with no revision and one audit row', async () => {
+  const db = makeFakeDb({
+    'cmsContent/hero__title': { value: 'live', visible: true, revision: 1 },
+    'cmsContent_drafts/hero__title': { value: 'draft', visible: true, status: 'clean', basedOnRevision: 1 },
+  });
+  const handler = createCmsDeleteContentHandler(deps(db));
+  const first = fakeRes();
+  await handler(req({ body: { section: 'hero', field: 'title' } }), first);
+  const again = fakeRes();
+  await handler(req({ body: { section: 'hero', field: 'title' } }), again);
+  assert.equal(first.statusCode, 200);
+  assert.equal(first.body.publishedRevision, 1);
+  assert.equal(again.statusCode, 200);
+  assert.deepEqual(again.body.deleted, first.body.deleted);
+  assert.equal(again.body.publishedRevision, null);
+  assert.equal(db.ids('admin_logs').length, 1);
+});
+
+test('cmsDeleteContent sent twice at once deletes once, both succeed, one audit row', async () => {
+  const db = makeFakeDb({
+    'cmsContent/hero__title': { value: 'live', visible: true, revision: 1 },
+    'cmsContent_drafts/hero__title': { value: 'draft', visible: true, status: 'clean', basedOnRevision: 1 },
+  });
+  const handler = createCmsDeleteContentHandler(deps(db));
+  const a = fakeRes();
+  const b = fakeRes();
+  await Promise.all([
+    handler(req({ body: { section: 'hero', field: 'title' } }), a),
+    handler(req({ body: { section: 'hero', field: 'title' } }), b),
+  ]);
+  assert.deepEqual([a.statusCode, b.statusCode], [200, 200]);
+  assert.deepEqual([a.body.publishedRevision, b.body.publishedRevision].sort(), [1, null]);
+  assert.equal(db.read('cmsContent', 'hero__title'), undefined);
+  assert.equal(db.ids('admin_logs').length, 1);
+});
+
 // Issue #334: a representative's access belongs to one organization. A
 // delete takes every grant and the queued edit with it, so an organization
 // added later at the same address does not inherit them.

@@ -88,7 +88,12 @@ function fakeStore() {
     deletes,
     logs,
     async writeDraft(args) { writes.push(args); },
-    async deleteBoth(args) { deletes.push(args); return { publishedRevision: null }; },
+    async deleteBoth(args) {
+      deletes.push(args);
+      const has = (path) => Boolean(args.db?.docs?.has(path));
+      const existed = has(`${args.collection}/${args.docId}`) || has(`${args.collection}_drafts/${args.docId}`);
+      return { publishedRevision: null, existed };
+    },
     async logAdminAction(args) { logs.push(args); },
   };
 }
@@ -426,15 +431,53 @@ test('cmsDeleteUpdate works when only a never-published draft exists', async () 
   assert.equal(d.store.deletes.length, 1);
 });
 
-test('cmsDeleteUpdate 404s when nothing exists, gates on admin', async () => {
+test('cmsDeleteUpdate answers an update that is already gone with the same success, gates on admin', async () => {
   let res = fakeRes();
-  await createDeleteUpdateHandler(deps())(adminReq({ id: 'ghost' }), res);
-  assert.equal(res.statusCode, 404);
+  const gone = deps();
+  await createDeleteUpdateHandler(gone)(adminReq({ id: 'ghost' }), res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { id: 'ghost', deleted: true, publishedRevision: null });
+  assert.equal(gone.db.docs.has('cmsUpdates_deleted/ghost'), false);
+  assert.equal(gone.store.logs.length, 0);
   res = fakeRes();
   const d = deps({ db: fakeDb({ 'cmsUpdates/u1': {} }) });
   await createDeleteUpdateHandler(d)({ method: 'POST', headers: {}, body: { id: 'u1' } }, res);
   assert.equal(res.statusCode, 401);
   assert.equal(d.store.deletes.length, 0);
+});
+
+// Issue #1790: a repeat or a concurrent second delete gets the same success
+// with no revision. Only the delete that removed the update writes the
+// tombstone and the audit row.
+test('cmsDeleteUpdate repeated or sent twice at once deletes once with one tombstone and audit row', async () => {
+  const seed = {
+    'config/bootstrap': BOOTSTRAP_DOC,
+    'cmsUpdates/u1': { title: 't', revision: 3 },
+    'cmsUpdates_drafts/u1': { title: 't' },
+  };
+  const db = makeFakeDb(seed);
+  const handler = createDeleteUpdateHandler({ ...deps(), db, store: realStore });
+  const first = fakeRes();
+  await handler(adminReq({ id: 'u1' }), first);
+  const tombstone = db.read('cmsUpdates_deleted', 'u1');
+  const again = fakeRes();
+  await handler(adminReq({ id: 'u1' }), again);
+  assert.equal(first.statusCode, 200);
+  assert.equal(first.body.publishedRevision, 3);
+  assert.deepEqual(again.body, { id: 'u1', deleted: true, publishedRevision: null });
+  assert.deepEqual(db.read('cmsUpdates_deleted', 'u1'), tombstone);
+  assert.equal(db.ids('admin_logs').length, 1);
+
+  const raced = makeFakeDb(seed);
+  const racing = createDeleteUpdateHandler({ ...deps(), db: raced, store: realStore });
+  const a = fakeRes();
+  const b = fakeRes();
+  await Promise.all([racing(adminReq({ id: 'u1' }), a), racing(adminReq({ id: 'u1' }), b)]);
+  assert.deepEqual([a.statusCode, b.statusCode], [200, 200]);
+  assert.deepEqual([a.body.publishedRevision, b.body.publishedRevision].sort(), [3, null]);
+  assert.equal(raced.read('cmsUpdates', 'u1'), undefined);
+  assert.equal(raced.ids('cmsUpdates_deleted').length, 1);
+  assert.equal(raced.ids('admin_logs').length, 1);
 });
 
 test('cmsSaveUpdate preserves validated rich media and rejects unsafe blocks', async () => {
