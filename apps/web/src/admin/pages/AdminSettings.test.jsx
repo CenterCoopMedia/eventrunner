@@ -1163,6 +1163,24 @@ describe('feature flags', () => {
     expect(await screen.findByText(/Features saved\./)).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+  it('closes the turn-off confirmation without saving when another organizer takes the edit hold', async () => {
+    const { HeldFeatureOffConfirmation } = await import('./AdminFeatureSettings.jsx');
+    const { EditHoldSaveContext } = await import('../editHoldContext.js');
+    const onConfirm = vi.fn();
+    const onClose = vi.fn();
+    const view = (canSave) => (
+      <EditHoldSaveContext.Provider value={canSave}>
+        <HeldFeatureOffConfirmation labels={['Public schedule']} onConfirm={onConfirm} onClose={onClose} />
+      </EditHoldSaveContext.Provider>
+    );
+    const { rerender } = render(view(true));
+    expect(screen.getByRole('button', { name: 'Turn it off' })).toBeInTheDocument();
+    rerender(view(false));
+    expect(screen.queryByRole('button', { name: 'Turn it off' })).toBeNull();
+    expect(onClose).toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it('keeps future schema keys visible in a fallback group without duplicating known features', async () => {
     const { featureGroupsFor } = await import('./AdminFeatureSettings.jsx');
     const keys = [...KNOWN_FEATURE_KEYS, 'futureFeature'];
