@@ -170,6 +170,7 @@ log to drive the sign-in flow end to end without any real inbox; see below.
 | `VITE_FIREBASE_APP_CHECK_SITE_KEY` | reCAPTCHA Enterprise site key for App Check. App Check stays off when this is empty. |
 | `VITE_APP_CHECK_DEBUG_TOKEN` | App Check debug token, used only in dev |
 | `VITE_ENABLE_CLIENT_ERROR_REPORTING` | `'true'` or `'false'` turns client error reporting on or off. Default: on in a production build, off in dev |
+| `VITE_ENABLE_SOCIAL_FEED` | `'true'` shows the attendee feed switch in Features and the feed moderation docket entry on this deployment. Default: off |
 | `VITE_CONSOLE_ORIGIN` | Where the admin **Report a problem** dialog sends the report (default `https://console.eventrunner.org`) |
 | `VITE_BUILD_ID` | The version that a problem report carries |
 

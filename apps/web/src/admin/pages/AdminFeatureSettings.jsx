@@ -1,7 +1,8 @@
 // Feature flags (issue #14), wired to updateFeatures.
 //
 // The editor sends only changed flags. The shared schema supplies the flag
-// list. The attendee feed has no switch until SOCIAL_FEED_RELEASED (#507).
+// list. The attendee feed has a switch only on a deployment built with
+// VITE_ENABLE_SOCIAL_FEED=true (SOCIAL_FEED_RELEASED, #789).
 //
 // Custom badges with no report address (ADR 0011 section 6): while the
 // switch is on and the live event settings hold neither a code-of-conduct

@@ -46,6 +46,8 @@ const ENV = {
   VITE_FIREBASE_APP_ID: '1:1234567890:web:abc',
   VITE_FIREBASE_MEASUREMENT_ID: 'G-FAKE',
   VITE_EVENT_PUBLIC_URL: 'https://summit.example.org',
+  VITE_ENABLE_CLIENT_ERROR_REPORTING: 'false',
+  VITE_ENABLE_SOCIAL_FEED: 'true',
 };
 
 const NOW = 1_750_000_000_000;
@@ -191,7 +193,7 @@ test('the build stage passes the same VITE_ keys as deploy-client.yml', () => {
   // The bundle's functions origin is built from the region; an unset value
   // here silently calls us-central1.
   assert.equal(build.env.VITE_FIREBASE_REGION, 'us-east4');
-  for (const key of Object.keys(ENV).filter((k) => k.startsWith('VITE_FIREBASE_'))) {
+  for (const key of Object.keys(ENV).filter((k) => k.startsWith('VITE_') && k !== 'VITE_EVENT_PUBLIC_URL')) {
     assert.equal(build.env[key], ENV[key], `${key} must reach the build`);
   }
 });
