@@ -8,7 +8,7 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { COMING_SOON_DEFAULT_LABEL, COMING_SOON_DEFAULT_MESSAGE, COMING_SOON_LABEL_CHOICES } from 'shared/comingSoonPage';
+import { COMING_SOON_DEFAULT_LABEL, COMING_SOON_DEFAULT_MESSAGE, COMING_SOON_CHOICES } from 'shared/comingSoonPage';
 import { COMING_SOON_TEXT_LIMITS, comingSoonPageErrors } from 'shared/comingSoonPageSchema';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -42,6 +42,7 @@ const LABELS = {
   'comingSoonPage.labelSize': 'Label size',
   'comingSoonPage.labelTilt': 'Tag lean',
   'comingSoonPage.headline': 'Headline',
+  'comingSoonPage.dateSize': 'Date size',
   'comingSoonPage.message': 'Message',
   'comingSoonPage.image': 'Image',
   'comingSoonPage.imageDark': 'Image for dark mode',
@@ -71,6 +72,11 @@ const LABEL_SIZE_OPTIONS = [
   { value: 'medium', label: 'Medium' },
   { value: 'large', label: 'Large' },
 ];
+const DATE_SIZE_OPTIONS = [
+  { value: 'medium', label: 'Medium' },
+  { value: 'large', label: 'Large' },
+  { value: 'xlarge', label: 'Extra large' },
+];
 const LABEL_TILT_OPTIONS = [
   { value: 'none', label: 'Straight' },
   { value: 'left', label: 'Leaning left' },
@@ -79,7 +85,7 @@ const LABEL_TILT_OPTIONS = [
 
 /** A stored choice, or the shared default (shared/comingSoonPage). */
 function choice(page, key) {
-  const choices = COMING_SOON_LABEL_CHOICES[key];
+  const choices = COMING_SOON_CHOICES[key];
   return choices.includes(page?.[key]) ? page[key] : choices[0];
 }
 
@@ -98,6 +104,7 @@ export function toForm(page) {
     labelStyle: choice(page, 'labelStyle'),
     labelSize: choice(page, 'labelSize'),
     labelTilt: choice(page, 'labelTilt'),
+    dateSize: choice(page, 'dateSize'),
     headline: str(page?.headline),
     message: str(page?.message),
     image: str(page?.image),
@@ -128,6 +135,7 @@ export function toPage(form) {
     labelStyle: form.labelStyle,
     labelSize: form.labelSize,
     labelTilt: form.labelTilt,
+    dateSize: form.dateSize,
     headline: orNull(form.headline),
     message: orNull(form.message),
     image,
@@ -343,6 +351,14 @@ export default function AdminComingSoon() {
                   maxLength={COMING_SOON_TEXT_LIMITS.headline}
                   error={errorFor('headline')}
                   optional
+                />
+                <SelectField
+                  label="Date size"
+                  hint="The dates and place under the headline."
+                  value={form.dateSize}
+                  onChange={(value) => set('dateSize', value)}
+                  options={DATE_SIZE_OPTIONS}
+                  error={errorFor('dateSize')}
                 />
                 <RichTextEditor
                   label="Message"

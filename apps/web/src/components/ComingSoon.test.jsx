@@ -73,6 +73,15 @@ describe('ComingSoon', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Example Summit' })).toBeInTheDocument();
   });
 
+  it('draws the dates and place line at the size the organizer chose, lead by default', () => {
+    const { unmount } = page();
+    expect(screen.getByText('Main Hall, Newark').parentElement).toHaveClass('text-lead');
+    unmount();
+    state.eventConfig = { ...EVENT, comingSoonPage: { dateSize: 'xlarge' } };
+    page();
+    expect(screen.getByText('Main Hall, Newark').parentElement).toHaveClass('text-h2');
+  });
+
   it('shows the saved label, headline, message and image, and hides the buttons turned off', async () => {
     state.eventConfig = {
       ...EVENT,

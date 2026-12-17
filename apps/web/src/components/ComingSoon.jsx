@@ -50,6 +50,9 @@ function text(value) {
 // an inline style, which costs the public stylesheet no bytes.
 const LABEL_SIZES = { small: 'text-caption', medium: 'text-body', large: 'text-lead' };
 const LABEL_TILTS = { left: '-2deg', right: '2deg' };
+// The dates and place line: medium is the size it always had, then the next
+// two steps of the type scale.
+const DATE_SIZES = { medium: 'text-lead', large: 'text-h3', xlarge: 'text-h2' };
 
 export default function ComingSoon() {
   const { eventConfig, theme } = useEventConfig();
@@ -108,7 +111,7 @@ export default function ComingSoon() {
           costs no CSS bytes. */}
       <h1 ref={headlineRef} className="mt-sm font-heading text-nameplate font-semibold text-text-primary" style={{ textWrap: 'balance' }}>{movement !== 'off' || accent ? revealWords(page.headline, { accent, accentWords: theme?.headlineAccentWords, ownLine: theme?.headlineAccentOwnLine }) : page.headline}</h1>
       {dates || place ? (
-        <p className="mt-md border-t-hairline border-t-rule-hairline pt-md font-data text-lead text-text-primary">
+        <p className={`mt-md border-t-hairline border-t-rule-hairline pt-md font-data ${DATE_SIZES[page.dateSize]} text-text-primary`}>
           {dates ? <time>{dates}</time> : null}
           {dates && place ? <span aria-hidden="true" className="px-xs text-text-secondary">·</span> : null}
           {place ? <span>{place}</span> : null}

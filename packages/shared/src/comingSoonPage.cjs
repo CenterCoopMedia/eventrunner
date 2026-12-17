@@ -19,10 +19,13 @@ const COMING_SOON_DEFAULT_IMAGE_LAYOUT = 'right';
 // above the caption size the line had before it could be set, and every site
 // without a saved size takes it: the old size was too small to read (Joe,
 // Dec. 16, 2026), so keeping it for unedited sites is the rejected option.
-const COMING_SOON_LABEL_CHOICES = Object.freeze({
+const COMING_SOON_CHOICES = Object.freeze({
   labelSize: Object.freeze(['medium', 'small', 'large']),
   labelStyle: Object.freeze(['text', 'tag', 'hidden']),
   labelTilt: Object.freeze(['none', 'left', 'right']),
+  // The dates and place line under the headline. Medium is the size it had
+  // before it could be set, so no saved site changes on deploy.
+  dateSize: Object.freeze(['medium', 'large', 'xlarge']),
 });
 // Percent settings: the fade over a background image, and the point of the
 // picture a crop keeps in view.
@@ -85,7 +88,7 @@ function resolveComingSoonPage(page, eventName) {
     imageFade: percent(source.imageFade, COMING_SOON_DEFAULT_FADE),
     imageFocusX: percent(source.imageFocusX, COMING_SOON_DEFAULT_FOCUS),
     imageFocusY: percent(source.imageFocusY, COMING_SOON_DEFAULT_FOCUS),
-    ...Object.fromEntries(Object.entries(COMING_SOON_LABEL_CHOICES).map(([key, choices]) => (
+    ...Object.fromEntries(Object.entries(COMING_SOON_CHOICES).map(([key, choices]) => (
       [key, choices.includes(source[key]) ? source[key] : choices[0]]
     ))),
     showRegistration: source.showRegistration !== false,
@@ -99,7 +102,7 @@ module.exports = {
   COMING_SOON_DEFAULT_LABEL,
   COMING_SOON_DEFAULT_MESSAGE,
   COMING_SOON_IMAGE_LAYOUTS,
-  COMING_SOON_LABEL_CHOICES,
+  COMING_SOON_CHOICES,
   COMING_SOON_PERCENT_KEYS,
   isPlainObject,
   resolveComingSoonPage,
