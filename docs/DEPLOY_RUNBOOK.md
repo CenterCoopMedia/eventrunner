@@ -1361,8 +1361,8 @@ link, the demo's Vite base, and how the link checker maps a path to a file under
 
 | Address | Path base | Where it comes from |
 |---|---|---|
-| `https://centercoopmedia.github.io/eventrunner/` | `/eventrunner/` | the committed default |
-| `https://eventrunner.org/` | `/` | the `PAGES_BASE_URL` repository variable, after the switch below |
+| `https://eventrunner.org/` | `/` | the committed default |
+| `https://centercoopmedia.github.io/eventrunner/` | `/eventrunner/` | the `PAGES_BASE_URL` repository variable, only to go back (below) |
 
 The committed `docs/docs/` and the hand-written pages (`LANDING_PAGES` in `scripts/lib/pages-public-files.cjs`) are
 built for the committed default. When the `PAGES_BASE_URL` repository variable is set, the
@@ -1428,24 +1428,17 @@ curl -s https://eventrunner.org/ | grep canonical     # https://eventrunner.org/
 Open a documentation page and the demo, and make sure that the styles, fonts, favicon, and links
 load from the new host.
 
-**Later, in a pull request.** When the domain works, make the custom domain the committed default:
-
-1. In `scripts/lib/pages-site.cjs`, set `DEFAULT_PAGES_BASE_URL = 'https://eventrunner.org/'`.
-   This is the one line to change.
-2. Run `node scripts/build-pages.cjs`. It renders `docs/docs/` again and moves the landing pages to
-   the new address. Commit the output.
-3. Update the tests that name the default address, and the links to the github.io address in
-   `README.md`, `docs/handbook/`, `RELEASING.md`, and `scripts/README.md`. The links still work
-   before this step, because GitHub redirects the github.io address to the custom domain, and the
-   generated pages already send a reader to the configured address.
-4. After that pull request is merged, you can delete the `PAGES_BASE_URL` variable.
+The committed default in `scripts/lib/pages-site.cjs` is `https://eventrunner.org/`, so the
+`PAGES_BASE_URL` variable is not needed for this domain and can be deleted. To serve the site from
+a different domain later, set `DEFAULT_PAGES_BASE_URL` to it in a pull request, run
+`node scripts/build-pages.cjs`, and commit the output together with the tests that name the
+default address.
 
 **To go back** to the github.io address, first remove every Pages A, AAAA and CNAME record
 for the custom hostname, including `www`, and wait for their previous DNS TTLs to expire.
 Keep the Pages custom-domain binding and organization verification until those cached records
-have expired. Then delete the custom domain in Settings → Pages. Finally delete
-the `PAGES_BASE_URL` variable, or set it to `https://centercoopmedia.github.io/eventrunner/`. Run
-the Pages workflow again.
+have expired. Then delete the custom domain in Settings → Pages. Finally set the `PAGES_BASE_URL`
+variable to `https://centercoopmedia.github.io/eventrunner/` and run the Pages workflow again.
 
 To see what an address changes, without writing a file:
 

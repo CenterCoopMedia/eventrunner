@@ -16,7 +16,7 @@ Your site uses your event's identity. Choose a site style, add your logos, and s
 
 ## Explore before you start
 
-The [static visitor preview](https://centercoopmedia.github.io/eventrunner/demo/) shows a selected historical program from an NC Local event, with eight named sessions and 25 public speakers; it has no admin panel, and sign-in and registration are disabled. The separate [hosted admin/client demo](https://eventrunner-demo.web.app/) includes an [admin panel](https://eventrunner-demo.web.app/admin), and admin access requires an authorized account.
+The [static visitor preview](https://eventrunner.org/demo/) shows a selected historical program from an NC Local event, with eight named sessions and 25 public speakers; it has no admin panel, and sign-in and registration are disabled. The separate [hosted admin/client demo](https://eventrunner-demo.web.app/) includes an [admin panel](https://eventrunner-demo.web.app/admin), and admin access requires an authorized account.
 
 ## Get help with your event
 

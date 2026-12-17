@@ -92,7 +92,7 @@ dispatching against the tag directly.
 synthetic snapshot in `apps/web/src/generated/` and syncs the result into `docs/demo/`.
 `.github/workflows/pages.yml` runs it on every push to `main`, checks the result, and deploys
 `docs/` with the demo to GitHub Pages at `demo/` under the site address, today
-`https://centercoopmedia.github.io/eventrunner/demo/`.
+`https://eventrunner.org/demo/`.
 
 - **Nothing to rebuild or commit before tagging.** The demo on Pages is the build of the latest
   `main`. A pull request never commits `docs/demo/`, so two pull requests never conflict on its

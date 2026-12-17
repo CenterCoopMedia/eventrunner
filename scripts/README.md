@@ -326,7 +326,7 @@ existing "only when configured" behavior doing the right thing with what this pa
 
 Builds the public click-through demo and syncs it into `docs/demo/`, which GitHub Pages serves at
 `demo/` under the site address (`scripts/lib/pages-site.cjs`), today
-`https://centercoopmedia.github.io/eventrunner/demo/`. `docs/demo/` is build output and is not
+`https://eventrunner.org/demo/`. `docs/demo/` is build output and is not
 committed: `.github/workflows/pages.yml` runs this script on every push to `main` and deploys
 `docs/` with the result. The one script here that touches no
 Firestore at all: it is `vite build` with `VITE_DEMO_MODE=1` and `--base` set to the site's demo
@@ -369,7 +369,7 @@ git.
 ### `build-pages.cjs`
 
 Renders the documentation site GitHub Pages serves at `docs/` under the site address, today
-`https://centercoopmedia.github.io/eventrunner/docs/`. The Markdown in this repository is the only
+`https://eventrunner.org/docs/`. The Markdown in this repository is the only
 source; the HTML under `docs/docs/` is generated output and is committed.
 
 The site address is one value, in `scripts/lib/pages-site.cjs`: an https origin and a path base.

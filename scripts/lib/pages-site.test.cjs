@@ -11,20 +11,19 @@ const { execFileSync } = require('node:child_process');
 
 const {
   DEFAULT_PAGES_BASE_URL,
-  GITHUB_PAGES_URL,
   pagesSite,
   parsePagesBaseUrl,
 } = require('./pages-site.cjs');
 
-test('the committed default is the github.io project path', () => {
-  assert.equal(DEFAULT_PAGES_BASE_URL, GITHUB_PAGES_URL);
+test('the committed default is the custom domain', () => {
+  assert.equal(DEFAULT_PAGES_BASE_URL, 'https://eventrunner.org/');
   assert.deepEqual({ ...pagesSite({}) }, {
-    url: 'https://centercoopmedia.github.io/eventrunner/',
-    origin: 'https://centercoopmedia.github.io',
-    base: '/eventrunner/',
-    docsBase: '/eventrunner/docs/',
-    docsUrl: 'https://centercoopmedia.github.io/eventrunner/docs/',
-    demoBase: '/eventrunner/demo/',
+    url: 'https://eventrunner.org/',
+    origin: 'https://eventrunner.org',
+    base: '/',
+    docsBase: '/docs/',
+    docsUrl: 'https://eventrunner.org/docs/',
+    demoBase: '/demo/',
   });
 });
 
