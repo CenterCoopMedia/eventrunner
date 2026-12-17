@@ -111,13 +111,44 @@ export async function askAgainWhenReady() {
   });
 }
 
+// Firebase trusts Google for an address only when Google hosts its mail. A
+// Google account on any other address (one made with a Yahoo address, say)
+// is refused for an address that already has an account, with
+// auth/account-exists-with-different-credential. Its credential waits here
+// until an emailed code proves the address; verifyOtp then links it, so the
+// next Google sign-in opens the same account.
+let pendingGoogle = null; // { email, credential }
+
+/**
+ * signInWithGoogle's failure: keep the refused Google credential and return
+ * a 'google-link-needed' error that names the address. Any other failure is
+ * returned unchanged.
+ */
+export function keepGoogleForLink(error, GoogleAuthProvider) {
+  const email = error?.customData?.email;
+  const credential = error?.code === 'auth/account-exists-with-different-credential'
+    ? GoogleAuthProvider.credentialFromError(error)
+    : null;
+  if (!email || !credential) return error;
+  pendingGoogle = { email: email.toLowerCase(), credential };
+  const linkNeeded = new OtpRequestError({
+    code: 'google-link-needed',
+    status: 0,
+    message: 'This email address already has an account.',
+    spanish: 'Esta dirección de correo ya tiene una cuenta.',
+  });
+  linkNeeded.email = email;
+  return linkNeeded;
+}
+
 /**
  * Step 2 of the emailed-code flow: one failure shape for every miss (no
  * oracle), then the custom token signs the browser in. `setUser` is
- * AuthProvider's state setter.
+ * AuthProvider's state setter. A Google credential kept for the signed-in
+ * address is linked to the account.
  */
 export async function verifyOtp({ challengeId, email, code }, setUser) {
-  const { auth, signInWithCustomToken } = await startedFirebase();
+  const { auth, signInWithCustomToken, linkWithCredential } = await startedFirebase();
   const requestUser = auth.currentUser;
   const { token } = await postJson('verifyOtpCode', { challengeId, email, code });
   if (auth.currentUser !== requestUser) {
@@ -136,6 +167,18 @@ export async function verifyOtp({ challengeId, email, code }, setUser) {
     setUser((currentUser) => currentUser?.uid === refreshedUser.uid && auth.currentUser === refreshedUser
       ? refreshedUser
       : currentUser);
+  }
+  const google = pendingGoogle;
+  pendingGoogle = null;
+  if (google && refreshedUser?.email?.toLowerCase() === google.email) {
+    // The person is signed in either way. A refused link (for example, a
+    // Google account already linked to another account) leaves Google
+    // sign-in as it was, and the result says so.
+    const linked = await linkWithCredential(refreshedUser, google.credential).then(() => true, (error) => {
+      console.warn('Google could not be added to this account.', error?.code);
+      return false;
+    });
+    if (!linked) return { ...credential, googleNotLinked: true };
   }
   return credential;
 }
