@@ -79,3 +79,22 @@ export function DraftDismissalPrompt({ draft }) {
     </div>
   );
 }
+
+export function WritingDialogHeading({ id, draft, submitting, children }) {
+  return (
+    <div className="public-writing-dialog__heading">
+      <h2 id={id} className="font-heading text-h3 font-semibold text-text-primary">
+        {children}
+      </h2>
+      <button
+        type="button"
+        className={`public-writing-dialog__close ${secondaryActionClass}`}
+        disabled={draft.confirming}
+        aria-disabled={submitting || undefined}
+        onClick={draft.requestDismissal}
+      >
+        Close
+      </button>
+    </div>
+  );
+}

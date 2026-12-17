@@ -143,23 +143,42 @@ for (const width of [1440, 390, 320]) {
       const email = dialog.getByRole('textbox', { name: 'Email (optional)' });
       const category = dialog.getByRole('combobox', { name: 'What is this about?' });
       const send = dialog.getByRole('button', { name: 'Send feedback', exact: true });
+      const close = dialog.getByRole('button', { name: 'Close', exact: true });
+      const firstControl = width < 768 ? close : category;
 
       // Native modality and shared boundary handling keep both directions
       // inside the dialog, including browsers that otherwise focus the page.
       await send.focus();
       await page.keyboard.press('Tab');
-      await expect(category).toBeFocused();
+      await expect(firstControl).toBeFocused();
       await page.keyboard.press('Shift+Tab');
       await expect(send).toBeFocused();
+      await dialog.evaluate(async (element) => {
+        await Promise.all(element.getAnimations().map((animation) => animation.finished));
+      });
       const bounds = await dialog.boundingBox();
-      expect(bounds.x).toBeGreaterThanOrEqual(8);
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width - 8);
+      if (width < 768) {
+        expect(Math.round(bounds.x)).toBe(0);
+        expect(Math.round(bounds.width)).toBe(width);
+        expect(Math.round(bounds.y + bounds.height)).toBe(844);
+        expect((await close.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      } else {
+        expect(bounds.x).toBeGreaterThanOrEqual(8);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width - 8);
+      }
       expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       await expect(page.locator('body')).toHaveCSS('overflow', 'hidden');
       if (width === 320) await expect(dialog).toHaveCSS('animation-name', 'none');
 
       await message.fill('Please make the room directions easier to find on the schedule.');
       await email.fill('reader@example.test');
+      if (width < 768) {
+        await close.click();
+        await expect(dialog.getByText('Discard your draft?')).toBeVisible();
+        await dialog.getByRole('button', { name: 'Keep writing' }).click();
+        await expect(message).toHaveValue('Please make the room directions easier to find on the schedule.');
+        await expect(message).toBeFocused();
+      }
       await capture(page, `feedback-form-${width}`);
       await send.click();
       const sending = dialog.getByRole('button', { name: 'Sending feedback…', exact: true });
@@ -170,7 +189,7 @@ for (const width of [1440, 390, 320]) {
       await expect(category).toBeDisabled();
       await expect(dialog.locator('.loading-status__label')).toContainText('Sending your feedback');
       await page.keyboard.press('Tab');
-      await expect(message).toBeFocused();
+      await expect(width < 768 ? close : message).toBeFocused();
       await page.keyboard.press('Shift+Tab');
       await expect(sending).toBeFocused();
       // Pending controls remain keyboard reachable, but cannot repeat or

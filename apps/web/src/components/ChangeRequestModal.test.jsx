@@ -229,6 +229,7 @@ describe('ChangeRequestModal', () => {
     renderModal({ onClose });
     fireEvent.change(screen.getByLabelText('What should change?'), { target: { value: 'Hello' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send request' }));
+    await screen.findByRole('heading', { name: 'Request sent' });
     fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(3);
   });
