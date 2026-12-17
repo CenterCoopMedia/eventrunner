@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clashWord, endsAfterDay, roomClashes, roomWarning, rowClashes, speakerClashes } from './sessionWarnings.js';
+import { clashWord, draftParentRoomClashes, endsAfterDay, roomClashes, roomWarning, rowClashes, speakerClashes } from './sessionWarnings.js';
 
 const form = { id: 'new', dayId: 'day-1', startTime: '14:15', endTime: '15:15', placeId: 'room-4', parentId: '' };
 const rev = (id, patch) => ({ dayId: 'day-1', placeId: 'room-4', startTime: '14:15', endTime: '15:15', title: id, ...patch });
@@ -159,5 +159,27 @@ describe('endsAfterDay', () => {
     expect(endsAfterDay({ dayId: 'day-1', endTime: '16:30' }, days)).toBeNull();
     expect(endsAfterDay({ dayId: 'day-1', endTime: '' }, days)).toBeNull();
     expect(endsAfterDay({ dayId: 'day-1', endTime: '17:00' }, [{ id: 'day-1' }])).toBeNull();
+  });
+});
+
+describe('draftParentRoomClashes', () => {
+  const child = { ...form, placeId: 'lab', parentId: 'block' };
+  const block = row('block', { startTime: '13:00', endTime: '17:00' });
+
+  it('names the clashes of a draft-only parent that the publish also publishes', () => {
+    const keynote = { id: 'keynote', live: rev('keynote', { startTime: '14:00', endTime: '15:00' }), draft: null };
+    const sibling = row('sibling', { parentId: 'block' });
+    expect(draftParentRoomClashes(child, [block, keynote, sibling, row('new', { placeId: 'lab', parentId: 'block' })])).toEqual({
+      parent: { id: 'block', title: 'block' },
+      clashes: [{ id: 'keynote', title: 'keynote', dayId: 'day-1', startTime: '14:00', endTime: '15:00', version: null }],
+    });
+  });
+
+  it('is null when the parent is published, missing, or clashes with nothing', () => {
+    const keynote = row('keynote', { startTime: '14:00', endTime: '15:00' });
+    expect(draftParentRoomClashes(child, [{ ...block, live: block.draft }, keynote])).toBeNull();
+    expect(draftParentRoomClashes(child, [keynote])).toBeNull();
+    expect(draftParentRoomClashes(child, [block])).toBeNull();
+    expect(draftParentRoomClashes(form, [block, keynote])).toBeNull();
   });
 });

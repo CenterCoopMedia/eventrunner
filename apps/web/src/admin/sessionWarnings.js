@@ -50,7 +50,8 @@ function nested(a, b) {
  * Publishing this session publishes no other session, so each other
  * session's published and draft versions are both checked. `version` names
  * the version when the two differ; each clashing version is listed. A draft
- * parent that is published along with this session is not checked (#1572).
+ * parent that is published along with this session is checked by
+ * `draftParentRoomClashes`.
  *
  * @param {{ id: string, dayId: string, startTime: string, endTime: string, placeId: string, location?: string, parentId: string }} form
  * @param {Array<{ id: string, live?: object|null, draft?: object|null }>} rows every session row
@@ -62,6 +63,26 @@ export function roomClashes(form, rows, eventConfig) {
   const own = roomKeys(form, places);
   if (own.length === 0) return [];
   return clashes(form, rows, eventConfig, (revision) => roomKeys(revision, places).some((key) => own.includes(key)));
+}
+
+/**
+ * The draft-only parent that publishing this session also publishes
+ * (`publishSetForSession`), with that parent's room clashes, so a clash the
+ * publish makes live is named before it happens (#1572). Null when no such
+ * parent rides along or it clashes with nothing. The session itself and its
+ * siblings sit inside the parent and never clash with it.
+ *
+ * @param {{ id: string, parentId?: string }} form
+ * @param {Array<{ id: string, live?: object|null, draft?: object|null }>} rows every session row
+ * @param {object} eventConfig config/event
+ * @returns {{ parent: { id: string, title: string }, clashes: Array<object> }|null}
+ */
+export function draftParentRoomClashes(form, rows, eventConfig) {
+  if (!form.parentId || form.parentId === form.id) return null;
+  const parent = rows.find((row) => row.id === form.parentId);
+  if (!parent || parent.live || !parent.draft) return null;
+  const found = roomClashes({ ...parent.draft, id: parent.id }, rows, eventConfig).filter((clash) => clash.id !== form.id);
+  return found.length ? { parent: { id: parent.id, title: parent.draft.title || 'Untitled session' }, clashes: found } : null;
 }
 
 /**

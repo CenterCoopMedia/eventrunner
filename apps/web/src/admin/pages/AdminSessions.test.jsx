@@ -295,6 +295,25 @@ describe('admin Sessions workspace', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   });
 
+  it('names the room clash of a draft parent that publishing this session also publishes', async () => {
+    await renderAt('/admin/sessions/talk');
+    await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
+    act(() => configSubscriptions.get('event')({
+      days: [{ id: 'day-1', label: 'Day one', date: '2026-03-27' }],
+      venue: { places: [{ id: 'hall', name: 'Hall' }, { id: 'lab', name: 'Lab' }] },
+    }));
+    await pushSessions([
+      { id: 'keynote', title: 'Keynote', description: 'About it.', dayId: 'day-1', startTime: '14:00', endTime: '15:00', placeId: 'hall', visible: true },
+    ], [
+      { id: 'block', title: 'Block', dayId: 'day-1', startTime: '13:00', endTime: '17:00', placeId: 'hall', status: 'dirty' },
+      { id: 'talk', title: 'Talk', description: 'About it.', dayId: 'day-1', startTime: '14:00', endTime: '15:00', placeId: 'lab', parentId: 'block', status: 'dirty' },
+    ]);
+    const note = /Publishing this session also publishes “Block”, the unpublished session it is part of\. “Keynote” is in that session’s room from 2:00 to 3:00 PM\./;
+    expect(await screen.findByText(note)).toBeInTheDocument();
+    expect(screen.getByLabelText('Room')).toHaveAccessibleDescription(note);
+    expect(screen.getByRole('link', { name: 'Open “Keynote”' })).toBeInTheDocument();
+  });
+
   it('checks a stored legacy 12-hour time for room clashes by the clock, not as text', async () => {
     await renderAt('/admin/sessions/legacy');
     await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
