@@ -122,9 +122,21 @@ async function own(db, token, body, at = now) {
   return res;
 }
 
+// The stamps the organization page shows (#1790): the queued edit's
+// submittedAt and the draft's updatedAt, as the database holds them now.
+function shownStamps(db, organizationId) {
+  const millis = (at) => (at instanceof Date ? at.getTime() : typeof at?.toMillis === 'function' ? at.toMillis() : null);
+  return {
+    submittedAt: millis(db.read(EDIT_REQUESTS, organizationId)?.submittedAt),
+    draftSavedAt: millis(db.read('cmsOrganizations_drafts', organizationId)?.updatedAt),
+  };
+}
+
 async function staff(db, body, token = 'staff', at = now) {
   const res = makeRes();
-  await createOrganizationRepresentativesHandler({ db, auth, getConfig, now: at, log: QUIET })(req(token, body), res);
+  const reviewing = (body.action === 'apply' || body.action === 'discard') && body.reviewed === undefined;
+  const sent = reviewing ? { ...body, reviewed: shownStamps(db, body.organizationId) } : body;
+  await createOrganizationRepresentativesHandler({ db, auth, getConfig, now: at, log: QUIET })(req(token, sent), res);
   return res;
 }
 
@@ -529,7 +541,10 @@ test('apply refuses an edit whose sender lost access, and an organization that i
   assert.equal(db.read('cmsOrganizations_drafts', 'beacon-fund'), undefined);
   assert.equal(db.read('cmsOrganizations_drafts', 'tide-media'), undefined);
 
-  assert.equal((await staff(db, { action: 'apply', organizationId: 'no-such-org' })).statusCode, 404);
+  // Nothing queued there: no edit to apply (#1790).
+  const none = await staff(db, { action: 'apply', organizationId: 'no-such-org' });
+  assert.equal(none.statusCode, 409);
+  assert.equal(none.body.error.code, 'edit-resolved');
 });
 
 test('staff discard an edit: the request goes, the organization is untouched, and a row is written', async () => {
@@ -541,7 +556,62 @@ test('staff discard an edit: the request goes, the organization is untouched, an
   assert.equal(db.read('cmsOrganizations_drafts', 'beacon-fund'), undefined);
   assert.ok(auditRows(db).some((row) => row.action === 'discardOrganizationEdit'
     && row.docPath === `${EDIT_REQUESTS}/beacon-fund`));
-  assert.equal((await staff(db, { action: 'discard', organizationId: 'beacon-fund' })).statusCode, 404);
+  // A second press finds the edit resolved and writes nothing (#1790).
+  const rows = auditRows(db).length;
+  const again = await staff(db, { action: 'discard', organizationId: 'beacon-fund' });
+  assert.equal(again.statusCode, 409);
+  assert.equal(again.body.error.code, 'edit-resolved');
+  assert.equal(auditRows(db).length, rows);
+});
+
+// Issue #1790: apply and discard act on the edit the admin reviewed, named
+// by its stamps. A second press, or two at once, act once.
+test('apply twice, or twice at once, applies the edit once with one audit row', async () => {
+  const db = seed();
+  await own(db, 'ada', { action: 'submit', fields: { description: 'Once.' } });
+  const reviewed = shownStamps(db, 'beacon-fund');
+  const first = await staff(db, { action: 'apply', organizationId: 'beacon-fund', reviewed });
+  const again = await staff(db, { action: 'apply', organizationId: 'beacon-fund', reviewed });
+  assert.equal(first.statusCode, 200, JSON.stringify(first.body));
+  assert.equal(again.statusCode, 409);
+  assert.equal(again.body.error.code, 'edit-resolved');
+  assert.equal(auditRows(db).filter((row) => row.action === 'applyOrganizationEdit').length, 1);
+
+  const raced = seed();
+  await own(raced, 'ada', { action: 'submit', fields: { description: 'Once.' } });
+  const shown = shownStamps(raced, 'beacon-fund');
+  const results = await Promise.all([
+    staff(raced, { action: 'apply', organizationId: 'beacon-fund', reviewed: shown }),
+    staff(raced, { action: 'apply', organizationId: 'beacon-fund', reviewed: shown }),
+  ]);
+  assert.deepEqual(results.map((res) => res.statusCode).sort(), [200, 409]);
+  assert.equal(results.find((res) => res.statusCode === 409).body.error.code, 'edit-resolved');
+  assert.equal(auditRows(raced).filter((row) => row.action === 'applyOrganizationEdit').length, 1);
+  assert.equal(raced.read('cmsOrganizations_drafts', 'beacon-fund').description, 'Once.');
+});
+
+test('apply and discard refuse an edit sent again, or a draft changed, after the admin opened it', async () => {
+  const db = seed();
+  await own(db, 'ada', { action: 'submit', fields: { description: 'First.' } });
+  const opened = shownStamps(db, 'beacon-fund');
+  await own(db, 'ada', { action: 'submit', fields: { description: 'Second.' } }, () => now() + 60_000);
+  for (const action of ['apply', 'discard']) {
+    const res = await staff(db, { action, organizationId: 'beacon-fund', reviewed: opened });
+    assert.equal(res.statusCode, 409, action);
+    assert.equal(res.body.error.code, 'stale-confirmation');
+  }
+  assert.equal(db.read(EDIT_REQUESTS, 'beacon-fund').fields.description, 'Second.');
+  assert.equal(db.read('cmsOrganizations_drafts', 'beacon-fund'), undefined);
+
+  const reviewed = shownStamps(db, 'beacon-fund');
+  await db.collection('cmsOrganizations_drafts').doc('beacon-fund').set({
+    ...ORG_A, revision: undefined, publishedBy: undefined, status: 'dirty', basedOnRevision: 3, updatedAt: new Date(now() + 120_000),
+  });
+  const draftChanged = await staff(db, { action: 'apply', organizationId: 'beacon-fund', reviewed });
+  assert.equal(draftChanged.statusCode, 409);
+  assert.equal(draftChanged.body.error.code, 'stale-confirmation');
+  assert.match(draftChanged.body.error.message, /organization changed/);
+  assert.equal(db.read(EDIT_REQUESTS, 'beacon-fund').fields.description, 'Second.');
 });
 
 test('a second representative of the same organization cannot merge into, or read, the first one’s edit', async () => {

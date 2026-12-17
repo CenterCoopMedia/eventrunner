@@ -19,6 +19,7 @@ import { useId, useRef, useState } from 'react';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { toMillis } from '../publishRunWords.js';
 import {
   DestructiveConfirm,
   Notice,
@@ -54,7 +55,7 @@ function FieldText({ value, empty }) {
     : <span className="text-admin-ink-secondary">{empty}</span>;
 }
 
-function EditReview({ organizationId, request, current, isUnsaved, onApplied, onResult }) {
+function EditReview({ organizationId, request, current, draftSavedAt, isUnsaved, onApplied, onResult }) {
   const call = useAdminApi();
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -62,13 +63,16 @@ function EditReview({ organizationId, request, current, isUnsaved, onApplied, on
   const unsaved = fields.filter((field) => isUnsaved(field)).map((field) => REPRESENTATIVE_FIELD_LABELS[field]);
   const sender = request.submittedByEmail || 'a representative';
   const sentAt = dateOf(request.submittedAt);
+  // What this page shows, as stamps (#1790): the server acts only on this
+  // edit and this draft, so a newer edit or save is reviewed first.
+  const reviewed = { submittedAt: toMillis(request.submittedAt), draftSavedAt: draftSavedAt ?? null };
 
   async function apply(overwrite = false) {
     if (busy || unsaved.length > 0) return;
     setBusy('apply');
     setError(null);
     try {
-      const result = await call(ENDPOINT, { action: 'apply', organizationId, ...(overwrite ? { overwrite: true } : {}) });
+      const result = await call(ENDPOINT, { action: 'apply', organizationId, reviewed, ...(overwrite ? { overwrite: true } : {}) });
       // What the server wrote, not this page's copy of the edit: a retried
       // apply reads the queue again and can write a newer edit.
       const applied = result?.applied && typeof result.applied === 'object' ? result.applied : {};
@@ -87,7 +91,7 @@ function EditReview({ organizationId, request, current, isUnsaved, onApplied, on
     setBusy('discard');
     setError(null);
     try {
-      await call(ENDPOINT, { action: 'discard', organizationId });
+      await call(ENDPOINT, { action: 'discard', organizationId, reviewed: { submittedAt: reviewed.submittedAt } });
       onResult({ tone: 'ok', message: 'Edit discarded. The organization did not change.' });
     } catch (err) {
       setError(plannerError(err));
@@ -273,7 +277,7 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
  *           onApplied: (fields: object) => void }} props
  */
 export default function OrganizationRepresentatives({
-  organizationId, current, grants, request, listenerError, listenerReady = false, listenerServerRead, listenerStale, isUnsaved, onApplied,
+  organizationId, current, draftSavedAt = null, grants, request, listenerError, listenerReady = false, listenerServerRead, listenerStale, isUnsaved, onApplied,
 }) {
   // A failed refresh with the list on screen is reported, not shown, unless
   // it may miss the organizer's own change.
@@ -302,6 +306,7 @@ export default function OrganizationRepresentatives({
           organizationId={organizationId}
           request={request}
           current={current}
+          draftSavedAt={draftSavedAt}
           isUnsaved={isUnsaved}
           onApplied={onApplied}
           onResult={report}
