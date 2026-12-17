@@ -627,20 +627,23 @@ export default function AdminAccess() {
             </div>
             {form.tier === 'staff' ? (
               <div className="w-full min-w-0">
-                <EventDateTimeField
-                  label="Access ends (optional)"
-                  value={form.endsAt}
-                  timeZone={timeZone}
-                  clearable
-                  summaryPrefix="Access ends"
-                  emptySummary="No end time. Access stays until you change it."
-                  onChange={(value) => {
-                    setEndsError(null);
-                    setForm((f) => ({ ...f, endsAt: value ?? '' }));
-                  }}
-                  onProblemChange={setEndsProblem}
-                  error={endsError}
-                />
+                {/* Its own row, at a width that fits a date and a time. */}
+                <div className="sm:max-w-[36rem]">
+                  <EventDateTimeField
+                    label="Access ends (optional)"
+                    value={form.endsAt}
+                    timeZone={timeZone}
+                    clearable
+                    summaryPrefix="Access ends"
+                    emptySummary="No end time. Access stays until you change it."
+                    onChange={(value) => {
+                      setEndsError(null);
+                      setForm((f) => ({ ...f, endsAt: value ?? '' }));
+                    }}
+                    onProblemChange={setEndsProblem}
+                    error={endsError}
+                  />
+                </div>
               </div>
             ) : null}
             <button type="submit" className={primaryButtonClass} disabled={busy}>
