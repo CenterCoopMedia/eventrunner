@@ -33,7 +33,7 @@
 // nothing.
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { validUpdateCategory } from 'shared/update';
-import { pageHeading } from 'shared/page';
+import { updatesTitle } from '../lib/pageTitles.js';
 import { usePublicContent as useContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -132,7 +132,7 @@ export default function Updates() {
   return (
     <SystemPage pageId="updates">
       <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">
-        {language === 'es' && pageHeading(page) ? pageHeading(page) : text('Updates', 'Novedades')}
+        {updatesTitle(page, text)}
       </h1>
       {visible.length === 0 && waiting ? (
         <div className="update-feed mt-lg">
