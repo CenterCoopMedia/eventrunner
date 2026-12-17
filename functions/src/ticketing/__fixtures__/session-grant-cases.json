@@ -352,6 +352,43 @@
   "expected": "allow"
  },
  {
+  "name": "removed speaker keeps attendee access without a policy",
+  "control": null,
+  "account": {
+   "registrationStatus": "pending",
+   "approvalSource": null,
+   "speakerId": null,
+   "removedSpeakerId": "spk-1"
+  },
+  "grant": null,
+  "sessionId": "workshop",
+  "session": {
+   "dayId": "saturday"
+  },
+  "interactions": false,
+  "expected": "allow"
+ },
+ {
+  "name": "removed speaker loses the speaker exemption",
+  "control": {
+   "effectiveRevision": 1,
+   "candidateRevision": null
+  },
+  "account": {
+   "registrationStatus": "pending",
+   "approvalSource": null,
+   "speakerId": null,
+   "removedSpeakerId": "spk-1"
+  },
+  "grant": null,
+  "sessionId": "workshop",
+  "session": {
+   "dayId": "saturday"
+  },
+  "interactions": false,
+  "expected": "access-updating"
+ },
+ {
   "name": "missing canonical day is not covered by a day pass",
   "control": {
    "effectiveRevision": 1,

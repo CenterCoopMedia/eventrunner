@@ -40,6 +40,7 @@
 // open the feed for account B. Async work that completes after its key is
 // gone is dropped.
 import { useEffect, useRef, useState } from 'react';
+import { hasAttendeeAccess } from 'shared/registration';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
@@ -49,8 +50,7 @@ import { fetchAuthorName, reportSocialPost } from '../lib/socialFeedSource.js';
 /** The account's own grant, from a server-confirmed account document only. */
 function accountGrant(profile, profileConfirmed) {
   return profileConfirmed === true && profile != null
-    && (profile.registrationStatus === 'approved'
-      || (profile.speakerId !== undefined && profile.speakerId !== null));
+    && hasAttendeeAccess({ ...profile, role: undefined });
 }
 
 /**

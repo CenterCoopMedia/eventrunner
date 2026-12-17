@@ -58,19 +58,34 @@ const PUBLISHED_SPEAKER_STATUSES = Object.freeze(['approved']);
 
 /**
  * Every status move the code may make (owner decisions, 2026-11-08). Staff
- * may publish a draft with no account. A removed speaker lost its account
- * link, so it goes back only to draft, where staff choose to publish or
- * invite again. `invited` and `accepted` are entered only by the invite and
- * acceptance transactions; a staff "Draft" on a linked speaker stores
- * `accepted` (profile.cjs). Keeping the same status is always allowed.
+ * may publish a draft with no account. A removed speaker goes back only to
+ * draft, where staff choose to publish or invite again. A removed speaker
+ * keeps `speakers.uid` (Joe, Dec. 17, 2026, #1815), so a staff "Draft" on one
+ * whose account still exists relinks it and stores `accepted` (profile.cjs);
+ * that mapping is the only way into `accepted` from `removed`. `invited` and
+ * `accepted` are otherwise entered only by the invite and acceptance
+ * transactions; a staff "Draft" on a linked speaker stores `accepted`.
+ * Keeping the same status is always allowed.
  */
 const SPEAKER_TRANSITIONS = Object.freeze({
   draft: Object.freeze(['invited', 'approved', 'removed']),
   invited: Object.freeze(['draft', 'accepted', 'approved', 'removed']),
   accepted: Object.freeze(['approved', 'removed']),
   approved: Object.freeze(['accepted', 'draft', 'removed']),
-  removed: Object.freeze(['draft']),
+  removed: Object.freeze(['draft', 'accepted']),
 });
+
+/**
+ * The signed-in account owns this speaker record: `speakers.uid` names it and
+ * the speaker is not removed. A removed speaker keeps `uid` so staff can
+ * restore the link, but holds no speaker self-service until then.
+ */
+function accountOwnsSpeaker(stored, uid) {
+  return Boolean(stored)
+    && typeof uid === 'string' && uid.length > 0
+    && stored.uid === uid
+    && stored.status !== 'removed';
+}
 
 /** Whether a speaker may move from `from` to `to`. */
 function canMoveSpeaker(from, to) {
@@ -442,6 +457,7 @@ module.exports = {
   PUBLISHED_SPEAKER_STATUSES,
   SPEAKER_TRANSITIONS,
   canMoveSpeaker,
+  accountOwnsSpeaker,
   EDITABLE_SPEAKER_FIELDS,
   SELF_EDITABLE_SPEAKER_FIELDS,
   SERVER_OWNED_SPEAKER_FIELDS,

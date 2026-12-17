@@ -245,12 +245,23 @@ describe('speaker status moves', () => {
     }
   });
 
-  it('publishes a draft, but restores a removed speaker only to draft', () => {
+  it('publishes a draft, and restores a removed speaker only to draft or a relinked accepted', () => {
     assert.equal(canMoveSpeaker('draft', 'approved'), true);
     assert.equal(canMoveSpeaker('removed', 'approved'), false);
     assert.equal(canMoveSpeaker('removed', 'draft'), true);
+    // Only the server's relink of a kept account stores accepted (#1815).
+    assert.equal(canMoveSpeaker('removed', 'accepted'), true);
     assert.equal(canMoveSpeaker('accepted', 'draft'), false);
     assert.equal(canMoveSpeaker('approved', 'accepted'), true);
+  });
+
+  it('an account owns its speaker record only while the speaker is not removed', () => {
+    const { accountOwnsSpeaker } = require('./speaker.cjs');
+    assert.equal(accountOwnsSpeaker({ uid: 'u1', status: 'accepted' }, 'u1'), true);
+    assert.equal(accountOwnsSpeaker({ uid: 'u1', status: 'removed' }, 'u1'), false);
+    assert.equal(accountOwnsSpeaker({ uid: 'u1', status: 'approved' }, 'u2'), false);
+    assert.equal(accountOwnsSpeaker({ uid: null, status: 'draft' }, ''), false);
+    assert.equal(accountOwnsSpeaker(null, 'u1'), false);
   });
 
   it('always lets a speaker keep its status, and refuses unknown values', () => {

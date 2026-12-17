@@ -142,16 +142,29 @@ test('the soft delete hides the speaker without touching sessions', async () => 
   );
 });
 
-test('the soft delete still severs the account link, both halves', async () => {
+test('the soft delete ends speaker access and keeps the attendee account', async () => {
   // users.speakerId != null is what firestore.rules reads as "this account
-  // is a speaker" (§3.4) — a removal that left it set would hide the
-  // speaker from the public site while leaving them speaker access.
+  // is a speaker", so it is cleared. users.removedSpeakerId keeps attendee
+  // access, and speakers.uid stays so a later "Draft" can relink.
   const db = makeSpeakersDb(baseWorld());
   const result = await applyDeleteSpeaker({ db, speakerId: 's1', soft: true, actor: ACTOR, now: NOW });
 
   assert.equal(result.clearedUid, 'u1');
   assert.equal(db.read('users', 'u1').speakerId, null);
-  assert.equal(db.read('speakers', 's1').uid, null);
+  assert.equal(db.read('users', 'u1').removedSpeakerId, 's1');
+  assert.equal(db.read('speakers', 's1').uid, 'u1');
+  assert.equal(db.read('speakers', 's1').status, 'removed');
+});
+
+test('a hard delete of a removed speaker clears removedSpeakerId and leaves another speaker link alone', async () => {
+  const db = makeSpeakersDb({
+    'speakers/s1': { firstName: 'A', lastName: 'B', slug: 'a-b', status: 'removed', uid: 'u1' },
+    'users/u1': { uid: 'u1', speakerId: 's2', removedSpeakerId: 's1', registrationStatus: 'pending' },
+  });
+  const result = await applyDeleteSpeaker({ db, speakerId: 's1', actor: ACTOR, now: NOW });
+  assert.equal(result.ok, true);
+  assert.equal(db.read('users', 'u1').removedSpeakerId, null);
+  assert.equal(db.read('users', 'u1').speakerId, 's2');
 });
 
 test('a soft delete of an unlinked speaker touches only the speaker', async () => {

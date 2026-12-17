@@ -393,7 +393,7 @@ The canonical speaker list, with each record's pipeline status and the entry poi
 | Invite sent | Emailed; not yet accepted | Resend |
 | Accepted / published | Speaker signed in and (optionally) edited their own profile | — |
 
-**Status changes.** On the edit form you can set **Draft**, **Published** or **Removed**. You can publish a draft speaker who never accepted an invite. Their page goes live with no account. A removed speaker lost the link to their account, so the form offers only **Draft** and **Removed**. Save the speaker as Draft first, then publish them or invite them again.
+**Status changes.** On the edit form you can set **Draft**, **Published** or **Removed**. You can publish a draft speaker who never accepted an invite. Their page goes live with no account. Removing a speaker takes only their speaker listing and speaker access away. The person keeps their attendee account. The form then offers only **Draft** and **Removed**. Draft gives a speaker with an account their speaker access back without a new invitation, and you can publish them again. A removed speaker with no account goes back to Draft, and you then publish them or invite them again.
 
 **Pending-edits review.** A speaker can propose changes to their own profile after accepting an invite. Those queue rather than landing on the live record, until an admin approves them. Review and approve (or reject) from the speaker's row — the queued fields are named right there, so you are never approving a change blind.
 

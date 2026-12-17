@@ -80,6 +80,28 @@ async function readLinkedUser({ tx, db, speaker }) {
   return snap.exists ? { uid, ref } : null;
 }
 
+/**
+ * Read, INSIDE `tx`, the account a removed speaker still names in
+ * `speakers.uid`, and decide what restoring the speaker writes to it. The
+ * account relinks when it holds no other speaker. Otherwise only its
+ * `removedSpeakerId` is cleared if it names this speaker. Returns null when
+ * the account document is gone.
+ *
+ * @param {{ tx: object, db: object, speakerId: string, uid: string }} args
+ * @returns {Promise<{ ref: object, relink: boolean, patch: object|null }|null>}
+ */
+async function readRemovedUser({ tx, db, speakerId, uid }) {
+  const ref = db.collection(USERS).doc(uid);
+  const snap = await tx.get(ref);
+  if (!snap.exists) return null;
+  const data = snap.data() || {};
+  const occupant = typeof data.speakerId === 'string' && data.speakerId ? data.speakerId : null;
+  if (!occupant || occupant === speakerId) {
+    return { ref, relink: true, patch: { speakerId, removedSpeakerId: null } };
+  }
+  return { ref, relink: false, patch: data.removedSpeakerId === speakerId ? { removedSpeakerId: null } : null };
+}
+
 /** Sessions in one collection referencing `speakerId`, read in `tx`. */
 async function readReferencingSessions({ tx, db, collection, speakerId }) {
   const snap = await tx.get(
@@ -137,14 +159,14 @@ async function applyDeleteSpeaker({ db, speakerId, soft = false, actor, now = Da
         // sessions keep a reference to a record that still exists, so
         // seam #1 stays satisfiable.
         //
-        // It DOES clear the account link. `users.speakerId != null` is what
-        // firestore.rules reads as "this account is a speaker" — it grants
-        // attendee-level directory access on its own (§3.4) — so a removal
-        // that left it set would hide the speaker from the public site
-        // while leaving them holding speaker identity and access. Both
-        // halves go in this commit, which is exactly the seam-#3 rule: the
-        // pair is written by the invite/acceptance transaction and by the
-        // delete paths, never independently.
+        // It takes away the speaker listing and nothing else from the
+        // person (Joe, Dec. 17, 2026, #1815). `users.speakerId != null` is
+        // what firestore.rules and the server read as "this account is a
+        // speaker", so it is cleared and every speaker-only grant fails
+        // closed. `speakers.uid` stays, and `users.removedSpeakerId` names
+        // this record, which keeps the account's attendee access and lets
+        // a later "Draft" relink it (profile.cjs). All of it moves in this
+        // commit (seam #3).
         //
         // It also kills any outstanding invitation (issue #21): a removed
         // speaker must not leave a `pending` row in the admin invite list,
@@ -155,10 +177,11 @@ async function applyDeleteSpeaker({ db, speakerId, soft = false, actor, now = Da
         });
         tx.set(
           speakerRef,
-          { ...invalidation, status: 'removed', uid: null, updatedAt: at, updatedBy: actor.email },
+          // An account that is already gone leaves nothing to restore.
+          { ...invalidation, status: 'removed', ...(linked ? {} : { uid: null }), updatedAt: at, updatedBy: actor.email },
           { merge: true },
         );
-        if (linked) tx.set(linked.ref, { speakerId: null, updatedAt: at }, { merge: true });
+        if (linked) tx.set(linked.ref, { speakerId: null, removedSpeakerId: speakerId, updatedAt: at }, { merge: true });
         return {
           mode: 'soft',
           unlinkedSessions: [],
@@ -212,8 +235,14 @@ async function applyDeleteSpeaker({ db, speakerId, soft = false, actor, now = Da
       // Both halves of the pair in the same commit (seam #3). A `uid` that
       // names an account which no longer exists clears nothing rather than
       // failing the delete — the link is already broken in that direction.
+      // A removed speaker's account may since hold another speaker; only
+      // the fields that name this one are cleared.
       if (userRef && userSnap?.exists) {
-        tx.set(userRef, { speakerId: null, updatedAt: at }, { merge: true });
+        const user = userSnap.data() || {};
+        const clear = {};
+        if (user.speakerId === speakerId) clear.speakerId = null;
+        if (user.removedSpeakerId === speakerId) clear.removedSpeakerId = null;
+        if (Object.keys(clear).length) tx.set(userRef, { ...clear, updatedAt: at }, { merge: true });
       }
       tx.delete(publicRef);
       tx.delete(speakerRef);
@@ -416,6 +445,7 @@ module.exports = {
   applyDeleteSpeaker,
   applySpeakerLinkInTx,
   readLinkedUser,
+  readRemovedUser,
   createDeleteSpeakerHandler,
   get handlers() {
     return buildHandlers();

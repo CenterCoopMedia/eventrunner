@@ -31,12 +31,12 @@ const {
 } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction, isValidDocId, isAlreadyExistsError } = require('../cms/store.cjs');
-const { validateSpeaker, SELF_EDITABLE_SPEAKER_FIELDS, canMoveSpeaker } = require('shared/speaker');
+const { validateSpeaker, SELF_EDITABLE_SPEAKER_FIELDS, canMoveSpeaker, accountOwnsSpeaker } = require('shared/speaker');
 const { readLogistics } = require('shared/speakerLogistics');
 
 const SPEAKER_LOGISTICS = 'speaker_logistics';
 const { generateSpeakerSlug } = require('shared/slug');
-const { readLinkedUser } = require('./lifecycle.cjs');
+const { readLinkedUser, readRemovedUser } = require('./lifecycle.cjs');
 
 const SPEAKERS = 'speakers';
 // The admin editor's words for each stored status.
@@ -92,13 +92,8 @@ function isOwnHeadshotPath(speakerId, path) {
   );
 }
 
-/** The signed-in account is the speaker this record is linked to. */
-function callerOwnsSpeaker(stored, uid) {
-  return Boolean(stored)
-    && typeof stored.uid === 'string'
-    && stored.uid.length > 0
-    && stored.uid === uid;
-}
+/** The signed-in account is the speaker this record is linked to, and the speaker is not removed. */
+const callerOwnsSpeaker = accountOwnsSpeaker;
 
 /** Defaults a brand-new canonical record carries for every optional field. */
 function newSpeakerDefaults() {
@@ -349,14 +344,14 @@ async function applyUpdateSpeaker({
         }
       }
 
-      // Entering `removed` severs the account link. `users.speakerId !=
-      // null` is what firestore.rules reads as "this account is a speaker"
-      // — it grants attendee-level access on its own (§3.4) — so a removal
-      // that left it set would hide the speaker from the public site while
-      // leaving them holding speaker identity and access. Both halves move
-      // in this commit, which is the seam-#3 rule: the pair is written by
-      // the invite/acceptance transaction and by the delete paths (a
-      // soft delete is one), never independently. Read before write.
+      // Entering `removed` takes the speaker listing away and nothing else
+      // from the person (Joe, Dec. 17, 2026, #1815). `users.speakerId !=
+      // null` is what firestore.rules and the server read as "this account
+      // is a speaker", so it is cleared, and every speaker-only grant fails
+      // closed. `speakers.uid` stays, and `users.removedSpeakerId` names
+      // this record, which keeps the account's attendee access and lets a
+      // later "Draft" relink it without a new invitation. All of it moves
+      // in this commit (seam #3). Read before write.
       // Staff unpublish with "Draft" (draft, approved and removed are all an
       // admin can set). For a speaker with an account that stores 'accepted':
       // linked but not published. They keep their dashboard and the access
@@ -367,9 +362,19 @@ async function applyUpdateSpeaker({
       if (patch.status === 'draft' && hasAccount && ['accepted', 'approved'].includes(stored.status)) {
         patch.status = 'accepted';
       }
+      // A removed speaker whose account still names this record goes back
+      // linked: "Draft" stores 'accepted' and restores users.speakerId. An
+      // account that is gone, or that has since linked another speaker,
+      // leaves an unlinked draft, as a removal did before #1815.
+      const restoring = patch.status === 'draft' && stored.status === 'removed' && hasAccount;
+      const restoreUser = restoring ? await readRemovedUser({ tx, db, speakerId, uid: stored.uid }) : null;
+      if (restoring) {
+        if (restoreUser?.relink) patch.status = 'accepted';
+        else patch.uid = null;
+      }
 
-      // The shared table decides which moves exist. A removed speaker lost
-      // its account link, so it goes back only to draft (owner decision).
+      // The shared table decides which moves exist. A removed speaker goes
+      // back only to draft, or to accepted through the relink above.
       // A record with no stored status reads as draft everywhere else.
       const fromStatus = typeof stored.status === 'string' ? stored.status : 'draft';
       if (patch.status !== undefined && expectedStatus !== fromStatus) {
@@ -395,7 +400,8 @@ async function applyUpdateSpeaker({
 
       const removing = patch.status === 'removed' && stored.status !== 'removed';
       const linked = removing ? await readLinkedUser({ tx, db, speaker: stored }) : null;
-      if (removing) patch.uid = null;
+      // An account that is already gone leaves nothing to restore.
+      if (removing && !linked) patch.uid = null;
 
       // An admin status edit that moves a speaker OFF `invited` kills the
       // outstanding invitation in this same commit (issue #21). Acceptance
@@ -444,7 +450,8 @@ async function applyUpdateSpeaker({
           tx.delete(db.collection(SPEAKER_SLUGS).doc(stored.slug));
         }
       }
-      if (linked) tx.set(linked.ref, { speakerId: null, updatedAt: at }, { merge: true });
+      if (linked) tx.set(linked.ref, { speakerId: null, removedSpeakerId: speakerId, updatedAt: at }, { merge: true });
+      if (restoreUser?.patch) tx.set(restoreUser.ref, { ...restoreUser.patch, updatedAt: at }, { merge: true });
       if ('headshotPath' in patch) {
         oldHeadshotPath = typeof stored.headshotPath === 'string' ? stored.headshotPath : null;
         newHeadshotPath = patch.headshotPath;

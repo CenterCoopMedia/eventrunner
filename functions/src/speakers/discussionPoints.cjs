@@ -5,7 +5,7 @@ const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { sendError, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { isValidDocId } = require('../cms/store.cjs');
 const { validateDiscussionPoints } = require('shared/speakerDiscussion');
-const { speakerDisplayName } = require('shared/speaker');
+const { speakerDisplayName, accountOwnsSpeaker } = require('shared/speaker');
 const { loadTemplate } = require('../email/templates.cjs');
 const { render } = require('../email/render.cjs');
 const { transactionalStream } = require('../email/stream.cjs');
@@ -15,9 +15,7 @@ const NOTIFICATION_WINDOW_MS = 15 * 60 * 1000;
 const forbidden = () => ({ ok: false, status: 403, code: 'forbidden', message: 'You may only access your own speaker discussion points.' });
 const conflict = () => ({ ok: false, status: 409, code: 'revision-conflict', message: 'Your saved discussion points changed. Load the current submission before saving again.' });
 
-function owns(stored, uid) {
-  return Boolean(stored) && stored.uid === uid && Boolean(uid) && stored.status !== 'removed';
-}
+const owns = accountOwnsSpeaker;
 
 function submissionView(submission) {
   if (!submission) return null;

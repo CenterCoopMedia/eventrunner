@@ -65,6 +65,8 @@ test('computeEntitlement: ticket or admin grant', () => {
 test('hasAttendeeAccess: approved, speaker, admin; everyone else false', () => {
   assert.equal(hasAttendeeAccess({ registrationStatus: 'approved' }), true);
   assert.equal(hasAttendeeAccess({ registrationStatus: 'pending', speakerId: 'spk_1' }), true);
+  // A removed speaker keeps their attendee account (#1815).
+  assert.equal(hasAttendeeAccess({ registrationStatus: 'pending', speakerId: null, removedSpeakerId: 'spk_1' }), true);
   assert.equal(hasAttendeeAccess({ registrationStatus: 'pending', role: 'admin' }), true);
   assert.equal(hasAttendeeAccess({ registrationStatus: 'revoked', role: 'super_admin' }), true);
   assert.equal(hasAttendeeAccess({ registrationStatus: 'pending' }), false);

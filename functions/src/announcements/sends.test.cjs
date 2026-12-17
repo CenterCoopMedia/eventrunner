@@ -492,6 +492,18 @@ for (const backend of backends) {
     assert.deepEqual(h.mail.map((message) => message.to).sort(), ['ada@example.org', 'ben@example.org']);
   });
 
+  // #1815: a removed speaker keeps their account but no longer gets speaker
+  // announcements.
+  t('a removed speaker is not in the speakers audience', async () => {
+    const people = [
+      ...PEOPLE,
+      { uid: 'r', email: 'removed@example.org', registrationStatus: 'pending', speakerId: null, removedSpeakerId: 'spk-3' },
+    ];
+    const h = await harness({ backend, seedOptions: { people } });
+    await previewAndSend(h, { audience: 'speakers' });
+    assert.deepEqual(h.mail.map((message) => message.to), ['eve@example.org']);
+  });
+
   t('an attendee audience of only site team accounts is empty: the preview says so and the server refuses the send', async () => {
     const people = [
       { uid: 'o', email: 'owner@example.org', registrationStatus: 'approved', speakerId: null, role: 'site_team' },

@@ -394,7 +394,8 @@ async function requireAdmin({ auth, db, getConfig, now = Date.now }, req, { tier
  * caught up with yet, or a hand-seeded test fixture) —
  * `hasAttendeeAccess` on an empty profile is false by construction
  * (packages/shared/src/registration.cjs). This is the same
- * `registrationStatus === 'approved' || speakerId != null` predicate the
+ * `registrationStatus === 'approved' || speakerId != null ||
+ * removedSpeakerId != null` predicate the
  * rules' `requesterIsApprovedAttendee()` (firestore.rules) enforces for
  * direct client reads of `users_public` — one vocabulary, two enforcement
  * points that cannot drift apart.
@@ -461,6 +462,7 @@ async function requireAttendeeAccess({ auth, db, getConfig }, req) {
   const profile = {
     registrationStatus: data?.registrationStatus,
     speakerId: data?.speakerId ?? null,
+    removedSpeakerId: data?.removedSpeakerId ?? null,
     role: isBootstrapAdmin ? 'admin' : data?.role,
   };
   if (!hasAttendeeAccess(profile)) {
