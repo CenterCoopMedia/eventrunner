@@ -504,3 +504,20 @@ test('a Spanish prompt translates shipped provider wording, keeps staff labels, 
   const own = await send({}, (db, getConfig) => stripe(db, getConfig));
   assert.match(own.text, /Elige tus entradas:\nhttps:\/\/summit\.example\.org\/tickets\?lang=es/);
 });
+
+test('a Spanish account gets English provider wording inside a saved English body', async () => {
+  const { getDefaultTemplate, resetTemplateCacheForTest } = require('../email/templates.cjs');
+  resetTemplateCacheForTest();
+  const english = getDefaultTemplate('ticket.get_ticket');
+  const db = makeFakeDb({
+    'users/uid-ada': { ...user(), registrationLanguage: 'es' },
+    'email_templates/ticket.get_ticket': { html: english.html, text: english.text },
+  });
+  const getConfig = async () => baseConfig({ event: { contentLanguages: { default: 'en', available: ['en', 'es'] } } });
+  const calls = [];
+  await sendRegistrationPrompt({ db, provider: manual(db, getConfig), sendEmail: makeSendEmail(calls), getConfig, uid: 'uid-ada', now: () => T0, log: QUIET });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].text, /An organizer will confirm your registration\./);
+  assert.doesNotMatch(calls[0].text, /Un organizador/);
+  resetTemplateCacheForTest();
+});

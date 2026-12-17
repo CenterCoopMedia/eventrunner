@@ -217,10 +217,18 @@ function spanishTokens(tokenValues, config) {
   };
 }
 
+/**
+ * The language of the body that will be sent. A saved English override keeps
+ * its unit: HTML and text are a pair, so either one keeps the body English.
+ */
+function attendeeBodyLanguage({ template, override, language }) {
+  const variant = language === 'es' ? spanishTemplateVariant(template.id) : null;
+  return variant && typeof override?.html !== 'string' && typeof override?.text !== 'string' ? 'es' : 'en';
+}
+
 function renderAttendeeTemplate({ template, override, language, tokenValues = {}, ...context }) {
   const variant = language === 'es' ? spanishTemplateVariant(template.id) : null;
-  // A saved English override keeps its unit. Treat HTML and text as a pair.
-  const spanishBody = variant && typeof override?.html !== 'string' && typeof override?.text !== 'string';
+  const spanishBody = attendeeBodyLanguage({ template, override, language }) === 'es';
   const localized = spanishBody ? { ...template, ...variant } : { ...template, subject: variant?.subject ?? template.subject };
   if (spanishBody) tokenValues = spanishTokens(tokenValues, context.config);
   if (!spanishBody) {
@@ -241,4 +249,4 @@ function attendeeUrl(url, language) {
   }
 }
 
-module.exports = { renderAttendeeTemplate, attendeeUrl, spanishTemplateVariant };
+module.exports = { renderAttendeeTemplate, attendeeBodyLanguage, attendeeUrl, spanishTemplateVariant };

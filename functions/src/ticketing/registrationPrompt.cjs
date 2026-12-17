@@ -181,7 +181,7 @@ async function sendRegistrationPrompt({
     return { sent: false, reason: 'suppressed' };
   }
 
-  const { renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
+  const { renderAttendeeTemplate, attendeeBodyLanguage } = require('../email/attendeeTemplates.cjs');
   const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
   const { getDefaultTemplate, loadTemplate } = require('../email/templates.cjs');
 
@@ -197,11 +197,13 @@ async function sendRegistrationPrompt({
 
   const { promptText } = require('./promptCopy.cjs');
   const language = attendeeLanguage(userDoc, config?.event);
+  // Provider wording goes into the body, so it follows the body's language.
+  const bodyLanguage = attendeeBodyLanguage({ template, override, language });
   const tokenValues = {
     first_name: firstNameOf(userDoc.displayName),
-    cta_label: promptText(prompt.ctaLabel, language),
-    cta_url: siteLink(prompt.ctaUrl || '', config, language),
-    provider_note: promptText(prompt.bodyNote, language),
+    cta_label: promptText(prompt.ctaLabel, bodyLanguage),
+    cta_url: siteLink(prompt.ctaUrl || '', config, bodyLanguage),
+    provider_note: promptText(prompt.bodyNote, bodyLanguage),
   };
   if (prompt.templateId === 'ticket.get_ticket') {
     tokenValues.registration_closes = formatClosesAt(config?.event?.registration?.closesAt);
