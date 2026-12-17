@@ -62,6 +62,7 @@ import RecordList from '../components/RecordList.jsx';
 import '../components/draftRows.css';
 import RunRow from '../components/PublishRunRow.jsx';
 import PublishRunProgress from '../components/PublishRunProgress.jsx';
+import { reviewedAtOfGroups } from '../publishStamps.js';
 
 /** cmsPublish takes at most this many ids for one collection (publish.cjs MAX_DOC_IDS). */
 const MAX_COLLECTION_IDS = 2000;
@@ -469,7 +470,7 @@ export default function AdminUnpublishedChanges() {
     return (event) => {
       if (busyRef.current) return;
       if (key === 'all') {
-        publish(event, key, { all: true }, summarizeAll);
+        publish(event, key, { all: true, reviewedAt: reviewedAtOfGroups(groups) }, summarizeAll);
       } else if (key === 'open' || key === 'close') {
         pressedRef.current = event.currentTarget;
         setLaunchError(null);
@@ -481,7 +482,7 @@ export default function AdminUnpublishedChanges() {
         // another admin has published since would go live a second time.
         if (!group || group.rows.length > MAX_COLLECTION_IDS || error) return;
         const ids = group.rows.map((row) => row.id);
-        publish(event, key, { collection: group.choice.id, docIds: ids }, (response) =>
+        publish(event, key, { collection: group.choice.id, docIds: ids, reviewedAt: reviewedAtOfGroups([group]) }, (response) =>
           summarizePublish(response, group.choice.id, ids, group.choice.plural),
         );
       } else if (key.startsWith('resume:')) {

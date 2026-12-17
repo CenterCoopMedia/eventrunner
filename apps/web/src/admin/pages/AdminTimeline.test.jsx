@@ -267,6 +267,7 @@ describe('the timeline list', () => {
     expect(endpointOf(0)).toBe('cmsPublish');
     expect(bodyOf(0)).toEqual({
       collection: 'cmsTimeline', docIds: ['edition-2019', 'edition-2025'], requestId: expect.any(String),
+      reviewedAt: { cmsTimeline: { 'edition-2019': null, 'edition-2025': null } },
     });
     expect(await screen.findAllByText('Published.')).not.toHaveLength(0);
   });

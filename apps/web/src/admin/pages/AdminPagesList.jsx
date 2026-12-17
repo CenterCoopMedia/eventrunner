@@ -59,6 +59,7 @@ import {
   bindReorderDrop,
   useRowDrag,
 } from '../components/ReorderControls.jsx';
+import { reviewedAt, reviewedOrder } from '../publishStamps.js';
 import AdminPageHeader, {
   AdminEmptyState,
   AdminLoadingState,
@@ -238,7 +239,7 @@ export default function AdminPagesList() {
     setSavingOrder(true);
     setNotice(null);
     try {
-      await publish({ menuOrder: ordered.map((row) => row.id) });
+      await publish({ menuOrder: ordered.map((row) => row.id), reviewedOrder: reviewedOrder(rows) });
       setNotice({ tone: 'ok', message: 'Menu order published. Page drafts stay unpublished.' });
     } catch (err) {
       const recovery = {
@@ -278,6 +279,7 @@ export default function AdminPagesList() {
       const response = await publish({
         collection: 'cmsPages',
         docIds: ids,
+        reviewedAt: reviewedAt('cmsPages', ids, rows),
       });
       reportPublish(response, ids);
     } catch (err) {

@@ -35,6 +35,7 @@ import { ActionFeedback } from '../components/ActionFeedback.jsx';
 import RecordList from '../components/RecordList.jsx';
 import '../components/draftRows.css';
 import AdminTimelineEditor from './AdminTimelineEditor.jsx';
+import { reviewedAt } from '../publishStamps.js';
 
 const COLLECTION = 'cmsTimeline';
 
@@ -95,7 +96,7 @@ export default function AdminTimelineList({ creating = false }) {
     setNotice(null);
     setResume(null);
     try {
-      reportPublish(await publish({ collection: COLLECTION, docIds: ids }), ids);
+      reportPublish(await publish({ collection: COLLECTION, docIds: ids, reviewedAt: reviewedAt(COLLECTION, ids, rows) }), ids);
     } catch (err) {
       reportFailure(err, ids);
     } finally {

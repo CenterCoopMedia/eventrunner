@@ -40,6 +40,7 @@ import {
 } from './ReorderControls.jsx';
 import { ActionFeedback, useActionResultFocus } from './ActionFeedback.jsx';
 import { AdminLoadingState, RecordState, StatusBadge, proofRowClass } from './adminChrome.jsx';
+import { reviewedAt } from '../publishStamps.js';
 
 const FooterPagesEditor = lazy(() => import('./FooterPagesEditor.jsx'));
 
@@ -189,7 +190,9 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
     setBusy({ id: row.id, action: 'publish' });
     setRowResult(row.id, null);
     try {
-      const response = await call('cmsPublish', { collection: 'cmsContent', docIds: [row.id] });
+      const response = await call('cmsPublish', {
+        collection: 'cmsContent', docIds: [row.id], reviewedAt: reviewedAt('cmsContent', [row.id], [row]),
+      });
       const verdict = summarizePublish(response, 'cmsContent', [row.id], 'content blocks');
       setRowResult(row.id, { tone: verdict.ok ? 'ok' : 'error', message: verdict.message });
       if (verdict.ok) setResolvedIds((current) => new Set([...current, row.id]));

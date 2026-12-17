@@ -183,6 +183,7 @@ describe('the updates list', () => {
     await waitFor(() => expect(callsTo('cmsPublish')).toHaveLength(1));
     expect(bodyOf(callsTo('cmsPublish')[0])).toEqual({
       collection: 'cmsUpdates', docIds: ['edited', 'fresh'], requestId: expect.any(String),
+      reviewedAt: { cmsUpdates: { edited: null, fresh: null } },
     });
     expect(await screen.findByText('Published.', { selector: 'p[role="status"]' })).toBeInTheDocument();
   });

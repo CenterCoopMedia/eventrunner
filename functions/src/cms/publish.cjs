@@ -40,6 +40,9 @@ const { checkSchedulePublishSet } = require('../schedule/sessions.cjs');
 const { publishMenuOrder } = require('./menuOrder.cjs');
 
 const MAX_DOC_IDS = 2000;
+// The publish screens read drafts live, so the admin checks the list again
+// rather than reloading (#1790).
+const DRAFTS_CHANGED = 'A draft changed after this page showed it. Check the changes, then publish again.';
 const QUEUE_LIST_DEFAULT = 20;
 const QUEUE_LIST_MAX = 50;
 const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -229,8 +232,7 @@ function createCmsPublishHandler({
       // version no longer checks. Resuming it unchecked could publish an
       // unreviewed edit, so it is refused: review the drafts and publish again.
       if (row.expectedVersions !== undefined && reviewedAt === undefined) {
-        const conflict = new ConfirmationConflict();
-        return sendError(res, conflict.status, conflict.code, conflict.message);
+        return sendError(res, 409, 'stale-confirmation', 'This publish can no longer be resumed. Review the drafts, then publish them again.');
       }
       // Check against the progress of the row we claim. A skipped parent
       // cannot satisfy the publish set for a child that is still pending.
@@ -257,8 +259,7 @@ function createCmsPublishHandler({
       });
       if (claim.status === 'refused') return badRequest(res, claim.refusal);
       if (claim.status === 'stale') {
-        const conflict = new ConfirmationConflict();
-        return sendError(res, conflict.status, conflict.code, conflict.message);
+        return sendError(res, 409, 'stale-confirmation', DRAFTS_CHANGED);
       }
       if (claim.status === 'done') {
         const latest = (await queueRef.get()).data() || {};
@@ -273,8 +274,7 @@ function createCmsPublishHandler({
       request = resolved.request;
       reviewedAt = req.body?.reviewedAt;
       if (reviewedAt !== undefined && !await draftStampsMatch(db, request, reviewedAt)) {
-        const conflict = new ConfirmationConflict();
-        return sendError(res, conflict.status, conflict.code, conflict.message);
+        return sendError(res, 409, 'stale-confirmation', DRAFTS_CHANGED);
       }
       // Nothing dirty: no queue row for a no-op. Publishing never opens a
       // coming-soon site; only cmsSetSiteLaunch does (launch.cjs).

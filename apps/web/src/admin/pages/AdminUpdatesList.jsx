@@ -50,6 +50,7 @@ import { ActionFeedback } from '../components/ActionFeedback.jsx';
 import RecordList from '../components/RecordList.jsx';
 import '../components/draftRows.css';
 import AdminUpdateEditor from './AdminUpdateEditor.jsx';
+import { reviewedAt } from '../publishStamps.js';
 
 const titleOf = (row) => row.current?.title || 'Untitled update';
 /** Null when the update has no date; the list sorts those last. */
@@ -108,7 +109,7 @@ export default function AdminUpdatesList({ creating = false }) {
     setNotice(null);
     setResume(null);
     try {
-      reportPublish(await publish({ collection: 'cmsUpdates', docIds: ids }), ids);
+      reportPublish(await publish({ collection: 'cmsUpdates', docIds: ids, reviewedAt: reviewedAt('cmsUpdates', ids, rows) }), ids);
     } catch (err) {
       reportFailure(err, ids);
     } finally {
