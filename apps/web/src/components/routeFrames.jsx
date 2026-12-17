@@ -14,6 +14,7 @@ import LoadingState from './LoadingState.jsx';
 import SystemPage from './SystemPage.jsx';
 import { Bar, Control, Label } from './PageShape.jsx';
 import { secondaryActionClass } from './controlClasses.js';
+import { updatesTitle } from '../lib/pageTitles.js';
 
 // A page whose first wait sits under its own heading, or in its own column,
 // names that frame here. The route's chunk fallback draws its figure inside
@@ -94,11 +95,11 @@ function UpdateFrame({ children }) {
 
 function UpdatesFrame({ children }) {
   const { getPage } = usePublicContent();
-  const { text, language } = usePublicLanguage();
-  const heading = pageHeading(getPage?.('updates'));
+  const { text } = usePublicLanguage();
+  const page = getPage?.('updates');
   return (
     <SystemPage pageId="updates" aboveOnly>
-      <h1 className={H1}>{language === 'es' && heading ? heading : text('Updates', 'Novedades')}</h1>
+      <h1 lang={page?.publicLanguage} className={H1}>{updatesTitle(page, text)}</h1>
       <div className="update-feed mt-lg">{children}</div>
     </SystemPage>
   );
