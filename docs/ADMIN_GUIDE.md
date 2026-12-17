@@ -1193,7 +1193,7 @@ The questions are stored in `config/registration_form`, which anyone can read, b
 
 ## Settings → Features
 
-Saving changes only the switches you edited. If another organizer changed one of those switches since you opened the page, the form names the conflict and keeps your choices. Open Features in a new tab, check the current switches, and reapply the changes you want to save.
+Saving changes only the switches you edited. A save that turns any feature off first asks you to confirm and lists those features, because visitors lose them at once; turning one on does not ask. The switches on the Sessions, Speakers, Organizations, Materials, Feedback, Badges, Live updates, Change requests and Written updates pages ask the same way before they turn a feature off. If another organizer changed one of those switches since you opened the page, the form names the conflict and keeps your choices. Open Features in a new tab, check the current switches, and reapply the changes you want to save.
 
 Google Calendar sync requires Public schedule, Session bookmarks and Calendar export (.ics); keep it off until the operator signs the [Calendar onboarding checklist](CLIENT_ONBOARDING.md#6-optional-google-calendar-sync-configfeaturescalendarsync).
 
@@ -1207,7 +1207,7 @@ The function stores daily aggregate value buckets. A bucket expires 30 days afte
 
 The collector keeps the first report for each metric and navigation in a sampled document. Chrome reports supported soft navigations. Other browsers use hard-navigation measurements. A total boot failure that never starts the application cannot report a held-up state.
 
-Operators can also switch a feature on or off where they use it: Badges, Live updates, Change requests, and the Written updates list and editor. Each switch saves immediately. Staff see the current state but cannot change it. See [Change requests](#change-requests).
+Operators can also switch a feature on or off where they use it: Badges, Live updates, Change requests, and the Written updates list and editor. Each switch saves immediately, after a confirmation when it turns the feature off. Staff see the current state but cannot change it. See [Change requests](#change-requests).
 
 ## Settings → Badges
 

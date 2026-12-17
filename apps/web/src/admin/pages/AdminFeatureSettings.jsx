@@ -28,7 +28,8 @@ import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import AdminPageHeader, { StatusBadge } from '../components/adminChrome.jsx';
 import { contentError } from '../contentError.js';
-import { FEATURE_CHOICES } from '../featureChoices.js';
+import { FEATURE_CHOICES, featureLabel } from '../featureChoices.js';
+import FeatureOffConfirmation from '../components/FeatureOffConfirmation.jsx';
 import { SOCIAL_FEED_RELEASED } from '../socialFeedRelease.js';
 import '../components/switch.css';
 import { badgeReportContact } from '../../lib/badgeReportContact.js';
@@ -172,6 +173,9 @@ export default function AdminFeatureSettings() {
     showToast('Changes discarded.');
   }
 
+  // A save that turns features off waits for FeatureOffConfirmation.
+  const [turningOff, setTurningOff] = useState(null);
+
   const fieldErrors = useMemo(() => {
     const map = new Map();
     for (const segment of error?.fieldErrors ?? []) {
@@ -197,7 +201,16 @@ export default function AdminFeatureSettings() {
       });
       return;
     }
-    if (!beginSave(true)) return;
+    const off = Object.keys(edit.changes).filter((key) => edit.changes[key] === false);
+    if (off.length > 0) {
+      setTurningOff({ loaded, edit, keys: off });
+      return;
+    }
+    await save(loaded, edit);
+  }
+
+  async function save(loaded, edit) {
+    if (saving || !beginSave(true)) return;
     setError(null);
     setStatus('');
     try {
@@ -286,6 +299,13 @@ export default function AdminFeatureSettings() {
         onDiscard={discard}
         busy={saving}
       />
+      {turningOff ? (
+        <FeatureOffConfirmation
+          labels={turningOff.keys.map(featureLabel)}
+          onConfirm={() => { setTurningOff(null); save(turningOff.loaded, turningOff.edit); }}
+          onClose={() => setTurningOff(null)}
+        />
+      ) : null}
       {leaveGuard.pending ? createPortal(
         <UnsavedChangesDialog onStay={leaveGuard.stay} onDiscard={leaveGuard.discard} canDiscard={leaveGuard.canDiscard} />,
         document.body,
