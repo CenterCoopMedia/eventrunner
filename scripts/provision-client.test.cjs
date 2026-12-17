@@ -75,7 +75,7 @@ function fakeCloud(options = {}) {
     firebase: false,
     firestore: null,
     bucket: null,
-    hostingConfig: { maxVersions: '999999', cloudLoggingEnabled: true },
+    hostingChannel: { retainedReleaseCount: 10, labels: { test: 'unchanged' } },
     webApp: null,
     auth: null,
     policies: {},
@@ -248,13 +248,13 @@ function fakeCloud(options = {}) {
       // v1beta1 only. The v1beta path answers 404, as it did in the rehearsal.
       if (!p.startsWith('/v1beta1/')) return answer({ error: { message: 'not found' } }, 404);
       if (p.endsWith('/sites')) return answer({ sites: [{ name: `projects/${PROJECT}/sites/${PROJECT}`, type: 'DEFAULT_SITE' }] });
-      if (p === `/v1beta1/projects/${PROJECT}/sites/${PROJECT}/config`) {
+      if (p === `/v1beta1/sites/${PROJECT}/channels/live`) {
         if (method === 'PATCH') {
-          assert.equal(url.searchParams.get('updateMask'), 'maxVersions');
-          assert.deepEqual(body, { maxVersions: '10' });
-          state.hostingConfig.maxVersions = body.maxVersions;
+          assert.equal(url.searchParams.get('updateMask'), 'retainedReleaseCount');
+          assert.deepEqual(body, { retainedReleaseCount: 3 });
+          state.hostingChannel.retainedReleaseCount = body.retainedReleaseCount;
         }
-        return answer(state.hostingConfig);
+        return answer(state.hostingChannel);
       }
       if (method === 'POST') state.customDomain = true;
       if (method === 'POST') return done();
@@ -308,6 +308,11 @@ function fakeCloud(options = {}) {
     }
     if (url.host === 'artifactregistry.googleapis.com' && (p.endsWith('/run-of-show') || url.searchParams.get('repositoryId') === 'run-of-show')) {
       if (method === 'GET') return state.publisherRepository ? answer(state.publisherRepository) : answer({}, 404);
+      if (method === 'PATCH') {
+        assert.equal(url.searchParams.get('updateMask'), 'cleanupPolicies,cleanupPolicyDryRun');
+        state.publisherRepository = { ...state.publisherRepository, ...body };
+        return answer(state.publisherRepository);
+      }
       state.publisherRepository = { ...body, path: p };
       return done();
     }
@@ -1140,17 +1145,15 @@ test('a retry on a project an earlier run made leaves the compute Editor grant',
   assert.deepEqual(identityStep(), finished);
 });
 
-test('provisioning limits Hosting versions and preserves a tighter retention limit', async () => {
+test('provisioning keeps three prior live releases and leaves other channel settings intact', async () => {
   const fake = setup();
-  const isRetentionWrite = ({ method, url }) => method === 'PATCH' && url.includes('/config?updateMask=maxVersions');
+  const isRetentionWrite = ({ method, url }) => method === 'PATCH' && url.includes('/live?updateMask=retainedReleaseCount');
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.deepEqual(fake.state.hostingConfig, { maxVersions: '10', cloudLoggingEnabled: true });
+  assert.deepEqual(fake.state.hostingChannel, { retainedReleaseCount: 3, labels: { test: 'unchanged' } });
   assert.equal(fake.calls.filter(isRetentionWrite).length, 1);
 
-  fake.state.hostingConfig.maxVersions = '5';
   await fake.db.doc('applications/a1').update({ status: 'building' });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.hostingConfig.maxVersions, '5');
   assert.equal(fake.calls.filter(isRetentionWrite).length, 1);
 });
 
@@ -1691,6 +1694,11 @@ test('publisher setup makes the runbook 9.1 account, grants, registry and job, t
   assert.deepEqual(bindingsOf(fake, jobKey()), [{ role: 'roles/run.jobsExecutorWithOverrides', members: [`serviceAccount:${COMPUTE}`] }]);
   assert.match(fake.state.publisherRepository.path, new RegExp(`/projects/${PROJECT}/locations/us-central1/repositories$`));
   assert.equal(fake.state.publisherRepository.format, 'DOCKER');
+  const cleanupPolicies = {
+    'delete-older-images': { action: 'DELETE', condition: { tagState: 'ANY' } },
+    'keep-recent-images': { action: 'KEEP', mostRecentVersions: { keepCount: 4 } },
+  };
+  assert.deepEqual(fake.state.publisherRepository.cleanupPolicies, cleanupPolicies);
   const job = fake.state.jobs[`/v2/projects/${PROJECT}/locations/us-central1/jobs/site-publisher`].template.template;
   assert.equal(job.serviceAccount, PUBLISHER);
   assert.equal(job.maxRetries, 0);
@@ -1704,6 +1712,11 @@ test('publisher setup makes the runbook 9.1 account, grants, registry and job, t
   const before = fake.calls.length;
   assert.equal(await syncPublisher({ appId: 'a1', deps: fake.deps }), 0);
   assert.deepEqual(writesOf(fake.calls.slice(before)), [], 'a second run changes nothing');
+
+  delete fake.state.publisherRepository.cleanupPolicies;
+  assert.equal(await syncPublisher({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(fake.state.publisherRepository.cleanupPolicies, cleanupPolicies);
+  assert.equal(fake.state.publisherRepository.cleanupPolicyDryRun, true);
 });
 
 test('publisher setup keeps the publisher off when the provider refuses a grant', async () => {

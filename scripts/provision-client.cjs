@@ -65,6 +65,7 @@ const { internals: { stampWebhookRegistration } } = require('./register-ticketin
 const { EMAIL_ADDRESS_RE } = require('shared/email');
 const { resolveClients } = require('./lib/deploy-matrix.cjs');
 const { readLiveSiteSHA } = require('./guard-deploy.cjs');
+const { PUBLISHER_REPOSITORY, PUBLISHER_POLICIES, hasPublisherRetention, retainHostingReleases, retainPublisherImages } = require('./lib/release-retention.cjs');
 const { SEED_ACTOR } = require('shared/seed');
 const { STRIPE_WEBHOOK_SECRET, deleteStripeRoutes, registerStripeRoute, routeSecretId, stripeRoutes } = require('../console/functions/src/stripeWebhooks.cjs');
 const { isDeepStrictEqual } = require('node:util');
@@ -76,7 +77,6 @@ const USAGE_BETA = 'https://serviceusage.googleapis.com/v1beta1';
 const FIREBASE = 'https://firebase.googleapis.com/v1beta1';
 // The custom domain API exists only in v1beta1.
 const HOSTING = 'https://firebasehosting.googleapis.com/v1beta1';
-const HOSTING_VERSION_LIMIT = 10;
 const FIREBASE_STORAGE = 'https://firebasestorage.googleapis.com/v1alpha';
 const FIRESTORE = 'https://firestore.googleapis.com/v1';
 const IDENTITY = 'https://identitytoolkit.googleapis.com';
@@ -197,7 +197,6 @@ const ARTIFACT_REPOSITORY = 'gcf-artifacts';
 // the same repository and job. The job's own account holds these roles and
 // nothing more: they are the whole reach of a compromised publisher image.
 const PUBLISHER_ACCOUNT = 'site-publisher';
-const PUBLISHER_REPOSITORY = 'run-of-show';
 const PUBLISHER_JOB = 'site-publisher';
 const PUBLISHER_ROLES = Object.freeze([
   'roles/datastore.user',
@@ -689,16 +688,8 @@ async function stepFirebase(ctx) {
   }
   ctx.site = site.name.split('/').pop();
   await rememberResources(ctx, { site: ctx.site, buckets: [ctx.bucket] });
-  const siteConfig = `${HOSTING}/projects/${projectId}/sites/${ctx.site}/config`;
-  const hostingConfig = await google(ctx, 'read Hosting version retention', siteConfig);
-  const retained = Number(hostingConfig.maxVersions);
-  if (!Number.isInteger(retained) || retained < 1 || retained > HOSTING_VERSION_LIMIT) {
-    const updated = await google(ctx, 'limit Hosting versions', `${siteConfig}?updateMask=maxVersions`, {
-      method: 'PATCH', json: { maxVersions: String(HOSTING_VERSION_LIMIT) },
-    });
-    if (Number(updated.maxVersions) !== HOSTING_VERSION_LIMIT) throw new Error('Hosting version retention is unconfirmed');
-    notes.push(`limited Hosting to ${HOSTING_VERSION_LIMIT} versions`);
-  }
+  const retention = await retainHostingReleases(google.bind(null, ctx), ctx.site);
+  if (retention.changed) notes.push('set the live Hosting rollback retention');
 
   const webApps = `${FIREBASE}/projects/${projectId}/webApps`;
   const readWebApp = async () => (await google(ctx, 'read the web apps', webApps)).apps?.[0];
@@ -2714,13 +2705,19 @@ async function syncPublisher({ appId, deps }) {
     await requirePolicyGrants(ctx, 'act as the publisher account', account, actAs, accountRead);
 
     const repositories = `${ARTIFACTS}/projects/${projectId}/locations/${region}/repositories`;
-    if (!(await google(ctx, 'read the publisher repository', `${repositories}/${PUBLISHER_REPOSITORY}`, { allow: [404] }))) {
+    const retention = await retainPublisherImages(google.bind(null, ctx), repositories, { apply: true, dryRun: true });
+    if (!retention.before) {
       const op = await google(ctx, 'create the publisher repository', `${repositories}?repositoryId=${PUBLISHER_REPOSITORY}`, {
-        method: 'POST', json: { format: 'DOCKER', description: 'Run of Show site-publisher images' },
+        method: 'POST', json: {
+          format: 'DOCKER', description: 'Run of Show site-publisher images', cleanupPolicies: PUBLISHER_POLICIES,
+        },
       });
       await finish(ctx, 'create the publisher repository', ARTIFACTS, op);
+      const repository = await google(ctx, 'confirm the publisher repository', `${repositories}/${PUBLISHER_REPOSITORY}`);
+      if (!hasPublisherRetention(repository)) throw new Error('Publisher image retention is unconfirmed');
       notes.push('created the publisher repository');
     }
+    if (retention.changed) notes.push('set publisher image retention in dry-run mode');
 
     const jobs = `${RUN}/projects/${projectId}/locations/${region}/jobs`;
     const job = `${jobs}/${PUBLISHER_JOB}`;
