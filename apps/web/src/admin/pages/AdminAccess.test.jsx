@@ -36,6 +36,7 @@ vi.mock('../../contexts/EventConfigContext.jsx', async (actual) => ({
 
 import AdminAccess, { describeChange, describeResult, nextEndReloadDelay } from './AdminAccess.jsx';
 import { formatEndTime } from '../components/AdminAccessList.jsx';
+import { splitEventDateTime } from '../../lib/eventDateTime.js';
 import { TIER_SCOPE } from '../AdminLayout.jsx';
 import { noteAdminWrite } from '../adminWriteClock.js';
 
@@ -605,11 +606,13 @@ describe('staff access with an end time', () => {
     callerEmail: 'ops@example.org',
   };
 
-  /** The datetime-local value for an instant, in the browser's own zone. */
-  function localValue(isoString) {
-    const date = new Date(isoString);
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const endDate = () => screen.getByLabelText('Access ends (optional) Date');
+  const endTime = () => screen.getByLabelText('Access ends (optional) Time');
+  /** Type an instant into the end-time field as the event's clock shows it. */
+  function enterEnd(isoString) {
+    const { date, time } = splitEventDateTime(isoString, EVENT_ZONE);
+    fireEvent.change(endDate(), { target: { value: date } });
+    fireEvent.change(endTime(), { target: { value: time } });
   }
 
   it('shows each end time under the role, and says in words when a grant has ended or cannot be read', async () => {
@@ -626,7 +629,9 @@ describe('staff access with an end time', () => {
 
   it('offers an end time for staff only, and sends it as an ISO instant after a confirmation that names it', async () => {
     await renderPage();
-    expect(screen.getByLabelText('Access ends (optional)')).toHaveAttribute('type', 'datetime-local');
+    expect(endDate()).toHaveAttribute('type', 'date');
+    expect(endTime()).toHaveAttribute('type', 'time');
+    expect(screen.getByText(/^Event time zone: .*America\/Los_Angeles/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'operator' } });
     expect(screen.queryByLabelText('Access ends (optional)')).toBeNull();
     fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'staff' } });
@@ -634,7 +639,7 @@ describe('staff access with an end time', () => {
     const ends = new Date(Date.now() + 3 * 24 * 3_600_000);
     ends.setSeconds(0, 0);
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'demo@example.org' } });
-    fireEvent.change(screen.getByLabelText('Access ends (optional)'), { target: { value: localValue(ends.toISOString()) } });
+    enterEnd(ends.toISOString());
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
 
     const surface = screen.getByRole('region', { name: 'Grant staff access to demo@example.org until ' + formatEndTime(ends.toISOString(), EVENT_ZONE) });
@@ -652,15 +657,43 @@ describe('staff access with an end time', () => {
   it('refuses an end time that is not later than now, or more than 90 days away, before asking anything', async () => {
     await renderPage();
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'demo@example.org' } });
-    const field = screen.getByLabelText('Access ends (optional)');
-    fireEvent.change(field, { target: { value: localValue(new Date(Date.now() - 3_600_000).toISOString()) } });
+    enterEnd(new Date(Date.now() - 3_600_000).toISOString());
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
     expect(screen.getByText('Pick a time later than now.')).toBeInTheDocument();
-    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(endTime()).toHaveAttribute('aria-invalid', 'true');
 
-    fireEvent.change(field, { target: { value: localValue(new Date(Date.now() + 91 * 24 * 3_600_000).toISOString()) } });
+    enterEnd(new Date(Date.now() + 91 * 24 * 3_600_000).toISOString());
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
     expect(screen.getByText('Pick a time at most 90 days from now.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', CONFIRMATION_REGION)).toBeNull();
+    expect(setCalls()).toHaveLength(0);
+  });
+
+  it('reads the end time on the event clock, not the browser clock', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-10-20T12:00:00Z') });
+    try {
+      await renderPage();
+      fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'demo@example.org' } });
+      fireEvent.change(endDate(), { target: { value: '2026-10-23' } });
+      fireEvent.change(endTime(), { target: { value: '09:00' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+      const surface = screen.getByRole('region', CONFIRMATION_REGION);
+      fireEvent.click(within(surface).getByRole('button', { name: 'Grant staff access' }));
+      // 9:00 AM Pacific Daylight Time is 16:00 UTC, whatever zone the browser is in.
+      await waitFor(() => {
+        expect(callMock).toHaveBeenCalledWith('setAdminAccess', { email: 'demo@example.org', tier: 'staff', expiresAt: '2026-10-23T16:00:00.000Z' });
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('refuses a date with no time before asking anything', async () => {
+    await renderPage();
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'demo@example.org' } });
+    fireEvent.change(endDate(), { target: { value: '2026-10-23' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    expect(screen.getByText('Enter a time.')).toBeInTheDocument();
     expect(screen.queryByRole('region', CONFIRMATION_REGION)).toBeNull();
     expect(setCalls()).toHaveLength(0);
   });
@@ -670,7 +703,7 @@ describe('staff access with an end time', () => {
     const ends = new Date(Date.now() + 5 * 24 * 3_600_000);
     ends.setSeconds(0, 0);
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'desk@example.org' } });
-    fireEvent.change(screen.getByLabelText('Access ends (optional)'), { target: { value: localValue(ends.toISOString()) } });
+    enterEnd(ends.toISOString());
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
     const surface = screen.getByRole('region', { name: 'Change when access ends for desk@example.org' });
     expect(surface.textContent).toContain(`desk@example.org keeps staff access until ${formatEndTime(ends.toISOString(), EVENT_ZONE)}, then loses it.`);
@@ -692,7 +725,7 @@ describe('staff access with an end time', () => {
     try {
       await renderPage({ list: TEMP_LIST });
       fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'demo@example.org' } });
-      fireEvent.change(screen.getByLabelText('Access ends (optional)'), { target: { value: localValue(ENDS) } });
+      enterEnd(ENDS);
       fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
       expect(screen.getByText(`demo@example.org already has staff access until ${formatEndTime(ENDS, EVENT_ZONE)}.`)).toBeInTheDocument();
       expect(screen.queryByRole('region', CONFIRMATION_REGION)).toBeNull();
