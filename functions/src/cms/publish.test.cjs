@@ -9,7 +9,6 @@ const {
 } = require('./publish.cjs');
 const { makeFakeDb: makeBareFakeDb } = require('./firestoreFake.cjs');
 const { writeDraft } = require('./store.cjs');
-const { confirmationVersion } = require('../core/confirmation.cjs');
 
 // requireAdmin reads config/bootstrap LIVE from the db it is handed (issue
 // #186 review: it fails closed on an absent document), so every fake this
@@ -81,26 +80,61 @@ test('publish endpoints: 401 no token, 403 non-admin, 405 non-POST', async () =>
 
 // --- cmsPublish -----------------------------------------------------------------
 
-test('publishing a draft requires the confirmed content when a version is supplied', async () => {
-  const path = 'cmsContent_drafts/home__title';
-  const reviewed = { text: 'Reviewed heading', blockType: 'text', visible: true, status: 'dirty' };
-  const changed = { ...reviewed, text: 'Replacement heading' };
-  const db = makeFakeDb({ [path]: changed });
+// Issue #1790: the browser sends each draft's `updatedAt` as the stamp of
+// what the admin reviewed, a plain value with no hash.
+test('publishing a draft requires the reviewed stamp when one is supplied', async () => {
+  const reviewedAt = new Date('2026-12-01T10:00:00Z');
+  const savedAt = new Date('2026-12-01T10:05:00Z');
+  const changed = { text: 'Replacement heading', blockType: 'text', visible: true, status: 'dirty', updatedAt: savedAt };
+  const db = makeFakeDb({ 'cmsContent_drafts/home__title': changed });
   const handler = createCmsPublishHandler({ ...deps(db), env: {} });
-  async function publish(data) {
+  async function publish(stamp) {
     const res = fakeRes();
     await handler(req({ body: {
       collection: 'cmsContent', docIds: ['home__title'],
-      expectedVersions: { cmsContent: { home__title: confirmationVersion(path, data) } },
+      reviewedAt: { cmsContent: { home__title: stamp } },
     } }), res);
     return res;
   }
-  const stale = await publish(reviewed);
+  const stale = await publish(reviewedAt.getTime());
   assert.equal(stale.statusCode, 409);
   assert.equal(stale.body.error.code, 'stale-confirmation');
   assert.equal(db.writes.length, 0);
-  assert.equal((await publish(changed)).statusCode, 200);
+  const missing = await publish(undefined);
+  assert.equal(missing.statusCode, 409);
+  assert.equal((await publish(savedAt.getTime())).statusCode, 200);
   assert.equal(db.read('cmsContent', 'home__title').text, 'Replacement heading');
+});
+
+// Issue #1790: a second press, a second tab, or two presses at once publish
+// the draft once. The repeat finds it live and writes nothing.
+test('publishing the same draft again, or twice at once, publishes it once', async () => {
+  const savedAt = new Date('2026-12-01T10:05:00Z');
+  const draft = { text: 'Heading', blockType: 'text', visible: true, status: 'dirty', updatedAt: savedAt };
+  const body = { collection: 'cmsContent', docIds: ['home__title'], reviewedAt: { cmsContent: { home__title: savedAt.getTime() } } };
+  const history = (db) => db.ids('cmsVersionHistory').length;
+
+  const db = makeFakeDb({ 'cmsContent_drafts/home__title': draft });
+  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
+  const first = fakeRes();
+  await handler(req({ body }), first);
+  const again = fakeRes();
+  await handler(req({ body }), again);
+  assert.deepEqual([first.statusCode, again.statusCode], [200, 200]);
+  assert.deepEqual(again.body.results.cmsContent.published, ['home__title']);
+  assert.equal(db.read('cmsContent', 'home__title').revision, 1);
+  assert.equal(history(db), 1);
+
+  const raced = makeFakeDb({ 'cmsContent_drafts/home__title': draft });
+  const racing = createCmsPublishHandler({ ...deps(raced), env: {} });
+  const a = fakeRes();
+  const b = fakeRes();
+  await Promise.all([racing(req({ body }), a), racing(req({ body }), b)]);
+  assert.deepEqual([a.statusCode, b.statusCode], [200, 200]);
+  assert.deepEqual(a.body.results.cmsContent.published, ['home__title']);
+  assert.deepEqual(b.body.results.cmsContent.published, ['home__title']);
+  assert.equal(raced.read('cmsContent', 'home__title').revision, 1);
+  assert.equal(history(raced), 1);
 });
 
 test('menu order changes only positions, even if a page editor saves with an older order', async () => {
@@ -120,8 +154,10 @@ test('menu order changes only positions, even if a page editor saves with an old
   assert.equal(res.statusCode, 200);
   assert.deepEqual(db.read('cmsPages', 'page'), { ...livePage, order: 2 });
   assert.deepEqual(db.read('cmsPages', 'link'), { ...liveLink, order: 0 });
-  assert.deepEqual(db.read('cmsPages_drafts', 'page'), { ...draftPage, order: 2 });
-  assert.deepEqual(db.read('cmsPages_drafts', 'future'), { ...draftOnly, order: 1 });
+  // A moved draft carries a new stamp, so a publish bound to the old one stops (#1790).
+  const moved = { updatedAt: new Date(NOW), updatedBy: ADMIN.email };
+  assert.deepEqual(db.read('cmsPages_drafts', 'page'), { ...draftPage, order: 2, ...moved });
+  assert.deepEqual(db.read('cmsPages_drafts', 'future'), { ...draftOnly, order: 1, ...moved });
   assert.equal(db.read('cmsPages', 'future'), undefined);
   assert.equal(db.read('cmsPages_drafts', 'link'), undefined);
   assert.equal(db.read('config', 'event').comingSoon, true);
@@ -137,6 +173,35 @@ test('menu order changes only positions, even if a page editor saves with an old
   await writeDraft({ db, collection: 'cmsPages', docId: 'page', fields: { label: 'Newer edit', order: 0 }, actor: ADMIN, now });
   assert.equal(db.read('cmsPages_drafts', 'page').order, 2);
   assert.equal(db.read('cmsPages_drafts', 'page').label, 'Newer edit');
+});
+
+// Issue #1790: a menu order that is already in place is the same success
+// with nothing written, and a reorder made in another tab is not
+// overwritten unseen. The browser sends the positions it showed.
+test('menu order already in place writes nothing; a changed order is refused when the shown one is sent', async () => {
+  const seed = {
+    'cmsPages/a': { order: 0, revision: 1 }, 'cmsPages/b': { order: 1, revision: 1 },
+    'cmsPages_drafts/a': { order: 0, status: 'clean', basedOnRevision: 1 },
+  };
+  const shown = { live: { a: 0, b: 1 }, drafts: { a: 0 } };
+  const db = makeFakeDb(seed);
+  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
+  const same = fakeRes();
+  await handler(req({ body: { menuOrder: ['a', 'b'], requestId: REQUEST_ID, reviewedOrder: shown } }), same);
+  assert.equal(same.statusCode, 200);
+  assert.deepEqual(same.body, { queueId: null, status: 'done', results: {} });
+  assert.equal(db.writes.length, 0);
+
+  const stale = fakeRes();
+  await handler(req({ body: { menuOrder: ['b', 'a'], requestId: REQUEST_ID, reviewedOrder: { ...shown, live: { a: 1, b: 0 } } } }), stale);
+  assert.equal(stale.statusCode, 409);
+  assert.equal(stale.body.error.code, 'stale-confirmation');
+  assert.equal(db.writes.length, 0);
+
+  const moved = fakeRes();
+  await handler(req({ body: { menuOrder: ['b', 'a'], requestId: REQUEST_ID, reviewedOrder: shown } }), moved);
+  assert.equal(moved.statusCode, 200);
+  assert.equal(db.read('cmsPages', 'a').order, 1);
 });
 
 test('menu order refuses an incomplete list before changing any page', async () => {
@@ -664,6 +729,32 @@ test('a docId with no draft publishes nothing, so it needs no parent', async () 
   );
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body.results.cmsSchedule.skipped, [{ docId: 'session-clinic', reason: 'no-draft' }]);
+});
+
+// Issue #1790: a resume publishes only the drafts the admin reviewed when
+// the publish started; the row keeps their stamps.
+test('a resume refuses a draft edited since the stamps on the row, then publishes the reviewed one', async () => {
+  const savedAt = new Date('2026-12-01T10:05:00Z');
+  const db = makeFakeDb({
+    'cmsContent_drafts/a': { text: 'Edited later', blockType: 'text', visible: true, status: 'dirty', updatedAt: new Date('2026-12-01T11:00:00Z') },
+    'cmsPublishQueue/q1': {
+      status: 'failed', request: { cmsContent: ['a'] }, progress: {},
+      reviewedAt: { cmsContent: { a: savedAt.getTime() } },
+    },
+  });
+  const handler = createCmsPublishHandler({ ...deps(db), env: {} });
+  const stale = fakeRes();
+  await handler(req({ body: { queueId: 'q1' } }), stale);
+  assert.equal(stale.statusCode, 409);
+  assert.equal(stale.body.error.code, 'stale-confirmation');
+  assert.equal(db.read('cmsPublishQueue', 'q1').status, 'failed');
+  assert.equal(db.read('cmsContent', 'a'), undefined);
+
+  await db.collection('cmsContent_drafts').doc('a').set({ text: 'Reviewed', blockType: 'text', visible: true, status: 'dirty', updatedAt: savedAt });
+  const resumed = fakeRes();
+  await handler(req({ body: { queueId: 'q1' } }), resumed);
+  assert.equal(resumed.statusCode, 200);
+  assert.equal(db.read('cmsContent', 'a').text, 'Reviewed');
 });
 
 test('a resume re-checks the parent rule against the world as it is now', async () => {

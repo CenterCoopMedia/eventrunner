@@ -53,6 +53,10 @@ test('one transaction unlinks sessions, drafts, the account, and both documents'
   assert.deepEqual(db.read('cmsSchedule', 'sess-2').speakerIds, []);
   assert.deepEqual(db.read('cmsSchedule', 'sess-3').speakerIds, []);
   assert.deepEqual(db.read('cmsSchedule_drafts', 'sess-4').speakerIds, []);
+  // The draft's stamp moves with its content (#1790); the live session has none.
+  assert.equal(db.read('cmsSchedule_drafts', 'sess-4').updatedAt.getTime(), NOW());
+  assert.equal(db.read('cmsSchedule_drafts', 'sess-4').updatedBy, ACTOR.email);
+  assert.equal(db.read('cmsSchedule', 'sess-1').updatedAt, undefined);
   assert.equal(db.read('users', 'u1').speakerId, null);
   assert.equal(db.read('speakers_public', 's1'), undefined);
   assert.equal(db.read('speakers', 's1'), undefined);

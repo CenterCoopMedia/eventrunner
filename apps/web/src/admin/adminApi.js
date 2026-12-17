@@ -38,7 +38,7 @@ export class AdminApiError extends Error {
     // top-level queueId, and resuming with { queueId } is what makes the
     // re-run skip the chunks that already committed (functions/src/cms/
     // publish.cjs). Dropping it here would turn every retry into a fresh
-    // publish that re-publishes committed docs and double-bumps revisions,
+    // publish with its own queue row, leaving the failed row unresumed,
     // so it is carried on the error rather than normalized away.
     this.queueId = queueId;
     // mediaDelete refuses an in-use asset with 409 plus the list of

@@ -23,7 +23,7 @@
  */
 
 const { draftCollectionFor } = require('./blockTypes.cjs');
-const { requireConfirmationWhenSent } = require('../core/confirmation.cjs');
+const { ConfirmationConflict } = require('../core/confirmation.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
 const {
@@ -358,6 +358,25 @@ function isPreconditionFailure(err) {
 }
 
 /** Firestore Timestamp-or-fake equality for snapshot updateTimes. */
+/**
+ * A draft's `updatedAt` as milliseconds, or null. The browser reads the same
+ * field from its live snapshot and sends it back as the stamp of what the
+ * admin reviewed (#1790); the two compare as plain numbers.
+ */
+function draftStamp(draft) {
+  const at = draft?.updatedAt;
+  if (at instanceof Date) return at.getTime();
+  return typeof at?.toMillis === 'function' ? at.toMillis() : null;
+}
+
+/**
+ * A clean draft whose revision is the live one is already published: a
+ * repeat publish of it changes nothing, so it writes nothing (#1790).
+ */
+function isAlreadyLive(draft, live) {
+  return draft?.status === 'clean' && typeof live?.revision === 'number' && draft.basedOnRevision === live.revision;
+}
+
 function sameUpdateTime(a, b) {
   if (a == null || b == null) return false;
   return typeof a.isEqual === 'function' ? a.isEqual(b) : a === b;
@@ -406,7 +425,7 @@ function remainingPublishIds(docIds, progress) {
  * @returns {Promise<{ published: string[], skipped: Array<{docId: string, reason: string}>,
  *                     chunksCommitted: number }>}
  */
-async function publishDocs({ db, collection, docIds, actor, now = Date.now, queueRef, expectedVersions }) {
+async function publishDocs({ db, collection, docIds, actor, now = Date.now, queueRef, reviewedAt }) {
   const draftCol = draftCollectionFor(collection);
   await ensurePendingCounts({ db, now });
   const metaRef = pendingCountsRef(db);
@@ -441,8 +460,13 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       const liveRefs = chunkIds.map((id) => db.collection(collection).doc(id));
       const draftSnaps = await db.getAll(...draftRefs);
       const liveSnaps = await db.getAll(...liveRefs);
-      if (expectedVersions) {
-        draftSnaps.forEach((snap, j) => requireConfirmationWhenSent(expectedVersions[chunkIds[j]], draftRefs[j].path, snap.data()));
+      const alreadyLive = chunkIds.filter((id, j) => draftSnaps[j].exists
+        && isAlreadyLive(draftSnaps[j].data(), liveSnaps[j].exists ? liveSnaps[j].data() : null));
+      // A draft that changed since the admin reviewed it is not published
+      // (#1790): the browser sends each draft's `updatedAt` from its view.
+      if (reviewedAt && chunkIds.some((id, j) => draftSnaps[j].exists && !alreadyLive.includes(id)
+        && draftStamp(draftSnaps[j].data()) !== reviewedAt[id])) {
+        throw new ConfirmationConflict();
       }
 
       const batch = db.batch();
@@ -456,7 +480,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       // A doc with no live revision resumes from its history (see below).
       // Those lookups run together here, not one after another in the loop.
       const historyRevisions = new Map(await Promise.all(chunkIds
-        .filter((docId, j) => draftSnaps[j].exists && !conflicted(docId, j)
+        .filter((docId, j) => draftSnaps[j].exists && !alreadyLive.includes(docId) && !conflicted(docId, j)
           && !(liveSnaps[j].exists && typeof liveSnaps[j].data()?.revision === 'number'))
         .map(async (docId) => [docId, await maxHistoryRevision({ db, docPath: `${collection}/${docId}` })])));
       for (let j = 0; j < chunkIds.length; j += 1) {
@@ -465,6 +489,9 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
           attemptSkipped.push({ docId, reason: 'no-draft' });
           continue;
         }
+        // Checked before a conflict: a concurrent publish of the same draft
+        // fails this attempt's precondition, and the retry finds it live.
+        if (alreadyLive.includes(docId)) continue;
         if (conflicted(docId, j)) {
           // An editor saved between our earlier read and its failed commit.
           // Leave the newer draft dirty rather than publishing content the
@@ -548,7 +575,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
           {
             progress: {
               [collection]: {
-                published: [...published, ...chunkPublished],
+                published: [...published, ...chunkPublished, ...alreadyLive],
                 skipped: [...skipped, ...attemptSkipped],
                 chunksCommitted: chunksCommitted + 1,
               },
@@ -562,7 +589,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       try {
         if (token && chunkPublished.length > 0) bindToSectionToken(batch, token, offSections ? { offSections } : {});
         if (chunkPublished.length > 0 || queueRef) await batch.commit();
-        published.push(...chunkPublished);
+        published.push(...chunkPublished, ...alreadyLive);
         skipped.push(...attemptSkipped);
         chunksCommitted += 1;
         break;
@@ -578,7 +605,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
         // The retry drops documents already classified as missing or
         // conflicted, so retain those verdicts for the final result.
         skipped.push(...attemptSkipped);
-        chunkIds = keptIds;
+        chunkIds = [...keptIds, ...alreadyLive];
       }
     }
   }
@@ -622,6 +649,8 @@ module.exports = {
   listDirty,
   publishDocs,
   remainingPublishIds,
+  draftStamp,
+  isAlreadyLive,
   ensurePendingCounts,
   logAdminAction,
   contentFieldsOf,

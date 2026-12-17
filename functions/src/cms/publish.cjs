@@ -30,10 +30,10 @@
 
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed } = require('../core/errors.cjs');
-const { confirmationVersion, matchesConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { confirmationVersion, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('./blockTypes.cjs');
 const { syncSectionContent } = require('./sectionVisibility.cjs');
-const { listDirty, publishDocs, remainingPublishIds, logAdminAction, isValidDocId, isAlreadyExistsError, internals } = require('./store.cjs');
+const { listDirty, publishDocs, remainingPublishIds, logAdminAction, isValidDocId, isAlreadyExistsError, draftStamp, isAlreadyLive, internals } = require('./store.cjs');
 const { publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier } = require('./publisher.cjs');
 const { runMediaReplacement } = require('../media/replace.cjs');
 const { checkSchedulePublishSet } = require('../schedule/sessions.cjs');
@@ -50,20 +50,30 @@ function countPlannedChunks(request) {
   ), 0);
 }
 
-async function draftVersionsMatch(db, request, versions) {
-  if (!versions || typeof versions !== 'object' || Array.isArray(versions)) return false;
-  const entries = Object.entries(request);
-  if (Object.keys(versions).length !== entries.length) return false;
-  for (const [collection, ids] of entries) {
-    const expected = versions[collection];
-    if (!expected || typeof expected !== 'object' || Array.isArray(expected) ||
-        Object.keys(expected).length !== ids.length || ids.some((id) => !Object.hasOwn(expected, id) ||
-          typeof expected[id] !== 'string' || !/^[a-f0-9]{64}$/.test(expected[id]))) return false;
+/**
+ * Whether every draft in the request is the one the admin reviewed (#1790).
+ * `reviewed` holds each draft's `updatedAt` in milliseconds, per collection,
+ * as the browser read it. A draft that is already live passes: publishing it
+ * again changes nothing.
+ */
+async function draftStampsMatch(db, request, reviewed) {
+  if (!reviewed || typeof reviewed !== 'object' || Array.isArray(reviewed)) return false;
+  for (const [collection, ids] of Object.entries(request)) {
+    const stamps = reviewed[collection];
+    if (!stamps || typeof stamps !== 'object' || Array.isArray(stamps)) return false;
     const drafts = db.collection(draftCollectionFor(collection));
+    const lives = db.collection(collection);
     for (let start = 0; start < ids.length; start += internals.DOCS_PER_CHUNK) {
       const chunk = ids.slice(start, start + internals.DOCS_PER_CHUNK);
-      const snaps = await db.getAll(...chunk.map((id) => drafts.doc(id)));
-      if (snaps.some((snap, index) => !snap.exists || !matchesConfirmationWhenSent(expected[chunk[index]], snap.ref.path, snap.data()))) return false;
+      const draftSnaps = await db.getAll(...chunk.map((id) => drafts.doc(id)));
+      const liveSnaps = await db.getAll(...chunk.map((id) => lives.doc(id)));
+      const changed = chunk.some((id, index) => {
+        if (!draftSnaps[index].exists) return false;
+        const draft = draftSnaps[index].data();
+        if (isAlreadyLive(draft, liveSnaps[index].exists ? liveSnaps[index].data() : null)) return false;
+        return draftStamp(draft) !== stamps[id];
+      });
+      if (changed) return false;
     }
   }
   return true;
@@ -154,7 +164,7 @@ function createCmsPublishHandler({
     const actor = await gateAdminPost({ auth, db, getConfig }, req, res);
     if (!actor) return;
 
-    const { queueId, requestId, mediaReplacement, menuOrder, expectedVersion } = req.body || {};
+    const { queueId, requestId, mediaReplacement, menuOrder, reviewedOrder } = req.body || {};
     if (requestId !== undefined) {
       if (queueId !== undefined) return badRequest(res, 'Use queueId alone to resume a publish.');
       if (typeof requestId !== 'string' || requestId.length !== 36 || !REQUEST_ID_PATTERN.test(requestId)) {
@@ -168,7 +178,7 @@ function createCmsPublishHandler({
       }
       return publishMenuOrder({
         db, ids: menuOrder, queueRef: db.collection('cmsPublishQueue').doc(requestId),
-        actor, now, log, res, publish: publishSnapshot, expectedVersion,
+        actor, now, log, res, publish: publishSnapshot, reviewedOrder,
       });
     }
     const replace = (queueRef, body) => runMediaReplacement({
@@ -183,7 +193,7 @@ function createCmsPublishHandler({
 
     let queueRef;
     let request;
-    let expectedVersions;
+    let reviewedAt;
     if (queueId !== undefined) {
       // Resume: the stored request is authoritative; progress on the row
       // makes the re-run skip whatever already committed.
@@ -211,7 +221,7 @@ function createCmsPublishHandler({
         );
       }
       request = row.request;
-      expectedVersions = row.expectedVersions;
+      reviewedAt = row.reviewedAt;
       if (!request || typeof request !== 'object') {
         return badRequest(res, 'That queue row has no stored request to resume.');
       }
@@ -221,14 +231,11 @@ function createCmsPublishHandler({
         const current = await tx.get(queueRef);
         const { status, progress } = current.data() || {};
         if (status === 'running' || status === 'done') return { status };
-        if (expectedVersions !== undefined) {
+        if (reviewedAt !== undefined) {
           const remaining = Object.fromEntries(Object.entries(request)
             .map(([collection, ids]) => [collection, remainingPublishIds(ids, progress?.[collection])])
             .filter(([, ids]) => ids.length));
-          const versions = Object.fromEntries(Object.entries(remaining).map(([collection, ids]) => [
-            collection, Object.fromEntries(ids.map((id) => [id, expectedVersions[collection][id]])),
-          ]));
-          if (!await draftVersionsMatch(db, remaining, versions)) return { status: 'stale' };
+          if (!await draftStampsMatch(db, remaining, reviewedAt)) return { status: 'stale' };
         }
         const cmsSchedule = remainingPublishIds(request.cmsSchedule ?? [], progress?.cmsSchedule);
         const refusal = await structuralRefusal({ db }, { cmsSchedule });
@@ -257,8 +264,8 @@ function createCmsPublishHandler({
       const resolved = await resolveRequest({ db }, req.body);
       if (!resolved.ok) return badRequest(res, resolved.message);
       request = resolved.request;
-      expectedVersions = req.body?.expectedVersions;
-      if (expectedVersions !== undefined && !await draftVersionsMatch(db, request, expectedVersions)) {
+      reviewedAt = req.body?.reviewedAt;
+      if (reviewedAt !== undefined && !await draftStampsMatch(db, request, reviewedAt)) {
         const conflict = new ConfirmationConflict();
         return sendError(res, conflict.status, conflict.code, conflict.message);
       }
@@ -276,7 +283,7 @@ function createCmsPublishHandler({
         await queueRef.create({
           status: 'running',
           request,
-          ...(expectedVersions === undefined ? {} : { expectedVersions }),
+          ...(reviewedAt === undefined ? {} : { reviewedAt }),
           progress: {},
           plannedChunks: countPlannedChunks(request),
           requestedBy: actor.email,
@@ -298,7 +305,7 @@ function createCmsPublishHandler({
       // section token (sectionVisibility.cjs).
       const ordered = Object.entries(request).sort(([a], [b]) => Number(b === 'cmsPages') - Number(a === 'cmsPages'));
       for (const [collection, docIds] of ordered) {
-        results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, expectedVersions: expectedVersions?.[collection] });
+        results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, reviewedAt: reviewedAt?.[collection] });
         if (collection === 'cmsPages') await syncSectionContent({ db });
       }
     } catch (err) {
