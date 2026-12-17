@@ -59,11 +59,13 @@ const SPANISH = {
       '<p>Pedido: {{order_reference}}<br>Entradas: {{ticket_count}}{{#if add_ons}}<br>Extras: {{add_ons}}{{/if}}<br>Total: {{total_amount}}</p>',
       '<p><a href="{{cta_url}}">Consulta el pedido y tus entradas</a></p>',
       '<p>Cada asistente debe iniciar sesión con el correo asociado a su entrada para reclamarla. Si hubo un pago, Stripe envía el recibo por separado.</p>',
+      '{{#if profile_url}}<p>Después de reclamar su entrada, cada asistente puede crear su perfil para que los demás asistentes sepan quién es. <a href="{{profile_url}}">Crea tu perfil de asistente</a></p>{{/if}}',
     ],
     text: [
       'Tu pedido para {{event_name}} está confirmado.', '', 'Pedido: {{order_reference}}',
       'Entradas: {{ticket_count}}{{#if add_ons}}\nExtras: {{add_ons}}{{/if}}', 'Total: {{total_amount}}', '', 'Consulta el pedido y tus entradas: {{cta_url}}', '',
       'Cada asistente debe iniciar sesión con el correo asociado a su entrada para reclamarla. Si hubo un pago, Stripe envía el recibo por separado.',
+      '{{#if profile_url}}\nDespués de reclamar su entrada, cada asistente puede crear su perfil para que los demás asistentes sepan quién es.\nCrea tu perfil de asistente: {{profile_url}}{{/if}}',
     ],
   }),
   'ticket.payment_processing': spanish({
@@ -102,12 +104,14 @@ const SPANISH = {
       '<p><a href="{{cta_url}}">Inicia sesión y reclama tu entrada</a></p>',
       '<p>Referencia del pedido: {{order_reference}}. Usa este correo para iniciar sesión. La referencia por sí sola no da acceso a tu entrada.</p>',
       '<p>Después de reclamarla, abre Mis entradas para ver o imprimir tu entrada.</p>',
+      '{{#if profile_url}}<p>Luego crea tu perfil para que los demás asistentes sepan quién eres. <a href="{{profile_url}}">Crea tu perfil de asistente</a></p>{{/if}}',
     ],
     text: [
       'Hola{{#if first_name}}, {{first_name}}{{/if}}:', '', 'Entradas para {{event_name}} asignadas a este correo: {{ticket_count}}.{{#if add_ons}} Extras: {{add_ons}}.{{/if}}', '',
       'Inicia sesión y reclama tu entrada: {{cta_url}}', '', 'Referencia del pedido: {{order_reference}}.',
       'Usa este correo para iniciar sesión. La referencia por sí sola no da acceso a tu entrada.',
       'Después de reclamarla, abre Mis entradas para ver o imprimir tu entrada.',
+      '{{#if profile_url}}\nLuego crea tu perfil para que los demás asistentes sepan quién eres.\nCrea tu perfil de asistente: {{profile_url}}{{/if}}',
     ],
   }),
   'changeRequest.received': changeNotice('Recibimos tu solicitud de cambio para {{event_name}}', 'Recibimos tu solicitud de cambio. El equipo del evento la revisará.'),

@@ -35,6 +35,9 @@ test('confirmation replay sends one purchaser confirmation and one distinct atte
   assert.match(sent[0].text, /View your order and ticket information: https:\/\/event\.example\.org\/tickets\/status\?orderId=order-1/);
   assert.doesNotMatch(sent[1].text, /100\.00|buyer@example/);
   assert.match(sent[1].text, /ticket\/claim\?order=order-1/);
+  assert.match(sent[0].text, /each attendee can set up a profile[^]*Set up your attendee profile: https:\/\/event\.example\.org\/profile/);
+  assert.ok(sent[1].html.includes('<a href="https://event.example.org/profile">Set up your attendee profile</a>'));
+  assert.ok(sent[1].text.indexOf('Set up your attendee profile') > sent[1].text.indexOf('Sign in and claim your ticket'));
   const logs = await db.collection('sent_emails').get();
   assert.equal(logs.size, 2);
   assert.ok(logs.docs.every((snap) => snap.data().bodyStored === false));
@@ -141,6 +144,8 @@ test('ticket confirmations use the purchaser and assigned attendee languages sep
   assert.equal(sent[1].subject, 'A ticket is ready for you at Synthetic conference');
   assert.ok(sent[1].html.includes(`href="${mountedEnv.EVENT_PUBLIC_URL}/ticket/claim?order=order-1"`));
   assert.ok(sent[1].text.includes(`${mountedEnv.EVENT_PUBLIC_URL}/ticket/claim?order=order-1`));
+  assert.ok(sent[0].html.includes(`href="${mountedEnv.EVENT_PUBLIC_URL}/profile?lang=es"`));
+  assert.ok(sent[1].text.includes(`Set up your attendee profile: ${mountedEnv.EVENT_PUBLIC_URL}/profile\n`));
   assert.doesNotMatch(sent[1].text, /lang=es/);
 });
 
