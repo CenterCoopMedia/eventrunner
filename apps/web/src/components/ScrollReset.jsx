@@ -83,9 +83,11 @@
 // NOTHING ANIMATES, IN ANY MOTION SETTING — lib/scrollToTop.js states why,
 // and both this and the back-to-top control go through it so there is one
 // answer rather than two.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
-import { scrollToElement, scrollToTop } from '../lib/scrollToTop.js';
+import { scrollToElement, scrollToPosition, scrollToTop } from '../lib/scrollToTop.js';
+import { needsNetworkDocument } from '../lib/offlineRoutes.js';
+import { observeSize } from '../lib/observeSize.js';
 
 /**
  * How long a fragment is given to appear before it is treated as naming
@@ -204,9 +206,100 @@ export function movesReader(state, navigationType, samePage) {
   return true;
 }
 
+const USER_SCROLL_INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+
+function readSavedOffset(entry) {
+  try {
+    return Number(window.sessionStorage.getItem(entry));
+  } catch {
+    return 0;
+  }
+}
+
+function usePublicScrollHistory({ pathname, search, hash, key }, navigationType) {
+  const offsets = useRef(new Map());
+  useLayoutEffect(() => {
+    if (hash || needsNetworkDocument(pathname, search)) return undefined;
+    const onEntry = () => (window.history.state?.key ?? 'default') === key;
+    const entry = `eventrunner:scroll:${import.meta.env.BASE_URL}:${key}:${pathname}`;
+    const documentNavigation = window.performance.getEntriesByType?.('navigation')[0]?.type;
+    const saved = offsets.current.get(entry) ?? (
+      documentNavigation === 'reload' || documentNavigation === 'back_forward' ? readSavedOffset(entry) : 0
+    );
+    let pending = navigationType === 'POP' && Number.isFinite(saved) && saved > 0;
+    let observer;
+    let reader;
+
+    function stopRestoring() {
+      pending = false;
+      observer?.disconnect();
+      reader?.stop();
+      for (const type of USER_SCROLL_INPUT) window.removeEventListener(type, cancelRestoring);
+    }
+
+    function restore() {
+      if (!pending || !onEntry()) return;
+      const scroller = document.scrollingElement ?? document.documentElement;
+      if (scroller.scrollHeight - scroller.clientHeight < saved) return;
+      stopRestoring();
+      if (window.scrollY !== saved) scrollToPosition(saved);
+      offsets.current.set(entry, saved);
+    }
+
+    function remember() {
+      if (!pending && onEntry()) offsets.current.set(entry, window.scrollY);
+    }
+
+    function cancelRestoring() {
+      stopRestoring();
+      remember();
+    }
+
+    function persist() {
+      // The browser may have taken its history snapshot before pagehide.
+      // Save earlier entries too, since a reload clears this document's map.
+      if (onEntry() && !pending && !offsets.current.has(entry)) remember();
+      try {
+        for (const [savedEntry, offset] of offsets.current) {
+          window.sessionStorage.setItem(savedEntry, String(offset));
+        }
+      } catch {
+        // The browser's own restoration and the in-document history still work.
+      }
+    }
+
+    function persistWhenHidden() {
+      if (document.hidden) persist();
+    }
+
+    if (pending) {
+      restore();
+      if (pending) {
+        reader = watchReaderScroll(cancelRestoring);
+        observer = observeSize(document.body, () => {
+          reader.record();
+          restore();
+        });
+        for (const type of USER_SCROLL_INPUT) window.addEventListener(type, cancelRestoring, { passive: true });
+      }
+    }
+    window.addEventListener('scroll', remember, { passive: true });
+    window.addEventListener('pagehide', persist);
+    document.addEventListener('visibilitychange', persistWhenHidden);
+    return () => {
+      stopRestoring();
+      window.removeEventListener('scroll', remember);
+      window.removeEventListener('pagehide', persist);
+      document.removeEventListener('visibilitychange', persistWhenHidden);
+    };
+  }, [pathname, search, hash, key, navigationType]);
+}
+
 export default function ScrollReset() {
-  const { pathname, hash, key, state } = useLocation();
+  const location = useLocation();
+  const { pathname, hash, key, state } = location;
   const navigationType = useNavigationType();
+  usePublicScrollHistory(location, navigationType);
   // The navigation this effect last ran for, and whether it was a move
   // within one page. Keyed on the location key rather than recomputed every
   // run, so an effect that re-runs for the SAME navigation — which is what

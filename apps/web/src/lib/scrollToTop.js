@@ -19,11 +19,16 @@
 
 /** Scroll the window to the top. Safe to call on a host with no scroller. */
 export function scrollToTop(view = typeof window === 'undefined' ? undefined : window) {
+  scrollToPosition(0, view);
+}
+
+/** Move the document to a saved vertical offset without animation. */
+export function scrollToPosition(top, view = typeof window === 'undefined' ? undefined : window) {
   if (!view || typeof view.scrollTo !== 'function') return;
   try {
-    view.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    view.scrollTo({ top, left: 0, behavior: 'instant' });
   } catch {
-    view.scrollTo(0, 0);
+    view.scrollTo(0, top);
   }
 }
 
