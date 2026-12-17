@@ -63,7 +63,6 @@
  */
 
 const { requireAdmin, verifyAuthToken } = require('../core/auth.cjs');
-const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction, isValidDocId, isAlreadyExistsError } = require('../cms/store.cjs');
@@ -167,7 +166,7 @@ function isoOrNull(value) {
  *                     speaker: object, expiresAt: Date } |
  *                    { ok: false, status: number, code: string, message: string }>}
  */
-async function applyMintInvite({ db, speakerId, inviteType, mode, actor, now = Date.now, expectedVersion, resendsSeen }) {
+async function applyMintInvite({ db, speakerId, inviteType, mode, actor, now = Date.now, resendsSeen }) {
   if (!isValidDocId(speakerId)) {
     return { ok: false, status: 400, code: 'bad-request', message: 'speakerId: required' };
   }
@@ -203,7 +202,6 @@ async function applyMintInvite({ db, speakerId, inviteType, mode, actor, now = D
         throw err;
       }
       const stored = snap.data();
-      requireConfirmationWhenSent(expectedVersion, speakerRef.path, stored);
 
       const email = typeof stored.email === 'string' ? stored.email.trim() : '';
       if (!email) {
@@ -439,15 +437,17 @@ async function sendInviteEmail({
  * @param {{ db: object, speakerId: unknown, actor: { uid: string, email: string },
  *           now?: () => number }} args
  */
-async function applyCancelInvite({ db, speakerId, actor, now = Date.now, expectedVersion }) {
+async function applyCancelInvite({ db, speakerId, actor, now = Date.now }) {
   if (!isValidDocId(speakerId)) {
     return { ok: false, status: 400, code: 'bad-request', message: 'speakerId: required' };
   }
   const at = new Date(now());
   const speakerRef = db.collection(SPEAKERS).doc(speakerId);
 
+  let already = false;
   try {
     await db.runTransaction(async (tx) => {
+      already = false;
       const snap = await tx.get(speakerRef);
       if (!snap.exists) {
         const err = new Error('NOT_FOUND');
@@ -455,7 +455,12 @@ async function applyCancelInvite({ db, speakerId, actor, now = Date.now, expecte
         throw err;
       }
       const stored = snap.data();
-      requireConfirmationWhenSent(expectedVersion, speakerRef.path, stored);
+      // Already cancelled: the speaker is back to draft, so a repeated press
+      // gets the same success and writes nothing (#1790).
+      if (stored.status === 'draft') {
+        already = true;
+        return;
+      }
       if (stored.status !== 'invited') {
         const err = new Error('BAD_STATUS');
         err.conflict = {
@@ -480,7 +485,7 @@ async function applyCancelInvite({ db, speakerId, actor, now = Date.now, expecte
     if (err?.conflict) return { ok: false, ...err.conflict };
     throw err;
   }
-  return { ok: true, speakerId, status: 'draft' };
+  return { ok: true, speakerId, status: 'draft', already };
 }
 
 /**
@@ -817,8 +822,8 @@ function createResendSpeakerInviteHandler({ db, auth, getConfig, sendEmail, now 
  * @returns {Promise<{ ok: true, minted: object } |
  *   { ok: false, stage: 'mint'|'send', status: number, code: string, message: string, retryAfterMs?: number }>}
  */
-async function inviteSpeaker({ db, getConfig, sendEmail, speakerId, inviteType, mode, actor, now, log, expectedVersion, resendsSeen }) {
-  const minted = await applyMintInvite({ db, speakerId, inviteType, mode, actor, now, expectedVersion, resendsSeen });
+async function inviteSpeaker({ db, getConfig, sendEmail, speakerId, inviteType, mode, actor, now, log, resendsSeen }) {
+  const minted = await applyMintInvite({ db, speakerId, inviteType, mode, actor, now, resendsSeen });
   if (!minted.ok) return { ...minted, stage: 'mint' };
   // Another press already sent this round's invitation; its link is the live one.
   if (minted.alreadyResent) return { ok: true, minted };
@@ -909,11 +914,9 @@ async function runInviteSend({ db, getConfig, sendEmail, now, log, req, res, act
   try {
     result = await inviteSpeaker({
       db, getConfig, sendEmail, speakerId: req.body?.speakerId, inviteType, mode, actor, now, log,
-      expectedVersion: req.body?.expectedVersion,
       resendsSeen: req.body?.resendsSeen,
     });
   } catch (err) {
-    if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
     log.error(`${mode === 'send' ? 'sendSpeakerInvite' : 'resendSpeakerInvite'} failed`, err);
     return internal(res, 'The invitation could not be created. Keep this page open and contact support for help.');
   }
@@ -942,9 +945,8 @@ function createCancelSpeakerInviteHandler({ db, auth, getConfig, now = Date.now,
     if (!actor) return;
     let result;
     try {
-      result = await applyCancelInvite({ db, speakerId: req.body?.speakerId, actor, now, expectedVersion: req.body?.expectedVersion });
+      result = await applyCancelInvite({ db, speakerId: req.body?.speakerId, actor, now });
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('cancelSpeakerInvite failed', err);
       return internal(res, 'The invitation could not be cancelled. Keep this page open and contact support for help.');
     }
@@ -953,7 +955,7 @@ function createCancelSpeakerInviteHandler({ db, auth, getConfig, now = Date.now,
         ? notFound(res, result.message)
         : sendError(res, result.status, result.code, result.message);
     }
-    await logAdminAction({
+    if (!result.already) await logAdminAction({
       db,
       action: 'cancelSpeakerInvite',
       docPath: `${SPEAKERS}/${result.speakerId}`,

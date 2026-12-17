@@ -68,6 +68,18 @@ function stillNeeded(speaker) {
 
 const nameOf = (speaker) => speaker.displayName || 'Unnamed speaker';
 
+/**
+ * The stamp of the queued edits a row shows, in milliseconds (#1790). Apply
+ * and discard act only while the stored edits carry the same stamp, so a
+ * press never applies edits the speaker queued after the admin looked.
+ */
+function pendingEditsStamp(speaker) {
+  const at = speaker.pendingEditsAt;
+  if (typeof at?.toMillis === 'function') return at.toMillis();
+  if (at instanceof Date) return at.getTime();
+  return null;
+}
+
 export default function AdminSpeakersList({ creating = false }) {
   const { speakers, loading, error, findSpeaker } = useAdminSpeakers();
   const { rows: sessionRows, ready: sessionsReady, error: sessionsError } = useAdminSessions();
@@ -240,7 +252,7 @@ export default function AdminSpeakersList({ creating = false }) {
           : null}
         {pending ? (
           <>
-            {actionButton(speaker, 'apply', 'Apply changes', 'Applying…', (event) => run(event.currentTarget, 'apply', 'applySpeakerPendingEdits', speaker), primaryButtonClass)}
+            {actionButton(speaker, 'apply', 'Apply changes', 'Applying…', (event) => run(event.currentTarget, 'apply', 'applySpeakerPendingEdits', speaker, { pendingEditsAt: pendingEditsStamp(speaker) }), primaryButtonClass)}
             {/* The confirm button reports no press, so the wrapper notes
                 which copy it sits in. */}
             <span className="contents" onClickCapture={(event) => { discardFrom.current = event.currentTarget; }}>
@@ -252,7 +264,7 @@ export default function AdminSpeakersList({ creating = false }) {
                 busy={busy === `${speaker.id}:discard`}
                 busyLabel="Discarding…"
                 disabled={busy !== null}
-                onConfirm={() => run(discardFrom.current, 'discard', 'discardSpeakerPendingEdits', speaker)}
+                onConfirm={() => run(discardFrom.current, 'discard', 'discardSpeakerPendingEdits', speaker, { pendingEditsAt: pendingEditsStamp(speaker) })}
               />
             </span>
           </>

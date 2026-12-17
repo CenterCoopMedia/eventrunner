@@ -150,7 +150,7 @@ test.describe.serial('import records: a published speaker is never changed in pl
     expect(mailFileSize()).toBe(mailBefore);
 
     // Staff apply the change on the Speakers page; only now is it public.
-    const applied = await callFunction('applySpeakerPendingEdits', { speakerId }, token);
+    const applied = await callFunction('applySpeakerPendingEdits', { speakerId, pendingEditsAt: speaker.pendingEditsAt?.toMillis() ?? null }, token);
     expect(applied.status).toBe(200);
     await expect.poll(async () => (await publicRef.get()).data()?.jobTitle, { timeout: 20_000 }).toBe('Placeholder title');
   });
