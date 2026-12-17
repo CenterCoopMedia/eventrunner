@@ -23,6 +23,9 @@ const motifs = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, 'design', 'tokens', 'motifs.json'), 'utf8'),
 );
 const indexCss = fs.readFileSync(path.resolve(here, '..', '..', 'index.css'), 'utf8');
+// The section mark is drawn only in the specimen book, so its rule lives in
+// the book's own stylesheet (#1992).
+const specimenCss = fs.readFileSync(path.resolve(here, '..', '..', 'pages', 'specimen', 'Specimen.css'), 'utf8');
 
 describe('Motif', () => {
   it('renders every declared slot and nothing else', () => {
@@ -48,7 +51,7 @@ describe('Motif', () => {
     // url() fill cannot inherit --color-ink-motif, so neither may appear.
     expect(indexCss).toMatch(/\.motif \{[^}]*background-color: rgb\(var\(--color-ink-motif-rgb\)\);/);
     for (const slot of MOTIF_SLOTS) {
-      expect(indexCss).toContain(`mask-image: var(--motif-${slot});`);
+      expect(slot === 'section-mark' ? specimenCss : indexCss).toContain(`mask-image: var(--motif-${slot});`);
     }
     const { container } = render(<Motif slot="empty-state" />);
     expect(container.querySelector('img')).toBeNull();

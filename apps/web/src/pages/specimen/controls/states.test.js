@@ -7,7 +7,7 @@
 // shipped rule draws --focus-ring-width, which is 3px — directly under a
 // table in the same section printing "Ring width 3px".
 //
-// So the forced focus state is one class in index.css that repeats the
+// So the forced focus state is one class in Specimen.css that repeats the
 // shipped declarations, and this file pins the two together. When it fails,
 // the fix is to make the class say what the rule says, never to change the
 // number the book prints.
@@ -28,13 +28,15 @@ import {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const INDEX_CSS = path.resolve(here, '..', '..', '..', 'index.css');
 const root = postcss.parse(fs.readFileSync(INDEX_CSS, 'utf8'), { from: INDEX_CSS });
+const SPECIMEN_CSS = path.resolve(here, '..', 'Specimen.css');
+const specimenStyles = postcss.parse(fs.readFileSync(SPECIMEN_CSS, 'utf8'), { from: SPECIMEN_CSS });
 const CAPTION_CSS = path.resolve(here, '..', '..', '..', 'components', 'media', 'captionedImageFigure.css');
 const captionStyles = postcss.parse(fs.readFileSync(CAPTION_CSS, 'utf8'), { from: CAPTION_CSS });
 
 /** Every declaration of one selector, as `prop: value` in source order. */
-function declarationsOf(selector) {
+function declarationsOf(selector, stylesheet = root) {
   const found = [];
-  root.walkRules((rule) => {
+  stylesheet.walkRules((rule) => {
     if (rule.selector !== selector) return;
     rule.walkDecls((decl) => found.push(`${decl.prop}: ${decl.value}`));
   });
@@ -90,7 +92,7 @@ describe('the forced focus ring', () => {
 
   it('draws exactly what the shipped :focus-visible rule draws', () => {
     const shipped = declarationsOf(':focus-visible');
-    const forced = declarationsOf(`.${FORCED_FOCUS}`);
+    const forced = declarationsOf(`.${FORCED_FOCUS}`, specimenStyles);
     expect(shipped.length).toBeGreaterThan(0);
     expect(forced).toEqual(shipped);
   });
@@ -98,7 +100,7 @@ describe('the forced focus ring', () => {
   it('reads the ring tokens the book prints beside it', () => {
     // The section prints --focus-ring-width and --focus-ring-offset in a
     // table over these cells, so the cells have to read those two.
-    const forced = declarationsOf(`.${FORCED_FOCUS}`).join('\n');
+    const forced = declarationsOf(`.${FORCED_FOCUS}`, specimenStyles).join('\n');
     expect(forced).toContain('var(--focus-ring-width)');
     expect(forced).toContain('var(--focus-ring-offset)');
   });

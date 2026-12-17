@@ -47,7 +47,7 @@ export function stateLabel(id) {
  * The forced focus ring.
  *
  * It is ONE CLASS, and that class repeats the shipped :focus-visible
- * declarations (`.focus-ring-forced` in index.css). It used to be a set of
+ * declarations (`.focus-ring-forced` in Specimen.css). It used to be a set of
  * outline utilities, and they drew a 2px ring at 2px offset while the rule
  * draws --focus-ring-width, which is 3px — under a table in this same
  * section printing "Ring width 3px". A book that draws a state the product

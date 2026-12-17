@@ -135,21 +135,6 @@
 }
 
 @layer components {
-  /* THE RING, DRAWN WITHOUT THE FOCUS. A printed page cannot focus a
-     control, so the specimen book draws the focus state by composing this
-     class. It repeats the two declarations the :focus-visible rule above
-     makes, and nothing else, so the book cannot show a ring the product
-     does not draw: the book used to force the state with `outline-2`,
-     which drew 2px under a table printing "Ring width 3px".
-     `pages/specimen/controls/states.test.js` pins the two together.
-
-     It never goes on a real control. A ring that is always on answers
-     "where am I" with "everywhere". */
-  .focus-ring-forced {
-    outline: var(--focus-ring-width) solid rgb(var(--color-accent-rgb));
-    outline-offset: var(--focus-ring-offset);
-  }
-
   /* The region scrolls, so it takes focus itself and shows the ring the
      rest of the site shows. It read a width of its own and a spacing step
      for its offset, which made it a second source for the one measurement
@@ -455,17 +440,6 @@
     max-inline-size: var(--stage-max);
     margin-inline: auto;
     padding-inline: var(--space-lg);
-  }
-  /* Running text and supporting content share one full-width track. */
-  .stage-split {
-    display: grid;
-    row-gap: var(--space-lg);
-  }
-  @media (min-width: 64rem) {
-    .stage-split {
-      grid-template-columns: minmax(0, 1fr);
-      align-items: start;
-    }
   }
 
   /* THE RULED ROW. Equal cells across the stage, each one a section with
@@ -1542,12 +1516,6 @@
     block-size: 8rem;
     inline-size: 100%;
     object-position: left center;
-  }
-  .motif--section-mark {
-    block-size: 1.25em;
-    inline-size: 1.25em;
-    -webkit-mask-image: var(--motif-section-mark);
-    mask-image: var(--motif-section-mark);
   }
   /* The nameplate mark is a box holding the drawing and, for a set that
      draws it apart, its tail (Motif.jsx). The box takes the size; both
