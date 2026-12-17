@@ -55,4 +55,21 @@ describe('page feature switches', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The setting was not saved. Try again.');
     expect(screen.getByRole('switch', { name: 'Public schedule' })).not.toBeChecked();
   });
+  it('asks before turning a switch off, naming it as this page does', async () => {
+    features = { ...features, sessionBookmarks: true };
+    render(<PlannerFeatureControls choices={choices} />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Save sessions' }));
+    expect(screen.getByRole('heading', { name: 'Turn off Save sessions?' })).toBeInTheDocument();
+    expect(call).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+    expect(call).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('switch', { name: 'Save sessions' }));
+    const confirm = screen.getByRole('button', { name: 'Turn it off' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(1));
+    expect(call).toHaveBeenCalledWith('updateFeatures', {
+      features: { changes: { sessionBookmarks: false }, expected: { sessionBookmarks: true } },
+    });
+  });
 });

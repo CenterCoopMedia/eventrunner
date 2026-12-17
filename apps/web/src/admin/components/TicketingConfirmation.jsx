@@ -57,9 +57,11 @@ export default function TicketingConfirmation({ title, children, confirmLabel, o
       first?.focus();
     }
   };
+  // The submit stops here: React bubbles a portal's events to the opener's
+  // React parents, and a dialog opened from inside a page form must not submit it.
   return (
     <dialog ref={dialogRef} className="ticketing-confirmation w-full max-w-2xl rounded-admin-panel border-admin-strong border-admin-rule-strong bg-admin-ground-raised p-md font-admin-ui text-admin-base text-admin-ink" aria-labelledby={headingId} aria-describedby={bodyId} onKeyDown={wrapTab} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
-      <form className="space-y-md" onSubmit={(event) => { event.preventDefault(); if (!busy) onConfirm(); }}>
+      <form className="space-y-md" onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); if (!busy) onConfirm(); }}>
         <h2 id={headingId} ref={headingRef} tabIndex={-1} className="text-admin-xl font-bold">{title}</h2>
         <div id={bodyId} className="space-y-sm">{children}</div>
         {measured ? <p role="status" aria-atomic="true" className="text-admin-sm text-admin-ink">{busy ? `${busyLabel}${stalled ? ` ${COUNT_STALLED_WORDS} You can keep waiting.` : ''}` : ''}</p> : null}

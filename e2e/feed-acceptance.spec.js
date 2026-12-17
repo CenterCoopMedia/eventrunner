@@ -74,6 +74,8 @@ test.describe.serial('attendee feed switch-on acceptance', () => {
     await operator.getByRole('switch', { name: 'Attendee directory', exact: true }).setChecked(enabled);
     await operator.getByRole('switch', { name: 'Attendee feed', exact: true }).setChecked(enabled);
     await operator.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save changes' }).click();
+    // A save that turns features off asks first and names them.
+    if (!enabled) await operator.getByRole('dialog', { name: 'Turn off 2 features?' }).getByRole('button', { name: 'Turn them off' }).click();
     await expect(operator.getByRole('status').filter({ hasText: 'Features saved.' })).toBeVisible();
     expect((await db.doc('config/features').get()).data()).toMatchObject({
       attendeeDirectory: enabled, socialFeed: enabled,

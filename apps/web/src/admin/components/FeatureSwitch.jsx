@@ -6,6 +6,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { FEATURE_CHOICES } from '../featureChoices.js';
 import { settingsConflict } from '../settingsChanges.js';
+import FeatureOffConfirmation from './FeatureOffConfirmation.jsx';
 import { Notice, SaveStatus } from './formControls.jsx';
 import Switch from './Switch.jsx';
 
@@ -18,6 +19,7 @@ export default function FeatureSwitch({ featureKeys }) {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
   const [awaiting, setAwaiting] = useState(null);
+  const [turningOff, setTurningOff] = useState(null);
   const ready = sources?.features === 'live';
 
   useEffect(() => {
@@ -25,6 +27,15 @@ export default function FeatureSwitch({ featureKeys }) {
   }, [features, awaiting]);
 
   async function change(featureKey, checked) {
+    if (!isOperator || !ready || awaiting) return;
+    if (!checked) {
+      setTurningOff(featureKey);
+      return;
+    }
+    await save(featureKey, checked);
+  }
+
+  async function save(featureKey, checked) {
     if (!isOperator || !ready || awaiting || !beginSave(true)) return;
     setError('');
     setSaved('');
@@ -69,6 +80,13 @@ export default function FeatureSwitch({ featureKeys }) {
       {isOperator && (!ready || awaiting) ? <AdminLoadingState recover quiet label="Loading the current settings…" /> : null}
       {error ? <Notice tone="error" message={error} /> : null}
       {saved ? <SaveStatus message={saved} /> : null}
+      {turningOff ? (
+        <FeatureOffConfirmation
+          labels={[FEATURE_CHOICES[turningOff].label]}
+          onConfirm={() => { setTurningOff(null); save(turningOff, false); }}
+          onClose={() => setTurningOff(null)}
+        />
+      ) : null}
     </div>
   );
 }

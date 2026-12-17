@@ -43,8 +43,26 @@ describe('in-page feature saves', () => {
     expect(custom).toBeEnabled();
     call.mockResolvedValueOnce({});
     fireEvent.click(custom);
+    // Turning a feature off asks first and saves nothing until confirmed.
+    expect(call).toHaveBeenCalledTimes(1);
+    const confirm = screen.getByRole('button', { name: 'Turn it off' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    expect(call).toHaveBeenCalledTimes(2);
     expect(call.mock.calls[1][1].features).toEqual({ changes: { customBadges: false }, expected: { customBadges: true } });
     await act(async () => {});
+  });
+
+  it('asks before turning a feature off and saves nothing on Go back', async () => {
+    call.mockResolvedValue({});
+    render(<FeatureSwitch featureKeys={['schedule']} />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Public schedule' }));
+    expect(screen.getByRole('heading', { name: 'Turn off Public schedule?' })).toBeInTheDocument();
+    expect(screen.getByText(/Public schedule turns off for everyone/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+    expect(screen.queryByRole('button', { name: 'Turn it off' })).toBeNull();
+    expect(call).not.toHaveBeenCalled();
+    expect(screen.getByRole('switch', { name: 'Public schedule' })).toBeChecked();
   });
 
   it('keeps the saved state and allows a retry when the server rejects a change', async () => {

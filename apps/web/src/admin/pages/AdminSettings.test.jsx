@@ -1138,9 +1138,30 @@ describe('feature flags', () => {
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/features' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Public schedule' }));
     saveEventSettings();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn it off' }));
     expect(await screen.findByText(/Features saved\./)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Public schedule' }));
     expect(screen.queryByText(/Features saved\./)).not.toBeInTheDocument();
+  });
+
+  it('asks before a save that turns features off, and saves nothing on Go back', async () => {
+    await renderAt('/admin/features');
+    await pushConfig('features', { schedule: true, speakers: true });
+    fireEvent.click(screen.getByRole('switch', { name: 'Public schedule' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Speaker directory' }));
+    saveEventSettings();
+    expect(screen.getByRole('heading', { name: 'Turn off 2 features?' })).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(
+      expect.arrayContaining(['Public schedule', 'Speaker directory']),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/features' }));
+    saveEventSettings();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn them off' }));
+    expect(await screen.findByText(/Features saved\./)).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
   it('keeps future schema keys visible in a fallback group without duplicating known features', async () => {
     const { featureGroupsFor } = await import('./AdminFeatureSettings.jsx');
@@ -1631,6 +1652,8 @@ describe('feature switches on the pages that use them', () => {
     expect(toggle).toBeChecked();
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/features' }));
     fireEvent.click(toggle);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Turn it off' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(bodyOf(1).features).toEqual({ changes: { [key]: false }, expected: { [key]: true } });
   });
