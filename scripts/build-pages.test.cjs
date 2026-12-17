@@ -1093,8 +1093,13 @@ test('a link to the github.io project address follows the configured address', (
     site: address,
   });
   const legacy = 'https://centercoopmedia.github.io/eventrunner/demo/#/specimen';
-  assert.equal(resolveFor(pagesSite({ PAGES_BASE_URL: legacy.slice(0, -'demo/#/specimen'.length) }))(legacy), legacy);
-  assert.equal(resolveFor(DEFAULT_SITE)(legacy), 'https://eventrunner.org/demo/#/specimen');
+  const current = 'https://eventrunner.org/demo/#/specimen';
+  const projectPath = pagesSite({ PAGES_BASE_URL: 'https://centercoopmedia.github.io/eventrunner/' });
+  assert.equal(resolveFor(projectPath)(legacy), legacy);
+  assert.equal(resolveFor(projectPath)(current), legacy);
+  assert.equal(resolveFor(DEFAULT_SITE)(legacy), current);
+  assert.equal(resolveFor(DEFAULT_SITE)(current), current);
+  assert.equal(resolveFor(CUSTOM_DOMAIN_SITE)(current), 'https://docs.eventrunner.org/demo/#/specimen');
   assert.equal(resolveFor(CUSTOM_DOMAIN_SITE)(legacy), 'https://docs.eventrunner.org/demo/#/specimen');
   assert.equal(
     resolveFor(CUSTOM_DOMAIN_SITE)('docs/handbook/faq.md'),

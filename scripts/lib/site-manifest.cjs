@@ -477,8 +477,8 @@ function buildRobotsTxt({ publicUrl, pages, features }) {
  * rather than origin-root-relative: a manifest is resolved against its OWN
  * url, not the document's, so an origin-root value (`/`, `/branding/…`)
  * is wrong the moment the manifest is not served from the domain root,
- * which the demo always is not (`/eventrunner/demo/manifest.webmanifest`
- * on GitHub Pages). `./` and a bare relative path resolve correctly
+ * which the demo always is not (`/demo/manifest.webmanifest`
+ * on eventrunner.org). `./` and a bare relative path resolve correctly
  * whether the manifest sits at the origin root or under a base path,
  * because both stay relative to wherever the manifest itself is.
  *

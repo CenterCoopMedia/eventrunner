@@ -46,8 +46,8 @@ test('each preview immediately follows its ordinary capture and URL stays a loca
     }
   }
   const matrix = captureMatrix('after');
-  assert.equal(captureUrl(local, matrix[0]), `${local}/eventrunner/demo/?style=newsroom&mode=light#/`);
-  assert.equal(captureUrl(local, matrix[1]), `${local}/eventrunner/demo/?style=newsroom&mode=light#/schedule`);
+  assert.equal(captureUrl(local, matrix[0]), `${local}/demo/?style=newsroom&mode=light#/`);
+  assert.equal(captureUrl(local, matrix[1]), `${local}/demo/?style=newsroom&mode=light#/schedule`);
 });
 
 test('CLI requires the built base demo for pull requests and merge groups and allows manual after-only plans', async () => {
@@ -80,23 +80,23 @@ test('ordinary captures discard the previous document even for identical hash UR
   await navigateOrdinaryCapture(page, local, shot);
   await navigateOrdinaryCapture(page, local, shot);
   assert.deepEqual(calls, [
-    ['about:blank'], [`${local}/eventrunner/demo/?style=newsroom&mode=light#/schedule`, { waitUntil: 'load' }],
-    ['about:blank'], [`${local}/eventrunner/demo/?style=newsroom&mode=light#/schedule`, { waitUntil: 'load' }],
+    ['about:blank'], [`${local}/demo/?style=newsroom&mode=light#/schedule`, { waitUntil: 'load' }],
+    ['about:blank'], [`${local}/demo/?style=newsroom&mode=light#/schedule`, { waitUntil: 'load' }],
   ]);
 });
 
 test('network decisions allow only read-only local files or same-snapshot canonical assets', async () => {
   const { requestDecision } = await load();
-  assert.deepEqual(requestDecision(`${local}/eventrunner/demo/?style=zine`, local), { kind: 'local', name: 'index.html' });
-  assert.deepEqual(requestDecision('https://centercoopmedia.github.io/eventrunner/demo/branding/mark.svg', local), { kind: 'snapshot-alias', name: 'branding/mark.svg' });
+  assert.deepEqual(requestDecision(`${local}/demo/?style=zine`, local), { kind: 'local', name: 'index.html' });
+  assert.deepEqual(requestDecision('https://eventrunner.org/demo/branding/mark.svg', local), { kind: 'snapshot-alias', name: 'branding/mark.svg' });
   for (const url of [
-    'https://example.org/image.png', 'https://centercoopmedia.github.io.evil.test/eventrunner/demo/a.js',
-    'https://centercoopmedia.github.io/private.json', 'http://127.0.0.1:9099/eventrunner/demo/',
-    `${local}/eventrunner/demo/%2e%2e/private`, `${local}/eventrunner/demo/%2fetc/passwd`,
-    `${local}/eventrunner/demo/%5c..%5cprivate`, `${local}/eventrunner/demo/%invalid`,
+    'https://example.org/image.png', 'https://eventrunner.org.evil.test/demo/a.js',
+    'https://eventrunner.org/private.json', 'http://127.0.0.1:9099/demo/',
+    `${local}/demo/%2e%2e/private`, `${local}/demo/%2fetc/passwd`,
+    `${local}/demo/%5c..%5cprivate`, `${local}/demo/%invalid`,
     'file:///etc/passwd', 'data:text/plain,test', 'not a URL',
   ]) assert.deepEqual(requestDecision(url, local), { kind: 'blocked' }, url);
-  assert.deepEqual(requestDecision(`${local}/eventrunner/demo/`, local, 'POST'), { kind: 'blocked' });
+  assert.deepEqual(requestDecision(`${local}/demo/`, local, 'POST'), { kind: 'blocked' });
 });
 
 function withDemoDir(fn) {
@@ -144,13 +144,13 @@ test('loopback snapshot server never falls back to HTML for missing assets and d
   const { serveSnapshot } = await load();
   const server = await serveSnapshot({ read: (name) => name === 'index.html' ? { body: Buffer.from('static demo'), contentType: 'text/html' } : null });
   try {
-    const response = await fetch(`${server.origin}/eventrunner/demo/`);
+    const response = await fetch(`${server.origin}/demo/`);
     assert.equal(response.status, 200);
     assert.equal(await response.text(), 'static demo');
     assert.match(response.headers.get('permissions-policy'), /fullscreen=\(\)/);
-    assert.equal((await fetch(`${server.origin}/eventrunner/demo/missing.js`)).status, 404);
+    assert.equal((await fetch(`${server.origin}/demo/missing.js`)).status, 404);
     assert.equal((await fetch(`${server.origin}/private`)).status, 404);
-    assert.equal((await fetch(`${server.origin}/eventrunner/demo/`, { method: 'POST' })).status, 404);
+    assert.equal((await fetch(`${server.origin}/demo/`, { method: 'POST' })).status, 404);
   } finally { await server.close(); }
 });
 

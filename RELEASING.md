@@ -109,7 +109,7 @@ synthetic snapshot in `apps/web/src/generated/` and syncs the result into `docs/
   (Settings → Pages). While it is still "Deploy from a branch", `pages.yml` builds and checks the
   site and skips the deploy with a warning.
 - **The site address**: `scripts/build-demo.cjs` defaults `--base` to `demo/` under the Pages
-  site address in `scripts/lib/pages-site.cjs`, today `/eventrunner/demo/`. The documentation and
+  site address in `scripts/lib/pages-site.cjs`, today `/demo/`. The documentation and
   the link checker read the same value. A move to a custom domain or a repository rename changes
   that one value: the `PAGES_BASE_URL` repository variable for a deploy, or the committed default.
   The Pages workflow refuses to deploy when the address does not match the URL Pages reports. The

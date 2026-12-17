@@ -20,7 +20,7 @@
  * Build the demo first, for example:
  *
  *   VITE_DEMO_MODE=1 npm run build -w apps/web -- \
- *     --base /eventrunner/demo/ --outDir /tmp/specimen-demo
+ *     --base /demo/ --outDir /tmp/specimen-demo
  *   node scripts/dev/capture-specimen.mjs --dist /tmp/specimen-demo \
  *     --out docs/plans/evidence/specimen
  *
@@ -34,7 +34,7 @@
  *                      id is a section id, for example specimen-controls.
  *   --port <number>    the port --dist is served on. Default: 8901.
  *   --base-path <p>    the path the built app is served under. Default is
- *                      taken from the build's own base, /eventrunner/demo/.
+ *                      taken from the build's own base, /demo/.
  *   --scale <n>        device scale factor. Default: 1. The book is a long
  *                      page, so a full-page PNG at 1440 runs to about 2MB;
  *                      --scale 0.5 brings one under 1.5MB, and --only keeps
