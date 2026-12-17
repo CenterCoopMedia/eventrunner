@@ -240,6 +240,41 @@ test('cancelling burns the token and reverts invited → draft', async () => {
   assert.deepEqual(await resolveInvite({ db, token: minted.token, now: () => T0 + 20 }), { ok: false, reason: 'invalid' });
 });
 
+// #1790: the speakers list reads live, so a press can repeat one that
+// already finished, or land at the same moment as another.
+test('a repeated send and two sends at once mail one invitation', async () => {
+  for (const together of [false, true]) {
+    const db = makeSpeakersDb(world());
+    const { sent, deps: d } = deps(db);
+    const press = async () => {
+      const res = fakeRes();
+      await createSendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), res);
+      return res;
+    };
+    const results = together ? await Promise.all([press(), press()]) : [await press(), await press()];
+    assert.deepEqual(results.map((res) => res.statusCode).sort(), [200, 409], `together=${together}`);
+    assert.equal(sent.length, 1, `together=${together}`);
+    assert.equal(db.read('speakers', 'rae').status, 'invited');
+  }
+});
+
+test('a repeated cancel and two cancels at once succeed and record once', async () => {
+  for (const together of [false, true]) {
+    const db = makeSpeakersDb(world());
+    await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'send', actor: ACTOR, now: NOW });
+    const { deps: d } = deps(db);
+    const press = async () => {
+      const res = fakeRes();
+      await createCancelSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), res);
+      return res;
+    };
+    const results = together ? await Promise.all([press(), press()]) : [await press(), await press()];
+    assert.deepEqual(results.map((res) => res.statusCode), [200, 200], `together=${together}`);
+    assert.equal(db.read('speakers', 'rae').status, 'draft');
+    assert.equal(db.ids('admin_logs').filter((id) => db.read('admin_logs', id).action === 'cancelSpeakerInvite').length, 1, `together=${together}`);
+  }
+});
+
 test('a cancelled invitation cannot be accepted', async () => {
   const db = makeSpeakersDb(world());
   const minted = await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'send', actor: ACTOR, now: NOW });

@@ -314,7 +314,10 @@ test('a re-import never changes what a published speaker shows: the change waits
 
   // Staff accept the change on the Speakers page; only then is it public.
   const { applyApplySpeakerPendingEdits } = require('../speakers/profile.cjs');
-  const applied = await applyApplySpeakerPendingEdits({ db, speakerId: id, actor: { uid: 'u', email: 'staff@example.com' } });
+  // The page sends the stamp of the queued edits it showed (#1790).
+  const queuedAt = db.read('speakers', id).pendingEditsAt;
+  const reviewedAt = queuedAt instanceof Date ? queuedAt.getTime() : queuedAt.toMillis();
+  const applied = await applyApplySpeakerPendingEdits({ db, speakerId: id, actor: { uid: 'u', email: 'staff@example.com' }, reviewedAt });
   assert.equal(applied.ok, true);
   await runProjection(db);
   assert.equal(db.read('speakers_public', id).jobTitle, 'Managing editor');

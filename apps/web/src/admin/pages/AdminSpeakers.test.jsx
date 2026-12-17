@@ -1032,7 +1032,7 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
   });
 
   it('posts applySpeakerPendingEdits and confirms the changes are live', async () => {
-    speakerDocs = [{ ...RAE, id: 'rae-okonkwo', pendingEdits: { bio: 'new bio' } }];
+    speakerDocs = [{ ...RAE, id: 'rae-okonkwo', pendingEdits: { bio: 'new bio' }, pendingEditsAt: { toMillis: () => 1_700_000_000_000 } }];
     routePendingFetch({ action: () => okResponse({ speakerId: 'rae-okonkwo', appliedFields: ['bio'] }) });
     await renderAt('/admin/speakers');
 
@@ -1041,7 +1041,7 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
     });
 
     await waitFor(() => expect(callTo('applySpeakerPendingEdits')).toBeTruthy());
-    expect(JSON.parse(callTo('applySpeakerPendingEdits')[1].body)).toEqual({ speakerId: 'rae-okonkwo' });
+    expect(JSON.parse(callTo('applySpeakerPendingEdits')[1].body)).toEqual({ speakerId: 'rae-okonkwo', pendingEditsAt: 1_700_000_000_000 });
     expect(table().getByText(/changes are now live/)).toBeInTheDocument();
   });
 
@@ -1057,7 +1057,7 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
     });
 
     await waitFor(() => expect(callTo('discardSpeakerPendingEdits')).toBeTruthy());
-    expect(JSON.parse(callTo('discardSpeakerPendingEdits')[1].body)).toEqual({ speakerId: 'rae-okonkwo' });
+    expect(JSON.parse(callTo('discardSpeakerPendingEdits')[1].body)).toEqual({ speakerId: 'rae-okonkwo', pendingEditsAt: null });
     expect(table().getByText(/pending changes were discarded/)).toBeInTheDocument();
   });
 });

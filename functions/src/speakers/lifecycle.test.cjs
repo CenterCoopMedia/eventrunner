@@ -168,11 +168,47 @@ test('a hard delete releases the slug reservation', async () => {
   assert.equal(db.read('speaker_slugs', 'rae-okonkwo'), undefined);
 });
 
-test('deleting a speaker that does not exist is a 404', async () => {
+test('deleting a speaker that does not exist succeeds and writes nothing', async () => {
   const db = makeSpeakersDb();
   const result = await applyDeleteSpeaker({ db, speakerId: 'nope', actor: ACTOR, now: NOW });
-  assert.equal(result.ok, false);
-  assert.equal(result.status, 404);
+  assert.equal(result.ok, true);
+  assert.equal(result.already, true);
+});
+
+// #1790: the speakers list reads live, so a press can repeat one that
+// already finished, or land at the same moment as another.
+for (const soft of [false, true]) {
+  test(`a repeated ${soft ? 'soft' : 'hard'} delete and two at once each delete and record once`, async () => {
+    const press = async (db) => {
+      const res = fakeRes();
+      await createDeleteSpeakerHandler(adminDeps(db))(adminReq({ speakerId: 's1', soft }), res);
+      return res;
+    };
+    const logs = (db) => db.ids('admin_logs').length;
+    const db = makeSpeakersDb(baseWorld());
+    const first = await press(db);
+    const again = await press(db);
+    assert.deepEqual([first.statusCode, again.statusCode], [200, 200]);
+    assert.equal(again.body.mode, first.body.mode);
+    assert.equal(logs(db), 1);
+
+    const both = makeSpeakersDb(baseWorld());
+    const [x, y] = await Promise.all([press(both), press(both)]);
+    assert.deepEqual([x.statusCode, y.statusCode], [200, 200]);
+    assert.equal(logs(both), 1);
+    if (soft) assert.equal(both.read('speakers', 's1').status, 'removed');
+    else assert.equal(both.read('speakers', 's1'), undefined);
+    assert.equal(both.read('users', 'u1').speakerId, null);
+  });
+}
+
+test('a hard delete still acts on a soft-removed speaker', async () => {
+  const db = makeSpeakersDb(baseWorld());
+  await applyDeleteSpeaker({ db, speakerId: 's1', soft: true, actor: ACTOR, now: NOW });
+  const hard = await applyDeleteSpeaker({ db, speakerId: 's1', actor: ACTOR, now: NOW });
+  assert.equal(hard.ok, true);
+  assert.equal(hard.already, undefined);
+  assert.equal(db.read('speakers', 's1'), undefined);
 });
 
 test('an invalid speakerId is refused before any read', async () => {

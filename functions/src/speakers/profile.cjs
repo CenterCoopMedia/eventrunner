@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmationWhenSent, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
+const { mergeOpenedFields, EditConflict } = require('../core/confirmation.cjs');
 
 /**
  * Admin CRUD over the canonical `speakers/{speakerId}` store
@@ -754,11 +754,39 @@ async function applyUpdateOwnSpeakerProfile({ db, speakerId, uid, isAdmin, paylo
  *
  * @param {{ db: object, bucket: object, speakerId: unknown,
  *           actor: { uid: string, email: string }, now?: () => number,
- *           log?: Console }} args
+ *           log?: Console, reviewedAt?: number|null }} args
  * @returns {Promise<{ ok: true, speakerId: string, docPath: string, appliedFields: string[] } |
  *                    { ok: false, status: number, code: string, message: string }>}
  */
-async function applyApplySpeakerPendingEdits({ db, bucket, speakerId, actor, now = Date.now, log = console, expectedVersion }) {
+/**
+ * The stamp the admin list sends for the queued edits it showed: their
+ * `pendingEditsAt` in milliseconds, or null for edits with no stamp.
+ * Anything else (a list that sent nothing) is undefined and never matches.
+ */
+function readReviewedEditsAt(value) {
+  return value === null || Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * Why apply or discard must not act on these queued edits, or null (#1790).
+ * The list reads speakers live, so a press can come after another admin
+ * applied or discarded the edits, or after the speaker queued new ones; it
+ * then acts only on the edits the admin reviewed, named by their stamp.
+ */
+function pendingEditsRefusal(stored, pending, reviewedAt) {
+  if (Object.keys(pending).length === 0) {
+    return { status: 409, code: 'edits-resolved', message: 'These edits were already applied or discarded. The list now shows the speaker as saved.' };
+  }
+  const queuedAt = stored.pendingEditsAt;
+  const stamp = queuedAt instanceof Date ? queuedAt.getTime()
+    : typeof queuedAt?.toMillis === 'function' ? queuedAt.toMillis() : null;
+  if (stamp !== reviewedAt) {
+    return { status: 409, code: 'stale-confirmation', message: 'The speaker changed these edits after you opened them. Review them again.' };
+  }
+  return null;
+}
+
+async function applyApplySpeakerPendingEdits({ db, bucket, speakerId, actor, now = Date.now, log = console, reviewedAt }) {
   if (!isValidDocId(speakerId)) {
     return { ok: false, status: 400, code: 'bad-request', message: 'speakerId: required' };
   }
@@ -778,10 +806,10 @@ async function applyApplySpeakerPendingEdits({ db, bucket, speakerId, actor, now
       }
       const stored = snap.data();
       const pending = isPlainObject(stored.pendingEdits) ? stored.pendingEdits : {};
-      requireConfirmationWhenSent(expectedVersion, ref.path, stored);
-      if (Object.keys(pending).length === 0) {
-        const err = new Error('NO_PENDING_EDITS');
-        err.conflict = { status: 400, code: 'bad-request', message: 'speaker: no pending edits to apply' };
+      const refusal = pendingEditsRefusal(stored, pending, reviewedAt);
+      if (refusal) {
+        const err = new Error('PENDING_EDITS_CHANGED');
+        err.conflict = refusal;
         throw err;
       }
       appliedFields = Object.keys(pending);
@@ -830,12 +858,11 @@ async function applyApplySpeakerPendingEdits({ db, bucket, speakerId, actor, now
  * deliberately NOT bumped: nothing about the published record changed, and
  * that timestamp exists to say when it last did.
  *
- * @param {{ db: object, speakerId: unknown,
- *           actor: { uid: string, email: string } }} args
+ * @param {{ db: object, speakerId: unknown, reviewedAt?: number|null }} args
  * @returns {Promise<{ ok: true, speakerId: string, docPath: string } |
  *                    { ok: false, status: number, code: string, message: string }>}
  */
-async function applyDiscardSpeakerPendingEdits({ db, speakerId, expectedVersion }) {
+async function applyDiscardSpeakerPendingEdits({ db, speakerId, reviewedAt }) {
   if (!isValidDocId(speakerId)) {
     return { ok: false, status: 400, code: 'bad-request', message: 'speakerId: required' };
   }
@@ -851,10 +878,10 @@ async function applyDiscardSpeakerPendingEdits({ db, speakerId, expectedVersion 
       }
       const stored = snap.data();
       const pending = isPlainObject(stored.pendingEdits) ? stored.pendingEdits : {};
-      requireConfirmationWhenSent(expectedVersion, ref.path, stored);
-      if (Object.keys(pending).length === 0) {
-        const err = new Error('NO_PENDING_EDITS');
-        err.conflict = { status: 400, code: 'bad-request', message: 'speaker: no pending edits to discard' };
+      const refusal = pendingEditsRefusal(stored, pending, reviewedAt);
+      if (refusal) {
+        const err = new Error('PENDING_EDITS_CHANGED');
+        err.conflict = refusal;
         throw err;
       }
       tx.set(ref, { pendingEdits: null, pendingEditsAt: null, pendingEditsBy: null }, { merge: true });
@@ -944,10 +971,9 @@ function createApplySpeakerPendingEditsHandler({ db, bucket, auth, getConfig, no
     try {
       result = await applyApplySpeakerPendingEdits({
         db, bucket, speakerId: req.body?.speakerId, actor, now, log,
-        expectedVersion: req.body?.expectedVersion,
+        reviewedAt: readReviewedEditsAt(req.body?.pendingEditsAt),
       });
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('applySpeakerPendingEdits failed', err);
       return internal(res, 'The pending changes could not be applied. Keep this page open and contact support for help.');
     }
@@ -974,9 +1000,10 @@ function createDiscardSpeakerPendingEditsHandler({ db, auth, getConfig, now = Da
     if (!actor) return;
     let result;
     try {
-      result = await applyDiscardSpeakerPendingEdits({ db, speakerId: req.body?.speakerId, expectedVersion: req.body?.expectedVersion });
+      result = await applyDiscardSpeakerPendingEdits({
+        db, speakerId: req.body?.speakerId, reviewedAt: readReviewedEditsAt(req.body?.pendingEditsAt),
+      });
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('discardSpeakerPendingEdits failed', err);
       return internal(res, 'The pending changes could not be discarded. Keep this page open and contact support for help.');
     }

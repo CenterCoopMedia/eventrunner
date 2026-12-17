@@ -1,6 +1,5 @@
 'use strict';
 
-const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * Speaker delete / unlink and the users.speakerId ↔ speakers.uid pair
@@ -107,10 +106,10 @@ async function readReferencingSessions({ tx, db, collection, speakerId }) {
  *           actor: { uid: string, email: string }, now?: () => number }} args
  * @returns {Promise<{ ok: true, mode: 'hard'|'soft', speakerId: string,
  *                     unlinkedSessions: string[], unlinkedDrafts: string[],
- *                     clearedUid: string|null } |
+ *                     clearedUid: string|null, already?: true } |
  *                    { ok: false, status: number, code: string, message: string }>}
  */
-async function applyDeleteSpeaker({ db, speakerId, soft = false, actor, now = Date.now, expectedVersion }) {
+async function applyDeleteSpeaker({ db, speakerId, soft = false, actor, now = Date.now }) {
   if (!isValidDocId(speakerId)) {
     return { ok: false, status: 400, code: 'bad-request', message: 'speakerId: required' };
   }
@@ -122,13 +121,13 @@ async function applyDeleteSpeaker({ db, speakerId, soft = false, actor, now = Da
   try {
     outcome = await db.runTransaction(async (tx) => {
       const speakerSnap = await tx.get(speakerRef);
-      if (!speakerSnap.exists) {
-        const err = new Error('NOT_FOUND');
-        err.conflict = { status: 404, code: 'not-found', message: `No speaker with id "${speakerId}".` };
-        throw err;
-      }
+      // Already done: a hard delete of a speaker that is gone, or a soft
+      // delete of one already removed, gets the same success and writes
+      // nothing (#1790). A hard delete still acts on a soft-removed speaker.
+      const nothingDone = { mode: soft ? 'soft' : 'hard', unlinkedSessions: [], unlinkedDrafts: [], clearedUid: null, already: true };
+      if (!speakerSnap.exists) return nothingDone;
       const speaker = speakerSnap.data();
-      requireConfirmationWhenSent(expectedVersion, speakerRef.path, speaker);
+      if (soft && speaker.status === 'removed') return nothingDone;
 
       if (soft) {
         // The soft delete deliberately does NOT touch sessions: the whole
@@ -354,10 +353,8 @@ function createDeleteSpeakerHandler({ db, auth, getConfig, now = Date.now, log =
         soft: soft === true,
         actor,
         now,
-        expectedVersion: req.body?.expectedVersion,
       });
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('deleteSpeaker failed', err);
       return internal(res, 'The speaker could not be deleted. Keep this page open and contact support for help.');
     }
@@ -366,7 +363,7 @@ function createDeleteSpeakerHandler({ db, auth, getConfig, now = Date.now, log =
         ? notFound(res, result.message)
         : sendError(res, result.status, result.code, result.message);
     }
-    await logAdminAction({
+    if (!result.already) await logAdminAction({
       db,
       action: result.mode === 'soft' ? 'softDeleteSpeaker' : 'deleteSpeaker',
       docPath: `${SPEAKERS}/${result.speakerId}`,
