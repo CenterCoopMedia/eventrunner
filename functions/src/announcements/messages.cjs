@@ -1,6 +1,6 @@
 'use strict';
 
-const { confirmationVersion, requireConfirmation, mergeOpenedFields, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { confirmationVersion, requireConfirmation, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
 
 /**
  * Saved announcement messages (issue #496): reusable content for the
@@ -149,10 +149,16 @@ async function loadAction({ db, body }) {
   return {
     message: {
       ...summaryOf(id, data),
-      draft: Object.fromEntries(Object.keys(composerFields(null))
-        .map((key) => [key, typeof data[key] === 'string' ? data[key] : ''])),
+      draft: Object.fromEntries(DRAFT_KEYS.map((key) => [key, asOpened(data)[key]])),
     },
   };
+}
+
+const DRAFT_KEYS = Object.keys(composerFields(null));
+
+/** A stored message as its editor shows it: a field it never saved reads as empty. */
+function asOpened(record) {
+  return { ...record, ...Object.fromEntries(DRAFT_KEYS.map((key) => [key, typeof record?.[key] === 'string' ? record[key] : ''])) };
 }
 
 /** The stored fields of a saved message, from a name and a validated draft. */
@@ -183,7 +189,14 @@ async function saveAction({ db, now, log, actor, body, newId }) {
       const snap = await tx.get(ref);
       if (!snap.exists) throw new MessageError(404, 'not-found', 'This saved message does not exist. It may have been removed.');
       const opened = expected && messageFields(readName(expected.name, []), validateDraft(expected.draft).value);
-      const written = { ...mergeOpenedFields({ sent, expected: opened, stored: snap.data() }), updatedAt: at };
+      const merged = mergeOpenedFields({ sent, expected: opened, stored: snap.data(), view: asOpened });
+      // The button and Spanish fields depend on each other, so two editors'
+      // changes merged field by field must still make one valid draft.
+      const result = { ...asOpened(snap.data()), ...merged };
+      if (validateDraft(Object.fromEntries(DRAFT_KEYS.map((key) => [key, result[key]]))).errors.length > 0) {
+        throw new EditConflict(DRAFT_KEYS.filter((key) => result[key] !== sent[key]), snap.data());
+      }
+      const written = { ...merged, updatedAt: at };
       tx.update(ref, written);
       return { written, version: confirmationVersion(ref.path, { ...snap.data(), ...written }) };
     });

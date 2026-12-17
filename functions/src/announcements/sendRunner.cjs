@@ -247,6 +247,8 @@ async function runChunk({ db, sendId, lease, getConfig, provider, emailCore, now
       const url = data.mode === 'app'
         ? unsubscribeUrlFor({ config, sendId, key: data.unsubscribeKey, email: recipient.email })
         : null;
+      // Reminders and staff sends share `spanish`; the old reminder.spanish is not
+      // read (coordinator ruling, Dec. 17, 2026: reminders deploy overnight).
       const spanish = recipient.language === 'es' ? (data.spanish ?? null) : null;
       const bodies = personalize(spanish ?? data, url);
       return {
