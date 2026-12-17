@@ -2147,6 +2147,21 @@ test('cmsUpdateContent refuses a hero block turning into a second picture, and l
   assert.equal(first.ids('cmsContentSectionLocks').length, 1);
 });
 
+test('cmsUpdateContent refuses a second hero picture when the page draft lists no hero section', async () => {
+  const toImage = req({ body: { section: 'hero', field: 'title', fields: { blockType: 'image', url: 'https://example.org/b.jpg', alt: 'B' } } });
+  const db = makeFakeDb({
+    'cmsPages/home': { id: 'home', systemPage: true, sections: [{ id: 'hero', allowedBlocks: ['text', 'cta', 'image'], maxBlocks: 4 }] },
+    'cmsPages_drafts/home': { id: 'home', systemPage: true, sections: [] },
+    'cmsContent/hero__title': { section: 'hero', field: 'title', blockType: 'text', value: 'Title', visible: true },
+    'cmsContent/hero__photo': { section: 'hero', field: 'photo', blockType: 'image', url: 'https://example.org/a.jpg', alt: 'A', visible: true },
+  });
+  const refused = fakeRes();
+  await createCmsUpdateContentHandler(deps(db))(toImage, refused);
+  assert.equal(refused.statusCode, 400);
+  assert.match(refused.body.error.message, /^blockType: the home hero shows one picture/);
+  assert.equal(db.ids('cmsContent_drafts').length, 0);
+});
+
 test('cmsUpdateContent refuses turning the hero picture into a fifth counted block', async () => {
   const db = makeFakeDb({
     'cmsPages/home': { id: 'home', systemPage: true, sections: [{ id: 'hero', allowedBlocks: ['text', 'cta', 'image'], maxBlocks: 4 }] },

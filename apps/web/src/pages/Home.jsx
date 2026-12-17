@@ -184,6 +184,12 @@ export default function Home() {
   // public, is not drawn, and is not counted either, so a lead whose only
   // action leads there draws no empty action row (lib/linkTargets.js).
   const heroCtas = withoutSwitchedOffLinks(heroBlocks, features, pages).filter((block) => block.blockType === 'cta');
+  // Every hero text block the editor accepts is drawn (#1571): the title as
+  // the heading, then the subtitle, then any other text in the editor's order.
+  const heroTexts = [
+    subtitle,
+    ...heroBlocks.filter((block) => block.blockType === 'text' && block.field !== 'title' && block.field !== 'subtitle'),
+  ].filter((block) => typeof block?.value === 'string' && block.value.trim());
   // config/event is runtime data, so `days` may arrive as anything.
   const days = Array.isArray(eventConfig.days) ? eventConfig.days : [];
   // The days the summary row lists. An operator who turned the dates off
@@ -345,7 +351,9 @@ export default function Home() {
           accentOwnLine={theme?.headlineAccentOwnLine}
           scrollCueTarget="home-content"
         >
-          {subtitle?.value ? <p lang={subtitle.publicLanguage} className="mt-sm text-body text-text-secondary text-pretty">{subtitle.value}</p> : null}
+          {heroTexts.map((block) => (
+            <p key={`${block.section}__${block.field}`} lang={block.publicLanguage} className="mt-sm text-body text-text-secondary text-pretty">{block.value}</p>
+          ))}
           {registrationAction || heroCtas.length || pitchOpen ? (
             <div className={`no-print mt-lg flex flex-wrap gap-sm ${TICKET_ROW_ALIGN_CLASSES[registrationAction?.button?.align] ?? ''}`.trimEnd()}>
               <RegistrationLink action={registrationAction} placement="lead" />
