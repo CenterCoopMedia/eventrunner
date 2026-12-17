@@ -88,8 +88,11 @@ import { deadMatter } from '../recordState.js';
 // drawn and pushed the search and the list down.
 import CustomBadgeReports from '../components/CustomBadgeReports.jsx';
 
+// `pending` is every signed-in account that holds no ticket and no
+// approval. "Pending" read as a queue waiting on the organizer (issue #1843),
+// so the word states what the account lacks.
 const REGISTRATION_LABELS = {
-  pending: 'Pending',
+  pending: 'No ticket',
   ticketed: 'Ticketed',
   approved: 'Approved',
   revoked: 'Revoked',
@@ -108,7 +111,7 @@ const STATUS_FILTERS = Object.entries(REGISTRATION_LABELS).map(([id, label]) => 
  */
 export function registrationState(status, reason) {
   if (status === 'revoked') return deadMatter(reason === 'entitlement_lost' ? 'Ticket access ended' : REGISTRATION_LABELS.revoked);
-  return { id: status ?? 'pending', label: REGISTRATION_LABELS[status] ?? status ?? 'Pending' };
+  return { id: status ?? 'pending', label: REGISTRATION_LABELS[status] ?? status ?? REGISTRATION_LABELS.pending };
 }
 
 /** Who granted an approved account its access, in the organizer's words. */

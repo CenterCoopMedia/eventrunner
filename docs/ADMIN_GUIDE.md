@@ -150,7 +150,7 @@ The admin opens here, for staff and operators alike. The page states how the eve
 
 | Sentence | What it counts |
 |---|---|
-| Accounts | Every account, then the accounts at each registration status: Pending, ticketed, approved, and revoked. |
+| Accounts | Every account, then the accounts at each registration status: no ticket, ticketed, approved, and revoked. No ticket means the person signed in but holds no ticket and has no approval. |
 | Profiles complete | The accounts with a complete profile, out of all accounts. |
 | Tickets | Every stored ticket record, then valid, refunded, cancelled, and waiting for details. Native Stripe issues one record per seat; other providers retain their source ticket model. |
 | Speakers | Every speaker record, by stage: Draft, invited, accepted, approved, and removed. |
@@ -535,7 +535,7 @@ The schedule does nothing on a historical demo, and nothing after the last event
 
 The attendee list has registration status, search and status tabs with counts. Accounts of addresses on the Owner or Editor list belong to the site team. They are left out of the list, its counts, the download and the overview figures. The list and record show a ticket holder name when a blank profile matches a ticket. They label the name **From ticket**. Select a person's row to open their record in a side panel. The current status determines the available action.
 
-- **Pending** → Approve
+- **No ticket** → Approve. The person signed in but holds no ticket and no approval. It is not a request waiting for you.
 - **Ticketed** → Approve or Revoke access
 - **Approved** → Revoke. Approving again is available only when the original approval came from a ticket; re-approving records the approval as an admin decision so a later revoke behaves correctly.
 - **Ticket access ended** → Approve or Revoke access. This means no valid claimed ticket remains. A new valid claimed ticket restores ticket access, under the current automatic-approval policy. Select Revoke access to keep the account blocked after another purchase.

@@ -52,7 +52,7 @@ export default function EventFigures({ stats }) {
         <FigureItem title="Attendees" to="/admin/attendees" action="Manage attendees">
           <Total value={accounts} one="account" many="accounts" pending={pending} />
           <Breakdown values={registrations.byStatus} pending={pending} labels={[
-            ['pending', 'pending'], ['ticketed', 'ticketed'], ['approved', 'approved'], ['revoked', 'revoked'],
+            ['pending', 'no ticket'], ['ticketed', 'ticketed'], ['approved', 'approved'], ['revoked', 'revoked'],
           ]} />
           <dl className="admin-figure-note flex flex-wrap gap-x-xs">
             <dt>Ticket not yet claimed</dt>
