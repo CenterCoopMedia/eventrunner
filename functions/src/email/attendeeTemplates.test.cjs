@@ -54,7 +54,7 @@ test('ticket confirmations link the attendee profile only when a profile URL is 
     for (const language of ['en', 'es']) {
       const linked = renderAttendeeTemplate({ template, config, language, tokenValues: { ...base, profile_url: profileUrl } });
       assert.ok(linked.html.includes(`href="${profileUrl}"`), `${id} ${language}`);
-      assert.ok(linked.text.includes(profileUrl), `${id} ${language}`);
+      assert.match(linked.text, /^(Set up your attendee profile|Crea tu perfil de asistente): https:\/\/example\.test\/profile$/m, `${id} ${language}`);
       const bare = renderAttendeeTemplate({ template, config, language, tokenValues: { ...base, profile_url: '' } });
       assert.doesNotMatch(bare.html, /profile|perfil/i, `${id} ${language}`);
       assert.doesNotMatch(bare.text, /profile|perfil/i, `${id} ${language}`);
