@@ -11,7 +11,7 @@ test('a reader returns to the same schedule row after Back and a lazy reload', a
   const scrollY = () => page.evaluate(() => Math.round(globalThis.scrollY));
   await page.evaluate(() => globalThis.scrollTo(0, 300));
   await expect.poll(scrollY).toBe(300);
-  await page.evaluate(() => globalThis.dispatchEvent(new PageTransitionEvent('pagehide')));
+  await page.evaluate(() => globalThis.dispatchEvent(new globalThis.PageTransitionEvent('pagehide')));
   await row.scrollIntoViewIfNeeded();
   await page.evaluate(() => globalThis.document.fonts.ready);
   const start = await scrollY();

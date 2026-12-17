@@ -87,6 +87,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { scrollToElement, scrollToPosition, scrollToTop } from '../lib/scrollToTop.js';
 import { needsNetworkDocument } from '../lib/offlineRoutes.js';
+import { observeSize } from '../lib/observeSize.js';
 
 /**
  * How long a fragment is given to appear before it is treated as naming
@@ -273,15 +274,14 @@ function usePublicScrollHistory({ pathname, search, hash, key }, navigationType)
 
     if (pending) {
       restore();
-      if (pending && typeof ResizeObserver === 'function') {
+      if (pending) {
         reader = watchReaderScroll(cancelRestoring);
-        observer = new ResizeObserver(() => {
+        observer = observeSize(document.body, () => {
           reader.record();
           restore();
         });
-        observer.observe(document.body);
         for (const type of USER_SCROLL_INPUT) window.addEventListener(type, cancelRestoring, { passive: true });
-      } else if (pending) stopRestoring();
+      }
     }
     window.addEventListener('scroll', remember, { passive: true });
     window.addEventListener('pagehide', persist);
