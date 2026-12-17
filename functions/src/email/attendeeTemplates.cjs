@@ -1,7 +1,7 @@
 'use strict';
 
 const { buildGlobalTokens, formatEventDates, render } = require('./render.cjs');
-const { TEXT_FOOTER_ES, wrap } = require('./templates/layout.cjs');
+const { TEXT_FOOTER_ES, codeHtml, wrap } = require('./templates/layout.cjs');
 
 function spanish({ subject, html, text, preheader = '' }) {
   return {
@@ -117,17 +117,12 @@ const SPANISH = {
   'auth.otp': spanish({
     subject: '{{code}} es tu código para iniciar sesión en {{event_name}}',
     preheader: 'Tu código para iniciar sesión en {{event_short_name}} vence en {{expiry_minutes}} minutos.',
-    html: [
-      '<p>Escribe este código en la página de inicio de sesión para continuar.</p>',
-      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;">',
-      '<tr><td align="center" style="border:1px solid #d6d6d6;border-radius:6px;padding:24px 12px 18px 12px;">',
-      '<p style="margin:0 0 10px 0;font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#555555;">Tu código para iniciar sesión</p>',
-      '<div style="font-family:\'SF Mono\',Menlo,Consolas,\'Courier New\',monospace;font-size:40px;line-height:1;font-weight:bold;letter-spacing:8px;color:#111111;-webkit-user-select:all;user-select:all;">{{code}}</div>',
-      '<p style="margin:14px 0 0 0;font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#555555;">Vence en {{expiry_minutes}} minutos</p>',
-      '</td></tr>',
-      '</table>',
-      '<p style="margin:0;color:#676767;font-size:14px;">Si no pediste este código, puedes ignorar este correo.</p>',
-    ],
+    html: codeHtml({
+      intro: 'Escribe este código en la página de inicio de sesión para continuar.',
+      label: 'Tu código para iniciar sesión',
+      expires: 'Vence en {{expiry_minutes}} minutos',
+      ignore: 'Si no pediste este código, puedes ignorar este correo.',
+    }),
     text: [
       'Tu código para iniciar sesión en {{event_name}}:', '', '{{code}}', '',
       'Escribe este código en la página de inicio de sesión para continuar.', '',

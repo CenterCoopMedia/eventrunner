@@ -111,4 +111,20 @@ function wrap(innerHtml, { preheader = '', language = 'en' } = {}) {
   ].join('\n');
 }
 
-module.exports = { wrap, LAYOUT_TOKENS, TEXT_FOOTER, TEXT_FOOTER_ES, EMAIL_INK_FALLBACK, EMAIL_CANVAS_FALLBACK };
+/** The sign-in code box of auth.otp; each language fills in its own words. */
+function codeHtml({ intro, label, expires, ignore }) {
+  return [
+    `<p style="margin:0 0 20px 0;">${intro}</p>`,
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;">',
+    '<tr><td align="center" style="border:1px solid #d6d6d6;border-radius:6px;padding:24px 12px 18px 12px;">',
+    `<p style="margin:0 0 10px 0;font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#555555;">${label}</p>`,
+    '<div style="font-family:\'SF Mono\',Menlo,Consolas,\'Courier New\',monospace;font-size:40px;line-height:1;font-weight:bold;letter-spacing:8px;color:#111111;-webkit-user-select:all;user-select:all;">{{code}}</div>',
+    `<p style="margin:14px 0 0 0;font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#555555;">${expires}</p>`,
+    '</td></tr>',
+    '</table>',
+    `<p style="margin:0;color:#676767;font-size:14px;">${ignore}</p>`,
+  ];
+}
+
+module.exports = {
+  codeHtml, wrap, LAYOUT_TOKENS, TEXT_FOOTER, TEXT_FOOTER_ES, EMAIL_INK_FALLBACK, EMAIL_CANVAS_FALLBACK };
