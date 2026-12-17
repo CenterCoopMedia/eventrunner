@@ -95,7 +95,11 @@ test('long CMS pages keep save and row outcomes with the action at desktop and p
         await publish.focus();
         await page.keyboard.press('Enter');
       } else await publish.click();
-      expect(await request).toEqual({ collection: 'cmsContent', docIds: [blocks.at(-1).id] });
+      // The row's draft stamp as the list shows it (#1790); the seeded
+      // drafts have no updatedAt, so it is null.
+      expect(await request).toEqual({
+        collection: 'cmsContent', docIds: [blocks.at(-1).id], reviewedAt: { cmsContent: { [blocks.at(-1).id]: null } },
+      });
       await expect(row.getByRole('button', { name: 'Publishing…' })).toHaveAttribute('aria-busy', 'true');
       await expect(row.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
       release();
