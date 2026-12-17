@@ -1,4 +1,43 @@
 @config "../../../tailwind.specimen.config.js";
+
+/* Rules only the specimen book draws, kept out of the public first
+   stylesheet (#1992). They sit above the utilities, as they sat in the
+   components layer, so a utility on the same element still wins. */
+
+/* THE RING, DRAWN WITHOUT THE FOCUS. A printed page cannot focus a
+   control, so the specimen book draws the focus state by composing this
+   class. It repeats the two declarations the :focus-visible rule in
+   index.css makes, and nothing else, so the book cannot show a ring the
+   product does not draw: the book used to force the state with `outline-2`,
+   which drew 2px under a table printing "Ring width 3px".
+   `pages/specimen/controls/states.test.js` pins the two together.
+
+   It never goes on a real control. A ring that is always on answers
+   "where am I" with "everywhere". */
+.focus-ring-forced {
+  outline: var(--focus-ring-width) solid rgb(var(--color-accent-rgb));
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* Running text and supporting content share one full-width track. */
+.stage-split {
+  display: grid;
+  row-gap: var(--space-lg);
+}
+@media (min-width: 64rem) {
+  .stage-split {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.motif--section-mark {
+  block-size: 1.25em;
+  inline-size: 1.25em;
+  -webkit-mask-image: var(--motif-section-mark);
+  mask-image: var(--motif-section-mark);
+}
+
 @tailwind utilities;
 
 /* The specimen book (apps/web/src/pages/specimen/). Demo and development

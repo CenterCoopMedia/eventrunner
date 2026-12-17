@@ -29,6 +29,7 @@ import { describe, expect, it } from 'vitest';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(here, '..', '..', '..', '..');
 const indexCss = fs.readFileSync(path.resolve(here, '..', 'index.css'), 'utf8');
+const specimenCss = fs.readFileSync(path.resolve(here, '..', 'pages', 'specimen', 'Specimen.css'), 'utf8');
 const themeCss = fs.readFileSync(path.resolve(here, '..', 'generated', 'theme.css'), 'utf8');
 const primitives = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, 'design', 'tokens', 'primitives.json'), 'utf8'),
@@ -39,10 +40,11 @@ const primitives = JSON.parse(
  * named in a note cannot stand in for a rule that reads it.
  *
  * @param {string} selector
+ * @param {string} [source] the stylesheet text, index.css unless named
  * @returns {string}
  */
-function rule(selector) {
-  const css = indexCss.replace(/\/\*[\s\S]*?\*\//g, ' ');
+function rule(selector, source = indexCss) {
+  const css = source.replace(/\/\*[\s\S]*?\*\//g, ' ');
   const found = css.match(
     new RegExp(`(^|[{}\\s])${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`),
   );
@@ -55,10 +57,11 @@ function rule(selector) {
  * braces matched rather than guessed, so a nested rule cannot end it early.
  *
  * @param {string} selector
+ * @param {string} [source] the stylesheet text, index.css unless named
  * @returns {string}
  */
-function wideBlock(selector) {
-  const css = indexCss.replace(/\/\*[\s\S]*?\*\//g, ' ');
+function wideBlock(selector, source = indexCss) {
+  const css = source.replace(/\/\*[\s\S]*?\*\//g, ' ');
   const opener = '@media (min-width: 64rem) {';
   let from = 0;
   for (;;) {
@@ -123,7 +126,7 @@ describe('the stage', () => {
     // its own contract and is not a stage track.
     const bodies = [
       rule('.footer-links'),
-      wideBlock('.stage-split'),
+      wideBlock('.stage-split', specimenCss),
       wideBlock('.stage-row'),
     ].join('\n');
     const tracks = [
@@ -149,10 +152,10 @@ describe('the stage', () => {
   });
 
   it('keeps the split in one full-width track without an empty margin column', () => {
-    const split = rule('.stage-split');
+    const split = rule('.stage-split', specimenCss);
     expect(split).toMatch(/display:\s*grid/);
     expect(split).not.toMatch(/grid-template-columns/);
-    expect(wideBlock('.stage-split')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/);
+    expect(wideBlock('.stage-split', specimenCss)).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/);
   });
 
   it('rules the row and never boxes a cell', () => {
