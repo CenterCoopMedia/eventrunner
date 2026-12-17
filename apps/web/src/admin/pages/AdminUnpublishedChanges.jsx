@@ -88,6 +88,7 @@ function errorText(err) {
   if (err?.queueId) return PART_WAY;
   if (err?.code === 'request-id-in-use') return 'Check Recent publishes for the status of this publish.';
   if (err?.code === 'stale-confirmation') return DRAFT_CHANGED;
+  if (err?.code === 'resume-unavailable') return 'This publish can no longer be resumed. Publish the changes again.';
   if (err?.status === 409) return STILL_RUNNING;
   return 'The changes could not be published. Try again.';
 }

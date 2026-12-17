@@ -51,6 +51,20 @@ export function adminAuth() {
 }
 
 /** POST one HTTP function, returning `{ status, body }`. Mirrors scripts/dev/invite-smoke.mjs. */
+// The stamps an admin screen sends with a Publish all (#1790): each dirty
+// draft's updatedAt in milliseconds, as the database holds it now.
+const PUBLISHABLE_COLLECTIONS = ['cmsContent', 'cmsSchedule', 'cmsOrganizations', 'cmsTimeline', 'cmsUpdates', 'cmsPages'];
+export async function dirtyDraftStamps() {
+  const stamps = {};
+  for (const collection of PUBLISHABLE_COLLECTIONS) {
+    const snap = await adminDb().collection(`${collection}_drafts`).where('status', '==', 'dirty').get();
+    if (!snap.empty) {
+      stamps[collection] = Object.fromEntries(snap.docs.map((doc) => [doc.id, doc.get('updatedAt')?.toMillis?.() ?? null]));
+    }
+  }
+  return stamps;
+}
+
 export async function callFunction(name, body, idToken = null) {
   const response = await fetch(`${FUNCTIONS_ORIGIN}/${name}`, {
     method: 'POST',

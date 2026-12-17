@@ -55,6 +55,7 @@ import {
   restoreRequestFor,
 } from '../versionHistory.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { savedStamp } from '../publishStamps.js';
 
 const PAGE_SIZE = 20;
 /** A non-destructive restore confirmation when no unpublished work is lost. */
@@ -280,7 +281,7 @@ export default function AdminVersionHistory() {
     setRestoringRevision(entry.revision);
     setRestoreError(null);
     try {
-      await callRef.current(request.endpoint, request.body);
+      const saved = await callRef.current(request.endpoint, request.body);
       if (!isCurrent()) return;
       setConfirming(null);
       setRestoreReset((value) => value + 1);
@@ -289,6 +290,9 @@ export default function AdminVersionHistory() {
         kind: 'restored',
         revision: entry.revision,
         liveRevision: typeof row?.live?.revision === 'number' ? row.live.revision : null,
+        // The restored draft's stamp: Publish sends it, so a later save by
+        // someone else is not published unseen (#1790).
+        savedAt: saved?.savedAt,
       });
       setNoticeFocus((value) => value + 1);
     } catch (err) {
@@ -308,7 +312,9 @@ export default function AdminVersionHistory() {
     const isCurrent = () => mutation === mutationRef.current && currentDocPath.current === docPath;
     setPublishing(true);
     try {
-      const response = await callRef.current('cmsPublish', { collection: choice.id, docIds: [docId] });
+      const response = await callRef.current('cmsPublish', {
+        collection: choice.id, docIds: [docId], reviewedAt: savedStamp(choice.id, docId, notice),
+      });
       if (!isCurrent()) return;
       const verdict = summarizePublish(response, choice.id, [docId], choice.plural);
       if (verdict.ok) {

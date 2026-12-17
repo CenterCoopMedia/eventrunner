@@ -313,7 +313,7 @@ describe('the update editor', () => {
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-10-15' } });
     fetch.mockImplementation(async (url, init) => {
       const { id, docIds } = JSON.parse(init.body);
-      if (String(url).endsWith('/cmsSaveUpdate')) return response({ id, status: 'dirty' });
+      if (String(url).endsWith('/cmsSaveUpdate')) return response({ id, status: 'dirty', savedAt: 1790000000000 });
       return response({ results: { cmsUpdates: { published: docIds, skipped: [] } } });
     });
     const publish = screen.getByRole('button', { name: 'Publish', exact: true });
@@ -326,7 +326,9 @@ describe('the update editor', () => {
     expect(String(fetch.mock.calls[1][0])).toMatch(/\/cmsPublish$/);
     const saved = bodyOf(fetch.mock.calls[0]);
     expect(saved.update.publishAt).toBe('2027-10-15T16:00:00.000Z');
-    expect(bodyOf(fetch.mock.calls[1])).toEqual({ collection: 'cmsUpdates', docIds: [saved.id] });
+    expect(bodyOf(fetch.mock.calls[1])).toEqual({
+      collection: 'cmsUpdates', docIds: [saved.id], reviewedAt: { cmsUpdates: { [saved.id]: 1790000000000 } },
+    });
     expect(await screen.findByText('Published.', { selector: 'p[role="status"]' })).toBeInTheDocument();
   });
 

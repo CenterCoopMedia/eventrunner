@@ -38,7 +38,10 @@ async function createAndPublish(token, { pageId, section, field, fields }) {
     collection: 'cmsContent', pageId, section, field, fields, visible: true,
   }, token);
   expect(created.status, JSON.stringify(created.body)).toBe(200);
-  const published = await callFunction('cmsPublish', { collection: 'cmsContent', docIds: [`${section}__${field}`] }, token);
+  const docId = `${section}__${field}`;
+  const published = await callFunction('cmsPublish', {
+    collection: 'cmsContent', docIds: [docId], reviewedAt: { cmsContent: { [docId]: created.body.savedAt } },
+  }, token);
   expect(published.status, JSON.stringify(published.body)).toBe(200);
 }
 

@@ -30,6 +30,7 @@ import { summarizePublish } from '../publishResult.js';
 import { nowhereNote } from '../siteVisibility.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import { savedStamp } from '../publishStamps.js';
 import {
   UPDATES_ROOT,
   blankUpdateForm,
@@ -232,7 +233,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
       const update = toUpdatePayload(form, row, timeZone);
       const expected = mode === 'edit' ? editConflict.expected(UPDATE_KEYS) : undefined;
       // An already-ran save is reported, so the form stays (#1790).
-      await call('cmsSaveUpdate', {
+      const saved = await call('cmsSaveUpdate', {
         id,
         update,
         visible: form.visible,
@@ -246,7 +247,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
       }
       if (publish) {
         stage = 'publish';
-        const response = await call('cmsPublish', { collection: 'cmsUpdates', docIds: [id] });
+        const response = await call('cmsPublish', { collection: 'cmsUpdates', docIds: [id], reviewedAt: savedStamp('cmsUpdates', id, saved) });
         const verdict = summarizePublish(response, 'cmsUpdates', [id], 'updates');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
         message = 'Published.';

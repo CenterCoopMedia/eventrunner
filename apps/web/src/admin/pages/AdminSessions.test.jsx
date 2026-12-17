@@ -374,12 +374,12 @@ describe('admin Sessions workspace', () => {
     expect(bodyOf(0).fields.speakerIds).toEqual(['pat']);
 
     fireEvent.click(within(selected).getByRole('button', { name: 'Remove Pat Lee' }));
-    fetch.mockResolvedValueOnce(response({ docId: 'panel', status: 'dirty' }))
+    fetch.mockResolvedValueOnce(response({ docId: 'panel', status: 'dirty', savedAt: 1790000000000 }))
       .mockResolvedValueOnce(response({ results: { cmsSchedule: { published: ['panel'], skipped: [] } } }));
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
     expect(bodyOf(1).fields.speakerIds).toEqual([]);
-    expect(bodyOf(2)).toEqual({ collection: 'cmsSchedule', docIds: ['panel'] });
+    expect(bodyOf(2)).toEqual({ collection: 'cmsSchedule', docIds: ['panel'], reviewedAt: { cmsSchedule: { panel: 1790000000000 } } });
   });
 
   it('waits for both revisions before it fills the form and saves the draft values', async () => {

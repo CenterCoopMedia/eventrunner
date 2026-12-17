@@ -23,7 +23,6 @@
  */
 
 const { draftCollectionFor } = require('./blockTypes.cjs');
-const { ConfirmationConflict } = require('../core/confirmation.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
 const {
@@ -164,7 +163,7 @@ function writeConfigVersion({ tx, ref, historyRef, docPath, fields, at, actor })
  *           docId: string, fields: object, visible?: boolean,
  *           actor: { uid: string, email: string }, now?: () => number,
  *           createOnly?: boolean, rejectLive?: boolean, replacesDirtyDraft?: boolean }} args
- * @returns {Promise<{ docPath: string, existed: boolean, draftRevision?: string }>}
+ * @returns {Promise<{ docPath: string, existed: boolean, savedAt: number, draftRevision?: string }>}
  */
 async function writeDraft({ db, tx = null, collection, docId, fields, visible, actor, now = Date.now, createOnly = false, rejectLive = false, replacesDirtyDraft = false }) {
   const draftCol = draftCollectionFor(collection);
@@ -204,6 +203,7 @@ async function writeDraft({ db, tx = null, collection, docId, fields, visible, a
   }
 
   const pageRevision = collection === 'cmsPages' ? { draftRevision: randomUUID() } : {};
+  const updatedAt = new Date(now());
   const payload = {
     ...contentFieldsOf(fields),
     // A page editor may have opened before someone published a new menu order.
@@ -212,7 +212,7 @@ async function writeDraft({ db, tx = null, collection, docId, fields, visible, a
     status: 'dirty',
     basedOnRevision,
     ...pageRevision,
-    updatedAt: new Date(now()),
+    updatedAt,
     updatedBy: actor.email,
   };
   await requireAvailableMediaReferences({ db, tx, fields: payload });
@@ -220,7 +220,8 @@ async function writeDraft({ db, tx = null, collection, docId, fields, visible, a
   await writePendingDelta({ db, tx, collection, delta: Number(!wasDirty) - Number(replacesDirtyDraft), now });
   if (createOnly) tx.create(ref, payload);
   else tx.set(ref, payload);
-  return { docPath: `${draftCol}/${docId}`, existed: draftSnap.exists, ...pageRevision };
+  // `savedAt` is the stamp a Save and publish sends back as reviewedAt (#1790).
+  return { docPath: `${draftCol}/${docId}`, existed: draftSnap.exists, savedAt: updatedAt.getTime(), ...pageRevision };
 }
 
 /**
@@ -462,12 +463,11 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       const liveSnaps = await db.getAll(...liveRefs);
       const alreadyLive = chunkIds.filter((id, j) => draftSnaps[j].exists
         && isAlreadyLive(draftSnaps[j].data(), liveSnaps[j].exists ? liveSnaps[j].data() : null));
-      // A draft that changed since the admin reviewed it is not published
-      // (#1790): the browser sends each draft's `updatedAt` from its view.
-      if (reviewedAt && chunkIds.some((id, j) => draftSnaps[j].exists && !alreadyLive.includes(id)
-        && draftStamp(draftSnaps[j].data()) !== reviewedAt[id])) {
-        throw new ConfirmationConflict();
-      }
+      // A draft saved after the admin reviewed it is not published (#1790):
+      // the browser sends each draft's `updatedAt` from its view. Like an
+      // edit during the publish, it stays dirty for the next publish.
+      const unreviewed = (docId, j) => Boolean(reviewedAt)
+        && draftStamp(draftSnaps[j].data()) !== reviewedAt[docId];
 
       const batch = db.batch();
       const chunkPublished = [];
@@ -475,8 +475,8 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       const keptIds = [];
       let dirtyPublished = 0;
       const publishedAt = new Date(now());
-      const conflicted = (docId, j) => prevTimes.has(docId)
-        && !sameUpdateTime(prevTimes.get(docId), draftSnaps[j].updateTime);
+      const conflicted = (docId, j) => unreviewed(docId, j) || (prevTimes.has(docId)
+        && !sameUpdateTime(prevTimes.get(docId), draftSnaps[j].updateTime));
       // A doc with no live revision resumes from its history (see below).
       // Those lookups run together here, not one after another in the loop.
       const historyRevisions = new Map(await Promise.all(chunkIds
@@ -493,9 +493,10 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
         // fails this attempt's precondition, and the retry finds it live.
         if (alreadyLive.includes(docId)) continue;
         if (conflicted(docId, j)) {
-          // An editor saved between our earlier read and its failed commit.
-          // Leave the newer draft dirty rather than publishing content the
-          // editor never saw; the next publish picks it up.
+          // An editor saved after the admin reviewed this draft, or between
+          // our earlier read and its failed commit. Leave the newer draft
+          // dirty rather than publishing content the admin never saw; the
+          // next publish picks it up.
           attemptSkipped.push({ docId, reason: 'conflict' });
           continue;
         }

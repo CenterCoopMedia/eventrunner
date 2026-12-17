@@ -166,6 +166,7 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
       return badRequest(res, 'expected: must be the update as opened, with its id');
     }
     const expectedFields = expected === undefined ? undefined : updateContentFields(expected);
+    let savedAt;
     try {
       // The tombstone read has to be in this transaction. A check that
       // runs first can see the old docs, and the draft write can then
@@ -204,7 +205,7 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
             });
           }
         }
-        await store.writeDraft({
+        ({ savedAt } = await store.writeDraft({
           db,
           tx,
           collection: UPDATES_COLLECTION,
@@ -219,7 +220,7 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
           now,
           createOnly: restore === true,
           rejectLive: restore === true,
-        });
+        }));
         // After writeDraft's reads. A restore clears the tombstone in the
         // same commit as the new draft, or neither write lands.
         if (deletedRef) tx.delete(deletedRef);
@@ -240,7 +241,7 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
       uid: gate.uid,
       email: gate.email,
     });
-    res.status(200).json({ id, status: 'dirty' });
+    res.status(200).json({ id, status: 'dirty', savedAt });
   };
 }
 

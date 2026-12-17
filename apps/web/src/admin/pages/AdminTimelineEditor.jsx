@@ -25,6 +25,7 @@ import { nowhereNote } from '../siteVisibility.js';
 import { timelineFields, validateTimelineForm } from '../timelineDoc.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import { savedStamp } from '../publishStamps.js';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import {
   CheckboxField,
@@ -215,8 +216,9 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
     if (creating || editedFields.has('visible')) body.visible = form.visible;
     let stage = 'save';
     try {
+      let saved;
       if (creating) {
-        await call('cmsCreateContent', body);
+        saved = await call('cmsCreateContent', body);
         // Created: this form never creates again.
         if (isCurrentRecord()) {
           adoptedRef.current = docId;
@@ -226,7 +228,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
       } else {
         editConflict.refuseReverts(fields, row?.current);
         const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
-        await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}) });
+        saved = await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}) });
       }
       if (isCurrentRecord()) {
         if (creating) adopt(fields);
@@ -239,7 +241,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
         stage = 'publish';
-        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [docId] });
+        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [docId], reviewedAt: savedStamp(COLLECTION, docId, saved) });
         const verdict = summarizePublish(response, COLLECTION, [docId], 'timeline entries');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
         message = 'Published.';

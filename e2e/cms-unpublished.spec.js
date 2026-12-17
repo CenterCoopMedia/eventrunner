@@ -11,7 +11,7 @@
 // writes when a chunk throws (functions/src/cms/publish.cjs), because a
 // real mid-run failure cannot be caused from a browser.
 import { test, expect } from '@playwright/test';
-import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, dirtyDraftStamps, signIn } from './helpers.mjs';
 
 const count = (page) => page.locator('.admin-rail a[data-pending-total]');
 const figure = (page) => page.locator('main p[data-pending-total]');
@@ -43,7 +43,7 @@ test.describe.serial('unpublished changes', () => {
 
   test.beforeAll(async () => {
     // Start from nothing unpublished, so every count below is this spec's.
-    const published = await callFunction('cmsPublish', { all: true }, await adminIdToken());
+    const published = await callFunction('cmsPublish', { all: true, reviewedAt: await dirtyDraftStamps() }, await adminIdToken());
     expect(published.status, JSON.stringify(published.body)).toBe(200);
     pageId = await heroPageId();
   });
@@ -122,6 +122,7 @@ test.describe.serial('unpublished changes', () => {
       status: 'failed',
       error: 'E2E: the second chunk commit failed.',
       request: { cmsContent: ['hero__subtitle'] },
+      reviewedAt: { cmsContent: { hero__subtitle: null } },
       progress: {},
       requestedBy: ADMIN_EMAIL,
       requestedAt: new Date(Date.now() - 60_000),

@@ -493,7 +493,7 @@ describe('the organization editor', () => {
   it('saves and publishes in one press', async () => {
     await openNewOrganization();
     fetch
-      .mockResolvedValueOnce(response({ docId: 'example-fund', status: 'dirty' }))
+      .mockResolvedValueOnce(response({ docId: 'example-fund', status: 'dirty', savedAt: 1790000000000 }))
       .mockResolvedValueOnce(published(['example-fund']));
     await fillNewOrganization();
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
@@ -501,7 +501,9 @@ describe('the organization editor', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(endpointOf(0)).toBe('cmsCreateContent');
     expect(endpointOf(1)).toBe('cmsPublish');
-    expect(bodyOf(1)).toEqual({ collection: 'cmsOrganizations', docIds: ['example-fund'] });
+    expect(bodyOf(1)).toEqual({
+      collection: 'cmsOrganizations', docIds: ['example-fund'], reviewedAt: { cmsOrganizations: { 'example-fund': 1790000000000 } },
+    });
     expect(await screen.findAllByText('Published. The public site picks it up live.')).not.toHaveLength(0);
   });
 

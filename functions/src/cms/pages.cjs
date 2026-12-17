@@ -360,14 +360,14 @@ async function writeAdminLog({ db, store, now, log }, { action, docPath, uid, em
   }
 }
 
-async function finishPageSave(context, res, gate, id, revision) {
+async function finishPageSave(context, res, gate, id, revision, savedAt) {
   await writeAdminLog(context, {
     action: 'cmsSavePage',
     docPath: `${PAGES_DRAFTS}/${id}`,
     uid: gate.uid,
     email: gate.email,
   });
-  return res.status(200).json({ id, status: 'dirty', ...(revision === undefined ? {} : { revision }) });
+  return res.status(200).json({ id, status: 'dirty', savedAt, ...(revision === undefined ? {} : { revision }) });
 }
 
 async function saveNavigationLinkEdit(context, res, gate, edit, expected) {
@@ -382,6 +382,7 @@ async function saveNavigationLinkEdit(context, res, gate, edit, expected) {
   }
 
   const { id } = edit;
+  let savedAt;
   try {
     const failure = await db.runTransaction(async (tx) => {
       const snapshots = await tx.getAll(db.collection(PAGES_DRAFTS).doc(id), db.collection(PAGES_COLLECTION).doc(id));
@@ -402,11 +403,11 @@ async function saveNavigationLinkEdit(context, res, gate, edit, expected) {
       const verdict = validatePageDoc(page);
       if (!verdict.ok) return { status: 400, code: 'bad-request', message: `Invalid page: ${verdict.errors.join('; ')}` };
 
-      await store.writeDraft({
+      ({ savedAt } = await store.writeDraft({
         db, tx, collection: PAGES_COLLECTION, docId: id,
         fields: { ...page, label: page.label.trim(), url: navigationLinkUrl(page.url) },
         visible: page.visible, actor: { uid: gate.uid, email: gate.email }, now,
-      });
+      }));
       return null;
     });
     if (failure) return sendError(res, failure.status, failure.code, failure.message);
@@ -416,7 +417,7 @@ async function saveNavigationLinkEdit(context, res, gate, edit, expected) {
     log.error('cmsSavePage draft write failed', err);
     return internal(res, 'The page could not be saved. Keep this page open and contact support for help.');
   }
-  return finishPageSave(context, res, gate, id);
+  return finishPageSave(context, res, gate, id, undefined, savedAt);
 }
 
 /**
@@ -500,7 +501,7 @@ function createSavePageHandler({ db, auth, getConfig, store, now = Date.now, log
         });
       });
       if (result.code) return sendError(res, result.status, result.code, result.message);
-      return finishPageSave(context, res, gate, page.id, result.draftRevision);
+      return finishPageSave(context, res, gate, page.id, result.draftRevision, result.savedAt);
     } catch (err) {
       if (err?.httpError) return sendError(res, err.httpError.status, err.httpError.code, err.httpError.message);
       if (creating && isAlreadyExistsError(err)) {

@@ -30,7 +30,7 @@
 
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed } = require('../core/errors.cjs');
-const { confirmationVersion, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { confirmationVersion } = require('../core/confirmation.cjs');
 const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('./blockTypes.cjs');
 const { syncSectionContent } = require('./sectionVisibility.cjs');
 const { listDirty, publishDocs, remainingPublishIds, logAdminAction, isValidDocId, isAlreadyExistsError, draftStamp, isAlreadyLive, internals } = require('./store.cjs');
@@ -43,6 +43,8 @@ const MAX_DOC_IDS = 2000;
 // The publish screens read drafts live, so the admin checks the list again
 // rather than reloading (#1790).
 const DRAFTS_CHANGED = 'A draft changed after this page showed it. Check the changes, then publish again.';
+// A request without the stamps comes from a page loaded before they existed.
+const OUT_OF_DATE_PAGE = 'This page is out of date. Refresh it, then publish again.';
 const QUEUE_LIST_DEFAULT = 20;
 const QUEUE_LIST_MAX = 50;
 const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -179,6 +181,7 @@ function createCmsPublishHandler({
       if (!requestId || mediaReplacement !== undefined || req.body.all || req.body.collection || req.body.docIds) {
         return badRequest(res, 'Publish the menu order on its own.');
       }
+      if (reviewedOrder === undefined) return badRequest(res, OUT_OF_DATE_PAGE);
       return publishMenuOrder({
         db, ids: menuOrder, queueRef: db.collection('cmsPublishQueue').doc(requestId),
         actor, now, log, res, publish: publishSnapshot, reviewedOrder,
@@ -228,11 +231,11 @@ function createCmsPublishHandler({
       if (!request || typeof request !== 'object') {
         return badRequest(res, 'That queue row has no stored request to resume.');
       }
-      // A row started before the stamps (#1790) holds content hashes this
-      // version no longer checks. Resuming it unchecked could publish an
-      // unreviewed edit, so it is refused: review the drafts and publish again.
-      if (row.expectedVersions !== undefined && reviewedAt === undefined) {
-        return sendError(res, 409, 'stale-confirmation', 'This publish can no longer be resumed. Review the drafts, then publish them again.');
+      // A row started before the stamps (#1790) has none. Resuming it
+      // unchecked could publish an edit nobody reviewed, so it is refused:
+      // review the drafts and publish again.
+      if (reviewedAt === undefined) {
+        return sendError(res, 409, 'resume-unavailable', 'This publish can no longer be resumed. Review the drafts, then publish them again.');
       }
       // Check against the progress of the row we claim. A skipped parent
       // cannot satisfy the publish set for a child that is still pending.
@@ -240,12 +243,6 @@ function createCmsPublishHandler({
         const current = await tx.get(queueRef);
         const { status, progress } = current.data() || {};
         if (status === 'running' || status === 'done') return { status };
-        if (reviewedAt !== undefined) {
-          const remaining = Object.fromEntries(Object.entries(request)
-            .map(([collection, ids]) => [collection, remainingPublishIds(ids, progress?.[collection])])
-            .filter(([, ids]) => ids.length));
-          if (!await draftStampsMatch(db, remaining, reviewedAt)) return { status: 'stale' };
-        }
         const cmsSchedule = remainingPublishIds(request.cmsSchedule ?? [], progress?.cmsSchedule);
         const refusal = await structuralRefusal({ db }, { cmsSchedule });
         if (refusal) return { status: 'refused', refusal };
@@ -258,9 +255,6 @@ function createCmsPublishHandler({
         return { status: 'claimed' };
       });
       if (claim.status === 'refused') return badRequest(res, claim.refusal);
-      if (claim.status === 'stale') {
-        return sendError(res, 409, 'stale-confirmation', DRAFTS_CHANGED);
-      }
       if (claim.status === 'done') {
         const latest = (await queueRef.get()).data() || {};
         return res.status(200).json({ queueId: queueRef.id, status: 'done', results: latest.progress || {} });
@@ -273,7 +267,9 @@ function createCmsPublishHandler({
       if (!resolved.ok) return badRequest(res, resolved.message);
       request = resolved.request;
       reviewedAt = req.body?.reviewedAt;
-      if (reviewedAt !== undefined && !await draftStampsMatch(db, request, reviewedAt)) {
+      // Every publish names the drafts as the admin saw them (#1790).
+      if (reviewedAt === undefined) return badRequest(res, OUT_OF_DATE_PAGE);
+      if (!await draftStampsMatch(db, request, reviewedAt)) {
         return sendError(res, 409, 'stale-confirmation', DRAFTS_CHANGED);
       }
       // Nothing dirty: no queue row for a no-op. Publishing never opens a
@@ -290,7 +286,7 @@ function createCmsPublishHandler({
         await queueRef.create({
           status: 'running',
           request,
-          ...(reviewedAt === undefined ? {} : { reviewedAt }),
+          reviewedAt,
           progress: {},
           plannedChunks: countPlannedChunks(request),
           requestedBy: actor.email,
@@ -326,12 +322,6 @@ function createCmsPublishHandler({
         log.error('failed to mark publish queue row failed', markErr);
       }
       await logAdminAction({ db, action: 'cms-publish-failed', docPath: queueRef.path, actor, now, log });
-      if (err instanceof ConfirmationConflict) {
-        return res.status(409).json({
-          error: { code: err.code, message: 'Drafts changed during publishing. Check Recent publishes for completed work, then review the remaining drafts.' },
-          queueId: queueRef.id,
-        });
-      }
       // Committed chunks stay committed and recorded on the row; the
       // client resumes with { queueId }.
       return res.status(500).json({
