@@ -233,6 +233,13 @@ function renderAttendeeTemplate({ template, override, language, tokenValues = {}
   return render({ template: localized, override, tokenValues, ...context });
 }
 
+/** First word of a display name, never guessed from the email. With no name, a Spanish body says "Hola:" and an English one "Hi there,". */
+function greetingName(displayName, bodyLanguage) {
+  const trimmed = typeof displayName === 'string' ? displayName.trim() : '';
+  if (trimmed) return trimmed.split(/\s+/)[0];
+  return bodyLanguage === 'es' ? '' : 'there';
+}
+
 function attendeeUrl(url, language) {
   if (!url || language !== 'es') return url;
   try {
@@ -244,4 +251,4 @@ function attendeeUrl(url, language) {
   }
 }
 
-module.exports = { renderAttendeeTemplate, attendeeBodyLanguage, attendeeUrl, spanishTemplateVariant };
+module.exports = { renderAttendeeTemplate, attendeeBodyLanguage, attendeeUrl, greetingName, spanishTemplateVariant };

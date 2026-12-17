@@ -157,12 +157,6 @@ async function syncSiteTeamRoles({ db }) {
   return { updated };
 }
 
-/** First word of a display name, or 'there'. Never guessed from the email local part. */
-function welcomeName(displayName) {
-  const trimmed = typeof displayName === 'string' ? displayName.trim() : '';
-  return trimmed ? trimmed.split(/\s+/)[0] : 'there';
-}
-
 /**
  * The welcome email (ADR 0001, decision 7): once per account, through the
  * one send path. The `welcome:{uid}` claim makes a repeat delivery send
@@ -175,7 +169,7 @@ function welcomeName(displayName) {
 async function sendWelcomeEmail({ db, sendEmail, getConfig, uid, email, displayName, now, log }) {
   if (!email) return { sent: false, reason: 'no-email' };
   try {
-    const { renderAttendeeTemplate, attendeeUrl } = require('../email/attendeeTemplates.cjs');
+    const { renderAttendeeTemplate, attendeeBodyLanguage, attendeeUrl, greetingName } = require('../email/attendeeTemplates.cjs');
     const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
     const { loadTemplate } = require('../email/templates.cjs');
     const { transactionalStream } = require('../email/stream.cjs');
@@ -200,7 +194,7 @@ async function sendWelcomeEmail({ db, sendEmail, getConfig, uid, email, displayN
     const language = attendeeLanguage(null, config?.event);
     const rendered = renderAttendeeTemplate({
       template, override, config, now, language,
-      tokenValues: { first_name: welcomeName(displayName), profile_url: attendeeUrl(profileUrl, language) },
+      tokenValues: { first_name: greetingName(displayName, attendeeBodyLanguage({ template, override, language })), profile_url: attendeeUrl(profileUrl, language) },
     });
     if (rendered.usedFallback) log.warn('account.welcome used the shipped wording', { reason: 'invalid-template-override' });
     const result = await sendEmail({

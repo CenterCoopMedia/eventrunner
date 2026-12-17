@@ -12,7 +12,7 @@ const { createStripeProvider } = require('./providers/stripe.cjs');
 const {
   sendRegistrationPrompt,
   createOnUserRegistrationPromptCreated,
-  internals: { buildContext, hasClaimedTicket, firstNameOf },
+  internals: { buildContext, hasClaimedTicket, siteLink },
 } = require('./registrationPrompt.cjs');
 
 const QUIET = { warn() {}, error() {}, info() {} };
@@ -464,9 +464,19 @@ test('a coming-soon site sends no ticket prompt on a first sign-in', async () =>
   assert.equal(calls.length, 0);
 });
 
-test('an account with no name is greeted as "there" in the ticket prompt', () => {
-  assert.equal(firstNameOf(''), 'there');
-  assert.equal(firstNameOf('  Ada Lovelace '), 'Ada');
+test('a nameless account is greeted "Hi there," in English and "Hola:" in Spanish', () => {
+  const { greetingName } = require('../email/attendeeTemplates.cjs');
+  assert.equal(greetingName('', 'en'), 'there');
+  assert.equal(greetingName('', 'es'), '');
+  assert.equal(greetingName('  Ada Lovelace ', 'es'), 'Ada');
+});
+
+test('lang=es is added only to links under this event\'s public address', () => {
+  const config = { tierA: { publicUrl: 'https://eventrunner.org/summit' } };
+  assert.equal(siteLink('https://eventrunner.org/summit/tickets', config, 'es'), 'https://eventrunner.org/summit/tickets?lang=es');
+  assert.equal(siteLink('https://eventrunner.org/summit', config, 'es'), 'https://eventrunner.org/summit?lang=es');
+  assert.equal(siteLink('https://eventrunner.org/summit2/tickets', config, 'es'), 'https://eventrunner.org/summit2/tickets');
+  assert.equal(siteLink('https://eventrunner.org/demo', config, 'es'), 'https://eventrunner.org/demo');
 });
 
 test('a Spanish account on a bilingual site gets the prompt in Spanish and the outside checkout link unchanged', async () => {

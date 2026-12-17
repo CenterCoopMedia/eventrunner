@@ -541,3 +541,13 @@ test('a new account on a Spanish-default site gets the Spanish welcome with Span
   assert.match(message.text, /Inicia sesión: https:\/\/summit\.example\.org\/signin\?lang=es/);
   assert.match(message.text, /Completa tu perfil: https:\/\/summit\.example\.org\/profile\?lang=es/);
 });
+
+test('a nameless account on a Spanish site is welcomed "Hola:" with no English filler', async () => {
+  const db = fakeDb();
+  const mail = fakeSend();
+  const getConfig = async () => ({ event: { name: 'Summit 2027', contentLanguages: { default: 'es', available: ['en', 'es'] } }, tierA: { publicUrl: `${SITE}/` } });
+  await createOnUserCreated({ db, now: () => NOW, sendEmail: mail.send, getConfig })({ uid: 'u1', email: 'ada@example.org', displayName: '' });
+  assert.equal(mail.calls.length, 1);
+  assert.match(mail.calls[0].text, /^Hola:/m);
+  assert.doesNotMatch(mail.calls[0].text, /there/);
+});

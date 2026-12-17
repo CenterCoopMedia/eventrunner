@@ -61,19 +61,15 @@ const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoW
 const TICKETS = require('./index.cjs').internals.TICKETS;
 const USERS = 'users';
 
-/** First word of a display name, or 'there'. Never guessed from the email local part (matches users/lifecycle.cjs). */
-function firstNameOf(displayName) {
-  const trimmed = typeof displayName === 'string' ? displayName.trim() : '';
-  if (!trimmed) return 'there';
-  return trimmed.split(/\s+/)[0];
-}
-
 /** ISO date → a short human string, event-local semantics not attempted here (matches render.cjs's other date formatting: pass-through). */
-/** Our own site's links open in the reader's language; another site's link is left alone. */
+/** Links under this event's public address open in the reader's language; any other link, including another event on the same host, is left alone. */
 function siteLink(url, config, language) {
   const { attendeeUrl } = require('../email/attendeeTemplates.cjs');
   try {
-    if (new URL(url).origin !== new URL(config?.tierA?.publicUrl).origin) return url;
+    const base = new URL(config?.tierA?.publicUrl);
+    const target = new URL(url);
+    const basePath = base.pathname.endsWith('/') ? base.pathname : `${base.pathname}/`;
+    if (target.origin !== base.origin || !`${target.pathname}/`.startsWith(basePath)) return url;
   } catch {
     return url;
   }
@@ -196,11 +192,12 @@ async function sendRegistrationPrompt({
   const { override } = await loadTemplate({ db, id: prompt.templateId, now });
 
   const { promptText } = require('./promptCopy.cjs');
+  const { greetingName } = require('../email/attendeeTemplates.cjs');
   const language = attendeeLanguage(userDoc, config?.event);
   // Provider wording goes into the body, so it follows the body's language.
   const bodyLanguage = attendeeBodyLanguage({ template, override, language });
   const tokenValues = {
-    first_name: firstNameOf(userDoc.displayName),
+    first_name: greetingName(userDoc.displayName, bodyLanguage),
     cta_label: promptText(prompt.ctaLabel, bodyLanguage),
     cta_url: siteLink(prompt.ctaUrl || '', config, bodyLanguage),
     provider_note: promptText(prompt.bodyNote, bodyLanguage),
@@ -321,5 +318,5 @@ module.exports = {
   get handlers() {
     return buildHandlers();
   },
-  internals: { buildContext, hasClaimedTicket, firstNameOf, formatClosesAt, USERS },
+  internals: { buildContext, hasClaimedTicket, formatClosesAt, siteLink, USERS },
 };
