@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { useEffect, useRef, useState } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, Link } from 'react-router';
+import { MemoryRouter, Route, Routes, Link, useLocation } from 'react-router';
 import { inAppPath, useUnsavedNavigation } from './useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from './components/UnsavedChanges.jsx';
 
@@ -94,6 +94,66 @@ describe('useUnsavedNavigation', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Other page' }));
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(screen.getByRole('heading', { name: 'Other page' })).toBeInTheDocument();
+  });
+
+  it('leaves through the held link itself on discard, so its state goes with it', () => {
+    function Arrived() {
+      const location = useLocation();
+      return <h1>{location.state?.keepScroll ? 'Kept scroll' : 'Lost state'}</h1>;
+    }
+    function StateEditor() {
+      const guard = useUnsavedNavigation(true);
+      return (
+        <>
+          <Link to="/other" state={{ keepScroll: true }}>Open link</Link>
+          {guard.pending ? <UnsavedChangesDialog onStay={guard.stay} onDiscard={guard.discard} canDiscard={guard.canDiscard} /> : null}
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/edit']}>
+        <Routes>
+          <Route path="/edit" element={<StateEditor />} />
+          <Route path="/other" element={<Arrived />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'Open link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.getByRole('heading', { name: 'Kept scroll' })).toBeInTheDocument();
+  });
+
+  it('moves in the app on discard when the held link is a plain anchor', () => {
+    function PlainEditor() {
+      const guard = useUnsavedNavigation(true);
+      return (
+        <>
+          <a href="/other">Plain link</a>
+          {guard.pending ? <UnsavedChangesDialog onStay={guard.stay} onDiscard={guard.discard} canDiscard={guard.canDiscard} /> : null}
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/edit']}>
+        <Routes>
+          <Route path="/edit" element={<PlainEditor />} />
+          <Route path="/other" element={<h1>Other page</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'Plain link' }));
+    const discard = screen.getByRole('button', { name: 'Discard changes' });
+    const unhandled = vi.fn();
+    const watch = (event) => { if (!event.defaultPrevented) unhandled(); };
+    window.addEventListener('click', watch);
+    try {
+      fireEvent.click(discard);
+    } finally {
+      window.removeEventListener('click', watch);
+    }
+    expect(screen.getByRole('heading', { name: 'Other page' })).toBeInTheDocument();
+    // Only the Discard press itself reaches the window unhandled; the replayed anchor click does not.
+    expect(unhandled).toHaveBeenCalledTimes(1);
   });
 
   it('follows an in-app link while the form is clean', () => {

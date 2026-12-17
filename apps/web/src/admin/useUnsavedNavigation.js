@@ -143,7 +143,7 @@ export function useUnsavedNavigation(unsaved, { blocked = false } = {}) {
         setPending({ kind: 'signout', button: signOutButton, from });
         return;
       }
-      setPending({ kind: 'push', to: path, from });
+      setPending({ kind: 'push', to: path, link: anchor, from });
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
@@ -186,9 +186,27 @@ export function useUnsavedNavigation(unsaved, { blocked = false } = {}) {
     allowLeaveRef.current = true;
     setPending(null);
     if (!next) return;
-    if (next.kind === 'push') navigate(next.to, next.options);
+    if (next.kind === 'push' && next.link?.isConnected) followLink(next.link, next.to);
+    else if (next.kind === 'push') navigate(next.to, next.options);
     if (next.kind === 'history') window.history.go(-next.undo);
     if (next.kind === 'signout') next.button?.click();
+  }
+
+  // Click the held link again so its own handler navigates with everything
+  // the page gave it (state such as keepScroll, replace, preventScrollReset)
+  // (#1678). A plain anchor no router handler takes still moves in the app.
+  function followLink(link, to) {
+    const fallback = (event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      navigate(to);
+    };
+    document.addEventListener('click', fallback);
+    try {
+      link.click();
+    } finally {
+      document.removeEventListener('click', fallback);
+    }
   }
 
   // A close button or Escape navigates in code, which the click guard never
