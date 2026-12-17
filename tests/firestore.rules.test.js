@@ -182,6 +182,8 @@ const ATTENDEES = {
   // A removed speaker keeps their attendee account (#1815): removedSpeakerId
   // grants attendee access, and no speaker-only grant reads it.
   "removed-speaker-1": { registrationStatus: "pending", speakerId: null, removedSpeakerId: "spk-2" },
+  // Staff revoked that kept account; the revocation wins.
+  "revoked-removed-speaker-1": { registrationStatus: "revoked", speakerId: null, removedSpeakerId: "spk-3" },
 };
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
@@ -1947,6 +1949,12 @@ describe("live_updates dashboard feed", () => {
     await assertSucceeds(getDocs(recentQuery(db, ["everyone", "attendees"])));
     await assertFails(getDoc(doc(db, "live_updates/lu-speakers")));
     await assertFails(getDocs(pinnedQuery(db, ["everyone", "attendees", "speakers"])));
+  });
+
+  it("refuses attendee rows to a removed speaker whose account staff revoked", async () => {
+    const db = attendee("revoked-removed-speaker-1");
+    await assertFails(getDoc(doc(db, "live_updates/lu-attendees")));
+    await assertSucceeds(getDoc(doc(db, "live_updates/lu-everyone")));
   });
 
   it("fails closed on a row with no audience or an unknown one: only admins read it", async () => {

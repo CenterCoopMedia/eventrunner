@@ -73,7 +73,7 @@ function computeEntitlement(input) {
 /**
  * UI/handler access predicate: true for approved attendees, speakers
  * (profile.speakerId set), removed speakers who keep their attendee account
- * (profile.removedSpeakerId set, #1815), and admins. Not an authorization
+ * (profile.removedSpeakerId set and not revoked, #1815), and admins. Not an authorization
  * boundary — see the module doc; the Firestore rules enforce the same
  * policy server-side.
  *
@@ -84,7 +84,8 @@ function hasAttendeeAccess(profile) {
   if (!profile || typeof profile !== 'object') return false;
   if (profile.registrationStatus === 'approved') return true;
   if (profile.speakerId != null) return true;
-  if (profile.removedSpeakerId != null) return true;
+  // A revocation outranks the kept account of a removed speaker.
+  if (profile.removedSpeakerId != null && profile.registrationStatus !== 'revoked') return true;
   return profile.role === 'admin' || profile.role === 'super_admin';
 }
 

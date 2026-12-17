@@ -561,9 +561,10 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && (requesterUserDoc().get('registrationStatus', '') == 'approved'
             || requesterUserDoc().get('speakerId', null) != null
-            // A removed speaker keeps their attendee account (#1815). The
-            // speaker-only grants below read speakerId alone.
-            || requesterUserDoc().get('removedSpeakerId', null) != null);
+            // A removed speaker keeps their attendee account (#1815) until
+            // staff revoke it. The speaker-only grants below read speakerId alone.
+            || (requesterUserDoc().get('removedSpeakerId', null) != null
+                && requesterUserDoc().get('registrationStatus', '') != 'revoked'));
     }
 
     // Ticket resource grants (#557), mirroring decideSessionGrant in
