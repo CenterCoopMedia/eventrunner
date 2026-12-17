@@ -225,6 +225,13 @@ function createCmsPublishHandler({
       if (!request || typeof request !== 'object') {
         return badRequest(res, 'That queue row has no stored request to resume.');
       }
+      // A row started before the stamps (#1790) holds content hashes this
+      // version no longer checks. Resuming it unchecked could publish an
+      // unreviewed edit, so it is refused: review the drafts and publish again.
+      if (row.expectedVersions !== undefined && reviewedAt === undefined) {
+        const conflict = new ConfirmationConflict();
+        return sendError(res, conflict.status, conflict.code, conflict.message);
+      }
       // Check against the progress of the row we claim. A skipped parent
       // cannot satisfy the publish set for a child that is still pending.
       const claim = await db.runTransaction(async (tx) => {

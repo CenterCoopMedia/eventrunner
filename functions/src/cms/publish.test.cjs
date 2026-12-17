@@ -757,6 +757,22 @@ test('a resume refuses a draft edited since the stamps on the row, then publishe
   assert.equal(db.read('cmsContent', 'a').text, 'Reviewed');
 });
 
+test('a resume refuses a row that holds content hashes from before the stamps', async () => {
+  const db = makeFakeDb({
+    'cmsContent_drafts/a': { text: 'Edited', blockType: 'text', visible: true, status: 'dirty' },
+    'cmsPublishQueue/q1': {
+      status: 'failed', request: { cmsContent: ['a'] }, progress: {},
+      expectedVersions: { cmsContent: { a: 'a'.repeat(64) } },
+    },
+  });
+  const res = fakeRes();
+  await createCmsPublishHandler({ ...deps(db), env: {} })(req({ body: { queueId: 'q1' } }), res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.code, 'stale-confirmation');
+  assert.equal(db.read('cmsPublishQueue', 'q1').status, 'failed');
+  assert.equal(db.read('cmsContent', 'a'), undefined);
+});
+
 test('a resume re-checks the parent rule against the world as it is now', async () => {
   const db = parentAndChildDb();
   const failed = db.collection('cmsPublishQueue').doc('q1');
