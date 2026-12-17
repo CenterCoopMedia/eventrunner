@@ -139,6 +139,8 @@ vi.mock('@/admin/editHoldSource.js', () => {
     newInstance: () => owner.instance,
     openInstance: () => () => {},
     isMine,
+    // No editor closes during these tests.
+    closedInThisTab: () => false,
     claimHold: vi.fn(async () => {}),
     askHold: vi.fn(async () => {}),
     keepHold: vi.fn(async () => {}),

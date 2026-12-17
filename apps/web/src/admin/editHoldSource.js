@@ -55,6 +55,16 @@ export function claimAdopts(held) {
   return Boolean(held && uid && held.uid === uid && (held.tab !== TAB || !liveInstances.has(held.instance)));
 }
 
+/**
+ * Whether `held` is the hold of an editor this tab has closed. A closed
+ * editor's claim no longer writes (claimHold), so a delivery that still
+ * shows its hold predates the claim of the editor open now (#1996).
+ */
+export function closedInThisTab(held) {
+  const uid = auth.currentUser?.uid;
+  return Boolean(held && uid && held.uid === uid && held.tab === TAB && !liveInstances.has(held.instance));
+}
+
 // The person's own display name from their sign-in token, which the rules
 // compare; no name is stored when the token has none.
 async function me(instance) {
