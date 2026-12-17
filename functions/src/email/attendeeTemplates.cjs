@@ -1,12 +1,12 @@
 'use strict';
 
-const { render } = require('./render.cjs');
+const { buildGlobalTokens, formatEventDates, render } = require('./render.cjs');
 const { TEXT_FOOTER_ES, wrap } = require('./templates/layout.cjs');
 
-function spanish({ subject, html, text }) {
+function spanish({ subject, html, text, preheader = '' }) {
   return {
     subject,
-    html: wrap(html.join('\n'), { language: 'es' }),
+    html: wrap(html.join('\n'), { language: 'es', preheader }),
     text: [...text, '', TEXT_FOOTER_ES].join('\n'),
   };
 }
@@ -114,6 +114,85 @@ const SPANISH = {
       '{{#if profile_url}}\nLuego crea tu perfil para que los demás asistentes sepan quién eres.\nCrea tu perfil de asistente: {{profile_url}}{{/if}}',
     ],
   }),
+  'auth.otp': spanish({
+    subject: '{{code}} es tu código para iniciar sesión en {{event_name}}',
+    preheader: 'Tu código para iniciar sesión en {{event_short_name}} vence en {{expiry_minutes}} minutos.',
+    html: [
+      '<p>Escribe este código en la página de inicio de sesión para continuar.</p>',
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;">',
+      '<tr><td align="center" style="border:1px solid #d6d6d6;border-radius:6px;padding:24px 12px 18px 12px;">',
+      '<p style="margin:0 0 10px 0;font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#555555;">Tu código para iniciar sesión</p>',
+      '<div style="font-family:\'SF Mono\',Menlo,Consolas,\'Courier New\',monospace;font-size:40px;line-height:1;font-weight:bold;letter-spacing:8px;color:#111111;-webkit-user-select:all;user-select:all;">{{code}}</div>',
+      '<p style="margin:14px 0 0 0;font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#555555;">Vence en {{expiry_minutes}} minutos</p>',
+      '</td></tr>',
+      '</table>',
+      '<p style="margin:0;color:#676767;font-size:14px;">Si no pediste este código, puedes ignorar este correo.</p>',
+    ],
+    text: [
+      'Tu código para iniciar sesión en {{event_name}}:', '', '{{code}}', '',
+      'Escribe este código en la página de inicio de sesión para continuar.', '',
+      'Este código vence en {{expiry_minutes}} minutos.', '',
+      'Si no pediste este código, puedes ignorar este correo.', '',
+      '¿Tienes preguntas? Escribe a {{support_email}}.',
+    ],
+  }),
+  'account.welcome': spanish({
+    subject: 'Te damos la bienvenida a {{event_name}}',
+    html: [
+      '<p>Hola{{#if first_name}}, {{first_name}}{{/if}}:</p>',
+      '<p>Te damos la bienvenida a {{event_name}}. Tu cuenta está lista.</p>',
+      '<p><a href="{{login_url}}">Inicia sesión</a></p>',
+      '<p>Próximos pasos:</p>',
+      '<ul><li><a href="{{schedule_url}}">Consulta el programa</a></li>{{#if profile_url}}<li><a href="{{profile_url}}">Completa tu perfil</a></li>{{/if}}</ul>',
+      '{{#if profile_url}}<p>Puedes actualizar tus datos cuando quieras en <a href="{{profile_url}}">tu perfil</a>.</p>{{/if}}',
+    ],
+    text: [
+      'Hola{{#if first_name}}, {{first_name}}{{/if}}:', '', 'Te damos la bienvenida a {{event_name}}. Tu cuenta está lista.', '',
+      'Inicia sesión: {{login_url}}', '', 'Consulta el programa: {{schedule_url}}',
+      '{{#if profile_url}}Completa tu perfil: {{profile_url}}\n\nPuedes actualizar tus datos cuando quieras en tu perfil.{{/if}}',
+    ],
+  }),
+  'ticket.get_ticket': spanish({
+    subject: 'Completa tu registro para {{event_name}}',
+    html: [
+      '<p>Hola{{#if first_name}}, {{first_name}}{{/if}}:</p>',
+      '<p>Te inscribiste en {{event_name}} ({{event_dates}}), pero tu registro todavía no está completo.</p>',
+      '{{#if provider_note}}<p>{{provider_note}}</p>{{/if}}',
+      '{{#if cta_url}}<p><a href="{{cta_url}}">{{cta_label}}</a></p><p>Si el enlace no funciona, copia esta dirección en tu navegador:<br>{{cta_url}}</p>{{/if}}',
+      '{{#if registration_closes}}<p>El registro cierra el {{registration_closes}}.</p>{{/if}}',
+      '<p>Lugar: {{venue_name}}, {{venue_address}}. Consulta los <a href="{{site_url}}/travel">detalles del lugar y del viaje</a> para saber cómo llegar y dónde alojarte.</p>',
+    ],
+    text: [
+      'Hola{{#if first_name}}, {{first_name}}{{/if}}:', '', 'Te inscribiste en {{event_name}} ({{event_dates}}), pero tu registro todavía no está completo.', '',
+      '{{#if provider_note}}{{provider_note}}\n\n{{/if}}{{#if cta_url}}{{cta_label}}:\n{{cta_url}}\n\n{{/if}}{{#if registration_closes}}El registro cierra el {{registration_closes}}.\n\n{{/if}}Lugar: {{venue_name}}, {{venue_address}}. Detalles del lugar y del viaje: {{site_url}}/travel',
+    ],
+  }),
+  'ticket.claim_prompt': spanish({
+    subject: 'Reclama tu entrada para {{event_name}}',
+    html: [
+      '<p>Hola{{#if first_name}}, {{first_name}}{{/if}}:</p>',
+      '<p>Hay una entrada para {{event_name}} ({{event_dates}}) esperando a que la reclames con este correo{{#if ticket_class}} ({{ticket_class}}){{/if}}.</p>',
+      '{{#if provider_note}}<p>{{provider_note}}</p>{{/if}}',
+      '{{#if cta_url}}<p><a href="{{cta_url}}">{{cta_label}}</a></p><p>Si el enlace no funciona, copia esta dirección en tu navegador:<br>{{cta_url}}</p>{{/if}}',
+    ],
+    text: [
+      'Hola{{#if first_name}}, {{first_name}}{{/if}}:', '',
+      'Hay una entrada para {{event_name}} ({{event_dates}}) esperando a que la reclames con este correo{{#if ticket_class}} ({{ticket_class}}){{/if}}.', '',
+      '{{#if provider_note}}{{provider_note}}\n\n{{/if}}{{#if cta_url}}{{cta_label}}:\n{{cta_url}}{{/if}}',
+    ],
+  }),
+  'feedback.confirmation': spanish({
+    subject: 'Recibimos tus comentarios sobre {{event_name}}',
+    html: [
+      '<p>Hola:</p>',
+      '<p>Gracias por tu mensaje sobre {{event_name}}. Lo recibimos y el equipo te escribirá si necesita una respuesta.</p>',
+      '<p>Si quieres agregar algo, responde a este correo.</p>',
+    ],
+    text: [
+      'Hola:', '', 'Gracias por tu mensaje sobre {{event_name}}. Lo recibimos y el equipo te escribirá si necesita una respuesta.', '',
+      'Si quieres agregar algo, responde a este correo.',
+    ],
+  }),
   'changeRequest.received': changeNotice('Recibimos tu solicitud de cambio para {{event_name}}', 'Recibimos tu solicitud de cambio. El equipo del evento la revisará.'),
   'changeRequest.done': changeNotice('Se completó tu solicitud de cambio para {{event_name}}', 'El equipo del evento marcó tu solicitud de cambio como completada.'),
   'changeRequest.declined': changeNotice('Novedades sobre tu solicitud de cambio para {{event_name}}', 'El equipo del evento leyó tu solicitud de cambio y no tiene previsto hacer este cambio.'),
@@ -123,11 +202,38 @@ function spanishTemplateVariant(id) {
   return Object.hasOwn(SPANISH, id) ? SPANISH[id] : undefined;
 }
 
+// The shipped button words a ticket provider returns (ticketing/providers).
+// A label staff typed in the ticket settings is sent as written.
+const SPANISH_CTA_LABELS = {
+  'Claim your ticket': 'Reclama tu entrada',
+  'Get your ticket': 'Consigue tu entrada',
+  'Register for the event': 'Regístrate para el evento',
+  'Contact the organizers': 'Escribe a los organizadores',
+};
+
+// Spanish mail also needs Spanish dates and links that open the site in
+// Spanish. A value the sender passed wins over these defaults.
+function spanishTokens(tokenValues, config) {
+  const globals = buildGlobalTokens(config);
+  const event = config?.event || {};
+  const dates = formatEventDates(event, 'es');
+  const label = tokenValues.cta_label;
+  return {
+    event_dates: dates,
+    event_details: [dates, event.venue?.name].filter(Boolean).join(' · '),
+    login_url: attendeeUrl(globals.login_url, 'es'),
+    schedule_url: attendeeUrl(globals.schedule_url, 'es'),
+    ...tokenValues,
+    ...(Object.hasOwn(SPANISH_CTA_LABELS, label) ? { cta_label: SPANISH_CTA_LABELS[label] } : {}),
+  };
+}
+
 function renderAttendeeTemplate({ template, override, language, tokenValues = {}, ...context }) {
   const variant = language === 'es' ? spanishTemplateVariant(template.id) : null;
   // A saved English override keeps its unit. Treat HTML and text as a pair.
   const spanishBody = variant && typeof override?.html !== 'string' && typeof override?.text !== 'string';
   const localized = spanishBody ? { ...template, ...variant } : { ...template, subject: variant?.subject ?? template.subject };
+  if (spanishBody) tokenValues = spanishTokens(tokenValues, context.config);
   if (!spanishBody) {
     const nameToken = { 'attendee.approved': 'attendee_name', 'ticket.attendee_confirmation': 'first_name' }[template.id];
     if (nameToken && !tokenValues[nameToken]) tokenValues = { ...tokenValues, [nameToken]: 'there' };

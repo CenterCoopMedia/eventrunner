@@ -75,11 +75,11 @@ shipped wording.
 | Attendee event reminders (`announcement.email` frame) | Default reminder wording and the When and Where labels in `functions/src/reminders/attendeeSchedule.cjs` | Yes, for the default wording, frame, facts and button | PR review. **OPEN:** staff preview and approval of the revised reminder wording before the next release, as PR #1052 states | Each recipient's `registrationLanguage`, then the event default | Staff-written reminder wording has no Spanish version. Spanish recipients get it in English, marked `lang="en"`, inside the Spanish frame | `functions/src/reminders/attendeeSchedule.cjs`, `functions/src/announcements/compose.cjs`; tests `functions/src/reminders/attendeeSchedule.test.cjs`, `functions/src/announcements/compose.test.cjs` |
 | **OPEN:** Staff announcements (`announcement.email`) | Staff-written subject and message | No. The Spanish frame exists but staff sends always render in English | Staff compose and send | None. Staff sends do not read recipient language | English | `functions/src/announcements/sends.cjs`, `functions/src/announcements/audience.cjs`; test `functions/src/announcements/sends.test.cjs` |
 | **OPEN:** Attendee cancellation email | None. No cancellation template exists | No | Undecided; tracked in #1051 | Undecided | No email is sent | #1051 |
-| **OPEN:** `auth.otp` (sign-in code) | `functions/src/email/templates/auth.otp.cjs` | No, though the sign-in panel has Spanish | PR review | None | English | `functions/src/auth/otp.cjs`; tests `functions/src/auth/otp.test.cjs`, `functions/src/email/send.test.cjs` |
-| **OPEN:** `account.welcome` | `functions/src/email/templates/account.welcome.cjs` | No | PR review | None | English | `functions/src/users/lifecycle.cjs`; test `functions/src/users/lifecycle.test.cjs` |
-| **OPEN:** `ticket.get_ticket` | `functions/src/email/templates/ticket.get_ticket.cjs` | No | PR review | None | English | `functions/src/ticketing/registrationPrompt.cjs`; test `functions/src/ticketing/registrationPrompt.test.cjs` |
-| **OPEN:** `ticket.claim_prompt` | `functions/src/email/templates/ticket.claim_prompt.cjs` | No | PR review | None | English | `functions/src/ticketing/registrationPrompt.cjs`, `functions/src/ticketing/providers/manual.cjs`; test `functions/src/ticketing/providers/manual.test.cjs` |
-| **OPEN:** `feedback.confirmation` | `functions/src/email/templates/feedback.confirmation.cjs` | No | PR review | None | English | `functions/src/admin/feedback.cjs`; test `functions/src/admin/feedback.test.cjs` |
+| `auth.otp` (sign-in code) | `functions/src/email/templates/auth.otp.cjs` | Yes | PR review | The language of the sign-in page that asked for the code, then the event default | English override rule above | `functions/src/auth/otp.cjs`, `apps/web/src/components/SignInPanel.jsx`; tests `functions/src/auth/otp.test.cjs`, `functions/src/email/attendeeTemplates.test.cjs` |
+| `account.welcome` | `functions/src/email/templates/account.welcome.cjs` | Yes | PR review | The event default. A new account has saved no language yet | English override rule above; Spanish links add `lang=es` | `functions/src/users/lifecycle.cjs`; tests `functions/src/users/lifecycle.test.cjs`, `functions/src/email/attendeeTemplates.test.cjs` |
+| `ticket.get_ticket` | `functions/src/email/templates/ticket.get_ticket.cjs` | Yes | PR review | The account's `registrationLanguage`, then the event default | English override rule above. A button label typed in the ticket settings is sent as written. A checkout link on another site is not changed | `functions/src/ticketing/registrationPrompt.cjs`; test `functions/src/ticketing/registrationPrompt.test.cjs` |
+| `ticket.claim_prompt` | `functions/src/email/templates/ticket.claim_prompt.cjs` | Yes | PR review | The account's `registrationLanguage`, then the event default | English override rule above; the claim link adds `lang=es` | `functions/src/ticketing/registrationPrompt.cjs`, `functions/src/ticketing/providers/manual.cjs`; tests `functions/src/ticketing/providers/manual.test.cjs`, `functions/src/email/attendeeTemplates.test.cjs` |
+| `feedback.confirmation` | `functions/src/email/templates/feedback.confirmation.cjs` | Yes | PR review | The language of the page the feedback form was sent from, then the event default | English override rule above | `functions/src/admin/feedback.cjs`, `apps/web/src/components/FeedbackModal.jsx`; test `functions/src/admin/feedback.test.cjs` |
 | **OPEN:** Contact form message to the event inbox | Inline text in `functions/src/public/contact.cjs` | No | PR review | None. Staff receive it | English | `functions/src/public/contact.cjs`; test `functions/src/public/contact.test.cjs` |
 | **OPEN:** `admin.access_granted` | `functions/src/email/templates/admin.access_granted.cjs` | No | PR review | None | English | `functions/src/admin/accessMail.cjs`; test `functions/src/admin/access.test.cjs` |
 | **OPEN:** `invoice.send` | `functions/src/email/templates/invoice.send.cjs` | No | PR review | None | English | `functions/src/admin/invoiceEmail.cjs`; test `functions/src/admin/invoiceEmail.test.cjs` |
@@ -95,11 +95,11 @@ shipped wording.
 
 ## Open decisions
 
-- Mail scope: PR #1052 covers attendee approvals, ticket and payment notices,
-  change-request notices and reminders. No decision yet says whether sign-in,
-  welcome, ticket prompt, feedback, speaker, pitch, staff and invoice mail
-  need Spanish. Until it does, those templates stay English and are marked
-  OPEN.
+- Mail scope (Joe, Dec. 17, 2026): every attendee email has a Spanish
+  version on a bilingual site. Staff and organizer email stays English.
+  Speaker and pitch mail is not attendee mail and stays OPEN.
+- Spanish attendee mail also shows the event dates in Spanish, and its sign-in
+  and schedule links add `lang=es`.
 - Staff announcements have no recipient-language source and no way for staff
   to write a Spanish version.
 - Attendee cancellation email is tracked in #1051.

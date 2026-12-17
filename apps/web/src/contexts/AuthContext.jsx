@@ -2,10 +2,10 @@
 // Google and emailed code only):
 //
 //   • signInWithGoogle() — Google popup via the Firebase client SDK.
-//   • sendOtpCode(email) / verifyOtpCode({ challengeId, email, code }) — the
+//   • sendOtpCode(email, lang?) / verifyOtpCode({ challengeId, email, code }) — the
 //     emailed six-digit code flow against the deployed HTTP endpoints in
 //     functions/src/auth/otp.cjs:
-//       sendOtpCode    { email } → { challengeId, expiresInMinutes }
+//       sendOtpCode    { email, lang? } → { challengeId, expiresInMinutes }
 //       verifyOtpCode  { challengeId, email, code } → { token }
 //     verifyOtpCode() finishes with signInWithCustomToken. UID changes use
 //     the same onAuthStateChanged stream as Google; a refreshed same-UID
@@ -251,7 +251,7 @@ export function AuthProvider({ children }) {
   // expiresInMinutes }; throws OtpRequestError (429 carries
   // retryAfterSeconds for the caller's countdown copy).
   const sendOtpCode = useCallback(
-    async (email) => (await signInRequests()).postJson('sendOtpCode', { email }),
+    async (email, lang) => (await signInRequests()).postJson('sendOtpCode', { email, ...(lang ? { lang } : {}) }),
     [],
   );
 

@@ -315,12 +315,15 @@ function createSubmitFeedbackHandler({
     // submission into a caller-visible error.
     if (email && typeof sendEmail === 'function' && typeof getConfig === 'function') {
       try {
-        const { render } = require('../email/render.cjs');
+        const { renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
+        const { requestLanguage } = require('../email/attendeeLanguage.cjs');
         const { getDefaultTemplate, loadTemplate } = require('../email/templates.cjs');
         const config = await getConfig();
         const template = getDefaultTemplate('feedback.confirmation');
         const { override } = await loadTemplate({ db, id: 'feedback.confirmation', now });
-        const rendered = render({ template, override, tokenValues: {}, config });
+        // The form sends the language of the page it was opened on.
+        const language = requestLanguage(config?.event, req.body?.lang);
+        const rendered = renderAttendeeTemplate({ template, override, language, tokenValues: {}, config });
         await sendEmail({
           to: email,
           subject: rendered.subject,

@@ -468,3 +468,20 @@ test('an account with no name is greeted as "there" in the ticket prompt', () =>
   assert.equal(firstNameOf(''), 'there');
   assert.equal(firstNameOf('  Ada Lovelace '), 'Ada');
 });
+
+test('a Spanish account on a bilingual site gets the prompt in Spanish and the outside checkout link unchanged', async () => {
+  const db = makeFakeDb({ 'users/uid-ada': { ...user(), registrationLanguage: 'es' } });
+  const getConfig = async () => baseConfig({
+    event: { registration: { externalUrl: 'https://eventbrite.example/e/1' }, contentLanguages: { default: 'en', available: ['en', 'es'] } },
+  });
+  const calls = [];
+  await sendRegistrationPrompt({
+    db, provider: eventbrite(getConfig), sendEmail: makeSendEmail(calls), getConfig,
+    uid: 'uid-ada', now: () => T0, log: QUIET,
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].subject, 'Completa tu registro para Example Summit');
+  const cta = calls[0].html.match(/<a href="([^"]+)">Consigue tu entrada<\/a>/);
+  assert.ok(cta, 'the Spanish button words are rendered');
+  assert.equal(cta[1], 'https://eventbrite.example/e/1');
+});

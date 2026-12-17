@@ -170,7 +170,8 @@ async function sendRegistrationPrompt({
     return { sent: false, reason: 'suppressed' };
   }
 
-  const { render } = require('../email/render.cjs');
+  const { renderAttendeeTemplate, attendeeUrl } = require('../email/attendeeTemplates.cjs');
+  const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
   const { getDefaultTemplate, loadTemplate } = require('../email/templates.cjs');
 
   const config = await getConfig();
@@ -183,10 +184,12 @@ async function sendRegistrationPrompt({
   }
   const { override } = await loadTemplate({ db, id: prompt.templateId, now });
 
+  const language = attendeeLanguage(userDoc, config?.event);
   const tokenValues = {
     first_name: firstNameOf(userDoc.displayName),
     cta_label: prompt.ctaLabel || '',
-    cta_url: prompt.ctaUrl || '',
+    // Only the claim link is ours; a purchase link can be another site's.
+    cta_url: prompt.action === 'claim' ? attendeeUrl(prompt.ctaUrl || '', language) : prompt.ctaUrl || '',
     provider_note: prompt.bodyNote || '',
   };
   if (prompt.templateId === 'ticket.get_ticket') {
@@ -200,7 +203,7 @@ async function sendRegistrationPrompt({
     tokenValues.ticket_class = '';
   }
 
-  const rendered = render({ template, override, tokenValues, config, now });
+  const rendered = renderAttendeeTemplate({ template, override, language, tokenValues, config, now });
 
   // onceKey shapes are the ADR's send-once table (§3.1), verbatim.
   const onceKey = prompt.templateId === 'ticket.claim_prompt'
