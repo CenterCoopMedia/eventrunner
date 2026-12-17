@@ -54,7 +54,7 @@ shipped wording.
 | **OPEN:** Feedback form | English strings in the component | No | PR review | Not used | English | `apps/web/src/components/FeedbackModal.jsx` |
 | **OPEN:** Session pitch form (`/pitch/`) | English strings in the page component | No | PR review | Not used | English | `apps/web/src/routes.jsx`, `apps/web/src/pages/SessionPitch.jsx` |
 | Route metadata and crawler cards for the home page, organizer pages and sessions: `html lang`, title, description, canonical and language alternates | Published CMS records and hero blocks | Yes, from approved CMS variants | CMS publish for the text; PR review for the code | `lang` parameter on the direct request | An invalid or unoffered language uses the event default; an incomplete unit uses English. **OPEN:** a deployed check that the Hosting CDN keeps English and Spanish HTML apart has not been recorded | `functions/src/public/og.cjs`, `packages/shared/src/homepageMetadata.mjs`; test `functions/src/public/og.test.cjs` |
-| **OPEN:** Route metadata and crawler cards for update, speaker and sponsor detail routes | The raw update, speaker or sponsor record | No | CMS publish (English only) | `lang` parameter on the direct request | With `lang=es` the card is marked Spanish but carries the English text | `functions/src/public/og.cjs` (the update branch reads the record through `resolveMeta`, and the speaker and sponsor branches read raw records) |
+| **OPEN:** Route metadata and crawler cards for the updates list and the update, speaker and sponsor detail routes | The raw event, update, speaker or sponsor record | No | CMS publish for updates and sponsors; speaker pipeline approval for speakers (English only) | `lang` parameter on the direct request | With `lang=es` the card is marked Spanish but carries the English text | `functions/src/public/og.cjs` (the updates list and update branches read records through `resolveMeta`, and the speaker and sponsor branches read raw records; speakers come from `speakers_public`) |
 | Sitemap language alternates | Published CMS records | Yes | CMS publish | Not applicable | A route without approved Spanish lists English only | `scripts/lib/site-manifest.cjs`, `publicRouteUrls` in `packages/shared/src/contentLanguages.cjs`; test `scripts/lib/site-manifest.test.cjs` |
 | Calendar exports for ICS, Google and Outlook | The session record the page resolved | Yes, from approved session variants | CMS publish | The resolved session's language; ICS marks it with `LANGUAGE` | The English session when the Spanish unit is incomplete | `apps/web/src/utils/calendar.js`; test `apps/web/src/utils/calendar.test.js` (no test pins the `LANGUAGE` parameter) |
 | Public schedule PDF | Published sessions; PDF labels in code | Yes | CMS publish for sessions; PR review for labels | `lang` parameter on the download request | An invalid or unoffered language uses the event default; each session falls back to English as a unit | `functions/src/schedule/pdf.cjs`, `apps/web/src/lib/schedulePdf.js`; tests `functions/src/schedule/pdf.test.cjs`, `apps/web/src/lib/schedulePdf.test.js` |
@@ -108,8 +108,8 @@ shipped wording.
   is English only.
 - The speakers, speaker detail, updates and sponsors pages translate only some
   labels.
-- Crawler cards for update, speaker and sponsor detail routes are marked
-  Spanish under `lang=es` but carry English text.
+- Crawler cards for the updates list and the update, speaker and sponsor
+  detail routes are marked Spanish under `lang=es` but carry English text.
 - Update posts, speaker profiles and registration questions have no Spanish
   fields.
 - A deployed check of Hosting CDN separation between English and Spanish route
