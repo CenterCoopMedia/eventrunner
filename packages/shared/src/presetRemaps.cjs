@@ -107,6 +107,7 @@ const PRESET_REMAPS = Object.freeze({
     '--definition-list-term-tracking': '0em',
     '--definition-list-term-width': '9rem',
     '--paper-dot': 'rgb(var(--color-text-primary-rgb) / 0.04)',
+    '--pull-quote-rule-rgb': 'var(--rule-strong-rgb)',
     '--pull-quote-rule-block-width': 'var(--rule-strong-width)',
     '--pull-quote-rule-inline-width': '0',
     '--pull-quote-mark-display': 'none',

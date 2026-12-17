@@ -167,8 +167,12 @@ export function buildRuntimeThemeCss(themeDoc) {
   // The preset's own token remaps, then the picked options'. Every name is
   // a tier 2 or tier 3 token the generated stylesheet already declares: an
   // option never adds a property name (brief §3.4).
+  // A colour remap goes in the mode blocks below, where the generated
+  // stylesheet writes the alias it replaces; on :root it lost (#2080).
+  const colorRemaps = [];
   for (const [name, value] of Object.entries(resolvePresetTokens(themeDoc, { resetComponents: true }))) {
-    rootLines.push(`  ${name}: ${value};`);
+    if (name.endsWith('-rgb')) colorRemaps.push(`  ${name}: ${value};`);
+    else rootLines.push(`  ${name}: ${value};`);
   }
   // Component-token faces beyond the four roles (Zine's --callout-font, and
   // a picked option's, such as the toner-block quote's). They come after
@@ -210,6 +214,8 @@ export function buildRuntimeThemeCss(themeDoc) {
         if (forPrint) printLines.push(line);
       }
     }
+    modeLines[mode].push(...colorRemaps);
+    if (forPrint) printLines.push(...colorRemaps);
     // The secondary color button, measured on this palette (issue #1668):
     // the build-time values are the deployment's, so a restyled site must
     // move them with its palette, on paper too. A palette that cannot be

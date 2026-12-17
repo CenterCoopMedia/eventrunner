@@ -665,11 +665,7 @@ describe('a style switched on a live site', () => {
         ...declarations('#preview', frame),
         ...declarations(`#preview[data-theme][data-mode='${mode}']`, frame),
       };
-      // Not new here: a style's :root remap of the pull-quote rule outranks
-      // the mode block in a frame but not on the root, so the preview draws
-      // the remap and the built site does not (as before this change).
-      const colours = Object.keys(declarations(`:root[data-theme='${id}'][data-mode='${mode}']`, PRESET_RULES[id]))
-        .filter((name) => name !== '--pull-quote-rule-rgb');
+      const colours = Object.keys(declarations(`:root[data-theme='${id}'][data-mode='${mode}']`, PRESET_RULES[id]));
       const wrong = colours.filter((name) => resolve(previewed, name) !== resolve(built, name));
       expect(wrong, `${id} ${mode}`).toEqual([]);
     }

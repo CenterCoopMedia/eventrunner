@@ -366,9 +366,12 @@ function buildPresetCatalog({ tokensDir = TOKENS_DIR } = {}) {
   }
   collectRemaps(remaps);
   const componentContracts = stripNotes(readJson(path.join(tokensDir, 'components.json')));
+  // A colour contract names the tier 2 token it aliases (`--rule-strong-rgb`);
+  // its reset is that alias, as the mode blocks write it (#2080).
   const componentDefaults = Object.fromEntries(Object.values(componentContracts)
     .flatMap((contract) => Object.entries(contract))
-    .filter(([name]) => !name.endsWith('-rgb') && remappedNames.has(name)));
+    .filter(([name]) => remappedNames.has(name))
+    .map(([name, value]) => [name, name.endsWith('-rgb') ? `var(${value})` : value]));
 
   const adminSource = readJson(path.join(tokensDir, 'admin.json'));
   const admin = {

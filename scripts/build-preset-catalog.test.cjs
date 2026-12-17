@@ -79,8 +79,10 @@ test('the catalog carries every choice id and the remaps module carries every bo
   collect(PRESET_REMAPS.presets);
   assert.deepEqual(
     Object.keys(PRESET_REMAPS.componentDefaults).sort(),
-    [...remapped].filter((name) => !name.endsWith('-rgb')).sort(),
+    [...remapped].sort(),
   );
+  // A colour's default is the alias the mode blocks write (#2080).
+  assert.equal(PRESET_REMAPS.componentDefaults['--pull-quote-rule-rgb'], 'var(--rule-strong-rgb)');
 });
 
 test('the runtime catalog carries rendering values and no prose', () => {
