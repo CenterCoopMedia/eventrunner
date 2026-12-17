@@ -134,6 +134,26 @@ test('a repeated removal and two removals at once each remove and record once', 
   assert.equal(both.ids('custom_badge_decisions').length, 1);
 });
 
+test('a removal for a second open report of an already removed label marks that report removed', async () => {
+  const db = seeded(['First Timers']);
+  const open = { targetUid: 'uid-ada', labelKey: 'first timers', status: 'open' };
+  await db.collection('custom_badge_reports').doc('rep-1').set(open);
+  await db.collection('custom_badge_reports').doc('rep-2').set(open);
+  const press = async (reportId) => {
+    const res = makeRes();
+    await remove(db)(req('admin', { uid: 'uid-ada', badge: 'First Timers', reportId }), res);
+    return res;
+  };
+  assert.equal((await press('rep-1')).statusCode, 200);
+  assert.equal((await press('rep-2')).statusCode, 200);
+  assert.equal(db.read('custom_badge_reports', 'rep-2').status, 'removed');
+  assert.equal(adminLogs(db).length, 2);
+  // A repeat for a report already marked removed writes nothing.
+  assert.equal((await press('rep-2')).statusCode, 200);
+  assert.equal(adminLogs(db).length, 2);
+  assert.equal(db.ids('custom_badge_decisions').length, 1);
+});
+
 test('a removal pressed after an operator reversed it is a 404, not a second block', async () => {
   const db = seeded(['First Timers']);
   await remove(db)(req('admin', { uid: 'uid-ada', badge: 'First Timers' }), makeRes());

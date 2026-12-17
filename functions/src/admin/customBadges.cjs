@@ -138,9 +138,17 @@ async function applyRemoveCustomBadge({
     const removed = stored.find((entry) => foldCustomBadgeLabel(entry) === key);
     const labels = blockedLabels(blockSnap);
     // Already removed and blocked: an earlier press did it, so this one gets
-    // the same success and writes nothing (#1790). A label that is gone but
-    // not blocked was reversed by an operator, so it stays a 404.
-    if (removed === undefined && labels.includes(key)) return { ok: true, removed: badge, customBadges: stored, already: true };
+    // the same success and writes nothing (#1790). A report named with it
+    // that is not yet marked removed (another press removed the label) is
+    // marked now. A label that is gone but not blocked was reversed by an
+    // operator, so it stays a 404.
+    if (removed === undefined && labels.includes(key)) {
+      if (reportSnap?.exists && reportSnap.data()?.status !== 'removed') {
+        tx.update(reportRef, dispositionFields('removed', actor, now()));
+        return { ok: true, removed: badge, customBadges: stored };
+      }
+      return { ok: true, removed: badge, customBadges: stored, already: true };
+    }
     if (removed === undefined) {
       return {
         ok: false,
