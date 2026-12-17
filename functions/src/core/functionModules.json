@@ -83,6 +83,7 @@
   "onMediaReplacementPublication": "./src/media/replacementDeletion.cjs",
   "onSpeakerWritten": "./src/speakers/projection.cjs",
   "onSystemErrorCreated": "./src/telemetry/systemErrors.cjs",
+  "onTicketCancellationNotice": "./src/ticketing/commerceEmail.cjs",
   "onTicketOrderConfirmation": "./src/ticketing/commerceEmail.cjs",
   "onTicketWritten": "./src/ticketing/entitlement.cjs",
   "onUserCreated": "./src/users/lifecycle.cjs",

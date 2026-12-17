@@ -27,6 +27,7 @@ test('Spanish attendee variants preserve required tokens in each body and Englis
     'ticket.payment_processing', 'ticket.payment_failed',
     'changeRequest.received', 'changeRequest.done', 'changeRequest.declined',
     'auth.otp', 'account.welcome', 'ticket.get_ticket', 'ticket.claim_prompt', 'feedback.confirmation',
+    'ticket.cancelled',
   ].map(getDefaultTemplate)]) {
     const variant = spanishTemplateVariant(template.id);
     assert.deepEqual(validateTemplateBody(template, variant).errors, [], template.id);

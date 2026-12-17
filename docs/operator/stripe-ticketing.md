@@ -163,6 +163,8 @@ Every 10 minutes the Console calls each client site's `orderEmailCheck` function
 
 Public purchasers can have one unresolved reserved order and create at most five new orders per hour; retries are exempt. A rate-limit refusal creates no new order. Explain the cooldown and preserve an already-known order rather than using another account to bypass the limit.
 
+When a ticket that admitted its holder is cancelled or refunded (a staff cancellation, a refund allocation or a full Stripe refund), Event Runner emails the ticket holder once, in their language on a bilingual site, and says whether the payment was refunded. The order's **Audit trail** shows **Cancellation email sent**, or **Cancellation email needs attention** when delivery could not be confirmed; check the email log before writing to the attendee yourself.
+
 Original order amounts remain historical financial facts after cancellation, refund allocation, or attendee correction. A cancelled/refunded seat remains sold for capacity purposes in this MVP. Locally removed admission is not revived by later provider delivery. Account approval granted or revoked explicitly by an admin retains its existing precedence over ticket-derived approval.
 
 ## 6a. Invoice pay links

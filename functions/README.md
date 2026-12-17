@@ -237,6 +237,10 @@ revocations fail closed; duplicate scans make only one audit entry.
 `ticketingMyTickets` lists only the verified caller's claimed tickets, with a cursor,
 for Stripe, Eventbrite, and manual deployments. It exposes no purchaser finances.
 
+The `onTicketCancellationNotice` ticket-written trigger emails a ticket holder once
+when a Stripe ticket moves from an admitting status to cancelled or refunded, and
+adds a sent or attention row to the order's audit trail.
+
 The `onTicketOrderConfirmation` order-written trigger rereads current settled order
 and admission state, then uses the existing email adapter with per-recipient,
 per-template send-once keys. It sends the purchaser's order receipt separately from
