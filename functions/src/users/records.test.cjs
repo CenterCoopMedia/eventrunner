@@ -793,6 +793,17 @@ test('a delete with nothing left succeeds and records nothing; any account data 
   assert.deepEqual(limit.db.read('session_pitch_rate_limits', rateLimitIdFor('uid-left')), { accountDeletedAt: T0 });
 });
 
+test('a directory document that outlived the account is found and removed by the next delete (#2136)', async () => {
+  for (const collection of ['users_public', 'schedule_shares', 'organization_representatives']) {
+    const d = deps(makeFakeDb({ [`${collection}/uid-left`]: { displayName: 'Left' } }), { auth: makeAuth({}), bucket: makeBucket([]) });
+    const res = await remove(d, 'uid-left');
+    assert.equal(res.statusCode, 200, collection);
+    assert.equal(d.db.read(collection, 'uid-left'), undefined, collection);
+    assert.deepEqual(adminLogs(d.db).map((row) => row.details), [{ resumed: true }], collection);
+    assertNothingRemoved(await remove(d, 'uid-left'));
+  }
+});
+
 test('a resumed delete re-checks the admin guard against the remaining sign-in', async () => {
   const d = deps(makeFakeDb(), { auth: makeAuth({ 'uid-left': STAFF }), bucket: makeBucket([]) });
   const res = await remove(d, 'uid-left');

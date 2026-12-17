@@ -231,8 +231,13 @@ const OWNED_CHUNK = 400;
 const ACTIVE_OWNED_CHUNK = 400;
 
 const DIRECTORY_STORES = PER_ACCOUNT_STORES.filter((store) => store.phase === 'directory');
-/** What every sweep clears: the sweep stores, and the claims again. */
-const SWEEP_STORES = PER_ACCOUNT_STORES.filter((store) => store.phase === 'sweep' || store.kind === 'claim');
+/**
+ * What every sweep clears: the sweep stores, and the claims and directory
+ * documents again. A directory document that outlived users/{uid} (another
+ * writer removed the account alone) is then found and removed by the next
+ * delete, not reported as gone (#2136).
+ */
+const SWEEP_STORES = PER_ACCOUNT_STORES.filter((store) => store.phase === 'sweep' || store.phase === 'directory');
 
 /**
  * The writes phase 1 spends before any claim: the account, the audit row,
@@ -700,12 +705,16 @@ async function clearAccountStores({ db, getBucket, uid, now, log }) {
   for (const store of SWEEP_STORES) {
     const sweep = SWEEPERS[store.kind];
     if (!sweep) throw new TypeError(`deleteAttendee: no sweep for store kind "${store.kind}"`);
+    // A directory document has no key: phase 1 removes it uncounted, so a
+    // sweep that finds one removes it uncounted too.
+    const name = store.key ?? store.collection;
     try {
-      removed[store.key] = await sweep({ db, getBucket, uid, store, now });
+      const count = await sweep({ db, getBucket, uid, store, now });
+      if (store.key) removed[store.key] = count;
     } catch (err) {
-      removed[store.key] = 0;
-      failed.push(store.key);
-      log.error(`deleteAttendee: the ${store.key} could not be cleared`, err);
+      if (store.key) removed[store.key] = 0;
+      failed.push(name);
+      log.error(`deleteAttendee: the ${name} could not be cleared`, err);
     }
   }
   return { removed, failed };
@@ -722,7 +731,7 @@ async function anythingRemains({ db, getBucket, uid, signIn, log }) {
     try {
       if (await holdsAnything({ db, getBucket, uid, store })) return true;
     } catch (err) {
-      log.error(`deleteAttendee: the ${store.key} could not be checked`, err);
+      log.error(`deleteAttendee: the ${store.key ?? store.collection} could not be checked`, err);
       return true;
     }
   }
@@ -801,9 +810,6 @@ function createDeleteAttendeeHandler({
       }
       // Nothing remains: an earlier press, here or in another tab, already
       // deleted it. The goal holds, so this press gets the same success.
-      // anythingRemains does not yet look at the directory documents
-      // (users_public and the rest), which phase 1 removes with users/{uid}.
-      // That gap predates this answer; #2136 closes it.
       if (!(await anythingRemains({ db, getBucket, uid, signIn, log }))) {
         return res.status(200).json({ ok: true, uid, removed: removedCounts() });
       }
