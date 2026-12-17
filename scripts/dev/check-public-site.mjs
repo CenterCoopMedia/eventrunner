@@ -265,13 +265,10 @@ async function main() {
           record.blockedEntryRequests = (record.blockedEntryRequests || 0) + 1;
           return route.abort('blockedbyclient');
         }
+        // A handler never awaits the page: a failed SDK import is tried
+        // again, and that request can arrive while the context closes
+        // (#1822). The check reads the page's timing itself.
         if (options.blockFirebase && /\/assets\/firebase-sdk-[^/]+\.js$/.test(url.pathname)) {
-          const timing = await page.evaluate(() => ({
-            paint: globalThis.performance.getEntriesByName('first-contentful-paint')[0]?.startTime || 0,
-            sdk: globalThis.performance.getEntriesByName('eventrunner:firebase-start').at(-1)?.startTime || 0,
-          }));
-          record.firstPaintAtSdkRequest = timing.paint;
-          record.sdkRequestStart = timing.sdk;
           record.blockedSdkRequests = (record.blockedSdkRequests || 0) + 1;
           return route.abort('blockedbyclient');
         }
@@ -366,8 +363,14 @@ async function main() {
           await expect(page.locator('main h1')).toBeVisible();
           await expect(page.locator('.event-hero__art')).toBeVisible();
           await expect.poll(() => record.blockedSdkRequests || 0).toBeGreaterThan(0);
-          assert.ok(record.firstPaintAtSdkRequest > 0, 'SDK fetch must start after content first paints');
-          assert.ok(record.sdkRequestStart >= record.firstPaintAtSdkRequest, 'SDK request must follow first contentful paint');
+          // loadFirebase marks the start just before its import, so the
+          // first mark dates the first SDK request.
+          Object.assign(record, await page.evaluate(() => ({
+            firstPaint: globalThis.performance.getEntriesByName('first-contentful-paint')[0]?.startTime || 0,
+            sdkRequestStart: globalThis.performance.getEntriesByName('eventrunner:firebase-start')[0]?.startTime || 0,
+          })));
+          assert.ok(record.firstPaint > 0, 'The page must report its first contentful paint');
+          assert.ok(record.sdkRequestStart >= record.firstPaint, 'SDK request must follow first contentful paint');
           await page.evaluate(() => new Promise((resolve) =>
             globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))));
           await expect(page.locator('main h1')).toBeVisible();
