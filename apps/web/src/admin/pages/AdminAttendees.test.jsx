@@ -73,7 +73,7 @@ describe('AdminAttendees', () => {
 
     const items = bodyRows().map((tr) => tr.textContent);
     expect(items[0]).toContain('Ada Lovelace');
-    expect(items[0]).toContain('Pending');
+    expect(items[0]).toContain('No ticket');
     expect(items[1]).toContain('Approved');
     expect(table().getByText(email)).toBeVisible();
     expect(callMock).not.toHaveBeenCalled();
@@ -148,7 +148,7 @@ describe('AdminAttendees', () => {
     expect(bodyRows()).toHaveLength(1);
     expect(table().queryByText('owner@example.com')).toBeNull();
     expect(filterTab(/^All/)).toHaveTextContent('1');
-    expect(filterTab(/^Pending/)).toHaveTextContent('1');
+    expect(filterTab(/^No ticket/)).toHaveTextContent('1');
   });
 
   it('filters by status and searches by name or email', async () => {
@@ -503,7 +503,7 @@ describe('AdminAttendees record and delete', () => {
     );
     expect(table().getByText('From ticket')).toBeInTheDocument();
     expect(table().getByText('Ticket not yet claimed')).toBeInTheDocument();
-    expect(table().getByText('Pending')).toBeInTheDocument();
+    expect(table().getByText('No ticket')).toBeInTheDocument();
     fireEvent.click(table().getByRole('button', { name: /^Ada Ticket Name/ }));
     const record = within(screen.getByRole('dialog', { name: 'Ada Ticket Name' }));
     expect(record.getByText('Name from ticket')).toBeInTheDocument();

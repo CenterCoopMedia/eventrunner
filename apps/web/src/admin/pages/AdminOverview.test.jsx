@@ -181,7 +181,7 @@ describe('the admin overview', () => {
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer id-token');
 
     expect(total('Attendees')).toBe('412 accounts');
-    expect(breakdown('Attendees')).toEqual(['120 pending', '30 ticketed', '250 approved', '12 revoked']);
+    expect(breakdown('Attendees')).toEqual(['120 no ticket', '30 ticketed', '250 approved', '12 revoked']);
     expect(within(card('Attendees')).getByText('Ticket not yet claimed').parentElement).toHaveTextContent('2 accounts');
     expect(card('Attendees')).toHaveTextContent('300 of 412 profiles complete.');
     expect(total('Tickets')).toBe('280 tickets');
@@ -293,7 +293,7 @@ describe('the admin overview', () => {
     await figuresLoaded();
 
     expect(total('Attendees')).toBe('1 account');
-    expect(breakdown('Attendees')).toEqual(['1 pending', '0 ticketed', '0 approved', '0 revoked']);
+    expect(breakdown('Attendees')).toEqual(['1 no ticket', '0 ticketed', '0 approved', '0 revoked']);
     expect(card('Attendees')).toHaveTextContent('0 of 1 profile complete.');
     expect(total('Tickets')).toBe('1 ticket');
     expect(breakdown('Tickets')).toEqual(['1 valid', '0 refunded', '0 canceled', '0 waiting for details']);
@@ -309,7 +309,7 @@ describe('the admin overview', () => {
     await figuresLoaded();
 
     expect(total('Attendees')).toBe('0 accounts');
-    expect(breakdown('Attendees')).toEqual(['0 pending', '0 ticketed', '0 approved', '0 revoked']);
+    expect(breakdown('Attendees')).toEqual(['0 no ticket', '0 ticketed', '0 approved', '0 revoked']);
     expect(card('Attendees')).toHaveTextContent('0 of 0 profiles complete.');
   });
 
