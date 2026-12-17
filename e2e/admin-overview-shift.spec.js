@@ -33,7 +33,7 @@ for (const colorScheme of ['light', 'dark']) {
         release();
         await expect(page.getByText(/^Figures read at /).first()).toBeVisible();
         // Two frames, so a shift from the last render is recorded.
-        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await page.evaluate(() => new Promise((resolve) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))));
         const shift = await page.evaluate(() => globalThis.__shift);
         console.log(`admin overview ${colorScheme} ${width}px CLS ${shift.toFixed(4)}`);
         expect(Number(shift.toFixed(2))).toBe(0);
