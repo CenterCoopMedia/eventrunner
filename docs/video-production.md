@@ -53,7 +53,7 @@ Read the [README](../README.md), [contributor guide](../CONTRIBUTING.md),
 No AGENTS.md, CLAUDE.md, or existing video kit was found in the checkout.
 Existing Playwright capture helpers provide useful loopback and asset controls.
 
-The retained environment has Node 22, Java 21, Firebase emulators, Chromium,
+The retained environment has Node 22, Java 25, Firebase emulators, Chromium,
 FFmpeg, and Blender. The normal Vite dev server can use the local emulators.
 Production Vite builds do not use those emulator connections.
 
