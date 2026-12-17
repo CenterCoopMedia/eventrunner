@@ -380,12 +380,18 @@ function escapeXml(value) {
 }
 
 /**
+ * While the site shows its coming-soon page, the sitemap lists only the home
+ * page: crawlers see what visitors see (#1817). Opening the site publishes
+ * again (functions/src/cms/launch.cjs), which writes the full sitemap.
+ *
  * @param {{ publicUrl: string, event?: object, pages: object[], features: object,
- *           sessions?: object[], speakers?: object[], organizations?: object[], updates?: object[], blocks?: object[] }} args
+ *           sessions?: object[], speakers?: object[], organizations?: object[], updates?: object[], blocks?: object[],
+ *           comingSoon?: boolean }} args
  * @returns {string} sitemap.xml content
  */
 function buildSitemapXml({
   publicUrl, event, pages, features, sessions = [], speakers = [], organizations = [], updates = [], blocks = [],
+  comingSoon = false,
 }) {
   assertNoPitchPageCollisions(pages);
   const { publicBase } = parseEventPublicBase(publicUrl);
@@ -393,7 +399,9 @@ function buildSitemapXml({
   const publicRoutes = collectPublicRoutes({
     pages, features, sessions, speakers, organizations, updates,
   });
-  const sorted = [...publicRoutes].sort((a, b) => a.path.localeCompare(b.path));
+  const sorted = publicRoutes
+    .filter((route) => !comingSoon || route.path === '/')
+    .sort((a, b) => a.path.localeCompare(b.path));
   const spanishSections = publishedSpanishSections(blocks, event);
   let hasAlternates = false;
   const urls = sorted.flatMap((route) => {
@@ -532,16 +540,18 @@ function buildWebManifest({ event = {}, theme = {} }) {
  *
  * @param {{ event: object, features: object, theme: object,
  *           pages: object[], sessions?: object[], speakers?: object[], organizations?: object[],
- *           updates?: object[], blocks?: object[], publicUrl: string, hashRouter?: boolean }} args
+ *           updates?: object[], blocks?: object[], publicUrl: string, hashRouter?: boolean,
+ *           comingSoon?: boolean }} args
  * @returns {{ sitemapXml: string, robotsTxt: string, manifest: object }}
  */
 function buildSiteArtifacts({
   event, features, theme, pages, sessions = [], speakers = [], organizations = [], updates = [], publicUrl,
-  blocks = [], hashRouter = false,
+  blocks = [], hashRouter = false, comingSoon = false,
 }) {
   return {
     sitemapXml: buildSitemapXml({
       publicUrl, event: hashRouter ? undefined : event, pages, features, sessions, speakers, organizations, updates, blocks,
+      comingSoon,
     }),
     robotsTxt: buildRobotsTxt({ publicUrl, pages, features }),
     manifest: buildWebManifest({ event, theme }),

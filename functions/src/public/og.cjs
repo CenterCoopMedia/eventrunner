@@ -291,6 +291,7 @@ const {
   contentLanguages, resolveContentVariant, selectContentLanguage, publicRouteUrls, publishedSpanishSections,
 } = require('shared/contentLanguages');
 const { isValidDocId } = require('../cms/store.cjs');
+const { readComingSoon } = require('../cms/launch.cjs');
 
 /**
  * @param {{ db: FirebaseFirestore.Firestore, getConfig: () => Promise<object>,
@@ -323,7 +324,8 @@ function createUpdatesMetaHandler({
 
       const id = requestedUpdateId(req);
       let update = null;
-      if (id) {
+      // While the coming-soon page shows, an update link previews as the site (#1817).
+      if (id && !(await readComingSoon(db))) {
         // Live cmsUpdates doc only, and STRICTLY visible === true — the
         // Admin SDK bypasses firestore.rules entirely, so an absent
         // `visible` field must not read as published (a `!== false` check
@@ -870,9 +872,12 @@ function speakerName(speaker) {
  * noindex — a Firestore outage must not deindex a site.
  *
  * @param {{ config: object, subject: object|null, path: string, address?: ReturnType<typeof parseEventPublicBase>,
- *           requestedLanguage?: unknown, spanishSections?: Set<string>, homeBlocks?: object[], degraded?: boolean }} args
+ *           requestedLanguage?: unknown, spanishSections?: Set<string>, homeBlocks?: object[], degraded?: boolean,
+ *           comingSoon?: boolean }} args
  */
-function resolveRouteMeta({ config, subject, path, address, requestedLanguage, spanishSections, homeBlocks, degraded = false }) {
+function resolveRouteMeta({
+  config, subject, path, address, requestedLanguage, spanishSections, homeBlocks, degraded = false, comingSoon = false,
+}) {
   const event = (config && config.event) || null;
   const selectedLanguage = selectContentLanguage(event, requestedLanguage);
   const siteName = isNonEmptyString(event?.name) ? event.name.trim() : 'Event site';
@@ -891,6 +896,13 @@ function resolveRouteMeta({ config, subject, path, address, requestedLanguage, s
     noindex: !degraded,
     jsonLd: null,
   };
+  // The coming-soon home page is the one page the site has: indexable, with
+  // the event's own name and description. Every other route is the shell.
+  if (comingSoon) {
+    return path === '/' && publicBase
+      ? { ...shell, noindex: false, url: joinEventPath(publicBase, homepageMetadata(event).urls.en) }
+      : shell;
+  }
   if (!subject) return shell;
 
   const titled = (name) => (isNonEmptyString(name) ? `${name.trim()} · ${siteName}` : siteName);
@@ -1081,9 +1093,13 @@ function createRouteMetaHandler({
       const path = requestedRoutePath(req);
       let subject = null;
       let homeBlocks;
+      let comingSoon = false;
       if (config && publicBase) {
         try {
-          subject = await resolveRouteSubject({ db, config, path });
+          // While the coming-soon page shows, no route describes published
+          // content (#1817). An unread state is a degraded response, not an open site.
+          comingSoon = await readComingSoon(db);
+          if (!comingSoon) subject = await resolveRouteSubject({ db, config, path });
           if (subject && path === '/') {
             const blocks = db.collection('cmsContent');
             const snapshots = await db.getAll(blocks.doc('hero__title'), blocks.doc('hero__subtitle'));
@@ -1101,7 +1117,7 @@ function createRouteMetaHandler({
           log.error('routeMeta could not resolve translated page blocks', err);
         });
       const meta = resolveRouteMeta({
-        config, subject, path, address, requestedLanguage: requestedContentLanguage(req), spanishSections, homeBlocks, degraded,
+        config, subject, path, address, requestedLanguage: requestedContentLanguage(req), spanishSections, homeBlocks, degraded, comingSoon,
       });
       res.status(200);
       res.set('Content-Type', 'text/html; charset=utf-8');

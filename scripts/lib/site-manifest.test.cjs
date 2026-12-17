@@ -675,6 +675,14 @@ test('buildSiteArtifacts produces all three files from one read', () => {
   assert.equal(manifest.name, 'Harborlight Summit');
 });
 
+test('while the coming-soon page shows, the sitemap lists only the home page', () => {
+  const args = { event: { name: 'Harborlight Summit' }, features: FEATURES, theme: {}, pages: PAGES, publicUrl: PUBLIC_URL };
+  const open = buildSiteArtifacts(args).sitemapXml.match(/<loc>[^<]+<\/loc>/g);
+  assert.ok(open.length > 1, 'the open site lists more than its home page');
+  const comingSoon = buildSiteArtifacts({ ...args, comingSoon: true }).sitemapXml.match(/<loc>[^<]+<\/loc>/g);
+  assert.deepEqual(comingSoon, ['<loc>https://example.org/</loc>']);
+});
+
 
 test('sponsor profile routes require a visible record and a public parent', () => {
   const organizations = [{ id: 'beacon', visible: true }, { id: 'draft', visible: false }, { id: 'unset' }, { visible: true }];

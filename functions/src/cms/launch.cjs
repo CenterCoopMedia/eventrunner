@@ -22,16 +22,27 @@ const { logAdminAction } = require('./store.cjs');
 const { publisherNotificationSecrets, requestSitePublish, withPublisherNotifier } = require('./publisher.cjs');
 
 /**
- * Whether the site is still on its coming-soon page. A failed read answers
- * false, the open-site answer, so a caller never fails on it.
+ * Whether the site is still on its coming-soon page. A failed read throws,
+ * for a caller that must not treat an unknown state as open.
+ *
+ * @param {object} db
+ * @returns {Promise<boolean>}
+ */
+async function readComingSoon(db) {
+  const snap = await db.collection('config').doc('launch').get();
+  return snap.exists && snap.data()?.comingSoon === true;
+}
+
+/**
+ * {@link readComingSoon}, but a failed read answers false, the open-site
+ * answer, so a caller that only skips an email never fails on it.
  *
  * @param {{ db: object, log?: Console }} deps
  * @returns {Promise<boolean>}
  */
 async function isComingSoon({ db, log = console }) {
   try {
-    const snap = await db.collection('config').doc('launch').get();
-    return snap.exists && snap.data()?.comingSoon === true;
+    return await readComingSoon(db);
   } catch (err) {
     log.error('could not read the coming-soon state', err);
     return false;
@@ -112,6 +123,7 @@ function buildHandlers() {
 }
 
 module.exports = {
+  readComingSoon,
   isComingSoon,
   createSetSiteLaunchHandler,
   get handlers() {

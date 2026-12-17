@@ -308,10 +308,11 @@ async function writeQueueStatus({ db, queueId, patch, log = console }) {
  * @param {{ db: object }} args
  * @returns {Promise<{ event: object, features: object, theme: object,
  *                     pages: object[], sessions: object[],
- *                     speakers: object[], organizations: object[], updates: object[], blocks: object[] }>}
+ *                     speakers: object[], organizations: object[], updates: object[], blocks: object[],
+ *                     comingSoon: boolean }>}
  */
 async function readSiteDocs({ db }) {
-  const configIds = ['event', 'features', 'theme'];
+  const configIds = ['event', 'features', 'theme', 'launch'];
   const configSnaps = await db.getAll(...configIds.map((id) => db.collection('config').doc(id)));
   const config = {};
   configIds.forEach((id, i) => {
@@ -340,6 +341,7 @@ async function readSiteDocs({ db }) {
     organizations: asDocs(organizationsSnap),
     updates: asDocs(updatesSnap),
     blocks: blocksSnap ? asDocs(blocksSnap) : [],
+    comingSoon: config.launch?.comingSoon === true,
   };
 }
 
@@ -365,7 +367,7 @@ async function generateSiteFiles({
 }) {
   if (!db) throw new Error('generateSiteFiles: no Firestore handle available');
   const {
-    event, features, theme, pages, sessions, speakers, organizations, updates, blocks,
+    event, features, theme, pages, sessions, speakers, organizations, updates, blocks, comingSoon,
   } = await readSiteDocs({ db });
 
   fs.mkdirSync(distDir, { recursive: true });
@@ -373,7 +375,7 @@ async function generateSiteFiles({
     distDir, theme, bucket: storageBucket, fetchImpl, log,
   });
   const artifacts = buildSiteArtifacts({
-    event, features, theme, pages, sessions, speakers, organizations, updates, blocks, publicUrl,
+    event, features, theme, pages, sessions, speakers, organizations, updates, blocks, publicUrl, comingSoon,
   });
 
   fs.writeFileSync(path.join(distDir, 'sitemap.xml'), artifacts.sitemapXml);
