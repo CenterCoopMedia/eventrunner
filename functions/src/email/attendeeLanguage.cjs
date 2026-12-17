@@ -11,4 +11,9 @@ function attendeeLanguage(registration, event) {
   return saved === 'en' || saved === 'es' ? saved : contentLanguages(event).default;
 }
 
-module.exports = { registrationLanguage, attendeeLanguage };
+/** The language a request names when the event offers it, else the event default. */
+function requestLanguage(event, requested) {
+  return registrationLanguage(event, requested) ?? contentLanguages(event).default;
+}
+
+module.exports = { registrationLanguage, attendeeLanguage, requestLanguage };

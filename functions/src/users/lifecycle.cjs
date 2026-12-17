@@ -157,12 +157,6 @@ async function syncSiteTeamRoles({ db }) {
   return { updated };
 }
 
-/** First word of a display name, or 'there'. Never guessed from the email local part. */
-function welcomeName(displayName) {
-  const trimmed = typeof displayName === 'string' ? displayName.trim() : '';
-  return trimmed ? trimmed.split(/\s+/)[0] : 'there';
-}
-
 /**
  * The welcome email (ADR 0001, decision 7): once per account, through the
  * one send path. The `welcome:{uid}` claim makes a repeat delivery send
@@ -175,7 +169,8 @@ function welcomeName(displayName) {
 async function sendWelcomeEmail({ db, sendEmail, getConfig, uid, email, displayName, now, log }) {
   if (!email) return { sent: false, reason: 'no-email' };
   try {
-    const { render } = require('../email/render.cjs');
+    const { renderAttendeeTemplate, attendeeBodyLanguage, attendeeUrl, greetingName } = require('../email/attendeeTemplates.cjs');
+    const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
     const { loadTemplate } = require('../email/templates.cjs');
     const { transactionalStream } = require('../email/stream.cjs');
     const { listedAdminTier, loadBootstrap } = require('../core/auth.cjs');
@@ -195,9 +190,11 @@ async function sendWelcomeEmail({ db, sendEmail, getConfig, uid, email, displayN
     const channel = transactionalStream(config);
     if (!channel.ok) return { sent: false, reason: 'transactional-stream' };
     const { template, override } = await loadTemplate({ db, id: 'account.welcome', now: () => now().getTime() });
-    const rendered = render({
-      template, override, config, now,
-      tokenValues: { first_name: welcomeName(displayName), profile_url: profileUrl },
+    // A new account has saved no language yet, so it gets the event default.
+    const language = attendeeLanguage(null, config?.event);
+    const rendered = renderAttendeeTemplate({
+      template, override, config, now, language,
+      tokenValues: { first_name: greetingName(displayName, attendeeBodyLanguage({ template, override, language })), profile_url: attendeeUrl(profileUrl, language) },
     });
     if (rendered.usedFallback) log.warn('account.welcome used the shipped wording', { reason: 'invalid-template-override' });
     const result = await sendEmail({

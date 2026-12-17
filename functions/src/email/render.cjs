@@ -165,18 +165,20 @@ const HTML_TOKEN_RESOLVERS = {
 };
 
 /** Format calendar days without shifting them into the server's timezone. */
-function formatEventDates(event) {
+function formatEventDates(event, language = 'en') {
   const days = Array.isArray(event?.days) ? event.days : [];
   if (days.length === 0) return '';
   const first = days[0]?.date || '';
   const last = days[days.length - 1]?.date || '';
   if (!isCalendarDate(first)) return '';
-  const formatter = new Intl.DateTimeFormat('en-US', {
+  const spanish = language === 'es';
+  const formatter = new Intl.DateTimeFormat(spanish ? 'es-US' : 'en-US', {
     month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
   });
   const start = formatter.format(new Date(`${first}T00:00:00Z`));
   if (first === last || !isCalendarDate(last)) return start;
-  return `${start} to ${formatter.format(new Date(`${last}T00:00:00Z`))}`;
+  const end = formatter.format(new Date(`${last}T00:00:00Z`));
+  return spanish ? `del ${start} al ${end}` : `${start} to ${end}`;
 }
 
 /** @param {object} venue config/event.venue */
@@ -550,6 +552,7 @@ module.exports = {
   validateTemplateBody,
   resolveTemplateSource,
   buildGlobalTokens,
+  formatEventDates,
   GLOBAL_TOKEN_NAMES,
   internals: {
     escapeHtml,

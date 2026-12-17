@@ -897,3 +897,20 @@ test('cleanupExpiredAuthChallenges states a time limit that fits a full sweep', 
   const { handlers } = require('./otp.cjs');
   assert.equal(handlers.cleanupExpiredAuthChallenges.__endpoint.timeoutSeconds, 300);
 });
+
+test('sendOtpCode mails the code in the sign-in page language the event offers', async () => {
+  const bilingual = { ...CONFIG, event: { ...CONFIG.event, contentLanguages: { default: 'en', available: ['en', 'es'] } } };
+  const sent = [];
+  const handler = createSendOtpHandler({
+    db: fakeDb(),
+    getConfig: async () => bilingual,
+    sendEmail: async (m) => { sent.push(m); return { providerMessageId: 'id', status: 'sent', providerStatus: 200, retries: 0 }; },
+    log: { error() {}, warn() {} },
+  });
+  await handler({ method: 'POST', body: { email: 'es@example.org', lang: 'es' } }, fakeRes());
+  await handler({ method: 'POST', body: { email: 'fr@example.org', lang: 'fr' } }, fakeRes());
+  assert.equal(sent.length, 2);
+  assert.match(sent[0].subject, /^\d{6} es tu código para iniciar sesión en Example Summit$/);
+  assert.match(sent[0].html, /<html lang="es">/);
+  assert.match(sent[1].subject, /^\d{6} is your sign-in code for Example Summit$/);
+});

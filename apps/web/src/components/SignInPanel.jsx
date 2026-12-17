@@ -102,7 +102,7 @@ export function FormError({ id, message, errorRef }) {
  *   hosting setup, with the historical demo's admin exception.
  */
 function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allowGoogle = false }) {
-  const { text } = usePublicLanguage();
+  const { text, language } = usePublicLanguage();
   const { signInWithGoogle, sendOtpCode, verifyOtpCode } = useAuth();
   const { showToast } = useToast();
   // The email-code requests are attested; start reCAPTCHA while the reader types.
@@ -163,7 +163,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
   async function sendCodeTo(address) {
     setBusy('send');
     try {
-      const result = await sendOtpCode(address);
+      const result = await sendOtpCode(address, language);
       setEmail(address);
       setChallengeId(result.challengeId);
       setExpiresInMinutes(result.expiresInMinutes);

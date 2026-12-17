@@ -61,14 +61,21 @@ const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoW
 const TICKETS = require('./index.cjs').internals.TICKETS;
 const USERS = 'users';
 
-/** First word of a display name, or 'there'. Never guessed from the email local part (matches users/lifecycle.cjs). */
-function firstNameOf(displayName) {
-  const trimmed = typeof displayName === 'string' ? displayName.trim() : '';
-  if (!trimmed) return 'there';
-  return trimmed.split(/\s+/)[0];
+/** ISO date → a short human string, event-local semantics not attempted here (matches render.cjs's other date formatting: pass-through). */
+/** Links under this event's public address open in the reader's language; any other link, including another event on the same host, is left alone. */
+function siteLink(url, config, language) {
+  const { attendeeUrl } = require('../email/attendeeTemplates.cjs');
+  try {
+    const base = new URL(config?.tierA?.publicUrl);
+    const target = new URL(url);
+    const basePath = base.pathname.endsWith('/') ? base.pathname : `${base.pathname}/`;
+    if (target.origin !== base.origin || !`${target.pathname}/`.startsWith(basePath)) return url;
+  } catch {
+    return url;
+  }
+  return attendeeUrl(url, language);
 }
 
-/** ISO date → a short human string, event-local semantics not attempted here (matches render.cjs's other date formatting: pass-through). */
 function formatClosesAt(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : '';
 }
@@ -170,7 +177,8 @@ async function sendRegistrationPrompt({
     return { sent: false, reason: 'suppressed' };
   }
 
-  const { render } = require('../email/render.cjs');
+  const { renderAttendeeTemplate, attendeeBodyLanguage } = require('../email/attendeeTemplates.cjs');
+  const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
   const { getDefaultTemplate, loadTemplate } = require('../email/templates.cjs');
 
   const config = await getConfig();
@@ -183,11 +191,16 @@ async function sendRegistrationPrompt({
   }
   const { override } = await loadTemplate({ db, id: prompt.templateId, now });
 
+  const { promptText } = require('./promptCopy.cjs');
+  const { greetingName } = require('../email/attendeeTemplates.cjs');
+  const language = attendeeLanguage(userDoc, config?.event);
+  // Provider wording goes into the body, so it follows the body's language.
+  const bodyLanguage = attendeeBodyLanguage({ template, override, language });
   const tokenValues = {
-    first_name: firstNameOf(userDoc.displayName),
-    cta_label: prompt.ctaLabel || '',
-    cta_url: prompt.ctaUrl || '',
-    provider_note: prompt.bodyNote || '',
+    first_name: greetingName(userDoc.displayName, bodyLanguage),
+    cta_label: promptText(prompt.ctaLabel, bodyLanguage),
+    cta_url: siteLink(prompt.ctaUrl || '', config, bodyLanguage),
+    provider_note: promptText(prompt.bodyNote, bodyLanguage),
   };
   if (prompt.templateId === 'ticket.get_ticket') {
     tokenValues.registration_closes = formatClosesAt(config?.event?.registration?.closesAt);
@@ -200,7 +213,7 @@ async function sendRegistrationPrompt({
     tokenValues.ticket_class = '';
   }
 
-  const rendered = render({ template, override, tokenValues, config, now });
+  const rendered = renderAttendeeTemplate({ template, override, language, tokenValues, config, now });
 
   // onceKey shapes are the ADR's send-once table (§3.1), verbatim.
   const onceKey = prompt.templateId === 'ticket.claim_prompt'
@@ -305,5 +318,5 @@ module.exports = {
   get handlers() {
     return buildHandlers();
   },
-  internals: { buildContext, hasClaimedTicket, firstNameOf, formatClosesAt, USERS },
+  internals: { buildContext, hasClaimedTicket, formatClosesAt, siteLink, USERS },
 };

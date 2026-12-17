@@ -12,7 +12,7 @@ const { createStripeProvider } = require('./providers/stripe.cjs');
 const {
   sendRegistrationPrompt,
   createOnUserRegistrationPromptCreated,
-  internals: { buildContext, hasClaimedTicket, firstNameOf },
+  internals: { buildContext, hasClaimedTicket, siteLink },
 } = require('./registrationPrompt.cjs');
 
 const QUIET = { warn() {}, error() {}, info() {} };
@@ -464,7 +464,70 @@ test('a coming-soon site sends no ticket prompt on a first sign-in', async () =>
   assert.equal(calls.length, 0);
 });
 
-test('an account with no name is greeted as "there" in the ticket prompt', () => {
-  assert.equal(firstNameOf(''), 'there');
-  assert.equal(firstNameOf('  Ada Lovelace '), 'Ada');
+test('a nameless account is greeted "Hi there," in English and "Hola:" in Spanish', () => {
+  const { greetingName } = require('../email/attendeeTemplates.cjs');
+  assert.equal(greetingName('', 'en'), 'there');
+  assert.equal(greetingName('', 'es'), '');
+  assert.equal(greetingName('  Ada Lovelace ', 'es'), 'Ada');
+});
+
+test('lang=es is added only to links under this event\'s public address', () => {
+  const config = { tierA: { publicUrl: 'https://eventrunner.org/summit' } };
+  assert.equal(siteLink('https://eventrunner.org/summit/tickets', config, 'es'), 'https://eventrunner.org/summit/tickets?lang=es');
+  assert.equal(siteLink('https://eventrunner.org/summit', config, 'es'), 'https://eventrunner.org/summit?lang=es');
+  assert.equal(siteLink('https://eventrunner.org/summit2/tickets', config, 'es'), 'https://eventrunner.org/summit2/tickets');
+  assert.equal(siteLink('https://eventrunner.org/demo', config, 'es'), 'https://eventrunner.org/demo');
+});
+
+test('a Spanish account on a bilingual site gets the prompt in Spanish and the outside checkout link unchanged', async () => {
+  const db = makeFakeDb({ 'users/uid-ada': { ...user(), registrationLanguage: 'es' } });
+  const getConfig = async () => baseConfig({
+    event: { registration: { externalUrl: 'https://eventbrite.example/e/1' }, contentLanguages: { default: 'en', available: ['en', 'es'] } },
+  });
+  const calls = [];
+  await sendRegistrationPrompt({
+    db, provider: eventbrite(getConfig), sendEmail: makeSendEmail(calls), getConfig,
+    uid: 'uid-ada', now: () => T0, log: QUIET,
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].subject, 'Completa tu registro para Example Summit');
+  const cta = calls[0].html.match(/<a href="([^"]+)">Consigue tu entrada<\/a>/);
+  assert.ok(cta, 'the Spanish button words are rendered');
+  assert.equal(cta[1], 'https://eventbrite.example/e/1');
+});
+
+test('a Spanish prompt translates shipped provider wording, keeps staff labels, and adds lang=es only to our own links', async () => {
+  const spanishSite = { contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  const send = async (event, provider) => {
+    const db = makeFakeDb({ 'users/uid-ada': { ...user(), registrationLanguage: 'es' } });
+    const getConfig = async () => baseConfig({ event: { ...spanishSite, ...event } });
+    const calls = [];
+    await sendRegistrationPrompt({ db, provider: provider(db, getConfig), sendEmail: makeSendEmail(calls), getConfig, uid: 'uid-ada', now: () => T0, log: QUIET });
+    assert.equal(calls.length, 1);
+    return calls[0];
+  };
+  const waiting = await send({}, manual);
+  assert.match(waiting.text, /Un organizador confirmará tu registro\./);
+  assert.doesNotMatch(waiting.text, /An organizer/);
+  const staff = await send({ registration: { externalUrl: 'https://forms.example/r', actionLabel: 'Get your ticket' } }, manual);
+  assert.match(staff.text, /Get your ticket:\nhttps:\/\/forms\.example\/r\n/);
+  const own = await send({}, (db, getConfig) => stripe(db, getConfig));
+  assert.match(own.text, /Elige tus entradas:\nhttps:\/\/summit\.example\.org\/tickets\?lang=es/);
+});
+
+test('a Spanish account gets English provider wording inside a saved English body', async () => {
+  const { getDefaultTemplate, resetTemplateCacheForTest } = require('../email/templates.cjs');
+  resetTemplateCacheForTest();
+  const english = getDefaultTemplate('ticket.get_ticket');
+  const db = makeFakeDb({
+    'users/uid-ada': { ...user(), registrationLanguage: 'es' },
+    'email_templates/ticket.get_ticket': { html: english.html, text: english.text },
+  });
+  const getConfig = async () => baseConfig({ event: { contentLanguages: { default: 'en', available: ['en', 'es'] } } });
+  const calls = [];
+  await sendRegistrationPrompt({ db, provider: manual(db, getConfig), sendEmail: makeSendEmail(calls), getConfig, uid: 'uid-ada', now: () => T0, log: QUIET });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].text, /An organizer will confirm your registration\./);
+  assert.doesNotMatch(calls[0].text, /Un organizador/);
+  resetTemplateCacheForTest();
 });

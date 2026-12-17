@@ -43,6 +43,7 @@
 // is what announces it.
 import { useEffect, useId, useRef, useState } from 'react';
 import { submitFeedback } from '../lib/feedbackApi.js';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { createSubmissionKey } from '../lib/submissionKey.js';
 import { available, wrapModalTab } from '../lib/modalFocus.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
@@ -92,6 +93,7 @@ export default function FeedbackModal({ onClose }) {
   const [category, setCategory] = useState(CATEGORY_OPTIONS[0].value);
   const screenshots = useScreenshotFiles(PUBLIC_SCREENSHOT_MIB);
   const [website, setWebsite] = useState(''); // honeypot
+  const { language } = usePublicLanguage();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [messageError, setMessageError] = useState(null);
@@ -177,6 +179,7 @@ export default function FeedbackModal({ onClose }) {
         ...payload,
         ...(screenshots.files.length ? await encodeScreenshots(screenshots.files) : {}),
         honeypot: website,
+        lang: language,
         startedAt: startedAtRef.current,
         submissionKey: submissionKey.keyFor({ ...payload, files: screenshots.files.map(({ id }) => id) }),
       }, { signal: controller?.signal });

@@ -697,3 +697,19 @@ test('feedback fails closed for missing, malformed, or unreadable policy', async
   assert.equal(res.statusCode, 503);
   assert.equal(res.body.error.code, 'config-unavailable');
 });
+
+test('the confirmation follows the language the form was sent from when the event offers it', async () => {
+  const sent = [];
+  const handler = createSubmitFeedbackHandler({
+    db: fakeDb(),
+    now: () => NOW,
+    sendEmail: async (mail) => { sent.push(mail); return { status: 'sent' }; },
+    getConfig: async () => ({ event: { name: 'Test Summit', sender: {}, contentLanguages: { default: 'en', available: ['en', 'es'] } } }),
+  });
+  await handler(fakeReq({ body: realBody({ email: 'luz@example.org', lang: 'es', submissionKey: 'spanish-confirmation' }) }), fakeRes());
+  await handler(fakeReq({ body: realBody({ email: 'ada@example.org', lang: 'fr', submissionKey: 'french-confirmation' }) }), fakeRes());
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].subject, 'Recibimos tus comentarios sobre Test Summit');
+  assert.match(sent[0].html, /<html lang="es">/);
+  assert.equal(sent[1].subject, 'We received your feedback — Test Summit');
+});

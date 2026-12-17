@@ -102,7 +102,7 @@ describe('/signin read-only demo gate', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Email address' }), { target: { value: 'owner@example.test' } });
     fireEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
     expect(await screen.findByRole('textbox', { name: 'Six-digit code' })).toBeInTheDocument();
-    expect(sendOtpCode).toHaveBeenCalledWith('owner@example.test');
+    expect(sendOtpCode).toHaveBeenCalledWith('owner@example.test', 'en');
   });
 });
 

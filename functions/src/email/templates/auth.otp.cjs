@@ -9,24 +9,16 @@
  * storeRendered: false — a rendered OTP must never persist.
  */
 
-const { wrap, TEXT_FOOTER } = require('./layout.cjs');
+const { codeHtml, wrap, TEXT_FOOTER } = require('./layout.cjs');
 const { GLOBAL_TOKEN_NAMES } = require('../render.cjs');
 
 const html = wrap(
-  [
-    '<p style="margin:0 0 20px 0;">Enter this code on the sign-in page to continue.</p>',
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;">',
-    '<tr><td align="center" style="border:1px solid #d6d6d6;border-radius:6px;padding:24px 12px 18px 12px;">',
-    '<p style="margin:0 0 10px 0;font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#555555;">Your sign-in code</p>',
-    // The code alone in its own block, digits only: one double-click or
-    // long-press selects all of it, and user-select:all lets mail apps that
-    // honor it select it with one tap. Letter spacing is drawn, not copied.
-    '<div style="font-family:\'SF Mono\',Menlo,Consolas,\'Courier New\',monospace;font-size:40px;line-height:1;font-weight:bold;letter-spacing:8px;color:#111111;-webkit-user-select:all;user-select:all;">{{code}}</div>',
-    '<p style="margin:14px 0 0 0;font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#555555;">Expires in {{expiry_minutes}} minutes</p>',
-    '</td></tr>',
-    '</table>',
-    '<p style="margin:0;color:#676767;font-size:14px;">If you did not ask for this code, you can ignore this email.</p>',
-  ].join('\n'),
+  codeHtml({
+    intro: 'Enter this code on the sign-in page to continue.',
+    label: 'Your sign-in code',
+    expires: 'Expires in {{expiry_minutes}} minutes',
+    ignore: 'If you did not ask for this code, you can ignore this email.',
+  }).join('\n'),
   { preheader: 'Your {{event_short_name}} sign-in code expires in {{expiry_minutes}} minutes.' }
 );
 

@@ -29,6 +29,7 @@ describe('FeedbackModal', () => {
     const payload = submitFeedbackMock.mock.calls[0][0];
     expect(payload.message).toBe('The link is broken.');
     expect(payload.honeypot).toBe('');
+    expect(payload.lang).toBe('en');
     expect(typeof payload.startedAt).toBe('number');
   });
 

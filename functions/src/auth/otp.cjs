@@ -30,7 +30,8 @@ const {
   normalizeEmail,
   internals: challengeInternals,
 } = require('./challenges.cjs');
-const { render } = require('../email/render.cjs');
+const { renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
+const { requestLanguage } = require('../email/attendeeLanguage.cjs');
 const { getDefaultTemplate, loadTemplate } = require('../email/templates.cjs');
 
 const EXPIRY_MINUTES = Math.floor(challengeInternals.CHALLENGE_TTL_MS / 60000);
@@ -132,7 +133,7 @@ function createSendOtpHandler({
   sendCeilingWindowMs = challengeInternals.SEND_CEILING_WINDOW_MS,
   now = Date.now,
   log = console,
-  renderFn = render,
+  renderFn = renderAttendeeTemplate,
 }) {
   return async function sendOtpCode(req, res) {
     if (req.method !== 'POST') {
@@ -155,9 +156,11 @@ function createSendOtpHandler({
     // Render first — a broken override must not consume a rate-limit slot.
     const template = getDefaultTemplate('auth.otp');
     const { override } = await loadTemplate({ db, id: 'auth.otp', now });
+    // The code arrives in the language of the sign-in page it was asked from.
     const rendered = renderFn({
       template,
       override,
+      language: requestLanguage(config?.event, req.body?.lang),
       tokenValues: { code, expiry_minutes: String(EXPIRY_MINUTES) },
       config,
     });

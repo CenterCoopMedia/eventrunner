@@ -203,7 +203,7 @@ test('getRegistrationPrompt: an unset label leaves this provider stating its own
       getConfig: async () => ({ event: { registration } }),
     });
     const prompt = await provider.getRegistrationPrompt({ trigger: 'account_created' });
-    assert.equal(prompt.ctaLabel, 'Register for the event');
+    assert.equal(prompt.ctaLabel.en, 'Register for the event');
   }
 });
 
