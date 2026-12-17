@@ -15,6 +15,7 @@ test('a site with no saved coming-soon page shows the built-in page', () => {
       labelSize: 'medium',
       labelStyle: 'text',
       labelTilt: 'none',
+      dateSize: 'medium',
       headline: 'Example Summit',
       message: null,
       image: null,
@@ -38,6 +39,7 @@ test('saved values replace the built-in text, and the buttons can be hidden', ()
     labelSize: 'large',
     labelStyle: 'tag',
     labelTilt: 'left',
+    dateSize: 'large',
     headline: 'See you in May',
     message: '<p>Tickets soon.</p>',
     image: 'cms-images/a1/hall.jpg',
@@ -56,6 +58,7 @@ test('saved values replace the built-in text, and the buttons can be hidden', ()
     labelSize: 'large',
     labelStyle: 'tag',
     labelTilt: 'left',
+    dateSize: 'large',
     headline: 'See you in May',
     message: '<p>Tickets soon.</p>',
     image: 'cms-images/a1/hall.jpg',
@@ -110,12 +113,13 @@ test('comingSoonPageErrors names a bad layout and out-of-range settings', () => 
     'comingSoonPage.imageFocusY: must be a whole number from 0 to 100, or null',
   ]);
   assert.deepEqual(comingSoonPageErrors({ imageLayout: 'left', imageFade: 0, imageFocusX: 100, imageFocusY: null }), []);
-  assert.deepEqual(comingSoonPageErrors({ labelSize: 'huge', labelStyle: 'sticker', labelTilt: 5 }), [
+  assert.deepEqual(comingSoonPageErrors({ labelSize: 'huge', labelStyle: 'sticker', labelTilt: 5, dateSize: 'huge' }), [
     'comingSoonPage.labelSize: must be one of medium, small, large or null',
     'comingSoonPage.labelStyle: must be one of text, tag, hidden or null',
     'comingSoonPage.labelTilt: must be one of none, left, right or null',
+    'comingSoonPage.dateSize: must be one of medium, large, xlarge or null',
   ]);
-  assert.deepEqual(comingSoonPageErrors({ labelSize: 'small', labelStyle: 'hidden', labelTilt: null }), []);
+  assert.deepEqual(comingSoonPageErrors({ labelSize: 'small', labelStyle: 'hidden', labelTilt: null, dateSize: 'xlarge' }), []);
 });
 
 test('a message that is only a divider or a picture is kept, not replaced by the built-in text', () => {

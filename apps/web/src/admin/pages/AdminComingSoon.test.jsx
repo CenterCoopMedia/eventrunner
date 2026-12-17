@@ -60,7 +60,7 @@ describe('AdminComingSoon', () => {
     expect(screen.getByRole('switch', { name: 'Show the pitch button' })).toBeChecked();
     expect(saveBar()).toBeNull();
     expect(previewed.page).toEqual({
-      label: null, labelStyle: 'text', labelSize: 'medium', labelTilt: 'none',
+      label: null, labelStyle: 'text', labelSize: 'medium', labelTilt: 'none', dateSize: 'medium',
       headline: null, message: null, image: null, imageDark: null, alt: null,
       imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
       showRegistration: true, showPitch: true, actionsFirst: false,
@@ -120,7 +120,7 @@ describe('AdminComingSoon', () => {
 
   it('round-trips stored values through the form unchanged', () => {
     const stored = {
-      label: 'Soon', labelStyle: 'tag', labelSize: 'large', labelTilt: 'right', headline: 'May', message: '<p>Hi</p>', image: 'cms-images/a1/x.jpg', imageDark: 'cms-images/a1/x-night.jpg', alt: 'Hall',
+      label: 'Soon', labelStyle: 'tag', labelSize: 'large', labelTilt: 'right', dateSize: 'xlarge', headline: 'May', message: '<p>Hi</p>', image: 'cms-images/a1/x.jpg', imageDark: 'cms-images/a1/x-night.jpg', alt: 'Hall',
       imageLayout: 'background', imageFade: 20, imageFocusX: 30, imageFocusY: 70,
       showRegistration: false, showPitch: true, actionsFirst: true,
     };
