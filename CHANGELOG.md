@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Raise the Node 26 engine floor to 26.15.1 so that Node 26 releases affected by
+  CVE-2026-143945 (26.15.0 and earlier) no longer satisfy the engines range.
 - Select the November 2026 Node.js security releases: Node 22.23.5 for development,
   CI and publisher images, with patched minimums of 24.22.3 and 26.13.1 on the other
   supported release lines. Cloud Functions keep their provider-managed Node 22 runtime.
