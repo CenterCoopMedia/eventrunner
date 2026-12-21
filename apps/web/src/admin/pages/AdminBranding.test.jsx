@@ -547,7 +547,7 @@ describe('the proof', () => {
     for (const scopeId of [PREVIEW_SCOPE_ID, PREVIEW_COMPARE_SCOPE_ID]) {
       const spanish = within(frame(scopeId)).getByRole('group', { name: 'Idioma del sitio' });
       expect(within(spanish).getByRole('button', { name: 'Español' })).toHaveAttribute('aria-pressed', 'true');
-      expect(within(frame(scopeId)).getByText('Algunos contenidos pueden aparecer en inglés.')).toBeInTheDocument();
+      expect(within(frame(scopeId)).getByText('Puede haber textos en inglés.')).toBeInTheDocument();
     }
     expect(document.documentElement.lang).toBe('en');
     expect(Object.keys(localStorage).filter((key) => key.startsWith('eventrunner:language:'))).toEqual([]);

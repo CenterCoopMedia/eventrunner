@@ -68,7 +68,7 @@ import {
 import { listSocialAccounts } from 'shared/config/socialAccounts';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useDeviceBookmarks } from '../hooks/useDeviceBookmarks.js';
-import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
+import { mayHaveSpanish, usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link, PublicNavLink as NavLink } from './PublicLink.jsx';
 import { useRestoringSession } from './AuthGate.jsx';
@@ -758,7 +758,13 @@ export default function Layout() {
           >
             {navPlacement === 'side' ? null : nav}
           </Header>
-          {available.length > 1 ? <Suspense fallback={null}><LanguageChoice /></Suspense> : null}
+          {/* The row's height is held from the first paint, before the
+              language code has loaded (#2225). */}
+          {mayHaveSpanish(eventConfig) ? (
+            <div className="no-print touch-target">
+              {available.length > 1 ? <Suspense fallback={null}><LanguageChoice /></Suspense> : null}
+            </div>
+          ) : null}
         </div>
       </header>
       <AnnouncementBanners />

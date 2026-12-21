@@ -7,8 +7,8 @@ export default function LanguageChoice() {
   const { language, available, select, text } = usePublicLanguage();
   if (available.length < 2) return null;
   return (
-    <div className="no-print flex flex-wrap items-center gap-x-sm">
-      <div role="group" aria-label={text('Site language', 'Idioma del sitio')} className="flex flex-wrap gap-x-2xs">
+    <div className="flex items-center gap-x-sm">
+      <div role="group" aria-label={text('Site language', 'Idioma del sitio')} className="flex shrink-0 gap-x-2xs">
         {available.map((option) => (
           <button
             key={option}
@@ -22,7 +22,9 @@ export default function LanguageChoice() {
           </button>
         ))}
       </div>
-      {language === 'es' ? <p className="text-caption text-text-secondary">Algunos contenidos pueden aparecer en inglés.</p> : null}
+      {/* Beside the buttons at every width: two caption lines fit in the
+          height the header holds for this row. */}
+      {language === 'es' ? <p className="text-caption text-text-secondary">Puede haber textos en inglés.</p> : null}
     </div>
   );
 }
