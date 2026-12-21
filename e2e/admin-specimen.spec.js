@@ -315,7 +315,7 @@ test('publish, access and pending examples cover held, failed, empty and complet
   await expect(queue.getByRole('heading', { name: 'No recent publishes' })).toBeVisible();
   await queue.getByLabel('Publish queue example state').selectOption('error');
   await queue.getByRole('button', { name: 'Try again', exact: true }).click();
-  const resume = queue.getByRole('button', { name: /^(Resume publish|Resuming…)/ });
+  const resume = queue.getByRole('button', { name: /^(Resume publish|Resuming the publish…)/ });
   await resume.focus();
   await page.keyboard.press('Enter');
   await expect(resume).toBeFocused();
