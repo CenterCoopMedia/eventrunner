@@ -194,6 +194,12 @@ describe('the view in the URL', () => {
     });
   });
 
+  it('reads a repeated filter once, so each filter has one chip to remove', () => {
+    const view = readScheduleView(new URLSearchParams('format=panel,panel&track=A,B,A'));
+    expect(view.formats).toEqual(['panel']);
+    expect(view.tracks).toEqual(['A', 'B']);
+  });
+
   it('reads safely when handed nothing usable', () => {
     expect(readScheduleView(null, known)).toEqual({
       q: '',
