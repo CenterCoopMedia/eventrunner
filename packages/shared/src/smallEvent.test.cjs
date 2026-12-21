@@ -59,6 +59,17 @@ test('people keep safe links and library photos only', () => {
   assert.deepEqual(errorsOf({ people: [{}] }), ['people[0].name: enter a name']);
 });
 
+test('an event can link to a page elsewhere and can be a flagship', () => {
+  const { fields } = validateSmallEventFields({ ...EVENT, linkUrl: ' https://EXAMPLE.org/summit ', flagship: true });
+  assert.equal(fields.linkUrl, 'https://example.org/summit');
+  assert.equal(fields.flagship, true);
+  const plain = validateSmallEventFields(EVENT).fields;
+  assert.deepEqual([plain.linkUrl, plain.flagship], [null, false]);
+  assert.deepEqual(errorsOf({ linkUrl: 'javascript:alert(1)' }), ['linkUrl: must start with http:// or https://']);
+  assert.deepEqual(errorsOf({ linkUrl: 7 }), ['linkUrl: must start with http:// or https://']);
+  assert.deepEqual(errorsOf({ flagship: 'yes' }), ['flagship: must be a boolean']);
+});
+
 test('publishing names what a visitor would miss', () => {
   assert.deepEqual(smallEventPublishErrors(EVENT), []);
   assert.deepEqual(smallEventPublishErrors({ title: 'x' }).map((error) => error.split(':')[0]),

@@ -14,6 +14,12 @@
  * the rest in over several steps. `smallEventPublishErrors` runs before a
  * publish and names what a visitor would miss.
  *
+ * `linkUrl` is for an event whose page is elsewhere, such as a conference
+ * site or an older ticket page: the event list links there instead of to a
+ * page here. `flagship` gives an event the large place in the list. Several
+ * events may carry it, so a past conference keeps its place when the next
+ * one is announced.
+ *
  * Start and end are instants (UTC ISO strings), which sort and compare as
  * text. `timezone` is the clock the event is announced on. The editor turns
  * a wall time into an instant with `resolveEventDateTime`, which is where a
@@ -31,6 +37,7 @@ const EVENT_FORMATS = Object.freeze(['online', 'in_person', 'hybrid']);
 const SMALL_EVENT_FIELDS = Object.freeze([
   'title', 'subtitle', 'image', 'alt', 'startsAt', 'endsAt', 'timezone', 'format',
   'venueName', 'venueAddress', 'description', 'people', 'cancelled',
+  'linkUrl', 'flagship',
 ]);
 const PERSON_FIELDS = Object.freeze(['name', 'role', 'organization', 'bio', 'photo', 'links']);
 const LINK_FIELDS = Object.freeze(['label', 'url']);
@@ -107,6 +114,14 @@ function unknownKeys(value, known, at, errors) {
   }
 }
 
+/** A web address, or null after an error. */
+function readUrl(value, { at, errors }) {
+  const href = safeUrlHref(typeof value === 'string' ? value.trim() : '');
+  if (href && href.length <= SMALL_EVENT_LIMITS.url) return href;
+  errors.push(`${at}: must start with http:// or https://`);
+  return null;
+}
+
 function readLinks(value, { at, errors }) {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.length > SMALL_EVENT_LIMITS.links) {
@@ -122,11 +137,7 @@ function readLinks(value, { at, errors }) {
     unknownKeys(link, LINK_FIELDS, `${here}.`, errors);
     const label = readText(link.label, { at: `${here}.label`, max: SMALL_EVENT_LIMITS.label, errors });
     if (!label) errors.push(`${here}.label: enter a label`);
-    const href = safeUrlHref(typeof link.url === 'string' ? link.url.trim() : '');
-    if (!href || href.length > SMALL_EVENT_LIMITS.url) {
-      errors.push(`${here}.url: must start with http:// or https://`);
-    }
-    return { label, url: href };
+    return { label, url: readUrl(link.url, { at: `${here}.url`, errors }) };
   });
 }
 
@@ -189,8 +200,11 @@ function validateSmallEventFields(fields) {
   else if (description && description.length > SMALL_EVENT_LIMITS.description) {
     errors.push(`description: use ${SMALL_EVENT_LIMITS.description} characters or fewer`);
   }
-  const cancelled = source.cancelled ?? false;
-  if (typeof cancelled !== 'boolean') errors.push('cancelled: must be a boolean');
+  const flag = (key) => {
+    const value = source[key] ?? false;
+    if (typeof value !== 'boolean') errors.push(`${key}: must be a boolean`);
+    return value;
+  };
 
   const out = {
     title,
@@ -205,7 +219,9 @@ function validateSmallEventFields(fields) {
     venueAddress: line('venueAddress'),
     description: description || null,
     people: readPeople(source.people, errors),
-    cancelled,
+    cancelled: flag('cancelled'),
+    linkUrl: (source.linkUrl ?? '') === '' ? null : readUrl(source.linkUrl, { at: 'linkUrl', errors }),
+    flagship: flag('flagship'),
   };
   return errors.length > 0 ? { ok: false, errors } : { ok: true, fields: out };
 }
