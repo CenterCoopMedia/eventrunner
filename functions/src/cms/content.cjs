@@ -28,7 +28,7 @@ const { sendError, badRequest, notFound, methodNotAllowed } = require('../core/e
 const { BLOCK_TYPES } = require('shared/blockTypes');
 const { draftCollectionFor, requiredBlockErrors } = require('./blockTypes.cjs');
 const { MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } = require('shared/update');
-const { builtInSectionBlockTypes, heldBlockTypes, sectionBlockTypes, sectionHasRoom } = require('shared/page');
+const { builtInSectionBlockTypes, heldBlockTypes, sectionBlockTypes, sectionHasRoom } = require('shared/pageEditing');
 const { captionPlacementErrors } = require('shared/imageCaption');
 const {
   writeDraft,

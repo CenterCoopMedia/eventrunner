@@ -41,7 +41,8 @@ const { PAGE_TEMPLATE_IDS, isKnownPageTemplate } = require('shared/pageTemplates
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, forbidden, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { PAGE_PATH_SEGMENT_RE, SYSTEM_PAGE_ROUTES, isReservedPathSegment } = require('shared/routing');
-const { builtInSectionBlockTypes, isNavigationLink, navigationLinkUrl, pageEditRevision } = require('shared/page');
+const { isNavigationLink, navigationLinkUrl } = require('shared/page');
+const { builtInSectionBlockTypes, pageEditRevision } = require('shared/pageEditing');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 
 const PAGES_COLLECTION = 'cmsPages';

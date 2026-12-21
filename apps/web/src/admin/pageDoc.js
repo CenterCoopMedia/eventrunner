@@ -7,7 +7,8 @@
 // down to the accepted key set before it goes back over the wire — otherwise
 // every edit of a seeded page would fail with "seeded: unknown field".
 import { lockEditorialId } from './editorialId.js';
-import { builtInSectionBlockTypes, isNavigationLink } from 'shared/page';
+import { isNavigationLink } from 'shared/page';
+import { builtInSectionBlockTypes } from 'shared/pageEditing';
 import { recordStateOf } from './recordState.js';
 import { DEFAULT_SECTION_SLOT, SECTION_LAYOUTS, slotOf, statedPageLayout } from '../lib/pageLayout.js';
 import { templateOf } from 'shared/pageTemplates';

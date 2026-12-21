@@ -7,7 +7,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { pageHeading, pageFeatureGate, isPublicPage, builtInSectionBlockTypes, sectionBlockTypes, sectionHasRoom, heldBlockTypes, offSectionIds } = require('./page.cjs');
+const { pageHeading, pageFeatureGate, isPublicPage, offSectionIds } = require('./page.cjs');
+const { builtInSectionBlockTypes, sectionBlockTypes, sectionHasRoom, heldBlockTypes } = require('./pageEditing.cjs');
 
 test('pageHeading prefers the page title over the navigation label', () => {
   assert.equal(

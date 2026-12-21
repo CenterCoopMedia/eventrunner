@@ -7,7 +7,7 @@ const { createSavePageHandler, validatePageDoc } = require('./pages.cjs');
 const { createCmsCreateContentHandler, createCmsUpdateContentHandler,
   DELETE_FIELD_SENTINEL } = require('./content.cjs');
 const { publicContentDoc } = require('shared/seed');
-const { pageEditRevision } = require('shared/page');
+const { pageEditRevision } = require('shared/pageEditing');
 const { resolveContentVariant } = require('shared/contentLanguages');
 const { emitSiteContent, emitPagesData, emitScheduleData } = require('../../../scripts/lib/emit.cjs');
 

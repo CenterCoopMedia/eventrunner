@@ -6,8 +6,8 @@ const { assertLinearTime } = require('../../../scripts/lib/linear-time.cjs');
 const {
   RICH_TEXT_ALLOWED_TAGS,
   isSafeRichTextHref,
-  hasRichTextContent,
 } = require('./richText.cjs');
+const { hasRichTextContent } = require('./richTextContent.cjs');
 
 test('rich-text links use the public renderer policy', () => {
   for (const href of ['/about', '#top', './next', '../prior', 'page', 'https://example.org', 'http://example.org', 'mailto:a@example.org', 'tel:+15550100']) {
@@ -27,7 +27,7 @@ test('the policy excludes Quill image, video, and formula output', () => {
 test('the browser entry exposes the same named policy exports', async () => {
   const browserPolicy = await import('./richText.mjs');
   assert.equal(browserPolicy.isSafeRichTextHref, isSafeRichTextHref);
-  assert.equal(browserPolicy.hasRichTextContent, hasRichTextContent);
+  assert.equal((await import('./richTextContent.mjs')).hasRichTextContent, hasRichTextContent);
   assert.equal(browserPolicy.RICH_TEXT_ALLOWED_TAGS, RICH_TEXT_ALLOWED_TAGS);
 });
 

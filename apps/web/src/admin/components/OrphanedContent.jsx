@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link } from 'react-router';
-import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
+import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/pageEditing';
 import { useAdminApi } from '../adminApi.js';
 import { BLOCK_TYPE_IDS } from 'shared/blockTypes';
 import { pageSectionPath } from '../../lib/adminPaths.js';

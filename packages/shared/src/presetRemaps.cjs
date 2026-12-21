@@ -30,6 +30,8 @@
  * `scripts/build-preset-catalog.test.cjs` fails when this file is stale.
  */
 
+const { registerPresetRemaps } = require('./theme.cjs');
+
 const PRESET_REMAPS = Object.freeze({
   componentDefaults: {
     '--session-card-rule-width': 'var(--rule-hairline-width)',
@@ -1591,6 +1593,6 @@ const PRESET_REMAPS = Object.freeze({
   },
 });
 
-require('./theme.cjs').registerPresetRemaps(PRESET_REMAPS);
+registerPresetRemaps(PRESET_REMAPS);
 
 module.exports = { PRESET_REMAPS };

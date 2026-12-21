@@ -32,7 +32,7 @@
  * dashboard and can send materials for.
  */
 
-const { hasRichTextContent } = require('./richText.cjs');
+const { hasRichTextContent } = require('./richTextContent.cjs');
 
 /** Material review states that count as sent. */
 const COUNTED_MATERIAL_STATUSES = Object.freeze(['pending', 'approved']);
