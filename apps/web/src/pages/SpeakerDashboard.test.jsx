@@ -93,6 +93,32 @@ beforeEach(() => {
   getOwnSpeakerProfileMock.mockReset().mockResolvedValue(SPEAKER);
 });
 
+describe('a first sign-in whose speaker record is still being linked', () => {
+  it('waits for the link, then opens the dashboard the server named', async () => {
+    authValue = { ...authValue, accountLinks: { pending: true, speakerId: null } };
+    profileValue = { profile: { speakerId: null }, status: 'ready' };
+    const view = renderPage();
+    expect(screen.getByText('Loading your speaker dashboard…')).toBeInTheDocument();
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/speaker/dashboard');
+
+    authValue = { ...authValue, accountLinks: { pending: false, speakerId: 'rae-okonkwo' } };
+    view.rerender(<PageFixture />);
+    expect(await screen.findByRole('heading', { name: 'Speaker dashboard' })).toBeInTheDocument();
+    expect(getOwnSpeakerProfileMock).toHaveBeenCalledWith(expect.objectContaining({ speakerId: 'rae-okonkwo' }));
+  });
+
+  it.each([
+    ['nothing was linked', null, {}],
+    ['staff removed the speaker since', 'rae-okonkwo', { removedSpeakerId: 'rae-okonkwo' }],
+  ])('goes to the attendee dashboard when %s', async (_name, speakerId, extra) => {
+    authValue = { ...authValue, accountLinks: { pending: false, speakerId } };
+    profileValue = { profile: { speakerId: null, ...extra }, status: 'ready' };
+    renderPage();
+    expect(await screen.findByRole('heading', { name: 'Attendee dashboard fixture' })).toBeInTheDocument();
+    expect(getOwnSpeakerProfileMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('the speaker dashboard shell', () => {
   it('shows an accepted speaker their canonical name, status, profile wizard, and updates', async () => {
     renderPage();

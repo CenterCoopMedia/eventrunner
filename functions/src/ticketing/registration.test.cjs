@@ -519,7 +519,7 @@ test('verified sign-in links every valid ticket for the address, whatever its pr
     const res = makeRes();
     await handler(claimReq('ada'), res);
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(res.body, { ok: true });
+    assert.deepEqual(res.body, { ok: true, speakerId: null });
   }
   for (const id of Object.keys(tickets)) assert.equal(db.read('tickets', id).claimedByUid, 'uid-ada', id);
   assert.equal(db.read('users', 'uid-ada').registrationStatus, 'ticketed');

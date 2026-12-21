@@ -26,6 +26,22 @@ export function speakerRecordState(speaker) {
   return pendingFieldsOf(speaker).length > 0 ? state('dirty') : state('live');
 }
 
+/**
+ * Why a speaker who should reach their dashboard has no account yet, and what
+ * staff can do, or null. A draft or invited speaker is not expected to have
+ * one. The server links by email (functions/src/speakers/accountLink.cjs) and
+ * leaves an address on two current records to staff.
+ */
+export function speakerAccountNote(speaker, speakers = []) {
+  if (speaker?.uid || !['accepted', 'approved'].includes(speaker?.status)) return null;
+  const email = String(speaker.email ?? '').trim().toLowerCase();
+  if (!email) return 'No account yet. Add their email address.';
+  const shared = speakers.some((other) => other.id !== speaker.id && other.status !== 'removed'
+    && String(other.email ?? '').trim().toLowerCase() === email);
+  if (shared) return 'No account yet. Another speaker has the same email address, so change or remove one.';
+  return 'No account yet. Select Remind to email the sign-in step.';
+}
+
 /** The status choices staff may pick for a stored speaker, by the shared table. */
 export function speakerStatusOptions(options, storedStatus) {
   if (storedStatus === undefined) return options;

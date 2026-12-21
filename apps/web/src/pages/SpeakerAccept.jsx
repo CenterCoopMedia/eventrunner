@@ -220,7 +220,8 @@ export default function SpeakerAccept() {
         <h1 className="font-heading text-h1 font-semibold text-text-primary">Your invitation</h1>
         <EmptyState
           title="This invitation link is not valid"
-          description="It may have already been used, been replaced by a newer invitation, or been copied incompletely. Ask the organizers to send you a new one."
+          description="It may have already been used, been replaced by a newer invitation, or been copied incompletely. If you are already a speaker, sign in with your invited address to open your dashboard. Otherwise, ask the organizers to send you a new invitation."
+          action={<Link to="/speaker/dashboard" className={secondaryActionClass}>Open your speaker dashboard</Link>}
         />
       </article>
     );

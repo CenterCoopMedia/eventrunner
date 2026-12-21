@@ -12,11 +12,12 @@ const {
   normalizeReadinessTopics,
 } = require('./speakerReadiness.cjs');
 
-const complete = { bio: 'A biography.', headshotPath: 'speaker-photos/a/photo.png' };
+const complete = { uid: 'account-1', bio: 'A biography.', headshotPath: 'speaker-photos/a/photo.png' };
 
 test('a complete speaker with no session owes nothing', () => {
   const result = speakerReadiness({ speaker: complete, sessions: [], materialsBySession: {} });
   assert.deepEqual(result, {
+    account: false,
     bio: false,
     headshot: false,
     descriptionSessions: [],
@@ -27,15 +28,21 @@ test('a complete speaker with no session owes nothing', () => {
 });
 
 test('blank profile fields are missing, and edits waiting for review count as done', () => {
-  const blank = speakerReadiness({ speaker: { bio: '  ', headshotPath: null }, sessions: [], materialsBySession: {} });
+  const blank = speakerReadiness({ speaker: { uid: 'account-1', bio: '  ', headshotPath: null }, sessions: [], materialsBySession: {} });
   assert.deepEqual(blank.missing, ['bio', 'headshot']);
 
   const pending = speakerReadiness({
-    speaker: { bio: '', headshotPath: '', pendingEdits: { bio: 'Waiting.', headshotPath: 'p.png' } },
+    speaker: { uid: 'account-1', bio: '', headshotPath: '', pendingEdits: { bio: 'Waiting.', headshotPath: 'p.png' } },
     sessions: [],
     materialsBySession: {},
   });
   assert.deepEqual(pending.missing, []);
+});
+
+test('a speaker with no account owes the sign-in, first in the list', () => {
+  const result = speakerReadiness({ speaker: { ...complete, uid: null, bio: '' }, sessions: [], materialsBySession: {} });
+  assert.equal(result.account, true);
+  assert.deepEqual(result.missing, ['account', 'bio']);
 });
 
 test('a session needs readable description text and a pending or approved material', () => {

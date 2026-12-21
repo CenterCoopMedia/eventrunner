@@ -4,6 +4,7 @@ export {
   READINESS_ITEM_LABELS,
   REMINDABLE_SPEAKER_STATUSES,
   effectiveSpeakerProfile,
+  speakerHasAccount,
   speakerHasBio,
   speakerHasHeadshot,
   materialCounts,

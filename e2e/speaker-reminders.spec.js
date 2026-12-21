@@ -54,7 +54,7 @@ test.describe.serial('Speaker reminders', () => {
       ...seededBootstrap,
       staffEmails: [...(seededBootstrap.staffEmails ?? []), STAFF_EMAIL],
     });
-    // Accepted, with no biography and no headshot.
+    // Accepted, with no account, no biography and no headshot.
     await db.collection('speakers').doc(speakerId).set({
       firstName: 'Remi', lastName: `Nder${stamp}`, email: speakerEmail, status: 'accepted',
       bio: '', headshotPath: '', createdAt: new Date(), updatedAt: new Date(),
@@ -85,6 +85,7 @@ test.describe.serial('Speaker reminders', () => {
     await expect(page.getByText('1 speaker gets a reminder.')).toBeVisible();
     const previewText = await page.getByTestId('reminder-preview-text').textContent();
     expect(previewText).toContain(`Hi ${speakerName},`);
+    expect(previewText).toContain(`- Sign in once as ${speakerEmail}`);
     expect(previewText).toContain('- Add a short biography to your speaker profile.');
     expect(previewText).toContain('- Add a headshot to your speaker profile.');
     expect(previewText).toContain('/speaker/dashboard');
@@ -103,7 +104,7 @@ test.describe.serial('Speaker reminders', () => {
     expect(mails[0].text).toBe(previewText);
 
     await expect(page.getByTestId(`last-reminded-${speakerId}`)).toContainText('Last reminded');
-    await expect(page.getByTestId(`last-reminded-${speakerId}`)).toContainText('about Biography, Headshot');
+    await expect(page.getByTestId(`last-reminded-${speakerId}`)).toContainText('about Account, Biography, Headshot');
 
     // A second preview the same day leaves the speaker out and says why.
     await page.getByRole('checkbox', { name: speakerName }).check();
@@ -155,6 +156,6 @@ test.describe.serial('Speaker reminders', () => {
     // items, and materials are no longer named.
     await page.goto('/admin/speakers/reminders/send?show=any');
     const again = page.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: speakerName }) });
-    await expect(again).toContainText('Missing: Biography, Headshot.');
+    await expect(again).toContainText('Missing: Account, Biography, Headshot.');
   });
 });

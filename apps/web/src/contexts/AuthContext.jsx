@@ -100,6 +100,9 @@ export function AuthProvider({ children }) {
   // while it retries. The Access page keeps the current verdict until the
   // new one lands after an operator changes their own standing.
   const [probeRun, setProbeRun] = useState(0);
+  // What the server linked at this sign-in, kept WITH its user object for the
+  // reason the verdict is: `{ user, speakerId }`.
+  const [links, setLinks] = useState(null);
 
   useEffect(() => {
     // The Firestore cache and the providers' state are shared by every
@@ -151,9 +154,16 @@ export function AuthProvider({ children }) {
     const controller = new AbortController();
     import('../lib/ticketingCommerce.js')
       .then(({ ticketingRequest }) => ticketingRequest('ticketingClaimOwnTickets', { user, body: {}, signal: controller.signal }))
-      .catch(() => {}); // Account access stays available while ticket linking recovers on the next sign-in.
+      .catch(() => null) // Account access stays available while linking recovers on the next sign-in.
+      .then((answer) => {
+        if (!controller.signal.aborted) setLinks({ user, speakerId: typeof answer?.speakerId === 'string' ? answer.speakerId : null });
+      });
     return () => controller.abort();
   }, [user]);
+  const ownLinks = user && links?.user === user ? links : null;
+  const linksPending = Boolean(user?.emailVerified) && !ownLinks;
+  const linkedSpeakerId = ownLinks?.speakerId ?? null;
+  const accountLinks = useMemo(() => ({ pending: linksPending, speakerId: linkedSpeakerId }), [linksPending, linkedSpeakerId]);
 
   // The sign-in page and the header's account control read authStalled. A protected page keeps waiting
   // for Firebase's answer, so this timeout never reads as signed out.
@@ -271,6 +281,7 @@ export function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       user,
+      accountLinks,
       isAdmin,
       isOperator,
       adminStatus,
@@ -288,6 +299,7 @@ export function AuthProvider({ children }) {
     }),
     [
       user,
+      accountLinks,
       isAdmin,
       isOperator,
       adminStatus,

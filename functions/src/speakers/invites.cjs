@@ -69,6 +69,7 @@ const { logAdminAction, isValidDocId, isAlreadyExistsError } = require('../cms/s
 const { speakerDisplayName } = require('shared/speaker');
 const { normalizeEmail } = require('../auth/challenges.cjs');
 const { applySpeakerLinkInTx } = require('./lifecycle.cjs');
+const { createSignedInAccount } = require('./accountLink.cjs');
 const {
   SPEAKER_INVITES,
   INVITE_TTL_MS,
@@ -1028,20 +1029,27 @@ function createAcceptSpeakerInviteHandler({ db, auth, getConfig, sendEmail, now 
     }
 
     let result;
+    const accept = () => applyAcceptInvite({
+      db,
+      token: req.body?.token,
+      uid: decoded.uid,
+      email: typeof decoded.email === 'string' ? decoded.email : null,
+      // Only a VERIFIED address may satisfy the invited-address check: an
+      // unverified one is a claim, not proof of inbox control, and proof is
+      // the whole reason the check exists. Both shipped sign-in paths
+      // produce verified addresses (auth/otp.cjs sets emailVerified on the
+      // accounts it creates; Google asserts it).
+      emailVerified: decoded.email_verified === true,
+      now,
+    });
     try {
-      result = await applyAcceptInvite({
-        db,
-        token: req.body?.token,
-        uid: decoded.uid,
-        email: typeof decoded.email === 'string' ? decoded.email : null,
-        // Only a VERIFIED address may satisfy the invited-address check: an
-        // unverified one is a claim, not proof of inbox control, and proof is
-        // the whole reason the check exists. Both shipped sign-in paths
-        // produce verified addresses (auth/otp.cjs sets emailVerified on the
-        // accounts it creates; Google asserts it).
-        emailVerified: decoded.email_verified === true,
-        now,
-      });
+      result = await accept();
+      // Accepting right after a first sign-in can run before the auth trigger
+      // has seeded the account record (#1778). Seed it here, then accept.
+      if (result.code === 'account-not-ready') {
+        await createSignedInAccount({ db, decoded, now: () => new Date(now()) });
+        result = await accept();
+      }
     } catch (err) {
       log.error('acceptSpeakerInvite failed', err);
       return internal(res, 'Your response to the invitation could not be confirmed. Try again.');

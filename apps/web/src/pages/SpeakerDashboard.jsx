@@ -24,6 +24,7 @@ import SpeakerResourceCard from '../components/speaker/SpeakerResourceCard.jsx';
 import SpeakerStatusHeader from '../components/speaker/SpeakerStatusHeader.jsx';
 import { secondaryActionClass } from '../components/controlClasses.js';
 import { getOwnSpeakerProfile } from '../lib/speakerProfileApi.js';
+import { useOwnSpeaker } from '../lib/useOwnSpeaker.js';
 import { isSpeakerDashboardEligible } from '../lib/speakerDashboardEligibility.js';
 import { useRouteResult } from '../lib/routeResult.js';
 
@@ -47,8 +48,8 @@ export default function SpeakerDashboard() {
   const { user } = useAuth();
   const { eventConfig, features } = useEventConfig();
   const { scheduleData } = useContent();
-  const { profile, status: accountStatus } = useProfile();
-  const speakerId = profile?.speakerId ?? null;
+  const { status: accountStatus } = useProfile();
+  const { speakerId, pending: linkPending } = useOwnSpeaker();
   const scope = JSON.stringify([user?.uid ?? '', speakerId ?? '']);
   const [load, setLoad] = useState({ scope: '', status: 'idle', speaker: null, error: null });
   const [attempt, setAttempt] = useState(0);
@@ -80,7 +81,7 @@ export default function SpeakerDashboard() {
 
   useRouteResult(Boolean(user) && Boolean(speakerId) && load.scope === scope && load.status === 'ready');
 
-  if (user && accountStatus === 'pending-account') {
+  if (user && (accountStatus === 'pending-account' || (!speakerId && linkPending))) {
     return (
       <div className="mt-lg">
         <LoadingState pageLoad label="Loading your speaker dashboard…" />

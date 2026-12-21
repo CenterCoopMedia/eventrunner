@@ -55,7 +55,7 @@ import { ActionFeedback, useActionResultFocus } from '../components/ActionFeedba
 import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import RecordList from '../components/RecordList.jsx';
 import AdminSpeakerEditor from './AdminSpeakerEditor.jsx';
-import { pendingFieldsOf, speakerStatusWord } from '../speakerRecord.js';
+import { pendingFieldsOf, speakerAccountNote, speakerStatusWord } from '../speakerRecord.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
 /** What the public profile still lacks, in the organizer's words. */
@@ -280,7 +280,7 @@ export default function AdminSpeakersList({ creating = false }) {
 
   const statusCell = (speaker) => {
     const status = speakerStatusWord(speaker);
-    const note = inviteNote(speaker);
+    const note = inviteNote(speaker) ?? speakerAccountNote(speaker, speakers);
     const pending = pendingFieldsOf(speaker).length;
     return (
       <span className="flex flex-col items-start gap-3xs">
@@ -374,6 +374,7 @@ export default function AdminSpeakersList({ creating = false }) {
             filters={[
               { id: 'needs', label: 'Needs something', match: (speaker) => stillNeeded(speaker).length > 0 },
               { id: 'unconfirmed', label: 'Not confirmed', match: (speaker) => speaker.status === 'invited' || speaker.status === 'accepted' },
+              { id: 'account', label: 'No account', match: (speaker) => speakerAccountNote(speaker) !== null },
               { id: 'offsite', label: 'Not on the site', match: (speaker) => speaker.status !== 'approved' },
             ]}
             describe={({ shown, total, filter }) => {

@@ -28,7 +28,7 @@ function state(overrides = {}) {
   return {
     schedule: 'speakers',
     state: 'off',
-    settings: { offsetsDays: [14, 7, 2], sendTime: '10:00', dueAt: '2026-11-20T22:00:00.000Z', topics: ['bio', 'headshot', 'description', 'materials'] },
+    settings: { offsetsDays: [14, 7, 2], sendTime: '10:00', dueAt: '2026-11-20T22:00:00.000Z', topics: ['account', 'bio', 'headshot', 'description', 'materials'] },
     approval: { wordingVersion: null, at: null, by: null },
     paused: null,
     wording: { version: 'shipped:abc', matchesApproval: false },
@@ -37,7 +37,7 @@ function state(overrides = {}) {
     defaults: { offsetsDays: [14, 7, 2], sendTime: '10:00' },
     limits: { maxOffsets: 6, maxOffsetDays: 365 },
     quietHours: { start: '20:00', end: '08:00' },
-    readinessItems: ['bio', 'headshot', 'description', 'materials'],
+    readinessItems: ['account', 'bio', 'headshot', 'description', 'materials'],
     nextRun: {
       status: 'upcoming',
       at: '2026-11-06T15:00:00.000Z',
@@ -329,7 +329,7 @@ describe('AdminReminderSchedules', () => {
   });
 
   it('previews unsaved settings as they are in the form, without saving them or offering approval, then saves', async () => {
-    route({ speakers: [state(), UNSAVED_PREVIEW_ANSWER, state({ settings: { offsetsDays: [14, 7, 3], sendTime: '09:30', dueAt: '2026-11-20T22:00:00.000Z', topics: ['headshot', 'description', 'materials'] } })] });
+    route({ speakers: [state(), UNSAVED_PREVIEW_ANSWER, state({ settings: { offsetsDays: [14, 7, 3], sendTime: '09:30', dueAt: '2026-11-20T22:00:00.000Z', topics: ['account', 'headshot', 'description', 'materials'] } })] });
     renderPage();
     const third = await screen.findByLabelText('Reminder 3, days before');
     fireEvent.change(third, { target: { value: '3' } });
@@ -339,7 +339,7 @@ describe('AdminReminderSchedules', () => {
     expect(await screen.findByText(UNSAVED_WORDS)).toBeInTheDocument();
     expect(callMock).toHaveBeenLastCalledWith('reminderSchedules', {
       schedule: 'speakers', action: 'preview',
-      unsaved: { offsetsDays: [14, 7, 3], sendTime: '09:30', dueAt: '2026-11-20T22:00:00.000Z', topics: ['headshot', 'description', 'materials'] },
+      unsaved: { offsetsDays: [14, 7, 3], sendTime: '09:30', dueAt: '2026-11-20T22:00:00.000Z', topics: ['account', 'headshot', 'description', 'materials'] },
     });
     expect(screen.getByText(/^Preview ready for settings that are not saved yet: 3 reminders\./)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve and turn on' })).not.toBeInTheDocument();
@@ -347,7 +347,7 @@ describe('AdminReminderSchedules', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0]);
     await waitFor(() => expect(screen.getByText('Settings saved.')).toBeInTheDocument());
     expect(callMock).toHaveBeenLastCalledWith('reminderSchedules', {
-      schedule: 'speakers', action: 'save', offsetsDays: [14, 7, 3], sendTime: '09:30', dueAt: '2026-11-20T22:00:00.000Z', topics: ['headshot', 'description', 'materials'],
+      schedule: 'speakers', action: 'save', offsetsDays: [14, 7, 3], sendTime: '09:30', dueAt: '2026-11-20T22:00:00.000Z', topics: ['account', 'headshot', 'description', 'materials'],
       expected: state().settings,
     });
   });

@@ -132,9 +132,9 @@ async function seed({ historicalDemo = false } = {}) {
   await db.collection('config').doc('event').set({ name: 'Example Event', historicalDemo });
   const speakers = {
     // Missing a headshot, and materials for s1.
-    ada: { firstName: 'Ada', lastName: 'Lee', email: 'ada@example.test', status: 'accepted', bio: 'Bio.', headshotPath: '' },
+    ada: { firstName: 'Ada', lastName: 'Lee', email: 'ada@example.test', uid: 'account-ada', status: 'accepted', bio: 'Bio.', headshotPath: '' },
     // Profile complete; owes the description of s2 and materials for s1.
-    ben: { firstName: 'Ben', lastName: 'Ode', email: 'ben@example.test', status: 'approved', bio: 'Bio.', headshotPath: 'p.png' },
+    ben: { firstName: 'Ben', lastName: 'Ode', email: 'ben@example.test', uid: 'account-ben', status: 'approved', bio: 'Bio.', headshotPath: 'p.png' },
     // Everything missing, but the invitation is not accepted.
     cy: { firstName: 'Cy', lastName: 'Draft', email: 'cy@example.test', status: 'invited' },
     // Accepted, no email on file.

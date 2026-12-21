@@ -38,10 +38,11 @@ const { hasRichTextContent } = require('./richText.cjs');
 const COUNTED_MATERIAL_STATUSES = Object.freeze(['pending', 'approved']);
 
 /** The readiness items, in the order every surface lists them. */
-const READINESS_ITEMS = Object.freeze(['bio', 'headshot', 'description', 'materials']);
+const READINESS_ITEMS = Object.freeze(['account', 'bio', 'headshot', 'description', 'materials']);
 
 /** The staff words for each item. */
 const READINESS_ITEM_LABELS = Object.freeze({
+  account: 'Account',
   bio: 'Biography',
   headshot: 'Headshot',
   description: 'Session description',
@@ -49,8 +50,8 @@ const READINESS_ITEM_LABELS = Object.freeze({
 });
 
 /**
- * Speaker statuses that have accepted an invitation: the only speakers a
- * reminder may go to. A draft or invited speaker has agreed to nothing yet,
+ * Speaker statuses that have accepted an invitation or that staff published:
+ * the only speakers a reminder may go to. A draft or invited speaker has agreed to nothing yet,
  * and a removed one is out of the programme.
  */
 const REMINDABLE_SPEAKER_STATUSES = Object.freeze(['accepted', 'approved']);
@@ -65,6 +66,15 @@ function effectiveSpeakerProfile(speaker) {
     ? speaker.pendingEdits
     : {};
   return { ...(speaker ?? {}), ...pending };
+}
+
+/**
+ * An account holds this speaker record. Without one the speaker cannot open
+ * the dashboard or send anything; signing in with the record's address
+ * links it (functions/src/speakers/accountLink.cjs).
+ */
+function speakerHasAccount(speaker) {
+  return hasText(speaker?.uid);
 }
 
 function speakerHasBio(speaker) {
@@ -121,16 +131,17 @@ function sessionTitle(session) {
  *           materialsBySession: Record<string, Array<{ reviewStatus?: string }>> }} input
  *   `sessions` are the speaker's own sessions (sessionsForSpeaker).
  * @returns {{
- *   bio: boolean, headshot: boolean,
+ *   account: boolean, bio: boolean, headshot: boolean,
  *   descriptionSessions: Array<{ id: string, title: string }>,
  *   materialsSessions: Array<{ id: string, title: string }>,
  *   pendingMaterialsSessions: Array<{ id: string, title: string }>,
  *   missing: string[],
- * }} `bio`/`headshot` are true when MISSING; `missing` lists the item ids
+ * }} `account`/`bio`/`headshot` are true when MISSING; `missing` lists the item ids
  *   with a gap, in READINESS_ITEMS order. `pendingMaterialsSessions` are
  *   sessions whose materials wait for staff review; they are not missing.
  */
 function speakerReadiness({ speaker, sessions, materialsBySession }) {
+  const account = !speakerHasAccount(speaker);
   const bio = !speakerHasBio(speaker);
   const headshot = !speakerHasHeadshot(speaker);
   const descriptionSessions = [];
@@ -152,12 +163,14 @@ function speakerReadiness({ speaker, sessions, materialsBySession }) {
     }
   }
   const gaps = {
+    account,
     bio,
     headshot,
     description: descriptionSessions.length > 0,
     materials: materialsSessions.length > 0,
   };
   return {
+    account,
     bio,
     headshot,
     descriptionSessions,
@@ -185,6 +198,7 @@ module.exports = {
   READINESS_ITEM_LABELS,
   REMINDABLE_SPEAKER_STATUSES,
   effectiveSpeakerProfile,
+  speakerHasAccount,
   speakerHasBio,
   speakerHasHeadshot,
   materialCounts,

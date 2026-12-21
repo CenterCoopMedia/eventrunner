@@ -252,13 +252,15 @@ async function sendRegistrationPrompt({
  */
 function createOnUserRegistrationPromptCreated({ db, auth, provider, sendEmail, getConfig, now = () => new Date(), log = console }) {
   return async function onUserRegistrationPromptCreated({ uid }) {
-    // A new account first takes the tickets already waiting for its
-    // verified address (#1775). Sign-in can run before this document
+    // A new account first takes the speaker record (#1778) and the tickets
+    // (#1775) already waiting for its verified address. Sign-in can run before this document
     // exists, so this event is where that first link lands. The prompt
     // below then sees the claim instead of offering a ticket.
     const email = auth ? (await db.collection(USERS).doc(uid).get()).data()?.email : null;
     if (email) {
       const { linkTicketsForEmail } = require('./registration.cjs');
+      const { linkSpeakerForEmail } = require('../speakers/accountLink.cjs');
+      await linkSpeakerForEmail({ db, auth, email, now });
       await linkTicketsForEmail({ db, auth, email, now });
     }
     return sendRegistrationPrompt({ db, provider, sendEmail, getConfig, uid, trigger: 'account_created', now, log });

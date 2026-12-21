@@ -896,6 +896,23 @@ test('a successful acceptance mails speaker.accepted with the §3.1 onceKey', as
   assert.match(confirmation.text, /write your speaker profile/i);
 });
 
+test('accepting right after a first sign-in seeds the account record and links it', async () => {
+  const db = makeSpeakersDb(world({ 'config/event': { name: 'Example Summit' } }));
+  const { deps: d } = deps(db);
+  const minted = await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'send', actor: ACTOR, now: NOW });
+
+  const res = fakeRes();
+  await createAcceptSpeakerInviteHandler({
+    ...d,
+    auth: { verifyIdToken: async () => ({ uid: 'brand-new', email: 'rae@example.org', email_verified: true, name: 'Rae' }) },
+  })({ method: 'POST', body: { token: minted.token }, headers: { authorization: 'Bearer t' } }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(db.read('users', 'brand-new').speakerId, 'rae');
+  assert.equal(db.read('users', 'brand-new').registrationStatus, 'pending');
+  assert.equal(db.read('speakers', 'rae').uid, 'brand-new');
+});
+
 test('the accept handler answers a mismatch with the masked invited address', async () => {
   const db = makeSpeakersDb(world());
   const { sent, deps: d } = deps(db);
