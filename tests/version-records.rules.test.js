@@ -20,7 +20,7 @@ vi.mock('firebase/firestore', async (importOriginal) => {
 });
 
 import { readAdminVersions } from '../apps/web/src/admin/adminSource.js';
-import { removedVersionRecords } from '../apps/web/src/admin/versionHistory.js';
+import { removedVersionRecords } from '../apps/web/src/admin/removedVersions.js';
 
 let testEnv;
 
