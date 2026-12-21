@@ -148,19 +148,23 @@ async function resolveAudience({ db, audience, event, withLanguage = false }) {
     if (data.registrationStatus === 'revoked' || (!rule.speakers && data.role === SITE_TEAM)) barred.add(email);
   }
 
+  // Each address once. Its language is chosen after every source is read,
+  // so a ticket's order language reaches an account with no saved language.
   const byEmail = new Map();
-  let unusable = 0;
-  const add = (email, account, fallbackLanguage) => {
+  // An entry with no usable address, counted once per account or record.
+  const unusableKeys = new Set();
+  const add = (email, account, key, fallbackLanguage) => {
     if (!email) {
-      unusable += 1;
+      unusableKeys.add(account ? `users/${account.uid}` : key);
       return;
     }
-    if (barred.has(email) || byEmail.has(email)) return;
-    const holder = account ?? accountByEmail.get(email);
-    const saved = holder?.data.registrationLanguage === 'en' || holder?.data.registrationLanguage === 'es'
-      ? holder.data : { registrationLanguage: fallbackLanguage };
-    const spanish = withLanguage && attendeeLanguage(saved, event) === 'es';
-    byEmail.set(email, { uid: holder?.uid ?? null, email, ...(spanish ? { language: 'es' } : {}) });
+    if (barred.has(email)) return;
+    const entry = byEmail.get(email);
+    if (entry) {
+      entry.fallback ??= fallbackLanguage;
+      return;
+    }
+    byEmail.set(email, { email, holder: account ?? accountByEmail.get(email), fallback: fallbackLanguage });
   };
 
   for (const account of accounts.values()) {
@@ -169,17 +173,18 @@ async function resolveAudience({ db, audience, event, withLanguage = false }) {
     const member = rule.speakers
       ? typeof data.speakerId === 'string' && data.speakerId !== ''
       : rule.statuses.includes(data.registrationStatus) && data.role !== SITE_TEAM;
-    if (member) add(account.email, account);
+    if (member) add(account.email, account, null);
   }
 
   if (ticketSnap) {
-    const tickets = ticketSnap.docs.map((doc) => doc.data() || {});
+    const tickets = ticketSnap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
     const languages = withLanguage ? await orderLanguages(db, tickets.map((t) => t.orderId)) : new Map();
     for (const ticket of tickets) {
       // A claimed ticket is its account's: that account's address and standing.
       const claimer = typeof ticket.claimedByUid === 'string' ? accounts.get(ticket.claimedByUid) : undefined;
       if (claimer && (claimer.data.registrationStatus === 'revoked' || claimer.data.role === SITE_TEAM)) continue;
-      add(claimer?.email ?? usableEmail(ticket.email), claimer, languages.get(ticket.orderId));
+      const email = claimer ? claimer.email : usableEmail(ticket.email);
+      add(email, claimer, `tickets/${ticket.id}`, languages.get(ticket.orderId));
     }
   }
 
@@ -188,18 +193,18 @@ async function resolveAudience({ db, audience, event, withLanguage = false }) {
       const record = doc.data() || {};
       // A linked record is its account's; the account rule above decides it.
       const linked = typeof record.uid === 'string' ? accounts.get(record.uid) : undefined;
-      if (linked) {
-        if (linked.data.registrationStatus === 'revoked') continue;
-        if (linked.email) {
-          add(linked.email, linked);
-          continue;
-        }
-      }
-      add(usableEmail(record.email), linked);
+      if (linked?.data.registrationStatus === 'revoked') continue;
+      add(linked ? linked.email : usableEmail(record.email), linked, `speakers/${doc.id}`, null);
     }
   }
 
-  const candidates = [...byEmail.values()].sort((a, b) => a.email.localeCompare(b.email));
+  const unusable = unusableKeys.size;
+  const candidates = [...byEmail.values()].map(({ email, holder, fallback }) => {
+    const language = holder?.data.registrationLanguage;
+    const saved = language === 'en' || language === 'es' ? holder.data : { registrationLanguage: fallback };
+    const spanish = withLanguage && attendeeLanguage(saved, event) === 'es';
+    return { uid: holder?.uid ?? null, email, ...(spanish ? { language: 'es' } : {}) };
+  }).sort((a, b) => a.email.localeCompare(b.email));
   const suppressedIds = await readSuppressedIds(db, candidates.map((r) => suppressionIdFor(r.email)));
   const recipients = candidates.filter((r) => !suppressedIds.has(suppressionIdFor(r.email)));
   if (recipients.length > MAX_AUDIENCE) {

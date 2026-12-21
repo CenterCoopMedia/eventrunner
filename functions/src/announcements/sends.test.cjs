@@ -569,6 +569,32 @@ for (const backend of backends) {
     });
   });
 
+  t('an account with no saved language gets the language of the order of the ticket it claimed', async () => {
+    const people = [{ uid: 'n', email: 'nia@example.org', registrationStatus: 'ticketed', speakerId: null }];
+    const h = await harness({ backend, seedOptions: { ...BILINGUAL, people } });
+    await h.db.collection('ticket_orders').doc('ord-2').set({ registrationLanguage: 'es' });
+    await h.db.collection('tickets').doc('t1').set({ status: 'valid', email: 'nia.other@example.org', claimedByUid: 'n', orderId: 'ord-2' });
+    const { sent } = await previewAndSend(h, { draft: SPANISH_DRAFT });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.deepEqual(h.mail.map((m) => [m.to, m.subject]), [['nia@example.org', SPANISH_DRAFT.spanishSubject]]);
+  });
+
+  t('a claimed ticket or linked speaker record whose account has no usable address is counted, not mailed elsewhere', async () => {
+    const people = [
+      { uid: 'x', email: 'not-an-address', registrationStatus: 'ticketed', speakerId: null },
+      { uid: 'y', email: '', registrationStatus: 'pending', speakerId: 'spk-y' },
+    ];
+    const h = await harness({ backend, seedOptions: { people } });
+    await h.db.collection('tickets').doc('t1').set({ status: 'valid', email: 'xan@example.org', claimedByUid: 'x', orderId: null });
+    await h.db.collection('speakers').doc('spk-y').set({ status: 'approved', email: 'yan@example.org', uid: 'y' });
+    for (const audience of ['registered', 'speakers']) {
+      const { body } = await call(h.preview, { body: { draft: DRAFT, audience } });
+      assert.equal(body.recipientCount, 0, audience);
+      assert.equal(body.unusableCount, 1, audience);
+    }
+    assert.equal(h.mail.length, 0);
+  });
+
   t('an attendee audience of only site team accounts is empty: the preview says so and the server refuses the send', async () => {
     const people = [
       { uid: 'o', email: 'owner@example.org', registrationStatus: 'approved', speakerId: null, role: 'site_team' },
