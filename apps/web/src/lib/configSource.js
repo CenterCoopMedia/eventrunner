@@ -8,6 +8,7 @@
 import { subscribeToFirebase } from './firebaseLoader.js';
 import { subscribeWithRetry } from './retrySubscription.js';
 import { recordPublicRead, readSavedPublicBuild } from './savedPublicBuild.js';
+import { trackServerRead } from './serverReads.js';
 
 /**
  * Subscribe to one config/{docId} document. Calls onNext(data) on every
@@ -23,13 +24,16 @@ import { recordPublicRead, readSavedPublicBuild } from './savedPublicBuild.js';
  * 'confirmed' for a snapshot the server returned, 'cached' for one served
  * from the local cache, and 'gone' when the document is missing or its
  * listener has failed. A consumer that must fail closed (the private
- * attendee feed, issue #788) trusts only 'confirmed'. With onStatus the
- * listener asks for metadata changes, because the SDK reports a cached
- * answer that the server merely confirms only to such a listener.
+ * attendee feed, issue #788) trusts only 'confirmed'. The listener asks
+ * for metadata changes, because the SDK reports a cached answer that the
+ * server merely confirms only to such a listener, and each delivery reports
+ * to lib/serverReads.js (#1821).
  */
 export function subscribeConfigDoc(docId, onNext, onStatus, onSettled) {
-  return subscribeToFirebase(({ db, doc, onSnapshot }) => {
+  const read = trackServerRead();
+  const stop = subscribeToFirebase(({ db, doc, onSnapshot }) => {
     const next = (snapshot) => {
+      read.note(snapshot.metadata);
       const fromCache = snapshot.metadata?.fromCache;
       if (snapshot.exists()) {
         if (fromCache !== true || !readSavedPublicBuild()) onNext(snapshot.data());
@@ -43,11 +47,9 @@ export function subscribeConfigDoc(docId, onNext, onStatus, onSettled) {
     };
     const ref = doc(db, 'config', docId);
     return subscribeWithRetry(
-      (onError) =>
-        onStatus || onSettled
-          ? onSnapshot(ref, { includeMetadataChanges: true }, next, onError)
-          : onSnapshot(ref, next, onError),
+      (onError) => onSnapshot(ref, { includeMetadataChanges: true }, next, onError),
       (error) => {
+        read.fail();
         recordPublicRead(`config/${docId}`, 'interrupted');
         onStatus?.('gone');
         onSettled?.();
@@ -62,7 +64,9 @@ export function subscribeConfigDoc(docId, onNext, onStatus, onSettled) {
       },
     );
   }, () => {
+    read.fail();
     onStatus?.('gone');
     onSettled?.();
   });
+  return read.until(stop);
 }

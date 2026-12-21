@@ -8,7 +8,7 @@
 // say "We could not tell" and how to check. A system error is reported
 // quietly; no message says the team was told, since that is not known when
 // the words appear.
-import { UNCONFIRMED_MESSAGE, isUnconfirmedError, isUnconfirmedFirestoreError } from '../lib/authedWrite.js';
+import { CHECK_IN_NEW_TAB, UNCONFIRMED_MESSAGE, isUnconfirmedError, isUnconfirmedFirestoreError } from '../lib/authedWrite.js';
 import { isClientErrorReportingEnabled } from '../lib/errorReporting.js';
 import { queueClientError } from '../lib/clientErrorReport.js';
 
@@ -105,7 +105,7 @@ export function describeError(error, { action, what, fallback, serverText = true
   if (isUnconfirmedError(err) || sdkUnconfirmed) {
     if (named) {
       return {
-        message: `We did not hear back, so we could not tell if ${what} was ${action}. Open this page in a new tab to check before you try again.`,
+        message: `We did not hear back, so we could not tell if ${what} was ${action}. ${CHECK_IN_NEW_TAB}`,
         report: false,
       };
     }
@@ -142,7 +142,7 @@ export function describeError(error, { action, what, fallback, serverText = true
   }
   if (named) {
     return {
-      message: `We could not tell if ${what} was ${action}. Open this page in a new tab to check before you try again.`,
+      message: `We could not tell if ${what} was ${action}. ${CHECK_IN_NEW_TAB}`,
       report: false,
     };
   }

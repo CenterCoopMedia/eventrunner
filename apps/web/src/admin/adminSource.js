@@ -11,6 +11,7 @@
 import { collection, doc, getDocFromServer, getDocs, limit, onSnapshot, orderBy, query, startAfter, where } from 'firebase/firestore';
 import { db } from '../firebase.js';
 import { subscribeWithRetry } from '../lib/retrySubscription.js';
+import { trackServerRead } from '../lib/serverReads.js';
 
 const VERSION_PAGE_SIZE = 25;
 
@@ -44,23 +45,27 @@ export async function readAdminVersions(name, cursor = null) {
  * @returns {() => void} unsubscribe
  */
 export function subscribeAdminCollection(name, onNext, onError) {
-  return subscribeWithRetry(
+  const read = trackServerRead();
+  const stop = subscribeWithRetry(
     (handleError) =>
       onSnapshot(
         collection(db, name),
         { includeMetadataChanges: true },
         (snapshot) => {
+          read.note(snapshot.metadata);
           onNext(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })), snapshot.metadata);
         },
         handleError,
       ),
     (error) => {
+      read.fail();
       // Fail soft: keep whatever rows the caller already has and surface a
       // non-blocking notice; subscribeWithRetry re-attaches later.
       console.warn(`${name} admin subscription failed; retrying.`, error);
       onError?.(error);
     },
   );
+  return read.until(stop);
 }
 
 /**
@@ -73,16 +78,29 @@ export function subscribeAdminCollection(name, onNext, onError) {
  * @returns {() => void} unsubscribe
  */
 export function subscribeAdminDoc(path, onNext, onError) {
-  return subscribeWithRetry(
-    (handleError) =>
-      onSnapshot(
-        doc(db, path),
-        (snapshot) => onNext(snapshot.exists() ? snapshot.data() : null),
-        handleError,
-      ),
+  const read = trackServerRead();
+  const stop = subscribeWithRetry(
+    (handleError) => {
+      const ref = doc(db, path);
+      // Only a listener that asks for metadata changes learns that the server
+      // confirmed a cached answer without changing it. The SDK shares one
+      // server target between the two, so this adds no reads. A retry
+      // attaches both again.
+      const unwatch = onSnapshot(ref, { includeMetadataChanges: true }, (snapshot) => read.note(snapshot.metadata), read.fail);
+      const detach = onSnapshot(ref, (snapshot) => onNext(snapshot.exists() ? snapshot.data() : null), (error) => {
+        unwatch?.();
+        handleError(error);
+      });
+      return () => {
+        detach?.();
+        unwatch?.();
+      };
+    },
     (error) => {
+      read.fail();
       console.warn(`${path} admin subscription failed; retrying.`, error);
       onError?.(error);
     },
   );
+  return read.until(stop);
 }
