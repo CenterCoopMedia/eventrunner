@@ -196,6 +196,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/readiness',
       'shared/speakerReadiness',
       'shared/invoice',
+      'shared/ics',
       'shared/imageSizes',
       'shared/imageCaption',
       'shared/comingSoonPage',
