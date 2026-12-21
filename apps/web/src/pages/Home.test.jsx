@@ -391,6 +391,68 @@ describe('Home lead countdown', () => {
   });
 });
 
+// The first screen during and after the event (#1731). Each state follows the
+// event's own dates and changes nothing until an organizer fills in a field.
+describe('Home before, during and after the event', () => {
+  const at = (iso, homePage, extra = {}) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(iso));
+    eventConfig = {
+      name: 'Demo Event',
+      timezone: 'UTC',
+      announcedAt: '2026-01-01T00:00',
+      days: [{ id: 'day-1', date: '2026-10-14', startTime: '09:00', endTime: '17:00' }],
+      registration: { externalUrl: 'https://tickets.example.org/' },
+      homePage,
+      ...extra,
+    };
+    heroBlocks = [];
+    pageDoc = null;
+    return render(<Home />);
+  };
+  const ALL = { liveUrl: 'https://video.example.org/live', recapUrl: '/recap', nextDates: 'October 13–15, 2027' };
+  const BEFORE = '2026-10-01T12:00:00Z';
+  const DURING = '2026-10-14T12:00:00Z';
+  const AFTER = '2026-10-15T12:00:00Z';
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('adds nothing before the event', () => {
+    at(BEFORE, ALL);
+    expect(screen.queryByText('Happening now')).toBeNull();
+    expect(screen.queryByText(/Thank you/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /Watch live|See the recap/ })).toBeNull();
+  });
+
+  it.each([[DURING, {}], [DURING, { recapUrl: '/recap' }], [AFTER, undefined], [AFTER, { liveUrl: ALL.liveUrl }]])(
+    'adds nothing at %s for %o', (iso, homePage) => {
+      at(iso, homePage);
+      expect(screen.queryByText('Happening now')).toBeNull();
+      expect(screen.queryByText(/Thank you/)).toBeNull();
+      expect(screen.queryByRole('link', { name: /Watch live|See the recap/ })).toBeNull();
+    });
+
+  it('says Happening now with the live link during the event, then moves on by itself', () => {
+    at(DURING, ALL);
+    expect(screen.getByText('Happening now')).toBeVisible();
+    expect(screen.getByRole('link', { name: /^Watch live/ })).toHaveAttribute('href', ALL.liveUrl);
+    act(() => { vi.advanceTimersByTime(6 * 3_600_000); });
+    expect(screen.queryByText('Happening now')).toBeNull();
+    expect(screen.getByText('Thank you for joining us. Next event: October 13–15, 2027')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'See the recap' })).toHaveAttribute('href', '/recap');
+    expect(screen.queryByRole('link', { name: /^Register/ })).toBeNull();
+  });
+
+  it('uses the organizer’s button text and keeps its state on an archived site', () => {
+    at(AFTER, { recapUrl: '/recap', recapLabel: 'Watch the recordings' }, { archivedAt: '2026-10-15T00:00' });
+    expect(screen.getByText('Thank you for joining us.')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Watch the recordings' })).toBeVisible();
+  });
+});
+
 // The key facts group (M7 issue 9). The arrangement's own rules live with
 // it (components/InfoCards.test.jsx). What the page owns is whether to open
 // the section at all, and the case that matters is a section holding only

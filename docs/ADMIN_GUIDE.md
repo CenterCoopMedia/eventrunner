@@ -1082,6 +1082,14 @@ The **Stripe** ticket button stays hidden until an operator publishes the catalo
 
 **The home page counts down on its own.** Before the first day starts, the home page shows a live countdown to that moment, reading the dates and timezone set here. Once the first day begins, the countdown stops and the page states that the event is running, checking about once a minute so it moves on to stating the event has ended on its own once the last day is over — a reader does not have to reload the page for that. Setting the **archive date** states the same "event has ended" line; nothing looks different to a reader. Nothing to configure: the page always reads the same dates, timezone, and archive date this section sets.
 
+**The home page during and after the event.** The **During and after** panel adds to the top of the home page, and each part appears by itself from the event dates. Every field starts empty, and an empty field changes nothing.
+
+- **Watch live link.** From the start of the first day to the end of the last day, the page says "Happening now" and shows a **Watch live** button.
+- **Recap or recordings link.** After the last day, the page says "Thank you for joining us" and shows this link where the register button was. **Recap button text** changes its words from "See the recap".
+- **Next event dates.** After the last day, these dates follow the thank-you, exactly as you write them.
+
+Both links take a page on this site, such as `/recap`, or an `https://` address. A link to a page on this site shows only while that page is public.
+
 **Printing.** Print any schedule page and you get the handout: Every day of the event, every session and every stop under it, tracks named by letter and name, no buttons. You do not have to prepare anything for it, and you get the light edition even if you print from a dark screen.
 
 ### Places

@@ -89,6 +89,7 @@ const SECTIONS = [
   { id: 'venue', label: 'Venue and rooms' },
   { id: 'registration', label: 'Registration' },
   { id: 'going-public', label: 'Going public' },
+  { id: 'home-page', label: 'During and after' },
   { id: 'contacts', label: 'Email and contacts' },
   { id: 'sharing', label: 'Search and sharing' },
   { id: 'speaker-resources', label: 'Speaker resources' },
@@ -107,6 +108,7 @@ const SECTION_OF_KEY = {
   announcedAt: 'going-public',
   archivedAt: 'going-public',
   milestones: 'going-public',
+  homePage: 'home-page',
   sender: 'contacts',
   legal: 'contacts',
   seo: 'sharing',
@@ -265,6 +267,7 @@ function toForm(eventConfig) {
   const seo = c.seo ?? {};
   const social = c.social ?? {};
   const slideTemplate = c.speakerResources?.slideTemplate ?? {};
+  const homePage = c.homePage ?? {};
   return {
     name: c.name ?? '',
     shortName: c.shortName ?? '',
@@ -297,6 +300,12 @@ function toForm(eventConfig) {
       goal: registration.goal == null ? '' : String(registration.goal),
     },
     milestones: normalizeMilestones(c.milestones),
+    homePage: {
+      liveUrl: homePage.liveUrl ?? '',
+      recapUrl: homePage.recapUrl ?? '',
+      recapLabel: homePage.recapLabel ?? '',
+      nextDates: homePage.nextDates ?? '',
+    },
     legal: {
       operatorName: legal.operatorName ?? '',
       supportEmail: legal.supportEmail ?? '',
@@ -405,6 +414,12 @@ function toPayload(form, { includeSender = true, includeLifecycle = true } = {})
       goal: goalPayload(form.registration.goal),
     },
     milestones: milestonesPayload(form.milestones),
+    homePage: {
+      liveUrl: orNull(form.homePage.liveUrl),
+      recapUrl: orNull(form.homePage.recapUrl),
+      recapLabel: orNull(form.homePage.recapLabel),
+      nextDates: orNull(form.homePage.nextDates),
+    },
     legal: {
       operatorName: orNull(form.legal.operatorName),
       supportEmail: orNull(form.legal.supportEmail),
@@ -1097,6 +1112,43 @@ export default function AdminEventSettings() {
             onChange={(milestones) => setForm((current) => ({ ...current, milestones }))}
             errorFor={errorFor}
           />
+        </SettingsSection>
+
+        <SettingsSection id="home-page" label="During and after">
+          <Panel title="During and after the event" description="What the top of the home page adds once the event starts and once it ends. It follows your event dates. Leave a field empty and it adds nothing.">
+            <div className="admin-settings-fields">
+              <TextField
+                label="Watch live link"
+                hint="From the first day’s start to the last day’s end, the home page says “Happening now” and shows a Watch live button. Use a page on this site, such as /live, or an https:// link."
+                inputMode="url"
+                value={form.homePage.liveUrl}
+                onChange={(value) => setGroup('homePage', { liveUrl: value })}
+                error={errorFor('homePage.liveUrl')}
+              />
+              <TextField
+                label="Recap or recordings link"
+                hint="After the event, a thank-you and this link take the place of the register button. Use a page on this site, such as /recap, or an https:// link."
+                inputMode="url"
+                value={form.homePage.recapUrl}
+                onChange={(value) => setGroup('homePage', { recapUrl: value })}
+                error={errorFor('homePage.recapUrl')}
+              />
+              <TextField
+                label="Recap button text"
+                hint="Leave it empty for “See the recap”."
+                value={form.homePage.recapLabel}
+                onChange={(value) => setGroup('homePage', { recapLabel: value })}
+                error={errorFor('homePage.recapLabel')}
+              />
+              <TextField
+                label="Next event dates"
+                hint="Shown with the thank-you after the event, as you write it. For example: October 14–16, 2027."
+                value={form.homePage.nextDates}
+                onChange={(value) => setGroup('homePage', { nextDates: value })}
+                error={errorFor('homePage.nextDates')}
+              />
+            </div>
+          </Panel>
         </SettingsSection>
 
         <SettingsSection id="contacts" label="Email and contacts">

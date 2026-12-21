@@ -863,6 +863,34 @@ test('validateEventConfig names unsafe or malformed speaker resource fields', ()
   }
 });
 
+// THE HOME PAGE DURING AND AFTER THE EVENT (issue #1731).
+test('validateEventConfig accepts home page links and text, and names each bad field', () => {
+  for (const homePage of [
+    undefined, null, {},
+    { liveUrl: null, recapUrl: null, recapLabel: null, nextDates: null },
+    { liveUrl: 'https://video.example.org/live', recapUrl: '/recap', recapLabel: 'Watch the recordings', nextDates: 'October 14–16, 2027' },
+  ]) {
+    assert.deepEqual(validateEventConfig({ ...VALID_EVENT, homePage }), { ok: true, errors: [] }, JSON.stringify(homePage));
+  }
+  assert.deepEqual(validateEventConfig({ ...VALID_EVENT, homePage: [] }).errors, ['homePage: must be an object or null']);
+  for (const url of ['javascript:alert(1)', '//example.org', 'http://example.org', 'recap', '#top', '']) {
+    for (const key of ['liveUrl', 'recapUrl']) {
+      assert.deepEqual(
+        validateEventConfig({ ...VALID_EVENT, homePage: { [key]: url } }).errors,
+        [`homePage.${key}: must be a page on this site, such as /recap, or an https:// link`], url,
+      );
+    }
+  }
+  assert.deepEqual(
+    validateEventConfig({ ...VALID_EVENT, homePage: { recapLabel: ' ', nextDates: 'x'.repeat(81), note: 1 } }).errors,
+    [
+      'homePage.note: unknown home page field',
+      'homePage.recapLabel: must be a single line of 1 to 80 characters',
+      'homePage.nextDates: must be a single line of 1 to 80 characters',
+    ],
+  );
+});
+
 // THE MILESTONES AND THE GOAL (issue #180).
 test('validateEventConfig accepts dated milestones, none, and a cleared list', () => {
   const milestones = [

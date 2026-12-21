@@ -13,6 +13,7 @@ const { MAX_TOTAL_BADGES } = require('../badges.cjs');
 const { languageConfigErrors } = require('../contentLanguages.cjs');
 const { MAX_CAPTION_LENGTH, captionPlacementErrors } = require('../imageCaption.cjs');
 const { safeUrlHref } = require('../urlSafety.cjs');
+const { internalRoutePath } = require('../languageUrls.cjs');
 const { MAX_TICKET_BUTTON_LABEL_LENGTH } = require('../registration.cjs');
 const {
   BUTTON_CORNERS, BUTTON_SIZES, TICKET_BUTTON_ALIGNS, TICKET_BUTTON_STYLES,
@@ -108,6 +109,9 @@ const SPEAKER_RESOURCE_KEYS = Object.freeze(['slideTemplate']);
 /** Keys one configured speaker resource link may carry. */
 const SPEAKER_RESOURCE_LINK_KEYS = Object.freeze(['label', 'url']);
 const MAX_SPEAKER_RESOURCE_LABEL_LENGTH = 80;
+/** Keys `config/event.homePage` may carry (issue #1731). */
+const HOME_PAGE_KEYS = Object.freeze(['liveUrl', 'recapUrl', 'recapLabel', 'nextDates']);
+const MAX_HOME_PAGE_TEXT_LENGTH = 80;
 // A hashtag is one word. A space would end it wherever it is posted.
 const HASHTAG_RE = /^\S+$/;
 
@@ -212,6 +216,34 @@ function validateMilestones(milestones, errors) {
       errors.push(`${at}.date: must match YYYY-MM-DD and name a real calendar date`);
     }
   });
+}
+
+/**
+ * What the home page's first screen adds during and after the event (issue
+ * #1731). Every field is optional, and the page changes only for the ones an
+ * organizer fills in. A link is a page on this site or an https:// address.
+ */
+function validateHomePage(homePage, errors) {
+  if (homePage == null) return;
+  if (typeof homePage !== 'object' || Array.isArray(homePage)) {
+    errors.push('homePage: must be an object or null');
+    return;
+  }
+  for (const key of Object.keys(homePage)) {
+    if (!HOME_PAGE_KEYS.includes(key)) errors.push(`homePage.${key}: unknown home page field`);
+  }
+  for (const key of ['liveUrl', 'recapUrl']) {
+    const url = homePage[key];
+    if (url != null && !internalRoutePath(url) && !isHttpsUrl(url)) {
+      errors.push(`homePage.${key}: must be a page on this site, such as /recap, or an https:// link`);
+    }
+  }
+  for (const key of ['recapLabel', 'nextDates']) {
+    const text = homePage[key];
+    if (text != null && (!isNonEmptyString(text) || text.length > MAX_HOME_PAGE_TEXT_LENGTH || /[\r\n]/u.test(text))) {
+      errors.push(`homePage.${key}: must be a single line of 1 to ${MAX_HOME_PAGE_TEXT_LENGTH} characters`);
+    }
+  }
 }
 
 function validateFooterPageGroup(value, errors) {
@@ -603,6 +635,7 @@ function validateEventConfig(event) {
   }
 
   validateMilestones(event.milestones, errors);
+  validateHomePage(event.homePage, errors);
 
   const reg = event.registration;
   if (reg != null) {
