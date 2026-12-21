@@ -58,10 +58,7 @@ Work through, in order:
    account and bind it to `refs/heads/main` only.
 2. **§3** — create the GitHub Environment for this client and set every `vars.*` and `secrets.*`
    row the runbook's tables list, including the provider secrets your ticketing/email choice needs.
-3. **§4** — decide now whether this client auto-deploys on push (`AUTO_DEPLOY_ENVIRONMENTS`) or
-   stays on manual `workflow_dispatch` while it's new. Manual is the safer default for a first
-   event.
-4. **§5** — run the **bootstrap dispatch** (provision + functions only), confirming it succeeds
+3. **§5** — run the **bootstrap dispatch** (provision + functions only), confirming it succeeds
    before you touch this document again. Do not run the normal dispatch yet — there is no
    `config/event` document for it to build content from.
 
@@ -281,8 +278,6 @@ run repeatedly, not once.
 3. Confirm `docs/DEPLOY_RUNBOOK.md` §6's verification steps: the smoke job passed, the custom
    domain resolves and serves the deployed site (not a certificate-pending placeholder), and a
    fresh sign-in works end to end (Google if enabled, and an emailed code).
-4. Add this client to `AUTO_DEPLOY_ENVIRONMENTS` now, if they're ready to auto-deploy on merge to
-   `main` — or keep them on manual dispatch and revisit later (`docs/DEPLOY_RUNBOOK.md` §4).
 
 ## 6. Optional: Google Calendar sync (`config/features.calendarSync`)
 

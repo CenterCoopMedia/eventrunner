@@ -14,8 +14,8 @@ name: Provision client
 # `actions: write`. That token cannot create an Environment, so
 # scripts/provision-client.cjs uses the provisioner's App for that.
 #
-# The schedule, and a dispatch with team_sync (the console's Cloud Scheduler
-# job in console/functions/src/workflowDispatch.cjs), run the team sync instead
+# A dispatch with team_sync (the console's Cloud Scheduler job in
+# console/functions/src/workflowDispatch.cjs) runs the team sync instead
 # (issue #839): console team changes after a build reach each built site's
 # operator and staff lists. It lives in this workflow because the provisioner's
 # Workload Identity condition names it.
@@ -63,16 +63,14 @@ on:
         required: false
         type: boolean
         default: false
-  schedule:
-    - cron: '*/15 * * * *'
 
 permissions:
   contents: read
 
 # Two runs for one request would race on its cloud project. A retry waits.
-# Team syncs (scheduled or dispatched) share one group, and each site write is one transaction.
+# Team syncs share one group, and each site write is one transaction.
 concurrency:
-  group: provision-${{ (github.event_name == 'schedule' || inputs.team_sync) && 'team-sync' || inputs.sync_owners && 'owner-sync' || inputs.application_id }}
+  group: provision-${{ inputs.team_sync && 'team-sync' || inputs.sync_owners && 'owner-sync' || inputs.application_id }}
   cancel-in-progress: false
 
 env:
@@ -265,19 +263,6 @@ jobs:
           CONSOLE_POSTMARK_TOKEN: ${{ secrets.CONSOLE_POSTMARK_TOKEN }}
         run: node scripts/provision-client.cjs --application "$APPLICATION_ID" --mark-stopped
 
-  enroll-auto-deploy:
-    name: Enroll automatic deployments
-    needs: provision
-    if: ${{ github.event_name == 'workflow_dispatch' && needs.provision.result == 'success' && !inputs.test_mode && !inputs.sync_access && !inputs.sync_event_mount && !inputs.sync_publisher }}
-    permissions:
-      contents: read
-      id-token: write
-    uses: ./.github/workflows/auto-deploy-enrollment.yml
-    with:
-      application_id: ${{ inputs.application_id }}
-      operation: enroll
-    secrets: inherit
-
   sync-owners:
     name: Sync client project owners
     if: github.event_name == 'workflow_dispatch' && inputs.sync_owners && !inputs.team_sync && !github.event.repository.fork && github.ref == 'refs/heads/main'
@@ -313,7 +298,7 @@ jobs:
 
   sync-teams:
     name: Sync console teams to sites
-    if: (github.event_name == 'schedule' || inputs.team_sync) && !github.event.repository.fork
+    if: inputs.team_sync && !github.event.repository.fork
     runs-on: ubuntu-latest
     environment: provisioning
     timeout-minutes: 15

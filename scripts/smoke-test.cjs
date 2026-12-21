@@ -27,7 +27,32 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const { retryHttp, transportError } = require('../console/functions/src/retryHttp.cjs');
 const { parseArgv, unknownFlags } = require('./lib/args.cjs');
 const { MAX_ATTEMPTS, FIRST_BACKOFF_MS } = require('./lib/google-fetch.cjs');
-const { buildSmokeUrls } = require('./lib/deploy-matrix.cjs');
+
+/** @param {*} v @returns {boolean} */
+function present(v) {
+  return typeof v === 'string' && v.trim().length > 0;
+}
+
+/**
+ * Build the OPTIONS-preflight smoke-test URLs for one deployment (spec
+ * §8.1's `smoke` job): one per function name, against the deployment's
+ * Cloud Functions domain.
+ *
+ * @param {{ region: string, projectId: string, endpoints: string[] }} opts
+ * @returns {string[]}
+ */
+function buildSmokeUrls({ region, projectId, endpoints }) {
+  if (!present(region)) throw new Error('buildSmokeUrls: region is required');
+  if (!present(projectId)) throw new Error('buildSmokeUrls: projectId is required');
+  if (!Array.isArray(endpoints) || endpoints.length === 0) {
+    throw new Error('buildSmokeUrls: endpoints must be a non-empty array');
+  }
+  const base = `https://${region.trim()}-${projectId.trim()}.cloudfunctions.net`;
+  return endpoints.map((name) => {
+    if (!present(name)) throw new Error('buildSmokeUrls: endpoint names must be non-empty strings');
+    return `${base}/${name.trim()}`;
+  });
+}
 
 const FLAGS = ['region', 'project-id', 'public-url', 'endpoints-file', 'help'];
 const ROOT = path.resolve(__dirname, '..');
@@ -215,4 +240,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { main, probe, runChecks };
+module.exports = { buildSmokeUrls, main, probe, runChecks };

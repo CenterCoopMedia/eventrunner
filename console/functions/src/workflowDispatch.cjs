@@ -4,8 +4,9 @@
  * Starts the frequent repository workflows from Cloud Scheduler. GitHub's own
  * `schedule:` trigger dropped most of their runs: email-reconcile.yml had no
  * run at all in its first day, and the provision-client.yml team sync ran about
- * three times a day instead of every 15 minutes. Their `schedule:` lines stay
- * as a second trigger; each workflow serializes itself with `concurrency`.
+ * three times a day instead of every 15 minutes. Neither workflow has a
+ * `schedule:` trigger, so this job is their only timed start; each workflow
+ * serializes itself with `concurrency`.
  *
  * It uses the console's GitHub App (buildDispatch.cjs) with a token cut down
  * to `actions: write` on CONSOLE_GITHUB_REPOSITORY, and dispatches on main

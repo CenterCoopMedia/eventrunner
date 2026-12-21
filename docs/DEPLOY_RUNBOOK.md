@@ -16,7 +16,7 @@ Pick, once:
 - `<GH_ORG>/<GH_REPO>` — this repository, e.g. `your-org/run-of-show`.
 - `<CLIENT_ENV>` — the GitHub Environment name for this client, e.g. `cjs2027`. This is the
   value operators pass as `client` to `workflow_dispatch`, and it must exactly match the
-  `AUTO_DEPLOY_ENVIRONMENTS` entry if this client also auto-deploys on push (§4).
+  `AUTO_DEPLOY_ENVIRONMENTS` entry if this client predates the console (§4).
 - `<DEPLOY_SA>` — the deploy service account's short name, e.g. `deploy-cjs2027`.
 
 ## 1. Workload Identity Federation
@@ -256,9 +256,8 @@ same key. [Firebase setup guide](https://firebase.google.com/docs/app-check/web/
 
 If the environment already has an App Check site key, confirm that the Firebase
 web app is registered with reCAPTCHA Enterprise and that its registered key
-matches `VITE_FIREBASE_APP_CHECK_SITE_KEY`. For environments in
-`AUTO_DEPLOY_ENVIRONMENTS`, finish any registration and key change before merging
-a provider change to `main`. For manual deployments, finish before dispatch.
+matches `VITE_FIREBASE_APP_CHECK_SITE_KEY`. Finish any registration and key change
+before you dispatch the deploy.
 
 App Check activation requires two successful deploys. Set
 `VITE_FIREBASE_APP_CHECK_SITE_KEY` and deploy with `EVENT_APP_CHECK_ENFORCED=false`.
@@ -338,25 +337,24 @@ with a Secret Manager permission error — which surfaces as a broken client fea
 (Optional) restrict who can approve deploys to this environment: Settings → Environments →
 `<CLIENT_ENV>` → Deployment protection rules → Required reviewers.
 
-## 4. AUTO_DEPLOY_ENVIRONMENTS (push auto-deploy)
+## 4. AUTO_DEPLOY_ENVIRONMENTS (sites that predate the console)
 
-Repository-level, not per-environment (repo Settings → Secrets and variables → Actions →
-Variables → New repository variable):
+A merge to `main` deploys no client site. Each client site deploys only when an operator
+dispatches `deploy.yml` with its `client`, or when a security rollout dispatches it.
+
+`AUTO_DEPLOY_ENVIRONMENTS` is a repository variable (repo Settings → Secrets and variables →
+Actions → Variables) that holds a comma-separated list of `<CLIENT_ENV>` names:
 
 ```
 Name:  AUTO_DEPLOY_ENVIRONMENTS
 Value: cjs2027,summit2026
 ```
 
-A comma-separated list of `<CLIENT_ENV>` names. Every push to `main` fans out to each one (spec
-§8.1) — `deploy.yml`'s `resolve` job parses this (`scripts/lib/deploy-matrix.cjs`), and a client
-absent from the list only ever deploys via `workflow_dispatch`. Leave it unset (or empty) while a
-client is built by hand and you want every deploy to be a manual, watched dispatch. The provisioner
-adds a new client after its successful full deploy, through a short serialized enrollment job.
-Rehearsals stay out of this list. Decommission uses the same job to remove a client before
-archive or purge, and to enroll a successfully restored client again.
-Make manual list edits while no enrollment job is running, so a read/modify/write cannot
-overwrite a simultaneous operator edit.
+Only the security rollout reads it: **Deploy console** passes it to
+`scripts/dispatch-security-rollout.cjs` when no `legacy_clients` input is given. The rollout finds console-built
+sites from the console's build records, so list only sites that predate the console. Nothing writes
+the list; an operator edits it by hand. A console-built site that is archived or purged is skipped
+even when it is still listed.
 
 ### Which changes need which deploy
 
@@ -719,9 +717,8 @@ dispatch this way again for any change. A merge to `main` deploys no client site
 ### Compare public pages around a client deploy
 
 A deploy must not change how a client's public site looks without the operator seeing the change.
-Before a live client's site can deploy, capture its public pages: before you dispatch `deploy.yml`,
-and, for a client in `AUTO_DEPLOY_ENVIRONMENTS` (§4), before you merge to `main`. After the `smoke`
-job passes, capture them again and compare:
+Before a live client's site can deploy, capture its public pages before you dispatch `deploy.yml`.
+After the `smoke` job passes, capture them again and compare:
 
 ```sh
 node scripts/dev/compare-public-site.mjs --url "${EVENT_PUBLIC_URL}" --out before/
@@ -1665,9 +1662,9 @@ The workflow's first job reads capacity before any site resources are created. T
    | App | Repository permissions | Key lives in |
    |---|---|---|
    | Console | **Actions: write** | Secret Manager in the console project, `CONSOLE_GITHUB_APP_PRIVATE_KEY` |
-   | Provisioner | **Administration: write**, **Environments: write**, **Actions: read**, **Variables: write** | The `provisioning` Environment, `PROVISIONER_APP_PRIVATE_KEY` |
+   | Provisioner | **Administration: write**, **Environments: write**, **Actions: read** | The `provisioning` Environment, `PROVISIONER_APP_PRIVATE_KEY` |
 
-   GitHub's permission list puts creating an Environment and its branch rule under Administration, Environment variables and secrets under Environments, and reading the Environment under Actions. The provisioner writes the Stripe account identifier as an Environment secret so Actions masks it before step metadata is printed. It encrypts the identifier with GitHub's public key. Client payment credentials stay in the client's Secret Manager. Administration is broad. The key exists only in the `provisioning` Environment. The build token requests Administration, Environments and Actions on this repository; the enrollment job requests only Variables (`actions_variables: write`).
+   GitHub's permission list puts creating an Environment and its branch rule under Administration, Environment variables and secrets under Environments, and reading the Environment under Actions. The provisioner writes the Stripe account identifier as an Environment secret so Actions masks it before step metadata is printed. It encrypts the identifier with GitHub's public key. Client payment credentials stay in the client's Secret Manager. Administration is broad. The key exists only in the `provisioning` Environment. The build token requests Administration, Environments and Actions on this repository.
 
 5. **The console's settings.** Set these as variables in the `console` Environment, which `deploy-console.yml` writes to `console/functions/.env`, and store the key. The secret must exist before any deploy. Until the App exists, store a placeholder: the console then refuses to start a build, and says so to operators.
 
@@ -1761,13 +1758,6 @@ gh workflow run provision-client.yml --ref main -f application_id=<id> -f test_m
 
 A run that dies before the script starts, for example on a refused identity token, leaves no record: the request shows a started build and nothing else. Read the workflow's run list.
 
-After a successful full build, the **Enroll automatic deployments** job adds its recorded Environment
-to `AUTO_DEPLOY_ENVIRONMENTS` and reads the value back. Long builds remain parallel; the enrollment
-job has one shared concurrency group, keeps running work, and queues up to 100 pending jobs. A
-waiting certificate, incomplete build, rehearsal or no-op from another run cannot enroll a client. Existing
-list entries are preserved, and retrying an enrolled client makes no variable write. If enrollment fails,
-use **Re-run failed jobs** on that same workflow run; its completed build stays ready.
-
 When the client's event site opens to the public, select **Mark as launched** on its review page.
 That moves the request from `ready` to `launched` and emails each Owner "Your site is open to the public".
 
@@ -1794,7 +1784,7 @@ The tests run against a fake of each service, and the fake answers as the rehear
 
 - Google Cloud: a missing project answers 403 to the provisioner and creating it succeeds. The project's creator holds owner with these credentials. `identityPlatform:initializeAuth` is the right way to turn on sign-in, and the config answers 400 or 404 before it. The custom domain's `requiredDnsUpdates` and `cert.verification` field and value shapes. The default bucket's answer holds its name. `nam5` is accepted for `us-central1`.
 - Workflow identity: `google-github-actions/auth` exports the project and quota variables the script clears from a child's environment. Its credentials keep working past an hour, for a run that waits on a certificate. Credentials from the auth action carry no `quota_project_id` of their own, and if they do, branding fails loudly.
-- GitHub: `GITHUB_TOKEN` with `actions: write` dispatches `deploy.yml` and the run starts. `display_title` follows `run-name`. The build App token creates the Environment; the separate Variables token enrolls the completed build for automatic deployment.
+- GitHub: `GITHUB_TOKEN` with `actions: write` dispatches `deploy.yml` and the run starts. `display_title` follows `run-name`. The build App token creates the Environment.
 - Postmark: `ApiTokens[0]` on the account's `/servers` answer. `/message-streams` accepts a `Broadcasts` stream with Postmark-managed unsubscribe. Webhooks accept `HttpAuth`, pass Postmark's test of each trigger, and list the URL back in a form this comparison matches.
 - Cloudflare: a TXT value comes back in the form it was stored. A `pm-bounces` CNAME and the certificate's records are not proxied.
 - Stripe and Eventbrite: `GET /v1/account` answers with the connected account's id for a Connect OAuth token. Verify live Stripe delivery through the shared Console receiver using the [migration runbook](runbooks/stripe-connect-receiver.md); live builds register routes without managing endpoints. `GET /users/me/` answers for a live Eventbrite token.
@@ -1851,14 +1841,7 @@ application id and mode `archive`, `restore`, `cancel-restore`, `purge-now`, or
 application; an empty or different name stops the run.
 It uses the builder's `provisioning` Environment, identity, App, and secrets.
 It refuses forks and shares the builder's concurrency group per application.
-Stop separate `Deploy <name>` runs first. Before archive or purge, the workflow automatically
-removes the recorded Environment from `AUTO_DEPLOY_ENVIRONMENTS` through the same serialized
-job that enrolls completed builds. It preserves every other client and confirms the write by
-readback. A failed removal stops that application's archive or purge; rerun its failed jobs.
-The per-application concurrency lock spans removal and decommission, so a build cannot
-re-enroll the site between those jobs. Decommission also reads back the absence before
-changing Hosting or starting purge. It has Variables read permission; only the short shared
-job requests Variables write permission.
+Stop separate `Deploy <name>` runs first.
 
 - **Archive:** Disables Firebase Hosting and saves the serving version and
   previous application status. It keeps the project, data, buckets, DNS,
@@ -1881,12 +1864,6 @@ job requests Variables write permission.
   and clears a stuck restore claim. It can delete an application that is not
   archived, subject to the existing active-build and connection-change guards.
   Once purge starts, restore is refused.
-
-A successful restore uses the same serialized job to enroll a non-rehearsal site again
-when the archive recorded prior enrollment. It requires this run's completed restore record
-and the original completed full build. Sites with no recorded prior enrollment stay out
-of the automatic deployment list.
-Retry a failed enrollment with **Re-run failed jobs**; the restored site keeps serving.
 
 Purge removes resources in this order: Ticket webhooks; Postmark webhooks,
 server and sender domain; console connection secrets; every Storage object
@@ -1999,7 +1976,7 @@ gh workflow run decommission-client.yml --ref main -f application_id=<id> -f mod
 gh workflow run decommission-client.yml --ref main -f application_id=<id> -f mode=purge-now -f confirm_site=<site-name>
 ```
 
-Use the workflow's restore mode to restore Hosting and automatic deployments together.
+Use the workflow's restore mode to restore Hosting.
 With its credentials, these read/recovery commands are also available:
 
 ```sh

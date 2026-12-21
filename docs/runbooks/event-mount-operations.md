@@ -95,8 +95,6 @@ The rollback sync writes only the URL variables and keeps `EVENT_ALLOWED_ORIGINS
 
 Archive with `gh workflow run decommission-client.yml --ref main -f application_id=<app> -f mode=archive`: the mount returns 404 and leaves the index and robots, the sibling keeps serving. Restore with `mode=restore` inside the recovery window: the saved route and Hosting version return. **Proven** (run 1, change 37).
 
-Automatic deploys after a restore: **unproven**. In run 1 the restore added the event to `AUTO_DEPLOY_ENVIRONMENTS` although it was not enrolled before the archive ([#1093](https://github.com/CenterCoopMedia/eventrunner/issues/1093)). The fix ([#1096](https://github.com/CenterCoopMedia/eventrunner/pull/1096)) merged after run 1: the archive records whether the event was enrolled, and the restore re-enrolls it only then. No rehearsal has run a restore with the fix. After a restore, read `AUTO_DEPLOY_ENVIRONMENTS` and check that the event is listed only if it was listed before the archive. Do not delete or overwrite the variable by hand: it holds every enrolled event.
-
 ## 10. Clean up a rehearsal
 
 Reverse in dependency order and read back each step:
