@@ -12,8 +12,8 @@
    the document id.
 4. **Private facts live outside the event document.** The meeting link and the sign-ups have their
    own collections.
-5. **Each further conference is its own site**, with its own project, as today. The organization's event list links to it,
-   and [ADR 0010](0010-events-under-one-client-host.md) can serve it under the same host.
+5. **Each further conference is its own site**, with its own project, as today. The organization's
+   event list links to it, and [ADR 0010](0010-events-under-one-client-host.md) can serve it under the same host.
 6. **No conference address moves.** The event list is `/events` and a small event is
    `/events/<slug>`. While a site has a conference, `/` is the conference home. A site without one
    shows the event list there.
@@ -34,8 +34,8 @@ The boundary that matters is between clients, and it does not move. Each client 
 data, billing, access list and failure domain. Events of one organization already share staff, so
 a boundary between them protects nobody and makes staff sign in to each one.
 
-The conference is where the coupling is. Tickets, orders, registration status, the schedule,
-speakers, reminders and announcements all assume one event. Small events use none of them, so
+The conference is where the coupling is. The event settings, schedule, speakers, registration
+status, reminders and announcements all assume one event. Small events use none of them, so
 they fit beside a conference without touching it, and an existing site changes only when its staff
 turn the feature on.
 
@@ -50,10 +50,12 @@ structured data, and bring approval, invitations and a portal that a small event
 
 ## Options considered
 
-- **Many conferences in one project.** Rejected: every conference collection, rule, index, export
-  and ticket record needs an event id, and every live client's orders need a migration. The gain
-  is one sign-in for the few organizations that run two conferences at once. Reconsider when
-  several clients need that.
+- **Many conferences in one project.** Rejected. Orders and tickets already carry an event id, but
+  the ticket catalog and its inventory are one document each. The event settings, sessions,
+  speakers, pages and publishing have no event scope at all, and no rule or index names one. In
+  December 2026, 209 source files read the event settings, 43 name the session collection, 32 the
+  speaker collections and 34 the page collection. The gain is one sign-in for the few
+  organizations that run two conferences at once. Reconsider when several clients need that.
 - **One project per event, grouped only by ADR 0010.** Rejected for small events: it keeps the
   full project cost and a separate sign-in for each webinar. It stays the answer for a second
   conference.
