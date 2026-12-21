@@ -107,7 +107,7 @@ import { unavailableButtonClass } from '../components/formControls.jsx';
 import { markTourDone } from '../tourState.js';
 import { waitForListener } from '../testListeners.js';
 
-const ALL = ['cmsContent', 'cmsPages', 'cmsSchedule', 'cmsOrganizations', 'cmsUpdates', 'cmsTimeline'];
+const ALL = ['cmsContent', 'cmsPages', 'cmsSchedule', 'cmsOrganizations', 'cmsUpdates', 'cmsTimeline', 'cmsEvents'];
 let sendCounts;
 let failCounts;
 const countDoc = (values = {}) => Object.fromEntries(ALL.map((id) => [id, values[id] ?? 0]));
@@ -139,7 +139,7 @@ async function renderAt(path) {
   });
 }
 
-/** Deliver every collection's dirty drafts at once, as six listeners would. */
+/** Deliver every collection's dirty drafts at once, as their listeners would. */
 function pushDrafts(byCollection = {}) {
   act(() => {
     for (const collection of ALL) drafts.get(collection).onNext(byCollection[collection] ?? []);
@@ -256,10 +256,10 @@ describe('the Unpublished changes page', () => {
     expect(screen.getByText('Loading unpublished changes…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.getByText('Loading recent publishes…', { selector: '.loading-status__label' })).toBeInTheDocument();
     act(() => {
-      for (const collection of ALL.slice(0, 5)) drafts.get(collection).onNext([]);
+      for (const collection of ALL.slice(0, -1)) drafts.get(collection).onNext([]);
     });
     expect(screen.getByText('Loading unpublished changes…', { selector: '.loading-status__label' })).toBeInTheDocument();
-    act(() => drafts.get('cmsTimeline').onNext([]));
+    act(() => drafts.get(ALL.at(-1)).onNext([]));
     expect(screen.queryByText('Loading unpublished changes…', { selector: '.loading-status__label' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Nothing is waiting to be published' })).toBeInTheDocument();
     expect(screen.getByText(/Edit your pages to add content or change what visitors see/)).toBeInTheDocument();
@@ -971,7 +971,7 @@ describe('the Unpublished changes page', () => {
     expect(count).toHaveAttribute('data-pending-total', String(total));
     fireEvent.click(count);
     await screen.findByRole('heading', { level: 1, name: 'Unpublished changes' });
-    await waitFor(() => expect(drafts.size).toBe(6));
+    await waitFor(() => expect(drafts.size).toBe(ALL.length));
     expect(figure()).toBeNull();
     pushDrafts({ ...snapshots.at(-1), cmsSchedule: [{ id: 's1', title: 'One', status: 'dirty' }] });
     expect(figure()).toHaveAttribute('data-pending-total', String(total));

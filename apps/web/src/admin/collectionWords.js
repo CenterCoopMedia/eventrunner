@@ -1,4 +1,4 @@
-// The words for the six publishable collections (issue #196), in the order
+// The words for the publishable collections (issue #196), in the order
 // the admin lists them.
 //
 // Static and import-free on purpose: the unpublished count reads these
@@ -16,6 +16,7 @@ export const COLLECTION_CHOICES = Object.freeze([
   { id: 'cmsOrganizations', label: 'Organizations', singular: 'organization', plural: 'organizations' },
   { id: 'cmsUpdates', label: 'Updates', singular: 'update', plural: 'updates' },
   { id: 'cmsTimeline', label: 'Timeline', singular: 'timeline entry', plural: 'timeline entries' },
+  { id: 'cmsEvents', label: 'Small events', singular: 'small event', plural: 'small events' },
 ]);
 
 /**

@@ -136,12 +136,12 @@ test('getEventStats admits staff as well as operators', async () => {
   }
 });
 
-test('getEventStats measures the existing collection totals with thirty-five count() aggregates', async () => {
+test('getEventStats measures the existing collection totals with thirty-seven count() aggregates', async () => {
   const { db, counted } = instrument(await seeded());
   const res = await call(db);
   assert.equal(res.statusCode, 200);
-  assert.equal(counted.length, 35);
-  assert.equal(new Set(counted).size, 35);
+  assert.equal(counted.length, 37);
+  assert.equal(new Set(counted).size, 37);
   // Whole collections and == filters only: single-field indexes serve them.
   for (const label of counted) assert.ok(label.split(' ').slice(1).every((part) => part.includes('==')), label);
 });
@@ -176,7 +176,7 @@ test('getEventStats reads every aggregate inside one read-only transaction', asy
   assert.equal(res.statusCode, 200);
   assert.equal(transactions.length, 1);
   assert.deepEqual(transactions[0].options, { readOnly: true });
-  assert.equal(transactions[0].reads.length, 36);
+  assert.equal(transactions[0].reads.length, 38);
 });
 
 test('getEventStats returns the counts for the seeded demo event', async () => {
@@ -224,6 +224,7 @@ test('getEventStats returns the counts for the seeded demo event', async () => {
       cmsTimeline: { published: 0, drafts: 0 },
       cmsUpdates: { published: 1, drafts: 0 },
       cmsPages: { published: 14, drafts: 0 },
+      cmsEvents: { published: 0, drafts: 0 },
     },
     funnel: [
       { id: 'accounts', count: 10 },
@@ -271,6 +272,7 @@ test('getEventStats answers exactly these key paths, integers and a timestamp on
   assert.deepEqual(res.body.funnel.map((stage) => stage.id), ['accounts', 'ticketed-or-approved', 'approved']);
   assert.deepEqual(leafPaths(res.body), [
     'content.cmsContent.drafts', 'content.cmsContent.published',
+    'content.cmsEvents.drafts', 'content.cmsEvents.published',
     'content.cmsOrganizations.drafts', 'content.cmsOrganizations.published',
     'content.cmsPages.drafts', 'content.cmsPages.published',
     'content.cmsSchedule.drafts', 'content.cmsSchedule.published',

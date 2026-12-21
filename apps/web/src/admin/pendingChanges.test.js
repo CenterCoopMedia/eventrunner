@@ -67,7 +67,7 @@ describe('groupPending', () => {
       'cmsSchedule_drafts/opening': { title: 'Opening', status: 'clean' },
     });
     const docsByCollection = {};
-    for (const collection of ['cmsContent', 'cmsPages', 'cmsSchedule', 'cmsOrganizations', 'cmsUpdates', 'cmsTimeline']) {
+    for (const collection of ['cmsContent', 'cmsPages', 'cmsSchedule', 'cmsOrganizations', 'cmsUpdates', 'cmsTimeline', 'cmsEvents']) {
       docsByCollection[collection] = await dirtyDocs(db, collection);
     }
     const groups = groupPending(docsByCollection);
@@ -77,7 +77,7 @@ describe('groupPending', () => {
       );
     }
     expect(groups.map((group) => group.choice.id)).toEqual([
-      'cmsContent', 'cmsPages', 'cmsSchedule', 'cmsOrganizations', 'cmsUpdates', 'cmsTimeline',
+      'cmsContent', 'cmsPages', 'cmsSchedule', 'cmsOrganizations', 'cmsUpdates', 'cmsTimeline', 'cmsEvents',
     ]);
     expect(groups[0].rows.map((row) => row.id)).toEqual(['a__one']);
   });

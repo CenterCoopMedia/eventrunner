@@ -152,7 +152,7 @@ vi.mock('@/admin/editHoldSource.js', () => {
 
 vi.mock('@/admin/pendingCountsSource.js', () => ({
   subscribePendingCounts: vi.fn((_initialize, onNext) => {
-    onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
+    onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0, cmsEvents: 0 });
     return () => {};
   }),
 }));

@@ -1,0 +1,73 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  SMALL_EVENT_FIELDS, smallEventSlugError, smallEventPublishErrors, validateSmallEventFields,
+} = require('./smallEvent.cjs');
+
+const EVENT = Object.freeze({
+  title: 'Records requests that get answers',
+  startsAt: '2027-01-12T18:00:00.000Z',
+  endsAt: '2027-01-12T19:00:00.000Z',
+  timezone: 'America/New_York',
+  format: 'online',
+});
+const errorsOf = (fields) => validateSmallEventFields({ ...EVENT, ...fields }).errors;
+
+test('a draft needs only a title, and every field is stored', () => {
+  const verdict = validateSmallEventFields({ title: ' Workshop ', subtitle: ' ' });
+  assert.equal(verdict.ok, true);
+  assert.deepEqual(Object.keys(verdict.fields).sort(), [...SMALL_EVENT_FIELDS].sort());
+  assert.equal(verdict.fields.title, 'Workshop');
+  assert.equal(verdict.fields.subtitle, null);
+  assert.deepEqual(verdict.fields.people, []);
+  assert.equal(verdict.fields.cancelled, false);
+  assert.deepEqual(validateSmallEventFields({}).errors, ['title: enter a title']);
+  assert.deepEqual(validateSmallEventFields({ title: 7 }).errors, ['title: must be text']);
+});
+
+test('the field set is closed at every level', () => {
+  assert.deepEqual(errorsOf({ meetingUrl: 'https://example.org/meet' }), ['meetingUrl: unknown field']);
+  assert.deepEqual(errorsOf({ people: [{ name: 'Ada', email: 'x' }] }), ['people[0].email: unknown field']);
+  assert.deepEqual(
+    errorsOf({ people: [{ name: 'Ada', links: [{ label: 'Site', url: 'https://example.org', note: 'x' }] }] }),
+    ['people[0].links[0].note: unknown field'],
+  );
+});
+
+test('start and end are canonical instants in order', () => {
+  assert.deepEqual(errorsOf({ startsAt: '2027-01-12T13:00' }), ['startsAt: enter a date and time']);
+  assert.deepEqual(errorsOf({ endsAt: EVENT.startsAt }), ['endsAt: must be after the start']);
+  assert.deepEqual(errorsOf({ timezone: 'Mars/Base' }), ['timezone: choose a time zone']);
+  assert.deepEqual(errorsOf({ format: 'phone' }), ['format: must be one of: online, in_person, hybrid']);
+});
+
+test('people keep safe links and library photos only', () => {
+  const { fields } = validateSmallEventFields({
+    ...EVENT,
+    people: [{ name: ' Ada ', bio: 'One\r\nTwo', photo: 'cms-images/ada/ada.webp', links: [{ label: 'Site', url: 'https://EXAMPLE.org' }] }],
+  });
+  assert.deepEqual(fields.people, [{
+    name: 'Ada', role: null, organization: null, bio: 'One\nTwo', photo: 'cms-images/ada/ada.webp',
+    links: [{ label: 'Site', url: 'https://example.org/' }],
+  }]);
+  assert.deepEqual(errorsOf({ people: [{ name: 'Ada', links: [{ label: 'x', url: 'javascript:alert(1)' }] }] }),
+    ['people[0].links[0].url: must start with http:// or https://']);
+  assert.deepEqual(errorsOf({ people: [{ name: 'Ada', photo: 'profile-photos/u1/a.png' }] }),
+    ['people[0].photo: choose an image from the media library']);
+  assert.deepEqual(errorsOf({ people: [{}] }), ['people[0].name: enter a name']);
+});
+
+test('publishing names what a visitor would miss', () => {
+  assert.deepEqual(smallEventPublishErrors(EVENT), []);
+  assert.deepEqual(smallEventPublishErrors({ title: 'x' }).map((error) => error.split(':')[0]),
+    ['startsAt', 'endsAt', 'timezone', 'format']);
+  assert.deepEqual(smallEventPublishErrors({ ...EVENT, format: 'hybrid' }), ['venueName: enter where the event takes place']);
+  assert.deepEqual(smallEventPublishErrors({ ...EVENT, image: 'cms-images/a/a.webp' }), ['alt: describe the image']);
+});
+
+test('a page address is lowercase words joined by hyphens', () => {
+  assert.equal(smallEventSlugError('records-requests-2027'), null);
+  for (const slug of ['', 'Records', 'a--b', '-a', 'a/b', 'x'.repeat(81), null]) assert.match(smallEventSlugError(slug), /^slug: /);
+});

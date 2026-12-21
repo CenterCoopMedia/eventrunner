@@ -1,0 +1,240 @@
+'use strict';
+
+/**
+ * A small event: a webinar, workshop or training with one page (ADR 0012).
+ * It is a `cmsEvents` document whose id is its page address.
+ *
+ * THE FIELD SET IS CLOSED. Publishing copies every field of the draft to a
+ * document anyone can read, so a key outside SMALL_EVENT_FIELDS is refused.
+ * The meeting link and the sign-ups never belong here; they are private
+ * records that only functions write.
+ *
+ * TWO CHECKS. `validateSmallEventFields` runs on every save and accepts an
+ * unfinished draft: a title is the only required field, because staff fill
+ * the rest in over several steps. `smallEventPublishErrors` runs before a
+ * publish and names what a visitor would miss.
+ *
+ * Start and end are instants (UTC ISO strings), which sort and compare as
+ * text. `timezone` is the clock the event is announced on. The editor turns
+ * a wall time into an instant with `resolveEventDateTime`, which is where a
+ * time that a daylight-saving change skips or repeats is settled.
+ */
+
+const { isKnownTimeZone } = require('./eventDateTime.cjs');
+const { safeUrlHref } = require('./urlSafety.cjs');
+const { isMediaLibraryPath, storageObjectPath } = require('./venueFields.cjs');
+
+const SMALL_EVENTS_COLLECTION = 'cmsEvents';
+
+const EVENT_FORMATS = Object.freeze(['online', 'in_person', 'hybrid']);
+
+const SMALL_EVENT_FIELDS = Object.freeze([
+  'title', 'subtitle', 'image', 'alt', 'startsAt', 'endsAt', 'timezone', 'format',
+  'venueName', 'venueAddress', 'description', 'people', 'cancelled',
+]);
+const PERSON_FIELDS = Object.freeze(['name', 'role', 'organization', 'bio', 'photo', 'links']);
+const LINK_FIELDS = Object.freeze(['label', 'url']);
+
+const SMALL_EVENT_LIMITS = Object.freeze({
+  slug: 80,
+  title: 120,
+  subtitle: 200,
+  alt: 240,
+  venueName: 120,
+  venueAddress: 300,
+  description: 20_000,
+  people: 20,
+  name: 120,
+  role: 120,
+  organization: 120,
+  bio: 2000,
+  links: 6,
+  label: 40,
+  url: 2000,
+});
+
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const CONTROL_CHARACTER = /\p{Cc}/u;
+
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * The refusal for a page address that cannot be one, or null. The address is
+ * the document id, so it is fixed once the event is saved: links that people
+ * have shared keep working.
+ */
+function smallEventSlugError(slug) {
+  return typeof slug === 'string' && slug.length <= SMALL_EVENT_LIMITS.slug && SLUG_RE.test(slug)
+    ? null
+    : `slug: use lowercase letters, digits, and single hyphens, up to ${SMALL_EVENT_LIMITS.slug} characters`;
+}
+
+/** Optional text, trimmed, blank as null. `lines` allows line breaks. */
+function readText(value, { at, max, lines = false, errors }) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') {
+    errors.push(`${at}: must be text`);
+    return null;
+  }
+  const text = value.replace(/\r\n?/g, '\n').trim();
+  if (text.length > max) errors.push(`${at}: use ${max} characters or fewer`);
+  else if (CONTROL_CHARACTER.test(lines ? text.replaceAll('\n', '') : text)) {
+    errors.push(lines ? `${at}: use plain text` : `${at}: use plain text on one line`);
+  }
+  return text || null;
+}
+
+function readImage(value, { at, errors }) {
+  if (value === undefined || value === null || value === '') return null;
+  const path = storageObjectPath(value);
+  if (path && isMediaLibraryPath(path) && !CONTROL_CHARACTER.test(path) && !path.includes('\\')) return path;
+  errors.push(`${at}: choose an image from the media library`);
+  return null;
+}
+
+function readInstant(value, { at, errors }) {
+  if (value === undefined || value === null || value === '') return null;
+  const time = typeof value === 'string' ? Date.parse(value) : NaN;
+  // Only the canonical form is stored, so two instants compare as text.
+  if (Number.isFinite(time) && new Date(time).toISOString() === value) return value;
+  errors.push(`${at}: enter a date and time`);
+  return null;
+}
+
+function unknownKeys(value, known, at, errors) {
+  for (const key of Object.keys(value)) {
+    if (!known.includes(key)) errors.push(`${at}${key}: unknown field`);
+  }
+}
+
+function readLinks(value, { at, errors }) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > SMALL_EVENT_LIMITS.links) {
+    errors.push(`${at}: list up to ${SMALL_EVENT_LIMITS.links} links`);
+    return [];
+  }
+  return value.map((link, index) => {
+    const here = `${at}[${index}]`;
+    if (!isPlainObject(link)) {
+      errors.push(`${here}: must be a link`);
+      return null;
+    }
+    unknownKeys(link, LINK_FIELDS, `${here}.`, errors);
+    const label = readText(link.label, { at: `${here}.label`, max: SMALL_EVENT_LIMITS.label, errors });
+    if (!label) errors.push(`${here}.label: enter a label`);
+    const href = safeUrlHref(typeof link.url === 'string' ? link.url.trim() : '');
+    if (!href || href.length > SMALL_EVENT_LIMITS.url) {
+      errors.push(`${here}.url: must start with http:// or https://`);
+    }
+    return { label, url: href };
+  });
+}
+
+/** The people who lead the event, stored on it (ADR 0012, decision 8). */
+function readPeople(value, errors) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > SMALL_EVENT_LIMITS.people) {
+    errors.push(`people: list up to ${SMALL_EVENT_LIMITS.people} people`);
+    return [];
+  }
+  return value.map((person, index) => {
+    const at = `people[${index}]`;
+    if (!isPlainObject(person)) {
+      errors.push(`${at}: must be a person`);
+      return null;
+    }
+    unknownKeys(person, PERSON_FIELDS, `${at}.`, errors);
+    const line = (key) => readText(person[key], { at: `${at}.${key}`, max: SMALL_EVENT_LIMITS[key], errors });
+    const name = line('name');
+    if (!name) errors.push(`${at}.name: enter a name`);
+    return {
+      name,
+      role: line('role'),
+      organization: line('organization'),
+      bio: readText(person.bio, { at: `${at}.bio`, max: SMALL_EVENT_LIMITS.bio, lines: true, errors }),
+      photo: readImage(person.photo, { at: `${at}.photo`, errors }),
+      links: readLinks(person.links, { at: `${at}.links`, errors }),
+    };
+  });
+}
+
+/**
+ * Check and normalize one event's fields. The caller has already sanitized
+ * `description`, which is rich text; this module only measures it.
+ *
+ * @param {object} fields the merged fields as they will be stored
+ * @returns {{ ok: true, fields: object } | { ok: false, errors: string[] }}
+ */
+function validateSmallEventFields(fields) {
+  const errors = [];
+  const source = isPlainObject(fields) ? fields : {};
+  unknownKeys(source, SMALL_EVENT_FIELDS, '', errors);
+  const line = (key) => readText(source[key], { at: key, max: SMALL_EVENT_LIMITS[key], errors });
+
+  const title = line('title');
+  if (!title && !errors.some((error) => error.startsWith('title:'))) errors.push('title: enter a title');
+
+  const image = readImage(source.image, { at: 'image', errors });
+  const startsAt = readInstant(source.startsAt, { at: 'startsAt', errors });
+  const endsAt = readInstant(source.endsAt, { at: 'endsAt', errors });
+  if (startsAt && endsAt && endsAt <= startsAt) errors.push('endsAt: must be after the start');
+
+  const timezone = source.timezone ?? null;
+  if (timezone !== null && !isKnownTimeZone(timezone)) errors.push('timezone: choose a time zone');
+  const format = source.format ?? null;
+  if (format !== null && !EVENT_FORMATS.includes(format)) errors.push(`format: must be one of: ${EVENT_FORMATS.join(', ')}`);
+
+  const description = source.description ?? null;
+  if (description !== null && typeof description !== 'string') errors.push('description: must be text');
+  else if (description && description.length > SMALL_EVENT_LIMITS.description) {
+    errors.push(`description: use ${SMALL_EVENT_LIMITS.description} characters or fewer`);
+  }
+  const cancelled = source.cancelled ?? false;
+  if (typeof cancelled !== 'boolean') errors.push('cancelled: must be a boolean');
+
+  const out = {
+    title,
+    subtitle: line('subtitle'),
+    image,
+    alt: image ? line('alt') : null,
+    startsAt,
+    endsAt,
+    timezone,
+    format,
+    venueName: line('venueName'),
+    venueAddress: line('venueAddress'),
+    description: description || null,
+    people: readPeople(source.people, errors),
+    cancelled,
+  };
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, fields: out };
+}
+
+/**
+ * What an event still needs before a visitor can use its page.
+ *
+ * @param {object} event stored draft fields
+ * @returns {string[]}
+ */
+function smallEventPublishErrors(event) {
+  const errors = [];
+  if (!event?.startsAt) errors.push('startsAt: enter when the event starts');
+  if (!event?.endsAt) errors.push('endsAt: enter when the event ends');
+  if (!event?.timezone) errors.push('timezone: choose a time zone');
+  if (!event?.format) errors.push('format: choose online, in person or both');
+  if (['in_person', 'hybrid'].includes(event?.format) && !event.venueName) {
+    errors.push('venueName: enter where the event takes place');
+  }
+  if (event?.image && !event.alt) errors.push('alt: describe the image');
+  return errors;
+}
+
+module.exports = {
+  SMALL_EVENTS_COLLECTION,
+  SMALL_EVENT_FIELDS,
+  SMALL_EVENT_LIMITS,
+  EVENT_FORMATS,
+  smallEventSlugError,
+  validateSmallEventFields,
+  smallEventPublishErrors,
+};

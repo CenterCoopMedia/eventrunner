@@ -4,7 +4,7 @@ import { RETRY_DELAY_MS } from '../lib/retrySubscription.js';
 
 vi.unmock('./pendingCountsSource.js');
 const { subscribePendingCounts } = await import('./pendingCountsSource.js');
-const ALL = ['cmsContent', 'cmsPages', 'cmsSchedule', 'cmsOrganizations', 'cmsUpdates', 'cmsTimeline'];
+const ALL = ['cmsContent', 'cmsPages', 'cmsSchedule', 'cmsOrganizations', 'cmsUpdates', 'cmsTimeline', 'cmsEvents'];
 const counts = (changes = {}) => ({
   schemaVersion: 1,
   counts: Object.fromEntries(ALL.map((id) => [id, changes[id] ?? 0])),

@@ -212,6 +212,7 @@ const PUBLISHABLE_COLLECTIONS = Object.freeze([
   'cmsTimeline',
   'cmsUpdates',
   'cmsPages',
+  'cmsEvents',
 ]);
 
 /**

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * One server-maintained count for the six CMS draft collections (issue #287).
+ * One server-maintained count for the CMS draft collections (issue #287).
  * The admin shell listens to this document instead of downloading every dirty
  * draft. Draft status and its count always change in the same atomic write.
  */

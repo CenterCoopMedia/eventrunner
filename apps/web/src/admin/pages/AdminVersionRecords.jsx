@@ -53,6 +53,9 @@ const DEFAULT_COLLECTION = 'cmsContent';
 
 const SORTS = Object.freeze({ published: 'Most recently published', name: 'Name, A to Z' });
 
+// Small events join the picker with their editor (ADR 0012).
+const RECORD_TYPES = COLLECTION_CHOICES.filter(({ id }) => id !== 'cmsEvents');
+
 const count = (n) => n.toLocaleString('en-US');
 const nounFor = (choice, n) => (n === 1 ? choice.singular : choice.plural);
 
@@ -257,7 +260,7 @@ export default function AdminVersionRecords() {
             label="Content type"
             value={collection}
             onChange={(id) => writeParam('collection', id === DEFAULT_COLLECTION ? '' : id)}
-            options={COLLECTION_CHOICES.map((option) => ({ value: option.id, label: option.label }))}
+            options={RECORD_TYPES.map((option) => ({ value: option.id, label: option.label }))}
           />
         </div>
         <div className="min-w-0 grow basis-64">

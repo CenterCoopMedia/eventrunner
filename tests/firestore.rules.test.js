@@ -91,7 +91,7 @@ const ADMIN_READABLE = [
 ];
 
 /**
- * All six publishable collections from ADR §8.4 — the rules blocks are
+ * Every publishable collections from ADR §8.4 — the rules blocks are
  * hand-duplicated per collection, so the matrix below must pin every one.
  */
 const PUBLISHABLE = [
@@ -101,6 +101,7 @@ const PUBLISHABLE = [
   "cmsTimeline",
   "cmsUpdates",
   "cmsPages",
+  "cmsEvents",
 ];
 
 let testEnv;

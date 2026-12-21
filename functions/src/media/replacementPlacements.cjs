@@ -3,6 +3,7 @@
 const { THEME_LOGO_SLOTS, THEME_LOGO_ALT_MAX, THEME_MOTIF_ART_SLOTS } = require('shared/theme');
 const { storageObjectPath } = require('shared/venue');
 const { imageCaptionAssetId } = require('shared/imageCaption');
+const { SMALL_EVENTS_COLLECTION, SMALL_EVENT_LIMITS } = require('shared/smallEvent');
 const { galleryErrors } = require('../cms/blockTypes.cjs');
 const { TIMELINE_COLLECTION, validateTimelineFields } = require('../cms/timeline.cjs');
 
@@ -40,6 +41,13 @@ function imagePlacements(collection, id, doc) {
       break;
     case TIMELINE_COLLECTION:
       add(['image'], 'alt');
+      break;
+    case SMALL_EVENTS_COLLECTION:
+      add(['image'], 'alt');
+      if (Array.isArray(doc?.people)) {
+        // A photo is described by the person's name, which stays.
+        doc.people.forEach((_, index) => add(['people', index, 'photo']));
+      }
       break;
     case 'config':
       if (id === 'theme') {
@@ -182,6 +190,9 @@ function replaceImageFields({ collection, id, doc, expected, source, target, buc
         next.logoAlt = target.alt;
       }
     }
+  }
+  if (changed.includes('image') && collection === SMALL_EVENTS_COLLECTION && next.alt.length > SMALL_EVENT_LIMITS.alt) {
+    failed.push({ field: 'image', reason: `Use a replacement with at most ${SMALL_EVENT_LIMITS.alt} characters of alt text, or keep the current description.` });
   }
   if (changed.length > 0 && (collection === 'cmsContent' || collection === TIMELINE_COLLECTION)) {
     if (collection === TIMELINE_COLLECTION) {

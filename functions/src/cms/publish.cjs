@@ -31,6 +31,7 @@
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed } = require('../core/errors.cjs');
 const { confirmationVersion, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { SMALL_EVENTS_COLLECTION, smallEventPublishErrors } = require('shared/smallEvent');
 const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('./blockTypes.cjs');
 const { syncSectionContent } = require('./sectionVisibility.cjs');
 const { listDirty, publishDocs, remainingPublishIds, logAdminAction, isValidDocId, isAlreadyExistsError, draftStamp, isAlreadyLive, internals } = require('./store.cjs');
@@ -135,8 +136,9 @@ async function resolveRequest({ db }, body) {
  * written: a publish that cannot be right should not exist as a row to
  * resume.
  *
- * Only cmsSchedule has one today — a child session may not go live ahead of
- * its parent (schedule/sessions.cjs checkSchedulePublishSet). The draft
+ * A small event must be complete enough for a visitor to use its page: its
+ * draft may be saved half-filled (shared/smallEvent). A child session may
+ * not go live ahead of its parent (schedule/sessions.cjs checkSchedulePublishSet). The draft
  * world lets a child name a parent that is still a draft, which is correct
  * for editing and wrong the moment only the child is published: the live
  * schedule then carries a calling point whose service does not exist.
@@ -145,6 +147,14 @@ async function resolveRequest({ db }, body) {
  * @returns {Promise<string|null>} the refusal message, or null
  */
 async function structuralRefusal({ db }, request) {
+  const events = request?.[SMALL_EVENTS_COLLECTION];
+  if (Array.isArray(events) && events.length > 0) {
+    const drafts = db.collection(draftCollectionFor(SMALL_EVENTS_COLLECTION));
+    const snaps = await db.getAll(...events.map((id) => drafts.doc(id)));
+    const errors = snaps.filter((snap) => snap.exists).flatMap((snap) =>
+      smallEventPublishErrors(snap.data()).map((error) => `${snap.data().title}: ${error}`));
+    if (errors.length > 0) return errors.join('; ');
+  }
   const sessions = request?.cmsSchedule;
   if (!Array.isArray(sessions) || sessions.length === 0) return null;
   const verdict = await checkSchedulePublishSet({ db, docIds: sessions });

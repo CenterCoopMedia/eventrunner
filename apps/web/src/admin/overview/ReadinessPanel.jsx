@@ -25,7 +25,12 @@ const COLLECTIONS = Object.freeze([
   ['cmsOrganizations', 'Organizations', '/admin/organizations'],
   ['cmsTimeline', 'Timeline', '/admin/timeline'],
   ['cmsUpdates', 'Updates', '/admin/updates'],
+  ['cmsEvents', 'Small events'],
 ]);
+
+// A site that runs no small events (ADR 0012) has no row for them.
+const inUse = (content) => ([id]) => id !== 'cmsEvents'
+  || (content?.[id]?.published ?? 0) + (content?.[id]?.drafts ?? 0) > 0;
 
 const COLUMNS = Object.freeze([
   { id: 'collection', label: 'Content' },
@@ -41,10 +46,10 @@ const COLUMNS = Object.freeze([
  * @param {{ content: Record<string, { published: number, drafts: number }>|undefined, pending?: boolean }} props
  */
 export default function ReadinessPanel({ content, pending = false }) {
-  const rows = COLLECTIONS.map(([id, label, to]) => ({
+  const rows = COLLECTIONS.filter(inUse(content)).map(([id, label, to]) => ({
     id,
     cells: {
-      collection: <Link to={to} className="admin-readiness-link">{label}</Link>,
+      collection: to ? <Link to={to} className="admin-readiness-link">{label}</Link> : label,
       published: <Figure value={content?.[id]?.published} pending={pending} />,
       drafts: <Figure value={content?.[id]?.drafts} pending={pending} />,
     },
