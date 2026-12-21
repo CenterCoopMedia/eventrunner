@@ -3,12 +3,14 @@
 // phone and desktop widths, and the directory offers the same control; a missing or private target answers like a
 // stored report; only staff read the report, with every related feature
 // flag off; staff record "removed" through the existing removal endpoint,
-// recovering from a failed call; and an operator records "reversed". All
+// recovering from a failed call; and an operator records "reversed", or
+// reverses a removal from the attendee's record. A save the server refuses
+// (issue #1080) names the badge and keeps the other edits. All
 // identities and labels here are fictional emulator data; no email is sent.
 import fs from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import {
-  ADMIN_EMAIL, APP_BASE_URL, PROJECT_ID, adminAuth, adminDb, callFunction, ensureUser, idTokenFor, signIn,
+  ADMIN_EMAIL, APP_BASE_URL, PROJECT_ID, adminAuth, adminDb, callFunction, endTourAt, ensureUser, idTokenFor, signIn,
 } from './helpers.mjs';
 
 const TARGET_EMAIL = 'e2e-badge-target@example.test';
@@ -33,6 +35,23 @@ async function reportRead(token) {
 
 async function noHorizontalScroll(page) {
   return page.locator('html').evaluate((element) => element.scrollWidth <= element.getBoundingClientRect().width);
+}
+
+function watchShift() {
+  globalThis.__shift = { late: 0, input: 0 };
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) globalThis.__shift[entry.hadRecentInput ? 'input' : 'late'] += entry.value;
+  }).observe({ type: 'layout-shift', buffered: true });
+}
+
+async function slowNetwork(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+  // Chrome DevTools "Slow 4G".
+  await cdp.send('Network.emulateNetworkConditions', {
+    offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8,
+  });
 }
 
 test.describe.serial('custom badge reports', () => {
@@ -97,12 +116,12 @@ test.describe.serial('custom badge reports', () => {
         await Promise.all(rows.docs.map((entry) => entry.ref.delete()));
       }
     }
-    if (targetUid) {
-      const decisions = await db.collection('custom_badge_decisions').where('uid', '==', targetUid).get();
+    for (const uid of [targetUid, reporterUid].filter(Boolean)) {
+      const decisions = await db.collection('custom_badge_decisions').where('uid', '==', uid).get();
       await Promise.all(decisions.docs.map((entry) => entry.ref.delete()));
-      const logs = await db.collection('admin_logs').where('docPath', '==', `users/${targetUid}`).get();
+      const logs = await db.collection('admin_logs').where('docPath', '==', `users/${uid}`).get();
       await Promise.all(logs.docs.map((entry) => entry.ref.delete()));
-      await db.doc(`custom_badge_blocks/${targetUid}`).delete();
+      await db.doc(`custom_badge_blocks/${uid}`).delete();
     }
     for (const uid of [targetUid, reporterUid].filter(Boolean)) {
       await db.doc(`users/${uid}`).delete();
@@ -294,4 +313,75 @@ test.describe.serial('custom badge reports', () => {
     expect(reportRows.docs[0].data()).toMatchObject({ status: 'reversed' });
     expect((await db.doc(`custom_badge_blocks/${targetUid}`).get()).data().labels).toEqual([]);
   });
+
+  for (const [width, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
+    test(`an operator removes a badge and reverses it from the record without moving the page at ${width} width`, async ({ page }) => {
+      const own = `Record Label ${width}`;
+      await db.doc(`users/${targetUid}`).update({ customBadges: [own] });
+      await page.setViewportSize(viewport);
+      await signIn(page, ADMIN_EMAIL);
+      await endTourAt(page, '/admin/attendees');
+      await page.addInitScript(watchShift);
+      await page.goto('/admin/attendees');
+      await page.getByLabel('Search attendees', { exact: true }).fill(targetName);
+      await page.getByRole('button', { name: new RegExp(`^${targetName}`) }).filter({ visible: true }).first().click();
+      const record = page.getByRole('region', { name: `Record for ${targetName}` });
+      const item = record.getByRole('listitem').filter({ hasText: new RegExp(own, 'i') });
+
+      const opened = await page.evaluate(() => ({ ...globalThis.__shift }));
+      await slowNetwork(page);
+      await item.getByRole('button', { name: `Remove “${own}”`, exact: true }).click();
+      await item.getByRole('button', { name: `Remove “${own}”`, exact: true }).click();
+      await expect(item.getByText('Removed', { exact: true })).toBeVisible({ timeout: 30_000 });
+      const reverse = item.getByRole('button', { name: `Reverse removal of “${own}”`, exact: true });
+      await expect(reverse).toBeVisible();
+      expect((await db.doc(`custom_badge_blocks/${targetUid}`).get()).data().labels).toEqual([own.toLowerCase()]);
+      await fs.mkdir('test-results/admin-visual-evidence', { recursive: true });
+      await page.screenshot({ path: `test-results/admin-visual-evidence/custom-badge-record-${width}.png`, animations: 'disabled' });
+
+      // The reversal, by keyboard: the row changes in place and keeps focus.
+      const before = await page.evaluate(() => ({ ...globalThis.__shift }));
+      const height = (await item.boundingBox()).height;
+      await reverse.focus();
+      await page.keyboard.press('Enter');
+      await expect(item.getByText('Reversed', { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(reverse).toHaveCount(0);
+      expect(await item.evaluate((node) => node.contains(node.ownerDocument.activeElement))).toBe(true);
+      expect((await item.boundingBox()).height).toBe(height);
+      const after = await page.evaluate(() => ({ ...globalThis.__shift }));
+      test.info().annotations.push({ type: 'layout-shift', description: JSON.stringify({ width, opened, before, after }) });
+      expect(after.late - before.late).toBeLessThan(0.005);
+      expect((await db.doc(`custom_badge_blocks/${targetUid}`).get()).data().labels).toEqual([]);
+      expect(await noHorizontalScroll(page)).toBe(true);
+    });
+
+    test(`a refused badge save names the badge, keeps other edits and saves after a change at ${width} width`, async ({ page }) => {
+      await db.doc('config/features').set({ ...features, attendeeDirectory: true, customBadges: true });
+      const removed = `Gone ${width}`;
+      const accepted = `Kept ${width}`;
+      await db.doc(`users/${reporterUid}`).update({ customBadges: [removed], organization: 'Before' });
+      const staffRemoval = await callFunction('removeUserCustomBadge', { uid: reporterUid, badge: removed }, staffToken);
+      expect(staffRemoval.status).toBe(200);
+      await page.setViewportSize(viewport);
+      await signIn(page, REPORTER_EMAIL);
+      await page.goto('/profile');
+      const badge = page.getByLabel('Custom badge 1', { exact: true });
+      await expect(badge).toHaveValue('');
+      await page.getByLabel('Organization', { exact: true }).fill('Unsaved Desk');
+      // The browser does not know the removal, so the server refuses this save.
+      await badge.fill(removed.toUpperCase());
+      const save = page.getByRole('button', { name: 'Save profile', exact: true });
+      await save.click();
+      await expect(badge).toHaveAccessibleDescription(/^Event staff removed custom badge 1 from your profile/);
+      await expect(badge).toBeFocused();
+      await expect(page.getByLabel('Organization', { exact: true })).toHaveValue('Unsaved Desk');
+      expect((await db.doc(`users/${reporterUid}`).get()).data()).toMatchObject({ customBadges: [], organization: 'Before' });
+      expect(await noHorizontalScroll(page)).toBe(true);
+
+      await badge.fill(accepted);
+      await save.click();
+      await expect.poll(async () => (await db.doc(`users/${reporterUid}`).get()).data())
+        .toMatchObject({ customBadges: [accepted], organization: 'Unsaved Desk' });
+    });
+  }
 });

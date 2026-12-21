@@ -6,12 +6,14 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 let rowsCallback;
 let rowsErrorCallback;
+let blocksCallback;
 vi.mock('../adminSource.js', () => ({
   subscribeAdminCollection: (name, onNext, onError) => {
     if (name === 'users') {
       rowsCallback = onNext;
       rowsErrorCallback = onError;
     }
+    if (name === 'custom_badge_blocks') blocksCallback = onNext;
     return () => {};
   },
 }));
@@ -543,6 +545,16 @@ describe('AdminAttendees record and delete', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Record for Bo Reyes' })).toBeNull();
+  });
+
+  it('shows an account’s removed custom badges in its own record only', async () => {
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
+    await act(async () => blocksCallback([{ id: 'uid-bo', uid: 'uid-bo', labels: ['news nerd'] }]));
+    fireEvent.click(table().getByRole('button', { name: /^Bo Reyes/ }));
+    expect(within(screen.getByRole('dialog')).getByText('news nerd').closest('li')).toHaveTextContent('Removed');
+    fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
+    expect(within(screen.getByRole('dialog')).queryByText('news nerd')).toBeNull();
   });
 
   it('keeps unsaved past attendance when the record closes and opens again', async () => {

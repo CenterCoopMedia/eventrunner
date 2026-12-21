@@ -181,6 +181,10 @@ async function applyRemoveCustomBadge({
  * account's stored list is not changed. In one transaction with the block
  * document every save and removal reads.
  *
+ * A repeat of a reversal that is already stored gets the same success and
+ * adds no decision row. A report named with it that still says "removed"
+ * (the reversal was made from the attendee's record) is marked reversed.
+ *
  * @param {{ db: object, uid: string, badge: string, actor?: { uid?: string },
  *           reason?: string, reportId?: string|null, now?: () => Date }} args
  */
@@ -205,12 +209,21 @@ async function applyReverseCustomBadgeRemoval({
     if (mismatch) return mismatch;
     const labels = blockedLabels(blockSnap);
     if (!labels.includes(key)) {
-      return {
-        ok: false,
-        status: 404,
-        code: 'not-found',
-        message: 'That account has no current removal for this custom badge.',
-      };
+      const earlier = await tx.get(db.collection(DECISIONS)
+        .where('uid', '==', uid).where('label', '==', key).where('action', '==', 'reversed').limit(1));
+      if (earlier.empty) {
+        return {
+          ok: false,
+          status: 404,
+          code: 'not-found',
+          message: 'That account has no current removal for this custom badge.',
+        };
+      }
+      if (reportSnap?.exists && reportSnap.data()?.status === 'removed') {
+        tx.update(reportRef, dispositionFields('reversed', actor, now()));
+        return { ok: true, reversed: key };
+      }
+      return { ok: true, reversed: key, already: true };
     }
     const at = now();
     tx.set(blockRef, { uid, labels: labels.filter((label) => label !== key), updatedAt: at });
@@ -475,7 +488,7 @@ function createReverseUserCustomBadgeRemovalHandler({ db, auth, getConfig, now =
         : sendError(res, result.status, result.code, result.message);
     }
 
-    await logAdminAction({
+    if (!result.already) await logAdminAction({
       db,
       action: 'reverseUserCustomBadgeRemoval',
       docPath: `${USERS}/${uid}`,

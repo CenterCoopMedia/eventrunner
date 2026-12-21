@@ -243,6 +243,13 @@ export default function AdminAttendees() {
     );
   }, []);
 
+  // Folded labels each account may not save again (ADR 0011 section 4),
+  // read with the list so an opened record shows them from its first frame.
+  const [blockedBadges, setBlockedBadges] = useState(new Map());
+  useEffect(() => subscribeAdminCollection('custom_badge_blocks', (docs) => {
+    setBlockedBadges(new Map(docs.map((entry) => [entry.id, entry.labels])));
+  }), []);
+
   // Sorted by the name the row shows, so the list matches its "Name,
   // ascending" mark; unnamed accounts then go by email.
   const sorted = useMemo(() => {
@@ -560,6 +567,8 @@ export default function AdminAttendees() {
         >
           <AttendeeRecordPanel
             row={openRow}
+            blockedBadges={blockedBadges.get(openRow.id)}
+            isOperator={adminTier === 'operator'}
             registrationForm={registrationForm}
             answers={answersByUid.get(openRow.id) ?? []}
             deleteError={rowDeleteError?.uid === openRow.id ? rowDeleteError.error : null}

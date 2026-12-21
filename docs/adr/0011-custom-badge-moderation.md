@@ -25,9 +25,8 @@ numbers that code comments and tests cite.
    publishes none. An attendee can always remove their own labels.
 6. **Reporting.** Each public custom badge gets its own report control, independent of the
    feedback inbox. Staff review a report within one business day, and the same day during the
-   event. Until that control exists, a site with custom badges on shows the code-of-conduct
-   contact, else the support address, as its report route. Neither the control nor the interim
-   route is built yet; #1081 tracks both.
+   event. The badge section also shows the code-of-conduct contact, else the support address,
+   as a second route.
 
 ## Why
 
