@@ -13,7 +13,7 @@
  *     "Effective" lays `pendingEdits` over the record, because a speaker
  *     who has submitted a change for review has done their part.
  *   - Session description: each of the speaker's sessions whose
- *     `description` has readable text (shared/richText hasRichTextContent,
+ *     `description` has readable text (shared/richTextContent hasRichTextContent,
  *     so markup and whitespace alone do not count).
  *   - Materials: each of the speaker's sessions with at least one pending
  *     or approved material. A rejected material does not count. This is the
