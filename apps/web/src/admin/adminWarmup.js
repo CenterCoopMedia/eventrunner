@@ -32,7 +32,7 @@ export const SECTION_WRITES = new Map([
   ['announcements', ['saveAnnouncement', 'deleteAnnouncement', 'announcementMessages', 'sendAnnouncementTest', 'sendAnnouncementEmail', 'removeEmailSuppression']],
   ['import', ['importRecordsCsv']],
   ['live-updates', ['saveLiveUpdate', 'deleteLiveUpdate', 'updateFeatures']],
-  ['attendees', ['updateAttendee', 'removeUserCustomBadge', 'deleteAttendee']],
+  ['attendees', ['updateAttendee', 'removeUserCustomBadge', 'reverseUserCustomBadgeRemoval', 'deleteAttendee']],
   ['change-requests', ['submitChangeRequest', 'updateChangeRequestStatus', 'saveChangeRequestOutcome', 'deleteChangeRequest', 'retryChangeRequestNotice', 'saveChangeRequestNoticeSettings', 'updateFeatures']],
 ]);
 
