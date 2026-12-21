@@ -160,6 +160,14 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // event_private/{eventId}: the meeting link and joining notes of a small
+    // event. Staff only, and apart from the event so publishing never copies
+    // it. Written only by saveEventMeeting (events/meeting.cjs).
+    match /event_private/{eventId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // Site-wide messages. The canonical row is admin-readable so staff can
     // see scheduled and ended copy. A public get is allowed only inside
     // the window. A public list is not, because rules cannot prove a

@@ -62,6 +62,8 @@ const ADMIN_READABLE = [
   { path: "speakers/spk-tier", tier: "admin" },
   // A speaker's private logistics answers (ADR 0008 §3): staff only.
   { path: "speaker_logistics/spk-tier", tier: "admin" },
+  // A small event's meeting link: staff only.
+  { path: "event_private/event-tier", tier: "admin" },
   // Registration answers (ADR 0008 §4): staff, plus the ticket holder below.
   { path: "ticket_answers/t-tier", tier: "admin" },
   { path: "feedback/f-tier", tier: "admin" },
@@ -212,6 +214,7 @@ beforeAll(async () => {
       uid: null,
     });
     await setDoc(doc(db, "ticket_answers/t-tier"), { ticketId: "t-tier", uid: "tier-holder", answers: {} });
+    await setDoc(doc(db, "event_private/event-tier"), { joinUrl: "https://example.org/meet", joinNotes: null, revision: 1 });
     await setDoc(doc(db, "speaker_logistics/spk-tier"), {
       speakerId: "spk-tier",
       travel: "Train",
@@ -1734,6 +1737,20 @@ describe("speakers canonical store and speakers_public projection (ADR 0001, dec
     await assertSucceeds(getDoc(doc(admin(), "speaker_logistics/spk-1")));
     await assertFails(setDoc(doc(admin(), "speaker_logistics/spk-1"), { travel: "Car" }));
     await assertFails(setDoc(doc(attendee("speaker-1"), "speaker_logistics/spk-1"), { travel: "Car" }));
+  });
+
+  it("keeps a published event's meeting link from everyone but staff, and refuses every client write", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "cmsEvents/webinar"), { title: "Webinar", visible: true });
+      await setDoc(doc(ctx.firestore(), "event_private/webinar"), { joinUrl: "https://example.org/meet", joinNotes: null, revision: 1 });
+    });
+    await assertSucceeds(getDoc(doc(anon(), "cmsEvents/webinar")));
+    for (const db of [anon(), nonAdmin(), attendee("attendee-ada")]) {
+      await assertFails(getDoc(doc(db, "event_private/webinar")));
+      await assertFails(getDocs(collection(db, "event_private")));
+    }
+    await assertSucceeds(getDoc(doc(admin(), "event_private/webinar")));
+    await assertFails(setDoc(doc(admin(), "event_private/webinar"), { joinUrl: "https://example.org/other" }));
   });
 
   it("allows anyone to read the public projection", async () => {

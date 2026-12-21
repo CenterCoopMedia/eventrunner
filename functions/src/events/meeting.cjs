@@ -1,0 +1,120 @@
+'use strict';
+
+/**
+ * How people join a small event: the meeting link and any passcode or
+ * dial-in text.
+ *
+ * PRIVATE. The event itself is public in full once it is published, so these
+ * two fields live apart from it in `event_private/{event id}`. Staff read
+ * that record through the rules and only this endpoint writes it. The event
+ * must exist, and deleting it deletes this record in the same transaction
+ * (cms/content.cjs): a new event at the same address must not hand out the
+ * old meeting link.
+ *
+ * The link goes to people who sign up, by email. It takes effect when it is
+ * saved, with no draft: a visitor never sees it on the page.
+ *
+ * STALE EDITS. A save names the revision that it started from, so an editor
+ * left open cannot replace a newer link. Sending the stored values again
+ * succeeds and writes nothing, so a repeated submit is safe.
+ */
+
+const { requireAdmin } = require('../core/auth.cjs');
+const {
+  sendError, badRequest, notFound, methodNotAllowed, internal,
+} = require('../core/errors.cjs');
+const { SMALL_EVENTS_COLLECTION, smallEventSlugError } = require('shared/smallEvent');
+const { safeUrlHref } = require('shared/urlSafety');
+const { draftCollectionFor } = require('../cms/blockTypes.cjs');
+
+const EVENT_PRIVATE = 'event_private';
+const ADMIN_LOGS = 'admin_logs';
+const MAX_URL_LENGTH = 2000;
+const MAX_NOTES_LENGTH = 1000;
+
+/** @param {unknown} body */
+function readMeetingRequest(body) {
+  const source = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  if (smallEventSlugError(source.eventId)) return { ok: false, message: 'eventId: must be an event address.' };
+  if (!Number.isSafeInteger(source.expectedRevision) || source.expectedRevision < 0) {
+    return { ok: false, message: 'expectedRevision: must be the revision the edit started from.' };
+  }
+  const text = (key) => (source[key] === undefined || source[key] === null ? '' : source[key]);
+  const [url, notes] = [text('joinUrl'), text('joinNotes')];
+  if (typeof url !== 'string' || typeof notes !== 'string') return { ok: false, message: 'The meeting details must be text.' };
+  const joinUrl = url.trim() ? safeUrlHref(url.trim()) : null;
+  if (url.trim() && (!joinUrl || joinUrl.length > MAX_URL_LENGTH)) {
+    return { ok: false, message: 'joinUrl: must start with http:// or https://' };
+  }
+  const joinNotes = notes.replace(/\r\n?/g, '\n').trim() || null;
+  if (joinNotes && joinNotes.length > MAX_NOTES_LENGTH) {
+    return { ok: false, message: `joinNotes: use ${MAX_NOTES_LENGTH.toLocaleString('en-US')} characters or fewer` };
+  }
+  return { ok: true, eventId: source.eventId, expectedRevision: source.expectedRevision, joinUrl, joinNotes };
+}
+
+/** @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps */
+function createSaveEventMeetingHandler({ db, auth, getConfig, now = Date.now, log = console }) {
+  return async function saveEventMeeting(req, res) {
+    if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
+    const request = readMeetingRequest(req.body);
+    if (!request.ok) return badRequest(res, request.message);
+
+    const { eventId, joinUrl, joinNotes } = request;
+    const ref = db.collection(EVENT_PRIVATE).doc(eventId);
+    let outcome;
+    try {
+      outcome = await db.runTransaction(async (tx) => {
+        const [live, draft, snap] = await Promise.all([
+          tx.get(db.collection(SMALL_EVENTS_COLLECTION).doc(eventId)),
+          tx.get(db.collection(draftCollectionFor(SMALL_EVENTS_COLLECTION)).doc(eventId)),
+          tx.get(ref),
+        ]);
+        if (!live.exists && !draft.exists) return { code: 'missing' };
+        const stored = snap.exists ? snap.data() : { joinUrl: null, joinNotes: null, revision: 0 };
+        if (stored.joinUrl === joinUrl && stored.joinNotes === joinNotes) return { revision: stored.revision };
+        if (stored.revision !== request.expectedRevision) return { code: 'changed' };
+        const at = new Date(now());
+        const revision = stored.revision + 1;
+        tx.set(ref, { joinUrl, joinNotes, revision, updatedAt: at, updatedBy: gate.uid });
+        // The audit row names the event and never the link.
+        tx.set(db.collection(ADMIN_LOGS).doc(), {
+          action: 'save-event-meeting', docPath: `${EVENT_PRIVATE}/${eventId}`, uid: gate.uid, email: gate.email, at,
+        });
+        return { revision };
+      });
+    } catch (err) {
+      log.error('saveEventMeeting failed', err);
+      return internal(res, 'The meeting details were not saved. Try again in a moment.');
+    }
+    if (outcome.code === 'missing') return notFound(res, 'This event was deleted.');
+    if (outcome.code === 'changed') {
+      return sendError(res, 409, 'meeting-changed', 'These meeting details changed in another window. Copy your text, then reload the page.');
+    }
+    return res.status(200).json({ joinUrl, joinNotes, revision: outcome.revision });
+  };
+}
+
+/** Deployable exports. */
+function buildHandlers() {
+  const { onRequest } = require('../core/onRequest.cjs');
+  const { withEventCors } = require('../core/http.cjs');
+  const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
+  return {
+    saveEventMeeting: onRequest({ region }, withEventCors(async (req, res) => {
+      const { getDb } = require('../core/firestore.cjs');
+      const { getAuth } = require('firebase-admin/auth');
+      const { getEventConfig } = require('../core/config.cjs');
+      const db = getDb();
+      await createSaveEventMeetingHandler({ db, auth: getAuth(), getConfig: () => getEventConfig({ db }) })(req, res);
+    }, ['POST'])),
+  };
+}
+
+module.exports = {
+  get handlers() { return buildHandlers(); },
+  createSaveEventMeetingHandler,
+  EVENT_PRIVATE,
+};
