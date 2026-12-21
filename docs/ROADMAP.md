@@ -131,13 +131,13 @@ A client signs up, answers plain questions, connects Stripe or Eventbrite with a
 
 ## Organization sites and small events ([ADR 0012](adr/0012-organization-sites.md)) — in progress
 
-An organization runs its webinars, workshops and trainings on the same site and in the same admin as its conference. The tracking issue is [#680](https://github.com/CenterCoopMedia/eventrunner/issues/680).
+An organization has one site for its profile, webinars, workshops and trainings. Each conference keeps its own site and shows on the organization site as a link. The tracking issue is [#680](https://github.com/CenterCoopMedia/eventrunner/issues/680).
 
 - [ ] Small event page (#682)
 - [ ] Free sign-up and meeting link delivery (#683)
 - [ ] Organizer profile and event list (#684)
 - [ ] One admin for every event (#685)
-- [ ] Start a site with no conference from the console (#686)
+- [ ] Start an organization site from the console (#686)
 - [ ] Plans and data retention (#687, #675). Each needs an owner decision first.
 - [ ] Move existing conference sites (#688). This is last, and each client's move is approved separately.
 

@@ -3,8 +3,8 @@
 ## Decision
 
 A client gets an event site through a client console, with no manual step by the client or the
-hosting team. One signup link builds one site in its own Firebase project. The client adds small
-events to that site from its admin, and a second conference needs a second link
+hosting team. One signup link builds one site in its own Firebase project: a conference site or
+an organization site. Each further conference needs its own link
 ([ADR 0012](0012-organization-sites.md)).
 
 - **A separate console project.** The console is its own Firebase project with its own config,
