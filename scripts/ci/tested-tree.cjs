@@ -74,4 +74,39 @@ async function findTestedRun({ tree, selected, listRuns, listJobs, treeOf }) {
   return null;
 }
 
-module.exports = { TIER_JOBS, findTestedRun, requiredJobs };
+/**
+ * The tiers a push to main need not run again (#2219), by the run that passed
+ * them, or null when no successful merge-queue run tested this exact commit.
+ * A tier counts when one successful merge-queue or pull request run that
+ * tested this tree passed every job of the tier's full form. A merge-queue
+ * run that reused a pull request run skipped its jobs, so that pull request
+ * run proves them. The queue selects tiers by changed paths, so the push still
+ * runs every tier no run of this tree passed.
+ *
+ * @param {{ commit: string, tree: string,
+ *   listRuns: (event: 'merge_group' | 'pull_request') => Promise<object[]>,
+ *   listJobs: (runId: number) => Promise<object[]>,
+ *   treeOf: (commit: string) => Promise<string> }} input
+ * @returns {Promise<Map<string, object> | null>}
+ */
+async function reusedTiers({ commit, tree, listRuns, listJobs, treeOf }) {
+  if (!/^[0-9a-f]{40}$/.test(commit) || !/^[0-9a-f]{40}$/.test(tree)) throw new Error('commit and tree must be full SHAs');
+  const queued = (await listRuns('merge_group')).filter((run) =>
+    run.event === 'merge_group' && run.conclusion === 'success' && run.head_sha === commit);
+  if (queued.length === 0) return null;
+  const proved = (await listRuns('pull_request')).filter((run) =>
+    run.event === 'pull_request' && run.conclusion === 'success' && run.head_commit?.tree_id === tree);
+  const reused = new Map();
+  const full = { e2eConsoleOnly: 'false' };
+  for (const run of [...queued, ...proved]) {
+    const jobs = await listJobs(run.id);
+    const tested = testedCommit(jobs);
+    if (!tested || await treeOf(tested) !== tree) continue;
+    for (const [tier, names] of Object.entries(TIER_JOBS)) {
+      if (!reused.has(tier) && passedEvery(jobs, names(full))) reused.set(tier, run);
+    }
+  }
+  return reused;
+}
+
+module.exports = { TIER_JOBS, findTestedRun, requiredJobs, reusedTiers };

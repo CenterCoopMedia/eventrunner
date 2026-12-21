@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { TIER_JOBS, findTestedRun, requiredJobs } = require('./tested-tree.cjs');
+const { TIER_JOBS, findTestedRun, requiredJobs, reusedTiers } = require('./tested-tree.cjs');
 
 const TREE = 'a'.repeat(40);
 const OTHER_TREE = 'b'.repeat(40);
@@ -110,4 +110,39 @@ test('every tier job name matches the CI workflow', () => {
   assert.ok(workflow.includes("'Console E2E on emulators'"));
   assert.ok(workflow.includes('    name: Classify changed paths\n'));
   assert.ok(workflow.includes('      - name: Check out ${{ github.sha }}\n'));
+});
+
+// A main push of COMMIT, whose tree is TREE.
+const COMMIT = 'd'.repeat(40);
+const queueRun = (id, overrides = {}) => run(id, TREE, { event: 'merge_group', head_sha: COMMIT, ...overrides });
+const testedAt = (commit, ...names) => [changesJob(commit), ...names.map((name) => ({ name, conclusion: 'success' }))];
+const pushTreeOf = async (commit) => (commit === COMMIT || commit === TESTED ? TREE : OTHER_TREE);
+const reuse = (runs, jobs) => reusedTiers({
+  commit: COMMIT, tree: TREE, listRuns: async (event) => runs.filter((candidate) => candidate.event === event),
+  listJobs: async (id) => jobs[id] ?? [], treeOf: pushTreeOf,
+});
+
+test('a push with no passed merge-queue run of its exact commit runs every tier', async () => {
+  const jobs = { 1: testedAt(COMMIT, 'Lint'), 2: testedAt(COMMIT, 'Lint'), 3: testedAt(TESTED, 'Lint') };
+  assert.equal(await reuse([queueRun(1, { head_sha: 'e'.repeat(40) }), queueRun(2, { conclusion: 'failure' }), run(3, TREE)], jobs), null);
+});
+
+test('a push skips the tiers its queue run passed and runs the rest', async () => {
+  const reused = await reuse([queueRun(1)], { 1: testedAt(COMMIT, 'Lint', 'Web build', ...E2E_SHARDS.slice(0, 3)) });
+  // Three of four e2e shards do not prove the suite.
+  assert.deepEqual([...reused.keys()], ['lint', 'build']);
+  assert.equal(reused.get('lint').id, 1);
+});
+
+test('a queue run that reused a pull request run counts that run\'s jobs', async () => {
+  const jobs = { 1: testedAt(COMMIT), 2: testedAt(TESTED, ...E2E_SHARDS), 3: testedAt('f'.repeat(40), 'Lint') };
+  const reused = await reuse([queueRun(1), run(2, TREE), run(3, TREE)], jobs);
+  // Run 3 tested another tree, though its head tree matches.
+  assert.deepEqual([...reused.keys()], ['e2e']);
+  assert.equal(reused.get('e2e').id, 2);
+});
+
+test('console-only e2e does not prove the full suite for a push', async () => {
+  const reused = await reuse([queueRun(1)], { 1: testedAt(COMMIT, 'Console E2E on emulators') });
+  assert.deepEqual([...reused.keys()], []);
 });
