@@ -94,7 +94,6 @@ import RegistrationAction from './RegistrationAction.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { isChunkLoadError, recoverChunk } from '../lib/chunkReload.js';
 import DemoBanner from './DemoBanner.jsx';
-import AnnouncementBanners from './AnnouncementBanners.jsx';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useMediaQuery } from '../lib/viewport.js';
@@ -128,6 +127,9 @@ const LanguageChoice = optionalOnDemand(() => import('./LanguageChoice.jsx'), 'l
 // beside first paint instead of inside it. It sits outside the page error
 // boundary, so a failed load renders nothing.
 const BackToTop = optionalOnDemand(() => import('./BackToTop.jsx'), 'back-to-top control');
+// A notice draws only once the live announcements arrive, which is after
+// first paint, so its code loads beside the page (#1731).
+const AnnouncementBanners = optionalOnDemand(() => import('./AnnouncementBanners.jsx'), 'announcement notices');
 const FeedbackModal = lazy(() => import('./FeedbackModal.jsx'));
 const ChangeRequestModal = lazy(() => import('./ChangeRequestModal.jsx'));
 // Import account code only when this signed-in reader has browser saves.
@@ -761,7 +763,7 @@ export default function Layout() {
           {available.length > 1 ? <Suspense fallback={null}><LanguageChoice /></Suspense> : null}
         </div>
       </header>
-      <AnnouncementBanners />
+      <Suspense fallback={null}><AnnouncementBanners /></Suspense>
       {navPlacement === 'side' ? (
         // The rail and the page it serves share one stage, so the nav
         // sits at the leading edge of the page rather than at the edge of
