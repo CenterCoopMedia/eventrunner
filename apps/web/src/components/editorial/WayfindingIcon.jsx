@@ -19,7 +19,8 @@
 // fail in dark mode; a url() fill would do the same.
 
 /**
- * Sign → the class that carries its drawing.
+ * Sign → the class that carries its drawing. These are the only four signs
+ * (public/icons/wayfinding/README.md).
  *
  * Written out rather than built from the name: Tailwind tree-shakes
  * anything in `@layer components` whose class name it cannot find as a
@@ -27,21 +28,18 @@
  * template literal is not one. An icon whose mask was purged would paint as
  * a solid square of ink.
  */
-const ICON_CLASS = Object.freeze({
+export const WAYFINDING_ICONS = Object.freeze({
   venue: 'wayfinding-icon--venue',
   transit: 'wayfinding-icon--transit',
   walk: 'wayfinding-icon--walk',
   'step-free': 'wayfinding-icon--step-free',
 });
 
-/** The four signs, and the only four (public/icons/wayfinding/README.md). */
-export const WAYFINDING_ICONS = Object.freeze(Object.keys(ICON_CLASS));
-
 /**
  * @param {{ name: string, className?: string }} props
  */
 export default function WayfindingIcon({ name, className = '' }) {
-  const iconClass = ICON_CLASS[name];
+  const iconClass = WAYFINDING_ICONS[name];
   if (!iconClass) return null;
   return (
     <span

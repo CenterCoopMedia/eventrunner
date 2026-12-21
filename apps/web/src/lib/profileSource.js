@@ -26,9 +26,9 @@ import { loadFirebase, subscribeToFirebase } from './firebaseLoader.js';
 import {
   afterServerConfirms,
   SERVER_CONFIRMATION,
-  subscribeWithFallback,
   subscribeWithRetry,
 } from './retrySubscription.js';
+import { subscribeWithFallback } from './fallbackSubscription.js';
 import { IS_DEMO } from './demoMode.js';
 import { demoAttendees } from './demoCommunity.js';
 

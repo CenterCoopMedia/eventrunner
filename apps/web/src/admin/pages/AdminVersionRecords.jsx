@@ -38,16 +38,31 @@ import { useAdminRecords } from '../useAdminRecords.js';
 import { useAdminVersions } from '../useAdminVersions.js';
 import {
   COLLECTION_CHOICES,
-  DEFAULT_COLLECTION,
   collectionChoice,
   formatPublishedAt,
-  removedVersionRecords,
   toMillis,
 } from '../versionHistory.js';
 
 import AdminIconControl from '../components/AdminIconControl.jsx';
 import { versionRecordName, versionRecordPath } from './versionDisplay.js';
 import { available } from '../../lib/modalFocus.js';
+
+/** The collection the list opens on when the URL names none it knows. */
+const DEFAULT_COLLECTION = 'cmsContent';
+
+/** Newest saved version for each record absent from both live and drafts. */
+function removedVersionRecords(collection, versions, currentRows) {
+  const current = new Set(currentRows.filter((row) => row.current).map((row) => row.id));
+  const latest = new Map();
+  const prefix = `${collection}/`;
+  for (const entry of versions) {
+    if (typeof entry.docPath !== 'string' || !entry.docPath.startsWith(prefix)) continue;
+    const id = entry.docPath.slice(prefix.length);
+    if (!id || id.includes('/') || current.has(id)) continue;
+    if (!latest.has(id) || entry.revision > latest.get(id).revision) latest.set(id, { ...entry, id });
+  }
+  return [...latest.values()];
+}
 
 const SORTS = Object.freeze({ published: 'Most recently published', name: 'Name, A to Z' });
 

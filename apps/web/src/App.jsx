@@ -78,7 +78,8 @@ function ContentGate({ children }) {
     <ContentProvider readSource={readSource} pathname={pathname} search={search} publicTools={IS_DEMO || features.webmcpPublic === true}
       languageNeedsSchedule={features.schedule && mayHaveSpanish(eventConfig)}>
       <LiveDataSignal />
-      <FieldVitals />
+      {/* The demo sends no measurements (lib/fieldVitals.js). */}
+      {IS_DEMO ? null : <FieldVitals />}
       {children}
     </ContentProvider>
   );
@@ -126,7 +127,8 @@ export default function App() {
             <PublicLanguageProvider>
               <ToastProvider>
                 <ScrollReset />
-                <ProfileSetupRedirect />
+                {/* The demo has no accounts (lib/demoMode.js). */}
+                {IS_DEMO ? null : <ProfileSetupRedirect />}
                 <RouteTitle />
                 <AppRoutes />
               </ToastProvider>

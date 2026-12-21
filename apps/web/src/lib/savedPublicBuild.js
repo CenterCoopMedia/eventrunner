@@ -15,7 +15,8 @@ export function reloadPublicPageFromNetwork() {
   else globalThis.location.replace(url);
 }
 
-const confirmations = new Map();
+/** Each dataset's last server read; lib/stalePublicReads.js judges its age. */
+export const confirmations = new Map();
 
 export function recordPublicRead(dataset, status) {
   if (!readSavedPublicBuild()) return;
@@ -24,13 +25,4 @@ export function recordPublicRead(dataset, status) {
   else if (status === 'interrupted' && confirmations.has(dataset)) {
     confirmations.set(dataset, { ...confirmations.get(dataset), current: false });
   }
-}
-
-export function hasStalePublicReads(datasets, now = Date.now()) {
-  return datasets.some((dataset) => {
-    const { at, current } = confirmations.get(dataset) ?? {};
-    // A server-backed listener remains current until it reports a cached
-    // result or loses its subscription. Age applies to a last-known read.
-    return !Number.isFinite(at) || at > now || (!current && now - at >= 300_000);
-  });
 }

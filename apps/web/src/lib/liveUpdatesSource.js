@@ -20,9 +20,9 @@ import { subscribeToFirebase } from './firebaseLoader.js';
 import {
   afterServerConfirms,
   SERVER_CONFIRMATION,
-  subscribeWithFallback,
   subscribeWithRetry,
 } from './retrySubscription.js';
+import { subscribeWithFallback } from './fallbackSubscription.js';
 
 const RECENT_CAP = 20;
 // Generous rather than "unlimited" — a runaway pinned count is an operator

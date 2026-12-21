@@ -36,23 +36,13 @@ import { isPublicPage } from 'shared/page';
 // Where each block type keeps a link, and what goes when the link leads
 // nowhere. A button or a link IS its link, so the whole block goes. A
 // banner (#1453) is a heading and text with a button, so only the button
-// goes and the banner stays.
-const BLOCK_LINKS = Object.freeze({
+// goes and the banner stays. The editor warns on the same `field` the public
+// site filters.
+export const BLOCK_LINKS = Object.freeze({
   cta: { field: 'url' },
   link_group: { field: 'url' },
   banner: { field: 'buttonUrl', drop: ['buttonLabel', 'buttonUrl'] },
 });
-
-/**
- * The field a block type keeps its link in, or null. The editor warns on
- * the same field the public site filters.
- *
- * @param {unknown} blockType
- * @returns {string|null}
- */
-export function blockLinkField(blockType) {
-  return typeof blockType === 'string' && Object.hasOwn(BLOCK_LINKS, blockType) ? BLOCK_LINKS[blockType].field : null;
-}
 
 /**
  * The `config/features` key that is off and that `url` needs, or null.

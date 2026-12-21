@@ -28,7 +28,7 @@ import MapBlock from '../../components/blocks/MapBlock.jsx';
 import CtaBlock from '../../components/blocks/CtaBlock.jsx';
 import { BUTTON_TEXT_COLORS_FOR, resolveButtonStyle } from 'shared/buttonStyle';
 import { usePublicThemeScope } from '../usePublicThemeScope.js';
-import { blockLinkField, leadsToNoPublicPage, switchedOffSectionFor } from '../../lib/linkTargets.js';
+import { BLOCK_LINKS, leadsToNoPublicPage, switchedOffSectionFor } from '../../lib/linkTargets.js';
 import { featureLabel } from '../featureChoices.js';
 import { useAdminApi } from '../adminApi.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
@@ -194,7 +194,7 @@ function ButtonPreview({ values }) {
  * @returns {string|undefined}
  */
 function linkTargetWarning(blockTypeId, fieldId, value, features, pageRows) {
-  if (fieldId !== blockLinkField(blockTypeId)) return undefined;
+  if (fieldId !== BLOCK_LINKS[blockTypeId]?.field) return undefined;
   // A banner keeps its words and loses only its button (lib/linkTargets.js).
   const thing = blockTypeId === 'banner' ? 'button' : 'link';
   const url = typeof value === 'string' ? value.trim() : value;
