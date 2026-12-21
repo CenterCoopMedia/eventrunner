@@ -13,15 +13,13 @@
 4. **The `events` feature makes a site an organization site.** It is off by default, so an existing
    site changes only when it is moved on purpose.
 5. **Small events are one publishable collection, `cmsEvents`**, under the draft, publish, history
-   and restore model of [ADR 0001](0001-event-platform-v1.md), decision 4, with the page address as
-   the document id.
+   and restore model of [ADR 0001](0001-event-platform-v1.md), decision 4.
 6. **Private facts live outside the event document.** The meeting link and the sign-ups have their
    own collections.
 7. **The organization is the "organizer"** in code, admin copy and public copy. "Organization"
    keeps its two present meanings: a sponsor or partner on the event site, and the client account
    in the console.
 8. **People on a small event are stored on that event.** They are not records in `speakers`.
-9. **Owner and Editor cover the whole site.** There are no per-event roles.
 
 ## Why
 
@@ -64,5 +62,5 @@ structured data, and bring approval, invitations and a portal that a small event
 - **One shared site for many organizations.** Rejected: it gives up the boundary between clients.
 - **Small events as pages.** Rejected: a page has no start time, so it cannot move from upcoming
   to past, close its sign-up or send a reminder.
-- **A generated id with the address as a field.** Rejected: uniqueness would need its own index
-  document. An organization's address is already its document id.
+- **A role for each event.** Rejected: the events of one organization share their staff, so a
+  boundary between them protects nobody and adds a second access list to keep.
