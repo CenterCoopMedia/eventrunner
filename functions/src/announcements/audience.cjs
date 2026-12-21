@@ -2,30 +2,42 @@
 
 /**
  * Who an announcement email goes to (issue #202), resolved on the server
- * from private account records (`users/{uid}`), never from the public
- * directory projection and never from a list the browser sends.
+ * from private records, never from the public directory projection and
+ * never from a list the browser sends. Every bulk attendee or speaker
+ * mailing resolves here: announcements, the scheduled attendee reminders
+ * and their next-run counts.
  *
- * Each audience is a rule over fields the server owns:
+ * Each audience is a rule over records the server owns (#1777):
  *
- *   registered  registrationStatus 'approved' or 'ticketed': people with
- *               attendee access, and people who claimed a ticket and wait
- *               for approval. Both registered for this event.
- *   approved    registrationStatus 'approved' only.
- *   speakers    accounts linked to a speaker record (speakerId set).
+ *   registered  everyone registered for this event: accounts with
+ *               registrationStatus 'approved' or 'ticketed', and every
+ *               valid ticket, claimed or not, with or without an account.
+ *   approved    accounts with registrationStatus 'approved' only.
+ *   speakers    accounts linked to a speaker record (speakerId set), and
+ *               every speaker record that is published ('approved') or
+ *               linked ('accepted'), with or without an account.
+ *
+ * A claimed ticket and a linked speaker record go to their account's
+ * address, so one person gets one copy when the ticket or the record names
+ * another address. Addresses are compared trimmed and lowercased, and each
+ * address gets one copy, however many accounts, tickets and speaker records
+ * share it.
  *
  * An Owner's or an Editor's account (role 'site_team', issue #1850) runs
  * the site and is not an attendee, so it is in neither attendee audience,
- * the same rule the event figures and the Attendees page apply (#2000).
- * Every attendee mailing resolves here, the reminders included. A site
- * team account linked to a speaker record is still in `speakers`.
+ * the same rule the event figures and the Attendees page apply (#2000),
+ * and a ticket at its address does not add it. A site team account linked
+ * to a speaker record is still in `speakers`.
  *
- * A revoked account is never in an audience. An account with no usable
- * address is left out and counted. Addresses are compared lowercased and
- * each address gets one copy, however many accounts share it. Every
- * address with a suppression record (an unsubscribe) is left out and
- * counted, so the count the composer confirms is the count that is sent.
- * Account creation alone is not in any audience: a pending account has
- * not registered.
+ * A revoked account is never in an audience, nor is its address through a
+ * ticket or a speaker record. An entry with no usable address is left out
+ * and counted. Every address with a suppression record (an unsubscribe) is
+ * left out and counted, wherever the address came from, so the count the
+ * composer confirms is the count that is sent. Account creation alone is
+ * not in any audience: a pending account has not registered.
+ *
+ * Language: the account's saved language, else the language the ticket's
+ * order was placed in, else the event default.
  */
 
 const { normalizeEmail, suppressionIdFor, readSuppressedIds, internals: suppressionInternals } = require('./suppression.cjs');
@@ -34,15 +46,22 @@ const { SITE_TEAM } = require('../users/lifecycle.cjs');
 
 const { EMAIL_RE } = suppressionInternals;
 
+const TICKETS = 'tickets';
+const ORDERS = 'ticket_orders';
+const SPEAKERS = 'speakers';
+/** Speaker records in the audience: published, or linked to an account. */
+const SPEAKER_STATUSES = Object.freeze(['approved', 'accepted']);
+
 /** The most recipients one send may freeze on its record. */
 const MAX_AUDIENCE = 5000;
 
 const AUDIENCES = Object.freeze({
   registered: Object.freeze({
     label: 'Registered attendees',
-    description: 'Approved attendees and people who claimed a ticket. Owner and Editor accounts are left out.',
-    empty: 'Nobody is approved or holds a claimed ticket yet. Approve people on the Attendees page, or choose another audience.',
+    description: 'Approved attendees and every valid ticket holder, with or without an account. Owner and Editor accounts are left out.',
+    empty: 'Nobody is approved or holds a valid ticket yet. Approve people on the Attendees page, or choose another audience.',
     statuses: Object.freeze(['approved', 'ticketed']),
+    tickets: true,
   }),
   approved: Object.freeze({
     label: 'Approved attendees',
@@ -52,8 +71,8 @@ const AUDIENCES = Object.freeze({
   }),
   speakers: Object.freeze({
     label: 'Speakers',
-    description: 'Accounts linked to a speaker profile.',
-    empty: 'No speaker has signed in to their speaker profile yet. Invite speakers on the Speakers page, or choose another audience.',
+    description: 'Published speakers and speakers linked to an account.',
+    empty: 'No speaker is published or linked to an account yet. Add speakers on the Speakers page, or choose another audience.',
     speakers: true,
   }),
 });
@@ -75,40 +94,108 @@ class AudienceError extends Error {
   }
 }
 
+function usableEmail(value) {
+  const email = normalizeEmail(value);
+  return email && email.length <= 320 && EMAIL_RE.test(email) ? email : null;
+}
+
+/** Every order language a ticket names, read only when the send needs it. */
+async function orderLanguages(db, orderIds) {
+  const unique = [...new Set(orderIds.filter((id) => typeof id === 'string' && id !== ''))];
+  const languages = new Map();
+  for (let start = 0; start < unique.length; start += 100) {
+    const refs = unique.slice(start, start + 100).map((id) => db.collection(ORDERS).doc(id));
+    for (const doc of await db.getAll(...refs)) {
+      const language = doc.exists ? doc.data()?.registrationLanguage : null;
+      if (language === 'en' || language === 'es') languages.set(doc.id, language);
+    }
+  }
+  return languages;
+}
+
 /**
  * Resolve an audience to its recipients.
  *
  * @param {{ db: FirebaseFirestore.Firestore, audience: string, event?: object, withLanguage?: boolean }} args
- * @returns {Promise<{ recipients: Array<{ uid: string, email: string }>,
+ * @returns {Promise<{ recipients: Array<{ uid: string|null, email: string, language?: 'es' }>,
  *   suppressed: number, unusable: number }>} recipients sorted by address
  * @throws {AudienceError} unknown audience, or more than MAX_AUDIENCE
  */
 async function resolveAudience({ db, audience, event, withLanguage = false }) {
   if (!isAudience(audience)) throw new AudienceError('unknown-audience', 'audience: must be one of the listed audiences');
   const rule = AUDIENCES[audience];
-  let query = db.collection('users');
-  query = rule.speakers
-    ? query.where('speakerId', '!=', null)
-    : query.where('registrationStatus', 'in', [...rule.statuses]);
   const fields = ['email', 'registrationStatus', 'speakerId', 'role'];
   if (withLanguage) fields.push('registrationLanguage');
-  const snap = await query.select(...fields).get();
+  const [userSnap, ticketSnap, speakerSnap] = await Promise.all([
+    db.collection('users').select(...fields).get(),
+    rule.tickets ? db.collection(TICKETS).where('status', '==', 'valid').select('email', 'claimedByUid', 'orderId').get() : null,
+    rule.speakers ? db.collection(SPEAKERS).where('status', 'in', [...SPEAKER_STATUSES]).select('email', 'uid').get() : null,
+  ]);
+
+  // Every account, by id and by address: a ticket or a speaker record at an
+  // account's address is that person, and a revoked or site team account
+  // keeps them out of the audiences it is kept out of.
+  const accounts = new Map();
+  const accountByEmail = new Map();
+  const barred = new Set();
+  for (const doc of userSnap.docs) {
+    const data = doc.data() || {};
+    const email = usableEmail(data.email);
+    const account = { uid: doc.id, data, email };
+    accounts.set(doc.id, account);
+    if (!email) continue;
+    if (!accountByEmail.has(email)) accountByEmail.set(email, account);
+    if (data.registrationStatus === 'revoked' || (!rule.speakers && data.role === SITE_TEAM)) barred.add(email);
+  }
 
   const byEmail = new Map();
   let unusable = 0;
-  for (const doc of snap.docs) {
-    const data = doc.data() || {};
-    if (data.registrationStatus === 'revoked') continue;
-    if (rule.speakers && (typeof data.speakerId !== 'string' || data.speakerId === '')) continue;
-    if (!rule.speakers && data.role === SITE_TEAM) continue;
-    const email = normalizeEmail(data.email);
-    if (!email || email.length > 320 || !EMAIL_RE.test(email)) {
+  const add = (email, account, fallbackLanguage) => {
+    if (!email) {
       unusable += 1;
-      continue;
+      return;
     }
-    if (!byEmail.has(email)) {
-      const spanish = withLanguage && attendeeLanguage(data, event) === 'es';
-      byEmail.set(email, { uid: doc.id, email, ...(spanish ? { language: 'es' } : {}) });
+    if (barred.has(email) || byEmail.has(email)) return;
+    const holder = account ?? accountByEmail.get(email);
+    const saved = holder?.data.registrationLanguage === 'en' || holder?.data.registrationLanguage === 'es'
+      ? holder.data : { registrationLanguage: fallbackLanguage };
+    const spanish = withLanguage && attendeeLanguage(saved, event) === 'es';
+    byEmail.set(email, { uid: holder?.uid ?? null, email, ...(spanish ? { language: 'es' } : {}) });
+  };
+
+  for (const account of accounts.values()) {
+    const { data } = account;
+    if (data.registrationStatus === 'revoked') continue;
+    const member = rule.speakers
+      ? typeof data.speakerId === 'string' && data.speakerId !== ''
+      : rule.statuses.includes(data.registrationStatus) && data.role !== SITE_TEAM;
+    if (member) add(account.email, account);
+  }
+
+  if (ticketSnap) {
+    const tickets = ticketSnap.docs.map((doc) => doc.data() || {});
+    const languages = withLanguage ? await orderLanguages(db, tickets.map((t) => t.orderId)) : new Map();
+    for (const ticket of tickets) {
+      // A claimed ticket is its account's: that account's address and standing.
+      const claimer = typeof ticket.claimedByUid === 'string' ? accounts.get(ticket.claimedByUid) : undefined;
+      if (claimer && (claimer.data.registrationStatus === 'revoked' || claimer.data.role === SITE_TEAM)) continue;
+      add(claimer?.email ?? usableEmail(ticket.email), claimer, languages.get(ticket.orderId));
+    }
+  }
+
+  if (speakerSnap) {
+    for (const doc of speakerSnap.docs) {
+      const record = doc.data() || {};
+      // A linked record is its account's; the account rule above decides it.
+      const linked = typeof record.uid === 'string' ? accounts.get(record.uid) : undefined;
+      if (linked) {
+        if (linked.data.registrationStatus === 'revoked') continue;
+        if (linked.email) {
+          add(linked.email, linked);
+          continue;
+        }
+      }
+      add(usableEmail(record.email), linked);
     }
   }
 

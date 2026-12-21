@@ -493,7 +493,7 @@ A paused schedule sends nothing. Preview, then approve to turn it on again. When
 
 Under **Attendees**, the site emails registered attendees before the event starts: the days left, the start time, the place and their ticket link.
 
-**Who gets one.** The **Registered attendees** audience of the Announcements page: approved attendees and people who claimed a ticket. A revoked account, an address that unsubscribed, and an account with no usable address get none. Each address gets one copy.
+**Who gets one.** The **Registered attendees** audience of the Announcements page: approved attendees and every valid ticket holder, with or without an account. A revoked account, an address that unsubscribed, and an entry with no usable address get none. Each address gets one copy.
 
 **Settings.**
 
@@ -866,11 +866,11 @@ Create, edit, and remove the ruled message bands shown across the public site. C
 Staff and operators can email one announcement to an audience. A banner and an email are separate: Sending an email does not change the site, and saving a banner sends no email.
 
 1. Under **Write your email**, choose the **Audience**:
-   - **Registered attendees**: Approved attendees and people who claimed a ticket.
+   - **Registered attendees**: Approved attendees and every valid ticket holder, with or without an account.
    - **Approved attendees**: Accounts with approved attendee access.
-   - **Speakers**: Accounts linked to a speaker profile.
+   - **Speakers**: Published speakers and speakers linked to an account.
 
-   A revoked account is never in an audience. Each address gets one copy, even when two accounts share it.
+   A revoked account is never in an audience. Each address gets one copy, even when several accounts, tickets or speaker records share it. A claimed ticket and a linked speaker record go to the account's address.
 2. Write the **Subject** and the **Email message** in plain text. A blank line starts a new paragraph. You can add one button with **Button link (optional)** and **Button label (optional)**. The site puts the message inside the event's email header and footer.
 
    On a bilingual site, **Spanish version (optional)** has a **Spanish subject** and a **Spanish message**, and a **Spanish button label** when the email has a button. Fill in all of them or none. People who use the site in Spanish get the Spanish version, and everyone else gets the English one. Leave them empty to send the English email to everyone. The Spanish button opens the same web address as the English one.
