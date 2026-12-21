@@ -4,6 +4,9 @@
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { formatTicketMoney } from '../lib/ticketMoney.js';
 
+// "$200", but "$200.50".
+const WHOLE_WITHOUT_CENTS = { trailingZeroDisplay: 'stripIfInteger' };
+
 export default function TicketPrice({ action }) {
   const { text } = usePublicLanguage();
   const price = action?.price;
@@ -11,11 +14,11 @@ export default function TicketPrice({ action }) {
   return (
     <p aria-hidden={action.pending || undefined} className={`flex min-w-0 flex-wrap items-center gap-x-xs text-body text-text-primary${action.pending ? ' invisible' : ''}`}>
       <span className="wrap-anywhere">{price.name}</span>
-      <span className="font-semibold tabular-nums">{formatTicketMoney(price.unitAmount, price.currency)}</span>
+      <span className="font-semibold tabular-nums">{formatTicketMoney(price.unitAmount, price.currency, WHOLE_WITHOUT_CENTS)}</span>
       {price.regularAmount ? (
         <span className="text-text-secondary tabular-nums">
           <span className="sr-only">{text('Regular price', 'Precio normal')} </span>
-          <s>{formatTicketMoney(price.regularAmount, price.currency)}</s>
+          <s>{formatTicketMoney(price.regularAmount, price.currency, WHOLE_WITHOUT_CENTS)}</s>
         </span>
       ) : null}
     </p>

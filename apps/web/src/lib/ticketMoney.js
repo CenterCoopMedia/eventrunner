@@ -8,10 +8,11 @@ export function currencyDigits(currency) {
   } catch { return 2; }
 }
 
-export function formatTicketMoney(amount, currency) {
+/** `options` are more Intl.NumberFormat options, for a place that shows less than the full amount. */
+export function formatTicketMoney(amount, currency, options) {
   if (!Number.isSafeInteger(amount) || !currency) return 'Not available';
   try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() })
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase(), ...options })
       .format(amount / (10 ** currencyDigits(currency)));
   } catch { return `${amount} ${currency}`; }
 }

@@ -64,11 +64,11 @@ test('the home page shows the current price with the regular price struck out', 
     await page.goto('/');
     await expect(hero.getByRole('heading', { level: 1 })).toBeVisible();
     await page.evaluate(() => globalThis.document.fonts.ready.then(() => null));
-    await expect(hero.getByText('$200.00')).toBeHidden();
+    await expect(hero.getByText('$200')).toBeHidden();
     answer.resolve();
     await expect(price).toBeVisible();
-    await expect(price).toHaveText(/Early bird\s*\$200\.00\s*Regular price\s*\$250\.00/);
-    await expect(price.locator('s')).toHaveText('$250.00');
+    await expect(price).toHaveText(/Early bird\s*\$200\s*Regular price\s*\$250$/);
+    await expect(price.locator('s')).toHaveText('$250');
     await expect(hero.getByRole('link', { name: 'Get tickets' })).toBeVisible();
     expect(await page.evaluate(() => globalThis.__shift), `load shift at ${width} px`).toBeLessThan(0.005);
     fs.mkdirSync(EVIDENCE, { recursive: true });

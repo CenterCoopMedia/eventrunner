@@ -13,7 +13,7 @@ import { ticketingRequest } from '../lib/ticketingCommerce.js';
 import { useRegistrationLink } from '../lib/useRegistrationLink.js';
 import TicketPrice from './TicketPrice.jsx';
 
-const EARLY = { name: 'Early bird', unitAmount: 2000, regularAmount: 2500, available: true, salesEndAt: null, emailEndings: [] };
+const EARLY = { name: 'Early bird', unitAmount: 2000, regularAmount: 2550, available: true, salesEndAt: null, emailEndings: [] };
 const GENERAL = { name: 'General', unitAmount: 2500, regularAmount: null, available: true, salesEndAt: null, emailEndings: [] };
 const CATALOG = { provider: 'stripe', catalogRevision: 1, currency: 'usd', showHomePrice: true, salesEndAt: null, ticketTypes: [GENERAL, EARLY] };
 let endpoint = 0;
@@ -34,14 +34,14 @@ describe('the ticket price beside the home page button', () => {
   it('names the cheapest ticket on sale and strikes out its regular price', async () => {
     ticketingRequest.mockResolvedValue(CATALOG);
     const { container } = show();
-    expect(await screen.findByText('$20.00')).toBeVisible();
+    expect(await screen.findByText('$20')).toBeVisible();
     expect(screen.getByText('Early bird')).toBeVisible();
-    expect(container.querySelector('s')).toHaveTextContent('$25.00');
+    expect(container.querySelector('s')).toHaveTextContent('$25.50');
     expect(screen.getByText('Regular price')).toHaveClass('sr-only');
   });
 
   it('holds the deployed price unseen until the live catalog answers', async () => {
-    state.ticketing.homePrice = { name: 'Early bird', unitAmount: 2000, regularAmount: 2500, currency: 'usd' };
+    state.ticketing.homePrice = { name: 'Early bird', unitAmount: 2000, regularAmount: 2550, currency: 'usd' };
     let answer;
     ticketingRequest.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     const { container } = show();
@@ -49,7 +49,7 @@ describe('the ticket price beside the home page button', () => {
     expect(container.querySelector('p')).toHaveAttribute('aria-hidden', 'true');
     await act(async () => answer({ ...CATALOG, ticketTypes: [GENERAL] }));
     await waitFor(() => expect(container.querySelector('p')).not.toHaveClass('invisible'));
-    expect(container).toHaveTextContent('General$25.00');
+    expect(container).toHaveTextContent(/General\$25$/);
     expect(container.querySelector('s')).toBeNull();
   });
 
@@ -82,7 +82,7 @@ describe('the ticket price beside the home page button', () => {
     expect(ticketingRequest).toHaveBeenCalledTimes(2);
     expect(container).toHaveTextContent('Early bird');
     await act(async () => answer({ ...CATALOG, ticketTypes: [{ ...early, available: false }, general] }));
-    expect(container).toHaveTextContent('General$25.00');
+    expect(container).toHaveTextContent(/General\$25$/);
     expect(container).not.toHaveTextContent('Early bird');
     await act(async () => vi.advanceTimersByTime(180_000));
     expect(ticketingRequest).toHaveBeenCalledTimes(2);
