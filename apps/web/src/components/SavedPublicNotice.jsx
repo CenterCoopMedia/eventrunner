@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { quietActionClass } from './controlClasses.js';
 import { publicSubscriptionsForRoute } from '../lib/publicSubscriptions.js';
-import { hasStalePublicReads, readSavedPublicBuild } from '../lib/savedPublicBuild.js';
+import { readSavedPublicBuild } from '../lib/savedPublicBuild.js';
+import { hasStalePublicReads } from '../lib/stalePublicReads.js';
 
 const TYPES = {
   document: 'public-offline-document',

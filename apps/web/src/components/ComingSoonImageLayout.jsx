@@ -1,10 +1,10 @@
 // The coming-soon page with an image beside the text or behind the page
 // (ComingSoon.jsx). It loads only for a page that has an image, so the public
 // bundle carries no image layout for the pages that do not.
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import './comingSoonNight.css';
 import { useOverlayOpacity } from '../lib/useOverlayOpacity.js';
-import { useDecodedReveal, useModePicture } from '../lib/useImageSizeSrcSet.js';
+import { useModePicture } from '../lib/useImageSizeSrcSet.js';
 import { imageAspect } from '../lib/mediaSource.js';
 
 // The original upload (the srcset's last candidate, #333) leaves the list
@@ -19,6 +19,41 @@ function withoutOriginal(srcSet) {
   const copies = candidates.slice(0, -1);
   const wide = copies.some((candidate) => Number.parseInt(candidate.split(' ').pop(), 10) >= LARGEST_COPY_KEPT);
   return wide ? copies.join(', ') : srcSet;
+}
+
+/**
+ * Shows a picture only once it is loaded and decoded (issue #1997), so a slow
+ * connection never paints it half downloaded, top band first. Only for a
+ * picture behind the page: hidden, a picture is no largest-paint candidate
+ * until the page's JS runs, so a page's main picture (the home hero, a
+ * coming-soon picture beside the text) keeps its progressive paint.
+ *
+ * `key` names the current source (src and srcset): a new source hides it
+ * again until that one is ready. A picture already complete when it mounts
+ * (from the cache) shows at once. One that fails shows too, so its alt text
+ * reaches the reader; a size that fails hands over to the original, whose
+ * new key hides it again until it loads. It is hidden with opacity, so a
+ * screen reader still has its description.
+ *
+ * @param {string} key the current src and srcset
+ * @returns {{ shown: boolean, ref: (img: HTMLImageElement|null) => void, onLoad: (event: Event) => void, onError: () => void }}
+ */
+function useDecodedReveal(key) {
+  const [readyFor, setReadyFor] = useState(null);
+  const reveal = (img) => {
+    if (readyFor === key) return;
+    const done = () => setReadyFor(key);
+    if (typeof img.decode === 'function') img.decode().then(done, done);
+    else done();
+  };
+  return {
+    shown: readyFor === key,
+    ref: (img) => {
+      if (img && img.complete && img.naturalWidth > 0) reveal(img);
+    },
+    onLoad: (event) => reveal(event.currentTarget),
+    onError: () => setReadyFor(key),
+  };
 }
 
 export default function ComingSoonImageLayout({ page, image, details, footer, look = false, modePolicy }) {

@@ -283,7 +283,7 @@ export default function EditorialSection({ folio }) {
         note="Six masks painted in the ink token. Each one carries a word beside it, because an icon never states a fact on its own."
       >
         <ul className="flex flex-wrap gap-lg">
-          {WAYFINDING_ICONS.map((name) => (
+          {Object.keys(WAYFINDING_ICONS).map((name) => (
             <li key={name} className="flex items-center gap-2xs">
               <WayfindingIcon name={name} />
               <span className="font-data text-caption text-text-secondary">{name}</span>

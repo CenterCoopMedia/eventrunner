@@ -38,16 +38,18 @@ import { useAdminRecords } from '../useAdminRecords.js';
 import { useAdminVersions } from '../useAdminVersions.js';
 import {
   COLLECTION_CHOICES,
-  DEFAULT_COLLECTION,
   collectionChoice,
   formatPublishedAt,
-  removedVersionRecords,
   toMillis,
 } from '../versionHistory.js';
+import { removedVersionRecords } from '../removedVersions.js';
 
 import AdminIconControl from '../components/AdminIconControl.jsx';
 import { versionRecordName, versionRecordPath } from './versionDisplay.js';
 import { available } from '../../lib/modalFocus.js';
+
+/** The collection the list opens on when the URL names none it knows. */
+const DEFAULT_COLLECTION = 'cmsContent';
 
 const SORTS = Object.freeze({ published: 'Most recently published', name: 'Name, A to Z' });
 

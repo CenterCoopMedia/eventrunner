@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { hasStalePublicReads, recordPublicRead, reloadPublicPageFromNetwork } from './savedPublicBuild.js';
+import { recordPublicRead, reloadPublicPageFromNetwork } from './savedPublicBuild.js';
+import { hasStalePublicReads } from './stalePublicReads.js';
 import { isNetworkOnlyPath, needsNetworkDocument } from './offlineRoutes.js';
 
 it('tracks current server confirmation for each dataset and ages interrupted reads', () => {

@@ -62,7 +62,7 @@ describe('RouteMark', () => {
 
 describe('WayfindingIcon', () => {
   it('draws each of the four signs, and nothing it does not have', () => {
-    for (const name of WAYFINDING_ICONS) {
+    for (const name of Object.keys(WAYFINDING_ICONS)) {
       const { container } = render(<WayfindingIcon name={name} />);
       expect(container.firstChild).toHaveClass('wayfinding-icon', `wayfinding-icon--${name}`);
       expect(

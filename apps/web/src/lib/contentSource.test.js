@@ -22,7 +22,7 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('../firebase.js', () => ({ db: {} }));
 
 const { streamAnswers, subscribeContentCollection, subscribeSpeakersPublic } = await import('./contentSource.js');
-const { hasStalePublicReads } = await import('./savedPublicBuild.js');
+const { hasStalePublicReads } = await import('./stalePublicReads.js');
 
 describe('subscribeContentCollection', () => {
   beforeEach(() => {
