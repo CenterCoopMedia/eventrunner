@@ -2,8 +2,9 @@
 
 ## Decision
 
-1. **One Firebase project per organization.** It holds the organization's public profile, any
-   number of small events (webinars, workshops, trainings) and at most one conference.
+1. **One Firebase project per site, and one organization per project.** A site holds the
+   organization's public profile, any number of small events (webinars, workshops, trainings) and
+   at most one conference. An organization needs one site until it runs a second conference.
 2. **The conference is not re-keyed.** It stays in `config/event` and the collections that belong
    to it. A site can have a conference, small events or both.
 3. **Small events are one publishable collection, `cmsEvents`**, under the draft, publish, history
@@ -11,7 +12,7 @@
    page address and never changes. The field set is closed, because a published document is public.
 4. **Private facts live outside the event document.** The meeting link and the sign-ups have their
    own collections, which only server code writes and only Owners and Editors read.
-5. **A second conference is its own site**, as today. The organization's event list links to it,
+5. **Each further conference is its own site**, with its own project, as today. The organization's event list links to it,
    and [ADR 0010](0010-events-under-one-client-host.md) can serve it under the same host.
 6. **No conference address moves.** The event list is `/events` and a small event is
    `/events/<slug>`. While a site has a conference, `/` is the conference home. A site without one

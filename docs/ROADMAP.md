@@ -131,7 +131,7 @@ A client signs up, answers plain questions, connects Stripe or Eventbrite with a
 
 ## Organization sites and small events ([ADR 0012](adr/0012-organization-sites.md)) — in progress
 
-An organization runs its webinars, workshops and trainings on the same site and in the same admin as its conference. GitHub tracks this as milestone "M14: Organization sites and small events", under [#680](https://github.com/CenterCoopMedia/eventrunner/issues/680).
+An organization runs its webinars, workshops and trainings on the same site and in the same admin as its conference. The tracking issue is [#680](https://github.com/CenterCoopMedia/eventrunner/issues/680).
 
 - [ ] Small event page (#682)
 - [ ] Free sign-up and meeting link delivery (#683)
