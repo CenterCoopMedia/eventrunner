@@ -254,7 +254,7 @@ function StatusCard({ status, error, onRefresh, busy, call }) {
       actions={
         <button type="button" className={`${secondaryButtonClass} inline-flex items-center gap-xs`} onClick={onRefresh} disabled={busy}>
           <AdminIcon name="refresh" />
-          <BusyLabel busy={busy} pending="Checking…">Refresh</BusyLabel>
+          <BusyLabel busy={busy} pending="Checking for updates…">Refresh</BusyLabel>
         </button>
       }
     >
@@ -525,11 +525,11 @@ function ImportPanel({ call, onImported }) {
                 onClick={runPreview}
                 disabled={!canPreview || busy}
               >
-                {busy ? 'Checking…' : 'Preview import'}
+                <BusyLabel busy={busy} pending="Checking the file…">Preview import</BusyLabel>
               </button>
               {preview ? (
                 <button type="button" className={primaryButtonClass} onClick={commit} disabled={busy}>
-                  {busy ? 'Importing…' : `Import ${preview.summary.create + preview.summary.update} tickets`}
+                  <BusyLabel busy={busy} pending="Importing tickets…">{`Import ${preview.summary.create + preview.summary.update} tickets`}</BusyLabel>
                 </button>
               ) : null}
             </div>

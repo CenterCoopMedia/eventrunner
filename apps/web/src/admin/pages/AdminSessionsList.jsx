@@ -39,6 +39,7 @@ import SessionPopularityPanel from '../components/SessionPopularityPanel.jsx';
 import SessionScheduleGrid from '../components/SessionScheduleGrid.jsx';
 import AdminSessionEditor from './AdminSessionEditor.jsx';
 import { reviewedAt } from '../publishStamps.js';
+import BusyLabel from '../../components/BusyLabel.jsx';
 
 const titleOf = (row) => row.current.title || 'Untitled session';
 const NEW_SESSION = 'new/session';
@@ -248,7 +249,7 @@ export default function AdminSessionsList({ creating = false }) {
                 onClick={resumePublish}
                 disabled={publishing !== null}
               >
-                {publishing === 'resume' ? 'Resuming…' : 'Resume publish'}
+                <BusyLabel busy={publishing === 'resume'} measured pending="Resuming the publish…">Resume publish</BusyLabel>
               </button>
             ) : null}
             {pendingIds.length > 0 ? (
@@ -258,7 +259,7 @@ export default function AdminSessionsList({ creating = false }) {
                 onClick={() => publishIds(pendingIds, 'all')}
                 disabled={publishing !== null}
               >
-                {publishing === 'all' ? 'Publishing…' : `Publish all (${pendingIds.length})`}
+                <BusyLabel busy={publishing === 'all'} measured pending="Publishing sessions…">{`Publish all (${pendingIds.length})`}</BusyLabel>
               </button>
             ) : null}
             <Link to={`${NEW_SESSION}${viewSearch}`} state={{ keepScroll: true }} className={primaryButtonClass}>
@@ -363,7 +364,7 @@ export default function AdminSessionsList({ creating = false }) {
                     publishIds(ids, 'selected').then(clear);
                   }}
                 >
-                  {publishing === 'selected' ? 'Publishing…' : 'Publish selected'}
+                  <BusyLabel busy={publishing === 'selected'} measured pending="Publishing sessions…">Publish selected</BusyLabel>
                 </button>
               );
             }}

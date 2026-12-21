@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { routePage } from '../lib/routePage.jsx';
+import BusyLabel from '../components/BusyLabel.jsx';
 import { useAdminApi } from './adminApi.js';
 import { COLLECTION_CHOICES } from './collectionWords.js';
 import AdminIconControl from './components/AdminIconControl.jsx';
@@ -185,7 +186,7 @@ function DeletionResult({ record, owningPageId, fallback }) {
       {' '}
       {state.phase === 'restored'
         ? <Link ref={draftRef} to={record.editorPath} className={linkButtonClass}>Open draft</Link>
-        : eligible ? <button ref={undoRef} type="button" className={secondaryButtonClass} onClick={undo} disabled={state.phase === 'restoring'} aria-busy={state.phase === 'restoring' || undefined}>{state.phase === 'restoring' ? 'Restoring…' : 'Undo'}</button> : null}
+        : eligible ? <button ref={undoRef} type="button" className={secondaryButtonClass} onClick={undo} disabled={state.phase === 'restoring'} aria-busy={state.phase === 'restoring' || undefined}><BusyLabel busy={state.phase === 'restoring'} pending="Restoring the item…">Undo</BusyLabel></button> : null}
       {state.error ? <> <Link to={historyPath} className={linkButtonClass}>View version history</Link></> : null}
     </Notice>
   );

@@ -239,20 +239,20 @@ export default function AdminSpeakersList({ creating = false }) {
     const pending = pendingFieldsOf(speaker).length > 0;
     return (
       <>
-        {speaker.status === 'draft' ? actionButton(speaker, 'invite', 'Invite', 'Inviting…', (event) => run(event.currentTarget, 'invite', 'sendSpeakerInvite', speaker)) : null}
+        {speaker.status === 'draft' ? actionButton(speaker, 'invite', 'Invite', 'Inviting the speaker…', (event) => run(event.currentTarget, 'invite', 'sendSpeakerInvite', speaker)) : null}
         {speaker.status === 'invited' ? (
           <>
             {actionButton(speaker, 'resend', 'Resend invite', 'Resending the invite…', (event) => run(event.currentTarget, 'resend', 'resendSpeakerInvite', speaker, { resendsSeen: resendsSeen(speaker) }))}
-            {actionButton(speaker, 'cancel', 'Cancel invite', 'Cancelling…', (event) => run(event.currentTarget, 'cancel', 'cancelSpeakerInvite', speaker), linkButtonClass)}
+            {actionButton(speaker, 'cancel', 'Cancel invite', 'Cancelling the invite…', (event) => run(event.currentTarget, 'cancel', 'cancelSpeakerInvite', speaker), linkButtonClass)}
           </>
         ) : null}
         {speaker.status === 'accepted'
-          ? actionButton(speaker, 'approve', 'Approve', 'Approving…',
+          ? actionButton(speaker, 'approve', 'Approve', 'Approving the speaker…',
             (event) => run(event.currentTarget, 'approve', 'updateSpeaker', speaker, { speaker: { status: 'approved' }, expectedStatus: speaker.status }), primaryButtonClass)
           : null}
         {pending ? (
           <>
-            {actionButton(speaker, 'apply', 'Apply changes', 'Applying…', (event) => run(event.currentTarget, 'apply', 'applySpeakerPendingEdits', speaker, { pendingEditsAt: pendingEditsStamp(speaker) }), primaryButtonClass)}
+            {actionButton(speaker, 'apply', 'Apply changes', 'Applying the changes…', (event) => run(event.currentTarget, 'apply', 'applySpeakerPendingEdits', speaker, { pendingEditsAt: pendingEditsStamp(speaker) }), primaryButtonClass)}
             {/* The confirm button reports no press, so the wrapper notes
                 which copy it sits in. */}
             <span className="contents" onClickCapture={(event) => { discardFrom.current = event.currentTarget; }}>
@@ -262,7 +262,7 @@ export default function AdminSpeakersList({ creating = false }) {
                 confirmLabel="Discard pending changes"
                 consequence="The speaker’s pending edits are removed. The published profile stays unchanged."
                 busy={busy === `${speaker.id}:discard`}
-                busyLabel="Discarding…"
+                busyLabel="Discarding the changes…"
                 disabled={busy !== null}
                 onConfirm={() => run(discardFrom.current, 'discard', 'discardSpeakerPendingEdits', speaker, { pendingEditsAt: pendingEditsStamp(speaker) })}
               />

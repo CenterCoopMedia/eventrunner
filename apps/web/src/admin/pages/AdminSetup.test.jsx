@@ -393,7 +393,7 @@ describe('the setup stepper', () => {
     retry.focus();
     fireEvent.click(retry);
 
-    await waitFor(() => expect(retry).toHaveAccessibleName('Checking…'));
+    await waitFor(() => expect(retry).toHaveAccessibleName('Checking the setup…'));
     expect(retry).toHaveAttribute('aria-busy', 'true');
     expect(document.activeElement).toBe(retry);
     fireEvent.click(retry);

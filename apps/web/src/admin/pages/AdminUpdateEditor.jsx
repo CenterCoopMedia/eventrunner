@@ -459,7 +459,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
               triggerIcon="delete"
               title={`Delete ${form.title.trim() || 'Untitled update'}`}
               confirmLabel="Delete this update"
-              busyLabel="Deleting…"
+              busyLabel="Deleting the update…"
               busy={action === 'delete'}
               disabled={saving}
               consequence="The live update and its draft are removed together. Its version history stays."

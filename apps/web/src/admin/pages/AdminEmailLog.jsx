@@ -386,7 +386,7 @@ export default function AdminEmailLog() {
             aria-busy={pending === 'refresh' ? 'true' : undefined}
           >
             <OperationIcon name="refresh" />
-            <BusyLabel busy={pending === 'refresh'} pending="Refreshing…">Refresh</BusyLabel>
+            <BusyLabel busy={pending === 'refresh'} pending="Refreshing the log…">Refresh</BusyLabel>
           </button>
         }
       />
@@ -446,7 +446,7 @@ export default function AdminEmailLog() {
                 className={primaryButtonClass}
                 aria-busy={pending === 'search' ? 'true' : undefined}
               >
-                <BusyLabel busy={pending === 'search'} pending="Searching…">Search</BusyLabel>
+                <BusyLabel busy={pending === 'search'} pending="Searching the log…">Search</BusyLabel>
               </button>
               <button type="button" className={secondaryButtonClass} onClick={clearSearch}>Clear</button>
             </div>

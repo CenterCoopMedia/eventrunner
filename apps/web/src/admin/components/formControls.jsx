@@ -21,6 +21,7 @@ import AdminIcon from './AdminIcon.jsx';
 import AdminIconControl from './AdminIconControl.jsx';
 import './adminControls.css';
 import { UNCONFIRMED_TITLE, isUnconfirmedError } from '../../lib/authedWrite.js';
+import BusyLabel from '../../components/BusyLabel.jsx';
 
 // Loaded on press: the dialog imports this file, and a static import back
 // would make a cycle.
@@ -733,7 +734,7 @@ export function DestructiveConfirm({
           aria-busy={busy || undefined}
           onClick={() => { if (!busy && !disabled) onConfirm(); }}
         >
-          {busy ? (busyLabel ?? confirmLabel) : confirmLabel}
+          {busyLabel ? <BusyLabel busy={busy} pending={busyLabel}>{confirmLabel}</BusyLabel> : confirmLabel}
         </button>
         <button
           type="button"

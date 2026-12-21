@@ -122,7 +122,7 @@ function AddLinkForm({ sessionId, onAdded }) {
           disabled={saving}
           aria-busy={saving || undefined}
         >
-          {saving ? 'Adding…' : 'Add link'}
+          <BusyLabel busy={saving} pending="Adding the link…">Add link</BusyLabel>
         </button>
       </div>
     </form>
@@ -542,7 +542,7 @@ export default function AdminMaterialsTab() {
             aria-busy={listing ? 'true' : undefined}
             aria-disabled={listing ? 'true' : undefined}
             busy={listing}
-            label={listing ? 'Refreshing…' : 'Refresh'}
+            label={listing ? 'Refreshing the list…' : 'Refresh'}
             icon="refresh"
           />
         }

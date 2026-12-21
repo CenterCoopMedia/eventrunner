@@ -18,6 +18,7 @@ import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailur
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
+import BusyLabel from '../../components/BusyLabel.jsx';
 import AdminPageHeader, {
   AdminEmptyState,
   AdminLoadingState,
@@ -314,7 +315,7 @@ export default function AdminVersionRecords() {
             <button type="button" className={`${secondaryButtonClass} self-start`} disabled={history.loading} aria-busy={history.loading || undefined} onClick={async () => {
               if (await history.loadMore()) removedHeadingRef.current?.focus();
             }}>
-              {history.loading ? 'Checking…' : history.error ? 'Try again' : 'Check more history'}
+              <BusyLabel busy={history.loading} pending="Checking the history…">{history.error ? 'Try again' : 'Check more history'}</BusyLabel>
             </button>
           ) : null}
         </section>

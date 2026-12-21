@@ -223,7 +223,7 @@ export default function AttendeeRecordPanel({
                   triggerIcon="close"
                   title={`Remove “${badge}”`}
                   confirmLabel={`Remove “${badge}”`}
-                  busyLabel="Removing…"
+                  busyLabel="Removing the badge…"
                   busy={removingBadges.includes(badge)}
                   disabled={removingBadges.includes(badge)}
                   consequence="This custom badge disappears from the attendee’s profile, and the attendee cannot add it again unless an operator reverses the removal."
@@ -272,7 +272,7 @@ export default function AttendeeRecordPanel({
             trigger="Delete account"
             title={`Delete the account for ${name}`}
             confirmLabel="Delete this account"
-            busyLabel="Deleting…"
+            busyLabel="Deleting the attendee…"
             busy={deleting}
             disabled={Boolean(row.speakerId) || deleting}
             consequence="This removes the account, its directory profile, its shared schedule, its sign-in, its saved sessions, its private notes, its profile photo, its change requests, its organization representative access and any edit it sent for review, its registration answers, its session pitches, and its ticket claim. The ticket record, sent email records, feedback, session reactions, and the admin log stay."

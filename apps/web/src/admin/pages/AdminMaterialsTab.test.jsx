@@ -606,7 +606,7 @@ describe('AdminMaterialsTab: page states', () => {
     await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'));
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).not.toHaveAttribute('disabled');
-    expect(button).toHaveAccessibleName('Refreshing…');
+    expect(button).toHaveAccessibleName('Refreshing the list…');
     fireEvent.click(button);
     expect(callsTo('listAllSessionMaterials')).toHaveLength(2);
 

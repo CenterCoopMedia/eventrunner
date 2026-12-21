@@ -427,7 +427,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
               triggerIcon="delete"
               title={`Delete ${form.title.trim() || 'Untitled entry'}`}
               confirmLabel="Delete this entry"
-              busyLabel="Deleting…"
+              busyLabel="Deleting the entry…"
               busy={action === 'delete'}
               disabled={saving}
               consequence="The live entry and its draft are removed together. Its version history stays."

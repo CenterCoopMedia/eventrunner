@@ -128,6 +128,7 @@ import PaneSplitter from '../components/PaneSplitter.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
 import { EditHold } from '../editHold.jsx';
 import { ShownWhenHeld } from '../editHoldContext.js';
+import BusyLabel from '../../components/BusyLabel.jsx';
 
 const LOGO_SLOTS = ['primary', 'mark', 'footer', 'ogDefault', 'favicon'];
 
@@ -889,7 +890,7 @@ export default function AdminBranding() {
         // One filled action; Discard sits in the more menu (direction: page anatomy).
         actions={
           <button type="submit" className={primaryButtonClass} disabled={saving || unconfirmedSave}>
-            {saving ? 'Publishing…' : 'Publish the theme'}
+            <BusyLabel busy={saving} pending="Publishing the theme…">Publish the theme</BusyLabel>
           </button>
         }
         more={[{ label: 'Discard theme changes', onSelect: revert }]}

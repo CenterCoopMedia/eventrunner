@@ -68,7 +68,7 @@ describe('the result after a published delete', () => {
     call.mockImplementation(async (endpoint) => endpoint === 'cmsGetVersionHistory' ? { entries: [version] } : new Promise((resolve) => { finish = resolve; }));
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
-    const busy = await screen.findByRole('button', { name: 'Restoring…' });
+    const busy = await screen.findByRole('button', { name: 'Restoring the item…' });
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute('aria-busy', 'true');
     await waitFor(() => expect(call).toHaveBeenCalledTimes(2));

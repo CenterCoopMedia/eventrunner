@@ -5,6 +5,7 @@ import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import { useAdminApi } from '../adminApi.js';
 import { BLOCK_TYPE_IDS } from 'shared/blockTypes';
 import { pageSectionPath } from '../../lib/adminPaths.js';
+import BusyLabel from '../../components/BusyLabel.jsx';
 import { contentBlockTitle } from '../contentDoc.js';
 import { RECORD_STATE_WORDS } from '../recordState.js';
 import { useAdminContent } from '../useAdminContent.js';
@@ -22,7 +23,7 @@ const recoveryCopy = {
     draftOnly: 'You can move this block here as a draft.',
     savedEdits: 'Publishing now moves the published version. Its saved changes stay in a draft.',
     publishesDraft: 'Publishing now uses the saved draft.',
-    moving: 'Moving…', moveDraft: 'Move as draft', movePublish: 'Move and publish',
+    moving: 'Moving the block…', moveDraft: 'Move as draft', movePublish: 'Move and publish',
     movedDraft: (title) => <>Moved “{title}” as a draft.</>,
     movedPublish: (title) => <>Moved “{title}” and published the block.</>,
     publishPage: 'Publish the page to show this section.',
@@ -39,7 +40,7 @@ const recoveryCopy = {
     draftOnly: 'Puedes mover este bloque aquí como borrador.',
     savedEdits: 'Si publicas ahora, se mueve la versión publicada. Los cambios guardados quedan en un borrador.',
     publishesDraft: 'Si publicas ahora, se usa el borrador guardado.',
-    moving: 'Moviendo…', moveDraft: 'Mover como borrador', movePublish: 'Mover y publicar',
+    moving: 'Moviendo el bloque…', moveDraft: 'Mover como borrador', movePublish: 'Mover y publicar',
     movedDraft: (title) => <>Se movió «{title}» como borrador.</>,
     movedPublish: (title) => <>Se movió y publicó el bloque «{title}».</>,
     publishPage: 'Publica la página para mostrar esta sección.',
@@ -132,10 +133,10 @@ function RecoveryRow({ row, destinations, copy, onMoved }) {
             {error ? <Notice tone="error" message={<span lang="en">{error}</span>} /> : null}
             <div className="flex flex-wrap gap-xs">
               <button type="submit" value="draft" className={secondaryButtonClass} disabled={busy || !target?.canDraft}>
-                {busyAction === 'draft' ? copy.moving : copy.moveDraft}
+                <BusyLabel busy={busyAction === 'draft'} pending={copy.moving}>{copy.moveDraft}</BusyLabel>
               </button>
               <button type="submit" value="publish" className={primaryButtonClass} disabled={busy || !target?.canPublish}>
-                {busyAction === 'publish' ? copy.moving : copy.movePublish}
+                <BusyLabel busy={busyAction === 'publish'} pending={copy.moving}>{copy.movePublish}</BusyLabel>
               </button>
             </div>
           </form>

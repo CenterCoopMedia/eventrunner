@@ -385,7 +385,7 @@ export default function AdminAttendees() {
               trigger="Revoke access"
               title={`Revoke access for ${name}`}
               confirmLabel="Revoke this person’s access"
-              busyLabel="Revoking…"
+              busyLabel="Revoking access…"
               busy={busyUid === row.id}
               disabled={busyUid === row.id}
               consequence={`They lose access to the attendee-only pages.${row.approvalSource === 'ticket' ? ' Their ticket is not refunded.' : ''} A new ticket will not restore access. Their bookmarks and profile stay on the record. Approving them again restores access.`}
@@ -483,7 +483,7 @@ export default function AdminAttendees() {
             disabled={retrying}
             aria-busy={retrying ? 'true' : undefined}
           >
-            {retrying ? 'Deleting…' : 'Try the delete again'}
+            <BusyLabel busy={retrying} pending="Deleting the attendee…">Try the delete again</BusyLabel>
           </button>
         </div>
       ) : null}

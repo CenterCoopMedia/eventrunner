@@ -188,7 +188,7 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
             trigger="Delete this link"
             title={`Delete ${initial.label}`}
             confirmLabel="Delete this link"
-            busyLabel="Deleting…"
+            busyLabel="Deleting the link…"
             busy={busy === 'delete'}
             disabled={busy !== null}
             consequence="Visitors stop seeing this link. Both the live link and its draft are removed."

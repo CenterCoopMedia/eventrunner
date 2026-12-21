@@ -1079,7 +1079,7 @@ function PageEditor({ mode, block, onCreated }) {
             disabled={busy !== null}
             onClick={resumePublish}
           >
-            {busy === 'publish' ? 'Resuming…' : 'Resume publish'}
+            <BusyLabel busy={busy === 'publish'} pending="Resuming the publish…">Resume publish</BusyLabel>
           </button>
         </div>
       ) : null}
@@ -1588,7 +1588,7 @@ function PageEditor({ mode, block, onCreated }) {
               trigger="Delete this page"
               title={`Delete ${page.label || 'this page'}`}
               confirmLabel="Delete this page"
-              busyLabel="Deleting…"
+              busyLabel="Deleting the page…"
               busy={busy === 'delete'}
               disabled={busy !== null}
               consequence={`The live page and its draft both go, and ${

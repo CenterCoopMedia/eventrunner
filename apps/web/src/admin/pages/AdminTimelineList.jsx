@@ -36,6 +36,7 @@ import RecordList from '../components/RecordList.jsx';
 import '../components/draftRows.css';
 import AdminTimelineEditor from './AdminTimelineEditor.jsx';
 import { reviewedAt } from '../publishStamps.js';
+import BusyLabel from '../../components/BusyLabel.jsx';
 
 const COLLECTION = 'cmsTimeline';
 
@@ -148,7 +149,7 @@ export default function AdminTimelineList({ creating = false }) {
                 aria-disabled={publishing !== null || undefined}
                 aria-busy={publishing === 'resume' || undefined}
               >
-                {publishing === 'resume' ? 'Resuming…' : 'Resume publish'}
+                <BusyLabel busy={publishing === 'resume'} measured pending="Resuming the publish…">Resume publish</BusyLabel>
               </button>
             ) : null}
             {/* Always here, so the title row does not move when the drafts
@@ -160,7 +161,7 @@ export default function AdminTimelineList({ creating = false }) {
               aria-disabled={publishing !== null || undefined}
               aria-busy={publishing === 'all' || undefined}
             >
-              {publishing === 'all' ? 'Publishing…' : `Publish all (${pendingIds.length})`}
+              <BusyLabel busy={publishing === 'all'} measured pending="Publishing the timeline…">{`Publish all (${pendingIds.length})`}</BusyLabel>
             </button>
             {addLink}
           </>

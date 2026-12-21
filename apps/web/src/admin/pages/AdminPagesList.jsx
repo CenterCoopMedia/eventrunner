@@ -342,7 +342,7 @@ export default function AdminPagesList() {
                 onClick={resumePublish}
                 disabled={publishing !== null || savingOrder}
               >
-                {publishing === 'resume' ? 'Resuming…' : 'Resume publish'}
+                <BusyLabel busy={publishing === 'resume'} measured pending="Resuming the publish…">Resume publish</BusyLabel>
               </button>
             ) : null}
             {/* Always here, so the title row does not move when drafts arrive
@@ -354,7 +354,7 @@ export default function AdminPagesList() {
               aria-disabled={publishing !== null || savingOrder || undefined}
               aria-busy={publishing === 'all' || undefined}
             >
-              {publishing === 'all' ? 'Publishing…' : `Publish all${ready ? ` (${dirtyCount})` : ''}`}
+              <BusyLabel busy={publishing === 'all'} measured pending="Publishing pages…">{`Publish all${ready ? ` (${dirtyCount})` : ''}`}</BusyLabel>
             </button>
             <Link to={`${PAGES_PATH}/new`} className={primaryButtonClass}>
               Create a page

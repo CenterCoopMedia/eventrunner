@@ -428,7 +428,7 @@ describe('AdminChangeRequests: removal', () => {
     expect(within(rowFor('one')).getByRole('button', { name: 'Keep it' })).toBeInTheDocument();
 
     fireEvent.click(within(rowFor('one')).getByRole('button', { name: 'Remove this request' }));
-    expect(within(rowFor('one')).getByRole('button', { name: 'Removing…' })).toBeInTheDocument();
+    expect(within(rowFor('one')).getByRole('button', { name: 'Removing the request…' })).toBeInTheDocument();
     await flush();
 
     expect(callMock).toHaveBeenCalledWith('deleteChangeRequest', { id: 'one' });
@@ -442,9 +442,9 @@ describe('AdminChangeRequests: removal', () => {
   });
 
   // Codex review on #275: the listener can deliver the delete before the
-  // HTTP answer. The row, its confirm, and "Removing…" stay until the call
+  // HTTP answer. The row, its confirm, and "Removing the request…" stay until the call
   // settles, so focus does not drop and the empty state does not flash.
-  it('keeps the row, Removing…, and focus when the removal arrives before the answer', async () => {
+  it('keeps the row, Removing the request…, and focus when the removal arrives before the answer', async () => {
     let settle;
     callMock.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
     renderPage();
@@ -455,7 +455,7 @@ describe('AdminChangeRequests: removal', () => {
     fireEvent.click(confirm);
 
     pushRows([]);
-    const removing = within(rowFor('one')).getByRole('button', { name: 'Removing…' });
+    const removing = within(rowFor('one')).getByRole('button', { name: 'Removing the request…' });
     expect(removing).toHaveFocus();
     expect(screen.queryByText('No change requests')).toBeNull();
 
@@ -479,7 +479,7 @@ describe('AdminChangeRequests: removal', () => {
     fireEvent.click(within(rowFor('b')).getByRole('button', { name: 'Mark in progress' }));
 
     expect(confirm).toBeDisabled();
-    // Only the row being removed ever reads "Removing…".
+    // Only the row being removed ever reads "Removing the request…".
     expect(confirm).toHaveTextContent('Remove this request');
     fireEvent.click(confirm);
     expect(callMock).toHaveBeenCalledTimes(1);

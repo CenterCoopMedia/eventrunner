@@ -33,6 +33,7 @@ import SidePanel from './SidePanel.jsx';
 import {
   DestructiveConfirm, Notice, SaveStatus, SelectField, secondaryButtonClass,
 } from './formControls.jsx';
+import BusyLabel from '../../components/BusyLabel.jsx';
 
 /** Secondary lines: names, dates and counts use the interface font. */
 const META = 'text-admin-sm text-admin-ink-secondary';
@@ -168,7 +169,7 @@ function BadgeReport({ report, row, isOperator, call, outcome, onOutcome, onStat
               triggerIcon="delete"
               title={`Remove “${report.label}”?`}
               confirmLabel={`Remove “${report.label}”`}
-              busyLabel="Removing…"
+              busyLabel="Removing the badge…"
               busy={busy === 'remove'}
               disabled={Boolean(busy)}
               consequence="The badge disappears from the attendee’s profile, and the attendee cannot add it again unless an operator reverses the removal. No message is sent."
@@ -182,7 +183,7 @@ function BadgeReport({ report, row, isOperator, call, outcome, onOutcome, onStat
                 aria-busy={busy === 'keep' || undefined}
                 onClick={keep}
               >
-                {busy === 'keep' ? 'Recording…' : 'Keep badge'}
+                <BusyLabel busy={busy === 'keep'} pending="Keeping the badge…">Keep badge</BusyLabel>
               </button>
             ) : null}
           </div>
@@ -196,7 +197,7 @@ function BadgeReport({ report, row, isOperator, call, outcome, onOutcome, onStat
               aria-busy={busy === 'reverse' || undefined}
               onClick={reverse}
             >
-              {busy === 'reverse' ? 'Reversing…' : 'Reverse removal'}
+              <BusyLabel busy={busy === 'reverse'} pending="Reversing the removal…">Reverse removal</BusyLabel>
             </button>
           </div>
         ) : null}

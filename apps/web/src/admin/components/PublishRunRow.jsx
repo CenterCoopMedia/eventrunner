@@ -5,6 +5,7 @@ import { rowMetaClass, secondaryButtonClass } from './formControls.jsx';
 import { ActionFeedback } from './ActionFeedback.jsx';
 import { StatusBadge } from './adminChrome.jsx';
 import PublishRunProgress from './PublishRunProgress.jsx';
+import BusyLabel from '../../components/BusyLabel.jsx';
 
 function RunWord({ summary }) {
   if (summary.tone === 'done') {
@@ -33,7 +34,7 @@ export default function RunRow({ row, timeZone, busyKey, controlProps, notice, r
       {deletion?.message ? <p className="text-admin-sm text-admin-ink">{deletion.message}</p> : null}
       {finishDeletion ? (
         <button type="button" {...controlProps(key, `${secondaryButtonClass} self-start`)}>
-          {busyKey === key ? 'Checking…' : 'Check and delete original'}
+          <BusyLabel busy={busyKey === key} pending="Checking the original…">Check and delete original</BusyLabel>
         </button>
       ) : null}
       {failed ? (
@@ -47,7 +48,7 @@ export default function RunRow({ row, timeZone, busyKey, controlProps, notice, r
             </>
           )}
           <button type="button" {...controlProps(key, secondaryButtonClass)}>
-            {busyKey === key ? 'Resuming…' : row.mediaReplacement ? 'Resume replacement' : 'Resume publish'}
+            <BusyLabel busy={busyKey === key} measured pending={row.mediaReplacement ? 'Resuming the replacement…' : 'Resuming the publish…'}>{row.mediaReplacement ? 'Resume replacement' : 'Resume publish'}</BusyLabel>
           </button>
         </div>
       ) : null}

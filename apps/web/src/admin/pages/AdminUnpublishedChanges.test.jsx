@@ -772,7 +772,7 @@ describe('the Unpublished changes page', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Publish all (2)' })); });
-    expect(screen.getByRole('button', { name: 'Publishing…' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Publishing all changes…' })).toBeInTheDocument();
     const { requestId } = bodyOf(0);
     expect([...runs.active.keys()]).toEqual([requestId]);
     const row = {
@@ -1007,7 +1007,7 @@ describe('the Unpublished changes page', () => {
     button.focus();
     fireEvent.click(button);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(button).toHaveTextContent('Publishing…');
+    expect(button).toHaveTextContent('Publishing the changes…');
     expect(button).toHaveAttribute('aria-busy', 'true');
     expect(button).toHaveAttribute('aria-disabled', 'true');
     const all = within(main()).getByRole('button', { name: 'Publish all (2)' });

@@ -614,7 +614,7 @@ describe('contextual block actions', () => {
     expect(bodyOf(3)).toEqual({ collection: 'cmsContent', pageId: 'scholarships', section: 'intro', field: 'body', fields, visible: true });
     await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([CTA_BLOCK_DRAFT, { ...fields, id: 'intro__body', status: 'dirty' }]));
-    expect(within(row).getByRole('button', { name: 'Restoring…' })).toBeDisabled();
+    expect(within(row).getByRole('button', { name: 'Restoring the item…' })).toBeDisabled();
     await act(async () => finish(okResponse({ status: 'dirty' })));
     const link = await within(row).findByRole('link', { name: 'Open draft' });
     expect(link).toHaveFocus();

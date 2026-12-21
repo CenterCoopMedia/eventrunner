@@ -81,7 +81,7 @@ function RestoreConfirm({ entry, removed, collection, busy, disabled, error, onC
       ) : null}
       <div className="flex flex-wrap items-center gap-xs">
         <button type="button" className={primaryButtonClass} disabled={busy || disabled} onClick={onConfirm}>
-          {busy ? 'Restoring…' : 'Restore as draft'}
+          <BusyLabel busy={busy} pending="Restoring the version…">Restore as draft</BusyLabel>
         </button>
         <button type="button" className={secondaryButtonClass} disabled={busy} onClick={onCancel}>
           Cancel
@@ -410,7 +410,7 @@ export default function AdminVersionHistory() {
           aria-busy={publishing ? 'true' : undefined}
           onClick={publishRestored}
         >
-          {publishing ? 'Publishing…' : 'Publish now'}
+          <BusyLabel busy={publishing} pending="Publishing the version…">Publish now</BusyLabel>
         </button>
         {notice.publishError ? <Notice tone="error" message={notice.publishError} /> : null}
       </div>
@@ -472,7 +472,7 @@ export default function AdminVersionHistory() {
                       trigger={`Restore version ${entry.revision}`}
                       title={`Restore version ${entry.revision}?`}
                       confirmLabel="Restore as draft"
-                      busyLabel="Restoring…"
+                      busyLabel="Restoring the version…"
                       disabled={publishing || (restoringRevision !== null && restoringRevision !== entry.revision)}
                       busy={restoringRevision === entry.revision}
                       consequence="The unpublished changes in the current draft go, and no version keeps them."

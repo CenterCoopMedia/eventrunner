@@ -44,7 +44,7 @@ describe('media action feedback', () => {
     await screen.findByText('This file is not used in your event.');
     fireEvent.click(screen.getByRole('button', { name: 'Delete this file' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete this file' }));
-    expect(screen.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Deleting the file…' })).toBeDisabled();
     const save = screen.getByRole('button', { name: 'Save' });
     expect(save).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(save);

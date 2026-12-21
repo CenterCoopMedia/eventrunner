@@ -12,6 +12,7 @@ import { Link, useSearchParams } from 'react-router';
 import { isStarterContent } from 'shared/seed';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { blockEditorPath } from '../../lib/adminPaths.js';
+import BusyLabel from '../../components/BusyLabel.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult, useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from './RecordRecovery.jsx';
@@ -412,7 +413,7 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
                         aria-busy={busy?.id === row.id && busy.action === 'publish' || undefined}
                         onClick={() => publishOne(row)}
                       >
-                        {busy?.id === row.id && busy.action === 'publish' ? 'Publishing…' : 'Publish'}
+                        <BusyLabel busy={busy?.id === row.id && busy.action === 'publish'} pending="Publishing the block…">Publish</BusyLabel>
                       </button>
                     ) : null}
                     <DestructiveConfirm
@@ -420,7 +421,7 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
                       triggerIcon="delete"
                       title={`Delete ${contentBlockTitle(row.current)}`}
                       confirmLabel="Delete this block"
-                      busyLabel="Deleting…"
+                      busyLabel="Deleting the block…"
                       busy={busy?.id === row.id && busy.action === 'delete'}
                       disabled={writeBlocked}
                       consequence="The live revision and its draft both go, and the section renders without this block."

@@ -49,6 +49,7 @@ import {
   CheckboxField, Notice, SaveStatus, SelectField, ServerErrorSummary, TextField,
   primaryButtonClass, secondaryButtonClass,
 } from '../components/formControls.jsx';
+import BusyLabel from '../../components/BusyLabel.jsx';
 
 const QUEUE = '/admin/pitches';
 const sectionTitleClass = 'font-admin-ui text-admin-lg font-bold text-admin-ink';
@@ -140,7 +141,7 @@ function ConvertToDrafts({ pitch, call, disabled, onConverted, onUnsaved, onBusy
         <CheckboxField help="Each new speaker gets the speaker invite email, to make an account and fill in a profile. Linked speakers get nothing." label="Invite the presenters now" hint="Each new speaker gets the speaker invite email, to make an account and fill in a profile. Linked speakers get nothing." checked={invite} onChange={setInvite} />
         <CheckboxField help="Confirm these details are ready before creating session and speaker drafts." label="I reviewed the proposal, the presenters, consent, and the time." checked={confirmed} onChange={setConfirmed} />
       </fieldset>
-      <button className={secondaryButtonClass} disabled={busy || disabled || !confirmed || speakersLoading}>{busy ? 'Creating…' : 'Create drafts'}</button>
+      <button className={secondaryButtonClass} disabled={busy || disabled || !confirmed || speakersLoading}><BusyLabel busy={busy} pending="Creating the drafts…">Create drafts</BusyLabel></button>
     </form>
   );
 }

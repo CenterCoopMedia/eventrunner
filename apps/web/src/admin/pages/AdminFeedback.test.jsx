@@ -162,7 +162,7 @@ describe('AdminFeedback', () => {
     const archive = within(first).getByRole('button', { name: 'Archive' });
     archive.focus();
     fireEvent.click(archive);
-    expect(within(first).getByRole('button', { name: 'Archiving…' })).toHaveAttribute('aria-busy', 'true');
+    expect(within(first).getByRole('button', { name: 'Archiving feedback…' })).toHaveAttribute('aria-busy', 'true');
     // The other row's actions stay focusable, say they are unavailable, and
     // refuse the press while the first write runs.
     const nextArchive = within(next).getByRole('button', { name: 'Archive' });

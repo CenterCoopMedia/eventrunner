@@ -453,7 +453,7 @@ describe('the admin overview', () => {
     fireEvent.click(refresh);
 
     await waitFor(() => expect(statsCalls()).toBe(2));
-    expect(refresh).toHaveAccessibleName('Refreshing…');
+    expect(refresh).toHaveAccessibleName('Refreshing the figures…');
     expect(refresh).toHaveAttribute('aria-busy', 'true');
     expect(refresh).toHaveAttribute('aria-disabled', 'true');
     // Never disabled, so the focus stays on it.

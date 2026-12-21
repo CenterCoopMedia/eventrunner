@@ -342,7 +342,7 @@ export default function AdminLiveUpdates() {
                       triggerIcon="delete"
                       title="Remove this update"
                       confirmLabel="Remove this update"
-                      busyLabel="Removing…"
+                      busyLabel="Removing the update…"
                       busy={deletingId === row.id}
                       disabled={saving || Boolean(deletingId)}
                       consequence="The update disappears from the public updates feed and from its own page."

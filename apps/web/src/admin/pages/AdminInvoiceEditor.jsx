@@ -661,7 +661,7 @@ export default function AdminInvoiceEditor({ mode }) {
             className="ms-auto"
             trigger="Delete this draft"
             confirmLabel="Delete this draft"
-            busyLabel="Deleting…"
+            busyLabel="Deleting the draft…"
             busy={busy === 'delete'}
             consequence="The draft and its lines are removed. A draft has no number, so no number is lost."
             permanence="This cannot be undone."
@@ -708,7 +708,7 @@ function IssueConfirm({ confirm, busy, onIssue, onCancel }) {
           </p>
           <div className="flex flex-wrap items-center gap-xs">
             <button type="button" className={primaryButtonClass} disabled={busy} aria-busy={busy || undefined} onClick={onIssue}>
-              {busy ? 'Issuing…' : 'Issue this invoice'}
+              <BusyLabel busy={busy} pending="Issuing the invoice…">Issue this invoice</BusyLabel>
             </button>
             <button type="button" className={secondaryButtonClass} disabled={busy} onClick={onCancel}>Cancel</button>
           </div>

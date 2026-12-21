@@ -1016,7 +1016,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
             disabled={busy !== null}
             onClick={resumePublish}
           >
-            {busy === 'publish' ? 'Resuming…' : 'Resume publish'}
+            <BusyLabel busy={busy === 'publish'} pending="Resuming the publish…">Resume publish</BusyLabel>
           </button>
         ) : null}
         {isExisting ? (
@@ -1025,7 +1025,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
             triggerIcon="delete"
             title={`Delete ${contentBlockTitle({ ...content.values, blockType: content.blockType })}`}
             confirmLabel="Delete this block"
-            busyLabel="Deleting…"
+            busyLabel="Deleting the block…"
             busy={busy === 'delete'}
             disabled={busy !== null}
             consequence="This block and its saved draft will be deleted."

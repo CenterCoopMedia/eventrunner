@@ -202,7 +202,7 @@ export default function AdminFeedback() {
       {listFailed ? (
         <Notice
           tone="caution"
-          message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Reconnecting…` : "The feedback list did not refresh. Reconnecting…"}
+          message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Reconnecting to the list…` : "The feedback list did not refresh. Reconnecting…"}
         />
       ) : null}
       {rows === null ? (
@@ -297,7 +297,7 @@ export default function AdminFeedback() {
                               aria-disabled={updating ? 'true' : undefined}
                               aria-busy={busy(row.id, 'archived') || undefined}
                             >
-                              <BusyLabel busy={busy(row.id, 'archived')} pending="Archiving…">Archive</BusyLabel>
+                              <BusyLabel busy={busy(row.id, 'archived')} pending="Archiving feedback…">Archive</BusyLabel>
                             </button>
                           ) : (
                             <button
@@ -307,7 +307,7 @@ export default function AdminFeedback() {
                               aria-disabled={updating ? 'true' : undefined}
                               aria-busy={busy(row.id, 'new') || undefined}
                             >
-                              <BusyLabel busy={busy(row.id, 'new')} pending="Restoring…">Restore</BusyLabel>
+                              <BusyLabel busy={busy(row.id, 'new')} pending="Restoring feedback…">Restore</BusyLabel>
                             </button>
                           )}
                         </div>

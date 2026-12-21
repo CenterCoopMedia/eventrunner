@@ -500,8 +500,8 @@ export default function AdminChangeRequests() {
                             // While any action runs, an open confirm is disabled
                             // rather than live and silent (DestructiveConfirm
                             // disables its buttons while `busy`); only the row
-                            // being removed reads "Removing…".
-                            busyLabel={busy?.control === 'remove' ? 'Removing…' : undefined}
+                            // being removed reads "Removing the request…".
+                            busyLabel={busy?.control === 'remove' ? 'Removing the request…' : undefined}
                             busy={locked}
                             disabled={locked && busy?.control !== 'remove'}
                             onConfirm={() => remove(row)}

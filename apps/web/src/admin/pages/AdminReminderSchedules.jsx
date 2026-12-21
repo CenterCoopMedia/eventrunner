@@ -465,7 +465,7 @@ function SpeakerSchedule({ call, onSettled }) {
               <BusyLabel busy={busy === 'save'} pending="Saving the schedule…">Save</BusyLabel>
             </button>
             <button type="button" className={secondaryButtonClass} onClick={runPreview} disabled={Boolean(busy)} aria-busy={busy === 'preview'}>
-              {busy === 'preview' ? 'Preparing…' : 'Preview'}
+              <BusyLabel busy={busy === 'preview'} pending="Preparing the preview…">Preview</BusyLabel>
             </button>
           </div>
         </form>
@@ -491,7 +491,7 @@ function SpeakerSchedule({ call, onSettled }) {
             {preview.saved === false ? null : (
               <div>
                 <button type="button" className={primaryButtonClass} onClick={approve} disabled={Boolean(busy)} aria-busy={busy === 'approve'}>
-                  {busy === 'approve' ? 'Approving…' : 'Approve and turn on'}
+                  <BusyLabel busy={busy === 'approve'} pending="Approving the reminders…">Approve and turn on</BusyLabel>
                 </button>
               </div>
             )}
