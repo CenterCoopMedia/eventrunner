@@ -1,14 +1,13 @@
-// An admin page says when what it shows has not come from the server (#1821).
-// After an unconfirmed write the admin is sent to a new tab to check. A tab
-// whose Firestore listeners cannot reach the server would otherwise show
-// cached data or the build snapshot as if it were current. A normal load on a
-// slow network with no cache shows no such notice and does not move.
+// An admin page says when what it shows may be stale (#1821): once its
+// Firestore listeners lose the server after it answered, cached data would
+// otherwise look current. A normal load on a slow network with no cache shows
+// no such notice and does not move.
 import { test, expect } from '@playwright/test';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });
 
-const NOTICE = 'This page has not reached the server yet.';
+const NOTICE = 'This page lost its connection to the server.';
 const SLOW_LOAD = { timeout: 90_000 };
 
 function watchShift() {
@@ -20,7 +19,7 @@ function watchShift() {
   globalThis.__noticeSeen = false;
   const { document } = globalThis;
   new globalThis.MutationObserver(() => {
-    if (document.body?.textContent?.includes('This page has not reached the server yet.')) globalThis.__noticeSeen = true;
+    if (document.body?.textContent?.includes('This page lost its connection to the server.')) globalThis.__noticeSeen = true;
   }).observe(document, { childList: true, subtree: true, characterData: true });
 }
 
@@ -54,7 +53,7 @@ for (const width of [390, 1440]) {
     }
   });
 
-  test(`a tab that cannot reach the server says so at ${width} px`, async ({ browser }) => {
+  test(`a tab that loses the server says so at ${width} px`, async ({ browser }) => {
     test.setTimeout(180_000);
     const context = await browser.newContext({ viewport: { width, height: 900 } });
     try {

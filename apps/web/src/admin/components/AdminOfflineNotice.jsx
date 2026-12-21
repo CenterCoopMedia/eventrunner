@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { Notice } from './formControls.jsx';
 import { useReadsUnconfirmed } from '../../lib/serverReads.js';
+import { NOT_FROM_SERVER } from '../../lib/authedWrite.js';
 
 function subscribe(onChange) {
   window.addEventListener('online', onChange);
@@ -12,13 +13,11 @@ function subscribe(onChange) {
 }
 
 const OFFLINE = 'You’re offline. Reconnect to load saved content or submit changes. Content already loaded stays visible.';
-// The new-tab check after an unconfirmed write (CHECK_IN_NEW_TAB) points here (#1821).
-export const NOT_FROM_SERVER = 'This page has not reached the server yet. What you see may be out of date, so do not use it to check a change.';
 
 /**
  * Connection feedback does not grant permission to adopt a cached revision.
- * Online, a read can still be answered from the local cache only; the page
- * says so while any live read on screen has not come from the server.
+ * Online, a read the server answered can still fall back to the local cache;
+ * the page says so until the server answers it again (lib/serverReads.js).
  */
 export default function AdminOfflineNotice() {
   const online = useSyncExternalStore(subscribe, () => navigator.onLine, () => true);

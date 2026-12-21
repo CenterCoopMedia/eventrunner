@@ -65,12 +65,13 @@ describe('subscribeConfigDoc', () => {
     // Without onStatus too: the coming-soon reader (launchSource.js) passes none.
     const unsubscribe = subscribeConfigDoc('launch', vi.fn());
     expect(capturedOptions).toEqual({ includeMetadataChanges: true });
-    expect(readsUnconfirmed()).toBe(false);
+    // Before the server's first answer, a cached delivery is still loading.
     capturedSuccess({ exists: () => false, metadata: { fromCache: true } });
+    expect(readsUnconfirmed()).toBe(false);
+    capturedSuccess({ exists: () => true, data: () => ({ comingSoon: true }), metadata: { fromCache: false } });
+    expect(readsUnconfirmed()).toBe(false);
+    capturedSuccess({ exists: () => true, data: () => ({ comingSoon: true }), metadata: { fromCache: true } });
     expect(readsUnconfirmed()).toBe(true);
-    capturedSuccess({ exists: () => false, metadata: { fromCache: false } });
-    expect(readsUnconfirmed()).toBe(false);
-    capturedSuccess({ exists: () => false, metadata: { fromCache: true } });
     unsubscribe();
     expect(readsUnconfirmed()).toBe(false);
   });

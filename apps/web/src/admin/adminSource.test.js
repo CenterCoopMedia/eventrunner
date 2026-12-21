@@ -72,16 +72,18 @@ it('bounds a collection history read and carries the record cursor into the next
   expect(page).toEqual({ entries: [{ docPath: 'cmsPages/one', revision: 1 }], nextCursor: null });
 });
 
-it('reports a cached collection delivery until the server answers, and forgets it on unsubscribe', () => {
+it('reports a collection that falls back to the cache after the server answered, and forgets it on unsubscribe', () => {
   let next;
   onSnapshot.mockImplementation((_source, _options, onNext) => { next = onNext; return vi.fn(); });
   const stop = subscribeAdminCollection('cmsPages', vi.fn());
+  const rows = [{ id: 'home', data: () => ({}) }];
+  // Before the server's first answer, a cached delivery is still loading.
+  next({ docs: rows, metadata: { fromCache: true } });
   expect(readsUnconfirmed()).toBe(false);
-  next({ docs: [], metadata: { fromCache: true } });
+  next({ docs: rows, metadata: { fromCache: false } });
+  expect(readsUnconfirmed()).toBe(false);
+  next({ docs: rows, metadata: { fromCache: true } });
   expect(readsUnconfirmed()).toBe(true);
-  next({ docs: [], metadata: { fromCache: false } });
-  expect(readsUnconfirmed()).toBe(false);
-  next({ docs: [], metadata: { fromCache: true } });
   stop();
   expect(readsUnconfirmed()).toBe(false);
 });
@@ -102,7 +104,10 @@ it('watches a document listener for server confirmation without changing what th
     expect(watch.rest[0]).toEqual({ includeMetadataChanges: true });
     expect(typeof main.rest[0]).toBe('function');
     const snapshot = (fromCache) => ({ exists: () => true, data: () => ({ arrival: 'noon' }), metadata: { fromCache } });
-    main.rest[0](snapshot(true));
+    main.rest[0](snapshot(false));
+    watch.rest[1](snapshot(false));
+    expect(readsUnconfirmed()).toBe(false);
+    // The connection drops: only the watcher hears that the answer is now cached.
     watch.rest[1](snapshot(true));
     expect(onNext).toHaveBeenCalledTimes(1);
     expect(readsUnconfirmed()).toBe(true);

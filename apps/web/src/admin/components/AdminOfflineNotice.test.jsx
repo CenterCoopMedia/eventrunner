@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import AdminOfflineNotice, { NOT_FROM_SERVER } from './AdminOfflineNotice.jsx';
+import AdminOfflineNotice from './AdminOfflineNotice.jsx';
+import { NOT_FROM_SERVER } from '../../lib/authedWrite.js';
 import { resetServerReadsForTest, trackServerRead } from '../../lib/serverReads.js';
 import { useAdminContent } from '../useAdminContent.js';
 
@@ -77,8 +78,9 @@ describe('admin offline outcome', () => {
     expect(screen.getByLabelText('Saved content')).toHaveValue('Confirmed draft');
   });
 
-  it('says an online page has not reached the server while a read on screen is cached, and clears when it answers', () => {
+  it('says an online page has lost the server once a read it answered is cached, and clears when it answers', () => {
     const read = trackServerRead();
+    read.note({ fromCache: false });
     render(<AdminOfflineNotice />);
     expect(screen.queryByRole('status')).toBeNull();
     act(() => read.note({ fromCache: true }));

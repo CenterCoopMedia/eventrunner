@@ -68,8 +68,5 @@ export function subscribeConfigDoc(docId, onNext, onStatus, onSettled) {
     onStatus?.('gone');
     onSettled?.();
   });
-  return () => {
-    stop();
-    read.stop();
-  };
+  return read.until(stop);
 }

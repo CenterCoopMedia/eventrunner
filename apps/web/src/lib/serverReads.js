@@ -9,47 +9,61 @@
 // is unconfirmed. This module loads no Firebase code, so the public bundle
 // can report to it.
 //
-// A read that has delivered nothing yet counts as neither: its page shows
-// its own loading state, and a notice on every first paint would be noise.
+// A read flags the page only after the server answered it and it then fell
+// back to the cache or failed: what it shows may be stale. The admin keeps no
+// cache between tabs, so before the server's first answer a cached delivery
+// is either empty (the SDK gave up waiting on a slow network) or the server's
+// own documents arriving before its answer is complete. Flagging those would
+// flash the notice on every slow load. A fresh tab that cannot reach the
+// server is therefore not flagged: it shows its loading state, or the build
+// snapshot, as it does during any load.
 import { useSyncExternalStore } from 'react';
 
-const WAITING = 'waiting';
-const CONFIRMED = 'confirmed';
-const UNCONFIRMED = 'unconfirmed';
-
-const reads = new Map();
+const flagged = new Set();
 const listeners = new Set();
-let unconfirmed = false;
+let shown = false;
 
 function update() {
-  const next = [...reads.values()].includes(UNCONFIRMED);
-  if (next === unconfirmed) return;
-  unconfirmed = next;
+  if (shown === flagged.size > 0) return;
+  shown = !shown;
   for (const listener of listeners) listener();
 }
 
 /**
  * Start tracking one live read.
  *
- * @returns {{ note: (metadata: object|undefined) => void, fail: () => void, stop: () => void }}
- *   `note` takes each delivery's snapshot metadata; `fail` marks a read whose
- *   listener failed, so its rows on screen are no longer live; `stop` forgets
- *   the read when its listener detaches.
+ * @returns {{ note: (metadata: object|undefined) => void, fail: () => void, stop: () => void,
+ *   until: (unsubscribe: () => void) => () => void }}
+ *   `note` takes each delivery's snapshot metadata; `fail` marks a listener
+ *   that failed; `stop` forgets the read when it detaches, and
+ *   `until(unsubscribe)` returns an unsubscribe that does both.
  */
 export function trackServerRead() {
   const key = {};
-  reads.set(key, WAITING);
-  const set = (state) => {
-    if (!reads.has(key)) return;
-    reads.set(key, state);
+  let live = true;
+  let answered = false;
+  const flag = (on) => {
+    if (!live) return;
+    if (on) flagged.add(key);
+    else flagged.delete(key);
     update();
   };
   return {
-    note: (metadata) => set(metadata?.fromCache === false ? CONFIRMED : UNCONFIRMED),
-    fail: () => set(UNCONFIRMED),
-    stop: () => {
-      reads.delete(key);
-      update();
+    note(metadata) {
+      const confirmed = metadata?.fromCache === false;
+      answered = answered || confirmed;
+      flag(answered && !confirmed);
+    },
+    fail: () => flag(answered),
+    stop() {
+      flag(false);
+      live = false;
+    },
+    /** Wrap a listener's unsubscribe so that it also stops this read. */
+    until: (unsubscribe) => () => {
+      unsubscribe();
+      flag(false);
+      live = false;
     },
   };
 }
@@ -61,7 +75,7 @@ function subscribe(listener) {
 
 /** True while any live read on screen has not come from the server. */
 export function readsUnconfirmed() {
-  return unconfirmed;
+  return shown;
 }
 
 /** readsUnconfirmed(), re-rendering when it changes. */
@@ -71,6 +85,6 @@ export function useReadsUnconfirmed() {
 
 /** For tests: forget every tracked read. */
 export function resetServerReadsForTest() {
-  reads.clear();
-  unconfirmed = false;
+  flagged.clear();
+  shown = false;
 }

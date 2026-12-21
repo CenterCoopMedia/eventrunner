@@ -65,18 +65,7 @@ export function subscribeAdminCollection(name, onNext, onError) {
       onError?.(error);
     },
   );
-  return () => {
-    stop();
-    read.stop();
-  };
-}
-
-// Feed `read` from a metadata listener on `ref`, for a listener that does not
-// ask for metadata changes: only such a listener learns that the server
-// confirmed a cached answer without changing it. The SDK shares one server
-// target between listeners on the same document, so this adds no reads.
-function watchServerRead(ref, read) {
-  return onSnapshot(ref, { includeMetadataChanges: true }, (snapshot) => read.note(snapshot.metadata), () => read.fail());
+  return read.until(stop);
 }
 
 /**
@@ -93,15 +82,18 @@ export function subscribeAdminDoc(path, onNext, onError) {
   const stop = subscribeWithRetry(
     (handleError) => {
       const ref = doc(db, path);
-      const unwatch = watchServerRead(ref, read);
+      // Only a listener that asks for metadata changes learns that the server
+      // confirmed a cached answer without changing it. The SDK shares one
+      // server target between the two, so this adds no reads. A retry
+      // attaches both again.
+      const unwatch = onSnapshot(ref, { includeMetadataChanges: true }, (snapshot) => read.note(snapshot.metadata), read.fail);
       const detach = onSnapshot(ref, (snapshot) => onNext(snapshot.exists() ? snapshot.data() : null), (error) => {
-        // The retry attaches both listeners again.
-        if (typeof unwatch === 'function') unwatch();
+        unwatch?.();
         handleError(error);
       });
       return () => {
-        if (typeof detach === 'function') detach();
-        if (typeof unwatch === 'function') unwatch();
+        detach?.();
+        unwatch?.();
       };
     },
     (error) => {
@@ -110,8 +102,5 @@ export function subscribeAdminDoc(path, onNext, onError) {
       onError?.(error);
     },
   );
-  return () => {
-    stop();
-    read.stop();
-  };
+  return read.until(stop);
 }
