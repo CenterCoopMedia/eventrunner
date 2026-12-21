@@ -3,7 +3,9 @@
 ## Decision
 
 A client gets an event site through a client console, with no manual step by the client or the
-hosting team. The model stays one Firebase project per event ([ADR 0001](0001-event-platform-v1.md)).
+hosting team. One signup link builds one site in its own Firebase project: a conference site or
+an organization site. Each further conference needs its own link
+([ADR 0012](0012-organization-sites.md)).
 
 - **A separate console project.** The console is its own Firebase project with its own config,
   rules, web app and functions. It is never deployed to a client project, and no client project

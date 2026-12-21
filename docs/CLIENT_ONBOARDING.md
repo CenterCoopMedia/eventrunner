@@ -345,8 +345,8 @@ this checklist and signs the dated test receipt. There is no new attestation fla
 
 ## Reuse a past event as a template
 
-Each event runs in its own Firebase project. A second event, or next year's edition of the same
-event, gets a new project, not a new section of the old one. This keeps accounts, tickets, pitches
+Each conference runs in its own Firebase project. A second conference, or next year's edition of the same
+one, gets a new project, not a new section of the old one. This keeps accounts, tickets, pitches
 and logs of one event out of the other. A template carries the parts the client already approved:
 branding, page templates and selected static settings.
 

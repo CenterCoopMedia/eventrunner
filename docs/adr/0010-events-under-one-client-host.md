@@ -2,9 +2,10 @@
 
 ## Decision
 
-A client can serve successive events at paths on one host, such as
-`https://<client>.eventrunner.org/<event-slug>/`, while each event keeps its own build, deployment
-environment and Firebase project ([ADR 0001](0001-event-platform-v1.md)).
+A client can serve successive conferences at paths on one host, such as
+`https://<client>.eventrunner.org/<event-slug>/`, while each one keeps its own build, deployment
+environment and Firebase project ([ADR 0012](0012-organization-sites.md)). In this record, an event
+is one such site.
 
 - **An edge router in front of separate deployments.** A small router for the client host maps
   one complete event mount to that event's fixed Hosting origin and strips the mount once before

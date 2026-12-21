@@ -2,7 +2,7 @@
 
 ## Decision
 
-1. Each event runs in its own Firebase project. One public repository holds the code for every deployment. Per-deployment values and secrets live in GitHub Environments, one per deployment, and nothing client-specific is committed.
+1. Each site runs in its own Firebase project, belongs to one client organization and is either a conference site or an organization site ([ADR 0012](0012-organization-sites.md)). One public repository holds the code for every deployment. Per-deployment values and secrets live in GitHub Environments, one per deployment, and nothing client-specific is committed.
 2. Configuration has two tiers. Deploy-time environment values hold project identity, provider selection and secrets. Runtime Firestore documents under `config/` hold everything a client admin may change. Clients never write `config/` directly: validated server endpoints are the only writers, and fields mirrored from the deploy environment are read-only.
 3. Logic that both the browser and Cloud Functions need lives in one CommonJS workspace package, `packages/shared`, with ESM re-export shims. Functions deploy without a transpile or bundle step. The package is packed into `functions/` before every functions deploy.
 4. The site reads published content from Firestore at runtime, over a build-time snapshot used for first paint. Publishing copies a draft revision, kept in a parallel `_drafts` collection, to the live document. Publishing is not a deploy.
