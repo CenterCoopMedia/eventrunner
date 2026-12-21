@@ -8,9 +8,6 @@
  *
  *   node scripts/provision-client.cjs --application <id> [--test-mode]
  *   node scripts/provision-client.cjs --application <id> --mark-stopped
- *   node scripts/provision-client.cjs --application <id> --enroll-auto-deploy
- *   node scripts/provision-client.cjs --application <id> --remove-auto-deploy [--confirm-site <name> | --if-purge-due | --for-archive]
- *   node scripts/provision-client.cjs --application <id> --restore-auto-deploy
  *   node scripts/provision-client.cjs --application <id> --sync-access
  *   node scripts/provision-client.cjs --application <id> --sync-event-mount
  *   node scripts/provision-client.cjs --application <id> --sync-publisher
@@ -63,7 +60,6 @@ const { internals: { WEBHOOK_EVENTS } } = require('../functions/src/ticketing/pr
 const { internals: { stampVerification } } = require('./verify-sender-domain.cjs');
 const { internals: { stampWebhookRegistration } } = require('./register-ticketing-webhook.cjs');
 const { EMAIL_ADDRESS_RE } = require('shared/email');
-const { resolveClients } = require('./lib/deploy-matrix.cjs');
 const { readLiveSiteSHA } = require('./guard-deploy.cjs');
 const { PUBLISHER_REPOSITORY, PUBLISHER_POLICIES, hasPublisherRetention, retainHostingReleases, retainPublisherImages } = require('./lib/release-retention.cjs');
 const { SEED_ACTOR } = require('shared/seed');
@@ -1537,103 +1533,6 @@ async function syncEventMount({ appId, deps }) {
   return 0;
 }
 
-/** The shared serialized workflow is the only automatic list writer. */
-async function enrollAutoDeploy({ appId, remove = false, removeDue = false, forArchive = false, restore = false, confirmSite = '', deps }) {
-  const { db, env, fetch, now, log } = deps;
-  try {
-    const appRef = db.collection('applications').doc(appId);
-    const [application, build, tombstone] = await Promise.all([
-      appRef.get(),
-      db.collection(BUILD_COLLECTION).doc(appId).get(),
-      ...(remove ? [db.collection('console_deleted_sites').doc(appId).get()] : []),
-    ]);
-    const record = build.data();
-    const runUrl = `${env.GITHUB_SERVER_URL || 'https://github.com'}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`;
-    const restoredHere = record?.decommission?.mode === 'restore' && record.decommission.state === 'done'
-      && record.decommission.runId === env.GITHUB_RUN_ID;
-    if (!remove && (record?.testMode || !CONSOLE_REQUEST_GROUPS.built.includes(application.data()?.status) || record?.state !== 'done'
-      || !env.GITHUB_RUN_ID || (restore ? !restoredHere : record.runUrl !== runUrl)
-      || !Array.isArray(record.steps) || !record.steps.some((step) => step.id === 'full-deploy' && step.state === 'done'))) {
-      log.log('auto-deploy: this run has no completed full build to enroll');
-      return 0;
-    }
-    if (restore && record.decommission.autoDeploy !== true) {
-      log.log('auto-deploy: the archive has no prior enrollment to restore');
-      return 0;
-    }
-    const resources = tombstone?.data()?.resources || record?.resources;
-    if (remove) {
-      if (forArchive && tombstone.exists) throw new Error('purge has started');
-      const purgeAfter = toMillis(application.data()?.purgeAfter);
-      if (removeDue && (application.data()?.status !== 'archived' || application.data()?.archive?.restoring
-        || !Number.isFinite(purgeAfter) || purgeAfter > now())) {
-        log.log('auto-deploy: this application is no longer due for deletion');
-        return 0;
-      }
-      if (!application.exists && !tombstone.exists) throw new Error('the application or deletion record is missing');
-      const name = application.exists ? siteNameOf(application.data()) : resources?.domain?.replace(/\.eventrunner\.org$/, '');
-      if (confirmSite && confirmSite !== name) throw new Error('the deletion confirmation does not match the application site name');
-      if (!resources?.githubEnvironment && (!resources?.environment || record?.environmentClaim !== resources.environment)) {
-        log.log('auto-deploy: this application has no recorded GitHub Environment to remove');
-        return 0;
-      }
-    }
-    const environment = resources?.githubEnvironment || (remove ? record?.environmentClaim : null);
-    if (typeof environment !== 'string' || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(environment)
-      || environment !== resources?.environment) {
-      throw new Error('the completed build has no valid Environment identity');
-    }
-    const token = await installationToken({
-      appId: env.PROVISIONER_APP_ID, installationId: env.PROVISIONER_INSTALLATION_ID,
-      privateKey: env.PROVISIONER_APP_PRIVATE_KEY, repository: env.GITHUB_REPOSITORY,
-      permissions: { actions_variables: 'write' }, fetch, now,
-    });
-    const headers = { ...GITHUB_HEADERS, Authorization: `Bearer ${token}` };
-    const ctx = { deps };
-    const base = `${GITHUB}/repos/${env.GITHUB_REPOSITORY}/actions/variables`;
-    const name = 'AUTO_DEPLOY_ENVIRONMENTS';
-    const target = `${base}/${name}`;
-    const current = await call(ctx, 'read automatic deploy clients', target, { headers, quiet: true, allow: [404] });
-    if (current && (current.name !== name || typeof current.value !== 'string')) {
-      throw new Error('the automatic deploy variable is incomplete');
-    }
-    const clients = resolveClients({ eventName: 'push', autoDeployEnvironments: current?.value });
-    const present = clients.some((client) => client.toLowerCase() === environment);
-    if (forArchive && application.data().status !== 'archived') {
-      // Save before the GitHub write. A retry after a lost response sees an
-      // absent entry and must keep the original enrollment.
-      await db.runTransaction(async (tx) => {
-        const app = (await tx.get(appRef)).data();
-        if (!app) throw new Error('the application is missing');
-        if (app.status === 'archived') return;
-        const autoDeploy = present || app.archive?.autoDeploy === true;
-        if (app.archive?.autoDeploy !== autoDeploy) {
-          tx.update(appRef, { archive: { ...app.archive, autoDeploy } });
-        }
-      });
-    }
-    if (present !== remove) {
-      log.log(`auto-deploy: ${environment} is already ${remove ? 'absent' : 'enrolled'}`);
-      return 0;
-    }
-    const value = (remove ? clients.filter((client) => client.toLowerCase() !== environment) : [...clients, environment]).join(',');
-    const clearing = value === '';
-    await call(ctx, 'update automatic deploy clients', current ? target : base, {
-      method: clearing ? 'DELETE' : current ? 'PATCH' : 'POST', headers, quiet: true,
-      ...(clearing ? {} : { json: { name, value } }),
-    });
-    const confirmed = await call(ctx, 'confirm automatic deploy clients', target, { headers, quiet: true, allow: clearing ? [404] : [] });
-    if (clearing ? confirmed !== null : confirmed?.name !== name || confirmed.value !== value) {
-      throw new Error('the automatic deploy variable did not match its write');
-    }
-    log.log(`auto-deploy: ${remove ? 'removed' : 'enrolled'} ${environment}`);
-    return 0;
-  } catch (err) {
-    log.error('auto-deploy enrollment failed:', err.message);
-    return 1;
-  }
-}
-
 async function currentProvisionRevision(ctx, headers) {
   const { env } = ctx.deps;
   if (!ctx.codeRevision) {
@@ -2839,30 +2738,17 @@ function parseArgs(argv) {
     else if (argv[i] === '--mark-stopped') args.markStopped = true;
     else if (argv[i] === '--guard-attempt') args.guardAttempt = true;
     else if (argv[i] === '--check-capacity') args.checkCapacity = true;
-    else if (argv[i] === '--enroll-auto-deploy') args.enrollAutoDeploy = true;
-    else if (argv[i] === '--remove-auto-deploy') args.removeAutoDeploy = true;
-    else if (argv[i] === '--restore-auto-deploy') args.restoreAutoDeploy = true;
     else if (argv[i] === '--sync-access') args.syncAccess = true;
     else if (argv[i] === '--sync-event-mount') args.syncEventMount = true;
     else if (argv[i] === '--sync-publisher') args.syncPublisher = true;
-    else if (argv[i] === '--if-purge-due') args.removeDue = true;
-    else if (argv[i] === '--for-archive') args.forArchive = true;
-    else if (argv[i] === '--confirm-site') args.confirmSite = argv[++i] || '';
     else return null;
   }
-  const modes = [args.enrollAutoDeploy, args.removeAutoDeploy, args.restoreAutoDeploy].filter(Boolean).length;
-  const enrollment = modes > 0;
   const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher].filter(Boolean).length;
-  return APP_ID_RE.test(args.appId) && !(enrollment && (args.testMode || args.markStopped))
-    && !(args.guardAttempt && (args.testMode || args.markStopped || enrollment || syncs > 0 || args.removeDue || args.confirmSite !== undefined))
-    && !(args.checkCapacity && (args.guardAttempt || args.testMode || args.markStopped || enrollment || syncs > 0 || args.removeDue || args.confirmSite !== undefined))
-    && modes <= 1
-    && !(syncs > 0
-      && (args.testMode || args.markStopped || enrollment || args.removeDue || args.confirmSite !== undefined))
-    && syncs <= 1
-    && (!args.removeDue || args.removeAutoDeploy)
-    && (!args.forArchive || (args.removeAutoDeploy && !args.removeDue && args.confirmSite === undefined))
-    && (args.confirmSite === undefined || (args.removeAutoDeploy && Boolean(args.confirmSite))) ? args : null;
+  return APP_ID_RE.test(args.appId)
+    && !(args.guardAttempt && (args.testMode || args.markStopped || syncs > 0))
+    && !(args.checkCapacity && (args.guardAttempt || args.testMode || args.markStopped || syncs > 0))
+    && !(syncs > 0 && (args.testMode || args.markStopped))
+    && syncs <= 1 ? args : null;
 }
 
 function realDeps(env) {
@@ -2916,7 +2802,7 @@ function realDeps(env) {
 async function main(argv = process.argv.slice(2), env = process.env, makeDeps = realDeps) {
   const args = parseArgs(argv);
   if (!args) {
-    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --enroll-auto-deploy | --remove-auto-deploy [--confirm-site <name> | --if-purge-due | --for-archive] | --restore-auto-deploy | --sync-access | --sync-event-mount | --sync-publisher] | --sync-teams | --sync-owners');
+    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --sync-access | --sync-event-mount | --sync-publisher] | --sync-teams | --sync-owners');
     return 2;
   }
   const deps = makeDeps(env);
@@ -2929,7 +2815,6 @@ async function main(argv = process.argv.slice(2), env = process.env, makeDeps = 
     return 0;
   }
   if (args.markStopped) return markStopped({ appId: args.appId, runId: env.GITHUB_RUN_ID, deps });
-  if (args.enrollAutoDeploy || args.removeAutoDeploy || args.restoreAutoDeploy) return enrollAutoDeploy({ appId: args.appId, remove: args.removeAutoDeploy, removeDue: args.removeDue, forArchive: args.forArchive, restore: args.restoreAutoDeploy, confirmSite: args.confirmSite, deps });
   if (args.syncAccess) return syncAccess({ appId: args.appId, deps });
   if (args.syncEventMount) return syncEventMount({ appId: args.appId, deps });
   if (args.syncPublisher) return syncPublisher({ appId: args.appId, deps });

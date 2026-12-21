@@ -123,7 +123,7 @@ function slugify(text) {
     .trim()
     .toLowerCase()
     // Underscores and hyphens survive, as they do in GitHub's own slugs:
-    // `AUTO_DEPLOY_ENVIRONMENTS` must keep them.
+    // `CLIENT_ENV` must keep them.
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .replace(/\s+/g, '-');
 }

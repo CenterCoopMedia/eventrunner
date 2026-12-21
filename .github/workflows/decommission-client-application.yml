@@ -26,18 +26,7 @@ env:
   NODE_VERSION: '22.23.5'
 
 jobs:
-  remove-auto-deploy:
-    if: inputs.event_name == 'schedule' || inputs.mode == 'archive' || inputs.mode == 'purge-now'
-    uses: ./.github/workflows/auto-deploy-enrollment.yml
-    with:
-      application_id: ${{ inputs.application_id }}
-      operation: ${{ inputs.event_name == 'schedule' && 'remove-due' || inputs.mode == 'archive' && 'archive' || 'remove' }}
-      confirm_site: ${{ inputs.mode == 'purge-now' && inputs.confirm_site || '' }}
-    secrets: inherit
-
   decommission:
-    needs: remove-auto-deploy
-    if: ${{ !cancelled() && (needs.remove-auto-deploy.result == 'success' || needs.remove-auto-deploy.result == 'skipped') }}
     runs-on: ubuntu-latest
     environment: provisioning
     timeout-minutes: 330
@@ -91,12 +80,3 @@ jobs:
               *) echo '::error::The mode is not valid.' >&2; exit 1 ;;
             esac
           fi
-
-  restore-auto-deploy:
-    needs: decommission
-    if: ${{ !cancelled() && inputs.mode == 'restore' && needs.decommission.result == 'success' }}
-    uses: ./.github/workflows/auto-deploy-enrollment.yml
-    with:
-      application_id: ${{ inputs.application_id }}
-      operation: restore
-    secrets: inherit

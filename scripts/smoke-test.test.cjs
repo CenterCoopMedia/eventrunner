@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { once } = require('node:events');
-const { main, probe, runChecks } = require('./smoke-test.cjs');
+const { buildSmokeUrls, main, probe, runChecks } = require('./smoke-test.cjs');
 const { MAX_ATTEMPTS } = require('./lib/google-fetch.cjs');
 const { endpoints } = require('../.github/smoke-endpoints.json');
 const { createDeliveryWebhookHandler } = require('../functions/src/email/send.cjs');
@@ -263,4 +263,23 @@ test('HTTP: a real 500 after readiness fails without retrying the check', { time
   assert.equal(counts.get('/sendOtpCode'), 2, 'remaining checks still run once');
   assert.equal(counts.get('/public'), 1);
   assert.ok(console.log.mock.calls.some(({ arguments: [line] }) => line === `FAIL 500  ${base}/getSentEmail`));
+});
+
+test('buildSmokeUrls composes the Cloud Functions domain per endpoint', () => {
+  const urls = buildSmokeUrls({
+    region: 'us-central1',
+    projectId: 'cjs2027-prod',
+    endpoints: ['getSentEmail', 'sendOtpCode'],
+  });
+  assert.deepEqual(urls, [
+    'https://us-central1-cjs2027-prod.cloudfunctions.net/getSentEmail',
+    'https://us-central1-cjs2027-prod.cloudfunctions.net/sendOtpCode',
+  ]);
+});
+
+test('buildSmokeUrls rejects missing region, project, or endpoints', () => {
+  assert.throws(() => buildSmokeUrls({ projectId: 'p', endpoints: ['a'] }));
+  assert.throws(() => buildSmokeUrls({ region: 'r', endpoints: ['a'] }));
+  assert.throws(() => buildSmokeUrls({ region: 'r', projectId: 'p', endpoints: [] }));
+  assert.throws(() => buildSmokeUrls({ region: 'r', projectId: 'p', endpoints: [''] }));
 });
