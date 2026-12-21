@@ -129,6 +129,21 @@ workflow in the deploy runbook.
   private attendee, order or logistics data. Deleting a hosted project is a separate authorized
   decommission, not a date-driven retention action.
 
+### See what a retention window would cover
+
+This dry run shows, for one site, what a window of some days after the last event day would cover:
+
+```sh
+EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/retention-dry-run.cjs --days 180
+```
+
+- It prints counts by collection and no names or addresses. It deletes nothing and writes nothing, so read access to Firestore is enough. Event Runner has no automatic deletion of this data.
+- Each count is every record the site holds now. The first lines give the last event day and the date the window is reached.
+- Order records name what must stay: payment amounts, refunds, disputes and Stripe ids.
+- A second list names the collections that hold personal data and that the window would leave, with the reason for each.
+- The command exits 1 when the site holds a collection that the list in `functions/src/maintenance/retention.cjs` does not name. Add it there before you use the counts.
+- Sign-in accounts, Storage files, backups, downloaded exports, and records at Stripe or Eventbrite are not counted.
+
 ## Handoff record
 
 Record these items for each handoff:
