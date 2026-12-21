@@ -113,8 +113,12 @@ test('unsubscribe preserves opaque query, body and content type, with POST allow
     assert.equal(calls.at(-1).headers.has('cookie'), false);
     assert.equal(calls.at(-1).headers.has('x-forwarded-host'), false);
   }
+  assert.equal((await request(`/conference/registration/cancel-signup${query}`, {
+    method: 'POST', headers, body: 'List-Unsubscribe=One-Click',
+  })).status, 200);
+  assert.equal(calls.pop().url, `${conference}/registration/cancel-signup${query}`);
   for (const [method, path] of [['PUT', '/unsubscribe'], ['OPTIONS', '/'], ['POST', '/unsubscribe/'],
-    ['POST', '/nested/unsubscribe'], ['POST', '/admin'], ['POST', '/webhook']]) {
+    ['POST', '/nested/unsubscribe'], ['POST', '/registration'], ['POST', '/admin'], ['POST', '/webhook']]) {
     const result = await request(`/conference${path}`, { method });
     assert.equal(result.status, 405);
     assert.equal(result.headers.get('allow'), path === '/unsubscribe' ? 'GET, HEAD, POST' : 'GET, HEAD');

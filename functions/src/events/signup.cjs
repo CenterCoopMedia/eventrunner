@@ -22,7 +22,8 @@
  *
  * WHAT A STRANGER CAN LEARN. An address that is already signed up gets the
  * same answer as a new one, and a fresh email. A full event answers "full"
- * to everybody. So the endpoint never says who is coming.
+ * to everybody, and emails the person who already holds a place again. So
+ * the endpoint never says who is coming.
  *
  * REPEATS. The form keeps one submissionKey until it gets an answer. The
  * same key again changes nothing and sends nothing, even when the first
@@ -57,7 +58,7 @@ const ADDRESS_LIMIT = Object.freeze({ max: 5, windowMs: 24 * 60 * 60 * 1000 });
 
 const REFUSALS = Object.freeze({
   limited: [429, 'rate-limited', 'Too many sign-ups from this address or network. Try again later.'],
-  full: [409, 'event-full', 'This event is full.'],
+  full: [409, 'event-full', 'This event is full. If you already have a place, we sent your email again.'],
   closed: [409, 'signup-closed', 'Sign-up for this event is closed.'],
   missing: [404, 'not-found', 'This event is not on the site.'],
 });
@@ -114,7 +115,7 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
 
     const count = total.exists ? total.data().registered : 0;
     const state = smallEventSignupState(event.exists ? event.data() : null, count, nowMs);
-    if (state !== 'open') return { outcome: state ?? 'missing' };
+    if (state !== 'open' && !(state === 'full' && registered)) return { outcome: state ?? 'missing' };
 
     const record = registered ? { ...stored, submissionKey } : {
       eventId,
@@ -128,7 +129,7 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
     };
     tx.set(refs.signup, record);
     if (!registered) tx.set(refs.total, { registered: count + 1 });
-    return found(record);
+    return state === 'full' ? { ...found(record), outcome: 'full' } : found(record);
   });
 }
 
@@ -191,7 +192,9 @@ async function sendConfirmation({ db, sendEmail, canAttach, getConfig, result, r
       ...(canAttach ? { attachments: [icsAttachment({ ...about, now: new Date(nowMs) })] } : {}),
       ...(channel.stream ? { messageStream: channel.stream } : {}),
     }, { reportPreviousFailure: true });
-    return sent?.status === 'sent';
+    // `accepted` is false while an earlier call with this key still waits for
+    // the provider, which can refuse the message.
+    return sent?.status === 'sent' && sent.accepted !== false;
   } catch (err) {
     log.error('event sign-up email failed', { signupId, error: String(err?.message || err) });
     return false;
@@ -223,10 +226,11 @@ function createSubmitEventSignupHandler({ db, getConfig, sendEmail, canAttach = 
       log.error('event sign-up write failed', err);
       return sendError(res, 500, 'internal', 'You are not signed up yet. Try again.');
     }
-    if (result.outcome !== 'registered') return sendError(res, ...REFUSALS[result.outcome]);
     // The place is taken whether or not the email leaves. `emailed: false`
     // tells the form to say so and to offer another try under a new key.
-    const emailed = await sendConfirmation({ db, sendEmail, canAttach, getConfig, result, request, nowMs, log });
+    const emailed = result.signup
+      ? await sendConfirmation({ db, sendEmail, canAttach, getConfig, result, request, nowMs, log }) : false;
+    if (result.outcome !== 'registered') return sendError(res, ...REFUSALS[result.outcome]);
     return res.status(200).json({ ok: true, emailed });
   };
 }

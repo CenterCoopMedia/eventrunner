@@ -71,7 +71,7 @@ test('a sign-up takes a place and emails the link, a calendar file and a cancel 
   assert.match(mail.text, /When: Thursday, January 14, 2027, 2:00 PM to 3:00 PM EST/);
   assert.ok(mail.text.includes(JOIN) && mail.text.includes('Passcode 1234'));
   const { s, t } = site.link();
-  assert.ok(mail.text.includes(`https://events.example.org/cancel-signup?s=${s}&t=${t}`));
+  assert.ok(mail.text.includes(`https://events.example.org/registration/cancel-signup?s=${s}&t=${t}`));
   assert.doesNotMatch(mail.text + mail.html, /Ada/, 'the email never repeats what a stranger typed as a name');
   const [file] = mail.attachments;
   assert.deepEqual([file.filename, file.contentType], ['webinar.ics', 'text/calendar']);
@@ -118,9 +118,15 @@ test('two people cannot take the last place', async () => {
   assert.deepEqual(results.map((res) => res.statusCode).sort(), [200, 409]);
   assert.equal(results.find((res) => res.statusCode === 409).body.error.code, 'event-full');
   assert.equal(site.registered(), 1);
-  // A full event says "full" to the person who holds the place too.
-  const probe = await site.signUp({ submissionKey: 'key-00000003', email: site.signup() ? 'ada@example.org' : 'bo@example.org' });
-  assert.equal(probe.body.error.code, 'event-full');
+  // A full event gives everybody one answer, and only the person who holds
+  // the place gets the email again.
+  const [holder, other] = site.signup() ? ['ada@example.org', 'bo@example.org'] : ['bo@example.org', 'ada@example.org'];
+  const again = await site.signUp({ submissionKey: 'key-00000003', email: holder });
+  const refused = await site.signUp({ submissionKey: 'key-00000004', email: other });
+  assert.deepEqual([again.statusCode, again.body], [refused.statusCode, refused.body]);
+  assert.equal(again.body.error.code, 'event-full');
+  assert.deepEqual(site.sent.map((mail) => mail.to), [holder, holder]);
+  assert.equal(site.registered(), 1);
 });
 
 test('sign-up follows the published event', async () => {
@@ -229,4 +235,12 @@ test('a site whose default language is Spanish sends the Spanish email', async (
   await site.signUp();
   assert.match(site.sent[0].subject, /^Tienes tu lugar: /);
   assert.match(site.sent[0].text, /Cuándo: jueves, 14 de enero de 2027/);
+});
+
+test('an email that is still on its way is not reported as sent', async () => {
+  const site = setup({ sendResult: new Promise(() => {}) });
+  site.signUp();
+  while (site.sent.length === 0) await new Promise((resolve) => { setImmediate(resolve); });
+  assert.deepEqual((await site.signUp()).body, { ok: true, emailed: false });
+  assert.equal(site.sent.length, 1);
 });
