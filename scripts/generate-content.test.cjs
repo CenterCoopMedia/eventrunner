@@ -335,6 +335,17 @@ test('publishes the header logo dimensions first, so the header holds its box on
   assert.deepEqual(snapshot.imageDimensions[header], { width: 480, height: 96 });
 });
 
+test('publishes the organizer logo dimensions only while small events are on', async () => {
+  const logo = 'cms-images/club/logo.png';
+  const read = async (events) => (await readDeployment({
+    db: readFake({ config: { ...CONFIG, features: { events } }, collections: { config: [{ __id: 'organizer', name: 'Club', logo }] } }),
+    storageBucket: 'demo-bucket',
+    fetchImpl: async () => ({ ok: true, json: async () => ({ status: 'ready', sourceGeneration: '3', width: 480, height: 96, source: logo, sizes: [] }) }),
+  })).imageDimensions;
+  assert.deepEqual(await read(true), { [logo]: { width: 480, height: 96 } });
+  assert.deepEqual(await read(false), {});
+});
+
 test('reads logo manifests after every content image, so logos never take their budget', async () => {
   const logo = 'cms-images/a-partners/logo.png';
   const photo = 'cms-images/z-gallery/photo.jpg';

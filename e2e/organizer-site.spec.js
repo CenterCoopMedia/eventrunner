@@ -1,0 +1,158 @@
+// An organization site (#684): with Small events on, the front page shows the
+// organizer, the flagship event, the events ahead and the past ones, /events
+// pages through them all, and each event has a page. Layout shift is measured
+// on Slow 4G with the cache off. The features and the organizer profile are
+// restored and the events deleted at the end, because later specs read them.
+import { test, expect } from '@playwright/test';
+import { adminDb } from './helpers.mjs';
+
+const DAY = 86_400_000;
+const ORGANIZER = {
+  name: 'Example Press Club', logo: null, summary: 'We train local reporters and bring them together.',
+  description: 'The club is a nonprofit membership group.', website: 'https://club.example.org/',
+  links: [{ label: 'Newsletter', url: 'https://club.example.org/news' }], contactEmail: 'hello@club.example.org',
+};
+const ids = [];
+let savedFeatures;
+let savedOrganizer;
+
+const doc = (path) => adminDb().doc(path);
+const restore = (path, saved) => (saved ? doc(path).set(saved) : doc(path).delete());
+
+function event(days, overrides = {}) {
+  const startsAt = Date.now() + days * DAY;
+  return {
+    title: 'An event', subtitle: null, image: null, alt: null, startsAt: new Date(startsAt).toISOString(),
+    endsAt: new Date(startsAt + 3_600_000).toISOString(), timezone: 'America/New_York', format: 'online',
+    venueName: null, venueAddress: null, description: null, people: [], cancelled: false, linkUrl: null,
+    flagship: false, eventType: 'Webinar', color: null, visible: true, ...overrides,
+  };
+}
+
+async function put(id, fields) {
+  ids.push(id);
+  await doc(`cmsEvents/${id}`).set(fields);
+}
+
+const SUMMIT = event(60, {
+  title: 'Example Summit', subtitle: 'Two days of working sessions.', eventType: 'Conference', format: 'in_person',
+  venueName: 'Library Hall', flagship: true, linkUrl: 'https://summit.example.org/',
+});
+
+function watchShift() {
+  globalThis.__shift = 0;
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) if (!entry.hadRecentInput) globalThis.__shift += entry.value;
+  }).observe({ type: 'layout-shift', buffered: true });
+}
+
+async function slowNetwork(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await cdp.send('Network.emulateNetworkConditions', {
+    offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8,
+  });
+}
+
+test.describe.serial('an organization site', () => {
+  test.beforeAll(async () => {
+    savedFeatures = (await doc('config/features').get()).data();
+    savedOrganizer = (await doc('config/organizer').get()).data();
+    await doc('config/features').set({ events: true }, { merge: true });
+    await doc('config/organizer').set(ORGANIZER);
+    await put('e2e-summit', { ...SUMMIT, color: `#${'1f4e79'}` });
+    await put('e2e-records', event(10, {
+      title: 'Records clinic', subtitle: 'Bring a request that got stuck.', description: '<p>Work with a records coach.</p>',
+      people: [{ name: 'Ada Lin', role: 'Coach', organization: null, bio: null, photo: null, links: [] }],
+    }));
+    for (let index = 0; index < 26; index += 1) await put(`e2e-past-${index}`, event(-10 - index, { title: `Past webinar ${index}` }));
+  });
+
+  test.afterAll(async () => {
+    await restore('config/features', savedFeatures);
+    await restore('config/organizer', savedOrganizer);
+    for (const id of ids) await doc(`cmsEvents/${id}`).delete();
+  });
+
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    test(`the front page loads with no layout shift at ${width} pixels`, async ({ page }) => {
+      test.slow();
+      await page.setViewportSize({ width, height });
+      await page.addInitScript(watchShift);
+      await slowNetwork(page);
+      await page.goto('/', { timeout: 90_000 });
+      const row = page.getByRole('link', { name: 'Records clinic' });
+      await expect(row).toBeVisible({ timeout: 90_000 });
+      await expect(page.getByRole('heading', { level: 1, name: ORGANIZER.name })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Example Summit', 'Upcoming events', 'Past events', `About ${ORGANIZER.name}`]);
+      await expect(page.getByRole('link', { name: 'Go to the event site' })).toHaveAttribute('href', SUMMIT.linkUrl);
+      if (width === 1440) await expect(row).toBeInViewport({ ratio: 1 });
+      expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
+      // Late fonts and pictures get time to land. The page never goes idle: it listens for changes.
+      await page.waitForTimeout(4000);
+      const shift = await page.evaluate(() => globalThis.__shift);
+      await page.screenshot({ path: `test-results/admin-visual-evidence/organizer-site-${width}.png`, fullPage: true });
+      console.log(`organizer front page layout shift at ${width}: ${shift.toFixed(4)}`);
+      expect(shift).toBeLessThan(0.005);
+    });
+  }
+
+  test('the keyboard reaches an event, the list and its older events', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('link', { name: 'Records clinic' })).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
+    for (const name of ['Website', 'Go to the event site', 'Records clinic']) {
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('link', { name })).toBeFocused();
+    }
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/events\/e2e-records$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Records clinic' })).toBeVisible();
+    await expect(page.getByText('Work with a records coach.')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'Ada Lin' })).toBeVisible();
+    await expect(page).toHaveTitle(/^Records clinic · /);
+
+    await page.getByRole('link', { name: 'All events' }).press('Enter');
+    await expect(page).toHaveURL(/\/events$/);
+    await expect(page).toHaveTitle(/^Example Press Club events · /);
+    await expect(page.getByRole('link', { name: 'Example Summit' })).toHaveAttribute('href', SUMMIT.linkUrl);
+    await expect(page.getByRole('link', { name: 'Past webinar 25' })).toHaveCount(0);
+    const older = page.getByRole('button', { name: 'Show older events' });
+    await older.press('Enter');
+    await expect(page.getByRole('link', { name: 'Past webinar 25' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'All events are shown' })).toBeFocused();
+  });
+
+  test('a hidden event and an unknown address have no page', async ({ page }) => {
+    await put('e2e-hidden', event(20, { title: 'Hidden event', visible: false }));
+    for (const id of ['e2e-hidden', 'e2e-nothing']) {
+      await page.goto(`/events/${id}`);
+      await expect(page.getByRole('heading', { name: 'This event is not available' })).toBeVisible();
+      await expect(page.getByText('Hidden event')).toHaveCount(0);
+    }
+  });
+
+  test('with no flagship the page starts with the events ahead, and says when there are none', async ({ page, browser }) => {
+    await doc('cmsEvents/e2e-summit').update({ flagship: false });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Upcoming events');
+    await expect(page.getByRole('link', { name: 'Example Summit' })).toBeVisible();
+    for (const id of ['e2e-summit', 'e2e-records']) await doc(`cmsEvents/${id}`).update({ visible: false });
+    // A new visitor: this one may reuse the list for a minute.
+    const visitor = await browser.newPage();
+    await visitor.goto('/');
+    await expect(visitor.getByText('No events are scheduled right now.')).toBeVisible();
+    await expect(visitor.getByRole('heading', { level: 2, name: 'Past events' })).toBeVisible();
+    await visitor.close();
+  });
+
+  test('with the switch off the conference home page is back', async ({ page }) => {
+    await doc('config/features').set({ events: false }, { merge: true });
+    await page.goto('/');
+    await expect(page.locator('#site-header, header').first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(ORGANIZER.name);
+    await expect(page.getByRole('heading', { name: 'Upcoming events' })).toHaveCount(0);
+  });
+});

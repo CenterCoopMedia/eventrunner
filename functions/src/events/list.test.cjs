@@ -69,6 +69,18 @@ test('the flagship is the marked event that ends soonest, found beyond the first
   assert.deepEqual(ids(ended.body.past).slice(0, 2), ['next-year', 'summit']);
 });
 
+test('the first answer carries the organizer profile, and a later page does not', async () => {
+  const organizer = { name: 'Example Press Club', summary: 'We train local reporters.' };
+  const docs = { 'cmsEvents/webinar': event('2027-04-01T18:00:00.000Z', { color: 'a-color' }) };
+  const first = await list({ ...docs, 'config/organizer': organizer });
+  assert.deepEqual(first.body.organizer, organizer);
+  assert.equal(first.body.upcoming[0].color, 'a-color');
+  assert.equal((await list(docs)).body.organizer, null);
+  const next = await list({ ...docs, 'config/organizer': organizer }, { query: { past: '2027-02-01T18:00:00.000Z~webinar' } });
+  assert.equal(next.statusCode, 200);
+  assert.equal(next.body.organizer, null);
+});
+
 test('hidden and cancelled events are left out, and a card carries only its own fields', async () => {
   const { body } = await list({
     'cmsEvents/hidden': event('2027-04-01T18:00:00.000Z', { visible: false }),

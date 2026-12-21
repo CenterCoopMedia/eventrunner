@@ -270,6 +270,7 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
   const events = launch?.comingSoon !== true && config.features.events === true
     ? await readVisibleCollection(SMALL_EVENTS_COLLECTION)
     : [];
+  const organizer = config.features.events === true ? (await db.collection('config').doc('organizer').get()).data() : null;
   // `speakerId` on the projection is the document id under another name;
   // the emitted snapshot addresses speakers by `id` like every other
   // collection, so carrying both would be two spellings of one value.
@@ -298,6 +299,8 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
     ...organizations.map((organization) => organization.logoPath),
     ...timeline.map((entry) => entry.image),
     ...speakers.map((speaker) => speaker.headshotPath),
+    organizer?.logo,
+    ...events.map((event) => event.image),
   ].map(storageObjectPath);
   const images = await readPublishedImages(content, storageBucket, fetchImpl, imagePaths, headerLogoPath);
 

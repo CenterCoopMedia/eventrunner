@@ -1,0 +1,112 @@
+// An organization site (ADR 0012): the organizer's profile and small events.
+// One read answers the header, the front page and the event list, so moving
+// between them loads nothing. The shell is the organizer's own: no event
+// navigation, and staff sign in from the footer.
+import { useCallback, useEffect, useState } from 'react';
+import { matchPath, useLocation } from 'react-router';
+import EmptyState from '../../components/EmptyState.jsx';
+import FooterPageLinks, { footerPageItems } from '../../components/FooterPageLinks.jsx';
+import LoadingState from '../../components/LoadingState.jsx';
+import { PublicLink } from '../../components/PublicLink.jsx';
+import { primaryActionClass, secondaryActionClass } from '../../components/controlClasses.js';
+import AssetImage from '../../components/media/AssetImage.jsx';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
+import { usePublicContent } from '../../contexts/PublicLanguageProvider.jsx';
+import { fetchEventList } from '../../lib/organizerEvents.js';
+import { useRouteResult } from '../../lib/routeResult.js';
+import { buildNavItems } from '../../lib/siteNavigation.js';
+import OrganizerEvents from './OrganizerEvents.jsx';
+import OrganizerHome from './OrganizerHome.jsx';
+import SmallEvent from './SmallEvent.jsx';
+import './organizer.css';
+
+const FOOTER_LINK = 'footer-link underline underline-offset-2 hover:text-text-primary';
+
+function Header({ organizer, home }) {
+  const { eventConfig } = useEventConfig();
+  const { text } = usePublicLanguage();
+  const name = organizer?.name ?? eventConfig.name;
+  const Name = home ? 'h1' : 'p';
+  const brand = (
+    <>
+      {organizer?.logo ? <AssetImage path={organizer.logo} decorative priority className="organizer-header__logo" /> : null}
+      <Name className="organizer-header__name">{name}</Name>
+    </>
+  );
+  return (
+    <header className="stage organizer-header">
+      {home ? <div className="organizer-header__brand">{brand}</div> : <PublicLink to="/" className="organizer-header__brand">{brand}</PublicLink>}
+      {home && organizer?.summary ? <p className="organizer-header__summary">{organizer.summary}</p> : null}
+      {home
+        ? organizer?.website ? <a href={organizer.website} rel="noreferrer" className={secondaryActionClass}>{text('Website', 'Sitio web')}</a> : null
+        : <PublicLink to="/events" className={secondaryActionClass}>{text('All events', 'Todos los eventos')}</PublicLink>}
+    </header>
+  );
+}
+
+function Footer({ organizer }) {
+  const { eventConfig, features } = useEventConfig();
+  const { pages } = usePublicContent();
+  const { text } = usePublicLanguage();
+  const items = footerPageItems({ pages, defaultItems: buildNavItems(pages, features), footerPageGroup: eventConfig.footerPageGroup, features });
+  return (
+    <footer id="site-footer" className="mt-auto">
+      <div className="stage">
+        <div className="section-rule pb-xl pt-md font-data text-caption text-text-secondary">
+          <p className="font-heading text-body font-semibold text-text-primary">{organizer?.name ?? eventConfig.name}</p>
+          <FooterPageLinks items={items} linkClass={FOOTER_LINK} />
+          <p className="mt-sm"><PublicLink to="/signin" className={FOOTER_LINK}>{text('Staff sign in', 'Acceso del personal')}</PublicLink></p>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+export default function OrganizerSite() {
+  const { text } = usePublicLanguage();
+  const { pathname } = useLocation();
+  const [answer, setAnswer] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback((signal) => {
+    setFailed(false);
+    fetchEventList({}, signal).then(setAnswer, (error) => {
+      if (!signal?.aborted) {
+        console.warn('The events could not be loaded.', error);
+        setFailed(true);
+      }
+    });
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
+  const slug = matchPath('/events/:slug', pathname)?.params.slug;
+  const home = pathname === '/';
+  useRouteResult(Boolean(answer));
+
+  if (!answer) {
+    return (
+      <main id="main-content" tabIndex={-1} className="stage organizer-band flex-1">
+        {failed ? (
+          <EmptyState title={text('The events could not be loaded', 'No se pudieron cargar los eventos')}
+            description={text('Check your connection and try again.', 'Comprueba tu conexión e inténtalo de nuevo.')}
+            action={<button type="button" className={primaryActionClass} onClick={() => load()}>{text('Try again', 'Inténtalo de nuevo')}</button>} />
+        ) : <LoadingState pageLoad label={text('Loading the events…', 'Cargando los eventos…')} />}
+      </main>
+    );
+  }
+  const { organizer } = answer;
+  return (
+    <>
+      <a href="#main-content" className="skip-link">{text('Skip to main content', 'Saltar al contenido principal')}</a>
+      <Header organizer={organizer} home={home} />
+      <main id="main-content" tabIndex={-1} className="organizer flex-1">
+        {home ? <OrganizerHome organizer={organizer} list={answer} />
+          : slug ? <SmallEvent key={slug} id={slug} /> : <OrganizerEvents list={answer} />}
+      </main>
+      <Footer organizer={organizer} />
+    </>
+  );
+}

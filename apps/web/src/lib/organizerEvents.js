@@ -1,0 +1,31 @@
+// The organizer site's reads: the profile with its event list (listEvents)
+// and one small event's page.
+import { subscribeToFirebase } from './firebaseLoader.js';
+import { subscribeWithRetry } from './retrySubscription.js';
+import { resolveFunctionsOrigin } from './errorReporting.js';
+import { SMALL_EVENTS_COLLECTION } from 'shared/smallEvent';
+
+/**
+ * One answer of listEvents. With no `query` it holds the profile, the
+ * flagship and the first page of both lists.
+ *
+ * @param {{ upcoming?: string, past?: string }} [query] a `nextUpcoming` or `nextPast` value
+ * @param {AbortSignal} [signal]
+ */
+export async function fetchEventList(query = {}, signal) {
+  const search = new URLSearchParams(query).toString();
+  const response = await fetch(`${resolveFunctionsOrigin()}/listEvents${search ? `?${search}` : ''}`, { signal });
+  if (!response.ok) throw new Error(`listEvents answered ${response.status}`);
+  return response.json();
+}
+
+/**
+ * Follow one published event. `onNext(null)` means there is no such page:
+ * the rules refuse a hidden event and a missing one alike.
+ */
+export function subscribeSmallEvent(id, onNext, onError) {
+  return subscribeToFirebase(({ db, doc, onSnapshot }) => subscribeWithRetry(
+    (failed) => onSnapshot(doc(db, SMALL_EVENTS_COLLECTION, id), (snapshot) => onNext(snapshot.exists() ? snapshot.data() : null), failed),
+    (error) => (error?.code === 'permission-denied' ? onNext(null) : onError(error)),
+  ), onError);
+}

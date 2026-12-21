@@ -99,6 +99,10 @@ export function navItemFor(page, features, pages) {
   if (!isNonEmptyString(page.label)) return null;
 
   if (page.systemPage === true) {
+    // The system pages are a conference's: its home, program, speakers,
+    // sponsors, attendees and updates. An organization site (ADR 0012) links
+    // to each conference on its own site and lists only the pages it wrote.
+    if (features?.events === true) return null;
     // By id, not by path — see the note at the top of this file.
     const system = Object.prototype.hasOwnProperty.call(SYSTEM_PAGES, page.id)
       ? SYSTEM_PAGES[page.id]

@@ -1212,7 +1212,7 @@ Google Calendar sync requires Public schedule, Session bookmarks and Calendar ex
 
 New sites start with attendee badges, live updates, and change requests on. These features need no provider setup. Custom badges start off; see [Settings → Badges](#settings-badges). Explicit setup choices and stored settings on existing sites stay unchanged. Written updates keep their existing default.
 
-**Small events** is off on every site. Keep it off for now, because the public event pages are not ready. While it is off, `/events` is an ordinary page address. The switch does not turn on while the site has a page, live or draft, at `/events` or below it: change that page's address and publish it first.
+**Small events** is off on every site. Turn it on only for the site of an organization, and keep it off on a conference site. While it is on, the home page shows the organizer, the events ahead and the past events in place of the conference home page, `/events` lists every event, and each event has its own page below it. One event that you mark as the flagship fills the top of the home page in its own color until its last day ends. With no flagship event, the page starts with the events ahead. While the switch is off, the home page is the conference home page and `/events` is an ordinary page address. The switch does not turn on while the site has a page, live or draft, at `/events` or below it: change that page's address and publish it first.
 
 While **Custom badges** is on and Event settings holds neither a code of conduct email nor a support email, the Features page shows a warning: attendee profiles then show no address for badge reports. Add either address in Event settings. The in-app **Report** control works without one.
 

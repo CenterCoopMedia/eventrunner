@@ -1,0 +1,72 @@
+// The organization site against a scripted listEvents: a failed load, the
+// flagship's place, and paging that keeps the keyboard's place.
+import { beforeEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import OrganizerSite from './OrganizerSite.jsx';
+
+const fetchEventList = vi.fn();
+vi.mock('../../lib/organizerEvents.js', () => ({ fetchEventList: (...args) => fetchEventList(...args), subscribeSmallEvent: vi.fn() }));
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { name: 'Club site' }, features: { events: true, schedule: true, speakers: true, attendeeDirectory: true } }) }));
+vi.mock('../../contexts/PublicLanguageProvider.jsx', () => ({ usePublicContent: () => ({ pages: [
+  { id: 'schedule', path: '/schedule', label: 'Program', order: 1, visible: true, systemPage: true },
+  { id: 'speakers', path: '/speakers', label: 'Speakers', order: 2, visible: true, systemPage: true },
+  { id: 'attendees', path: '/attendees', label: 'Attendees', order: 3, visible: true, systemPage: true },
+  { id: 'about', path: '/about', label: 'About us', order: 4, visible: true, systemPage: false },
+] }) }));
+
+const item = (id, more) => ({
+  id, title: `Event ${id}`, subtitle: null, image: null, alt: null, startsAt: '2027-05-13T17:00:00.000Z', endsAt: '2027-05-13T18:00:00.000Z',
+  timezone: 'America/New_York', format: 'online', venueName: null, eventType: null, linkUrl: null, color: null, flagship: false, path: `/events/${id}`, ...more,
+});
+const answer = (more) => ({ organizer: { name: 'Press Club' }, flagship: null, upcoming: [], nextUpcoming: null, past: [], nextPast: null, ...more });
+const open = (path) => render(<MemoryRouter initialEntries={[path]}><OrganizerSite /></MemoryRouter>);
+
+beforeEach(() => {
+  fetchEventList.mockReset();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+it('offers another try after a failed load', async () => {
+  fetchEventList.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(answer());
+  open('/');
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('No events are scheduled right now.')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: 'Press Club' })).toBeInTheDocument();
+});
+
+it('lists the organization’s own pages in the footer, and no conference page', async () => {
+  fetchEventList.mockResolvedValue(answer());
+  open('/');
+  const footer = await screen.findByRole('navigation', { name: 'Site pages' });
+  expect(within(footer).getAllByRole('link').map((link) => link.textContent)).toEqual(['About us']);
+});
+
+it('shows the flagship once, and names the site when there is no profile', async () => {
+  const flagship = item('summit', { flagship: true, linkUrl: 'https://summit.example.org/', path: null });
+  fetchEventList.mockResolvedValue(answer({ organizer: null, flagship, upcoming: [item('clinic'), flagship] }));
+  open('/');
+  expect(await screen.findByRole('heading', { level: 1, name: 'Club site' })).toBeInTheDocument();
+  expect(screen.getAllByText('Event summit')).toHaveLength(1);
+  const upcoming = screen.getByRole('region', { name: 'Upcoming events' });
+  expect(within(upcoming).getByRole('link', { name: 'Event clinic' })).toHaveAttribute('href', '/events/clinic');
+});
+
+it('adds a page of older events once, says when a page fails, and keeps the button', async () => {
+  let release;
+  fetchEventList.mockResolvedValueOnce(answer({ past: [item('a')], nextPast: 'cursor' }));
+  open('/events');
+  const button = await screen.findByRole('button', { name: 'Show older events' });
+  fetchEventList.mockRejectedValueOnce(new Error('offline'));
+  fireEvent.click(button);
+  expect(await screen.findByText('The events could not be loaded. Try again.')).toBeInTheDocument();
+  fetchEventList.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(fetchEventList).toHaveBeenCalledTimes(3);
+  expect(fetchEventList).toHaveBeenLastCalledWith({ past: 'cursor' });
+  release({ past: [item('b')], nextPast: null });
+  expect(await screen.findByRole('link', { name: 'Event b' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Event a' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'All events are shown' })).toBe(button);
+});

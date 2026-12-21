@@ -1,0 +1,59 @@
+// Every event of the organizer, upcoming and past, a page at a time.
+import { useState } from 'react';
+import { secondaryActionClass } from '../../components/controlClasses.js';
+import EventRows from '../../components/organizer/EventRows.jsx';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
+import { fetchEventList } from '../../lib/organizerEvents.js';
+import { useDocumentTitle } from '../../lib/useDocumentTitle.js';
+
+function EventPages({ side, first, next, title, id, none, more }) {
+  const { text } = usePublicLanguage();
+  const [state, setState] = useState({ events: first, next, status: 'ready' });
+  const load = async () => {
+    if (state.status === 'busy' || !state.next) return;
+    setState((was) => ({ ...was, status: 'busy' }));
+    try {
+      const answer = await fetchEventList({ [side]: state.next });
+      const key = side === 'past' ? 'nextPast' : 'nextUpcoming';
+      setState((was) => ({ events: [...was.events, ...answer[side]], next: answer[key], status: 'ready' }));
+    } catch {
+      setState((was) => ({ ...was, status: 'failed' }));
+    }
+  };
+  return (
+    <section className="organizer-section" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      {state.events.length ? <EventRows events={state.events} /> : <p className="organizer-none">{none}</p>}
+      {/* The button stays after the last page, so the keyboard keeps its place. */}
+      {next ? (
+        <p className="organizer-more">
+          <button type="button" className={secondaryActionClass} onClick={load} aria-busy={state.status === 'busy'} aria-disabled={!state.next}>
+            {state.next ? more : text('All events are shown', 'Se muestran todos los eventos')}
+          </button>
+          <span role="status" className="ms-sm">
+            {state.status === 'failed' ? text('The events could not be loaded. Try again.', 'No se pudieron cargar los eventos. Inténtalo de nuevo.') : ''}
+          </span>
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+export default function OrganizerEvents({ list }) {
+  const { text } = usePublicLanguage();
+  const title = text('Events', 'Eventos');
+  // The title the server gives this address (functions/src/public/og.cjs).
+  useDocumentTitle(list.organizer ? text(`${list.organizer.name} events`, `Eventos de ${list.organizer.name}`) : title);
+  return (
+    <div className="stage organizer-band">
+      <h1>{title}</h1>
+      <EventPages side="upcoming" id="upcoming-title" first={list.upcoming} next={list.nextUpcoming}
+        title={text('Upcoming events', 'Próximos eventos')} more={text('Show more upcoming events', 'Mostrar más próximos eventos')}
+        none={text('No events are scheduled right now.', 'No hay eventos programados en este momento.')} />
+      {list.past.length ? (
+        <EventPages side="past" id="past-title" first={list.past} next={list.nextPast}
+          title={text('Past events', 'Eventos anteriores')} more={text('Show older events', 'Mostrar eventos más antiguos')} />
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,69 @@
+/* An organization site: the header, the featured event, the lists and one
+   event's page. Colors, type and spacing are the site theme's tokens. The
+   featured event is the one part with a color of its own. */
+.organizer-header { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm) var(--space-lg); align-items: center; justify-items: start; padding-block: var(--space-md); }
+.organizer-header__brand { display: flex; align-items: center; gap: var(--space-md); min-block-size: 2.75rem; color: inherit; text-decoration: none; }
+.organizer-header__logo { block-size: 4rem; inline-size: auto; max-inline-size: 10rem; object-fit: contain; }
+/* A logo drawn for a light page keeps a light ground in dark mode. */
+:root[data-mode='dark'] .organizer-header__logo { padding: .25rem; background: white; border-radius: var(--radius-base); }
+.organizer-header__name { font-family: var(--font-heading); font-size: 1.375rem; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+.organizer-header__summary { text-wrap: pretty; }
+@media (min-width: 56rem) {
+  .organizer-header { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .organizer-header > :last-child:not(:first-child) { grid-column: 3; }
+}
+
+.organizer h1, .organizer h2, .organizer h3 { font-family: var(--font-heading); text-wrap: balance; }
+.organizer h1 { font-size: clamp(2rem, 1.4rem + 2.6vw, 3.5rem); font-weight: 700; line-height: 1.08; }
+.organizer h2 { font-size: clamp(1.625rem, 1.3rem + 1.3vw, 2.25rem); font-weight: 700; line-height: 1.15; }
+.organizer h3 { font-size: 1.1875rem; font-weight: 700; line-height: 1.3; }
+.organizer h3 a { color: inherit; text-decoration: none; }
+@media (hover: hover) { .organizer h3 a:hover { text-decoration: underline; text-underline-offset: .18em; } }
+.organizer-band { padding-block: clamp(2rem, 4vw, 3.5rem); }
+.organizer-section { margin-block-start: clamp(2rem, 4vw, 3.5rem); }
+.organizer-more { margin-block-start: var(--space-lg); }
+.organizer-none { margin-block-start: var(--space-sm); }
+.organizer-quiet { color: rgb(var(--color-text-secondary-rgb)); }
+
+/* The ground is the event's color and the ink is measured against it
+   (lib/flagshipColor.js). With no color it is the site's quiet ground. */
+.organizer-flagship { --ground: var(--flagship-color, rgb(var(--color-surface-alt-rgb))); --ink: var(--flagship-ink, rgb(var(--color-text-primary-rgb))); background: var(--ground); color: var(--ink); }
+/* A page in dark mode keeps the hue and drops the light, so a pale color does
+   not glare. White on 30% of any color over black is above 9:1. */
+:root[data-mode='dark'] .organizer-flagship[style] { --ground: color-mix(in oklab, var(--flagship-color) 30%, #000); --ink: #fff; }
+.organizer-flagship .stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); padding-block: clamp(2rem, 4.5vw, 4rem); }
+.organizer-flagship h2 { font-size: clamp(2.25rem, 1.3rem + 4vw, 4.5rem); line-height: 1.02; letter-spacing: -.015em; }
+.organizer-flagship__facts { margin-block: var(--space-md) var(--space-sm); font-size: clamp(1.1875rem, 1rem + .8vw, 1.5rem); font-weight: 700; line-height: 1.35; }
+.organizer-flagship__action { display: inline-flex; align-items: center; min-block-size: 3rem; margin-block-start: var(--space-md); padding: .625rem 1.5rem; border-radius: var(--radius-base); background: var(--ink); color: var(--ground); font-weight: 700; text-decoration: none; }
+@media (hover: hover) { .organizer-flagship__action:hover { text-decoration: underline; text-underline-offset: .18em; } }
+.organizer-flagship :focus-visible { outline-color: var(--ink); }
+/* A logo or a photo of any shape shows whole; the event's color fills the rest. */
+.organizer-flagship img { inline-size: 100%; aspect-ratio: 2 / 1; block-size: auto; object-fit: contain; border-radius: var(--radius-base); }
+@media (min-width: 56rem) { .organizer-flagship .stage[data-image] { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; } }
+
+.organizer-rows { margin-block-start: var(--space-md); border-block-start: var(--rule-strong-width) solid rgb(var(--rule-strong-rgb)); }
+.organizer-rows > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem 2rem; padding-block: 1.125rem; border-block-end: var(--rule-hairline-width) solid rgb(var(--rule-hairline-rgb)); }
+.organizer-rows__when { font-weight: 700; font-variant-numeric: tabular-nums lining-nums; }
+@media (min-width: 56rem) { .organizer-rows > li { grid-template-columns: 13rem minmax(0, 1fr) 15rem; align-items: baseline; } }
+
+.organizer-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem 1.75rem; margin-block-start: var(--space-lg); }
+.organizer-cards__picture { inline-size: 100%; aspect-ratio: 2 / 1; block-size: auto; object-fit: cover; margin-block-end: .75rem; border-radius: var(--radius-base); }
+.organizer-cards p { margin-block-start: .25rem; }
+@media (min-width: 40rem) { .organizer-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 64rem) { .organizer-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.organizer-about { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md) 4rem; }
+.organizer-about a, .organizer-links a { display: inline-block; padding-block: .25rem; text-decoration: underline; text-underline-offset: .18em; }
+.organizer-about ul, .organizer-links { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-block-start: var(--space-sm); }
+@media (min-width: 56rem) { .organizer-about { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); } }
+
+.organizer-event__lead { margin-block-start: var(--space-sm); font-size: 1.25rem; }
+.organizer-event__notice { margin-block-start: var(--space-md); padding: var(--space-sm) var(--space-md); border-inline-start: 4px solid currentColor; background: rgb(var(--color-surface-alt-rgb)); font-weight: 700; }
+.organizer-event__picture { inline-size: 100%; aspect-ratio: 2 / 1; block-size: auto; max-block-size: 26rem; object-fit: cover; margin-block-start: var(--space-lg); border-radius: var(--radius-base); }
+.organizer-facts { margin-block-start: var(--space-lg); border-block-start: var(--rule-strong-width) solid rgb(var(--rule-strong-rgb)); }
+.organizer-facts > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 1rem; padding-block: .75rem; border-block-end: var(--rule-hairline-width) solid rgb(var(--rule-hairline-rgb)); }
+.organizer-facts dt { font-weight: 700; }
+.organizer-people { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); margin-block-start: var(--space-md); }
+.organizer-people > li { display: flex; gap: var(--space-md); }
+.organizer-people__photo { flex: none; inline-size: 5rem; block-size: 5rem; object-fit: cover; border-radius: var(--radius-base); }
+@media (min-width: 56rem) { .organizer-people { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

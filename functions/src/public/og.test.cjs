@@ -2305,6 +2305,20 @@ test('routeMeta: the event list describes the organizer', async () => {
   assert.ok(!bare.sent.includes('ld+json'));
 });
 
+test('routeMeta: the front page of an organizer site describes the organizer, and only with the feature on', async () => {
+  const { website, ...profile } = ORGANIZER;
+  const docs = { ...SITE_DOCS, 'config/organizer': profile };
+  const res = await getRoute(routeHandler(EVENTS_ON, docs), '/');
+  assert.ok(res.sent.includes(`<title>${SITE_EVENT.name}</title>`));
+  assert.ok(res.sent.includes('<meta name="description" content="We train local reporters.">'));
+  assert.ok(!res.sent.includes('content="noindex"'));
+  const data = jsonLdOf(res);
+  assert.equal(data['@type'], 'Organization');
+  assert.equal(data.url, res.sent.match(/<link rel="canonical" href="([^"]+)">/)[1]);
+  const off = await getRoute(routeHandler({ features: { schedule: true } }, docs), '/');
+  assert.ok(!off.sent.includes('"Organization"') || !off.sent.includes('Example Press Club'));
+});
+
 test('routeMeta: an event page claims the address the sitemap lists on a site whose default is Spanish', async () => {
   const event = { ...SITE_EVENT, contentLanguages: { default: 'es', available: ['en', 'es'] } };
   const handler = routeHandler({ ...EVENTS_ON, event }, { ...SITE_DOCS, 'cmsEvents/records': SMALL_EVENT });

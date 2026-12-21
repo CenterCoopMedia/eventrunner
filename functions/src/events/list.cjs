@@ -7,7 +7,8 @@
  * its stored end time. Nothing runs at the end time and nothing is stored
  * about it, so an event moves by itself with no deploy.
  *
- * The answer is `{ flagship, upcoming, nextUpcoming, past, nextPast }`.
+ * The answer is `{ organizer, flagship, upcoming, nextUpcoming, past, nextPast }`.
+ * `organizer` is the public profile, `config/organizer`, or null when none is stored.
  * `upcoming` holds one page of the events that have not ended, soonest end
  * first, and `past` one page of the others, latest end first. The end time
  * orders both, because an order by start would need a composite index on
@@ -32,7 +33,7 @@ const MAX_AGE_SECONDS = 60;
 
 const CARD_FIELDS = Object.freeze([
   'title', 'subtitle', 'image', 'alt', 'startsAt', 'endsAt', 'timezone', 'format', 'venueName',
-  'eventType', 'linkUrl',
+  'eventType', 'linkUrl', 'color',
 ]);
 
 const isListed = (doc) => doc.visible === true && doc.cancelled !== true;
@@ -108,13 +109,15 @@ function createListEventsHandler({ db, now = Date.now, log = console }) {
       if (only && !after) return badRequest(res, `${only}: use the next value of the page before.`);
       const time = now();
       const at = new Date(time).toISOString();
-      const [flagship, upcoming, past] = await Promise.all([
+      const [organizer, flagship, upcoming, past] = await Promise.all([
+        only ? null : db.collection('config').doc('organizer').get(),
         only ? null : readFlagship({ db, at }),
         only === 'past' ? null : readPage({ db, at, after, past: false }),
         only === 'upcoming' ? null : readPage({ db, at, after, past: true }),
       ]);
       res.set('Cache-Control', `public, max-age=${maxAge(upcoming?.page, time)}`);
       return res.status(200).json({
+        organizer: organizer?.data() ?? null,
         flagship,
         upcoming: upcoming?.page ?? null,
         nextUpcoming: upcoming?.next ?? null,

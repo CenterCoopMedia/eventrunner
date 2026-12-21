@@ -505,7 +505,8 @@ export default function Layout() {
   const navItems = useMemo(() => buildNavItems(pages, features), [pages, features]);
   // The home page's footer section, drawn in the footer on every page
   // (FooterLinkGroups.jsx). Its label names the landmark.
-  const homePage = getPage('home') ?? getPage('/');
+  // An organization site (ADR 0012) does not show that home page or its links.
+  const homePage = features?.events === true ? null : getPage('home') ?? getPage('/');
   const footerSection = (homePage?.sections ?? []).find((section) => section?.id === FOOTER_SECTION_ID);
   const footerBlocks = footerSection ? getSectionBlocks(FOOTER_SECTION_ID) : [];
   // The footer draws each destination once (#2099): the site-pages list
