@@ -2305,6 +2305,17 @@ test('routeMeta: the event list describes the organizer', async () => {
   assert.ok(!bare.sent.includes('ld+json'));
 });
 
+test('routeMeta: an event page claims the address the sitemap lists on a site whose default is Spanish', async () => {
+  const event = { ...SITE_EVENT, contentLanguages: { default: 'es', available: ['en', 'es'] } };
+  const handler = routeHandler({ ...EVENTS_ON, event }, { ...SITE_DOCS, 'cmsEvents/records': SMALL_EVENT });
+  for (const path of ['/events', '/events/records']) {
+    const res = fakeRes();
+    await handler({ method: 'GET', path, query: { lang: 'en' }, url: `${path}?lang=en`, originalUrl: `${path}?lang=en` }, res);
+    assert.match(res.sent, /<html lang="en"/);
+    assert.ok(new RegExp(`<link rel="canonical" href="[^"]+${path}\\?lang=en">`).test(res.sent), path);
+  }
+});
+
 test('routeMeta: hidden, external and unknown events have no page to index', async () => {
   const docs = {
     ...SITE_DOCS,

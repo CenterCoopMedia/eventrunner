@@ -1155,13 +1155,15 @@ function buildSmallEventJsonLd({ event, url, imageUrl, organizer }) {
   };
 }
 
-const INLINE_TAG_RE = /<\/?(?:a|b|code|em|i|s|span|strong|u)\b[^>]*>/g;
+const INLINE_TAGS = new Set(['a', 'b', 'code', 'em', 'i', 's', 'span', 'strong', 'u']);
 
 /** Stored rich text as plain text. It is sanitizer output, so a bare `<` in it is always a tag. */
 function richTextToPlainText(html) {
+  // The split keeps each tag's name between the texts: a block tag parts two words.
   return (typeof html === 'string' ? html : '')
-    .replace(INLINE_TAG_RE, '')
-    .replace(/<[^>]*>/g, ' ')
+    .split(/<\/?([a-z][a-z0-9]*)[^>]*>/)
+    .map((part, index) => (index % 2 === 0 ? part : INLINE_TAGS.has(part) ? '' : ' '))
+    .join('')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
     .trim();
@@ -1265,12 +1267,13 @@ function resolveRouteMeta({
     ? `/sponsors/${encodeURIComponent(path.slice('/sponsors/'.length))}`
     : path;
   if (SMALL_EVENT_KINDS.has(subject.kind)) {
-    const url = joinEventPath(publicBase, path);
+    // The address the sitemap lists: an event has no Spanish version of its own.
+    const urlOf = (route) => joinEventPath(publicBase, publicRouteUrls(route, subject.doc, subject.kind, event).en);
+    const url = urlOf(path);
     const organizer = buildOrganizerJsonLd({
-      organizer: subject.organizer, url: joinEventPath(publicBase, EVENTS_PATH), publicBase, bucket: config?.tierA?.storageBucket || null,
+      organizer: subject.organizer, url: urlOf(EVENTS_PATH), publicBase, bucket: config?.tierA?.storageBucket || null,
     });
-    // An event's own text has one language, whatever the reader asked for.
-    const route = { ...shell, language: selectContentLanguage(event), url, noindex: false };
+    const route = { ...shell, url, noindex: false };
     if (subject.kind === 'events') {
       return {
         ...route,

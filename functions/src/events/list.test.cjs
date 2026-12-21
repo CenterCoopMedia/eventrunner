@@ -28,10 +28,10 @@ async function list(docs, { query = {}, now = NOW, features = { events: true }, 
     status(code) { this.statusCode = code; return this; },
     json(body) { this.body = body; return this; },
   };
-  const db = makeFakeDb(docs);
+  const db = makeFakeDb({ 'config/features': features, ...(conference && { 'config/event': conference }), ...docs });
   const errors = [];
   await createListEventsHandler({
-    db, getConfig: async () => ({ event: conference, features }), now: () => now, log: { error: (...args) => errors.push(args) },
+    db, now: () => now, log: { error: (...args) => errors.push(args) },
   })({ method, query }, res);
   assert.deepEqual(errors, []);
   return res;

@@ -124,17 +124,17 @@ async function readPast({ db, at, after }) {
 }
 
 /**
- * @param {{ db: FirebaseFirestore.Firestore, event: object|null, now: number,
- *           after?: { endsAt: string, id: string }|null }} args
+ * @param {{ db: FirebaseFirestore.Firestore, now: number, after?: { endsAt: string, id: string }|null }} args
  */
-async function readEventList({ db, event, now, after = null }) {
+async function readEventList({ db, now, after = null }) {
   const at = new Date(now).toISOString();
-  const [organizer, past, upcoming] = await Promise.all([
+  const [event, organizer, past, upcoming] = await Promise.all([
+    db.collection('config').doc('event').get(),
     db.collection('config').doc('organizer').get(),
     readPast({ db, at, after }),
     after ? null : readUpcoming({ db, at }),
   ]);
-  const conference = conferenceItem(event, organizer.data()?.conferenceFlagship === true);
+  const conference = conferenceItem(event.data(), organizer.data()?.conferenceFlagship === true);
   if (conference && conference.endsAt > at) upcoming?.push(conference);
   else if (conference && (!after || byLatestEnd(after, conference) < 0)) past.push(conference);
 
@@ -154,23 +154,26 @@ function maxAge(upcoming, now) {
 }
 
 /**
- * @param {{ db: FirebaseFirestore.Firestore, getConfig: () => Promise<object>,
- *           now?: () => number, log?: Pick<Console, 'error'> }} deps
+ * The settings are read here and not through core/config.cjs, whose copy can
+ * be five minutes old: a new conference date or a switch turned off would
+ * show late.
+ *
+ * @param {{ db: FirebaseFirestore.Firestore, now?: () => number, log?: Pick<Console, 'error'> }} deps
  */
-function createListEventsHandler({ db, getConfig, now = Date.now, log = console }) {
+function createListEventsHandler({ db, now = Date.now, log = console }) {
   return async function listEvents(req, res) {
     if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
     try {
-      const config = await getConfig();
+      const features = await db.collection('config').doc('features').get();
       // While the coming-soon page shows, the site publishes nothing else.
-      if (config?.features?.events !== true || await readComingSoon(db)) {
+      if (features.data()?.events !== true || await readComingSoon(db)) {
         return notFound(res, 'This site has no event list.');
       }
       const past = req.query?.past;
       const after = past === undefined ? null : readPastCursor(past);
       if (past !== undefined && !after) return badRequest(res, 'past: use the nextPast value of the page before.');
       const at = now();
-      const list = await readEventList({ db, event: config.event, now: at, after });
+      const list = await readEventList({ db, now: at, after });
       res.set('Cache-Control', `public, max-age=${maxAge(list.upcoming, at)}`);
       return res.status(200).json(list);
     } catch (err) {
@@ -187,9 +190,7 @@ function buildHandlers() {
   return {
     listEvents: onRequest({ region, maxInstances: 10 }, withEventCors(async (req, res) => {
       const { getDb } = require('../core/firestore.cjs');
-      const { getEventConfig } = require('../core/config.cjs');
-      const db = getDb();
-      await createListEventsHandler({ db, getConfig: () => getEventConfig({ db }) })(req, res);
+      await createListEventsHandler({ db: getDb() })(req, res);
     }, ['GET'])),
   };
 }
