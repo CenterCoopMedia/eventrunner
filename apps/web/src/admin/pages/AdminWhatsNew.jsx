@@ -5,6 +5,7 @@
 // The view is in the address (?show=off), so Back from a switch returns to
 // the same list.
 import { useEffect } from 'react';
+import { ticketing } from '@generated/eventConfig.js';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -22,6 +23,12 @@ const SECTIONS = new Map(DOCKET.flatMap((group) => group.items).map((item) => [i
 const pageName = (section) => (section.to === 'settings' ? 'Event settings' : section.label);
 
 const dateWords = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+
+// "Off on this site" is a list of things to act on. It leaves out a feature
+// that the Event Runner team must set up, and one for Stripe tickets on a site
+// that is known to sell them another way.
+const canActOn = ({ needs }) => needs !== 'team'
+  && !(needs === 'stripe' && ticketing?.provider && ticketing.provider !== 'stripe');
 
 function EntryAction({ entry, on, isOperator }) {
   if (entry.feature) {
@@ -56,7 +63,7 @@ export default function AdminWhatsNew() {
   // copy built into the page.
   const live = sources.features === 'live';
   const stateOf = (entry) => (entry.feature && live ? features[entry.feature] === true : null);
-  const filters = [{ id: 'off', label: 'Off on this site', match: (entry) => stateOf(entry) === false }];
+  const filters = [{ id: 'off', label: 'Off on this site', match: (entry) => stateOf(entry) === false && canActOn(entry) }];
   const show = params.get('show') === 'off' ? 'off' : 'all';
   const entries = show === 'off' ? WHATS_NEW.filter(filters[0].match) : WHATS_NEW;
 
@@ -74,7 +81,7 @@ export default function AdminWhatsNew() {
       </div>
       {show === 'off' && !live ? <AdminLoadingState recover label="Loading this site’s features…" /> : null}
       {show === 'off' && live && entries.length === 0 ? (
-        <AdminEmptyState title="Every feature is on" description="This site has no feature that is off." />
+        <AdminEmptyState title="Nothing to turn on" description="Every feature that you can turn on for this site is on." />
       ) : null}
       {entries.length > 0 ? (
         <ul className="admin-whats-new">

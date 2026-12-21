@@ -30,7 +30,7 @@ To take the tour again, select **Take the tour** at the foot of the rail. The br
 
 Open **What's new**, under **Set up your event** in the menu. It lists the features and changes in your site's version of Event Runner, newest first. A **New** mark shows in the menu when the list has entries that you have not opened. The mark goes away when you open the page. It is kept for your account in the browser that you use, so you can see it once more on another device.
 
-Each feature says **On** or **Off** for this site. **Open the switch** goes to that switch in **Features**. Staff cannot change features, so they see **Ask an operator to turn this on**. An entry with no switch links to the page where you use it. Select **Off on this site** to see every feature that is off, older ones included.
+Each feature says **On** or **Off** for this site. **Open the switch** goes to that switch in **Features**. Staff cannot change features, so they see **Ask an operator to turn this on**. An entry with no switch links to the page where you use it. Select **Off on this site** to see each feature that is off and that you can turn on, older ones included. That view leaves out Google Calendar sync, which our team sets up with you, and the free ticket setting on a site that does not sell tickets through Stripe.
 
 ## Who can do what: Operator and staff
 

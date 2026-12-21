@@ -9,7 +9,7 @@ import { KNOWN_FEATURE_KEYS } from 'shared/config';
 import { DOCKET } from './AdminLayout.jsx';
 import { WHATS_NEW } from './whatsNewEntries.js';
 
-const FIELDS = ['id', 'date', 'title', 'summary', 'setup', 'feature', 'to'];
+const FIELDS = ['id', 'date', 'title', 'summary', 'setup', 'needs', 'feature', 'to'];
 
 describe('What’s new entries', () => {
   it.each(KNOWN_FEATURE_KEYS)('tells organizers about the feature "%s"', (key) => {
@@ -23,6 +23,7 @@ describe('What’s new entries', () => {
     expect(Object.keys(entry).filter((field) => !FIELDS.includes(field))).toEqual([]);
     expect(new Date(entry.date).toISOString().slice(0, 10)).toBe(entry.date);
     expect(entry.title.trim() && entry.summary.trim()).toBeTruthy();
+    expect([undefined, 'team', 'stripe']).toContain(entry.needs);
     // One action: the feature's switch, or the admin page where it lives.
     expect(Boolean(entry.feature)).toBe(!entry.to);
     if (entry.feature) expect(KNOWN_FEATURE_KEYS).toContain(entry.feature);

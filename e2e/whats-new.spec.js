@@ -28,6 +28,18 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
       }
       await expect(news).toHaveAccessibleDescription('New features to read');
 
+      // A name shown over the menu's foot never covers the account's address or tier.
+      const account = await page.locator('[data-admin-tier]').locator('..').boundingBox();
+      for (const name of ['Take the tour', 'Report a problem', 'View site', 'Sign out']) {
+        await page.locator('.admin-rail-utilities').locator(`[aria-label="${name}"]`).hover();
+        const tip = page.getByRole('tooltip', { name: new RegExp(`^${name}`), includeHidden: true });
+        await expect(tip).toBeVisible();
+        const box = await tip.boundingBox();
+        const apart = box.x >= account.x + account.width || box.x + box.width <= account.x
+          || box.y >= account.y + account.height || box.y + box.height <= account.y;
+        expect(apart, `"${name}" covers the account at ${width} px`).toBe(true);
+      }
+
       await news.click();
       await expect(page.getByRole('group', { name: 'Show' })).toBeVisible();
 

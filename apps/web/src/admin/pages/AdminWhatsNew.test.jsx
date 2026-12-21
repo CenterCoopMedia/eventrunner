@@ -2,7 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ auth: null, config: null }));
+const state = vi.hoisted(() => ({ auth: null, config: null, ticketing: { provider: null } }));
+vi.mock('@generated/eventConfig.js', async (original) => ({ ...await original(), ticketing: state.ticketing }));
 vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => state.auth }));
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => state.config }));
 
@@ -16,6 +17,7 @@ const row = (title) => screen.getByRole('heading', { level: 2, name: title }).cl
 
 beforeEach(() => {
   localStorage.clear();
+  state.ticketing.provider = null;
   state.auth = { user: { uid: 'u1' }, isOperator: true };
   state.config = { features: { sessionReactions: false, schedule: true }, sources: { features: 'live' } };
 });
@@ -51,6 +53,18 @@ describe('AdminWhatsNew', () => {
     expect(row('Session reactions')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Public schedule' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Banner block' })).toBeNull();
+  });
+
+  it('leaves out of that view what the organizer cannot act on', () => {
+    Object.assign(state.config.features, { calendarSync: false, autoApproveFreeTickets: false });
+    const { unmount } = open('/admin/whats-new?show=off');
+    expect(screen.queryByRole('heading', { name: 'Google Calendar sync' })).toBeNull();
+    expect(row('Automatic approval for free tickets')).toBeInTheDocument();
+    unmount();
+    state.ticketing.provider = 'eventbrite';
+    open('/admin/whats-new?show=off');
+    expect(screen.queryByRole('heading', { name: 'Automatic approval for free tickets' })).toBeNull();
+    expect(row('Session reactions')).toBeInTheDocument();
   });
 
   it('claims no state before the live settings arrive', () => {
