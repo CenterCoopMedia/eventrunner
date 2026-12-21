@@ -110,7 +110,8 @@ const SPEAKER_RESOURCE_KEYS = Object.freeze(['slideTemplate']);
 const SPEAKER_RESOURCE_LINK_KEYS = Object.freeze(['label', 'url']);
 const MAX_SPEAKER_RESOURCE_LABEL_LENGTH = 80;
 /** Keys `config/event.homePage` may carry (issue #1731). */
-const HOME_PAGE_KEYS = Object.freeze(['liveUrl', 'recapUrl', 'recapLabel', 'nextDates']);
+const HOME_PAGE_KEYS = Object.freeze(['liveUrl', 'recapUrl', 'recapLabel', 'nextDates', 'deadline']);
+const HOME_DEADLINE_KEYS = Object.freeze(['label', 'at']);
 const MAX_HOME_PAGE_TEXT_LENGTH = 80;
 // A hashtag is one word. A space would end it wherever it is posted.
 const HASHTAG_RE = /^\S+$/;
@@ -225,6 +226,8 @@ function validateMilestones(milestones, errors) {
  * What the home page's first screen adds during and after the event (issue
  * #1731). Every field is optional, and the page changes only for the ones an
  * organizer fills in. A link is a page on this site or an https:// address.
+ * `deadline` (issue #1739) is what the countdown points at until that moment:
+ * a name and an event-local wall clock, both or neither.
  */
 function validateHomePage(homePage, errors) {
   if (homePage == null) return;
@@ -246,6 +249,21 @@ function validateHomePage(homePage, errors) {
     if (text != null && (!isNonEmptyString(text) || text.length > MAX_HOME_PAGE_TEXT_LENGTH || /[\r\n]/u.test(text))) {
       errors.push(`homePage.${key}: must be a single line of 1 to ${MAX_HOME_PAGE_TEXT_LENGTH} characters`);
     }
+  }
+  const { deadline } = homePage;
+  if (deadline == null) return;
+  if (typeof deadline !== 'object' || Array.isArray(deadline)) {
+    errors.push('homePage.deadline: must be an object or null');
+    return;
+  }
+  for (const key of Object.keys(deadline)) {
+    if (!HOME_DEADLINE_KEYS.includes(key)) errors.push(`homePage.deadline.${key}: unknown deadline field`);
+  }
+  if (!isNonEmptyString(deadline.label) || deadline.label.length > MAX_HOME_PAGE_TEXT_LENGTH || /[\r\n]/u.test(deadline.label)) {
+    errors.push(`homePage.deadline.label: name the deadline in a single line of 1 to ${MAX_HOME_PAGE_TEXT_LENGTH} characters`);
+  }
+  if (typeof deadline.at !== 'string' || !NAIVE_ISO_RE.test(deadline.at) || !isValidCalendarDate(deadline.at.slice(0, 10))) {
+    errors.push('homePage.deadline.at: give the deadline a date and a time');
   }
 }
 
