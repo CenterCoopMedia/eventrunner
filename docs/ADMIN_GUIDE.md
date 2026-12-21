@@ -26,6 +26,12 @@ The first time you open the admin panel, a short tour opens above the page. It h
 
 To take the tour again, select **Take the tour** at the foot of the rail. The browser remembers that you ended the tour, for your account only. A different browser, or another account in the same browser, shows the tour once more.
 
+## What's new: Features you can turn on
+
+Open **What's new**, under **Set up your event** in the menu. It lists the features and changes in your site's version of Event Runner, newest first. A **New** mark shows in the menu when the list has entries that you have not opened. The mark goes away when you open the page. It is kept for your account in the browser that you use, so you can see it once more on another device.
+
+Each feature says **On** or **Off** for this site. **Open the switch** goes to that switch in **Features**. Staff cannot change features, so they see **Ask an operator to turn this on**. An entry with no switch links to the page where you use it. Select **Off on this site** to see every feature that is off, older ones included.
+
 ## Who can do what: Operator and staff
 
 An admin account holds one of two tiers. The rail shows the tier under your address, and it shows only the sections your tier can open. A link you type or follow to a section outside your tier meets a refusal, not the page. The server and the database rules refuse the same requests, so the tier is not only a matter of what the rail shows.

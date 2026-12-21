@@ -1,0 +1,69 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const state = vi.hoisted(() => ({ auth: null, config: null }));
+vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => state.auth }));
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => state.config }));
+
+import AdminWhatsNew from './AdminWhatsNew.jsx';
+import { hasUnreadWhatsNew } from '../whatsNewSeen.js';
+
+const open = (url = '/admin/whats-new') => render(
+  <MemoryRouter initialEntries={[url]}><AdminWhatsNew /></MemoryRouter>,
+);
+const row = (title) => screen.getByRole('heading', { level: 2, name: title }).closest('li');
+
+beforeEach(() => {
+  localStorage.clear();
+  state.auth = { user: { uid: 'u1' }, isOperator: true };
+  state.config = { features: { sessionReactions: false, schedule: true }, sources: { features: 'live' } };
+});
+
+describe('AdminWhatsNew', () => {
+  it('says On or Off from the live setting and links an operator to the exact switch', () => {
+    open();
+    const off = within(row('Session reactions'));
+    expect(off.getByText('Off')).toBeInTheDocument();
+    expect(off.getByRole('link', { name: 'Open the switch for Session reactions' }))
+      .toHaveAttribute('href', '/admin/features#feature-sessionReactions');
+    expect(within(row('Public schedule')).getByText('On')).toBeInTheDocument();
+  });
+
+  it('links an entry with no switch to the page where it lives', () => {
+    open();
+    expect(within(row('Banner block')).getByRole('link', { name: 'Open Pages for Banner block' }))
+      .toHaveAttribute('href', '/admin/pages');
+  });
+
+  it('sends staff to an operator for what they cannot change', () => {
+    state.auth.isOperator = false;
+    open();
+    expect(within(row('Session reactions')).getByText('Ask an operator to turn this on.')).toBeInTheDocument();
+    expect(within(row('Public schedule')).queryByText(/Ask an operator/)).toBeNull();
+    expect(within(row('Four layouts for the home page photo')).getByText('Ask an operator to set this up.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open the switch/ })).toBeNull();
+  });
+
+  it('lists only what is off on this site, and keeps that view in the address', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: /Off on this site/ }));
+    expect(row('Session reactions')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Public schedule' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Banner block' })).toBeNull();
+  });
+
+  it('claims no state before the live settings arrive', () => {
+    state.config.sources.features = 'snapshot';
+    open('/admin/whats-new?show=off');
+    expect(screen.queryByText('Off')).toBeNull();
+    expect(screen.getByText(/Loading this site’s features/)).toBeInTheDocument();
+  });
+
+  it('clears the unread mark for the person who opened it, and nobody else', () => {
+    expect(hasUnreadWhatsNew('u1')).toBe(true);
+    open();
+    expect(hasUnreadWhatsNew('u1')).toBe(false);
+    expect(hasUnreadWhatsNew('u2')).toBe(true);
+  });
+});

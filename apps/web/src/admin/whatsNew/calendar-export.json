@@ -1,0 +1,6 @@
+{
+  "date": "2026-08-16",
+  "title": "Calendar export",
+  "summary": "Visitors add sessions to the calendar app that they already use.",
+  "feature": "icsExport"
+}

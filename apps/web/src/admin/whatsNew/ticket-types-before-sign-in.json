@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-15",
+  "title": "Show ticket types before sign-in",
+  "summary": "With Stripe ticket sales, visitors can see your public ticket types and prices before they sign in. Turn on “Show public tickets before sign-in” in the ticket settings.",
+  "to": "ticketing"
+}

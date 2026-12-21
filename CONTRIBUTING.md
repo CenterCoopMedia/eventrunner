@@ -68,6 +68,8 @@ No `.env` and no cloud credentials are required for any of these — `test:rules
 5. For a behavior change, add one file under `changelog.d/` using the
    [fragment format](changelog.d/README.md). Name it `<issue>-<short-slug>.md` and describe the
    change for someone reading the release notes. Pure refactors and test-only changes need none.
+   For a change that an event organizer can see or turn on, also
+   [tell organizers about it](#tell-organizers-about-a-feature).
 6. Fill in the pull request template, including how you verified the change.
 7. Sign off each commit (`git commit -s`) under the [Developer Certificate of Origin](https://developercertificate.org/).
 
@@ -249,6 +251,11 @@ fragments into `CHANGELOG.md` and deletes the collected files. Tags, collection 
 a release includes are in [RELEASING.md](RELEASING.md).
 
 Use theme tokens for colors. Hex color literals (`#336699`) are allowed in `functions/src/email/templates/**`, `functions/src/schedule/pdf.cjs`, `functions/src/pdf/kit.cjs`, `console/functions/src/emailLayout.cjs`, `packages/shared/src/operatorAlertLayout.cjs`, and `apps/web/src/generated/theme.css`.
+
+## Tell organizers about a feature
+
+In the same pull request, add `apps/web/src/admin/whatsNew/<short-name>.json` with `date`, `title`, `summary` and either `feature` (its key in `config/features`) or `to` (the admin page, such as `ticketing`); add `setup` when it needs something outside the switch.
+Write for an event organizer: one or two plain sentences, no code terms and no issue numbers. Every feature key needs one entry, and `whatsNewEntries.test.js` names a key that has none.
 
 ## Security
 

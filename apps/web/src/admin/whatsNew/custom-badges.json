@@ -1,0 +1,7 @@
+{
+  "date": "2026-09-11",
+  "title": "Custom badges",
+  "summary": "Attendees write up to three short badges of their own. Other attendees can report a badge, and staff can remove it.",
+  "setup": "Decide who checks the reports, and add a code of conduct email or a support email in Event settings.",
+  "feature": "customBadges"
+}

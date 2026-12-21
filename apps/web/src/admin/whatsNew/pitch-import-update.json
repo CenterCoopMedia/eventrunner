@@ -1,0 +1,6 @@
+{
+  "date": "2026-11-20",
+  "title": "Update pitches from Airtable",
+  "summary": "Import a new export from Airtable to update your pitches. Your decisions and notes stay as they are.",
+  "to": "pitches/import"
+}

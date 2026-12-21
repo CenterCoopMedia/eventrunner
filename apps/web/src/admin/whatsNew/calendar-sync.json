@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-16",
+  "title": "Google Calendar sync",
+  "summary": "Attendees send their saved sessions to a Google calendar, and can sync again after the program changes.",
+  "setup": "This needs Google sign-in, a Google consent screen and a change to your privacy page. Contact the Event Runner team first. Public schedule, Session bookmarks and Calendar export must also be on.",
+  "feature": "calendarSync"
+}

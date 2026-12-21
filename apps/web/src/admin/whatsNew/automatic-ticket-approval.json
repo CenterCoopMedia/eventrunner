@@ -1,0 +1,6 @@
+{
+  "date": "2026-08-16",
+  "title": "Automatic ticket approval",
+  "summary": "People with a paid ticket get attendee access as soon as they claim it, so you do not approve each one.",
+  "feature": "autoApproveTicketHolders"
+}

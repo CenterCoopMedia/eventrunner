@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-11",
+  "title": "Bank payments for tickets",
+  "summary": "Ticket buyers can pay from a U.S. bank account when ACH Direct Debit is on in your Stripe account. Event Runner holds the seats until the payment clears.",
+  "to": "ticketing"
+}
