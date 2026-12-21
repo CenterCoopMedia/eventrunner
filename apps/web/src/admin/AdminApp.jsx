@@ -27,7 +27,6 @@ import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import AdminSpeakersList from './pages/AdminSpeakersList.jsx';
 import AdminLiveUpdates from './pages/AdminLiveUpdates.jsx';
 import AdminFeedback from './pages/AdminFeedback.jsx';
-import AdminAccess from './pages/AdminAccess.jsx';
 import AdminWebMcpRegistration from '../webmcp/AdminWebMcpRegistration.jsx';
 import { warmAdminUrl } from './adminWarmup.js';
 
@@ -111,6 +110,8 @@ const AdminTimelineList = lazy(() => import('./pages/AdminTimelineList.jsx'), 'A
 const AdminInvoicesList = lazy(() => import('./pages/AdminInvoicesList.jsx'), 'AdminInvoicesList');
 const AdminInvoiceEditor = lazy(() => import('./pages/AdminInvoiceEditor.jsx'), 'AdminInvoiceEditor');
 const AdminInvoiceSettings = lazy(() => import('./pages/AdminInvoiceSettings.jsx'), 'AdminInvoiceSettings');
+// Operators open Access rarely, so it stays out of the admin entry chunk.
+const AdminAccess = lazy(() => import('./pages/AdminAccess.jsx'), 'AdminAccess');
 // Announcements (issues #202, #203): the banner editor, the email composer,
 // its saved messages and its send history load when somebody opens them.
 const AdminAnnouncements = lazy(() => import('./pages/AdminAnnouncements.jsx'), 'AdminAnnouncements');
@@ -433,7 +434,7 @@ export default function AdminApp() {
             path="data-export"
             element={<DeferredAdminPage label="data export"><AdminDataExport /></DeferredAdminPage>}
           />
-          <Route path="access" element={<StaticAdminPage><AdminAccess /></StaticAdminPage>} />
+          <Route path="access" element={<DeferredAdminPage label="access"><AdminAccess /></DeferredAdminPage>} />
           <Route path="web-address" element={<DeferredAdminPage label="web address"><AdminWebAddress /></DeferredAdminPage>} />
           <Route
             path="*"

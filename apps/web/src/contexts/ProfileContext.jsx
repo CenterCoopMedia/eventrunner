@@ -44,7 +44,7 @@ const ProfileContext = createContext(null);
 const EMPTY_ACCOUNT = Object.freeze({ uid: null, profile: null, seeded: false, confirmed: false, ready: false, complete: false });
 
 export function ProfileProvider({ children }) {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, accountLinks, dropLinkedSpeaker } = useAuth();
   const uid = user?.uid ?? null;
   // The account document, kept WITH the uid it was read for. `profile` and
   // every verdict below are derived from it in render, so an account switch
@@ -77,6 +77,10 @@ export function ProfileProvider({ children }) {
   const profileConfirmed = own.confirmed;
   const profileReady = own.ready;
   const profileComplete = own.complete;
+
+  // Runs again when the sign-in answer lands after the document.
+  const linkSuperseded = Boolean(profile?.speakerId && accountLinks?.speakerId);
+  useEffect(() => { if (linkSuperseded) dropLinkedSpeaker(); }, [linkSuperseded, dropLinkedSpeaker]);
 
   const saveProfile = useCallback(
     (fields, options) => {

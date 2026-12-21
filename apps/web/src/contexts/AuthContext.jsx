@@ -163,6 +163,9 @@ export function AuthProvider({ children }) {
   const ownLinks = user && links?.user === user ? links : null;
   const linksPending = Boolean(user?.emailVerified) && !ownLinks;
   const linkedSpeakerId = ownLinks?.speakerId ?? null;
+  // The account document names the speaker from its first answer on, so this
+  // copy is dropped then. Kept, it would outlive a speaker staff delete.
+  const dropLinkedSpeaker = useCallback(() => setLinks((current) => (current?.speakerId ? { ...current, speakerId: null } : current)), []);
   const accountLinks = useMemo(() => ({ pending: linksPending, speakerId: linkedSpeakerId }), [linksPending, linkedSpeakerId]);
 
   // The sign-in page and the header's account control read authStalled. A protected page keeps waiting
@@ -282,6 +285,7 @@ export function AuthProvider({ children }) {
     () => ({
       user,
       accountLinks,
+      dropLinkedSpeaker,
       isAdmin,
       isOperator,
       adminStatus,
@@ -300,6 +304,7 @@ export function AuthProvider({ children }) {
     [
       user,
       accountLinks,
+      dropLinkedSpeaker,
       isAdmin,
       isOperator,
       adminStatus,
