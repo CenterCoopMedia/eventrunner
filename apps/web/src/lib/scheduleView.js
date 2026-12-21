@@ -95,6 +95,17 @@ export function collectFormats(sessions) {
 }
 
 /**
+ * How many sessions a filtered day shows. A matched calling point keeps its
+ * parent on the page and a matched parent keeps its calling points, so both
+ * count: the figure is what a reader finds when they open the day.
+ *
+ * @param {Array<{ session: object, children: object[] }>} entries
+ */
+export function countShown(entries) {
+  return entries.reduce((count, entry) => count + 1 + entry.children.length, 0);
+}
+
+/**
  * Whether a session passes the facet filters. A facet with nothing selected
  * filters nothing; a session must pass every facet that is on.
  *

@@ -232,10 +232,10 @@ describe('SchedulePage', () => {
     expect(onScreen().queryByText('[Fixture] Day-two roundtable')).toBeNull();
 
     // Day switching is a real, keyboard-reachable button.
-    fireEvent.click(screen.getByRole('button', { name: 'Day two' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Day two,/ }));
     expect(onScreen().getByText('[Fixture] Day-two roundtable')).toBeInTheDocument();
     expect(onScreen().queryByText('[Fixture] Morning kickoff')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Day two' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /^Day two,/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -406,7 +406,7 @@ describe('SchedulePage editorial register', () => {
 
   it('marks the active day with weight and a rule, never a tinted pill', () => {
     const { container } = renderSchedule();
-    const active = screen.getByRole('button', { name: 'Day one' });
+    const active = screen.getByRole('button', { name: /^Day one,/ });
     expect(active).toHaveClass('font-semibold', 'border-b-rule-strong');
     expect(active.className).not.toContain('bg-brand-primary/10');
     expect([...container.querySelectorAll('*')].flatMap((n) => [...n.classList])).not.toContain(
@@ -429,7 +429,7 @@ describe('SchedulePage editorial register', () => {
     // token says the page is a plate book (index.css .plate-number).
     renderSchedule();
     expect(screen.getByText(/Plate I \u00b7/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Day two' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Day two,/ }));
     expect(screen.getByText(/Plate II \u00b7/)).toBeInTheDocument();
   });
 
@@ -908,7 +908,7 @@ describe('schedule search', () => {
 
     act(() => {
       type('editing');
-      fireEvent.click(screen.getByRole('button', { name: 'Day two' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Day two,/ }));
       type('roundtable');
     });
     const currentUrl = screen.getByLabelText('Current URL');
@@ -930,7 +930,7 @@ describe('schedule search', () => {
     renderSchedule({ initialEntries: ['/schedule?q=morning'], historyControls: true });
     const input = screen.getByRole('searchbox', { name: 'Search this day' });
     act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'Day two' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Day two,/ }));
       type('roundtable');
       fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
     });
@@ -1067,7 +1067,7 @@ describe('schedule filters', () => {
     expect(screen.getByText('Format')).toBeInTheDocument();
     expect(screen.getByText(/— 1 on/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear format filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
     expect(onScreen().getByText('[Fixture] Morning kickoff')).toBeInTheDocument();
     expect(screen.queryByText(/— 1 on/)).toBeNull();
   });
@@ -1091,7 +1091,7 @@ describe('schedule filters', () => {
         within(screen.getByRole('table')).queryByText('[Fixture] Afternoon editing lab'),
       ).toBeNull();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Clear track filter' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
       expect(
         within(screen.getByRole('table')).getByText('[Fixture] Afternoon editing lab'),
       ).toBeInTheDocument();
@@ -1103,6 +1103,52 @@ describe('schedule filters', () => {
   it('offers no format group when no session names a format', () => {
     renderSchedule({ scheduleData: [{ ...fixtureSessions[0], type: null }] });
     expect(screen.queryByText('Format')).toBeNull();
+  });
+});
+
+describe('live counts and filter chips', () => {
+  const eventConfig = { ...fixtureConfig, tracks: [{ letter: 'A', name: 'Practice' }, { letter: 'B', name: 'Money' }] };
+  const scheduleData = [
+    { ...fixtureSessions[1], track: 'A' },
+    { ...fixtureSessions[0], track: 'B' },
+    { ...fixtureSessions[3], track: 'A' },
+  ];
+  const day = (name) => screen.getByRole('button', { name });
+
+  it('counts each day and filter under what is picked now', () => {
+    renderSchedule({ eventConfig, scheduleData });
+    expect(day('Day one, 2 sessions')).toBeInTheDocument();
+    expect(day('Day two, 1 session')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'keynote (1)' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'B · Money (1)' }));
+    expect(day('Day one, 1 session')).toBeInTheDocument();
+    expect(day('Day two, 0 sessions')).toBeInTheDocument();
+    // The other facet follows the pick. The facet itself does not.
+    expect(screen.getByRole('checkbox', { name: 'keynote (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'A · Practice (1)' })).toBeInTheDocument();
+  });
+
+  it('removes one filter from its chip, keeping focus in the row, then all of them', () => {
+    renderSchedule({ eventConfig, scheduleData });
+    fireEvent.click(screen.getByRole('checkbox', { name: /^keynote/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^A · Practice/ }));
+    const row = () => screen.queryByRole('group', { name: 'Filters in use' });
+    fireEvent.click(within(row()).getByRole('button', { name: 'Remove filter: keynote' }));
+    expect(screen.getByRole('checkbox', { name: /^keynote/ })).not.toBeChecked();
+    expect(within(row()).getByRole('button', { name: 'Remove filter: A · Practice' })).toHaveFocus();
+    fireEvent.click(within(row()).getByRole('button', { name: 'Clear all' }));
+    expect(row()).toBeNull();
+    expect(screen.getByLabelText('Search this day')).toHaveFocus();
+  });
+
+  it('keeps both presses when two chips are removed at once', () => {
+    renderSchedule({ eventConfig, scheduleData, initialEntries: ['/schedule?track=A,B&format=keynote'] });
+    const chips = ['A · Practice', 'B · Money'].map((name) => screen.getByRole('button', { name: `Remove filter: ${name}` }));
+    act(() => { for (const chip of chips) chip.click(); });
+    expect(screen.getByRole('checkbox', { name: /^A · Practice/ })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /^B · Money/ })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /^keynote/ })).toBeChecked();
   });
 });
 
@@ -1167,14 +1213,14 @@ describe('the view in the URL', () => {
     renderAt('?day=day-9&sort=controversial&q=&format=ghost');
     expect(onScreen().getByText('[Fixture] Morning kickoff')).toBeInTheDocument();
     expect(screen.getByLabelText('Search this day')).toHaveValue('');
-    expect(screen.getByRole('button', { name: 'Day one' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^Day one,/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('put a changed day in the URL, so the filtered view is a shareable link', () => {
     const { container } = renderAt('');
     // The router starts empty; the first URL it produces is the clean one.
     expect(container.ownerDocument).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Day two' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Day two,/ }));
     expect(onScreen().getByText('[Fixture] Day-two roundtable')).toBeInTheDocument();
     expect(onScreen().queryByText('[Fixture] Morning kickoff')).toBeNull();
   });
@@ -1634,7 +1680,7 @@ describe('the session-card layout', () => {
 
   it('switches days from the bar and keeps the day in the URL', () => {
     const { container } = cards();
-    fireEvent.click(within(container.querySelector('.schedule-bar')).getByRole('button', { name: 'Day two' }));
+    fireEvent.click(within(container.querySelector('.schedule-bar')).getByRole('button', { name: /^Day two,/ }));
     expect(screen.getByRole('heading', { name: '[Fixture] Day two' })).toBeInTheDocument();
     expect(container.querySelector('.schedule-day-mark')).toHaveTextContent('2');
     // The day is said once: the head is the date, and no folio repeats it.

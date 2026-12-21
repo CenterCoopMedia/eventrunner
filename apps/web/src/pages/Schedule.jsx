@@ -51,6 +51,7 @@ import Legend from '../components/editorial/Legend.jsx';
 import {
   buildSearchIndex,
   collectFormats,
+  countShown,
   filterEntries,
   matchesFilters,
   matchesQuery,
@@ -282,35 +283,21 @@ export default function Schedule() {
 
   // One filter group per facet, and neither list is fixed in code: the
   // formats come from the session records (issue #163), the tracks from
-  // config/event.tracks. Counts describe the whole programme, so a count is
-  // true whichever day is open.
+  // config/event.tracks. The lists come from the whole programme, so a choice
+  // never disappears; the counts beside them are live (facetCounts below).
   const formatOptions = useMemo(() => collectFormats(visibleSessions), [visibleSessions]);
   // Each format keeps one color slot across days and in the filter bar.
   const typeSlots = useMemo(() => sessionTypeSlots(formatOptions.map((option) => option.value)), [formatOptions]);
   // The cards' bar sticks under the header, so it needs the header's height.
   const [screenElement, setScreenElement] = useState(null);
   useScheduleBarBlockSize(screenElement, cardLayout);
-  const formatChoices = useMemo(() => (cardLayout
-    ? formatOptions.map((option) => ({
-        value: option.value,
-        label: (
-          <span className="session-type" data-type-slot={typeSlots.get(option.value)}>
-            <SessionTypeIcon format={option.value} />
-            {sessionTypeLabel(option.label)} ({option.count})
-          </span>
-        ),
-      }))
-    : formatOptions), [cardLayout, formatOptions, typeSlots]);
   const trackOptions = useMemo(
     () =>
       resolveTracks(eventConfig).map((column) => ({
         value: column.letter,
         label: `${column.letter} · ${column.name}`,
-        count: visibleSessions.filter(
-          (session) => String(session?.track ?? '').trim().toUpperCase() === column.letter,
-        ).length,
       })),
-    [eventConfig, visibleSessions],
+    [eventConfig],
   );
 
   // The view, read once per URL and facet-set change. Everything above the
@@ -443,7 +430,8 @@ export default function Schedule() {
   }, [location.key, location.state, navigationType, features.schedule, activeDayId, query]);
 
   /**
-   * Patch the view in the URL. Discrete control changes (a day, a filter, a
+   * Patch the view in the URL, or hand a function the newest view, which may
+   * still be on its way to the screen. Discrete control changes (a day, a filter, a
    * sort) push a history entry, so the back button undoes them; typing in
    * the search field replaces, so it does not spend a history entry per
    * keystroke.
@@ -451,17 +439,33 @@ export default function Schedule() {
   function updateView(patch, { replace = false } = {}) {
     const previous = pendingParams.current ?? searchParams;
     const previousView = readScheduleView(previous, knownView);
+    const change = typeof patch === 'function' ? patch(previousView) : patch;
     // A query change leaves the fragment. Keep the day it opened in view.
     const day = previousView.day ?? (pendingParams.current ? null : fragmentDay);
     const params = writeScheduleView(
-      { ...previousView, day, ...patch },
+      { ...previousView, day, ...change },
       { firstDayId: days[0]?.id ?? null },
       previous,
     );
     pendingParams.current = params;
     startViewUpdate(() => setSearchParams(params, {
       replace,
-      state: { scheduleResolve: ['formats', 'tracks', 'sort'].some((key) => Object.hasOwn(patch, key)) },
+      state: { scheduleResolve: ['formats', 'tracks', 'sort'].some((key) => Object.hasOwn(change, key)) },
+    }));
+  }
+
+  /**
+   * Apply what one press changed in a facet to the newest view. The control
+   * was drawn from the last committed view, so writing its whole list would
+   * undo a press that is still pending.
+   */
+  function updateFacet(facet, next) {
+    const drawn = view[facet];
+    updateView((newest) => ({
+      [facet]: [
+        ...newest[facet].filter((value) => !drawn.includes(value) || next.includes(value)),
+        ...next.filter((value) => !drawn.includes(value) && !newest[facet].includes(value)),
+      ],
     }));
   }
 
@@ -479,11 +483,24 @@ export default function Schedule() {
       matchesQuery(searchIndex.get(session.id) ?? '', query) &&
       matchesFilters(session, { formats, tracks }),
     );
-    return {
-      entries: sortEntries(matches, sort, countsById),
-      matchedCount: matches.reduce((count, entry) => count + 1 + entry.children.length, 0),
-    };
+    return { entries: sortEntries(matches, sort, countsById), matchedCount: countShown(matches) };
   }, [activeSessions, searchIndex, query, formats, tracks, sort, countsById]);
+  // The figures on the day tabs and the filters (#1734). A day counts what it
+  // would show under the current search and filters. A filter counts the open
+  // day's sessions that carry it and pass the search and the other facet, so
+  // picking a track changes the format figures and never its own.
+  const countsByDay = useMemo(() => new Map(days.map((day) => [day.id, countShown(
+    filterEntries(sessionsByDay.get(day.id) ?? NO_SESSIONS, (session) =>
+      matchesQuery(searchIndex.get(session.id) ?? '', query) && matchesFilters(session, { formats, tracks })),
+  )])), [days, sessionsByDay, searchIndex, query, formats, tracks]);
+  const facetCounts = useMemo(() => {
+    const count = (selected) => activeSessions.filter((session) =>
+      matchesQuery(searchIndex.get(session.id) ?? '', query) && matchesFilters(session, selected)).length;
+    return {
+      formats: new Map(formatOptions.map(({ value }) => [value, count({ formats: [value], tracks })])),
+      tracks: new Map(trackOptions.map(({ value }) => [value, count({ formats, tracks: [value] })])),
+    };
+  }, [activeSessions, searchIndex, query, formats, tracks, formatOptions, trackOptions]);
 
   useRouteResult(features.schedule);
 
@@ -540,15 +557,19 @@ export default function Schedule() {
               >
                 {days.map((day) => {
                   const isActive = day.id === activeDayId;
+                  const name = publicDayName(day, days, language);
+                  const count = countsByDay.get(day.id);
                   return (
                     <button
                       key={day.id}
                       type="button"
                       aria-pressed={isActive}
+                      aria-label={`${name}, ${count === 1 ? text('1 session', '1 sesión') : text(`${count} sessions`, `${count} sesiones`)}`}
                       onClick={() => updateView({ day: day.id })}
                       className={dayClass(isActive)}
                     >
-                      {publicDayName(day, days, language)}
+                      {name}
+                      <span className="schedule-day-count">{count}</span>
                     </button>
                   );
                 })}
@@ -618,23 +639,78 @@ export default function Schedule() {
                     </svg>
                   </button>
   );
+  const formatChoices = formatOptions.map(({ value }) => ({
+    value,
+    // The card layout colors the whole chip, so its figure sits inside it.
+    ...(cardLayout ? {
+      label: (
+        <span className="session-type" data-type-slot={typeSlots.get(value)}>
+          <SessionTypeIcon format={value} />
+          {sessionTypeLabel(value)} ({facetCounts.formats.get(value)})
+        </span>
+      ),
+    } : { label: value, count: facetCounts.formats.get(value) }),
+  }));
+  const trackChoices = trackOptions.map((option) => ({ ...option, count: facetCounts.tracks.get(option.value) }));
   const formatGroup = formatOptions.length > 0 ? (
     <FilterGroup
                       legend={text('Format', 'Formato')}
                       options={formatChoices}
                       selected={formats}
-                      onChange={(next) => updateView({ formats: next })}
-                      clearLabel={text('Clear format filter', 'Quitar el filtro de formato')}
+                      onChange={(next) => updateFacet('formats', next)}
+                      clearLabel={null}
                     />
   ) : null;
   const trackGroup = trackOptions.length > 0 ? (
     <FilterGroup
                       legend={text('Track', 'Tema')}
-                      options={trackOptions}
+                      options={trackChoices}
                       selected={tracks}
-                      onChange={(next) => updateView({ tracks: next })}
-                      clearLabel={text('Clear track filter', 'Quitar el filtro de tema')}
+                      onChange={(next) => updateFacet('tracks', next)}
+                      clearLabel={null}
                     />
+  ) : null;
+
+  // Every filter that is on, each with its own way off (#1734). A phone
+  // closes its Filters panel over the boxes, so this row is what says which
+  // filters are narrowing the day. A removed chip leaves the document, so
+  // focus moves to a neighbor first, or to the search when none is left.
+  const activeFilters = [
+    ...formats.map((value) => ({ facet: 'formats', value, label: cardLayout ? sessionTypeLabel(value) : value })),
+    ...trackOptions.filter((option) => tracks.includes(option.value))
+      .map((option) => ({ facet: 'tracks', value: option.value, label: option.label })),
+  ];
+  const focusSearch = () => searchRef.current?.querySelector('input[type="search"]')?.focus();
+  const filterChips = activeFilters.length > 0 ? (
+    <div role="group" aria-label={text('Filters in use', 'Filtros en uso')} className="schedule-chips no-print">
+      {activeFilters.map(({ facet, value, label }) => (
+        <button
+          key={`${facet}:${value}`}
+          type="button"
+          className={`${quietActionClass} schedule-chip`}
+          aria-label={text(`Remove filter: ${label}`, `Quitar filtro: ${label}`)}
+          onClick={(event) => {
+            const chip = event.currentTarget;
+            const next = [chip.nextElementSibling, chip.previousElementSibling].find((one) => one?.matches('.schedule-chip'));
+            if (next) next.focus();
+            else focusSearch();
+            updateFacet(facet, view[facet].filter((one) => one !== value));
+          }}
+        >
+          {label}
+          <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <path d="m4 4 8 8M12 4l-8 8" />
+          </svg>
+        </button>
+      ))}
+      <button
+        type="button"
+        className={quietActionClass}
+        onClick={() => { focusSearch(); updateView({ formats: [], tracks: [] }); }}
+      >
+        {text('Clear all', 'Quitar todos')}
+      </button>
+    </div>
   ) : null;
 
   // The PDF download's progress and failure, under whichever tools set it.
@@ -892,6 +968,7 @@ export default function Schedule() {
               </>
             )}
             {cardLayout ? toolStatus : null}
+            {filterChips}
 
           {/* The sheet the programme is drawn on (brief §4.6): a faint
               coordinate grid, below hairline contrast and inert to the
