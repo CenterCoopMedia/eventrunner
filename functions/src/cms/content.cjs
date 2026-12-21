@@ -37,6 +37,9 @@ const {
   contentFieldsOf,
   isValidDocId,
   isAlreadyExistsError,
+  draftStamp,
+  isAlreadyLive,
+  DRAFTS_CHANGED,
   internals: storeInternals,
 } = require('./store.cjs');
 const { validateSpeakerReferences } = require('../speakers/references.cjs');
@@ -644,6 +647,13 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
     if (expected !== undefined && (expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
       return badRequest(res, 'expected: must be an object');
     }
+    // A save that a publish follows names the draft the editor showed, in
+    // cmsPublish's stamp (null for none). Without it this save would join
+    // edits that nobody at this screen saw, and the publish would release them.
+    const reviewedAt = req.body?.reviewedAt;
+    if (reviewedAt !== undefined && reviewedAt !== null && !Number.isFinite(reviewedAt)) {
+      return badRequest(res, 'reviewedAt: must be a time in milliseconds, or null');
+    }
 
     const { collection, docId, extraFields } = target;
 
@@ -657,6 +667,10 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
         let stored;
         if (draftSnap.exists) {
           stored = draftSnap.data();
+          if (reviewedAt !== undefined && draftStamp(stored) !== reviewedAt) {
+            const liveSnap = await tx.get(db.collection(collection).doc(docId));
+            if (!isAlreadyLive(stored, liveSnap.data())) throw new RequestError(409, 'stale-confirmation', DRAFTS_CHANGED);
+          }
         } else {
           // No draft yet: fork one from the published doc. writeDraft picks
           // up basedOnRevision from the live doc itself.

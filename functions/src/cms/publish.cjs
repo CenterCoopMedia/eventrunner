@@ -35,16 +35,13 @@ const { askBeforePublish } = require('../events/noticeChoice.cjs');
 const { SMALL_EVENTS_COLLECTION, smallEventPublishErrors } = require('shared/smallEvent');
 const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('./blockTypes.cjs');
 const { syncSectionContent } = require('./sectionVisibility.cjs');
-const { listDirty, publishDocs, remainingPublishIds, logAdminAction, isValidDocId, isAlreadyExistsError, draftStamp, isAlreadyLive, internals } = require('./store.cjs');
+const { listDirty, publishDocs, remainingPublishIds, logAdminAction, isValidDocId, isAlreadyExistsError, draftStamp, isAlreadyLive, DRAFTS_CHANGED, internals } = require('./store.cjs');
 const { publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier } = require('./publisher.cjs');
 const { runMediaReplacement } = require('../media/replace.cjs');
 const { checkSchedulePublishSet } = require('../schedule/sessions.cjs');
 const { publishMenuOrder } = require('./menuOrder.cjs');
 
 const MAX_DOC_IDS = 2000;
-// The publish screens read drafts live, so the admin checks the list again
-// rather than reloading (#1790).
-const DRAFTS_CHANGED = 'A draft changed after this page showed it. Check the changes, then publish again.';
 const SESSION_CHANGED = 'A session changed while publishing. Check Recent publishes for what went live, then publish again.';
 // A request without the stamps comes from a page loaded before they existed.
 const OUT_OF_DATE_PAGE = 'This page is out of date. Refresh it, then publish again.';

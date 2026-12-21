@@ -484,6 +484,27 @@ test('a direct session create is refused when its end is not after its start', a
   assert.equal(db.read('cmsSchedule_drafts', 'backwards'), undefined);
 });
 
+test('a save that names the draft it saw is refused when that draft changed', async () => {
+  const at = new Date('2027-01-10T12:00:00.000Z');
+  const event = { title: 'Clinic', flagship: false, status: 'dirty', basedOnRevision: 3, updatedAt: at };
+  const save = async (docs, reviewedAt) => {
+    const db = makeFakeDb(docs);
+    const res = fakeRes();
+    await createCmsUpdateContentHandler(deps(db))(req({
+      body: { collection: 'cmsEvents', docId: 'clinic', fields: { flagship: true }, reviewedAt }, rawBody: true,
+    }), res);
+    return [res.statusCode, res.body.error?.code, db.read('cmsEvents_drafts', 'clinic')?.flagship];
+  };
+  const live = { 'cmsEvents/clinic': { title: 'Clinic', flagship: false, visible: true, revision: 3 } };
+  const unseen = { ...live, 'cmsEvents_drafts/clinic': event };
+  assert.deepEqual(await save(unseen, null), [409, 'stale-confirmation', false]);
+  assert.deepEqual(await save(unseen, at.getTime() - 1), [409, 'stale-confirmation', false]);
+  assert.deepEqual(await save(unseen, at.getTime()), [200, undefined, true]);
+  assert.deepEqual(await save(live, null), [200, undefined, true]);
+  assert.deepEqual(await save({ ...live, 'cmsEvents_drafts/clinic': { ...event, status: 'clean' } }, null), [200, undefined, true]);
+  assert.equal((await save(unseen, 'now'))[0], 400);
+});
+
 test('an unrelated session edit preserves valid legacy 12-hour clocks', async () => {
   const db = makeFakeDb({
     'cmsSchedule_drafts/legacy': {

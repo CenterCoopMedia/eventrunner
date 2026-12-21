@@ -9,7 +9,7 @@ import { useAdminApi } from '../adminApi.js';
 import { contentError } from '../contentError.js';
 import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { summarizePublish } from '../publishResult.js';
-import { savedStamp } from '../publishStamps.js';
+import { reviewedAt, savedStamp } from '../publishStamps.js';
 import { hiddenFromSite } from '../siteVisibility.js';
 import { isOver } from '../smallEventDoc.js';
 import { useAdminEvents } from '../useAdminEvents.js';
@@ -46,14 +46,17 @@ export default function AdminEventsList({ creating = false, profile = false }) {
   async function toggleFlagship(row) {
     if (marking) return;
     const flagship = row.current.flagship !== true;
+    const publish = row.state.id === 'live';
     setMarking(row.id);
     setNotice(null);
     try {
       const saved = await call('cmsUpdateContent', {
         collection: COLLECTION, docId: row.id, fields: { flagship }, expected: { flagship: row.current.flagship ?? null },
+        // The publish below must not take along a draft this list has not shown.
+        ...(publish ? { reviewedAt: reviewedAt(COLLECTION, [row.id], [row])[COLLECTION][row.id] } : {}),
       });
       let message = 'Saved to the draft. Publish the event to change the site.';
-      if (row.state.id === 'live') {
+      if (publish) {
         const response = await call('cmsPublish', { collection: COLLECTION, docIds: [row.id], reviewedAt: savedStamp(COLLECTION, row.id, saved) });
         const verdict = summarizePublish(response, COLLECTION, [row.id], 'events');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });

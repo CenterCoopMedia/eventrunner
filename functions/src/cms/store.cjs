@@ -365,7 +365,10 @@ function isPreconditionFailure(err) {
   return /FAILED_PRECONDITION|NOT_FOUND/i.test(String(err?.message || ''));
 }
 
-/** Firestore Timestamp-or-fake equality for snapshot updateTimes. */
+// The publish screens read drafts live, so the admin checks the list again
+// rather than reloading (#1790).
+const DRAFTS_CHANGED = 'A draft changed after this page showed it. Check the changes, then publish again.';
+
 /**
  * A draft's `updatedAt` as milliseconds, or null. The browser reads the same
  * field from its live snapshot and sends it back as the stamp of what the
@@ -385,6 +388,7 @@ function isAlreadyLive(draft, live) {
   return draft?.status === 'clean' && typeof live?.revision === 'number' && draft.basedOnRevision === live.revision;
 }
 
+/** Firestore Timestamp-or-fake equality for snapshot updateTimes. */
 function sameUpdateTime(a, b) {
   if (a == null || b == null) return false;
   return typeof a.isEqual === 'function' ? a.isEqual(b) : a === b;
@@ -670,6 +674,7 @@ module.exports = {
   remainingPublishIds,
   draftStamp,
   isAlreadyLive,
+  DRAFTS_CHANGED,
   ensurePendingCounts,
   logAdminAction,
   contentFieldsOf,

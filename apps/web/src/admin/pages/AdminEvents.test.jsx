@@ -133,7 +133,7 @@ describe('the event list', () => {
     fireEvent.click(button);
     expect(await screen.findByText('Clinic is a flagship event.', { selector: '.admin-action-feedback' })).toBeInTheDocument();
     expect([endpointOf(0), endpointOf(1), fetch.mock.calls.length]).toEqual(['cmsUpdateContent', 'cmsPublish', 2]);
-    expect(bodyOf(0)).toEqual({ collection: 'cmsEvents', docId: 'Clinic', fields: { flagship: true }, expected: { flagship: false } });
+    expect(bodyOf(0)).toEqual({ collection: 'cmsEvents', docId: 'Clinic', fields: { flagship: true }, expected: { flagship: false }, reviewedAt: null });
   });
 
   it('keeps the mark in the draft of an event with unpublished edits', async () => {
@@ -164,15 +164,30 @@ describe('the event editor', () => {
     expect(screen.queryByText('No such event')).toBeNull();
   });
 
-  it('refuses to publish without a date, and sends nothing', async () => {
+  it('refuses to publish without a date, and still saves the draft', async () => {
     await renderAt('/admin/events/new/event');
     await screen.findByRole('heading', { level: 2, name: 'New event' });
     await pushEvents([], []);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Clinic' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
-    expect(await screen.findAllByText('Enter a date and a time.')).toHaveLength(2);
+    expect(await screen.findByText('Enter when the event starts.')).toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).toHaveAttribute('type', 'date'));
     expect(fetch).not.toHaveBeenCalled();
+    fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(endpointOf(0)).toBe('cmsCreateContent');
+  });
+
+  it('names the draft it shows when a publish follows the save', async () => {
+    const draft = event('Clinic', { status: 'dirty', updatedAt: { toMillis: () => 1_800_000_000_000 } });
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic')], [draft]);
+    fetch.mockResolvedValueOnce(response({ savedAt: 1_800_000_000_500 })).mockResolvedValueOnce(published(['Clinic']));
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish', exact: true }));
+    expect(await screen.findByText('Published.')).toBeInTheDocument();
+    expect(bodyOf(0).reviewedAt).toBe(1_800_000_000_000);
+    expect(bodyOf(1).reviewedAt).toEqual({ cmsEvents: { Clinic: 1_800_000_000_500 } });
   });
 
   it('sends only the edited field, and adds a person with the focus on the name', async () => {
@@ -205,5 +220,16 @@ describe('the organizer profile', () => {
     expect(endpointOf(0)).toBe('updateOrganizer');
     expect(bodyOf(0).organizer).toEqual({ name: 'Example Press Club', logo: null, summary: null, description: null, website: null, links: [], contactEmail: null });
     expect(bodyOf(0).expected.name).toBe('Press Club');
+  });
+
+  it('says that it opened no profile, so a first save cannot replace another one', async () => {
+    await renderAt('/admin/events/organizer/profile');
+    const panel = await screen.findByRole('dialog', { name: 'Organizer profile' });
+    fireEvent.change(await within(panel).findByLabelText('Name'), { target: { value: 'Press Club' } });
+    fetch.mockResolvedValueOnce(response({ docPath: 'config/organizer' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    // Empty: the server compares every stored field with nothing.
+    expect(bodyOf(0).expected).toEqual({});
   });
 });

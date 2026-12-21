@@ -58,7 +58,9 @@ export default function AdminOrganizerProfile() {
   useEffect(() => {
     if (stored === undefined || opened.current) return;
     opened.current = true;
-    adopt(stored);
+    // No profile yet is an answer too: a first save must not replace one that
+    // somebody else saved meanwhile.
+    adopt(stored ?? {});
     setEditor({ form: toForm(stored), saved: toForm(stored) });
   }, [stored, adopt]);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);

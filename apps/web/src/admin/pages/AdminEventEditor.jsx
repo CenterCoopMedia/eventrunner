@@ -14,7 +14,7 @@ import { contentError } from '../contentError.js';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { summarizePublish } from '../publishResult.js';
-import { savedStamp } from '../publishStamps.js';
+import { reviewedAt, savedStamp } from '../publishStamps.js';
 import { changedSmallEventFields, smallEventFields, smallEventForm, smallEventFormErrors, withStart } from '../smallEventDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
@@ -88,6 +88,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const adoptedRef = useRef(null);
   const observedRef = useRef(null);
   const lastPublishRef = useRef(false);
+  // The draft this editor saved last, which its listener may not show yet.
+  const savedAtRef = useRef(null);
   const editConflict = useEditConflict();
   const { adopt, merge } = editConflict;
   const editorRef = useRef(null);
@@ -119,6 +121,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       return;
     }
     adoptedRef.current = docId;
+    savedAtRef.current = null;
     adopt(row.current);
     setEditor({ form: incoming, savedForm: incoming });
     setTouched(new Set());
@@ -185,8 +188,12 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       } else {
         editConflict.refuseReverts(fields, row?.current);
         const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
-        saved = await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}) });
+        saved = await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}),
+          // A publish follows, and it must not take along a draft that was not shown here.
+          ...(publish ? { reviewedAt: Math.max(reviewedAt(COLLECTION, [docId], row ? [row] : [])[COLLECTION][docId] ?? 0, savedAtRef.current ?? 0) || null } : {}),
+        });
       }
+      savedAtRef.current = saved?.savedAt ?? null;
       if (isCurrentRecord()) {
         if (creating) adopt(fields);
         else {
@@ -253,7 +260,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const inPerson = form.format !== 'online';
   const time = (key, onChange) => (
     <EventDateTimeField label={LABELS[key]} value={form[key]} timeZone={form.timezone} onChange={onChange} onProblemChange={timeProblem(key)}
-      required={attempted === 'publish'} showError={attempted !== null} error={errorFor(key)} emptySummary="Not set. You need it before you publish." />
+      showError={attempted !== null} error={errorFor(key)} emptySummary="Not set. You need it before you publish." />
   );
   return (
     <DraftRecordPanel
