@@ -313,9 +313,9 @@ test('the two longest suites run in shards, and each shard is told its slice', (
   const job = (name, next) => workflow.slice(workflow.indexOf(`\n  ${name}:`), workflow.indexOf(`\n  ${next}:`));
 
   const e2e = job('e2e', 'gate');
-  assert.match(e2e, /strategy:\s+fail-fast: false\s+matrix:\s+shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.e2eConsoleOnly == 'true' && '\[1\]' \|\| '\[1, 2, 3\]'\) \}\}/);
-  assert.match(e2e, /PLAYWRIGHT_SHARD: .*e2eConsoleOnly != 'true' && format\('\{0\}\/3', matrix\.shard\)/);
-  // The demo evidence is one job's work, not three.
+  assert.match(e2e, /strategy:\s+fail-fast: false\s+matrix:\s+shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.e2eConsoleOnly == 'true' && '\[1\]' \|\| '\[1, 2, 3, 4\]'\) \}\}/);
+  assert.match(e2e, /PLAYWRIGHT_SHARD: .*e2eConsoleOnly != 'true' && format\('\{0\}\/4', matrix\.shard\)/);
+  // The demo evidence is one job's work, not four.
   for (const step of ['demo_builds', 'demo_visuals']) {
     const at = e2e.indexOf(`id: ${step}`);
     assert.match(e2e.slice(at, at + 350), /matrix\.shard == 1/, step);
@@ -358,11 +358,6 @@ test('public site evidence runs once in the demo tier with a built demo and sand
   // Failed captures remain available, while the failure still blocks CI.
   assert.match(demo, /always\(\).*steps\.public_site_evidence\.outcome == 'failure'.*steps\.public_site_evidence\.outcome == 'cancelled'/);
   assert.match(demo, /name: public-site-visual-evidence\s+path: test-results\/public-site-evidence\/\s+if-no-files-found: error/);
-});
-
-test('the browser suite runner passes a shard to Playwright only when one is set', () => {
-  const runner = fs.readFileSync(path.resolve(__dirname, '..', 'dev', 'run-e2e.sh'), 'utf8');
-  assert.match(runner, /"npx playwright test\$\{PLAYWRIGHT_SHARD:\+ --shard=\$PLAYWRIGHT_SHARD\}\$\{spec_args\}"/);
 });
 
 test('console code selects the console browser suite', () => {

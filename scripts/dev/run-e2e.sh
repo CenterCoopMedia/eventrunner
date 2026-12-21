@@ -58,7 +58,7 @@ node scripts/dev/emulators.cjs exec \
   --only firestore,storage,auth,functions \
   --project "$EVENT_FIREBASE_PROJECT_ID" \
   --app-url-env EVENT_PUBLIC_URL,EVENT_ALLOWED_ORIGINS \
-  "npx playwright test${PLAYWRIGHT_SHARD:+ --shard=$PLAYWRIGHT_SHARD}${spec_args}" 2>&1 | tee "$LOG"
+  "npx playwright test${spec_args}" 2>&1 | tee "$LOG"
 status="${PIPESTATUS[0]}"
 
 # Belt and suspenders on top of e2e/helpers.mjs's own runtime check: if the

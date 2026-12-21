@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import emulatorRun from './scripts/dev/emulators.cjs';
+import e2eShards from './scripts/ci/e2e-shards.cjs';
 
 const { runAppUrl, runPorts } = emulatorRun;
 const APP_URL = runAppUrl();
@@ -28,6 +29,14 @@ const consoleOnly = process.env.PLAYWRIGHT_CONSOLE_ONLY === 'true';
 // e2e/fragment-landing.spec.js in Chrome and WebKit, on a fixture page that
 // needs no emulator.
 const fragmentLanding = process.env.PLAYWRIGHT_FRAGMENT_LANDING === 'true';
+// PLAYWRIGHT_SHARD=2/4 runs that shard's files, split by measured duration
+// (scripts/ci/e2e-shards.cjs). Each pattern names one file under e2e/.
+const shard = process.env.PLAYWRIGHT_SHARD;
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const shardMatch = shard
+  ? e2eShards.shardFiles(shard, path.resolve(__dirname, 'e2e'))
+    .map((file) => new RegExp(`[\\\\/]e2e[\\\\/]${escapeRegExp(file).replaceAll('/', '[\\\\/]')}$`))
+  : undefined;
 // The app paints first from a snapshot of the seeded data (#2053), as a
 // deployed site paints from its own. The committed demo snapshot differs from
 // the seed, so a page would repaint when Firestore answers, and a layout test
@@ -84,7 +93,7 @@ export default defineConfig({
     '**/public-language.spec.js', '**/complete-registration.spec.js',
     '**/admin-nav-layout.spec.js', '**/console-action-feedback.spec.js',
     '**/error-recovery.spec.js',
-  ] : consoleOnly ? '**/console-*.spec.js' : undefined,
+  ] : consoleOnly ? '**/console-*.spec.js' : shardMatch,
   grep: textSettings ? /@browser-text-settings/ : undefined,
   outputDir: textSettings ? 'test-results/browser-text-settings' : 'test-results',
   // The four journeys share one seeded emulator project (config/bootstrap,

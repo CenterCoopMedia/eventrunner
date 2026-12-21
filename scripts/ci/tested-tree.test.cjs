@@ -27,7 +27,7 @@ const changesJob = (commit = TESTED) => ({
   name: 'Classify changed paths', conclusion: 'success', steps: [{ name: 'Set up job' }, { name: `Check out ${commit}` }],
 });
 const passed = (...names) => [changesJob(), ...names.map((name) => ({ name, conclusion: 'success' }))];
-const E2E_SHARDS = ['E2E on emulators (shard 1 of 3)', 'E2E on emulators (shard 2 of 3)', 'E2E on emulators (shard 3 of 3)'];
+const E2E_SHARDS = [1, 2, 3, 4].map((shard) => `E2E on emulators (shard ${shard} of 4)`);
 
 test('reuses the newest passed run of the same tree that ran every selected job', async () => {
   const jobs = {
