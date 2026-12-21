@@ -12,11 +12,13 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('../firebase.js', () => ({ db: {} }));
 
 const { subscribeConfigDoc } = await import('./configSource.js');
+const { readsUnconfirmed, resetServerReadsForTest } = await import('./serverReads.js');
 
 describe('subscribeConfigDoc', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     onSnapshotMock.mockReset();
+    resetServerReadsForTest();
   });
 
   afterEach(() => {
@@ -26,7 +28,7 @@ describe('subscribeConfigDoc', () => {
   it('calls onNext with the doc data when a snapshot exists', () => {
     let capturedSuccess;
     const detach = vi.fn();
-    onSnapshotMock.mockImplementation((_ref, onSuccess) => {
+    onSnapshotMock.mockImplementation((_ref, _options, onSuccess) => {
       capturedSuccess = onSuccess;
       return detach;
     });
@@ -40,7 +42,7 @@ describe('subscribeConfigDoc', () => {
 
   it('ignores a snapshot for a missing doc', () => {
     let capturedSuccess;
-    onSnapshotMock.mockImplementation((_ref, onSuccess) => {
+    onSnapshotMock.mockImplementation((_ref, _options, onSuccess) => {
       capturedSuccess = onSuccess;
       return vi.fn();
     });
@@ -50,6 +52,27 @@ describe('subscribeConfigDoc', () => {
     capturedSuccess({ exists: () => false });
 
     expect(onNext).not.toHaveBeenCalled();
+  });
+
+  it('reports each delivery to the shared server-read state', () => {
+    let capturedSuccess;
+    let capturedOptions;
+    onSnapshotMock.mockImplementation((_ref, options, onSuccess) => {
+      capturedOptions = options;
+      capturedSuccess = onSuccess;
+      return vi.fn();
+    });
+    // Without onStatus too: the coming-soon reader (launchSource.js) passes none.
+    const unsubscribe = subscribeConfigDoc('launch', vi.fn());
+    expect(capturedOptions).toEqual({ includeMetadataChanges: true });
+    expect(readsUnconfirmed()).toBe(false);
+    capturedSuccess({ exists: () => false, metadata: { fromCache: true } });
+    expect(readsUnconfirmed()).toBe(true);
+    capturedSuccess({ exists: () => false, metadata: { fromCache: false } });
+    expect(readsUnconfirmed()).toBe(false);
+    capturedSuccess({ exists: () => false, metadata: { fromCache: true } });
+    unsubscribe();
+    expect(readsUnconfirmed()).toBe(false);
   });
 
   it('reports confirmed, cached and gone to onStatus, listening for metadata changes', () => {
@@ -87,7 +110,7 @@ describe('subscribeConfigDoc', () => {
   it('re-attaches a fresh listener after a delay when the listener errors', () => {
     let capturedError;
     let attachCount = 0;
-    onSnapshotMock.mockImplementation((_ref, _onSuccess, onError) => {
+    onSnapshotMock.mockImplementation((_ref, _options, _onSuccess, onError) => {
       attachCount += 1;
       capturedError = onError;
       return vi.fn();
@@ -107,7 +130,7 @@ describe('subscribeConfigDoc', () => {
     let attachCount = 0;
     const detach = vi.fn();
     let capturedError;
-    onSnapshotMock.mockImplementation((_ref, _onSuccess, onError) => {
+    onSnapshotMock.mockImplementation((_ref, _options, _onSuccess, onError) => {
       attachCount += 1;
       capturedError = onError;
       return detach;

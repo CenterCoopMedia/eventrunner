@@ -13,12 +13,14 @@ vi.mock('firebase/firestore', () => ({
   query: (source, ...constraints) => ({ source, constraints }),
   getDocs: (...args) => getDocs(...args),
 }));
-import { readAdminVersions, subscribeAdminCollection } from './adminSource.js';
+import { readAdminVersions, subscribeAdminCollection, subscribeAdminDoc } from './adminSource.js';
+import { readsUnconfirmed, resetServerReadsForTest } from '../lib/serverReads.js';
 import { useAdminContent } from './useAdminContent.js';
 
 beforeEach(() => {
   getDocs.mockReset();
   onSnapshot.mockReset();
+  resetServerReadsForTest();
 });
 
 it('keeps cache delivery for other readers while content waits for both server revisions', () => {
@@ -68,4 +70,60 @@ it('bounds a collection history read and carries the record cursor into the next
   expect(bound.count).toBeLessThanOrEqual(101);
   expect(request.constraints).toContainEqual({ kind: 'cursor', cursor });
   expect(page).toEqual({ entries: [{ docPath: 'cmsPages/one', revision: 1 }], nextCursor: null });
+});
+
+it('reports a cached collection delivery until the server answers, and forgets it on unsubscribe', () => {
+  let next;
+  onSnapshot.mockImplementation((_source, _options, onNext) => { next = onNext; return vi.fn(); });
+  const stop = subscribeAdminCollection('cmsPages', vi.fn());
+  expect(readsUnconfirmed()).toBe(false);
+  next({ docs: [], metadata: { fromCache: true } });
+  expect(readsUnconfirmed()).toBe(true);
+  next({ docs: [], metadata: { fromCache: false } });
+  expect(readsUnconfirmed()).toBe(false);
+  next({ docs: [], metadata: { fromCache: true } });
+  stop();
+  expect(readsUnconfirmed()).toBe(false);
+});
+
+it('watches a document listener for server confirmation without changing what the caller gets', () => {
+  vi.useFakeTimers();
+  try {
+    const attached = [];
+    onSnapshot.mockImplementation((ref, ...rest) => {
+      const detach = vi.fn();
+      attached.push({ ref, rest, detach });
+      return detach;
+    });
+    const onNext = vi.fn();
+    const stop = subscribeAdminDoc('speaker_logistics/rae', onNext, vi.fn());
+    const [watch, main] = attached;
+    // The caller's own listener asks for no metadata changes; the watcher does.
+    expect(watch.rest[0]).toEqual({ includeMetadataChanges: true });
+    expect(typeof main.rest[0]).toBe('function');
+    const snapshot = (fromCache) => ({ exists: () => true, data: () => ({ arrival: 'noon' }), metadata: { fromCache } });
+    main.rest[0](snapshot(true));
+    watch.rest[1](snapshot(true));
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(readsUnconfirmed()).toBe(true);
+    // The server confirms the cached answer without changing it.
+    watch.rest[1](snapshot(false));
+    expect(readsUnconfirmed()).toBe(false);
+    expect(onNext).toHaveBeenCalledTimes(1);
+    // A failure detaches the watcher, keeps the read unconfirmed, and the
+    // retry attaches both listeners again.
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    main.rest[1](new Error('unavailable'));
+    expect(watch.detach).toHaveBeenCalled();
+    expect(readsUnconfirmed()).toBe(true);
+    vi.runOnlyPendingTimers();
+    expect(attached).toHaveLength(4);
+    attached[2].rest[1](snapshot(false));
+    expect(readsUnconfirmed()).toBe(false);
+    stop();
+    expect(attached[2].detach).toHaveBeenCalled();
+    expect(attached[3].detach).toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });

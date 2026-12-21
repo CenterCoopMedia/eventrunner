@@ -29,10 +29,14 @@ export const UNCONFIRMED_TITLE = 'This could not be confirmed';
 /**
  * The generic sentence for an unconfirmed change that cannot be re-read. It
  * sends the reader to a new tab: reloading this one would throw away the
- * edits still on screen.
+ * edits still on screen. A new tab that cannot reach the server shows cached
+ * data, so CHECK_IN_NEW_TAB, which every unconfirmed message ends with, also
+ * says how to tell (lib/serverReads.js, #1821).
  */
-export const UNCONFIRMED_MESSAGE =
-  'We did not hear back, so this may or may not have gone through. Open this page in a new tab to check before you try again.';
+export const CHECK_IN_NEW_TAB =
+  'Open this page in a new tab to check before you try again. If the new tab says it has not reached the server, wait for that notice to clear.';
+
+export const UNCONFIRMED_MESSAGE = `We did not hear back, so this may or may not have gone through. ${CHECK_IN_NEW_TAB}`;
 
 /**
  * Classify an HTTP answer.
