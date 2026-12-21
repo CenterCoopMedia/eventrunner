@@ -1123,7 +1123,7 @@ describe('Layout footer', () => {
   });
 
   it('links to the light version only while its switch is on, and leaves the app to open it', () => {
-    const name = 'Light version for weak connections';
+    const name = 'Light version';
     const off = renderShell({});
     expect(within(footer(off.container)).queryByRole('link', { name })).toBeNull();
     off.unmount();

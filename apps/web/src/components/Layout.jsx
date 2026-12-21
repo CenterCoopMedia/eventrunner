@@ -70,7 +70,6 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useDeviceBookmarks } from '../hooks/useDeviceBookmarks.js';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
-import { LIGHT_VIEW_PATH } from 'shared/routing';
 import { PublicLink as Link, PublicNavLink as NavLink } from './PublicLink.jsx';
 import { useRestoringSession } from './AuthGate.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -515,11 +514,11 @@ export default function Layout() {
   // form's inbox leads to the form.
   const contact = { inbox: contactInbox(eventConfig), route: contactFormRoute({ eventConfig, pages, features }) };
   const footerPages = footerPageItems({ pages, defaultItems: navItems, footerPageGroup: eventConfig?.footerPageGroup, features });
+  if (features.lightView && !readOnlyDemo) footerPages.push({ to: '/low-bandwidth', label: text('Light version', 'Versión ligera') });
   const footerTaken = new Set(footerPages.map((item) => footerHrefKey(item.to)));
   const footerGroups = footerLinkGroups({ homePage, blocks: footerBlocks, features, pages, contact, taken: footerTaken });
   const supportUrl = supportEmail ? contactLinkUrl(`mailto:${supportEmail}`, contact) : null;
   const supportLinkShown = Boolean(supportUrl) && !readOnlyDemo && !footerTaken.has(footerHrefKey(supportUrl));
-  const lightViewShown = features.lightView === true && !readOnlyDemo && !footerTaken.has(LIGHT_VIEW_PATH);
   // Text and images in the same section (FooterContent.jsx, #1192).
   const footerContent = footerBlocks.filter((block) => block.blockType === 'richtext' || block.blockType === 'image');
   const primaryNavItems = compactHeader || navPlacement === 'side' ? navItems : navItems.slice(0, TOP_MENU_SIZE);
@@ -811,13 +810,6 @@ export default function Layout() {
               linkClass={FOOTER_LINK_CLASS}
             />
             </div>
-            {lightViewShown ? (
-              <p className="mt-sm">
-                <Link to={LIGHT_VIEW_PATH} className={FOOTER_LINK_CLASS}>
-                  {text('Light version for weak connections', 'Versión ligera para conexiones débiles')}
-                </Link>
-              </p>
-            ) : null}
             {operatorName || supportLinkShown ? (
               <p className="mt-sm">
                 {operatorName ? `Operated by ${operatorName}` : null}

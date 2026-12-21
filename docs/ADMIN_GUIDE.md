@@ -1204,7 +1204,7 @@ Saving changes only the switches you edited. A save that turns any feature off f
 
 To add the text of other pages, such as travel or safety, open **Pages → ⋯ → Edit footer**, select them under **Pages in the light version**, and select **Save footer pages**. A selected page that you later hide leaves the light version.
 
-While the switch is on, visitors reach the light version in two ways. The site footer has a **Light version for weak connections** link. A page that is slow to open shows **Open the light version** under its opening message. After you turn the switch off, that second link can remain for up to 5 minutes, and it then opens a page that links to the full site.
+While the switch is on, visitors reach the light version in two ways. The page links in the site footer end with **Light version**. A page that is slow to open shows **Open the light version** under its opening message. After you turn the switch off, that second link can remain for up to 5 minutes, and it then opens a page that links to the full site.
 
 Google Calendar sync requires Public schedule, Session bookmarks and Calendar export (.ics); keep it off until the operator signs the [Calendar onboarding checklist](CLIENT_ONBOARDING.md#6-optional-google-calendar-sync-configfeaturescalendarsync).
 

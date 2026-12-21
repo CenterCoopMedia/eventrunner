@@ -96,7 +96,10 @@ const SCRIPT = `(() => {
   // Watched from the start, not from DOMContentLoaded: a stalled module
   // request holds that event back, and the boot screen's late message and
   // reload button must still come through.
-  const check = () => { if (drawn()) ready(); else if (stuck()) end(true); else mirror(); };
+  // A boot screen that offers the light version ends the intro after its
+  // entrance, so the reader can see that link.
+  const offersLight = () => document.querySelector('#app-boot > p:not([hidden]) > a');
+  const check = () => { if (drawn()) ready(); else if (stuck()) end(true); else { mirror(); if (offersLight()) ready(); } };
   const observer = new MutationObserver(check);
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check, { once: true });

@@ -1,13 +1,9 @@
 import { forwardRef } from 'react';
 import { Link, NavLink, createPath, useResolvedPath } from 'react-router';
-import { internalRoutePath } from 'shared/languageUrls';
-import { LIGHT_VIEW_PATH } from 'shared/routing';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 
 /** The server draws the light event view, so a link to it leaves the app. */
-export function isLightView(href) {
-  return internalRoutePath(href) === LIGHT_VIEW_PATH;
-}
+export const isLightView = (href) => /^\/low-bandwidth(?:[/?#]|$)/.test(href);
 
 function usePublicTarget(to, relative) {
   const { localize } = usePublicLanguage();
