@@ -193,6 +193,16 @@ test('a skipped hour and an unknown zone give no time, and a clock change names 
   assert.doesNotMatch(unknown, /9:15 AM/);
 });
 
+test('a session stored with an older clock format keeps its time and its place in the day', async () => {
+  const html = await htmlOf(seed({
+    'cmsSchedule/old': session({ title: 'Old clock', startTime: '1:00 PM', endTime: '2 PM' }),
+    'cmsSchedule/iso': session({ title: 'ISO clock', startTime: '2026-10-15T11:00', endTime: '2026-10-15T11:30:00' }),
+    'cmsSchedule/odd': session({ title: 'Odd clock', startTime: 'after lunch' }),
+  }));
+  assert.match(html, /Opening[\s\S]*ISO clock<\/b><br>11:00 AM–11:30 AM EDT[\s\S]*Old clock<\/b><br>1:00 PM–2:00 PM EDT/);
+  assert.match(html, /Odd clock<\/b><br>Time to be announced/);
+});
+
 test('stored markup and links cannot run code or lead to a page a reader cannot open', async () => {
   const link = (id, url) => ({ [`cmsContent/${id}`]: block({ blockType: 'cta', section: 'exits', label: id, url }) });
   const html = await htmlOf(seed({

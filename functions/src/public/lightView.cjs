@@ -32,6 +32,7 @@ const {
 const { isStarterContent, isStarterText, publicContentDoc } = require('shared/seed');
 const { RICH_TEXT_ALLOWED_TAGS, RICH_TEXT_DROP_WITH_CONTENT_TAGS } = require('shared/richText');
 const { partsIn, isCalendarDate, isKnownTimeZone, resolveEventDateTime } = require('shared/eventDateTime');
+const { sessionClockMinutes } = require('shared/time');
 const { resolveMovement, resolveVenuePlaces, venuePlace } = require('shared/venue');
 const { venueAddress } = require('shared/venueFields');
 const { safeUrlHref } = require('shared/urlSafety');
@@ -106,6 +107,13 @@ async function readSettings(db) {
   return { event: eventSnap.data(), features };
 }
 
+/** A stored session clock as HH:MM. Older sessions hold "9:00 AM" or a full ISO datetime. */
+function clock24(value) {
+  const minutes = sessionClockMinutes(value);
+  if (minutes === null) return null;
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
 async function readContent({ db, event, features }) {
   const pages = await readAll(
     db.collection('cmsPages').where('visible', '==', true).select(...PAGE_FIELDS), MAX_PAGES, 'pages',
@@ -139,7 +147,11 @@ async function readContent({ db, event, features }) {
     ...blockReads,
   ]);
   return {
-    pages, picked, sessions, speakers, showSchedule, showSpeakers,
+    pages, picked, speakers,
+    sessions: sessions.map((session) => ({
+      ...session, startTime: clock24(session.startTime), endTime: clock24(session.endTime),
+    })),
+    showSchedule, showSpeakers,
     blocks: blockGroups.flat().map(publicContentDoc).filter((block) => !isStarterContent(block)),
   };
 }
