@@ -111,7 +111,9 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
     const stored = signup.exists ? signup.data() : null;
     const registered = stored?.status === 'registered';
     const found = (record) => ({ outcome: 'registered', signupId, signup: record, event: event.data() });
-    if (registered && stored.submissionKey === submissionKey && event.exists) return found(stored);
+    // Cancelled since or not: a late copy of a handled request must not undo
+    // the cancellation. The email's own key keeps it from sending again.
+    if (stored?.submissionKey === submissionKey && event.exists) return found(stored);
 
     const windows = [[refs.network, readWindow(network, NETWORK_LIMIT, nowMs)], [refs.address, readWindow(address, ADDRESS_LIMIT, nowMs)]];
     if (windows.some(([, window]) => window.limited)) return { outcome: 'limited' };

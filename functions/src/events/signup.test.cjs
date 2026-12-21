@@ -207,6 +207,9 @@ test('cancel needs a press, gives the place back once and frees it for another p
   assert.equal(site.registered(), 0);
   assert.equal((await site.status()).body.state, 'open');
 
+  assert.equal((await site.signUp()).statusCode, 200);
+  assert.deepEqual([site.registered(), site.signup().status, site.sent.length], [0, 'cancelled', 1], 'a late copy of the first request undoes nothing');
+
   await site.signUp({ submissionKey: 'key-00000002' });
   assert.equal(site.registered(), 1);
   assert.equal((await site.cancel('POST', link)).statusCode, 400, 'the old link does not cancel the new sign-up');
