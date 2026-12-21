@@ -8,6 +8,7 @@ const {
   computeEntitlement,
   hasAttendeeAccess,
   resolveRegistrationAction,
+  homeTicketPrice,
 } = require('./registration.cjs');
 
 test('status vocabulary is exactly the four spec values', () => {
@@ -183,4 +184,14 @@ test('resolveRegistrationAction: hands back the canonical href, not the raw stri
     }).url,
     'https://register.example.org/summit%20tickets',
   );
+});
+
+test('homeTicketPrice: the cheapest paid type that anyone can buy', () => {
+  const general = { name: 'General', unitAmount: 2500 };
+  const early = { name: 'Early bird', unitAmount: 2000, regularAmount: 2500, emailEndings: [] };
+  const student = { name: 'Student', unitAmount: 500, emailEndings: ['edu'] };
+  const free = { name: 'Volunteer', unitAmount: 0 };
+  assert.deepEqual(homeTicketPrice([general, student, free, early]), { name: 'Early bird', unitAmount: 2000, regularAmount: 2500 });
+  assert.deepEqual(homeTicketPrice([general]), { name: 'General', unitAmount: 2500, regularAmount: null });
+  assert.equal(homeTicketPrice([student, free]), null);
 });

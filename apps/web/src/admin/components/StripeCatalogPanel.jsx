@@ -5,14 +5,14 @@ import { RemoveItemButton } from './listItemControls.jsx';
 import Switch from './Switch.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Checkbox } from '../../components/forms/Choice.jsx';
-import { currencyDigits, formatTicketMoney } from '../../lib/ticketingDetails.js';
+import { currencyDigits, formatTicketMoney } from '../../lib/ticketMoney.js';
 import EventDateTimeField from './EventDateTimeField.jsx';
 import { validateTicketCatalog, normalizeEmailEndings } from 'shared/ticketCommerce';
 import { FieldError, Notice, Panel, primaryButtonClass, secondaryButtonClass, TextAreaField, TextField, SelectField } from './formControls.jsx';
 
 function emptyCatalog() {
   return { schemaVersion: 1, revision: 0, published: false, salesPaused: true, currency: 'usd', capacity: 100, maxPerOrder: 10,
-    refundPolicy: '', stripeDescription: '', taxTreatment: 'not_collected', commercialTermsConfirmed: false, showBeforeSignIn: false, salesStartAt: null, salesEndAt: null,
+    refundPolicy: '', stripeDescription: '', taxTreatment: 'not_collected', commercialTermsConfirmed: false, showBeforeSignIn: false, showHomePrice: false, salesStartAt: null, salesEndAt: null,
     ticketTypes: [{ id: 'general', name: 'General admission', description: '', unitAmount: 0, capacity: 100, active: true,
       visibility: 'public', minPerOrder: 1, maxPerOrder: 10, salesStartAt: null, salesEndAt: null }], addOns: [] };
 }
@@ -20,6 +20,7 @@ function emptyCatalog() {
 const MAX_ADD_ONS = 10;
 // Add-on prices share the price inputs with ticket types under their own keys.
 const addOnKey = (id) => `addon:${id}`;
+const regularKey = (id) => `regular:${id}`;
 
 // The form's own labels, for each catalog field a check can refuse.
 const FIELD_NAMES = {
@@ -27,11 +28,11 @@ const FIELD_NAMES = {
   '': {
     currency: 'Currency', capacity: 'Event capacity', maxPerOrder: 'Maximum tickets per order', refundPolicy: 'Refund policy', stripeDescription: 'Stripe description',
     taxTreatment: 'Tax treatment', commercialTermsConfirmed: 'Commercial terms', published: 'Publish tickets',
-    salesPaused: 'Ticket sales', showBeforeSignIn: 'Show public tickets before sign-in', salesStartAt: 'Event sales start', salesEndAt: 'Event sales end',
+    salesPaused: 'Ticket sales', showBeforeSignIn: 'Show public tickets before sign-in', showHomePrice: 'Show the price on the home page', salesStartAt: 'Event sales start', salesEndAt: 'Event sales end',
     ticketTypes: 'Ticket types', addOns: 'Add-ons',
   },
   ticketTypes: {
-    id: 'Ticket name', name: 'Ticket name', description: 'Ticket description', unitAmount: 'Price', capacity: 'Ticket-type capacity',
+    id: 'Ticket name', name: 'Ticket name', description: 'Ticket description', unitAmount: 'Price', regularAmount: 'Regular price', capacity: 'Ticket-type capacity',
     active: 'Ticket type is active', visibility: 'Availability', minPerOrder: 'Minimum per order', maxPerOrder: 'Maximum per order',
     salesStartAt: 'Ticket sales start', salesEndAt: 'Ticket sales end', emailEndings: 'Only these email endings',
   },
@@ -67,6 +68,7 @@ function priceInputsFor(catalog) {
   const scale = 10 ** currencyDigits(catalog.currency);
   return Object.fromEntries([
     ...catalog.ticketTypes.map((type) => [type.id, String(type.unitAmount / scale)]),
+    ...catalog.ticketTypes.map((type) => [regularKey(type.id), type.regularAmount == null ? '' : String(type.regularAmount / scale)]),
     ...(catalog.addOns || []).map((addOn) => [addOnKey(addOn.id), String(addOn.unitAmount / scale)]),
   ]);
 }
@@ -176,11 +178,12 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
     const scale = 10 ** currencyDigits(draft.currency);
     const catalog = {
       ...draft, currency: draft.currency.toLowerCase(),
-      ticketTypes: draft.ticketTypes.map((type) => ({ ...type, unitAmount: Math.round(Number(priceInputs[type.id]) * scale), emailEndings: normalizeEmailEndings(type.emailEndings) ?? type.emailEndings })),
+      ticketTypes: draft.ticketTypes.map((type) => ({ ...type, unitAmount: Math.round(Number(priceInputs[type.id]) * scale), regularAmount: priceInputs[regularKey(type.id)]?.trim() ? Math.round(Number(priceInputs[regularKey(type.id)]) * scale) : null, emailEndings: normalizeEmailEndings(type.emailEndings) ?? type.emailEndings })),
       addOns: draft.addOns.map((addOn) => ({ ...addOn, capacity: addOn.capacity === '' ? null : addOn.capacity, unitAmount: Math.round(Number(priceInputs[addOnKey(addOn.id)]) * scale) })),
     };
     const amounts = Object.fromEntries([
       ...catalog.ticketTypes.map((type) => [type.id, type.unitAmount]),
+      ...catalog.ticketTypes.filter((type) => type.regularAmount !== null).map((type) => [regularKey(type.id), type.regularAmount]),
       ...catalog.addOns.map((addOn) => [addOnKey(addOn.id), addOn.unitAmount]),
     ]);
     const invalidPrices = Object.fromEntries(Object.keys(amounts).filter((key) => !/^\d+(\.\d+)?$/.test(priceInputs[key] || '') || (priceInputs[key].split('.')[1]?.length || 0) > currencyDigits(draft.currency) || !Number.isSafeInteger(amounts[key])).map((key) => [key, `Enter a non-negative price with no more than ${currencyDigits(draft.currency)} decimal places.`]));
@@ -248,6 +251,9 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
         <Switch label="Show public tickets before sign-in" checked={draft.showBeforeSignIn === true} onChange={(value) => changed('showBeforeSignIn', value)}
           hint="Visitors who are not signed in see each public ticket type’s name, price, eligibility and availability. They still sign in to buy. Hidden and inactive ticket types are never shown." />
         <FieldError message={issue('showBeforeSignIn')} />
+        <Switch label="Show the price on the home page" checked={draft.showHomePrice === true} onChange={(value) => changed('showHomePrice', value)}
+          hint="Beside the ticket button, visitors see the name and price of the cheapest paid ticket on sale that anyone can buy. It changes by itself when an early-bird sale ends." />
+        <FieldError message={issue('showHomePrice')} />
         <div className="space-y-md">
           <h3 className="text-admin-lg font-bold">Ticket types</h3>
           {draft.ticketTypes.map((type, index) => <fieldset key={type.id} className="min-w-0 space-y-sm rounded-admin-panel border-admin-hairline border-admin-rule-hairline p-md">
@@ -255,6 +261,7 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
             <div className="planner-fields grid gap-md sm:grid-cols-2">
               <TextField label="Ticket name" error={issue(`ticketTypes.${index}.name`) || issue(`ticketTypes.${index}.id`)} value={type.name} maxLength={120} onChange={(value) => updateType(index, 'name', value)} />
               <TextField label={`Price (${draft.currency.toUpperCase()})`} type="text" inputMode="decimal" value={priceInputs[type.id] ?? '0'} error={priceErrors[type.id] || issue(`ticketTypes.${index}.unitAmount`)} hint={`0 for free admission. Current preview: ${formatTicketMoney(Math.round(Number(priceInputs[type.id]) * (10 ** currencyDigits(draft.currency))), draft.currency)}`} onChange={(value) => setPriceInputs((previous) => ({ ...previous, [type.id]: value }))} />
+              <TextField label={`Regular price (${draft.currency.toUpperCase()})`} type="text" inputMode="decimal" value={priceInputs[regularKey(type.id)] ?? ''} error={priceErrors[regularKey(type.id)] || issue(`ticketTypes.${index}.regularAmount`)} hint="Optional. The home page shows it struck out beside the price. It never changes what a buyer pays. Use the price you charge outside this offer." onChange={(value) => setPriceInputs((previous) => ({ ...previous, [regularKey(type.id)]: value }))} />
               <TextField label="Ticket-type capacity" error={issue(`ticketTypes.${index}.capacity`)} type="number" inputMode="numeric" min="1" max="1000000" step="1" value={type.capacity} onChange={(value) => updateType(index, 'capacity', quantity(value))} />
               <SelectField label="Availability" error={issue(`ticketTypes.${index}.visibility`)} value={type.visibility} onChange={(value) => updateType(index, 'visibility', value)} options={[{ value: 'public', label: 'Public ticket selection' }, { value: 'hidden', label: 'Staff only' }]} />
               <TextField label="Minimum per order" error={issue(`ticketTypes.${index}.minPerOrder`)} type="number" inputMode="numeric" min="1" max="20" step="1" value={type.minPerOrder} onChange={(value) => updateType(index, 'minPerOrder', quantity(value))} />

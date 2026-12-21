@@ -1,0 +1,81 @@
+// The ticket price beside the home page's ticket button (#1739) on a Stripe
+// site, at phone and desktop width in light and dark. The deployed snapshot
+// holds the price's place, so the live catalog answer must not move the page.
+import fs from 'node:fs';
+import path from 'node:path';
+import { test, expect } from '@playwright/test';
+import { APP_BASE_URL, adminDb } from './helpers.mjs';
+
+test.use({ trace: 'off', screenshot: 'off' });
+
+const EVIDENCE = path.join('test-results', 'admin-visual-evidence');
+const EARLY = { name: 'Early bird', unitAmount: 20000, regularAmount: 25000 };
+const type = (id, fields) => ({
+  id, description: '', available: true, remaining: 20, minPerOrder: 1, maxPerOrder: 4,
+  salesStartAt: null, salesEndAt: null, emailEndings: [], regularAmount: null, ...fields,
+});
+const CATALOG = {
+  provider: 'stripe', mode: 'test', salesEnabled: true, catalogRevision: 1, currency: 'usd', maxPerOrder: 4,
+  refundPolicy: '', taxTreatment: 'inclusive', salesStartAt: null, salesEndAt: null, showHomePrice: true, addOns: [],
+  ticketTypes: [type('general', { name: 'General admission', unitAmount: 25000 }), type('early', EARLY)],
+};
+const event = () => adminDb().doc('config/event');
+const theme = () => adminDb().doc('config/theme');
+
+function watchShift() {
+  globalThis.__shift = 0;
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) if (!entry.hadRecentInput) globalThis.__shift += entry.value;
+  }).observe({ type: 'layout-shift', buffered: true });
+}
+
+let saved;
+let savedTheme;
+test.beforeAll(async () => {
+  saved = (await event().get()).data();
+  savedTheme = (await theme().get()).data();
+  await event().set({ ...saved, historicalDemo: false });
+});
+test.afterAll(async () => {
+  await event().set(saved);
+  await theme().set(savedTheme);
+});
+
+test('the home page shows the current price with the regular price struck out', async ({ page }) => {
+  await page.addInitScript(watchShift);
+  await page.route('**/src/generated/eventConfig.js*', async (route) => {
+    const response = await route.fetch();
+    const ticketing = { provider: 'stripe', catalogPublished: true, homePrice: { ...EARLY, currency: 'usd' } };
+    await route.fulfill({ response, body: `${await response.text()}\nObject.assign(eventConfig, { historicalDemo: false });\nObject.assign(ticketing, ${JSON.stringify(ticketing)});` });
+  });
+  let answer;
+  await page.route('**/ticketingCatalog**', async (route) => {
+    const headers = { 'access-control-allow-origin': APP_BASE_URL, 'access-control-allow-headers': 'authorization, content-type, x-firebase-appcheck' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    await answer.promise;
+    return route.fulfill({ status: 200, headers, json: CATALOG });
+  });
+  const hero = page.locator('.event-hero');
+  const price = hero.getByRole('paragraph').filter({ hasText: 'Early bird' });
+  for (const width of [390, 1280]) {
+    answer = Promise.withResolvers();
+    await theme().set({ ...savedTheme, mode: 'light' });
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    await expect(hero.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.evaluate(() => globalThis.document.fonts.ready.then(() => null));
+    await expect(hero.getByText('$200.00')).toBeHidden();
+    answer.resolve();
+    await expect(price).toBeVisible();
+    await expect(price).toHaveText(/Early bird\s*\$200\.00\s*Regular price\s*\$250\.00/);
+    await expect(price.locator('s')).toHaveText('$250.00');
+    await expect(hero.getByRole('link', { name: 'Get tickets' })).toBeVisible();
+    expect(await page.evaluate(() => globalThis.__shift), `load shift at ${width} px`).toBeLessThan(0.005);
+    fs.mkdirSync(EVIDENCE, { recursive: true });
+    for (const mode of ['light', 'dark']) {
+      await theme().set({ ...savedTheme, mode });
+      await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
+      await page.screenshot({ path: path.join(EVIDENCE, `home-price-${width}-${mode}.png`), animations: 'disabled' });
+    }
+  }
+});

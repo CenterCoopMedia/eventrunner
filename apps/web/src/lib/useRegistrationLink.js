@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { resolveTicketButtonStyle } from 'shared/buttonStyle';
-import { DEFAULT_TICKET_BUTTON_LABEL, resolveRegistrationAction } from 'shared/registration';
+import { DEFAULT_TICKET_BUTTON_LABEL, homeTicketPrice, resolveRegistrationAction } from 'shared/registration';
 import { ticketing } from '@generated/eventConfig.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useEventClock } from '../hooks/useEventClock.js';
@@ -51,6 +51,16 @@ export function readTicketingCatalog(eventConfigId) {
 // catalog; the /tickets page reads the same field before it accepts terms.
 function isPublishedCatalog(catalog) {
   return Number.isSafeInteger(catalog?.catalogRevision) && catalog.catalogRevision >= 0;
+}
+
+// The live price beside the home page's button, or null while the organizer
+// has it off or nothing with a price is on sale (#1739). A tab left open past
+// the end of a sale drops that sale's price by the clock.
+function livePrice(catalog, now) {
+  if (!catalog?.showHomePrice) return null;
+  const ended = ({ salesEndAt }) => Boolean(salesEndAt) && Date.parse(salesEndAt) <= now.getTime();
+  const price = ended(catalog) ? null : homeTicketPrice(catalog.ticketTypes.filter((type) => type.available && !ended(type)));
+  return price && { ...price, currency: catalog.currency };
 }
 
 const LEGACY_PROVIDERS = ['eventbrite', 'manual', 'none'];
@@ -136,7 +146,7 @@ export function useRegistrationLink() {
     // after the wait still replaces the outage state.
     lookup.promise.then((catalog) => {
       clearTimeout(wait);
-      if (active) setResolved({ key, provider: catalog?.provider, published: isPublishedCatalog(catalog) });
+      if (active) setResolved({ key, provider: catalog?.provider, published: isPublishedCatalog(catalog), catalog });
     }).catch(() => {
       clearTimeout(wait);
       if (active) setResolved({ key, provider: null, published: null });
@@ -160,7 +170,7 @@ export function useRegistrationLink() {
   if (ended) return null;
   if (enabled && resolved?.key !== key) {
     return deployedProvider === 'stripe' && ticketing?.catalogPublished !== false
-      ? { ...nativeAction(eventConfig), pending: true } : null;
+      ? { ...nativeAction(eventConfig), pending: true, price: ticketing.homePrice ?? null } : null;
   }
   // Only a confirmed legacy provider may use its external destination.
   // An outage must not send a Stripe purchaser to an older checkout source;
@@ -172,7 +182,7 @@ export function useRegistrationLink() {
     // window is closed, so a visitor can read when sales open. An outage
     // (published is null) keeps it too: the page carries the retry control.
     if (resolved?.published === false) return null;
-    return nativeAction(eventConfig);
+    return { ...nativeAction(eventConfig), price: livePrice(resolved?.catalog, now) };
   }
   const external = resolveRegistrationLink(eventConfig, now);
   return external && { ...external, button: resolveTicketButtonStyle(eventConfig?.registration) };
