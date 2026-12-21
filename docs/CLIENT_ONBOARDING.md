@@ -294,7 +294,9 @@ this checklist and signs the dated test receipt. There is no new attestation fla
 - [ ] Update the client's privacy page: at an attendee's request, the app creates a secondary
   Google calendar and sends the event name plus bookmarked session titles, descriptions,
   locations, start/end times and opaque session IDs. An email sign-in links the chosen Google
-  account. Explain revocation through Google's third-party access page. Record the client's
+  account. Explain that **Disconnect Google Calendar** on My schedule removes the sessions the
+  app added and asks Google to end access. Google's third-party access page ends access only:
+  The synced sessions stay until the attendee deletes them. Record the client's
   legal/privacy approval after this edit.
 - [ ] In the client's project, enable the Google Calendar API. Use the Firebase Google
   sign-in web client; its redirect URI includes `https://<auth-domain>/__/auth/handler`,
@@ -324,6 +326,11 @@ this checklist and signs the dated test receipt. There is no new attestation fla
   copies. Remove that discovery migration only after onboarding receipts establish that every
   supported remembered calendar has the fixed marker. Subsequent passes use the provider's
   ownership filter and retain every owned copy for duplicate removal.
+- [ ] Select **Disconnect Google Calendar**, once after a sync and once after a reload. Check
+  that the stated count matches the calendar, that only the synced sessions go, and that a
+  manually added event stays. Then open Google's third-party access page and confirm that the
+  site is gone from it: The app cannot read Google's answer. Sign in with Google again and
+  expect Google's consent screen.
 - [ ] Download and open the `.ics` fallback in idle, refused, setup, expired, partial, syncing
   and successful states, including an empty bookmark set. An empty file contains a calendar
   without session events; importing it does not remove earlier manual imports. Traverse the
@@ -340,7 +347,8 @@ this checklist and signs the dated test receipt. There is no new attestation fla
   `calendarSync` on **last**, only under that client's activation authorization, and records
   the date and readback. Leave it off while any required check or approval is incomplete.
 - [ ] Tell staff that turning the flag off hides the control at once and leaves attendee
-  calendars in place. Attendees revoke access from their own Google account. The `.ics`
+  calendars in place. It also hides **Disconnect Google Calendar**, so attendees then end
+  access from their own Google account and delete the calendar there themselves. The `.ics`
   download remains available without a Google grant.
 
 ## Reuse a past event as a template
