@@ -24,7 +24,7 @@ const TIER_JOBS = Object.freeze({
   build: () => ['Web build'],
   hygiene: () => ['Generated-content hygiene'],
   rules: () => ['Security rules on emulators'],
-  e2e: (selected) => (selected.e2eConsoleOnly === 'true' ? ['Console E2E on emulators'] : shards('E2E on emulators', 3)),
+  e2e: (selected) => (selected.e2eConsoleOnly === 'true' ? ['Console E2E on emulators'] : shards('E2E on emulators', 4)),
 });
 
 function requiredJobs(selected) {

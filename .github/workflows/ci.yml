@@ -466,23 +466,24 @@ jobs:
         run: npm run test:rules
 
   e2e:
-    name: ${{ needs.changes.outputs.e2eConsoleOnly == 'true' && 'Console E2E on emulators' || format('E2E on emulators (shard {0} of 3)', matrix.shard) }}
+    name: ${{ needs.changes.outputs.e2eConsoleOnly == 'true' && 'Console E2E on emulators' || format('E2E on emulators (shard {0} of 4)', matrix.shard) }}
     needs: changes
     if: needs.changes.outputs.e2e == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     # The pinned Playwright WebKit build supports Ubuntu 24.04.
     runs-on: ${{ matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true' && 'ubuntu-24.04' || 'ubuntu-latest' }}
-    # Full e2e uses three runners, each with its own emulator suite. Console
+    # Full e2e uses four runners, each with its own emulator suite and its
+    # share of spec files by measured duration (scripts/ci/e2e-shards.cjs). Console
     # specs fit on one runner. The gate reads the result of the whole matrix.
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.e2eConsoleOnly == 'true' && '[1]' || '[1, 2, 3]') }}
+        shard: ${{ fromJSON(needs.changes.outputs.e2eConsoleOnly == 'true' && '[1]' || '[1, 2, 3, 4]') }}
     env:
       # Install the helper from the pinned Playwright browser below. Chromium
       # can use it while Ubuntu keeps its user-namespace restrictions enabled.
       CHROME_DEVEL_SANDBOX: /opt/eventrunner-chromium-sandbox
       PLAYWRIGHT_CONSOLE_ONLY: ${{ needs.changes.outputs.e2eConsoleOnly }}
-      PLAYWRIGHT_SHARD: ${{ needs.changes.outputs.e2eConsoleOnly != 'true' && format('{0}/3', matrix.shard) || '' }}
+      PLAYWRIGHT_SHARD: ${{ needs.changes.outputs.e2eConsoleOnly != 'true' && format('{0}/4', matrix.shard) || '' }}
     # Credential-free (issue #38): Playwright drives the real app
     # against the full emulator suite (auth, firestore, storage, functions)
     # with the console email provider and manual ticketing — no secrets, no
@@ -590,7 +591,7 @@ jobs:
         run: bash scripts/dev/run-e2e.sh
       - name: Build the public demo for visual evidence
         id: demo_builds
-        # One shard builds the demo evidence; the other two only run specs.
+        # One shard builds the demo evidence; the others only run specs.
         if: ${{ !cancelled() && needs.changes.outputs.e2eConsoleOnly != 'true' && matrix.shard == 1 && steps.e2e_journeys.outcome != 'skipped' }}
         timeout-minutes: 15
         env:
