@@ -65,15 +65,26 @@ describe('the ticket price beside the home page button', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('moves to the next price when a sale ends in an open tab', async () => {
+  it('asks again when one sale ends and the next opens, and keeps a price up until the answer', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2027-03-01T12:00:00Z'));
-    ticketingRequest.mockResolvedValue({ ...CATALOG, ticketTypes: [{ ...EARLY, salesEndAt: '2027-03-01T12:00:30.000Z' }, GENERAL] });
+    const change = '2027-03-01T12:00:45.000Z';
+    const early = { ...EARLY, salesEndAt: change };
+    const general = { ...GENERAL, salesStartAt: change };
+    ticketingRequest.mockResolvedValueOnce({ ...CATALOG, ticketTypes: [early, { ...general, available: false }] });
     const { container } = show();
     await act(async () => {});
     expect(container).toHaveTextContent('Early bird');
-    act(() => vi.advanceTimersByTime(60_000));
+    expect(ticketingRequest).toHaveBeenCalledTimes(1);
+    let answer;
+    ticketingRequest.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect(ticketingRequest).toHaveBeenCalledTimes(2);
+    expect(container).toHaveTextContent('Early bird');
+    await act(async () => answer({ ...CATALOG, ticketTypes: [{ ...early, available: false }, general] }));
     expect(container).toHaveTextContent('General$25.00');
     expect(container).not.toHaveTextContent('Early bird');
+    await act(async () => vi.advanceTimersByTime(180_000));
+    expect(ticketingRequest).toHaveBeenCalledTimes(2);
   });
 });

@@ -21,9 +21,9 @@ export function resolveRegistrationLink(eventConfig, now) {
 // Header and home lead share one credential-free provider lookup. The purchase
 // page still fetches fresh inventory when it opens and after a capacity refusal.
 const providerRequests = new Map();
-function providerEntry(key) {
+function providerEntry(key, since = 0) {
   let entry = providerRequests.get(key);
-  if (!entry || Date.now() - entry.at > 30_000) {
+  if (!entry || entry.at < since || Date.now() - entry.at > 30_000) {
     entry = { at: Date.now(), promise: requestTicketing('ticketingCatalog') };
     providerRequests.set(key, entry);
   }
@@ -54,13 +54,20 @@ function isPublishedCatalog(catalog) {
 }
 
 // The live price beside the home page's button, or null while the organizer
-// has it off or nothing with a price is on sale (#1739). A tab left open past
-// the end of a sale drops that sale's price by the clock.
-function livePrice(catalog, now) {
-  if (!catalog?.showHomePrice) return null;
-  const ended = ({ salesEndAt }) => Boolean(salesEndAt) && Date.parse(salesEndAt) <= now.getTime();
-  const price = ended(catalog) ? null : homeTicketPrice(catalog.ticketTypes.filter((type) => type.available && !ended(type)));
+// has it off or nothing with a price is on sale (#1739).
+function livePrice(catalog) {
+  const price = catalog?.showHomePrice ? homeTicketPrice(catalog.ticketTypes.filter((type) => type.available)) : null;
   return price && { ...price, currency: catalog.currency };
+}
+
+// When a sale last opened or closed, in milliseconds, or 0. An answer older
+// than this may name a price that is no longer on sale, so an open tab asks
+// again and swaps the price when the new answer arrives.
+function lastSaleChange(catalog, now) {
+  if (!catalog?.showHomePrice) return 0;
+  return Math.max(0, ...[catalog, ...catalog.ticketTypes]
+    .flatMap(({ salesStartAt, salesEndAt }) => [Date.parse(salesStartAt), Date.parse(salesEndAt)])
+    .filter((at) => at <= now.getTime()));
 }
 
 const LEGACY_PROVIDERS = ['eventbrite', 'manual', 'none'];
@@ -108,6 +115,7 @@ export function useRegistrationLink() {
   // the answer is 30 seconds old, so a navigation costs no request.
   const { pathname } = useLocation();
   const [visits, setVisits] = useState(0);
+  const saleChange = lastSaleChange(resolved?.catalog, now);
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -125,7 +133,7 @@ export function useRegistrationLink() {
     // this display waits; the shared lookup is unchanged for other readers.
     // The deadline counts from the lookup's start, so route changes and
     // visibility events while it is pending do not extend it.
-    const lookup = providerEntry(key);
+    const lookup = providerEntry(key, saleChange);
     // A deploy that found no published catalog waits for the answer or a
     // failure; only CATALOG_HANG_BACKSTOP_MS ends a hang. A failure draws the
     // fallback at once (the catch below), so a client that opened sales after
@@ -152,7 +160,7 @@ export function useRegistrationLink() {
       if (active) setResolved({ key, provider: null, published: null });
     });
     return () => { active = false; clearTimeout(wait); };
-  }, [enabled, key, pathname, visits]);
+  }, [enabled, key, pathname, visits, saleChange]);
 
   // A Stripe site keeps its action's place while the published-catalog check
   // runs: a pending action reserves the button's box and offers no link until
@@ -182,7 +190,7 @@ export function useRegistrationLink() {
     // window is closed, so a visitor can read when sales open. An outage
     // (published is null) keeps it too: the page carries the retry control.
     if (resolved?.published === false) return null;
-    return { ...nativeAction(eventConfig), price: livePrice(resolved?.catalog, now) };
+    return { ...nativeAction(eventConfig), price: livePrice(resolved?.catalog) };
   }
   const external = resolveRegistrationLink(eventConfig, now);
   return external && { ...external, button: resolveTicketButtonStyle(eventConfig?.registration) };
