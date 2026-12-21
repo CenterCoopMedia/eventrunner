@@ -431,7 +431,7 @@ function checkTimelineFields({ collection, fields, sent }) {
 }
 
 /**
- * Small event fields at the content-write seam (ADR 0012), judged on the
+ * Small event fields at the content-write seam, judged on the
  * MERGED result like the seams above (shared/smallEvent). The description is
  * sanitized here because the sanitizer is server code; markup with nothing
  * to read in it is stored as no description. A no-op for every other

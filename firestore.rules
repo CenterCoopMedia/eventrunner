@@ -148,7 +148,7 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Small events (ADR 0012). A published event is public in full, so its
+    // Small events. A published event is public in full, so its
     // meeting link and sign-ups are never fields on it.
     match /cmsEvents/{docId} {
       allow read: if resource.data.visible == true;

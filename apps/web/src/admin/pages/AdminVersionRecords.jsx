@@ -53,7 +53,7 @@ const DEFAULT_COLLECTION = 'cmsContent';
 
 const SORTS = Object.freeze({ published: 'Most recently published', name: 'Name, A to Z' });
 
-// Small events join the picker with their editor (ADR 0012).
+// Small events join the picker with their editor.
 const RECORD_TYPES = COLLECTION_CHOICES.filter(({ id }) => id !== 'cmsEvents');
 
 const count = (n) => n.toLocaleString('en-US');

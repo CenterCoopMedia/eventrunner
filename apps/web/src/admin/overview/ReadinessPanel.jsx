@@ -28,7 +28,7 @@ const COLLECTIONS = Object.freeze([
   ['cmsEvents', 'Small events'],
 ]);
 
-// A site that runs no small events (ADR 0012) has no row for them.
+// Most sites have no small events, so the row appears only with a figure to show.
 const inUse = (content) => ([id]) => id !== 'cmsEvents'
   || (content?.[id]?.published ?? 0) + (content?.[id]?.drafts ?? 0) > 0;
 

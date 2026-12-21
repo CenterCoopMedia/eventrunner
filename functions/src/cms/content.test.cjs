@@ -2260,7 +2260,7 @@ test('a deletion marker for a field the editor left empty keeps what another edi
   assert.deepEqual(saved.translations, translations);
 });
 
-// --- small events (ADR 0012) --------------------------------------------------
+// --- small events --------------------------------------------------
 
 const WEBINAR = Object.freeze({
   title: 'Records requests that get answers',

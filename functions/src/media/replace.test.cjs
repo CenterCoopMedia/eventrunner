@@ -330,7 +330,7 @@ test('a coming-soon replacement with the longest library description saves and v
   assert.deepEqual(validateEventConfig(next).errors, []);
 });
 
-test('a small event picture and a photo of one of its people are replaced (ADR 0012)', () => {
+test('a small event picture and a photo of one of its people are replaced', () => {
   const doc = { title: 'Records requests', image: source, alt: 'Old description', people: [{ name: 'Ada' }, { name: 'Lin', photo: source }] };
   const replace = (alt) => replaceImageFields({
     collection: 'cmsEvents', id: 'records-requests', doc, expected: ['image', 'people.1.photo'],

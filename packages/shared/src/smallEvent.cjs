@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * A small event: a webinar, workshop or training with one page (ADR 0012).
+ * A small event: a webinar, workshop or training with one page.
  * It is a `cmsEvents` document whose id is its page address.
  *
  * THE FIELD SET IS CLOSED. Publishing copies every field of the draft to a
@@ -130,7 +130,7 @@ function readLinks(value, { at, errors }) {
   });
 }
 
-/** The people who lead the event, stored on it (ADR 0012, decision 8). */
+/** The people who lead the event, stored on it. */
 function readPeople(value, errors) {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.length > SMALL_EVENT_LIMITS.people) {
