@@ -76,6 +76,7 @@ import {
 import AdminPageHeader, {
   AdminEmptyState,
   AdminLoadingState,
+  IDENTIFIERS_PENDING,
 } from '../components/adminChrome.jsx';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
 import AdminAccessList, { TIER_WORDS, formatEndTime, isTemporary } from '../components/AdminAccessList.jsx';
@@ -589,7 +590,7 @@ export default function AdminAccess() {
         identifiers={
           accounts
             ? `${accounts.length} account${accounts.length === 1 ? '' : 's'}, ${operatorCount} operator${operatorCount === 1 ? '' : 's'}`
-            : undefined
+            : loading && !loadError ? IDENTIFIERS_PENDING : undefined
         }
         description={`Choose who can manage your event. Operators can open every section, including ${TIER_SCOPE.operatorOnly}. Staff can open every other section.`}
       />

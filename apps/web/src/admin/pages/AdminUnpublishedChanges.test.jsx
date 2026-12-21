@@ -264,7 +264,8 @@ describe('the Unpublished changes page', () => {
     expect(screen.getByRole('heading', { name: 'Nothing is waiting to be published' })).toBeInTheDocument();
     expect(screen.getByText(/Edit your pages to add content or change what visitors see/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Edit pages' })).toHaveAttribute('href', '/admin/pages');
-    expect(screen.queryByRole('button', { name: /^Publish all/ })).toBeNull();
+    // Publish all keeps its place, unavailable, so the header keeps its size.
+    expect(screen.getByRole('button', { name: 'Publish all' })).toHaveAttribute('aria-disabled', 'true');
     pushRuns();
     expect(screen.getByText('No publish has run yet.')).toBeInTheDocument();
     // The docket names the page; the count mark stays empty on its own page.
@@ -760,7 +761,11 @@ describe('the Unpublished changes page', () => {
     });
     await waitFor(() => expect(resultText()).toBe('Published.'));
     pushDrafts();
-    expect(document.activeElement).toBe(resultLine().parentElement);
+    // Publish all stays in place, unavailable with nothing left, so focus
+    // stays on it and the result line shows beside it.
+    expect(document.activeElement).toBe(button);
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAccessibleName('Publish all');
   });
 
   it('labels committed counts, explains a stalled count, and resumes the same measured publish', async () => {
@@ -1079,11 +1084,26 @@ describe('the Unpublished changes page', () => {
     )).toHaveAttribute('role', 'alert');
   });
 
-  it('keeps the coming-soon editor link when the changes cannot be counted', async () => {
+  it('keeps the coming-soon editor link while the changes load and when they cannot be counted', async () => {
     await renderAt('/admin/unpublished');
-    expect(within(main()).queryByRole('link', { name: 'Edit the coming-soon page' })).toBeNull();
+    expect(within(main()).getByRole('link', { name: 'Edit the coming-soon page' })).toHaveAttribute('href', '/admin/coming-soon');
     act(() => drafts.get('cmsPages').onError(new Error('offline')));
     expect(within(main()).getByRole('link', { name: 'Edit the coming-soon page' })).toHaveAttribute('href', '/admin/coming-soon');
+  });
+
+  it('holds the header buttons unavailable while the changes load, so the header keeps its size', async () => {
+    await renderAt('/admin/unpublished');
+    const all = within(main()).getByRole('button', { name: 'Publish all' });
+    const site = within(main()).getByRole('button', { name: /^(Open the site|Show the coming-soon page again)$/ });
+    expect(all).toHaveAttribute('aria-disabled', 'true');
+    expect(site).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(all);
+    fireEvent.click(site);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    pushDrafts({ cmsPages: [{ id: 'home', status: 'dirty' }] });
+    pushRuns();
+    expect(within(main()).getByRole('button', { name: 'Publish all (1)' })).not.toHaveAttribute('aria-disabled');
   });
 
   it('keeps the rows and says so when the list cannot be refreshed; says so plainly before it has any', async () => {

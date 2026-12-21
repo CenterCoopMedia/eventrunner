@@ -259,6 +259,7 @@ function usePublishRuns() {
 
 export default function AdminUnpublishedChanges() {
   const { ready, error, docsByCollection, counts, total, sentence } = useDirtyDrafts();
+  const loading = !ready && !error;
   useRecountWhenDrifted(ready && !error ? counts : null);
   const { rows: pages, ready: pagesReady, error: pagesError } = useAdminPages({ includeNavigationLinks: true });
   const { eventConfig, features } = useEventConfig();
@@ -476,6 +477,10 @@ export default function AdminUnpublishedChanges() {
   function onPress(key) {
     return (event) => {
       if (busyRef.current) return;
+      // Publish all and the site controls read the counts, so they wait for
+      // them; Publish all also waits for something to publish.
+      if (!ready && (key === 'all' || key === 'open' || key === 'close')) return;
+      if (key === 'all' && total === 0) return;
       if (key === 'all') {
         publish(event, key, { all: true, reviewedAt: reviewedAtOfGroups(groups) }, summarizeAll);
       } else if (key === 'open' || key === 'close') {
@@ -515,6 +520,18 @@ export default function AdminUnpublishedChanges() {
     };
   }
 
+  const nothingWaiting = (
+    <AdminEmptyState
+      title="Nothing is waiting to be published"
+      description="Edit your pages to add content or change what visitors see."
+      action={
+        <Link to="/admin/pages" className={secondaryButtonClass}>
+          Edit pages
+        </Link>
+      }
+    />
+  );
+
   return (
     <div className="flex flex-col gap-md">
       <AdminPageHeader
@@ -522,27 +539,28 @@ export default function AdminUnpublishedChanges() {
         description="Pages, content blocks, sessions, organizations, updates, and timeline entries that are saved but not yet on the site. Publish here or in each editor."
         actions={
           <>
-            {ready && total > 0 ? (
-              <button type="button" {...controlProps('all', primaryButtonClass)}>
-                <BusyLabel busy={busyKey === 'all'} measured pending="Publishing all changes…">{`Publish all (${total})`}</BusyLabel>
+            {/* The buttons hold their places, unavailable, while the counts
+                load, and Publish all stays (unavailable) when nothing is
+                waiting, so the header keeps its size whatever the count. */}
+            {ready || loading ? (
+              <button type="button" {...controlProps('all', primaryButtonClass, !ready || total === 0)}>
+                <BusyLabel busy={busyKey === 'all'} measured pending="Publishing all changes…">{ready && total > 0 ? `Publish all (${total})` : 'Publish all'}</BusyLabel>
               </button>
             ) : null}
-            {ready && comingSoon ? (
-              <button type="button" {...controlProps('open', total === 0 ? primaryButtonClass : secondaryButtonClass)}>
+            {(ready || loading) && comingSoon ? (
+              <button type="button" {...controlProps('open', ready && total === 0 ? primaryButtonClass : secondaryButtonClass, loading)}>
                 Open the site
               </button>
             ) : null}
-            {ready && !comingSoon ? (
-              <button type="button" {...controlProps('close', secondaryButtonClass)}>
+            {(ready || loading) && !comingSoon ? (
+              <button type="button" {...controlProps('close', secondaryButtonClass, loading)}>
                 Show the coming-soon page again
               </button>
             ) : null}
-            {/* The editor needs no draft counts, so a failed count does not hide it. */}
-            {ready || error ? (
-              <Link to="/admin/coming-soon" className={secondaryButtonClass}>
-                Edit the coming-soon page
-              </Link>
-            ) : null}
+            {/* The editor needs no draft counts, so it shows at once. */}
+            <Link to="/admin/coming-soon" className={secondaryButtonClass}>
+              Edit the coming-soon page
+            </Link>
             {!localResult ? <div ref={resultRef} tabIndex={-1} className="basis-full empty:hidden">
               <ActionFeedback message={notice?.message} tone={notice?.tone} announce={notice?.announce !== false} />
             </div> : null}
@@ -585,22 +603,14 @@ export default function AdminUnpublishedChanges() {
         error ? (
           <Notice tone="error" message={COUNT_ERROR} />
         ) : (
-          <AdminLoadingState label="Loading unpublished changes…" />
+          <AdminLoadingState label="Loading unpublished changes…" hold={nothingWaiting} />
         )
       ) : (
         <>
           {error ? <Notice tone="caution" message={STALE_LIST} /> : null}
           {pagesError && groups.some((group) => group.choice.id === 'cmsContent') ? <Notice tone="caution" message={PAGES_UNREAD} /> : null}
           {total === 0 ? (
-            <AdminEmptyState
-              title="Nothing is waiting to be published"
-              description="Edit your pages to add content or change what visitors see."
-              action={
-                <Link to="/admin/pages" className={secondaryButtonClass}>
-                  Edit pages
-                </Link>
-              }
-            />
+            nothingWaiting
           ) : (
             <p className="text-admin-base text-admin-ink" data-pending-total={total}>
               {sentence}
