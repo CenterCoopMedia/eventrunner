@@ -129,6 +129,18 @@ A client signs up, answers plain questions, connects Stripe or Eventbrite with a
 - [ ] Custom web address; custom sender domain from the console
 - [ ] Runbook and a live proof in a test folder
 
+## Organization sites and small events ([ADR 0012](adr/0012-organization-sites.md)) — in progress
+
+An organization runs its webinars, workshops and trainings on the same site and in the same admin as its conference. GitHub tracks this as milestone "M14: Organization sites and small events", under [#680](https://github.com/CenterCoopMedia/eventrunner/issues/680).
+
+- [ ] Small event page (#682)
+- [ ] Free sign-up and meeting link delivery (#683)
+- [ ] Organizer profile and event list (#684)
+- [ ] One admin for every event (#685)
+- [ ] Start a site with no conference from the console (#686)
+- [ ] Plans and data retention (#687, #675). Each needs an owner decision first.
+- [ ] Move existing conference sites (#688). This is last, and each client's move is approved separately.
+
 ## Parity milestones
 
 Prospective clients asked for the platform they used at CJS 2026. CJS parity is now the product target. See [docs/plans/2026-09-09-cjs-parity-gap.md](plans/2026-09-09-cjs-parity-gap.md) for the full gap analysis and issue list.
