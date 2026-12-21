@@ -69,14 +69,14 @@ const SESSIONS = [
   },
 ];
 
-function renderGrid(sessions = SESSIONS, by = 'track') {
+function renderGrid(sessions = SESSIONS, by = 'track', eventConfig = EVENT) {
   return render(
     <MemoryRouter>
       <ScheduleGrid
         day={DAY}
         entries={withCallingPoints(sessions)}
         by={by}
-        eventConfig={EVENT}
+        eventConfig={eventConfig}
       />
     </MemoryRouter>,
   );
@@ -102,6 +102,20 @@ describe('the schedule grid', () => {
       .toEqual(['Time', 'Main hall', 'Room A', 'Room B']);
     const cell = container.querySelector('td[data-track="text:room b"] h3#money').closest('td');
     expect(cell).toHaveTextContent('B · Sustainability');
+  });
+
+  it('keeps the recorded walk on a stop that stands in its own room', () => {
+    const venue = {
+      places: [{ id: 'b', name: 'Room B' }, { id: 'c', name: 'Room C' }],
+      movements: [{ from: 'b', to: 'c', walkingMinutes: 6 }],
+    };
+    const { container } = renderGrid([
+      { ...SESSIONS[2], placeId: 'b' },
+      { ...SESSIONS[3], placeId: 'c', location: 'Room C' },
+    ], 'room', { ...EVENT, venue });
+    const cell = container.querySelector('td[data-track="place:c"] h3#clinic').closest('td');
+    expect(cell).toHaveTextContent('Part of [Fixture] Budget workshop');
+    expect(cell).toHaveTextContent(/6 min/);
   });
 
   it('runs a session with no line across the whole row', () => {

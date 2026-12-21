@@ -36,11 +36,13 @@
 // (--schedule-trace-width): the column's cells connect down the sheet.
 import { useState } from 'react';
 import { useLocation } from 'react-router';
+import { sessionMovement } from 'shared/venue';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link } from './PublicLink.jsx';
 import RouteMark from './editorial/RouteMark.jsx';
 import SpecimenLabel from './editorial/SpecimenLabel.jsx';
 import CallingPoints from './CallingPoints.jsx';
+import TransferLine from './TransferLine.jsx';
 import SavedCount from './session/SavedCount.jsx';
 import SessionFormat from './session/SessionFormat.jsx';
 import SessionState from './session/SessionState.jsx';
@@ -96,9 +98,10 @@ function GridEntry({ entry, room = null, eventConfig, countsById, now }) {
         <SavedCount count={countsById?.get(entry.session.id)} />
       </div>
       {entry.parent ? (
-        <p className="mt-3xs text-caption text-text-secondary">
-          {text(`Part of ${entry.parent.title}`, `Parte de ${entry.parent.title}`)}
-        </p>
+        <div className="mt-3xs text-caption text-text-secondary">
+          <p>{text(`Part of ${entry.parent.title}`, `Parte de ${entry.parent.title}`)}</p>
+          <TransferLine movement={sessionMovement(eventConfig, entry.parent, entry.session)} />
+        </div>
       ) : null}
       {range?.endLabel ? (
         <p className="mt-3xs font-mono text-caption text-text-secondary">
