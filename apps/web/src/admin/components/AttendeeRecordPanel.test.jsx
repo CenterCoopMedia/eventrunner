@@ -35,10 +35,11 @@ const row = (overrides = {}) => ({
  * listed. Opening and closing from the row is the page's job
  * (AdminAttendees.test.jsx, "opens one record at a time").
  */
-function Harness({ account = row(), onDeleted = () => {}, onDeleteFailed = () => {}, onDeleteStart = () => {} }) {
+function Harness({ account = row(), onDeleted = () => {}, onDeleteFailed = () => {}, onDeleteStart = () => {}, ...rest }) {
   const [deleteError, setDeleteError] = useState(null);
   return (
     <AttendeeRecordPanel
+      {...rest}
       row={account}
       deleteError={deleteError}
       onDeleteStart={onDeleteStart}
@@ -203,7 +204,74 @@ describe('AttendeeRecordPanel', () => {
     expect(document.activeElement).toBe(alert.parentElement);
   });
 
-  it('keeps the removal result when the last custom badge leaves the record', async () => {
+  it('lets an operator reverse a removal once, keeps focus on the result, and keeps the row after a failure', async () => {
+    let finish;
+    callMock.mockRejectedValueOnce(new AdminApiError({ code: 'internal', status: 500, message: 'The removal could not be reversed.' }));
+    const { rerender } = render(<Harness isOperator blockedBadges={['news nerd']} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reverse removal of “news nerd”' }));
+    await flush();
+    expect(screen.getByRole('alert')).toHaveTextContent('The removal could not be reversed.');
+
+    callMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reverse removal of “news nerd”' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reversing the removal…' }));
+    expect(callMock).toHaveBeenCalledTimes(2);
+    expect(callMock).toHaveBeenLastCalledWith('reverseUserCustomBadgeRemoval', { uid: 'uid-ada', badge: 'news nerd' });
+    await act(async () => { finish({ ok: true }); });
+    // The block listener then delivers the account without the label; its row stays with the result.
+    rerender(<Harness isOperator blockedBadges={[]} />);
+    const item = screen.getByText('news nerd').closest('li');
+    expect(item).toHaveTextContent('Reversed');
+    expect(item).toContainElement(document.activeElement);
+    expect(within(item).queryByRole('button')).not.toBeInTheDocument();
+    expect(showToastMock).toHaveBeenLastCalledWith('Removal reversed. The attendee may add this badge again.');
+  });
+
+  it('keeps the row and its focus when the listeners deliver a change before the call answers', async () => {
+    let finish;
+    const pending = () => callMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const { rerender } = render(<Harness isOperator account={row({ customBadges: ['Chair'] })} />);
+    pending();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove “Chair”' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Remove “Chair”' })).getByRole('button', { name: 'Remove “Chair”' }));
+    // The account arrives without the badge first, then its block, then the answer.
+    rerender(<Harness isOperator account={row({ customBadges: [] })} />);
+    const item = screen.getByRole('button', { name: 'Removing the badge…' }).closest('li');
+    rerender(<Harness isOperator account={row({ customBadges: [] })} blockedBadges={['chair']} />);
+    await act(async () => { finish({ ok: true }); });
+    expect(item).toBeInTheDocument();
+    expect(item).toHaveTextContent('ChairRemoved');
+    expect(item).toContainElement(document.activeElement);
+
+    pending();
+    fireEvent.click(within(item).getByRole('button', { name: 'Reverse removal of “Chair”' }));
+    rerender(<Harness isOperator account={row({ customBadges: [] })} blockedBadges={[]} />);
+    expect(item).toBeInTheDocument();
+    await act(async () => { finish({ ok: true }); });
+    expect(item).toHaveTextContent('ChairReversed');
+    expect(item).toContainElement(document.activeElement);
+  });
+
+  it('keeps focus when a removal made before the panel opened leaves the listener before the answer', async () => {
+    let finish;
+    callMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const { rerender } = render(<Harness isOperator blockedBadges={['news nerd']} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reverse removal of “news nerd”' }));
+    rerender(<Harness isOperator blockedBadges={[]} />);
+    await act(async () => { finish({ ok: true }); });
+    const item = screen.getByText('news nerd').closest('li');
+    expect(item).toHaveTextContent('Reversed');
+    expect(item).toContainElement(document.activeElement);
+  });
+
+  it('shows staff a removed badge without the operator-only reversal', () => {
+    openPanel({ account: row({ customBadges: ['Chair'] }), blockedBadges: ['news nerd'] });
+    expect(screen.getByText('news nerd').closest('li')).toHaveTextContent('Removed');
+    expect(screen.getByRole('button', { name: 'Remove “Chair”' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Reverse removal/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps the removed badge in its row, marked removed, when it leaves the account', async () => {
     callMock.mockResolvedValue({ ok: true });
     const { rerender } = render(<Harness account={row({ customBadges: ['Chair'] })} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove “Chair”' }));
@@ -212,10 +280,11 @@ describe('AttendeeRecordPanel', () => {
     await flush();
     expect(callMock).toHaveBeenCalledWith('removeUserCustomBadge', { uid: 'uid-ada', badge: 'Chair' });
 
-    // The users listener then delivers the record without the badge.
-    rerender(<Harness account={row({ customBadges: [] })} />);
-    expect(screen.queryByRole('heading', { name: 'Custom badges' })).not.toBeInTheDocument();
-    expect(screen.getByText('“Chair” was removed.')).toBeInTheDocument();
+    // The listeners then deliver the account without the badge, and its block.
+    rerender(<Harness account={row({ customBadges: [] })} blockedBadges={['chair']} />);
+    const item = screen.getByText('Chair').closest('li');
+    expect(item).toHaveTextContent('Removed');
+    expect(item).toContainElement(document.activeElement);
   });
 
   it('a speaker-linked account shows the reason and a natively disabled delete', () => {

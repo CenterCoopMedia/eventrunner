@@ -7,7 +7,8 @@ numbers that code comments and tests cite.
 
 1. **Default.** New sites start with custom badges off. An operator turns them on after the
    event's organizers accept a policy version and a report path exists. Sites that already
-   have the feature on are not changed automatically.
+   have the feature on are not changed automatically and get no mass email; the operator tells
+   that event's organizers about the policy at the next normal contact.
 2. **Scope and roles.** The policy covers free-text custom badges only. English is the only
    reviewed language; labels in other scripts are allowed and controlled by removal and
    reports. Organizers approve each policy version, the operator maintains the block list,
@@ -25,9 +26,8 @@ numbers that code comments and tests cite.
    publishes none. An attendee can always remove their own labels.
 6. **Reporting.** Each public custom badge gets its own report control, independent of the
    feedback inbox. Staff review a report within one business day, and the same day during the
-   event. Until that control exists, a site with custom badges on shows the code-of-conduct
-   contact, else the support address, as its report route. Neither the control nor the interim
-   route is built yet; #1081 tracks both.
+   event. The badge section also shows the code-of-conduct contact, else the support address,
+   as a second route.
 
 ## Why
 

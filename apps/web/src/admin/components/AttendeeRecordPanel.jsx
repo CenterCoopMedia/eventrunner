@@ -18,6 +18,7 @@ import { plannerError } from '../plannerErrors.js';
 // deleted comes back here as `deleteError`; everything else, including a
 // failure the server never shaped, stays on the page with a retry.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { foldCustomBadgeLabel } from 'shared/badges';
 import { useAdminApi } from '../adminApi.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { plannerMessage } from '../plannerErrors.js';
@@ -30,6 +31,7 @@ import {
   AddOneListField,
   fieldHintClass,
   primaryButtonClass,
+  secondaryButtonClass,
 } from './formControls.jsx';
 import { AttendeeAnswers } from './RegistrationAnswers.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
@@ -80,6 +82,9 @@ export function refusedBeforeDelete(error) {
 /**
  * @param {object} props
  * @param {object} props.row the account, as the page's `users` listener delivers it
+ * @param {string[]} [props.blockedBadges] folded labels staff removed and no operator reversed
+ * @param {boolean} [props.blockedBadgesFailed] the read of `blockedBadges` failed and is being retried
+ * @param {boolean} [props.isOperator] operators alone reverse a removal (ADR 0011 section 4)
  * @param {Error|null} [props.deleteError] a refusal the page hands back to this row
  * @param {(busy: boolean) => void} [props.onBusyChange] whether a write is in flight, so Close waits
  * @param {(uid: string) => void} [props.onDeleteStart]
@@ -88,7 +93,7 @@ export function refusedBeforeDelete(error) {
  *   every failure, whatever its shape; the page decides where it shows
  */
 export default function AttendeeRecordPanel({
-  row, registrationForm = null, answers = [], deleteError = null, draft = null, onDraftChange, onBusyChange, onDeleteStart, onDeleted, onDeleteFailed,
+  row, blockedBadges, blockedBadgesFailed = false, isOperator = false, registrationForm = null, answers = [], deleteError = null, draft = null, onDraftChange, onBusyChange, onDeleteStart, onDeleted, onDeleteFailed,
 }) {
   const call = useAdminApi();
   const { showToast } = useToast();
@@ -97,7 +102,24 @@ export default function AttendeeRecordPanel({
     ? row.customBadges.filter((badge) => typeof badge === 'string' && badge.trim())
     : [];
   const [removingBadges, setRemovingBadges] = useState([]);
-  const [badgeResult, setBadgeResult] = useState(null);
+  const [badgeError, setBadgeError] = useState(null);
+  const [reversingBadge, setReversingBadge] = useState(null);
+  // Badges acted on while this panel is open, folded key -> { label, state }.
+  // Each keeps its row, so a result shows in place and nothing moves.
+  const [handledBadges, setHandledBadges] = useState(new Map());
+  const badgeLabelRefs = useRef(new Map());
+  const badgeRows = new Map(handledBadges);
+  // A listener can deliver a change before the call that made it answers, so
+  // the row of a call in flight stays, and with it the focus target.
+  for (const badge of removingBadges) badgeRows.set(foldCustomBadgeLabel(badge), { label: badge, state: 'stored' });
+  if (reversingBadge !== null) {
+    badgeRows.set(reversingBadge, { label: handledBadges.get(reversingBadge)?.label ?? reversingBadge, state: 'removed' });
+  }
+  for (const key of Array.isArray(blockedBadges) ? blockedBadges : []) {
+    if (typeof key === 'string' && key) badgeRows.set(key, { label: badgeRows.get(key)?.label ?? key, state: 'removed' });
+  }
+  for (const badge of badges) badgeRows.set(foldCustomBadgeLabel(badge), { label: badge, state: 'stored' });
+  const badgeList = [...badgeRows].sort(([a], [b]) => a.localeCompare(b));
 
   // An unsaved list lives with the page (`draft`), so closing the side
   // panel by Escape or the dimmed page does not lose it.
@@ -133,24 +155,46 @@ export default function AttendeeRecordPanel({
     if (deleteError) deleteErrorRef.current?.focus();
   }, [deleteError]);
 
-  const busy = saving || deleting || removingBadges.length > 0;
+  const busy = saving || deleting || removingBadges.length > 0 || reversingBadge !== null;
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 
-  async function removeCustomBadge(badge) {
+  // The control that was pressed leaves with the old state, so focus goes to
+  // the badge it acted on.
+  function badgeHandled(key, label, state, message) {
+    setHandledBadges((current) => new Map(current).set(key, { label, state }));
+    badgeLabelRefs.current.get(key)?.focus();
+    showToast(message);
+  }
+
+  async function removeCustomBadge(key, badge) {
     setRemovingBadges((current) => [...current, badge]);
-    setBadgeResult(null);
+    setBadgeError(null);
     try {
       await call('removeUserCustomBadge', { uid: row.id, badge });
-      setBadgeResult({ tone: 'ok', message: `“${badge}” was removed.` });
-      showToast('Custom badge removed.');
+      badgeHandled(key, badge, 'removed', 'Custom badge removed.');
     } catch (err) {
-      setBadgeResult({ tone: 'error', message: plannerMessage(err.message) });
+      setBadgeError(plannerMessage(err.message));
       showToast(plannerMessage(err.message), { tone: 'error' });
     } finally {
-      setRemovingBadges((current) => current.filter((key) => key !== badge));
+      setRemovingBadges((current) => current.filter((entry) => entry !== badge));
+    }
+  }
+
+  async function reverseRemoval(key, label) {
+    if (reversingBadge !== null) return;
+    setReversingBadge(key);
+    setBadgeError(null);
+    try {
+      await call('reverseUserCustomBadgeRemoval', { uid: row.id, badge: label });
+      badgeHandled(key, label, 'reversed', 'Removal reversed. The attendee may add this badge again.');
+    } catch (err) {
+      setBadgeError(plannerMessage(err.message));
+      showToast(plannerMessage(err.message), { tone: 'error' });
+    } finally {
+      setReversingBadge(null);
     }
   }
 
@@ -211,31 +255,62 @@ export default function AttendeeRecordPanel({
         ) : null}
       </dl>
 
-      {badges.length ? (
+      {badgeList.length ? (
         <div className="flex flex-col gap-xs">
           <h3 className="text-admin-base font-bold">Custom badges</h3>
-          <ul className="flex flex-wrap gap-xs">
-            {badges.map((badge, index) => (
-              <li key={`${badge}-${index}`} className="flex items-center gap-2xs">
-                <StatusBadge>{badge}</StatusBadge>
-                <DestructiveConfirm
-                  trigger={`Remove “${badge}”`}
-                  triggerIcon="close"
-                  title={`Remove “${badge}”`}
-                  confirmLabel={`Remove “${badge}”`}
-                  busyLabel="Removing the badge…"
-                  busy={removingBadges.includes(badge)}
-                  disabled={removingBadges.includes(badge)}
-                  consequence="This custom badge disappears from the attendee’s profile, and the attendee cannot add it again unless an operator reverses the removal."
-                  onConfirm={() => removeCustomBadge(badge)}
-                />
+          <p className={fieldHintClass}>
+            The attendee cannot add a removed badge again unless an operator reverses the removal.
+          </p>
+          <ul className="flex flex-col gap-xs">
+            {badgeList.map(([key, { label, state }]) => (
+              <li key={key} className="flex min-h-admin-control flex-wrap items-center gap-xs">
+                <span
+                  ref={(node) => { if (node) badgeLabelRefs.current.set(key, node); else badgeLabelRefs.current.delete(key); }}
+                  tabIndex={-1}
+                  className="flex min-w-0 items-center gap-xs"
+                >
+                  <StatusBadge>{label}</StatusBadge>
+                  {state === 'stored' ? null : (
+                    <span className="text-admin-sm text-admin-ink-secondary">{state === 'removed' ? 'Removed' : 'Reversed'}</span>
+                  )}
+                </span>
+                {state === 'stored' ? (
+                  <DestructiveConfirm
+                    trigger={`Remove “${label}”`}
+                    triggerIcon="close"
+                    title={`Remove “${label}”`}
+                    confirmLabel={`Remove “${label}”`}
+                    busyLabel="Removing the badge…"
+                    busy={removingBadges.includes(label)}
+                    disabled={removingBadges.includes(label)}
+                    consequence="This custom badge disappears from the attendee’s profile, and the attendee cannot add it again unless an operator reverses the removal."
+                    onConfirm={() => removeCustomBadge(key, label)}
+                  />
+                ) : null}
+                {state !== 'stored' && isOperator ? (
+                  // Hidden, not gone, once reversed: on a phone it holds a
+                  // line of its own, and the row must keep its height.
+                  <button
+                    type="button"
+                    style={state === 'reversed' ? { visibility: 'hidden' } : undefined}
+                    className={secondaryButtonClass}
+                    aria-label={reversingBadge === key ? undefined : `Reverse removal of “${label}”`}
+                    aria-disabled={reversingBadge !== null || undefined}
+                    aria-busy={reversingBadge === key || undefined}
+                    onClick={() => reverseRemoval(key, label)}
+                  >
+                    <BusyLabel busy={reversingBadge === key} pending="Reversing the removal…">Reverse removal</BusyLabel>
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>
         </div>
       ) : null}
-      {/* Outside the list: removing the last badge removes the list, not its result. */}
-      {badgeResult ? <Notice tone={badgeResult.tone} message={badgeResult.message} /> : null}
+      {blockedBadgesFailed ? (
+        <Notice tone="caution" message="Removed custom badges could not be loaded, so this record may not list all of them. The page keeps trying." />
+      ) : null}
+      {badgeError ? <Notice tone="error" message={badgeError} /> : null}
 
       <AttendeeAnswers form={registrationForm} records={answers} />
       <form

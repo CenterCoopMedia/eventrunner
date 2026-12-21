@@ -326,6 +326,45 @@ test('reversing a label with no current removal answers 404', async () => {
   assert.deepEqual(decisionRows(db), []);
 });
 
+test('repeated and concurrent reversals each answer 200 and record once', async () => {
+  const db = account(['News Nerd']);
+  await remove(db)(req('staff', { uid: 'uid-ada', badge: 'News Nerd' }), makeRes());
+
+  const answers = [makeRes(), makeRes(), makeRes()];
+  const body = { uid: 'uid-ada', badge: 'News Nerd' };
+  await Promise.all(answers.slice(0, 2).map((res) => reverse(db)(req('admin', body), res)));
+  await reverse(db)(req('admin', body), answers[2]);
+  for (const res of answers) {
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body, { ok: true, uid: 'uid-ada', reversed: 'news nerd' });
+  }
+  assert.equal(decisionRows(db).filter((row) => row.action === 'reversed').length, 1);
+  assert.equal(adminLogs(db).filter((row) => row.action === 'reverseUserCustomBadgeRemoval').length, 1);
+
+  // A later removal is a new decision: it blocks again and can be reversed again.
+  await save(db)(req('ada', { customBadges: ['News Nerd'] }), makeRes());
+  await remove(db)(req('staff', { uid: 'uid-ada', badge: 'News Nerd' }), makeRes());
+  assert.deepEqual(db.read('custom_badge_blocks', 'uid-ada').labels, ['news nerd']);
+  await reverse(db)(req('admin', body), makeRes());
+  assert.deepEqual(db.read('custom_badge_blocks', 'uid-ada').labels, []);
+  assert.equal(decisionRows(db).filter((row) => row.action === 'reversed').length, 2);
+});
+
+test('a report of a removal already reversed from the record is marked reversed', async () => {
+  const db = account(['News Nerd'], {
+    'custom_badge_reports/rep-1': { targetUid: 'uid-ada', label: 'News Nerd', labelKey: 'news nerd', reporterUid: 'uid-bo', status: 'open' },
+  });
+  await remove(db)(req('staff', { uid: 'uid-ada', badge: 'News Nerd', reportId: 'rep-1' }), makeRes());
+  await reverse(db)(req('admin', { uid: 'uid-ada', badge: 'News Nerd' }), makeRes());
+  assert.equal(db.read('custom_badge_reports', 'rep-1').status, 'removed');
+
+  const res = makeRes();
+  await reverse(db)(req('admin', { uid: 'uid-ada', badge: 'News Nerd', reportId: 'rep-1' }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(db.read('custom_badge_reports', 'rep-1').status, 'reversed');
+  assert.equal(decisionRows(db).filter((row) => row.action === 'reversed').length, 1);
+});
+
 test('a stale save racing a staff removal retries and cannot revive the label', async () => {
   const db = account(['News Nerd']);
   // The attendee's form still shows the label and adds another. Their save
