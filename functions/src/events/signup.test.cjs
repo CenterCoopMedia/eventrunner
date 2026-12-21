@@ -23,6 +23,7 @@ const config = (event = {}) => ({
 function setup({ event = {}, docs = {}, siteConfig = config(), sendResult = { status: 'sent', providerMessageId: 'm' } } = {}) {
   const db = makeFakeDb({
     'config/event': { name: 'Example site' },
+    'config/features': { events: true },
     'cmsEvents/webinar': { ...EVENT, ...event },
     'event_private/webinar': { joinUrl: JOIN, joinNotes: 'Passcode 1234', revision: 'a'.repeat(16) },
     ...docs,
@@ -71,7 +72,7 @@ test('a sign-up takes a place and emails the link, a calendar file and a cancel 
   assert.match(mail.text, /When: Thursday, January 14, 2027, 2:00 PM to 3:00 PM EST/);
   assert.ok(mail.text.includes(JOIN) && mail.text.includes('Passcode 1234'));
   const { s, t } = site.link();
-  assert.ok(mail.text.includes(`https://events.example.org/registration/cancel-signup?s=${s}&t=${t}`));
+  assert.ok(mail.text.includes(`https://events.example.org/tickets/cancel-signup?s=${s}&t=${t}`));
   assert.doesNotMatch(mail.text + mail.html, /Ada/, 'the email never repeats what a stranger typed as a name');
   const [file] = mail.attachments;
   assert.deepEqual([file.filename, file.contentType], ['webinar.ics', 'text/calendar']);
@@ -140,6 +141,8 @@ test('sign-up follows the published event', async () => {
     assert.deepEqual([site.registered(), site.sent.length], [0, 0]);
   }
   assert.equal((await setup().signUp({ eventId: 'gone' })).statusCode, 404);
+  const off = setup({ docs: { 'config/features': {} } });
+  assert.deepEqual([(await off.signUp()).statusCode, (await off.status()).statusCode, off.registered()], [404, 404, 0]);
 });
 
 test('one address and one network have limits, and a +tag does not reset the address limit', async () => {

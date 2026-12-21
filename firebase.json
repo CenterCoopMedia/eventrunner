@@ -56,7 +56,7 @@
         }
       },
       {
-        "source": "/registration/cancel-signup",
+        "source": "/tickets/cancel-signup",
         "function": {
           "functionId": "cancelEventSignup",
           "region": "us-central1"
@@ -186,7 +186,7 @@
         ]
       },
       {
-        "source": "/registration/cancel-signup",
+        "source": "/tickets/cancel-signup",
         "headers": [
           { "key": "X-Robots-Tag", "value": "noindex" },
           { "key": "Cache-Control", "value": "no-store" }

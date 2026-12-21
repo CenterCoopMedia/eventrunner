@@ -9,7 +9,7 @@ const { eventPageUrl } = require('../core/config.cjs');
 const { escapeIcsText, toIcsUtc, icsDocument } = require('shared/ics');
 
 // Below a reserved address, so no page that a client made can be there.
-const CANCEL_PATH = '/registration/cancel-signup';
+const CANCEL_PATH = '/tickets/cancel-signup';
 const WORDS = Object.freeze({
   en: { online: 'Online', to: 'to', join: 'Join online' },
   es: { online: 'En línea', to: 'a', join: 'Participar en línea' },

@@ -399,6 +399,17 @@ test('both function rewrites name their region in object form, and the deploy pa
     ['appIcon', 'cancelEventSignup', 'emailUnsubscribe', 'lightView', 'routeMeta', 'updatesMeta'],
   );
 
+  // Hosting takes the first rewrite that matches, so no wildcard may come
+  // before a function's own address.
+  hosting: for (const { source } of functionRewrites) {
+    if (source === '**') continue;
+    for (const rule of firebaseJson.hosting.rewrites) {
+      if (rule.source === source) continue hosting;
+      const prefix = rule.source.endsWith('**') ? rule.source.slice(0, -2) : null;
+      assert.ok(prefix === null || !source.startsWith(prefix), `${rule.source} hides ${source}`);
+    }
+  }
+
   const patch = step('Set the function rewrite regions for this project');
   assert.match(patch, /\(\.function \| type\) == "object"/);
   assert.doesNotMatch(patch, /functionId == "/, 'the patch must not name one function by id');

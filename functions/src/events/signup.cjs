@@ -14,6 +14,10 @@
  * the event and the lowercased address, so a second sign-up finds the first
  * one and nobody takes two places.
  *
+ * WHERE. Only a site with the `events` feature on takes sign-ups, because the
+ * email links to the event's page and that feature serves it. The cancel link
+ * keeps working when the feature is turned off.
+ *
  * THE COUNT. `event_signup_totals/{event id}` holds the number of people
  * signed up. It changes only in the transaction that changes a sign-up, so
  * two people cannot take the last place. The event is read in the same
@@ -58,7 +62,7 @@ const ADDRESS_LIMIT = Object.freeze({ max: 5, windowMs: 24 * 60 * 60 * 1000 });
 
 const REFUSALS = Object.freeze({
   limited: [429, 'rate-limited', 'Too many sign-ups from this address or network. Try again later.'],
-  full: [409, 'event-full', 'This event is full. If you already have a place, we sent your email again.'],
+  full: [409, 'event-full', 'This event is full. If you already have a place, look for the link in your email.'],
   closed: [409, 'signup-closed', 'Sign-up for this event is closed.'],
   missing: [404, 'not-found', 'This event is not on the site.'],
 });
@@ -95,6 +99,7 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
   const { eventId, name, email, submissionKey } = request;
   const signupId = signupIdFor(eventId, email);
   const refs = {
+    features: db.collection('config').doc('features'),
     event: db.collection(SMALL_EVENTS_COLLECTION).doc(eventId),
     signup: db.collection(SIGNUPS).doc(signupId),
     total: db.collection(TOTALS).doc(eventId),
@@ -102,7 +107,7 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
     address: db.collection(RATE_LIMITS).doc(`address-${sha256(`${eventId}\n${rateBucketHash(email)}`)}`),
   };
   return db.runTransaction(async (tx) => {
-    const [event, signup, total, network, address] = await Promise.all(Object.values(refs).map((ref) => tx.get(ref)));
+    const [features, event, signup, total, network, address] = await Promise.all(Object.values(refs).map((ref) => tx.get(ref)));
     const stored = signup.exists ? signup.data() : null;
     const registered = stored?.status === 'registered';
     const found = (record) => ({ outcome: 'registered', signupId, signup: record, event: event.data() });
@@ -114,7 +119,8 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
     for (const [ref, { requests }] of windows) tx.set(ref, { requests: [...requests, nowMs], updatedAt: at });
 
     const count = total.exists ? total.data().registered : 0;
-    const state = smallEventSignupState(event.exists ? event.data() : null, count, nowMs);
+    const state = features.data()?.events === true && event.exists
+      ? smallEventSignupState(event.data(), count, nowMs) : null;
     if (state !== 'open' && !(state === 'full' && registered)) return { outcome: state ?? 'missing' };
 
     const record = registered ? { ...stored, submissionKey } : {
@@ -241,10 +247,12 @@ function createGetEventSignupStatusHandler({ db, now = Date.now }) {
     if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
     const eventId = req.query?.eventId;
     if (smallEventSlugError(eventId)) return badRequest(res, 'eventId: must be an event address.');
-    const [event, total] = await Promise.all([
+    const [features, event, total] = await Promise.all([
+      db.collection('config').doc('features').get(),
       db.collection(SMALL_EVENTS_COLLECTION).doc(eventId).get(), db.collection(TOTALS).doc(eventId).get(),
     ]);
-    const state = smallEventSignupState(event.exists ? event.data() : null, total.exists ? total.data().registered : 0, now());
+    const state = features.data()?.events === true && event.exists
+      ? smallEventSignupState(event.data(), total.exists ? total.data().registered : 0, now()) : null;
     if (!state) return notFound(res, 'This event does not take sign-ups here.');
     res.set('Cache-Control', 'no-store');
     return res.status(200).json({ state });
