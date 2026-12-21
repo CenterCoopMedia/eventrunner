@@ -15,7 +15,7 @@
  * waits in Firestore for a later run, so this is not a queue.
  *
  * WHO GETS ONE. The announcement audience `registered` (approved attendees
- * and people who claimed a ticket), resolved by announcements/audience.cjs
+ * and every valid ticket holder), resolved by announcements/audience.cjs
  * exactly as a staff announcement resolves it: no revoked account, one
  * copy per address, and no address with an unsubscribe record.
  *

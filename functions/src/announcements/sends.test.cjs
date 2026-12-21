@@ -504,6 +504,97 @@ for (const backend of backends) {
     assert.deepEqual(h.mail.map((message) => message.to), ['eve@example.org']);
   });
 
+  // #1777: a valid ticket and a published or linked speaker record reach the
+  // person without an account link. One copy per person: a claimed ticket
+  // and a linked speaker record go to their account's address. An
+  // unsubscribe wins wherever the address came from.
+  t('ticket holders and speaker records are in the audiences, one copy per person, and unsubscribes win', async () => {
+    const people = [
+      ...PEOPLE,
+      // Account holder who also claimed a ticket at another address.
+      { uid: 'h', email: 'hal@example.org', registrationStatus: 'ticketed', speakerId: null },
+      // Account linked to a speaker record that names another address.
+      { uid: 'k', email: 'kai@example.org', registrationStatus: 'pending', speakerId: 'spk-k' },
+      { uid: 'o', email: 'owner@example.org', registrationStatus: 'approved', speakerId: null, role: 'site_team' },
+    ];
+    const h = await harness({ backend, seedOptions: { people } });
+    const docs = {
+      'tickets/t1': { status: 'valid', email: ' Tia@Example.org', claimedByUid: null, orderId: null },
+      'tickets/t2': { status: 'valid', email: 'hal.work@example.org', claimedByUid: 'h', orderId: null },
+      'tickets/t3': { status: 'valid', email: 'BEN@example.org', claimedByUid: null, orderId: null },
+      'tickets/t4': { status: 'void', email: 'gone@example.org', claimedByUid: null, orderId: null },
+      'tickets/t5': { status: 'valid', email: 'una@example.org', claimedByUid: null, orderId: null },
+      'tickets/t6': { status: 'valid', email: 'dee@example.org', claimedByUid: null, orderId: null },
+      'tickets/t7': { status: 'valid', email: 'owner@example.org', claimedByUid: null, orderId: null },
+      'speakers/spk-s': { status: 'approved', email: 'Sam@Example.org', uid: null },
+      'speakers/spk-k': { status: 'accepted', email: 'kai.talks@example.org', uid: 'k' },
+      'speakers/spk-u': { status: 'approved', email: 'una@example.org', uid: null },
+      'speakers/spk-d': { status: 'draft', email: 'drafty@example.org', uid: null },
+      'speakers/spk-r': { status: 'removed', email: 'removed@example.org', uid: null },
+      [`email_suppressions/${suppressionIdFor('una@example.org')}`]: { reason: 'link' },
+    };
+    for (const [path, data] of Object.entries(docs)) {
+      const [name, id] = path.split('/');
+      await h.db.collection(name).doc(id).set(data);
+    }
+
+    const registered = await previewAndSend(h, { audience: 'registered' });
+    assert.equal(registered.sent.status, 200, JSON.stringify(registered.sent.body));
+    assert.equal(registered.preview.body.recipientCount, 4);
+    assert.equal(registered.preview.body.suppressedCount, 1);
+    assert.deepEqual(h.mail.map((message) => message.to).sort(),
+      ['ada@example.org', 'ben@example.org', 'hal@example.org', 'tia@example.org']);
+
+    h.mail.length = 0;
+    const speakers = await previewAndSend(h, { audience: 'speakers' });
+    assert.equal(speakers.sent.status, 200, JSON.stringify(speakers.sent.body));
+    assert.equal(speakers.preview.body.recipientCount, 3);
+    assert.deepEqual(h.mail.map((message) => message.to).sort(),
+      ['eve@example.org', 'kai@example.org', 'sam@example.org']);
+
+    // Approved access stays an account rule: no ticket adds to it.
+    assert.equal((await call(h.preview, { body: { draft: DRAFT, audience: 'approved' } })).body.recipientCount, 1);
+  });
+
+  t('a ticket holder with no account gets the language of their order', async () => {
+    const h = await harness({ backend, seedOptions: { ...BILINGUAL, people: BILINGUAL.people.slice(0, 1) } });
+    await h.db.collection('ticket_orders').doc('ord-1').set({ registrationLanguage: 'es' });
+    await h.db.collection('tickets').doc('t1').set({ status: 'valid', email: 'lu@example.org', claimedByUid: null, orderId: 'ord-1' });
+    await h.db.collection('tickets').doc('t2').set({ status: 'valid', email: 'mo@example.org', claimedByUid: null, orderId: null });
+    const { sent } = await previewAndSend(h, { draft: SPANISH_DRAFT });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    const byTo = Object.fromEntries(h.mail.map((m) => [m.to, m.subject]));
+    assert.deepEqual(byTo, {
+      'ada@example.org': DRAFT.subject, 'lu@example.org': SPANISH_DRAFT.spanishSubject, 'mo@example.org': DRAFT.subject,
+    });
+  });
+
+  t('an account with no saved language gets the language of the order of the ticket it claimed', async () => {
+    const people = [{ uid: 'n', email: 'nia@example.org', registrationStatus: 'ticketed', speakerId: null }];
+    const h = await harness({ backend, seedOptions: { ...BILINGUAL, people } });
+    await h.db.collection('ticket_orders').doc('ord-2').set({ registrationLanguage: 'es' });
+    await h.db.collection('tickets').doc('t1').set({ status: 'valid', email: 'nia.other@example.org', claimedByUid: 'n', orderId: 'ord-2' });
+    const { sent } = await previewAndSend(h, { draft: SPANISH_DRAFT });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.deepEqual(h.mail.map((m) => [m.to, m.subject]), [['nia@example.org', SPANISH_DRAFT.spanishSubject]]);
+  });
+
+  t('a claimed ticket or linked speaker record whose account has no usable address is counted, not mailed elsewhere', async () => {
+    const people = [
+      { uid: 'x', email: 'not-an-address', registrationStatus: 'ticketed', speakerId: null },
+      { uid: 'y', email: '', registrationStatus: 'pending', speakerId: 'spk-y' },
+    ];
+    const h = await harness({ backend, seedOptions: { people } });
+    await h.db.collection('tickets').doc('t1').set({ status: 'valid', email: 'xan@example.org', claimedByUid: 'x', orderId: null });
+    await h.db.collection('speakers').doc('spk-y').set({ status: 'approved', email: 'yan@example.org', uid: 'y' });
+    for (const audience of ['registered', 'speakers']) {
+      const { body } = await call(h.preview, { body: { draft: DRAFT, audience } });
+      assert.equal(body.recipientCount, 0, audience);
+      assert.equal(body.unusableCount, 1, audience);
+    }
+    assert.equal(h.mail.length, 0);
+  });
+
   t('an attendee audience of only site team accounts is empty: the preview says so and the server refuses the send', async () => {
     const people = [
       { uid: 'o', email: 'owner@example.org', registrationStatus: 'approved', speakerId: null, role: 'site_team' },
