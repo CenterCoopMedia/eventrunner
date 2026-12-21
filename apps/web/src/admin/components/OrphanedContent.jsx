@@ -5,7 +5,6 @@ import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import { useAdminApi } from '../adminApi.js';
 import { BLOCK_TYPE_IDS } from 'shared/blockTypes';
 import { pageSectionPath } from '../../lib/adminPaths.js';
-import BusyLabel from '../../components/BusyLabel.jsx';
 import { contentBlockTitle } from '../contentDoc.js';
 import { RECORD_STATE_WORDS } from '../recordState.js';
 import { useAdminContent } from '../useAdminContent.js';
@@ -131,12 +130,13 @@ function RecoveryRow({ row, destinations, copy, onMoved }) {
               </p>
             ) : null}
             {error ? <Notice tone="error" message={<span lang="en">{error}</span>} /> : null}
+            {/* BusyLabel's late words are English; this section is bilingual, so it keeps its own named pending words. */}
             <div className="flex flex-wrap gap-xs">
               <button type="submit" value="draft" className={secondaryButtonClass} disabled={busy || !target?.canDraft}>
-                <BusyLabel busy={busyAction === 'draft'} pending={copy.moving}>{copy.moveDraft}</BusyLabel>
+                {busyAction === 'draft' ? copy.moving : copy.moveDraft}
               </button>
               <button type="submit" value="publish" className={primaryButtonClass} disabled={busy || !target?.canPublish}>
-                <BusyLabel busy={busyAction === 'publish'} pending={copy.moving}>{copy.movePublish}</BusyLabel>
+                {busyAction === 'publish' ? copy.moving : copy.movePublish}
               </button>
             </div>
           </form>
