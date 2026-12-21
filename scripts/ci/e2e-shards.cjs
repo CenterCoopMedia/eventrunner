@@ -5,11 +5,11 @@
 // admin specs on one shard. Here each file, longest first, goes to the shard
 // with the least work so far. Every spec file goes to exactly one shard.
 //
-// e2e-durations.json holds each file's median wall seconds from four CI runs
-// (list reporter timestamps, December 21, 2026), and the seconds shard 1 spends
-// on its extra steps (WebKit, browser text settings, demo evidence). A file
-// with no measurement counts as the median file. Refresh the table when the
-// shards drift apart.
+// e2e-durations.json holds each file's median wall seconds from five CI runs
+// on December 21, 2026 (list reporter timestamps; a spec added during those
+// runs has fewer), and the seconds shard 1 spends on its extra steps (WebKit,
+// browser text settings, demo evidence). A file with no measurement counts as
+// the median file. Refresh the table when the shards drift apart.
 
 const fs = require('node:fs');
 const path = require('node:path');
