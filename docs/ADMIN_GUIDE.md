@@ -343,6 +343,20 @@ An entry describes one past edition of the event. Saving writes a draft. Publish
 
 **Delete** removes the live entry and its draft together. Published versions stay in **Version history → Removed records** and can be restored as a draft. Unpublished edits are lost. An entry that was never published cannot be restored.
 
+## Events
+
+Events is on the rail only while **Small events** is on in Features, which is for the site of an organization. The list holds the webinars, workshops and trainings on this site, and conferences that have a site of their own. The events ahead come first, then those with no date, then the past ones.
+
+**Add an event.** Only the title is required for a draft. The page address comes from the title, and you can change it until the first save. To publish, an event also needs a start, an end, a time zone and a format, a venue if people attend in person, and a description for its picture. Enter an **Event site** only for an event that has its own site, such as a conference: the list then links there, and the event has no page here.
+
+**The flagship event.** Press **Flagship** on an event's row to put it at the top of the home page, in the **Color** you set on the event. If several events are marked, the one that ends first is shown, and the next one follows it. After its last day it moves to the past events by itself. If the event has unpublished changes, the mark waits with them until you publish.
+
+**Cancel or hide.** **This event is cancelled** takes an event off the list. Its page stays and says that it is cancelled. Clear **Show this event when it is published** and publish to take the page off the site too.
+
+**Edit organizer profile** changes the name, logo, summary, text and links on the home page. It has no draft: a save shows on the site at once.
+
+**Delete** removes the live event and its draft together. Published versions stay in **Version history → Removed records** and can be restored as a draft.
+
 ## Unpublished changes
 
 Everything that is saved and not yet on the site, in one place, under Content on the rail. Staff and operators both open it. The page lists pages, content blocks, sessions, organizations, updates, and timeline entries. Speaker edits are not listed here: You review them on each speaker's page.

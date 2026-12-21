@@ -1,0 +1,324 @@
+// The event editor (#685): create or edit one event of an organization site
+// through the generic content endpoints, and publish it with cmsPublish. The
+// id is the event's page address, so it is chosen once, on the create.
+import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { EVENTS_PATH } from 'shared/smallEvent';
+import { generateSlug } from 'shared/slug';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
+import { useToast } from '../../contexts/ToastContext.jsx';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
+import { useAdminApi } from '../adminApi.js';
+import { useCommandRecent } from '../commandMenuRecents.js';
+import { contentError } from '../contentError.js';
+import { useDeletedRecord } from '../deletionUndo.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { summarizePublish } from '../publishResult.js';
+import { savedStamp } from '../publishStamps.js';
+import { changedSmallEventFields, smallEventFields, smallEventForm, smallEventFormErrors, withStart } from '../smallEventDoc.js';
+import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
+import EventDateTimeField from '../components/EventDateTimeField.jsx';
+import EventPeopleFields from '../components/EventPeopleFields.jsx';
+import RecordRecovery from '../components/RecordRecovery.jsx';
+import SidePanel from '../components/SidePanel.jsx';
+import TimeZoneField from '../components/TimeZoneField.jsx';
+import { AdminEmptyState, AdminLoadingState } from '../components/adminChrome.jsx';
+import {
+  CheckboxField, DestructiveConfirm, Notice, SelectField, ServerErrorSummary, TextAreaField, TextField, secondaryButtonClass,
+} from '../components/formControls.jsx';
+import ImagePicker from '../components/media/ImagePicker.jsx';
+
+const RichTextEditor = lazy(() => import('../components/RichTextEditor.jsx'));
+
+const COLLECTION = 'cmsEvents';
+const LIST = '/admin/events';
+const FORMATS = [
+  { value: 'online', label: 'Online' },
+  { value: 'in_person', label: 'In person' },
+  { value: 'hybrid', label: 'In person and online' },
+];
+const LABELS = {
+  slug: 'Page address', title: 'Title', subtitle: 'Summary', eventType: 'Type', linkUrl: 'Event site', timezone: 'Time zone',
+  startsAt: 'Start', endsAt: 'End', format: 'Format', venueName: 'Venue', venueAddress: 'Venue address', description: 'Description',
+  image: 'Picture', alt: 'Alt text', color: 'Color', people: 'People', cancelled: 'Cancelled', visible: 'Visibility',
+};
+
+/** The color input shows black for no color, so "none" is a control of its own. */
+function ColorField({ value, onChange, error }) {
+  return (
+    <div className="flex items-end gap-xs">
+      <input type="color" aria-label="Color picker" value={/^#[0-9a-f]{6}$/i.test(value) ? value : undefined}
+        onChange={(event) => onChange(event.target.value)}
+        className="min-h-admin-control w-12 rounded-admin-small border-admin-hairline border-admin-rule-control bg-admin-ground-input p-3xs" />
+      <div className="min-w-0 flex-1">
+        <TextField label="Color" hint="The background of this event when it is the flagship. Leave it blank for the site’s own." width="sm" value={value} onChange={onChange} error={error} />
+      </div>
+    </div>
+  );
+}
+
+/** Mounted by the list while an event, or the new one, is open; the list owns the listeners. */
+export default function AdminEventEditor({ mode, eventId, events }) {
+  const navigate = useNavigate();
+  const call = useAdminApi();
+  const reportDeleted = useDeletedRecord();
+  const { showToast } = useToast();
+  const { eventConfig } = useEventConfig();
+  const { ready, error: listenerError, findRow } = events;
+  const formId = useId();
+  const [{ form, savedForm }, setEditor] = useState(() => {
+    const blank = smallEventForm(null, eventConfig.timezone);
+    return { form: blank, savedForm: blank };
+  });
+  // null while the address follows the title.
+  const [typedSlug, setTypedSlug] = useState(null);
+  const [createdId, setCreatedId] = useState(null);
+  const [touched, setTouched] = useState(() => new Set());
+  // 'draft' or 'publish' once that press was refused; publishing asks for more.
+  const [attempted, setAttempted] = useState(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const [timeProblems, setTimeProblems] = useState({});
+  const [error, setError] = useState(null);
+  const [errorTitle, setErrorTitle] = useState(undefined);
+  const [status, setStatus] = useState('');
+  const errorRef = useRef(null);
+  const formRef = useRef(null);
+  const adoptedRef = useRef(null);
+  const observedRef = useRef(null);
+  const lastPublishRef = useRef(false);
+  const editConflict = useEditConflict();
+  const { adopt, merge } = editConflict;
+  const editorRef = useRef(null);
+  editorRef.current = { form, savedForm, conflict: editConflict.conflict };
+
+  const creating = mode === 'create' && !createdId;
+  const slug = typedSlug ?? generateSlug(form.title).slice(0, 80).replace(/-$/, '');
+  const docId = mode === 'edit' ? eventId : (createdId ?? slug);
+  const row = creating ? null : findRow(docId);
+  // One save state for the whole create: its id changes while the title is typed.
+  const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed, offline, isCurrentRecord } = useAdminSaveState(null, mode === 'edit' ? eventId : 'new');
+  const saving = action !== null || unconfirmed;
+
+  // Open the stored event, and keep the fields nobody touched current.
+  useEffect(() => {
+    if (mode !== 'edit' || !ready || !row || (adoptedRef.current === docId && saving)) return;
+    const incoming = smallEventForm(row.current);
+    const observed = observedRef.current;
+    observedRef.current = incoming;
+    if (adoptedRef.current === docId) {
+      const changed = changedSmallEventFields(incoming, observed);
+      if (!changed.size) return;
+      const shown = editorRef.current;
+      const edited = changedSmallEventFields(shown.form, shown.savedForm);
+      const taken = [...changed].filter((field) => !edited.has(field));
+      if (taken.length > 0 && !shown.conflict) merge(Object.fromEntries(taken.map((field) => [field, row.current[field]])));
+      const pick = (fields) => Object.fromEntries(fields.map((field) => [field, incoming[field]]));
+      setEditor((current) => ({ form: { ...current.form, ...pick(taken) }, savedForm: { ...current.savedForm, ...pick([...changed]) } }));
+      return;
+    }
+    adoptedRef.current = docId;
+    adopt(row.current);
+    setEditor({ form: incoming, savedForm: incoming });
+    setTouched(new Set());
+    setAttempted(null);
+    setError(null);
+    setErrorTitle(undefined);
+    setStatus('');
+  }, [mode, docId, ready, row, saving, adopt, merge]);
+
+  useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
+  useFocusFirstError(formRef, focusRequest);
+
+  const errorsFor = (publish) => {
+    const errors = smallEventFormErrors(form, { slug: creating ? slug : null, taken: (id) => Boolean(findRow(id)), publish });
+    for (const [field, problem] of Object.entries(timeProblems)) if (problem) errors.set(field, problem);
+    return errors;
+  };
+  const localErrors = errorsFor(attempted === 'publish');
+  const serverErrors = useMemo(() => new Map((error?.fieldErrors ?? []).map((item) => [item.field, item.message])), [error]);
+  const errorFor = (field) => {
+    const top = field.replace(/[[.].*$/, '');
+    return (attempted || touched.has(top) ? localErrors.get(field) : undefined) ?? serverErrors.get(field);
+  };
+  const editedFields = changedSmallEventFields(form, savedForm);
+  const missing = mode === 'edit' && createdId !== docId && ready && !row;
+  const unsaved = !missing && (editedFields.size > 0 || (creating && typedSlug !== null));
+  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
+  const close = () => leaveGuard.leave(LIST, { state: { keepScroll: true } });
+  useCommandRecent(row?.current?.title);
+  const patch = (field, update) => {
+    setTouched((current) => new Set(current).add(field));
+    setEditor((current) => ({ ...current, form: update(current.form) }));
+  };
+  const set = (field) => (value) => patch(field, (current) => ({ ...current, [field]: value }));
+  const field = (key) => ({ label: LABELS[key], value: form[key], onChange: set(key), error: errorFor(key) });
+  const timeProblem = (key) => (problem) => setTimeProblems((current) => (current[key] === problem ? current : { ...current, [key]: problem }));
+
+  async function save({ publish = false } = {}) {
+    if (saving) return;
+    if (errorsFor(publish).size > 0) {
+      setAttempted(publish ? 'publish' : 'draft');
+      setFocusRequest((count) => count + 1);
+      return;
+    }
+    if (!beginSave(publish ? 'publish' : 'draft')) return;
+    lastPublishRef.current = publish;
+    setError(null);
+    setErrorTitle(undefined);
+    setStatus('');
+    const values = smallEventFields(form);
+    const fields = creating ? values : Object.fromEntries(Object.entries(values).filter(([key]) => editedFields.has(key)));
+    const body = { collection: COLLECTION, docId, fields };
+    if (creating || editedFields.has('visible')) body.visible = form.visible;
+    let stage = 'save';
+    try {
+      let saved;
+      if (creating) {
+        saved = await call('cmsCreateContent', body);
+        if (isCurrentRecord()) {
+          adoptedRef.current = docId;
+          observedRef.current = form;
+          setCreatedId(docId);
+        }
+      } else {
+        editConflict.refuseReverts(fields, row?.current);
+        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
+        saved = await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}) });
+      }
+      if (isCurrentRecord()) {
+        if (creating) adopt(fields);
+        else {
+          merge(fields);
+          editConflict.clear();
+        }
+        setEditor((current) => ({ ...current, savedForm: form }));
+      }
+      let message = 'Draft saved. It is not live until you publish it.';
+      if (publish) {
+        stage = 'publish';
+        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [docId], reviewedAt: savedStamp(COLLECTION, docId, saved) });
+        const verdict = summarizePublish(response, COLLECTION, [docId], 'events');
+        if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
+        message = 'Published.';
+      }
+      if (!isCurrentRecord()) return;
+      setStatus(message);
+      if (mode === 'create') {
+        showToast(message, { announce: false });
+        navigate(`${LIST}/${docId}`, { replace: true, state: { keepScroll: true } });
+      }
+    } catch (err) {
+      if (captureUnconfirmed(err)) return;
+      if (!isCurrentRecord()) return;
+      if (editConflict.capture(err)) return;
+      if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
+      setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, labels: LABELS }));
+    } finally {
+      setAction(null);
+    }
+  }
+
+  async function remove() {
+    setAction('delete');
+    setError(null);
+    setErrorTitle(undefined);
+    try {
+      const deleted = await call('cmsDeleteContent', { collection: COLLECTION, docId });
+      if (!isCurrentRecord()) return;
+      reportDeleted({ ...deleted, collection: COLLECTION, docId, editorPath: `${LIST}/${docId}` }, LIST);
+    } catch (err) {
+      if (!isCurrentRecord()) return;
+      setErrorTitle('Could not delete. Try again.');
+      setError(contentError(err, { fallback: 'This event could not be deleted. Try again.', labels: LABELS }));
+    } finally {
+      setAction(null);
+    }
+  }
+
+  if (missing || (mode === 'edit' && adoptedRef.current !== docId)) {
+    return (
+      <SidePanel title="Event" onClose={close}>
+        {missing ? (
+          <AdminEmptyState title="No such event" description="That event does not exist. It may have been deleted."
+            action={<Link to={LIST} className={secondaryButtonClass}>Open the event list</Link>} />
+        ) : !ready && listenerError ? (
+          <Notice tone="caution" message="This event could not load. Check your connection and try again." />
+        ) : <AdminLoadingState recover label="Loading event…" />}
+      </SidePanel>
+    );
+  }
+
+  const inPerson = form.format !== 'online';
+  const time = (key, onChange) => (
+    <EventDateTimeField label={LABELS[key]} value={form[key]} timeZone={form.timezone} onChange={onChange} onProblemChange={timeProblem(key)}
+      required={attempted === 'publish'} showError={attempted !== null} error={errorFor(key)} emptySummary="Not set. You need it before you publish." />
+  );
+  return (
+    <DraftRecordPanel
+      holdKey={creating ? null : `${COLLECTION}/${docId}`}
+      title={creating ? 'New event' : form.title.trim() || 'Untitled event'}
+      state={row ? row.state : null}
+      formId={formId} unsaved={unsaved} action={action} saving={saving} status={status} error={error} errorTitle={errorTitle}
+      leaveGuard={leaveGuard} onPublish={() => save({ publish: true })} onClose={close}
+    >
+      <form id={formId} ref={formRef} className="flex flex-col gap-md" noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
+        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? LIST : '.'} unconfirmed={unconfirmed} offline={offline} />
+        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <EditConflictNotice conflict={editConflict.conflict} latest={row?.current} labels={LABELS} busy={saving}
+          onSaveMine={() => { editConflict.overrule(row?.current); save({ publish: lastPublishRef.current }); }}
+          onDiscardMine={() => {
+            const latest = smallEventForm(row?.current);
+            observedRef.current = latest;
+            setEditor({ form: latest, savedForm: latest });
+            adopt(row?.current);
+          }} />
+
+        <TextField {...field('title')} required />
+        {creating ? (
+          <TextField label={LABELS.slug} hint={`The page is at ${EVENTS_PATH}/${slug || 'address'}. The address cannot change after the first save.`} autoComplete="off"
+            value={slug} onChange={(value) => { setTypedSlug(value); setTouched((current) => new Set(current).add('slug')); }} error={errorFor('slug')} required />
+        ) : null}
+        <TextField {...field('subtitle')} hint="One sentence, shown under the title in the list." />
+        <TextField {...field('eventType')} width="sm" hint="For example Webinar, Workshop or Conference." />
+        <TextField {...field('linkUrl')} inputMode="url" hint="Only for an event with a site of its own, such as a conference. The list then links there, and the event has no page here." />
+
+        <TimeZoneField label={LABELS.timezone} value={form.timezone} onChange={set('timezone')} error={errorFor('timezone')} />
+        {time('startsAt', (value) => patch('startsAt', (current) => withStart(current, value)))}
+        {time('endsAt', set('endsAt'))}
+        <SelectField {...field('format')} options={FORMATS} width="sm" />
+        {inPerson ? <TextField {...field('venueName')} /> : null}
+        {inPerson ? <TextAreaField {...field('venueAddress')} rows={2} /> : null}
+
+        <Suspense fallback={<p role="status" className="text-admin-sm text-admin-ink-secondary">Loading formatted text editor…</p>}>
+          <RichTextEditor label={LABELS.description} value={form.description} onChange={set('description')} error={errorFor('description')}
+            onNormalize={(stored, normalized) => setEditor((current) => ({
+              form: current.form.description === stored ? { ...current.form, description: normalized } : current.form,
+              savedForm: current.savedForm.description === stored ? { ...current.savedForm, description: normalized } : current.savedForm,
+            }))} />
+        </Suspense>
+        <ImagePicker label={LABELS.image} value={form.image} onChange={set('image')} error={errorFor('image')}
+          onSelectionChange={(value, libraryAlt) => patch('image', (current) => ({ ...current, image: value, alt: libraryAlt ?? '' }))} />
+        {form.image ? <TextField {...field('alt')} hint="Describe the picture for someone who cannot see it." required /> : null}
+        <ColorField value={form.color} onChange={set('color')} error={errorFor('color')} />
+        <EventPeopleFields people={form.people} onChange={set('people')} errorFor={errorFor} />
+
+        <CheckboxField label="Show this event when it is published" hint="Clear this to take a published event off the site at the next publish."
+          checked={form.visible} onChange={set('visible')} />
+        <CheckboxField label="This event is cancelled" hint="It leaves the list. Its page stays and says that the event is cancelled."
+          checked={form.cancelled} onChange={set('cancelled')} />
+      </form>
+
+      {!creating ? (
+        <section aria-labelledby={`${formId}-remove`} className="mt-md flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">
+          <h3 id={`${formId}-remove`} className={panelSectionTitleClass}>Delete</h3>
+          <DestructiveConfirm trigger="Delete this event" triggerIcon="delete" title={`Delete ${form.title.trim() || 'Untitled event'}`}
+            confirmLabel="Delete this event" busyLabel="Deleting the event…" busy={action === 'delete'} disabled={saving}
+            consequence="The live event and its draft are removed together. Its version history stays."
+            permanence={<RecordRecovery collection={COLLECTION} docId={docId} />} onConfirm={remove} />
+        </section>
+      ) : null}
+    </DraftRecordPanel>
+  );
+}

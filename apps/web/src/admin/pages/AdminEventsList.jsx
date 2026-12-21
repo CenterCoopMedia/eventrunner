@@ -1,0 +1,150 @@
+// The events of an organization site (#685): the small events and the
+// conferences that have a site of their own. An event opens in a side panel
+// over the list, and so does the organizer's profile.
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { useToast } from '../../contexts/ToastContext.jsx';
+import { eventDays, eventStartTime } from '../../lib/smallEventText.js';
+import { useAdminApi } from '../adminApi.js';
+import { contentError } from '../contentError.js';
+import { DeletedRecordResult } from '../deletionUndo.jsx';
+import { summarizePublish } from '../publishResult.js';
+import { savedStamp } from '../publishStamps.js';
+import { hiddenFromSite } from '../siteVisibility.js';
+import { isOver } from '../smallEventDoc.js';
+import { useAdminEvents } from '../useAdminEvents.js';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { ActionFeedback } from '../components/ActionFeedback.jsx';
+import RecordList from '../components/RecordList.jsx';
+import AdminPageHeader, { AdminEmptyState, AdminLoadingState, RecordState, StatusBadge } from '../components/adminChrome.jsx';
+import { Notice, ghostButtonClass, primaryButtonClass, secondaryButtonClass } from '../components/formControls.jsx';
+import '../components/draftRows.css';
+import AdminEventEditor from './AdminEventEditor.jsx';
+import AdminOrganizerProfile from './AdminOrganizerProfile.jsx';
+
+const COLLECTION = 'cmsEvents';
+const titleOf = (row) => row.current.title?.trim() || 'Untitled event';
+
+function whenOf({ current }) {
+  if (!current.startsAt || !current.endsAt || !current.timezone) return 'No date';
+  return [eventDays(current, 'en'), eventStartTime(current, 'en')].filter(Boolean).join(', ');
+}
+
+export default function AdminEventsList({ creating = false, profile = false }) {
+  const events = useAdminEvents();
+  const { rows, ready, error, lastServerRead, stale } = events;
+  const listFailed = useListenerFailureReport('events-listener', { error, hasRows: ready, lastServerRead, stale });
+  const { eventId: openId = null } = useParams();
+  const navigate = useNavigate();
+  const call = useAdminApi();
+  const { showToast } = useToast();
+  const [marking, setMarking] = useState(null);
+  const [notice, setNotice] = useState(null);
+
+  // A live event with nothing waiting goes live with its mark. Any other keeps
+  // the mark in its draft, so this press never publishes someone's edits.
+  async function toggleFlagship(row) {
+    if (marking) return;
+    const flagship = row.current.flagship !== true;
+    setMarking(row.id);
+    setNotice(null);
+    try {
+      const saved = await call('cmsUpdateContent', {
+        collection: COLLECTION, docId: row.id, fields: { flagship }, expected: { flagship: row.current.flagship ?? null },
+      });
+      let message = 'Saved to the draft. Publish the event to change the site.';
+      if (row.state.id === 'live') {
+        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [row.id], reviewedAt: savedStamp(COLLECTION, row.id, saved) });
+        const verdict = summarizePublish(response, COLLECTION, [row.id], 'events');
+        if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
+        message = flagship ? `${titleOf(row)} is a flagship event.` : `${titleOf(row)} is no longer a flagship event.`;
+      }
+      setNotice({ tone: 'ok', message });
+      showToast(message, { announce: false });
+    } catch (err) {
+      setNotice({ tone: 'error', message: contentError(err, { fallback: 'The flagship event did not change. Try again.' }).message });
+    } finally {
+      setMarking(null);
+    }
+  }
+
+  const addLink = <Link to="/admin/events/new/event" state={{ keepScroll: true }} className={primaryButtonClass}>Add an event</Link>;
+  const statusCell = (row) => (
+    <span className="flex flex-wrap items-center gap-2xs">
+      {row.state.id === 'live' ? <span className="sr-only">{row.state.label}</span> : <RecordState state={row.state} />}
+      {row.current.cancelled ? <StatusBadge tone="neutral">Cancelled</StatusBadge> : null}
+      {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
+      {isOver(row.current) ? <StatusBadge tone="neutral">Past</StatusBadge> : null}
+    </span>
+  );
+  const flagshipButton = (row) => {
+    if (isOver(row.current)) return null;
+    const on = row.current.flagship === true;
+    return (
+      <button type="button" className={ghostButtonClass} aria-pressed={on} aria-label={`Flagship: ${titleOf(row)}`}
+        aria-busy={marking === row.id || undefined} aria-disabled={marking !== null || undefined} onClick={() => toggleFlagship(row)}>
+        <span aria-hidden="true">{on ? '★' : '☆'}</span> Flagship
+      </button>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-md">
+      <AdminPageHeader
+        title="Events"
+        identifiers={`${rows.length} ${rows.length === 1 ? 'event' : 'events'}`}
+        description="The home page shows the events ahead, then the past ones. The next flagship event fills the top until its last day ends."
+        actions={(
+          <>
+            <Link to="/admin/events/organizer/profile" state={{ keepScroll: true }} className={secondaryButtonClass}>Edit organizer profile</Link>
+            {addLink}
+          </>
+        )}
+      />
+      <DeletedRecordResult />
+      <ActionFeedback message={notice?.message} tone={notice?.tone} />
+      {listFailed ? (
+        <Notice tone="caution" message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Trying again…` : 'The events could not refresh. Check your connection.'} />
+      ) : null}
+      {!ready && !(error && rows.length) ? (
+        error ? null : <AdminLoadingState recover label="Loading events…" rows={4} />
+      ) : (
+        <RecordList
+          name="Events"
+          noun={{ one: 'event', other: 'events' }}
+          items={rows}
+          getKey={(row) => row.id}
+          itemName={titleOf}
+          columns={[
+            { id: 'title', header: 'Title', sort: (a, b) => titleOf(a).localeCompare(titleOf(b)), cell: (row) => <b className="text-admin-base wrap-anywhere">{titleOf(row)}</b> },
+            {
+              id: 'when', header: 'When', sort: (a, b) => a.current.startsAt.localeCompare(b.current.startsAt), blank: (row) => !row.current.startsAt, sortWords: ['Oldest first', 'Newest first'],
+              cell: (row) => <span className="tabular-nums">{whenOf(row)}</span>,
+            },
+            { id: 'type', header: 'Type', cell: (row) => row.current.eventType ?? '' },
+            { id: 'status', header: 'Status', cell: statusCell },
+          ]}
+          search={{ placeholder: 'Search by title or type', text: (row) => `${titleOf(row)} ${row.current.eventType ?? ''}` }}
+          filters={[
+            { id: 'ahead', label: 'Upcoming', match: (row) => !isOver(row.current) },
+            { id: 'past', label: 'Past', match: (row) => isOver(row.current) },
+            { id: 'unpublished', label: 'Unpublished changes', match: (row) => row.state.id !== 'live' },
+          ]}
+          rowActions={flagshipButton}
+          onOpen={(row) => navigate(`/admin/events/${encodeURIComponent(row.id)}`, { state: { keepScroll: true } })}
+          openKey={openId}
+          card={(row) => (
+            <span className="flex min-w-0 flex-col gap-3xs">
+              <b className="wrap-anywhere">{titleOf(row)}</b>
+              <span className="text-admin-sm tabular-nums text-admin-ink-secondary">{[whenOf(row), row.current.eventType].filter(Boolean).join(' · ')}</span>
+              {statusCell(row)}
+            </span>
+          )}
+          empty={<AdminEmptyState title="No events yet" description="Add a webinar, a workshop, or a conference that has a site of its own." action={addLink} />}
+        />
+      )}
+      {creating || openId ? <AdminEventEditor mode={creating ? 'create' : 'edit'} eventId={openId} events={events} /> : null}
+      {profile ? <AdminOrganizerProfile /> : null}
+    </div>
+  );
+}
