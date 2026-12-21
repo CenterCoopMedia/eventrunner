@@ -81,17 +81,22 @@ function ScheduleShape({ status }) {
   const nameplate = buildNameplate(eventConfig, { language });
   const dateline = [nameplate.dates, nameplate.edition].filter(Boolean).join(' · ');
   const zone = day ? zoneLabel(eventConfig.timezone, zonedDateTime(day.date, '12:00', eventConfig.timezone) ?? undefined) : null;
+  const daySessions = visible.filter((session) => session.dayId === day?.id);
   // The facets the page offers: formats from the sessions, tracks from config
   // (lib/scheduleView.js collectFormats, lib/scheduleTracks.js resolveTracks).
   const formats = [...new Set(visible.map((session) => words(session.type)))].filter((type) => type.trim());
   const tracks = resolveTracks(eventConfig).map(({ letter, name }) => [letter, `${letter} · ${name}`]);
-  const counted = (label, test) => `${label} (${visible.filter(test).length})`;
+  const counted = (label, test) => `${label} (${daySessions.filter(test).length})`;
   const facets = [
     [text('Format', 'Formato'), formats.map((type) => counted(type, (session) => session.type === type))],
     [text('Track', 'Tema'), tracks.map(([letter, label]) => counted(label, (session) => words(session.track).trim().toUpperCase() === letter))],
   ].filter(([, options]) => options.length > 0);
   const filters = facets.length > 0;
-  const daySessions = visible.filter((session) => session.dayId === day?.id);
+  // A link that opens with filters on has their chips over the program (#1734).
+  // Only values the page offers count, as lib/scheduleView.js reads them. The
+  // demo keeps its filters after the hash, so its build leaves this out.
+  const inUse = (key, options) => options.filter(([value]) => params.get(key)?.split(',').includes(value)).map(([, label]) => label);
+  const chips = IS_DEMO ? [] : [...inUse('format', formats.map((type) => [type, type])), ...inUse('track', tracks)];
   // The view the page will open in (#1735): the reader's own pick, or the
   // track grid on a wide screen with tracks. "Most saved" is always the list.
   // Rooms are only counted here; lib/scheduleGrid.js names them for the page.
@@ -126,6 +131,7 @@ function ScheduleShape({ status }) {
               {days.map((each) => (
                 <span key={each.id} className={`touch-target inline-flex items-center border-b-strong border-b-transparent px-2xs py-xs font-data text-body${each === day ? ' font-semibold' : ''}`}>
                   <Label text={each.label} />
+                  <span className="schedule-day-count"><Label text={String(visible.filter((session) => session.dayId === each.id).length)} /></span>
                 </span>
               ))}
             </div>
@@ -136,7 +142,9 @@ function ScheduleShape({ status }) {
                 <div className="flex flex-col gap-2xs">
                   <span className={`${caption} font-semibold`}><Label text={text('Search this day', 'Buscar en este día')} /></span>
                   <div className="flex flex-wrap items-center gap-xs"><Control className={`${inputClass} sm:w-auto sm:flex-1`} /></div>
-                  <p className={caption} />
+                  <p className={caption}>
+                    {!IS_DEMO && (params.get('q')?.trim() || chips.length > 0) ? <Label text={text('Sessions match the selected filters', 'Sesiones con los filtros seleccionados')} /> : null}
+                  </p>
                 </div>
               </div>
               <div className="schedule-toolbar__actions">
@@ -184,6 +192,14 @@ function ScheduleShape({ status }) {
               </div>
             ) : null}
           </div>
+          {!IS_DEMO && chips.length > 0 ? (
+            <div className="schedule-chips">
+              {chips.map((label) => (
+                <Control key={label} className={`${quietActionClass} schedule-chip`} text={`${label} ×`} />
+              ))}
+              <Control className={quietActionClass} text={text('Clear all', 'Quitar todos')} />
+            </div>
+          ) : null}
           <div className="map-grid mt-md">
             <div aria-hidden="true">
               <SectionHead variant="folio" level={2} title={<Label text={day.label} />}

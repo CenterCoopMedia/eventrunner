@@ -112,6 +112,16 @@ describe('PageShape', () => {
     expect(labels(draw('schedule-page').container, '.schedule-grid')).toEqual([' ', ' ']);
   });
 
+  it('draws a chip for each filter its link opens with', () => {
+    eventConfig = { days: [{ id: 'd1', label: 'Friday' }], tracks: [{ letter: 'A', name: 'Reporting' }] };
+    scheduleData = [{ id: 's1', dayId: 'd1', visible: true, type: 'panel', track: 'A' }];
+    window.history.replaceState(null, '', '/schedule?format=panel,ghost&track=A');
+    const { container } = draw('schedule-page');
+    window.history.replaceState(null, '', '/');
+    expect([...container.querySelectorAll('.schedule-chips [data-label]')].map((node) => node.dataset.label))
+      .toEqual(['panel ×', 'A · Reporting ×', 'Clear all']);
+  });
+
   it('shows the status alone when the schedule has no sessions', () => {
     eventConfig = { days: [{ id: 'd1', label: 'Friday' }] };
     const { container } = draw('schedule-page');
