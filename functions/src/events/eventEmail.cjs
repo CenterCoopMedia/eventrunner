@@ -2,7 +2,12 @@
 
 /**
  * What every email about a small event shares: its words for the time and
- * place, its links and its calendar file.
+ * place, its links, its calendar file, and the send itself.
+ *
+ * WHAT A PERSON WAS TOLD. A sign-up's `told` names the last news its holder
+ * got by email: `cancelled`, or a phase and a hash of the time, the place and
+ * how to join. `newsKey` is that value for the event as it is now, so a
+ * sign-up whose `told` differs is one that still needs an email.
  */
 
 const crypto = require('node:crypto');
@@ -15,6 +20,22 @@ const WORDS = Object.freeze({
   en: { online: 'Online', to: 'to', join: 'Join online' },
   es: { online: 'En línea', to: 'a', join: 'Participar en línea' },
 });
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+/** @returns {string} what somebody who has all the news about the event was told */
+function newsKey(event, meeting, nowMs) {
+  if (event.cancelled) return 'cancelled';
+  const { startsAt, endsAt, timezone, format, venueName, venueAddress } = event;
+  const joinUrl = format === 'in_person' ? null : meeting?.joinUrl;
+  const details = JSON.stringify([
+    startsAt, endsAt, timezone, format, venueName ?? null, venueAddress ?? null, joinUrl ?? null, meeting?.joinNotes ?? null,
+  ]);
+  const left = Date.parse(startsAt) - nowMs;
+  const phase = left > DAY_MS ? 'planned' : left > HOUR_MS ? 'day' : 'hour';
+  return `${phase}:${crypto.createHash('sha256').update(details, 'utf8').digest('hex').slice(0, 32)}`;
+}
 
 /** The start and end on the event's own clock, with the zone named once. */
 function eventWhen(event, language = 'en') {
@@ -46,16 +67,20 @@ function cancelUrl(config, signupId, cancelToken) {
 
 /**
  * One event as a calendar file. The UID comes from the event's whole address,
- * because two sites can share a host, so a calendar app replaces its entry when a later file arrives.
+ * because two sites can share a host, so a calendar app replaces its entry
+ * when a later file arrives. SEQUENCE must rise from file to file, and the
+ * minute of sending does.
  */
 function eventIcs({ config, eventId, event, meeting, language = 'en', now }) {
   const url = eventPageUrl(config, `/events/${eventId}`);
   const joinUrl = event.format === 'in_person' ? null : meeting?.joinUrl;
-  const details = [event.subtitle, joinUrl && `${WORDS[language].join}: ${joinUrl}`, meeting?.joinNotes, url].filter(Boolean);
+  const details = event.cancelled ? [url] : [event.subtitle, joinUrl && `${WORDS[language].join}: ${joinUrl}`, meeting?.joinNotes, url].filter(Boolean);
   return icsDocument(event.title, [
     'BEGIN:VEVENT',
     `UID:event-${crypto.createHash('sha256').update(url, 'utf8').digest('hex').slice(0, 32)}@${new URL(url).host}`,
     `DTSTAMP:${toIcsUtc(now)}`,
+    `SEQUENCE:${Math.floor(now.getTime() / 60_000)}`,
+    `STATUS:${event.cancelled ? 'CANCELLED' : 'CONFIRMED'}`,
     `DTSTART:${toIcsUtc(new Date(event.startsAt))}`,
     `DTEND:${toIcsUtc(new Date(event.endsAt))}`,
     `SUMMARY:${escapeIcsText(event.title)}`,
@@ -87,4 +112,47 @@ function eventTokens({ config, eventId, event, meeting, language = 'en' }) {
   };
 }
 
-module.exports = { CANCEL_PATH, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, eventTokens };
+/**
+ * Email one person about the event they signed up for.
+ *
+ * @param {{ sendEmail: Function, canAttach: boolean, config: object, log: Console }} deps
+ * @param {{ templateId: string, onceKey: string, signupId: string, signup: object,
+ *           event: object, meeting: object|null, nowMs: number }} email
+ * @param {object} [sendOptions] passed to the email core
+ * @returns {Promise<object|null>} the email core's result, or null when this
+ *   site cannot send it: no address of its own, or no usable mail stream
+ */
+async function sendEventEmail({ sendEmail, canAttach, config, log }, email, sendOptions) {
+  const { renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
+  const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
+  const { getDefaultTemplate } = require('../email/templates.cjs');
+  const { transactionalStream } = require('../email/stream.cjs');
+  const { templateId, onceKey, signupId, signup, event, meeting, nowMs } = email;
+  const channel = transactionalStream(config);
+  const cancel = cancelUrl(config, signupId, signup.cancelToken);
+  if (!channel.ok || !cancel) {
+    log.error('event email cannot be sent', { reason: channel.ok ? 'no-site-url' : 'transactional-stream' });
+    return null;
+  }
+  const about = { config, eventId: signup.eventId, event, language: attendeeLanguage(null, config?.event), meeting };
+  const rendered = renderAttendeeTemplate({
+    template: getDefaultTemplate(templateId), override: null, config, language: about.language, now: () => new Date(nowMs),
+    tokenValues: { ...eventTokens(about), cancel_url: cancel },
+  });
+  return sendEmail({
+    to: signup.email,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    tag: templateId,
+    source: 'event-signup',
+    onceKey,
+    storeRendered: rendered.storeRendered,
+    hasLegalFooterHtml: rendered.hasLegalFooterHtml,
+    hasLegalFooterText: rendered.hasLegalFooterText,
+    ...(canAttach ? { attachments: [icsAttachment({ ...about, now: new Date(nowMs) })] } : {}),
+    ...(channel.stream ? { messageStream: channel.stream } : {}),
+  }, sendOptions);
+}
+
+module.exports = { CANCEL_PATH, newsKey, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, eventTokens, sendEventEmail };

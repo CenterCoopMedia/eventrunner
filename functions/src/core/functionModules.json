@@ -134,6 +134,7 @@
   "scanMediaUsage": "./src/media/usage.cjs",
   "sendAnnouncementEmail": "./src/announcements/sends.cjs",
   "sendAnnouncementTest": "./src/announcements/sends.cjs",
+  "sendEventNotices": "./src/events/notices.cjs",
   "sendOtpCode": "./src/auth/otp.cjs",
   "sendSessionConfirmation": "./src/speakers/sessionConfirmations.cjs",
   "sendSessionPitchNotice": "./src/sessions/pitches.cjs",

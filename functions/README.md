@@ -152,6 +152,11 @@ ADR 0006 and issue #518. `src/reminders/` holds two exports. The rules every sch
   `approve` needs both, and refuses when either changed since the preview. `disable` turns the
   schedule off. Every write checks the historical-demo policy first and writes an
   `admin_logs` row. A settings change while the schedule is on pauses it.
+- `sendEventNotices`: `onSchedule` every 5 minutes, no retry. It emails the people signed up for a
+  small event: a reminder one day and one hour before, the current details after a change, and a
+  notice when the event is cancelled. Each sign-up stores the last news its holder got
+  (`event_signups.told`), so a run finds only the people who are behind. It does nothing while the
+  `events` feature is off or on a historical demo.
 - `runScheduledReminders`: `onSchedule` every 60 minutes, no retry. It reads
   `reminder_schedules/speakers`, works out the due window with `shared/reminderSchedule`, and
   sends through `src/speakers/reminderCore.cjs`, the staff send path. The batch id is fixed per

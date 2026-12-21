@@ -1,0 +1,245 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { runEventNotices, internals: { MAX_TRIES } } = require('./notices.cjs');
+const { createSubmitEventSignupHandler, createCancelEventSignupHandler, internals: { signupIdFor } } = require('./signup.cjs');
+const { createEmailCore } = require('../email/send.cjs');
+const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+
+const START = Date.parse('2027-01-14T19:00:00.000Z');
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const EVENT = Object.freeze({
+  title: 'Records clinic', subtitle: null, visible: true, signup: true, capacity: null, cancelled: false,
+  startsAt: '2027-01-14T19:00:00.000Z', endsAt: '2027-01-14T20:00:00.000Z', timezone: 'America/New_York',
+  format: 'online', venueName: null, venueAddress: null, linkUrl: null,
+});
+const MEETING = Object.freeze({ joinUrl: 'https://meet.example.org/one', joinNotes: null, revision: 'a'.repeat(16) });
+
+/** A site with one person signed up four days ahead, and an empty outbox. */
+async function setup({ siteConfig = {} } = {}) {
+  const db = makeFakeDb({
+    'config/event': { name: 'Example site' }, 'config/features': { events: true },
+    'cmsEvents/clinic': { ...EVENT }, 'event_private/clinic': { ...MEETING },
+  });
+  const sent = [];
+  let result = { status: 'sent', providerMessageId: 'm' };
+  const provider = {
+    capabilities: { attachments: true },
+    async send(message) {
+      sent.push(message);
+      if (result instanceof Error) throw result;
+      return result;
+    },
+  };
+  const log = { error() {}, warn() {}, info() {} };
+  const getConfig = async () => ({
+    tierA: { publicUrl: 'https://events.example.org' },
+    event: { name: 'Example site', sender: { email: 'hello@example.org', name: 'Example' } }, ...siteConfig,
+  });
+  const { send } = createEmailCore({ db, provider, getConfig, sleep: async () => {}, log });
+  let clock = START - 4 * DAY;
+  const deps = { db, getConfig, sendEmail: send, canAttach: true, now: () => clock, log };
+  const respond = async (create, req) => {
+    const res = { set() { return this; }, status(code) { this.statusCode = code; return this; }, json() { return this; }, send() { return this; } };
+    await create(deps)({ headers: { 'x-forwarded-for': '203.0.113.5' }, ...req }, res);
+    return res.statusCode;
+  };
+  const signup = (email = 'ada@example.org') => db.read('event_signups', signupIdFor('clinic', email));
+  const site = {
+    db, sent, signup,
+    at(ms) { clock = ms; },
+    provider(next) { result = next; },
+    edit: (fields) => db.collection('cmsEvents').doc('clinic').update(fields),
+    meeting: (fields) => db.collection('event_private').doc('clinic').update(fields),
+    signUp: (email, submissionKey) => respond(createSubmitEventSignupHandler, {
+      method: 'POST', body: { eventId: 'clinic', name: 'Ada', email, submissionKey },
+    }),
+    cancel: (email = 'ada@example.org') => respond(createCancelEventSignupHandler, {
+      method: 'POST', query: { s: signupIdFor('clinic', email), t: signup(email).cancelToken },
+    }),
+    /** Run the job and return the subjects it sent. */
+    async run() {
+      sent.length = 0;
+      await runEventNotices(deps);
+      return sent.map((mail) => mail.subject);
+    },
+  };
+  assert.equal(await site.signUp('ada@example.org', 'key-00000001'), 200);
+  return site;
+}
+
+const icsOf = (mail) => Buffer.from(mail.attachments[0].content, 'base64').toString('utf8');
+const sequenceOf = (mail) => Number(/SEQUENCE:(\d+)/.exec(icsOf(mail))[1]);
+
+test('one reminder a day before and one an hour before, however often the job runs', async () => {
+  const site = await setup();
+  const seen = [];
+  for (const before of [3 * DAY, DAY + 1, DAY, DAY - HOUR, HOUR + 1, HOUR, HOUR / 2, 0, -HOUR / 2, -HOUR]) {
+    site.at(START - before);
+    for (const subject of [...await site.run(), ...await site.run()]) seen.push([before, subject]);
+  }
+  assert.deepEqual(seen, [[DAY, 'Reminder: Records clinic'], [HOUR, 'Reminder: Records clinic']]);
+});
+
+test('the reminder carries the meeting link and the reader’s own cancel link, and the log keeps neither', async () => {
+  const site = await setup();
+  site.at(START - HOUR);
+  await site.run();
+  const [mail] = site.sent;
+  assert.equal(mail.to, 'ada@example.org');
+  assert.match(mail.text, /When: Thursday, January 14, 2027, 2:00 PM to 3:00 PM EST/);
+  assert.ok(mail.text.includes(MEETING.joinUrl) && mail.text.includes(site.signup().cancelToken));
+  const rows = (await site.db.collection('sent_emails').get()).docs.map((doc) => JSON.stringify(doc.data()));
+  assert.equal(rows.length, 2);
+  for (const row of rows) assert.ok(!row.includes('meet.example.org/one') && !row.includes(site.signup().cancelToken));
+});
+
+test('a person who signs up late gets no reminder that has already passed', async () => {
+  const site = await setup();
+  site.at(START - 2 * HOUR);
+  await site.signUp('bo@example.org', 'key-00000002');
+  await site.run();
+  assert.deepEqual(site.sent.map((mail) => mail.to), ['ada@example.org']);
+  site.at(START - HOUR);
+  await site.run();
+  assert.deepEqual(site.sent.map((mail) => mail.to).sort(), ['ada@example.org', 'bo@example.org']);
+});
+
+test('a changed time, place or meeting link reaches everybody once, and the calendar file replaces the old one', async () => {
+  const site = await setup();
+  let sequence = 0;
+  let minute = START - 3 * DAY;
+  for (const change of [
+    () => site.meeting({ joinUrl: 'https://meet.example.org/two' }),
+    () => site.meeting({ joinNotes: 'Passcode 9' }),
+    () => site.edit({ startsAt: '2027-01-14T18:30:00.000Z' }),
+    () => site.edit({ format: 'hybrid', venueName: 'Library' }),
+    () => site.meeting({ joinUrl: 'https://meet.example.org/one' }),
+    () => site.meeting({ joinUrl: 'https://meet.example.org/two' }),
+  ]) {
+    minute += 5 * 60_000;
+    site.at(minute);
+    await change();
+    assert.deepEqual(await site.run(), ['Changed: Records clinic']);
+    const [mail] = site.sent;
+    assert.ok(sequenceOf(mail) > sequence);
+    sequence = sequenceOf(mail);
+    assert.match(icsOf(mail), /UID:event-clinic@events\.example\.org\r\n[\s\S]*STATUS:CONFIRMED/);
+    assert.deepEqual(await site.run(), []);
+  }
+});
+
+test('an edit that is undone, or that touches other fields, sends nothing', async () => {
+  const site = await setup();
+  await site.meeting({ joinUrl: 'https://meet.example.org/wrong' });
+  await site.meeting({ joinUrl: MEETING.joinUrl });
+  await site.edit({ title: 'Records clinic!', subtitle: 'New', capacity: 5, visible: false, flagship: true });
+  assert.deepEqual(await site.run(), []);
+});
+
+test('a change on the day before is one email, not a change and a reminder', async () => {
+  const site = await setup();
+  site.at(START - DAY);
+  await site.meeting({ joinUrl: 'https://meet.example.org/two' });
+  assert.deepEqual([...await site.run(), ...await site.run()], ['Changed: Records clinic']);
+});
+
+test('a new date brings new reminders', async () => {
+  const site = await setup();
+  site.at(START - HOUR);
+  await site.run();
+  await site.edit({ startsAt: '2027-01-21T19:00:00.000Z', endsAt: '2027-01-21T20:00:00.000Z' });
+  assert.deepEqual(await site.run(), ['Changed: Records clinic']);
+  site.at(START + 6 * DAY);
+  assert.deepEqual(await site.run(), ['Reminder: Records clinic']);
+});
+
+test('a cancelled event tells everybody once, takes the event off calendars, and sends no reminder', async () => {
+  const site = await setup();
+  await site.edit({ cancelled: true, visible: false });
+  assert.deepEqual(await site.run(), ['Cancelled: Records clinic']);
+  const [mail] = site.sent;
+  assert.match(icsOf(mail), /STATUS:CANCELLED/);
+  assert.ok(!(mail.text + mail.html + icsOf(mail)).includes(MEETING.joinUrl));
+  site.at(START - HOUR);
+  assert.deepEqual(await site.run(), []);
+  await site.edit({ cancelled: false });
+  assert.deepEqual(await site.run(), ['Changed: Records clinic'], 'an event that is on again says so');
+});
+
+test('a person who cancelled gets nothing more', async () => {
+  const site = await setup();
+  await site.cancel();
+  await site.edit({ cancelled: true });
+  assert.deepEqual(await site.run(), []);
+});
+
+test('a person who cancels and signs up again while the email leaves keeps the new sign-up', async () => {
+  const site = await setup();
+  site.at(START - HOUR);
+  let left;
+  const leaving = new Promise((resolve) => { left = resolve; });
+  site.provider(leaving);
+  const running = site.run();
+  while (site.sent.length === 0) await new Promise((resolve) => { setImmediate(resolve); });
+  await site.cancel();
+  site.provider({ status: 'sent', providerMessageId: 'm' });
+  await site.signUp('ada@example.org', 'key-00000002');
+  const again = site.signup();
+  left({ status: 'sent', providerMessageId: 'm' });
+  await running;
+  assert.deepEqual(site.signup(), again, 'the old email changes nothing on the new sign-up');
+});
+
+test('a refused email is tried in three runs, and one that recovers is sent once', async () => {
+  const refused = { status: 'failed', providerStatus: 422, error: 'refused', providerMessageId: null };
+  const site = await setup();
+  site.at(START - DAY);
+  site.provider(refused);
+  for (let run = 0; run < MAX_TRIES; run += 1) assert.equal((await site.run()).length, 1);
+  assert.deepEqual(await site.run(), []);
+
+  site.at(START - HOUR);
+  await site.run();
+  site.provider({ status: 'sent', providerMessageId: 'm' });
+  assert.deepEqual([...await site.run(), ...await site.run()], ['Reminder: Records clinic']);
+});
+
+test('an email with an unknown result is not sent again', async () => {
+  const site = await setup();
+  site.at(START - HOUR);
+  site.provider(new Error('timeout'));
+  assert.equal((await site.run()).length, 1);
+  assert.deepEqual(await site.run(), []);
+});
+
+test('nothing goes out with the feature off, on a historical demo, or with no site address', async () => {
+  const off = await setup();
+  off.at(START - HOUR);
+  await off.db.collection('config').doc('features').set({ events: false });
+  assert.deepEqual(await off.run(), []);
+  assert.match(off.signup().told, /^planned:/);
+
+  const demo = await setup();
+  demo.at(START - HOUR);
+  await demo.db.collection('config').doc('event').update({ historicalDemo: true });
+  assert.deepEqual(await demo.run(), []);
+  assert.match(demo.signup().told, /^planned:/);
+
+  const noAddress = await setup({ siteConfig: { tierA: {} } });
+  noAddress.at(START - HOUR);
+  assert.deepEqual(await noAddress.run(), []);
+  assert.match(noAddress.signup().told, /^planned:/, 'the news waits for the site to be able to send');
+});
+
+test('a Spanish site sends each notice in Spanish', async () => {
+  const site = await setup({ siteConfig: { event: { name: 'Sitio', sender: { email: 'hola@example.org' }, contentLanguages: { default: 'es', available: ['en', 'es'] } } } });
+  await site.meeting({ joinUrl: 'https://meet.example.org/two' });
+  const subjects = await site.run();
+  site.at(START - DAY);
+  subjects.push(...await site.run());
+  await site.edit({ cancelled: true });
+  subjects.push(...await site.run());
+  assert.deepEqual(subjects, ['Cambios: Records clinic', 'Recordatorio: Records clinic', 'Cancelado: Records clinic']);
+});
