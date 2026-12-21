@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 
 const ROOT = process.cwd();
 const SOURCE = path.join(ROOT, 'apps/web/src');

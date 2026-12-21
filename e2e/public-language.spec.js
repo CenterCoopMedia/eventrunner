@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { expect } from '@playwright/test';
+import { expect } from './fixtures.mjs';
 import { settingsTag, test } from './browser-text-settings.mjs';
 import { adminDb } from './helpers.mjs';
 import { expectControlFits, expectNoOverlap, expectPageFits, expectTextFits } from './reflow.mjs';

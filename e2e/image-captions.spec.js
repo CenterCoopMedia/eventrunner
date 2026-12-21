@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { FieldValue } from 'firebase-admin/firestore';
 import sharp from 'sharp';
 import { ADMIN_EMAIL, PORTS, adminAuth, adminDb, adminIdToken, callFunction, ensureUser } from './helpers.mjs';

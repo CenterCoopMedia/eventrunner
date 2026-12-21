@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminDb } from './helpers.mjs';
 
 const RESULTS = '[data-schedule-results]';

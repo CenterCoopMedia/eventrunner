@@ -1,7 +1,7 @@
 // Issue #449. A hosted speaker with no headshot must not reserve the
 // portrait frame. jsdom does not apply the frame's aspect ratio, so this
 // check uses a real 400px viewport.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminDb } from './helpers.mjs';
 
 test.describe('speaker directory fallback', () => {

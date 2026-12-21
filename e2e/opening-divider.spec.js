@@ -4,7 +4,7 @@
 // section opens on the hairline rule. jsdom has no layout, so the drawn
 // ornament and the rules given up to it are checked here, in Chromium.
 /* global document, getComputedStyle */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminDb } from './helpers.mjs';
 
 test.use({ trace: 'off' });

@@ -1,6 +1,6 @@
 // #507 switch-on acceptance, including #511's composer and thread view.
 // Fictional emulator data only; posts and replies use the attendee UI.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   ADMIN_EMAIL, PROJECT_ID, adminAuth, adminDb, callFunction, ensureUser, idTokenFor, openAttendeeRecord, signIn,
 } from './helpers.mjs';

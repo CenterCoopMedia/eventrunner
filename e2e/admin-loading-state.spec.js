@@ -2,7 +2,7 @@
 // no production delays, fake progress, or test-only application flags.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
 test('CMS loading activity is labelled, motion-aware, and removed when the request finishes', async ({ page }) => {

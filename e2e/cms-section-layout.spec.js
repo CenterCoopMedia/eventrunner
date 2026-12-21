@@ -2,7 +2,7 @@
 // by picture in the page editor, publishes, and the public page draws it.
 // Two columns stay one column on a phone.
 /* global getComputedStyle, window */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 import { expectPageFits, expectTextFits, setReflowProfile } from './reflow.mjs';
 import { RETRY_DELAY_MS } from '../apps/web/src/lib/retrySubscription.js';

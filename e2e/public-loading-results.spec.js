@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { APP_BASE_URL, FUNCTIONS_ORIGIN, adminAuth, adminDb, ensureUser } from './helpers.mjs';
 
 test.use({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', reducedMotion: 'reduce', trace: 'off', screenshot: 'off' });

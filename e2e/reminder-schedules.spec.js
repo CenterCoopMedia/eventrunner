@@ -11,7 +11,7 @@
 // cover it); nothing is emailed. The schedules, the saved wording, the
 // speaker and the staff grant are removed at the end, so the speaker
 // reminders spec still sees the shipped wording.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminDb, clearEditHolds, openAdminGroups, signIn } from './helpers.mjs';
 
 const STAFF_EMAIL = 'e2e-schedules-staff@example.test';

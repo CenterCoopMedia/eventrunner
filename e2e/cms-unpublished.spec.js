@@ -10,7 +10,7 @@
 // the count leave. The failed run is written in the exact shape cmsPublish
 // writes when a chunk throws (functions/src/cms/publish.cjs), because a
 // real mid-run failure cannot be caused from a browser.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, dirtyDraftStamps, signIn } from './helpers.mjs';
 
 const count = (page) => page.locator('.admin-rail a[data-pending-total]');

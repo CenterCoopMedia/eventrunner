@@ -16,7 +16,7 @@
 //
 // config/features is restored and the update deleted when the file is
 // done, because later specs read the flags and count the collection.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
 
 // A post the demo seed publishes (scripts/lib/demo-updates.json). Waiting

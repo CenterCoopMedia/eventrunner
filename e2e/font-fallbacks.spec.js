@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 
 const cases = [
   { path: '/', summary: 'Explore the sessions and people behind' },

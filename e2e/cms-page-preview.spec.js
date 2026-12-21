@@ -1,6 +1,6 @@
 // Page preview (#1451): an organizer previews unsaved page changes as the
 // public page draws them, and nothing is saved or published by looking.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 import { RETRY_DELAY_MS } from '../apps/web/src/lib/retrySubscription.js';
 

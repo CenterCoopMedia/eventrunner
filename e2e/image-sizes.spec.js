@@ -7,7 +7,7 @@
 // and at a desktop width.
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { PORTS, PROJECT_ID, adminDb, adminIdToken, callFunction } from './helpers.mjs';
 
 // A real 1254 x 1254 portrait, about 135 KB: the kind of file a speaker

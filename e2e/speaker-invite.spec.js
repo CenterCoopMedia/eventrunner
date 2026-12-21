@@ -11,7 +11,7 @@
 // From there the whole
 // accept journey (sign in with an emailed code, accept, land on the
 // profile wizard) runs through the real /speaker/accept page.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   adminIdToken, adminDb, callFunction, mailFileSize, waitForInviteToken, waitForOtpCode, waitForTaggedMail,
 } from './helpers.mjs';

@@ -2,7 +2,7 @@
 /* global document */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, APP_BASE_URL, adminDb, mailFileSize, signIn } from './helpers.mjs';
 
 const RUN = Date.now().toString(36);

@@ -4,7 +4,7 @@
 // block, or publication state is changed.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, signIn } from './helpers.mjs';
 import { expectPageFits, setReflowProfile } from './reflow.mjs';
 

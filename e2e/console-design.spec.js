@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import theme from '../scripts/lib/shared-theme.cjs';
 
 const { contrastRatio } = theme;

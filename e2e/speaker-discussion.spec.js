@@ -1,5 +1,5 @@
 // Synthetic owner flow against the emulator and its console email provider.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminAuth, adminDb, callFunction, ensureUser, idTokenFor, signIn } from './helpers.mjs';
 
 test.describe.serial('speaker discussion points', () => {

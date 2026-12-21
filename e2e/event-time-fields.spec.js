@@ -5,7 +5,7 @@
 /* global document, window */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { createHash } from 'node:crypto';
 import { Timestamp } from 'firebase-admin/firestore';
 import { ADMIN_EMAIL, APP_BASE_URL, adminDb, callFunction, ensureUser, idTokenFor, signIn } from './helpers.mjs';

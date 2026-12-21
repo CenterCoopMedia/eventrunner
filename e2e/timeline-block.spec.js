@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { getStorage } from 'firebase-admin/storage';
 import { ADMIN_EMAIL, PROJECT_ID, adminApp, adminAuth, adminDb, ensureUser } from './helpers.mjs';
 

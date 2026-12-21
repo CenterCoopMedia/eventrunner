@@ -10,7 +10,7 @@
 //
 // config/features is restored and the update deleted when the file is done.
 /* global window */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { resolve } from 'node:path';
 import { PORTS, adminAuth, adminDb, adminIdToken, callFunction, ensureUser, signIn } from './helpers.mjs';
 

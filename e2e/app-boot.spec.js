@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 
 const ROOT = process.cwd();
 const FIXTURE = path.join(ROOT, 'apps/web/test-fixtures/app-boot');

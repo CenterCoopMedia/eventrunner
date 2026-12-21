@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import sharp from 'sharp';
 import { adminDb, adminIdToken } from './helpers.mjs';
 

@@ -7,7 +7,7 @@
 // content page, so the block is proven outside the home page too.
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminDb, adminIdToken, callFunction } from './helpers.mjs';
 
 const FIXTURES = ['summit-gathering.webp', 'speakers/amara-okafor.webp', 'speakers/devon-achebe.webp']

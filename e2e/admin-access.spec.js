@@ -11,7 +11,7 @@
 //
 // The spec restores config/bootstrap to its seeded state when it is done,
 // because every later spec signs in as the seeded operator.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   ADMIN_EMAIL, adminDb, adminIdToken, callFunction, ensureUser, idTokenFor, openAdminGroups, signIn,
 } from './helpers.mjs';

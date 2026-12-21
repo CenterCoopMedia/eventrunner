@@ -11,7 +11,7 @@
 // animation, a declarative shadow root, markup that re-parses into a link),
 // clicks where the link was drawn, and checks that nothing was requested and
 // the frame stayed on the message.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   ADMIN_EMAIL, adminDb, callFunction, ensureUser, idTokenFor, signIn,
 } from './helpers.mjs';

@@ -1,7 +1,7 @@
 // The page contents list keeps the address in step with the section a reader
 // chose (issue #2017), so copy, reload and Back return to that section, and
 // a keyboard or pointer activation leaves focus on the section heading.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.mjs';
 import { adminDb } from './helpers.mjs';
 
 const route = '/section-index-test';

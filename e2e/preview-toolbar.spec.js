@@ -1,6 +1,6 @@
 // Issue #454. Preview choices stay available and keep a 44px touch target when
 // the branding column is narrow or the text is enlarged.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
 test('preview choices stay usable at phone widths and enlarged text', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 
 test('Auth persistence remains writable when hidden and after pagehide', async ({ page }) => {
   await page.goto('/signin');

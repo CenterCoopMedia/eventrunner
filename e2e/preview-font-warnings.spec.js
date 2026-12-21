@@ -1,6 +1,6 @@
 // Issue #450. The page proof must drop a missing-font warning after the
 // preview document's own faces load, and keep one when a face fails.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
 async function openPageStyle(page) {

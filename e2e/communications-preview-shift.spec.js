@@ -2,7 +2,7 @@
 // its fields (issues #2001 and #2012) or an audience is empty (issue #2009), on Slow 4G with the cache off, at desktop and
 // phone width. The page load is scored without recent input; the field
 // messages appear after a press, which the browser scores as input.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, clearEditHolds, signIn } from './helpers.mjs';
 
 function watchShift() {

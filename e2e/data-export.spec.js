@@ -16,7 +16,7 @@
 // every id, and removed at the end; config/bootstrap is restored.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import packageReader from '../functions/src/admin/eventPackageReader.cjs';
 import { ADMIN_EMAIL, adminDb, callFunction, ensureUser, idTokenFor, signIn } from './helpers.mjs';
 

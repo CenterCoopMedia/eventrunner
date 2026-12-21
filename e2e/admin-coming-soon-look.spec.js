@@ -9,7 +9,7 @@
 // stored settings are put back after.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, openAdminGroups, signIn } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });

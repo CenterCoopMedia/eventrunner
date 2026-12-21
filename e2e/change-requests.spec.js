@@ -19,7 +19,7 @@
 //
 // config/bootstrap and config/features are restored when the file is done,
 // because later specs sign in as the seeded operator and read the flags.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   APP_BASE_URL, adminDb, adminIdToken, callFunction, ensureUser, idTokenFor, mailFileSize, signIn,
   taggedMailSince, waitForTaggedMail,

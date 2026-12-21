@@ -3,7 +3,7 @@
 /* global window, document */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminDb, adminIdToken, callFunction, ensureUser, idTokenFor, signIn, mailFileSize, waitForOtpCode, waitForTaggedMail, taggedMailSince } from './helpers.mjs';
 
 const email = 'pitch-ui@example.test';
