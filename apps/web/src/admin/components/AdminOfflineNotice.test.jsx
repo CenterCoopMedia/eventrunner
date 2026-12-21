@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import AdminOfflineNotice from './AdminOfflineNotice.jsx';
+import AdminOfflineNotice, { NOT_FROM_SERVER } from './AdminOfflineNotice.jsx';
+import { resetServerReadsForTest, trackServerRead } from '../../lib/serverReads.js';
 import { useAdminContent } from '../useAdminContent.js';
 
 const streams = vi.hoisted(() => new Map());
@@ -34,7 +35,10 @@ beforeEach(() => {
   online = true;
   vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  resetServerReadsForTest();
+});
 
 describe('admin offline outcome', () => {
   it('states the connection requirement on a cold offline mount, without adopting cached content', () => {
@@ -71,5 +75,19 @@ describe('admin offline outcome', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/content already loaded stays visible/i);
     expect(screen.getByLabelText('Saved content')).toBeEnabled();
     expect(screen.getByLabelText('Saved content')).toHaveValue('Confirmed draft');
+  });
+
+  it('says an online page has not reached the server while a read on screen is cached, and clears when it answers', () => {
+    const read = trackServerRead();
+    render(<AdminOfflineNotice />);
+    expect(screen.queryByRole('status')).toBeNull();
+    act(() => read.note({ fromCache: true }));
+    expect(screen.getByRole('status')).toHaveTextContent(NOT_FROM_SERVER);
+    act(() => connection(false));
+    expect(screen.getByRole('status')).toHaveTextContent(/You’re offline/);
+    act(() => connection(true));
+    expect(screen.getByRole('status')).toHaveTextContent(NOT_FROM_SERVER);
+    act(() => read.note({ fromCache: false }));
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });
