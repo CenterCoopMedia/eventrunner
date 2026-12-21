@@ -15,7 +15,7 @@ import { usePublicContent as useContent } from '../../contexts/PublicLanguagePro
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useMyBookmarks } from '../../hooks/useMyBookmarks.js';
-import { formatSessionTimeRange } from '../../lib/sessionTime.js';
+import { clock24, formatSessionTimeRange } from '../../lib/sessionTime.js';
 
 const SHOWN = 5;
 
@@ -50,7 +50,7 @@ export default function MySessionsCard() {
       .sort(
         (a, b) =>
           (dayIndex.get(a.dayId) ?? days.length) - (dayIndex.get(b.dayId) ?? days.length) ||
-          String(a.startTime).localeCompare(String(b.startTime)) ||
+          String(clock24(a.startTime)).localeCompare(String(clock24(b.startTime))) ||
           (a.order ?? 0) - (b.order ?? 0) ||
           String(a.title).localeCompare(String(b.title)),
       )

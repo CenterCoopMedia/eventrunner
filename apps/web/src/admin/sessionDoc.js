@@ -18,7 +18,7 @@ const byTimeAndTitle = (a, b) =>
 /**
  * A session's times as the admin shows them: on the event's 12-hour clock
  * where the formatter can place them, otherwise as stored. A stored end the
- * formatter cannot place (a legacy clock, a day no longer set up, a time
+ * formatter cannot place (text that is not a time, a day no longer set up, a time
  * in a daylight-saving gap) is still shown, so no end time is lost.
  *
  * @param {object} eventConfig

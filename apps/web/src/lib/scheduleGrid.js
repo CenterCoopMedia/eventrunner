@@ -28,6 +28,7 @@
 // This module still refuses them itself, because a renderer meets what is
 // already stored, including documents written before those checks existed.
 import { resolveTracks } from './scheduleTracks.js';
+import { clock24 } from './sessionTime.js';
 
 /** The event's lines as grid columns, and the column each session runs on. */
 export function trackColumns(tracks) {
@@ -114,7 +115,7 @@ export function roomEntries(entries, columnOf) {
       ...entry.children.filter(elsewhere(entry))
         .map((child) => ({ session: child, children: [], parent: entry.session })),
     ])
-    .sort((a, b) => String(a.session.startTime ?? '').localeCompare(String(b.session.startTime ?? '')));
+    .sort((a, b) => String(clock24(a.session.startTime) ?? '').localeCompare(String(clock24(b.session.startTime) ?? '')));
 }
 
 /**
@@ -200,11 +201,11 @@ export function buildGridRows(entries, { columns, columnOf }) {
   const rows = [];
   const times = [];
   for (const entry of entries) {
-    const time = String(entry.session?.startTime ?? '');
+    const time = String(clock24(entry.session?.startTime) ?? '');
     if (!times.includes(time)) times.push(time);
   }
   for (const time of times) {
-    const at = entries.filter((entry) => String(entry.session?.startTime ?? '') === time);
+    const at = entries.filter((entry) => String(clock24(entry.session?.startTime) ?? '') === time);
     const span = at.filter((entry) => placeOf(entry) === null);
     const placed = at.filter((entry) => placeOf(entry) !== null);
     if (span.length > 0) rows.push({ key: `${time}-span`, time, span });

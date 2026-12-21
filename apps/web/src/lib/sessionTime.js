@@ -1,9 +1,9 @@
 // A session's own times on the event's wall clock: its instants, its range
 // and its start. Only schedule and session surfaces load this module, so it
 // stays out of the public first paint. The zone and date rules it builds on
-// are in lib/eventTime.js. `getDay` is reused from the shared workspace
-// package.
-import { getDay } from 'shared/time';
+// are in lib/eventTime.js. The stored clock grammar is the shared package's,
+// which the save checks use too.
+import { getDay, sessionClockMinutes } from 'shared/time';
 import { DISPLAY_LOCALE, dateTimeFields, formatDayHours, formatterForZone, zoneLabel, zonedDateTime } from './eventTime.js';
 
 const clockFormatter = formatterForZone(DISPLAY_LOCALE, {
@@ -31,6 +31,18 @@ function clockParts(instant, timeZone) {
 }
 
 /**
+ * A stored session time as "HH:MM". Older sessions hold "3:15 PM" or a full
+ * datetime, which the save checks still accept (issue #2205); a datetime's
+ * own date is not used, because `dayId` names the day. Anything else comes
+ * back as it was. Compare and group sessions by this, never by the raw text.
+ */
+export function clock24(value) {
+  const minutes = sessionClockMinutes(value);
+  if (minutes === null) return value;
+  return [Math.floor(minutes / 60), minutes % 60].map((part) => String(part).padStart(2, '0')).join(':');
+}
+
+/**
  * Resolve a session's start/end to real Date instants on the event's wall
  * clock: `{ start, end, startDate, endDate }` (the last two are the
  * event-local "YYYY-MM-DD" the instant falls on — `endDate` rolls forward a
@@ -48,16 +60,18 @@ export function resolveSessionInstants(eventConfig, session) {
     return { start: null, end: null, startDate: null, endDate: null };
   }
 
-  const start = zonedDateTime(day.date, session.startTime, timeZone);
+  const startTime = clock24(session.startTime);
+  const endTime = clock24(session.endTime);
+  const start = zonedDateTime(day.date, startTime, timeZone);
   if (!start) return { start: null, end: null, startDate: null, endDate: null };
-  let end = zonedDateTime(day.date, session.endTime, timeZone);
+  let end = zonedDateTime(day.date, endTime, timeZone);
   // A session ending after midnight ("23:30"–"00:15") resolves its wall
   // clock on the *next* calendar day — roll both the instant and the ISO
   // date forward one day so callers never see the session end before it
   // starts.
   let endDate = day.date;
   if (end && end <= start) {
-    const rolled = zonedDateTime(rollDateForward(day.date), session.endTime, timeZone);
+    const rolled = zonedDateTime(rollDateForward(day.date), endTime, timeZone);
     if (rolled) {
       end = rolled;
       endDate = rollDateForward(day.date);
@@ -91,9 +105,9 @@ export function formatSessionTimeRange(eventConfig, session, language) {
   if (language === 'es') {
     const clock = spanishClockFormatter(timeZone);
     return {
-      startIso: `${startDate}T${session.startTime}`,
+      startIso: `${startDate}T${clock24(session.startTime)}`,
       startLabel: clock.format(start),
-      endIso: end ? `${endDate}T${session.endTime}` : null,
+      endIso: end ? `${endDate}T${clock24(session.endTime)}` : null,
       endLabel: end ? clock.format(end) : null,
       zone: zoneLabel(timeZone, start),
       endZone: end ? zoneLabel(timeZone, end) : null,
@@ -105,9 +119,9 @@ export function formatSessionTimeRange(eventConfig, session, language) {
   const samePeriod = e !== null && s.period === e.period;
 
   return {
-    startIso: `${startDate}T${session.startTime}`,
+    startIso: `${startDate}T${clock24(session.startTime)}`,
     startLabel: samePeriod ? s.clock : `${s.clock} ${s.period}`.trim(),
-    endIso: end ? `${endDate}T${session.endTime}` : null,
+    endIso: end ? `${endDate}T${clock24(session.endTime)}` : null,
     endLabel: e ? `${e.clock} ${e.period}`.trim() : null,
     zone: zoneLabel(timeZone, start),
     endZone: end ? zoneLabel(timeZone, end) : null,
