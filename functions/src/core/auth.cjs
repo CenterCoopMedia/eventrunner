@@ -47,6 +47,7 @@
  * getConfig) propagate.
  */
 
+const { normalizeEmail } = require('shared/email');
 const { hasAttendeeAccess } = require('shared/registration');
 
 const BEARER_RE = /^Bearer\s+(\S+)$/i;
@@ -290,6 +291,28 @@ async function verifyAuthToken({ auth }, req) {
   } catch {
     return null;
   }
+}
+
+/**
+ * The enabled account that holds `email` as its VERIFIED address, or null.
+ * The automatic ticket and speaker links use it when nobody is signed in.
+ * A lookup that fails throws, so a trigger retries.
+ *
+ * @param {{ auth: object, email: unknown }} args
+ * @returns {Promise<{ uid: string, email: string }|null>}
+ */
+async function verifiedAccountForEmail({ auth, email }) {
+  const address = normalizeEmail(email);
+  if (!address) return null;
+  let account;
+  try {
+    account = await auth.getUserByEmail(address);
+  } catch (err) {
+    if (err?.code === 'auth/user-not-found') return null;
+    throw err;
+  }
+  if (account?.emailVerified !== true || account.disabled || normalizeEmail(account.email) !== address) return null;
+  return { uid: account.uid, email: address };
 }
 
 const checksByRequest = new WeakMap();
@@ -553,6 +576,7 @@ module.exports = {
   loadBootstrap,
   verifyAuthToken,
   checkIdToken,
+  verifiedAccountForEmail,
   requireAdmin,
   requireAttendeeAccess,
   requireAppCheck,

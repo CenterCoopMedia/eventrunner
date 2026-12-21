@@ -79,6 +79,25 @@ test('the shipped reminder escapes names and session titles in html and keeps th
   assert.equal(out.message.storeRendered, true);
 });
 
+test('a speaker with no account gets the sign-in step, whatever items staff chose', () => {
+  const recipient = hostileRecipient({ items: ['materials'] });
+  const line = 'Sign in once as speaker@example.test, with Google or with a code we email you.';
+  const out = renderShipped(recipient);
+  assert.ok(out.delivered.text.includes(`- ${line}`));
+  assert.ok(out.delivered.html.includes(`<li>${line}`));
+
+  // Wording staff saved before the step existed still carries it.
+  const { parseSpeakerWording } = require('../email/templates/speakerWordingFields.cjs');
+  const fields = { ...parseSpeakerWording('speaker.reminder', getDefaultTemplate('speaker.reminder')), introduction: 'Our own words.' };
+  const saved = renderShipped(recipient, { fields });
+  assert.equal(saved.usedFallback, false);
+  assert.ok(saved.delivered.text.includes('Our own words.'));
+  assert.ok(saved.delivered.text.includes(`- ${line}`));
+
+  const linked = { ...recipient, readiness: { ...recipient.readiness, account: false } };
+  assert.ok(!renderShipped(linked).delivered.text.includes('Sign in once'));
+});
+
 test('a reminder names only the chosen items the speaker is missing', () => {
   const recipient = hostileRecipient();
   const out = renderShipped({ ...recipient, items: ['materials'] });
@@ -165,7 +184,7 @@ test('a selection needs one to MAX_RECIPIENTS speaker ids and known topics', () 
     speakerIds: ['a', 'b'],
     topics: ['materials'],
   });
-  assert.deepEqual(readSelection({ speakerIds: ['a'] }).topics, ['bio', 'headshot', 'description', 'materials']);
+  assert.deepEqual(readSelection({ speakerIds: ['a'] }).topics, ['account', 'bio', 'headshot', 'description', 'materials']);
 });
 
 test('the readiness CSV has one row per speaker and escapes formula cells', () => {

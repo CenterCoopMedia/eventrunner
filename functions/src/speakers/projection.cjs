@@ -5,7 +5,7 @@
  *
  * `onSpeakerWritten` is a Firestore onWrite trigger over `speakers/{id}`.
  * It maintains `speakers_public/{id}` — a projection carrying only
- * publicly-safe fields — AND NOTHING ELSE. That "nothing else" is the
+ * publicly-safe fields, and it is the only writer of that copy. That is the
  * design: there is no reverse trigger, no `sessionInfo` map, and no
  * `_deletedSessions` archive, because session→speaker is a foreign key
  * (`cmsSchedule.speakerIds`) and speaker→session is a query. With no
@@ -13,8 +13,10 @@
  * the tri-sync trigger set, the drift detector, and the eight
  * reconciliation scripts.
  *
- * One direction only: nothing here ever writes `speakers`, so there is no
- * cycle (the same rule users/projection.cjs applies to attendees).
+ * One direction only: the projection never writes `speakers`, so there is no
+ * cycle (the same rule users/projection.cjs applies to attendees). After it,
+ * the trigger runs the speaker link rule (accountLink.cjs), which sets `uid`
+ * once; the write that makes has nothing left to link.
  *
  * Only `status: 'approved'` publishes. Every other state — an
  * admin-created `draft`, an outstanding `invited`, an `accepted` speaker
@@ -27,6 +29,7 @@
  * churn do not amplify into writes.
  */
 
+const { addressesToLink, linkSpeakerForEmail } = require('./accountLink.cjs');
 const { buildPublicSpeaker, isPubliclyVisibleSpeaker } = require('shared/speaker');
 
 const SPEAKERS = 'speakers';
@@ -106,6 +109,20 @@ function createSyncSpeakerPublic({ db, now = () => new Date(), log = console }) 
   };
 }
 
+/**
+ * Core of the trigger: the projection, then the link rule for the addresses
+ * this write may have made linkable. `before` and `after` only choose which
+ * addresses to look at; the link reads the current records itself.
+ */
+function createOnSpeakerWritten({ db, auth, now = () => new Date(), log = console }) {
+  const syncSpeakerPublic = createSyncSpeakerPublic({ db, now, log });
+  return async function onSpeakerWritten({ speakerId, before = null, after = null }) {
+    const projected = await syncSpeakerPublic({ speakerId });
+    for (const email of addressesToLink(before, after)) await linkSpeakerForEmail({ db, auth, email, now });
+    return projected;
+  };
+}
+
 /** Deployable exports: onSpeakerWritten. */
 function buildHandlers() {
   const { onDocumentWritten } = require('firebase-functions/v2/firestore');
@@ -129,17 +146,19 @@ function buildHandlers() {
       document: 'speakers/{speakerId}',
     }, async (event) => {
       const { getDb } = require('../core/firestore.cjs');
-      const db = getDb();
-      const handler = createSyncSpeakerPublic({ db });
-      // The event's snapshots are deliberately unused — see
-      // createSyncSpeakerPublic: the handler re-reads the source document.
-      await handler({ speakerId: event.params.speakerId });
+      const { getAuth } = require('firebase-admin/auth');
+      await createOnSpeakerWritten({ db: getDb(), auth: getAuth() })({
+        speakerId: event.params.speakerId,
+        before: event.data?.before?.data() ?? null,
+        after: event.data?.after?.data() ?? null,
+      });
     }),
   };
 }
 
 module.exports = {
   createSyncSpeakerPublic,
+  createOnSpeakerWritten,
   get handlers() {
     return buildHandlers();
   },

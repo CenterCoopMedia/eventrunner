@@ -52,7 +52,7 @@ const ROWS = [
 ];
 
 const PREVIEW = {
-  topics: ['bio', 'headshot', 'description', 'materials'],
+  topics: ['account', 'bio', 'headshot', 'description', 'materials'],
   recipients: [{
     speakerId: 'ada',
     name: 'Ada Lee',
@@ -264,7 +264,7 @@ describe('preview and send', () => {
 
     expect(await screen.findByText('1 speaker gets a reminder. 1 speaker gets none.')).toBeInTheDocument();
     const [previewCall] = callsFor('preview');
-    expect(previewCall).toEqual({ action: 'preview', speakerIds: ['ada', 'ben'], topics: ['headshot', 'description', 'materials'] });
+    expect(previewCall).toEqual({ action: 'preview', speakerIds: ['ada', 'ben'], topics: ['account', 'headshot', 'description', 'materials'] });
     expect(screen.getByRole('region', { name: 'Speakers who get no reminder' }).textContent).toContain(
       'Ben Ode: This speaker was reminded less than 24 hours ago.',
     );
@@ -285,7 +285,7 @@ describe('preview and send', () => {
     expect(sendCall).toMatchObject({
       action: 'send',
       speakerIds: ['ada'],
-      topics: ['headshot', 'description', 'materials'],
+      topics: ['account', 'headshot', 'description', 'materials'],
       confirmCount: 1,
       wordingVersion: 'wording-v1',
       receipt: 'a'.repeat(64),

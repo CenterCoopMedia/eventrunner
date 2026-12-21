@@ -55,7 +55,7 @@ function schedule(overrides = {}) {
     offsetsDays: [14, 7, 2],
     sendTime: '10:00',
     dueAt: DUE_AT,
-    topics: ['bio', 'headshot', 'description', 'materials'],
+    topics: ['account', 'bio', 'headshot', 'description', 'materials'],
     approvedWordingVersion: wordingVersion(null),
     approvedAt: new Date(IN_7D - 48 * HOUR),
     approvedBy: 'staff@example.test',
@@ -70,9 +70,9 @@ function seed(extra = {}, { scheduleOverrides = {}, demo = false } = {}) {
     'config/event': { historicalDemo: demo },
     [`${SCHEDULES}/speakers`]: schedule(scheduleOverrides),
     // Owes a biography and a headshot.
-    'speakers/ada': { firstName: 'Ada', lastName: 'Example', email: 'ada@example.test', status: 'accepted', bio: '', headshotPath: '' },
+    'speakers/ada': { firstName: 'Ada', lastName: 'Example', email: 'ada@example.test', uid: 'account-1', status: 'accepted', bio: '', headshotPath: '' },
     // Owes nothing.
-    'speakers/ben': { firstName: 'Ben', lastName: 'Example', email: 'ben@example.test', status: 'accepted', bio: 'Bio.', headshotPath: 'speakers/ben.jpg' },
+    'speakers/ben': { firstName: 'Ben', lastName: 'Example', email: 'ben@example.test', uid: 'account-1', status: 'accepted', bio: 'Bio.', headshotPath: 'speakers/ben.jpg' },
     // Not accepted yet.
     'speakers/cy': { firstName: 'Cy', lastName: 'Example', email: 'cy@example.test', status: 'invited', bio: '', headshotPath: '' },
     ...extra,
@@ -142,7 +142,7 @@ test('the next window sends again, and a speaker who finished gets nothing', asy
   assert.match(mail.sent[1].text, /Please send them by/);
 
   const done = seed({
-    'speakers/ada': { firstName: 'Ada', lastName: 'Example', email: 'ada@example.test', status: 'accepted', bio: 'Bio.', headshotPath: 'x.jpg' },
+    'speakers/ada': { firstName: 'Ada', lastName: 'Example', email: 'ada@example.test', uid: 'account-1', status: 'accepted', bio: 'Bio.', headshotPath: 'x.jpg' },
   });
   const quiet = outbox();
   const result = await run(done, IN_7D, quiet);
@@ -298,7 +298,7 @@ test('settings: defaults, limits, and the helpers the run uses', () => {
   assert.deepEqual(empty.offsetsDays, [14, 7, 2]);
   assert.equal(empty.sendTime, '10:00');
   assert.equal(empty.dueAt, null);
-  assert.deepEqual(empty.topics, ['bio', 'headshot', 'description', 'materials']);
+  assert.deepEqual(empty.topics, ['account', 'bio', 'headshot', 'description', 'materials']);
 
   const ok = readSpeakerSettings({ offsetsDays: [2, 7, 7, 14], sendTime: '09:30', dueAt: '2026-11-20T17:00:00-05:00', topics: ['materials', 'bio'] });
   assert.deepEqual(ok, { ok: true, value: { offsetsDays: [14, 7, 2], sendTime: '09:30', dueAt: DUE_AT, topics: ['bio', 'materials'] } });
@@ -363,7 +363,7 @@ test('an archived event counts as over even when its days are still ahead', () =
 function twoOwing(extra = {}, options = {}) {
   return seed({
     // Ben now owes a biography too, so the run has two recipients: Ada, Ben.
-    'speakers/ben': { firstName: 'Ben', lastName: 'Example', email: 'ben@example.test', status: 'accepted', bio: '', headshotPath: 'b.jpg' },
+    'speakers/ben': { firstName: 'Ben', lastName: 'Example', email: 'ben@example.test', uid: 'account-1', status: 'accepted', bio: '', headshotPath: 'b.jpg' },
     ...extra,
   }, options);
 }
@@ -449,7 +449,7 @@ test('a reservation that throws part way keeps the sends already made in the las
 // Codex review on #532: the hourly run gives each branch one deadline.
 test('a run stops before its next speaker at the deadline, and the next run reaches the rest', async () => {
   const db = seed({
-    'speakers/dee': { firstName: 'Dee', lastName: 'Example', email: 'dee@example.test', status: 'accepted', bio: '', headshotPath: '' },
+    'speakers/dee': { firstName: 'Dee', lastName: 'Example', email: 'dee@example.test', uid: 'account-1', status: 'accepted', bio: '', headshotPath: '' },
   });
   let clock = IN_7D;
   const mail = outbox(() => { clock = IN_7D + 9 * 60_000; return { status: 'sent' }; });
@@ -465,7 +465,7 @@ test('a run stops before its next speaker at the deadline, and the next run reac
 });
 
 test('a scheduled run uses the same readiness rule: a session that needs no materials asks for none', async () => {
-  const complete = { lastName: 'Example', status: 'accepted', bio: 'Bio.', headshotPath: 'speakers/x.jpg' };
+  const complete = { lastName: 'Example', uid: 'account-1', status: 'accepted', bio: 'Bio.', headshotPath: 'speakers/x.jpg' };
   const db = seed({
     'speakers/ben': { ...complete, firstName: 'Ben', email: 'ben@example.test' },
     'speakers/dee': { ...complete, firstName: 'Dee', email: 'dee@example.test' },

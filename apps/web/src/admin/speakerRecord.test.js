@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pendingFieldsOf, speakerRecordState, speakerStatusOptions } from './speakerRecord.js';
+import { pendingFieldsOf, speakerAccountNote, speakerRecordState, speakerStatusOptions } from './speakerRecord.js';
 
 const OPTIONS = [{ value: 'draft' }, { value: 'approved' }, { value: 'removed' }];
 const values = (options) => options.map((option) => option.value);
@@ -28,5 +28,18 @@ describe('speaker record words', () => {
     expect(speakerRecordState({ status: 'approved', pendingEdits: { bio: 'x' } }))
       .toEqual(speakerRecordState({ status: 'approved', pendingEdits: { headshotPath: 'y' } }));
     expect(speakerRecordState({ status: 'approved' })).not.toEqual(speakerRecordState({ status: 'draft' }));
+  });
+});
+
+describe('speakerAccountNote', () => {
+  const speaker = { id: 'a', status: 'approved', email: 'rae@example.org', uid: null };
+  it('names what staff can do for an accepted or approved speaker with no account', () => {
+    expect(speakerAccountNote(speaker, [speaker])).toMatch(/Select Remind/);
+    expect(speakerAccountNote({ ...speaker, email: null }, [])).toMatch(/Add their email address/);
+    expect(speakerAccountNote(speaker, [speaker, { id: 'b', status: 'draft', email: 'RAE@example.org' }])).toMatch(/same email address/);
+  });
+  it('is silent for a linked, draft, invited or removed speaker', () => {
+    expect(speakerAccountNote({ ...speaker, uid: 'u1' })).toBeNull();
+    for (const status of ['draft', 'invited', 'removed']) expect(speakerAccountNote({ ...speaker, status })).toBeNull();
   });
 });

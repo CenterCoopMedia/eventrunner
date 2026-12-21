@@ -173,6 +173,9 @@ function reminderTokenValues({ config, speaker, readiness, items, actor, due = n
     dashboard_url: eventPageUrl(config, '/speaker/dashboard') ?? '',
     profile_url: eventPageUrl(config, '/speaker/profile') ?? '',
     admin_contact_email: actor.email || config?.event?.legal?.supportEmail || '',
+    // Set for every speaker with no account, whatever items staff chose: the
+    // dashboard link opens nothing until they sign in with this address.
+    sign_in_email: readiness.account ? speaker.email.trim() : '',
     needs_bio: wants('bio') && readiness.bio ? 'yes' : '',
     needs_headshot: wants('headshot') && readiness.headshot ? 'yes' : '',
     description_sessions: wants('description')

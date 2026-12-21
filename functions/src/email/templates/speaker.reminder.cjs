@@ -9,6 +9,9 @@
  * an `email_templates/speaker.reminder` override (the admin's reminder
  * wording editor) while the token set stays fixed.
  *
+ *   {{sign_in_email}}                  the speaker's address when no account
+ *                                      holds the record, empty otherwise; it
+ *                                      guards the sign-in line
  *   {{needs_bio}}, {{needs_headshot}}  "yes" when the item is missing,
  *                                      empty otherwise; each guards its line
  *   {{description_sessions}}           the titles of the speaker's sessions
@@ -52,6 +55,7 @@ module.exports = {
     'dashboard_url',
     'profile_url',
     'admin_contact_email',
+    'sign_in_email',
     'needs_bio',
     'needs_headshot',
     'description_sessions',

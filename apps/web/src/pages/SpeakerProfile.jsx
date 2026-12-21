@@ -41,6 +41,7 @@ import {
   submitOwnSpeakerProfile,
   updateOwnSpeakerProfile,
 } from '../lib/speakerProfileApi.js';
+import { useOwnSpeaker } from '../lib/useOwnSpeaker.js';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
@@ -176,13 +177,13 @@ function fieldsFor(slug, form) {
 
 export default function SpeakerProfile() {
   const { user } = useAuth();
-  const { profile, status: accountStatus } = useProfile();
+  const { status: accountStatus } = useProfile();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const { stepSlug } = useParams();
   const wide = useMediaQuery(WIDE_VIEWPORT);
   const headingRef = useStepHeadingFocus(stepSlug);
-  const speakerId = profile?.speakerId ?? null;
+  const { speakerId, pending: linkPending } = useOwnSpeaker();
 
   const [load, setLoad] = useState({ status: 'loading', speaker: null, error: null });
   const [form, setForm] = useState(null);
@@ -308,7 +309,7 @@ export default function SpeakerProfile() {
     );
   }
 
-  if (accountStatus === 'pending-account') {
+  if (accountStatus === 'pending-account' || (!speakerId && linkPending)) {
     return (
       <PageWait label="Setting up your account…" />
     );
@@ -318,7 +319,7 @@ export default function SpeakerProfile() {
     return (
       <EmptyState
         title="This account is not linked to a speaker"
-        description="If you were invited as a speaker, accept the invitation in that email first — it links this account to your speaker record."
+        description="Sign in with the email address the organizers have for you. If they sent you an invitation, accept it first. Ask the organizers if you are not sure which address they use."
         action={
           <Link to="/profile" className={primaryActionClass}>
             Go to your account

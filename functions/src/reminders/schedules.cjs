@@ -90,6 +90,7 @@ function sampleRecipient(topics) {
     name: 'Sample Speaker',
     speaker: SAMPLE_SPEAKER,
     readiness: {
+      account: topics.includes('account'),
       bio: topics.includes('bio'),
       headshot: topics.includes('headshot'),
       descriptionSessions: topics.includes('description') ? session : [],

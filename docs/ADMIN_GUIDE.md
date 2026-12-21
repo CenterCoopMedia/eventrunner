@@ -393,7 +393,9 @@ The canonical speaker list, with each record's pipeline status and the entry poi
 | Invite sent | Emailed; not yet accepted | Resend |
 | Accepted / published | Speaker signed in and (optionally) edited their own profile | — |
 
-**Status changes.** On the edit form you can set **Draft**, **Published** or **Removed**. You can publish a draft speaker who never accepted an invite. Their page goes live with no account. Removing a speaker takes only their speaker listing and speaker access away. The person keeps their attendee account. The form then offers only **Draft** and **Removed**. Draft gives a speaker with an account their speaker access back without a new invitation, and you can publish them again. A removed speaker with no account goes back to Draft, and you then publish them or invite them again.
+**Status changes.** On the edit form you can set **Draft**, **Published** or **Removed**. You can publish a draft speaker who never accepted an invite. Their page goes live, and their account joins as described under **Speaker accounts**. Removing a speaker takes only their speaker listing and speaker access away. The person keeps their attendee account. The form then offers only **Draft** and **Removed**. Draft gives a speaker with an account their speaker access back without a new invitation, and you can publish them again. A removed speaker with no account goes back to Draft, and you then publish them or invite them again.
+
+**Speaker accounts.** A published or accepted speaker does not need an invitation link to reach the speaker dashboard. When they sign in with the email address on their speaker record, with Google or with an emailed code, the site joins the record to their account. If they already have an account with that address, publishing the speaker joins it at once. A draft or invited speaker is not joined: An invited speaker accepts first, and a draft joins when you publish it. Two cases never join on their own. An account whose access was revoked stays out until you approve it again. An address on two current speaker records stays out until you change or remove one of them. The list says **No account yet** and what to do for each published or accepted speaker without an account, and the **No account** filter shows only those speakers. Select **Remind** to email the sign-in step without unpublishing the speaker.
 
 **Pending-edits review.** A speaker can propose changes to their own profile after accepting an invite. Those queue rather than landing on the live record, until an admin approves them. Review and approve (or reject) from the speaker's row — the queued fields are named right there, so you are never approving a change blind.
 
@@ -427,11 +429,12 @@ Email accepted speakers about the items they still owe. Select **Send reminders*
 
 **What counts as missing.** The page uses the same rule as the speaker's own **Your next steps** list:
 
+- **Account**: No account holds the speaker record yet. This item is only on the staff page, because a speaker without an account has no dashboard. Every reminder to this speaker says which address to sign in with, whatever items you choose.
 - **Biography** and **Headshot**: The field is empty. A change the speaker sent for review counts as done.
 - **Session description**: A published session the speaker is on has no description text.
 - **Materials**: A published session the speaker is on has no pending or approved material. A rejected material does not count. A session marked as needing no slides or other materials never counts (see **Sessions**).
 
-Only published sessions that are not hidden count. Only speakers who accepted an invitation are listed. A speaker who is not invited yet, or whose invitation is still open, gets the invitation instead.
+Only published sessions that are not hidden count. Only speakers who accepted an invitation or whom you published are listed. A speaker who is not invited yet, or whose invitation is still open, gets the invitation instead.
 
 **Materials waiting for review.** A pending material counts as sent, because the speaker has done their part. Staff have not approved it yet, so the page also lists it apart. A session with a pending material and no approved material shows on the speaker's row as **Waiting for review**. One approved material ends the wait. A session marked as needing no materials is never missing them, but an upload to it is still listed here until staff review it. No reminder names it.
 

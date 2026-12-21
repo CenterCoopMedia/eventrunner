@@ -5,6 +5,7 @@ import { READINESS_ITEMS, READINESS_ITEM_LABELS } from 'shared/speakerReadiness'
 /** The "Show" filter: which accepted speakers the list holds. */
 export const REMINDER_GROUPS = Object.freeze([
   { value: 'any', label: 'Anything missing' },
+  { value: 'account', label: 'No account yet' },
   { value: 'bio', label: 'Biography missing' },
   { value: 'headshot', label: 'Headshot missing' },
   { value: 'description', label: 'Session description missing' },

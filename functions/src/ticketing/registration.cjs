@@ -232,21 +232,19 @@ async function linkTicketsForAccount({ db, uid, email, env = process.env, now = 
  *           now?: () => Date }} deps
  */
 async function linkTicketsForEmail({ db, auth, email, env = process.env, now = () => new Date() }) {
-  const address = normalizeEmail(email);
-  if (!address) return null;
-  let account;
-  try {
-    account = await auth.getUserByEmail(address);
-  } catch (err) {
-    if (err?.code === 'auth/user-not-found') return null;
-    throw err;
-  }
-  if (account?.emailVerified !== true || account.disabled || normalizeEmail(account.email) !== address) return null;
-  return linkTicketsForAccount({ db, uid: account.uid, email: address, env, now });
+  const { verifiedAccountForEmail } = require('../core/auth.cjs');
+  const account = await verifiedAccountForEmail({ auth, email });
+  return account ? linkTicketsForAccount({ db, uid: account.uid, email: account.email, env, now }) : null;
 }
 
+/**
+ * What a verified sign-in links: the account's speaker record (#1778) and
+ * its tickets (#1775). `speakerId` is the record the account holds, so the
+ * speaker pages open without waiting for the account listener.
+ */
 function createClaimOwnTicketsHandler({ db, auth, env = process.env, log = console }) {
   const { verifyAuthToken } = require('../core/auth.cjs');
+  const { linkSpeakerAtSignIn } = require('../speakers/accountLink.cjs');
   return async function ticketingClaimOwnTickets(req, res) {
     res.set('Cache-Control', 'no-store');
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
@@ -256,11 +254,12 @@ function createClaimOwnTicketsHandler({ db, auth, env = process.env, log = conso
     if (!email || decoded.email_verified !== true) return forbidden(res, 'Verify your email address before claiming a ticket.');
 
     try {
+      const { speakerId } = await linkSpeakerAtSignIn({ db, decoded });
       await linkTicketsForAccount({ db, uid: decoded.uid, email, env });
-      return res.status(200).json({ ok: true });
+      return res.status(200).json({ ok: true, speakerId });
     } catch (err) {
-      log.error('Automatic ticket claim is unavailable.', { code: err?.code || 'internal' });
-      return sendError(res, 503, 'unavailable', 'Ticket linking is temporarily unavailable. Try signing in again later.');
+      log.error('Automatic account linking is unavailable.', { code: err?.code || 'internal' });
+      return sendError(res, 503, 'unavailable', 'Account linking is temporarily unavailable. Try signing in again later.');
     }
   };
 }

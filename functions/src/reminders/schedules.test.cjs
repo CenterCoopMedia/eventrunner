@@ -84,7 +84,7 @@ test('get: off by default, with the default offsets, send time and items', async
   const res = await call(seed(), { action: 'get' });
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.state, 'off');
-  assert.deepEqual(res.body.settings, { offsetsDays: [14, 7, 2], sendTime: '10:00', dueAt: null, topics: ['bio', 'headshot', 'description', 'materials'] });
+  assert.deepEqual(res.body.settings, { offsetsDays: [14, 7, 2], sendTime: '10:00', dueAt: null, topics: ['account', 'bio', 'headshot', 'description', 'materials'] });
   assert.equal(res.body.timeZone, ZONE);
   assert.equal(res.body.nextRun.status, 'not-set');
   assert.equal(res.body.lastRun, null);

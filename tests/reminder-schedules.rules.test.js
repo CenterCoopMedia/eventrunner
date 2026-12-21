@@ -194,10 +194,10 @@ beforeEach(async () => {
   announcementMail = [];
   await db.collection('config').doc('bootstrap').set({ adminEmails: [], staffEmails: [STAFF_EMAIL] });
   await db.collection('config').doc('event').set({ name: 'Example Event', historicalDemo: false });
-  await db.collection('speakers').doc('ada').set({ firstName: 'Ada', lastName: 'Lee', email: 'ada@example.test', status: 'accepted', bio: '', headshotPath: '' });
-  await db.collection('speakers').doc('ben').set({ firstName: 'Ben', lastName: 'Ode', email: 'ben@example.test', status: 'approved', bio: 'Bio.', headshotPath: '' });
+  await db.collection('speakers').doc('ada').set({ firstName: 'Ada', lastName: 'Lee', email: 'ada@example.test', uid: 'u-ada', status: 'accepted', bio: '', headshotPath: '' });
+  await db.collection('speakers').doc('ben').set({ firstName: 'Ben', lastName: 'Ode', email: 'ben@example.test', uid: 'u-ben', status: 'approved', bio: 'Bio.', headshotPath: '' });
   // Owes nothing in the chosen items.
-  await db.collection('speakers').doc('cy').set({ firstName: 'Cy', lastName: 'Done', email: 'cy@example.test', status: 'accepted', bio: 'Bio.', headshotPath: 'c.png' });
+  await db.collection('speakers').doc('cy').set({ firstName: 'Cy', lastName: 'Done', email: 'cy@example.test', uid: 'u-cy', status: 'accepted', bio: 'Bio.', headshotPath: 'c.png' });
   // Registered attendees, and one account that has not registered.
   await db.collection('users').doc('u-ada').set({ email: 'ada@example.test', registrationStatus: 'approved' });
   await db.collection('users').doc('u-ben').set({ email: 'ben@example.test', registrationStatus: 'ticketed' });

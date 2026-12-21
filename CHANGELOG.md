@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A published or accepted speaker who signs in with the verified email address on their speaker
+  record reaches the speaker dashboard without an invitation link. Publishing a speaker joins an
+  account that already has that address. A draft, an invited speaker, a revoked account and an
+  address on two current speaker records are never joined on their own. The Speakers list marks and
+  filters speakers with no account, and reminders to them say which address to sign in with (#1778).
 - New Console-built sites include configured CCM support operators alongside the client's
   operators. Settings → Access labels them **CCM support** and uses the normal change, removal
   and last-operator rules. Provisioning retries preserve client operators and restore configured

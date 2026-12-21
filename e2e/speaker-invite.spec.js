@@ -16,6 +16,32 @@ import {
   adminIdToken, adminDb, callFunction, mailFileSize, waitForInviteToken, waitForOtpCode, waitForTaggedMail,
 } from './helpers.mjs';
 
+test.describe('A published speaker who was never invited', () => {
+  test('signs in with their own address and reaches the speaker dashboard', async ({ page }) => {
+    const stamp = Date.now();
+    const email = `speaker-direct-${stamp}@example.test`;
+    const created = await callFunction('createSpeaker', {
+      speaker: { firstName: 'Direct', lastName: `Speaker ${stamp}`, email, status: 'approved' },
+    }, await adminIdToken());
+    expect(created.status, JSON.stringify(created.body)).toBe(200);
+    const speakerId = created.body.speakerId;
+
+    await page.goto('/speaker/dashboard');
+    const since = mailFileSize();
+    await page.locator('#signin-email').fill(email);
+    await page.getByRole('button', { name: /email me a code/i }).click();
+    await page.locator('#signin-code').waitFor({ state: 'visible' });
+    await page.locator('#signin-code').fill(await waitForOtpCode(since, email, 30000));
+    await page.getByRole('button', { name: /^sign in$/i }).click();
+
+    await expect(page.getByRole('heading', { name: 'Speaker dashboard' })).toBeVisible();
+    await expect(page).toHaveURL(/\/speaker\/dashboard$/);
+    const speaker = (await adminDb().collection('speakers').doc(speakerId).get()).data();
+    expect(speaker.status).toBe('approved');
+    expect((await adminDb().collection('users').doc(speaker.uid).get()).data().speakerId).toBe(speakerId);
+  });
+});
+
 test.describe.serial('Speaker invite -> accept -> wizard', () => {
   const stamp = Date.now();
   const speakerEmail = `speaker-e2e-${stamp}@example.test`;

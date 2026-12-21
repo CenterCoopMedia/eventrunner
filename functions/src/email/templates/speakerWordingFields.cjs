@@ -102,6 +102,8 @@ const SHAPES = Object.freeze({
       '<p style="margin:0 0 16px 0;">', slot('greeting', 'html'), '</p>\n',
       '<p style="margin:0 0 16px 0;">', slot('introduction', 'html'), '</p>\n',
       '<ul style="margin:0 0 16px 0;padding-left:20px;">\n',
+      // Fixed copy, not a wording field: wording staff saved earlier still gets it.
+      '{{#if sign_in_email}}<li>Sign in once as {{sign_in_email}}, with Google or with a code we email you. This opens your speaker dashboard.</li>{{/if}}\n',
       '{{#if needs_bio}}<li>', slot('biographyItem', 'html'), '</li>{{/if}}\n',
       '{{#if needs_headshot}}<li>', slot('headshotItem', 'html'), '</li>{{/if}}\n',
       '{{#if description_sessions}}<li>', slot('sessionDescriptionItem', 'html'), '</li>{{/if}}\n',
@@ -117,7 +119,8 @@ const SHAPES = Object.freeze({
     text: [
       slot('greeting'), '\n\n',
       slot('introduction'), '\n\n',
-      '{{#if needs_bio}}- ', slot('biographyItem'), '\n',
+      '{{#if sign_in_email}}- Sign in once as {{sign_in_email}}, with Google or with a code we email you. This opens your speaker dashboard.\n',
+      '{{/if}}{{#if needs_bio}}- ', slot('biographyItem'), '\n',
       '{{/if}}{{#if needs_headshot}}- ', slot('headshotItem'), '\n',
       '{{/if}}{{#if description_sessions}}- ', slot('sessionDescriptionItem'), '\n',
       '{{/if}}{{#if materials_sessions}}- ', slot('materialsItem'), '\n',
