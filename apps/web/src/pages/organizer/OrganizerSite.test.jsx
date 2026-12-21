@@ -78,6 +78,24 @@ it('shows the site banner, and reads the list again when an event ends', async (
   }
 });
 
+it('moves an ended event between the lists and keeps the older events already loaded', async () => {
+  vi.useFakeTimers({ now: Date.parse('2027-05-13T17:30:00.000Z') });
+  try {
+    fetchEventList.mockResolvedValueOnce(answer({ upcoming: [item('clinic'), item('later')], past: [item('a')], nextPast: 'cursor' }))
+      .mockResolvedValueOnce({ past: [item('b')], nextPast: null })
+      .mockResolvedValueOnce(answer({ upcoming: [item('later')], past: [item('clinic')], nextPast: 'cursor' }));
+    open('/events');
+    await act(async () => {});
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Show older events' })); });
+    await act(async () => { vi.advanceTimersByTime(30 * 60_000); });
+    const shown = (name) => within(screen.getByRole('region', { name })).getAllByRole('link').map((link) => link.textContent);
+    expect(shown('Upcoming events')).toEqual(['Event later']);
+    expect(shown('Past events')).toEqual(['Event clinic', 'Event a', 'Event b']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('shows the flagship once, and names the site when there is no profile', async () => {
   const flagship = item('summit', { flagship: true, linkUrl: 'https://summit.example.org/', path: null });
   fetchEventList.mockResolvedValue(answer({ organizer: null, flagship, upcoming: [item('clinic'), flagship] }));

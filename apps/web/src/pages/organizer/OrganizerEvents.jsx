@@ -5,9 +5,13 @@ import EventRows from '../../components/organizer/EventRows.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js';
 
-function EventPages({ fetchPage, side, first, next, title, id, none, more }) {
+function EventPages({ fetchPage, side, first, moved = [], next, title, id, none, more }) {
   const { text } = usePublicLanguage();
   const [state, setState] = useState({ events: first, next, status: 'ready' });
+  // The first page is read again when an event ends. It leads, the pages
+  // loaded since follow, and an event that moved to the other list leaves.
+  const placed = new Set([...first, ...moved].map(({ id: eventId }) => eventId));
+  const events = [...first, ...state.events.filter(({ id: eventId }) => !placed.has(eventId))];
   const load = async () => {
     if (state.status === 'busy' || !state.next) return;
     setState((was) => ({ ...was, status: 'busy' }));
@@ -22,7 +26,7 @@ function EventPages({ fetchPage, side, first, next, title, id, none, more }) {
   return (
     <section className="organizer-section" aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
-      {state.events.length ? <EventRows events={state.events} /> : <p className="organizer-none">{none}</p>}
+      {events.length ? <EventRows events={events} /> : <p className="organizer-none">{none}</p>}
       {/* The button stays after the last page, so the keyboard keeps its place. */}
       {next ? (
         <p className="organizer-more">
@@ -46,7 +50,7 @@ export default function OrganizerEvents({ list, fetchPage }) {
   return (
     <div className="stage organizer-band">
       <h1>{title}</h1>
-      <EventPages fetchPage={fetchPage} side="upcoming" id="upcoming-title" first={list.upcoming} next={list.nextUpcoming}
+      <EventPages fetchPage={fetchPage} side="upcoming" id="upcoming-title" first={list.upcoming} moved={list.past} next={list.nextUpcoming}
         title={text('Upcoming events', 'Próximos eventos')} more={text('Show more upcoming events', 'Mostrar más próximos eventos')}
         none={text('No events are scheduled right now.', 'No hay eventos programados en este momento.')} />
       {list.past.length ? (
