@@ -564,12 +564,11 @@ export default function Schedule() {
                       key={day.id}
                       type="button"
                       aria-pressed={isActive}
-                      aria-label={`${name}, ${count === 1 ? text('1 session', '1 sesión') : text(`${count} sessions`, `${count} sesiones`)}`}
                       onClick={() => updateView({ day: day.id })}
                       className={dayClass(isActive)}
                     >
-                      {name}
-                      <span className="schedule-day-count">{count}</span>
+                      <span aria-hidden="true">{name}<span className="schedule-day-count">{count}</span></span>
+                      <span className="sr-only">{`${name}, ${count === 1 ? text('1 session', '1 sesión') : text(`${count} sessions`, `${count} sesiones`)}`}</span>
                     </button>
                   );
                 })}
