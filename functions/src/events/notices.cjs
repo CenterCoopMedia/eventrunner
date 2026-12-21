@@ -54,8 +54,10 @@ async function tellPerson(deps, { ref, event, meeting, news }) {
   const signup = snap.exists ? snap.data() : null;
   if (signup?.status !== 'registered' || signup.told === news) return true;
   const templateId = templateFor(signup.told, news);
-  if (templateId === 'event.reminder' && now() >= Date.parse(event.startsAt)) return true;
-  const sent = await sendEventEmail(deps, {
+  // A reminder that missed the start is dropped, so it does not take a place
+  // in the batch of every later run.
+  const late = templateId === 'event.reminder' && now() >= Date.parse(event.startsAt);
+  const sent = late ? { status: 'sent' } : await sendEventEmail(deps, {
     templateId, onceKey: `event-notice:${ref.id}:${signup.noticeKey}:${news}`, signupId: ref.id, signup, event, meeting, nowMs: now(),
   });
   if (!sent) return false;

@@ -82,6 +82,15 @@ test('one reminder a day before and one an hour before, however often the job ru
   assert.deepEqual(seen, [[DAY, 'Reminder: Records clinic'], [HOUR, 'Reminder: Records clinic']]);
 });
 
+test('a reminder that missed the start is dropped, and a change during the event still goes out', async () => {
+  const site = await setup();
+  site.at(START);
+  assert.deepEqual(await site.run(), []);
+  assert.match(site.signup().told, /^hour:/);
+  await site.meeting({ joinUrl: 'https://meet.example.org/two' });
+  assert.deepEqual(await site.run(), ['Changed: Records clinic']);
+});
+
 test('the reminder carries the meeting link and the reader’s own cancel link, and the log keeps neither', async () => {
   const site = await setup();
   site.at(START - HOUR);
