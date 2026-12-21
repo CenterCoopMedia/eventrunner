@@ -15,7 +15,7 @@
 // allows (widening to show a mismatched existing type, same pattern
 // AdminPageEditor's block-type picker uses), and a section already at its
 // cap has no "Add block" link pointing here in the first place.
-import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
+import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/pageEditing';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';

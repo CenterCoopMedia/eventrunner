@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { registerEditHold, showHiddenAsk } from '../lib/editHoldRegistry.js';
+import { registerEditHold } from '../lib/editHoldRegistry.js';
+import { showHiddenAsk } from './hiddenAsks.js';
 import { keyName } from '../lib/keyName.js';
 import { observeSize } from '../lib/observeSize.js';
 import { useMountedElement } from '../lib/useMountedElement.js';

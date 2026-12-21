@@ -39,7 +39,7 @@ describe('the route registration in specimenRoute.js and routes.jsx', () => {
   });
 
   it('puts the dynamic import behind the gate, in the gate\'s own module', () => {
-    const importLine = /export const loadSpecimenPage = SPECIMEN_ENABLED \? \(\) => import\('\.\/Specimen\.jsx'\) : null;/u;
+    const importLine = /export const loadSpecimenPage = SPECIMEN_ENABLED \? \(\) => import\('\.\/specimenPages\.js'\)\.then\(\(pages\) => pages\.loadSpecimen\(\)\) : null;/u;
     expect(routeSource).toMatch(importLine);
     expect(registrySource).toMatch(/loadSpecimenPage \? \[pageRoute\(SPECIMEN_PATH, withSpeakers\(loadSpecimenPage\),/u);
   });
@@ -72,8 +72,10 @@ describe('the route registration in specimenRoute.js and routes.jsx', () => {
 
   it('imports the page exactly once, and only through that gate', () => {
     const registryImports = registrySource.match(/import\('\.\/pages\/specimen\/Specimen\.jsx'\)/gu) ?? [];
-    const routeImports = routeSource.match(/import\('\.\/Specimen\.jsx'\)/gu) ?? [];
+    const routeImports = routeSource.match(/import\('\.\/specimenPages\.js'\)/gu) ?? [];
     expect(registryImports).toHaveLength(0);
-    expect(routeImports).toHaveLength(1);
+    // One for the specimen book, one for the admin specimen.
+    expect(routeImports).toHaveLength(2);
+    expect(routeSource).not.toMatch(/import\('\.\/(?:Admin)?Specimen\.jsx'\)/u);
   });
 });

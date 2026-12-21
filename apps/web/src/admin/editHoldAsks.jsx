@@ -1,5 +1,5 @@
 import { useRef, useSyncExternalStore } from 'react';
-import { hiddenAsksNow, subscribeHiddenAsks } from '../lib/editHoldRegistry.js';
+import { hiddenAsksNow, subscribeHiddenAsks } from './hiddenAsks.js';
 import AdminIcon from './components/AdminIcon.jsx';
 import { useFloatingBar } from './components/SaveBar.jsx';
 import './editHold.css';

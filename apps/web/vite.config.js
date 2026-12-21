@@ -22,6 +22,7 @@ import { siteLookTags } from './siteLookTags.js';
 import { storagePreconnectTags } from './storagePreconnect.js';
 import { snapshotHtml } from './snapshotHtml.js';
 import { specimenBoundary } from './specimenBoundary.js';
+import { treeShaking } from './treeShaking.js';
 import { isDemoModeFlag } from './src/lib/demoModeFlag.js';
 import { offlineBundle } from './offlineBundle.js';
 import shellTitle from './shellTitle.js';
@@ -113,7 +114,7 @@ function nonBlockingEntry() {
 
 export default defineConfig(({ command, isSsrBuild, mode }) => ({
   base: eventAssetBase(mode),
-  plugins: [react(), {
+  plugins: [treeShaking(), react(), {
     name: 'snapshot-font-preloads',
     transformIndexHtml: {
       order: 'pre',
@@ -158,6 +159,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/registration',
       'shared/announcement',
       'shared/richText',
+      'shared/richTextContent',
       'shared/config',
       'shared/config/lifecycle',
       'shared/config/publicPath',
@@ -166,6 +168,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/config/socialAccounts',
       'shared/routing',
       'shared/page',
+      'shared/pageEditing',
       'shared/pageTemplates',
       'shared/blockTypes',
       'shared/pageMetadata',

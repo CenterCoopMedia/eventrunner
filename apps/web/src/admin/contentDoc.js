@@ -8,7 +8,7 @@
 // required-field contract at the write boundary.
 import { GALLERY_MAX_IMAGES, blockTypeFor, blockTypeLabel } from 'shared/blockTypes';
 import { blockSearchText } from '../lib/blockSearchText.js';
-import { hasRichTextContent } from 'shared/richText';
+import { hasRichTextContent } from 'shared/richTextContent';
 import { googleMapsEmbedUrl, safeUrlHref } from 'shared/urlSafety';
 import { DEFAULT_LATEST_UPDATES_COUNT, MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } from 'shared/update';
 import { isSeedOwned } from 'shared/seed';

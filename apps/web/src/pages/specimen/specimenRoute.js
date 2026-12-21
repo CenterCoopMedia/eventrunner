@@ -37,8 +37,8 @@ export const SPECIMEN_ENABLED =
   import.meta.env.DEV;
 
 /** Loads the page, or is null in a build where the route does not exist. */
-export const loadSpecimenPage = SPECIMEN_ENABLED ? () => import('./Specimen.jsx') : null;
-export const loadAdminSpecimenPage = SPECIMEN_ENABLED ? () => import('./AdminSpecimen.jsx') : null;
+export const loadSpecimenPage = SPECIMEN_ENABLED ? () => import('./specimenPages.js').then((pages) => pages.loadSpecimen()) : null;
+export const loadAdminSpecimenPage = SPECIMEN_ENABLED ? () => import('./specimenPages.js').then((pages) => pages.loadAdminSpecimen()) : null;
 
 /**
  * The same rule as a pure function, so a test can state its whole truth

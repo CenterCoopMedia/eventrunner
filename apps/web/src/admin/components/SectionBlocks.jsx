@@ -6,7 +6,7 @@
 // The page editor owns the leave guard: this list reports an unsaved order
 // or a running inline edit through onEditStateChange.
 import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
-import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
+import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/pageEditing';
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { isStarterContent } from 'shared/seed';

@@ -25,7 +25,7 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 // heading.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { pageEditRevision } from 'shared/page';
+import { pageEditRevision } from 'shared/pageEditing';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import AdminPageHeader, {

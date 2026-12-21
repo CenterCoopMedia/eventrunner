@@ -1,6 +1,6 @@
 'use strict';
 
-const { hasRichTextContent } = require('shared/richText');
+const { hasRichTextContent } = require('shared/richTextContent');
 const { googleMapsEmbedUrl } = require('shared/urlSafety');
 const { isMediaLibraryPath, storageObjectPath } = require('shared/venue');
 const { MAX_ALT_LENGTH } = require('shared/imageCaption');

@@ -1,6 +1,6 @@
 'use strict';
 
-const { hasRichTextContent } = require('./richText.cjs');
+const { hasRichTextContent } = require('./richTextContent.cjs');
 const { LANGUAGES, withContentLanguage } = require('./languageUrls.cjs');
 const { isStarterContent, publicContentDoc } = require('./seed.cjs');
 
