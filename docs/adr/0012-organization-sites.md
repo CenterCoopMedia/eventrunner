@@ -8,10 +8,10 @@
 2. **The conference is not re-keyed.** It stays in `config/event` and the collections that belong
    to it. A site can have a conference, small events or both.
 3. **Small events are one publishable collection, `cmsEvents`**, under the draft, publish, history
-   and restore model of [ADR 0001](0001-event-platform-v1.md), decision 4. The document id is the
-   page address and never changes. The field set is closed, because a published document is public.
+   and restore model of [ADR 0001](0001-event-platform-v1.md), decision 4, with the page address as
+   the document id.
 4. **Private facts live outside the event document.** The meeting link and the sign-ups have their
-   own collections, which only server code writes and only Owners and Editors read.
+   own collections.
 5. **Each further conference is its own site**, with its own project, as today. The organization's event list links to it,
    and [ADR 0010](0010-events-under-one-client-host.md) can serve it under the same host.
 6. **No conference address moves.** The event list is `/events` and a small event is
@@ -22,7 +22,7 @@
    in the console.
 8. **People on a small event are stored on that event.** They are not records in `speakers`.
 9. **Owner and Editor cover the whole site.** There are no per-event roles.
-10. **Small events are off until staff turn them on.** A site that never does stays as it is.
+10. **Small events are a feature that each site turns on**, not a change to every site.
 
 ## Why
 
