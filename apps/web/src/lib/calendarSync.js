@@ -9,6 +9,7 @@ const SESSION_PROPERTY = 'eventrunner/sessionId';
 const OWNER_PROPERTY = 'eventrunner/owner';
 const OWNER = 'saved-session';
 const DISCOVERY = 'https://www.googleapis.com/calendar/v3';
+const REVOKE = 'https://oauth2.googleapis.com/revoke';
 
 export class CalendarScopeRefusedError extends Error {
   constructor(message = 'Calendar access was not granted.') {
@@ -137,6 +138,17 @@ export function calendarEventBody(session, { eventConfig }) {
   };
 }
 
+function eventsPath(calendarId) {
+  return `/calendars/${encodeURIComponent(calendarId)}/events`;
+}
+
+function listPath(path, pageToken, filtered = true) {
+  const params = new URLSearchParams({ maxResults: '2500', showDeleted: 'false' });
+  if (filtered) params.set('privateExtendedProperty', `${OWNER_PROPERTY}=${OWNER}`);
+  if (pageToken) params.set('pageToken', pageToken);
+  return `${path}?${params}`;
+}
+
 function ownedSession(item) {
   const properties = item.extendedProperties?.private;
   return properties?.[OWNER_PROPERTY] === OWNER ? properties[SESSION_PROPERTY] : null;
@@ -153,10 +165,12 @@ async function eventId(seed) {
  * Read the current remote state on every pass, including every page. An
  * earlier failed update or delete must remain eligible for the next pass.
  * Untagged events, including user additions to this calendar, are untouched.
+ * A remembered calendar deleted at Google is replaced, unless `replaceMissing`
+ * is false; then there is nothing to reconcile and the answer is null.
  */
 export async function syncBookmarksToCalendar({
   token, sessions, eventConfig, previous = null, fetchImpl,
-  onCalendarCreated = () => {}, onCalendarMissing = () => {}, signal,
+  onCalendarCreated = () => {}, onCalendarMissing = () => {}, replaceMissing = true, signal,
 } = {}) {
   const doFetch = fetchImpl ?? fetch;
   const request = (method, path, body) => call(doFetch, token, method, path, body, signal);
@@ -170,19 +184,14 @@ export async function syncBookmarksToCalendar({
     onCalendarCreated(calendar.id);
     return calendar.id;
   };
-  const listPage = (path, pageToken, filtered = true) => {
-    const params = new URLSearchParams({ maxResults: '2500', showDeleted: 'false' });
-    if (filtered) params.set('privateExtendedProperty', `${OWNER_PROPERTY}=${OWNER}`);
-    if (pageToken) params.set('pageToken', pageToken);
-    return request('GET', `${path}?${params}`);
-  };
+  const listPage = (path, pageToken, filtered) => request('GET', listPath(path, pageToken, filtered));
 
   let calendarId = previous?.calendarId ?? null;
   const rememberedCalendarId = calendarId;
   if (!calendarId) {
     calendarId = await createCalendar();
   }
-  let path = `/calendars/${encodeURIComponent(calendarId)}/events`;
+  let path = eventsPath(calendarId);
   // Old versions wrote only the session property. On the first use of a
   // remembered calendar in this page, finish that migration before using
   // the ownership filter. Never persist migration state or any event IDs.
@@ -194,9 +203,10 @@ export async function syncBookmarksToCalendar({
     const missingRememberedCalendar = rememberedCalendarId &&
       (error.status === 404 || error.status === 410) && !signal?.aborted;
     if (!missingRememberedCalendar) throw error;
+    if (!replaceMissing) return null;
     onCalendarMissing(rememberedCalendarId);
     calendarId = await createCalendar();
-    path = `/calendars/${encodeURIComponent(calendarId)}/events`;
+    path = eventsPath(calendarId);
     migrate = false;
     // This fresh calendar gets one list attempt. A second missing response
     // is an API failure, not permission to create calendars in a loop.
@@ -317,4 +327,55 @@ export async function syncBookmarksToCalendar({
     }
   }
   return applied;
+}
+
+/**
+ * How many sessions this app has in the calendar now, by its own marker. An
+ * unmigrated calendar may hold events that carry only the session property.
+ */
+export async function countSyncedSessions({ token, previous, fetchImpl, signal }) {
+  if (!previous?.calendarId) return 0;
+  const found = new Set();
+  let pageToken;
+  do {
+    let page;
+    try {
+      page = await call(fetchImpl ?? fetch, token, 'GET',
+        listPath(eventsPath(previous.calendarId), pageToken, previous.ownershipMigrated === true), null, signal);
+    } catch (error) {
+      if ([404, 410].includes(error.status)) return 0; // The attendee deleted the calendar at Google.
+      throw error;
+    }
+    for (const item of page.items ?? []) {
+      const sessionId = item.extendedProperties?.private?.[SESSION_PROPERTY];
+      if (sessionId && item.status !== 'cancelled') found.add(sessionId);
+    }
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  return found.size;
+}
+
+/**
+ * Remove every event this app wrote, then ask Google to end the grant. The
+ * calendar and the attendee's own events in it stay. Resolves the number of
+ * events that could not be removed. Above 0 the grant is kept, because
+ * without access nobody could retry the removal.
+ *
+ * Google's revocation endpoint has no CORS, so the browser sends the request
+ * and cannot read the answer. Revoking ends every scope this project holds,
+ * the Google sign-in consent included.
+ */
+export async function disconnectCalendar({ token, eventConfig, previous, fetchImpl, signal }) {
+  if (previous?.calendarId) {
+    const removed = await syncBookmarksToCalendar({
+      token, sessions: [], eventConfig, previous, fetchImpl, signal, replaceMissing: false,
+    });
+    const left = removed ? removed.failed + removed.unconfirmed : 0;
+    if (left > 0) return left;
+  }
+  signal?.throwIfAborted();
+  await (fetchImpl ?? fetch)(REVOKE, {
+    method: 'POST', mode: 'no-cors', signal, body: new URLSearchParams({ token }),
+  });
+  return 0;
 }

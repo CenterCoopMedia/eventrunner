@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   support access. The same identities receive permanent Editor access to the client Firebase/GCP
   project, separate from the site's Access controls. Onboarding and privacy text disclose both
   access levels (#837).
+- **Disconnect Google Calendar** on My schedule. It states how many sessions it will remove,
+  removes only the events the site added, and asks Google to end access. If a session could not
+  be removed, it says so and stays connected for a retry (#548).
 - The post composer and thread view of the private feed (#511). An approved attendee or a speaker
   writes a post on the Attendees page and replies on the post's thread page
   (`/attendees/posts/:postId`); a staff grant alone reads, reports and removes but cannot post. A

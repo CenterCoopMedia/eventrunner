@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import AuthContext from '../../contexts/AuthContext.jsx';
 import CalendarSyncCard from './CalendarSyncCard.jsx';
@@ -164,4 +164,156 @@ it('aborts pending work on account change and obtains a separate grant and calen
   expect(readCalendarId(other)).toBe('c1');
   expect(localStorage.length).toBe(2);
   unmount();
+});
+
+describe('disconnect', () => {
+  const REVOKE = 'https://oauth2.googleapis.com/revoke';
+  const own = { id: 'mine', summary: 'Dinner with friends', status: 'confirmed' };
+  let revoked;
+  let revokeFails;
+  // The revocation endpoint answers no-cors: opaque, or a network failure.
+  const network = async (url, init) => {
+    if (url !== REVOKE) return provider.fetchImpl(url, init);
+    if (revokeFails) throw new TypeError('Failed to fetch');
+    revoked.push({ mode: init.mode, token: init.body.get('token'), left: provider.live().map((event) => event.id) });
+    return Response.error();
+  };
+  beforeEach(() => {
+    revoked = [];
+    revokeFails = false;
+    provider = calendarProvider([own]);
+    vi.stubGlobal('fetch', network);
+  });
+  const button = () => screen.getByRole('button', { name: 'Disconnect Google Calendar' });
+  const ask = async () => { fireEvent.click(button()); await screen.findByRole('button', { name: 'Stay connected' }); };
+  const confirm = (name) => fireEvent.click(screen.getByRole('button', { name }));
+  const REMOVE_ONE = 'Remove 1 session from your Google Calendar and disconnect';
+  const synced = async (sessions) => {
+    const view = render(card(sessions));
+    start();
+    await screen.findByText(/Your calendar is up to date/);
+    return view;
+  };
+
+  it('states the count, removes only the synced sessions, then ends access, and stays disconnected when bookmarks change', async () => {
+    const { rerender } = await synced([calendarSession, { ...calendarSession, id: 's2' }]);
+    await ask();
+    expect(screen.getByRole('status')).toHaveTextContent('This removes 2 sessions from your Google Calendar');
+    expect(screen.getByRole('status')).toHaveFocus();
+    expect(provider.live()).toHaveLength(3);
+    confirm('Remove 2 sessions from your Google Calendar and disconnect');
+    await screen.findByText(/We asked Google to end access/);
+    expect(revoked).toEqual([{ mode: 'no-cors', token: 'synthetic-access', left: ['mine'] }]);
+    expect(provider.live()).toEqual([own]);
+    expect(localStorage.length).toBe(0);
+    expect(screen.queryByRole('button', { name: /disconnect/i })).toBeNull();
+    expect(screen.getByRole('status')).toHaveFocus();
+    expect(screen.getByRole('link', { name: /your Google account/ })).toHaveAttribute('href', 'https://myaccount.google.com/connections');
+    const calls = provider.calls.length;
+    rerender(card([{ ...calendarSession, title: 'Changed title' }]));
+    await act(async () => {});
+    expect(provider.calls).toHaveLength(calls);
+    expect(auth.grant).toHaveBeenCalledTimes(1);
+  });
+
+  it('is offered after a reload, counts older events without the owner marker, and is absent once disconnected', async () => {
+    provider = calendarProvider([own, { id: 'old', status: 'confirmed', extendedProperties: { private: { 'eventrunner/sessionId': 's9' } } }]);
+    const first = render(card());
+    await ask();
+    confirm(REMOVE_ONE);
+    await screen.findByText(/We asked Google to end access/);
+    expect(provider.live()).toEqual([own]);
+    expect(auth.grant).toHaveBeenCalledTimes(1);
+    first.unmount();
+    render(card());
+    expect(screen.queryByRole('button', { name: /disconnect/i })).toBeNull();
+  });
+
+  it('holds a bookmark change while asking, and catches up when the attendee stays connected', async () => {
+    const { rerender } = await synced();
+    await ask();
+    rerender(card([{ ...calendarSession, title: 'Changed title' }]));
+    await act(async () => {});
+    expect(provider.live().some((event) => event.summary === 'Changed title')).toBe(false);
+    confirm('Stay connected');
+    expect(button()).toHaveFocus();
+    await waitFor(() => expect(provider.live().some((event) => event.summary === 'Changed title')).toBe(true));
+    expect(revoked).toHaveLength(0);
+    expect(auth.grant).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps syncing bookmark changes when the count could not be read', async () => {
+    const { rerender } = await synced();
+    vi.stubGlobal('fetch', async () => calendarResponse(503));
+    fireEvent.click(button());
+    await screen.findByText(/could not be disconnected/);
+    vi.stubGlobal('fetch', network);
+    rerender(card([{ ...calendarSession, title: 'Changed title' }]));
+    await screen.findByText(/Your calendar is up to date/);
+    expect(provider.live().some((event) => event.summary === 'Changed title')).toBe(true);
+    expect(auth.grant).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the connection when the grant is refused', async () => {
+    auth.grant.mockRejectedValueOnce({ code: 'auth/popup-closed-by-user' });
+    render(card());
+    fireEvent.click(button());
+    await screen.findByText(/nothing was disconnected/);
+    expect(button()).toBeInTheDocument();
+    expect(readCalendarId(calendarUser)).toBe('c1');
+    expect(provider.calls).toHaveLength(0);
+    expect(revoked).toHaveLength(0);
+  });
+
+  it('says how many sessions could not be removed, keeps access, and finishes on a retry', async () => {
+    await synced([calendarSession, { ...calendarSession, id: 's2' }]);
+    const stuck = provider.live().find((event) => event.id !== 'mine').id;
+    provider.failures.set(`DELETE /calendar/v3/calendars/c1/events/${stuck}`, 500);
+    await ask();
+    confirm(/^Remove 2 sessions/);
+    await screen.findByText(/1 session could not be removed/);
+    expect(screen.getByRole('status')).toHaveFocus();
+    expect(revoked).toHaveLength(0);
+    expect(readCalendarId(calendarUser)).toBe('c1');
+    provider.failures.clear();
+    await ask();
+    confirm(REMOVE_ONE);
+    await screen.findByText(/We asked Google to end access/);
+    expect(revoked).toHaveLength(1);
+    expect(provider.live()).toEqual([own]);
+    expect(auth.grant).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the control when Google cannot be reached to end access', async () => {
+    revokeFails = true;
+    render(card());
+    await ask();
+    expect(screen.getByRole('status')).toHaveTextContent('There are no sessions to remove');
+    confirm('Disconnect');
+    await screen.findByText(/could not be disconnected/);
+    expect(button()).toBeInTheDocument();
+    expect(readCalendarId(calendarUser)).toBe('c1');
+  });
+
+  it('ends access without creating a calendar when the attendee already deleted it at Google', async () => {
+    vi.stubGlobal('fetch', async (url, init) => (url === REVOKE ? network(url, init)
+      : init.method === 'GET' ? calendarResponse(404) : provider.fetchImpl(url, init)));
+    render(card());
+    await ask();
+    confirm('Disconnect');
+    await screen.findByText(/We asked Google to end access/);
+    expect(revoked).toHaveLength(1);
+    expect(provider.calls).toHaveLength(0);
+  });
+
+  it('runs one pass for a repeated click', async () => {
+    await synced();
+    await ask();
+    const remove = screen.getByRole('button', { name: REMOVE_ONE });
+    fireEvent.click(remove);
+    fireEvent.click(remove);
+    await screen.findByText(/We asked Google to end access/);
+    expect(revoked).toHaveLength(1);
+    expect(provider.calls.filter((call) => call.method === 'DELETE')).toHaveLength(1);
+  });
 });
