@@ -632,12 +632,12 @@ describe('AdminEmailLog', () => {
     expect(listCalls().slice(1)).toEqual([{ limit: 25, cursor }, { limit: 25, cursor }]);
   });
 
-  it('reads "Searching…" with aria-busy while a search runs, and never disables the button first', async () => {
+  it('reads "Searching the log…" with aria-busy while a search runs, and never disables the button first', async () => {
     await renderPage('/admin/email-log', { lists: [{ rows: ROWS, nextCursor: null, scanned: 5 }, null] });
     const button = screen.getByRole('button', { name: 'Search' });
     expect(button).not.toBeDisabled();
     fireEvent.click(button);
-    expect(button).toHaveTextContent('Searching…');
+    expect(button).toHaveTextContent('Searching the log…');
     expect(button).toHaveAttribute('aria-busy', 'true');
     expect(button).not.toBeDisabled();
     // The rows stay while the search runs.

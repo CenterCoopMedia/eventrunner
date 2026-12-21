@@ -348,7 +348,7 @@ export default function AdminRecordImport() {
                 aria-busy={busy === 'preview' ? 'true' : undefined}
                 aria-disabled={busy ? 'true' : undefined}
               >
-                <BusyLabel busy={busy === 'preview'} pending="Checking…">Preview import</BusyLabel>
+                <BusyLabel busy={busy === 'preview'} pending="Checking the file…">Preview import</BusyLabel>
               </button>
             </div>
           </div>
@@ -390,7 +390,7 @@ export default function AdminRecordImport() {
                       aria-busy={busy === 'import' ? 'true' : undefined}
                       aria-disabled={busy ? 'true' : undefined}
                     >
-                      <BusyLabel busy={busy === 'import'} pending="Importing…">
+                      <BusyLabel busy={busy === 'import'} pending="Importing records…">
                         {`Import ${writes} ${writes === 1 ? type.noun : type.plural}${type.asDrafts === false ? '' : ' as drafts'}`}
                       </BusyLabel>
                     </button>

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PITCH_COLUMNS, PITCH_IMPORT_FIELDS, inspectPitchCsv, readPitchCsv } from '../pitchCsv.js';
 import { guessMapping } from '../recordImport.js';
 import { Panel, SaveStatus, TextField, SelectField, CheckboxField, ServerErrorSummary, primaryButtonClass } from './formControls.jsx';
+import BusyLabel from '../../components/BusyLabel.jsx';
 
 const MATCH_HINTS = {
   externalId: 'Keep the original ID from the source form. Never use a new ID for a retry.',
@@ -118,7 +119,7 @@ export default function ImportPitches({ call }) {
           {readyToImport ? <CheckboxField help="Confirm the original form gives permission to use these proposals and presenter details." label="I reviewed these proposals and verified consent in the source form" checked={reviewed} onChange={setReviewed} /> : null}
         </> : null}
       </fieldset>
-      {readyToImport ? <button className={primaryButtonClass} disabled={busy || !reviewed}>{busy ? 'Importing…' : 'Import reviewed proposals'}</button> : null}
+      {readyToImport ? <button className={primaryButtonClass} disabled={busy || !reviewed}><BusyLabel busy={busy} pending="Importing proposals…">Import reviewed proposals</BusyLabel></button> : null}
       {file && !readyToImport ? <button className={primaryButtonClass} disabled={busy || reading}>Review proposals</button> : null}
       {result ? <SaveStatus message={result} /> : null}
     </form>

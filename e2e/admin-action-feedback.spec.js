@@ -100,7 +100,7 @@ test('long CMS pages keep save and row outcomes with the action at desktop and p
       expect(await request).toEqual({
         collection: 'cmsContent', docIds: [blocks.at(-1).id], reviewedAt: { cmsContent: { [blocks.at(-1).id]: null } },
       });
-      await expect(row.getByRole('button', { name: 'Publishing…' })).toHaveAttribute('aria-busy', 'true');
+      await expect(row.getByRole('button', { name: 'Publishing the block…' })).toHaveAttribute('aria-busy', 'true');
       await expect(row.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
       release();
       const result = row.getByRole('alert');

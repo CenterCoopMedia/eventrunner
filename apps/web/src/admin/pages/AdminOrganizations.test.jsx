@@ -374,14 +374,14 @@ describe('the organizations list, while a publish runs', () => {
     const resume = await screen.findByRole('button', { name: 'Resume publish' });
     expect(resume).not.toHaveAttribute('aria-busy');
     fireEvent.click(resume);
-    const resuming = await screen.findByRole('button', { name: 'Resuming…' });
+    const resuming = await screen.findByRole('button', { name: 'Resuming the publish…' });
     expect(resuming).toHaveAttribute('aria-busy', 'true');
     await act(async () => finish(published(['tide-media', 'new-grant'])));
 
     const publishAll = await screen.findByRole('button', { name: 'Publish all (2)' });
     expect(publishAll).not.toHaveAttribute('aria-busy');
     fireEvent.click(publishAll);
-    const publishing = await screen.findByRole('button', { name: 'Publishing…' });
+    const publishing = await screen.findByRole('button', { name: 'Publishing organizations…' });
     expect(publishing).toHaveAttribute('aria-busy', 'true');
     await act(async () => finish(published(['tide-media', 'new-grant'])));
   });

@@ -113,7 +113,7 @@ export default function AdminWebAddress() {
                   {status.state !== 'done' ? (
                     <div>
                       <button type="button" className={secondaryButtonClass} onClick={check} aria-busy={busy === 'check' ? 'true' : undefined} aria-disabled={busy ? 'true' : undefined}>
-                        <BusyLabel busy={busy === 'check'} pending="Checking…">Check now</BusyLabel>
+                        <BusyLabel busy={busy === 'check'} pending="Checking the address…">Check now</BusyLabel>
                       </button>
                     </div>
                   ) : null}

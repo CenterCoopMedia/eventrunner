@@ -164,7 +164,7 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
                   {code.used === 0 ? (
                     <DestructiveConfirm
                       trigger={`Delete ${code.code}`} triggerIcon="delete"
-                      title={`Delete ${code.code}?`} confirmLabel="Delete code" busy={busy} busyLabel="Deleting…"
+                      title={`Delete ${code.code}?`} confirmLabel="Delete code" busy={busy} busyLabel="Deleting the code…"
                       consequence="Attendees can no longer use this code." permanence="This cannot be undone."
                       onConfirm={() => run({ action: 'deletePromoCode', code: code.code, expectedVersion: code.confirmationVersion })}
                     />

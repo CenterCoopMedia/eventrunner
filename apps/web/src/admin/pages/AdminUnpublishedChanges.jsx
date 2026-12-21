@@ -63,6 +63,7 @@ import '../components/draftRows.css';
 import RunRow from '../components/PublishRunRow.jsx';
 import PublishRunProgress from '../components/PublishRunProgress.jsx';
 import { reviewedAtOfGroups } from '../publishStamps.js';
+import BusyLabel from '../../components/BusyLabel.jsx';
 
 /** cmsPublish takes at most this many ids for one collection (publish.cjs MAX_DOC_IDS). */
 const MAX_COLLECTION_IDS = 2000;
@@ -173,7 +174,7 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
           {...controlProps(key, secondaryButtonClass, tooMany)}
           aria-describedby={tooMany ? whyId : undefined}
         >
-          {busyKey === key ? 'Publishing…' : `Publish ${countWords(choice, rows.length)}`}
+          <BusyLabel busy={busyKey === key} measured pending="Publishing the changes…">{`Publish ${countWords(choice, rows.length)}`}</BusyLabel>
         </button>
       ) : null}
     >
@@ -523,7 +524,7 @@ export default function AdminUnpublishedChanges() {
           <>
             {ready && total > 0 ? (
               <button type="button" {...controlProps('all', primaryButtonClass)}>
-                {busyKey === 'all' ? 'Publishing…' : `Publish all (${total})`}
+                <BusyLabel busy={busyKey === 'all'} measured pending="Publishing all changes…">{`Publish all (${total})`}</BusyLabel>
               </button>
             ) : null}
             {ready && comingSoon ? (

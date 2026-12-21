@@ -51,6 +51,7 @@ import RecordList from '../components/RecordList.jsx';
 import '../components/draftRows.css';
 import AdminUpdateEditor from './AdminUpdateEditor.jsx';
 import { reviewedAt } from '../publishStamps.js';
+import BusyLabel from '../../components/BusyLabel.jsx';
 
 const titleOf = (row) => row.current?.title || 'Untitled update';
 /** Null when the update has no date; the list sorts those last. */
@@ -166,7 +167,7 @@ export default function AdminUpdatesList({ creating = false }) {
                 aria-disabled={publishing !== null || undefined}
                 aria-busy={publishing === 'resume' || undefined}
               >
-                {publishing === 'resume' ? 'Resuming…' : 'Resume publish'}
+                <BusyLabel busy={publishing === 'resume'} measured pending="Resuming the publish…">Resume publish</BusyLabel>
               </button>
             ) : null}
             {/* Always here, so the title row does not move when the drafts
@@ -178,7 +179,7 @@ export default function AdminUpdatesList({ creating = false }) {
               aria-disabled={publishing !== null || undefined}
               aria-busy={publishing === 'all' || undefined}
             >
-              {publishing === 'all' ? 'Publishing…' : `Publish all (${dirtyIds.length})`}
+              <BusyLabel busy={publishing === 'all'} measured pending="Publishing updates…">{`Publish all (${dirtyIds.length})`}</BusyLabel>
             </button>
             {writeLink}
           </>

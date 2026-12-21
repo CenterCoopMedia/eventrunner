@@ -335,7 +335,7 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
               consequence={`The saved wording is deleted and every later ${title.toLowerCase()} email uses the shipped wording.`}
               permanence="This cannot be undone."
               busy={busy === 'reset'}
-              busyLabel="Deleting…"
+              busyLabel="Deleting the wording…"
               onConfirm={reset}
             />
           ) : null}

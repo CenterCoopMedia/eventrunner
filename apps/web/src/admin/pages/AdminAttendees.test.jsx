@@ -204,7 +204,7 @@ describe('AdminAttendees', () => {
       uid: 'uid-ada',
       badge: 'News nerd',
     });
-    expect(panel.getByRole('button', { name: 'Removing…' })).toBeDisabled();
+    expect(panel.getByRole('button', { name: 'Removing the badge…' })).toBeDisabled();
 
     await act(async () => { finish({ ok: true }); });
     expect(showToastMock).toHaveBeenCalledWith('Custom badge removed.');
@@ -636,7 +636,7 @@ describe('AdminAttendees record and delete', () => {
     let finish;
     callMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     fireEvent.click(screen.getByRole('button', { name: 'Try the delete again' }));
-    const busy = screen.getByRole('button', { name: 'Deleting…' });
+    const busy = screen.getByRole('button', { name: 'Deleting the attendee…' });
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute('aria-busy', 'true');
     await act(async () => { finish({ ok: true, uid: 'uid-ada', removed: {} }); });

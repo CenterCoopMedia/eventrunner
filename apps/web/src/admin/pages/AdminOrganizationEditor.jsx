@@ -534,7 +534,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
               triggerIcon="delete"
               title={`Delete ${form.name || 'Unnamed organization'}`}
               confirmLabel="Delete this organization"
-              busyLabel="Deleting…"
+              busyLabel="Deleting the organization…"
               busy={action === 'delete'}
               disabled={saving}
               consequence="The live organization and its draft are removed. Its page address is free again. The logo stays in the media library. Its representatives lose access, and an edit waiting for review is removed."

@@ -28,6 +28,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from './formControls.jsx';
+import BusyLabel from '../../components/BusyLabel.jsx';
 
 const ENDPOINT = 'organizationRepresentatives';
 
@@ -149,13 +150,13 @@ function EditReview({ organizationId, request, current, draftSavedAt, isUnsaved,
             disabled={unsaved.length > 0}
             aria-busy={busy === 'apply' || undefined}
           >
-            {busy === 'apply' ? 'Applying…' : 'Apply to draft'}
+            <BusyLabel busy={busy === 'apply'} pending="Applying the edit…">Apply to draft</BusyLabel>
           </button>
           <DestructiveConfirm
             trigger="Discard this edit"
             title={`Discard the edit from ${sender}`}
             confirmLabel="Discard this edit"
-            busyLabel="Discarding…"
+            busyLabel="Discarding the edit…"
             busy={busy === 'discard'}
             consequence="The edit is removed and the organization does not change. The representative keeps access and can send a new edit."
             permanence="This cannot be undone."
@@ -240,7 +241,7 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
                 trigger={`Remove ${grant.email ?? 'Unnamed representative'}`}
                 triggerIcon="remove"
                 confirmLabel="Remove access"
-                busyLabel="Removing…"
+                busyLabel="Removing access…"
                 busy={busy === grant.id}
                 consequence={`This account can no longer edit this organization.${
                   request?.submittedByUid === (grant.uid ?? grant.id) ? ' Their edit waiting for review is discarded.' : ''
@@ -264,7 +265,7 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
           />
         </div>
         <button type="submit" className={secondaryButtonClass} aria-busy={busy === 'add' || undefined}>
-          {busy === 'add' ? 'Adding…' : 'Add representative'}
+          <BusyLabel busy={busy === 'add'} pending="Adding the representative…">Add representative</BusyLabel>
         </button>
       </form>
     </>
@@ -296,7 +297,7 @@ export default function OrganizationRepresentatives({
         <Notice
           tone="caution"
           message={listenerFailed === 'behind'
-            ? `${CATCH_UP_MESSAGE} Reconnecting…`
+            ? `${CATCH_UP_MESSAGE} Reconnecting to the list…`
             : 'The representative list did not refresh. Reconnecting…'}
         />
       ) : null}

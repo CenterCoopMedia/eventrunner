@@ -129,7 +129,7 @@ function ReportedPost({ postId, reports, call, onAccessDenied }) {
               permanence="This cannot be undone."
               onConfirm={remove}
               busy={busy}
-              busyLabel="Removing…"
+              busyLabel="Removing the post…"
             />
           </div>
         ) : null}

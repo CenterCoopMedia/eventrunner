@@ -880,7 +880,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
               triggerIcon="delete"
               title={`Delete ${form.title || 'this session'}`}
               confirmLabel="Delete this session"
-              busyLabel="Deleting…"
+              busyLabel="Deleting the session…"
               busy={action === 'delete'}
               disabled={saving}
               consequence="The live session and its draft are removed. A session that others are part of cannot be deleted until they are moved."

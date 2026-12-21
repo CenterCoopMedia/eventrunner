@@ -134,7 +134,7 @@ function MarkPaidForm({ timeZone, busy, onSubmit, onCancel }) {
       />
       <div className="flex flex-wrap items-center gap-xs">
         <button type="button" className={primaryButtonClass} disabled={busy} aria-busy={busy || undefined} onClick={submit}>
-          {busy ? 'Recording…' : 'Record payment'}
+          <BusyLabel busy={busy} pending="Recording the payment…">Record payment</BusyLabel>
         </button>
         <button type="button" className={secondaryButtonClass} disabled={busy} onClick={onCancel}>
           Cancel
@@ -202,7 +202,7 @@ function ReasonForm({ title, explanation, label, hint, maxLength, validate, conf
       />
       <div className="flex flex-wrap items-center gap-xs">
         <button type="button" className={alarm ? dangerButtonClass : primaryButtonClass} disabled={busy} aria-busy={busy || undefined} onClick={submit}>
-          {busy ? busyLabel : confirmLabel}
+          <BusyLabel busy={busy} pending={busyLabel}>{confirmLabel}</BusyLabel>
         </button>
         <button type="button" className={secondaryButtonClass} disabled={busy} onClick={onCancel}>
           Keep it
@@ -351,7 +351,7 @@ export default function InvoiceRecord({
           ) : null}
           <button type="button" className={`${secondaryButtonClass} inline-flex items-center gap-xs`} disabled={busy !== null} aria-busy={busy === 'duplicate' || undefined} onClick={onDuplicate}>
             <AdminIcon name="copy" />
-            <BusyLabel busy={busy === 'duplicate'} pending="Duplicating…">Duplicate as a new draft</BusyLabel>
+            <BusyLabel busy={busy === 'duplicate'} pending="Duplicating the invoice…">Duplicate as a new draft</BusyLabel>
           </button>
           {status === 'paid' && canReopen && open !== 'reopen' ? (
             <button type="button" className={secondaryButtonClass} disabled={busy !== null} onClick={() => setOpen('reopen')}>
@@ -404,7 +404,7 @@ export default function InvoiceRecord({
             maxLength={INVOICE_LIMITS.voidReason}
             validate={validateVoidReason}
             confirmLabel={`Void ${invoice.number}`}
-            busyLabel="Voiding…"
+            busyLabel="Voiding the invoice…"
             errorTitle="The invoice was not voided"
             busy={busy === 'void'}
             onCancel={() => setOpen(null)}
@@ -424,7 +424,7 @@ export default function InvoiceRecord({
             maxLength={INVOICE_LIMITS.reopenReason}
             validate={validateReopenReason}
             confirmLabel={`Reopen ${invoice.number}`}
-            busyLabel="Reopening…"
+            busyLabel="Reopening the invoice…"
             errorTitle="The invoice was not reopened"
             busy={busy === 'reopen'}
             onCancel={() => setOpen(null)}

@@ -327,7 +327,7 @@ export default function AssetModal({
               triggerIcon="delete"
               title="Delete a file that is in use"
               confirmLabel="Delete this file anyway"
-              busyLabel="Deleting…"
+              busyLabel="Deleting the file…"
               busy={busy}
               disabled={busy || references === null || usageError}
               consequence={`This file is deleted, and the ${
@@ -344,7 +344,7 @@ export default function AssetModal({
               triggerIcon="delete"
               title="Delete this file"
               confirmLabel="Delete this file"
-              busyLabel="Deleting…"
+              busyLabel="Deleting the file…"
               busy={busy}
               disabled={busy || references === null || usageError}
               consequence="This file is deleted from your event and the media library."

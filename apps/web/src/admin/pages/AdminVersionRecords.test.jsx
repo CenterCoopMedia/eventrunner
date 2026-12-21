@@ -388,7 +388,7 @@ describe('removed records', () => {
     let finish;
     readVersions.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(screen.getByRole('button', { name: 'Checking…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Checking the history…' })).toBeDisabled();
     expect(readVersions).toHaveBeenCalledTimes(3);
     readVersions.mockResolvedValueOnce({ entries: [], nextCursor: null });
     fireEvent.change(screen.getByRole('combobox', { name: 'Content type' }), { target: { value: 'cmsUpdates' } });

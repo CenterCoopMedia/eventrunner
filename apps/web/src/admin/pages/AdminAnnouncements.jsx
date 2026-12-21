@@ -413,7 +413,7 @@ export default function AdminAnnouncements() {
                         triggerIcon="delete"
                         title="Remove this announcement"
                         confirmLabel="Remove this announcement"
-                        busyLabel="Removing…"
+                        busyLabel="Removing the announcement…"
                         busy={deletingId === row.id}
                         disabled={saving || deletingId === row.id}
                         consequence="The announcement disappears from the public site."

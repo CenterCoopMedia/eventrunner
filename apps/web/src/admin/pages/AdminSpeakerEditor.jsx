@@ -564,7 +564,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
               triggerIcon="delete"
               title={`Delete ${form.firstName} ${form.lastName}`.trim()}
               confirmLabel="Delete this speaker"
-              busyLabel="Deleting…"
+              busyLabel="Deleting the speaker…"
               busy={action === 'delete'}
               disabled={saving}
               consequence="The speaker record goes, and every session that references them is unlinked. Their profile disappears from the public directory. Their invitation records are also deleted."
@@ -582,7 +582,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
                 <DestructiveConfirm
                   trigger="Mark this speaker removed"
                   confirmLabel="Mark this speaker removed"
-                  busyLabel="Marking…"
+                  busyLabel="Marking as removed…"
                   busy={action === 'delete'}
                   disabled={saving}
                   consequence="The record stays and keeps every field. The speaker listing disappears from the public directory and from every public surface, and the sessions that reference them are left alone. The person keeps their attendee account. Setting the speaker back to Draft gives their speaker access back without a new invitation."

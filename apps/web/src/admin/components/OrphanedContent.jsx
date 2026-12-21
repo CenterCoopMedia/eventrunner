@@ -22,7 +22,7 @@ const recoveryCopy = {
     draftOnly: 'You can move this block here as a draft.',
     savedEdits: 'Publishing now moves the published version. Its saved changes stay in a draft.',
     publishesDraft: 'Publishing now uses the saved draft.',
-    moving: 'Moving…', moveDraft: 'Move as draft', movePublish: 'Move and publish',
+    moving: 'Moving the block…', moveDraft: 'Move as draft', movePublish: 'Move and publish',
     movedDraft: (title) => <>Moved “{title}” as a draft.</>,
     movedPublish: (title) => <>Moved “{title}” and published the block.</>,
     publishPage: 'Publish the page to show this section.',
@@ -39,7 +39,7 @@ const recoveryCopy = {
     draftOnly: 'Puedes mover este bloque aquí como borrador.',
     savedEdits: 'Si publicas ahora, se mueve la versión publicada. Los cambios guardados quedan en un borrador.',
     publishesDraft: 'Si publicas ahora, se usa el borrador guardado.',
-    moving: 'Moviendo…', moveDraft: 'Mover como borrador', movePublish: 'Mover y publicar',
+    moving: 'Moviendo el bloque…', moveDraft: 'Mover como borrador', movePublish: 'Mover y publicar',
     movedDraft: (title) => <>Se movió «{title}» como borrador.</>,
     movedPublish: (title) => <>Se movió y publicó el bloque «{title}».</>,
     publishPage: 'Publica la página para mostrar esta sección.',
@@ -130,6 +130,7 @@ function RecoveryRow({ row, destinations, copy, onMoved }) {
               </p>
             ) : null}
             {error ? <Notice tone="error" message={<span lang="en">{error}</span>} /> : null}
+            {/* BusyLabel's late words are English; this section is bilingual, so it keeps its own named pending words. */}
             <div className="flex flex-wrap gap-xs">
               <button type="submit" value="draft" className={secondaryButtonClass} disabled={busy || !target?.canDraft}>
                 {busyAction === 'draft' ? copy.moving : copy.moveDraft}

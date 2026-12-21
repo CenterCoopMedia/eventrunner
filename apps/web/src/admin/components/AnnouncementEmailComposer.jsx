@@ -839,7 +839,7 @@ export default function AnnouncementEmailComposer() {
               ) : null}
               <div className="flex flex-wrap gap-xs">
                 <button type="submit" className={primaryButtonClass} aria-busy={busy === 'preview' ? 'true' : undefined}>
-                  {busy === 'preview' ? 'Preparing…' : 'Preview'}
+                  <BusyLabel busy={busy === 'preview'} pending="Preparing the preview…">Preview</BusyLabel>
                 </button>
               </div>
             </form>
@@ -1039,7 +1039,7 @@ export default function AnnouncementEmailComposer() {
           />
           <div>
             <button type="submit" className={secondaryButtonClass} aria-busy={restoring ? 'true' : undefined}>
-              {restoring ? 'Restoring…' : 'Restore address'}
+              <BusyLabel busy={restoring} pending="Restoring the address…">Restore address</BusyLabel>
             </button>
           </div>
         </form>
