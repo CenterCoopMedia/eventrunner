@@ -150,7 +150,7 @@ describe('buildGridRows', () => {
 describe('roomColumns', () => {
   const event = { venue: { places: [
     { id: 'hall', name: 'Main hall' }, { id: 'lab', name: 'Lab' }, { id: 'unused', name: 'Attic' },
-    { id: 'east', name: 'Studio' }, { id: 'west', name: 'Studio' },
+    { id: 'east', name: 'Studio', floor: 'First floor' }, { id: 'west', name: 'Studio', floor: 'Second floor' },
   ] } };
 
   it('lists the rooms the day uses, configured places first in the organizer’s order', () => {
@@ -169,6 +169,8 @@ describe('roomColumns', () => {
     const west = session('d', { placeId: 'west', location: 'Studio' });
     const { columns } = roomColumns([typed, hall, east, west], event);
     expect(columns.map((column) => column.id)).toEqual(['place:hall', 'place:east', 'place:west', 'text:main hall']);
+    expect(columns.map((column) => column.name)).toEqual(['Main hall', 'Studio, First floor', 'Studio, Second floor', 'Main hall']);
+    expect(roomColumns([east], event).columns[0].name).toBe('Studio');
   });
 
   it('gives a calling point in another room its own place and time, naming its parent', () => {

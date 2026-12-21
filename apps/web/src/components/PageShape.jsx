@@ -188,8 +188,8 @@ function ScheduleShape({ status }) {
                   <thead>
                     <tr>
                       <th className="schedule-grid__corner" />
-                      {heads.map((label) => (
-                        <th key={label} className="schedule-grid__head"><span className="touch-target inline-flex w-full items-center"><Label text={label} /></span></th>
+                      {heads.map((label, index) => (
+                        <th key={index} className="schedule-grid__head"><span className="touch-target inline-flex w-full items-center"><Label text={label} /></span></th>
                       ))}
                     </tr>
                   </thead>

@@ -72,7 +72,7 @@ export function trackColumns(tracks) {
  * organizer's own wording and is never matched against place names
  * (shared/venue), so a session with only that text gets the column of its
  * text. Recorded places keep the organizer's order; the rest follow in the
- * order the day meets them.
+ * order the day meets them. Two places with one name carry their floors.
  *
  * @param {object[]} sessions one day's sessions, calling points included
  * @param {object|null} eventConfig
@@ -93,11 +93,16 @@ export function roomColumns(sessions, eventConfig) {
     const id = columnOf(session);
     if (id && !used.has(id)) used.set(id, session.location?.trim());
   }
+  const rooms = places.filter((place) => used.has(`place:${place.id}`));
+  const nameOf = (place) => {
+    const name = place.name.trim();
+    const floor = typeof place.floor === 'string' ? place.floor.trim() : '';
+    const shared = rooms.some((other) => other !== place && other.name.trim() === name);
+    return shared && floor ? `${name}, ${floor}` : name;
+  };
   return {
     columns: [
-      ...places
-        .filter((place) => used.has(`place:${place.id}`))
-        .map((place) => ({ id: `place:${place.id}`, name: place.name.trim() })),
+      ...rooms.map((place) => ({ id: `place:${place.id}`, name: nameOf(place) })),
       ...[...used].filter(([id]) => id.startsWith('text:')).map(([id, name]) => ({ id, name })),
     ],
     columnOf,
