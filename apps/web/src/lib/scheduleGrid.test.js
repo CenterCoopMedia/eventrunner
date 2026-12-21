@@ -5,7 +5,7 @@
 // the ones the write path now refuses — a renderer meets what is already
 // stored, not what the validator would accept today.
 import { describe, expect, it } from 'vitest';
-import { buildGridRows, resolveTracks, roomColumns, trackColumns, withCallingPoints } from './scheduleGrid.js';
+import { buildGridRows, resolveTracks, roomColumns, roomEntries, trackColumns, withCallingPoints } from './scheduleGrid.js';
 
 const session = (id, fields = {}) => ({
   id,
@@ -162,13 +162,25 @@ describe('roomColumns', () => {
     expect(columns.map((column) => column.name)).toEqual(['Main hall', 'Lab', 'Garden']);
   });
 
-  it('joins a typed room name to its configured place, and never merges two places of one name', () => {
-    const typed = session('a', { location: ' main HALL ' });
-    const east = session('b', { placeId: 'east', location: 'Studio' });
-    const west = session('c', { placeId: 'west', location: 'Studio' });
-    const { columns, columnOf } = roomColumns([typed, east, west], event);
-    expect(columnOf(typed)).toBe('place:hall');
-    expect(columns.map((column) => column.id)).toEqual(['place:hall', 'place:east', 'place:west']);
+  it('tells places apart by id, and never matches location text to a place name', () => {
+    const typed = session('a', { location: 'Main hall' });
+    const hall = session('b', { placeId: 'hall', location: 'Main hall, second floor' });
+    const east = session('c', { placeId: 'east', location: 'Studio' });
+    const west = session('d', { placeId: 'west', location: 'Studio' });
+    const { columns } = roomColumns([typed, hall, east, west], event);
+    expect(columns.map((column) => column.id)).toEqual(['place:hall', 'place:east', 'place:west', 'text:main hall']);
+  });
+
+  it('gives a calling point in another room its own place and time, naming its parent', () => {
+    const parent = session('parent', { placeId: 'hall' });
+    const near = session('near', { startTime: '09:10' });
+    const away = session('away', { startTime: '09:30', placeId: 'lab' });
+    const next = session('next', { startTime: '09:20', placeId: 'hall' });
+    const { columnOf } = roomColumns([parent, near, away, next], event);
+    const placed = roomEntries([{ session: parent, children: [near, away] }, { session: next, children: [] }], columnOf);
+    expect(placed.map((entry) => entry.session.id)).toEqual(['parent', 'next', 'away']);
+    expect(placed[0].children).toEqual([near]);
+    expect(placed[2].parent).toBe(parent);
   });
 
   it('runs a session with no room across the width', () => {

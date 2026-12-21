@@ -100,7 +100,7 @@ describe('the schedule grid', () => {
     const table = screen.getByRole('table', { name: /day one, sessions by room/i });
     expect(within(table).getAllByRole('columnheader').map((th) => th.textContent))
       .toEqual(['Time', 'Main hall', 'Room A', 'Room B']);
-    const cell = container.querySelector('td[data-track="name:room b"] h3#money').closest('td');
+    const cell = container.querySelector('td[data-track="text:room b"] h3#money').closest('td');
     expect(cell).toHaveTextContent('B · Sustainability');
   });
 

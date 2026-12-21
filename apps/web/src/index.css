@@ -1111,12 +1111,20 @@
      columns, which is the column rule of a printed programme page. */
   .schedule-grid {
     inline-size: 100%;
-    /* A column never gets narrower than a title can be read in. Past that
-       the grid scrolls inside its own region. */
-    min-inline-size: calc(var(--schedule-time-width) + var(--schedule-columns) * 12rem);
     border-collapse: collapse;
     table-layout: fixed;
     line-height: var(--schedule-row-leading);
+  }
+  /* A column wide enough to read a title in. Past that the grid scrolls
+     inside its own region. The track grid on a wide page keeps fitting its
+     columns to the page. */
+  .schedule-grid--rooms {
+    min-inline-size: calc(var(--schedule-time-width) + var(--schedule-columns) * 12rem);
+  }
+  @media (max-width: 63.99rem) {
+    .schedule-grid {
+      min-inline-size: calc(var(--schedule-time-width) + var(--schedule-columns) * 12rem);
+    }
   }
   .schedule-grid__corner,
   .schedule-grid__time {

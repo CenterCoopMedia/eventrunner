@@ -68,13 +68,13 @@ export function trackColumns(tracks) {
 /**
  * The rooms one day uses as grid columns, and the column each session is in.
  *
- * Two places are told apart by their id, never by their name (shared/venue),
- * so a session that names a configured place joins that place's column. A
- * session with only a room name joins the one configured place of that name,
- * or the other sessions that typed the same name. Configured places keep
- * the organizer's order; the rest follow in the order the day meets them.
+ * A session's recorded place decides its room. The location text is the
+ * organizer's own wording and is never matched against place names
+ * (shared/venue), so a session with only that text gets the column of its
+ * text. Recorded places keep the organizer's order; the rest follow in the
+ * order the day meets them.
  *
- * @param {object[]} sessions one day's top-level sessions
+ * @param {object[]} sessions one day's sessions, calling points included
  * @param {object|null} eventConfig
  * @returns {{ columns: Array<{ id: string, name: string }>, columnOf: (session: object) => string|null }}
  */
@@ -83,13 +83,10 @@ export function roomColumns(sessions, eventConfig) {
   const places = (Array.isArray(stored) ? stored : []).filter(
     (place) => typeof place?.id === 'string' && typeof place.name === 'string' && place.name.trim(),
   );
-  const fold = (name) => name.trim().toLowerCase();
   const columnOf = (session) => {
-    const name = typeof session?.location === 'string' ? fold(session.location) : '';
     if (places.some((place) => place.id === session?.placeId)) return `place:${session.placeId}`;
-    const named = name ? places.filter((place) => fold(place.name) === name) : [];
-    if (named.length === 1) return `place:${named[0].id}`;
-    return name ? `name:${name}` : null;
+    const text = typeof session?.location === 'string' ? session.location.trim() : '';
+    return text ? `text:${text.toLowerCase()}` : null;
   };
   const used = new Map();
   for (const session of sessions) {
@@ -101,10 +98,31 @@ export function roomColumns(sessions, eventConfig) {
       ...places
         .filter((place) => used.has(`place:${place.id}`))
         .map((place) => ({ id: `place:${place.id}`, name: place.name.trim() })),
-      ...[...used].filter(([id]) => id.startsWith('name:')).map(([id, name]) => ({ id, name })),
+      ...[...used].filter(([id]) => id.startsWith('text:')).map(([id, name]) => ({ id, name })),
     ],
     columnOf,
   };
+}
+
+/**
+ * The entries a room grid places: a calling point in another room than its
+ * parent stands in its own room at its own time, and names its parent. One
+ * in the same room, or with no room of its own, stays under its parent.
+ *
+ * @param {Array<{ session: object, children: object[] }>} entries
+ * @param {(session: object) => string|null} columnOf from roomColumns
+ * @returns {Array<{ session: object, children: object[], parent?: object }>}
+ */
+export function roomEntries(entries, columnOf) {
+  const elsewhere = (entry) => (child) =>
+    columnOf(child) !== null && columnOf(child) !== columnOf(entry.session);
+  return entries
+    .flatMap((entry) => [
+      { ...entry, children: entry.children.filter((child) => !elsewhere(entry)(child)) },
+      ...entry.children.filter(elsewhere(entry))
+        .map((child) => ({ session: child, children: [], parent: entry.session })),
+    ])
+    .sort((a, b) => String(a.session.startTime ?? '').localeCompare(String(b.session.startTime ?? '')));
 }
 
 /**

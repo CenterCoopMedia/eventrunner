@@ -45,7 +45,7 @@ import SavedCount from './session/SavedCount.jsx';
 import SessionFormat from './session/SessionFormat.jsx';
 import SessionState from './session/SessionState.jsx';
 import RecordingLink, { sessionRecordingUrl } from './session/RecordingLink.jsx';
-import { buildGridRows, resolveTracks, roomColumns, trackColumns } from '../lib/scheduleGrid.js';
+import { buildGridRows, resolveTracks, roomColumns, roomEntries, trackColumns } from '../lib/scheduleGrid.js';
 import { formatSessionStart, formatSessionTimeRange } from '../lib/sessionTime.js';
 import { sessionStateOf } from '../lib/scheduleState.js';
 
@@ -63,17 +63,23 @@ import { sessionStateOf } from '../lib/scheduleState.js';
  * every desktop reader to the session page to find out whether a recording
  * existed at all.
  */
-function GridEntry({ entry, by, eventConfig, countsById, now }) {
+function GridEntry({ entry, room = null, eventConfig, countsById, now }) {
   const { language, text } = usePublicLanguage();
   const recordingUrl = sessionRecordingUrl(entry.session);
   const { search } = useLocation();
   const range = formatSessionTimeRange(eventConfig, entry.session, language);
-  // The column head already says one of the two, so the cell says the other.
-  const letter = String(entry.session.track ?? '').trim().toUpperCase();
-  const track = resolveTracks(eventConfig).find((one) => one.letter === letter);
-  const field = by === 'room'
-    ? { key: text('Track', 'Tema'), value: track ? `${track.letter} · ${track.name}` : null }
-    : { key: text('Place', 'Lugar'), value: entry.session.location };
+  // Under a room head the cell names the track, and the organizer's own
+  // location text wherever it says more than the head does.
+  const place = { key: text('Place', 'Lugar'), value: entry.session.location };
+  let fields = [place];
+  if (room !== null) {
+    const letter = String(entry.session.track ?? '').trim().toUpperCase();
+    const track = resolveTracks(eventConfig).find((one) => one.letter === letter);
+    fields = [
+      { key: text('Track', 'Tema'), value: track ? `${track.letter} · ${track.name}` : null },
+      ...(entry.session.location?.trim() !== room ? [place] : []),
+    ];
+  }
   return (
     <div className="schedule-grid__entry">
       <div className="flex flex-wrap items-baseline gap-x-sm gap-y-3xs">
@@ -89,6 +95,11 @@ function GridEntry({ entry, by, eventConfig, countsById, now }) {
         <SessionState state={sessionStateOf(eventConfig, entry.session, now)} />
         <SavedCount count={countsById?.get(entry.session.id)} />
       </div>
+      {entry.parent ? (
+        <p className="mt-3xs text-caption text-text-secondary">
+          {text(`Part of ${entry.parent.title}`, `Parte de ${entry.parent.title}`)}
+        </p>
+      ) : null}
       {range?.endLabel ? (
         <p className="mt-3xs font-mono text-caption text-text-secondary">
           {text('Ends ', 'Termina a las ')}
@@ -97,7 +108,7 @@ function GridEntry({ entry, by, eventConfig, countsById, now }) {
       ) : null}
       <SpecimenLabel
         className="mt-2xs"
-        fields={[field]}
+        fields={fields}
       />
       <CallingPoints
         scheduleAnchor
@@ -139,13 +150,13 @@ export default function ScheduleGrid({ day, entries, by = 'track', eventConfig, 
   const [focused, setFocused] = useState(null);
   const forward = focused ?? pinned;
   const axis = by === 'room'
-    ? roomColumns(entries.map((entry) => entry.session), eventConfig)
+    ? roomColumns(entries.flatMap((entry) => [entry.session, ...entry.children]), eventConfig)
     : trackColumns(resolveTracks(eventConfig));
   const { columns } = axis;
-  const rows = buildGridRows(entries, axis);
+  const rows = buildGridRows(by === 'room' ? roomEntries(entries, axis.columnOf) : entries, axis);
 
   return (
-    <table className="schedule-grid" style={{ '--schedule-columns': columns.length }}>
+    <table className={by === 'room' ? 'schedule-grid schedule-grid--rooms' : 'schedule-grid'} style={{ '--schedule-columns': columns.length }}>
       <caption className="sr-only">{by === 'room'
         ? text(`${day.label}, sessions by room`, `${day.label}, sesiones por sala`)
         : text(`${day.label}, sessions by track`, `${day.label}, sesiones por tema`)}</caption>
@@ -201,7 +212,7 @@ export default function ScheduleGrid({ day, entries, by = 'track', eventConfig, 
                     <GridEntry
                       key={entry.session.id}
                       entry={entry}
-                      by={by}
+                      room={by === 'room' ? '' : null}
                       eventConfig={eventConfig}
                       countsById={countsById}
                       now={now}
@@ -209,7 +220,7 @@ export default function ScheduleGrid({ day, entries, by = 'track', eventConfig, 
                   ))}
                 </td>
               ) : (
-                row.cells.map((cell) => (
+                row.cells.map((cell, column) => (
                   <td
                     key={cell.column}
                     className="schedule-grid__cell"
@@ -220,7 +231,7 @@ export default function ScheduleGrid({ day, entries, by = 'track', eventConfig, 
                     <GridEntry
                       key={entry.session.id}
                       entry={entry}
-                      by={by}
+                      room={by === 'room' ? columns[column].name : null}
                       eventConfig={eventConfig}
                       countsById={countsById}
                       now={now}
