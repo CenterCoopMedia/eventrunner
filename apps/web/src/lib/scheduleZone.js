@@ -6,29 +6,45 @@
 // downloads, so those keep using the event's own config.
 import { useMemo, useSyncExternalStore } from 'react';
 import { useBrowserChoice } from './browserChoice.js';
-import { clocksDiffer, DISPLAY_LOCALE, readerZone, zoneLabel, zonedDateTime } from './eventTime.js';
+import { DISPLAY_LOCALE, readerZone, wallClockAsUtcMs, zonedDateTime } from './eventTime.js';
 
 const CHOICES = ['event', 'yours'];
 const EVENT_ONLY = ['event'];
 const subscribe = () => () => {};
 const unknownZone = () => null;
 
+/** Every hour of the event's days. Noon exists on each day; a midnight may not. */
+const eventHours = (eventConfig) => (Array.isArray(eventConfig?.days) ? eventConfig.days : []).flatMap((day) => {
+  const noon = zonedDateTime(day?.date, '12:00', eventConfig.timezone);
+  return noon ? Array.from({ length: 25 }, (_, hour) => new Date(noon.getTime() + (hour - 12) * 3_600_000)) : [];
+});
+
 /**
  * "ET" where a zone has such a name. Otherwise its offset ("GMT+5:30"),
- * unless that changes between the event's days: then its long name holds.
+ * unless that changes during the event: then its long name holds.
  */
-function shortZoneName(timeZone, noons) {
-  const generic = new Intl.DateTimeFormat(DISPLAY_LOCALE, { timeZone, timeZoneName: 'shortGeneric' })
-    .formatToParts(noons[0]).find((part) => part.type === 'timeZoneName')?.value;
-  const labels = new Set(noons.map((noon) => zoneLabel(timeZone, noon)));
-  return /^[A-Z]{2,4}$/.test(generic ?? '') || labels.size > 1 ? generic : [...labels][0];
+function shortZoneName(timeZone, hours) {
+  const namer = (timeZoneName) => {
+    const formatter = new Intl.DateTimeFormat(DISPLAY_LOCALE, { timeZone, timeZoneName });
+    return (hour) => formatter.formatToParts(hour).find((part) => part.type === 'timeZoneName')?.value;
+  };
+  const generic = namer('shortGeneric')(hours[0]);
+  if (/^[A-Z]{2,4}$/.test(generic ?? '')) return generic;
+  const labels = new Set(hours.map(namer('short')));
+  return labels.size > 1 ? generic : [...labels][0];
 }
 
-/** The zones a reader can choose between, or null where the clocks agree. */
+/**
+ * The zones a reader can choose between, or null where the clocks agree at
+ * every hour of the event's days. New York and Detroit do. New York and
+ * Havana differ for one hour, on the night both change.
+ */
 export function zoneChoices(eventConfig, timeZone) {
-  if (!clocksDiffer(eventConfig, timeZone)) return null;
-  const noons = eventConfig.days.map((day) => zonedDateTime(day?.date, '12:00', eventConfig.timezone)).filter(Boolean);
-  return { event: shortZoneName(eventConfig.timezone, noons), yours: shortZoneName(timeZone, noons) };
+  const hours = eventHours(eventConfig);
+  // One zone at a time, because the formatter keeps only its last zone.
+  const clocks = (zone) => hours.map((hour) => wallClockAsUtcMs(hour, zone)).join();
+  if (!timeZone || clocks(eventConfig?.timezone) === clocks(timeZone)) return null;
+  return { event: shortZoneName(eventConfig.timezone, hours), yours: shortZoneName(timeZone, hours) };
 }
 
 /**

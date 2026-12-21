@@ -53,7 +53,7 @@ export function dateTimeFields(formatter, instant) {
 }
 
 // The UTC-ms value whose fields equal `instant`'s wall clock in `timeZone`.
-function wallClockAsUtcMs(instant, timeZone) {
+export function wallClockAsUtcMs(instant, timeZone) {
   const p = dateTimeFields(wallClockFormatter(timeZone), instant);
   // Some ICU builds render midnight as "24" in hour12:false mode.
   const hour = p.hour === '24' ? '00' : p.hour;
@@ -109,22 +109,8 @@ export function zonedDateTime(dateStr, timeStr, timeZone) {
   }
 }
 
+/** The zone this device is set to. */
 export const readerZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-/**
- * Whether a reader's clock differs from the event's at either end of an event
- * day (issue #1733). New York and Detroit do not; New York and Lima do on
- * the night New York's clocks change. The schedule's loading frame asks too,
- * so this is in the first download.
- */
-export function clocksDiffer(eventConfig, timeZone) {
-  const zone = eventConfig?.timezone;
-  return Boolean(timeZone) && (Array.isArray(eventConfig?.days) ? eventConfig.days : []).some((day) =>
-    ['00:00', '23:59'].some((time) => {
-      const instant = zonedDateTime(day?.date, time, zone);
-      return instant && wallClockAsUtcMs(instant, zone) !== wallClockAsUtcMs(instant, timeZone);
-    }));
-}
 
 /**
  * The line that names the zone where a reader has no switch. The demo's

@@ -333,6 +333,7 @@ export default function Schedule() {
   // Memoized: resolveTracks returns a new array on every call, and a new
   // identity each render would rebuild the plain text below every time.
   const columns = useMemo(() => resolveTracks(eventConfig), [eventConfig]);
+  const zoneNote = zoneSwitch ? text(`All times are event time (${zoneSwitch.names.event}).`, `Todas las horas son del evento (${zoneSwitch.names.event}).`) : null;
   // The whole programme as plain text (issue #166), recomputed only when
   // the data changes — the copy action and the visible text read the same
   // string, so the two can never disagree.
@@ -344,8 +345,9 @@ export default function Schedule() {
         columns,
         eventConfig,
         speakerNamesById,
+        note: zoneNote,
       }),
-    [days, sessionsByDay, columns, eventConfig, speakerNamesById],
+    [days, sessionsByDay, columns, eventConfig, speakerNamesById, zoneNote],
   );
 
   /**
@@ -559,7 +561,6 @@ export default function Schedule() {
     : null;
 
   // For a reader who can switch, the parts that never do say so.
-  const zoneNote = zoneSwitch ? text(`All times are event time (${zoneSwitch.names.event}).`, `Todas las horas son del evento (${zoneSwitch.names.event}).`) : null;
 
   // The controls both bars share, each built once (#2055): the ruled list
   // and the session cards place them differently, never twice.
@@ -1117,7 +1118,7 @@ export default function Schedule() {
                 Plain text schedule
               </summary>
               <p className="mt-2xs font-data text-caption text-text-secondary">
-                Every configured day, to paste where rich text will not go.{zoneNote ? ` ${zoneNote}` : null}
+                Every configured day, to paste where rich text will not go.
               </p>
               <div className="mt-sm flex flex-wrap items-center gap-xs">
                 <button type="button" onClick={onCopyText} className={quietActionClass}>

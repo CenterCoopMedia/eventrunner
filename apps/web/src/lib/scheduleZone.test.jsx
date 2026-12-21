@@ -29,6 +29,16 @@ describe('zoneChoices', () => {
     expect(zoneChoices(night, 'America/Lima')).toEqual({ event: 'ET', yours: 'GMT-5' });
   });
 
+  it('offers the switch where the clocks part for one hour in the night', () => {
+    const night = { timezone: 'America/New_York', days: [{ id: 'd1', date: '2026-11-01' }] };
+    expect(zoneChoices(night, 'America/Havana')).not.toBeNull();
+  });
+
+  it('names no offset that is wrong for part of an event day', () => {
+    const change = { timezone: 'UTC', days: [{ id: 'd1', date: '2027-03-28' }] };
+    expect(zoneChoices(change, 'Europe/Paris')).toEqual({ event: 'UTC', yours: 'France Time' });
+  });
+
   it('names no offset that is wrong on another event day', () => {
     const across = { timezone: 'UTC', days: [{ id: 'd1', date: '2027-03-27' }, { id: 'd2', date: '2027-03-29' }] };
     expect(zoneChoices(across, 'Europe/Paris')).toEqual({ event: 'UTC', yours: 'France Time' });

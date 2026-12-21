@@ -253,6 +253,7 @@ describe('SchedulePage', () => {
     expect(container.querySelector('.schedule-print')).toHaveTextContent('All times are event time (CT).');
     expect(container.querySelector('.schedule-print')).toHaveTextContent('9:05–9:45 AM');
     expect(container.querySelector('details pre')).toHaveTextContent('9:05–9:45 AM');
+    expect(container.querySelector('details pre')).toHaveTextContent('All times are event time (CT).');
     unmount();
     zone.mockRestore();
     localStorage.clear();

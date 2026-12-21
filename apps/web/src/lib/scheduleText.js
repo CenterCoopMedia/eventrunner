@@ -26,6 +26,7 @@ function lineLabel(session, columns) {
  *   eventConfig: object,
  *   speakerNamesById?: Map<string, string>,
  *   heading?: string,
+ *   note?: string|null, a line under the heading, such as whose time this is
  * }} args
  * @returns {string}
  */
@@ -36,6 +37,7 @@ export function schedulePlainText({
   eventConfig,
   speakerNamesById = null,
   heading = 'Full programme',
+  note = null,
 }) {
   const safeDays = Array.isArray(days) ? days : [];
   const safeColumns = Array.isArray(columns) ? columns : [];
@@ -45,6 +47,7 @@ export function schedulePlainText({
       : null;
   const out = [];
   out.push(eventName ? `${eventName} — ${heading}` : heading);
+  if (note) out.push(note);
 
   for (const day of safeDays) {
     const date = formatDayDate(day, eventConfig?.timezone);
