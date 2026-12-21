@@ -4,6 +4,7 @@
 // navigation, and staff sign in from the footer.
 import { useCallback, useEffect, useState } from 'react';
 import { matchPath, useLocation } from 'react-router';
+import AnnouncementBanners from '../../components/AnnouncementBanners.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import FooterPageLinks, { footerPageItems } from '../../components/FooterPageLinks.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
@@ -22,6 +23,10 @@ import OrganizerEvents from './OrganizerEvents.jsx';
 import OrganizerHome from './OrganizerHome.jsx';
 import SmallEvent from './SmallEvent.jsx';
 import './organizer.css';
+
+/** The soonest a list is read again, so a visitor's fast clock cannot ask without end. */
+const REREAD_MIN_MS = 60_000;
+const REREAD_MAX_MS = 24 * 60 * 60 * 1000;
 
 const FOOTER_LINK = 'footer-link underline underline-offset-2 hover:text-text-primary';
 
@@ -94,6 +99,14 @@ export default function OrganizerSite() {
     load(controller.signal);
     return () => controller.abort();
   }, [load]);
+  // The server moves an event to the past ones at its end, so a page left
+  // open reads the list again then. A failed read keeps the list it has.
+  useEffect(() => {
+    const next = Math.min(...[answer?.flagship, answer?.upcoming[0]].filter(Boolean).map((event) => Date.parse(event.endsAt)));
+    if (!Number.isFinite(next)) return undefined;
+    const timer = setTimeout(load, Math.min(REREAD_MAX_MS, Math.max(REREAD_MIN_MS, next - Date.now())));
+    return () => clearTimeout(timer);
+  }, [answer, load]);
   const slug = matchPath('/events/:slug', pathname)?.params.slug;
   const home = pathname === '/';
   useRouteResult(Boolean(answer));
@@ -114,6 +127,7 @@ export default function OrganizerSite() {
     <>
       <a href="#main-content" className="skip-link">{text('Skip to main content', 'Saltar al contenido principal')}</a>
       <Header organizer={organizer} home={home} />
+      <AnnouncementBanners />
       <main id="main-content" tabIndex={-1} className="organizer flex-1">
         {home ? <OrganizerHome organizer={organizer} list={answer} />
           : slug ? <SmallEvent key={slug} id={slug} /> : <OrganizerEvents list={answer} fetchPage={fetchPage} />}

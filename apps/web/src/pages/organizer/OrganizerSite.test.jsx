@@ -1,8 +1,9 @@
 // The organization site against a scripted listEvents: a failed load, the
 // flagship's place, and paging that keeps the keyboard's place.
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+vi.mock('../../components/AnnouncementBanners.jsx', () => ({ default: () => <p>Site banner</p> }));
 import OrganizerSite from './OrganizerSite.jsx';
 
 const fetchEventList = vi.fn();
@@ -58,6 +59,23 @@ it('reads the list as the team only while visitors see the coming-soon page', as
   await screen.findByRole('heading', { level: 1 });
   launch.comingSoon = false;
   expect(fetchEventList).toHaveBeenLastCalledWith({}, expect.anything(), user);
+});
+
+it('shows the site banner, and reads the list again when an event ends', async () => {
+  vi.useFakeTimers({ now: Date.parse('2027-05-13T17:30:00.000Z') });
+  try {
+    fetchEventList.mockResolvedValueOnce(answer({ upcoming: [item('clinic')] })).mockResolvedValueOnce(answer({ past: [item('clinic')] }));
+    open('/');
+    await act(async () => {});
+    expect(screen.getByText('Site banner')).toBeInTheDocument();
+    await act(async () => { vi.advanceTimersByTime(29 * 60_000); });
+    expect(fetchEventList).toHaveBeenCalledTimes(1);
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(fetchEventList).toHaveBeenCalledTimes(2);
+    expect(within(screen.getByRole('region', { name: 'Past events' })).getByRole('link', { name: 'Event clinic' })).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('shows the flagship once, and names the site when there is no profile', async () => {
