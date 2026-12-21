@@ -15,10 +15,14 @@
  * saved, with no draft: a visitor never sees it on the page.
  *
  * STALE EDITS. A save names the revision that it started from, so an editor
- * left open cannot replace a newer link. Sending the stored values again
+ * left open cannot replace a newer link. A revision is random, not a count:
+ * an event deleted and made again at the same address would repeat a count,
+ * and an editor left open on the first one could then overwrite the second.
+ * Sending the stored values again
  * succeeds and writes nothing, so a repeated submit is safe.
  */
 
+const crypto = require('node:crypto');
 const { requireAdmin } = require('../core/auth.cjs');
 const {
   sendError, badRequest, notFound, methodNotAllowed, internal,
@@ -31,13 +35,15 @@ const EVENT_PRIVATE = 'event_private';
 const ADMIN_LOGS = 'admin_logs';
 const MAX_URL_LENGTH = 2000;
 const MAX_NOTES_LENGTH = 1000;
+const REVISION_RE = /^[0-9a-f]{16}$/;
 
 /** @param {unknown} body */
 function readMeetingRequest(body) {
   const source = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
   if (smallEventSlugError(source.eventId)) return { ok: false, message: 'eventId: must be an event address.' };
-  if (!Number.isSafeInteger(source.expectedRevision) || source.expectedRevision < 0) {
-    return { ok: false, message: 'expectedRevision: must be the revision the edit started from.' };
+  const expectedRevision = source.expectedRevision ?? null;
+  if (expectedRevision !== null && !REVISION_RE.test(expectedRevision)) {
+    return { ok: false, message: 'expectedRevision: must be the revision the edit started from, or null for none.' };
   }
   const text = (key) => (source[key] === undefined || source[key] === null ? '' : source[key]);
   const [url, notes] = [text('joinUrl'), text('joinNotes')];
@@ -50,7 +56,7 @@ function readMeetingRequest(body) {
   if (joinNotes && joinNotes.length > MAX_NOTES_LENGTH) {
     return { ok: false, message: `joinNotes: use ${MAX_NOTES_LENGTH.toLocaleString('en-US')} characters or fewer` };
   }
-  return { ok: true, eventId: source.eventId, expectedRevision: source.expectedRevision, joinUrl, joinNotes };
+  return { ok: true, eventId: source.eventId, expectedRevision, joinUrl, joinNotes };
 }
 
 /** @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps */
@@ -73,11 +79,11 @@ function createSaveEventMeetingHandler({ db, auth, getConfig, now = Date.now, lo
           tx.get(ref),
         ]);
         if (!live.exists && !draft.exists) return { code: 'missing' };
-        const stored = snap.exists ? snap.data() : { joinUrl: null, joinNotes: null, revision: 0 };
+        const stored = snap.exists ? snap.data() : { joinUrl: null, joinNotes: null, revision: null };
         if (stored.joinUrl === joinUrl && stored.joinNotes === joinNotes) return { revision: stored.revision };
         if (stored.revision !== request.expectedRevision) return { code: 'changed' };
         const at = new Date(now());
-        const revision = stored.revision + 1;
+        const revision = crypto.randomBytes(8).toString('hex');
         tx.set(ref, { joinUrl, joinNotes, revision, updatedAt: at, updatedBy: gate.uid });
         // The audit row names the event and never the link.
         tx.set(db.collection(ADMIN_LOGS).doc(), {
