@@ -686,6 +686,27 @@ describe('compact program controls', () => {
     expect(toggle).toHaveFocus();
   });
 
+  it('opens the view choice with Filters on a phone, and keeps its focus through a resize (issue 1735)', () => {
+    const resize = viewport(485);
+    renderSchedule({ scheduleData: fixtureSessions.map((session, index) => ({ ...session, track: index % 2 ? 'A' : 'B' })) });
+    const toggle = screen.getByRole('button', { name: 'Filters' });
+    expect(screen.queryByRole('radiogroup', { name: 'Schedule view' })).toBeNull();
+    fireEvent.click(toggle);
+    const views = screen.getByRole('radiogroup', { name: 'Schedule view' });
+    expect(toggle.compareDocumentPosition(views)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.keyDown(within(views).getByRole('radio', { name: 'List' }), { key: 'Escape' });
+    expect(views).not.toBeVisible();
+    expect(toggle).toHaveFocus();
+
+    resize(1200);
+    expect(views).toBeVisible();
+    const option = within(views).getByRole('radio', { checked: true });
+    option.focus();
+    resize(485);
+    expect(views).toBeVisible();
+    expect(option).toHaveFocus();
+  });
+
   it('searches, states no results, and clears without opening Filters', () => {
     viewport(485);
     renderSchedule();

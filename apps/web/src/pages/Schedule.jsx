@@ -150,7 +150,9 @@ export default function Schedule() {
   const cardLayout = resolveSiteStyle(theme).scheduleLayout === 'cards';
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const filtersId = useId();
+  const viewId = useId();
   const filtersRef = useRef(null);
+  const viewRef = useRef(null);
   const filtersToggleRef = useRef(null);
   const searchRef = useRef(null);
   const resultsSectionRef = useRef(null);
@@ -192,7 +194,7 @@ export default function Schedule() {
     // after preserving focus, before the browser paints either transition.
     const panel = filtersRef.current;
     const toggle = filtersToggleRef.current;
-    if (compactFilters && panel?.contains(panel.ownerDocument.activeElement)) {
+    if (compactFilters && [panel, viewRef.current].some((part) => part?.contains(document.activeElement))) {
       setFiltersExpanded(true);
     } else if (!compactFilters && !cardLayout && toggle === toggle?.ownerDocument.activeElement) {
       const target = panel?.querySelector('input[type="checkbox"]:checked:not(:disabled)')
@@ -578,7 +580,7 @@ export default function Schedule() {
   const viewControl = viewOptions.length > 1 ? (
     <SegmentedControl
       label={text('Schedule view', 'Vista del programa')}
-      hideLabel={cardLayout && !settledCompactFilters}
+      hideLabel={cardLayout !== settledCompactFilters}
       options={viewOptions}
       value={shownLayout}
       onChange={(next) => {
@@ -596,7 +598,7 @@ export default function Schedule() {
                     ref={filtersToggleRef}
                     className={`${quietActionClass} schedule-filters-toggle`}
                     aria-expanded={filtersExpanded}
-                    aria-controls={filtersId}
+                    aria-controls={cardLayout || hasFilters ? filtersId : viewId}
                     onClick={() => setFiltersExpanded((expanded) => !expanded)}
                     onKeyDown={closeFiltersOnEscape}
                   >
@@ -844,9 +846,23 @@ export default function Schedule() {
                 {searchControl}
               </div>
               <div className="schedule-toolbar__actions">
-                {orderControls}
-                {(compactFilters || settledCompactFilters) && hasFilters ? (
+                {sortControl}
+                {(compactFilters || settledCompactFilters) && (hasFilters || viewControl) ? (
                   filtersToggle
+                ) : null}
+                {/* On a phone the view choice opens with Filters, so the
+                    first session stays on the first screen. It keeps its place in the document at
+                    every width, so a resize never drops focus. */}
+                {viewControl ? (
+                  <div
+                    id={viewId}
+                    ref={viewRef}
+                    onKeyDown={closeFiltersOnEscape}
+                    className={compactFilters && filtersExpanded ? 'motion-enter' : undefined}
+                    hidden={compactFilters && settledCompactFilters && !filtersExpanded}
+                  >
+                    {viewControl}
+                  </div>
                 ) : null}
                 {tools}
               </div>

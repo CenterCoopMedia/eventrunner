@@ -146,13 +146,13 @@ function ScheduleShape({ status }) {
                     <Control className={`${inputClass} sm:w-auto page-shape__select`} text={text('Most saved', 'Más guardadas')} />
                   </div>
                 ) : null}
-                {views.track || views.room ? (
+                {!compact && (views.track || views.room) ? (
                   <div className="flex flex-col items-start gap-2xs">
                     <span className={`${caption} font-semibold`}><Label text={text('Schedule view', 'Vista del programa')} /></span>
                     <Segments labels={Object.values(views)} />
                   </div>
                 ) : null}
-                {compact && filters ? (
+                {compact && (filters || views.track || views.room) ? (
                   <span className={`${quietActionClass} schedule-filters-toggle page-shape__control`}>
                     <Label text={text('Filters', 'Filtros')} />
                     <svg className="schedule-filters-toggle__chevron" aria-hidden="true" viewBox="0 0 16 16" />
