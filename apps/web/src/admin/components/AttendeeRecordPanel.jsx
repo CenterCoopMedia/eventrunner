@@ -83,6 +83,7 @@ export function refusedBeforeDelete(error) {
  * @param {object} props
  * @param {object} props.row the account, as the page's `users` listener delivers it
  * @param {string[]} [props.blockedBadges] folded labels staff removed and no operator reversed
+ * @param {boolean} [props.blockedBadgesFailed] the read of `blockedBadges` failed and is being retried
  * @param {boolean} [props.isOperator] operators alone reverse a removal (ADR 0011 section 4)
  * @param {Error|null} [props.deleteError] a refusal the page hands back to this row
  * @param {(busy: boolean) => void} [props.onBusyChange] whether a write is in flight, so Close waits
@@ -92,7 +93,7 @@ export function refusedBeforeDelete(error) {
  *   every failure, whatever its shape; the page decides where it shows
  */
 export default function AttendeeRecordPanel({
-  row, blockedBadges, isOperator = false, registrationForm = null, answers = [], deleteError = null, draft = null, onDraftChange, onBusyChange, onDeleteStart, onDeleted, onDeleteFailed,
+  row, blockedBadges, blockedBadgesFailed = false, isOperator = false, registrationForm = null, answers = [], deleteError = null, draft = null, onDraftChange, onBusyChange, onDeleteStart, onDeleted, onDeleteFailed,
 }) {
   const call = useAdminApi();
   const { showToast } = useToast();
@@ -108,8 +109,14 @@ export default function AttendeeRecordPanel({
   const [handledBadges, setHandledBadges] = useState(new Map());
   const badgeLabelRefs = useRef(new Map());
   const badgeRows = new Map(handledBadges);
+  // A listener can deliver a change before the call that made it answers, so
+  // the row of a call in flight stays, and with it the focus target.
+  for (const badge of removingBadges) badgeRows.set(foldCustomBadgeLabel(badge), { label: badge, state: 'stored' });
+  if (reversingBadge !== null) {
+    badgeRows.set(reversingBadge, { label: handledBadges.get(reversingBadge)?.label ?? reversingBadge, state: 'removed' });
+  }
   for (const key of Array.isArray(blockedBadges) ? blockedBadges : []) {
-    if (typeof key === 'string' && key) badgeRows.set(key, { label: handledBadges.get(key)?.label ?? key, state: 'removed' });
+    if (typeof key === 'string' && key) badgeRows.set(key, { label: badgeRows.get(key)?.label ?? key, state: 'removed' });
   }
   for (const badge of badges) badgeRows.set(foldCustomBadgeLabel(badge), { label: badge, state: 'stored' });
   const badgeList = [...badgeRows].sort(([a], [b]) => a.localeCompare(b));
@@ -299,6 +306,9 @@ export default function AttendeeRecordPanel({
             ))}
           </ul>
         </div>
+      ) : null}
+      {blockedBadgesFailed ? (
+        <Notice tone="caution" message="Removed custom badges could not be loaded, so this record may not list all of them. The page keeps trying." />
       ) : null}
       {badgeError ? <Notice tone="error" message={badgeError} /> : null}
 

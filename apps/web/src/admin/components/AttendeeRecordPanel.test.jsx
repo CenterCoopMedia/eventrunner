@@ -227,6 +227,43 @@ describe('AttendeeRecordPanel', () => {
     expect(showToastMock).toHaveBeenLastCalledWith('Removal reversed. The attendee may add this badge again.');
   });
 
+  it('keeps the row and its focus when the listeners deliver a change before the call answers', async () => {
+    let finish;
+    const pending = () => callMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const { rerender } = render(<Harness isOperator account={row({ customBadges: ['Chair'] })} />);
+    pending();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove “Chair”' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Remove “Chair”' })).getByRole('button', { name: 'Remove “Chair”' }));
+    // The account arrives without the badge first, then its block, then the answer.
+    rerender(<Harness isOperator account={row({ customBadges: [] })} />);
+    const item = screen.getByRole('button', { name: 'Removing the badge…' }).closest('li');
+    rerender(<Harness isOperator account={row({ customBadges: [] })} blockedBadges={['chair']} />);
+    await act(async () => { finish({ ok: true }); });
+    expect(item).toBeInTheDocument();
+    expect(item).toHaveTextContent('ChairRemoved');
+    expect(item).toContainElement(document.activeElement);
+
+    pending();
+    fireEvent.click(within(item).getByRole('button', { name: 'Reverse removal of “Chair”' }));
+    rerender(<Harness isOperator account={row({ customBadges: [] })} blockedBadges={[]} />);
+    expect(item).toBeInTheDocument();
+    await act(async () => { finish({ ok: true }); });
+    expect(item).toHaveTextContent('ChairReversed');
+    expect(item).toContainElement(document.activeElement);
+  });
+
+  it('keeps focus when a removal made before the panel opened leaves the listener before the answer', async () => {
+    let finish;
+    callMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const { rerender } = render(<Harness isOperator blockedBadges={['news nerd']} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reverse removal of “news nerd”' }));
+    rerender(<Harness isOperator blockedBadges={[]} />);
+    await act(async () => { finish({ ok: true }); });
+    const item = screen.getByText('news nerd').closest('li');
+    expect(item).toHaveTextContent('Reversed');
+    expect(item).toContainElement(document.activeElement);
+  });
+
   it('shows staff a removed badge without the operator-only reversal', () => {
     openPanel({ account: row({ customBadges: ['Chair'] }), blockedBadges: ['news nerd'] });
     expect(screen.getByText('news nerd').closest('li')).toHaveTextContent('Removed');
