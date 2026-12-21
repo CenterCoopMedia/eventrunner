@@ -8,11 +8,16 @@ import OrganizerSite from './OrganizerSite.jsx';
 const fetchEventList = vi.fn();
 vi.mock('../../lib/organizerEvents.js', () => ({ fetchEventList: (...args) => fetchEventList(...args), subscribeSmallEvent: vi.fn() }));
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { name: 'Club site' }, features: { events: true, schedule: true, speakers: true, attendeeDirectory: true } }) }));
+const launch = vi.hoisted(() => ({ comingSoon: false }));
+const user = { getIdToken: async () => 'token' };
+vi.mock('../../lib/launchSource.js', () => ({ useComingSoon: () => launch.comingSoon }));
+vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ user }) }));
 vi.mock('../../contexts/PublicLanguageProvider.jsx', () => ({ usePublicContent: () => ({ pages: [
   { id: 'schedule', path: '/schedule', label: 'Program', order: 1, visible: true, systemPage: true },
   { id: 'speakers', path: '/speakers', label: 'Speakers', order: 2, visible: true, systemPage: true },
   { id: 'attendees', path: '/attendees', label: 'Attendees', order: 3, visible: true, systemPage: true },
   { id: 'about', path: '/about', label: 'About us', order: 4, visible: true, systemPage: false },
+  { id: 'join', kind: 'link', url: 'https://club.example.org/join', label: 'Join us', order: 5, visible: true, systemPage: false },
 ] }) }));
 
 const item = (id, more) => ({
@@ -39,7 +44,20 @@ it('lists the organization’s own pages in the footer, and no conference page',
   fetchEventList.mockResolvedValue(answer());
   open('/');
   const footer = await screen.findByRole('navigation', { name: 'Site pages' });
-  expect(within(footer).getAllByRole('link').map((link) => link.textContent)).toEqual(['About us']);
+  expect(within(footer).getAllByRole('link').map((link) => link.textContent)).toEqual(['About us', 'Join us']);
+});
+
+it('reads the list as the team only while visitors see the coming-soon page', async () => {
+  fetchEventList.mockResolvedValue(answer());
+  const open1 = open('/');
+  await screen.findByRole('heading', { level: 1 });
+  expect(fetchEventList).toHaveBeenLastCalledWith({}, expect.anything(), null);
+  open1.unmount();
+  launch.comingSoon = true;
+  open('/');
+  await screen.findByRole('heading', { level: 1 });
+  launch.comingSoon = false;
+  expect(fetchEventList).toHaveBeenLastCalledWith({}, expect.anything(), user);
 });
 
 it('shows the flagship once, and names the site when there is no profile', async () => {
@@ -64,7 +82,7 @@ it('adds a page of older events once, says when a page fails, and keeps the butt
   fireEvent.click(button);
   fireEvent.click(button);
   expect(fetchEventList).toHaveBeenCalledTimes(3);
-  expect(fetchEventList).toHaveBeenLastCalledWith({ past: 'cursor' });
+  expect(fetchEventList).toHaveBeenLastCalledWith({ past: 'cursor' }, undefined, null);
   release({ past: [item('b')], nextPast: null });
   expect(await screen.findByRole('link', { name: 'Event b' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Event a' })).toBeInTheDocument();

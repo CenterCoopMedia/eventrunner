@@ -3,17 +3,16 @@ import { useState } from 'react';
 import { secondaryActionClass } from '../../components/controlClasses.js';
 import EventRows from '../../components/organizer/EventRows.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
-import { fetchEventList } from '../../lib/organizerEvents.js';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js';
 
-function EventPages({ side, first, next, title, id, none, more }) {
+function EventPages({ fetchPage, side, first, next, title, id, none, more }) {
   const { text } = usePublicLanguage();
   const [state, setState] = useState({ events: first, next, status: 'ready' });
   const load = async () => {
     if (state.status === 'busy' || !state.next) return;
     setState((was) => ({ ...was, status: 'busy' }));
     try {
-      const answer = await fetchEventList({ [side]: state.next });
+      const answer = await fetchPage({ [side]: state.next });
       const key = side === 'past' ? 'nextPast' : 'nextUpcoming';
       setState((was) => ({ events: [...was.events, ...answer[side]], next: answer[key], status: 'ready' }));
     } catch {
@@ -39,7 +38,7 @@ function EventPages({ side, first, next, title, id, none, more }) {
   );
 }
 
-export default function OrganizerEvents({ list }) {
+export default function OrganizerEvents({ list, fetchPage }) {
   const { text } = usePublicLanguage();
   const title = text('Events', 'Eventos');
   // The title the server gives this address (functions/src/public/og.cjs).
@@ -47,11 +46,11 @@ export default function OrganizerEvents({ list }) {
   return (
     <div className="stage organizer-band">
       <h1>{title}</h1>
-      <EventPages side="upcoming" id="upcoming-title" first={list.upcoming} next={list.nextUpcoming}
+      <EventPages fetchPage={fetchPage} side="upcoming" id="upcoming-title" first={list.upcoming} next={list.nextUpcoming}
         title={text('Upcoming events', 'Próximos eventos')} more={text('Show more upcoming events', 'Mostrar más próximos eventos')}
         none={text('No events are scheduled right now.', 'No hay eventos programados en este momento.')} />
       {list.past.length ? (
-        <EventPages side="past" id="past-title" first={list.past} next={list.nextPast}
+        <EventPages fetchPage={fetchPage} side="past" id="past-title" first={list.past} next={list.nextPast}
           title={text('Past events', 'Eventos anteriores')} more={text('Show older events', 'Mostrar eventos más antiguos')} />
       ) : null}
     </div>

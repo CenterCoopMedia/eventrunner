@@ -11,10 +11,14 @@ import { SMALL_EVENTS_COLLECTION } from 'shared/smallEvent';
  *
  * @param {{ upcoming?: string, past?: string }} [query] a `nextUpcoming` or `nextPast` value
  * @param {AbortSignal} [signal]
+ * @param {{ getIdToken: () => Promise<string> }|null} [team] a signed-in team member, who may read the list
+ *   while visitors see the coming-soon page
  */
-export async function fetchEventList(query = {}, signal) {
+export async function fetchEventList(query = {}, signal, team = null) {
   const search = new URLSearchParams(query).toString();
-  const response = await fetch(`${resolveFunctionsOrigin()}/listEvents${search ? `?${search}` : ''}`, { signal });
+  const response = await fetch(`${resolveFunctionsOrigin()}/listEvents${search ? `?${search}` : ''}`, {
+    signal, ...(team ? { headers: { Authorization: `Bearer ${await team.getIdToken()}` } } : {}),
+  });
   if (!response.ok) throw new Error(`listEvents answered ${response.status}`);
   return response.json();
 }

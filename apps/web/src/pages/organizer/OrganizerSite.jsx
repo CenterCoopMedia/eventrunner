@@ -10,9 +10,11 @@ import LoadingState from '../../components/LoadingState.jsx';
 import { PublicLink } from '../../components/PublicLink.jsx';
 import { primaryActionClass, secondaryActionClass } from '../../components/controlClasses.js';
 import AssetImage from '../../components/media/AssetImage.jsx';
+import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { usePublicContent } from '../../contexts/PublicLanguageProvider.jsx';
+import { useComingSoon } from '../../lib/launchSource.js';
 import { fetchEventList } from '../../lib/organizerEvents.js';
 import { useRouteResult } from '../../lib/routeResult.js';
 import { buildNavItems } from '../../lib/siteNavigation.js';
@@ -49,7 +51,12 @@ function Footer({ organizer }) {
   const { eventConfig, features } = useEventConfig();
   const { pages } = usePublicContent();
   const { text } = usePublicLanguage();
-  const items = footerPageItems({ pages, defaultItems: buildNavItems(pages, features), footerPageGroup: eventConfig.footerPageGroup, features });
+  const menu = buildNavItems(pages, features);
+  const items = [
+    ...footerPageItems({ pages, defaultItems: menu, footerPageGroup: eventConfig.footerPageGroup, features }),
+    // This shell has no menu, so the links the organizer added to it are here.
+    ...menu.filter((item) => item.custom),
+  ];
   return (
     <footer id="site-footer" className="mt-auto">
       <div className="stage">
@@ -68,15 +75,20 @@ export default function OrganizerSite() {
   const { pathname } = useLocation();
   const [answer, setAnswer] = useState(null);
   const [failed, setFailed] = useState(false);
+  // LaunchGate opens this page early for the team only.
+  const comingSoon = useComingSoon();
+  const { user } = useAuth();
+  const team = comingSoon ? user : null;
+  const fetchPage = useCallback((query, signal) => fetchEventList(query, signal, team), [team]);
   const load = useCallback((signal) => {
     setFailed(false);
-    fetchEventList({}, signal).then(setAnswer, (error) => {
+    fetchPage({}, signal).then(setAnswer, (error) => {
       if (!signal?.aborted) {
         console.warn('The events could not be loaded.', error);
         setFailed(true);
       }
     });
-  }, []);
+  }, [fetchPage]);
   useEffect(() => {
     const controller = new AbortController();
     load(controller.signal);
@@ -104,7 +116,7 @@ export default function OrganizerSite() {
       <Header organizer={organizer} home={home} />
       <main id="main-content" tabIndex={-1} className="organizer flex-1">
         {home ? <OrganizerHome organizer={organizer} list={answer} />
-          : slug ? <SmallEvent key={slug} id={slug} /> : <OrganizerEvents list={answer} />}
+          : slug ? <SmallEvent key={slug} id={slug} /> : <OrganizerEvents list={answer} fetchPage={fetchPage} />}
       </main>
       <Footer organizer={organizer} />
     </>

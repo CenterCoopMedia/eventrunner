@@ -85,6 +85,7 @@ export function navItemFor(page, features, pages) {
         leadsToNoPublicPage(to, pages, features)) return null;
     // The editor offers built-in landing pages by their registered route.
     const systemId = systemPageIdForPath(to);
+    if (systemId && systemId !== 'home' && features?.events === true) return null;
     if (systemId && SYSTEM_PAGES[systemId].to === to && Array.isArray(pages) && !pages.some(
       (target) => target?.id === systemId && target.systemPage === true && isPublicPage(target, features),
     )) return null;

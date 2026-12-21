@@ -12,7 +12,7 @@ function event(endsAt, overrides = {}) {
   return { title: endsAt, startsAt, endsAt, timezone: 'America/New_York', format: 'online', cancelled: false, visible: true, ...overrides };
 }
 
-async function list(docs, { query = {}, now = NOW, features = { events: true }, method = 'GET' } = {}) {
+async function list(docs, { query = {}, now = NOW, features = { events: true }, method = 'GET', headers = {} } = {}) {
   const res = {
     headers: {},
     set(name, value) { this.headers[name] = value; return this; },
@@ -22,8 +22,10 @@ async function list(docs, { query = {}, now = NOW, features = { events: true }, 
   const db = makeFakeDb({ 'config/features': features, ...docs });
   const errors = [];
   await createListEventsHandler({
-    db, now: () => now, log: { error: (...args) => errors.push(args) },
-  })({ method, query }, res);
+    db, now: () => now, getConfig: async () => ({}),
+    auth: { verifyIdToken: async (token) => ({ uid: token, email: `${token}@example.org`, email_verified: true }) },
+    log: { error: (...args) => errors.push(args) },
+  })({ method, query, headers }, res);
   assert.deepEqual(errors, []);
   return res;
 }
@@ -132,6 +134,17 @@ test('an upcoming page still loads when the events before it have ended', async 
   const docs = { 'cmsEvents/a': event('2027-03-01T18:00:00.000Z'), 'cmsEvents/b': event('2027-04-01T18:00:00.000Z') };
   const { body } = await list(docs, { now: Date.parse('2027-03-02T00:00:00.000Z'), query: { upcoming: '2027-03-01T18:00:00.000Z~a' } });
   assert.deepEqual([ids(body.upcoming), body.nextUpcoming, body.past, body.flagship], [['b'], null, null, null]);
+});
+
+test('while the site is coming soon the team sees the list, uncached, and nobody else does', async () => {
+  const docs = {
+    'cmsEvents/webinar': event('2027-04-01T18:00:00.000Z'), 'config/launch': { comingSoon: true },
+    'config/bootstrap': { adminEmails: [], staffEmails: ['staff@example.org'] },
+  };
+  const team = await list(docs, { headers: { authorization: 'Bearer staff' } });
+  assert.deepEqual([team.statusCode, ids(team.body.upcoming), team.headers['Cache-Control']], [200, ['webinar'], 'private, no-store']);
+  assert.equal((await list(docs, { headers: { authorization: 'Bearer guest' } })).statusCode, 404);
+  assert.equal((await list(docs, { headers: { authorization: 'Bearer staff' }, features: {} })).statusCode, 404);
 });
 
 test('with the feature off or the coming-soon page up there is no list', async () => {
