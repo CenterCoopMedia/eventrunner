@@ -241,8 +241,27 @@ describe('SchedulePage', () => {
     );
   });
 
+  it('switches the times on screen to the reader’s zone, and only those (issue 1733)', () => {
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'America/Los_Angeles' });
+    const { container, unmount } = renderSchedule();
+    const times = () => [...container.querySelectorAll('.schedule-route time')].map((node) => node.textContent);
+    expect(screen.getByRole('radio', { name: 'Event time (CT)' })).toHaveAttribute('aria-checked', 'true');
+    expect(times().slice(0, 2)).toEqual(['9:05', '9:45 AM']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Your time (PT)' }));
+    expect(times().slice(0, 2)).toEqual(['7:05', '7:45 AM']);
+    // The handout and the plain text stay in event time and say so.
+    expect(container.querySelector('.schedule-print')).toHaveTextContent('All times are event time (CT).');
+    expect(container.querySelector('.schedule-print')).toHaveTextContent('9:05–9:45 AM');
+    expect(container.querySelector('details pre')).toHaveTextContent('9:05–9:45 AM');
+    unmount();
+    zone.mockRestore();
+    localStorage.clear();
+  });
+
   it('renders session times on the event wall clock from config.timezone', () => {
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'America/Chicago' });
     const { container } = renderSchedule();
+    zone.mockRestore();
 
     // 09:05–09:45 event-local, both AM: the period renders once, on the end.
     const start = container.querySelector('time[datetime="2026-10-15T09:05"]');

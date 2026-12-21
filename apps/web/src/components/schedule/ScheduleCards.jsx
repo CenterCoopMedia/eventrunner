@@ -62,15 +62,16 @@ export default function ScheduleCards({
   return (
     <ol data-schedule-results="" className="schedule-cards">
       {(ranked ? rankedRows(entries) : groupByStart(entries)).map((group) => {
-        const label = formatSessionStart(eventConfig, group.entries[0].session, language)?.startLabel;
-        const start = label ? startParts(label) : null;
+        const shown = formatSessionStart(eventConfig, group.entries[0].session, language);
+        // A weekday stands with the day period, so the clock keeps its size.
+        const start = shown ? startParts(shown.startDay ? shown.startLabel.slice(shown.startDay.length + 1) : shown.startLabel) : null;
         return (
           <li key={group.key} className="schedule-slot">
             <p className="schedule-slot__time" aria-hidden="true">
               {start ? (
                 <>
                   <span className="schedule-slot__clock">{start.clock}</span>
-                  {start.period ? <span className="schedule-slot__meridiem">{start.period}</span> : null}
+                  {start.period || shown.startDay ? <span className="schedule-slot__meridiem">{[start.period, shown.startDay].filter(Boolean).join(' ')}</span> : null}
                 </>
               ) : (
                 <span className="schedule-slot__meridiem">{text('Time to be announced', 'Hora por confirmar')}</span>

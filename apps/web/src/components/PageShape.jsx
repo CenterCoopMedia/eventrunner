@@ -26,7 +26,7 @@ import { useOptionalTheme } from './editorial/Motif.jsx';
 import { inputClass, quietActionClass } from './controlClasses.js';
 import { demoHero } from '../lib/demoHero.js';
 import { IS_DEMO } from '../lib/demoMode.js';
-import { formatDayDate, zonedDateTime, zoneLabel } from '../lib/eventTime.js';
+import { clocksDiffer, formatDayDate, readerZone, zonedDateTime, zoneLabel, zoneLine } from '../lib/eventTime.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { savedChoice } from '../lib/eventBrowserState.js';
 import { resolveTracks } from '../lib/scheduleTracks.js';
@@ -120,7 +120,7 @@ function ScheduleShape({ status }) {
           <h1 lang={page?.publicLanguage} className={H1}>{scheduleTitle(page, text)}</h1>
           {dateline ? <p className={`schedule-dateline mt-xs ${caption}`}><Label text={dateline} /></p> : null}
           {IS_DEMO ? <p className="mt-2xs text-body"><Label text="Selected historical program. Tracks and format chips are demo groupings." /></p> : null}
-          {zone ? <p className={`mt-2xs ${caption}`}><Label text={text(`All times are shown in ${zone}.`, `El programa usa la zona horaria ${zone}.`)} /></p> : null}
+          {!IS_DEMO && clocksDiffer(eventConfig, readerZone()) ? <div className="mt-xs"><Segments labels={['Event time (ET)', 'Your time (PT)']} /></div> : zone ? <p {...zoneLine}><Label text={text(`All times are shown in ${zone}.`, `El programa usa la zona horaria ${zone}.`)} /></p> : null}
           {features.sessionBookmarks ? <p className="legend mt-2xs"><Label text="“Saved” is how many attendees bookmarked a session." /></p> : null}
         </div>
       </header>

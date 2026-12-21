@@ -46,6 +46,8 @@ import HorizontalScrollRegion from '../components/HorizontalScrollRegion.jsx';
 import { scheduleViewOptions } from '../lib/scheduleGrid.js';
 import { resolveTracks } from '../lib/scheduleTracks.js';
 import { useBrowserChoice } from '../lib/browserChoice.js';
+import { useScheduleZone } from '../lib/scheduleZone.js';
+import ZoneSwitch from '../components/schedule/ZoneSwitch.jsx';
 import { sessionStateOf } from '../lib/scheduleState.js';
 import Legend from '../components/editorial/Legend.jsx';
 import {
@@ -62,7 +64,7 @@ import {
 } from '../lib/scheduleView.js';
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
-import { formatDayDate, zonedDateTime, zoneLabel } from '../lib/eventTime.js';
+import { formatDayDate, zonedDateTime, zoneLabel, zoneLine } from '../lib/eventTime.js';
 import { publicDayName } from '../lib/sessionTime.js';
 import { schedulePlainText } from '../lib/scheduleText.js';
 import { copyTextToClipboard } from '../lib/clipboard.js';
@@ -130,6 +132,9 @@ const CARD_MOVE_CONTROLS = 'input, select, button';
 export default function Schedule() {
   const { language, text } = usePublicLanguage();
   const { eventConfig, features, theme } = useEventConfig();
+  // Everything on screen that draws a time reads timeConfig. The print view,
+  // the plain text and the downloads keep the event's own time.
+  const { timeConfig, zoneSwitch } = useScheduleZone(eventConfig);
   const { scheduleData, isPending, retry, speakers, getSectionBlocks, getPage } = useContent();
   const page = getPage?.('schedule');
   const { bookmarkedIds } = useMyBookmarks();
@@ -534,7 +539,13 @@ export default function Schedule() {
   const hasAnySession = sessionsByDay.size > 0;
   const activeDayDate = activeDay ? formatDayDate(activeDay, eventConfig.timezone, language) : null;
   // Only a whole word: "Thurs" is the organizer's own label, not the date's.
-  const activeDayName = activeDay ? publicDayName(activeDay, days, language) : '';
+  // A day named by its hours keeps the event's hours, so beside the reader's
+  // own times it says whose they are.
+  const dayName = (day) => {
+    const name = publicDayName(day, days, language);
+    return timeConfig.displayTimezone && name !== day.label?.trim() ? `${name} ${zoneSwitch.names.event}` : name;
+  };
+  const activeDayName = activeDay ? dayName(activeDay) : '';
   const cardDateIsHead = Boolean(cardLayout && activeDayDate && activeDayName
     && activeDayDate.toLocaleLowerCase(language).startsWith(activeDayName.toLocaleLowerCase(language))
     && !/^\p{L}/u.test(activeDayDate.slice(activeDayName.length)));
@@ -547,6 +558,9 @@ export default function Schedule() {
       )
     : null;
 
+  // For a reader who can switch, the parts that never do say so.
+  const zoneNote = zoneSwitch ? text(`All times are event time (${zoneSwitch.names.event}).`, `Todas las horas son del evento (${zoneSwitch.names.event}).`) : null;
+
   // The controls both bars share, each built once (#2055): the ruled list
   // and the session cards place them differently, never twice.
   const dayButtons = days.length > 1 ? (
@@ -557,7 +571,7 @@ export default function Schedule() {
               >
                 {days.map((day) => {
                   const isActive = day.id === activeDayId;
-                  const name = publicDayName(day, days, language);
+                  const name = dayName(day);
                   const count = countsByDay.get(day.id);
                   return (
                     <button
@@ -836,8 +850,8 @@ export default function Schedule() {
               Selected historical program. Tracks and format chips are demo groupings.
             </p>
           ) : null}
-          {eventZoneLabel ? (
-            <p className="mt-2xs font-data text-caption text-text-secondary">
+          {zoneSwitch ? <ZoneSwitch zoneSwitch={zoneSwitch} /> : eventZoneLabel ? (
+            <p {...zoneLine}>
               {text(`All times are shown in ${eventZoneLabel}.`, `El programa usa la zona horaria ${eventZoneLabel}.`)}
             </p>
           ) : null}
@@ -1000,7 +1014,7 @@ export default function Schedule() {
                 // opens with the day's name ("Thursday, June 10"), the date is
                 // the head; a configured name ("Day one") keeps the head and
                 // the date stays on the folio.
-                title={cardDateIsHead ? activeDayDate : publicDayName(activeDay, days, language)}
+                title={cardDateIsHead ? activeDayDate : activeDayName}
                 folio={
                   <>
                     {/* "PLATE III · SATURDAY 14 MARCH" (visual story, Field
@@ -1058,7 +1072,7 @@ export default function Schedule() {
                     day={activeDay}
                     entries={entries}
                     by={shownLayout}
-                    eventConfig={eventConfig}
+                    eventConfig={timeConfig}
                     countsById={countsById}
                     now={now}
                   />
@@ -1066,7 +1080,7 @@ export default function Schedule() {
               ) : cardLayout ? (
                 <ScheduleCards
                   entries={entries}
-                  eventConfig={eventConfig}
+                  eventConfig={timeConfig}
                   features={features}
                   bookmarkedIds={bookmarkedIds}
                   backIssue={backIssue}
@@ -1083,7 +1097,7 @@ export default function Schedule() {
                 // are the separation a card border used to be.
                 <ScheduleResultsList
                   entries={entries}
-                  eventConfig={eventConfig}
+                  eventConfig={timeConfig}
                   features={features}
                   bookmarkedIds={bookmarkedIds}
                   backIssue={backIssue}
@@ -1103,7 +1117,7 @@ export default function Schedule() {
                 Plain text schedule
               </summary>
               <p className="mt-2xs font-data text-caption text-text-secondary">
-                Every configured day, to paste where rich text will not go.
+                Every configured day, to paste where rich text will not go.{zoneNote ? ` ${zoneNote}` : null}
               </p>
               <div className="mt-sm flex flex-wrap items-center gap-xs">
                 <button type="button" onClick={onCopyText} className={quietActionClass}>
@@ -1128,6 +1142,7 @@ export default function Schedule() {
             sessionsByDay={sessionsByDay}
             columns={columns}
             eventConfig={eventConfig}
+            zoneNote={zoneNote}
           />
         </>
       )}

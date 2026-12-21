@@ -141,6 +141,18 @@ it('shares the session title and public route without the current query', async 
 });
 
 describe('SessionDetail', () => {
+  it('offers the reader’s own time beside the event’s (issue 1733)', () => {
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'Asia/Tokyo' });
+    const { container, unmount } = renderDetail('fx-early');
+    const shown = () => container.querySelector('header time').textContent;
+    expect(shown()).toBe('9:05');
+    fireEvent.click(screen.getByRole('radio', { name: /^Your time/ }));
+    expect(shown()).toBe('11:05');
+    unmount();
+    zone.mockRestore();
+    localStorage.clear();
+  });
+
   it('renders the session title, time, location, and description', () => {
     renderDetail('fx-early');
     expect(
