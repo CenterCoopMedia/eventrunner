@@ -8,8 +8,12 @@ const {
   createUpdateFeaturesHandler: featuresHandler,
   createUpdateThemeHandler,
   createUpdateBadgesHandler,
+  createUpdateOrganizerHandler,
   internals: { applyConfigWrite, findReadOnlyViolations },
 } = require('./config.cjs');
+const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+const { createSavePageHandler } = require('../cms/pages.cjs');
+const { writeDraft, logAdminAction } = require('../cms/store.cjs');
 const { resolveLegacyColors, THEME_COLOR_KEYS } = require('shared/theme');
 
 // ---------------------------------------------------------------- fixtures
@@ -1092,7 +1096,7 @@ function tieredDeps(seed = {}) {
 test('every panel-writable doc states a tier, and only features and theme are operator-only', () => {
   const { CONFIG_DOC_TIERS, WRITABLE_CONFIG_DOCS } = internals;
   assert.deepEqual(Object.keys(CONFIG_DOC_TIERS).sort(), Object.keys(WRITABLE_CONFIG_DOCS).sort());
-  assert.deepEqual(CONFIG_DOC_TIERS, { event: 'staff', features: 'operator', theme: 'operator', badges: 'staff' });
+  assert.deepEqual(CONFIG_DOC_TIERS, { event: 'staff', features: 'operator', theme: 'operator', badges: 'staff', organizer: 'staff' });
 });
 
 test('a staff caller is refused a theme write and a features write — the branding and flag surfaces are the operator’s', async () => {
@@ -1781,4 +1785,76 @@ test('a caller who is not an admin cannot save the coming-soon page', async () =
   await createUpdateEventConfigHandler(deps)(makeReq({ event: { comingSoonPage: { label: 'Hacked' } } }, { token: null }), res);
   assert.equal(res.statusCode, 401);
   assert.equal(deps.db.docs.get('config/event').comingSoonPage, undefined);
+});
+
+// -------------------------------------------- organizer and events
+
+test('staff save the organizer profile, which is live at once and versioned', async () => {
+  const deps = tieredDeps();
+  const res = makeRes();
+  await createUpdateOrganizerHandler(deps)(
+    makeReq({ organizer: { name: ' Example Press Club ', website: 'https://EXAMPLE.org' } }, { token: 'staff-token' }), res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  const stored = deps.db.docs.get('config/organizer');
+  assert.equal(stored.name, 'Example Press Club');
+  assert.equal(stored.website, 'https://example.org/');
+  assert.equal(deps.db.rows('cmsVersionHistory')[0].docPath, 'config/organizer');
+
+  const stale = makeRes();
+  await createUpdateOrganizerHandler(deps)(
+    makeReq({ organizer: { name: 'New name' }, expected: { name: 'Another name' } }), stale);
+  assert.equal(stale.statusCode, 409);
+  const bad = makeRes();
+  await createUpdateOrganizerHandler(deps)(makeReq({ organizer: { name: 'Club', phone: '1' } }), bad);
+  assert.equal(bad.statusCode, 400);
+  assert.equal(bad.body.error.message, 'phone: unknown field');
+});
+
+function eventsDeps(pages) {
+  const db = makeFakeDb({
+    'config/bootstrap': { adminEmails: [ADMIN_EMAIL], staffEmails: [] },
+    'config/features': { schedule: true },
+    ...pages,
+  });
+  return { ...makeDeps(), db };
+}
+
+const turnEventsOn = async (deps) => {
+  const res = makeRes();
+  await featuresHandler(deps)(makeReq({ features: { changes: { events: true }, expected: { events: null } } }), res);
+  return res;
+};
+
+test('the events switch waits for a page that already has its address, draft or live', async () => {
+  for (const [key, path] of [['cmsPages/a', '/events'], ['cmsPages_drafts/a', '/events/2026'], ['cmsPages/a', '/events/old/list']]) {
+    const deps = eventsDeps({ [key]: { id: 'a', path, visible: false } });
+    const res = await turnEventsOn(deps);
+    assert.equal(res.statusCode, 400);
+    assert.ok(res.body.error.message.startsWith(`features.events: this site has a page at ${path}.`));
+    assert.equal(deps.db.read('config', 'features').events, undefined);
+  }
+  const deps = eventsDeps({ 'cmsPages/a': { id: 'a', path: '/events-2026', visible: true } });
+  assert.equal((await turnEventsOn(deps)).statusCode, 200);
+  assert.equal(deps.db.read('config', 'features').events, true);
+});
+
+test('a page may use /events until the feature is on, even when both are saved at once', async () => {
+  const save = async (deps) => {
+    const res = makeRes();
+    await createSavePageHandler({ ...deps, store: { writeDraft, logAdminAction } })(makeReq({
+      create: true, expectedRevision: null,
+      page: { id: 'events', label: 'Events', path: '/events', systemPage: false, visible: true, order: 1, icon: null, sections: [] },
+    }), res);
+    return res;
+  };
+  const off = await save(eventsDeps({}));
+  assert.equal(off.statusCode, 200, JSON.stringify(off.body));
+  const on = await save(eventsDeps({ 'config/features': { events: true } }));
+  assert.equal(on.statusCode, 400);
+  assert.match(on.body.error.message, /^path: '\/events' is the event list/);
+
+  const racing = eventsDeps({});
+  racing.db.beforeCommit = () => turnEventsOn(racing);
+  assert.equal((await save(racing)).statusCode, 400);
+  assert.equal(racing.db.read('cmsPages_drafts', 'events'), undefined);
 });

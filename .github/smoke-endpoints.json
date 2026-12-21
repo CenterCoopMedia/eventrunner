@@ -24,6 +24,8 @@
     "updateFeatures",
     "updateTheme",
     "updateBadges",
+    "updateOrganizer",
+    "listEvents",
     "listAdminAccess",
     "setAdminAccess",
     "resendAdminAccessInstructions",

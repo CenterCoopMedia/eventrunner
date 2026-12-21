@@ -40,6 +40,7 @@ const { pageChangeHolds, sectionTokenRef, ensureSectionToken } = require('./sect
 const { PAGE_TEMPLATE_IDS, isKnownPageTemplate } = require('shared/pageTemplates');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, forbidden, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { isEventsPath } = require('shared/smallEvent');
 const { PAGE_PATH_SEGMENT_RE, SYSTEM_PAGE_ROUTES, isReservedPathSegment } = require('shared/routing');
 const { isNavigationLink, navigationLinkUrl } = require('shared/page');
 const { builtInSectionBlockTypes, pageEditRevision } = require('shared/pageEditing');
@@ -481,6 +482,13 @@ function createSavePageHandler({ db, auth, getConfig, store, now = Date.now, log
           if (storedPath && storedPath !== page.path) {
             return { status: 403, code: 'forbidden', message: `path: a system page keeps the route it is mounted at; '${storedPath}' cannot be changed.` };
           }
+        }
+
+        // The event list owns this address only while its feature is on
+        // (admin/config.cjs pagesUnderEvents), so it is not in the fixed list.
+        if (!navigationLink && isEventsPath(page.path)
+          && (await tx.get(db.collection('config').doc('features'))).data()?.events === true) {
+          return { status: 400, code: 'bad-request', message: "path: '/events' is the event list on this site. Choose another address" };
         }
 
         if (!navigationLink) {

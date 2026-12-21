@@ -39,7 +39,7 @@ const FEATURE_GROUPS = [
   {
     title: 'Public content',
     description: 'The event information visitors can explore.',
-    keys: ['schedule', 'speakers', 'sponsors', 'updates', 'liveUpdates', 'lightView'],
+    keys: ['schedule', 'speakers', 'sponsors', 'updates', 'liveUpdates', 'lightView', 'events'],
   },
   {
     title: 'Attendees and access',

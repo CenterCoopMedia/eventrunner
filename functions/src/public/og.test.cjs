@@ -2242,3 +2242,90 @@ test('routeMeta: sponsor IDs follow the CMS writer contract and keep encoded can
     assert.ok(!res.sent.includes('<meta name="robots" content="noindex">'));
   }
 });
+
+// ------------------------------------------ small events and the organizer
+
+const SMALL_EVENT = {
+  title: 'Records requests', subtitle: null, image: 'cms-images/a1/room.webp', alt: 'A room',
+  startsAt: '2027-01-12T18:00:00.000Z', endsAt: '2027-01-12T19:30:00.000Z', timezone: 'America/New_York',
+  format: 'online', venueName: null, venueAddress: null,
+  description: '<p>Bring <strong>one</strong>, please.</p><p>Q&amp;A after.</p>',
+  people: [{ name: 'Ada Lin' }], cancelled: false, eventType: 'Webinar', linkUrl: null, visible: true,
+};
+const ORGANIZER = {
+  name: 'Example Press Club', summary: 'We train local reporters.', logo: 'cms-images/l1/logo.png',
+  website: 'https://club.example.org/', links: [{ label: 'Mastodon', url: 'https://social.example/@club' }],
+  contactEmail: 'hello@club.example.org',
+};
+const EVENTS_ON = { features: { schedule: true, events: true } };
+const jsonLdOf = (res) => JSON.parse(res.sent.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+
+test('routeMeta: a small event is described by its own title, picture and structured data', async () => {
+  const docs = { ...SITE_DOCS, 'config/organizer': ORGANIZER, 'cmsEvents/records': SMALL_EVENT };
+  const res = await getRoute(routeHandler(EVENTS_ON, docs), '/events/records');
+  assert.ok(res.sent.includes(`<title>Records requests · ${SITE_EVENT.name}</title>`));
+  assert.ok(res.sent.includes('<meta name="description" content="Bring one, please. Q&amp;A after.">'));
+  assert.match(res.sent, /<link rel="canonical" href="[^"]+\/events\/records">/);
+  assert.match(res.sent, /<meta property="og:image" content="[^"]+cms-images%2Fa1%2Froom\.webp[^"]*">/);
+  const data = jsonLdOf(res);
+  assert.equal(data['@type'], 'Event');
+  assert.equal(data.startDate, '2027-01-12T13:00:00-05:00');
+  assert.equal(data.endDate, '2027-01-12T14:30:00-05:00');
+  assert.equal(data.eventAttendanceMode, 'https://schema.org/OnlineEventAttendanceMode');
+  assert.deepEqual(data.location, { '@type': 'VirtualLocation', url: data.url });
+  assert.match(data.url, /\/events\/records$/);
+  assert.equal(data.organizer.name, 'Example Press Club');
+  assert.deepEqual(data.performer, [{ '@type': 'Person', name: 'Ada Lin' }]);
+});
+
+test('routeMeta: a small event names its venue, and says when it is cancelled', async () => {
+  const docs = { ...SITE_DOCS, 'cmsEvents/a': { ...SMALL_EVENT, format: 'hybrid', venueName: 'Library', venueAddress: '1 Main St', cancelled: true } };
+  const res = await getRoute(routeHandler(EVENTS_ON, docs), '/events/a');
+  const data = jsonLdOf(res);
+  assert.equal(data.eventStatus, 'https://schema.org/EventCancelled');
+  assert.deepEqual(data.location[0], { '@type': 'Place', name: 'Library', address: '1 Main St' });
+  assert.equal(data.location[1]['@type'], 'VirtualLocation');
+  assert.equal(data.organizer, undefined);
+});
+
+test('routeMeta: a private field on a stored event never reaches the page', async () => {
+  const docs = { ...SITE_DOCS, 'cmsEvents/a': { ...SMALL_EVENT, meetingUrl: 'https://meet.example/secret' } };
+  const res = await getRoute(routeHandler(EVENTS_ON, docs), '/events/a');
+  assert.ok(!res.sent.includes('meet.example'));
+});
+
+test('routeMeta: the event list describes the organizer', async () => {
+  const res = await getRoute(routeHandler(EVENTS_ON, { ...SITE_DOCS, 'config/organizer': ORGANIZER }), '/events');
+  assert.ok(res.sent.includes(`<title>Example Press Club events · ${SITE_EVENT.name}</title>`));
+  const data = jsonLdOf(res);
+  assert.equal(data['@type'], 'Organization');
+  assert.deepEqual([data.url, data.email, data.sameAs], [ORGANIZER.website, ORGANIZER.contactEmail, ['https://social.example/@club']]);
+  const bare = await getRoute(routeHandler(EVENTS_ON), '/events');
+  assert.ok(bare.sent.includes(`<title>Events · ${SITE_EVENT.name}</title>`));
+  assert.ok(!bare.sent.includes('ld+json'));
+});
+
+test('routeMeta: hidden, external and unknown events have no page to index', async () => {
+  const docs = {
+    ...SITE_DOCS,
+    'cmsEvents/hidden': { ...SMALL_EVENT, visible: false },
+    'cmsEvents/elsewhere': { ...SMALL_EVENT, linkUrl: 'https://example.com/e/1' },
+  };
+  for (const path of ['/events/hidden', '/events/elsewhere', '/events/none', '/events/a/b', '/events/Bad']) {
+    const res = await getRoute(routeHandler(EVENTS_ON, docs), path);
+    assert.ok(res.sent.includes('<meta name="robots" content="noindex">'), path);
+    assert.ok(!res.sent.includes(SMALL_EVENT.title), path);
+  }
+});
+
+test('routeMeta: with the events feature off, /events is an ordinary page and no event is read', async () => {
+  const page = { id: 'our-events', path: '/events', label: 'Our events', visible: true, sections: [] };
+  const db = makeFakeDb({ ...SITE_DOCS, 'cmsPages/our-events': page, 'cmsEvents/records': SMALL_EVENT });
+  const read = [];
+  const collection = db.collection.bind(db);
+  db.collection = (name) => { read.push(name); return collection(name); };
+  const handler = createRouteMetaHandler({ db, getConfig: async () => siteConfig(), fetchTemplateFn });
+  assert.ok((await getRoute(handler, '/events')).sent.includes('<title>Our events'));
+  assert.ok((await getRoute(handler, '/events/records')).sent.includes('content="noindex"'));
+  assert.ok(!read.includes('cmsEvents'));
+});

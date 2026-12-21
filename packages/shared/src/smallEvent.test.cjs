@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  SMALL_EVENT_FIELDS, smallEventSlugError, smallEventPublishErrors, validateSmallEventFields,
+  SMALL_EVENT_FIELDS, hasEventPage, isEventsPath, smallEventSlugError, smallEventPublishErrors, validateSmallEventFields,
 } = require('./smallEvent.cjs');
 
 const EVENT = Object.freeze({
@@ -81,4 +81,17 @@ test('publishing names what a visitor would miss', () => {
 test('a page address is lowercase words joined by hyphens', () => {
   assert.equal(smallEventSlugError('records-requests-2027'), null);
   for (const slug of ['', 'Records', 'a--b', '-a', 'a/b', 'x'.repeat(81), null]) assert.match(smallEventSlugError(slug), /^slug: /);
+});
+
+test('an event hosted elsewhere has no page here, and a label is trimmed', () => {
+  const { fields } = validateSmallEventFields({ ...EVENT, eventType: ' Webinar ', linkUrl: 'https://example.org/e/1' });
+  assert.equal(fields.eventType, 'Webinar');
+  assert.equal(hasEventPage({ ...fields, visible: true }), false);
+  assert.equal(hasEventPage({ ...EVENT, visible: true }), true);
+  assert.equal(hasEventPage(EVENT), false);
+});
+
+test('the event list owns /events and the addresses below it only', () => {
+  assert.deepEqual(['/events', '/events/a', '/events-2027', '/eventsx', '/', null].map(isEventsPath),
+    [true, true, false, false, false, false]);
 });

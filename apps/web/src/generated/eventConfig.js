@@ -130,6 +130,7 @@ export const features = {
   changeRequests: false,
   socialFeed: false,
   lightView: false,
+  events: false,
   coreWebVitals: false,
 };
 

@@ -77,6 +77,7 @@ const { spawnSync } = require('node:child_process');
 const { parseArgv, unknownFlags } = require('./lib/args.cjs');
 const { validateDeployEnv } = require('../packages/shared/src/config/deploy.cjs');
 const { contentLanguages } = require('shared/contentLanguages');
+const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
 const { buildSiteArtifacts } = require('./lib/site-manifest.cjs');
 const { writeAppIcons } = require('./lib/app-icons.cjs');
 const { npmCommand } = require('./prepare-functions.cjs');
@@ -320,7 +321,7 @@ async function readSiteDocs({ db }) {
   });
   if (!config.event) throw new Error('config/event is missing — run scripts/init-event.cjs first');
 
-  const [pagesSnap, sessionsSnap, speakersSnap, organizationsSnap, updatesSnap, blocksSnap] = await Promise.all([
+  const [pagesSnap, sessionsSnap, speakersSnap, organizationsSnap, updatesSnap, blocksSnap, eventsSnap] = await Promise.all([
     db.collection('cmsPages').get(),
     db.collection('cmsSchedule').where('visible', '==', true).get(),
     db.collection('speakers_public').get(),
@@ -328,6 +329,8 @@ async function readSiteDocs({ db }) {
     db.collection('cmsUpdates').where('visible', '==', true).get(),
     contentLanguages(config.event).available.includes('es')
       ? db.collection('cmsContent').where('visible', '==', true).get() : null,
+    config.features?.events === true
+      ? db.collection(SMALL_EVENTS_COLLECTION).where('visible', '==', true).get() : null,
   ]);
   const asDocs = (snap) => snap.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
 
@@ -340,6 +343,7 @@ async function readSiteDocs({ db }) {
     speakers: asDocs(speakersSnap),
     organizations: asDocs(organizationsSnap),
     updates: asDocs(updatesSnap),
+    events: eventsSnap ? asDocs(eventsSnap) : [],
     blocks: blocksSnap ? asDocs(blocksSnap) : [],
     comingSoon: config.launch?.comingSoon === true,
   };
@@ -367,7 +371,7 @@ async function generateSiteFiles({
 }) {
   if (!db) throw new Error('generateSiteFiles: no Firestore handle available');
   const {
-    event, features, theme, pages, sessions, speakers, organizations, updates, blocks, comingSoon,
+    event, features, theme, pages, sessions, speakers, organizations, updates, events, blocks, comingSoon,
   } = await readSiteDocs({ db });
 
   fs.mkdirSync(distDir, { recursive: true });
@@ -375,7 +379,7 @@ async function generateSiteFiles({
     distDir, theme, bucket: storageBucket, fetchImpl, log,
   });
   const artifacts = buildSiteArtifacts({
-    event, features, theme, pages, sessions, speakers, organizations, updates, blocks, publicUrl, comingSoon,
+    event, features, theme, pages, sessions, speakers, organizations, updates, events, blocks, publicUrl, comingSoon,
   });
 
   fs.writeFileSync(path.join(distDir, 'sitemap.xml'), artifacts.sitemapXml);

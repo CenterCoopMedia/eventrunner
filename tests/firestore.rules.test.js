@@ -394,6 +394,7 @@ afterAll(async () => {
 describe("config", () => {
   it("allows anonymous reads of public config docs", async () => {
     await assertSucceeds(getDoc(doc(anon(), "config/event")));
+    await assertSucceeds(getDoc(doc(anon(), "config/organizer")));
   });
 
   it("denies config/bootstrap to anonymous clients", async () => {
@@ -423,7 +424,7 @@ describe("config", () => {
     // The tier split for WRITES is enforced by the server (updateTheme is
     // operator-only there); the rules' part is that no browser, whatever
     // its tier, writes a config document directly.
-    for (const docId of ["theme", "features", "event", "badges", "bootstrap"]) {
+    for (const docId of ["theme", "features", "event", "badges", "organizer", "bootstrap"]) {
       await assertFails(setDoc(doc(staff(), `config/${docId}`), { touched: true }));
       await assertFails(updateDoc(doc(staff(), `config/${docId}`), { touched: true }));
       await assertFails(setDoc(doc(admin(), `config/${docId}`), { touched: true }));

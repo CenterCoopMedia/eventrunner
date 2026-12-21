@@ -389,7 +389,7 @@ function asFakeDocs(records) {
  * `readSiteDocs` actually runs.
  */
 function fakeSiteDb({
-  event, features, theme, launch, pages, sessions = [], speakers = [], organizations = [], updates = [], blocks = [],
+  event, features, theme, launch, pages, sessions = [], speakers = [], organizations = [], updates = [], blocks = [], events = [],
 }) {
   const configDocs = { event, features, theme, launch };
   const filterableCollection = (records) => ({
@@ -407,6 +407,7 @@ function fakeSiteDb({
       if (name === 'cmsOrganizations') return filterableCollection(organizations);
       if (name === 'cmsUpdates') return filterableCollection(updates);
       if (name === 'cmsContent') return filterableCollection(blocks);
+      if (name === 'cmsEvents' && features?.events === true) return filterableCollection(events);
       if (name === 'speakers_public') return { async get() { return { docs: asFakeDocs(speakers) }; } };
       throw new Error(`fakeSiteDb: unexpected collection ${name}`);
     },
@@ -444,6 +445,14 @@ const SITE_DOCS = {
   organizations: [{ id: 'beacon', visible: true }, { id: 'hidden-sponsor', visible: false }],
   updates: [{ id: 'week-one', visible: true }],
 };
+
+test('readSiteDocs reads small events only with the feature on', async () => {
+  const events = [{ id: 'webinar', visible: true }, { id: 'hidden', visible: false }];
+  // The double throws on a cmsEvents read while the feature is off.
+  assert.deepEqual((await readSiteDocs({ db: fakeSiteDb({ ...SITE_DOCS, events }) })).events, []);
+  const on = await readSiteDocs({ db: fakeSiteDb({ ...SITE_DOCS, features: { ...SITE_DOCS.features, events: true }, events }) });
+  assert.deepEqual(on.events, [{ id: 'webinar', visible: true }]);
+});
 
 test('readSiteDocs reads cmsPages unfiltered, including a hidden page', async () => {
   const db = fakeSiteDb(SITE_DOCS);
