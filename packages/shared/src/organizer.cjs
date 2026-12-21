@@ -2,7 +2,8 @@
 
 /**
  * The organizer profile, `config/organizer`: who runs the events on this site.
- * The document is public in full, so its field set is closed. It says nothing about how a page lays the profile out.
+ * The document is public in full, so its field set is closed. It says nothing
+ * about how a page lays the profile out.
  */
 
 const { isBareEmailAddress } = require('./email.cjs');
@@ -16,20 +17,11 @@ const ORGANIZER_LIMITS = Object.freeze({
 });
 
 const ORGANIZER_FIELDS = Object.freeze([
-  'name', 'logo', 'summary', 'description', 'website', 'links', 'contactEmail', 'conferenceFlagship',
+  'name', 'logo', 'summary', 'description', 'website', 'links', 'contactEmail',
 ]);
 
 /**
- * This site's own conference on the event list. An underscore is never in a
- * small event's page address, so the two cannot be the same id.
- */
-const CONFERENCE_EVENT_ID = '_conference';
-
-/**
  * Check and normalize a whole profile, with the readers small events use.
- *
- * `conferenceFlagship` gives this site's conference the mark that a small
- * event carries as its own `flagship` field. The conference has no such record.
  *
  * @param {object} organizer
  * @returns {{ ok: boolean, errors: string[], organizer?: object }}
@@ -54,11 +46,9 @@ function validateOrganizer(organizer) {
     website: (organizer.website ?? '') === '' ? null : readUrl(organizer.website, { at: 'website', errors }),
     links: readLinks(organizer.links, { at: 'links', errors }),
     contactEmail: text('contactEmail'),
-    conferenceFlagship: organizer.conferenceFlagship ?? false,
   };
   if (out.contactEmail && !isBareEmailAddress(out.contactEmail)) errors.push('contactEmail: enter one email address');
-  if (typeof out.conferenceFlagship !== 'boolean') errors.push('conferenceFlagship: must be a boolean');
   return errors.length > 0 ? { ok: false, errors } : { ok: true, errors, organizer: out };
 }
 
-module.exports = { ORGANIZER_LIMITS, CONFERENCE_EVENT_ID, validateOrganizer };
+module.exports = { ORGANIZER_LIMITS, validateOrganizer };

@@ -1,1 +1,1 @@
-export { ORGANIZER_LIMITS, CONFERENCE_EVENT_ID, validateOrganizer } from './organizer.cjs';
+export { ORGANIZER_LIMITS, validateOrganizer } from './organizer.cjs';

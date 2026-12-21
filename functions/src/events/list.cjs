@@ -7,27 +7,26 @@
  * its stored end time. Nothing runs at the end time and nothing is stored
  * about it, so an event moves by itself with no deploy.
  *
- * The answer is `{ upcoming, past, nextPast }`. `upcoming` holds every event
- * that has not ended, soonest start first. `past` holds one page, latest end
- * first, and `nextPast` is the `?past=` value of the page after it, or null.
- * With `?past=`, `upcoming` is null, because the first page gave it.
+ * The answer is `{ flagship, upcoming, nextUpcoming, past, nextPast }`.
+ * `upcoming` holds one page of the events that have not ended, soonest end
+ * first, and `past` one page of the others, latest end first. The end time
+ * orders both, because an order by start would need a composite index on
+ * every site. `nextUpcoming` and `nextPast` are the `?upcoming=` or `?past=`
+ * value of the page after, or null. A request with either gets that list only
+ * and null for the rest.
  *
- * An item is one of three kinds, told apart by its fields:
- *   - a small event with a page here: `path` is /events/<id>
- *   - an event hosted elsewhere: `linkUrl` is its link and `path` is null
- *   - this site's own conference: `id` is CONFERENCE_EVENT_ID, `path` is '/'
- * `flagship` comes from the event, or for the conference from config/organizer.
- * Several events may carry it. The answer says nothing about layout.
+ * `flagship` is the marked event that ends soonest, or null when none is
+ * marked or the last one has ended. It keeps its place in `upcoming` too.
+ *
+ * An event with a page elsewhere, such as a conference on its own site, has
+ * `linkUrl` and a null `path`. The answer says nothing about layout.
  */
 
 const { SMALL_EVENTS_COLLECTION, EVENTS_PATH, smallEventSlugError } = require('shared/smallEvent');
-const { CONFERENCE_EVENT_ID } = require('shared/organizer');
-const { resolveEventDateTime } = require('shared/eventDateTime');
 const { badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { readComingSoon } = require('../cms/launch.cjs');
-const { internals: { buildEventLocation, sortedEventDays } } = require('../public/og.cjs');
 
-const PAST_PAGE_SIZE = 24;
+const PAGE_SIZE = 24;
 /** How long a copy may be reused, so staff see a publish within a minute. */
 const MAX_AGE_SECONDS = 60;
 
@@ -38,125 +37,58 @@ const CARD_FIELDS = Object.freeze([
 
 const isListed = (doc) => doc.visible === true && doc.cancelled !== true;
 
-function smallEventItem(id, doc) {
+function eventItem(id, doc) {
   const card = Object.fromEntries(CARD_FIELDS.map((key) => [key, doc[key] ?? null]));
   return { id, ...card, flagship: doc.flagship === true, path: card.linkUrl ? null : `${EVENTS_PATH}/${id}` };
 }
 
-/** One end of the conference as an instant. A time the clocks skip reads as the time just after the change. */
-function conferenceInstant(date, time, timezone, pick) {
-  const found = resolveEventDateTime(date, time, timezone);
-  if (found.status === 'ok') return found.instant.toISOString();
-  if (found.status === 'overlap') return found.candidates.at(pick).instant.toISOString();
-  if (found.status === 'gap') {
-    return new Date(Date.parse(`${date}T${time}:00.000Z`) - found.offsetBefore * 60_000).toISOString();
-  }
-  return null;
-}
-
-/** This site's conference, read from its own settings, or null when it has no usable days. */
-function conferenceItem(event, flagship = false) {
-  const days = sortedEventDays(event);
-  if (days.length === 0 || typeof event.name !== 'string' || !event.name.trim()) return null;
-  const last = days.reduce((a, b) => (`${b.date}T${b.endTime}` > `${a.date}T${a.endTime}` ? b : a));
-  const startsAt = conferenceInstant(days[0].date, days[0].startTime || '00:00', event.timezone, 0);
-  const endsAt = conferenceInstant(last.date, last.endTime || '23:59', event.timezone, -1);
-  if (!startsAt || !endsAt) return null;
-  const mode = buildEventLocation(event)?.eventAttendanceMode ?? '';
-  const format = { Offline: 'in_person', Online: 'online', Mixed: 'hybrid' }[/\/(Offline|Online|Mixed)Event/.exec(mode)?.[1]] ?? null;
-  return {
-    id: CONFERENCE_EVENT_ID,
-    title: event.name.trim(),
-    subtitle: event.tagline || null,
-    image: null,
-    alt: null,
-    startsAt,
-    endsAt,
-    timezone: event.timezone,
-    format,
-    venueName: event.venue?.name || null,
-    eventType: null,
-    linkUrl: null,
-    flagship,
-    path: '/',
-  };
-}
-
-const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-/** Latest end first, then by id: the order of the past query, so pages never overlap. */
-const byLatestEnd = (a, b) => compareText(b.endsAt, a.endsAt) || compareText(b.id, a.id);
-const bySoonestStart = (a, b) => compareText(a.startsAt, b.startsAt) || compareText(a.id, b.id);
-
-const pastCursor = ({ endsAt, id }) => `${endsAt}~${id}`;
-
-/** The last event of the page before, from `?past=`. Null when it is not one this endpoint gave. */
-function readPastCursor(value) {
+/** The last event of the page before, from the query. Null when it is not one this endpoint gave. */
+function readCursor(value) {
   const [endsAt, id, ...rest] = typeof value === 'string' ? value.split('~') : [];
   const time = Date.parse(endsAt ?? '');
   if (rest.length > 0 || !Number.isFinite(time) || new Date(time).toISOString() !== endsAt) return null;
-  return id === CONFERENCE_EVENT_ID || !smallEventSlugError(id) ? { endsAt, id } : null;
-}
-
-/** Every one of them, with no limit: a cut list would hide an event and not say so. */
-async function readUpcoming({ db, at }) {
-  const snap = await db.collection(SMALL_EVENTS_COLLECTION)
-    .where('endsAt', '>', at).orderBy('endsAt').get();
-  return snap.docs.filter((doc) => isListed(doc.data())).map((doc) => smallEventItem(doc.id, doc.data()));
+  return smallEventSlugError(id) ? null : { endsAt, id };
 }
 
 /**
- * One more past event than a page holds, which tells whether a page follows.
- * Hidden and cancelled events are skipped here and not in the query, which
- * would need a composite index on every site.
+ * One page of one list. Hidden and cancelled events are skipped here and not
+ * in the query, which would need a composite index on every site.
  */
-async function readPast({ db, at, after }) {
+async function readPage({ db, at, after, past }) {
+  const [side, direction] = past ? ['<=', 'desc'] : ['>', 'asc'];
   const items = [];
-  let last = after;
+  // Every event up to an upcoming cursor may have ended since the page before.
+  let last = after && (past || after.endsAt > at) ? after : null;
   for (;;) {
     let query = db.collection(SMALL_EVENTS_COLLECTION)
-      .where('endsAt', '<=', at).orderBy('endsAt', 'desc').orderBy('__name__', 'desc');
+      .where('endsAt', side, at).orderBy('endsAt', direction).orderBy('__name__', direction);
     if (last) query = query.startAfter(last.endsAt, last.id);
-    const { docs } = await query.limit(PAST_PAGE_SIZE + 1).get();
-    for (const doc of docs) if (isListed(doc.data())) items.push(smallEventItem(doc.id, doc.data()));
-    if (docs.length <= PAST_PAGE_SIZE || items.length > PAST_PAGE_SIZE) return items;
+    // One more than a page holds tells whether a page follows.
+    const { docs } = await query.limit(PAGE_SIZE + 1).get();
+    for (const doc of docs) if (isListed(doc.data())) items.push(eventItem(doc.id, doc.data()));
+    if (docs.length <= PAGE_SIZE || items.length > PAGE_SIZE) break;
     last = { endsAt: docs.at(-1).data().endsAt, id: docs.at(-1).id };
   }
+  const page = items.slice(0, PAGE_SIZE);
+  return { page, next: items.length > PAGE_SIZE ? `${page.at(-1).endsAt}~${page.at(-1).id}` : null };
 }
 
-/**
- * @param {{ db: FirebaseFirestore.Firestore, now: number, after?: { endsAt: string, id: string }|null }} args
- */
-async function readEventList({ db, now, after = null }) {
-  const at = new Date(now).toISOString();
-  const [event, organizer, past, upcoming] = await Promise.all([
-    db.collection('config').doc('event').get(),
-    db.collection('config').doc('organizer').get(),
-    readPast({ db, at, after }),
-    after ? null : readUpcoming({ db, at }),
-  ]);
-  const conference = conferenceItem(event.data(), organizer.data()?.conferenceFlagship === true);
-  if (conference && conference.endsAt > at) upcoming?.push(conference);
-  else if (conference && (!after || byLatestEnd(after, conference) < 0)) past.push(conference);
-
-  past.sort(byLatestEnd);
-  const page = past.slice(0, PAST_PAGE_SIZE);
-  return {
-    upcoming: upcoming && upcoming.sort(bySoonestStart),
-    past: page,
-    nextPast: past.length > page.length ? pastCursor(page.at(-1)) : null,
-  };
+async function readFlagship({ db, at }) {
+  const { docs } = await db.collection(SMALL_EVENTS_COLLECTION).where('flagship', '==', true).get();
+  return docs.filter((doc) => isListed(doc.data()) && doc.data().endsAt > at)
+    .map((doc) => eventItem(doc.id, doc.data()))
+    .reduce((first, item) => (first && first.endsAt <= item.endsAt ? first : item), null);
 }
 
 /** Seconds a copy stays right: it must not outlive the next event to end. */
 function maxAge(upcoming, now) {
-  const ends = (upcoming ?? []).map((item) => Math.floor((Date.parse(item.endsAt) - now) / 1000));
-  return Math.max(0, Math.min(MAX_AGE_SECONDS, ...ends));
+  const next = upcoming?.[0] ? Math.floor((Date.parse(upcoming[0].endsAt) - now) / 1000) : MAX_AGE_SECONDS;
+  return Math.min(MAX_AGE_SECONDS, next);
 }
 
 /**
  * The settings are read here and not through core/config.cjs, whose copy can
- * be five minutes old: a new conference date or a switch turned off would
- * show late.
+ * be five minutes old: a switch turned off would show late.
  *
  * @param {{ db: FirebaseFirestore.Firestore, now?: () => number, log?: Pick<Console, 'error'> }} deps
  */
@@ -169,13 +101,26 @@ function createListEventsHandler({ db, now = Date.now, log = console }) {
       if (features.data()?.events !== true || await readComingSoon(db)) {
         return notFound(res, 'This site has no event list.');
       }
-      const past = req.query?.past;
-      const after = past === undefined ? null : readPastCursor(past);
-      if (past !== undefined && !after) return badRequest(res, 'past: use the nextPast value of the page before.');
-      const at = now();
-      const list = await readEventList({ db, now: at, after });
-      res.set('Cache-Control', `public, max-age=${maxAge(list.upcoming, at)}`);
-      return res.status(200).json(list);
+      const asked = ['upcoming', 'past'].filter((key) => req.query?.[key] !== undefined);
+      if (asked.length > 1) return badRequest(res, 'Ask for upcoming or past, not both.');
+      const [only] = asked;
+      const after = only ? readCursor(req.query[only]) : null;
+      if (only && !after) return badRequest(res, `${only}: use the next value of the page before.`);
+      const time = now();
+      const at = new Date(time).toISOString();
+      const [flagship, upcoming, past] = await Promise.all([
+        only ? null : readFlagship({ db, at }),
+        only === 'past' ? null : readPage({ db, at, after, past: false }),
+        only === 'upcoming' ? null : readPage({ db, at, after, past: true }),
+      ]);
+      res.set('Cache-Control', `public, max-age=${maxAge(upcoming?.page, time)}`);
+      return res.status(200).json({
+        flagship,
+        upcoming: upcoming?.page ?? null,
+        nextUpcoming: upcoming?.next ?? null,
+        past: past?.page ?? null,
+        nextPast: past?.next ?? null,
+      });
     } catch (err) {
       log.error('listEvents failed', err);
       return internal(res, 'The events could not be loaded. Try again.');
@@ -200,5 +145,5 @@ module.exports = {
   get handlers() {
     return buildHandlers();
   },
-  internals: { conferenceItem, PAST_PAGE_SIZE },
+  internals: { PAGE_SIZE },
 };

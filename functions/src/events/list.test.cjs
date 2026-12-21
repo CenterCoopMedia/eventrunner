@@ -3,32 +3,23 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
-const { createListEventsHandler, internals: { conferenceItem, PAST_PAGE_SIZE } } = require('./list.cjs');
+const { createListEventsHandler, internals: { PAGE_SIZE } } = require('./list.cjs');
 
 const NOW = Date.parse('2027-03-01T17:00:00.000Z');
-const CONFERENCE = {
-  name: 'Example Summit',
-  timezone: 'America/New_York',
-  days: [
-    { date: '2027-05-13', startTime: '09:00', endTime: '17:00' },
-    { date: '2027-05-14', startTime: '09:00', endTime: '15:00' },
-  ],
-  venue: { name: 'Town Hall', addressLine1: '1 Main St' },
-};
 
 function event(endsAt, overrides = {}) {
   const startsAt = new Date(Date.parse(endsAt) - 3_600_000).toISOString();
   return { title: endsAt, startsAt, endsAt, timezone: 'America/New_York', format: 'online', cancelled: false, visible: true, ...overrides };
 }
 
-async function list(docs, { query = {}, now = NOW, features = { events: true }, conference = null, method = 'GET' } = {}) {
+async function list(docs, { query = {}, now = NOW, features = { events: true }, method = 'GET' } = {}) {
   const res = {
     headers: {},
     set(name, value) { this.headers[name] = value; return this; },
     status(code) { this.statusCode = code; return this; },
     json(body) { this.body = body; return this; },
   };
-  const db = makeFakeDb({ 'config/features': features, ...(conference && { 'config/event': conference }), ...docs });
+  const db = makeFakeDb({ 'config/features': features, ...docs });
   const errors = [];
   await createListEventsHandler({
     db, now: () => now, log: { error: (...args) => errors.push(args) },
@@ -49,21 +40,33 @@ test('an event moves from upcoming to past at its end time, with no write', asyn
   assert.equal(after.headers['Cache-Control'], 'public, max-age=60');
 });
 
-test('the list holds small events, the conference and events hosted elsewhere, with their flagship marks', async () => {
+test('a small event has a page here, and a conference on its own site has a link', async () => {
   const { body } = await list({
-    'config/organizer': { name: 'Example Press Club', conferenceFlagship: true },
-    'cmsEvents/late': event('2027-06-01T18:00:00.000Z', { flagship: true }),
-    'cmsEvents/elsewhere': event('2027-04-01T18:00:00.000Z', { linkUrl: 'https://example.com/e/1', eventType: 'Workshop' }),
-  }, { conference: CONFERENCE });
+    'config/event': { name: 'Site name', days: [{ date: '2027-05-13', startTime: '09:00', endTime: '17:00' }], timezone: 'America/New_York' },
+    'cmsEvents/webinar': event('2027-06-01T18:00:00.000Z'),
+    'cmsEvents/summit': event('2027-04-01T18:00:00.000Z', { linkUrl: 'https://summit.example.com/', eventType: 'Conference', flagship: true }),
+  });
   assert.deepEqual(body.upcoming.map(({ id, path, linkUrl, flagship }) => [id, path, linkUrl, flagship]), [
-    ['elsewhere', null, 'https://example.com/e/1', false],
-    ['_conference', '/', null, true],
-    ['late', '/events/late', null, true],
+    ['summit', null, 'https://summit.example.com/', true],
+    ['webinar', '/events/webinar', null, false],
   ]);
-  assert.equal(body.upcoming[0].eventType, 'Workshop');
-  const conference = body.upcoming[1];
-  assert.deepEqual([conference.startsAt, conference.endsAt, conference.format, conference.venueName],
-    ['2027-05-13T13:00:00.000Z', '2027-05-14T19:00:00.000Z', 'in_person', 'Town Hall']);
+  assert.equal(body.upcoming[0].eventType, 'Conference');
+});
+
+test('the flagship is the marked event that ends soonest, found beyond the first page', async () => {
+  const docs = {
+    'cmsEvents/last-year': event('2026-05-14T18:00:00.000Z', { flagship: true }),
+    'cmsEvents/called-off': event('2027-03-02T18:00:00.000Z', { flagship: true, cancelled: true }),
+    'cmsEvents/next-year': event('2028-05-14T18:00:00.000Z', { flagship: true }),
+    'cmsEvents/summit': event('2027-09-14T18:00:00.000Z', { flagship: true }),
+  };
+  for (let index = 0; index < 30; index += 1) docs[`cmsEvents/webinar-${index}`] = event('2027-04-01T18:00:00.000Z');
+  const { body } = await list(docs);
+  assert.equal(body.flagship.id, 'summit');
+  assert.ok(!ids(body.upcoming).includes('summit'));
+  const ended = await list(docs, { now: Date.parse('2028-05-14T18:00:00.000Z') });
+  assert.equal(ended.body.flagship, null);
+  assert.deepEqual(ids(ended.body.past).slice(0, 2), ['next-year', 'summit']);
 });
 
 test('hidden and cancelled events are left out, and a card carries only its own fields', async () => {
@@ -83,33 +86,40 @@ test('an upcoming event after hundreds of hidden ones is still listed', async ()
   assert.deepEqual(ids((await list(docs)).body.upcoming), ['shown']);
 });
 
-test('past pages follow each other with no gap or repeat, through ties, hidden events and the conference', async () => {
-  const docs = {};
-  const expected = [];
-  for (let index = 0; index < 90; index += 1) {
-    // Three events share each end time.
-    const endsAt = new Date(Date.UTC(2026, 0, 1 + Math.floor(index / 3), 18)).toISOString();
-    const id = `event-${String(index).padStart(2, '0')}`;
-    const visible = index < 30 || index > 58;
-    docs[`cmsEvents/${id}`] = event(endsAt, { visible });
-    if (visible) expected.push(id);
-  }
-  const past = { ...CONFERENCE, days: [{ date: '2026-01-05', startTime: '09:00', endTime: '23:00' }] };
-  const seen = [];
-  let query = {};
-  let pages = 0;
-  do {
-    const { body } = await list(docs, { query, conference: past });
-    assert.ok(body.past.length <= PAST_PAGE_SIZE);
-    assert.equal(body.upcoming === null, pages > 0);
-    seen.push(...ids(body.past));
-    query = { past: body.nextPast };
-    pages += 1;
-  } while (query.past);
-  assert.equal(pages, 3);
-  assert.equal(seen.filter((id) => id === '_conference').length, 1);
-  assert.equal(seen.indexOf('_conference'), seen.indexOf('event-14') - 1);
-  assert.deepEqual(seen.filter((id) => id !== '_conference'), expected.reverse());
+for (const [key, next, other] of [['upcoming', 'nextUpcoming', 'past'], ['past', 'nextPast', 'upcoming']]) {
+  test(`${key} pages follow each other with no gap or repeat, through ties and hidden events`, async () => {
+    const year = key === 'past' ? 2026 : 2028;
+    const docs = {};
+    const expected = [];
+    for (let index = 0; index < 90; index += 1) {
+      // Three events share each end time.
+      const endsAt = new Date(Date.UTC(year, 0, 1 + Math.floor(index / 3), 18)).toISOString();
+      const id = `event-${String(index).padStart(2, '0')}`;
+      const visible = index < 30 || index > 58;
+      docs[`cmsEvents/${id}`] = event(endsAt, { visible });
+      if (visible) expected.push(id);
+    }
+    if (key === 'past') expected.reverse();
+    const seen = [];
+    let query = {};
+    let pages = 0;
+    do {
+      const { body } = await list(docs, { query });
+      assert.ok(body[key].length <= PAGE_SIZE);
+      assert.equal(body[other] === null, pages > 0);
+      seen.push(...ids(body[key]));
+      query = { [key]: body[next] };
+      pages += 1;
+    } while (query[key]);
+    assert.equal(pages, 3);
+    assert.deepEqual(seen, expected);
+  });
+}
+
+test('an upcoming page still loads when the events before it have ended', async () => {
+  const docs = { 'cmsEvents/a': event('2027-03-01T18:00:00.000Z'), 'cmsEvents/b': event('2027-04-01T18:00:00.000Z') };
+  const { body } = await list(docs, { now: Date.parse('2027-03-02T00:00:00.000Z'), query: { upcoming: '2027-03-01T18:00:00.000Z~a' } });
+  assert.deepEqual([ids(body.upcoming), body.nextUpcoming, body.past, body.flagship], [['b'], null, null, null]);
 });
 
 test('with the feature off or the coming-soon page up there is no list', async () => {
@@ -117,16 +127,10 @@ test('with the feature off or the coming-soon page up there is no list', async (
   assert.equal((await list(docs, { features: {} })).statusCode, 404);
   assert.equal((await list({ ...docs, 'config/launch': { comingSoon: true } })).statusCode, 404);
   assert.equal((await list(docs, { method: 'POST' })).statusCode, 405);
-  for (const past of ['', 'x', '2027-01-01~a', '2027-01-01T00:00:00.000Z~../a', ['a', 'b']]) {
-    assert.equal((await list(docs, { query: { past } })).statusCode, 400, String(past));
+  const cursor = '2027-04-01T18:00:00.000Z~webinar';
+  for (const value of ['', 'x', '2027-01-01~a', '2027-01-01T00:00:00.000Z~../a', ['a', 'b']]) {
+    assert.equal((await list(docs, { query: { past: value } })).statusCode, 400, String(value));
+    assert.equal((await list(docs, { query: { upcoming: value } })).statusCode, 400, String(value));
   }
-});
-
-test('the conference keeps real instants across a clock change, and needs usable days', () => {
-  const on = (date, startTime, endTime) => conferenceItem({ ...CONFERENCE, days: [{ date, startTime, endTime }] });
-  assert.equal(on('2027-03-14', '02:30', '17:00').startsAt, '2027-03-14T07:30:00.000Z');
-  assert.equal(on('2027-11-07', '01:30', '01:45').startsAt, '2027-11-07T05:30:00.000Z');
-  assert.equal(on('2027-11-07', '01:30', '01:45').endsAt, '2027-11-07T06:45:00.000Z');
-  assert.equal(conferenceItem({ ...CONFERENCE, days: [] }), null);
-  assert.equal(conferenceItem(null), null);
+  assert.equal((await list(docs, { query: { upcoming: cursor, past: cursor } })).statusCode, 400);
 });
