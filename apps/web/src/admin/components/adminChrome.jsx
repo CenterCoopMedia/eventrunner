@@ -168,14 +168,18 @@ function LoadingRecoveryLink() {
  * `rows` draws that many still, ruled rows under the label, where a list
  * will land, so the list arrives without moving what is below it.
  *
+ * `hold` is what the page shows when the load finds nothing (its empty
+ * state). It is laid out unseen under the label, so the loading block is
+ * at least that tall and an empty result moves nothing below it.
+ *
  * Try again restarts the stage, so its notice and button unmount. A press
  * from the keyboard moves the focus, with its ring, to the loading line that replaces them,
  * kept here rather than in the page's main region so a dialog keeps it. A
  * quiet state then shows that line, so the focus stays visible.
  *
- * @param {{ label: string, routeAttempt?: object, recover?: boolean, onRetry?: () => void, quiet?: boolean, rows?: number }} props
+ * @param {{ label: string, routeAttempt?: object, recover?: boolean, onRetry?: () => void, quiet?: boolean, rows?: number, hold?: React.ReactNode }} props
  */
-export function AdminLoadingState({ label, routeAttempt, recover = false, onRetry, quiet = false, rows = 0 }) {
+export function AdminLoadingState({ label, routeAttempt, recover = false, onRetry, quiet = false, rows = 0, hold = null }) {
   const { stage, clock, restart } = useLoadingStage({ routeAttempt });
   const line = useRef(null);
   const moveFocus = useRef(false);
@@ -208,7 +212,7 @@ export function AdminLoadingState({ label, routeAttempt, recover = false, onRetr
     );
   }
   if (quiet && !retried) return null;
-  return (
+  const state = (
     <div ref={line} tabIndex={-1} className="admin-loading-state py-md text-admin-sm text-admin-ink-secondary">
       <LoadingStatus label={label} stage={stage} figure="ring" clock={clock} />
       {rows > 0 && !quiet ? (
@@ -216,6 +220,13 @@ export function AdminLoadingState({ label, routeAttempt, recover = false, onRetr
           {Array.from({ length: rows }, (_, index) => <span key={index} />)}
         </div>
       ) : null}
+    </div>
+  );
+  if (!hold) return state;
+  return (
+    <div className="grid [&>*]:col-start-1 [&>*]:row-start-1">
+      <div aria-hidden="true" className="invisible">{hold}</div>
+      {state}
     </div>
   );
 }
@@ -352,12 +363,14 @@ export default function AdminPageHeader({
         ) : toolbar}
       </div>
       {/* The status sentence follows the title row and runs the full width;
-          a long address or identifier breaks anywhere rather than widen the page. */}
+          a long address or identifier breaks anywhere rather than widen the page.
+          Each sentence starts its own line, so the line count does not change
+          when a loading identifier gives way to a shorter count. */}
       {state || identifiers || sentences.length > 0 ? (
         <div className="admin-job-line__status flex min-w-0 flex-wrap items-center gap-x-xs gap-y-2xs text-admin-sm text-admin-ink-secondary wrap-anywhere [&>*]:min-w-0">
           {state}
           {identifiers ? <span className="tabular-nums">{identifiers}</span> : null}
-          {sentences.map((text, index) => <p key={index} className="m-0 text-pretty">{text}</p>)}
+          {sentences.map((text, index) => <p key={index} className="m-0 basis-full text-pretty">{text}</p>)}
         </div>
       ) : null}
     </header>

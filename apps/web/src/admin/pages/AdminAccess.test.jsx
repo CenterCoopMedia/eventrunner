@@ -135,6 +135,12 @@ describe('a change to the signed-in account', () => {
 });
 
 describe('AdminAccess', () => {
+  it('holds the count’s line in the title band while the list loads', async () => {
+    callMock.mockImplementation(() => new Promise(() => {}));
+    const { container } = render(<AdminAccess />);
+    expect(container.querySelector('.admin-job-line__status .tabular-nums')?.textContent).toBe('\u00a0');
+  });
+
   it('lists every account in a ruled table with a tier word, and marks the signed-in operator', async () => {
     await renderPage();
     const table = screen.getByRole('table', { name: 'Admin accounts and their roles' });
@@ -376,6 +382,7 @@ describe('AdminAccess', () => {
     expect(screen.queryByText('No admin accounts')).toBeNull();
     expect(screen.queryByText(/accounts?, \d+ operator/)).toBeNull();
     expect(screen.queryByRole('table')).toBeNull();
+    expect(document.querySelector('.admin-job-line__status .tabular-nums')).toBeNull();
 
     // A grant is still possible; its confirmation claims nothing about a
     // standing the page does not know, and its sentence is a sentence.

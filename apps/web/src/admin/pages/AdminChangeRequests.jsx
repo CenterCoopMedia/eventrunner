@@ -357,6 +357,13 @@ export default function AdminChangeRequests() {
     }
   }
 
+  const filterChoices = FILTERS.filter((entry) => entry.value !== 'all').map((entry) => ({
+    id: entry.value,
+    label: entry.value === 'open' ? 'Open' : entry.label,
+    match: (row) => matches(row, entry.value),
+  }));
+  const noRequests = <AdminEmptyState title="No change requests" description="No one has sent a change request yet." />;
+
   return (
     <div className="flex flex-col gap-md">
       <AdminPageHeader
@@ -373,19 +380,7 @@ export default function AdminChangeRequests() {
         >
           Requests
         </h2>
-        {listed !== null ? (
-          <ListFilters
-            label="Show"
-            filters={FILTERS.filter((entry) => entry.value !== 'all').map((entry) => ({
-              id: entry.value,
-              label: entry.value === 'open' ? 'Open' : entry.label,
-              match: (row) => matches(row, entry.value),
-            }))}
-            value={filter}
-            items={listed}
-            onChange={setFilter}
-          />
-        ) : null}
+        {listed !== null ? <ListFilters label="Show" filters={filterChoices} value={filter} items={listed} onChange={setFilter} /> : null}
         {listed !== null ? <p role="status" className="text-admin-sm tabular-nums text-admin-ink-secondary">{countLine(shown.length, listed.length)}</p> : null}
         {result ? <SaveStatus message={result} /> : null}
         {/* A failed row can be outside the chosen filter once its call
@@ -402,9 +397,20 @@ export default function AdminChangeRequests() {
         ) : null}
 
         {listed === null ? (
-          <AdminLoadingState label="Loading change requests…" rows={3} />
+          // Held at the height of an empty list, filters and count included,
+          // so an empty answer moves nothing below it.
+          <AdminLoadingState
+            label="Loading change requests…"
+            hold={(
+              <div className="flex flex-col gap-sm">
+                <ListFilters label="Show" filters={filterChoices} value={filter} items={[]} onChange={() => {}} />
+                <p className="text-admin-sm tabular-nums">{countLine(0, 0)}</p>
+                {noRequests}
+              </div>
+            )}
+          />
         ) : listed.length === 0 ? (
-          <AdminEmptyState title="No change requests" description="No one has sent a change request yet." />
+          noRequests
         ) : shown.length === 0 ? (
           <AdminEmptyState
             title={`No ${filterEntry.empty} requests`}
