@@ -147,7 +147,7 @@ for (const colorScheme of ['light', 'dark']) {
       const url = `${origin}${BASE}?loading=1#schedule`;
       await page.goto(url, { waitUntil: 'commit' });
       const status = page.locator('#app-boot [role="status"]');
-      const copy = page.locator('#app-boot p');
+      const copy = page.locator('#app-boot p[aria-hidden]');
       await expect(status).toHaveText('Opening this site…');
       await expect(copy).toHaveText('Opening this site…');
       // The entry is still held. A complete document can ship live updates.
