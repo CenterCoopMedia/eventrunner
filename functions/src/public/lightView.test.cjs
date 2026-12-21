@@ -1,0 +1,257 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { gunzipSync, gzipSync } = require('node:zlib');
+const { randomBytes } = require('node:crypto');
+
+const { createLightViewHandler, internals: { MAX_COMPRESSED_BYTES, MAX_SESSIONS } } = require('./lightView.cjs');
+const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+const { hosting } = require('../../../firebase.json');
+
+const BASE = 'https://events.example.org/';
+const NOW = Date.UTC(2026, 9, 15, 13, 5);
+
+const session = (fields) => ({ visible: true, dayId: 'day-1', startTime: '09:00', endTime: '09:45', ...fields });
+const page = (fields) => ({ visible: true, systemPage: false, sections: [], ...fields });
+const block = (fields) => ({ visible: true, blockType: 'text', order: 0, ...fields });
+
+function seed(overrides = {}) {
+  return {
+    'config/event': {
+      name: 'Harborlight Media Summit',
+      timezone: 'America/New_York',
+      days: [
+        { id: 'day-1', label: 'Day one', date: '2026-10-15', startTime: '09:00', endTime: '17:00' },
+        { id: 'day-2', label: 'Day two', date: '2026-10-16', startTime: '09:00', endTime: '17:00' },
+      ],
+      tracks: [{ letter: 'A', name: 'Practice' }],
+      venue: {
+        name: 'Harbor Hall', addressLine1: '1 Quay Street', city: 'Harborlight', region: 'NJ', postalCode: '07000',
+        places: [{ id: 'hall', name: 'Main hall', floor: 'Floor 1' }, { id: 'loft', name: 'Loft', floor: 'Floor 3' }],
+        movements: [{ from: 'hall', to: 'loft', walkingMinutes: 4, accessibleRoute: 'Take the east lift.' }],
+      },
+      lightViewPageIds: ['safety'],
+      staffNotes: 'CANARY-event-notes',
+    },
+    'config/features': { lightView: true, schedule: true, speakers: true },
+    'config/providers': { key: 'CANARY-providers' },
+    'config/bootstrap': { email: 'CANARY-bootstrap' },
+    'cmsPages/schedule': page({ systemPage: true, label: 'Schedule', path: '/schedule' }),
+    'cmsPages/speakers': page({ systemPage: true, label: 'Speakers', path: '/speakers' }),
+    'cmsPages/safety': page({
+      label: 'Safety', path: '/safety',
+      sections: [{ id: 'safety_header', label: 'Page header' }, { id: 'exits', label: 'Exits' }, { id: 'off', label: 'CANARY-off-label', visible: false }],
+    }),
+    'cmsPages/hidden': page({ label: 'Hidden', path: '/hidden', visible: false }),
+    'cmsSchedule/keynote': session({ title: 'Opening <keynote>', track: 'a', location: 'Main hall', speakerIds: ['ana', 'draft'] }),
+    'cmsSchedule/clinic': session({ title: 'Records clinic', parentId: 'keynote', startTime: '09:15', endTime: '09:30' }),
+    'cmsSchedule/late': session({ title: 'Late show', dayId: 'day-2', startTime: '23:30', endTime: '00:15' }),
+    'cmsSchedule/hidden': session({ title: 'CANARY-hidden-session', visible: false }),
+    'cmsSchedule/absent': session({ title: 'CANARY-absent-session', visible: undefined }),
+    'cmsSchedule_drafts/draft': session({ title: 'CANARY-draft-session' }),
+    'speakers/draft': { firstName: 'CANARY-unapproved', status: 'invited' },
+    'speakers_public/ana': { displayName: 'Ana Ruiz', jobTitle: 'Editor', organization: 'Harbor News', bio: 'CANARY-bio' },
+    'users/u1': { displayName: 'CANARY-attendee' },
+    'cmsContent/lead': block({ section: 'safety_header', value: 'Stay safe.' }),
+    'cmsContent/exit': block({ section: 'exits', value: 'Use the east doors.' }),
+    'cmsContent/hidden': block({ section: 'exits', value: 'CANARY-hidden-block', visible: false }),
+    'cmsContent/off': block({ section: 'off', value: 'CANARY-off-block' }),
+    'cmsContent/starter': block({ section: 'exits', value: '[Replace] CANARY-starter' }),
+    ...overrides,
+  };
+}
+
+/** The fake database, recording each collection or document a read names. */
+function spiedDb(data) {
+  const db = makeFakeDb(data);
+  const reads = [];
+  const collection = db.collection.bind(db);
+  db.collection = (name) => {
+    const real = collection(name);
+    return { ...real, doc: (id) => { reads.push(`${name}/${id}`); return real.doc(id); },
+      where: (...args) => { reads.push(`${name}?${args.join(' ')}`); return real.where(...args); },
+      select: (...args) => { reads.push(name); return real.select(...args); } };
+  };
+  return { db, reads };
+}
+
+async function visit(db, { method = 'GET', url = '/low-bandwidth', headers = {}, base = BASE, log = { error() {} }, now = () => NOW } = {}) {
+  const res = {
+    statusCode: 200, headers: {},
+    status(code) { this.statusCode = code; return this; },
+    set(name, value) { this.headers[name.toLowerCase()] = value; return this; },
+    send(body) { this.body = body; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  await createLightViewHandler({ db, getPublicBase: () => base, now, log })({ method, url, originalUrl: url, headers }, res);
+  return res;
+}
+const htmlOf = async (data, options) => (await visit(makeFakeDb(data), options)).body;
+
+test('the page has the schedule, location, speakers and chosen page, and asks for no file', async () => {
+  const res = await visit(makeFakeDb(seed()));
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.headers['cache-control'], 'no-store');
+  for (const expected of [
+    'Opening &lt;keynote&gt;</b><br>9:00 AM–9:45 AM EDT<br>Main hall, A · Practice<br>Speakers: Ana Ruiz<ul><li><b>Records clinic',
+    '11:30 PM–12:15 AM EDT', 'Day two · Friday, October 16, 2026', 'America/New_York',
+    'Harbor Hall', '1 Quay Street, Harborlight, NJ 07000', 'Loft, Floor 3',
+    'Main hall to Loft: 4 min walk. Step-free route: Take the east lift.',
+    'Editor, Harbor News', '<h3>Exits</h3><p>Use the east doors.</p>',
+    'Read from the event site on October 15, 2026 at 9:05 AM EDT',
+    `<link rel="canonical" href="${BASE}low-bandwidth">`,
+  ]) assert.ok(res.body.includes(expected), expected);
+  assert.doesNotMatch(res.body, /<(?:script|img|iframe|picture|video)\b|url\(|@import|rel="stylesheet"/i);
+  assert.match(res.body, /Stay safe\./);
+  assert.doesNotMatch(res.body, /Page header/, 'a heading the full page hides stays hidden');
+  assert.doesNotMatch(res.body, /Newest change/, 'an unknown publish time is not stated');
+});
+
+test('only published content is read, and no private collection or config document is', async () => {
+  const { db, reads } = spiedDb(seed());
+  const res = await visit(db);
+  assert.doesNotMatch(res.body, /CANARY/);
+  assert.deepEqual([...new Set(reads)].sort(), [
+    'cmsContent?visible == true', 'cmsPages?visible == true', 'cmsSchedule?visible == true',
+    'config/event', 'config/features', 'config/launch', 'speakers_public',
+  ]);
+});
+
+test('a preview parameter, a sign-in token and a cookie change nothing', async () => {
+  const plain = await htmlOf(seed());
+  assert.equal(await htmlOf(seed(), {
+    url: '/low-bandwidth?preview=1', headers: { authorization: 'Bearer admin', cookie: '__session=admin' },
+  }), plain);
+});
+
+test('the view is 404 with no content read while its switch is absent or off, or the site is not open', async () => {
+  for (const overrides of [
+    { 'config/features': { schedule: true } },
+    { 'config/features': { lightView: false, schedule: true } },
+    { 'config/launch': { comingSoon: true } },
+  ]) {
+    const { db, reads } = spiedDb(seed(overrides));
+    const res = await visit(db);
+    assert.equal(res.statusCode, 404);
+    assert.equal(res.headers['cache-control'], 'no-store');
+    assert.ok(reads.every((read) => read.startsWith('config/')), reads.join());
+  }
+});
+
+test('the schedule, speakers and chosen pages each follow their own page and feature switches', async () => {
+  const noSpeakers = await htmlOf(seed({ 'config/features': { lightView: true, schedule: true } }));
+  assert.doesNotMatch(noSpeakers, /id="speakers"|\/speakers"/);
+  const noSchedule = await htmlOf(seed({ 'cmsPages/schedule': page({ systemPage: true, visible: false }) }));
+  assert.doesNotMatch(noSchedule, /Records clinic|\/schedule"/);
+  const hiddenPage = await htmlOf(seed({ 'cmsPages/safety': page({ label: 'Safety', path: '/safety', visible: false }) }));
+  assert.doesNotMatch(hiddenPage, /east doors|Safety/);
+  const event = { ...seed()['config/event'], lightViewPageIds: null };
+  assert.doesNotMatch(await htmlOf(seed({ 'config/event': event })), /east doors|Safety/);
+});
+
+test('each request reads again, so an edit and an unpublish show at once', async () => {
+  const db = makeFakeDb(seed());
+  assert.match((await visit(db)).body, /Records clinic/);
+  await db.collection('cmsSchedule').doc('clinic').update({ title: 'Archive clinic', publishedAt: new Date(NOW) });
+  const edited = (await visit(db)).body;
+  assert.match(edited, /Archive clinic/);
+  assert.match(edited, /Newest change shown here: October 15, 2026 at 9:05 AM EDT/);
+  await db.collection('cmsSchedule').doc('clinic').update({ visible: false });
+  assert.doesNotMatch((await visit(db)).body, /clinic/);
+});
+
+test('a failed read of any source gives the unavailable page and no event text', async () => {
+  for (const name of ['config', 'cmsPages', 'cmsSchedule', 'speakers_public', 'cmsContent']) {
+    const db = makeFakeDb(seed());
+    const collection = db.collection.bind(db);
+    db.collection = (asked) => { if (asked === name) throw new Error('down'); return collection(asked); };
+    const res = await visit(db);
+    assert.equal(res.statusCode, 503, name);
+    assert.equal(res.headers['cache-control'], 'no-store');
+    assert.match(res.body, /unavailable/);
+    assert.doesNotMatch(res.body, /Records clinic|east doors|Harbor Hall/);
+  }
+  assert.equal((await visit(makeFakeDb(seed()), { base: null })).statusCode, 503);
+});
+
+test('a skipped hour and an unknown zone give no time, and a clock change names both zones', async () => {
+  const event = seed()['config/event'];
+  const days = [{ id: 'day-1', label: 'Spring', date: '2027-03-14' }, { id: 'day-2', label: 'Fall', date: '2027-11-07' }];
+  const html = await htmlOf(seed({
+    'config/event': { ...event, days },
+    'cmsSchedule/keynote': session({ title: 'Skipped', startTime: '02:30', endTime: '03:30' }),
+    'cmsSchedule/late': session({ title: 'Across', dayId: 'day-2', startTime: '00:30', endTime: '02:30' }),
+  }));
+  assert.match(html, /Skipped<\/b><br>Time to be announced/);
+  assert.match(html, /Across<\/b><br>12:30 AM EDT–2:30 AM EST/);
+  const unknown = await htmlOf(seed({ 'config/event': { ...event, timezone: 'Mars/Base' } }));
+  assert.match(unknown, /no valid time zone/);
+  assert.match(unknown, /Records clinic<\/b><br>Time to be announced/);
+  assert.doesNotMatch(unknown, /9:15 AM/);
+});
+
+test('stored markup and links cannot run code or lead to a page a reader cannot open', async () => {
+  const link = (id, url) => ({ [`cmsContent/${id}`]: block({ blockType: 'cta', section: 'exits', label: id, url }) });
+  const html = await htmlOf(seed({
+    'cmsContent/rich': block({
+      blockType: 'richtext', section: 'exits',
+      value: '<h2 onclick="x()">Doors</h2><script>x()</script><img src="x"><a href="javascript:x()">bad</a> <a href="/admin">staff</a> <a href="tel:+15550100">call</a>',
+    }),
+    ...link('open', '/safety'), ...link('closed', '/hidden'), ...link('mine', '/schedule/mine'),
+    ...link('people', '/attendees'), ...link('script', 'javascript:x()'), ...link('other', '//evil.example'),
+    ...link('buy', '/tickets'), ...link('away', 'https://example.org/map'),
+  }), { base: 'https://client.example.org/summit/' });
+  assert.match(html, /<h4>Doors<\/h4><a>bad<\/a> <a>staff<\/a> <a href="tel:\+15550100">call<\/a>/);
+  assert.match(html, /<a href="https:\/\/client\.example\.org\/summit\/safety">open<\/a>/);
+  assert.match(html, /<a href="https:\/\/client\.example\.org\/summit\/tickets">buy<\/a>/);
+  assert.match(html, /<a href="https:\/\/example\.org\/map">away<\/a>/);
+  for (const label of ['closed', 'mine', 'people', 'script', 'other']) assert.match(html, new RegExp(`<p>${label}</p>`));
+  assert.doesNotMatch(html, /javascript:|onclick|evil\.example|\/admin/);
+});
+
+test('Spanish follows ?lang=es only where the event offers it', async () => {
+  const event = { ...seed()['config/event'], contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  const data = seed({ 'config/event': event, 'cmsSchedule/clinic': session({ title: 'Clinic', translations: { es: { title: 'Clínica' } } }) });
+  const spanish = await htmlOf(data, { url: '/low-bandwidth?lang=es' });
+  assert.match(spanish, /<html lang="es">[\s\S]*Clínica[\s\S]*href="https:\/\/events\.example\.org\/schedule\?lang=es"/);
+  assert.match(await htmlOf(seed(), { url: '/low-bandwidth?lang=es' }), /<html lang="en">/);
+});
+
+test('GET and HEAD answer, other methods are refused, and gzip is sent only when asked for', async () => {
+  const db = makeFakeDb(seed());
+  assert.equal((await visit(db, { method: 'HEAD' })).statusCode, 200);
+  const post = await visit(db, { method: 'POST' });
+  assert.equal(post.statusCode, 405);
+  const plain = await visit(db);
+  assert.equal(plain.headers['content-encoding'], undefined);
+  const zipped = await visit(db, { headers: { 'accept-encoding': 'br, gzip;q=0.8' } });
+  assert.equal(zipped.headers['content-encoding'], 'gzip');
+  assert.equal(gunzipSync(zipped.body).toString(), plain.body);
+  for (const value of ['identity', 'gzip;q=0', 'br']) {
+    assert.equal((await visit(db, { headers: { 'accept-encoding': value } })).headers['content-encoding'], undefined, value);
+  }
+});
+
+// Random text barely compresses, so each fixture passes the limit with few documents.
+const noise = (bytes) => randomBytes(bytes).toString('base64');
+
+test('a large event drops the speaker list, then the page text, then is unavailable', async () => {
+  const speakers = { 'speakers_public/long': { displayName: 'Long Name', jobTitle: noise(60000) } };
+  const withoutSpeakers = await htmlOf(seed(speakers));
+  assert.match(withoutSpeakers, /Records clinic[\s\S]*Speakers on the full site[\s\S]*east doors/);
+  const pageText = { 'cmsContent/long': block({ section: 'exits', value: noise(60000) }) };
+  const withoutPages = await htmlOf(seed({ ...speakers, ...pageText }));
+  assert.match(withoutPages, /Records clinic[\s\S]*Safety on the full site/);
+  assert.doesNotMatch(withoutPages, /east doors/);
+  for (const html of [withoutSpeakers, withoutPages]) assert.ok(gzipSync(html).length <= MAX_COMPRESSED_BYTES);
+  assert.equal((await visit(makeFakeDb(seed({ 'cmsSchedule/long': session({ title: noise(60000) }) })))).statusCode, 503);
+  const many = Object.fromEntries(Array.from({ length: MAX_SESSIONS + 1 }, (_, i) => [`cmsSchedule/s${i}`, session({ title: 'x' })]));
+  assert.equal((await visit(makeFakeDb(seed(many)))).statusCode, 503);
+});
+
+test('Hosting sends the exact path to this function before the catch-all', () => {
+  const at = (source) => hosting.rewrites.findIndex((rewrite) => rewrite.source === source);
+  assert.equal(hosting.rewrites[at('/low-bandwidth')].function.functionId, 'lightView');
+  assert.ok(at('/low-bandwidth') < at('**'));
+});

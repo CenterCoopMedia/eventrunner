@@ -60,6 +60,7 @@
   "invoiceAdmin": "./src/admin/invoices.cjs",
   "invoicePdf": "./src/admin/invoicePdf.cjs",
   "keepCustomBadgeReport": "./src/admin/customBadgeReports.cjs",
+  "lightView": "./src/public/lightView.cjs",
   "listAdminAccess": "./src/admin/access.cjs",
   "listAllSessionMaterials": "./src/materials/bulk.cjs",
   "listAnnouncementSends": "./src/announcements/sends.cjs",

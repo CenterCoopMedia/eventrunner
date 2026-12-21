@@ -64,12 +64,16 @@
  * `registration` is the attendee's registration questions (ADR 0008 §5),
  * /registration and /registration/:step.
  *
+ * `low-bandwidth` is the light event view: Hosting sends that address to the
+ * lightView function (firebase.json), so a page stored there could never open.
+ *
  * Keep in sync with the static <Route path="..."> segments in App.jsx by
  * hand — there is no build-time check tying the two together.
  */
 const RESERVED_PATH_SEGMENTS = Object.freeze([
   'schedule', 'speakers', 'speaker', 'sponsors', 'signin', 'profile', 'attendees', 'p', 'admin', 'updates',
   'ticket', 'tickets', 'specimen', 'dashboard', 'pitch', 'registration',
+  'low-bandwidth',
 ]);
 
 /**

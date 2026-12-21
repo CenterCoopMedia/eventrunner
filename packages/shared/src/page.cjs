@@ -169,6 +169,70 @@ function offSectionIds(pages) {
   return sectionStates(pages).off;
 }
 
+/**
+ * A section that stands in for the page's own title rather than presenting
+ * real content of its own — data-driven, not "whichever section happens to
+ * render first". A page's actual first section used to get this treatment
+ * purely by position (`baseSections[0]`), which also hid a page's real
+ * first content — recap's "Summary", or the city guide's "Places to eat"
+ * once it has content — the moment that page shipped with no literal intro
+ * section to occupy the slot instead.
+ *
+ * The two clauses below are read straight off how the seed itself names
+ * this shape: every generic page that opens on a stand-in section either
+ * gives it a label identical to the page's own (an admin could author this
+ * by hand too) or ends its id in `_intro` (faq, conduct, contact, privacy,
+ * terms, guidelines, city_guide) or `_header` (travel, whose header section
+ * carries a "Page headline" block that restates the title in its own
+ * content). A page with no such section — recap's `recap_summary`, any
+ * custom page an operator builds — keeps its first section's heading
+ * visible and in the index, same as every other section.
+ *
+ * A page can now name itself twice — a short `label` for the navigation
+ * and a full `title` for the heading — so the first clause asks about
+ * both. A section labelled "Code of conduct" repeats the conduct page's
+ * heading whether or not that page's nav label still says so, and the
+ * whole point of this rule is that a reader never meets the same words
+ * twice in a row.
+ */
+function isTitleRepeatingSection(section, page) {
+  return (
+    section.label === page.label ||
+    section.label === pageHeading(page) ||
+    /_intro$/.test(section.id) ||
+    /_header$/.test(section.id)
+  );
+}
+
+/**
+ * A section shows no visible heading when its label repeats the page's
+ * title (above) or when an organizer chose to hide the label (issue #1461).
+ * Either way the label stays as a screen-reader heading and leaves the
+ * section index.
+ */
+function hasHiddenHeading(section, page) {
+  return section.hideLabel === true || isTitleRepeatingSection(section, page);
+}
+
+/**
+ * Pages seeded from the §5.5 legal templates. While
+ * config/event.legal.reviewRequired is set, both carry a visible public
+ * notice: the templates are a starting point composed from the deployment
+ * configuration, and a reader must not mistake an unreviewed template for
+ * the operator's actual policy. The flag is cleared from admin Settings
+ * after the client's counsel signs off — it is never cleared by a script.
+ */
+const LEGAL_PAGE_IDS = ['privacy', 'terms'];
+
+/**
+ * Whether a page carries that notice. Fail soft (§2.4): a runtime
+ * config/event doc can replace `legal` wholesale with a partial object, so
+ * only an explicit `true` shows it.
+ */
+function needsLegalReview(page, event) {
+  return LEGAL_PAGE_IDS.includes(page.id) && event?.legal?.reviewRequired === true;
+}
+
 module.exports = {
   pageHeading,
   pageFeatureGate,
@@ -176,6 +240,8 @@ module.exports = {
   isNavigationLink,
   navigationLinkUrl,
   isSectionShown,
+  hasHiddenHeading,
+  needsLegalReview,
   offSectionIds,
   sectionStates,
 };

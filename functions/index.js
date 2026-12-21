@@ -49,6 +49,7 @@ const MODULES = [
   './src/schedule/share.cjs',
   './src/public/og.cjs',
   './src/public/appIcon.cjs',
+  './src/public/lightView.cjs',
   './src/public/contact.cjs',
   './src/schedule/reactions.cjs',
   './src/sessions/pitches.cjs',

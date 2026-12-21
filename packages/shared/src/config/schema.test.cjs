@@ -1257,6 +1257,17 @@ test('validateFeatures: changeRequests is a known boolean flag', () => {
   assert.ok(bad.errors.some((e) => e.includes('features.changeRequests: must be a boolean')));
 });
 
+test('the light view switch and its page list are validated', () => {
+  assert.equal(validateFeatures({ lightView: true }).ok, true);
+  assert.ok(validateFeatures({ lightView: 'true' }).errors.some((e) => e.includes('features.lightView: must be a boolean')));
+  for (const lightViewPageIds of [undefined, null, [], ['travel', 'faq']]) {
+    assert.equal(validateEventConfig({ ...VALID_EVENT, lightViewPageIds }).ok, true);
+  }
+  for (const lightViewPageIds of [['faq', 'faq'], ['a/b'], 'faq']) {
+    assert.ok(validateEventConfig({ ...VALID_EVENT, lightViewPageIds }).errors.some((e) => e.startsWith('lightViewPageIds:')));
+  }
+});
+
 // Issue #506: the attendee feed flag is a known boolean key. Before it, the
 // validator refused { socialFeed: true } as an unknown key.
 test('validateFeatures: socialFeed is a known boolean flag', () => {
