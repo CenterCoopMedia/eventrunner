@@ -366,12 +366,16 @@ export async function countSyncedSessions({ token, previous, fetchImpl, signal }
  * the Google sign-in consent included.
  */
 export async function disconnectCalendar({ token, eventConfig, previous, fetchImpl, signal }) {
-  if (previous?.calendarId) {
-    const removed = await syncBookmarksToCalendar({
-      token, sessions: [], eventConfig, previous, fetchImpl, signal, replaceMissing: false,
+  // Another open tab may add a session after a pass has listed the calendar,
+  // so passes repeat until one finds nothing to remove.
+  let current = previous?.calendarId ? previous : null;
+  while (current) {
+    const pass = await syncBookmarksToCalendar({
+      token, sessions: [], eventConfig, previous: current, fetchImpl, signal, replaceMissing: false,
     });
-    const left = removed ? removed.failed + removed.unconfirmed : 0;
+    const left = pass ? pass.failed + pass.unconfirmed : 0;
     if (left > 0) return left;
+    current = pass?.deleted > 0 ? pass : null;
   }
   signal?.throwIfAborted();
   await (fetchImpl ?? fetch)(REVOKE, {

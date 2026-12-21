@@ -171,7 +171,10 @@ export default function CalendarSyncCard({ sessions, eventConfig }) {
     } finally {
       busyRef.current = false;
     }
-    if (!controller.signal.aborted) setDisconnect(next);
+    if (controller.signal.aborted) return;
+    setDisconnect(next);
+    // A bookmark or session change that arrived during a failed count.
+    if (tokenRef.current && completedKeyRef.current !== inputRef.current.key) void sync();
   };
   const askToDisconnect = () => runDisconnect('counting', async (access) => (
     { step: 'confirm', count: await countSyncedSessions(access) }));
@@ -284,7 +287,7 @@ export default function CalendarSyncCard({ sessions, eventConfig }) {
       {asking ? (
         <div className="mt-sm flex flex-wrap gap-sm">
           <button type="button" className={primaryActionClass} aria-disabled={leaving || undefined} onClick={confirmDisconnect}>
-            {leaving ? 'Disconnecting…' : disconnect.count > 0
+            {leaving ? 'Disconnecting your calendar…' : disconnect.count > 0
               ? `Remove ${sessionCount(disconnect.count)} from your Google Calendar and disconnect` : 'Disconnect'}
           </button>
           <button type="button" className={quietActionClass} aria-disabled={leaving || undefined}

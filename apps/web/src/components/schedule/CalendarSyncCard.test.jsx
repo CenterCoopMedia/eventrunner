@@ -254,6 +254,34 @@ describe('disconnect', () => {
     expect(auth.grant).toHaveBeenCalledTimes(1);
   });
 
+  it('syncs a bookmark change that arrived while a failed count was pending', async () => {
+    const { rerender } = await synced();
+    let fail;
+    vi.stubGlobal('fetch', () => new Promise((resolve) => { fail = () => resolve(calendarResponse(503)); }));
+    fireEvent.click(button());
+    await waitFor(() => expect(fail).toBeDefined());
+    rerender(card([{ ...calendarSession, title: 'Changed title' }]));
+    vi.stubGlobal('fetch', network);
+    await act(async () => fail());
+    await waitFor(() => expect(provider.live().some((event) => event.summary === 'Changed title')).toBe(true));
+  });
+
+  it('removes a session that another open tab adds during the removal, before access ends', async () => {
+    await synced();
+    await ask();
+    vi.stubGlobal('fetch', async (url, init) => {
+      const answer = await network(url, init);
+      if (init.method === 'DELETE' && !provider.events.has('late')) {
+        provider.events.set('late', { id: 'late', status: 'confirmed', extendedProperties: { private: {
+          'eventrunner/owner': 'saved-session', 'eventrunner/sessionId': 's2' } } });
+      }
+      return answer;
+    });
+    confirm(REMOVE_ONE);
+    await screen.findByText(/We asked Google to end access/);
+    expect(revoked).toEqual([{ mode: 'no-cors', token: 'synthetic-access', left: ['mine'] }]);
+  });
+
   it('keeps the connection when the grant is refused', async () => {
     auth.grant.mockRejectedValueOnce({ code: 'auth/popup-closed-by-user' });
     render(card());

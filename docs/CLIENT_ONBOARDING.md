@@ -295,8 +295,8 @@ this checklist and signs the dated test receipt. There is no new attestation fla
   Google calendar and sends the event name plus bookmarked session titles, descriptions,
   locations, start/end times and opaque session IDs. An email sign-in links the chosen Google
   account. Explain that **Disconnect Google Calendar** on My schedule removes the sessions the
-  app added and asks Google to end access, and that Google's third-party access page does the
-  same without the app. Record the client's
+  app added and asks Google to end access. Google's third-party access page ends access only:
+  The synced sessions stay until the attendee deletes them. Record the client's
   legal/privacy approval after this edit.
 - [ ] In the client's project, enable the Google Calendar API. Use the Firebase Google
   sign-in web client; its redirect URI includes `https://<auth-domain>/__/auth/handler`,
@@ -348,7 +348,7 @@ this checklist and signs the dated test receipt. There is no new attestation fla
   the date and readback. Leave it off while any required check or approval is incomplete.
 - [ ] Tell staff that turning the flag off hides the control at once and leaves attendee
   calendars in place. It also hides **Disconnect Google Calendar**, so attendees then end
-  access from their own Google account. The `.ics`
+  access from their own Google account and delete the calendar there themselves. The `.ics`
   download remains available without a Google grant.
 
 ## Reuse a past event as a template
