@@ -286,8 +286,8 @@ export function resolveEventStart(eventConfig) {
 export function openDeadline(eventConfig, now) {
   const { label, at } = eventConfig?.homePage?.deadline ?? {};
   if (typeof label !== 'string' || !label.trim() || typeof at !== 'string') return null;
-  const instant = zonedDateTime(at.slice(0, 10), at.slice(11, 16), eventConfig.timezone);
-  return instant && instant > now ? { label, at: instant } : null;
+  const instant = new Date(at);
+  return instant > now ? { label, at: instant } : null;
 }
 
 /**

@@ -94,7 +94,7 @@ describe('EventCountdown', () => {
 
   it('counts down to the organizer deadline, then goes back to the event start on its own', () => {
     vi.setSystemTime(new Date('2026-06-01T08:59:58.000Z'));
-    const homePage = { deadline: { label: 'Early-bird price ends', at: '2026-06-01T09:00' } };
+    const homePage = { deadline: { label: 'Early-bird price ends', at: '2026-06-01T09:00:00Z' } };
     render(<EventCountdown eventConfig={{ ...BASE_CONFIG, homePage }} />);
     const figures = () => screen.getAllByRole('definition').map((node) => node.textContent);
     expect(screen.getByRole('heading', { name: 'Early-bird price ends' })).toBeInTheDocument();
@@ -105,9 +105,9 @@ describe('EventCountdown', () => {
     expect(figures()).toEqual(['9', '00', '00', '00']);
   });
 
-  it('reads the deadline on the event clock, and states the event once it runs', () => {
+  it('keeps a deadline past the event start, and states the event once it runs', () => {
     vi.setSystemTime(new Date('2026-06-01T12:00:00.000Z'));
-    const homePage = { deadline: { label: 'Sales close', at: '2026-06-20T09:00' } };
+    const homePage = { deadline: { label: 'Sales close', at: '2026-06-20T13:00:00Z' } };
     const eventConfig = { ...BASE_CONFIG, timezone: 'America/New_York', homePage };
     const { rerender } = render(<EventCountdown eventConfig={eventConfig} />);
     expect(screen.getAllByRole('definition').map((node) => node.textContent)).toEqual(['19', '01', '00', '00']);

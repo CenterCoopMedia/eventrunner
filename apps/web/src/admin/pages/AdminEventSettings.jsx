@@ -509,7 +509,7 @@ export default function AdminEventSettings() {
   useLayoutEffect(() => {
     if (sources.event !== 'live') return;
     const liveStored = liveEventConfig ?? eventConfig;
-    const partial = canEditLifecycle ? Object.keys(stampProblems).filter((key) => stampProblems[key]) : [];
+    const partial = heldStamps(stampProblems, canEditLifecycle);
     if (liveStored === mergedLive.current.document
       && !mergedLive.current.partial.some((key) => !partial.includes(key))) return;
     if (!acceptSnapshot(liveStored?.updatedAt)) return;
@@ -518,7 +518,7 @@ export default function AdminEventSettings() {
     const loaded = baseline.current;
     // A field counts as edited when its saved value or its typed value
     // differs ("A " for "A"), so its conflict expectation always stays.
-    const edited = unionChanges(
+    let edited = unionChanges(
       settingsChanges(toPayload(loaded.form, payloadOptions), toPayload(current, payloadOptions), {}).changes,
       editedFields(current, loaded.form) ?? {},
     );
@@ -530,7 +530,8 @@ export default function AdminEventSettings() {
     for (const key of partial.length ? [...partial, 'timezone'] : []) {
       merged.form[key] = current[key];
       merged.base[key] = loaded.form[key];
-      edited[key] = current[key];
+      // The deadline is stored inside homePage; the other dates are not.
+      edited = unionChanges(edited, key === 'deadlineAt' ? { homePage: { deadline: { at: '' } } } : { [key]: current[key] });
     }
     baseline.current = { form: merged.base, stored: keepEditedStored(liveStored, loaded.stored, edited) };
     discardTarget.current = { form: liveForm, stored: liveStored };
@@ -1138,9 +1139,9 @@ export default function AdminEventSettings() {
               <div className="admin-settings-field--wide">
                 <EventDateTimeField
                   label="Deadline"
-                  value={stampFieldValue('deadlineAt')}
+                  value={form.deadlineAt}
                   timeZone={form.timezone}
-                  onChange={setStamp('deadlineAt')}
+                  onChange={(instant) => setForm((current) => ({ ...current, deadlineAt: instant ?? '' }))}
                   onProblemChange={stampProblem('deadlineAt')}
                   showError={showStampErrors || Boolean(errorFor('homePage.deadline.at'))}
                   hint="Use the same moment as the ticket sales end or registration close it names."

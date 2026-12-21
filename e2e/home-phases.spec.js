@@ -25,7 +25,7 @@ const PHASES = {
 const HOME_PAGE = {
   liveUrl: 'https://video.example.org/live', recapUrl: '/schedule',
   recapLabel: 'Watch the recordings', nextDates: 'October 13–15, 2027',
-  deadline: { label: 'Early-bird price ends', at: `${dayAt(9).date}T23:59` },
+  deadline: { label: 'Early-bird price ends', at: `${dayAt(9).date}T23:59:00Z` },
 };
 const LINES = {
   during: 'Happening now',

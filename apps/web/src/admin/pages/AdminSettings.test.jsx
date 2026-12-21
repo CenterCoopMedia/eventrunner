@@ -1479,7 +1479,7 @@ describe('during and after the event', () => {
     saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes).toEqual({
-      homePage: { deadline: { label: 'Early-bird price ends', at: '2026-09-01T23:59' } },
+      homePage: { deadline: { label: 'Early-bird price ends', at: '2026-09-02T03:59:00.000Z' } },
     });
 
     fireEvent.change(getByLabelText('Deadline name'), { target: { value: '' } });
