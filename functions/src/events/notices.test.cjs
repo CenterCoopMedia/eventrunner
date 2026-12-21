@@ -206,6 +206,18 @@ test('a refused email is tried in three runs, and one that recovers is sent once
   assert.deepEqual([...await site.run(), ...await site.run()], ['Reminder: Records clinic']);
 });
 
+test('when the result of a sent email is not stored, that email is not repeated and the next one still goes out', async () => {
+  const site = await setup();
+  const before = site.signup();
+  site.at(START - DAY);
+  assert.equal((await site.run()).length, 1);
+  await site.db.collection('event_signups').doc(signupIdFor('clinic', 'ada@example.org')).set(before);
+  assert.deepEqual(await site.run(), []);
+  await site.db.collection('event_signups').doc(signupIdFor('clinic', 'ada@example.org')).set(before);
+  site.at(START - HOUR);
+  assert.deepEqual(await site.run(), ['Reminder: Records clinic']);
+});
+
 test('an email with an unknown result is not sent again', async () => {
   const site = await setup();
   site.at(START - HOUR);

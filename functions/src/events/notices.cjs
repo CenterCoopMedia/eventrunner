@@ -15,8 +15,9 @@
  * stops early leaves the rest for the next one. A changed email has all the
  * details, so it also stands for a reminder that is due at the same time.
  *
- * ONCE EACH. The email core claims `noticeKey` before it sends, and the key
- * changes only when the result is stored. A provider that refuses a message
+ * ONCE EACH. The email core claims `noticeKey` with the news before it sends,
+ * and the key changes only when the result is stored. When storing fails, the
+ * same news is not sent again and later news still is. A provider that refuses a message
  * is tried in three runs, then the news counts as told. A send with an
  * unknown result counts as told at once, because a second copy is worse.
  *
@@ -26,7 +27,7 @@
  */
 
 const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
-const { checkDemoWrites } = require('../core/demoWrites.cjs');
+const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { EVENT_PRIVATE } = require('./meeting.cjs');
 const { SIGNUPS, TOTALS, freshNews } = require('./signup.cjs');
 const { newsKey, sendEventEmail } = require('./eventEmail.cjs');
@@ -55,7 +56,7 @@ async function tellPerson(deps, { ref, event, meeting, news }) {
   const templateId = templateFor(signup.told, news);
   if (templateId === 'event.reminder' && now() >= Date.parse(event.startsAt)) return true;
   const sent = await sendEventEmail(deps, {
-    templateId, onceKey: `event-notice:${ref.id}:${signup.noticeKey}`, signupId: ref.id, signup, event, meeting, nowMs: now(),
+    templateId, onceKey: `event-notice:${ref.id}:${signup.noticeKey}:${news}`, signupId: ref.id, signup, event, meeting, nowMs: now(),
   });
   if (!sent) return false;
   const tries = signup.noticeTries + 1;
@@ -76,7 +77,10 @@ async function tellPerson(deps, { ref, event, meeting, news }) {
  */
 async function runEventNotices({ db, getConfig, sendEmail, canAttach = false, now = Date.now, log = console }) {
   const features = await db.collection('config').doc('features').get();
-  if (features.data()?.events !== true || !(await checkDemoWrites({ db })).ok) return;
+  if (features.data()?.events !== true) return;
+  const policy = await checkDemoWrites({ db });
+  throwIfDemoPolicyUnavailable(policy);
+  if (!policy.ok) return;
   const deadline = now() + RUN_BUDGET_MS;
   const ahead = await db.collection(SMALL_EVENTS_COLLECTION).where('endsAt', '>', new Date(now()).toISOString()).orderBy('endsAt').get();
   let deps = null;
