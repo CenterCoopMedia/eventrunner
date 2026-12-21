@@ -52,6 +52,13 @@
         "source": "/low-bandwidth",
         "function": {
           "functionId": "lightView",
+            "region": "us-central1"
+          }
+        },
+        {
+        "source": "/cancel-signup",
+        "function": {
+          "functionId": "cancelEventSignup",
           "region": "us-central1"
         }
       },
@@ -176,6 +183,13 @@
         "source": "/fonts/**",
         "headers": [
           { "key": "Cache-Control", "value": "public, max-age=2592000" }
+        ]
+      },
+      {
+        "source": "/cancel-signup",
+        "headers": [
+          { "key": "X-Robots-Tag", "value": "noindex" },
+          { "key": "Cache-Control", "value": "no-store" }
         ]
       },
       {

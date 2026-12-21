@@ -394,8 +394,9 @@ test('both function rewrites name their region in object form, and the deploy pa
     // emailUnsubscribe answers the signed link in announcement email
     // (issue #490) on the site's own /unsubscribe path. appIcon serves the
     // manifest's app icons from the live square icon slot (#1696). lightView
-    // serves the light event view (#578).
-    ['appIcon', 'emailUnsubscribe', 'lightView', 'routeMeta', 'updatesMeta'],
+    // serves the light event view (#578). cancelEventSignup answers the
+    // cancel link in event email (#683).
+    ['appIcon', 'cancelEventSignup', 'emailUnsubscribe', 'lightView', 'routeMeta', 'updatesMeta'],
   );
 
   const patch = step('Set the function rewrite regions for this project');

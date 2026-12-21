@@ -382,5 +382,6 @@ module.exports = {
     UNSUBSCRIBE_PATH,
     EMAIL_RE,
     page,
+    sendPage,
   },
 };

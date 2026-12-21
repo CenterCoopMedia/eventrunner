@@ -73,7 +73,7 @@ test('a save needs staff, an event that exists and a safe link', async () => {
   assert.equal((await save(db, { joinUrl: LINK }, 'stranger')).statusCode, 403);
   assert.equal((await save(db, { joinUrl: LINK, eventId: 'gone' })).statusCode, 404);
   for (const body of [
-    { joinUrl: 'javascript:alert(1)' }, { joinUrl: 7 }, { joinNotes: 'x'.repeat(1001) }, { eventId: 'a/b' }, { expectedRevision: 1 },
+    { joinUrl: 'javascript:alert(1)' }, { joinUrl: 7 }, { joinNotes: 'x'.repeat(1001) }, { eventId: 'a/b' }, { expectedRevision: 1 }, { expectedRevision: { toString: null } },
   ]) assert.equal((await save(db, body)).statusCode, 400, JSON.stringify(body));
   assert.equal(db.read('event_private', 'webinar'), undefined);
 });

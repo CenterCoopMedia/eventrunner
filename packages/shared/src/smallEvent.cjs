@@ -20,6 +20,9 @@
  * events may carry it, so a past conference keeps its place when the next
  * one is announced.
  *
+ * `signup` shows the sign-up form, and `capacity` is the number of places,
+ * or null for no limit. `smallEventSignupState` is the one reading of them.
+ *
  * Start and end are instants (UTC ISO strings), which sort and compare as
  * text. `timezone` is the clock the event is announced on. The editor turns
  * a wall time into an instant with `resolveEventDateTime`, which is where a
@@ -40,7 +43,7 @@ const EVENT_FORMATS = Object.freeze(['online', 'in_person', 'hybrid']);
 const SMALL_EVENT_FIELDS = Object.freeze([
   'title', 'subtitle', 'image', 'alt', 'startsAt', 'endsAt', 'timezone', 'format',
   'venueName', 'venueAddress', 'description', 'people', 'cancelled',
-  'linkUrl', 'flagship', 'eventType',
+  'linkUrl', 'flagship', 'eventType', 'signup', 'capacity',
 ]);
 const PERSON_FIELDS = Object.freeze(['name', 'role', 'organization', 'bio', 'photo', 'links']);
 const LINK_FIELDS = Object.freeze(['label', 'url']);
@@ -62,6 +65,7 @@ const SMALL_EVENT_LIMITS = Object.freeze({
   links: 6,
   label: 40,
   url: 2000,
+  capacity: 100_000,
 });
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -210,6 +214,11 @@ function validateSmallEventFields(fields) {
     return value;
   };
 
+  const capacity = source.capacity ?? null;
+  if (capacity !== null && !(Number.isSafeInteger(capacity) && capacity >= 1 && capacity <= SMALL_EVENT_LIMITS.capacity)) {
+    errors.push('capacity: enter a whole number of 1 or more, or leave it empty for no limit');
+  }
+
   const out = {
     title,
     subtitle: line('subtitle'),
@@ -227,6 +236,8 @@ function validateSmallEventFields(fields) {
     linkUrl: (source.linkUrl ?? '') === '' ? null : readUrl(source.linkUrl, { at: 'linkUrl', errors }),
     flagship: flag('flagship'),
     eventType: line('eventType'),
+    signup: flag('signup'),
+    capacity,
   };
   return errors.length > 0 ? { ok: false, errors } : { ok: true, fields: out };
 }
@@ -246,6 +257,7 @@ function smallEventPublishErrors(event) {
   if (['in_person', 'hybrid'].includes(event?.format) && !event.venueName) {
     errors.push('venueName: enter where the event takes place');
   }
+  if (event?.signup && event.linkUrl) errors.push('signup: turn off sign-up, because this event links to a page elsewhere');
   if (event?.image && !event.alt) errors.push('alt: describe the image');
   return errors;
 }
@@ -261,6 +273,21 @@ function isEventsPath(path) {
  */
 function hasEventPage(event) {
   return event?.visible === true && !event.linkUrl;
+}
+
+/**
+ * Whether a visitor can sign up now. People can sign up until the event ends,
+ * so a late guest still gets the meeting link.
+ *
+ * @param {object|null} event the published record
+ * @param {number} registered people signed up now
+ * @param {number} nowMs
+ * @returns {'open'|'full'|'closed'|null} null when the event takes no sign-ups
+ */
+function smallEventSignupState(event, registered, nowMs) {
+  if (event?.visible !== true || event.signup !== true || event.linkUrl) return null;
+  if (event.cancelled || nowMs >= Date.parse(event.endsAt)) return 'closed';
+  return event.capacity !== null && registered >= event.capacity ? 'full' : 'open';
 }
 
 module.exports = {
@@ -279,4 +306,5 @@ module.exports = {
   readImage,
   readUrl,
   readLinks,
+  smallEventSignupState,
 };

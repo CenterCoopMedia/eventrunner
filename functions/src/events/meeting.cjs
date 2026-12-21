@@ -42,7 +42,7 @@ function readMeetingRequest(body) {
   const source = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
   if (smallEventSlugError(source.eventId)) return { ok: false, message: 'eventId: must be an event address.' };
   const expectedRevision = source.expectedRevision ?? null;
-  if (expectedRevision !== null && !REVISION_RE.test(expectedRevision)) {
+  if (expectedRevision !== null && (typeof expectedRevision !== 'string' || !REVISION_RE.test(expectedRevision))) {
     return { ok: false, message: 'expectedRevision: must be the revision the edit started from, or null for none.' };
   }
   const text = (key) => (source[key] === undefined || source[key] === null ? '' : source[key]);

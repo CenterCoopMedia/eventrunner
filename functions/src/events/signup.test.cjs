@@ -1,0 +1,232 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  createSubmitEventSignupHandler, createGetEventSignupStatusHandler, createCancelEventSignupHandler,
+  internals: { signupIdFor, NETWORK_LIMIT, ADDRESS_LIMIT },
+} = require('./signup.cjs');
+const { createEmailCore } = require('../email/send.cjs');
+const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+
+const NOW = Date.parse('2027-01-10T12:00:00.000Z');
+const EVENT = Object.freeze({
+  title: 'Records, requests & replies', subtitle: 'Bring a request', visible: true, signup: true, capacity: null, cancelled: false,
+  startsAt: '2027-01-14T19:00:00.000Z', endsAt: '2027-01-14T20:00:00.000Z', timezone: 'America/New_York',
+  format: 'online', venueName: null, venueAddress: null, linkUrl: null,
+});
+const JOIN = 'https://meet.example.org/a?pwd=secret';
+const config = (event = {}) => ({
+  tierA: { publicUrl: 'https://events.example.org' },
+  event: { name: 'Example site', sender: { email: 'hello@example.org', name: 'Example' }, ...event },
+});
+
+function setup({ event = {}, docs = {}, siteConfig = config(), sendResult = { status: 'sent', providerMessageId: 'm' } } = {}) {
+  const db = makeFakeDb({
+    'config/event': { name: 'Example site' },
+    'cmsEvents/webinar': { ...EVENT, ...event },
+    'event_private/webinar': { joinUrl: JOIN, joinNotes: 'Passcode 1234', revision: 'a'.repeat(16) },
+    ...docs,
+  });
+  const sent = [];
+  const provider = { capabilities: { attachments: true }, async send(message) { sent.push(message); return sendResult; } };
+  const getConfig = async () => siteConfig;
+  const log = { error() {}, warn() {}, info() {} };
+  const { send } = createEmailCore({ db, provider, getConfig, sleep: async () => {}, log });
+  let clock = NOW;
+  const deps = { db, getConfig, sendEmail: send, canAttach: true, now: () => clock, log };
+  const call = async (create, req) => {
+    const res = { statusCode: null, body: null, headers: {},
+      set(name, value) { this.headers[name] = value; return this; },
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.body = value; return this; },
+      send(value) { this.body = value; return this; },
+    };
+    await create(deps)({ headers: { 'x-forwarded-for': '203.0.113.5' }, ...req }, res);
+    return res;
+  };
+  return {
+    db, sent,
+    at(ms) { clock = ms; },
+    signUp: (body = {}, headers) => call(createSubmitEventSignupHandler, {
+      method: 'POST', ...(headers ? { headers } : {}),
+      body: { eventId: 'webinar', name: 'Ada', email: 'ada@example.org', submissionKey: 'key-00000001', ...body },
+    }),
+    status: (eventId = 'webinar') => call(createGetEventSignupStatusHandler, { method: 'GET', query: { eventId } }),
+    cancel: (method, query) => call(createCancelEventSignupHandler, { method, query }),
+    registered: () => db.read('event_signup_totals', 'webinar')?.registered ?? 0,
+    signup: (email = 'ada@example.org') => db.read('event_signups', signupIdFor('webinar', email)),
+    link: (email = 'ada@example.org') => ({ s: signupIdFor('webinar', email), t: db.read('event_signups', signupIdFor('webinar', email)).cancelToken }),
+  };
+}
+
+test('a sign-up takes a place and emails the link, a calendar file and a cancel link', async () => {
+  const site = setup();
+  const res = await site.signUp({ email: ' Ada@Example.org ' });
+  assert.deepEqual([res.statusCode, res.body], [200, { ok: true, emailed: true }]);
+  assert.equal(site.registered(), 1);
+  assert.equal(site.sent.length, 1);
+  const [mail] = site.sent;
+  assert.equal(mail.to, 'ada@example.org');
+  assert.equal(mail.subject, 'You are signed up: Records, requests & replies');
+  assert.match(mail.text, /When: Thursday, January 14, 2027, 2:00 PM to 3:00 PM EST/);
+  assert.ok(mail.text.includes(JOIN) && mail.text.includes('Passcode 1234'));
+  const { s, t } = site.link();
+  assert.ok(mail.text.includes(`https://events.example.org/cancel-signup?s=${s}&t=${t}`));
+  assert.doesNotMatch(mail.text + mail.html, /Ada/, 'the email never repeats what a stranger typed as a name');
+  const [file] = mail.attachments;
+  assert.deepEqual([file.filename, file.contentType], ['webinar.ics', 'text/calendar']);
+  const ics = Buffer.from(file.content, 'base64').toString('utf8');
+  assert.match(ics, /UID:event-webinar@events\.example\.org\r\n/);
+  assert.match(ics, /DTSTART:20270114T190000Z\r\nDTEND:20270114T200000Z\r\n/);
+  assert.match(ics, /SUMMARY:Records\\, requests & replies\r\n/);
+  assert.ok(ics.replace(/\r\n /g, '').includes(JOIN));
+});
+
+test('the email log holds no meeting link, cancel token or address in its key', async () => {
+  const site = setup();
+  await site.signUp();
+  const rows = (await site.db.collection('sent_emails').get()).docs.map((doc) => doc.data());
+  assert.equal(rows.length, 1);
+  const { to, ...rest } = rows[0];
+  assert.equal(to, 'ada@example.org');
+  const stored = JSON.stringify(rest);
+  for (const secret of ['pwd=secret', '1234', site.signup().cancelToken, 'ada@']) assert.ok(!stored.includes(secret), secret);
+});
+
+test('the same submission twice, at once or later, takes one place and sends one email', async () => {
+  const site = setup({ event: { capacity: 1 } });
+  const both = await Promise.all([site.signUp(), site.signUp()]);
+  const later = await site.signUp();
+  for (const res of [...both, later]) assert.deepEqual([res.statusCode, res.body.ok], [200, true], JSON.stringify(res.body));
+  assert.equal(site.registered(), 1);
+  assert.equal(site.sent.length, 1);
+});
+
+test('an address that is already signed up gets the same answer, another email and no second place', async () => {
+  const site = setup();
+  const first = await site.signUp();
+  const again = await site.signUp({ name: 'Someone else', submissionKey: 'key-00000002' });
+  assert.deepEqual([again.statusCode, again.body], [first.statusCode, first.body]);
+  assert.equal(site.registered(), 1);
+  assert.equal(site.sent.length, 2);
+  assert.equal(site.signup().name, 'Ada', 'a stranger cannot rename a sign-up');
+});
+
+test('two people cannot take the last place', async () => {
+  const site = setup({ event: { capacity: 1 } });
+  const results = await Promise.all([site.signUp(), site.signUp({ email: 'bo@example.org', submissionKey: 'key-00000002' })]);
+  assert.deepEqual(results.map((res) => res.statusCode).sort(), [200, 409]);
+  assert.equal(results.find((res) => res.statusCode === 409).body.error.code, 'event-full');
+  assert.equal(site.registered(), 1);
+  // A full event says "full" to the person who holds the place too.
+  const probe = await site.signUp({ submissionKey: 'key-00000003', email: site.signup() ? 'ada@example.org' : 'bo@example.org' });
+  assert.equal(probe.body.error.code, 'event-full');
+});
+
+test('sign-up follows the published event', async () => {
+  for (const [event, status, code] of [
+    [{ cancelled: true }, 409, 'signup-closed'], [{ endsAt: '2027-01-10T12:00:00.000Z' }, 409, 'signup-closed'],
+    [{ visible: false }, 404, 'not-found'], [{ signup: false }, 404, 'not-found'], [{ linkUrl: 'https://example.org/' }, 404, 'not-found'],
+  ]) {
+    const site = setup({ event });
+    const res = await site.signUp();
+    assert.deepEqual([res.statusCode, res.body.error.code], [status, code], JSON.stringify(event));
+    assert.deepEqual([site.registered(), site.sent.length], [0, 0]);
+  }
+  assert.equal((await setup().signUp({ eventId: 'gone' })).statusCode, 404);
+});
+
+test('one address and one network have limits, and a +tag does not reset the address limit', async () => {
+  const site = setup();
+  for (let i = 0; i < ADDRESS_LIMIT.max; i += 1) {
+    assert.equal((await site.signUp({ email: `ada+${i}@example.org`, submissionKey: `key-0000000${i}` })).statusCode, 200);
+  }
+  assert.equal((await site.signUp({ email: 'ada+x@example.org', submissionKey: 'key-0000000x' })).statusCode, 429);
+  assert.equal(site.sent.length, ADDRESS_LIMIT.max);
+  site.at(NOW + ADDRESS_LIMIT.windowMs);
+  assert.equal((await site.signUp({ submissionKey: 'key-0000000y' })).statusCode, 200);
+
+  const busy = setup();
+  for (let i = 0; i < NETWORK_LIMIT.max; i += 1) {
+    assert.equal((await busy.signUp({ email: `p${i}@example.org`, submissionKey: `key-000000${10 + i}` })).statusCode, 200);
+  }
+  assert.equal((await busy.signUp({ email: 'late@example.org', submissionKey: 'key-00000099' })).statusCode, 429);
+});
+
+test('a filled honeypot gets the normal answer and stores nothing', async () => {
+  const site = setup();
+  const res = await site.signUp({ honeypot: 'https://spam.example' });
+  assert.deepEqual([res.statusCode, res.body], [200, { ok: true, emailed: true }]);
+  assert.deepEqual([site.registered(), site.sent.length, site.signup()], [0, 0, undefined]);
+});
+
+test('bad input is refused before any write', async () => {
+  const site = setup();
+  for (const body of [{ name: ' ' }, { name: 'a\nb' }, { name: 'x'.repeat(121) }, { email: 'ada' }, { eventId: 'A/b' }, { submissionKey: 'x' }]) {
+    assert.equal((await site.signUp(body)).statusCode, 400, JSON.stringify(body));
+  }
+  assert.equal(site.registered(), 0);
+});
+
+test('a failed email keeps the place and says so, and a new try sends it', async () => {
+  const site = setup({ sendResult: { status: 'failed', providerStatus: 422, error: 'refused', providerMessageId: null } });
+  const res = await site.signUp();
+  assert.deepEqual([res.statusCode, res.body], [200, { ok: true, emailed: false }]);
+  assert.equal(site.registered(), 1);
+  const attempts = site.sent.length;
+  assert.equal((await site.signUp()).body.emailed, false, 'the same key repeats the same outcome');
+  assert.equal(site.sent.length, attempts);
+  await site.signUp({ submissionKey: 'key-00000002' });
+  assert.ok(site.sent.length > attempts);
+  assert.equal(site.registered(), 1);
+});
+
+test('cancel needs a press, gives the place back once and frees it for another person', async () => {
+  const site = setup({ event: { capacity: 1 } });
+  await site.signUp();
+  const link = site.link();
+  const shown = await site.cancel('GET', link);
+  assert.equal(shown.statusCode, 200);
+  assert.match(shown.body, /<form method="post"/);
+  assert.match(shown.body, /Records, requests &amp; replies/);
+  assert.equal(site.registered(), 1, 'opening the link changes nothing');
+  const [a, b] = await Promise.all([site.cancel('POST', link), site.cancel('POST', link)]);
+  for (const res of [a, b, await site.cancel('GET', link)]) {
+    assert.equal(res.statusCode, 200);
+    assert.match(res.body, /Your sign-up is cancelled/);
+  }
+  assert.equal(site.registered(), 0);
+  assert.equal((await site.status()).body.state, 'open');
+
+  await site.signUp({ submissionKey: 'key-00000002' });
+  assert.equal(site.registered(), 1);
+  assert.equal((await site.cancel('POST', link)).statusCode, 400, 'the old link does not cancel the new sign-up');
+  assert.equal(site.registered(), 1);
+});
+
+test('a wrong or missing cancel token changes nothing', async () => {
+  const site = setup();
+  await site.signUp();
+  const { s } = site.link();
+  for (const query of [{ s, t: 'b'.repeat(64) }, { s }, { s: 'c'.repeat(64), t: 'b'.repeat(64) }, { s: [s], t: 'x' }, undefined]) {
+    assert.equal((await site.cancel('POST', query)).statusCode, 400);
+  }
+  assert.equal(site.registered(), 1);
+});
+
+test('the status names open, full and closed, and no other event detail', async () => {
+  const site = setup({ event: { capacity: 1 } });
+  assert.deepEqual((await site.status()).body, { state: 'open' });
+  await site.signUp();
+  assert.deepEqual((await site.status()).body, { state: 'full' });
+  site.at(Date.parse(EVENT.endsAt));
+  assert.deepEqual((await site.status()).body, { state: 'closed' });
+  assert.equal((await site.status('gone')).statusCode, 404);
+});
+
+test('a site whose default language is Spanish sends the Spanish email', async () => {
+  const site = setup({ siteConfig: config({ contentLanguages: { default: 'es', available: ['en', 'es'] } }) });
+  await site.signUp();
+  assert.match(site.sent[0].subject, /^Tienes tu lugar: /);
+  assert.match(site.sent[0].text, /Cuándo: jueves, 14 de enero de 2027/);
+});
