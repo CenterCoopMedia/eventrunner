@@ -455,7 +455,7 @@ function ImportPanel({ call, onImported }) {
   const canPreview = parsed && mapping.email && mapping.id;
 
   async function runPreview() {
-    setBusy(true);
+    setBusy('preview');
     setNotice(null);
     try {
       const result = await call('ticketingImportCsv', { mapping, rows: parsed.rows, dryRun: true });
@@ -468,7 +468,7 @@ function ImportPanel({ call, onImported }) {
   }
 
   async function commit() {
-    setBusy(true);
+    setBusy('import');
     setNotice(null);
     try {
       // The commit names the preview it confirms; a ticket changed since is refused.
@@ -525,11 +525,11 @@ function ImportPanel({ call, onImported }) {
                 onClick={runPreview}
                 disabled={!canPreview || busy}
               >
-                <BusyLabel busy={busy} pending="Checking the file…">Preview import</BusyLabel>
+                <BusyLabel busy={busy === 'preview'} pending="Checking the file…">Preview import</BusyLabel>
               </button>
               {preview ? (
                 <button type="button" className={primaryButtonClass} onClick={commit} disabled={busy}>
-                  <BusyLabel busy={busy} pending="Importing tickets…">{`Import ${preview.summary.create + preview.summary.update} tickets`}</BusyLabel>
+                  <BusyLabel busy={busy === 'import'} pending="Importing tickets…">{`Import ${preview.summary.create + preview.summary.update} tickets`}</BusyLabel>
                 </button>
               ) : null}
             </div>

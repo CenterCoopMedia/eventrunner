@@ -571,7 +571,7 @@ describe('restoring a version', () => {
     await act(async () => pendingPublish.resolve({
       status: 'done', results: { cmsContent: { published: ['hero__subtitle'], skipped: [] } },
     }));
-    expect(screen.queryByRole('button', { name: 'Publishing…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Publishing the version…' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Restore as draft' })).toBeEnabled();
   });
 
