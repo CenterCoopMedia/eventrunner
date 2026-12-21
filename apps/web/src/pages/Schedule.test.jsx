@@ -502,6 +502,36 @@ describe('the two views of a day', () => {
     });
   });
 
+  it('lets a reader pick the view, and keeps the pick for the next visit', () => {
+    const options = { eventConfig: eventWithTracks, scheduleData: tracked, features: { schedule: true, sessionBookmarks: true } };
+    const pick = (name) => fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Schedule view' })).getByRole('radio', { name }));
+    try {
+      withViewport(false, () => {
+        const first = renderSchedule(options);
+        expect(screen.getByRole('radio', { name: 'List' })).toBeChecked();
+        pick('By room');
+        expect(screen.getByRole('table', { name: /sessions by room/i })).toBeInTheDocument();
+        first.unmount();
+
+        renderSchedule(options);
+        expect(screen.getByRole('table', { name: /sessions by room/i })).toBeInTheDocument();
+        // A grid runs by time, so picking one leaves the popularity order.
+        fireEvent.change(screen.getByLabelText('Sort sessions'), { target: { value: 'saved' } });
+        expect(screen.getByRole('radio', { name: 'List' })).toBeChecked();
+        pick('By track');
+        expect(screen.getByRole('table', { name: /sessions by track/i })).toBeInTheDocument();
+        expect(screen.getByLabelText('Sort sessions')).toHaveValue('time');
+      });
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it('offers no view control when the day has no tracks and one room', () => {
+    renderSchedule({ scheduleData: [fixtureSessions[1]] });
+    expect(screen.queryByRole('radiogroup', { name: 'Schedule view' })).toBeNull();
+  });
+
   it('uses ranked rows for most saved, including at a wide tracked viewport', () => {
     withViewport(true, () => {
       countsHolder.countsById = new Map([['fx-parallel', 9], ['fx-early', 1]]);

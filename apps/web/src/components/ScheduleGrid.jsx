@@ -1,5 +1,5 @@
-// The schedule grid: time down the left, lettered tracks across the head
-// (design brief §2.1 "Grid schedule", §2.2, §4.6).
+// The schedule grid: time down the left, lettered tracks or rooms across
+// the head (design brief §2.1 "Grid schedule", §2.2, §4.6).
 //
 // IT IS A REAL TABLE, AND THAT IS THE ACCESSIBILITY BASELINE. A two-axis
 // schedule is a data table: a session is at the intersection of a time and
@@ -45,7 +45,7 @@ import SavedCount from './session/SavedCount.jsx';
 import SessionFormat from './session/SessionFormat.jsx';
 import SessionState from './session/SessionState.jsx';
 import RecordingLink, { sessionRecordingUrl } from './session/RecordingLink.jsx';
-import { buildGridRows } from '../lib/scheduleGrid.js';
+import { buildGridRows, resolveTracks, roomColumns, trackColumns } from '../lib/scheduleGrid.js';
 import { formatSessionStart, formatSessionTimeRange } from '../lib/sessionTime.js';
 import { sessionStateOf } from '../lib/scheduleState.js';
 
@@ -63,11 +63,17 @@ import { sessionStateOf } from '../lib/scheduleState.js';
  * every desktop reader to the session page to find out whether a recording
  * existed at all.
  */
-function GridEntry({ entry, eventConfig, countsById, now }) {
+function GridEntry({ entry, by, eventConfig, countsById, now }) {
   const { language, text } = usePublicLanguage();
   const recordingUrl = sessionRecordingUrl(entry.session);
   const { search } = useLocation();
   const range = formatSessionTimeRange(eventConfig, entry.session, language);
+  // The column head already says one of the two, so the cell says the other.
+  const letter = String(entry.session.track ?? '').trim().toUpperCase();
+  const track = resolveTracks(eventConfig).find((one) => one.letter === letter);
+  const field = by === 'room'
+    ? { key: text('Track', 'Tema'), value: track ? `${track.letter} · ${track.name}` : null }
+    : { key: text('Place', 'Lugar'), value: entry.session.location };
   return (
     <div className="schedule-grid__entry">
       <div className="flex flex-wrap items-baseline gap-x-sm gap-y-3xs">
@@ -91,7 +97,7 @@ function GridEntry({ entry, eventConfig, countsById, now }) {
       ) : null}
       <SpecimenLabel
         className="mt-2xs"
-        fields={[{ key: text('Place', 'Lugar'), value: entry.session.location }]}
+        fields={[field]}
       />
       <CallingPoints
         scheduleAnchor
@@ -117,14 +123,14 @@ function GridEntry({ entry, eventConfig, countsById, now }) {
  * @param {{
  *   day: object,
  *   entries: Array<{ session: object, children: object[] }>,
- *   columns: Array<{ letter: string, name: string }>,
+ *   by?: 'track' | 'room',
  *   eventConfig: object,
  *   countsById?: Map<string, number>,
  *   now?: Date,
  * }} props
  */
-export default function ScheduleGrid({ day, entries, columns, eventConfig, countsById, now = null }) {
-  const { language } = usePublicLanguage();
+export default function ScheduleGrid({ day, entries, by = 'track', eventConfig, countsById, now = null }) {
+  const { language, text } = usePublicLanguage();
   // Two states, because the reader is doing two things. `focused` is the
   // preview that follows the keyboard; `pinned` is the choice a press
   // keeps. Focus wins while it lasts, which is what makes tabbing across
@@ -132,11 +138,17 @@ export default function ScheduleGrid({ day, entries, columns, eventConfig, count
   const [pinned, setPinned] = useState(null);
   const [focused, setFocused] = useState(null);
   const forward = focused ?? pinned;
-  const rows = buildGridRows(entries, columns);
+  const axis = by === 'room'
+    ? roomColumns(entries.map((entry) => entry.session), eventConfig)
+    : trackColumns(resolveTracks(eventConfig));
+  const { columns } = axis;
+  const rows = buildGridRows(entries, axis);
 
   return (
-    <table className="schedule-grid">
-      <caption className="sr-only">{`${day.label}, sessions by track`}</caption>
+    <table className="schedule-grid" style={{ '--schedule-columns': columns.length }}>
+      <caption className="sr-only">{by === 'room'
+        ? text(`${day.label}, sessions by room`, `${day.label}, sesiones por sala`)
+        : text(`${day.label}, sessions by track`, `${day.label}, sesiones por tema`)}</caption>
       <thead>
         <tr>
           <th scope="col" className="schedule-grid__corner">
@@ -144,23 +156,23 @@ export default function ScheduleGrid({ day, entries, columns, eventConfig, count
           </th>
           {columns.map((column) => (
             <th
-              key={column.letter}
+              key={column.id}
               scope="col"
               className="schedule-grid__head"
-              data-track={column.letter}
-              data-track-forward={forward === column.letter ? 'true' : undefined}
+              data-track={column.id}
+              data-track-forward={forward === column.id ? 'true' : undefined}
             >
               <button
                 type="button"
-                aria-pressed={pinned === column.letter}
+                aria-pressed={pinned === column.id}
                 onClick={() =>
-                  setPinned((was) => (was === column.letter ? null : column.letter))
+                  setPinned((was) => (was === column.id ? null : column.id))
                 }
-                onFocus={() => setFocused(column.letter)}
+                onFocus={() => setFocused(column.id)}
                 onBlur={() => setFocused(null)}
-                className="touch-target inline-flex w-full items-center"
+                className="touch-target inline-flex w-full items-center text-start"
               >
-                <RouteMark letter={column.letter} name={column.name} />
+                {by === 'room' ? column.name : <RouteMark letter={column.letter} name={column.name} />}
               </button>
             </th>
           ))}
@@ -189,6 +201,7 @@ export default function ScheduleGrid({ day, entries, columns, eventConfig, count
                     <GridEntry
                       key={entry.session.id}
                       entry={entry}
+                      by={by}
                       eventConfig={eventConfig}
                       countsById={countsById}
                       now={now}
@@ -198,15 +211,16 @@ export default function ScheduleGrid({ day, entries, columns, eventConfig, count
               ) : (
                 row.cells.map((cell) => (
                   <td
-                    key={cell.track}
+                    key={cell.column}
                     className="schedule-grid__cell"
-                    data-track={cell.track}
-                    data-track-forward={forward === cell.track ? 'true' : undefined}
+                    data-track={cell.column}
+                    data-track-forward={forward === cell.column ? 'true' : undefined}
                   >
                     {cell.entries.map((entry) => (
                     <GridEntry
                       key={entry.session.id}
                       entry={entry}
+                      by={by}
                       eventConfig={eventConfig}
                       countsById={countsById}
                       now={now}

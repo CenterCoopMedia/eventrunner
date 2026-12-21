@@ -56,16 +56,55 @@ export function resolveTracks(eventConfig) {
   return tracks;
 }
 
+/** The event's lines as grid columns, and the column each session runs on. */
+export function trackColumns(tracks) {
+  return {
+    columns: tracks.map((track) => ({ ...track, id: track.letter })),
+    columnOf: (session) =>
+      typeof session?.track === 'string' ? session.track.trim().toUpperCase() : null,
+  };
+}
+
 /**
- * The letter a session runs on, or null where it runs across the width.
+ * The rooms one day uses as grid columns, and the column each session is in.
  *
- * @param {object} session
- * @param {Set<string>} letters the letters the event actually defines
- * @returns {string|null}
+ * Two places are told apart by their id, never by their name (shared/venue),
+ * so a session that names a configured place joins that place's column. A
+ * session with only a room name joins the one configured place of that name,
+ * or the other sessions that typed the same name. Configured places keep
+ * the organizer's order; the rest follow in the order the day meets them.
+ *
+ * @param {object[]} sessions one day's top-level sessions
+ * @param {object|null} eventConfig
+ * @returns {{ columns: Array<{ id: string, name: string }>, columnOf: (session: object) => string|null }}
  */
-function trackOf(session, letters) {
-  const letter = typeof session?.track === 'string' ? session.track.trim().toUpperCase() : '';
-  return letters.has(letter) ? letter : null;
+export function roomColumns(sessions, eventConfig) {
+  const stored = eventConfig?.venue?.places;
+  const places = (Array.isArray(stored) ? stored : []).filter(
+    (place) => typeof place?.id === 'string' && typeof place.name === 'string' && place.name.trim(),
+  );
+  const fold = (name) => name.trim().toLowerCase();
+  const columnOf = (session) => {
+    const name = typeof session?.location === 'string' ? fold(session.location) : '';
+    if (places.some((place) => place.id === session?.placeId)) return `place:${session.placeId}`;
+    const named = name ? places.filter((place) => fold(place.name) === name) : [];
+    if (named.length === 1) return `place:${named[0].id}`;
+    return name ? `name:${name}` : null;
+  };
+  const used = new Map();
+  for (const session of sessions) {
+    const id = columnOf(session);
+    if (id && !used.has(id)) used.set(id, session.location?.trim());
+  }
+  return {
+    columns: [
+      ...places
+        .filter((place) => used.has(`place:${place.id}`))
+        .map((place) => ({ id: `place:${place.id}`, name: place.name.trim() })),
+      ...[...used].filter(([id]) => id.startsWith('name:')).map(([id, name]) => ({ id, name })),
+    ],
+    columnOf,
+  };
 }
 
 /**
@@ -124,24 +163,30 @@ export function withCallingPoints(sessions) {
 }
 
 /**
- * The grid's rows: time down the left, tracks across the head.
+ * The grid's rows: time down the left, tracks or rooms across the head.
  *
  * A row is one start time. A time can produce two rows, and the order is
  * deliberate: anything that spans the width comes first (a plenary is the
- * thing everyone is at), then the tracked columns for that same time. Both
+ * thing everyone is at), then the columns for that same time. Both
  * rows carry the same time in the row header, the way a printed programme
  * repeats the hour beside every entry under it.
  *
  * @param {Array<{ session: object, children: object[] }>} entries
- * @param {Array<{ letter: string, name: string }>} columns
+ * @param {{ columns: Array<{ id: string }>, columnOf: (session: object) => string|null }} axis
+ *   from trackColumns or roomColumns
  * @returns {Array<{
  *   key: string, time: string,
  *   span?: Array<{ session: object, children: object[] }>,
- *   cells?: Array<{ track: string, entries: Array<{ session: object, children: object[] }> }>,
+ *   cells?: Array<{ column: string, entries: Array<{ session: object, children: object[] }> }>,
  * }>}
  */
-export function buildGridRows(entries, columns) {
-  const letters = new Set(columns.map((column) => column.letter));
+export function buildGridRows(entries, { columns, columnOf }) {
+  const ids = new Set(columns.map((column) => column.id));
+  // A session in no column the event defines runs across the width.
+  const placeOf = (entry) => {
+    const id = columnOf(entry.session);
+    return ids.has(id) ? id : null;
+  };
   const rows = [];
   const times = [];
   for (const entry of entries) {
@@ -150,16 +195,16 @@ export function buildGridRows(entries, columns) {
   }
   for (const time of times) {
     const at = entries.filter((entry) => String(entry.session?.startTime ?? '') === time);
-    const span = at.filter((entry) => trackOf(entry.session, letters) === null);
-    const tracked = at.filter((entry) => trackOf(entry.session, letters) !== null);
+    const span = at.filter((entry) => placeOf(entry) === null);
+    const placed = at.filter((entry) => placeOf(entry) !== null);
     if (span.length > 0) rows.push({ key: `${time}-span`, time, span });
-    if (tracked.length > 0) {
+    if (placed.length > 0) {
       rows.push({
-        key: `${time}-tracks`,
+        key: `${time}-columns`,
         time,
         cells: columns.map((column) => ({
-          track: column.letter,
-          entries: tracked.filter((entry) => trackOf(entry.session, letters) === column.letter),
+          column: column.id,
+          entries: placed.filter((entry) => placeOf(entry) === column.id),
         })),
       });
     }

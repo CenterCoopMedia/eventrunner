@@ -34,6 +34,7 @@ import Marginalia from '../components/editorial/Marginalia.jsx';
 import SearchField from '../components/forms/SearchField.jsx';
 import FilterGroup from '../components/forms/FilterGroup.jsx';
 import SortControl from '../components/forms/SortControl.jsx';
+import SegmentedControl from '../components/forms/SegmentedControl.jsx';
 import ScheduleGrid from '../components/ScheduleGrid.jsx';
 import ScheduleCards from '../components/schedule/ScheduleCards.jsx';
 import { SessionTypeIcon } from '../components/schedule/SessionTypeChip.jsx';
@@ -42,7 +43,8 @@ import ActionIcon, { iconActionClass } from '../components/session/ActionIcon.js
 import { resolveSiteStyle } from 'shared/themeAppearance';
 import SchedulePrint from '../components/SchedulePrint.jsx';
 import HorizontalScrollRegion from '../components/HorizontalScrollRegion.jsx';
-import { resolveTracks } from '../lib/scheduleGrid.js';
+import { resolveTracks, roomColumns, withCallingPoints } from '../lib/scheduleGrid.js';
+import { useBrowserChoice } from '../lib/browserChoice.js';
 import { sessionStateOf } from '../lib/scheduleState.js';
 import Legend from '../components/editorial/Legend.jsx';
 import {
@@ -135,7 +137,7 @@ export default function Schedule() {
   // The event wall clock (issue #167), refreshed on a timer, so a session
   // picks up its running and finished marks without a reload.
   const now = useEventClock();
-  // Which of the two views is in the document at all (lib/viewport.js). The
+  // Which view a reader who has not picked one gets (lib/viewport.js). The
   // list is the answer until the viewport is measured and found wide, so a
   // browser that cannot be asked gets the accessible baseline rather than a
   // grid it has no room for.
@@ -387,6 +389,19 @@ export default function Schedule() {
     : null;
   const fragmentDay = knownView.dayIds.has(targetDayId) ? targetDayId : null;
   const activeDayId = view.day ?? fragmentDay ?? days[0]?.id ?? null;
+  // The views this day can be read in (#1735). A grid needs a second axis:
+  // the event's tracks, or at least two rooms. The offer reads the whole
+  // day, so searching or filtering never takes the picked view away.
+  const roomCount = useMemo(() => roomColumns(
+    withCallingPoints(sessionsByDay.get(activeDayId) ?? NO_SESSIONS).map((entry) => entry.session),
+    eventConfig,
+  ).columns.length, [sessionsByDay, activeDayId, eventConfig]);
+  const viewOptions = [
+    { value: 'list', label: text('List', 'Lista') },
+    ...(trackOptions.length > 0 ? [{ value: 'track', label: text('By track', 'Por tema') }] : []),
+    ...(roomCount > 1 ? [{ value: 'room', label: text('By room', 'Por sala') }] : []),
+  ];
+  const [pickedLayout, pickLayout] = useBrowserChoice('schedule-view', viewOptions.map((option) => option.value));
 
   useLayoutEffect(() => {
     // Back can interrupt a pending update and return to the location
@@ -491,10 +506,12 @@ export default function Schedule() {
   }
 
   const activeDay = days.find((d) => d.id === activeDayId) ?? null;
-  // A time/track grid groups sessions and cannot preserve a popularity rank.
-  // The session cards replace the grid: parallel sessions sit side by side
-  // in their time group instead.
-  const showGrid = !cardLayout && sort === 'time' && wide && columns.length > 0 && entries.length > 0;
+  // Without a pick, the viewport and the organizer's layout decide: the
+  // session cards already set parallel sessions side by side.
+  const layout = pickedLayout ?? (!cardLayout && wide && columns.length > 0 ? 'track' : 'list');
+  // A grid runs by time and cannot preserve a popularity rank.
+  const shownLayout = sort === 'time' ? layout : 'list';
+  const showGrid = shownLayout !== 'list' && entries.length > 0;
   // The back issue (brief §2.1): a day the event has moved past, or a whole
   // event the operator has archived. Nothing is hidden — the palette drops
   // to the archive tokens, the day head says so, and the controls that act
@@ -564,6 +581,21 @@ export default function Schedule() {
                     onChange={(next) => updateView({ sort: next })}
                   />
   ) : null;
+  const viewControl = viewOptions.length > 1 ? (
+    <SegmentedControl
+      label={text('Schedule view', 'Vista del programa')}
+      hideLabel={cardLayout && !settledCompactFilters}
+      options={viewOptions}
+      value={shownLayout}
+      onChange={(next) => {
+        pickLayout(next);
+        if (next !== 'list' && sort !== 'time') updateView({ sort: 'time' });
+      }}
+    />
+  ) : null;
+  // How the day is laid out. The two travel together, so a phone's Filters
+  // panel and the wide bar hold the same controls in the same order.
+  const orderControls = sortControl || viewControl ? <>{sortControl}{viewControl}</> : null;
   const filtersToggle = (
     <button
                     type="button"
@@ -673,7 +705,7 @@ export default function Schedule() {
     </>
   );
   // On a phone the cards' Filters panel also holds sort and the formats.
-  const cardPanelHasContent = settledCompactFilters ? Boolean(sortControl || formatGroup || trackGroup) : Boolean(trackGroup);
+  const cardPanelHasContent = settledCompactFilters ? Boolean(orderControls || formatGroup || trackGroup) : Boolean(trackGroup);
 
   // The take-it-with-you tools (issue #166). The session-card layout sets
   // them below its sticky bar, so the bar holds only what narrows the day.
@@ -782,7 +814,7 @@ export default function Schedule() {
                   <div ref={searchRef} className="schedule-search">
                     {searchControl}
                   </div>
-                  {!settledCompactFilters && sortControl ? <div className="schedule-bar__sort" data-card-move="sort">{sortControl}</div> : null}
+                  {!settledCompactFilters && orderControls ? <div className="schedule-bar__sort" data-card-move="sort">{orderControls}</div> : null}
                   {cardPanelHasContent ? filtersToggle : null}
                   {cardPanelHasContent ? (
                     <div
@@ -792,7 +824,7 @@ export default function Schedule() {
                       className={`schedule-facets${filtersExpanded ? ' motion-enter' : ''}`}
                       hidden={!filtersExpanded}
                     >
-                      {settledCompactFilters && sortControl ? <div className="schedule-facet schedule-facet--sort" data-card-move="sort">{sortControl}</div> : null}
+                      {settledCompactFilters && orderControls ? <div className="schedule-facet schedule-facet--sort" data-card-move="sort">{orderControls}</div> : null}
                       {settledCompactFilters && formatGroup ? <div className="schedule-facet" data-card-move="formats">{formatGroup}</div> : null}
                       {trackGroup ? <div className="schedule-facet">{trackGroup}</div> : null}
                     </div>
@@ -818,7 +850,7 @@ export default function Schedule() {
                 {searchControl}
               </div>
               <div className="schedule-toolbar__actions">
-                {sortControl}
+                {orderControls}
                 {(compactFilters || settledCompactFilters) && hasFilters ? (
                   filtersToggle
                 ) : null}
@@ -928,7 +960,7 @@ export default function Schedule() {
                     : text(`No sessions on ${activeDay.label} match the selected filters. Clear a filter to see more sessions.`, `Ninguna sesión de ${activeDay.label} coincide con los filtros seleccionados. Quita un filtro para ver más sesiones.`)}
                 </p>
               ) : showGrid ? (
-                // The programme page: time down, lettered lines across (brief
+                // The programme page: time down, tracks or rooms across (brief
                 // §2.1). It scrolls inside its own box rather than pushing
                 // the page sideways.
                 <HorizontalScrollRegion
@@ -939,7 +971,7 @@ export default function Schedule() {
                   <ScheduleResultsGrid
                     day={activeDay}
                     entries={entries}
-                    columns={columns}
+                    by={shownLayout}
                     eventConfig={eventConfig}
                     countsById={countsById}
                     now={now}

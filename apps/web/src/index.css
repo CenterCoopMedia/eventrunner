@@ -1111,6 +1111,9 @@
      columns, which is the column rule of a printed programme page. */
   .schedule-grid {
     inline-size: 100%;
+    /* A column never gets narrower than a title can be read in. Past that
+       the grid scrolls inside its own region. */
+    min-inline-size: calc(var(--schedule-time-width) + var(--schedule-columns) * 12rem);
     border-collapse: collapse;
     table-layout: fixed;
     line-height: var(--schedule-row-leading);
@@ -1124,6 +1127,11 @@
     vertical-align: baseline;
     color: rgb(var(--color-text-secondary-rgb));
     font-weight: var(--weight-regular);
+    /* The time stays beside its row while a wide grid scrolls sideways. */
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background-color: rgb(var(--color-surface-rgb));
   }
   .schedule-grid__head {
     padding-block: var(--schedule-cell-pad-block);
@@ -1141,6 +1149,10 @@
   }
   .schedule-grid__time {
     border-block-start: var(--rule-hairline-width) solid rgb(var(--schedule-grid-rgb));
+  }
+  .schedule-grid__entry {
+    hyphens: auto;
+    overflow-wrap: anywhere;
   }
   .schedule-grid__entry + .schedule-grid__entry {
     margin-block-start: var(--space-md);

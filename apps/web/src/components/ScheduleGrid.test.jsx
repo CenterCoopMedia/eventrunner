@@ -19,12 +19,12 @@ const { withCallingPoints } = await import('../lib/scheduleGrid.js');
 const EVENT = {
   timezone: 'America/New_York',
   days: [{ id: 'day-1', label: 'Day one', date: '2026-10-14' }],
+  tracks: [
+    { letter: 'A', name: 'Practice' },
+    { letter: 'B', name: 'Sustainability' },
+  ],
 };
 const DAY = EVENT.days[0];
-const COLUMNS = [
-  { letter: 'A', name: 'Practice' },
-  { letter: 'B', name: 'Sustainability' },
-];
 
 const SESSIONS = [
   {
@@ -69,13 +69,13 @@ const SESSIONS = [
   },
 ];
 
-function renderGrid(sessions = SESSIONS, columns = COLUMNS) {
+function renderGrid(sessions = SESSIONS, by = 'track') {
   return render(
     <MemoryRouter>
       <ScheduleGrid
         day={DAY}
         entries={withCallingPoints(sessions)}
-        columns={columns}
+        by={by}
         eventConfig={EVENT}
       />
     </MemoryRouter>,
@@ -93,6 +93,15 @@ describe('the schedule grid', () => {
     // The times are row headers, so a cell is announced with its time.
     const rowHeads = within(table).getAllByRole('rowheader');
     expect(rowHeads.map((th) => th.textContent)).toEqual(['9:00 AM', '10:30 AM']);
+  });
+
+  it('puts the rooms across the head, and names each session’s track in its cell', () => {
+    const { container } = renderGrid(SESSIONS, 'room');
+    const table = screen.getByRole('table', { name: /day one, sessions by room/i });
+    expect(within(table).getAllByRole('columnheader').map((th) => th.textContent))
+      .toEqual(['Time', 'Main hall', 'Room A', 'Room B']);
+    const cell = container.querySelector('td[data-track="name:room b"] h3#money').closest('td');
+    expect(cell).toHaveTextContent('B · Sustainability');
   });
 
   it('runs a session with no line across the whole row', () => {
