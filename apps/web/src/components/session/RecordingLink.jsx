@@ -15,6 +15,7 @@
 // day (SessionActions), but a recording is what a finished session left
 // behind, exactly like its materials.
 import { isSafeUrl } from 'shared/urlSafety';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { rowActionClass } from './sessionActionClass.js';
 import ExternalLink from '../ExternalLink.jsx';
 
@@ -41,17 +42,18 @@ export function sessionRecordingUrl(session) {
  * @param {{ session: object }} props
  */
 export default function RecordingLink({ session }) {
+  const { text } = usePublicLanguage();
   const url = sessionRecordingUrl(session);
   if (!url) return null;
   return (
     <ExternalLink href={url} className={rowActionClass}>
-      Watch the recording
+      {text('Watch the recording', 'Ver la grabación')}
       {/* Which session's recording. A schedule day can list thirty rows,
           and a reader pulling up the links on the page would otherwise
           meet thirty identical "Watch the recording" entries with nothing
           to tell them apart. The row says it by position to anyone who can
           see it; this says it to everyone else. */}
-      {session?.title ? <span className="sr-only">{` of ${session.title}`}</span> : null}
+      {session?.title ? <span className="sr-only">{text(` of ${session.title}`, ` de ${session.title}`)}</span> : null}
     </ExternalLink>
   );
 }

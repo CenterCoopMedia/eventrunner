@@ -62,7 +62,7 @@ export default function CallingPoints({ parent, points, eventConfig, className =
         className="touch-target inline-flex items-center gap-2xs font-data text-caption text-text-secondary hover:text-text-primary"
       >
         <span aria-hidden="true" className="calling-points__marker" />
-        {points.length === 1 ? '1 calling point' : `${points.length} calling points`}
+        {points.length === 1 ? text('1 calling point', '1 parte') : text(`${points.length} calling points`, `${points.length} partes`)}
       </button>
       {/* The list stays in the document and is hidden, rather than being
           removed and put back. `aria-controls` on the button above has to
@@ -96,7 +96,7 @@ export default function CallingPoints({ parent, points, eventConfig, className =
                 {range ? (
                   <time dateTime={range.startIso}>{range.startLabel}</time>
                 ) : (
-                  <span>Time to be announced</span>
+                  <span>{text('Time to be announced', 'Hora por confirmar')}</span>
                 )}
               </p>
               <p className="text-body text-text-primary">

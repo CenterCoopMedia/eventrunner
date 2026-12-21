@@ -126,7 +126,7 @@ function ScheduleShape({ status }) {
           {dateline ? <p className={`schedule-dateline mt-xs ${caption}`}><Label text={dateline} /></p> : null}
           {IS_DEMO ? <p className="mt-2xs text-body"><Label text="Selected historical program. Tracks and format chips are demo groupings." /></p> : null}
           {away ? <div className="mt-xs"><Segments labels={['Event time (ET)', 'Your time (PT)']} /></div> : zone ? <p {...zoneLine}><Label text={text(`All times are shown in ${zone}.`, `El programa usa la zona horaria ${zone}.`)} /></p> : null}
-          {features.sessionBookmarks ? <p className="legend mt-2xs"><Label text="“Saved” is how many attendees bookmarked a session." /></p> : null}
+          {features.sessionBookmarks ? <p className="legend mt-2xs"><Label text={text('“Saved” is how many attendees bookmarked a session.', '“Guardados” indica cuántas personas guardaron la sesión.')} /></p> : null}
         </div>
       </header>
       {day && visible.length > 0 ? (

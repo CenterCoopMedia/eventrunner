@@ -95,7 +95,7 @@ export default function MySchedule() {
   async function onDownloadPdf() {
     setPdfState({ status: 'loading', message: '' });
     try {
-      await downloadMySchedulePdf({ origin: functionsOrigin(), user, language });
+      await downloadMySchedulePdf({ origin: functionsOrigin(), user, language, text });
       setPdfState({ status: 'idle', message: '' });
     } catch (err) {
       setPdfState({

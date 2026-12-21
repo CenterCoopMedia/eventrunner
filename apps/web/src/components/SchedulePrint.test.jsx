@@ -96,7 +96,7 @@ describe('the printed programme', () => {
     const { container } = renderPrint();
     const calls = container.querySelector('.schedule-print__calls');
     expect(within(calls).getByText('[Fixture] Survey clinic', { exact: false })).toBeInTheDocument();
-    expect(screen.getByText(/\(part of \[Fixture\] Audience workshop\)/)).toBeInTheDocument();
+    expect(calls).toHaveTextContent('(part of [Fixture] Audience workshop)');
   });
 
   it('carries the times a reader needs, and no control at all', () => {

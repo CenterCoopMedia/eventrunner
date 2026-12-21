@@ -167,7 +167,7 @@ export default function ScheduleGrid({ day, entries, by = 'track', eventConfig, 
       <thead>
         <tr>
           <th scope="col" className="schedule-grid__corner">
-            <span className="sr-only">Time</span>
+            <span className="sr-only">{text('Time', 'Hora')}</span>
           </th>
           {columns.map((column) => (
             <th
@@ -205,7 +205,7 @@ export default function ScheduleGrid({ day, entries, by = 'track', eventConfig, 
                 {range ? (
                   <time dateTime={range.startIso}>{range.startLabel}</time>
                 ) : (
-                  <span>{row.time || 'Time to be announced'}</span>
+                  <span>{row.time || text('Time to be announced', 'Hora por confirmar')}</span>
                 )}
               </th>
               {row.span ? (

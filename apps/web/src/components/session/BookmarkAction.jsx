@@ -2,6 +2,7 @@
 // browser. SessionActions owns the feature flag. Storage refusal preserves
 // the signed-out reader's sign-in path.
 import { useCallback, useEffect, useState } from 'react';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useRestoringSession } from '../AuthGate.jsx';
@@ -27,6 +28,7 @@ import { isUnconfirmedError } from '../../lib/authedWrite.js';
 export default function BookmarkAction({ session, bookmarked = false, iconOnly = false }) {
   const { user } = useAuth();
   const { attendeeAccess, profileReady } = useProfile();
+  const { text } = usePublicLanguage();
   const { showToast } = useToast();
   const device = useDeviceBookmarks();
   const deviceOnly = !user || !attendeeAccess;
@@ -68,7 +70,7 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
     const next = !isBookmarked;
     if (deviceOnly) {
       if (!setDeviceBookmarked(session.id, next)) {
-        showToast('This browser could not save the session. Check your browser storage settings.', { tone: 'error' });
+        showToast(text('This browser could not save the session. Check your browser storage settings.', 'Este navegador no pudo guardar la sesión. Revisa la configuración de almacenamiento del navegador.'), { tone: 'error' });
       }
       return;
     }
@@ -79,7 +81,7 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
     if (deviceSaved && !next && !setDeviceBookmarked(session.id, false)) {
       setOptimistic(null);
       setPending(false);
-      showToast('This browser could not remove the saved session. Check your browser storage settings and try again.', { tone: 'error' });
+      showToast(text('This browser could not remove the saved session. Check your browser storage settings and try again.', 'Este navegador no pudo quitar la sesión guardada. Revisa la configuración de almacenamiento del navegador y vuelve a intentarlo.'), { tone: 'error' });
       return;
     }
     try {
@@ -92,16 +94,17 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
       setOptimistic(null);
       const ticket = ticketAccessState(err.code);
       if (ticket) setTicketDenial({ state: ticket, uid: user.uid, sessionId: session.id });
-      else showToast(err.message || 'The bookmark could not be saved. Try again.', { tone: 'error' });
+      else showToast(err.message || text('The bookmark could not be saved. Try again.', 'No se pudo guardar la sesión. Vuelve a intentarlo.'), { tone: 'error' });
     } finally {
       setPending(false);
     }
-  }, [user, isBookmarked, session.id, showToast, pending, importing, profileLoading, deviceOnly, deviceSaved, setTicketDenial]);
+  }, [user, isBookmarked, session.id, showToast, pending, importing, profileLoading, deviceOnly, deviceSaved, setTicketDenial, text]);
 
+  const signInLabel = text('Sign in to save sessions', 'Inicia sesión para guardar sesiones');
   if (!profileLoading && deviceOnly && !device.available && !user) {
     return (
-      <Link to="/signin" className={iconOnly ? iconActionClass : rowActionClass} title={iconOnly ? 'Sign in to save sessions' : undefined}>
-        {iconOnly ? <><ActionIcon name="bookmark" /><span className="sr-only">Sign in to save sessions</span></> : 'Sign in to save sessions'}
+      <Link to="/signin" className={iconOnly ? iconActionClass : rowActionClass} title={iconOnly ? signInLabel : undefined}>
+        {iconOnly ? <><ActionIcon name="bookmark" /><span className="sr-only">{signInLabel}</span></> : signInLabel}
       </Link>
     );
   }
@@ -110,7 +113,7 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
 
   // Keep focus while an account write or browser import is in flight.
   // The click guard prevents another request, and aria-busy states the wait.
-  const label = profileLoading ? 'Checking your saved sessions…' : isBookmarked ? 'Bookmarked' : 'Bookmark';
+  const label = profileLoading ? text('Checking your saved sessions…', 'Consultando tus sesiones guardadas…') : isBookmarked ? text('Bookmarked', 'Guardada') : text('Bookmark', 'Guardar');
   const button = (
     <button
       type="button"
@@ -143,5 +146,5 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
       )}
     </button>
   );
-  return <TicketAccessNote text={ticketState ? ticketAccessText(ticketState, 'session') : null}>{button}</TicketAccessNote>;
+  return <TicketAccessNote text={ticketState ? ticketAccessText(ticketState, 'session', text) : null}>{button}</TicketAccessNote>;
 }

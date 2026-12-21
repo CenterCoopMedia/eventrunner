@@ -9,7 +9,12 @@
 
 // Both PDF functions cap their instances. A request over the cap is refused
 // before CORS headers are added, so the browser reports it as a failed fetch.
-const UNREACHABLE_MESSAGE = 'We could not reach the server. Try again in a minute, and check your connection if it keeps failing.';
+const UNREACHABLE_MESSAGE = [
+  'We could not reach the server. Try again in a minute, and check your connection if it keeps failing.',
+  'No pudimos conectar con el servidor. Vuelve a intentarlo en un minuto y revisa tu conexión si sigue fallando.',
+];
+const FAILED_MESSAGE = ['The schedule PDF could not be generated.', 'No se pudo generar el PDF del programa.'];
+const english = (en) => en;
 
 /** Thrown by {@link downloadSchedulePdf} when the server refuses or fails. */
 export class SchedulePdfError extends Error {
@@ -25,27 +30,28 @@ export class SchedulePdfError extends Error {
  * @param {{
  *   origin: string,
  *   language?: 'en'|'es',
+ *   text?: (english: string, spanish: string) => string,
  *   fetchImpl?: typeof fetch,
  *   documentRef?: Document,
  *   signal?: AbortSignal,
  * }} args
  * @returns {Promise<void>}
  */
-export async function downloadSchedulePdf({ origin, language, fetchImpl, documentRef, signal }) {
+export async function downloadSchedulePdf({ origin, language, text = english, fetchImpl, documentRef, signal }) {
   const doFetch = fetchImpl ?? (typeof fetch === 'function' ? fetch : null);
   const doc = documentRef ?? (typeof document === 'undefined' ? null : document);
   if (!doFetch || !doc) {
-    throw new SchedulePdfError('The schedule PDF could not be generated.');
+    throw new SchedulePdfError(text(...FAILED_MESSAGE));
   }
   let response;
   try {
     const query = language ? `?${new URLSearchParams({ lang: language })}` : '';
     response = await doFetch(`${origin}/buildSchedulePdf${query}`, { signal });
   } catch {
-    throw new SchedulePdfError(UNREACHABLE_MESSAGE);
+    throw new SchedulePdfError(text(...UNREACHABLE_MESSAGE));
   }
   if (!response.ok) {
-    throw new SchedulePdfError('The schedule PDF is not available for this event.');
+    throw new SchedulePdfError(text('The schedule PDF is not available for this event.', 'El PDF del programa no está disponible para este evento.'));
   }
   const blob = await response.blob();
   signal?.throwIfAborted();
@@ -74,19 +80,20 @@ export async function downloadSchedulePdf({ origin, language, fetchImpl, documen
  *   origin: string,
  *   user: import('firebase/auth').User,
  *   language?: 'en'|'es',
+ *   text?: (english: string, spanish: string) => string,
  *   fetchImpl?: typeof fetch,
  *   documentRef?: Document,
  * }} args
  * @returns {Promise<void>}
  */
-export async function downloadMySchedulePdf({ origin, user, language, fetchImpl, documentRef }) {
+export async function downloadMySchedulePdf({ origin, user, language, text = english, fetchImpl, documentRef }) {
   const doFetch = fetchImpl ?? (typeof fetch === 'function' ? fetch : null);
   const doc = documentRef ?? (typeof document === 'undefined' ? null : document);
   if (!doFetch || !doc) {
-    throw new SchedulePdfError('The schedule PDF could not be generated.');
+    throw new SchedulePdfError(text(...FAILED_MESSAGE));
   }
   if (!user) {
-    throw new SchedulePdfError('Sign in to download your schedule.');
+    throw new SchedulePdfError(text('Sign in to download your schedule.', 'Inicia sesión para descargar tu programa.'));
   }
   let response;
   try {
@@ -99,10 +106,10 @@ export async function downloadMySchedulePdf({ origin, user, language, fetchImpl,
       body: JSON.stringify({ lang: language }),
     });
   } catch {
-    throw new SchedulePdfError(UNREACHABLE_MESSAGE);
+    throw new SchedulePdfError(text(...UNREACHABLE_MESSAGE));
   }
   if (!response.ok) {
-    throw new SchedulePdfError('Your schedule PDF is not available right now.');
+    throw new SchedulePdfError(text('Your schedule PDF is not available right now.', 'El PDF de tu programa no está disponible en este momento.'));
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);

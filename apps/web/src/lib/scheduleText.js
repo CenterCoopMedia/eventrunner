@@ -25,6 +25,8 @@ function lineLabel(session, columns) {
  *   columns: Array<{ letter: string, name: string }>,
  *   eventConfig: object,
  *   speakerNamesById?: Map<string, string>,
+ *   text?: (english: string, spanish: string) => string,
+ *   language?: string,
  *   heading?: string,
  *   note?: string|null, a line under the heading, such as whose time this is
  * }} args
@@ -36,7 +38,9 @@ export function schedulePlainText({
   columns,
   eventConfig,
   speakerNamesById = null,
-  heading = 'Full programme',
+  text = (english) => english,
+  language = 'en',
+  heading = text('Full programme', 'Programa completo'),
   note = null,
 }) {
   const safeDays = Array.isArray(days) ? days : [];
@@ -50,22 +54,22 @@ export function schedulePlainText({
   if (note) out.push(note);
 
   for (const day of safeDays) {
-    const date = formatDayDate(day, eventConfig?.timezone);
+    const date = formatDayDate(day, eventConfig?.timezone, language);
     out.push('');
     out.push(date ? `${day.label} · ${date}` : String(day.label ?? ''));
 
     const entries = withCallingPoints(sessionsByDay?.get(day.id) ?? []);
     if (entries.length === 0) {
-      out.push('  No sessions are announced for this day.');
+      out.push(`  ${text('No sessions are announced for this day.', 'No hay sesiones anunciadas para este día.')}`);
       continue;
     }
 
     for (const entry of entries) {
       const { session, children } = entry;
-      const range = formatSessionTimeRange(eventConfig, session);
+      const range = formatSessionTimeRange(eventConfig, session, language);
       const time = range
         ? `${range.startLabel}${range.endLabel ? `–${range.endLabel}` : ''}`
-        : 'Time to be announced';
+        : text('Time to be announced', 'Hora por confirmar');
       out.push('');
       out.push(`${time}  ${session.title}`);
       const meta = [lineLabel(session, safeColumns), session.location].filter(Boolean).join(' · ');
@@ -75,12 +79,12 @@ export function schedulePlainText({
           .map((id) => speakerNamesById.get(id))
           .filter(Boolean)
           .join(', ');
-        if (names) out.push(`  Speakers: ${names}`);
+        if (names) out.push(`  ${text('Speakers', 'Ponentes')}: ${names}`);
       }
 
       for (const child of children) {
-        const start = formatSessionStart(eventConfig, child);
-        out.push(`    ${start ? start.startLabel : '—'}  ${child.title} (part of ${session.title})`);
+        const start = formatSessionStart(eventConfig, child, language);
+        out.push(`    ${start ? start.startLabel : '—'}  ${child.title} (${text('part of', 'parte de')} ${session.title})`);
       }
     }
   }

@@ -10,8 +10,8 @@ const STATES = Object.freeze({ 'access-updating': 'updating', 'ticket-resource':
 export const ACCESS_UPDATING_TEXT = 'Access updating. Try again in a few minutes.';
 
 const NOT_INCLUDED_TEXT = Object.freeze({
-  session: 'Your ticket does not include this session.',
-  feed: 'Your ticket does not include the attendee feed.',
+  session: ['Your ticket does not include this session.', 'Tu entrada no incluye esta sesión.'],
+  feed: ['Your ticket does not include the attendee feed.', 'Tu entrada no incluye el muro de asistentes.'],
 });
 
 /** 'updating', 'not-included', or null for any other error code. */
@@ -24,9 +24,12 @@ export function ticketAccessState(code) {
  *
  * @param {'updating'|'not-included'} state
  * @param {'session'|'feed'} subject
+ * @param {(english: string, spanish: string) => string} [text] the page's language
  */
-export function ticketAccessText(state, subject) {
-  return state === 'updating' ? ACCESS_UPDATING_TEXT : NOT_INCLUDED_TEXT[subject];
+export function ticketAccessText(state, subject, text = (english) => english) {
+  return state === 'updating'
+    ? text(ACCESS_UPDATING_TEXT, 'Tu acceso se está actualizando. Vuelve a intentarlo en unos minutos.')
+    : text(...NOT_INCLUDED_TEXT[subject]);
 }
 
 const FEED_REFUSED = 'Your ticket does not include the attendee feed, or your access is updating.';

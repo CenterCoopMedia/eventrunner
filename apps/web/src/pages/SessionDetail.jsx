@@ -78,11 +78,11 @@ export default function SessionDetail() {
   if (!features.schedule) {
     return (
       <EmptyState
-        title="This event doesn’t have a public schedule"
-        description="Everything else about the event is on the home page."
+        title={text('This event doesn’t have a public schedule', 'Este evento no tiene un programa público')}
+        description={text('Everything else about the event is on the home page.', 'El resto de la información del evento está en la página de inicio.')}
         action={
           <Link to="/" className={primaryActionClass}>
-            Go to the home page
+            {text('Go to the home page', 'Ir a la página de inicio')}
           </Link>
         }
       />

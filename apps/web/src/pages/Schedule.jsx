@@ -346,8 +346,10 @@ export default function Schedule() {
         eventConfig,
         speakerNamesById,
         note: zoneNote,
+        language,
+        text,
       }),
-    [days, sessionsByDay, columns, eventConfig, speakerNamesById, zoneNote],
+    [days, sessionsByDay, columns, eventConfig, speakerNamesById, zoneNote, language, text],
   );
 
   /**
@@ -360,10 +362,10 @@ export default function Schedule() {
     pdfRequest.current = controller;
     setPdfState({ status: 'loading', message: '' });
     try {
-      await downloadSchedulePdf({ origin: functionsOrigin(), language, signal: controller.signal });
+      await downloadSchedulePdf({ origin: functionsOrigin(), language, text, signal: controller.signal });
       if (!controller.signal.aborted) setPdfState({ status: 'idle', message: '' });
     } catch (err) {
-      if (!controller.signal.aborted) setPdfState({ status: 'error', message: err.message || 'The schedule PDF could not be generated.' });
+      if (!controller.signal.aborted) setPdfState({ status: 'error', message: err.message || text('The schedule PDF could not be generated.', 'No se pudo generar el PDF del programa.') });
     }
   }
 
@@ -514,11 +516,11 @@ export default function Schedule() {
   if (!features.schedule) {
     return (
       <EmptyState
-        title="This event doesn’t have a public schedule"
-        description="Everything else about the event is on the home page."
+        title={text('This event doesn’t have a public schedule', 'Este evento no tiene un programa público')}
+        description={text('Everything else about the event is on the home page.', 'El resto de la información del evento está en la página de inicio.')}
         action={
           <Link to="/" className={primaryActionClass}>
-            Go to the home page
+            {text('Go to the home page', 'Ir a la página de inicio')}
           </Link>
         }
       />
@@ -864,7 +866,8 @@ export default function Schedule() {
           {features.sessionBookmarks ? (
             <Legend
               className={cardLayout ? 'mt-2xs schedule-saved-legend--cards' : 'mt-2xs'}
-              items={[{ term: 'Saved', meaning: 'how many attendees bookmarked a session' }]}
+              items={[{ term: text('Saved', 'Guardados'), meaning: text('how many attendees bookmarked a session', 'cuántas personas guardaron la sesión') }]}
+              verb={text('is', 'indica')}
             />
           ) : null}
         </div>
@@ -1065,7 +1068,7 @@ export default function Schedule() {
                 // §2.1). It scrolls inside its own box rather than pushing
                 // the page sideways.
                 <HorizontalScrollRegion
-                  label={`${activeDay.label} schedule grid`}
+                  label={text(`${activeDay.label} schedule grid`, `Cuadrícula del programa, ${activeDay.label}`)}
                   data-schedule-results=""
                   className="mt-sm overflow-x-auto"
                 >
@@ -1115,20 +1118,20 @@ export default function Schedule() {
               selected by hand. Controls do not print. */}
           <details className="motion-disclosure no-print mt-xl border-t-hairline border-t-rule-hairline pt-sm">
               <summary className="touch-target inline-flex cursor-pointer items-center font-data text-caption font-semibold text-text-primary">
-                Plain text schedule
+                {text('Plain text schedule', 'Programa en texto sin formato')}
               </summary>
               <p className="mt-2xs font-data text-caption text-text-secondary">
-                Every configured day, to paste where rich text will not go.
+                {text('Every configured day, to paste where rich text will not go.', 'Todos los días del evento, para pegar donde no se admite texto con formato.')}
               </p>
               <div className="mt-sm flex flex-wrap items-center gap-xs">
                 <button type="button" onClick={onCopyText} className={quietActionClass}>
-                  Copy the schedule as text
+                  {text('Copy the schedule as text', 'Copiar el programa como texto')}
                 </button>
                 <p role="status" className="font-data text-caption text-text-secondary">
                   {copyState === 'copied'
-                    ? 'Copied.'
+                    ? text('Copied.', 'Copiado.')
                     : copyState === 'error'
-                      ? 'Copying did not work here. Select the text below to copy it by hand.'
+                      ? text('Copying did not work here. Select the text below to copy it by hand.', 'No se pudo copiar. Selecciona el texto de abajo para copiarlo a mano.')
                       : ''}
                 </p>
               </div>

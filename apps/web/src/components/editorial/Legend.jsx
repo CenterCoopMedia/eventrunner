@@ -17,7 +17,7 @@
  *   className?: string,
  * }} props
  */
-export default function Legend({ items, className = '' }) {
+export default function Legend({ items, verb = 'is', className = '' }) {
   const rows = (Array.isArray(items) ? items : []).filter(
     (item) => item && typeof item.term === 'string' && item.term && typeof item.meaning === 'string' && item.meaning,
   );
@@ -27,7 +27,7 @@ export default function Legend({ items, className = '' }) {
       {rows.map((item, index) => (
         <span key={item.term}>
           {index > 0 ? ' ' : ''}
-          <span className="legend__term">“{item.term}”</span> is {item.meaning.replace(/\.?$/u, '.')}
+          <span className="legend__term">“{item.term}”</span> {verb} {item.meaning.replace(/\.?$/u, '.')}
         </span>
       ))}
     </p>
