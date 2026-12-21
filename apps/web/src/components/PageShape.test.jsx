@@ -36,6 +36,7 @@ vi.mock('../contexts/EventConfigContext.jsx', () => ({
 }));
 
 import PageShape from './PageShape.jsx';
+import { eventStorageKey } from '../lib/eventBrowserState.js';
 import DeferredPage from './DeferredPage.jsx';
 
 const spanish = { ...englishLanguage, language: 'es', available: ['en', 'es'], text: (english, spanish) => spanish ?? english };
@@ -52,6 +53,7 @@ function draw(shape, language = englishLanguage) {
 }
 
 afterEach(() => {
+  localStorage.clear();
   pages = {};
   scheduleData = [];
   speakers = [];
@@ -94,6 +96,20 @@ describe('PageShape', () => {
     const { container } = draw('schedule-page');
     const options = [...container.querySelectorAll('.schedule-facets [data-label]')].map((node) => node.dataset.label);
     expect(options).toEqual(['Format', 'panel (2)', 'Track', 'A · Reporting (1)', 'B · Line B (1)']);
+  });
+
+  it('draws the view control and the picked view, so the page lands where its frame was', () => {
+    eventConfig = { days: [{ id: 'd1', label: 'Friday' }], tracks: [{ letter: 'A', name: 'Reporting' }] };
+    scheduleData = [
+      { id: 's1', dayId: 'd1', visible: true, startTime: '09:00', location: 'Hall' },
+      { id: 's2', dayId: 'd1', visible: true, startTime: '09:00', location: 'Library' },
+    ];
+    const labels = (container, selector) => [...container.querySelectorAll(`${selector} [data-label]`)].map((node) => node.dataset.label);
+    const { container, unmount } = draw('schedule-page');
+    expect(labels(container, '.segmented')).toEqual(['List', 'By track', 'By room']);
+    unmount();
+    localStorage.setItem(eventStorageKey('eventrunner:schedule-view'), 'room');
+    expect(labels(draw('schedule-page').container, '.schedule-grid')).toEqual(['Hall', 'Library']);
   });
 
   it('shows the status alone when the schedule has no sessions', () => {

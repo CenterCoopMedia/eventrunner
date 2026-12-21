@@ -43,7 +43,7 @@ import ActionIcon, { iconActionClass } from '../components/session/ActionIcon.js
 import { resolveSiteStyle } from 'shared/themeAppearance';
 import SchedulePrint from '../components/SchedulePrint.jsx';
 import HorizontalScrollRegion from '../components/HorizontalScrollRegion.jsx';
-import { resolveTracks, roomColumns } from '../lib/scheduleGrid.js';
+import { resolveTracks, scheduleViewOptions } from '../lib/scheduleGrid.js';
 import { useBrowserChoice } from '../lib/browserChoice.js';
 import { sessionStateOf } from '../lib/scheduleState.js';
 import Legend from '../components/editorial/Legend.jsx';
@@ -389,17 +389,10 @@ export default function Schedule() {
     : null;
   const fragmentDay = knownView.dayIds.has(targetDayId) ? targetDayId : null;
   const activeDayId = view.day ?? fragmentDay ?? days[0]?.id ?? null;
-  // The views this day can be read in (#1735). A grid needs a second axis:
-  // the event's tracks, or at least two rooms. The offer reads the whole
-  // day, so searching or filtering never takes the picked view away.
-  const roomCount = useMemo(() => roomColumns(
-    sessionsByDay.get(activeDayId) ?? NO_SESSIONS, eventConfig,
-  ).columns.length, [sessionsByDay, activeDayId, eventConfig]);
-  const viewOptions = [
-    { value: 'list', label: text('List', 'Lista') },
-    ...(trackOptions.length > 0 ? [{ value: 'track', label: text('By track', 'Por tema') }] : []),
-    ...(roomCount > 1 ? [{ value: 'room', label: text('By room', 'Por sala') }] : []),
-  ];
+  const viewOptions = useMemo(
+    () => scheduleViewOptions(sessionsByDay.get(activeDayId) ?? NO_SESSIONS, eventConfig, text),
+    [sessionsByDay, activeDayId, eventConfig, text],
+  );
   const [pickedLayout, pickLayout] = useBrowserChoice('schedule-view', viewOptions.map((option) => option.value));
 
   useLayoutEffect(() => {

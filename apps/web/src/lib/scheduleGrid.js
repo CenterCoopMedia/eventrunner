@@ -105,6 +105,20 @@ export function roomColumns(sessions, eventConfig) {
 }
 
 /**
+ * The views a day can be read in (#1735). A grid needs a second axis: the
+ * event's tracks, or at least two rooms. It reads the whole day, so searching
+ * or filtering never takes the picked view away. The page and its loading
+ * frame both ask here, so the control is there before the page is.
+ */
+export function scheduleViewOptions(daySessions, eventConfig, text) {
+  return [
+    { value: 'list', label: text('List', 'Lista') },
+    ...(resolveTracks(eventConfig).length > 0 ? [{ value: 'track', label: text('By track', 'Por tema') }] : []),
+    ...(roomColumns(daySessions, eventConfig).columns.length > 1 ? [{ value: 'room', label: text('By room', 'Por sala') }] : []),
+  ];
+}
+
+/**
  * The entries a room grid places: a calling point in another room than its
  * parent stands in its own room at its own time, and names its parent. One
  * in the same room, or with no room of its own, stays under its parent.

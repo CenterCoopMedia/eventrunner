@@ -28,6 +28,8 @@ import { demoHero } from '../lib/demoHero.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { formatDayDate, zonedDateTime, zoneLabel } from '../lib/eventTime.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
+import { useBrowserChoice } from '../lib/browserChoice.js';
+import { roomColumns, scheduleViewOptions } from '../lib/scheduleGrid.js';
 import { scheduleTitle, speakersTitle } from '../lib/pageTitles.js';
 import { readServedSpeaker, readSpeakerSnapshot } from '../lib/speakerSnapshot.js';
 
@@ -82,8 +84,14 @@ function ScheduleShape({ status }) {
     [text('Track', 'Tema'), [...letters].map(([letter, label]) => `${label} (${visible.filter((session) => String(session?.track ?? '').trim().toUpperCase() === letter).length})`)],
   ].filter(([, options]) => options.length > 0);
   const filters = facets.length > 0;
-  // A wide time-ordered day with tracks is the grid, under its track heads.
-  const grid = wide && letters.size > 0 && !(params.get('sort') === 'saved' && features.sessionBookmarks);
+  // The view the page will open in (#1735): the reader's own pick, or the
+  // track grid on a wide screen with tracks. "Most saved" is always the list.
+  const daySessions = visible.filter((session) => session.dayId === day?.id);
+  const views = scheduleViewOptions(daySessions, eventConfig, text);
+  const [picked] = useBrowserChoice('schedule-view', views.map((view) => view.value));
+  const layout = picked ?? (wide && letters.size > 0 ? 'track' : 'list');
+  const grid = layout !== 'list' && !(params.get('sort') === 'saved' && features.sessionBookmarks);
+  const heads = layout === 'room' ? roomColumns(daySessions, eventConfig).columns.map((room) => room.name) : [...letters.values()];
   const date = day ? formatDayDate(day, eventConfig.timezone, language) : null;
   const caption = 'font-data text-caption';
   return (
@@ -125,6 +133,18 @@ function ScheduleShape({ status }) {
                     <Control className={`${inputClass} sm:w-auto page-shape__select`} text={text('Most saved', 'Más guardadas')} />
                   </div>
                 ) : null}
+                {views.length > 1 ? (
+                  <div className="flex flex-col items-start gap-2xs">
+                    <span className={`${caption} font-semibold`}><Label text={text('Schedule view', 'Vista del programa')} /></span>
+                    <div className="segmented page-shape__control">
+                      {views.map((view) => (
+                        <span key={view.value} className={`segmented__option touch-target inline-flex items-center justify-center px-md py-xs font-medium ${caption}`}>
+                          <Label text={view.label} />
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
                 {compact && filters ? (
                   <span className={`${quietActionClass} schedule-filters-toggle page-shape__control`}>
                     <Label text={text('Filters', 'Filtros')} />
@@ -163,16 +183,18 @@ function ScheduleShape({ status }) {
                 folio={<><PlateNumber position={days.indexOf(day) + 1} />{date ? <Label text={date} /> : null}</>} />
               <Marginalia mark="squiggle" className="mt-3xs" />
               {grid ? (
-                <table className="schedule-grid mt-sm">
+                <div className="mt-sm overflow-x-auto">
+                <table className={`schedule-grid${layout === 'room' ? ' schedule-grid--rooms' : ''}`} style={{ '--schedule-columns': heads.length }}>
                   <thead>
                     <tr>
                       <th className="schedule-grid__corner" />
-                      {[...letters.values()].map((label) => (
+                      {heads.map((label) => (
                         <th key={label} className="schedule-grid__head"><span className="touch-target inline-flex w-full items-center"><Label text={label} /></span></th>
                       ))}
                     </tr>
                   </thead>
                 </table>
+                </div>
               ) : null}
             </div>
             <div className={grid ? 'schedule-route loading-state__placeholder' : 'schedule-route loading-state__placeholder mt-sm'} data-loading-shape="schedule">
