@@ -23,13 +23,13 @@
 const { gzip } = require('node:zlib');
 const { promisify } = require('node:util');
 const sanitizeHtml = require('sanitize-html');
-const { hasHiddenHeading, isPublicPage, isSectionShown, pageHeading } = require('shared/page');
+const { hasHiddenHeading, isPublicPage, isSectionShown, needsLegalReview, pageHeading } = require('shared/page');
 const { SYSTEM_PAGE_ROUTES, firstPathSegment, isReservedPathSegment, systemPageIdForPath } = require('shared/routing');
-const { internalRoutePath } = require('shared/languageUrls');
+const { internalRoutePath, withContentLanguage } = require('shared/languageUrls');
 const {
   contentLanguages, resolveContentVariant, selectContentLanguage,
 } = require('shared/contentLanguages');
-const { isStarterContent, isStarterText } = require('shared/seed');
+const { isStarterContent, isStarterText, publicContentDoc } = require('shared/seed');
 const { RICH_TEXT_ALLOWED_TAGS, RICH_TEXT_DROP_WITH_CONTENT_TAGS } = require('shared/richText');
 const { partsIn, isCalendarDate, isKnownTimeZone, resolveEventDateTime } = require('shared/eventDateTime');
 const { resolveMovement, resolveVenuePlaces, venuePlace } = require('shared/venue');
@@ -54,16 +54,21 @@ const MAX_BLOCKS = 500;
 /** Firestore takes at most this many values in one `in` filter. */
 const IN_FILTER_LIMIT = 30;
 
-const EVENT_FIELDS = ['name', 'timezone', 'days', 'tracks', 'venue', 'contentLanguages', 'lightViewPageIds'];
+const EVENT_FIELDS = ['name', 'timezone', 'days', 'tracks', 'venue', 'contentLanguages', 'legal.reviewRequired', 'lightViewPageIds'];
 const FEATURE_FIELDS = ['lightView', ...Object.values(SYSTEM_PAGE_ROUTES).map(({ feature }) => feature).filter(Boolean),
   'publicAttendeeProfiles'];
+// `description` is not drawn. resolveContentVariant needs it to tell a complete
+// translation from a partial one.
 const SESSION_FIELDS = [
-  'title', 'dayId', 'startTime', 'endTime', 'order', 'location', 'placeId', 'track', 'parentId', 'speakerIds',
+  'title', 'description', 'dayId', 'startTime', 'endTime', 'order', 'location', 'placeId', 'track', 'parentId', 'speakerIds',
   'translations', 'publishedAt',
 ];
 const SPEAKER_FIELDS = ['displayName', 'jobTitle', 'organization'];
 const PAGE_FIELDS = ['label', 'title', 'path', 'url', 'systemPage', 'visible', 'sections', 'translations', 'publishedAt'];
+// publicContentDoc reads the writer fields to tell the seed's text from an
+// organizer's, then removes them.
 const BLOCK_FIELDS = [
+  'publishedBy', 'publishedByUid', 'updatedBy',
   'blockType', 'section', 'order', 'seeded', 'translations', 'publishedAt',
   'value', 'label', 'note', 'text', 'heading', 'alt', 'caption', 'address', 'useEventVenue', 'url', 'buttonLabel',
   'buttonUrl', 'takeaway', 'description', 'source', 'attribution', 'question', 'answer', 'group', 'name', 'price',
@@ -135,7 +140,7 @@ async function readContent({ db, event, features }) {
   ]);
   return {
     pages, picked, sessions, speakers, showSchedule, showSpeakers,
-    blocks: blockGroups.flat().filter((block) => !isStarterContent(block)),
+    blocks: blockGroups.flat().map(publicContentDoc).filter((block) => !isStarterContent(block)),
   };
 }
 
@@ -146,7 +151,7 @@ async function readContent({ db, event, features }) {
  * A link to a hidden page, a switched-off feature or a signed-in area comes
  * back empty, and its words are then drawn as plain text.
  */
-function linkResolver({ publicBase, pages, features }) {
+function linkResolver({ pages, features, urlOf }) {
   const open = new Set(pages
     .filter((page) => page.systemPage !== true && isPublicPage(page, features) && internalRoutePath(page.path))
     .map((page) => page.path));
@@ -162,7 +167,7 @@ function linkResolver({ publicBase, pages, features }) {
   return (value) => {
     const href = text(value);
     const path = internalRoutePath(href);
-    if (path) return opens(path) ? joinEventPath(publicBase, href) : '';
+    if (path) return opens(path) ? urlOf(href) : '';
     if (/^(?:mailto|tel):/i.test(href)) return href;
     return safeUrlHref(href);
   };
@@ -400,12 +405,17 @@ function renderLightView({ event, features, content, publicBase, language, readA
   const t = (en, es) => (spanish ? es : en);
   const locale = spanish ? 'es' : 'en-US';
   // The language stays in every link while the reader's choice is not the default.
-  const inLanguage = (path) => (language === contentLanguages(event).default ? path : `${path}?lang=${language}`);
+  const inLanguage = (path) => (language === contentLanguages(event).default ? path : withContentLanguage(path, language));
   const url = (path) => joinEventPath(publicBase, inLanguage(path));
-  const resolveLink = linkResolver({ publicBase, pages: content.pages, features });
+  const resolveLink = linkResolver({ pages: content.pages, features, urlOf: url });
   const context = { resolveLink, venue: event.venue ?? {}, t };
   const nameOf = (page) => pageHeading(resolveContentVariant(page, 'page', language, event).value) || page.id;
   const onFullSite = (path, label) => `<p>${anchor(url(path), label)}</p>`;
+
+  const legalNotice = t(
+    'This page is an unreviewed template. It has not been reviewed by the organizer’s legal counsel and does not yet state their policy.',
+    'Esta página es una plantilla sin revisar. El equipo legal de la organización no la ha revisado y todavía no expresa su política.',
+  );
 
   const sections = [];
   const add = (id, title, html) => { if (html) sections.push({ id, title, html }); };
@@ -422,7 +432,7 @@ function renderLightView({ event, features, content, publicBase, language, readA
     const path = page.systemPage === true ? SYSTEM_PAGE_ROUTES[page.id]?.to : internalRoutePath(page.path);
     if (!path) return;
     const label = nameOf(page);
-    add(`page-${index + 1}`, label, (omitPages ? '' : pageHtml(page, { ...context, blocks: content.blocks, event, language }))
+    add(`page-${index + 1}`, label, (omitPages ? '' : (needsLegalReview(page, event) ? paragraph(legalNotice) : '') + pageHtml(page, { ...context, blocks: content.blocks, event, language }))
       + onFullSite(path, t(`${label} on the full site`, `${label} en el sitio completo`)));
   });
 

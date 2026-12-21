@@ -127,8 +127,18 @@ function makeFakeDb(seed = {}) {
       data: () => {
         if (!exists) return undefined;
         if (!fields) return clone(data);
-        return Object.fromEntries(fields.filter((field) => Object.hasOwn(data, field))
-          .map((field) => [field, clone(data[field])]));
+        // A dotted path returns only that part of its map, as the real mask does.
+        const masked = {};
+        for (const field of fields) {
+          const value = readPath(data, field);
+          if (value === undefined) continue;
+          const keys = field.split('.');
+          const last = keys.pop();
+          let at = masked;
+          for (const key of keys) at = at[key] ??= {};
+          at[last] = clone(value);
+        }
+        return masked;
       },
       ref: docRef(col, id),
     };

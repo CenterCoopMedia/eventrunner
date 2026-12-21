@@ -20,7 +20,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { firstPathSegment, isReservedPathSegment } from 'shared/routing';
-import { hasHiddenHeading, pageHeading } from 'shared/page';
+import { hasHiddenHeading, needsLegalReview, pageHeading } from 'shared/page';
 import { WEB_VITALS_NOTICE } from 'shared/webVitals';
 import { VENUE_MAP_PAGE_ID, VENUE_MAP_SECTION_ID, resolveVenueMap } from 'shared/venue';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
@@ -49,14 +49,6 @@ import { useContentPending, useContentWait } from '../components/useContentWait.
 import LoadingState from '../components/LoadingState.jsx';
 import ContactForm from '../components/ContactForm.jsx';
 import { CONTACT_PATH, contactInbox } from '../lib/contactRoute.js';
-
-// Pages seeded from the §5.5 legal templates. While
-// config/event.legal.reviewRequired is set, both carry a visible public
-// notice: the templates are a starting point composed from the deployment
-// configuration, and a reader must not mistake an unreviewed template for
-// the operator's actual policy. The flag is cleared from admin Settings
-// after the client's counsel signs off — it is never cleared by a script.
-const LEGAL_PAGE_IDS = ['privacy', 'terms'];
 
 // A section index on a long content page, and a keyword filter on a page of
 // questions (issue #14, spec M7-14; issue #1498). The index is generic over
@@ -225,11 +217,7 @@ export default function ContentPage() {
     return waiting ?? <NotFound />;
   }
 
-  // Fail soft (§2.4): a runtime config/event doc can replace `legal`
-  // wholesale with a partial object, so only an explicit `true` shows the
-  // notice and a malformed doc simply shows the page.
-  const showLegalNotice =
-    LEGAL_PAGE_IDS.includes(page.id) && eventConfig?.legal?.reviewRequired === true;
+  const showLegalNotice = needsLegalReview(page, eventConfig);
   const areaMap = page.id === VENUE_MAP_PAGE_ID
     && openStreetMapCoordinates(eventConfig?.venue?.mapUrl)
     ? eventConfig.venue.mapUrl

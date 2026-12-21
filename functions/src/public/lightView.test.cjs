@@ -32,6 +32,7 @@ function seed(overrides = {}) {
         movements: [{ from: 'hall', to: 'loft', walkingMinutes: 4, accessibleRoute: 'Take the east lift.' }],
       },
       lightViewPageIds: ['safety'],
+      legal: { reviewRequired: false, entity: 'CANARY-legal-entity' },
       staffNotes: 'CANARY-event-notes',
     },
     'config/features': { lightView: true, schedule: true, speakers: true },
@@ -55,6 +56,7 @@ function seed(overrides = {}) {
     'users/u1': { displayName: 'CANARY-attendee' },
     'cmsContent/lead': block({ section: 'safety_header', value: 'Stay safe.' }),
     'cmsContent/exit': block({ section: 'exits', value: 'Use the east doors.' }),
+    'cmsContent/written': block({ section: 'exits', value: 'Written by staff.', publishedBy: 'CANARY-uid', publishedByUid: 'CANARY-uid', updatedBy: 'CANARY-editor' }),
     'cmsContent/hidden': block({ section: 'exits', value: 'CANARY-hidden-block', visible: false }),
     'cmsContent/off': block({ section: 'off', value: 'CANARY-off-block' }),
     'cmsContent/starter': block({ section: 'exits', value: '[Replace] CANARY-starter' }),
@@ -216,6 +218,46 @@ test('Spanish follows ?lang=es only where the event offers it', async () => {
   const spanish = await htmlOf(data, { url: '/low-bandwidth?lang=es' });
   assert.match(spanish, /<html lang="es">[\s\S]*Clínica[\s\S]*href="https:\/\/events\.example\.org\/schedule\?lang=es"/);
   assert.match(await htmlOf(seed(), { url: '/low-bandwidth?lang=es' }), /<html lang="en">/);
+});
+
+test('a session with an untranslated description stays in one language', async () => {
+  const event = { ...seed()['config/event'], contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  const clinic = (es) => seed({ 'config/event': event,
+    'cmsSchedule/clinic': session({ title: 'Clinic', description: 'About records.', translations: { es } }) });
+  const partial = await htmlOf(clinic({ title: 'Clínica' }), { url: '/low-bandwidth?lang=es' });
+  assert.match(partial, /<b>Clinic<\/b>|Clinic<br>/);
+  assert.doesNotMatch(partial, /Clínica|About records/);
+  assert.match(await htmlOf(clinic({ title: 'Clínica', description: 'Sobre archivos.' }), { url: '/low-bandwidth?lang=es' }), /Clínica/);
+});
+
+test('an organizer link to the site keeps the chosen language, its query and its fragment', async () => {
+  const event = { ...seed()['config/event'], contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  const cta = (id, url) => ({ [`cmsContent/${id}`]: block({ blockType: 'cta', section: 'exits', label: id, url }) });
+  const data = seed({ 'config/event': event, ...cta('inside', '/safety?from=light#exits'), ...cta('outside', 'https://example.org/map') });
+  const spanish = await htmlOf(data, { url: '/low-bandwidth?lang=es' });
+  assert.ok(spanish.includes('href="https://events.example.org/safety?from=light&amp;lang=es#exits">inside'));
+  assert.ok(spanish.includes('href="https://example.org/map">outside'));
+  assert.ok((await htmlOf(data)).includes('href="https://events.example.org/safety?from=light#exits">inside'));
+});
+
+test('a seeded statistic of 0 is hidden until an organizer publishes it', async () => {
+  const stat = (fields) => seed({ 'cmsContent/stat': block({
+    section: 'exits', blockType: 'stat', value: '0', label: 'Injuries', seeded: true, publishedBy: 'init-event-script', ...fields,
+  }) });
+  assert.doesNotMatch(await htmlOf(stat()), /Injuries/);
+  assert.match(await htmlOf(stat({ publishedBy: 'editor' })), /Injuries/);
+});
+
+test('an unreviewed legal page says so until the review is recorded', async () => {
+  const legal = (reviewRequired) => seed({
+    'config/event': { ...seed()['config/event'], lightViewPageIds: ['privacy', 'safety'], legal: { reviewRequired } },
+    'cmsPages/privacy': page({ label: 'Privacy', path: '/privacy', sections: [{ id: 'policy', label: 'Policy' }] }),
+    'cmsContent/policy': block({ section: 'policy', value: 'We keep little.' }),
+  });
+  const pending = await htmlOf(legal(true));
+  assert.equal(pending.split('This page is an unreviewed template').length, 2, 'only the legal page has the notice');
+  assert.match(pending, /unreviewed template[\s\S]*We keep little\./);
+  assert.doesNotMatch(await htmlOf(legal(false)), /unreviewed template/);
 });
 
 test('GET and HEAD answer, other methods are refused, and gzip is sent only when asked for', async () => {
