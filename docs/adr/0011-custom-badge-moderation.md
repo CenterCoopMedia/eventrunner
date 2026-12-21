@@ -7,7 +7,8 @@ numbers that code comments and tests cite.
 
 1. **Default.** New sites start with custom badges off. An operator turns them on after the
    event's organizers accept a policy version and a report path exists. Sites that already
-   have the feature on are not changed automatically.
+   have the feature on are not changed automatically and get no mass email; the operator tells
+   that event's organizers about the policy at the next normal contact.
 2. **Scope and roles.** The policy covers free-text custom badges only. English is the only
    reviewed language; labels in other scripts are allowed and controlled by removal and
    reports. Organizers approve each policy version, the operator maintains the block list,
