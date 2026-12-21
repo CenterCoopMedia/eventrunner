@@ -143,7 +143,6 @@ test('every client VITE_ variable the web build reads also reaches the publisher
   const publisher = step('Write the Cloud Run job environment');
   const names = [...build.matchAll(/^\s+(VITE_\w+): \$\{\{ vars\.\1 \}\}$/gm)].map((match) => match[1]);
   assert.ok(names.includes('VITE_ENABLE_CLIENT_ERROR_REPORTING'));
-  assert.ok(names.includes('VITE_ENABLE_SOCIAL_FEED'));
   for (const name of names) {
     assert.ok(publisher.includes(`${name}: \${{ vars.${name} }}`), `${name} must reach the publisher step`);
     assert.ok(publisher.includes(`--arg ${name} "$${name}"`), `${name} must reach the jq arguments`);

@@ -1,8 +1,7 @@
 // Feature flags (issue #14), wired to updateFeatures.
 //
 // The editor sends only changed flags. The shared schema supplies the flag
-// list. The attendee feed has a switch only on a deployment built with
-// VITE_ENABLE_SOCIAL_FEED=true (SOCIAL_FEED_RELEASED, #789).
+// list.
 //
 // Custom badges with no report address (ADR 0011 section 6): while the
 // switch is on and the live event settings hold neither a code-of-conduct
@@ -31,7 +30,6 @@ import AdminPageHeader, { StatusBadge } from '../components/adminChrome.jsx';
 import { contentError } from '../contentError.js';
 import { FEATURE_CHOICES, featureLabel } from '../featureChoices.js';
 import FeatureOffConfirmation from '../components/FeatureOffConfirmation.jsx';
-import { SOCIAL_FEED_RELEASED } from '../socialFeedRelease.js';
 import '../components/switch.css';
 import { badgeReportContact } from '../../lib/badgeReportContact.js';
 import { EditHold } from '../editHold.jsx';
@@ -73,9 +71,7 @@ export function featureGroupsFor(featureKeys) {
   ].filter((group) => group.keys.length > 0);
 }
 
-/** The flags this page offers: every schema key, less the feed until it is released. */
-const VISIBLE_KEYS = KNOWN_FEATURE_KEYS.filter((key) => SOCIAL_FEED_RELEASED || key !== 'socialFeed');
-const VISIBLE_GROUPS = featureGroupsFor(VISIBLE_KEYS);
+const VISIBLE_GROUPS = featureGroupsFor(KNOWN_FEATURE_KEYS);
 
 /** The form's id, so the save bar's Save changes submits it. */
 const FORM_ID = 'admin-feature-settings';
@@ -163,7 +159,7 @@ export default function AdminFeatureSettings() {
   }, [unconfirmedSave]);
 
   // Each switch that differs from what this page last loaded or saved.
-  const changedKeys = VISIBLE_KEYS.filter((key) => form[key] !== baseline.current.form[key]);
+  const changedKeys = KNOWN_FEATURE_KEYS.filter((key) => form[key] !== baseline.current.form[key]);
   const leaveGuard = useUnsavedNavigation(changedKeys.length > 0 || saving, { blocked: saving });
 
   // Put back the switches as this page last loaded or saved them.
@@ -236,7 +232,7 @@ export default function AdminFeatureSettings() {
     label: group.title,
     changed: group.keys.some((key) => changedKeys.includes(key)),
   }));
-  const onCount = VISIBLE_KEYS.filter((key) => form[key]).length;
+  const onCount = KNOWN_FEATURE_KEYS.filter((key) => form[key]).length;
 
   return (
     <EditHold holdKey="config/features">
@@ -249,7 +245,7 @@ export default function AdminFeatureSettings() {
       <SettingsLayout label="Feature groups" sections={sections}>
         {/* One sentence from the first frame, so a save result never moves the cards. */}
         <p className="admin-settings-status" role="status">
-          {onCount} of {VISIBLE_KEYS.length} features on.{' '}
+          {onCount} of {KNOWN_FEATURE_KEYS.length} features on.{' '}
           {status || 'Changes take effect after you save.'}
         </p>
         <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">

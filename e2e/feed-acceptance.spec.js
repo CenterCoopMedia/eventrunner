@@ -134,16 +134,6 @@ test.describe.serial('attendee feed switch-on acceptance', () => {
     authorToken = await idTokenFor(authorUid);
     readerToken = await idTokenFor(readerUid);
     for (let index = 0; index < 4; index += 1) contexts.push(await browser.newContext());
-    // Only this operator context sees the switch, as on a deployment built
-    // with VITE_ENABLE_SOCIAL_FEED=true. The dev server leaves it unset, so
-    // other specs and contexts keep the default-off build.
-    await contexts[0].route('**/src/admin/socialFeedRelease.js*', async (route) => {
-      const response = await route.fetch();
-      const source = await response.text();
-      const setting = /SOCIAL_FEED_RELEASED = import\.meta\.env\.VITE_ENABLE_SOCIAL_FEED === ["']true["'];/;
-      expect(source).toMatch(setting);
-      await route.fulfill({ response, body: source.replace(setting, 'SOCIAL_FEED_RELEASED = true;') });
-    });
     [operator, reader, staff, author] = await Promise.all(contexts.map((context) => context.newPage()));
     await signIn(operator, ADMIN_EMAIL);
     await signIn(reader, readerEmail);

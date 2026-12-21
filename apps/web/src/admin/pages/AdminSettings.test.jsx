@@ -1197,7 +1197,7 @@ describe('feature flags', () => {
     await renderAt('/admin/features');
     await pushConfig('features', { schedule: true });
 
-    for (const key of KNOWN_FEATURE_KEYS.filter((name) => name !== 'socialFeed')) {
+    for (const key of KNOWN_FEATURE_KEYS) {
       const inputs = document.querySelectorAll(`input[name="${key}"]`);
       expect(inputs).toHaveLength(1);
       expect(inputs[0]).toHaveAccessibleName();
@@ -1211,7 +1211,7 @@ describe('feature flags', () => {
       expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
     }
     expect(screen.getByRole('switch', { name: 'Field performance monitoring' })).toBeChecked();
-    expect(screen.getByText('2 of 22 features on. Changes take effect after you save.')).toBeInTheDocument();
+    expect(screen.getByText('2 of 23 features on. Changes take effect after you save.')).toBeInTheDocument();
 
     const schedule = screen.getByRole('switch', { name: 'Public schedule' });
     fireEvent.click(screen.getByText('Show the public schedule.'));
@@ -1253,22 +1253,28 @@ describe('feature flags', () => {
     expect(bodyOf(0).features).toEqual({ changes: { speakers: true }, expected: { speakers: false } });
   });
 
-  // Joe, November 10, 2026: no client admin can turn on the unfinished
-  // attendee feed (#205) until #788, #789, #510 and #511 are accepted.
-  it.each([false, true])('offers no Attendee feed switch and omits socialFeed when it is %s', async (stored) => {
+  // Joe, Dec. 21, 2026: every event offers the Attendee feed switch, off
+  // until an operator turns it on.
+  it('offers the Attendee feed switch under Attendees and access, off when unset, and sends only an edit', async () => {
     await renderAt('/admin/features');
-    await pushConfig('features', { schedule: true, attendeeDirectory: true, socialFeed: stored });
+    await pushConfig('features', { schedule: true, attendeeDirectory: true });
 
-    expect(document.querySelector('input[name="socialFeed"]')).toBeNull();
-    expect(screen.queryByRole('switch', { name: 'Attendee feed' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Attendee feed')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Other features' })).not.toBeInTheDocument();
+    const feed = screen.getByRole('switch', { name: 'Attendee feed' });
+    expect(feed).not.toBeChecked();
+    const group = screen.getByRole('heading', { name: 'Attendees and access' }).closest('.admin-feature-group');
+    expect(group).toContainElement(feed);
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/features' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Speaker directory' }));
     saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).features).toEqual({ changes: { speakers: true }, expected: { speakers: null } });
+
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/features' }));
+    fireEvent.click(feed);
+    saveEventSettings();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(bodyOf(1).features.changes).toEqual({ socialFeed: true });
   });
 
   // ADR 0011 section 6: badge reports need a run-time contact address.
