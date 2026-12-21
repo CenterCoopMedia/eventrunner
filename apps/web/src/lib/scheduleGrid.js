@@ -27,34 +27,7 @@
 // The write path refuses a cycle, a second level, and a cross-day parent.
 // This module still refuses them itself, because a renderer meets what is
 // already stored, including documents written before those checks existed.
-
-/**
- * The event's lines, in the order the grid draws them.
- *
- * `config/event` is runtime data a live write can replace with anything, so
- * every entry is type checked. A letter is normalized to upper case once,
- * here, and matched against `session.track` the same way — that is the one
- * place the two halves of the join have to agree. A line with no name is
- * still a line: "Line B" is the plainest name the story allows, and a mark
- * without a word beside it is a puzzle rather than a sign (§4.6).
- *
- * @param {object|null} eventConfig
- * @returns {Array<{ letter: string, name: string }>}
- */
-export function resolveTracks(eventConfig) {
-  const stored = Array.isArray(eventConfig?.tracks) ? eventConfig.tracks : [];
-  const seen = new Set();
-  const tracks = [];
-  for (const track of stored) {
-    const letter =
-      typeof track?.letter === 'string' ? track.letter.trim().toUpperCase() : '';
-    if (!letter || seen.has(letter)) continue;
-    seen.add(letter);
-    const name = typeof track?.name === 'string' && track.name.trim() ? track.name.trim() : '';
-    tracks.push({ letter, name: name || `Line ${letter}` });
-  }
-  return tracks;
-}
+import { resolveTracks } from './scheduleTracks.js';
 
 /** The event's lines as grid columns, and the column each session runs on. */
 export function trackColumns(tracks) {
@@ -112,8 +85,8 @@ export function roomColumns(sessions, eventConfig) {
 /**
  * The views a day can be read in (#1735). A grid needs a second axis: the
  * event's tracks, or at least two rooms. It reads the whole day, so searching
- * or filtering never takes the picked view away. The page and its loading
- * frame both ask here, so the control is there before the page is.
+ * or filtering never takes the picked view away. The loading frame draws the
+ * same choices (components/PageShape.jsx), so change both.
  */
 export function scheduleViewOptions(daySessions, eventConfig, text) {
   return [

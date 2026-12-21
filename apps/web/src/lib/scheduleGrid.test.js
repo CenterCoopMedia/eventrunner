@@ -5,7 +5,8 @@
 // the ones the write path now refuses — a renderer meets what is already
 // stored, not what the validator would accept today.
 import { describe, expect, it } from 'vitest';
-import { buildGridRows, resolveTracks, roomColumns, roomEntries, trackColumns, withCallingPoints } from './scheduleGrid.js';
+import { buildGridRows, roomColumns, roomEntries, trackColumns, withCallingPoints } from './scheduleGrid.js';
+import { resolveTracks } from './scheduleTracks.js';
 
 const session = (id, fields = {}) => ({
   id,

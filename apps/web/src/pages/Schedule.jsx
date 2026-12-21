@@ -43,7 +43,8 @@ import ActionIcon, { iconActionClass } from '../components/session/ActionIcon.js
 import { resolveSiteStyle } from 'shared/themeAppearance';
 import SchedulePrint from '../components/SchedulePrint.jsx';
 import HorizontalScrollRegion from '../components/HorizontalScrollRegion.jsx';
-import { resolveTracks, scheduleViewOptions } from '../lib/scheduleGrid.js';
+import { scheduleViewOptions } from '../lib/scheduleGrid.js';
+import { resolveTracks } from '../lib/scheduleTracks.js';
 import { useBrowserChoice } from '../lib/browserChoice.js';
 import { sessionStateOf } from '../lib/scheduleState.js';
 import Legend from '../components/editorial/Legend.jsx';
@@ -60,7 +61,8 @@ import {
 } from '../lib/scheduleView.js';
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
-import { formatDayDate, publicDayName, zonedDateTime, zoneLabel } from '../lib/eventTime.js';
+import { formatDayDate, zonedDateTime, zoneLabel } from '../lib/eventTime.js';
+import { publicDayName } from '../lib/sessionTime.js';
 import { schedulePlainText } from '../lib/scheduleText.js';
 import { copyTextToClipboard } from '../lib/clipboard.js';
 import { SUPPRESS_STYLE_ID } from '../lib/modeRuntime.js';

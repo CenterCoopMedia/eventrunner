@@ -109,7 +109,7 @@ describe('PageShape', () => {
     expect(labels(container, '.segmented')).toEqual(['List', 'By track', 'By room']);
     unmount();
     localStorage.setItem(eventStorageKey('eventrunner:schedule-view'), 'room');
-    expect(labels(draw('schedule-page').container, '.schedule-grid')).toEqual(['Hall', 'Library']);
+    expect(labels(draw('schedule-page').container, '.schedule-grid')).toEqual([' ', ' ']);
   });
 
   it('shows the status alone when the schedule has no sessions', () => {

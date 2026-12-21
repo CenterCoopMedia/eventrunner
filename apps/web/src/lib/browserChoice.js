@@ -6,26 +6,19 @@
 // Browser storage can be missing or refuse a write. The choice then lasts
 // until the page is reloaded.
 import { useCallback, useSyncExternalStore } from 'react';
-import { eventStorageKey } from './eventBrowserState.js';
+import { choiceKey, savedChoice } from './eventBrowserState.js';
 
 const unsaved = new Map();
 const listeners = new Set();
 
-function read(key) {
-  if (unsaved.has(key)) return unsaved.get(key);
-  try {
-    return globalThis.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
+const read = (name) => unsaved.get(name) ?? savedChoice(name);
 
-function write(key, value) {
+function write(name, value) {
   try {
-    globalThis.localStorage.setItem(key, value);
-    unsaved.delete(key);
+    globalThis.localStorage.setItem(choiceKey(name), value);
+    unsaved.delete(name);
   } catch {
-    unsaved.set(key, value);
+    unsaved.set(name, value);
   }
   for (const listener of listeners) listener();
 }
@@ -48,8 +41,7 @@ const noChoice = () => null;
  *   chooses, and again while the page does not offer what they chose
  */
 export function useBrowserChoice(name, allowed) {
-  const key = eventStorageKey(`eventrunner:${name}`);
-  const stored = useSyncExternalStore(subscribe, () => read(key), noChoice);
-  const choose = useCallback((next) => write(key, next), [key]);
+  const stored = useSyncExternalStore(subscribe, () => read(name), noChoice);
+  const choose = useCallback((next) => write(name, next), [name]);
   return [allowed.includes(stored) ? stored : null, choose];
 }

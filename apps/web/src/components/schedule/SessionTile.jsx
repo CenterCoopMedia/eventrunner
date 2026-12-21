@@ -15,7 +15,7 @@ import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { formatSessionStart, formatSessionTimeRange } from '../../lib/sessionTime.js';
 import { sessionMovement } from 'shared/venue';
 import TransferLine from '../TransferLine.jsx';
-import { resolveTracks } from '../../lib/scheduleGrid.js';
+import { resolveTracks } from '../../lib/scheduleTracks.js';
 import AssetImage from '../media/AssetImage.jsx';
 import Avatar from '../editorial/Avatar.jsx';
 import SavedCount from '../session/SavedCount.jsx';

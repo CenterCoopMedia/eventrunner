@@ -47,7 +47,8 @@ import SavedCount from './session/SavedCount.jsx';
 import SessionFormat from './session/SessionFormat.jsx';
 import SessionState from './session/SessionState.jsx';
 import RecordingLink, { sessionRecordingUrl } from './session/RecordingLink.jsx';
-import { buildGridRows, resolveTracks, roomColumns, roomEntries, trackColumns } from '../lib/scheduleGrid.js';
+import { buildGridRows, roomColumns, roomEntries, trackColumns } from '../lib/scheduleGrid.js';
+import { resolveTracks } from '../lib/scheduleTracks.js';
 import { formatSessionStart, formatSessionTimeRange } from '../lib/sessionTime.js';
 import { sessionStateOf } from '../lib/scheduleState.js';
 
