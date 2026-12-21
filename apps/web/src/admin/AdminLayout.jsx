@@ -94,7 +94,6 @@ import {
 } from './layoutPreference.js';
 import { markTourDone, readTourDone } from './tourState.js';
 import { DeletionUndoProvider } from './deletionUndo.jsx';
-import { SOCIAL_FEED_RELEASED } from './socialFeedRelease.js';
 import { observeSize } from '../lib/observeSize.js';
 import { warmAdminSection } from './adminWarmup.js';
 
@@ -312,8 +311,7 @@ export const TIER_SCOPE = Object.freeze({
 export function docketForTier(held) {
   return DOCKET.map((group) => ({
     ...group,
-    items: group.items.filter((item) =>
-      (SOCIAL_FEED_RELEASED || item.to !== 'feed-moderation') && tierReaches(held, item.tier)),
+    items: group.items.filter((item) => tierReaches(held, item.tier)),
   })).filter((group) => group.items.length > 0);
 }
 

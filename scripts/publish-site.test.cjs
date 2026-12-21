@@ -47,7 +47,6 @@ const ENV = {
   VITE_FIREBASE_MEASUREMENT_ID: 'G-FAKE',
   VITE_EVENT_PUBLIC_URL: 'https://summit.example.org',
   VITE_ENABLE_CLIENT_ERROR_REPORTING: 'false',
-  VITE_ENABLE_SOCIAL_FEED: 'true',
 };
 
 const NOW = 1_750_000_000_000;
