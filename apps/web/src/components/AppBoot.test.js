@@ -19,6 +19,7 @@ beforeEach(() => vi.useFakeTimers({
 }));
 
 afterEach(async () => {
+  document.querySelector('meta[name="light-view"]')?.remove();
   document.getElementById('app-boot')?.remove();
   await Promise.resolve();
   delete window.__eventHeldUpBoot;
@@ -60,6 +61,21 @@ describe('the static boot fallback', () => {
     expect(mutations.takeRecords()).toHaveLength(1);
     expect(boot.querySelector('[role="status"]')).toBe(status);
     mutations.disconnect();
+  });
+
+  it('offers the light version with the first message, only where the server names one', () => {
+    const without = mountBoot().boot;
+    vi.advanceTimersByTime(10_000);
+    expect(without.querySelector('a').parentElement.hidden).toBe(true);
+    without.remove();
+
+    document.head.insertAdjacentHTML('beforeend', '<meta name="light-view" content="https://events.example.org/low-bandwidth">');
+    vi.setSystemTime?.(0);
+    const { boot } = mountBoot();
+    const link = boot.querySelector('a');
+    expect(link).toHaveAttribute('href', 'https://events.example.org/low-bandwidth');
+    vi.advanceTimersByTime(1000);
+    expect(link.parentElement.hidden).toBe(false);
   });
 
   it('cancels both boot announcements when the app replaces the shell at 300 ms', async () => {

@@ -24,7 +24,7 @@ const { gzip } = require('node:zlib');
 const { promisify } = require('node:util');
 const sanitizeHtml = require('sanitize-html');
 const { hasHiddenHeading, isPublicPage, isSectionShown, needsLegalReview, pageHeading } = require('shared/page');
-const { SYSTEM_PAGE_ROUTES, firstPathSegment, isReservedPathSegment, systemPageIdForPath } = require('shared/routing');
+const { LIGHT_VIEW_PATH, SYSTEM_PAGE_ROUTES, firstPathSegment, isReservedPathSegment, systemPageIdForPath } = require('shared/routing');
 const { internalRoutePath, withContentLanguage } = require('shared/languageUrls');
 const {
   contentLanguages, resolveContentVariant, selectContentLanguage,
@@ -45,7 +45,6 @@ const { internals: { escapeHtml } } = require('./og.cjs');
 
 const gzipAsync = promisify(gzip);
 
-const LIGHT_VIEW_PATH = '/low-bandwidth';
 /** The compressed size the page may not pass (issue #577). */
 const MAX_COMPRESSED_BYTES = 50 * 1024;
 const MAX_SESSIONS = 1000;

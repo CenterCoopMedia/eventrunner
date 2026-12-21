@@ -1122,6 +1122,24 @@ describe('Layout footer', () => {
     expect(within(footer(container)).queryByRole('navigation', { name: 'Site pages' })).toBeNull();
   });
 
+  it('links to the light version only while its switch is on, and leaves the app to open it', () => {
+    const name = 'Light version for weak connections';
+    const off = renderShell({});
+    expect(within(footer(off.container)).queryByRole('link', { name })).toBeNull();
+    off.unmount();
+    const { container } = renderShell({}, { featureFlags: { ...FIXTURE_FEATURES, lightView: true } });
+    const link = within(footer(container)).getByRole('link', { name });
+    expect(link).toHaveAttribute('href', '/low-bandwidth');
+    // The router leaves this click to the browser, so the server's page opens.
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    document.addEventListener('click', (event) => {
+      expect(event.defaultPrevented).toBe(false);
+      event.preventDefault();
+    }, { once: true });
+    link.dispatchEvent(click);
+    expect.assertions(3);
+  });
+
   it('applies the navigation’s own gates rather than a second set', async () => {
     const { container } = renderShell(
       {},
