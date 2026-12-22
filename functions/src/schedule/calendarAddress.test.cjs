@@ -81,6 +81,17 @@ function site({ features = FEATURES, account = {}, bootstrap = null, authUser = 
 const uids = (text) => [...text.matchAll(/^UID:(.*)\r$/gm)].map((match) => match[1]);
 const unfold = (text) => text.replaceAll('\r\n ', '');
 
+test('both endpoints answer the OPTIONS request of the deploy smoke test', async () => {
+  const { handlers } = require('./calendarAddress.cjs');
+  for (const name of ['calendarAddress', 'calendarFeed']) {
+    const code = await new Promise((resolve, reject) => {
+      const res = { ...response(), on() {}, end() { resolve(this.code); }, send() { resolve(this.code); }, json() { resolve(this.code); } };
+      Promise.resolve(handlers[name]({ method: 'OPTIONS', headers: {}, path: '/', query: {} }, res)).catch(reject);
+    });
+    assert.equal(code, 204, name);
+  }
+});
+
 test('one press makes an address with nothing about the person in it, and a second returns the same one', async () => {
   const s = site();
   const first = await s.post({ action: 'create' });

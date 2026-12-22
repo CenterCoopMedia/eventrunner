@@ -289,10 +289,11 @@ function buildHandlers() {
     calendarAddress: onRequest({ region }, withEventCors(async (req, res) => {
       await createCalendarAddressHandler(buildDeps())(req, res);
     })),
-    calendarFeed: onRequest({ region, ...FEED_OPTIONS }, async (req, res) => {
+    // withEventCors answers the OPTIONS request of the deploy's smoke test.
+    calendarFeed: onRequest({ region, ...FEED_OPTIONS }, withEventCors(async (req, res) => {
       feed ||= createCalendarFeedHandler(buildDeps());
       await feed(req, res);
-    }),
+    }, ['GET', 'HEAD'])),
   };
 }
 
