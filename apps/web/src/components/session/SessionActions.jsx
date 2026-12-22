@@ -105,11 +105,12 @@ export default function SessionActions({
   return (
     <div className={`session-actions flex flex-wrap items-start ${iconOnly ? 'gap-x-2xs' : 'gap-x-md'} gap-y-2xs`}>
       {showBookmark ? <BookmarkAction session={session} bookmarked={bookmarked} /> : null}
-      {showMaterials ? <MaterialsLink session={session} /> : null}
       {showRecording ? <RecordingLink session={session} /> : null}
       {showCalendar ? <CalendarMenu eventConfig={eventConfig} session={session} iconOnly={iconOnly} /> : null}
       {showReactions ? <ReactionGroup session={session} removeOnly={cancelled} /> : null}
       {onRow ? <DetailsLink session={session} iconOnly={iconOnly} /> : null}
+      {/* Last, because its count arrives late and must not push another control. */}
+      {showMaterials ? <MaterialsLink session={session} /> : null}
     </div>
   );
 }

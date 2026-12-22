@@ -6,8 +6,8 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 const subscriptions = new Map();
 const saveOwnProfileMock = vi.fn(() => Promise.resolve());
 vi.mock('../lib/profileSource.js', () => ({
-  subscribeOwnProfile: (uid, onNext, onConfirmed) => {
-    subscriptions.set(uid, { onNext, onConfirmed });
+  subscribeOwnProfile: (uid, onNext, onConfirmed, onFailed) => {
+    subscriptions.set(uid, { onNext, onConfirmed, onFailed });
     return () => subscriptions.delete(uid);
   },
   saveOwnProfile: (...args) => saveOwnProfileMock(...args),
@@ -21,7 +21,7 @@ vi.mock('./AuthContext.jsx', () => ({
 const { ProfileProvider, useProfile } = await import('./ProfileContext.jsx');
 
 function Probe() {
-  const { status, attendeeAccess, needsProfileSetup, profileConfirmed, profileReady } = useProfile();
+  const { status, attendeeAccess, needsProfileSetup, profileConfirmed, profileReady, profileFailed } = useProfile();
   return (
     <ul>
       <li>status:{status}</li>
@@ -29,6 +29,7 @@ function Probe() {
       <li>setup:{String(needsProfileSetup)}</li>
       <li>confirmed:{String(profileConfirmed)}</li>
       <li>ready:{String(profileReady)}</li>
+      <li>failed:{String(profileFailed)}</li>
     </ul>
   );
 }
@@ -95,6 +96,20 @@ describe('ProfileProvider', () => {
     rerender(<ProfileProvider><Probe /></ProfileProvider>);
     expect(screen.getByText('ready:false')).toBeInTheDocument();
     expect(screen.getByText('confirmed:false')).toBeInTheDocument();
+  });
+
+  it('says that a read failed until the next answer', async () => {
+    authValue = { user: { uid: 'u1' }, isAdmin: false };
+    renderProvider();
+    await waitFor(() => expect(subscriptions.has('u1')).toBe(true));
+    expect(screen.getByText('failed:false')).toBeInTheDocument();
+    act(() => subscriptions.get('u1').onFailed());
+    expect(screen.getByText('failed:true')).toBeInTheDocument();
+    expect(screen.getByText('ready:false')).toBeInTheDocument();
+    await pushProfile('u1', { displayName: 'Rae', registrationStatus: 'approved' });
+    act(() => subscriptions.get('u1').onConfirmed(true));
+    expect(screen.getByText('failed:false')).toBeInTheDocument();
+    expect(screen.getByText('ready:true')).toBeInTheDocument();
   });
 
   it('is signed-out with no subscription when nobody is signed in', () => {

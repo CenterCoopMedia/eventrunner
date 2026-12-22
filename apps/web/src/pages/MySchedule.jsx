@@ -14,6 +14,7 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { useEventClock } from '../hooks/useEventClock.js';
 import { useMyBookmarks } from '../hooks/useMyBookmarks.js';
+import { useMaterialsSettled } from '../hooks/useSessionMaterials.js';
 import { useDeviceBookmarks } from '../hooks/useDeviceBookmarks.js';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
@@ -75,6 +76,7 @@ export default function MySchedule() {
   const device = useDeviceBookmarks();
   const deviceOnly = !user || !attendeeAccess;
   const available = features.schedule && features.sessionBookmarks;
+  const materialsSettled = useMaterialsSettled(Boolean(available && features.sessionMaterials));
   const checkingAccount = authLoading || profileLoading;
   const offline = useSyncExternalStore(subscribeOnline, () => navigator.onLine === false, () => false);
   const loadingSchedule = !deviceOnly && bookmarksLoading;
@@ -200,6 +202,8 @@ export default function MySchedule() {
 
   // Bookmarks that the schedule has not answered for yet wait for it.
   const waitingSchedule = schedulePending && mySessions.length === 0 && bookmarkedIds.size > 0;
+  // The cards under the rows wait with them, so that the rows cannot move them.
+  const rowsWait = loadingSchedule || waitingSchedule || (mySessions.length > 0 && !materialsSettled);
 
   return (
     <article>
@@ -268,7 +272,7 @@ export default function MySchedule() {
         </div>
       </header>
 
-      {loadingSchedule || waitingSchedule ? (
+      {rowsWait ? (
         <div className="mt-lg">
           <LoadingState pageLoad shape="schedule" label={text('Loading your schedule…', 'Cargando tu programa…')}
             recover={waitingSchedule} onRetry={waitingSchedule ? retrySchedule : undefined} />
@@ -357,18 +361,18 @@ export default function MySchedule() {
 
       {/* The private calendar address (issue #2273): any calendar app, no
           Google sign-in. The .ics switch gates it, on the server as well. */}
-      {features.icsExport === true && !deviceOnly ? <CalendarAddressCard key={user.uid} user={user} /> : null}
+      {!rowsWait && features.icsExport === true && !deviceOnly ? <CalendarAddressCard key={user.uid} user={user} /> : null}
 
       {/* The owner's own consent panel (issue #172): its choice is separate
           from the profile's, widening asks twice, and the copy link is
           offered at every level because it never lies about what a visitor
           would receive. */}
-      {user ? <ShareSchedule uid={user.uid} /> : null}
+      {!rowsWait && user ? <ShareSchedule uid={user.uid} /> : null}
 
       {/* Optional Google Calendar sync (issue #177, ADR 0003): the flag
           gates the whole card, and the .ics download above it stays the
           answer whenever the grant is refused or the flag is off. */}
-      {features.calendarSync === true && features.icsExport === true && !deviceOnly && !bookmarksLoading ? (
+      {features.calendarSync === true && features.icsExport === true && !deviceOnly && !rowsWait ? (
         <CalendarSyncCard key={user.uid} sessions={accountSessions} eventConfig={eventConfig} />
       ) : null}
     </article>

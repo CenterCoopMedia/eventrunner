@@ -4,7 +4,7 @@
 // Firebase, no network; mocks lib/materialsSource.js directly.
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { useSessionMaterials, useSessionMaterialsCount } from './useSessionMaterials.js';
+import { useMaterialsSettled, useSessionMaterials, useSessionMaterialsCount } from './useSessionMaterials.js';
 
 const capturedBySessionId = new Map();
 const subscribeSessionMaterialsMock = vi.fn((sessionId, onNext, onError) => {
@@ -56,6 +56,45 @@ describe('useSessionMaterials', () => {
     act(() => capturedBySessionId.get('s2').onError(new Error('permission denied')));
     expect(result.current.loading).toBe(false);
     expect(result.current.materials).toEqual([]);
+  });
+});
+
+describe('useMaterialsSettled', () => {
+  const start = (on = true) => renderHook(() => useMaterialsSettled(on));
+
+  it.each(['onNext', 'onError'])('waits for the read and settles with %s', (answer) => {
+    const { result } = start();
+    expect(result.current).toBe(false);
+    act(() => capturedBySessionId.get('page')[answer]([]));
+    expect(result.current).toBe(true);
+  });
+
+  it('does not hold the rows longer than one second', () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = start();
+      act(() => vi.advanceTimersByTime(999));
+      expect(result.current).toBe(false);
+      act(() => vi.advanceTimersByTime(1));
+      expect(result.current).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits again when staff turn materials off and on', () => {
+    const { result, rerender } = renderHook(({ on }) => useMaterialsSettled(on), { initialProps: { on: true } });
+    act(() => capturedBySessionId.get('page').onNext([]));
+    rerender({ on: false });
+    expect(result.current).toBe(true);
+    rerender({ on: true });
+    expect(result.current).toBe(false);
+  });
+
+  it('reads nothing and waits for nothing where materials are off', () => {
+    subscribeSessionMaterialsMock.mockClear();
+    expect(start(false).result.current).toBe(true);
+    expect(subscribeSessionMaterialsMock).not.toHaveBeenCalled();
   });
 });
 

@@ -228,6 +228,19 @@ describe('while the viewer is not known yet', () => {
     }
   });
 
+  it('shows a public schedule as a visitor sees it when the account read fails', () => {
+    renderShared({ ...known, share: { ...share, scheduleVisibility: 'public' },
+      profile: { attendeeAccess: false, profileReady: false, profileConfirmed: false, profileFailed: true } });
+    expect(screen.getByRole('heading', { level: 3, name: '[Fixture] Morning kickoff' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bookmark' })).toBeInTheDocument();
+    expect(screen.queryByText(/^Checking your saved sessions/)).toBeNull();
+  });
+
+  it('does not refuse an attendee whose account could not be read', () => {
+    renderShared({ ...known, profile: { attendeeAccess: false, profileReady: false, profileConfirmed: false, profileFailed: true } });
+    waits();
+  });
+
   it('answers an account that the server says has no profile', () => {
     renderShared({ ...known, profile: { attendeeAccess: false, profileReady: false, profileConfirmed: true } });
     expect(screen.getByRole('heading', { name: 'This schedule is shared with attendees' })).toBeInTheDocument();

@@ -38,6 +38,20 @@ beforeEach(() => {
 });
 
 describe('subscribeOwnProfile', () => {
+  it('reports a failed read, so a page can go on without the account', () => {
+    let onError;
+    onSnapshotMock.mockImplementation((_target, ...rest) => {
+      onError = rest.at(-1);
+      return vi.fn();
+    });
+    const onFailed = vi.fn();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    subscribeOwnProfile('u1', vi.fn(), vi.fn(), onFailed);
+    expect(onFailed).not.toHaveBeenCalled();
+    onError(new Error('unavailable'));
+    expect(onFailed).toHaveBeenCalledTimes(1);
+  });
+
   it('reports the account document when it exists', () => {
     let onSuccess;
     onSnapshotMock.mockImplementation((_ref, next) => {
