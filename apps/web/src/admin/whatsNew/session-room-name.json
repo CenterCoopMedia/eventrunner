@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-22",
+  "title": "Sessions show the name of their room",
+  "summary": "When Location shown to attendees is empty, the schedule, the PDF, calendars and speaker emails now show the name of the session's Room. Text in that field still comes first.",
+  "to": "sessions"
+}
