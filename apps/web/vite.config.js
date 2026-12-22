@@ -210,6 +210,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/speakerReadiness',
       'shared/invoice',
       'shared/ics',
+      'shared/zoneClock',
       'shared/imageSizes',
       'shared/imageCaption',
       'shared/comingSoonPage',

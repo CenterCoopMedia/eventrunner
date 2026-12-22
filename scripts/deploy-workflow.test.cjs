@@ -400,7 +400,7 @@ test('both function rewrites name their region in object form, and the deploy pa
   // us-central1, which routes a non-default-region client at a backend
   // that does not exist there.
   const functionRewrites = firebaseJson.hosting.rewrites.filter((r) => r.function);
-  assert.equal(functionRewrites.length, 6);
+  assert.equal(functionRewrites.length, 7);
   for (const rewrite of functionRewrites) {
     assert.equal(typeof rewrite.function, 'object');
     assert.ok(rewrite.function.functionId);
@@ -412,8 +412,9 @@ test('both function rewrites name their region in object form, and the deploy pa
     // (issue #490) on the site's own /unsubscribe path. appIcon serves the
     // manifest's app icons from the live square icon slot (#1696). lightView
     // serves the light event view (#578). cancelEventSignup answers the
-    // cancel link in event email (#683).
-    ['appIcon', 'cancelEventSignup', 'emailUnsubscribe', 'lightView', 'routeMeta', 'updatesMeta'],
+    // cancel link in event email (#683). calendarFeed answers a calendar app
+    // at an attendee's private address (#2273).
+    ['appIcon', 'calendarFeed', 'cancelEventSignup', 'emailUnsubscribe', 'lightView', 'routeMeta', 'updatesMeta'],
   );
 
   // Hosting takes the first rewrite that matches, so no wildcard may come

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "title": "Saved sessions in any calendar app",
+  "summary": "Attendees get a private address on My schedule that keeps their saved sessions up to date in Apple Calendar, Google Calendar or Outlook. A change can take a day to arrive.",
+  "setup": "Public schedule, Session bookmarks and Calendar export must be on in Features.",
+  "to": "sessions"
+}

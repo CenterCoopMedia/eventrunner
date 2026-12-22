@@ -105,6 +105,7 @@ const EXCLUDED_REASONS = Object.freeze({
   users: 'accounts and profiles',
   users_public: 'accounts and profiles',
   schedule_shares: 'accounts and profiles',
+  calendar_addresses: 'credentials',
   sessionBookmarks: 'accounts and profiles',
   sessionReactions: 'accounts and profiles',
   organization_representatives: 'accounts and profiles',

@@ -1,6 +1,10 @@
-# ADR 0003: Optional Google Calendar sync of saved sessions
+# ADR 0003: Saved sessions in an attendee's own calendar
 
 ## Decision
+
+There are two ways: a private address for any calendar app, and an optional Google Calendar sync.
+
+An attendee may ask for a private calendar address of their saved sessions, `/calendar/<code>.ics` on the event's own site. The `icsExport` flag controls it, with the public schedule and session bookmarks. The code is 256 random bits and the only credential. The server stores it as it is, in a record that no client can read.
 
 Attendees may sync their bookmarked sessions to Google Calendar when a deployment turns on the `calendarSync` feature flag. The flag is off by default and requires the public schedule, session bookmarks and the `.ics` export, which stays the fallback in every state.
 
@@ -21,8 +25,14 @@ Keeping the token in the browser means no new secret, no collection of per-atten
 
 Some clients want the feature and accept the setup work; others do not. An opt-in flag with the `.ics` export as a guaranteed fallback serves both.
 
+The private address needs no Google account, no consent screen and no setup by the client, and it works while the browser is closed. Its limit is that the calendar app decides when it looks again, which can take a day. A quick update needs write access to an account, and the Google sync is for that.
+
+The stored code lets the owner see the address again on a second device. A person who can read the database can already read the saved sessions that the code opens. The site's own logs and analytics never hold the code, but Google Cloud's request log records the path of each request, so people with access to the project's logs can read it there.
+
 ## Options considered
 
+- Store only a hash of the calendar code and show the address once. Rejected: a second device would need a new address, which stops the first one.
+- Count requests per address in the database. Rejected: it adds a write to every request. Each server copy counts in memory, and the number of copies is limited.
 - Request `calendar.events` and write to the primary calendar. Rejected: sensitive scope, per-client review, and access far beyond what the feature needs.
 - One operator-owned OAuth client for all deployments. Rejected: the operator's name would appear on every client's consent screen, its secret would sit in every client project or the token exchange would run in the operator's project, and one Google action against that app would stop every client's sync at once.
 - A server-side writer with a stored refresh token. Rejected: it adds a secret, a server-only collection of Google credentials with rules and rules tests, and a trigger that fans out on every session edit. Refresh tokens expire after seven days while a client's app is in testing status, so a client that skips setup would see the feature work for a week and stop. Sync with the browser closed needs its own decision.

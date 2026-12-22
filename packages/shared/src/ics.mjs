@@ -1,1 +1,1 @@
-export { escapeIcsText, foldIcsLine, toIcsUtc, icsDocument } from './ics.cjs';
+export { escapeIcsText, foldIcsLine, toIcsUtc, icsDocument, sessionIcsLines } from './ics.cjs';

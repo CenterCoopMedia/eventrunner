@@ -610,14 +610,14 @@ A cell with more than one entry joins them with a semicolon. The file carries no
 
 **Welcome email.** Each new account gets one welcome email when it is made: at the first sign-in, or when staff make an account from a ticket. It has a sign-in link and the wording of the `account.welcome` template. An Owner or an Editor gets none, and neither does an account with no email address. A historical demo sends none. The site sends it once for each account.
 
-**Delete an account.** In the record, select **Delete account**, read what the delete removes, and select **Delete this account**. The delete removes the account, its directory profile, its shared schedule, and its access as an organization representative, and releases its ticket claims, in one step, so the person leaves the directory at once. It then removes the sign-in, the saved sessions (and lowers each session's saved count), the private notes, the profile photo, the change requests the person sent, any organization edit the person sent that is still waiting for review, the person's registration answers, and the session pitches the person sent. The ticket record stays, unclaimed. Sent email records, feedback, session reactions, and the admin log stay too. The delete writes an admin log entry with your address, and it cannot be undone. A person whose account was deleted can sign in again later; they get a new pending account with no history. An operator who deletes the sign-in in the Firebase console instead gets the same result: the site releases the ticket claims and removes the same data on its own.
+**Delete an account.** In the record, select **Delete account**, read what the delete removes, and select **Delete this account**. The delete removes the account, its directory profile, its shared schedule, its private calendar address, and its access as an organization representative, and releases its ticket claims, in one step, so the person leaves the directory at once. It then removes the sign-in, the saved sessions (and lowers each session's saved count), the private notes, the profile photo, the change requests the person sent, any organization edit the person sent that is still waiting for review, the person's registration answers, and the session pitches the person sent. The ticket record stays, unclaimed. Sent email records, feedback, session reactions, and the admin log stay too. The delete writes an admin log entry with your address, and it cannot be undone. A person whose account was deleted can sign in again later; they get a new pending account with no history. An operator who deletes the sign-in in the Firebase console instead gets the same result: the site releases the ticket claims and removes the same data on its own.
 
 The server refuses a delete in four cases, and says why:
 
 - Your own account.
 - An account with operator or staff access. An operator removes that access on the Access page first.
 - An account linked to a speaker. Delete the speaker record first, in Speakers.
-- An account that holds more than 495 claimed tickets. The refusal names the count, because one delete can release at most 495.
+- An account that holds more than 494 claimed tickets. The refusal names the count, because one delete can release at most 494.
 
 **If a delete stops part way.** When the account has left the directory but some of its data did not clear, the page keeps a notice with **Try the delete again**. The page does the same when the answer does not arrive, for example after a timeout or a dropped connection, because the delete may have started. Select it until the page says the account is deleted. Each retry clears only what is left, and records itself in the admin log. For up to an hour after the delete, the person's open session can still claim a ticket; a retry also releases a ticket claim made after the delete. A refusal made before anything was deleted, such as a speaker-linked account, shows in the record itself.
 
@@ -1260,6 +1260,13 @@ Saving changes only the switches you edited. A save that turns any feature off f
 To add the text of other pages, such as travel or safety, open **Pages → ⋯ → Edit footer**, select them under **Pages in the light version**, and select **Save footer pages**. A selected page that you later hide leaves the light version.
 
 While the switch is on, visitors reach the light version in two ways. The page links in the site footer end with **Light version**. A page that is slow to open shows **Open the light version** under its opening message. After you turn the switch off, that second link can remain for up to 5 minutes, and it then opens a page that links to the full site.
+
+**Calendar export.** This switch gives visitors calendar files and links for sessions. While **Public schedule** and **Session bookmarks** are also on, each attendee also gets **Keep my calendar up to date** on My schedule. It makes a private address that an attendee adds once to Apple Calendar, Google Calendar, Outlook or another calendar app. It needs no Google sign-in.
+
+- The calendar holds the title, time, room, venue, description and link of each session that the attendee saved. It holds no name, email, ticket or note.
+- When you publish a new time or room, the same calendar entry moves. A session that you hide or delete leaves the calendar without a notice, so tell attendees about a cancelled session yourself.
+- The calendar app decides when it looks for changes, and that can take a day. For a last-minute change, use an announcement or a live update.
+- Anyone who has the address can read that attendee's saved sessions. The attendee can get a new address or turn it off at any time, and the old address then stops. It also stops when the attendee loses access, when the account is deleted, or when you turn one of the three switches off.
 
 Google Calendar sync requires Public schedule, Session bookmarks and Calendar export (.ics); keep it off until the operator signs the [Calendar onboarding checklist](CLIENT_ONBOARDING.md#6-optional-google-calendar-sync-configfeaturescalendarsync).
 

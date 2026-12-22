@@ -40,6 +40,7 @@ const { REPRESENTATIVES, EDIT_REQUESTS } = require('../cms/organizationRepresent
 const USERS = 'users';
 const USERS_PUBLIC = 'users_public';
 const SCHEDULE_SHARES = 'schedule_shares';
+const CALENDAR_ADDRESSES = 'calendar_addresses';
 const SITE_TEAM = 'site_team';
 // Firestore's limit on the values of one `in` filter.
 const IN_FILTER_LIMIT = 30;
@@ -311,6 +312,7 @@ function createOnUserDeleted({ db, getBucket, now = () => new Date(), log = cons
     }
     await db.collection(USERS_PUBLIC).doc(uid).delete();
     await db.collection(SCHEDULE_SHARES).doc(uid).delete();
+    await db.collection(CALENDAR_ADDRESSES).doc(uid).delete();
     // The same clearing deleteAttendee does: release the ticket claims, so
     // another account can claim them, and remove answers, notes, bookmarks,
     // photos and change requests. A store that fails throws, so the trigger

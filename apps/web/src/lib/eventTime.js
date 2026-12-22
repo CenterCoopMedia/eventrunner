@@ -9,7 +9,10 @@
 // module knows any event's dates or timezone (event-neutrality). A session's
 // own times are in lib/sessionTime.js, which only schedule surfaces load.
 
+import { zonedDateTime } from 'shared/zoneClock';
 import { IS_DEMO } from './demoMode.js';
+
+export { wallClockAsUtcMs, zonedDateTime } from 'shared/zoneClock';
 
 const DATE_RE = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 const TIME_24H_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -31,15 +34,6 @@ export function formatterForZone(locale, options) {
   };
 }
 
-const wallClockFormatter = formatterForZone(DISPLAY_LOCALE, {
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hour12: false,
-});
 const datelineFormatter = formatterForZone(DISPLAY_LOCALE, {
   year: 'numeric', month: 'long', day: 'numeric',
 });
@@ -50,63 +44,6 @@ export function dateTimeFields(formatter, instant) {
     if (type !== 'literal') fields[type] = value;
   }
   return fields;
-}
-
-// The UTC-ms value whose fields equal `instant`'s wall clock in `timeZone`.
-export function wallClockAsUtcMs(instant, timeZone) {
-  const p = dateTimeFields(wallClockFormatter(timeZone), instant);
-  // Some ICU builds render midnight as "24" in hour12:false mode.
-  const hour = p.hour === '24' ? '00' : p.hour;
-  return Date.UTC(+p.year, +p.month - 1, +p.day, +hour, +p.minute, +p.second);
-}
-
-/**
- * Resolve an event-local wall clock ("YYYY-MM-DD" + 24h "HH:MM") to the Date
- * instant it names in an IANA timezone. Returns null on any malformed input,
- * unknown zone, or a wall clock that does not exist in that zone — callers
- * render a "to be announced" state instead.
- *
- * Two-pass offset search so wall clocks on either side of a DST transition
- * resolve with the offset actually in force at that moment. A wall clock
- * inside a "spring forward" gap (e.g. 2:30 AM on the transition day in
- * America/New_York, where the clock jumps from 2:00 to 3:00) has no real
- * instant to resolve to — the search still returns *some* instant, but
- * rendering it back in the zone yields a different wall clock than the one
- * requested. Detect that mismatch and fail soft rather than silently
- * returning a session at the wrong time.
- */
-export function zonedDateTime(dateStr, timeStr, timeZone) {
-  if (typeof dateStr !== 'string' || !DATE_RE.test(dateStr)) return null;
-  if (typeof timeStr !== 'string' || !TIME_24H_RE.test(timeStr)) return null;
-  if (typeof timeZone !== 'string' || !timeZone) return null;
-
-  const [y, mo, d] = dateStr.split('-').map(Number);
-  const [h, mi] = timeStr.split(':').map(Number);
-  const wallMs = Date.UTC(y, mo - 1, d, h, mi);
-  // Date.UTC normalizes out-of-range components instead of rejecting them
-  // (e.g. 2026-02-30 silently becomes March 2) — check the round trip so an
-  // impossible calendar date fails soft here rather than resolving to a
-  // different day than the one requested.
-  const normalized = new Date(wallMs);
-  if (
-    normalized.getUTCFullYear() !== y ||
-    normalized.getUTCMonth() !== mo - 1 ||
-    normalized.getUTCDate() !== d
-  ) {
-    return null;
-  }
-
-  try {
-    // offset(t) = wallClockAsUtcMs(t) − t; find utc with utc + offset(utc) = wall.
-    const guess = wallMs - (wallClockAsUtcMs(new Date(wallMs), timeZone) - wallMs);
-    const utcMs = wallMs - (wallClockAsUtcMs(new Date(guess), timeZone) - guess);
-    const resolved = new Date(utcMs);
-    if (wallClockAsUtcMs(resolved, timeZone) !== wallMs) return null;
-    return resolved;
-  } catch {
-    // Invalid IANA zone name in config — fail soft, never throw in render.
-    return null;
-  }
 }
 
 /** The zone this device is set to. */

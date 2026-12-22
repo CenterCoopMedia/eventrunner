@@ -80,6 +80,8 @@
     "buildSchedulePdf",
     "buildMySchedulePdf",
     "setScheduleVisibility",
+    "calendarAddress",
+    "calendarFeed",
     "removeUserCustomBadge",
     "reverseUserCustomBadgeRemoval",
     "saveOwnCustomBadges",

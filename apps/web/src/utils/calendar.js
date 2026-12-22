@@ -7,49 +7,11 @@
 //
 // Event-neutral: everything here reads from `eventConfig`/`session`
 // arguments, never a literal event name, city, or date (ADR 0001, decision 4).
-// Timezone resolution reuses lib/eventTime.js's `resolveSessionInstants`,
+// Timezone resolution reuses shared/time's `resolveSessionInstants`,
 // so the DST/midnight-rollover handling pinned there (fail-soft on an
 // unresolvable wall clock) is not re-implemented here.
-import { escapeIcsText, icsDocument, toIcsUtc } from 'shared/ics';
+import { escapeIcsText, icsDocument, sessionIcsLines, toIcsUtc } from 'shared/ics';
 import { resolveSessionInstants } from '../lib/sessionTime.js';
-
-/**
- * One VEVENT block's lines (unfolded: icsDocument folds the whole
- * document). Null when the session's start time cannot be resolved to a
- * real instant (fail soft, matches eventTime.js — no VEVENT for a "time to
- * be announced" session rather than a bogus one).
- *
- * @param {object} eventConfig
- * @param {object} session
- * @param {Date} [now]
- * @returns {string[] | null}
- */
-function buildIcsEventLines(eventConfig, session, now = new Date()) {
-  const { start, end } = resolveSessionInstants(eventConfig, session);
-  if (!start) return null;
-
-  const venue = eventConfig?.venue;
-  const location = [session?.location, venue?.name, venue?.city].filter(Boolean).join(', ');
-  const uid = `${session.id}@${escapeIcsText(eventConfig?.shortName || 'schedule').toLowerCase().replace(/[^a-z0-9-]/g, '-')}.ics`;
-
-  const lines = [
-    'BEGIN:VEVENT',
-    `UID:${uid}`,
-    `DTSTAMP:${toIcsUtc(now)}`,
-    `DTSTART:${toIcsUtc(start)}`,
-  ];
-  // An unresolvable end time is dropped rather than defaulted — a fabricated
-  // end would misrepresent a session the CMS never gave a real duration.
-  if (end) lines.push(`DTEND:${toIcsUtc(end)}`);
-  // PublicLanguageRuntime supplies the resolved unit and its actual language.
-  const language = session.publicLanguage === 'es' || session.publicLanguage === 'en'
-    ? `;LANGUAGE=${session.publicLanguage}` : '';
-  lines.push(`SUMMARY${language}:${escapeIcsText(session.title)}`);
-  if (session.description) lines.push(`DESCRIPTION${language}:${escapeIcsText(session.description)}`);
-  if (location) lines.push(`LOCATION:${escapeIcsText(location)}`);
-  lines.push('END:VEVENT');
-  return lines;
-}
 
 /**
  * A complete .ics calendar document for one or more sessions. Sessions
@@ -63,8 +25,9 @@ function buildIcsEventLines(eventConfig, session, now = new Date()) {
  * @returns {string}
  */
 export function buildIcsCalendar(eventConfig, sessions, { now = new Date() } = {}) {
+  const domain = `${escapeIcsText(eventConfig?.shortName || 'schedule').toLowerCase().replace(/[^a-z0-9-]/g, '-')}.ics`;
   return icsDocument(eventConfig?.shortName || eventConfig?.name || 'Event schedule', (Array.isArray(sessions) ? sessions : [])
-    .flatMap((session) => buildIcsEventLines(eventConfig, session, now) ?? []));
+    .flatMap((session) => sessionIcsLines(eventConfig, session, { now, uid: `${session.id}@${domain}` }) ?? []));
 }
 
 /**

@@ -51,6 +51,7 @@ const MODULES = [
   './src/schedule/bookmarks.cjs',
   './src/schedule/pdf.cjs',
   './src/schedule/share.cjs',
+  './src/schedule/calendarAddress.cjs',
   './src/public/og.cjs',
   './src/public/appIcon.cjs',
   './src/public/lightView.cjs',

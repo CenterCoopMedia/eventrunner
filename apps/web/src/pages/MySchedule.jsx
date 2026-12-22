@@ -22,6 +22,7 @@ import SessionCard from '../components/SessionCard.jsx';
 import ZoneSwitch from '../components/schedule/ZoneSwitch.jsx';
 import SessionNote from '../components/session/SessionNote.jsx';
 import ShareSchedule from '../components/schedule/ShareSchedule.jsx';
+import CalendarAddressCard from '../components/schedule/CalendarAddressCard.jsx';
 import CalendarSyncCard from '../components/schedule/CalendarSyncCard.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import TransferLine from '../components/TransferLine.jsx';
@@ -337,6 +338,10 @@ export default function MySchedule() {
           ))}
         </>
       )}
+
+      {/* The private calendar address (issue #2273): any calendar app, no
+          Google sign-in. The .ics switch gates it, on the server as well. */}
+      {features.icsExport === true && !deviceOnly ? <CalendarAddressCard key={user.uid} user={user} /> : null}
 
       {/* The owner's own consent panel (issue #172): its choice is separate
           from the profile's, widening asks twice, and the copy link is

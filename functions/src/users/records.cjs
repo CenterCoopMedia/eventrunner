@@ -125,6 +125,8 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 const PER_ACCOUNT_STORES = Object.freeze([
   { phase: 'directory', kind: 'doc', collection: 'users_public' },
   { phase: 'directory', kind: 'doc', collection: 'schedule_shares' },
+  // Directory, not sweep: the calendar address stops with the account.
+  { phase: 'directory', kind: 'doc', collection: 'calendar_addresses' },
   // Organization representative access (issue #334). Directory, not sweep:
   // the account stops being a representative in the same commit that
   // deletes it, so no edit lands between the two.
