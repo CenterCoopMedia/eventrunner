@@ -20,6 +20,9 @@
  * and an editor left open on the first one could then overwrite the second.
  * Sending the stored values again
  * succeeds and writes nothing, so a repeated submit is safe.
+ *
+ * A new link for people who signed up needs the organizer's choice about the
+ * email (noticeChoice.cjs).
  */
 
 const crypto = require('node:crypto');
@@ -30,6 +33,7 @@ const {
 const { SMALL_EVENTS_COLLECTION, smallEventSlugError } = require('shared/smallEvent');
 const { safeUrlHref } = require('shared/urlSafety');
 const { draftCollectionFor } = require('../cms/blockTypes.cjs');
+const { TOTALS, askAboutSignups } = require('./noticeChoice.cjs');
 
 const EVENT_PRIVATE = 'event_private';
 const ADMIN_LOGS = 'admin_logs';
@@ -56,7 +60,10 @@ function readMeetingRequest(body) {
   if (joinNotes && joinNotes.length > MAX_NOTES_LENGTH) {
     return { ok: false, message: `joinNotes: use ${MAX_NOTES_LENGTH.toLocaleString('en-US')} characters or fewer` };
   }
-  return { ok: true, eventId: source.eventId, expectedRevision, joinUrl, joinNotes };
+  if (source.emailSignups !== undefined && typeof source.emailSignups !== 'boolean') {
+    return { ok: false, message: 'emailSignups: must be true or false.' };
+  }
+  return { ok: true, eventId: source.eventId, expectedRevision, joinUrl, joinNotes, emailSignups: source.emailSignups };
 }
 
 /** @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps */
@@ -73,18 +80,29 @@ function createSaveEventMeetingHandler({ db, auth, getConfig, now = Date.now, lo
     let outcome;
     try {
       outcome = await db.runTransaction(async (tx) => {
-        const [live, draft, snap] = await Promise.all([
+        const [live, draft, snap, total] = await Promise.all([
           tx.get(db.collection(SMALL_EVENTS_COLLECTION).doc(eventId)),
           tx.get(db.collection(draftCollectionFor(SMALL_EVENTS_COLLECTION)).doc(eventId)),
           tx.get(ref),
+          tx.get(db.collection(TOTALS).doc(eventId)),
         ]);
         if (!live.exists && !draft.exists) return { code: 'missing' };
-        const stored = snap.exists ? snap.data() : { joinUrl: null, joinNotes: null, revision: null };
+        // A publish can store its choice about the email here before any link is saved.
+        const stored = { joinUrl: null, joinNotes: null, revision: null, quietEvent: null, quietLink: false, ...snap.data() };
         if (stored.joinUrl === joinUrl && stored.joinNotes === joinNotes) return { revision: stored.revision };
         if (stored.revision !== request.expectedRevision) return { code: 'changed' };
+        const event = live.data();
+        const newLink = stored.joinUrl !== joinUrl;
+        if (newLink && request.emailSignups === undefined && event && !event.cancelled && event.format !== 'in_person' && Date.parse(event.endsAt) > now()) {
+          const ask = askAboutSignups([{ eventId, title: event.title, count: total.data()?.registered ?? 0 }]);
+          if (ask) return { ask };
+        }
         const at = new Date(now());
         const revision = crypto.randomBytes(8).toString('hex');
-        tx.set(ref, { joinUrl, joinNotes, revision, updatedAt: at, updatedBy: gate.uid });
+        tx.set(ref, {
+          joinUrl, joinNotes, revision, quietEvent: stored.quietEvent,
+          quietLink: newLink ? request.emailSignups === false : stored.quietLink, updatedAt: at, updatedBy: gate.uid,
+        });
         // The audit row names the event and never the link.
         tx.set(db.collection(ADMIN_LOGS).doc(), {
           action: 'save-event-meeting', docPath: `${EVENT_PRIVATE}/${eventId}`, uid: gate.uid, email: gate.email, at,
@@ -95,6 +113,7 @@ function createSaveEventMeetingHandler({ db, auth, getConfig, now = Date.now, lo
       log.error('saveEventMeeting failed', err);
       return internal(res, 'The meeting details were not saved. Try again in a moment.');
     }
+    if (outcome.ask) return sendError(res, 409, outcome.ask.code, outcome.ask.message, outcome.ask.details);
     if (outcome.code === 'missing') return notFound(res, 'This event was deleted.');
     if (outcome.code === 'changed') {
       return sendError(res, 409, 'meeting-changed', 'These meeting details changed in another window. Copy your text, then reload the page.');

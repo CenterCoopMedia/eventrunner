@@ -1,7 +1,9 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { runEventNotices, internals: { MAX_TRIES } } = require('./notices.cjs');
+const { runEventNotices, internals: { MAX_TRIES, eventChanged, linkChanged } } = require('./notices.cjs');
+const { runScheduledReminders, internals: { BRANCHES } } = require('../reminders/run.cjs');
+const { eventNews } = require('./eventEmail.cjs');
 const { createSubmitEventSignupHandler, createCancelEventSignupHandler, internals: { signupIdFor } } = require('./signup.cjs');
 const { createEmailCore } = require('../email/send.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
@@ -59,11 +61,13 @@ async function setup({ siteConfig = {} } = {}) {
       method: 'POST', query: { s: signupIdFor('clinic', email), t: signup(email).cancelToken },
     }),
     /** Run the job and return the subjects it sent. */
-    async run() {
+    async run(only) {
       sent.length = 0;
-      await runEventNotices(deps);
+      await runEventNotices({ ...deps, ...only });
       return sent.map((mail) => mail.subject);
     },
+    pass: () => runEventNotices(deps),
+    deps,
   };
   assert.equal(await site.signUp('ada@example.org', 'key-00000001'), 200);
   return site;
@@ -72,21 +76,21 @@ async function setup({ siteConfig = {} } = {}) {
 const icsOf = (mail) => Buffer.from(mail.attachments[0].content, 'base64').toString('utf8');
 const sequenceOf = (mail) => Number(/SEQUENCE:(\d+)/.exec(icsOf(mail))[1]);
 
-test('one reminder a day before and one an hour before, however often the job runs', async () => {
+test('one reminder a day before and one two hours before at the earliest, however often the job runs', async () => {
   const site = await setup();
   const seen = [];
-  for (const before of [3 * DAY, DAY + 1, DAY, DAY - HOUR, HOUR + 1, HOUR, HOUR / 2, 0, -HOUR / 2, -HOUR]) {
+  for (const before of [3 * DAY, DAY + 1, DAY, DAY - HOUR, 2 * HOUR + 1, 2 * HOUR, HOUR, HOUR / 2, 0, -HOUR / 2, -HOUR]) {
     site.at(START - before);
     for (const subject of [...await site.run(), ...await site.run()]) seen.push([before, subject]);
   }
-  assert.deepEqual(seen, [[DAY, 'Reminder: Records clinic'], [HOUR, 'Reminder: Records clinic']]);
+  assert.deepEqual(seen, [[DAY, 'Reminder: Records clinic'], [2 * HOUR, 'Reminder: Records clinic']]);
 });
 
 test('a reminder that missed the start is dropped, and a change during the event still goes out', async () => {
   const site = await setup();
   site.at(START);
   assert.deepEqual(await site.run(), []);
-  assert.match(site.signup().told, /^hour:/);
+  assert.match(site.signup().told, /^soon:/);
   await site.meeting({ joinUrl: 'https://meet.example.org/two' });
   assert.deepEqual(await site.run(), ['Changed: Records clinic']);
 });
@@ -98,6 +102,7 @@ test('the reminder carries the meeting link and the reader’s own cancel link, 
   const [mail] = site.sent;
   assert.equal(mail.to, 'ada@example.org');
   assert.match(mail.text, /When: Thursday, January 14, 2027, 2:00 PM to 3:00 PM EST/);
+  assert.match(mail.text, /^Records clinic starts today at 2:00 PM EST\./m);
   assert.ok(mail.text.includes(MEETING.joinUrl) && mail.text.includes(site.signup().cancelToken));
   const rows = (await site.db.collection('sent_emails').get()).docs.map((doc) => JSON.stringify(doc.data()));
   assert.equal(rows.length, 2);
@@ -106,7 +111,7 @@ test('the reminder carries the meeting link and the reader’s own cancel link, 
 
 test('a person who signs up late gets no reminder that has already passed', async () => {
   const site = await setup();
-  site.at(START - 2 * HOUR);
+  site.at(START - 3 * HOUR);
   await site.signUp('bo@example.org', 'key-00000002');
   await site.run();
   assert.deepEqual(site.sent.map((mail) => mail.to), ['ada@example.org']);
@@ -121,7 +126,6 @@ test('a changed time, place or meeting link reaches everybody once, and the cale
   let minute = START - 3 * DAY;
   for (const change of [
     () => site.meeting({ joinUrl: 'https://meet.example.org/two' }),
-    () => site.meeting({ joinNotes: 'Passcode 9' }),
     () => site.edit({ startsAt: '2027-01-14T18:30:00.000Z' }),
     () => site.edit({ format: 'hybrid', venueName: 'Library' }),
     () => site.meeting({ joinUrl: 'https://meet.example.org/one' }),
@@ -143,7 +147,8 @@ test('an edit that is undone, or that touches other fields, sends nothing', asyn
   const site = await setup();
   await site.meeting({ joinUrl: 'https://meet.example.org/wrong' });
   await site.meeting({ joinUrl: MEETING.joinUrl });
-  await site.edit({ title: 'Records clinic!', subtitle: 'New', capacity: 5, visible: false, flagship: true });
+  await site.edit({ title: 'Records clinic!', subtitle: 'New', description: '<p>New</p>', capacity: 5, visible: false, flagship: true });
+  await site.meeting({ joinNotes: 'Passcode 9' });
   assert.deepEqual(await site.run(), []);
 });
 
@@ -260,7 +265,82 @@ test('a Spanish site sends each notice in Spanish', async () => {
   const subjects = await site.run();
   site.at(START - DAY);
   subjects.push(...await site.run());
+  assert.match(site.sent[0].text, /empieza mañana a las 2:00 p\.\s?m\. EST\./);
   await site.edit({ cancelled: true });
   subjects.push(...await site.run());
   assert.deepEqual(subjects, ['Cambios: Records clinic', 'Recordatorio: Records clinic', 'Cancelado: Records clinic']);
+});
+
+test('a change the organizer keeps quiet sends nothing, and the reminders still come with the new details', async () => {
+  const site = await setup();
+  const moved = { startsAt: '2027-01-14T21:00:00.000Z', endsAt: '2027-01-14T22:00:00.000Z' };
+  await site.edit(moved);
+  await site.meeting({ quietEvent: eventNews({ ...EVENT, ...moved }) });
+  assert.deepEqual(await site.run(), []);
+  await site.meeting({ joinUrl: 'https://meet.example.org/two', quietLink: true });
+  assert.deepEqual(await site.run(), []);
+  site.at(START - 12 * HOUR);
+  assert.deepEqual(await site.run(), ['Reminder: Records clinic']);
+  assert.match(site.sent[0].text, /starts today at 4:00 PM EST[\s\S]*meet\.example\.org\/two/);
+  await site.edit({ cancelled: true });
+  await site.meeting({ quietEvent: 'cancelled' });
+  assert.deepEqual(await site.run(), []);
+  site.at(START);
+  assert.deepEqual(await site.run(), []);
+});
+
+test('a loud change after a quiet one goes out', async () => {
+  const site = await setup();
+  await site.edit({ format: 'hybrid', venueName: 'Library' });
+  await site.meeting({ quietEvent: eventNews({ ...EVENT, format: 'hybrid', venueName: 'Library' }) });
+  await site.meeting({ joinUrl: 'https://meet.example.org/two', quietLink: false });
+  assert.deepEqual(await site.run(), ['Changed: Records clinic']);
+  await site.edit({ venueName: 'Town hall' });
+  assert.deepEqual(await site.run(), ['Changed: Records clinic']);
+});
+
+test('two passes at once send one email, also when a reminder comes due in between', async () => {
+  const site = await setup();
+  let left;
+  const leaving = new Promise((resolve) => { left = resolve; });
+  site.at(START - DAY - 1);
+  await site.edit({ venueName: 'Library', format: 'hybrid' });
+  site.provider(leaving);
+  const first = site.run({ eventId: 'clinic' });
+  while (site.sent.length === 0) await new Promise((resolve) => { setImmediate(resolve); });
+  site.at(START - DAY);
+  const before = site.signup();
+  await site.pass();
+  assert.deepEqual(site.signup(), before, 'the second pass leaves the result to the first');
+  left({ status: 'sent', providerMessageId: 'm' });
+  assert.deepEqual(await first, ['Changed: Records clinic']);
+});
+
+test('the hourly reminder job runs the pass, and an ended or unknown event has none', async () => {
+  const site = await setup();
+  site.at(START - DAY);
+  site.sent.length = 0;
+  const branch = BRANCHES.filter(({ id }) => id === 'events');
+  const result = await runScheduledReminders({ ...site.deps, provider: { capabilities: { attachments: true } } }, branch);
+  assert.deepEqual(result, { events: { outcome: 'done' } });
+  assert.deepEqual(site.sent.map((mail) => [mail.subject, mail.attachments.length]), [['Reminder: Records clinic', 1]]);
+  assert.match(site.sent[0].text, /starts tomorrow at 2:00 PM EST\./);
+  await site.edit({ cancelled: true });
+  assert.deepEqual(await site.run({ eventId: 'other' }), []);
+  site.at(START + HOUR);
+  assert.deepEqual(await site.run({ eventId: 'clinic' }), []);
+});
+
+test('only a new time, place, link or cancellation starts a pass', () => {
+  assert.equal(eventChanged(EVENT, { ...EVENT, title: 'New', description: 'x', revision: 2 }), false);
+  assert.equal(eventChanged(undefined, EVENT), false);
+  assert.equal(eventChanged(EVENT, undefined), false);
+  for (const change of [{ cancelled: true }, { startsAt: '2027-01-14T18:00:00.000Z' }, { venueName: 'Library' }]) {
+    assert.equal(eventChanged(EVENT, { ...EVENT, ...change }), true);
+  }
+  assert.equal(linkChanged(MEETING, { ...MEETING, joinNotes: 'x', quietEvent: 'y' }), false);
+  assert.equal(linkChanged(undefined, { quietEvent: null }), false);
+  assert.equal(linkChanged(undefined, MEETING), true);
+  assert.equal(linkChanged(MEETING, { ...MEETING, joinUrl: null }), true);
+  assert.equal(linkChanged(MEETING, undefined), false);
 });

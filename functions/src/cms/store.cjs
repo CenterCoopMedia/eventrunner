@@ -24,6 +24,9 @@
 
 const { draftCollectionFor } = require('./blockTypes.cjs');
 const { ConfirmationConflict } = require('../core/confirmation.cjs');
+const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
+const { eventNews } = require('../events/eventEmail.cjs');
+const { publishChangesNews } = require('../events/noticeChoice.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
 const {
@@ -56,7 +59,10 @@ const PAGE_DOCS_PER_CHUNK = 1;
 
 /** Documents per publish chunk for a collection. */
 function docsPerChunk(collection) {
-  return collection === 'cmsPages' ? PAGE_DOCS_PER_CHUNK : DOCS_PER_CHUNK;
+  if (collection === 'cmsPages') return PAGE_DOCS_PER_CHUNK;
+  // An event can write its choice about the email too.
+  if (collection === SMALL_EVENTS_COLLECTION) return Math.floor((MAX_WRITES_PER_BATCH - FIXED_WRITES_PER_CHUNK) / (WRITES_PER_DOC + 1));
+  return DOCS_PER_CHUNK;
 }
 
 /**
@@ -423,11 +429,12 @@ function remainingPublishIds(docIds, progress) {
  *
  * @param {{ db: FirebaseFirestore.Firestore, collection: string,
  *           docIds: string[], actor: { uid: string, email: string },
- *           now?: () => number, queueRef?: FirebaseFirestore.DocumentReference }} args
+ *           now?: () => number, queueRef?: FirebaseFirestore.DocumentReference,
+ *           emailSignups?: boolean }} args
  * @returns {Promise<{ published: string[], skipped: Array<{docId: string, reason: string}>,
  *                     chunksCommitted: number }>}
  */
-async function publishDocs({ db, collection, docIds, actor, now = Date.now, queueRef, reviewedAt }) {
+async function publishDocs({ db, collection, docIds, actor, now = Date.now, queueRef, reviewedAt, emailSignups }) {
   const draftCol = draftCollectionFor(collection);
   await ensurePendingCounts({ db, now });
   const metaRef = pendingCountsRef(db);
@@ -531,6 +538,10 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
           { lastUpdateTime: draftSnaps[j].updateTime },
         );
         batch.set(db.collection('cmsVersionHistory').doc(), publication.version);
+        // With the event, so no notice can leave before the choice is stored.
+        if (collection === SMALL_EVENTS_COLLECTION && publishChangesNews(live, draft, now())) {
+          batch.set(db.collection('event_private').doc(docId), { quietEvent: emailSignups === false ? eventNews(draft) : null }, { merge: true });
+        }
         keptIds.push(docId);
         chunkPublished.push(docId);
       }

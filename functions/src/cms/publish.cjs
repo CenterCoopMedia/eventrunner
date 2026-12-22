@@ -31,6 +31,7 @@
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed } = require('../core/errors.cjs');
 const { confirmationVersion, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { askBeforePublish } = require('../events/noticeChoice.cjs');
 const { SMALL_EVENTS_COLLECTION, smallEventPublishErrors } = require('shared/smallEvent');
 const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('./blockTypes.cjs');
 const { syncSectionContent } = require('./sectionVisibility.cjs');
@@ -211,6 +212,8 @@ function createCmsPublishHandler({
     let queueRef;
     let request;
     let reviewedAt;
+    let emailSignups = req.body?.emailSignups;
+    if (emailSignups !== undefined && typeof emailSignups !== 'boolean') return badRequest(res, 'emailSignups: must be true or false.');
     if (queueId !== undefined) {
       // Resume: the stored request is authoritative; progress on the row
       // makes the re-run skip whatever already committed.
@@ -239,6 +242,7 @@ function createCmsPublishHandler({
       }
       request = row.request;
       reviewedAt = row.reviewedAt;
+      emailSignups = row.emailSignups;
       if (!request || typeof request !== 'object') {
         return badRequest(res, 'That queue row has no stored request to resume.');
       }
@@ -295,6 +299,10 @@ function createCmsPublishHandler({
       }
       const refusal = await structuralRefusal({ db }, request);
       if (refusal) return badRequest(res, refusal);
+      if (emailSignups === undefined) {
+        const ask = await askBeforePublish({ db, eventIds: request[SMALL_EVENTS_COLLECTION], nowMs: now() });
+        if (ask) return sendError(res, 409, ask.code, ask.message, ask.details);
+      }
       const queue = db.collection('cmsPublishQueue');
       queueRef = requestId === undefined ? queue.doc() : queue.doc(requestId);
       const timestamp = new Date(now());
@@ -303,6 +311,7 @@ function createCmsPublishHandler({
           status: 'running',
           request,
           reviewedAt,
+          ...(emailSignups === undefined ? {} : { emailSignups }),
           progress: {},
           plannedChunks: countPlannedChunks(request),
           requestedBy: actor.email,
@@ -324,7 +333,7 @@ function createCmsPublishHandler({
       // section token (sectionVisibility.cjs).
       const ordered = Object.entries(request).sort(([a], [b]) => Number(b === 'cmsPages') - Number(a === 'cmsPages'));
       for (const [collection, docIds] of ordered) {
-        results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, reviewedAt: reviewedAt?.[collection] });
+        results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, reviewedAt: reviewedAt?.[collection], emailSignups });
         if (collection === 'cmsPages') await syncSectionContent({ db });
       }
     } catch (err) {

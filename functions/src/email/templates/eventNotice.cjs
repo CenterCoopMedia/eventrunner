@@ -27,7 +27,7 @@ const WORDING = Object.freeze({
   },
   'event.reminder': {
     subject: `Reminder: ${TITLE}`,
-    lead: `${TITLE} starts soon.`,
+    lead: `${TITLE} starts {{event_start}}.`,
     cancel: 'If you cannot come,',
   },
   'event.changed': {
@@ -42,7 +42,7 @@ function eventNoticeTemplate(id) {
   return {
     id,
     subject,
-    tokens: [...GLOBAL_TOKEN_NAMES, 'event_title', 'event_when', 'event_where', 'event_url', 'join_url', 'join_notes', 'cancel_url'],
+    tokens: [...GLOBAL_TOKEN_NAMES, 'event_title', 'event_when', 'event_start', 'event_where', 'event_url', 'join_url', 'join_notes', 'cancel_url'],
     requiredTokens: ['event_title', 'event_when', 'cancel_url'],
     storeRendered: false,
     html: wrap([

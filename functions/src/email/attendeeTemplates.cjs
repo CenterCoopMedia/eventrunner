@@ -225,7 +225,7 @@ const SPANISH = {
     ],
   }),
   'event.signup_confirmation': eventNotice('Tienes tu lugar: {{event_title}}', 'Tienes tu lugar en {{event_title}}.', 'Si no puedes asistir, o si no te inscribiste,'),
-  'event.reminder': eventNotice('Recordatorio: {{event_title}}', '{{event_title}} empieza pronto.', 'Si no puedes asistir,'),
+  'event.reminder': eventNotice('Recordatorio: {{event_title}}', '{{event_title}} empieza {{event_start}}.', 'Si no puedes asistir,'),
   'event.changed': eventNotice('Cambios: {{event_title}}', 'Cambiaron los datos de {{event_title}}. Este correo tiene los actuales, y el archivo de calendario reemplaza al anterior.', 'Si ya no puedes asistir,'),
   'event.cancelled': spanish({
     subject: 'Cancelado: {{event_title}}',

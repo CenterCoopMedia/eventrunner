@@ -155,9 +155,8 @@ nothing until staff approve a reminder schedule in the admin. Scheduled attendee
 stream: finish the Postmark Broadcasts stream (`docs/POSTMARK_PROVISIONING.md`, section 2a), set
 `config/providers.email.announcementStream`, and send a test announcement before staff turn the
 attendee schedule on. Until then the admin refuses to approve it and says why.
-The same role creates the job behind `sendEventNotices` (`functions/src/events/notices.cjs`, every
-five minutes, issue #683). It binds the mail provider's secrets. It reads `config/features` and stops
-there while the `events` feature is off.
+The same job sends the reminders for small events (`functions/src/events/notices.cjs`, issue #683).
+That part reads `config/features` and stops there while the `events` feature is off.
 
 Bind the deploy service account so **only** this repository, on `refs/heads/main`, may impersonate
 it — both conditions in one `principalSet`, via the combined attribute mapped in §1:

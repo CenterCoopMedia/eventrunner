@@ -162,7 +162,8 @@ service cloud.firestore {
 
     // event_private/{eventId}: the meeting link and joining notes of a small
     // event. Staff only, and apart from the event so publishing never copies
-    // it. Written only by saveEventMeeting (events/meeting.cjs).
+    // it. Written by saveEventMeeting (events/meeting.cjs), and by a publish
+    // that stores the organizer's choice about the email.
     match /event_private/{eventId} {
       allow read: if isAdmin();
       allow write: if false;

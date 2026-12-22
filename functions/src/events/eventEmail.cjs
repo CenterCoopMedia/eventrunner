@@ -5,9 +5,10 @@
  * place, its links, its calendar file, and the send itself.
  *
  * WHAT A PERSON WAS TOLD. A sign-up's `told` names the last news its holder
- * got by email: `cancelled`, or a phase and a hash of the time, the place and
- * how to join. `newsKey` is that value for the event as it is now, so a
- * sign-up whose `told` differs is one that still needs an email.
+ * got: `cancelled`, or a phase, a hash of the time and the place, and a hash
+ * of the meeting link. `newsKey` is that value for the event as it is now, so
+ * a sign-up whose `told` differs is one that events/notices.cjs looks at.
+ * Text edits are not news, and the joining notes are text.
  */
 
 const crypto = require('node:crypto');
@@ -24,17 +25,23 @@ const WORDS = Object.freeze({
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
-/** @returns {string} what somebody who has all the news about the event was told */
+const hashOf = (value) => crypto.createHash('sha256').update(JSON.stringify(value), 'utf8').digest('hex').slice(0, 32);
+
+/** The part of the news that a publish can change: when, where, and whether it is on. */
+function eventNews({ cancelled, startsAt, endsAt, timezone, format, venueName, venueAddress }) {
+  return cancelled ? 'cancelled' : hashOf([startsAt, endsAt, timezone, format, venueName ?? null, venueAddress ?? null]);
+}
+
+/**
+ * @returns {string} what somebody who has all the news about the event was
+ *   told. The reminders run once an hour, so `soon` starts two hours before:
+ *   that email leaves one to two hours before the start.
+ */
 function newsKey(event, meeting, nowMs) {
   if (event.cancelled) return 'cancelled';
-  const { startsAt, endsAt, timezone, format, venueName, venueAddress } = event;
-  const joinUrl = format === 'in_person' ? null : meeting?.joinUrl;
-  const details = JSON.stringify([
-    startsAt, endsAt, timezone, format, venueName ?? null, venueAddress ?? null, joinUrl ?? null, meeting?.joinNotes ?? null,
-  ]);
-  const left = Date.parse(startsAt) - nowMs;
-  const phase = left > DAY_MS ? 'planned' : left > HOUR_MS ? 'day' : 'hour';
-  return `${phase}:${crypto.createHash('sha256').update(details, 'utf8').digest('hex').slice(0, 32)}`;
+  const left = Date.parse(event.startsAt) - nowMs;
+  const phase = left > DAY_MS ? 'planned' : left > 2 * HOUR_MS ? 'day' : 'soon';
+  return `${phase}:${eventNews(event)}:${hashOf(meeting?.joinUrl ?? null)}`;
 }
 
 /** The start and end on the event's own clock, with the zone named once. */
@@ -49,6 +56,18 @@ function eventWhen(event, language = 'en') {
   const sameDay = day.format(start) === day.format(end);
   return `${day.format(start)}, ${time.format(start)} ${to} ${sameDay ? '' : `${day.format(end)}, `}${timeWithZone.format(end)}`
     .replace(/\s/g, ' ');
+}
+
+/** The start of an event at most a day away: "today at 2:00 PM EST". */
+function eventStart(event, language, nowMs) {
+  const locale = language === 'es' ? 'es-US' : 'en-US';
+  const format = (options) => new Intl.DateTimeFormat(locale, { timeZone: event.timezone, ...options });
+  const start = new Date(event.startsAt);
+  const day = format({ dateStyle: 'short' });
+  const today = day.format(start) === day.format(new Date(nowMs));
+  const time = format({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(start).replace(/\s/g, ' ');
+  if (language === 'es') return `${today ? 'hoy' : 'mañana'} a ${/^1:/.test(time) ? 'la' : 'las'} ${time}`;
+  return `${today ? 'today' : 'tomorrow'} at ${time}`;
 }
 
 /** The venue, "Online", or both. */
@@ -101,10 +120,11 @@ function icsAttachment(options) {
 }
 
 /** The template values that describe the event. */
-function eventTokens({ config, eventId, event, meeting, language = 'en' }) {
+function eventTokens({ config, eventId, event, meeting, language = 'en', nowMs }) {
   return {
     event_title: event.title,
     event_when: eventWhen(event, language),
+    event_start: eventStart(event, language, nowMs),
     event_where: eventWhere(event, language),
     event_url: eventPageUrl(config, `/events/${eventId}`),
     join_url: (event.format !== 'in_person' && meeting?.joinUrl) || '',
@@ -134,7 +154,7 @@ async function sendEventEmail({ sendEmail, canAttach, config, log }, email, send
     log.error('event email cannot be sent', { reason: channel.ok ? 'no-site-url' : 'transactional-stream' });
     return null;
   }
-  const about = { config, eventId: signup.eventId, event, language: attendeeLanguage(null, config?.event), meeting };
+  const about = { config, eventId: signup.eventId, event, language: attendeeLanguage(null, config?.event), meeting, nowMs };
   const rendered = renderAttendeeTemplate({
     template: getDefaultTemplate(templateId), override: null, config, language: about.language, now: () => new Date(nowMs),
     tokenValues: { ...eventTokens(about), cancel_url: cancel },
@@ -155,4 +175,4 @@ async function sendEventEmail({ sendEmail, canAttach, config, log }, email, send
   }, sendOptions);
 }
 
-module.exports = { CANCEL_PATH, newsKey, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, eventTokens, sendEventEmail };
+module.exports = { CANCEL_PATH, eventNews, newsKey, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, eventTokens, sendEventEmail };

@@ -55,9 +55,9 @@ const { internals: { page, sendPage } } = require('../announcements/suppression.
 const { SMALL_EVENTS_COLLECTION, smallEventSlugError, smallEventSignupState } = require('shared/smallEvent');
 const { EVENT_PRIVATE } = require('./meeting.cjs');
 const { CANCEL_PATH, newsKey, sendEventEmail } = require('./eventEmail.cjs');
+const { TOTALS } = require('./noticeChoice.cjs');
 
 const SIGNUPS = 'event_signups';
-const TOTALS = 'event_signup_totals';
 const RATE_LIMITS = 'event_signup_rate_limits';
 const MAX_NAME_LENGTH = 120;
 // A newsroom or a class can sign up from one network, so that limit is
