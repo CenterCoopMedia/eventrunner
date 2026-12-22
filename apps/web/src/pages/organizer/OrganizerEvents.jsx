@@ -4,6 +4,7 @@ import { secondaryActionClass } from '../../components/controlClasses.js';
 import EventRows from '../../components/organizer/EventRows.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js';
+import EventEmails from './EventEmails.jsx';
 
 function EventPages({ fetchPage, side, first, moved = [], next, title, id, none, more }) {
   const { text } = usePublicLanguage();
@@ -60,6 +61,7 @@ export default function OrganizerEvents({ list, fetchPage }) {
       <EventPages fetchPage={fetchPage} side="upcoming" id="upcoming-title" first={list.upcoming} moved={list.past} next={list.nextUpcoming}
         title={text('Upcoming events', 'Próximos eventos')} more={text('Show more upcoming events', 'Mostrar más próximos eventos')}
         none={text('No events are scheduled right now.', 'No hay eventos programados en este momento.')} />
+      <EventEmails className="organizer-section" />
       {list.past.length ? (
         <EventPages fetchPage={fetchPage} side="past" id="past-title" first={list.past} next={list.nextPast}
           title={text('Past events', 'Eventos anteriores')} more={text('Show older events', 'Mostrar eventos más antiguos')} />

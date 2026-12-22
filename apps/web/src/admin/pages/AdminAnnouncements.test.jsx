@@ -14,7 +14,8 @@ vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast
 // Banner times are on the event's clock. A zone that is not the runner's
 // shows the saved instant does not depend on the device (#1637).
 let eventConfig = { timezone: 'America/Chicago' };
-vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig, features: {} }) }));
+let features = {};
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig, features }) }));
 // The email composer has its own tests and its own endpoint calls.
 vi.mock('../components/AnnouncementEmailComposer.jsx', () => ({
   default: () => (
@@ -49,8 +50,20 @@ describe('AdminAnnouncements', () => {
   beforeEach(() => {
     call.mockReset();
     eventConfig = { timezone: 'America/Chicago' };
+    features = {};
   });
   afterEach(() => vi.useRealTimers());
+
+  it('has an email tab on a site with small events only while the event email list is on', () => {
+    features = { events: true };
+    const { unmount } = renderPage();
+    expect(screen.queryByRole('tab')).toBeNull();
+    unmount();
+    features = { events: true, eventEmails: true };
+    renderPage();
+    expect(screen.getByRole('tab', { name: 'Email' })).toBeInTheDocument();
+    expect(screen.getByText('Choose a site banner or an email to your event email list.')).toBeInTheDocument();
+  });
 
   it('refreshes status at the start and end boundaries', () => {
     vi.useFakeTimers();

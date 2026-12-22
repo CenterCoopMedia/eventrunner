@@ -8,6 +8,7 @@ import AssetImage from '../../components/media/AssetImage.jsx';
 import EventLink from '../../components/organizer/EventLink.jsx';
 import EventRows from '../../components/organizer/EventRows.jsx';
 import Flagship from '../../components/organizer/Flagship.jsx';
+import EventEmails from './EventEmails.jsx';
 
 const PAST_ON_HOME = 6;
 
@@ -62,6 +63,7 @@ export default function OrganizerHome({ organizer, list }) {
           {list.nextUpcoming ? <PublicLink to="/events" className={`${secondaryActionClass} organizer-more`}>{text('See all upcoming events', 'Ver todos los próximos eventos')}</PublicLink> : null}
         </section>
       ) : null}
+      <EventEmails className="stage organizer-band" />
       {past.length ? (
         <section className="bg-surface-alt" aria-labelledby="past-title">
           <div className="stage organizer-band">

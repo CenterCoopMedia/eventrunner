@@ -141,6 +141,9 @@ const KNOWN_FEATURE_KEYS = [
   // Small events and the organizer profile. While it is on,
   // /events and every address below it belong to the event list.
   'events',
+  // The event email list of a site with small events (#2212). It does nothing
+  // while `events` is off.
+  'eventEmails',
 ];
 
 // The approval settings belong to the organizer of one deployment: a

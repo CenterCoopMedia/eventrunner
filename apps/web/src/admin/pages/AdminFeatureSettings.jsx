@@ -11,7 +11,7 @@ import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingS
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { KNOWN_FEATURE_KEYS, validateFeatures } from 'shared/config';
-import { ORGANIZATION_KEYS } from '../organizationFeatures.js';
+import { ORGANIZATION_KEYS, ORGANIZATION_ONLY_KEYS } from '../organizationFeatures.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -40,7 +40,7 @@ const FEATURE_GROUPS = [
   {
     title: 'Public content',
     description: 'The event information visitors can explore.',
-    keys: ['schedule', 'speakers', 'sponsors', 'updates', 'liveUpdates', 'lightView', 'events'],
+    keys: ['schedule', 'speakers', 'sponsors', 'updates', 'liveUpdates', 'lightView', 'events', 'eventEmails'],
   },
   {
     title: 'Attendees and access',
@@ -137,7 +137,7 @@ export default function AdminFeatureSettings() {
   // mistake. It keeps the switch, because nothing else brings its admin back.
   const shownKeys = organization
     ? KNOWN_FEATURE_KEYS.filter((key) => ORGANIZATION_KEYS.has(key) || (key === 'events' && eventConfig?.days?.length > 0))
-    : KNOWN_FEATURE_KEYS;
+    : KNOWN_FEATURE_KEYS.filter((key) => !ORGANIZATION_ONLY_KEYS.has(key));
   const groups = featureGroupsFor(shownKeys);
 
   const [form, setForm] = useState(() => toForm(features));

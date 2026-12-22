@@ -442,6 +442,27 @@ describe('sign-ups in the admin', () => {
   });
 });
 
+describe('the event email list', () => {
+  it('shows who confirmed and that the switch is off, and deletes one person once', async () => {
+    const person = (name) => ({ id: name, email: `${name}@example.org`, confirmedAt: '2026-12-01T15:00:00.000Z' });
+    fetch.mockResolvedValueOnce(response({ subscribers: [person('ada'), person('bo')] }));
+    await renderAt('/admin/event-emails');
+    expect(await screen.findByRole('heading', { name: '2 people on the list' })).toBeInTheDocument();
+    expect(endpointOf(0)).toBe('getEventEmailList');
+    expect(screen.getByRole('link', { name: 'Event email list' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByText(/^Event emails is off, so nobody can join/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete ada@example.org' })[0]);
+    fetch.mockResolvedValueOnce(response({ ok: true }));
+    const confirm = screen.getByRole('button', { name: 'Delete this person' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    expect(await screen.findByText('ada@example.org was deleted from the list.')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect([endpointOf(1), bodyOf(1)]).toEqual(['deleteEventEmailPerson', { subscriberId: 'ada' }]);
+    expect(screen.getByRole('heading', { name: '1 person on the list' })).toBeInTheDocument();
+  });
+});
+
 describe('two sign-up lists', () => {
   it('says when the sign-ups of an old event were deleted', async () => {
     fetch.mockResolvedValueOnce(response({ signups: [], deletedAt: '2027-07-13T20:00:00.000Z', deletedPeople: 12 }));

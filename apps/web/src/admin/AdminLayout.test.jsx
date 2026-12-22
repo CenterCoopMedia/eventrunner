@@ -741,7 +741,7 @@ describe('the admin shell', () => {
       ['Content', ['Pages', 'Coming-soon page', 'Updates', 'Timeline', 'Media', 'Version history', 'Unpublished changes']],
       ['Program', ['Events']],
       ['Payments', ['Invoices']],
-      ['Communications', ['Announcements', 'Email log']],
+      ['Communications', ['Announcements', 'Event email list', 'Email log']],
       ['Operations', ['Feedback', 'Change requests', 'Data export']],
       ['Settings', ['Site', 'Features', 'Branding', 'Web address', 'Access']],
     ]);

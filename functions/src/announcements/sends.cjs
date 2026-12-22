@@ -193,10 +193,11 @@ class RetryError extends Error {
 
 /**
  * The recipients of a retry: the earlier send's transient failures, less
- * every address that unsubscribed since. Refuses an earlier send that is
+ * every address that unsubscribed since, and every one staff took off the
+ * event email list since. Refuses an earlier send that is
  * missing, still sending, has nothing to retry, or was retried already.
  */
-async function resolveRetry({ db, retryOf, audience }) {
+async function resolveRetry({ db, retryOf, audience, features }) {
   if (typeof retryOf !== 'string' || !SEND_ID_RE.test(retryOf)) {
     throw new AudienceError('bad-retry', 'retryOf: must name an earlier send');
   }
@@ -211,8 +212,11 @@ async function resolveRetry({ db, retryOf, audience }) {
   // A retried address keeps the language the earlier send gave it.
   const spanishEmails = new Set((Array.isArray(earlier.recipients) ? earlier.recipients : [])
     .filter((r) => r?.language === 'es').map((r) => r.email));
+  const onList = AUDIENCES[audience].subscribers
+    ? new Set((await resolveAudience({ db, audience, features })).recipients.map((r) => r.email))
+    : null;
   const list = (Array.isArray(earlier.retryRecipients) ? earlier.retryRecipients : [])
-    .filter((email) => typeof email === 'string')
+    .filter((email) => typeof email === 'string' && (!onList || onList.has(email)))
     .map((email) => ({ uid: null, email, ...(spanishEmails.has(email) ? { language: 'es' } : {}) }));
   if (list.length === 0) throw new RetryError('nothing-to-retry', 'This send has no failed addresses that can be sent again.');
   const suppressedIds = await readSuppressedIds(db, list.map((r) => suppressionIdFor(r.email)));
@@ -281,7 +285,7 @@ function createListAnnouncementSendsHandler(deps) {
       return res.status(200).json({
         sends: docs.map((doc) => summarize(doc.id, doc.data() || {}, nowMs)),
         nextCursor: snap.docs.length > request.limit && lastAt !== null ? { createdAt: lastAt, id: last.id } : null,
-        audiences: listAudiences(),
+        audiences: listAudiences(config?.features),
         channel: policy.ok
           ? { canSend: channel.ok, blocker: channel.ok ? null : channel.message, mode: channel.ok ? channel.mode : null }
           : { canSend: false, blocker: policy.message, mode: null },
@@ -378,8 +382,8 @@ function createPreviewAnnouncementEmailHandler(deps) {
       const retryOf = req.body?.retryOf ?? null;
       const withLanguage = Boolean(draft.value.spanish);
       const { recipients, suppressed, unusable } = retryOf
-        ? await resolveRetry({ db, retryOf, audience })
-        : await resolveAudience({ db, audience, event: config?.event, withLanguage });
+        ? await resolveRetry({ db, retryOf, audience, features: config?.features })
+        : await resolveAudience({ db, audience, event: config?.event, features: config?.features, withLanguage });
       const rendered = renderAnnouncement({ config, draft: draft.value, mode });
       const spanish = renderSpanishAnnouncement({ config, draft: draft.value, mode });
       const sender = senderOf(config);
@@ -499,8 +503,8 @@ async function startSend({ deps, gate, body, sendId, nowMs }) {
   let audience;
   try {
     audience = retryOf
-      ? await resolveRetry({ db, retryOf, audience: body.audience })
-      : await resolveAudience({ db, audience: body.audience, event: config?.event, withLanguage: Boolean(draft.value.spanish) });
+      ? await resolveRetry({ db, retryOf, audience: body.audience, features: config?.features })
+      : await resolveAudience({ db, audience: body.audience, event: config?.event, features: config?.features, withLanguage: Boolean(draft.value.spanish) });
   } catch (err) {
     if (err instanceof AudienceError) return { error: [400, 'bad-request', `Invalid announcement: ${err.message}`] };
     if (err instanceof RetryError) return { error: [409, err.code, err.message] };

@@ -210,6 +210,8 @@ export const DOCKET = Object.freeze([
     icon: 'communications',
     items: [
       { to: 'announcements', label: 'Announcements', tier: 'staff' },
+      // Also while the list is off, so staff can still delete a person from it.
+      { to: 'event-emails', label: 'Event email list', tier: 'staff', feature: 'events' },
       { to: 'reminders', label: 'Scheduled reminders', tier: 'staff', conference: true },
       { to: 'live-updates', label: 'Live updates', tier: 'staff', conference: true },
       { to: 'email-log', label: 'Email log', tier: 'staff' },

@@ -131,6 +131,7 @@ export const features = {
   socialFeed: false,
   lightView: false,
   events: false,
+  eventEmails: false,
   coreWebVitals: false,
 };
 
