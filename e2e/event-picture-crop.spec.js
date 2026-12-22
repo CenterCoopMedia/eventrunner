@@ -95,8 +95,9 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.goto(`/admin/events/${id}`);
     const editor = page.getByRole('dialog', { name: `Crop check ${width}` });
     const open = editor.getByRole('button', { name: 'Crop to a wide picture' });
-    // The text editor above the picture loads late and moves the form, crop or no crop.
+    // The text editor and the picture load late, and each moves the form, crop or no crop.
     await expect(editor.locator('[contenteditable=true]')).toBeVisible();
+    await expect(editor.locator('.asset-slot-frame img')).toBeVisible();
     await open.focus();
     await page.evaluate(watchShift, await page.evaluate(() => performance.now()));
     await page.keyboard.press('Enter');
@@ -121,7 +122,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.keyboard.press('Enter');
 
     const field = editor.getByLabel('Picture', { exact: true });
-    await expect(field).toHaveValue(/bands-\d+-wide/);
+    await expect(field).toHaveValue(/bands-\d+-wide-crop/);
     // A stored path is folder, asset id, file name.
     assets.push((await field.inputValue()).split('/')[1]);
     await expect(open).toBeFocused();
@@ -143,6 +144,15 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await still(visitor, 'event page');
     const drawn = await picture.boundingBox();
     expect(drawn.width / drawn.height).toBeCloseTo(2, 1);
+    // The uncropped picture keeps the look that it was published with: at most 26rem high.
+    const plain = await context.newPage();
+    await plain.setViewportSize({ width, height });
+    await doc(`cmsEvents/${id}`).update({ image: original });
+    await plain.goto(`/events/${id}`);
+    await expect.poll(async () => (await plain.getByRole('img', { name: 'Three bands' }).boundingBox())?.height ?? 0)
+      .toBeCloseTo(Math.min(416, drawn.width / 2), 0);
+    if (width === 1440) expect((await plain.getByRole('img', { name: 'Three bands' }).boundingBox()).width).toBeGreaterThan(832);
+    await plain.close();
     await visitor.screenshot({ path: `test-results/admin-visual-evidence/event-picture-${width}.png` });
     await visitor.close();
   });

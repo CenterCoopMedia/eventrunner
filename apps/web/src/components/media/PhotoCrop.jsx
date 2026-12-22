@@ -48,6 +48,7 @@ export default function PhotoCrop({
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [failed, setFailed] = useState(false);
   const dragRef = useRef(null);
+  const openRef = useRef(null); // the address of the picture in the frame
 
   useEffect(() => {
     // A second photo starts over: nothing of the first can be saved for it.
@@ -60,11 +61,13 @@ export default function PhotoCrop({
     element.onload = () => setImage(element);
     element.onerror = () => setFailed(true);
     element.src = url;
+    openRef.current = url;
     return () => {
       // The address is gone, so a picture still loading from it would fail.
       element.onload = null;
       element.onerror = null;
       URL.revokeObjectURL(url);
+      openRef.current = null;
     };
   }, [file]);
 
@@ -148,7 +151,10 @@ export default function PhotoCrop({
       return;
     }
     context.drawImage(image, rect.sx, rect.sy, rect.sWidth, rect.sHeight, 0, 0, element.width, element.height);
+    const cut = openRef.current;
     element.toBlob((blob) => {
+      // Cancel, or another picture, while the browser still encoded this one.
+      if (openRef.current !== cut) return;
       if (!blob) {
         setFailed(true);
         return;

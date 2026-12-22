@@ -14,7 +14,7 @@ import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { readerZone } from '../../lib/eventTime.js';
 import { subscribeSmallEvent, subscribeSmallEventDraft } from '../../lib/organizerEvents.js';
 import { publicUrl } from '../../lib/publicUrl.js';
-import { eventDays, eventHours, eventPlace, eventReaderTime } from '../../lib/smallEventText.js';
+import { eventDays, eventHours, eventPlace, eventReaderTime, isWideCrop } from '../../lib/smallEventText.js';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js';
 import { smallEventCalendar } from '../../utils/calendar.js';
 import EventSignup from './EventSignup.jsx';
@@ -122,7 +122,12 @@ export function SmallEventPage({ id, event, preview = false }) {
         <ShareLink path={path} title={event.title}
           shareLabel={text('Share this event', 'Compartir este evento')} copyLabel={text('Copy event link', 'Copiar enlace del evento')} />
       </div>
-      {event.image ? <AssetImage path={event.image} alt={event.alt ?? ''} decorative={!event.alt} className="organizer-event__picture" sizes="(min-width: 57rem) 52rem, 92vw" priority /> : null}
+      {event.image ? (
+        <AssetImage path={event.image} alt={event.alt ?? ''} decorative={!event.alt} priority
+          {...(isWideCrop(event.image)
+            ? { className: 'organizer-event__picture organizer-event__picture--whole', sizes: '(min-width: 57rem) 52rem, 92vw' }
+            : { className: 'organizer-event__picture', sizes: '(min-width: 76rem) 76rem, 92vw' })} />
+      ) : null}
       <PublicRichText value={event.description} liftHeadings className="rich-text organizer-section" />
       {preview && signup ? <div inert="">{signup}</div> : signup}
       {people.length ? (

@@ -4,15 +4,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAdminApi } from '../../adminApi.js';
 import PhotoCrop from '../../../components/media/PhotoCrop.jsx';
+import { WIDE_CROP } from '../../../lib/smallEventText.js';
 import { assetUrl } from '../../../lib/mediaSource.js';
 import { PROFILE_PHOTO_TYPES, fileToBase64 } from '../../../lib/mediaUpload.js';
 import { isReplyLost } from '../AdminPendingSave.jsx';
 import { FieldError, fieldHintClass, primaryButtonClass, secondaryButtonClass } from '../formControls.jsx';
 
-/** The original's name with "-wide", and the extension of the cut. */
+/** The original's name, the ending that the event page looks for, and the extension of the cut. */
 function wideName(path, cut) {
-  const name = path.split('/').pop().replace(/\.[^.]*$/, '').replace(/-wide$/, '');
-  return `${name}-wide.${cut.name.split('.').pop()}`;
+  const name = path.split('/').pop().replace(/\.[^.]*$/, '').replace(new RegExp(`${WIDE_CROP}$`), '');
+  return `${name}${WIDE_CROP}.${cut.name.split('.').pop()}`;
 }
 
 /**
@@ -55,7 +56,7 @@ export default function WideCrop({ path, alt, onCropped }) {
     try {
       const { asset } = await call('mediaUpload', {
         folder: 'cms-images', filename: wideName(path, cut), contentType: cut.type, data: await fileToBase64(cut), alt: alt ?? '',
-      });
+      }, { alreadyDone: 'unconfirmed' }); // Never a reload, which drops the form's edits.
       if (shown.current === path) onCropped(asset.path);
     } catch (error) {
       show({ step: 'idle', error: isReplyLost(error)

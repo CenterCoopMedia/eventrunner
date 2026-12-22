@@ -28,7 +28,7 @@ beforeEach(() => {
 afterEach(uninstallPhotoCropStubs);
 
 it('saves the cut as a new library image with the same alt text, and gives the event its path', async () => {
-  call.mockResolvedValue({ asset: { path: 'cms-images/hall-wide.png' } });
+  call.mockResolvedValue({ asset: { path: 'cms-images/hall-wide-crop.png' } });
   const sizes = [];
   HTMLCanvasElement.prototype.toBlob = function toBlob(callback) {
     sizes.push([this.width, this.height]);
@@ -36,10 +36,10 @@ it('saves the cut as a new library image with the same alt text, and gives the e
   };
   await openCrop();
   fireEvent.click(screen.getByRole('button', { name: 'Use this crop' }));
-  await waitFor(() => expect(onCropped).toHaveBeenCalledWith('cms-images/hall-wide.png'));
+  await waitFor(() => expect(onCropped).toHaveBeenCalledWith('cms-images/hall-wide-crop.png'));
   expect(call).toHaveBeenCalledWith('mediaUpload', expect.objectContaining({
-    folder: 'cms-images', filename: 'hall-wide.png', contentType: 'image/png', alt: 'A full hall',
-  }));
+    folder: 'cms-images', filename: 'hall-wide-crop.png', contentType: 'image/png', alt: 'A full hall',
+  }), { alreadyDone: 'unconfirmed' });
   // The stub picture is 400x200, already 2 to 1, and is not enlarged.
   expect(sizes).toEqual([[400, 200]]);
 });
@@ -54,6 +54,17 @@ it('keeps the event picture when the upload fails, and offers another try', asyn
   expect(onCropped).not.toHaveBeenCalled();
 });
 
+it('uploads nothing when Cancel comes before the cut is ready', async () => {
+  let ready;
+  HTMLCanvasElement.prototype.toBlob = (callback) => { ready = callback; };
+  await openCrop();
+  fireEvent.click(screen.getByRole('button', { name: 'Use this crop' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await act(async () => ready(new Blob(['cut'], { type: 'image/png' })));
+  expect(call).not.toHaveBeenCalled();
+  expect(onCropped).not.toHaveBeenCalled();
+});
+
 it('sends staff to the library when the reply to the upload is lost', async () => {
   call.mockRejectedValue(Object.assign(new Error('timeout'), { status: 504 }));
   await openCrop();
@@ -63,7 +74,7 @@ it('sends staff to the library when the reply to the upload is lost', async () =
 });
 
 it('keeps the focus on its button when the crop becomes the picture', async () => {
-  call.mockResolvedValue({ asset: { path: 'cms-images/hall-wide.png' } });
+  call.mockResolvedValue({ asset: { path: 'cms-images/hall-wide-crop.png' } });
   function Editor() {
     const [path, setPath] = useState('cms-images/hall.png');
     return <WideCrop path={path} alt="" onCropped={setPath} />;
