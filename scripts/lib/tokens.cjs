@@ -751,7 +751,7 @@ function moreContrastBlock(selector, palette) {
  *
  * Paper has no backlight and no dark mode. A reader who prints the schedule
  * handout (`components/SchedulePrint.jsx`, the `@media print` block in
- * `apps/web/src/index.css`) from a dark screen should get the light
+ * `apps/web/src/components/schedulePrint.css`) from a dark screen should get the light
  * edition, not dark ink boxes on a white sheet. The print rules name the
  * rule and ink tokens and nothing else, so re-pointing those tokens at the
  * light values is the whole fix — no print rule has to know about modes.

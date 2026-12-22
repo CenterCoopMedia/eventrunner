@@ -13,6 +13,7 @@ import SchedulePrint from './SchedulePrint.jsx';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const indexCss = fs.readFileSync(path.resolve(here, '..', 'index.css'), 'utf8');
+const printCss = fs.readFileSync(path.resolve(here, 'schedulePrint.css'), 'utf8');
 
 const EVENT = {
   timezone: 'America/Chicago',
@@ -138,7 +139,7 @@ describe('the printed programme', () => {
 });
 
 describe('the print stylesheet', () => {
-  const printBlock = indexCss.slice(indexCss.indexOf('@media print'));
+  const printBlock = indexCss.slice(indexCss.indexOf('@media print')) + printCss;
 
   it('keeps the handout out of the page, and out of the reading order', () => {
     // `display: none` outside print media is what stops a screen reader
@@ -147,8 +148,10 @@ describe('the print stylesheet', () => {
   });
 
   it('swaps the two views rather than hiding the controls of one', () => {
-    expect(printBlock).toMatch(/\.schedule-screen \{\s*display: none;/);
-    expect(printBlock).toMatch(/\.schedule-print \{\s*display: block;/);
+    // In the first stylesheet: a served snapshot prints before scripts load.
+    const firstPrint = indexCss.slice(indexCss.indexOf('@media print'));
+    expect(firstPrint).toMatch(/\.schedule-screen \{\s*display: none;/);
+    expect(firstPrint).toMatch(/\.schedule-print \{\s*display: block;/);
   });
 
   it('prints no control', () => {
