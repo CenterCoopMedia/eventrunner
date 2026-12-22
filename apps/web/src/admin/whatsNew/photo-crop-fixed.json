@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-22",
+  "title": "Photo crop saves what the frame shows",
+  "summary": "A speaker or profile photo that was moved while it was cropped was saved from the wrong side. New photos are right. If a photo looks cut on the wrong side, upload it again, or ask the person to do so.",
+  "to": "speakers"
+}
