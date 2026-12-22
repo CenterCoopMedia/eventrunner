@@ -17,6 +17,7 @@
 // are unchanged since the previous file's last test ended are removed; what
 // the new file wrote stays. Each removed hold is logged with its spec.
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { test as base } from '@playwright/test';
 import { adminDb } from './helpers.mjs';
@@ -50,20 +51,32 @@ async function removeLeftovers(file, atEnd) {
 
 // The fragment-landing run uses no emulator.
 const emulated = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
-let lastFile = null;
-let atLastTestEnd = null;
+
+// Playwright replaces a worker after a failed test, so the state lives in a
+// file per parallel slot. Playwright empties outputDir when a run starts.
+const statePath = (testInfo) => path.join(testInfo.project.outputDir, `.e2e-state-${testInfo.parallelIndex}.json`);
+
+function readState(testInfo) {
+  try {
+    const { file, atEnd } = JSON.parse(fs.readFileSync(statePath(testInfo), 'utf8'));
+    return { file, atEnd: new Map(atEnd) };
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
 
 export const test = base.extend({
   // Playwright reads a fixture's dependencies from its first parameter.
   // eslint-disable-next-line no-empty-pattern
   leftoverState: [async ({}, use, testInfo) => {
+    if (!emulated) return use();
     const file = path.basename(testInfo.file);
-    if (emulated && file !== lastFile) {
-      if (lastFile && atLastTestEnd) await removeLeftovers(lastFile, atLastTestEnd);
-      lastFile = file;
-    }
+    const last = readState(testInfo);
+    if (last && last.file !== file) await removeLeftovers(last.file, last.atEnd);
     await use();
     // Auto fixtures tear down last, after the test's pages have closed.
-    if (emulated) atLastTestEnd = await leftovers();
+    fs.mkdirSync(testInfo.project.outputDir, { recursive: true });
+    fs.writeFileSync(statePath(testInfo), JSON.stringify({ file, atEnd: [...await leftovers()] }));
   }, { auto: true }],
 });
