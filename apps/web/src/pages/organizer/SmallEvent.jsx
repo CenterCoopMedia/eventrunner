@@ -38,17 +38,21 @@ function Person({ person }) {
 
 export default function SmallEvent({ id }) {
   const { text } = usePublicLanguage();
-  const [event, setEvent] = useState();
+  const [answer, setAnswer] = useState(null);
   const [failed, setFailed] = useState(false);
   // The editor's "Preview draft" opens this page with ?preview=1. Who asks is
   // known a moment later, so the page waits and does not say "not available" first.
-  const { adminStatus } = useAuth();
-  const preview = useSearchParams()[0].get('preview') === '1' ? adminStatus : 'denied';
+  // `adminStatus` is 'denied' until the sign-in itself has been read.
+  const { loading, adminStatus } = useAuth();
+  const asked = useSearchParams()[0].get('preview') === '1';
+  const preview = !asked ? 'denied' : loading ? 'unknown' : adminStatus;
   useEffect(() => {
     if (preview === 'unknown') return undefined;
     const subscribe = preview === 'admin' ? subscribeSmallEventDraft : subscribeSmallEvent;
-    return subscribe(id, (next) => { setEvent(next); setFailed(false); }, () => setFailed(true));
+    return subscribe(id, (event) => { setAnswer({ event, preview }); setFailed(false); }, () => setFailed(true));
   }, [id, preview]);
+  // An answer counts only for the reader it was asked for: a draft never gets working controls.
+  const event = answer?.preview === preview ? answer.event : undefined;
   // An event hosted elsewhere has a card in the list and no page here.
   const shown = event && !event.linkUrl ? event : null;
   useDocumentTitle(shown?.title);

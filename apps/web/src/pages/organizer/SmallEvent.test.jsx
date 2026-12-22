@@ -8,7 +8,7 @@ const zone = vi.hoisted(() => ({ reader: 'America/New_York' }));
 vi.mock('../../lib/eventTime.js', async (importOriginal) => ({ ...await importOriginal(), readerZone: () => zone.reader }));
 const subscribeSmallEvent = vi.hoisted(() => vi.fn());
 const subscribeSmallEventDraft = vi.hoisted(() => vi.fn());
-const auth = vi.hoisted(() => ({ adminStatus: 'denied' }));
+const auth = vi.hoisted(() => ({ loading: false, adminStatus: 'denied' }));
 vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => auth }));
 vi.mock('../../contexts/ContentContext.jsx', () => ({ useContent: () => ({ getPublicPage: () => null }) }));
 vi.mock('../../lib/organizerEvents.js', () => ({ subscribeSmallEvent, subscribeSmallEventDraft, fetchSignupState: vi.fn(async () => 'open') }));
@@ -65,11 +65,14 @@ describe('the preview of a draft', () => {
     subscribeSmallEvent.mockReset().mockImplementation((id, onNext) => { onNext(null); return () => {}; });
     subscribeSmallEventDraft.mockReset().mockImplementation((id, onNext) => { onNext(DRAFT); return () => {}; });
   });
-  afterEach(() => { auth.adminStatus = 'denied'; });
+  afterEach(() => { Object.assign(auth, { loading: false, adminStatus: 'denied' }); });
 
   it('waits to know who asks, then shows the team an unfinished draft whose controls do nothing', async () => {
-    auth.adminStatus = 'unknown';
+    // The sign-in is read first, and until then the status says "denied".
+    auth.loading = true;
     const { rerender } = render(page());
+    Object.assign(auth, { loading: false, adminStatus: 'unknown' });
+    rerender(page());
     expect(screen.queryByText('This event is not available')).toBeNull();
     expect(subscribeSmallEvent).not.toHaveBeenCalled();
     auth.adminStatus = 'admin';
@@ -80,6 +83,16 @@ describe('the preview of a draft', () => {
     expect(screen.getByText('No place yet')).toBeInTheDocument();
     expect(screen.getByLabelText('Email').closest('[inert]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Copy event link', hidden: true }).closest('[inert]')).not.toBeNull();
+  });
+
+  it('takes the draft away when the reader is no longer on the team', async () => {
+    auth.adminStatus = 'admin';
+    const { rerender } = render(page());
+    expect(await screen.findByRole('heading', { level: 1, name: 'Draft clinic' })).toBeInTheDocument();
+    subscribeSmallEvent.mockImplementation(() => () => {});
+    auth.adminStatus = 'denied';
+    rerender(page());
+    expect(screen.queryByText('Draft clinic')).toBeNull();
   });
 
   it('gives a visitor the published event only', async () => {
