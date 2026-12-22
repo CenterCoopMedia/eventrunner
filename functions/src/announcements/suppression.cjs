@@ -131,14 +131,22 @@ async function readSuppressedIds(db, ids) {
  * Record an opt-out and take the address off the event email list (#2212), in
  * one step: a confirmation at the same moment would otherwise find the request
  * still there and remove this record. Idempotent: a repeat keeps the first time.
- * @param {{ db, id: string, via: string, sendId?: string|null, now?: () => number }} args
+ *
+ * A provider can report an opt-out late or twice. `at` is when the person opted
+ * out, and what the person asked for after that stays. Without it, the person
+ * opts out now, and everything goes.
+ * @param {{ db, id: string, via: string, sendId?: string|null, at?: number, now?: () => number }} args
  */
-async function recordSuppression({ db, id, via, sendId = null, now = Date.now }) {
-  const ref = db.collection(SUPPRESSIONS).doc(id);
+async function recordSuppression({ db, id, via, sendId = null, now = Date.now, at = Infinity }) {
+  const refs = [SUPPRESSIONS, SUBSCRIBERS, SUBSCRIBER_REQUESTS].map((name) => db.collection(name).doc(id));
+  const isLater = (value) => (value?.toDate?.() ?? value)?.getTime?.() > at;
   return db.runTransaction(async (tx) => {
-    const created = !(await tx.get(ref)).exists;
-    if (created) tx.set(ref, { scope: 'announcements', via, sendId, createdAt: new Date(now()) });
-    for (const name of [SUBSCRIBERS, SUBSCRIBER_REQUESTS]) tx.delete(db.collection(name).doc(id));
+    const [suppression, subscriber, request] = await Promise.all(refs.map((ref) => tx.get(ref)));
+    if (isLater(subscriber.data()?.confirmedAt)) return { created: false };
+    const created = !suppression.exists;
+    if (created) tx.set(refs[0], { scope: 'announcements', via, sendId, createdAt: new Date(now()) });
+    tx.delete(refs[1]);
+    if (!isLater(request.data()?.requestedAt)) tx.delete(refs[2]);
     return { created };
   });
 }

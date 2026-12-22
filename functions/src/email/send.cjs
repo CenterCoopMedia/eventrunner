@@ -718,7 +718,7 @@ function createDeliveryWebhookHandler({ db, provider, now = Date.now, log = cons
       if (event.type === 'suppressed' && row.source === 'announcement') {
         const { recordSuppression, suppressionIdFor } = require('../announcements/suppression.cjs');
         try {
-          await recordSuppression({ db, id: suppressionIdFor(event.recipient), via: 'provider' });
+          await recordSuppression({ db, id: suppressionIdFor(event.recipient), via: 'provider', at: Date.parse(event.occurredAt) || undefined });
         } catch (err) {
           log.warn('announcement suppression mirror failed', err);
         }
