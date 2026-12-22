@@ -58,7 +58,7 @@ const {
   smallEventSlugError,
   validateSmallEventFields,
 } = require('shared/smallEvent');
-const { hasRichTextContent } = require('shared/richText');
+const { hasRichTextContent } = require('shared/richTextContent');
 const { readOrganizationAccess, removeOrganizationAccess } = require('./organizationRepresentatives.cjs');
 const { sanitizeRichTextFields, sanitizeRichTextHtml } = require('./richText.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
