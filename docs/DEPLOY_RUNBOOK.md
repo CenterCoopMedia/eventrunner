@@ -407,15 +407,29 @@ acceptance, but it also accepts function deletion and unsafe trigger migration. 
 Every client Functions deploy paces its actual Functions and Cloud Run API writes, including
 invoker policies and the CLI's HTTP retries. Write requests start at least 1.5 seconds apart:
 at most 40 in a rolling 60 seconds and 67 in 100 seconds, below both Functions generations'
-write limits. Reads continue normally. Ordinary deploys keep Firebase's hash comparison for
-unchanged functions; explicit per-function selectors would force those unchanged updates.
+write limits. Reads continue normally.
 
 An HTTP 429 pauses queued writes for 105 seconds and retries that request up to three total
 attempts. If the last attempt still fails, the original response reaches Firebase's error
 handling. Other HTTP failures retain Firebase's error handling. Logs contain only fixed
-retry counts and wait times. A completed CLI child also leaves a 105-second window before
-another child starts, so retry-policy and normal deploy phases cannot reset the write budget.
-Existing initial-group and inventory-recovery waits count toward that window.
+retry counts and wait times. The next CLI child starts at least 1.5 seconds after a successful
+one, the same gap as between writes, and 105 seconds after a failed one, so a child that
+stopped on a quota refusal cannot pass its window to the next. Existing initial-group and
+inventory-recovery waits count toward that gap.
+
+**Batches.** Every updated Function starts a new copy, with at least one CPU, beside the old one,
+and the project's Cloud Run CPU quota is shared by all of them. An ordinary deploy that updated
+about 200 Functions at once used the quota up, and the site returned 503s (#2294). So the script
+updates 10 Functions at a time (`UPDATE_BATCH_FUNCTIONS`), one CLI child per batch. A child
+returns when its Functions' new revisions are ready, and the next batch starts then. Event and
+blocking triggers go first, then scheduled and task-queue Functions, then HTTP and callable
+Functions, each group by id. Each batch skips its unchanged Functions as a full deploy does:
+the pinned CLI never skips a Function that an `--only` selector names, so
+`scripts/lib/firebase-skip-unchanged.cjs` clears that mark in unforced batch children. A failed
+batch stops the later ones and the log lists the Functions done, in the failed batch, and not
+started. A rerun skips the batches that finished, because their Functions are unchanged.
+A deployed Function in the default codebase whose export left the code stops an ordinary deploy
+before any batch: selectors never reach it, so delete it on that project first (#1863).
 
 Before each Functions deploy, the script reads the complete Functions inventory through the pinned
 `firebase-tools` backend used by `functions:list`. It rejects missing regional availability or any
@@ -451,7 +465,7 @@ npx firebase deploy --only functions:<id>[,functions:<id>...] \
 ```
 
 The script checks the complete inventory after this targeted deploy. Every targeted handler must
-exist with retry enabled before the normal full deploy runs without `--force`. If Firebase exits 0
+exist with retry enabled before the normal batches run without `--force`. If Firebase exits 0
 without finishing a targeted create or retry-policy change, the quota recovery below runs first.
 The handlers then exist with retry enabled, so Firebase does not ask again. Firebase continues
 to stop for function deletion, unsafe trigger migration, and other protected changes. The script
@@ -486,9 +500,9 @@ provider-configuration failure.
 Keep the commit, `EVENT_FIREBASE_REGION`, and GitHub Environment provider settings unchanged,
 and rerun the same `bootstrap: true` dispatch. Each new attempt reads a complete inventory. A
 nonempty inventory forbids full-deploy force; Case 2 creates the absent retry handlers first,
-then the full deploy runs without `--force`.
+then the batches run without `--force`.
 
-**Check after the full deploy.** After the full deploy exits 0, the script discovers the local
+**Check after the batches.** After the last batch exits 0, the script discovers the local
 Functions, if it has not yet, and reads the complete inventory again. Each local Function must be
 there, with the same id, in each of its regions. A missing Function enters bounded quota recovery.
 A region that is not literal, an incomplete inventory, or a discovery failure stops immediately.
