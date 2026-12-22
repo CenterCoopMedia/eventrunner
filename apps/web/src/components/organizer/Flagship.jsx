@@ -15,6 +15,7 @@ export default function Flagship({ event }) {
           <h2 id="flagship-title">{event.title}</h2>
           <p className="organizer-flagship__facts">
             <time dateTime={event.startsAt}>{eventDays(event, language)}</time><br />{eventPlace(event, text)}
+            {event.full ? <><br />{text('Full', 'Completo')}</> : null}
           </p>
           {event.subtitle ? <p>{event.subtitle}</p> : null}
           <EventLink event={event} className="organizer-flagship__action">

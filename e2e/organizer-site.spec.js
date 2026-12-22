@@ -71,6 +71,8 @@ test.describe.serial('an organization site', () => {
       title: 'Records clinic', subtitle: 'Bring a request that got stuck.', description: '<p>Work with a records coach.</p>',
       people: [{ name: 'Ada Lin', role: 'Coach', organization: null, bio: null, photo: null, links: [] }],
     }));
+    await put('e2e-full', event(11, { title: 'Budget workshop', subtitle: 'Read a city budget line by line.', signup: true, capacity: 1 }));
+    await doc('event_signup_totals/e2e-full').set({ registered: 1 });
     for (let index = 0; index < 26; index += 1) await put(`e2e-past-${index}`, event(-10 - index, { title: `Past webinar ${index}` }));
   });
 
@@ -101,6 +103,8 @@ test.describe.serial('an organization site', () => {
       await expect(page.getByRole('heading', { level: 1, name: ORGANIZER.name })).toBeVisible();
       await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Example Summit', 'Upcoming events', 'Past events', `About ${ORGANIZER.name}`]);
       await expect(page.getByRole('link', { name: 'Go to the event site' })).toHaveAttribute('href', SUMMIT.linkUrl);
+      await expect(page.getByRole('listitem').filter({ hasText: 'Budget workshop' })).toContainText('Full');
+      await expect(row.locator('xpath=ancestor::li')).not.toContainText('Full');
       await expect(page.getByRole('button', { name: 'Español' })).toHaveCount(languages.length - 1);
       if (width === 1440) await expect(row).toBeInViewport({ ratio: 1 });
       expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);

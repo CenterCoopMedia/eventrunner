@@ -215,6 +215,16 @@ it('shows the flagship once, and names the site when there is no profile', async
   expect(within(upcoming).getByRole('link', { name: 'Event clinic' })).toHaveAttribute('href', '/events/clinic');
 });
 
+it('says which events are full', async () => {
+  const flagship = item('summit', { flagship: true, full: true });
+  fetchEventList.mockResolvedValue(answer({ flagship, upcoming: [item('clinic', { full: true }), item('talk', { full: false }), flagship] }));
+  open('/');
+  const row = async (id) => (await screen.findByRole('link', { name: `Event ${id}` })).closest('li');
+  expect(await row('clinic')).toHaveTextContent(/Full$/);
+  expect(await row('talk')).not.toHaveTextContent('Full');
+  expect(screen.getByRole('region', { name: 'Event summit' })).toHaveTextContent('Full');
+});
+
 it('adds a page of older events once, says when a page fails, and keeps the button', async () => {
   let release;
   fetchEventList.mockResolvedValueOnce(answer({ past: [item('a')], nextPast: 'cursor' }));
