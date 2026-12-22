@@ -377,6 +377,8 @@ Events is on the rail only while **Small events** is on in Features, which is fo
 
 **The flagship event.** Press **Flagship** on an event's row to put it at the top of the home page, in the **Color** you set on the event. If several events are marked, the one that ends first is shown, and the next one follows it. After its last day it moves to the past events by itself. If the event has unpublished changes, the mark waits with them until you publish.
 
+**Full events.** When every place at an event is taken, the public list says **Full** within about a minute. The event's page stays open, and a person who has a place can ask for the email again.
+
 **Cancel or hide.** **This event is cancelled** takes an event off the list. Its page stays and says that it is cancelled. Clear **Show this event when it is published** and publish to take the page off the site too.
 
 **Edit organizer profile** changes the name, logo, summary, text and links on the home page. It has no draft: **Save and publish** changes the site at once.

@@ -21,6 +21,7 @@ export default function EventRows({ events }) {
             <p className="organizer-quiet">
               {event.eventType ? <>{event.eventType}<br /></> : null}
               {eventPlace(event, text)}
+              {event.full ? <><br /><strong className="text-text-primary">{text('Full', 'Completo')}</strong></> : null}
             </p>
           </li>
         );

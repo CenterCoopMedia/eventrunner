@@ -19,6 +19,9 @@
  * `flagship` is the marked event that ends soonest, or null when none is
  * marked or the last one has ended. It keeps its place in `upcoming` too.
  *
+ * `full` is true for an event ahead whose places are all taken. It says no
+ * more than getEventSignupStatus does: the numbers stay on the server.
+ *
  * While the coming-soon page shows, only the site team gets an answer, with
  * their sign-in: they see the real site before visitors do.
  *
@@ -26,10 +29,11 @@
  * `linkUrl` and a null `path`. The answer says nothing about layout.
  */
 
-const { SMALL_EVENTS_COLLECTION, EVENTS_PATH, smallEventSlugError } = require('shared/smallEvent');
+const { SMALL_EVENTS_COLLECTION, EVENTS_PATH, smallEventSlugError, smallEventSignupState } = require('shared/smallEvent');
 const { badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { readComingSoon } = require('../cms/launch.cjs');
+const { TOTALS } = require('./noticeChoice.cjs');
 
 const PAGE_SIZE = 24;
 /** How long a copy may be reused, so staff see a publish within a minute. */
@@ -42,9 +46,20 @@ const CARD_FIELDS = Object.freeze([
 
 const isListed = (doc) => doc.visible === true && doc.cancelled !== true;
 
-function eventItem(id, doc) {
+function eventItem(id, doc, full) {
   const card = Object.fromEntries(CARD_FIELDS.map((key) => [key, doc[key] ?? null]));
-  return { id, ...card, flagship: doc.flagship === true, path: card.linkUrl ? null : `${EVENTS_PATH}/${id}` };
+  return { id, ...card, flagship: doc.flagship === true, path: card.linkUrl ? null : `${EVENTS_PATH}/${id}`, full };
+}
+
+/** The ids of the events that are full. Only one with a number of places costs a read. */
+async function readFull(db, docs, time) {
+  const limited = [...new Map(docs.map((doc) => [doc.id, doc])).values()]
+    .filter((doc) => Number.isInteger(doc.data().capacity) && smallEventSignupState(doc.data(), 0, time) !== null);
+  if (limited.length === 0) return new Set();
+  const totals = await db.getAll(...limited.map((doc) => db.collection(TOTALS).doc(doc.id)));
+  return new Set(limited
+    .filter((doc, index) => smallEventSignupState(doc.data(), totals[index].data()?.registered ?? 0, time) === 'full')
+    .map((doc) => doc.id));
 }
 
 /** The last event of the page before, from the query. Null when it is not one this endpoint gave. */
@@ -61,7 +76,7 @@ function readCursor(value) {
  */
 async function readPage({ db, at, after, past }) {
   const [side, direction] = past ? ['<=', 'desc'] : ['>', 'asc'];
-  const items = [];
+  const listed = [];
   // Every event up to an upcoming cursor may have ended since the page before.
   let last = after && (past || after.endsAt > at) ? after : null;
   for (;;) {
@@ -70,24 +85,23 @@ async function readPage({ db, at, after, past }) {
     if (last) query = query.startAfter(last.endsAt, last.id);
     // One more than a page holds tells whether a page follows.
     const { docs } = await query.limit(PAGE_SIZE + 1).get();
-    for (const doc of docs) if (isListed(doc.data())) items.push(eventItem(doc.id, doc.data()));
-    if (docs.length <= PAGE_SIZE || items.length > PAGE_SIZE) break;
+    listed.push(...docs.filter((doc) => isListed(doc.data())));
+    if (docs.length <= PAGE_SIZE || listed.length > PAGE_SIZE) break;
     last = { endsAt: docs.at(-1).data().endsAt, id: docs.at(-1).id };
   }
-  const page = items.slice(0, PAGE_SIZE);
-  return { page, next: items.length > PAGE_SIZE ? `${page.at(-1).endsAt}~${page.at(-1).id}` : null };
+  const page = listed.slice(0, PAGE_SIZE);
+  return { page, next: listed.length > PAGE_SIZE ? `${page.at(-1).data().endsAt}~${page.at(-1).id}` : null };
 }
 
 async function readFlagship({ db, at }) {
   const { docs } = await db.collection(SMALL_EVENTS_COLLECTION).where('flagship', '==', true).get();
   return docs.filter((doc) => isListed(doc.data()) && doc.data().endsAt > at)
-    .map((doc) => eventItem(doc.id, doc.data()))
-    .reduce((first, item) => (first && first.endsAt <= item.endsAt ? first : item), null);
+    .reduce((first, doc) => (first && first.data().endsAt <= doc.data().endsAt ? first : doc), null);
 }
 
 /** Seconds a copy stays right: it must not outlive the next event to end. */
 function maxAge(upcoming, now) {
-  const next = upcoming?.[0] ? Math.floor((Date.parse(upcoming[0].endsAt) - now) / 1000) : MAX_AGE_SECONDS;
+  const next = upcoming?.[0] ? Math.floor((Date.parse(upcoming[0].data().endsAt) - now) / 1000) : MAX_AGE_SECONDS;
   return Math.min(MAX_AGE_SECONDS, next);
 }
 
@@ -120,13 +134,15 @@ function createListEventsHandler({ db, auth, getConfig, now = Date.now, log = co
         only === 'past' ? null : readPage({ db, at, after, past: false }),
         only === 'upcoming' ? null : readPage({ db, at, after, past: true }),
       ]);
+      const full = await readFull(db, [...(flagship ? [flagship] : []), ...(upcoming?.page ?? [])], time);
+      const card = (doc) => eventItem(doc.id, doc.data(), full.has(doc.id));
       res.set('Cache-Control', comingSoon ? 'private, no-store' : `public, max-age=${maxAge(upcoming?.page, time)}`);
       return res.status(200).json({
         organizer: organizer?.data() ?? null,
-        flagship,
-        upcoming: upcoming?.page ?? null,
+        flagship: flagship && card(flagship),
+        upcoming: upcoming?.page.map(card) ?? null,
         nextUpcoming: upcoming?.next ?? null,
-        past: past?.page ?? null,
+        past: past?.page.map(card) ?? null,
         nextPast: past?.next ?? null,
       });
     } catch (err) {

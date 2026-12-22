@@ -94,6 +94,26 @@ test('hidden and cancelled events are left out, and a card carries only its own 
   assert.equal('description' in body.upcoming[0] || 'people' in body.upcoming[0], false);
 });
 
+test('an event says "full" while every place is taken and it has not ended, and never how many signed up', async () => {
+  const ends = '2027-04-01T18:00:00.000Z';
+  const limited = (overrides) => event(ends, { signup: true, capacity: 2, ...overrides });
+  const docs = {
+    'cmsEvents/full': limited({ flagship: true }), 'event_signup_totals/full': { registered: 2 },
+    'cmsEvents/one-left': limited(), 'event_signup_totals/one-left': { registered: 1 },
+    'cmsEvents/nobody-yet': limited(),
+    'cmsEvents/no-limit': limited({ capacity: null }), 'event_signup_totals/no-limit': { registered: 900 },
+    'cmsEvents/sign-up-off': limited({ signup: false }), 'event_signup_totals/sign-up-off': { registered: 2 },
+  };
+  const { body } = await list(docs);
+  assert.deepEqual(Object.fromEntries(body.upcoming.map(({ id, full }) => [id, full])), {
+    full: true, 'one-left': false, 'nobody-yet': false, 'no-limit': false, 'sign-up-off': false,
+  });
+  assert.equal(body.flagship.full, true);
+  assert.doesNotMatch(JSON.stringify(body), /capacity|registered/);
+  const ended = await list(docs, { now: Date.parse(ends) });
+  assert.deepEqual([...new Set(ended.body.past.map(({ full }) => full))], [false]);
+});
+
 test('an upcoming event after hundreds of hidden ones is still listed', async () => {
   const docs = { 'cmsEvents/shown': event('2027-06-01T18:00:00.000Z') };
   for (let index = 0; index < 250; index += 1) docs[`cmsEvents/hidden-${index}`] = event('2027-04-01T18:00:00.000Z', { visible: false });
