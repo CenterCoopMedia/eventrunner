@@ -108,8 +108,6 @@ const AdminTimelineList = lazy(() => import('./pages/AdminTimelineList.jsx'), 'A
 // The events list (issue #685), which opens its editor and the organizer
 // profile, loads the same way.
 const AdminEventsList = lazy(() => import('./pages/AdminEventsList.jsx'), 'AdminEventsList');
-// Site access is one screen behind one link that only an operator sees.
-const AdminAccess = lazy(() => import('./pages/AdminAccess.jsx'), 'AdminAccess');
 // Invoices (issue #208): the list, the editor and the settings page load
 // when somebody opens them, the same way.
 const AdminInvoicesList = lazy(() => import('./pages/AdminInvoicesList.jsx'), 'AdminInvoicesList');
