@@ -113,6 +113,7 @@ async function readUnclaimedTickets({ db, tx }) {
  * Staff-only read for names, account details, the planning summary and the
  * audited CSV. One snapshot covers ticket ownership and answer movement.
  * With `accounts`, it covers those accounts and the `ticketIds` tickets.
+ * The two do not mix: a caller sends one or the other.
  */
 async function readStaffRegistration({ db, accounts, ticketIds = [], includeAnswers = true }) {
   return db.runTransaction(async (tx) => {
@@ -128,6 +129,8 @@ async function readStaffRegistration({ db, accounts, ticketIds = [], includeAnsw
       !includeAnswers ? [] : accounts ? documentsIn(tx, answers, 'uid', uids) : tx.get(answers).then((snap) => snap.docs.map(rowOf)),
       documentsById(tx, tickets, ticketIds),
     ]);
+    // The named tickets are matched to today's accounts, as a full read does.
+    if (namedTickets.size) usersForMatching.push(...await documentsIn(tx, users, 'email', [...namedTickets.values()].map((ticket) => emailOf(ticket.email)).filter(Boolean)));
     const ticketsById = new Map([
       ...claimedTickets, ...addressedTickets, ...[...namedTickets].map(([id, data]) => ({ id, data })),
     ].map((row) => [row.id, row]));

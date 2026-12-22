@@ -515,6 +515,21 @@ test('staff and the audited export share ticket names and unclaimed answers with
   assert.equal(adminLogs(db).length, 1);
 });
 
+test('a holder who has an account by the time of the export is skipped, and so is a site-team address', async () => {
+  const ticket = (email) => ({ email, status: 'valid', provider: 'manual' });
+  const db = makeFakeDb({
+    'users/uid-ada': fullAccount(),
+    'users/uid-owner': { email: 'owner@example.com', role: 'site_team' },
+    'tickets/joined': ticket('ada@example.com'),
+    'tickets/owner': ticket('owner@example.com'),
+    'tickets/guest': ticket('guest@example.com'),
+  });
+  const res = await run(db, req('admin', { uids: [], ticketIds: ['joined', 'owner', 'guest'], filter: FILTER }));
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.skipped, 2);
+  assert.deepEqual(parseCsv(res.body.csv).slice(1).map((line) => line[1]), ['guest@example.com']);
+});
+
 // ADR 0008 §4: each registration question the form asks is one column,
 // headed "Answer: …" so it is never mistaken for the account's own field.
 test('the export adds one column per registration question, filled from each account\'s answers', async () => {

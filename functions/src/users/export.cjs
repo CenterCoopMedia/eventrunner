@@ -351,11 +351,12 @@ async function buildExport({ db, uids, ticketIds = [], config, maxBytes = MAX_EX
     }
   }
   // Holders with no account follow, one line for each unclaimed ticket. A
-  // ticket claimed or ended since the page read it is skipped and counted.
+  // ticket that was claimed or ended, or whose holder has an account now, is
+  // skipped and counted, so nobody is in the file twice.
   for (let start = 0; start < ticketIds.length; start += READ_CHUNK) {
     const chunk = ticketIds.slice(start, start + READ_CHUNK);
     const { records, unclaimed } = await readStaffRegistration({ db, accounts: [], ticketIds: chunk, includeAnswers });
-    const holders = new Map(unclaimed.map((ticket) => [ticket.id, ticket]));
+    const holders = new Map(unclaimed.filter(({ uid }) => !uid).map((ticket) => [ticket.id, ticket]));
     const answers = new Map(records.map((record) => [record.id, record]));
     for (const id of chunk) {
       const holder = holders.get(id);
