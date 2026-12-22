@@ -16,7 +16,7 @@ const { listSocialAccounts } = require('shared/config');
 const { isCalendarDate } = require('shared/eventDateTime');
 const { joinEventPath } = require('shared/config/publicPath');
 const { eventPublicAddress } = require('../core/config.cjs');
-const { emailLook } = require('./look.cjs');
+const { emailLook, logoStandsOut } = require('./look.cjs');
 const { EMAIL_INK_FALLBACK, EMAIL_CANVAS_FALLBACK } = require('./templates/layout.cjs');
 const { EMAIL_DESIGNS, designedSource, readFrame } = require('./templates/designs.cjs');
 
@@ -206,16 +206,18 @@ function chosenSource({ template, source, values, config }) {
   const choice = config?.email?.design;
   if (!EMAIL_DESIGNS.includes(choice)) return source.html;
   const firstDay = config?.event?.days?.[0]?.date;
+  const look = emailLook(config?.theme);
   return designedSource({
     choice,
     plain: template.id === 'auth.otp',
-    look: emailLook(config?.theme),
+    look,
     html: source.html,
-    subject: source.subject,
+    title: (source.subject === template.subject && template.title) || source.subject,
     // Its words replace the shipped body, never one that was saved.
     notice: source.html === template.html ? template.notice ?? null : null,
     values: {
       ...values,
+      framed_logo: !logoStandsOut(look.color.head.ground, config?.emailLogo?.tones),
       social_accounts: socialAccounts(config?.event?.social),
       site_date: values.event_details && isCalendarDate(firstDay)
         ? monthAndDay(new Date(`${firstDay}T00:00:00Z`), 'UTC', readFrame(source.html)?.language)

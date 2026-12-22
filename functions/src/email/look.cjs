@@ -4,6 +4,7 @@ require('shared/presetRemaps');
 const {
   THEME_FONT_STACKS,
   contrastRatio,
+  hexToRgb,
   relativeLuminance,
   resolveFontRoles,
   resolveMode,
@@ -20,12 +21,16 @@ const {
 const WHITE = [255, 255, 255];
 const BLACK = [0, 0, 0];
 const TEXT_CONTRAST = 4.5;
-// Below this a filled button or header is hard to tell from the card.
-const FILL_CONTRAST = 1.5;
+// Mail apps that force a dark mode turn dark text light. They darken a light
+// ground with it, but leave a middle one, so dark text gets only a light ground.
+const LIGHT_GROUND = 205;
+// A logo keeps this much contrast with a ground it sits on directly.
+const LOGO_CONTRAST = 3;
 // Below this a tinted ground looks white.
 const TINT_CONTRAST = 1.08;
 
 const isRgb = (rgb) => Array.isArray(rgb);
+const brightness = ([r, g, b]) => (r * 299 + g * 587 + b * 114) / 1000;
 const mix = (from, to, share) => from.map((channel, i) => Math.round(channel + (to[i] - channel) * share));
 
 /** The first candidate that reads on the ground, else black or white. One of those two always holds 4.5:1. */
@@ -50,7 +55,8 @@ function emailLook(theme) {
     .find((rgb) => relativeLuminance(rgb) >= 0.75 && contrastRatio(rgb, WHITE) >= TINT_CONTRAST)
     ?? [0.1, 0.2, 0.35, 0.5].map((share) => mix(WHITE, brand, share)).find((rgb) => contrastRatio(rgb, WHITE) >= TINT_CONTRAST)
     ?? mix(WHITE, ink, 0.08);
-  const fill = (rgb, ground) => (contrastRatio(rgb, ground) >= FILL_CONTRAST ? rgb : solid);
+  const takesWhite = (rgb) => contrastRatio(rgb, WHITE) >= TEXT_CONTRAST;
+  const band = takesWhite(brand) || brightness(brand) >= LIGHT_GROUND ? brand : solid;
 
   /** The colors of text on one ground. */
   const on = (ground) => ({
@@ -60,21 +66,21 @@ function emailLook(theme) {
     muted: textOn(ground, [mix(ink, ground, 0.3), ink]),
   });
   const block = (ground, lead) => ({ ground, text: textOn(ground, [ink]), lead: textOn(ground, lead) });
-  const button = (ground) => ({ ground, text: textOn(ground, mode === 'dark' ? [ink] : [WHITE, ink]) });
+  const button = (ground) => ({ ground, text: WHITE });
 
   const looks = {
     color: {
-      head: { ground: brand, text: textOn(brand, [WHITE, ink]) },
+      head: { ground: band, text: textOn(band, [WHITE, ink]) },
       body: on(WHITE),
       date: block(tint, [solid, ink]),
-      button: button(fill(accent, WHITE)),
+      button: button(takesWhite(accent) ? accent : ink),
       foot: on(ink),
     },
     picture: {
       head: { ground: WHITE, text: solid },
       body: on(WHITE),
-      date: { ...block(brand, [accent, WHITE, ink]), text: textOn(brand, [WHITE, ink]) },
-      button: button(fill(brand, WHITE)),
+      date: { ...block(band, [accent, WHITE, ink]), text: textOn(band, [WHITE, ink]) },
+      button: button(solid),
       foot: on(tint),
     },
     ticket: {
@@ -83,7 +89,7 @@ function emailLook(theme) {
       card: on(WHITE),
       date: block(tint, [solid, ink]),
       button: button(ink),
-      foot: on(brand),
+      foot: on(band),
       rule: mix(tint, ink, 0.25),
     },
     plain: {
@@ -102,9 +108,18 @@ function emailLook(theme) {
   };
 }
 
+/** Whether a logo reads on a ground with no frame. A logo with no `tones` is not known to. */
+function logoStandsOut(ground, tones) {
+  if (!Array.isArray(tones)) return false;
+  if (tones.length === 0) return true;
+  const level = relativeLuminance(hexToRgb(ground));
+  const [darkest, lightest] = tones;
+  return (darkest + 0.05) / (level + 0.05) >= LOGO_CONTRAST || (level + 0.05) / (lightest + 0.05) >= LOGO_CONTRAST;
+}
+
 function toHex(value) {
   if (isRgb(value)) return rgbToHex(value);
   return Object.fromEntries(Object.entries(value).map(([key, part]) => [key, toHex(part)]));
 }
 
-module.exports = { emailLook };
+module.exports = { emailLook, logoStandsOut };

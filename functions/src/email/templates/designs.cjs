@@ -14,6 +14,9 @@
  * new template needs nothing extra. Tokens stay unrendered here, as in
  * layout.cjs; colors come from look.cjs.
  *
+ * `title` in a template is the heading of a designed email whose subject
+ * would only repeat its first sentence. Without it the subject is the heading.
+ *
  * Light only, like layout.cjs: every ground is set as an attribute too, so an
  * app that recolors mail for dark mode changes text and ground together.
  */
@@ -25,6 +28,8 @@ const BODY_RE = /<tr><td style="padding:(?:28px 32px 32px 32px|32px);font-family
 const PREHEADER_RE = /<div style="display:none;[^"]*">([\s\S]*?)<\/div>/;
 // A paragraph that holds one link and nothing else is an email's main action.
 const ACTION_RE = /<p(?: style="[^"]*")?>\s*<a href="([^"]*)"(?: style="[^"]*")?>([^<]*)<\/a>\s*<\/p>/g;
+
+const ASIDE = '<!--aside-->';
 
 /** The parts of a document wrap() wrote, or null for any other document. */
 function readFrame(html) {
@@ -38,7 +43,7 @@ const table = (content, attributes = 'width="100%"') =>
 const row = (ground, padding, content) =>
   `<tr><td class="side" bgcolor="${ground}" style="background-color:${ground};padding:${padding};">${content}</td></tr>`;
 
-function build({ design, look, source, subject, notice, values, escapeHtml }) {
+function build({ design, look, source, title: heading, notice, values, escapeHtml }) {
   const c = look[design];
   const text = `font-family:${look.text}`;
   const body = c.card ?? c.body;
@@ -51,7 +56,7 @@ function build({ design, look, source, subject, notice, values, escapeHtml }) {
     `width="100%" style="margin:4px 0 ${below}px 0;"`,
   );
   const title = (color, size) =>
-    `<h1 style="margin:0;font-family:${look.heading};font-size:${size}px;line-height:1.25;font-weight:bold;color:${color};">${notice ? '{{event_title}}' : escapeHtml(subject)}</h1>`;
+    `<h1 style="margin:0;font-family:${look.heading};font-size:${size}px;line-height:1.25;font-weight:bold;color:${color};">${notice ? '{{event_title}}' : escapeHtml(heading)}</h1>`;
   const dateBlock = (month, day, lines, below = 20) => table(
     `<tr><td width="66" align="center" valign="middle" bgcolor="${c.date.ground}" style="width:66px;background-color:${c.date.ground};padding:9px 0 10px 0;">`
     + `<p style="margin:0;${text};font-size:13px;line-height:1.4;font-weight:bold;color:${c.date.lead};">${month}</p>`
@@ -69,25 +74,33 @@ function build({ design, look, source, subject, notice, values, escapeHtml }) {
     const scale = Math.min(1, 40 / height);
     const [w, h] = [Math.round(width * scale), Math.round(height * scale)];
     const image = `<img src="{{logo_url}}" alt="${wide ? '{{logo_alt}}' : ''}" width="${w}" height="${h}" style="display:block;width:${w}px;height:${h}px;border:0;${text};font-size:15px;font-weight:bold;color:${design === 'color' ? look.color.body.link : c.head.text};">`;
-    // On the band a logo gets its own white ground, because its colors are made for a light page.
-    const cell = design === 'color'
-      ? `<td bgcolor="#ffffff" style="background-color:#ffffff;padding:6px;">${image}</td>`
+    const cell = design === 'color' && values.framed_logo
+      ? `<td bgcolor="#ffffff" style="background-color:#ffffff;padding:3px;">${image}</td>`
       : `<td>${image}</td>`;
     return table(`<tr>${cell}${wide ? '' : `<td style="padding-left:10px;">${name}</td>`}</tr>`, '');
   };
 
-  /** A shipped or saved body in this design's colors, its first action as a button. */
-  const dress = (html) => {
+  /**
+   * A shipped or saved body in this design's colors, its first action as a
+   * button. `aside` goes above that button, outside a conditional that holds
+   * it, or to the end of a body with no action.
+   */
+  const dress = (html, aside = '') => {
     let done = false;
-    return html
+    const isAction = ([, href, label]) => c.button && href !== label;
+    const first = [...html.matchAll(ACTION_RE)].find(isAction)?.index ?? html.length;
+    const open = html.lastIndexOf('{{#if', first);
+    const at = open > html.lastIndexOf('{{/if}}', first) ? open : first;
+    return (html.slice(0, at) + (aside && ASIDE) + html.slice(at))
       .replace(ACTION_RE, (whole, href, label) => {
-        if (done || !c.button || href === label) return whole;
+        if (done || !isAction([whole, href, label])) return whole;
         done = true;
         return button(href, label);
       })
       .replace(/<p>/g, '<p style="margin:0 0 16px 0;">')
       .replace(/<a href="([^"]*)">/g, `<a href="$1" style="color:${body.link};text-decoration:underline;">`)
-      .replace(/color:#(?:555555|676767|777777)/g, `color:${body.muted}`);
+      .replace(/color:#(?:555555|676767|777777)/g, `color:${body.muted}`)
+      .replace(ASIDE, () => aside);
   };
 
   const paragraph = (content, color, margin = '0 0 18px 0') =>
@@ -101,7 +114,7 @@ function build({ design, look, source, subject, notice, values, escapeHtml }) {
     link('{{cancel_url}}', notice.cancel, color),
   ])}</p>`;
   const siteDate = () => (values.site_date
-    ? dateBlock(values.site_date.month, values.site_date.day, '<strong>{{event_dates}}</strong>{{#if venue_name}}<br>{{venue_name}}{{/if}}', 0)
+    ? dateBlock(values.site_date.month, values.site_date.day, `<strong>{{event_dates}}</strong>${values.venue_name ? '<br>{{venue_name}}' : ''}`)
     : '');
 
   const rows = [];
@@ -135,7 +148,7 @@ function build({ design, look, source, subject, notice, values, escapeHtml }) {
       ? paragraph(notice.lead, body.text)
         + dateBlock('{{event_month}}', '{{event_day}}', `<strong>{{event_line}}</strong><br>${where}`)
         + noticeButton() + noticeLinks(body.link)
-      : wrapped(dress(source.body), body.text) + (values.site_date ? `<div style="height:8px;line-height:8px;">&nbsp;</div>${siteDate()}` : '');
+      : wrapped(dress(source.body, siteDate()), body.text);
     if (design === 'color') {
       rows.push(row(c.head.ground, '22px 32px 26px 32px', `${brandRow()}<div style="height:28px;line-height:28px;">&nbsp;</div>${title(c.head.text, 29)}`));
       rows.push(row(c.body.ground, '24px 32px 24px 32px', content));
@@ -190,7 +203,7 @@ function build({ design, look, source, subject, notice, values, escapeHtml }) {
 /**
  * The html source of one email in the chosen design, tokens unrendered.
  *
- * @param {{ choice: string, plain: boolean, look: object, html: string, subject: string,
+ * @param {{ choice: string, plain: boolean, look: object, html: string, title: string,
  *   notice: object|null, values: object, escapeHtml: (value: string) => string }} email
  *   `plain` keeps the structure of a sign-in code; `notice` holds the words of
  *   a small event email (eventNotice.cjs)

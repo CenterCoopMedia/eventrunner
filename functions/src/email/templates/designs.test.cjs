@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { contrastRatio, hexToRgb } = require('shared/theme');
-const { emailLook } = require('../look.cjs');
+const { emailLook, logoStandsOut } = require('../look.cjs');
 const { render } = require('../render.cjs');
 const { renderAttendeeTemplate, spanishTemplateVariant } = require('../attendeeTemplates.cjs');
 const { getDefaultTemplate, listTemplateIds } = require('../templates.cjs');
@@ -117,9 +117,34 @@ test('text holds 4.5:1 on its ground for any brand color, light or dark site', (
   const check = (part, theme) => {
     if (part?.ground) {
       for (const role of ['text', 'link', 'muted', 'lead']) {
+        // Dark text sits only on a ground light enough that a forced dark mode darkens it too.
+        if (part[role] && contrastRatio(hexToRgb(part.ground), [255, 255, 255]) < 4.5) {
+          const [r, g, b] = hexToRgb(part.ground);
+          assert.ok((r * 299 + g * 587 + b * 114) / 1000 >= 205, `ground ${JSON.stringify([part, theme])}`);
+        }
         if (part[role]) assert.ok(contrastRatio(hexToRgb(part[role]), hexToRgb(part.ground)) >= 4.5, `${role} ${JSON.stringify([part, theme])}`);
       }
     } else if (part && typeof part === 'object') Object.values(part).forEach((next) => check(next, theme));
   };
   for (const theme of themes) check(emailLook(theme), theme);
+});
+
+test('the site date goes above the first button, outside a conditional that can drop it', () => {
+  const html = (id, tokenValues) => render({ template: getDefaultTemplate(id), config: config('color'), tokenValues }).html;
+  const order = html('ticket.order_confirmation', { order_reference: 'A7K2M9', ticket_count: '1', total_amount: '$5.00', cta_url: 'https://events.example.org/o' });
+  assert.match(order, /<h1[^>]*>Thank you for your order<\/h1>[\s\S]*A7K2M9[\s\S]*Main Hall[\s\S]*style="display:block;padding[\s\S]*Each attendee/);
+  for (const id of ['ticket.get_ticket', 'feedback.confirmation']) assert.match(html(id, { first_name: 'Ada', cta_url: '' }), /Main Hall/, id);
+});
+
+test('a logo gets a frame on the band only when it would not stand out there', () => {
+  const framed = (tones) => render({
+    template: getDefaultTemplate('ticket.order_confirmation'),
+    config: { ...config('color', { colors: { primary: '#0f5c4a' } }), emailLogo: { path: 'branding/a/_sizes/1/email.png', width: 112, height: 112, ...(tones ? { tones } : {}) }, tierA: { storageBucket: 'b' } },
+  }).html.includes('padding:3px;');
+  assert.equal(framed([]), false);
+  assert.equal(framed([0.8, 1]), false);
+  assert.equal(framed([0.01, 0.05]), true);
+  assert.equal(framed([0.01, 1]), true);
+  assert.equal(framed(null), true);
+  assert.equal(logoStandsOut('#ffffff', [0, 0.2]), true);
 });

@@ -3,9 +3,10 @@
 const { buildGlobalTokens, formatEventDates, render } = require('./render.cjs');
 const { TEXT_FOOTER_ES, codeHtml, wrap } = require('./templates/layout.cjs');
 
-function spanish({ subject, html, text, preheader = '' }) {
+function spanish({ subject, title, html, text, preheader = '' }) {
   return {
     subject,
+    title,
     html: wrap(html.join('\n'), { language: 'es', preheader }),
     text: [...text, '', TEXT_FOOTER_ES].join('\n'),
   };
@@ -77,6 +78,7 @@ const SPANISH = {
   }),
   'ticket.order_confirmation': spanish({
     subject: 'Tu pedido de entradas para {{event_name}}',
+    title: 'Gracias por tu pedido',
     html: [
       '<p>Tu pedido para {{event_name}} está confirmado.</p>',
       '<p>Pedido: {{order_reference}}<br>Entradas: {{ticket_count}}{{#if add_ons}}<br>Extras: {{add_ons}}{{/if}}<br>Total: {{total_amount}}</p>',

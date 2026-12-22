@@ -15,6 +15,7 @@ const sharp = require('sharp');
 const {
   createImageSizesHandler,
   createImageSizesCleanupHandler,
+  renderEmailCopy,
   renderImageSizes,
   sniffImageType,
   internals: { MAX_SOURCE_BYTES, MAX_INPUT_PIXELS, SIZE_CACHE_CONTROL },
@@ -291,7 +292,7 @@ test('a branding upload also gets a small PNG email copy, listed in its manifest
   assert.equal(meta.format, 'png');
   assert.equal(meta.height, 112);
   const manifest = JSON.parse(bucket.objects.get('branding/abc123/_sizes/manifest.json').buffer.toString('utf8'));
-  assert.deepEqual(manifest.email, { path: emailPath, width: meta.width, height: 112, bytes: saved.buffer.length });
+  assert.deepEqual(manifest.email, { path: emailPath, width: meta.width, height: 112, bytes: saved.buffer.length, tones: [] });
 });
 
 test('a small original gets a ready manifest with no copies', async () => {
@@ -561,4 +562,12 @@ test('buildHandlers deploys nothing when no bucket is configured', () => {
     process.env = saved;
     delete require.cache[require.resolve('./imageSizes.cjs')];
   }
+});
+
+test('an email copy records how light a logo with clear pixels is, and nothing for one with its own ground', async () => {
+  const dark = { input: { create: { width: 100, height: 100, channels: 4, background: { r: 10, g: 20, b: 30, alpha: 1 } } }, left: 50, top: 50 };
+  const logo = (alpha) => sharp({ create: { width: 200, height: 200, channels: 4, background: { r: 255, g: 255, b: 255, alpha } } }).composite([dark]).png().toBuffer();
+  assert.deepEqual((await renderEmailCopy(await logo(1))).tones, []);
+  const [darkest, lightest] = (await renderEmailCopy(await logo(0))).tones;
+  assert.ok(darkest < 0.02 && lightest < 0.02);
 });

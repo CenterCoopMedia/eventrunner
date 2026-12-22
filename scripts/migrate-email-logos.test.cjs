@@ -55,7 +55,7 @@ test('adds an email copy to every ready branding upload, and touches nothing els
   ].sort());
   const manifest = JSON.parse(objects.get(manifestPath(MARK)).toString('utf8'));
   assert.deepEqual(manifest.sizes, [{ target: 320 }]);
-  assert.deepEqual(manifest.email, { path: 'branding/def456/_sizes/9/email.png', width: 112, height: 112, bytes: result.logoBytes });
+  assert.deepEqual(manifest.email, { path: 'branding/def456/_sizes/9/email.png', width: 112, height: 112, bytes: result.logoBytes, tones: [] });
   assert.ok(saves.every((save) => save.options.metadata.metadata.imageSizeOf));
 
   // A second run only reads.

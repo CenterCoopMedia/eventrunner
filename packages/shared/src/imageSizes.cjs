@@ -110,6 +110,16 @@ function imageSizeCopyPath(path, generation, width) {
   return `${paths.prefix}${generation}/${width}.webp`;
 }
 
+/**
+ * How light the email copy of a logo is, so an email knows which grounds it
+ * stands out on: the luminance of its darkest and lightest parts, or an empty
+ * list for a logo with no clear pixels, which brings its own ground.
+ */
+function isTones(tones) {
+  return Array.isArray(tones) && (tones.length === 0 || tones.length === 2)
+    && tones.every((tone) => typeof tone === 'number' && tone >= 0 && tone <= 1);
+}
+
 function positiveInteger(value) {
   return Number.isInteger(value) && value > 0;
 }
@@ -151,7 +161,7 @@ function readImageSizeManifest(path, manifest) {
   const emailPath = imageEmailCopyPath(path, generation);
   const emailCopy = emailPath && email && email.path === emailPath
     && positiveInteger(email.width) && positiveInteger(email.height)
-    ? { path: emailPath, width: email.width, height: email.height }
+    ? { path: emailPath, width: email.width, height: email.height, ...(isTones(email.tones) ? { tones: email.tones } : {}) }
     : null;
   return {
     generation,
