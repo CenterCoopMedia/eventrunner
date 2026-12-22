@@ -52,7 +52,6 @@ test('kit: the schedule PDF uses these same functions, not copies', () => {
     'hexToRgb01',
     'resolveThemeColors',
     'resolveBranding',
-    'fitText',
     'canEncode',
     'sanitizeForFont',
   ]) {

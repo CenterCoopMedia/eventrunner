@@ -54,7 +54,7 @@ function session(id, overrides) {
 }
 
 // Day one overflows onto a continuation page; day two has no sessions;
-// day three uses the id as its label. Titles cover fitText (a long title)
+// day three uses the id as its label. Titles cover wrapping (a long title)
 // and sanitizeForFont (Latin-1, accented Latin past Latin-1, CJK only).
 const SESSIONS = [
   session('s-long', {

@@ -15,19 +15,18 @@
  *   - day grouping from `config/event.days[]`, arbitrary length (not the
  *     fixed two-bucket structure) — an event with 1 day or 7 days groups
  *     the same way
- *   - `fitText` binary search ports as-is (now in `../pdf/kit.cjs`): given
- *     a width-measuring function, find the largest font size (bounded above
- *     and below) whose rendered width still fits, same contract as the
- *     reference implementation's per-block font measurement
+ *   - text wraps inside its own column (`wrapText` in `../pdf/kit.cjs`), and
+ *     a row is as tall as its tallest column
  *
  * Layout is one page per configured day (continuation pages when a day's
  * sessions overflow one page), each session printed as time range, room,
- * title (size-fit to the column width), then speaker names when resolved.
+ * title, then speaker names when resolved. A session never splits across two
+ * pages.
  *
  * Library choice: `pdf-lib` — pure JS, no native deps (no libcairo/canvas
  * toolchain to keep working across every client's Cloud Functions runtime),
  * synchronous-enough standard-font metrics (no network fetch), and a
- * document builder that fitText's binary search plugs into directly via
+ * document builder that wrapText measures with directly via
  * `PDFFont.widthOfTextAtSize`. No spec line names a library, so this is a
  * new judgment call, not a port of the reference's dependency.
  */
@@ -38,7 +37,7 @@ const { sessionPlainTitle } = require('shared/sessionCancelled');
 const { sessionRoom } = require('shared/venue');
 const { requestedContentLanguage } = require('../core/http.cjs');
 const { decideSessionGrant, readGrantContext } = require('../ticketing/resourceAccess.cjs');
-// The theme, branding, fitText and font-safety helpers are shared with the
+// The theme, branding, wrapping and font-safety helpers are shared with the
 // invoice PDF (#209), so they live in one module both documents import.
 const {
   DEFAULT_COLORS,
@@ -46,15 +45,19 @@ const {
   hexToRgb01,
   resolveThemeColors,
   resolveBranding,
-  fitText,
   canEncode,
   sanitizeForFont,
+  wrapText,
 } = require('../pdf/kit.cjs');
 
 const PAGE_SIZE = [612, 792]; // US Letter, points (pdf-lib default unit)
 const MARGIN = 48;
 const HEADER_HEIGHT = 96;
 const ROW_MIN_HEIGHT = 26;
+// Column widths of a session row, each with its gap to the next column.
+const COLUMN_GAP = 10;
+const TIME_WIDTH = 106; // "10:00 AM–10:45 AM" on one line
+const LOCATION_WIDTH = 120;
 const ROW_GAP = 6;
 
 // ------------------------------------------------------------------ pure
@@ -246,7 +249,7 @@ async function buildSchedulePdf({
   const contentWidth = PAGE_SIZE[0] - MARGIN * 2;
 
   // Every piece of free-text config/session/speaker content is sanitized
-  // through its actual drawing font before `drawText`/`fitText` ever see it
+  // through its actual drawing font before `drawText`/`wrapText` ever see it
   // (non-WinAnsi text otherwise 500s the whole endpoint — see
   // sanitizeForFont's doc comment in ../pdf/kit.cjs for the tradeoff).
   const safeBody = (text) => sanitizeForFont(bodyFont, text);
@@ -334,7 +337,7 @@ async function buildSchedulePdf({
     }
 
     for (const session of daySessions) {
-      const timeText = formatSessionTime(session); // digits/AM/PM/en-dash only — always WinAnsi-safe
+      const timeText = safeBody(formatSessionTime(session));
       const locationText = safeBody(sessionRoom(event, session));
       const { value: localized } = resolveContentVariant(session, 'session', language, event);
       const titleText = safeBold(
@@ -345,68 +348,45 @@ async function buildSchedulePdf({
       );
       const speakerText = safeBody(resolveSpeakerLine(session?.speakerIds, speakerNamesById));
       const excluded = Array.isArray(onlySessionIds) && excludedSessionIds.has(session.id);
-      const rowHeight = ROW_MIN_HEIGHT + (speakerText ? 13 : 0) + (excluded ? 13 : 0);
-      if (y < MARGIN + (excluded ? rowHeight : ROW_MIN_HEIGHT)) {
+      // Each column wraps its own text, and the row is as tall as the tallest
+      // column, so no text meets the next column or the page edge (#2315).
+      const muted = { font: bodyFont, color: toColor(colors.inkMuted) };
+      const columns = [
+        { x: MARGIN, width: TIME_WIDTH, blocks: [{ text: timeText, size: 10, leading: 13, ...muted }] },
+        { x: MARGIN + TIME_WIDTH, width: LOCATION_WIDTH, blocks: [{ text: locationText, size: 10, leading: 13, ...muted }] },
+        {
+          x: MARGIN + TIME_WIDTH + LOCATION_WIDTH,
+          width: contentWidth - TIME_WIDTH - LOCATION_WIDTH + COLUMN_GAP,
+          blocks: [
+            { text: titleText, size: 12, leading: 15, font: boldFont, color: toColor(colors.ink) },
+            { text: speakerText, size: 9, leading: 13, ...muted },
+            {
+              text: excluded ? (spanish ? 'No incluida con tu entrada' : 'Not included with your ticket') : '',
+              size: 9, leading: 13, ...muted,
+            },
+          ],
+        },
+      ].map(({ x, width, blocks }) => {
+        const lines = blocks.flatMap(({ text, ...style }) => (text
+          ? wrapText({ font: style.font, text, size: style.size, maxWidth: width - COLUMN_GAP }).map((line) => ({ line, ...style }))
+          : []));
+        // The first line sits on the row's own baseline.
+        const drop = lines.slice(1).reduce((sum, { leading }) => sum + leading, 0);
+        return { x, lines, drop };
+      });
+      const drop = Math.max(...columns.map((column) => column.drop));
+      if (y - drop < MARGIN + ROW_MIN_HEIGHT) {
         ({ page, y } = newPage(`${dayLabelOf(day)} (${spanish ? 'continuación' : 'cont.'})`));
       }
-
-      const timeColWidth = 90;
-      const locationColWidth = 110;
-      const titleColX = MARGIN + timeColWidth + locationColWidth;
-      const titleColWidth = contentWidth - timeColWidth - locationColWidth;
-
-      page.drawText(timeText, {
-        x: MARGIN,
-        y,
-        size: 10,
-        font: bodyFont,
-        color: toColor(colors.inkMuted),
-      });
-      if (locationText) {
-        page.drawText(locationText, {
-          x: MARGIN + timeColWidth,
-          y,
-          size: 10,
-          font: bodyFont,
-          color: toColor(colors.inkMuted),
+      for (const { x, lines } of columns) {
+        let lineY = y;
+        lines.forEach(({ line, size, leading, font, color }, index) => {
+          if (index > 0) lineY -= leading;
+          page.drawText(line, { x, y: lineY, size, font, color });
         });
       }
 
-      const fit = fitText({
-        measure: (t, size) => boldFont.widthOfTextAtSize(t, size),
-        text: titleText,
-        maxWidth: titleColWidth,
-        maxSize: 12,
-        minSize: 8,
-      });
-      page.drawText(titleText, {
-        x: titleColX,
-        y,
-        size: fit.size,
-        font: boldFont,
-        color: toColor(colors.ink),
-      });
-
-      if (speakerText) {
-        page.drawText(speakerText, {
-          x: titleColX,
-          y: y - 13,
-          size: 9,
-          font: bodyFont,
-          color: toColor(colors.inkMuted),
-        });
-      }
-      if (excluded) {
-        page.drawText(spanish ? 'No incluida con tu entrada' : 'Not included with your ticket', {
-          x: titleColX,
-          y: y - (speakerText ? 26 : 13),
-          size: 9,
-          font: bodyFont,
-          color: toColor(colors.inkMuted),
-        });
-      }
-
-      y -= rowHeight + ROW_GAP;
+      y -= ROW_MIN_HEIGHT + drop + ROW_GAP;
     }
   }
 
@@ -663,7 +643,6 @@ module.exports = {
     hexToRgb01,
     resolveThemeColors,
     resolveBranding,
-    fitText,
     groupSessionsByDay,
     resolveSpeakerLine,
     deriveApprovedSpeakerName,
