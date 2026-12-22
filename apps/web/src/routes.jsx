@@ -1,3 +1,4 @@
+import { matchPath } from 'react-router';
 import { routePage } from './lib/routePage.jsx';
 import { withAuthGate } from './components/AuthGate.jsx';
 import { withPageBlocks } from './components/blocks/registry.jsx';
@@ -6,6 +7,8 @@ import { loadPresetRemaps } from './lib/presetRemaps.js';
 import { loadSpeakerSnapshot } from './lib/speakerSnapshot.js';
 import { ROUTE_FRAMES } from './components/routeFrames.jsx';
 import { ROUTE_NAMES } from './lib/routeNames.js';
+import { IS_DEMO } from './lib/demoMode.js';
+import { eventAppPath } from './lib/eventPath.js';
 
 // Routes whose page shows a signed-in or a signed-out view. Each waits for
 // auth to answer before the page decides which (#957, components/AuthGate.jsx).
@@ -79,3 +82,11 @@ export const publicRoutes = [
 ];
 
 export const prefetchRoutes = [{ path: '/' }, adminRoute, ...publicRoutes];
+
+// A page served in Spanish waits for its Spanish text (PublicLanguageProvider),
+// so its own code loads beside that text, not after it.
+if (!IS_DEMO && document.documentElement.lang === 'es') {
+  // Null for an address outside this event's mount, which draws no page.
+  const path = eventAppPath(location.pathname);
+  if (path) publicRoutes.find((route) => matchPath(`/${route.path}`, path))?.prefetch();
+}

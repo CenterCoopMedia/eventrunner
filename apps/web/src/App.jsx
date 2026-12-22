@@ -1,7 +1,7 @@
 // The Router wraps the providers in main.jsx (tests use MemoryRouter).
 // ProfileProvider subscribes to the signed-in account inside AuthProvider.
 import { useEffect } from 'react';
-import { matchPath, useLocation, useRoutes, useSearchParams } from 'react-router';
+import { useLocation, useRoutes, useSearchParams } from 'react-router';
 import { EventConfigProvider, useEventConfig } from './contexts/EventConfigContext.jsx';
 import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
 import { ContentProvider, useContent } from './contexts/ContentContext.jsx';
@@ -21,18 +21,10 @@ import { BlockRecoveryContext } from './components/blocks/registry.jsx';
 import { adminRoute, organizerSite, publicRoutes, prefetchRoutes } from './routes.jsx';
 import { installDeferredRoutePrefetch } from './lib/deferredRoutePrefetch.js';
 import { IS_DEMO } from './lib/demoMode.js';
-import { eventAppPath } from './lib/eventPath.js';
 import FieldVitals from './components/FieldVitals.jsx';
 import { primaryActionClass } from './components/controlClasses.js';
 import { needsNetworkDocument } from './lib/offlineRoutes.js';
 import { readSavedPublicBuild } from './lib/savedPublicBuild.js';
-
-// A page served in Spanish waits for its Spanish text (PublicLanguageProvider),
-// so its own code loads beside that text, not after it.
-if (!IS_DEMO && document.documentElement.lang === 'es') {
-  const path = eventAppPath(location.pathname);
-  publicRoutes.find((route) => matchPath(`/${route.path}`, path))?.prefetch();
-}
 
 export function AppRoutes() {
   const { pathname } = useLocation();
