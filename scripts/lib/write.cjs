@@ -149,7 +149,7 @@ async function seedCollection({
     if (decision.action !== 'create' && stored) {
       for (const key of keepStored) {
         if (Object.prototype.hasOwnProperty.call(stored, key)) fields[key] = stored[key];
-        else delete fields[key];
+        else if (key !== 'visible') delete fields[key];
       }
     }
     await store.writeDraft({
