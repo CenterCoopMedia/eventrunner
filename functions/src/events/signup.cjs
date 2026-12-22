@@ -56,8 +56,6 @@ const SIGNUPS = 'event_signups';
 const TOTALS = 'event_signup_totals';
 const RATE_LIMITS = 'event_signup_rate_limits';
 const MAX_NAME_LENGTH = 120;
-// Four days of requests at the address limit.
-const MAX_SUBMISSIONS = 20;
 // A newsroom or a class can sign up from one network, so that limit is
 // generous. The address limit is what protects a stranger's inbox.
 const NETWORK_LIMIT = Object.freeze({ max: 30, windowMs: 15 * 60 * 1000 });
@@ -134,7 +132,9 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
 
     if (handled && !registered) return found(stored);
 
-    const kept = handled ? submissions : [...submissions, { key: submissionKey, full: state === 'full' }].slice(-MAX_SUBMISSIONS);
+    // Every key is kept: the address limit lets five in a day. A repeat that
+    // succeeds after the event had room again counts as handled from then on.
+    const kept = [...submissions.filter(({ key }) => key !== submissionKey), { key: submissionKey, full: state === 'full' }];
     const record = registered ? { ...stored, submissions: kept } : {
       eventId,
       name,

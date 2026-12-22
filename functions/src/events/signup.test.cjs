@@ -223,6 +223,21 @@ test('cancel needs a press, gives the place back once and frees it for another p
   assert.equal(site.registered(), 1);
 });
 
+test('a refused request that is repeated after the event has room answers like a first sign-up from then on', async () => {
+  const site = setup({ event: { capacity: 1 } });
+  await site.signUp();
+  const [holder, stranger] = [{ submissionKey: 'key-00000002' }, { submissionKey: 'key-00000003', email: 'bo@example.org' }];
+  for (const body of [holder, stranger]) assert.equal((await site.signUp(body)).statusCode, 409);
+  await site.db.collection('cmsEvents').doc('webinar').update({ capacity: 5 });
+  site.at(NOW + ADDRESS_LIMIT.windowMs);
+  for (let i = 0; i < ADDRESS_LIMIT.max + 2; i += 1) {
+    const [a, b] = [await site.signUp(holder), await site.signUp(stranger)];
+    assert.deepEqual([a.statusCode, a.body], [b.statusCode, b.body], `repeat ${i}`);
+    assert.equal(a.statusCode, 200);
+  }
+  assert.equal(site.registered(), 2);
+});
+
 test('a late copy of any handled request does not undo a cancellation', async () => {
   const site = setup();
   await site.signUp();
