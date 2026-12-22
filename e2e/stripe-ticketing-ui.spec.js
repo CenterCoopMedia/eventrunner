@@ -221,6 +221,14 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     // screen, over no part of the footer at the end of the page.
     const bar = page.locator('.ticket-buy-bar');
     await expect(bar).toContainText('$25');
+    // Large text wraps the bar. The page then keeps the taller bar's height free.
+    await page.evaluate(() => { document.documentElement.style.fontSize = '32px'; });
+    await expect.poll(async () => {
+      await page.evaluate(() => window.scrollTo(0, 1e6));
+      const [tall, footer] = [await bar.boundingBox(), await page.getByRole('contentinfo').boundingBox()];
+      return tall.height > 100 && footer.y + footer.height <= tall.y + 1;
+    }).toBe(true);
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     for (const end of [0, 1e6]) {
       await page.evaluate((top) => window.scrollTo(0, top), end);
       await expect.poll(async () => { const box = await bar.boundingBox(); return Math.round(box.y + box.height); }).toBe(844);

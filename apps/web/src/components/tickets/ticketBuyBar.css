@@ -21,7 +21,7 @@
     position: fixed;
     z-index: 20;
     inset: auto 0 0;
-    min-height: var(--ticket-buy-bar-height);
+    min-height: var(--ticket-buy-bar-least);
     /* The stage's own gutter: half of its 5% margin, then --space-lg. */
     padding: var(--space-sm) calc(2.5% + var(--space-lg)) var(--ticket-buy-bar-end);
     border-top: 1px solid rgb(var(--rule-strong-rgb));
@@ -32,7 +32,10 @@
      control that the browser scrolls into view on focus. */
   :root:has(.ticket-buy-bar) {
     --ticket-buy-bar-end: max(var(--space-md), env(safe-area-inset-bottom));
-    --ticket-buy-bar-height: calc(3.75rem + var(--ticket-buy-bar-end));
+    --ticket-buy-bar-least: calc(3.75rem + var(--ticket-buy-bar-end));
+    /* The page then sets the measured height, which grows with large text
+       or a narrow screen (reserveBuyBar in Tickets.jsx). */
+    --ticket-buy-bar-height: var(--ticket-buy-bar-least);
     scroll-padding-block-end: calc(var(--ticket-buy-bar-height) + var(--space-md));
   }
 

@@ -51,6 +51,7 @@ import {
 } from '../lib/ticketingDetails.js';
 import { WHOLE_WITHOUT_CENTS, formatTicketMoney } from '../lib/ticketMoney.js';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
+import { observeSize } from '../lib/observeSize.js';
 import { orderLimit, pressedQuantity } from '../lib/ticketQuantity.js';
 import { emailEndingsText, emailMatchesEndings } from 'shared/ticketCommerce';
 
@@ -58,6 +59,18 @@ const EMPTY_CART = 'Choose at least one ticket.';
 const FORM_CHANGED_NOTE = 'The registration questions changed while you were buying. Check the questions below, then continue. Answers to questions that are still asked are kept.';
 const noteClass = 'border-hairline border-rule-hairline bg-surface-alt px-sm py-xs text-caption text-text-primary';
 const savedCheckoutClass = 'border-hairline border-rule-hairline bg-surface-alt p-md';
+
+// Large text or a narrow screen wraps the buy bar, and the page keeps its real
+// height free (ticketBuyBar.css).
+function reserveBuyBar(bar) {
+  const root = document.documentElement.style;
+  const reserve = () => root.setProperty('--ticket-buy-bar-height', `${bar.offsetHeight}px`);
+  const size = observeSize(bar, reserve);
+  return () => {
+    size.disconnect();
+    root.removeProperty('--ticket-buy-bar-height');
+  };
+}
 
 const STEPS = Object.freeze([
   { slug: 'tickets', title: 'Tickets', heading: 'Choose your tickets' },
@@ -805,7 +818,7 @@ export default function Tickets() {
               ) : null}
 
               {step.slug === 'tickets' ? (
-                <div className="ticket-buy-bar">
+                <div ref={reserveBuyBar} className="ticket-buy-bar">
                   <p className="min-w-0">
                     <span className="block text-caption">{count ? `Total for ${countText}` : 'Choose a ticket to continue'}</span>
                     <span className="block font-data text-lead font-semibold tabular-nums">{money(payable)}</span>
