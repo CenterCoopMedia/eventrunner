@@ -132,6 +132,8 @@ const EVENT_EDITABLE_KEYS = Object.freeze([
   'speakerResources',
   'contentLanguages',
   'footerPageGroup',
+  // The pages the light event view includes (public/lightView.cjs).
+  'lightViewPageIds',
   // The overview's dated markers (issue #180). The registration goal sits
   // inside `registration`, which is already editable.
   'milestones',

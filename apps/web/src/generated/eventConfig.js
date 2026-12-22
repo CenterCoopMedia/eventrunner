@@ -129,6 +129,7 @@ export const features = {
   webmcpAdmin: false,
   changeRequests: false,
   socialFeed: false,
+  lightView: false,
   coreWebVitals: false,
 };
 

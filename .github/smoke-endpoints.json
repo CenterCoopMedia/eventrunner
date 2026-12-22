@@ -79,6 +79,7 @@
     "updatesMeta",
     "routeMeta",
     "appIcon",
+    "lightView",
     "reactToSession",
     "logClientError",
     "logWebVitals",

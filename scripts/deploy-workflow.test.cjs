@@ -383,7 +383,7 @@ test('both function rewrites name their region in object form, and the deploy pa
   // us-central1, which routes a non-default-region client at a backend
   // that does not exist there.
   const functionRewrites = firebaseJson.hosting.rewrites.filter((r) => r.function);
-  assert.equal(functionRewrites.length, 4);
+  assert.equal(functionRewrites.length, 5);
   for (const rewrite of functionRewrites) {
     assert.equal(typeof rewrite.function, 'object');
     assert.ok(rewrite.function.functionId);
@@ -393,8 +393,9 @@ test('both function rewrites name their region in object form, and the deploy pa
     functionRewrites.map((r) => r.function.functionId).sort(),
     // emailUnsubscribe answers the signed link in announcement email
     // (issue #490) on the site's own /unsubscribe path. appIcon serves the
-    // manifest's app icons from the live square icon slot (#1696).
-    ['appIcon', 'emailUnsubscribe', 'routeMeta', 'updatesMeta'],
+    // manifest's app icons from the live square icon slot (#1696). lightView
+    // serves the light event view (#578).
+    ['appIcon', 'emailUnsubscribe', 'lightView', 'routeMeta', 'updatesMeta'],
   );
 
   const patch = step('Set the function rewrite regions for this project');

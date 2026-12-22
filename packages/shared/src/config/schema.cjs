@@ -130,6 +130,8 @@ const KNOWN_FEATURE_KEYS = [
   // The private attendee feed (issue #506). Attendee reads and reports also
   // need attendeeDirectory; off by default like every non-core flag.
   'socialFeed',
+  // The light event view at /low-bandwidth (issue #336).
+  'lightView',
 ];
 
 // The approval settings belong to the organizer of one deployment: a
@@ -224,11 +226,14 @@ function validateFooterPageGroup(value, errors) {
   if (value.heading != null && typeof value.heading !== 'string') {
     errors.push('footerPageGroup.heading: must be text or null');
   }
-  const ids = value.pageIds;
+  validatePageIds(value.pageIds, 'footerPageGroup.pageIds', errors);
+}
+
+function validatePageIds(ids, name, errors) {
   if (ids != null && (!Array.isArray(ids)
     || ids.some((id) => typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/u.test(id))
     || new Set(ids).size !== ids.length)) {
-    errors.push('footerPageGroup.pageIds: must list distinct page IDs or be null');
+    errors.push(`${name}: must list distinct page IDs or be null`);
   }
 }
 
@@ -257,6 +262,7 @@ function validateEventConfig(event) {
     errors.push('historicalDemo: must be a boolean or absent');
   }
   validateFooterPageGroup(event.footerPageGroup, errors);
+  validatePageIds(event.lightViewPageIds, 'lightViewPageIds', errors);
   errors.push(...comingSoonPageErrors(event.comingSoonPage));
 
   if (!Array.isArray(event.days)) {
