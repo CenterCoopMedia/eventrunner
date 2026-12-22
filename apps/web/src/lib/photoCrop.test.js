@@ -60,11 +60,13 @@ describe('cropRectangle', () => {
     expect(rect.sHeight).toBe(200);
   });
 
-  it('a panned frame moves the cut with it, and clamps at the edge', () => {
-    const panned = cropRectangle({ ...WIDE, zoom: 1, offsetX: 100, offsetY: 0 });
-    expect(panned.sx).toBe(200);
-    const over = cropRectangle({ ...WIDE, zoom: 1, offsetX: 500, offsetY: 0 });
-    expect(over.sx).toBe(200);
+  it('a picture moved right or down shows and cuts its left or top side, and clamps at the edge', () => {
+    const cut = (more) => cropRectangle({ ...WIDE, zoom: 1, offsetX: 0, offsetY: 0, ...more });
+    expect(cut({ offsetX: 100 }).sx).toBe(0);
+    expect(cut({ offsetX: 500 }).sx).toBe(0);
+    expect(cut({ offsetX: -100 }).sx).toBe(200);
+    expect(cut({ zoom: 2, offsetY: 100 }).sy).toBe(0);
+    expect(cut({ zoom: 2, offsetY: -100 }).sy).toBe(100);
   });
 
   it('a zoomed frame cuts a smaller source region', () => {

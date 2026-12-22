@@ -67,9 +67,10 @@ export function clampOffset(x, y, layout) {
 export function cropRectangle({ imageWidth, imageHeight, viewport, zoom, offsetX, offsetY }) {
   const layout = coverLayout({ imageWidth, imageHeight, viewport, zoom });
   const safe = clampOffset(offsetX, offsetY, layout);
-  // The frame's top-left in drawn-picture pixels.
-  const left = (layout.drawWidth - viewport) / 2 + safe.x;
-  const top = (layout.drawHeight - viewport) / 2 + safe.y;
+  // The frame's top-left in drawn-picture pixels. The offset moves the
+  // picture, so the frame goes the other way across it.
+  const left = (layout.drawWidth - viewport) / 2 - safe.x;
+  const top = (layout.drawHeight - viewport) / 2 - safe.y;
   // …in source-image pixels: divide by the scale the layout drew at.
   const cover = Math.max(viewport / imageWidth, viewport / imageHeight);
   const scale = cover * (Number.isFinite(zoom) && zoom >= 1 ? zoom : 1);

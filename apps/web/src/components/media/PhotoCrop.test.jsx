@@ -158,6 +158,22 @@ describe('PhotoCrop', () => {
     expect(file.name).toBe('cropped.jpg');
   });
 
+  it.each([['ArrowRight', 0], ['ArrowLeft', 200]])('after %s to the edge, Apply cuts the side that the frame shows', async (key, side) => {
+    const drawImage = vi.fn();
+    HTMLCanvasElement.prototype.getContext = () => ({ drawImage });
+    renderCrop();
+    const box = await screen.findByRole('application');
+    await vi.waitFor(() => expect(box.querySelector('img')).not.toBeNull());
+    for (let index = 0; index < 20; index += 1) fireEvent.keyDown(box, { key });
+    // The frame's left edge on the 400px picture, from where the picture is drawn.
+    const picture = box.querySelector('img');
+    const drawn = parseFloat(picture.style.width);
+    const shown = ((drawn - 224) / 2 - Number(picture.dataset.offsetX)) / (drawn / 400);
+    expect(shown).toBeCloseTo(side, 6);
+    fireEvent.click(screen.getByRole('button', { name: 'Use this crop' }));
+    expect(drawImage.mock.calls[0][1]).toBeCloseTo(shown, 6);
+  });
+
   it('Cancel hands nothing back', () => {
     const { onApply, onCancel } = renderCrop();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
