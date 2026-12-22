@@ -151,6 +151,7 @@ function SetupStep({ steps, index, isOperator, onLegalSaved, headingRef }) {
 export default function AdminSetup() {
   const call = useAdminApi();
   const { isOperator } = useAuth();
+  const organization = useEventConfig().features.events === true;
   const { stepSlug } = useParams();
   const wide = useMediaQuery(ADMIN_DESKTOP_VIEWPORT);
   const [checks, setChecks] = useState(null);
@@ -195,7 +196,7 @@ export default function AdminSetup() {
     if (checks && dropped) checkButton.current?.focus();
   }, [busy, checks]);
 
-  const rows = checks ? joinSetupSteps(checks) : [];
+  const rows = checks ? joinSetupSteps(checks, organization) : [];
   const steps = rows.filter((row) => row.owner === 'you' || row.owner === 'both');
   const hosting = rows.filter((row) => row.owner === 'host');
   if (checks) hosting.push({
@@ -218,7 +219,7 @@ export default function AdminSetup() {
   return (
     <div className="admin-setup flex flex-col gap-md">
       <AdminPageHeader
-        title="Set up your event"
+        title={organization ? 'Set up your site' : 'Set up your event'}
         identifiers={checks ? `${doneCount} of ${steps.length} steps done` : error ? 'The setup could not be checked.' : 'Checking the setup…'}
         description="Finish these steps before you share your site."
         actions={

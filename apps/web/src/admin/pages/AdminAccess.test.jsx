@@ -31,13 +31,13 @@ vi.mock('../../contexts/AuthContext.jsx', () => ({
 const EVENT_ZONE = 'America/Los_Angeles';
 vi.mock('../../contexts/EventConfigContext.jsx', async (actual) => ({
   ...await actual(),
-  useEventConfig: () => ({ eventConfig: { timezone: EVENT_ZONE } }),
+  useEventConfig: () => ({ eventConfig: { timezone: EVENT_ZONE }, features: {} }),
 }));
 
 import AdminAccess, { describeChange, describeResult, nextEndReloadDelay } from './AdminAccess.jsx';
 import { formatEndTime } from '../components/AdminAccessList.jsx';
 import { splitEventDateTime } from '../../lib/eventDateTime.js';
-import { TIER_SCOPE } from '../AdminLayout.jsx';
+import { tierScope } from '../AdminLayout.jsx';
 import { noteAdminWrite } from '../adminWriteClock.js';
 
 // The account list has its own region; every other region is a confirmation.
@@ -160,9 +160,9 @@ describe('AdminAccess', () => {
 
   it('names each tier’s sections in the rail’s own words, Event included, and never “deployment settings”', async () => {
     const { container } = await renderPage();
-    expect(container.textContent).toContain(`Staff can manage ${TIER_SCOPE.staff}.`);
-    expect(TIER_SCOPE.staff).toContain('Event');
-    expect(container.textContent).toContain(`Operators can manage ${TIER_SCOPE.operatorOnly}.`);
+    expect(container.textContent).toContain(`Staff can manage ${tierScope().staff}.`);
+    expect(tierScope().staff).toContain('Event');
+    expect(container.textContent).toContain(`Operators can manage ${tierScope().operatorOnly}.`);
     expect(container.textContent).not.toMatch(/deployment settings/);
   });
 
@@ -177,7 +177,7 @@ describe('AdminAccess', () => {
     // Nothing was sent yet: the change waits on the surface.
     expect(setCalls()).toHaveLength(0);
     const surface = screen.getByRole('region', { name: 'Grant staff access to new.desk@example.org' });
-    expect(surface.textContent).toContain(`run ${TIER_SCOPE.staff}`);
+    expect(surface.textContent).toContain(`run ${tierScope().staff}`);
     // Focus moved to the surface, so a keyboard reader lands on the question.
     expect(document.activeElement).toBe(surface);
 
@@ -282,7 +282,7 @@ describe('AdminAccess', () => {
     fireEvent.click(trigger);
 
     const surface = screen.getByRole('region', { name: 'Change desk@example.org to operator' });
-    expect(surface.textContent).toContain(`gains ${TIER_SCOPE.operatorOnly}`);
+    expect(surface.textContent).toContain(`gains ${tierScope().operatorOnly}`);
     expect(document.activeElement).toBe(surface);
     fireEvent.click(within(surface).getByRole('button', { name: 'Change to operator' }));
     await waitFor(() => {
@@ -390,7 +390,7 @@ describe('AdminAccess', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
     const surface = screen.getByRole('region', { name: 'Set staff access for new@example.org' });
     expect(surface.textContent).not.toMatch(/loses|gains/);
-    expect(surface.textContent).toContain(`new@example.org will have staff access to the admin panel at once and can run ${TIER_SCOPE.staff}.`);
+    expect(surface.textContent).toContain(`new@example.org will have staff access to the admin panel at once and can run ${tierScope().staff}.`);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     // One retry action, and it loads the list.
@@ -590,7 +590,7 @@ describe('AdminAccess', () => {
       { tier: 'staff', previousTier: 'operator' },
     ]) {
       const words = describeChange({ email: 'a@example.org', ...change });
-      expect(words.consequence.includes(TIER_SCOPE.staff) || words.consequence.includes(TIER_SCOPE.operatorOnly)).toBe(true);
+      expect(words.consequence.includes(tierScope().staff) || words.consequence.includes(tierScope().operatorOnly)).toBe(true);
     }
     expect(describeResult({ email: 'a@example.org', tier: null, previousTier: 'staff' })).toBe('Access removed for a@example.org.');
     expect(describeResult({ email: 'a@example.org', tier: 'operator', previousTier: null })).toBe('Operator access granted to a@example.org.');
@@ -651,7 +651,7 @@ describe('staff access with an end time', () => {
 
     const surface = screen.getByRole('region', { name: 'Grant staff access to demo@example.org until ' + formatEndTime(ends.toISOString(), EVENT_ZONE) });
     // The scope, the end, and that the end does not make the account read-only.
-    expect(surface.textContent).toContain(`run ${TIER_SCOPE.staff}`);
+    expect(surface.textContent).toContain(`run ${tierScope().staff}`);
     expect(surface.textContent).toContain(`Access ends ${formatEndTime(ends.toISOString(), EVENT_ZONE)}.`);
     expect(surface.textContent).toContain('Until then, staff can edit and publish content. ');
 

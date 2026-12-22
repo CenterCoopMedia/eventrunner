@@ -102,7 +102,10 @@ function stateOf(row, nowMs = Date.now()) {
 export default function AdminAnnouncements() {
   const call = useAdminApi();
   const { showToast } = useToast();
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
+  // The email channel writes to attendees and speakers, whom a site that runs
+  // only small events (ADR 0012) does not have.
+  const organization = features.events === true;
   // The same fallback EventDateTimeField uses, so the list and the form agree.
   const timeZone = isKnownTimeZone(eventConfig?.timezone) ? eventConfig.timezone : 'UTC';
   const [rows, setRows] = useState(null);
@@ -277,11 +280,11 @@ export default function AdminAnnouncements() {
     <div className="admin-communications flex flex-col gap-md">
       <AdminPageHeader
         title="Announcements"
-        description="Choose a site banner or an email to your attendees."
+        description={organization ? 'Show a banner on your site.' : 'Choose a site banner or an email to your attendees.'}
         actions={<Link to="/admin/email-log" className={linkButtonClass}>Open email log</Link>}
       />
 
-      <div className="admin-communications__channels" role="tablist" aria-label="Announcement type" onKeyDown={changeChannelWithKeyboard}>
+      {organization ? null : <div className="admin-communications__channels" role="tablist" aria-label="Announcement type" onKeyDown={changeChannelWithKeyboard}>
         {[['banners', 'Site banners'], ['email', 'Email']].map(([value, label]) => (
           <button
             key={value}
@@ -298,13 +301,12 @@ export default function AdminAnnouncements() {
             {label}
           </button>
         ))}
-      </div>
+      </div>}
 
       {/* Keep both panels mounted so changing channels preserves drafts and email review state. */}
       <div
         id="announcement-panel-banners"
-        role="tabpanel"
-        aria-labelledby="announcement-channel-banners"
+        {...(organization ? null : { role: 'tabpanel', 'aria-labelledby': 'announcement-channel-banners' })}
         className="admin-communications__panel flex flex-col gap-md"
         hidden={channel !== 'banners'}
       >
@@ -412,7 +414,7 @@ export default function AdminAnnouncements() {
         {rows === null ? (
           <AdminLoadingState recover label="Loading announcements…" />
         ) : ordered.length === 0 ? (
-          <AdminEmptyState title="No announcements yet" description="Add a banner to share news with attendees." action={<button type="button" className={secondaryButtonClass} onClick={focusMessage}>Add banner</button>} />
+          <AdminEmptyState title="No announcements yet" description={organization ? 'Add a banner to share news on your site.' : 'Add a banner to share news with attendees.'} action={<button type="button" className={secondaryButtonClass} onClick={focusMessage}>Add banner</button>} />
         ) : (
           <Panel flush>
             <ul>
@@ -451,7 +453,7 @@ export default function AdminAnnouncements() {
         )}
       </div>
 
-      <div
+      {organization ? null : <div
         id="announcement-panel-email"
         role="tabpanel"
         aria-labelledby="announcement-channel-email"
@@ -459,7 +461,7 @@ export default function AdminAnnouncements() {
         hidden={channel !== 'email'}
       >
         <AnnouncementEmailComposer />
-      </div>
+      </div>}
     </div>
   );
 }

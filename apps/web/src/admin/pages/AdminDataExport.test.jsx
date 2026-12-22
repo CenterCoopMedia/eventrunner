@@ -8,6 +8,7 @@ import * as eventPackageCjs from '../../../../../functions/src/admin/eventPackag
 import * as dataExportCjs from '../../../../../functions/src/admin/dataExport.cjs';
 
 let tier = 'staff';
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features: {} }) }));
 vi.mock('../../contexts/AuthContext.jsx', () => ({
   useAuth: () => ({ adminTier: tier, user: { getIdToken: async () => 'id-token' } })
 }));

@@ -58,6 +58,11 @@ const FEATURE_GROUPS = [
   },
 ];
 
+/** The switches that do something on a site that runs only small events (ADR
+ * 0012). Small events itself is not one of them: it decides the kind of site,
+ * and a conference gets a site of its own. */
+const ORGANIZATION_KEYS = new Set(['updates', 'feedbackInbox', 'changeRequests', 'coreWebVitals', 'webmcpPublic', 'webmcpAdmin']);
+
 /** Keep every schema key visible, including features added before their UI copy. */
 export function featureGroupsFor(featureKeys) {
   const groupedKeys = new Set(FEATURE_GROUPS.flatMap((group) => group.keys));
@@ -71,7 +76,6 @@ export function featureGroupsFor(featureKeys) {
   ].filter((group) => group.keys.length > 0);
 }
 
-const VISIBLE_GROUPS = featureGroupsFor(KNOWN_FEATURE_KEYS);
 
 /** The form's id, so the save bar's Save changes submits it. */
 const FORM_ID = 'admin-feature-settings';
@@ -79,7 +83,7 @@ const FORM_ID = 'admin-feature-settings';
 /** A section id from a group title ("Public content" → "public-content"). */
 const sectionId = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-function FeatureChoice({ featureKey, checked, onChange, error }) {
+function FeatureChoice({ featureKey, organization, checked, onChange, error }) {
   // A stable id: What's new links to one switch as /admin/features#feature-<key>.
   const id = `feature-${featureKey}`;
   const choice = FEATURE_CHOICES[featureKey] ?? {
@@ -113,7 +117,7 @@ function FeatureChoice({ featureKey, checked, onChange, error }) {
               {checked ? 'On' : 'Off'}
             </StatusBadge>
           </span>
-          <span id={descriptionId} className="admin-feature-card__description">{featureKey === 'webmcpPublic' ? 'Let connected tools read public event information.' : featureKey === 'webmcpAdmin' ? 'Let connected tools check event setup after an admin signs in.' : choice.hint}</span>
+          <span id={descriptionId} className="admin-feature-card__description">{featureKey === 'webmcpPublic' ? 'Let connected tools read public event information.' : featureKey === 'webmcpAdmin' ? 'Let connected tools check event setup after an admin signs in.' : organization && featureKey === 'feedbackInbox' ? 'Collect feedback from visitors.' : choice.hint}</span>
         </span>
       </label>
       <FieldError id={errorId} message={error} />
@@ -132,6 +136,9 @@ export default function AdminFeatureSettings() {
   const { features, liveFeatures, sources, eventConfig } = useEventConfig();
   const call = useAdminApi();
   const { showToast } = useToast();
+  const organization = features.events === true;
+  const shownKeys = organization ? KNOWN_FEATURE_KEYS.filter((key) => ORGANIZATION_KEYS.has(key)) : KNOWN_FEATURE_KEYS;
+  const groups = featureGroupsFor(shownKeys);
 
   const [form, setForm] = useState(() => toForm(features));
   const [error, setError] = useState(null);
@@ -230,25 +237,25 @@ export default function AdminFeatureSettings() {
     }
   }
 
-  const sections = VISIBLE_GROUPS.map((group) => ({
+  const sections = groups.map((group) => ({
     id: sectionId(group.title),
     label: group.title,
     changed: group.keys.some((key) => changedKeys.includes(key)),
   }));
-  const onCount = KNOWN_FEATURE_KEYS.filter((key) => form[key]).length;
+  const onCount = shownKeys.filter((key) => form[key]).length;
 
   return (
     <EditHold holdKey="config/features">
     <form id={FORM_ID} className="flex flex-col gap-md" onSubmit={submit}>
       <AdminPageHeader
         title="Features"
-        description="Choose what visitors can use on your event site."
+        description={`Choose what visitors can use on your ${organization ? 'site' : 'event site'}.`}
       />
 
       <SettingsLayout label="Feature groups" sections={sections}>
         {/* One sentence from the first frame, so a save result never moves the cards. */}
         <p className="admin-settings-status" role="status">
-          {onCount} of {KNOWN_FEATURE_KEYS.length} features on.{' '}
+          {onCount} of {shownKeys.length} features on.{' '}
           {status || 'Changes take effect after you save.'}
         </p>
         <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
@@ -262,11 +269,11 @@ export default function AdminFeatureSettings() {
           />
         ) : null}
 
-        {VISIBLE_GROUPS.map((group) => (
+        {groups.map((group) => (
           <SettingsSection key={group.title} id={sectionId(group.title)} label={group.title}>
             <Panel
               title={group.title}
-              description={group.description}
+              description={organization && group.title === 'Public content' ? 'What visitors can explore.' : group.description}
               className="admin-feature-group"
               actions={
                 <StatusBadge>
@@ -279,6 +286,7 @@ export default function AdminFeatureSettings() {
                   <FeatureChoice
                     key={key}
                     featureKey={key}
+                    organization={organization}
                     checked={form[key]}
                     onChange={(checked) => setForm((current) => ({ ...current, [key]: checked }))}
                     error={fieldErrors.get(`features.${key}`)}

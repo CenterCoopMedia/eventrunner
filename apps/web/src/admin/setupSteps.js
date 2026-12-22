@@ -12,6 +12,9 @@
 // `owner` is 'you' (the client's admins), 'host' (the Event Runner team), or
 // 'both'. `link.operator` marks a screen only an
 // operator can open, so a staff reader sees the step without a dead link.
+//
+// `organization` holds the words that differ on a site that runs only small
+// events. The server sends no ticketing row for such a site.
 
 export const OWNER_WORDS = Object.freeze({
   you: 'You',
@@ -27,6 +30,10 @@ export const SETUP_STEPS = Object.freeze([
     owner: 'you',
     todo: 'Your event has one operator. Add a second operator, so you keep access if one person leaves or loses their inbox.',
     done: 'Two or more operators manage the event.',
+    organization: {
+      todo: 'Your site has one operator. Add a second operator, so you keep access if one person leaves or loses their inbox.',
+      done: 'Two or more operators manage the site.',
+    },
     link: { to: '/admin/access', label: 'Open Access', operator: true },
   },
   {
@@ -63,6 +70,11 @@ export const SETUP_STEPS = Object.freeze([
     owner: 'both',
     todo: 'The Event Runner team sets up the address your event sends email from and checks it. If you send from your own domain, they tell you exactly what to add. Until this is done, sign-in codes can go to spam.',
     done: 'Your event email is set up and checked.',
+    organization: {
+      title: 'Set up your email',
+      todo: 'The Event Runner team sets up the address your site sends email from and checks it. If you send from your own domain, they tell you exactly what to add. Until this is done, sign-in codes can go to spam.',
+      done: 'Your email is set up and checked.',
+    },
     link: { to: '/admin/settings', label: 'Open Event settings' },
   },
   {
@@ -92,13 +104,14 @@ export const SETUP_STEPS = Object.freeze([
  * never hidden from the client.
  *
  * @param {Array<{ name: string, label: string, state: string }>} checks
+ * @param {boolean} [organization] a site that runs only small events (ADR 0012)
  * @returns {Array<object>} steps, each with `ready: boolean`
  */
-export function joinSetupSteps(checks) {
+export function joinSetupSteps(checks, organization = false) {
   const byName = new Map((Array.isArray(checks) ? checks : []).map((check) => [check.name, check]));
   const known = SETUP_STEPS
     .filter((step) => byName.has(step.id))
-    .map((step) => ({ ...step, ready: byName.get(step.id).state === 'ready' }));
+    .map(({ organization: words, ...step }) => ({ ...step, ...(organization ? words : null), ready: byName.get(step.id).state === 'ready' }));
   const unknown = [...byName.values()]
     .filter((check) => !SETUP_STEPS.some((step) => step.id === check.name))
     .map((check) => ({

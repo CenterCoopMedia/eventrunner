@@ -15,7 +15,7 @@ let eventConfig;
 let liveEventConfig;
 let sources;
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({
-  useEventConfig: () => ({ eventConfig, liveEventConfig, sources }),
+  useEventConfig: () => ({ eventConfig, features: {}, liveEventConfig, sources }),
 }));
 // The real editor rewrites some stored markup on load; this one turns
 // &nbsp; into a space and reports it, as RichTextEditor does.

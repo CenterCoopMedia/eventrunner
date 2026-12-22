@@ -631,7 +631,9 @@ const PUBLISHED = 'Published. The new style is live.';
 const UNDONE = 'Undone. The earlier style is live again.';
 
 export default function AdminBranding() {
-  const { theme, publicTheme, sources, eventConfig } = useEventConfig();
+  const { theme, publicTheme, sources, eventConfig, features } = useEventConfig();
+  // On a site that runs only small events (ADR 0012) the name is the organization's.
+  const own = (words) => (features?.events === true ? words?.replaceAll('event name', 'organization name') : words);
   // The stored config/theme alone, not merged with the build snapshot: what
   // the server compares an opened theme with.
   const storedTheme = sources.theme === 'live' ? publicTheme : null;
@@ -1054,9 +1056,9 @@ export default function AdminBranding() {
                 <SelectField
                   label="Homepage hero shows"
                   value={form.heroLogo || 'off'}
-                  options={HERO_LOGO_OPTIONS}
+                  options={HERO_LOGO_OPTIONS.map((option) => ({ ...option, label: own(option.label) }))}
                   onChange={(value) => setForm((c) => ({ ...c, heroLogo: value }))}
-                  hint="The primary logo, in the hero at the top of the home page. Screen readers and search engines still get the event name."
+                  hint={own('The primary logo, in the hero at the top of the home page. Screen readers and search engines still get the event name.')}
                   error={fieldErrors.get('theme.heroLogo')}
                 />
                 <TextField
@@ -1065,7 +1067,7 @@ export default function AdminBranding() {
                   onChange={(value) => setForm((c) => ({ ...c, logoAlt: value }))}
                   placeholder={eventConfig?.name ?? ''}
                   maxLength={THEME_LOGO_ALT_MAX}
-                  hint="Read aloud to people who use a screen reader. Leave it blank to use the event name."
+                  hint={own('Read aloud to people who use a screen reader. Leave it blank to use the event name.')}
                   error={fieldErrors.get('theme.logoAlt')}
                 />
                 <CheckboxField
@@ -1320,7 +1322,7 @@ export default function AdminBranding() {
                           onChange={(value) => setForm((c) => ({ ...c, headlineAccentWords: value }))}
                           placeholder={accentHeadlines[0]?.trim().split(/\s+/).pop() ?? ''}
                           maxLength={THEME_ACCENT_WORDS_MAX}
-                          hint="Words of the headline to set in the accent, such as two words of your event name. Leave it blank for the last word."
+                          hint={own('Words of the headline to set in the accent, such as two words of your event name. Leave it blank for the last word.')}
                           warning={accentWordsWarning}
                           error={fieldErrors.get('theme.headlineAccentWords')}
                         />
@@ -1489,15 +1491,15 @@ export default function AdminBranding() {
                 </div>
                 <div className="mt-md">
                   <CheckboxField
-                    label="Show a small drawing beside the event name"
-                    hint="Puts the illustration set’s small mark in the header, next to the event name."
+                    label={own('Show a small drawing beside the event name')}
+                    hint={own('Puts the illustration set’s small mark in the header, next to the event name.')}
                     checked={form.nameplateMark}
                     onChange={(nameplateMark) => setForm((current) => ({ ...current, nameplateMark }))}
                   />
                 </div>
                 <div className="mt-sm">
                   <CheckboxField
-                    label="Let the drawing beside the event name move"
+                    label={own('Let the drawing beside the event name move')}
                     hint="The drawing breathes slowly, and a drawing with a tail flicks it once when the page opens and when someone points at the name. Visitors who ask their device for less motion see it still."
                     checked={form.motifMotion}
                     onChange={(motifMotion) => setForm((current) => ({ ...current, motifMotion }))}

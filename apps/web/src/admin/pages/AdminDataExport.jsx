@@ -27,6 +27,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { lateWords, useBusyLate } from '../../components/BusyLabel.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { saveTextFile } from '../downloadFile.js';
 import { PACKAGE_SECTIONS, downloadEventPackage } from '../eventPackage.js';
@@ -44,6 +45,9 @@ import AdminPageHeader from '../components/adminChrome.jsx';
 import AdminIcon from '../components/AdminIcon.jsx';
 
 /** The spreadsheets, in page order. `tier` matches the server's DATASETS. */
+/** The package parts of a site that runs only small events. */
+const ORGANIZATION_PARTS = new Set(['content', 'billing']);
+
 export const SPREADSHEETS = Object.freeze([
   {
     dataset: 'sessions',
@@ -154,13 +158,16 @@ export default function AdminDataExport() {
   const busyRef = useRef(null);
   const [results, setResults] = useState({});
 
-  const [chosen, setChosen] = useState(() => new Set(PACKAGE_SECTIONS.map((section) => section.id)));
+  // A site that runs only small events (ADR 0012) has no records of a conference.
+  const organization = useEventConfig().features.events === true;
+  const parts = PACKAGE_SECTIONS.filter((section) => !organization || ORGANIZATION_PARTS.has(section.id));
+  const [chosen, setChosen] = useState(() => new Set(parts.map((section) => section.id)));
   const [includeStaffNotes, setIncludeStaffNotes] = useState(false);
   const [packageBusy, setPackageBusy] = useState(false);
   const packageBusyRef = useRef(false);
   const [packageResult, setPackageResult] = useState(null);
 
-  const sheets = SPREADSHEETS.filter((sheet) => sheet.tier === 'staff' || isOperator);
+  const sheets = SPREADSHEETS.filter((sheet) => (sheet.tier === 'staff' || isOperator) && (!organization || sheet.dataset === 'invoices'));
 
   async function exportSheet(sheet) {
     if (busyRef.current) return;
@@ -196,7 +203,7 @@ export default function AdminDataExport() {
 
   async function downloadPackage() {
     if (packageBusyRef.current) return;
-    const sections = PACKAGE_SECTIONS.map((section) => section.id).filter((id) => chosen.has(id));
+    const sections = parts.map((section) => section.id).filter((id) => chosen.has(id));
     if (sections.length === 0) {
       setPackageResult({ tone: 'caution', message: 'Choose at least one part to include.' });
       return;
@@ -229,7 +236,7 @@ export default function AdminDataExport() {
     <div className="flex flex-col gap-md">
       <AdminPageHeader
         title="Data export"
-        description="Download spreadsheets or a package of your event’s records."
+        description={organization ? 'Download your invoices or a package of your site’s records.' : 'Download spreadsheets or a package of your event’s records.'}
       />
 
       <Panel
@@ -249,43 +256,47 @@ export default function AdminDataExport() {
           ))}
         </ul>
         <div className="flex flex-col gap-2xs border-admin-rule-hairline border-t-admin-hairline px-md py-sm text-admin-sm text-admin-ink-secondary">
-          <p>Attendees and session pitches export from their own pages, with the page’s filter applied.</p>
-          <div className="flex flex-wrap gap-sm">
-            <Link className={linkButtonClass} to="/admin/attendees">Attendees</Link>
-            <Link className={linkButtonClass} to="/admin/pitches">Session pitches</Link>
-          </div>
+          {organization ? null : (
+            <>
+              <p>Attendees and session pitches export from their own pages, with the page’s filter applied.</p>
+              <div className="flex flex-wrap gap-sm">
+                <Link className={linkButtonClass} to="/admin/attendees">Attendees</Link>
+                <Link className={linkButtonClass} to="/admin/pitches">Session pitches</Link>
+              </div>
+            </>
+          )}
           {isOperator ? null : (
-            <p>An operator exports ticket orders, admissions, and the event data package.</p>
+            <p>{organization ? 'An operator exports the data package.' : 'An operator exports ticket orders, admissions, and the event data package.'}</p>
           )}
         </div>
       </Panel>
 
       {isOperator ? (
         <Panel
-          title="Event data package"
+          title={organization ? 'Data package' : 'Event data package'}
           description="Download published records, including hidden records, in one file. Drafts and uploaded files are not included."
         >
           <div className="flex flex-col gap-md">
-            <fieldset aria-label={`Parts to include (${chosen.size} of ${PACKAGE_SECTIONS.length} chosen)`} className="grid gap-sm md:grid-cols-2">
+            <fieldset aria-label={`Parts to include (${chosen.size} of ${parts.length} chosen)`} className="grid gap-sm md:grid-cols-2">
               <legend className={`${fieldLabelClass} mb-xs tabular-nums`}>
-                Parts to include ({chosen.size} of {PACKAGE_SECTIONS.length} chosen)
+                Parts to include ({chosen.size} of {parts.length} chosen)
               </legend>
-              {PACKAGE_SECTIONS.map((section) => (
+              {parts.map((section) => (
                 <CheckboxField
                   key={section.id}
                   label={section.label}
-                  hint={section.id === 'organizations' ? 'Names, sponsorship levels, websites, and logos.' : section.id === 'materials' ? 'Links to slides and handouts, with their review status.' : section.id === 'content' ? 'Event details, pages, updates, announcements, and images.' : section.hint}
+                  hint={section.id === 'organizations' ? 'Names, sponsorship levels, websites, and logos.' : section.id === 'materials' ? 'Links to slides and handouts, with their review status.' : section.id === 'content' ? (organization ? 'Settings, pages, events, updates, and images.' : 'Event details, pages, updates, announcements, and images.') : section.hint}
                   checked={chosen.has(section.id)}
                   onChange={(on) => toggleSection(section.id, on)}
                 />
               ))}
             </fieldset>
-            <CheckboxField hint="Reviewers’ private notes. Leave this off unless the client asked for them."
+            {organization ? null : <CheckboxField hint="Reviewers’ private notes. Leave this off unless the client asked for them."
               label="Include staff notes on session pitches"
               
               checked={includeStaffNotes}
               onChange={setIncludeStaffNotes}
-            />
+            />}
             <div className="flex flex-col items-start gap-xs">
               <button
                 type="button"
@@ -295,9 +306,9 @@ export default function AdminDataExport() {
                 aria-disabled={packageBusy ? 'true' : undefined}
               >
                 <AdminIcon name="download" />
-                <span>Download event data package</span>
+                <span>{organization ? 'Download data package' : 'Download event data package'}</span>
               </button>
-              <ExportStatus busy={packageBusy} pending="Preparing the event data package…" result={packageResult} />
+              <ExportStatus busy={packageBusy} pending={organization ? 'Preparing the data package…' : 'Preparing the event data package…'} result={packageResult} />
             </div>
           </div>
         </Panel>

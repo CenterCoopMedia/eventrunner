@@ -47,7 +47,7 @@ export default function PlannerFeatureControls({ choices }) {
         : settingsConflict(error, { [`features.${key}`]: label })?.message ?? 'The setting was not saved. Try again.' });
     } finally { pending.current = false; setBusy(false); }
   }
-  return <Panel title="On the event site">
+  return <Panel title={features?.events === true ? 'On your site' : 'On the event site'}>
     <div className="flex flex-col gap-sm">
       {choices.map(({ key, label }) => <Switch key={key} label={label} checked={features?.[key] === true}
         disabled={busy || Object.hasOwn(awaiting, key) || sources?.features !== 'live'} onChange={(value) => change(key, label, value)} />)}

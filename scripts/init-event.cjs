@@ -785,6 +785,7 @@ async function runInit({
   reportReadiness(
     {
       event: effective.event,
+      features: effective.features,
       providers: effective.providers,
       theme: effective.theme,
       bootstrap: effective.bootstrap,
