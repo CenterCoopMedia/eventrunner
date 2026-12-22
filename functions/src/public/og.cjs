@@ -1262,7 +1262,7 @@ function resolveRouteMeta({
   }
   if (!subject) return shell;
 
-  const titled = (name) => (isNonEmptyString(name) ? `${name.trim()} · ${siteName}` : siteName);
+  const titled = (name, site = siteName) => (isNonEmptyString(name) ? `${name.trim()} · ${site}` : site);
   const canonicalPath = subject.kind === 'sponsor'
     ? `/sponsors/${encodeURIComponent(path.slice('/sponsors/'.length))}`
     : path;
@@ -1273,11 +1273,14 @@ function resolveRouteMeta({
     const organizer = buildOrganizerJsonLd({
       organizer: subject.organizer, url: urlOf('/'), publicBase, bucket: config?.tierA?.storageBucket || null,
     });
-    const route = { ...shell, url, noindex: false };
+    // These pages carry the organizer's name. The browser tab does the same
+    // (apps/web/src/lib/useDocumentTitle.js).
+    const site = organizer?.name.trim() ?? siteName;
+    const route = { ...shell, url, noindex: false, siteName: site };
     if (subject.kind === 'events') {
       return {
         ...route,
-        title: path === '/' ? siteName : titled(organizer ? `${organizer.name} events` : 'Events'),
+        title: titled(path === '/' ? null : 'Events', site),
         description: organizer?.description ? excerpt(organizer.description) : eventDescription,
         jsonLd: organizer && { '@context': 'https://schema.org', ...organizer },
       };
@@ -1285,7 +1288,7 @@ function resolveRouteMeta({
     const own = resolveCardImage({ config, publicBase, own: subject.doc.image });
     return {
       ...route,
-      title: titled(subject.doc.title),
+      title: titled(subject.doc.title, site),
       description: smallEventDescription(subject.doc) || eventDescription,
       image: own,
       jsonLd: buildSmallEventJsonLd({ event: subject.doc, url, imageUrl: own?.url, organizer }),

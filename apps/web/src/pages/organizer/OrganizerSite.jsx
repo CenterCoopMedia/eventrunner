@@ -17,6 +17,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { mayHaveSpanish, usePublicContent } from '../../contexts/PublicLanguageProvider.jsx';
 import { useComingSoon } from '../../lib/launchSource.js';
+import { useDocumentSite } from '../../lib/useDocumentTitle.js';
 import { fetchEventList } from '../../lib/organizerEvents.js';
 import { useRouteResult } from '../../lib/routeResult.js';
 import { buildNavItems } from '../../lib/siteNavigation.js';
@@ -114,6 +115,8 @@ export default function OrganizerSite() {
   const slug = matchPath('/events/:slug', pathname)?.params.slug;
   const home = pathname === '/';
   useRouteResult(Boolean(answer));
+  // The server names these pages the same way (functions/src/public/og.cjs).
+  useDocumentSite(answer || failed ? answer?.organizer?.name ?? null : undefined);
 
   if (!answer) {
     return (

@@ -125,11 +125,11 @@ test.describe.serial('an organization site', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Records clinic' })).toBeVisible();
     await expect(page.getByText('Work with a records coach.')).toBeVisible();
     await expect(page.getByRole('heading', { level: 3, name: 'Ada Lin' })).toBeVisible();
-    await expect(page).toHaveTitle(/^Records clinic · /);
+    await expect(page).toHaveTitle(`Records clinic · ${ORGANIZER.name}`);
 
     await page.getByRole('link', { name: 'All events' }).press('Enter');
     await expect(page).toHaveURL(/\/events$/);
-    await expect(page).toHaveTitle(/^Example Press Club events · /);
+    await expect(page).toHaveTitle(`Events · ${ORGANIZER.name}`);
     await expect(page.getByRole('link', { name: 'Example Summit' })).toHaveAttribute('href', SUMMIT.linkUrl);
     await expect(page.getByRole('link', { name: 'Past webinar 25' })).toHaveCount(0);
     const older = page.getByRole('button', { name: 'Show older events' });

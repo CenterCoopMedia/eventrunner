@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 vi.mock('../../components/AnnouncementBanners.jsx', () => ({ default: () => <p>Site banner</p> }));
+import { composeDocumentTitle } from '../../lib/useDocumentTitle.js';
 import OrganizerSite from './OrganizerSite.jsx';
 
 const fetchEventList = vi.fn();
@@ -44,6 +45,28 @@ it('offers another try after a failed load', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
   expect(await screen.findByText('No events are scheduled right now.')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1, name: 'Press Club' })).toBeInTheDocument();
+});
+
+it('names the tab after the organizer, and leaves the served title while the list loads', async () => {
+  let load;
+  fetchEventList.mockReturnValueOnce(new Promise((resolve) => { load = resolve; }));
+  const list = open('/events');
+  expect(composeDocumentTitle('Club site')).toBeUndefined();
+  await act(async () => load(answer()));
+  expect(composeDocumentTitle('Club site')).toBe('Events · Press Club');
+  list.unmount();
+  expect(composeDocumentTitle('Club site')).toBe('Club site');
+
+  fetchEventList.mockResolvedValueOnce(answer({ organizer: null }));
+  const bare = open('/');
+  await screen.findByRole('heading', { level: 1 });
+  expect(composeDocumentTitle('Club site')).toBe('Club site');
+  bare.unmount();
+
+  fetchEventList.mockRejectedValueOnce(new Error('offline'));
+  open('/');
+  await screen.findByRole('button', { name: 'Try again' });
+  expect(composeDocumentTitle('Club site')).toBe('Club site');
 });
 
 it('lists the organization’s own pages in the footer, and no conference page', async () => {
