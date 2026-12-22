@@ -61,7 +61,7 @@ export default function TicketingConfirmation({ title, children, confirmLabel, o
   // events to the opener's React parents, and a dialog opened from inside a
   // page form or a side panel must not submit the form or close the panel.
   return (
-    <dialog ref={dialogRef} className="ticketing-confirmation w-full max-w-2xl rounded-admin-panel border-admin-strong border-admin-rule-strong bg-admin-ground-raised p-md font-admin-ui text-admin-base text-admin-ink" aria-labelledby={headingId} aria-describedby={bodyId} onKeyDown={wrapTab} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); if (!busy) onClose(); }}>
+    <dialog ref={dialogRef} className="ticketing-confirmation max-w-2xl rounded-admin-panel border-admin-strong border-admin-rule-strong bg-admin-ground-raised p-md font-admin-ui text-admin-base text-admin-ink" aria-labelledby={headingId} aria-describedby={bodyId} onKeyDown={wrapTab} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); if (!busy) onClose(); }}>
       <form className="space-y-md" onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); if (!busy) onConfirm(); }}>
         <h2 id={headingId} ref={headingRef} tabIndex={-1} className="text-admin-xl font-bold">{title}</h2>
         <div id={bodyId} className="space-y-sm">{children}</div>
