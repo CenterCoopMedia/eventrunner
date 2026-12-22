@@ -59,24 +59,18 @@
   --look-type-6-rgb: var(--color-text-secondary-rgb);
 }
 
-/* ---- Page grounds. Paper is drawn in index.css. Both sit behind the page
-   on the same overlay, never take the pointer and hold no content. */
-:root[data-texture='parchment'] .page-surface::before,
-:root[data-texture='grid'] .page-surface::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-:root[data-texture='parchment'] .page-surface::before {
+/* ---- Page grounds. Paper is drawn in index.css. All are the background of
+   the page itself, so they stay behind the content. */
+:root[data-texture='parchment'] .page-surface {
+  /* The grain tile is black noise. The page color over it leaves the mode's
+     grain strength showing. */
+  --look-grain-veil: rgb(var(--color-surface-rgb) / calc(1 - var(--look-grain-strength)));
   background-image:
+    linear-gradient(var(--look-grain-veil), var(--look-grain-veil)),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 160px 160px;
-  /* The grain tile is black noise; the layer's opacity is the mode's
-     texture strength. */
-  opacity: var(--look-grain-strength);
+  background-size: auto, 160px 160px;
 }
-:root[data-texture='grid'] .page-surface::before {
+:root[data-texture='grid'] .page-surface {
   background-image:
     linear-gradient(var(--look-grid-line) 1px, transparent 1px),
     linear-gradient(90deg, var(--look-grid-line) 1px, transparent 1px);
