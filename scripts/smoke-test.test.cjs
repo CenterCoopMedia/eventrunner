@@ -227,8 +227,34 @@ test('persistent 500s time out naming only endpoints never ready', { timeout: 50
   assert.equal(counts.get('/emailDeliveryWebhook'), 1);
   assert.ok(!requests.includes('GET /public'), 'no checks run after readiness times out');
   assert.deepEqual(console.log.mock.calls.map(({ arguments: [line] }) => line), [
+    'smoke-test: getSentEmail was not ready at first (500 x13); still not ready after 0.3 s',
+    'smoke-test: sendOtpCode was not ready at first (503 x13); still not ready after 0.3 s',
     `FAIL 500  ${base}/getSentEmail`,
     `FAIL 503  ${base}/sendOtpCode`,
+  ]);
+});
+
+test('a late endpoint is named with its answers and the time it took', async (t) => {
+  const base = 'https://smoke.example.test';
+  const answers = { '/late': [503, 503, 500, 204, 503], '/ready': [204] };
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const list = answers[new URL(url).pathname] ?? [500];
+    return new Response(null, { status: list.length > 1 ? list.shift() : list[0] });
+  });
+  let clock = 0;
+  const checks = [
+    { url: `${base}/`, method: 'GET' },
+    { url: `${base}/late`, method: 'OPTIONS' },
+    { url: `${base}/ready`, method: 'OPTIONS' },
+  ];
+  assert.equal(await runChecks(checks, { now: () => clock, wait: async (ms) => { clock += ms; } }), 1);
+  assert.deepEqual(console.log.mock.calls.map(({ arguments: [line] }) => line), [
+    'smoke-test: late was not ready at first (503 x2, 500 x1); ready after 6.0 s',
+    `FAIL 500  ${base}/`,
+    `FAIL 503  ${base}/late  late had passed readiness, then failed its one check`,
+    `ok   204  ${base}/ready`,
   ]);
 });
 
@@ -262,7 +288,8 @@ test('HTTP: a real 500 after readiness fails without retrying the check', { time
   assert.equal(counts.get('/getSentEmail'), 2, 'a retry would hide the real 500');
   assert.equal(counts.get('/sendOtpCode'), 2, 'remaining checks still run once');
   assert.equal(counts.get('/public'), 1);
-  assert.ok(console.log.mock.calls.some(({ arguments: [line] }) => line === `FAIL 500  ${base}/getSentEmail`));
+  assert.ok(console.log.mock.calls.some(({ arguments: [line] }) => line
+    === `FAIL 500  ${base}/getSentEmail  getSentEmail had passed readiness, then failed its one check`));
 });
 
 test('buildSmokeUrls composes the Cloud Functions domain per endpoint', () => {

@@ -6,6 +6,8 @@
  *
  * Waits up to 90 seconds for every reviewed function's OPTIONS preflight to
  * return a non-5xx status, then checks each function and the public site once.
+ * It names each function that was not ready at first, its answers and the time
+ * it took.
  * Uses `.github/smoke-endpoints.json` against the deployment's Cloud Functions
  * domain. Browser handlers answer
  * OPTIONS with 204; POST-only webhooks reject it with 405. Also GETs the
@@ -120,6 +122,19 @@ async function probe(url, {
   }
 }
 
+/** The function's name: job log readers hide links, so a URL alone may not show it. */
+function functionName(url) {
+  return new URL(url).pathname.split('/').pop();
+}
+
+/** One line for a function that did not answer its first preflight below 500. */
+function lateLine({ url, answers, readyAt }, elapsedMs) {
+  const seen = [...answers].map(([answer, count]) => `${answer} x${count}`).join(', ');
+  const seconds = ((readyAt ?? elapsedMs) / 1000).toFixed(1);
+  return `smoke-test: ${functionName(url)} was not ready at first (${seen}); `
+    + (readyAt === null ? `still not ready after ${seconds} s` : `ready after ${seconds} s`);
+}
+
 // `now` and `wait` default to the real clock; a test passes a virtual one to
 // prove where the wait ends without a wall-clock limit.
 async function waitForReadiness(urls, {
@@ -131,16 +146,26 @@ async function waitForReadiness(urls, {
   const pending = new Map(urls.map((url) => [url, {
     url, status: null, error: 'readiness deadline reached before first response',
   }]));
-  const deadline = now() + timeoutMs;
+  const start = now();
+  const deadline = start + timeoutMs;
+  const late = new Map();
   while (pending.size > 0 && now() < deadline) {
     // A shared deadline bounds the whole endpoint list, including slow requests.
     const results = await Promise.all([...pending.keys()].map((url) => probe(url, {
       method: 'OPTIONS',
       timeoutMs: Math.min(REQUEST_TIMEOUT_MS, Math.max(1, deadline - now())),
-    })));
-    for (const result of results) {
-      if (result.status !== null && result.status < 500) pending.delete(result.url);
-      else pending.set(result.url, result);
+    }).then((result) => ({ result, at: now() - start }))));
+    for (const { result, at } of results) {
+      if (result.status !== null && result.status < 500) {
+        pending.delete(result.url);
+        if (late.has(result.url)) late.get(result.url).readyAt = at;
+        continue;
+      }
+      pending.set(result.url, result);
+      const entry = late.get(result.url) ?? { url: result.url, answers: new Map(), readyAt: null };
+      const answer = result.status ?? result.error;
+      entry.answers.set(answer, (entry.answers.get(answer) ?? 0) + 1);
+      late.set(result.url, entry);
     }
     if (pending.size > 0) {
       const remaining = deadline - now();
@@ -153,6 +178,7 @@ async function waitForReadiness(urls, {
       await wait(intervalMs);
     }
   }
+  for (const entry of late.values()) console.log(lateLine(entry, now() - start));
   return [...pending.values()];
 }
 
@@ -173,13 +199,17 @@ async function runChecks(checks, readinessOptions) {
   for (const check of checks) {
     // Run each check once after every function has answered a preflight. Only a
     // broken connection is sent again; a real error answer is the result.
-    results.push(await probe(check.url, { ...check, attempts: MAX_ATTEMPTS, wait: readinessOptions?.wait }));
+    const result = await probe(check.url, { ...check, attempts: MAX_ATTEMPTS, wait: readinessOptions?.wait });
+    results.push({ ...result, method: check.method });
   }
 
   const failed = results.filter((r) => !r.ok);
   for (const r of results) {
     const label = r.ok ? 'ok  ' : 'FAIL';
-    console.log(`${label} ${r.status ?? 'ERR'}  ${r.url}${r.error ? `  (${r.error})` : ''}`);
+    // The public site has no readiness phase; every function has passed it here.
+    const ready = !r.ok && r.method === 'OPTIONS'
+      ? `  ${functionName(r.url)} had passed readiness, then failed its one check` : '';
+    console.log(`${label} ${r.status ?? 'ERR'}  ${r.url}${r.error ? `  (${r.error})` : ''}${ready}`);
   }
 
   if (failed.length > 0) {

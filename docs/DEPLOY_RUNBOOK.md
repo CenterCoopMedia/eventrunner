@@ -607,7 +607,9 @@ dispatch this way again for any change. A merge to `main` deploys no client site
   against `https://<EVENT_FIREBASE_REGION>-<EVENT_FIREBASE_PROJECT_ID>.cloudfunctions.net` and GETs
   `EVENT_PUBLIC_URL`. It then reads the live site: `version.json` must name the commit of the run,
   the home page, `/schedule`, `/speakers` and `/admin` must load the app, and `/low-bandwidth` must
-  answer where the home page links to it. It does not sign in.
+  answer where the home page links to it. It does not sign in. The log names each function that was
+  not ready at first, its answers and the time it took. A `FAIL` line that says "had passed
+  readiness" means that the function answered once and then failed its one check.
 - To release one commit to several sites, dispatch the rehearsal site first. Then, while `main` is
   still at that commit, dispatch each client with `after_run: <the rehearsal's run ID>`. Each client
   deploy waits for that run and starts only if it succeeded at the same commit. Any other result
