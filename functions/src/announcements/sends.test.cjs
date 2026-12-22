@@ -1233,6 +1233,8 @@ for (const backend of backends) {
     assert.deepEqual([failed.status, failed.headers['Retry-After'], failed.body.error.code], [503, '60', 'opt-out-not-saved']);
     assert.equal((await row.get()).data().deliveryStatus, undefined, 'the retry is not taken for a repeat');
     assert.equal((await person.get()).exists, true);
+    // Before this answer existed, a lost opt-out left the row like this.
+    await row.update({ deliveryStatus: 'suppressed', deliveryUpdatedAt: new Date(body.ChangedAt).toISOString() });
 
     assert.equal((await report()).status, 200);
     assert.deepEqual([(await person.get()).exists, (await record.get()).exists], [false, true]);

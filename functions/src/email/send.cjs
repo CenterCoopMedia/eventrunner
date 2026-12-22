@@ -718,10 +718,12 @@ function createDeliveryWebhookHandler({ db, provider, now = Date.now, log = cons
       // stream with Postmark unsubscribe handling, issue #490) becomes the
       // application's suppression record too, so the next audience leaves
       // the address out. Transactional rows never write one.
-      // A repeat of an event that is on the row already is skipped: staff may
-      // have restored the address since.
-      const repeated = row.deliveryStatus === 'suppressed' && Date.parse(row.deliveryUpdatedAt) === Date.parse(event.occurredAt);
-      if (event.type === 'suppressed' && row.source === 'announcement' && !repeated) {
+      // A repeat of a saved opt-out is skipped: staff may have restored the
+      // address since. The delivery status cannot tell, because rows from
+      // before `optOutSavedAt` have it for an opt-out that was never saved.
+      const isOptOut = event.type === 'suppressed' && row.source === 'announcement';
+      const repeated = Date.parse(row.optOutSavedAt) === Date.parse(event.occurredAt);
+      if (isOptOut && !repeated) {
         const { recordSuppression, suppressionIdFor } = require('../announcements/suppression.cjs');
         try {
           await recordSuppression({ db, id: suppressionIdFor(event.recipient), via: 'provider', at: Date.parse(event.occurredAt) || undefined });
@@ -746,6 +748,8 @@ function createDeliveryWebhookHandler({ db, provider, now = Date.now, log = cons
         const incomingMs = Date.parse(occurredAt);
         const existingMs = typeof existing === 'string' ? Date.parse(existing) : NaN;
         if (Number.isNaN(incomingMs)) return false;
+        // Also on a row whose delivery status is not older than this event.
+        if (isOptOut && !repeated) tx.update(ref, { optOutSavedAt: occurredAt });
         if (!Number.isNaN(existingMs) && existingMs >= incomingMs) return false;
         tx.update(ref, {
           deliveryStatus: event.type,
