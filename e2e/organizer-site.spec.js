@@ -168,12 +168,12 @@ test.describe.serial('an organization site', () => {
         await expect(name).toBeVisible({ timeout: 150_000 });
 
         if (state === 'full') {
-          await expect(page.getByRole('main').getByRole('status')).toHaveText('This event is full.');
+          await expect(page.locator('.organizer-signup').getByRole('status')).toHaveText('This event is full.');
           await settled('full');
           await name.fill('Bo');
           await page.getByLabel('Email').fill('bo@example.org');
           await page.getByRole('button', { name: 'Email me again' }).press('Enter');
-          await expect(page.getByRole('main').getByRole('status')).toHaveText('This event is full. If you already have a place, look for the link in your email.', { timeout: 30_000 });
+          await expect(page.locator('.organizer-signup').getByRole('status')).toHaveText('This event is full. If you already have a place, look for the link in your email.', { timeout: 30_000 });
           await evidence('full');
           expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
           return;

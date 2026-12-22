@@ -5,6 +5,7 @@ import {
   buildGoogleCalendarUrl,
   buildIcsCalendar,
   buildOutlookCalendarUrl,
+  smallEventCalendar,
   icsFileName,
 } from './calendar.js';
 import { escapeIcsText, foldIcsLine } from 'shared/ics';
@@ -186,5 +187,32 @@ describe('buildOutlookCalendarUrl', () => {
 
   it('returns null when the session time cannot be resolved', () => {
     expect(buildOutlookCalendarUrl(fixtureConfig, { ...fixtureSession, dayId: 'nope' })).toBeNull();
+  });
+});
+
+describe('smallEventCalendar', () => {
+  it('holds the page address, the time and the place, in the file and in both links', () => {
+    const url = 'https://club.example.org/events/clinic';
+    const calendar = smallEventCalendar({
+      title: 'Records, requests', subtitle: 'Bring one.', startsAt: '2027-01-14T19:00:00.000Z', endsAt: '2027-01-14T20:00:00.000Z',
+    }, { url, location: 'Library Hall, 1 Main St' });
+    const google = new URL(calendar.googleUrl).searchParams;
+    expect([google.get('text'), google.get('dates'), google.get('details'), google.get('location')])
+      .toEqual(['Records, requests', '20270114T190000Z/20270114T200000Z', `Bring one.\n\n${url}`, 'Library Hall, 1 Main St']);
+    const outlook = new URL(calendar.outlookUrl).searchParams;
+    expect([outlook.get('startdt'), outlook.get('enddt'), outlook.get('body')])
+      .toEqual(['2027-01-14T19:00:00.000Z', '2027-01-14T20:00:00.000Z', `Bring one.\n\n${url}`]);
+    const lines = calendar.ics(new Date('2027-01-01T00:00:00.000Z')).replaceAll('\r\n ', '').split('\r\n');
+    expect(lines).toEqual(expect.arrayContaining([
+      'DTSTART:20270114T190000Z', 'DTEND:20270114T200000Z', 'SUMMARY:Records\\, requests',
+      `DESCRIPTION:Bring one.\\n\\n${url}`, 'LOCATION:Library Hall\\, 1 Main St', `URL:${url}`,
+    ]));
+  });
+
+  it('keeps one calendar entry for an event in every page language', () => {
+    const uid = (url) => smallEventCalendar({ title: 'Clinic', startsAt: '2027-01-14T19:00:00.000Z', endsAt: '2027-01-14T20:00:00.000Z' }, { url, location: '' })
+      .ics().replaceAll('\r\n ', '').split('\r\n').find((line) => line.startsWith('UID:'));
+    expect(uid('https://club.example.org/events/clinic?lang=es')).toBe(uid('https://club.example.org/events/clinic'));
+    expect(uid('https://club.example.org/events/other')).not.toBe(uid('https://club.example.org/events/clinic'));
   });
 });

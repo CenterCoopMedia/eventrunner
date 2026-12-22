@@ -80,18 +80,75 @@ export function icsFileName(text) {
  * @returns {string | null}
  */
 export function buildGoogleCalendarUrl(eventConfig, session) {
+  const entry = sessionEntry(eventConfig, session);
+  return entry && googleCalendarUrl(entry);
+}
+
+/** A session's title, instants, text and place, or null without a start. */
+function sessionEntry(eventConfig, session) {
   const { start, end } = resolveSessionInstants(eventConfig, session);
   if (!start) return null;
   const venue = eventConfig?.venue;
   const location = [sessionRoom(eventConfig, session), venue?.name, venue?.city].filter(Boolean).join(', ');
+  return { title: session.title, start, end: end || start, details: session.description, location };
+}
+
+function googleCalendarUrl({ title, start, end, details, location }) {
   const params = new URLSearchParams({
     action: 'TEMPLATE',
-    text: session.title || '',
-    dates: `${toIcsUtc(start)}/${toIcsUtc(end || start)}`,
+    text: title || '',
+    dates: `${toIcsUtc(start)}/${toIcsUtc(end)}`,
   });
-  if (session.description) params.set('details', session.description);
+  if (details) params.set('details', details);
   if (location) params.set('location', location);
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+function outlookCalendarUrl({ title, start, end, details, location }) {
+  const params = new URLSearchParams({
+    path: '/calendar/action/compose',
+    rru: 'addevent',
+    subject: title || '',
+    startdt: start.toISOString(),
+    enddt: end.toISOString(),
+  });
+  if (details) params.set('body', details);
+  if (location) params.set('location', location);
+  return `https://outlook.live.com/calendar/0/deeplink/compose?${params.toString()}`;
+}
+
+/**
+ * The calendar links and file of a small event's public page. They hold the
+ * page's address and never the meeting link, which this page does not have.
+ * The file's UID differs from the one in the sign-up email
+ * (functions/src/events/eventEmail.cjs), so it cannot replace that entry and
+ * lose the meeting link in it.
+ *
+ * @param {{ title: string, subtitle?: string|null, startsAt: string, endsAt: string }} event
+ * @param {{ url: string, location: string }} page
+ */
+export function smallEventCalendar(event, { url, location }) {
+  const entry = {
+    title: event.title, start: new Date(event.startsAt), end: new Date(event.endsAt), location,
+    details: [event.subtitle, url].filter(Boolean).join('\n\n'),
+  };
+  return {
+    googleUrl: googleCalendarUrl(entry),
+    outlookUrl: outlookCalendarUrl(entry),
+    ics: (now = new Date()) => icsDocument(event.title, [
+      'BEGIN:VEVENT',
+      // Without ?lang=, so the event is one entry in every page language.
+      `UID:page-${encodeURIComponent(url.split('?')[0])}`,
+      `DTSTAMP:${toIcsUtc(now)}`,
+      `DTSTART:${toIcsUtc(entry.start)}`,
+      `DTEND:${toIcsUtc(entry.end)}`,
+      `SUMMARY:${escapeIcsText(event.title)}`,
+      `DESCRIPTION:${escapeIcsText(entry.details)}`,
+      ...(location ? [`LOCATION:${escapeIcsText(location)}`] : []),
+      `URL:${url}`,
+      'END:VEVENT',
+    ]),
+  };
 }
 
 /**
@@ -103,18 +160,6 @@ export function buildGoogleCalendarUrl(eventConfig, session) {
  * @returns {string | null}
  */
 export function buildOutlookCalendarUrl(eventConfig, session) {
-  const { start, end } = resolveSessionInstants(eventConfig, session);
-  if (!start) return null;
-  const venue = eventConfig?.venue;
-  const location = [sessionRoom(eventConfig, session), venue?.name, venue?.city].filter(Boolean).join(', ');
-  const params = new URLSearchParams({
-    path: '/calendar/action/compose',
-    rru: 'addevent',
-    subject: session.title || '',
-    startdt: start.toISOString(),
-    enddt: (end || start).toISOString(),
-  });
-  if (session.description) params.set('body', session.description);
-  if (location) params.set('location', location);
-  return `https://outlook.live.com/calendar/0/deeplink/compose?${params.toString()}`;
+  const entry = sessionEntry(eventConfig, session);
+  return entry && outlookCalendarUrl(entry);
 }

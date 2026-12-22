@@ -1,5 +1,5 @@
 // A small event's date, time and place in words. The clock is the event's
-// own, never the reader's, and the time names its zone.
+// own and the time names its zone. Only eventReaderTime uses another clock.
 const LOCALES = { en: 'en-US', es: 'es-US' };
 
 function formatter(event, language, options) {
@@ -27,13 +27,25 @@ export function eventStartTime(event, language) {
 }
 
 /** The whole time line for the event's own page: "Thursday, 2:00 – 3:00 PM EST". */
-export function eventHours(event, language) {
-  const one = sameDay(event);
-  const options = { ...(one ? { weekday: 'long' } : DAY), hour: 'numeric', minute: '2-digit', timeZoneName: 'short' };
-  if (!one) return formatter(event, language, options).formatRange(new Date(event.startsAt), new Date(event.endsAt));
-  const { weekday, ...hours } = options;
-  return `${formatter(event, language, { weekday }).format(new Date(event.startsAt))}, ${
-    formatter(event, language, hours).formatRange(new Date(event.startsAt), new Date(event.endsAt))}`;
+export function eventHours(event, language, day = { weekday: 'long' }) {
+  const hours = { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' };
+  const range = (options) => formatter(event, language, options).formatRange(new Date(event.startsAt), new Date(event.endsAt));
+  if (!sameDay(event)) return range({ ...DAY, ...hours });
+  return `${formatter(event, language, day).format(new Date(event.startsAt))}, ${range(hours)}`;
+}
+
+/**
+ * The same time on the reader's clock: "Thursday, 11:00 AM – 12:00 PM PST",
+ * with the date when it is another one there. Null when both clocks agree
+ * from start to end, whatever the two zones are called.
+ */
+export function eventReaderTime(event, language, timezone) {
+  const here = { ...event, timezone };
+  const wall = (shown, at, options) => formatter(shown, 'en', options).format(new Date(at));
+  const differs = (at, options) => wall(event, at, options) !== wall(here, at, options);
+  const clock = { dateStyle: 'short', timeStyle: 'short' };
+  if (!differs(event.startsAt, clock) && !differs(event.endsAt, clock)) return null;
+  return eventHours(here, language, differs(event.startsAt, DAY) ? { weekday: 'long', month: 'long', day: 'numeric' } : undefined);
 }
 
 /** Where the event is: the venue, "Online", or both. */
