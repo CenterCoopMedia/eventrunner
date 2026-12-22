@@ -26,7 +26,7 @@ const { icsDocument, sessionIcsLines, escapeIcsText } = require('shared/ics');
 const { resolveContentVariant } = require('shared/contentLanguages');
 const { hasAttendeeAccess } = require('shared/registration');
 const { joinEventPath } = require('shared/config/publicPath');
-const { requireAttendeeAccess, resolveAdminTier, verifyAuthToken } = require('../core/auth.cjs');
+const { loadBootstrap, requireAttendeeAccess, resolveAdminTier, verifyAuthToken } = require('../core/auth.cjs');
 const { badRequest, internal, methodNotAllowed, notFound, sendError } = require('../core/errors.cjs');
 const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
 const { syncScheduleShare } = require('./share.cjs').internals;
@@ -202,14 +202,18 @@ function createCalendarFeedHandler({ db, auth, getConfig, getPublicBase, siteId,
   const waitFor = createRequestLimit({ now });
   const readProgram = createProgram({ db, now });
 
-  /** Site staff are attendees by their address on config/bootstrap, as in requireAttendeeAccess. */
-  async function isStaff(uid, config) {
+  /**
+   * Site staff are attendees by their address on config/bootstrap, as in
+   * requireAttendeeAccess. That document is read now, not from the config
+   * cache, so an ended grant stops the address at once.
+   */
+  async function isStaff(uid) {
     const user = await auth.getUser(uid).catch((err) => {
       if (err?.code === 'auth/user-not-found') return null;
       throw err;
     });
     return user?.emailVerified === true && user.disabled !== true
-      && resolveAdminTier(config?.bootstrap, user.email, now()) !== null;
+      && resolveAdminTier(await loadBootstrap({ db }), user.email, now()) !== null;
   }
 
   return async function calendarFeed(req, res) {
@@ -235,7 +239,7 @@ function createCalendarFeedHandler({ db, auth, getConfig, getPublicBase, siteId,
         db.collection('schedule_shares').doc(uid).get(),
       ]);
       if (!account.exists) return notFound(res);
-      if (!hasAttendeeAccess(account.data()) && !await isStaff(uid, config)) return notFound(res);
+      if (!hasAttendeeAccess(account.data()) && !await isStaff(uid)) return notFound(res);
 
       const publicBase = getPublicBase();
       if (!publicBase) throw new Error('A public URL is required.');

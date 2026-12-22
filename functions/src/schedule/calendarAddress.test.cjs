@@ -214,10 +214,16 @@ test('site staff have an address while their access lasts', async () => {
   const authUser = { email: 'staff@example.test', emailVerified: true };
   const account = { registrationStatus: 'pending', role: 'site_team' };
   const s = site({ account, authUser, bootstrap: { staffEmails: ['staff@example.test'] } });
+  const bootstrap = s.db.collection('config').doc('bootstrap');
+  await bootstrap.set({ staffEmails: ['staff@example.test'] });
   await s.db.collection('calendar_addresses').doc('u1').set({ code: CODES[0] });
   const address = `${BASE}calendar/${CODES[0]}.ics`;
   assert.equal((await s.get(address)).code, 200);
   authUser.emailVerified = false;
+  assert.equal((await s.get(address)).code, 404);
+  authUser.emailVerified = true;
+  // The cached config still lists the address.
+  await bootstrap.set({ staffEmails: [] });
   assert.equal((await s.get(address)).code, 404);
 });
 
