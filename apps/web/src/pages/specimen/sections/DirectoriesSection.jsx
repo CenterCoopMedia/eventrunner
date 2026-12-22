@@ -90,7 +90,7 @@ export default function DirectoriesSection({ folio }) {
             >
               {speaker.headshotPath ? (
                 <div className="portrait-shelf__frame">
-                  <AssetImage path={speaker.headshotPath} alt="" className="" />
+                  <AssetImage path={speaker.headshotPath} alt="" className="speaker-photo h-full w-full object-cover" />
                 </div>
               ) : null}
               <div className="mt-xs">

@@ -1055,12 +1055,12 @@ test('validateTheme takes the handwritten words as trimmed plain text of bounded
 
 test('validateTheme takes each look switch as true or false only', () => {
   const base = { colors: {} };
-  const on = { ...base, hideHeroMark: true, fullWidthHeadlines: true, motifMotion: true, setDividers: true, avatarMotion: true };
+  const on = { ...base, hideHeroMark: true, fullWidthHeadlines: true, motifMotion: true, setDividers: true, avatarMotion: true, grayscalePortraits: true };
   assert.equal(validateTheme(on).ok, true);
-  assert.equal(validateTheme({ ...base, hideHeroMark: false, fullWidthHeadlines: false, motifMotion: false, setDividers: false, avatarMotion: false }).ok, true);
-  const { ok, errors } = validateTheme({ ...base, hideHeroMark: 'yes', fullWidthHeadlines: 1, motifMotion: 'on', setDividers: 'true', avatarMotion: 'yes' });
+  assert.equal(validateTheme({ ...base, hideHeroMark: false, fullWidthHeadlines: false, motifMotion: false, setDividers: false, avatarMotion: false, grayscalePortraits: false }).ok, true);
+  const { ok, errors } = validateTheme({ ...base, hideHeroMark: 'yes', fullWidthHeadlines: 1, motifMotion: 'on', setDividers: 'true', avatarMotion: 'yes', grayscalePortraits: 'yes' });
   assert.equal(ok, false);
-  for (const field of ['hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers', 'avatarMotion']) {
+  for (const field of ['hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers', 'avatarMotion', 'grayscalePortraits']) {
     assert.ok(errors.some((e) => e.startsWith(`theme.${field}:`)), field);
   }
 });

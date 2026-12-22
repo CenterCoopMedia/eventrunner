@@ -303,6 +303,7 @@ export function toForm(theme) {
     imageTreatment: pick(theme?.imageTreatment, THEME_IMAGE_TREATMENTS) || 'none',
     avatarStyle: pick(theme?.avatarStyle, THEME_AVATAR_STYLES) || 'none',
     avatarMotion: theme?.avatarMotion === true,
+    grayscalePortraits: theme?.grayscalePortraits === true,
     // The site style (#2055): each field resolved, today's look when unset.
     ...resolveSiteStyle(theme),
     brandColor: typeof theme?.brandColor === 'string' ? theme.brandColor : '',
@@ -439,6 +440,7 @@ export function toThemeDoc(form) {
   doc.imageTreatment = form.imageTreatment;
   doc.avatarStyle = form.avatarStyle;
   doc.avatarMotion = form.avatarMotion;
+  doc.grayscalePortraits = form.grayscalePortraits;
   for (const field of Object.keys(THEME_SITE_STYLE_FIELDS)) doc[field] = form[field];
   // Written every time, the brand default included. EventConfigProvider
   // overlays the live document on the built snapshot shallowly, so a saved
@@ -599,6 +601,7 @@ const CONFLICT_LABELS = {
   imageTreatment: 'Photo style',
   avatarStyle: 'People without a photo',
   avatarMotion: 'Let the drawn faces move',
+  grayscalePortraits: 'Show speaker photos in black and white',
   ...SITE_STYLE_LEGENDS,
   texture: 'Surface',
   radius: 'Corners',
@@ -1570,6 +1573,12 @@ export default function AdminBranding() {
                     hint="The drawn faces for people without a photo blink and shift now and then. Visitors who ask their device for less motion see them still."
                     checked={form.avatarMotion}
                     onChange={(avatarMotion) => setForm((current) => ({ ...current, avatarMotion }))}
+                  />
+                  <CheckboxField
+                    label="Show speaker photos in black and white"
+                    hint="Helps speaker photos from different cameras and backgrounds look like one set. The uploaded photos do not change."
+                    checked={form.grayscalePortraits}
+                    onChange={(grayscalePortraits) => setForm((current) => ({ ...current, grayscalePortraits }))}
                   />
                 </div>
               </section>

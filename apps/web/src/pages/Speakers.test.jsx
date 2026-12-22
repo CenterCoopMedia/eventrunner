@@ -113,9 +113,7 @@ describe('Speakers', () => {
     expect(container.querySelector('ul').className).toBe('portrait-shelf mt-lg');
   });
 
-  it('keeps a speaker with no headshot as text and does not reserve a portrait frame', () => {
-    // Non-demo render: vitest does not set VITE_DEMO_MODE, so this is the
-    // hosted directory. A missing path must not draw the square frame.
+  it('draws initials in the frame of a speaker with no headshot beside one who has a photo (issue 1737)', () => {
     speakers = [
       { ...PROJECTED, headshotPath: null },
       { ...PROJECTED, id: 'with-photo', slug: 'with-photo', displayName: 'With Photo', headshotPath: 'speakers/with.jpg' },
@@ -124,12 +122,20 @@ describe('Speakers', () => {
     const rows = [...container.querySelectorAll('li')];
     const missing = rows.find((row) => row.textContent.includes('Rae Okonkwo'));
     const present = rows.find((row) => row.textContent.includes('With Photo'));
-    expect(missing.querySelector('.portrait-shelf__frame')).toBeNull();
+    expect(missing.querySelector('.portrait-shelf__frame')).toHaveTextContent('RO');
+    expect(missing.querySelector('.portrait-shelf__frame')).toHaveAttribute('aria-hidden', 'true');
     expect(missing.querySelector('img')).toBeNull();
-    expect(missing.className).not.toContain('sm:grid-cols-');
+    expect(missing.className).toBe(present.className);
     expect(screen.getByRole('link', { name: 'Rae Okonkwo' })).toHaveAttribute('href', '/speakers/rae-okonkwo');
     expect(present.querySelector('.portrait-shelf__frame')).not.toBeNull();
     expect(present.className).toContain('sm:grid-cols-[14rem,1fr]');
+  });
+
+  it('draws no frame on a shelf where nobody has a photo (issue 449)', () => {
+    speakers = [{ ...PROJECTED, headshotPath: null }];
+    const { container } = renderSpeakers();
+    expect(container.querySelector('.portrait-shelf__frame')).toBeNull();
+    expect(container.querySelector('li').className).not.toContain('sm:grid-cols-');
   });
 
   it('loads the first photo at once and leaves the rest lazy (issue 1938)', () => {

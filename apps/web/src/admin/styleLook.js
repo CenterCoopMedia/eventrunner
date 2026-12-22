@@ -23,6 +23,7 @@ const LOOK_RESETS = Object.freeze({
   imageTreatment: 'none',
   avatarStyle: 'none',
   avatarMotion: false,
+  grayscalePortraits: false,
 });
 
 const samePicks = (a, b) => {

@@ -75,7 +75,7 @@ const THEME_TEMPLATE_KEYS = Object.freeze([
   // stay behind with `logos`.
   'headerLogo', 'footerLogo', 'heroLogo', 'heroLayout', 'heroFade',
   'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers',
-  'avatarStyle', 'avatarMotion',
+  'avatarStyle', 'avatarMotion', 'grayscalePortraits',
   ...Object.keys(THEME_SITE_STYLE_FIELDS), 'headlineAccentWords', 'headlineAccentOwnLine',
 ]);
 

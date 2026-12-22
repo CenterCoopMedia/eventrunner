@@ -1,6 +1,6 @@
-// Issue #449. A hosted speaker with no headshot must not reserve the
-// portrait frame. jsdom does not apply the frame's aspect ratio, so this
-// check uses a real 400px viewport.
+// Issue #1737. Beside a speaker with a photo, a speaker without one draws
+// their initials in a frame of the same size. jsdom does not lay the frame
+// out, so this check uses a real browser.
 import { test, expect } from '@playwright/test';
 import { adminDb } from './helpers.mjs';
 
@@ -41,17 +41,17 @@ test.describe('speaker directory fallback', () => {
     await db.collection('speakers_public').doc(presentId).delete();
   });
 
-  test('a missing headshot stays compact at 400 CSS px', async ({ page }) => {
+  test('a missing headshot draws initials in a frame of the same size', async ({ page }) => {
     await page.setViewportSize({ width: 400, height: 900 });
     await page.goto('/speakers');
     const missing = page.getByRole('listitem').filter({ hasText: `No Photo ${stamp}` });
     const present = page.getByRole('listitem').filter({ hasText: `With Photo ${stamp}` });
     await expect(missing).toBeVisible();
     await expect(present).toBeVisible();
-    await expect(missing.locator('.portrait-shelf__frame')).toHaveCount(0);
-    await expect(present.locator('.portrait-shelf__frame')).toHaveCount(1);
+    const initials = missing.locator('.portrait-shelf__frame');
+    await expect(initials).toHaveText('NP');
     await expect(missing.getByRole('link', { name: `No Photo ${stamp}` })).toBeVisible();
-    const box = await missing.boundingBox();
-    expect(box.height).toBeLessThan(box.width);
+    const [stub, photo] = [await initials.boundingBox(), await present.locator('.portrait-shelf__frame').boundingBox()];
+    expect([stub.width, stub.height]).toEqual([photo.width, photo.height]);
   });
 });

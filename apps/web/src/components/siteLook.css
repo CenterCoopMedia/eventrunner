@@ -653,6 +653,7 @@
     object-fit: cover;
   }
   .session-tile__face > * { inline-size: 100%; block-size: 100%; }
+  [data-theme-options~='grayscale-portraits'] .session-tile__face img { filter: grayscale(1); }
   .session-tile__more { align-self: flex-start; min-block-size: 2.75rem; }
   .session-tile__talks {
     display: grid;
