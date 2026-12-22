@@ -566,152 +566,7 @@
 /* Light palette (brief §3.3). Every color token is defined in both mode blocks. */
 :root[data-mode='dark'] .tone-band,
 :root[data-mode='light'],
-[data-mode='light'] {
-  --brand-primary-rgb: 9 58 70;
-  --brand-primary-dark-rgb: 0 28 40;
-  --brand-primary-light-rgb: 193 196 220;
-  --brand-accent-rgb: 9 58 70;
-  --brand-surface-rgb: 255 255 255;
-  --brand-surface-alt-rgb: 244 240 235;
-  --brand-ink-rgb: 17 17 17;
-  --brand-ink-muted-rgb: 103 103 103;
-  --semantic-success-rgb: 22 96 62;
-  --semantic-warning-rgb: 134 82 10;
-  --semantic-danger-rgb: 170 32 44;
-  --semantic-highlight-rgb: 124 90 14;
-  --semantic-keynote-rgb: 9 58 70;
-  --color-surface-rgb: var(--brand-surface-rgb);
-  --color-surface-alt-rgb: var(--brand-surface-alt-rgb);
-  --color-text-primary-rgb: var(--brand-ink-rgb);
-  --color-text-secondary-rgb: var(--brand-ink-muted-rgb);
-  --color-accent-rgb: var(--brand-primary-rgb);
-  --color-accent-strong-rgb: var(--brand-primary-dark-rgb);
-  --color-accent-soft-rgb: var(--brand-primary-light-rgb);
-  --color-accent-secondary-rgb: var(--brand-accent-rgb);
-  --color-button-secondary-rgb: 9 58 70;
-  --color-on-button-secondary-rgb: 255 255 255;
-  --color-button-secondary-edge-rgb: 9 58 70;
-  --look-card-surface-rgb: 255 255 255;
-  --look-card-muted-rgb: 103 103 103;
-  --look-accent-ink-rgb: 0 28 40;
-  --color-ink-motif-rgb: var(--color-text-secondary-rgb);
-  --rule-hairline-rgb: 222 222 222;
-  --rule-strong-rgb: 124 124 124;
-  --rule-nameplate-rgb: 17 17 17;
-  --color-border-control-rgb: 131 131 131;
-  --session-card-rule-rgb: var(--rule-hairline-rgb);
-  --session-card-surface-rgb: var(--color-surface-rgb);
-  --session-card-stamp-rgb: var(--color-accent-rgb);
-  --nameplate-rule-rgb: var(--rule-nameplate-rgb);
-  --nameplate-text-rgb: var(--color-text-primary-rgb);
-  --nameplate-frame-rgb: var(--rule-hairline-rgb);
-  --section-rule-rgb: var(--rule-strong-rgb);
-  --folio-rule-rgb: var(--rule-hairline-rgb);
-  --folio-text-rgb: var(--color-text-secondary-rgb);
-  --schedule-grid-rgb: var(--rule-hairline-rgb);
-  --schedule-forward-rgb: var(--color-surface-alt-rgb);
-  --schedule-trace-rgb: var(--color-accent-rgb);
-  --back-issue-ink-rgb: var(--color-text-secondary-rgb);
-  --back-issue-rule-rgb: var(--rule-hairline-rgb);
-  --plate-frame-rgb: var(--rule-hairline-rgb);
-  --specimen-label-rule-rgb: var(--rule-hairline-rgb);
-  --map-grid-rgb: var(--rule-hairline-rgb);
-  --route-mark-rgb: var(--color-accent-rgb);
-  --route-mark-ink-rgb: var(--color-surface-rgb);
-  --callout-rgb: var(--color-text-primary-rgb);
-  --marginalia-rgb: var(--color-ink-motif-rgb);
-  --definition-list-rule-rgb: var(--rule-hairline-rgb);
-  --pull-quote-rule-rgb: var(--rule-strong-rgb);
-  --timeline-spine-rgb: var(--rule-hairline-rgb);
-  --progress-rule-rgb: var(--rule-hairline-rgb);
-  --notice-bar-rule-rgb: var(--rule-strong-rgb);
-  --table-rule-rgb: var(--rule-hairline-rgb);
-  --table-head-rule-rgb: var(--rule-strong-rgb);
-  --avatar-frame-rgb: var(--rule-hairline-rgb);
-  --dropzone-rule-rgb: var(--color-border-control-rgb);
-  --repeater-rule-rgb: var(--rule-hairline-rgb);
-  --legend-rule-rgb: var(--rule-hairline-rgb);
-  --standfirst-rule-rgb: var(--rule-hairline-rgb);
-  --directory-rule-rgb: var(--rule-hairline-rgb);
-}
-
-/* Dark palette (brief §3.3). Its own palette, never light mode reversed. */
-:root[data-mode='light'] .tone-band,
-:root[data-mode='dark'],
-[data-mode='dark'] {
-  --brand-primary-rgb: 193 196 220;
-  --brand-primary-dark-rgb: 224 225 237;
-  --brand-primary-light-rgb: 9 58 70;
-  --brand-accent-rgb: 194 206 209;
-  --brand-surface-rgb: 0 28 40;
-  --brand-surface-alt-rgb: 9 42 54;
-  --brand-ink-rgb: 249 247 245;
-  --brand-ink-muted-rgb: 194 206 209;
-  --semantic-success-rgb: 116 200 150;
-  --semantic-warning-rgb: 228 174 88;
-  --semantic-danger-rgb: 242 136 142;
-  --semantic-highlight-rgb: 222 190 108;
-  --semantic-keynote-rgb: 193 196 220;
-  --color-surface-rgb: var(--brand-surface-rgb);
-  --color-surface-alt-rgb: var(--brand-surface-alt-rgb);
-  --color-text-primary-rgb: var(--brand-ink-rgb);
-  --color-text-secondary-rgb: var(--brand-ink-muted-rgb);
-  --color-accent-rgb: var(--brand-primary-rgb);
-  --color-accent-strong-rgb: var(--brand-primary-dark-rgb);
-  --color-accent-soft-rgb: var(--brand-primary-light-rgb);
-  --color-accent-secondary-rgb: var(--brand-accent-rgb);
-  --color-button-secondary-rgb: 194 206 209;
-  --color-on-button-secondary-rgb: 0 28 40;
-  --color-button-secondary-edge-rgb: 194 206 209;
-  --look-card-surface-rgb: 38 67 77;
-  --look-card-muted-rgb: 194 206 209;
-  --look-accent-ink-rgb: 193 196 220;
-  --color-ink-motif-rgb: var(--color-text-secondary-rgb);
-  --rule-hairline-rgb: 35 59 69;
-  --rule-strong-rgb: 137 148 153;
-  --rule-nameplate-rgb: 249 247 245;
-  --color-border-control-rgb: 129 142 147;
-  --session-card-rule-rgb: var(--rule-hairline-rgb);
-  --session-card-surface-rgb: var(--color-surface-rgb);
-  --session-card-stamp-rgb: var(--color-accent-rgb);
-  --nameplate-rule-rgb: var(--rule-nameplate-rgb);
-  --nameplate-text-rgb: var(--color-text-primary-rgb);
-  --nameplate-frame-rgb: var(--rule-hairline-rgb);
-  --section-rule-rgb: var(--rule-strong-rgb);
-  --folio-rule-rgb: var(--rule-hairline-rgb);
-  --folio-text-rgb: var(--color-text-secondary-rgb);
-  --schedule-grid-rgb: var(--rule-hairline-rgb);
-  --schedule-forward-rgb: var(--color-surface-alt-rgb);
-  --schedule-trace-rgb: var(--color-accent-rgb);
-  --back-issue-ink-rgb: var(--color-text-secondary-rgb);
-  --back-issue-rule-rgb: var(--rule-hairline-rgb);
-  --plate-frame-rgb: var(--rule-hairline-rgb);
-  --specimen-label-rule-rgb: var(--rule-hairline-rgb);
-  --map-grid-rgb: var(--rule-hairline-rgb);
-  --route-mark-rgb: var(--color-accent-rgb);
-  --route-mark-ink-rgb: var(--color-surface-rgb);
-  --callout-rgb: var(--color-text-primary-rgb);
-  --marginalia-rgb: var(--color-ink-motif-rgb);
-  --definition-list-rule-rgb: var(--rule-hairline-rgb);
-  --pull-quote-rule-rgb: var(--rule-strong-rgb);
-  --timeline-spine-rgb: var(--rule-hairline-rgb);
-  --progress-rule-rgb: var(--rule-hairline-rgb);
-  --notice-bar-rule-rgb: var(--rule-strong-rgb);
-  --table-rule-rgb: var(--rule-hairline-rgb);
-  --table-head-rule-rgb: var(--rule-strong-rgb);
-  --avatar-frame-rgb: var(--rule-hairline-rgb);
-  --dropzone-rule-rgb: var(--color-border-control-rgb);
-  --repeater-rule-rgb: var(--rule-hairline-rgb);
-  --legend-rule-rgb: var(--rule-hairline-rgb);
-  --standfirst-rule-rgb: var(--rule-hairline-rgb);
-  --directory-rule-rgb: var(--rule-hairline-rgb);
-}
-
-/* Theme presets (brief §3.4, §4). A theme remaps the same custom
-   properties: no block below introduces a property name the blocks
-   above do not already carry. data-theme picks which one wins. */
-
-/* newsroom — light, the active preset, with this deployment's overrides. */
+[data-mode='light'],
 :root[data-theme='newsroom'][data-mode='dark'] .tone-band,
 :root[data-theme='newsroom'][data-mode='light'],
 [data-theme='newsroom'][data-mode='light'] {
@@ -783,7 +638,10 @@
   --directory-rule-rgb: var(--rule-hairline-rgb);
 }
 
-/* newsroom — dark, the active preset, with this deployment's overrides. */
+/* Dark palette (brief §3.3). Its own palette, never light mode reversed. */
+:root[data-mode='light'] .tone-band,
+:root[data-mode='dark'],
+[data-mode='dark'],
 :root[data-theme='newsroom'][data-mode='light'] .tone-band,
 :root[data-theme='newsroom'][data-mode='dark'],
 [data-theme='newsroom'][data-mode='dark'] {
@@ -867,24 +725,7 @@
   /* More contrast for public reading. */
   :root[data-mode='dark'] .tone-band:not(:has(.admin-room)),
   :root[data-mode='light']:not(:has(.admin-room)),
-  [data-mode='light']:not(:has(.admin-room)) {
-    --rule-hairline-rgb: 139 139 139;
-    --color-border-control-rgb: 109 109 109;
-    --rule-strong-rgb: 109 109 109;
-    --rule-nameplate-rgb: 17 17 17;
-    --color-text-secondary-rgb: 80 80 80;
-  }
-  /* More contrast for public reading. */
-  :root[data-mode='light'] .tone-band:not(:has(.admin-room)),
-  :root[data-mode='dark']:not(:has(.admin-room)),
-  [data-mode='dark']:not(:has(.admin-room)) {
-    --rule-hairline-rgb: 97 114 121;
-    --color-border-control-rgb: 130 143 148;
-    --rule-strong-rgb: 137 148 153;
-    --rule-nameplate-rgb: 249 247 245;
-    --color-text-secondary-rgb: 194 206 209;
-  }
-  /* More contrast for public reading. */
+  [data-mode='light']:not(:has(.admin-room)),
   :root[data-theme='newsroom'][data-mode='dark'] .tone-band:not(:has(.admin-room)),
   :root[data-theme='newsroom'][data-mode='light']:not(:has(.admin-room)),
   [data-theme='newsroom'][data-mode='light']:not(:has(.admin-room)) {
@@ -895,6 +736,9 @@
     --color-text-secondary-rgb: 80 80 80;
   }
   /* More contrast for public reading. */
+  :root[data-mode='light'] .tone-band:not(:has(.admin-room)),
+  :root[data-mode='dark']:not(:has(.admin-room)),
+  [data-mode='dark']:not(:has(.admin-room)),
   :root[data-theme='newsroom'][data-mode='light'] .tone-band:not(:has(.admin-room)),
   :root[data-theme='newsroom'][data-mode='dark']:not(:has(.admin-room)),
   [data-theme='newsroom'][data-mode='dark']:not(:has(.admin-room)) {
@@ -929,59 +773,16 @@
     --semantic-danger-rgb: 170 32 44;
     --semantic-highlight-rgb: 124 90 14;
     --semantic-keynote-rgb: 9 58 70;
-    --color-surface-rgb: var(--brand-surface-rgb);
-    --color-surface-alt-rgb: var(--brand-surface-alt-rgb);
-    --color-text-primary-rgb: var(--brand-ink-rgb);
-    --color-text-secondary-rgb: var(--brand-ink-muted-rgb);
-    --color-accent-rgb: var(--brand-primary-rgb);
-    --color-accent-strong-rgb: var(--brand-primary-dark-rgb);
-    --color-accent-soft-rgb: var(--brand-primary-light-rgb);
-    --color-accent-secondary-rgb: var(--brand-accent-rgb);
     --color-button-secondary-rgb: 9 58 70;
     --color-on-button-secondary-rgb: 255 255 255;
     --color-button-secondary-edge-rgb: 9 58 70;
     --look-card-surface-rgb: 255 255 255;
     --look-card-muted-rgb: 103 103 103;
     --look-accent-ink-rgb: 0 28 40;
-    --color-ink-motif-rgb: var(--color-text-secondary-rgb);
     --rule-hairline-rgb: 222 222 222;
     --rule-strong-rgb: 124 124 124;
     --rule-nameplate-rgb: 17 17 17;
     --color-border-control-rgb: 131 131 131;
-    --session-card-rule-rgb: var(--rule-hairline-rgb);
-    --session-card-surface-rgb: var(--color-surface-rgb);
-    --session-card-stamp-rgb: var(--color-accent-rgb);
-    --nameplate-rule-rgb: var(--rule-nameplate-rgb);
-    --nameplate-text-rgb: var(--color-text-primary-rgb);
-    --nameplate-frame-rgb: var(--rule-hairline-rgb);
-    --section-rule-rgb: var(--rule-strong-rgb);
-    --folio-rule-rgb: var(--rule-hairline-rgb);
-    --folio-text-rgb: var(--color-text-secondary-rgb);
-    --schedule-grid-rgb: var(--rule-hairline-rgb);
-    --schedule-forward-rgb: var(--color-surface-alt-rgb);
-    --schedule-trace-rgb: var(--color-accent-rgb);
-    --back-issue-ink-rgb: var(--color-text-secondary-rgb);
-    --back-issue-rule-rgb: var(--rule-hairline-rgb);
-    --plate-frame-rgb: var(--rule-hairline-rgb);
-    --specimen-label-rule-rgb: var(--rule-hairline-rgb);
-    --map-grid-rgb: var(--rule-hairline-rgb);
-    --route-mark-rgb: var(--color-accent-rgb);
-    --route-mark-ink-rgb: var(--color-surface-rgb);
-    --callout-rgb: var(--color-text-primary-rgb);
-    --marginalia-rgb: var(--color-ink-motif-rgb);
-    --definition-list-rule-rgb: var(--rule-hairline-rgb);
-    --pull-quote-rule-rgb: var(--rule-strong-rgb);
-    --timeline-spine-rgb: var(--rule-hairline-rgb);
-    --progress-rule-rgb: var(--rule-hairline-rgb);
-    --notice-bar-rule-rgb: var(--rule-strong-rgb);
-    --table-rule-rgb: var(--rule-hairline-rgb);
-    --table-head-rule-rgb: var(--rule-strong-rgb);
-    --avatar-frame-rgb: var(--rule-hairline-rgb);
-    --dropzone-rule-rgb: var(--color-border-control-rgb);
-    --repeater-rule-rgb: var(--rule-hairline-rgb);
-    --legend-rule-rgb: var(--rule-hairline-rgb);
-    --standfirst-rule-rgb: var(--rule-hairline-rgb);
-    --directory-rule-rgb: var(--rule-hairline-rgb);
   }
 }
 

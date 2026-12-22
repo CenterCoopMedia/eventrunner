@@ -279,6 +279,15 @@ describe('the built stylesheet', () => {
     }
   });
 
+  it('keeps the floating menu shadow in the admin styles and out of the first-paint CSS', () => {
+    const holders = sheets.filter(({ tree }) => {
+      let found = false;
+      tree.walkRules((rule) => { found ||= rule.selector.includes('.shadow-admin-float'); });
+      return found;
+    });
+    expect(holders.map(({ initial }) => initial)).toEqual([false]);
+  });
+
   it('is measuring the app, not this file', () => {
     // The check above is only worth anything while Tailwind cannot see the
     // list it checks. Put the test files back in `content` and every name

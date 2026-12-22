@@ -8,4 +8,6 @@ export default {
   content: WEB_CONTENT,
   // The admin uses these, so it keeps them (tailwind.config.js blocklist).
   blocklist: [],
+  // The floating layer's `shadow-admin-float` needs the shadow family.
+  corePlugins: { ...config.corePlugins, boxShadow: true },
 };

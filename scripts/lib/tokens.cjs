@@ -672,6 +672,25 @@ function modeSelector(attributes) {
 }
 
 /**
+ * One mode's selectors, for the plain attribute and for the active style.
+ *
+ * The runtime stylesheet and the admin's preview frame can carry another
+ * style's `[data-theme][data-mode]` rules, so the active style keeps its own
+ * selectors at that weight. Its values are this deployment's resolved ones,
+ * the same as the plain block's, so one rule states them once.
+ *
+ * @param {'light' | 'dark'} mode
+ * @param {string | null} activePreset
+ * @returns {string}
+ */
+function paletteSelector(mode, activePreset) {
+  const plain = modeSelector(`[data-mode='${mode}']`);
+  return activePreset
+    ? `${plain},\n${modeSelector(`[data-theme='${activePreset}'][data-mode='${mode}']`)}`
+    : plain;
+}
+
+/**
  * One block of custom properties.
  *
  * @param {string} selector
@@ -787,7 +806,7 @@ function moreContrastBlock(selector, palette) {
  * reads them.
  *
  * @param {string} policy the mode policy (`light` | `dark` | `system`)
- * @param {string[]} names token order
+ * @param {string[]} names the tokens paper needs restated, in token order
  * @param {Record<string, string>} light the light values
  * @returns {string[]} CSS lines
  */
@@ -829,8 +848,8 @@ function printPaletteBlock(policy, names, light) {
  * the runtime writes the attribute. Once the attribute lands the block
  * stops matching.
  *
- * On top of that, PR2 emits one block per (preset, mode) pair (brief §3.4),
- * one block per motif set (brief §3.8), and the `admin-*` set once per mode
+ * On top of that, the active preset's (preset, mode) selectors join the two
+ * mode blocks (brief §3.4), and PR2 emits one block per motif set (brief §3.8), and the `admin-*` set once per mode
  * — never once per (theme, mode) pair, which is the mechanical statement of
  * "the admin ignores data-theme" (brief §8.2).
  *
@@ -881,7 +900,7 @@ function buildTokenCss(theme, { tokensDir } = {}) {
     lines.push('');
     lines.push(
       ...colorBlock(
-        modeSelector("[data-mode='light']"),
+        paletteSelector('light', activePreset),
         names,
         values.light,
         'Light palette (brief §3.3). Every color token is defined in both mode blocks.',
@@ -890,7 +909,7 @@ function buildTokenCss(theme, { tokensDir } = {}) {
     lines.push('');
     lines.push(
       ...colorBlock(
-        modeSelector("[data-mode='dark']"),
+        paletteSelector('dark', activePreset),
         names,
         values.dark,
         'Dark palette (brief §3.3). Its own palette, never light mode reversed.',
@@ -908,20 +927,14 @@ function buildTokenCss(theme, { tokensDir } = {}) {
       ),
     );
 
-    // One block per mode for the ACTIVE preset (brief §3.4). It carries
-    // this deployment's resolved palette — its stored colors and its
-    // per-mode overrides — because a [data-theme][data-mode] block outranks
-    // the attribute-free baselines above and would otherwise undo them.
-    // The other styles are not written here: a site that changes its style
-    // before the next build gets the new one's palette from the runtime
-    // stylesheet (apps/web/src/lib/themeCss.js), which is installed before
-    // the root's data-theme changes, and so do the demo's style switch and
-    // Branding's preview. Shipping all of them cost every site about 7 KB
-    // a style.
-    lines.push('');
-    lines.push('/* Theme presets (brief §3.4, §4). A theme remaps the same custom');
-    lines.push('   properties: no block below introduces a property name the blocks');
-    lines.push('   above do not already carry. data-theme picks which one wins. */');
+    // The active preset (brief §3.4) rides in the two mode blocks above
+    // (paletteSelector). The other styles are not written here: a site that
+    // changes its style before the next build gets the new one's palette
+    // from the runtime stylesheet (apps/web/src/lib/themeCss.js), which is
+    // installed before the root's data-theme changes, and so do the demo's
+    // style switch and Branding's preview. Shipping all of them cost every
+    // site about 7 KB a style.
+    //
     // A document with no preset can store a sparse palette, and then its
     // blocks above skip every alias whose colour it lacks. The runtime
     // stylesheet writes a switched-on style's colours but not those aliases,
@@ -943,37 +956,22 @@ function buildTokenCss(theme, { tokensDir } = {}) {
         );
       }
     }
-    for (const id of activePreset ? [activePreset] : []) {
-      const preset = { names, values };
-      for (const mode of THEME_MODES) {
-        lines.push('');
-        lines.push(
-          ...colorBlock(
-            modeSelector(`[data-theme='${id}'][data-mode='${mode}']`),
-            preset.names,
-            preset.values[mode],
-            `${id} — ${mode}, the active preset, with this deployment's overrides.`,
-          ),
-        );
-      }
-    }
-
     const palettes = resolveThemePalettes(theme);
     const contrastValues = moreContrastValues(palettes.dark);
     const contrastLines = [
       ...moreContrastBlock(':root', palettes.light),
-      ...moreContrastBlock(modeSelector("[data-mode='light']"), palettes.light),
-      ...moreContrastBlock(modeSelector("[data-mode='dark']"), palettes.dark),
+      ...moreContrastBlock(paletteSelector('light', activePreset), palettes.light),
+      ...moreContrastBlock(paletteSelector('dark', activePreset), palettes.dark),
       ...firstPaintDarkBlock(policy, Object.keys(contrastValues), contrastValues,
         'More contrast before data-mode lands.', ':root:not([data-mode]):not(:has(.admin-room))'),
     ];
-    for (const id of activePreset ? [activePreset] : []) {
-      for (const mode of THEME_MODES) {
-        contrastLines.push(...moreContrastBlock(modeSelector(`[data-theme='${id}'][data-mode='${mode}']`), palettes[mode]));
-      }
-    }
     lines.push('', '@media screen and (prefers-contrast: more) {', ...contrastLines.flatMap((line) => line.split('\n').map((part) => `  ${part}`)), '}');
-    lines.push(...printPaletteBlock(policy, names, values.light));
+    // An alias that reads the same in both modes is already right on paper:
+    // the screen block declared it on the same element, so it resolves to
+    // the light values printed there.
+    const printed = names.filter((name) =>
+      values.light[name] !== values.dark[name] || !values.light[name].startsWith('var('));
+    lines.push(...printPaletteBlock(policy, printed, values.light));
   }
 
   // The state shares (expansion record §2.1). They sit beside the palette
