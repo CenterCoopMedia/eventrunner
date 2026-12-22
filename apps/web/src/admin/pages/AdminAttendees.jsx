@@ -271,14 +271,31 @@ export default function AdminAttendees() {
     setBlockedBadgesFailed(false);
   }, () => setBlockedBadgesFailed(true)), []);
 
+  // Holders whose account arrived after the ticket read: the account's own row
+  // takes over at once, and the tickets are read again to show the claim.
+  const joined = useMemo(() => {
+    const accounts = new Map();
+    for (const { email } of rows ?? []) {
+      const key = typeof email === 'string' ? email.trim().toLowerCase() : '';
+      accounts.set(key, (accounts.get(key) ?? 0) + 1);
+    }
+    return new Set((registration?.unclaimed ?? [])
+      .filter((ticket) => !ticket.uid && ticket.email && accounts.get(ticket.email) === 1).map((ticket) => ticket.id));
+  }, [rows, registration]);
+  const joinedKey = [...joined].join(' ');
+  useEffect(() => {
+    if (joinedKey) setRegistrationRun((run) => run + 1);
+  }, [joinedKey]);
+
   // Sorted by the name the row shows, so the list matches its "Name,
   // ascending" mark; unnamed accounts then go by email.
   const sorted = useMemo(() => {
     const holders = [];
     const claims = new Map();
     for (const ticket of registration?.unclaimed ?? []) {
-      if (!ticket.uid) holders.push(holderRow(ticket));
-      else if (ticket.paid || !claims.has(ticket.uid)) claims.set(ticket.uid, ticket.label);
+      if (!ticket.uid) {
+        if (!joined.has(ticket.id)) holders.push(holderRow(ticket));
+      } else if (ticket.paid || !claims.has(ticket.uid)) claims.set(ticket.uid, ticket.label);
     }
     return [...(rows ?? []).map((row) => ({
       ...row,
@@ -286,7 +303,7 @@ export default function AdminAttendees() {
         ? registration.names[row.id] : null,
       ticketClaim: claims.get(row.id) ?? null,
     })), ...(rows ? holders : [])].sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || (a.email || a.id).localeCompare(b.email || b.id));
-  }, [rows, registration]);
+  }, [rows, registration, joined]);
   // Unsaved past-attendance lists by uid; they outlast a closed panel.
   const pastAttendanceDrafts = useRef(new Map());
   const setPastAttendanceDraft = (uid, lines) => {

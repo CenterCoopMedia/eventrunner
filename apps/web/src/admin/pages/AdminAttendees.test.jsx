@@ -557,6 +557,18 @@ describe('AdminAttendees record and delete', () => {
     expect(screen.getByText(/1 attendee changed since the list loaded and is not in the file/)).toBeInTheDocument();
   });
 
+  it('shows a holder once when their account arrives, and reads the tickets again', async () => {
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row()]);
+    await pushRegistration(null, [], {}, [{ id: 't-gia', uid: null, name: 'Gia Guest', email: 'gia@example.org', paid: false, label: 'Ticket not yet claimed' }]);
+    expect(bodyRows()).toHaveLength(2);
+    const reads = registrationMock.mock.calls.length;
+    await pushRows([row(), row({ id: 'uid-gia', displayName: 'Gia Guest', email: 'Gia@example.org' })]);
+    expect(bodyRows()).toHaveLength(2);
+    expect(table().queryByText('No account')).toBeNull();
+    expect(registrationMock.mock.calls).toHaveLength(reads + 1);
+  });
+
   it('shows past attendance as a meta line on the row face', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     await pushRows([row({ pastAttendance: ['2024', '2025'] }), row({ id: 'uid-bo', displayName: 'Bo Reyes' })]);
