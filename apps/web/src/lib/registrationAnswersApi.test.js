@@ -28,14 +28,14 @@ describe('answerTargets', () => {
 
   it('lists one target per valid ticket', () => {
     expect(answerTargets({ provider: 'stripe', tickets, uid: 'u1' })).toEqual([
-      { id: 't1', ticketId: 't1', label: 'Ticket: General for Ada Lovelace' },
-      { id: 't3', ticketId: 't3', label: 'Ticket: Student for Cy' },
+      { id: 't1', ticketId: 't1', label: 'Ticket: General for Ada Lovelace', labelEs: 'Entrada: General para Ada Lovelace' },
+      { id: 't3', ticketId: 't3', label: 'Ticket: Student for Cy', labelEs: 'Entrada: Student para Cy' },
     ]);
   });
 
   it('answers once for the account when the event sells no tickets', () => {
     expect(answerTargets({ provider: 'none', tickets, uid: 'u1' })).toEqual([
-      { account: true, id: 'account-u1', label: 'Your registration' },
+      { account: true, id: 'account-u1', label: 'Your registration', labelEs: 'Tu inscripción' },
     ]);
   });
 

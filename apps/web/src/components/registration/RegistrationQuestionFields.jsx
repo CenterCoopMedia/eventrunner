@@ -10,11 +10,11 @@ import { DIRECTORY_CHOICES, LIMITS, activeQuestions, answerText } from 'shared/r
 import { Checkbox, Radio } from '../forms/Choice.jsx';
 import { TextAreaField, TextField } from '../forms/publicForm.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
-import { answerRefusal } from '../../lib/ticketingSpanish.js';
+import { answerRefusal, dietaryWords, questionWords } from '../../lib/ticketingSpanish.js';
 import QuestionHelp from './QuestionHelp.jsx';
 
-// The question's own words are the organizer's. The words around it follow the page.
-const labelOf = (question, text) => `${question.label}${question.required ? text(' (required)', ' (obligatoria)') : ''}`;
+// An organizer's own words stay as written. The words around them follow the page.
+const labelOf = (question, text) => `${questionWords(question, question.label, text)}${question.required ? text(' (required)', ' (obligatoria)') : ''}`;
 
 /** A fieldset of radios or checkboxes, with its help and its error under it. */
 function ChoiceGroup({ question, options, multiple, value, onChange, error, note, children }) {
@@ -28,7 +28,7 @@ function ChoiceGroup({ question, options, multiple, value, onChange, error, note
   return (
     <fieldset className="min-w-0 space-y-2xs" aria-describedby={described || undefined}>
       <legend className="font-data text-caption font-semibold text-text-primary">{labelOf(question, text)}</legend>
-      {question.help ? <p id={`${id}-hint`} className="text-caption text-text-secondary"><QuestionHelp text={question.help} /></p> : null}
+      {question.help ? <p id={`${id}-hint`} className="text-caption text-text-secondary"><QuestionHelp text={questionWords(question, question.help, text)} /></p> : null}
       {note ? <p id={`${id}-note`} className="text-caption font-semibold text-text-primary">{note}</p> : null}
       <div className="flex flex-col">
         {options.map((option) => (
@@ -62,7 +62,7 @@ function Question({ question, value, onChange, error, note, clearable }) {
   const clear = clearable ? (
     <button type="button" className="mt-xs text-caption font-medium text-accent hover:underline" onClick={() => onChange(null)}>{text(...CLEAR_LABEL)}</button>
   ) : null;
-  const hint = question.help ? <QuestionHelp text={question.help} /> : undefined;
+  const hint = question.help ? <QuestionHelp text={questionWords(question, question.help, text)} /> : undefined;
   switch (question.kind) {
     case 'phone':
       return <TextField label={labelOf(question, text)} hint={hint} type="tel" autoComplete="tel" maxLength={LIMITS.phone} value={typeof value === 'string' ? value : answerText(question, value)} onChange={onChange} error={error} />;
@@ -81,7 +81,7 @@ function Question({ question, value, onChange, error, note, clearable }) {
     case 'dietary': {
       const current = { choices: [], other: '', ...(value ?? {}) };
       return (
-        <ChoiceGroup question={question} options={plain(question.choices)} multiple value={current.choices} onChange={(choices) => onChange({ ...current, choices })} error={error}>
+        <ChoiceGroup question={question} options={question.choices.map((choice) => ({ value: choice, label: dietaryWords(choice, text) }))} multiple value={current.choices} onChange={(choices) => onChange({ ...current, choices })} error={error}>
           {current.choices.includes('Other') ? (
             <TextField label={text('Other dietary need', 'Otra necesidad alimentaria')} value={current.other ?? ''} onChange={(other) => onChange({ ...current, other })} />
           ) : null}

@@ -1327,7 +1327,7 @@ describe('the ticket page in Spanish', () => {
 
     press('Siguiente: Preguntas');
     press('Siguiente: Resumen');
-    const organization = screen.getByLabelText('Organization (obligatoria)');
+    const organization = screen.getByLabelText('Organización (obligatoria)');
     expect(organization).toHaveAccessibleDescription(/Responde esta pregunta\./);
     fireEvent.click(screen.getByRole('radio', { name: 'Sí' }));
     fireEvent.change(organization, { target: { value: 'Redacción' } });

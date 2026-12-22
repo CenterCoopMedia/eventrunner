@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { activeQuestions, answerText, askedWording, checkAnswers, readRegistrationForm, rewordedConsent, savedAnswerRecord } from 'shared/registrationForm';
+import { activeQuestions, askedWording, checkAnswers, readRegistrationForm, rewordedConsent, savedAnswerRecord } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -27,6 +27,7 @@ import RegistrationQuestionFields from '../components/registration/RegistrationQ
 import QuestionHelp from '../components/registration/QuestionHelp.jsx';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import { saveRegistrationAnswers } from '../lib/registrationAnswersApi.js';
+import { answerWords, questionWords } from '../lib/ticketingSpanish.js';
 import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
@@ -45,7 +46,11 @@ const REANSWERED = '.reanswered';
 const wordingOf = (question) => JSON.stringify([question.label, question.help || '']);
 const CONSENT_KINDS = ['yes_no', 'directory'];
 const STALE_CHOICE = 'The organizers changed this question. Choose your answer again.';
-const FORM_CHANGED_NOTE = 'The questions changed while you were answering. Check the questions below, then continue. Your answers to questions that are still asked are kept.';
+// Kept as [English, Spanish] so a message on screen follows the language choice.
+const FORM_CHANGED_NOTE = [
+  'The questions changed while you were answering. Check the questions below, then continue. Your answers to questions that are still asked are kept.',
+  'Las preguntas cambiaron mientras respondías. Revisa las preguntas de abajo y continúa. Conservamos tus respuestas a las preguntas que siguen en el formulario.',
+];
 
 /** Only the answers the form still asks, so a removed question is never sent. */
 function pick(values, form) {
@@ -65,6 +70,7 @@ function fieldErrorsOf(message) {
 
 /** A saved record's answers, each read with the question as it was answered. */
 function AnswerList({ form, record }) {
+  const { text } = usePublicLanguage();
   const answered = Array.isArray(record?.questions) ? record.questions : [];
   return (
     <dl className="space-y-xs">
@@ -75,12 +81,12 @@ function AnswerList({ form, record }) {
           <div key={question.id}>
             {/* The wording the attendee answered, if staff have reworded it since. */}
             <dt className="font-data text-caption font-semibold text-text-secondary">
-              {wording.labelRecorded ? wording.label : question.label}
-              {wording.help ? <span className="block font-normal"><QuestionHelp text={wording.help} /></span> : null}
-              {!wording.labelRecorded ? <span className="block font-normal">The wording you answered was not recorded.</span>
-                : wording.helpRecorded ? null : <span className="block font-normal">The help text shown then was not recorded.</span>}
+              {questionWords(question, wording.labelRecorded ? wording.label : question.label, text)}
+              {wording.help ? <span className="block font-normal"><QuestionHelp text={questionWords(question, wording.help, text)} /></span> : null}
+              {!wording.labelRecorded ? <span className="block font-normal">{text('The wording you answered was not recorded.', 'No se registró la redacción que respondiste.')}</span>
+                : wording.helpRecorded ? null : <span className="block font-normal">{text('The help text shown then was not recorded.', 'No se registró el texto de ayuda que se mostró entonces.')}</span>}
             </dt>
-            <dd className="text-body text-text-primary">{answerText(question, record?.answers?.[question.id], asked) || 'Not answered'}</dd>
+            <dd className="text-body text-text-primary">{answerWords(question, record?.answers?.[question.id], text, asked) || text('Not answered', 'Sin respuesta')}</dd>
           </div>
         );
       })}
@@ -89,11 +95,12 @@ function AnswerList({ form, record }) {
 }
 
 function Shell({ children }) {
+  const { text } = usePublicLanguage();
   return (
     <article className="w-full space-y-lg">
       <header className="space-y-xs">
-        <h1 className="wrap-anywhere font-heading text-h1 font-semibold text-text-primary">Complete your registration</h1>
-        <p className="text-body text-text-secondary">The organizers ask everyone attending a few questions. Each step saves when you move on.</p>
+        <h1 className="wrap-anywhere font-heading text-h1 font-semibold text-text-primary">{text('Complete your registration', 'Completa tu inscripción')}</h1>
+        <p className="text-body text-text-secondary">{text('The organizers ask everyone attending a few questions. Each step saves when you move on.', 'Los organizadores hacen algunas preguntas a cada asistente. Cada paso se guarda cuando avanzas.')}</p>
       </header>
       {children}
     </article>
@@ -101,8 +108,9 @@ function Shell({ children }) {
 }
 
 export default function CompleteRegistration() {
-  useDocumentTitle('Complete your registration');
-  const { language } = usePublicLanguage();
+  const { language, text } = usePublicLanguage();
+  const say = (words) => (words ? text(...words) : null);
+  useDocumentTitle(text('Complete your registration', 'Completa tu inscripción'));
   const { user } = useAuth();
   const navigate = useNavigate();
   const { stepSlug } = useParams();
@@ -113,8 +121,8 @@ export default function CompleteRegistration() {
   const [formStale, setFormStale] = useState(false);
   const [values, setValues] = useState({});
   const [errors, setErrors] = useState({});
-  const [notice, setNotice] = useState('');
-  const [failure, setFailure] = useState('');
+  const [notice, setNotice] = useState(null);
+  const [failure, setFailure] = useState(null);
   const [closed, setClosed] = useState(false);
   const [saving, setSaving] = useState(null);
   const [saveUnconfirmed, setSaveUnconfirmed] = useState(null);
@@ -179,9 +187,9 @@ export default function CompleteRegistration() {
     // Inline, like the speaker profile: signing in re-renders this page.
     return (
       <article className="mx-auto max-w-md">
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">Sign in to continue</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Sign in to continue', 'Inicia sesión para continuar')}</h1>
         <p className="mt-xs text-body text-text-secondary text-pretty">
-          Your registration answers belong to your account. Sign in below to answer the organizers’ questions.
+          {text('Your registration answers belong to your account. Sign in below to answer the organizers’ questions.', 'Tus respuestas de inscripción pertenecen a tu cuenta. Inicia sesión abajo para responder las preguntas de los organizadores.')}
         </p>
         <div className="mt-lg"><SignInPanel /></div>
       </article>
@@ -195,14 +203,14 @@ export default function CompleteRegistration() {
   if (data.status === 'error') {
     return (
       <EmptyState
-        title="Your registration could not be loaded"
-        description={data.error}
-        action={<button type="button" className={primaryActionClass} onClick={data.retry}>Try again</button>}
+        title={text('Your registration could not be loaded', 'No se pudo cargar tu inscripción')}
+        description={text(data.error, 'Comprueba tu conexión e inténtalo de nuevo. Si continúa, comunícate con los organizadores.')}
+        action={<button type="button" className={primaryActionClass} onClick={data.retry}>{text('Try again', 'Inténtalo de nuevo')}</button>}
       />
     );
   }
   if (data.status === 'loading') return (
-    <PageWait label="Loading your registration…" phase={data.form === undefined} recover onRetry={data.retry} />
+    <PageWait label={text('Loading your registration…', 'Cargando tu inscripción…')} phase={data.form === undefined} recover onRetry={data.retry} />
   );
   if (!form || !activeQuestions(form).length) return <NothingToAnswer />;
 
@@ -210,9 +218,9 @@ export default function CompleteRegistration() {
   if (!targets.length) {
     return (
       <EmptyState
-        title="You need a ticket first"
-        description="The questions are answered for each ticket you hold. Claim or buy a ticket, then come back here."
-        action={<Link to="/tickets/mine" className={primaryActionClass}>Go to your tickets</Link>}
+        title={text('You need a ticket first', 'Primero necesitas una entrada')}
+        description={text('The questions are answered for each ticket you hold. Claim or buy a ticket, then come back here.', 'Las preguntas se responden para cada entrada que tienes. Reclama o compra una entrada y vuelve aquí.')}
+        action={<Link to="/tickets/mine" className={primaryActionClass}>{text('Go to your tickets', 'Ir a tus entradas')}</Link>}
       />
     );
   }
@@ -254,11 +262,11 @@ export default function CompleteRegistration() {
   if (closed) {
     return (
       <Shell>
-        <p role="status" className={noteClass}>Registration has closed, so answers can no longer be changed. These are the answers the organizers have.</p>
+        <p role="status" className={noteClass}>{text('Registration has closed, so answers can no longer be changed. These are the answers the organizers have.', 'La inscripción cerró y ya no se pueden cambiar las respuestas. Estas son las respuestas que tienen los organizadores.')}</p>
         {targets.map((target) => (
           <section key={target.id} className="space-y-sm">
-            <h2 className="font-heading text-h3 font-semibold text-text-primary">{target.label}</h2>
-            {saved[target.id] ? <AnswerList form={form} record={saved[target.id]} /> : <p className="text-body text-text-secondary">No answers were saved.</p>}
+            <h2 className="font-heading text-h3 font-semibold text-text-primary">{text(target.label, target.labelEs)}</h2>
+            {saved[target.id] ? <AnswerList form={form} record={saved[target.id]} /> : <p className="text-body text-text-secondary">{text('No answers were saved.', 'No se guardaron respuestas.')}</p>}
           </section>
         ))}
       </Shell>
@@ -268,11 +276,11 @@ export default function CompleteRegistration() {
   const steps = [
     ...targets.map((target, index) => ({
       slug: `answers-${index + 1}`,
-      title: targets.length === 1 ? 'Your answers' : target.label,
+      title: targets.length === 1 ? text('Your answers', 'Tus respuestas') : text(target.label, target.labelEs),
       target,
       state: saved[target.id] ? 'done' : 'todo',
     })),
-    { slug: 'review', title: 'Review', state: allSaved ? 'done' : 'todo' },
+    { slug: 'review', title: text('Review', 'Resumen'), state: allSaved ? 'done' : 'todo' },
   ];
   const { index: current, unknown } = resolveStep(steps, stepSlug, 0);
   if (unknown) return <Navigate to="/registration" replace />;
@@ -333,7 +341,7 @@ export default function CompleteRegistration() {
       // The saved record is now the source, which also empties this target's draft.
       setValues(({ [target.id]: _saved, ...rest }) => rest);
       setErrors((previous) => ({ ...previous, [target.id]: {} }));
-      setNotice('');
+      setNotice(null);
       if (currentStep.current === submittedStep) navigate(next);
     } catch (error) {
       if (saveRef.current !== send) return;
@@ -349,7 +357,10 @@ export default function CompleteRegistration() {
       } else if (error?.code === 'bad-request' && fieldErrorsOf(error.message)) {
         showErrors(target, fieldErrorsOf(error.message));
       } else {
-        setFailure(`${error?.message || 'Your answers could not be saved.'} Your answers are still here.`);
+        setFailure([
+          `${error?.message || 'Your answers could not be saved.'} Your answers are still here.`,
+          `${error?.status === 401 ? 'Tu sesión venció. Inicia sesión de nuevo.' : 'No se pudieron guardar tus respuestas.'} Tus respuestas siguen aquí.`,
+        ]);
       }
     } finally {
       if (saveRef.current === send) {
@@ -362,7 +373,7 @@ export default function CompleteRegistration() {
   function goNext() {
     if (saveRef.current || saveUnconfirmed || review) return;
     const { target } = step;
-    setFailure('');
+    setFailure(null);
     const record = saved[target.id];
     const draft = valuesFor(target);
     const stale = staleFor(target);
@@ -399,33 +410,33 @@ export default function CompleteRegistration() {
   return (
     <Shell>
       <div className="grid items-start gap-lg lg:grid-cols-[minmax(14rem,18rem)_minmax(0,1fr)]">
-        <StepList steps={steps} current={current} hrefFor={hrefFor} wide={wide} label="Registration steps" />
+        <StepList steps={steps} current={current} hrefFor={hrefFor} wide={wide} text={text} label={text('Registration steps', 'Pasos de la inscripción')} />
         <section className="min-w-0 space-y-md border-hairline border-rule-hairline bg-surface-alt p-md sm:p-lg" aria-labelledby="registration-step-heading">
-          <StepHeading index={current} total={steps.length} title={step.title} headingRef={headingRef} headingId="registration-step-heading" />
-          {notice ? <p role="status" className={noteClass}>{notice}</p> : null}
-          {failure ? <p role="alert" className="font-data text-caption text-danger">{failure}</p> : null}
+          <StepHeading index={current} total={steps.length} title={step.title} headingRef={headingRef} headingId="registration-step-heading" text={text} />
+          {notice ? <p role="status" className={noteClass}>{say(notice)}</p> : null}
+          {failure ? <p role="alert" className="font-data text-caption text-danger">{say(failure)}</p> : null}
           {saveUnknown ? (
             <div className="space-y-xs">
-              <p role="status" className={noteClass}>We don’t know whether your answers were saved. Your entries are still on this page.</p>
+              <p role="status" className={noteClass}>{text('We don’t know whether your answers were saved. Your entries are still on this page.', 'No sabemos si tus respuestas se guardaron. Lo que escribiste sigue en esta página.')}</p>
               <button type="button" className={secondaryActionClass} onClick={() => {
                 if (saveRef.current === saving) sendSave(saveUnknown);
-              }}>Try saving again</button>
+              }}>{text('Try saving again', 'Intentar guardar de nuevo')}</button>
               {saveUnknown.target.ticketId ? (
-                <Link to="/tickets/mine" target="_blank" rel="noopener" className={secondaryActionClass}>View your tickets (opens in a new tab)</Link>
+                <Link to="/tickets/mine" target="_blank" rel="noopener" className={secondaryActionClass}>{text('View your tickets (opens in a new tab)', 'Ver tus entradas (se abre en una pestaña nueva)')}</Link>
               ) : null}
             </div>
           ) : null}
           {review ? (
             <div className="space-y-lg">
-              {allSaved && !saveUnknown ? <p role="status" className={noteClass}>Your answers are saved. You can change them until registration closes.</p> : null}
+              {allSaved && !saveUnknown ? <p role="status" className={noteClass}>{text('Your answers are saved. You can change them until registration closes.', 'Tus respuestas están guardadas. Puedes cambiarlas hasta que cierre la inscripción.')}</p> : null}
               {steps.filter((item) => item.target).map((item) => (
                 <section key={item.slug} className="space-y-sm">
-                  {targets.length > 1 ? <h3 className="font-heading text-h3 font-semibold text-text-primary">{item.target.label}</h3> : null}
+                  {targets.length > 1 ? <h3 className="font-heading text-h3 font-semibold text-text-primary">{text(item.target.label, item.target.labelEs)}</h3> : null}
                   {saved[item.target.id] ? (
                     <AnswerList form={form} record={saved[item.target.id]} />
                   ) : (
                     <p className="text-body text-text-secondary">
-                      {saveUnknown ? 'No saved answers shown.' : 'Not saved yet.'} <Link to={hrefFor(item)} className="font-medium text-accent hover:underline">Answer these questions</Link>
+                      {saveUnknown ? text('No saved answers shown.', 'No se muestran respuestas guardadas.') : text('Not saved yet.', 'Todavía sin guardar.')} <Link to={hrefFor(item)} className="font-medium text-accent hover:underline">{text('Answer these questions', 'Responder estas preguntas')}</Link>
                     </p>
                   )}
                 </section>
@@ -446,14 +457,15 @@ export default function CompleteRegistration() {
             </form>
           )}
           <StepPager
+            text={text}
             previous={steps[current - 1]}
             next={review || saving || saveUnconfirmed ? null : steps[current + 1]}
             hrefFor={hrefFor}
             backClass={secondaryActionClass}
             nextClass={primaryActionClass}
             onNext={goNext}
-            last={review ? <Link to="/dashboard" className={primaryActionClass}>Back to your dashboard</Link>
-              : saving && !saveUnknown ? <p role="status">Saving your answers…</p> : null}
+            last={review ? <Link to="/dashboard" className={primaryActionClass}>{text('Back to your dashboard', 'Volver a tu panel')}</Link>
+              : saving && !saveUnknown ? <p role="status">{text('Saving your answers…', 'Guardando tus respuestas…')}</p> : null}
           />
         </section>
       </div>
@@ -462,11 +474,12 @@ export default function CompleteRegistration() {
 }
 
 function NothingToAnswer() {
+  const { text } = usePublicLanguage();
   return (
     <EmptyState
-      title="Nothing to answer"
-      description="The organizers have not asked any registration questions."
-      action={<Link to="/dashboard" className={primaryActionClass}>Go to your dashboard</Link>}
+      title={text('Nothing to answer', 'No hay nada que responder')}
+      description={text('The organizers have not asked any registration questions.', 'Los organizadores no tienen preguntas de inscripción.')}
+      action={<Link to="/dashboard" className={primaryActionClass}>{text('Go to your dashboard', 'Ir a tu panel')}</Link>}
     />
   );
 }

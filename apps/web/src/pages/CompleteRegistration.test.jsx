@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { createRouteAttempt, RouteLoadingContext } from '../lib/routeLoading.jsx';
+import { LanguageContext, englishLanguage } from '../contexts/PublicLanguageContext.jsx';
 
 let authValue;
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => authValue }));
@@ -500,5 +501,56 @@ describe('CompleteRegistration', () => {
     expect(screen.getByText('Acme')).toBeInTheDocument();
     // Saved with no snapshot, so the words this answer was given under are unknown (issue 1519).
     expect(screen.getByText('The wording you answered was not recorded.')).toBeInTheDocument();
+  });
+});
+
+describe('CompleteRegistration in Spanish', () => {
+  const spanish = { ...englishLanguage, language: 'es', available: ['en', 'es'], text: (_english, words) => words };
+  const page = (language, path) => (
+    <LanguageContext.Provider value={language}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/registration" element={<CompleteRegistration />} />
+          <Route path="/registration/:stepSlug" element={<CompleteRegistration />} />
+        </Routes>
+      </MemoryRouter>
+    </LanguageContext.Provider>
+  );
+  // Words of the page's own English. The questions keep the organizer's words.
+  const ENGLISH = /\b(your|answers?|saved|step|next|back|required|review|ticket|not|registration)\b/i;
+
+  it('shows no English of its own from the first question to the saved answers', async () => {
+    tickets = TICKETS.slice(0, 1);
+    const { container } = render(page(spanish, '/registration'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Completa tu inscripción' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente: Resumen' }));
+    const organization = screen.getByLabelText('Organización (obligatoria)');
+    expect(organization).toHaveAccessibleDescription(/Responde esta pregunta\./);
+    expect(container.textContent).not.toMatch(ENGLISH);
+
+    saveMock.mockRejectedValueOnce(Object.assign(apiError('bad-request', 'Refused in English.'), { status: 400 }));
+    fireEvent.change(organization, { target: { value: 'Redacción' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Sí' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente: Resumen' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron guardar tus respuestas. Tus respuestas siguen aquí.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente: Resumen' }));
+    expect(await screen.findByText('Tus respuestas están guardadas. Puedes cambiarlas hasta que cierre la inscripción.')).toBeInTheDocument();
+    expect(screen.getByText('Sí')).toBeInTheDocument();
+    expect(saveMock.mock.lastCall[0]).toMatchObject({ language: 'es', answers: { organization: 'Redacción', photoConsent: true } });
+    expect(container.textContent).not.toMatch(ENGLISH);
+  });
+
+  it('names each ticket, and follows a language change without a new read', async () => {
+    const { rerender } = render(page(englishLanguage, '/registration'));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Ticket: General for Ada Lovelace' })).toBeInTheDocument();
+    rerender(page(spanish, '/registration'));
+    expect(screen.getByRole('heading', { level: 2, name: 'Entrada: General para Ada Lovelace' })).toBeInTheDocument();
+  });
+
+  it('says that a ticket is needed first', async () => {
+    tickets = [];
+    render(page(spanish, '/registration'));
+    expect(await screen.findByText('Primero necesitas una entrada')).toBeInTheDocument();
   });
 });

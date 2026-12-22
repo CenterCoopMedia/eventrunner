@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkAnswers } from 'shared/registrationForm';
-import { answerRefusal, closedReasonWords, refusalWords } from './ticketingSpanish.js';
+import { activeQuestions, checkAnswers } from 'shared/registrationForm';
+import { answerRefusal, answerWords, closedReasonWords, dietaryWords, questionWords, refusalWords } from './ticketingSpanish.js';
 
 const spanish = (_english, words) => words;
 const GENERIC_ANSWER = 'Revisa esta respuesta.';
@@ -37,5 +37,22 @@ describe('Spanish for messages the server and shared checks give in English', ()
   it('says why sales are closed', () => {
     expect(closedReasonWords('Ticket sales are paused.')[1]).toBe('La venta de entradas está en pausa.');
     expect(closedReasonWords(null)).toEqual(['The organizers are not accepting new ticket orders right now.', 'Los organizadores no aceptan pedidos nuevos en este momento.']);
+  });
+
+  it('translates the default standard questions, and leaves staff wording and consents alone', () => {
+    const ids = ['organization', 'jobTitle', 'phone', 'dietary', 'accessNeeds', 'photoConsent', 'directoryListing'];
+    const form = (extra = {}) => ({ standard: Object.fromEntries(ids.map((id) => [id, { enabled: true, required: false, ...extra }])), custom: [] });
+    for (const question of activeQuestions(form())) {
+      const consent = ['yes_no', 'directory'].includes(question.kind);
+      for (const words of [question.label, question.help].filter(Boolean)) {
+        if (consent) expect(questionWords(question, words, spanish), words).toBe(words);
+        else expect(questionWords(question, words, spanish), words).not.toBe(words);
+      }
+      if (question.kind === 'dietary') for (const choice of question.choices.filter((each) => !['Halal', 'Kosher'].includes(each))) expect(dietaryWords(choice, spanish), choice).not.toBe(choice);
+    }
+    const [own] = activeQuestions(form({ label: 'Your newsroom' }));
+    expect(questionWords(own, own.label, spanish)).toBe('Your newsroom');
+    expect(questionWords({ standard: false }, 'Organization', spanish)).toBe('Organization');
+    expect(answerWords({ kind: 'dietary' }, { choices: ['Vegan', 'Other'], other: 'Sin sal' }, spanish)).toBe('Vegana; Otra: Sin sal');
   });
 });

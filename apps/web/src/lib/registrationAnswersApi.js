@@ -17,15 +17,19 @@ const accountRecordId = (uid) => `account-${uid}`;
 
 /**
  * What the attendee answers for: each valid ticket they hold, or their
- * account when the event sells no tickets.
+ * account when the event sells no tickets. `labelEs` is the label in Spanish.
  */
 export function answerTargets({ provider, tickets, uid }) {
-  if (provider === 'none') return uid ? [{ account: true, id: accountRecordId(uid), label: 'Your registration' }] : [];
+  if (provider === 'none') return uid ? [{ account: true, id: accountRecordId(uid), label: 'Your registration', labelEs: 'Tu inscripción' }] : [];
   return (Array.isArray(tickets) ? tickets : [])
     .filter((ticket) => ticket?.status === 'valid' && ticket.id)
     .map((ticket) => {
       const name = [ticket.firstName, ticket.lastName].filter(Boolean).join(' ');
-      return { id: ticket.id, ticketId: ticket.id, label: `Ticket: ${ticket.ticketClass || 'Ticket'}${name ? ` for ${name}` : ''}` };
+      return {
+        id: ticket.id, ticketId: ticket.id,
+        label: `Ticket: ${ticket.ticketClass || 'Ticket'}${name ? ` for ${name}` : ''}`,
+        labelEs: `Entrada${ticket.ticketClass ? `: ${ticket.ticketClass}` : ''}${name ? ` para ${name}` : ''}`,
+      };
     });
 }
 
