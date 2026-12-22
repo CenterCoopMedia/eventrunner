@@ -12,7 +12,7 @@ vi.mock('../../contexts/ContentContext.jsx', () => ({ useContent: () => ({ getPu
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features: site.features, eventConfig: { name: 'Example Press Club' } }) }));
 import EventEmails from './EventEmails.jsx';
 
-const open = () => render(<MemoryRouter><EventEmails className="organizer-section" /></MemoryRouter>);
+const open = (organizer = null) => render(<MemoryRouter><EventEmails className="organizer-section" organizer={organizer} /></MemoryRouter>);
 const type = (value) => fireEvent.change(screen.getByLabelText('Email'), { target: { value } });
 const press = (name = 'Get event emails') => fireEvent.click(screen.getByRole('button', { name }));
 const keys = () => post.mock.calls.map(([, payload]) => payload.submissionKey);
@@ -37,6 +37,11 @@ it('shows what the person agrees to and what the site stores, with the privacy p
   site.privacyPage = null;
   open();
   expect(screen.queryByRole('link', { name: 'Privacy policy' })).toBeNull();
+});
+
+it('names the organizer, not the site, when their names differ', () => {
+  open({ name: 'Example Reporters Guild' });
+  expect(screen.getByText('Send me emails from Example Reporters Guild about its events. I can unsubscribe at any time.')).toBeVisible();
 });
 
 it('asks once however often the button is pressed, and says to confirm by email', async () => {

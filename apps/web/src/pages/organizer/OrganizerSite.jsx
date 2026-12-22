@@ -4,6 +4,7 @@
 // navigation, and staff sign in from the footer.
 import { useCallback, useEffect, useState } from 'react';
 import { matchPath, useLocation } from 'react-router';
+import { organizerName } from 'shared/organizer';
 import AnnouncementBanners from '../../components/AnnouncementBanners.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import FooterPageLinks, { footerPageItems } from '../../components/FooterPageLinks.jsx';
@@ -35,7 +36,7 @@ const FOOTER_LINK = 'footer-link underline underline-offset-2 hover:text-text-pr
 function Header({ organizer, home }) {
   const { eventConfig } = useEventConfig();
   const { text } = usePublicLanguage();
-  const name = organizer?.name ?? eventConfig.name;
+  const name = organizerName({ organizer, event: eventConfig });
   const Name = home ? 'h1' : 'p';
   const brand = (
     <>
@@ -68,7 +69,7 @@ function Footer({ organizer }) {
     <footer id="site-footer" className="mt-auto">
       <div className="stage">
         <div className="section-rule pb-xl pt-md font-data text-caption text-text-secondary">
-          <p className="font-heading text-body font-semibold text-text-primary">{organizer?.name ?? eventConfig.name}</p>
+          <p className="font-heading text-body font-semibold text-text-primary">{organizerName({ organizer, event: eventConfig })}</p>
           <FooterPageLinks items={items} linkClass={FOOTER_LINK} />
           <p className="mt-sm"><PublicLink to="/signin" className={FOOTER_LINK}>{text('Staff sign in', 'Acceso del personal')}</PublicLink></p>
         </div>
@@ -139,7 +140,7 @@ export default function OrganizerSite() {
       <AnnouncementBanners />
       <main id="main-content" tabIndex={-1} className="organizer flex-1">
         {home ? <OrganizerHome organizer={organizer} list={answer} />
-          : slug ? <SmallEvent key={slug} id={slug} /> : <OrganizerEvents list={answer} fetchPage={fetchPage} />}
+          : slug ? <SmallEvent key={slug} id={slug} /> : <OrganizerEvents organizer={organizer} list={answer} fetchPage={fetchPage} />}
       </main>
       <Footer organizer={organizer} />
     </>

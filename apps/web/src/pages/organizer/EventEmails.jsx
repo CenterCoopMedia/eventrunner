@@ -7,7 +7,7 @@
 // after a lost answer sends no second email. `website` is a honeypot, out of
 // sight and out of the tab order.
 import { useEffect, useId, useRef, useState } from 'react';
-import { eventEmailConsent } from 'shared/organizer';
+import { eventEmailConsent, organizerName } from 'shared/organizer';
 import { focusFirstError, TextField } from '../../components/forms/publicForm.jsx';
 import { primaryActionClass, secondaryActionClass } from '../../components/controlClasses.js';
 import { PublicLink } from '../../components/PublicLink.jsx';
@@ -22,13 +22,13 @@ import { createSubmissionKey } from '../../lib/submissionKey.js';
 const EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const ALERT_CLASS = 'col-start-1 row-start-1 rounded-brand border-hairline border-danger/40 bg-danger/10 px-sm py-xs text-body text-danger';
 
-/** @param {{ className: string }} props the section's place on its page */
-export default function EventEmails({ className }) {
+/** @param {{ className: string, organizer: { name: string }|null }} props `className` is the section's place on its page */
+export default function EventEmails({ className, organizer }) {
   const { features } = useEventConfig();
-  return features.eventEmails === true ? <EventEmailsForm className={className} /> : null;
+  return features.eventEmails === true ? <EventEmailsForm className={className} organizer={organizer} /> : null;
 }
 
-function EventEmailsForm({ className }) {
+function EventEmailsForm({ className, organizer }) {
   const { language, text } = usePublicLanguage();
   const { eventConfig, features } = useEventConfig();
   // No link to a page that visitors cannot open.
@@ -118,7 +118,7 @@ function EventEmailsForm({ className }) {
       ) : (
         <form ref={formRef} noValidate onSubmit={onSubmit} onFocus={prepareAppCheck} className="organizer-signup" aria-describedby={`${id}-consent`}>
           {/* The server stores this sentence with the confirmation, so both take it from one place. */}
-          <p id={`${id}-consent`}>{eventEmailConsent(eventConfig.name, language)}</p>
+          <p id={`${id}-consent`}>{eventEmailConsent(organizerName({ organizer, event: eventConfig }), language)}</p>
           <div className="organizer-signup__fields grid">
             <TextField label={text('Email', 'Correo electrónico')} type="email" autoComplete="email" required
               value={email} onChange={setEmail} readOnly={sending} error={error} reserveError={emailError} />

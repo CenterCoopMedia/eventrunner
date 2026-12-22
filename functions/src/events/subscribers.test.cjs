@@ -23,7 +23,7 @@ const siteConfig = (event = {}) => ({
   providers: { email: { provider: 'postmark', messageStream: 'outbound', announcementStream: 'news' } },
 });
 
-function setup({ lift = async () => ({ outcome: 'none' }), features = { events: true, eventEmails: true }, event = {}, docs = {}, sendResult = { status: 'sent', providerMessageId: 'm' } } = {}) {
+function setup({ lift = async () => ({ outcome: 'none' }), features = { events: true, eventEmails: true }, event = {}, organizer = null, docs = {}, sendResult = { status: 'sent', providerMessageId: 'm' } } = {}) {
   const db = makeFakeDb({
     'config/event': { name: 'Example Press Club' },
     'config/bootstrap': { staffEmails: ['staff@example.test'] },
@@ -32,7 +32,7 @@ function setup({ lift = async () => ({ outcome: 'none' }), features = { events: 
   });
   const sent = [];
   const provider = { capabilities: {}, async send(message) { sent.push(message); return typeof sendResult === 'function' ? sendResult() : sendResult; } };
-  const getConfig = async () => siteConfig(event);
+  const getConfig = async () => ({ ...siteConfig(event), organizer });
   const logged = [];
   const log = { error: (...args) => logged.push(args), warn() {}, info() {} };
   const { send } = createEmailCore({ db, provider, getConfig, sleep: async () => {}, log });
@@ -248,6 +248,24 @@ test('neither the email log nor the error log holds the link', async () => {
   const rows = (await site.db.collection('sent_emails').get()).docs.map((doc) => doc.data());
   assert.equal(rows.length, 1);
   assert.ok(!JSON.stringify([rows, site.logged]).includes(t));
+});
+
+test('the words, the pages and the email name the organizer, not a conference that lent the site its name', async () => {
+  const site = setup({
+    organizer: { name: 'Example Reporters Guild' },
+    event: { name: 'Example Summit', legal: { operatorName: 'Example Summit LLC' }, startDate: '2027-06-01', endDate: '2027-06-02', venue: { name: 'Summit Hall' } },
+  });
+  await site.ask();
+  const [mail] = site.sent;
+  assert.equal(mail.subject, 'Confirm your email: events from Example Reporters Guild');
+  assert.match(String(mail.from?.name ?? mail.from), /Example Reporters Guild/);
+  assert.doesNotMatch(mail.html + mail.text, /Summit/);
+  const waiting = await site.open('GET', site.link());
+  const joined = await site.open('POST', site.link());
+  const consent = 'Send me emails from Example Reporters Guild about its events. I can unsubscribe at any time.';
+  assert.ok(waiting.body.includes(consent));
+  assert.match(joined.body, /Example Reporters Guild will email you about its events/);
+  assert.equal(site.person().consent, consent);
 });
 
 test('the email follows the language of the form when the site offers it', async () => {
