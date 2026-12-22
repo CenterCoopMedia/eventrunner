@@ -54,10 +54,10 @@ function dateOf(value) {
   return typeof value?.toDate === 'function' ? value.toDate() : new Date(value);
 }
 
-/** Whether the ticket's latest arrival is on the event day of `at`. */
+/** Whether the ticket has an arrival on the event day of `at`. */
 function arrivedOnDay(ticket, at, event) {
-  const latest = arrivalsOf(ticket).at(-1);
-  return Boolean(latest) && arrivalDay(dateOf(latest.at), event) === arrivalDay(at, event);
+  const day = arrivalDay(at, event);
+  return arrivalsOf(ticket).some((arrival) => arrivalDay(dateOf(arrival.at), event) === day);
 }
 
 module.exports = { arrivalsOf, arrivalPatch, arrivedOnDay, internals: { arrivalDay } };

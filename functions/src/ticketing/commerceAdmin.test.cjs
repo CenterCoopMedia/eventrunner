@@ -419,6 +419,17 @@ test('a main day and an evening event on one date are two event days', async () 
   assert.deepEqual(results, ['checked_in', 'already_checked_in', 'checked_in', 'already_checked_in', 'checked_in']);
 });
 
+test('a day that opens inside the repeated autumn hour admits a ticket once', async () => {
+  const days = [{ id: 'late', date: '2027-11-07', startTime: '00:00', endTime: '01:30' }, { id: 'later', date: '2027-11-07', startTime: '01:30', endTime: '04:00' }];
+  const db = dbFor({ 'config/event': { ...EVENT_DAYS, days } });
+  const results = [];
+  // New York reads 1:10, 1:40, then 1:10 and 1:40 again.
+  for (const instant of ['2027-11-07T05:10:00Z', '2027-11-07T05:40:00Z', '2027-11-07T06:10:00Z', '2027-11-07T06:40:00Z']) {
+    results.push((await call(checkInAt(db, instant), SCAN)).body.result);
+  }
+  assert.deepEqual(results, ['checked_in', 'checked_in', 'already_checked_in', 'already_checked_in']);
+});
+
 test('a ticket checked in before arrivals were listed keeps its arrival', async () => {
   const old = { ...ticket, checkedInAt: new Date('2027-05-13T13:00:00Z'), checkedInByUid: 'staff' };
   const db = dbFor({ 'config/event': EVENT_DAYS, 'tickets/ticket-1': old });
