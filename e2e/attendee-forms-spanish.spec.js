@@ -1,6 +1,7 @@
 // The registration questions, the ticket claim, the order pages, the profile, the dashboard, the saved schedule, the feedback form, change requests and the pitch form in Spanish (Refs #2216):
 // by keyboard, at phone and desktop widths, with a slow network.
 /* global document, window */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
@@ -61,8 +62,12 @@ test.describe.serial('attendee forms in Spanish', () => {
     await Promise.all(sessions.flatMap(({ id, uid }) => ['cmsSchedule', 'sessionBookmarks', 'session_materials', 'session_materials_public'].map((name) => adminDb().doc(`${name}/${id}`).delete())
       .concat(adminDb().doc(`users/${uid}/bookmarks/${id}`).delete(), adminDb().doc(`schedule_shares/${uid}`).delete())));
     for (const uid of readers) {
-      const sent = await adminDb().collection('change_requests').where('uid', '==', uid).get();
-      await Promise.all(sent.docs.map(({ ref }) => ref.delete()));
+      // A pitch left behind would join the queue that another test counts.
+      for (const name of ['change_requests', 'session_pitches']) {
+        const sent = await adminDb().collection(name).where('uid', '==', uid).get();
+        await Promise.all(sent.docs.map(({ ref }) => ref.delete()));
+      }
+      await adminDb().doc(`session_pitch_rate_limits/${createHash('sha256').update(uid).digest('hex')}`).delete();
       await adminDb().doc(`change_request_rate_limits/${uid}`).delete();
     }
     await adminDb().doc('config/features').set(originalFeatures);
