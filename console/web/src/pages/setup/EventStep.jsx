@@ -14,7 +14,8 @@ export function browserTimeZone() {
   }
 }
 
-function timeZones(current) {
+/** Every zone for a time zone list, with the saved one kept. */
+export function timeZones(current) {
   let zones = [];
   try {
     zones = Intl.supportedValuesOf('timeZone');
@@ -52,7 +53,7 @@ function DayRow({ day, index, errors, onDay, onRemove, canRemove }) {
   );
 }
 
-/** Step 2: the event, its days, its time zone and its venue. */
+/** A conference: the event, its days, its time zone and its venue. */
 export default function EventStep({ value, errors, onChange, answers }) {
   const zones = useMemo(() => timeZones(value.timezone), [value.timezone]);
   const addButton = useRef(null);

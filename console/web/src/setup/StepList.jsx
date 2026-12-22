@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { STEPS, setupPath } from './steps.js';
+import { setupPath } from './steps.js';
 
 /** One navigation list: beside the step on wide screens, folded above it on phones. */
-export default function StepList({ step, progress, open, ownersNeeded, reason, orgId, appId, onGo, disabled }) {
+export default function StepList({ steps, step, progress, open, ownersNeeded, reason, orgId, appId, onGo, disabled }) {
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 52rem)').matches);
   useEffect(() => {
     const query = window.matchMedia('(min-width: 52rem)');
@@ -13,12 +13,12 @@ export default function StepList({ step, progress, open, ownersNeeded, reason, o
     return () => query.removeEventListener('change', update);
   }, []);
   const isDone = (id) => id === 'team' ? ownersNeeded === 0 : progress[id];
-  const done = STEPS.filter((s) => isDone(s.id)).length;
+  const done = steps.filter((s) => isDone(s.id)).length;
   const list = (
     <>
-      <p className="muted" id="step-progress">{done} of {STEPS.length} steps done</p>
+      <p className="muted" id="step-progress">{done} of {steps.length} steps done</p>
       <ol className="steps" aria-describedby="step-progress">
-        {STEPS.map((s, i) => {
+        {steps.map((s, i) => {
           const current = s.id === step.id;
           const available = open.includes(s.id);
           const body = (
@@ -60,7 +60,7 @@ export default function StepList({ step, progress, open, ownersNeeded, reason, o
     <nav aria-label="Setup steps" className="step-nav">
       {wide ? list : (
         <details key={step.id} className="step-nav-fold">
-          <summary>Show all {STEPS.length} steps</summary>
+          <summary>Show all {steps.length} steps</summary>
           {list}
         </details>
       )}

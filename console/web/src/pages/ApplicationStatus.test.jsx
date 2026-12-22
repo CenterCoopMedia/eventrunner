@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '../auth.jsx';
 import { AppRoutes } from '../App.jsx';
-import { application, callsTo, connections, fullAnswers, serveApi } from '../test/application.js';
+import { application, callsTo, connections, fullAnswers, serveApi, smallEventsAnswers } from '../test/application.js';
 import { fakeAuth, renderPage } from '../test/renderPage.jsx';
 import ApplicationStatus from './ApplicationStatus.jsx';
 
@@ -36,15 +36,22 @@ describe('ApplicationStatus', () => {
   });
 
   it.each([
-    ['a new request', { organization: false, event: false, webAddress: false, tickets: false, email: false }, 'organization'],
-    ['the first two answers complete', { organization: true, event: true, webAddress: false, tickets: false, email: false }, 'web-address'],
-    ['an unfinished later answer', { organization: true, event: true, webAddress: true, team: false, tickets: true, email: false }, 'email'],
-    ['all answers complete', { organization: true, event: true, webAddress: true, team: false, tickets: true, email: true }, 'review'],
+    ['a new request', { site: false, organization: false, event: false, webAddress: false, tickets: false, email: false }, 'site'],
+    ['the first two answers complete', { site: true, organizer: true, organization: true, event: true, webAddress: false, tickets: false, email: false }, 'web-address'],
+    ['an unfinished later answer', { site: true, organizer: true, organization: true, event: true, webAddress: true, team: false, tickets: true, email: false }, 'email'],
+    ['all answers complete', { site: true, organizer: true, organization: true, event: true, webAddress: true, team: false, tickets: true, email: true }, 'review'],
   ])('continues %s at the first unfinished answer or Review', async (_name, progress, step) => {
     serveStatus({ status: 'draft', canEdit: true, progress });
     page();
     expect(await screen.findByRole('link', { name: 'Continue the setup' }))
       .toHaveAttribute('href', `/organizations/o1/applications/a1/${step}`);
+  });
+
+  it('names a site for small events after its organization and asks for no ticket account', async () => {
+    serveStatus({ status: 'draft', canEdit: true, answers: { ...smallEventsAnswers(), tickets: { choice: 'eventbrite' } }, connections: connections({ stripe: { available: true, connected: false } }) });
+    page();
+    expect(await screen.findByRole('heading', { level: 1, name: 'NC Local' })).toBeInTheDocument();
+    expect(screen.queryByText(/Eventbrite/)).not.toBeInTheDocument();
   });
 
   it('shows plain steps with the live state', async () => {
@@ -303,7 +310,7 @@ describe('ApplicationStatus', () => {
   });
 
   it('offers to continue a draft', async () => {
-    serveStatus({ status: 'draft', progress: { organization: false } });
+    serveStatus({ status: 'draft', progress: { site: true, organization: false } });
     page();
     expect(await screen.findByRole('link', { name: 'Continue the setup' })).toHaveAttribute('href', '/organizations/o1/applications/a1/organization');
   });

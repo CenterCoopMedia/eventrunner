@@ -67,6 +67,16 @@ const DRAFT = () => request({ status: 'draft', answers: null, ticketChoice: null
 beforeEach(() => serve());
 
 describe('ReviewApplication', () => {
+  it('shows the home page of a site for small events, and no event or ticket answers', async () => {
+    serve(request({ ticketChoice: 'none', answers: { ...ANSWERS, site: { kind: 'smallEvents' }, tickets: { choice: 'none' },
+      organizer: { summary: 'Training for local newsrooms.', description: '', contactEmail: '', timezone: 'America/New_York' } } }));
+    page();
+    expect(await screen.findByRole('heading', { level: 1, name: 'NC Local' })).toBeInTheDocument();
+    expect(screen.getByText('Training for local newsrooms.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Home page' })).toBeInTheDocument();
+    for (const name of ['Event', 'Tickets', 'Ticket sales']) expect(screen.queryByRole('heading', { name })).not.toBeInTheDocument();
+  });
+
   it('says when a header refresh fails and keeps the loaded request', async () => {
     let calls = 0;
     serve(() => { calls += 1; if (calls > 1) throw new Error('The network is down.'); return request(); });

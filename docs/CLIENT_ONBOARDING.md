@@ -38,8 +38,14 @@ panel; the client does not fork the repository.
 
 Before you start provisioning:
 
+- You know what the client will run. A site for **small events** introduces the organization and lists
+  its events. A site for **a conference** has one event with a schedule, speakers and tickets. A
+  conference is always a site of its own ([ADR 0012](adr/0012-organization-sites.md)). In the
+  console, this is the client's first question. In a hand-built answers file, a site for small events
+  has `organizer` in place of the conference: see [`scripts/README.md`](../scripts/README.md). For
+  that site, skip every step below about event dates, the venue, speakers and ticketing.
 - The client has answered [`docs/handbook/for-clients.md`](handbook/for-clients.md)'s "What you
-  will need to give us" list: event name/dates/timezone/venue, the public URL they want, who the
+  will need to give us" list: for a conference, the event name/dates/timezone/venue, the public URL they want, who the
   first admins are, their ticketing choice, and a sender address on **their own domain**.
 - You know which ticketing provider this is: `stripe` (native sales through the organizer's Stripe
   account), `eventbrite`, `manual` (CSV import), or `none`. Every

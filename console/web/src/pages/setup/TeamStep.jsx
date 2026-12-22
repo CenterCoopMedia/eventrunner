@@ -7,7 +7,7 @@ import ActionFeedback from '../../ActionFeedback.jsx';
 import IconControl from '../../IconControl.jsx';
 
 /** Step 4: the same team tools as the Team page. Invites go out at once. */
-export default function TeamStep({ orgId, onOwnersNeeded }) {
+export default function TeamStep({ orgId, smallEvents = false, onOwnersNeeded }) {
   const { user } = useAuth();
   const team = useTeam(orgId);
   const ownersNeeded = team.data?.ownersNeeded;
@@ -23,7 +23,7 @@ export default function TeamStep({ orgId, onOwnersNeeded }) {
   }
   return (
     <div>
-      <p className="lead">Invite the people who run the event with you.</p>
+      <p className="lead">Invite the people who run the {smallEvents ? 'events' : 'event'} with you.</p>
       <TeamSections team={team} myUid={user?.uid} />
     </div>
   );

@@ -23,7 +23,7 @@ const { validateEventConfig } = require('shared/config');
 const { isEmailAddress } = require('shared/email');
 const { safeUrlHref } = require('shared/urlSafety');
 const { validateOrganizer } = require('shared/organizer');
-const { MAX_DAYS, TICKET_CHOICES, applicableAnswers, isSmallEventsSite } = require('./answers.cjs');
+const { MAX_DAYS, SITE_KINDS, TICKET_CHOICES, applicableAnswers, isSmallEventsSite } = require('./answers.cjs');
 const { siteNameProblem, siteAddress } = require('./siteNames.cjs');
 const { connectionProblem } = require('./connectionState.cjs');
 
@@ -163,6 +163,10 @@ function checkLength(errors, path, value, [min, max], emptyMessage) {
   else if (value.length > max) add(errors, path, `Use ${max} characters or fewer.`);
 }
 
+function checkSite(errors, { site }) {
+  if (!SITE_KINDS.includes(site.kind)) add(errors, 'site.kind', 'Choose what you will run.');
+}
+
 function checkOrganization(errors, { organization }) {
   checkLength(errors, 'organization.name', organization.name, LIMITS.organizationName, 'Enter the organization name.');
   if (organization.website && !websiteHref(organization.website)) {
@@ -242,6 +246,7 @@ function checkAnswers(stored, connections, { testMode = false } = {}) {
   const answers = applicableAnswers(stored);
   const smallEvents = isSmallEventsSite(answers);
   const errors = {};
+  checkSite(errors, answers);
   checkOrganization(errors, answers);
   if (smallEvents) checkOrganizer(errors, answers);
   else checkEvent(errors, answers);

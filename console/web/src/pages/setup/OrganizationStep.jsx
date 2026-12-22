@@ -1,11 +1,12 @@
 import { TextField } from '../../setup/Field.jsx';
+import { isSmallEventsSite } from '../../setup/steps.js';
 
-/** Step 1: the organization's name, website and mailing address. */
-export default function OrganizationStep({ value, errors, onChange }) {
+/** The organization's name, website and mailing address. */
+export default function OrganizationStep({ value, errors, onChange, answers }) {
   const set = (key) => (next) => onChange({ ...value, [key]: next });
   return (
     <div className="stack">
-      <p className="lead">Add the organization that runs the event.</p>
+      <p className="lead">Add the organization that runs the {isSmallEventsSite(answers) ? 'events' : 'event'}.</p>
       <TextField
         path="organization.name"
         label="Organization name"

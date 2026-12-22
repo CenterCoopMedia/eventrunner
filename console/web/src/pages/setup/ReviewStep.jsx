@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { SIGNUPS_CLOSED, SITE_DOMAIN, TICKET_CHOICES, setupPath, stepById, stepOfField } from '../../setup/steps.js';
+import { SIGNUPS_CLOSED, SITE_CHOICES, SITE_DOMAIN, TICKET_CHOICES, isSmallEventsSite, setupPath, stepById, stepOfField } from '../../setup/steps.js';
 import { senderPreview } from './EmailStep.jsx';
 import { eventDayText } from '../../reviewText.js';
 import IconControl from '../../IconControl.jsx';
@@ -15,8 +15,12 @@ function Row({ label, children, optional = false }) {
   );
 }
 
+/** "America/New_York" as "New York, America", the way the time zone list shows it. */
+const zoneText = (zone) => zone.replaceAll('_', ' ').split('/').reverse().join(', ');
+
 function Summary({ answers, connections, ownersNeeded, orgId, appId }) {
-  const { organization, event, webAddress, tickets, email } = answers;
+  const { site, organization, event, organizer, webAddress, tickets, email } = answers;
+  const smallEvents = isSmallEventsSite(answers);
   const choice = TICKET_CHOICES.find((c) => c.value === tickets.choice);
   const account = choice?.connect ? connections[choice.value] : null;
   const edit = (id, title) => (
@@ -24,6 +28,10 @@ function Summary({ answers, connections, ownersNeeded, orgId, appId }) {
   );
   return (
     <>
+      <section aria-labelledby="sum-site" className="summary">
+        <div className="summary-heading"><h2 id="sum-site">What you will run</h2>{edit('site', 'What you will run')}</div>
+        <dl><Row label="This site is for">{SITE_CHOICES.find((c) => c.value === site.kind)?.label}</Row></dl>
+      </section>
       <section aria-labelledby="sum-org" className="summary">
         <div className="summary-heading"><h2 id="sum-org">Your organization</h2>{edit('organization', 'Your organization')}</div>
         <dl>
@@ -32,19 +40,27 @@ function Summary({ answers, connections, ownersNeeded, orgId, appId }) {
           <Row label="Mailing address">{organization.address.trim() ? <span className="pre">{organization.address}</span> : null}</Row>
         </dl>
       </section>
-      <section aria-labelledby="sum-event" className="summary">
+      {smallEvents ? <section aria-labelledby="sum-organizer" className="summary">
+        <div className="summary-heading"><h2 id="sum-organizer">Your home page</h2>{edit('organizer', 'Your home page')}</div>
+        <dl>
+          <Row label="What your organization does">{organizer.summary}</Row>
+          <Row label="More about your organization" optional>{organizer.description.trim() ? <span className="pre">{organizer.description}</span> : null}</Row>
+          <Row label="Public contact email" optional>{organizer.contactEmail}</Row>
+          <Row label="Time zone">{zoneText(organizer.timezone)}</Row>
+        </dl>
+      </section> : <section aria-labelledby="sum-event" className="summary">
         <div className="summary-heading"><h2 id="sum-event">Your event</h2>{edit('event', 'Your event')}</div>
         <dl>
           <Row label="Event name">{event.name}</Row>
           <Row label="Short name">{event.shortName}</Row>
           <Row label="Description" optional>{event.tagline}</Row>
-          <Row label="Time zone">{event.timezone.replaceAll('_', ' ').split('/').reverse().join(', ')}</Row>
+          <Row label="Time zone">{zoneText(event.timezone)}</Row>
           <Row label="Dates">
             {event.days.length > 0 ? <ul className="plain">{event.days.map((d, i) => <li key={i}>{eventDayText(d)}</li>)}</ul> : null}
           </Row>
           <Row label="Venue" optional>{[event.venue.name, event.venue.address].filter((part) => part.trim()).join(', ')}</Row>
         </dl>
-      </section>
+      </section>}
       <section aria-labelledby="sum-web" className="summary">
         <div className="summary-heading"><h2 id="sum-web">Your web address</h2>{edit('webAddress', 'Your web address')}</div>
         <dl><Row label="Address">{webAddress.name ? `${webAddress.name}.${SITE_DOMAIN}` : ''}</Row></dl>
@@ -53,14 +69,14 @@ function Summary({ answers, connections, ownersNeeded, orgId, appId }) {
         <div className="summary-heading"><h2 id="sum-team">Your team</h2>{edit('team', 'Your team')}</div>
         <p>{ownersNeeded === 0 ? 'Your team has at least two owners.' : 'A second owner can help manage your team. You can invite one at any time.'}</p>
       </section>
-      <section aria-labelledby="sum-tickets" className="summary">
+      {smallEvents ? null : <section aria-labelledby="sum-tickets" className="summary">
         <div className="summary-heading"><h2 id="sum-tickets">Tickets</h2>{edit('tickets', 'Tickets')}</div>
         <dl>
           <Row label="Ticket sales">{choice?.label}</Row>
           {account ? <Row label="Account">{account.connected ? account.displayName || 'Connected' : 'Not connected yet'}</Row> : null}
           {choice?.value === 'eventbrite' ? <Row label="Eventbrite event">{account.event?.name}</Row> : null}
         </dl>
-      </section>
+      </section>}
       <section aria-labelledby="sum-email" className="summary">
         <div className="summary-heading"><h2 id="sum-email">Email</h2>{edit('email', 'Email')}</div>
         <dl>
@@ -122,13 +138,13 @@ function NotSaved({ steps, orgId, appId }) {
   );
 }
 
-/** Step 7: read the answers. Next opens the agreement once they pass and the site is taking sign-ups. */
+/** Read the answers. Next opens the agreement once they pass and the site is taking sign-ups. */
 export default function ReviewStep({ app, answers, errors, ownersNeeded, refusedSteps = [], orgId, appId }) {
   const ready = Object.keys(errors).length === 0;
   const notSaved = refusedSteps.map(stepById).filter(Boolean);
   return (
     <div className="stack">
-      <p className="lead">Check your event details, then continue to the hosting agreement.</p>
+      <p className="lead">Check your {isSmallEventsSite(answers) ? 'answers' : 'event details'}, then continue to the hosting agreement.</p>
       <NotSaved steps={notSaved} orgId={orgId} appId={appId} />
       <Problems fields={errors} orgId={orgId} appId={appId} fromReview />
       <Summary answers={answers} connections={app.connections} ownersNeeded={ownersNeeded} orgId={orgId} appId={appId} />

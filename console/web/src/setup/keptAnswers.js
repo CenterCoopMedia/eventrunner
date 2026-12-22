@@ -2,8 +2,10 @@
 // Only these form fields can enter browser storage. Connection credentials
 // and any other properties carried by the application stay out of the copy.
 const KEPT_FIELDS = {
+  site: ['kind'],
   organization: ['name', 'website', 'address'],
   event: ['name', 'shortName', 'tagline', 'timezone'],
+  organizer: ['summary', 'description', 'contactEmail', 'timezone'],
   webAddress: ['name'],
   tickets: ['choice'],
   email: ['senderName', 'replyTo'],

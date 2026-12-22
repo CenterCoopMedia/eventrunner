@@ -16,7 +16,7 @@ test('empty answers name every required field, by path, in plain words', () => {
   const errors = checkAnswers(emptyAnswers());
   assert.deepEqual(Object.keys(errors).sort(), [
     'email.replyTo', 'email.senderName', 'event.days', 'event.name', 'event.shortName', 'event.timezone',
-    'organization.address', 'organization.name', 'tickets.choice', 'webAddress.name',
+    'organization.address', 'organization.name', 'site.kind', 'tickets.choice', 'webAddress.name',
   ]);
   assert.equal(errors['event.days'], 'Add at least one day.');
   for (const message of Object.values(errors)) {

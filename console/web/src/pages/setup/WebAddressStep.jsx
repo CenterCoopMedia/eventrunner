@@ -32,7 +32,7 @@ function useNameCheck(name, appId) {
   return verdict;
 }
 
-/** Step 3: the name in `name.eventrunner.org`. */
+/** The name in `name.eventrunner.org`. */
 export default function WebAddressStep({ value, errors, onChange, appId }) {
   const verdict = useNameCheck(value.name, appId);
   const shown = value.name.trim().toLowerCase() || 'your-name';
