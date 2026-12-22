@@ -17,8 +17,14 @@ const clockHolder = { now: new Date('2099-10-15T16:00:00Z') };
 vi.mock('../hooks/useEventClock.js', () => ({
   useEventClock: () => clockHolder.now,
 }));
+const bookmarkHolder = { loading: false };
+vi.mock('../hooks/useMyBookmarks.js', () => ({
+  useMyBookmarks: () => ({ bookmarkedIds: new Set(), loading: bookmarkHolder.loading }),
+}));
+const reads = [];
 vi.mock('../lib/scheduleShareSource.js', () => ({
   subscribeScheduleShare: (uid, onNext, onError) => {
+    reads.push(uid);
     if (holder.error) onError(new Error('denied'));
     else onNext(holder.share);
     return () => {};
@@ -186,6 +192,46 @@ it('retries a denied subscription when the viewer signs in with attendee access'
     profile: { attendeeAccess: true },
   }));
   expect(screen.getByRole('heading', { level: 3, name: '[Fixture] Morning kickoff' })).toBeInTheDocument();
+});
+
+describe('while the viewer is not known yet', () => {
+  const share = { scheduleVisibility: 'attendees_only', displayName: 'Alex', sessionIds: ['fx-s1'] };
+  const user = { uid: 'viewer-1' };
+  const known = { share, auth: { user, isAdmin: false, loading: false }, profile: { attendeeAccess: true } };
+  const waits = () => {
+    expect(screen.getByText('Loading the shared schedule…')).toBeInTheDocument();
+    expect(screen.queryByRole('heading')).toBeNull();
+  };
+
+  it('waits for the sign-in check and the account, then reads the share once', () => {
+    reads.length = 0;
+    const view = renderShared({ share, auth: { user: null, isAdmin: false, loading: true } });
+    waits();
+    view.rerender(sharedTree({ ...known, profile: { attendeeAccess: false, profileReady: false, profileConfirmed: false } }));
+    waits();
+    expect(reads).toEqual([]);
+    view.rerender(sharedTree(known));
+    expect(screen.getByRole('heading', { level: 3, name: '[Fixture] Morning kickoff' })).toBeInTheDocument();
+    expect(reads).toEqual(['owner-1']);
+  });
+
+  it('waits for the viewer’s own saved sessions, which can change a row’s height', () => {
+    bookmarkHolder.loading = true;
+    try {
+      const view = renderShared(known);
+      waits();
+      bookmarkHolder.loading = false;
+      view.rerender(sharedTree(known));
+      expect(screen.getByRole('heading', { level: 3, name: '[Fixture] Morning kickoff' })).toBeInTheDocument();
+    } finally {
+      bookmarkHolder.loading = false;
+    }
+  });
+
+  it('answers an account that the server says has no profile', () => {
+    renderShared({ ...known, profile: { attendeeAccess: false, profileReady: false, profileConfirmed: true } });
+    expect(screen.getByRole('heading', { name: 'This schedule is shared with attendees' })).toBeInTheDocument();
+  });
 });
 
 const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };

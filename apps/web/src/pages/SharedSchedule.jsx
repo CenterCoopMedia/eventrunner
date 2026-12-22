@@ -43,11 +43,15 @@ import LoadingState from '../components/LoadingState.jsx';
 export default function SharedSchedule() {
   const { language, text } = usePublicLanguage();
   const { uid } = useParams();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { eventConfig, features } = useEventConfig();
   const { scheduleData } = useContent();
-  const { attendeeAccess } = useProfile();
-  const { bookmarkedIds } = useMyBookmarks();
+  const { attendeeAccess, profileReady, profileConfirmed } = useProfile();
+  const { bookmarkedIds, loading: bookmarksLoading } = useMyBookmarks();
+  // An attendee whose account is still loading has no access yet, so an
+  // earlier answer would tell them that the schedule is not shared with them.
+  // The server can also confirm that an account has no profile.
+  const checkingAccount = authLoading || Boolean(user && !profileReady && !profileConfirmed);
   // Same clock as the schedule list, so a shared page left open past the
   // day end drops bookmark and calendar controls without a reload.
   const now = useEventClock();
@@ -58,7 +62,7 @@ export default function SharedSchedule() {
   useEffect(() => {
     setShare(undefined);
     setDenied(false);
-    if (!uid) return undefined;
+    if (!uid || checkingAccount) return undefined;
     return subscribeScheduleShare(
       uid,
       (next) => {
@@ -70,7 +74,7 @@ export default function SharedSchedule() {
         setDenied(true);
       },
     );
-  }, [uid, user?.uid, attendeeAccess]);
+  }, [uid, user?.uid, attendeeAccess, checkingAccount]);
 
   const days = useMemo(
     () =>
@@ -116,7 +120,9 @@ export default function SharedSchedule() {
     );
   }
 
-  if (share === undefined && !denied) {
+  // A row's bookmark control changes its words when the account and its saves
+  // arrive, which can add or remove a line, so the rows wait for both.
+  if (checkingAccount || (share === undefined && !denied) || (share && user && bookmarksLoading)) {
     return (
       <PageWait label={text('Loading the shared schedule…', 'Cargando el programa compartido…')} phase={uid} recover onRetry={reloadPage} />
     );
