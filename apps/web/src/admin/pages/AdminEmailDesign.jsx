@@ -199,7 +199,7 @@ export default function AdminEmailDesign() {
     if (testKey.current?.about !== about) testKey.current = { about, key: crypto.randomUUID() };
     setTest({ busy: true, note: null, error: null });
     try {
-      const { sentTo } = await call('emailDesignSample', { action: 'test', ...email, submissionKey: testKey.current.key });
+      const { sentTo } = await call('emailDesignSample', { action: 'test', ...email, submissionKey: testKey.current.key }, { alreadyDone: 'resend' }); // Never a reload, which drops the choice.
       testKey.current = null;
       setTest({ busy: false, note: `Test sent to ${sentTo}.`, error: null });
     } catch (err) {

@@ -105,7 +105,12 @@ function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, now = 
       const config = { ...(await getConfig()), email: { design } };
       const language = requestLanguage(config.event, req.body.language);
       const rendered = await SAMPLES[sample]({ db, config, language, nowMs: now() });
-      if (action === 'preview') return res.status(200).json({ subject: rendered.subject, html: rendered.html, look: emailLook(config.theme) });
+      if (action === 'preview') {
+        // The footer the send adds to saved wording that has none shows here too.
+        const { withLegalFooter } = require('../email/send.cjs');
+        const { html } = withLegalFooter(rendered, config);
+        return res.status(200).json({ subject: rendered.subject, html, look: emailLook(config.theme) });
+      }
 
       const policy = await checkDemoWrites({ db });
       if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);

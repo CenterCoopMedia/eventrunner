@@ -80,6 +80,8 @@ describe('Email design', () => {
     fireEvent.click(button);
     expect(await screen.findByText('Test sent to me@example.org.')).toBeInTheDocument();
     expect(tests()).toHaveLength(1);
+    // A repeat asks again with the same key; a reload would drop the picked design.
+    expect(call.mock.calls.find(([, body]) => body.action === 'test')[2]).toEqual({ alreadyDone: 'resend' });
 
     call.mockRejectedValueOnce(new AdminApiError({ code: 'unconfirmed', status: 504, message: 'No answer.' }));
     fireEvent.click(button);

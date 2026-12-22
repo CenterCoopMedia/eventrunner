@@ -72,6 +72,14 @@ test('a preview is for staff, and sends nothing', async () => {
   assert.equal(sent.length, 0);
 });
 
+test('a preview of saved wording that has no footer is the email that is sent', async () => {
+  const { call, sent } = setup({ seed: { 'email_templates/auth.otp': { subject: 'Your code', html: '<p>{{code}}</p>', text: '{{code}}' } } });
+  const { body } = await call({ action: 'preview', sample: 'code', design: 'color' });
+  assert.match(body.html, /1 Main St/);
+  await call({ action: 'test', sample: 'code', design: 'color', submissionKey: KEY });
+  assert.equal(sent[0].html, body.html);
+});
+
 test('a test goes once to the signed-in organizer, whatever address the request names', async () => {
   const { call, sent, db } = setup();
   const body = { action: 'test', sample: 'signup', design: 'color', submissionKey: KEY, to: 'someone@example.org', email: 'someone@example.org' };
