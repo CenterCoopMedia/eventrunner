@@ -907,31 +907,31 @@ export default function AdminEventSettings() {
           >
             <div className="admin-settings-fields">
               {organization ? null : (
-                <>
+                <TextField
+                  label="Event name"
+                  value={form.name}
+                  onChange={(value) => setForm((c) => ({ ...c, name: value }))}
+                  error={errorFor('name')}
+                />
+              )}
+              <TextField
+                label="Short name"
+                hint="Used in the site header and in email subjects."
+                value={form.shortName}
+                onChange={(value) => setForm((c) => ({ ...c, shortName: value }))}
+                error={errorFor('shortName')}
+              />
+              {organization ? null : (
+                <div className="admin-settings-field--wide">
                   <TextField
-                    label="Event name"
-                    value={form.name}
-                    onChange={(value) => setForm((c) => ({ ...c, name: value }))}
-                    error={errorFor('name')}
+                    label="One-line description"
+                    optional
+                    hint="A short phrase shown beside the event name."
+                    value={form.tagline}
+                    onChange={(value) => setForm((c) => ({ ...c, tagline: value }))}
+                    error={errorFor('tagline')}
                   />
-                  <TextField
-                    label="Short name"
-                    hint="Used in the site header and in email subjects."
-                    value={form.shortName}
-                    onChange={(value) => setForm((c) => ({ ...c, shortName: value }))}
-                    error={errorFor('shortName')}
-                  />
-                  <div className="admin-settings-field--wide">
-                    <TextField
-                      label="One-line description"
-                      optional
-                      hint="A short phrase shown beside the event name."
-                      value={form.tagline}
-                      onChange={(value) => setForm((c) => ({ ...c, tagline: value }))}
-                      error={errorFor('tagline')}
-                    />
-                  </div>
-                </>
+                </div>
               )}
               <div className="admin-settings-field--wide">
                 <TimeZoneField

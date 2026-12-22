@@ -1115,7 +1115,7 @@ The page sends a package of up to 9 MB built from at most 50,000 stored document
 
 Set the event name, dates, time zone, venue, social accounts, milestones, places, movements, and map. Saving changes only the fields you edited. If another organizer changed one of those fields since you opened the page, the form names the conflict and keeps your edits. Open Event settings in a new tab, review the current values, and reapply the edits you want to save.
 
-On the site of an organization this page is **Site**. It holds the time zone, the email and contact settings, and the social accounts. The name, description and website are in the organizer profile, which **Edit organizer profile** opens.
+On the site of an organization this page is **Site**. It holds the short name, the time zone, the email and contact settings, and the social accounts. The name, description and website are in the organizer profile, which **Edit organizer profile** opens.
 
 **From address.** The address is shown as read-only text for all admins, including operators. To send from a different address, contact us. Operators can still edit the sender name and reply-to address. Staff can read those values.
 

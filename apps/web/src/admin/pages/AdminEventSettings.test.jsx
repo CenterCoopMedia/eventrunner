@@ -73,6 +73,9 @@ it('shows only the settings of a site that runs small events, and leaves the res
   eventConfig = storedEvent({ days: [] });
   callMock.mockReset().mockResolvedValue({});
   render(page());
+  fireEvent.change(screen.getByLabelText(/^Short name/), { target: { value: 'Press Club' } });
+  save();
+  await waitFor(() => expect(sentEvent()).toEqual({ shortName: 'Press Club' }));
   features = {};
   expect(screen.getAllByRole('heading', { level: 2 }).map((node) => node.textContent)).not.toContain('Venue');
   for (const name of ['Event name', 'Venue name', 'Registration opens', 'Search description', 'Slide template link']) {
