@@ -51,7 +51,7 @@ const reply = (name = 'reply', overrides = {}, deps) => call(createCreateSocialP
 const mark = (name, id, extra = {}, deps, request) => call(createMarkSocialNotificationReadHandler, name,
   { notificationId: id, action: 'read', ...extra }, deps, request);
 const remove = (deps) => call(createRemoveSocialPostHandler, 'operator', { postId: 'root' }, deps);
-const deleteOwner = (deps) => call(createDeleteAttendeeHandler, 'operator', { uid: uid('owner') }, deps);
+const deleteOwner = (deps) => call(createDeleteAttendeeHandler, 'operator', { uid: uid('owner'), expected: { registrationStatus: 'approved', approvalSource: null } }, deps);
 const notices = async () => (await db.collectionGroup('notifications').get()).docs;
 
 // Pause before a real transaction starts; all database reads/retries/commits
