@@ -43,7 +43,7 @@ const { imageSizePaths, readImageSizeManifest } = require('shared/imageSizes');
 const { readImageHeader } = require('./lib/image-header.cjs');
 const { publishedTicketCatalog, isSalesWindowOpen } = require('shared/ticketCommerce');
 const { homeTicketPrice } = require('shared/registration');
-const { readClosesAt, readPitchFormUrl } = require('shared/pitch');
+const { publicPitchCall } = require('shared/pitch');
 const { isPublicPage } = require('shared/page');
 const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
 const { isMediaLibraryPath, storageObjectPath } = require('shared/venueFields');
@@ -179,21 +179,6 @@ async function readPublishedImages(content, storageBucket, fetchImpl, imagePaths
 }
 
 /**
- * The deployed call for sessions in the form isPitchCallOpen reads:
- * `enabled`, and `closesAt` as a normalized RFC 3339 string or null for no
- * deadline. A deadline the rule cannot read closes the call, as it does live.
- * `externalFormUrl` is the public form link /pitch shows, or null.
- */
-function deployedPitchCall(call) {
-  const externalFormUrl = readPitchFormUrl(call?.externalFormUrl);
-  const closed = { enabled: false, closesAt: null, externalFormUrl };
-  if (!call || call.enabled !== true) return closed;
-  if (call.closesAt === null) return { enabled: true, closesAt: null, externalFormUrl };
-  const closesAt = readClosesAt(call.closesAt);
-  return closesAt ? { enabled: true, closesAt, externalFormUrl } : closed;
-}
-
-/**
  * Read a live deployment into the emitter snapshot shape. Published
  * collections only — drafts are not what the public bundle ships.
  *
@@ -216,7 +201,7 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
   // The call for sessions as deployed, so the home hero draws its "Pitch a
   // session" action on the first paint; the live listener corrects a change
   // made after the deploy. Only the two fields the open rule reads ship.
-  const pitchCall = deployedPitchCall(pitchSnap?.exists ? pitchSnap.data() : null);
+  const pitchCall = publicPitchCall(pitchSnap?.exists ? pitchSnap.data() : null);
   const config = {};
   configIds.forEach((id, i) => {
     config[id] = configSnaps[i].exists ? configSnaps[i].data() : null;
