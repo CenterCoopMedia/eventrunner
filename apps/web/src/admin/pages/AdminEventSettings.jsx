@@ -21,6 +21,7 @@ import { replacedImageText } from '../imageReplacement.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router';
 import { senderDomainVerified } from 'shared/readiness';
 import { getEventPhase } from 'shared/config';
 import { VENUE_MAP_RESETTABLE_KEYS } from 'shared/venue';
@@ -95,6 +96,9 @@ const SECTIONS = [
   { id: 'sharing', label: 'Search and sharing' },
   { id: 'speaker-resources', label: 'Speaker resources' },
 ];
+
+/** The sections of a site that runs only small events. */
+const ORGANIZATION_SECTIONS = new Set(['basics', 'contacts', 'sharing']);
 
 /** The section that holds each key of the save payload. */
 const SECTION_OF_KEY = {
@@ -471,7 +475,10 @@ function toPayload(form, { includeSender = true, includeLifecycle = true } = {})
 }
 
 export default function AdminEventSettings() {
-  const { eventConfig, liveEventConfig, sources } = useEventConfig();
+  const { eventConfig, features, liveEventConfig, sources } = useEventConfig();
+  // On a site that runs only small events (ADR 0012) this document holds the
+  // site's settings. Its name and search text come from the organizer profile.
+  const organization = features.events === true;
   const call = useAdminApi();
   const { showToast } = useToast();
   // The sender block is the operator's (issue #186): staff read it here and
@@ -824,7 +831,7 @@ export default function AdminEventSettings() {
       setMilestonesChecked(false);
       setStatus('Saved. The site picks the change up live.');
       // The line above is the record and it announces; the bar repeats it.
-      showToast('Event settings saved.', { announce: false });
+      showToast(organization ? 'Site settings saved.' : 'Event settings saved.', { announce: false });
     } catch (err) {
       if (captureUnconfirmed(err)) return;
       setError(err);
@@ -862,7 +869,7 @@ export default function AdminEventSettings() {
   };
   const zoneWords = isKnownTimeZone(form.timezone) ? `On the event’s clock (${form.timezone}).` : 'On the event’s clock.';
   const changedSections = new Set(Object.keys(unsaved.changes).map((key) => SECTION_OF_KEY[key]));
-  const sections = SECTIONS.map((section) => ({ ...section, changed: changedSections.has(section.id) }));
+  const sections = SECTIONS.filter((section) => !organization || ORGANIZATION_SECTIONS.has(section.id)).map((section) => ({ ...section, changed: changedSections.has(section.id) }));
   const descriptionLength = form.seo.description.trim().length;
 
   return (
@@ -873,8 +880,10 @@ export default function AdminEventSettings() {
     <EditHold holdKey="config/event">
     <form id={FORM_ID} ref={formRef} className="flex flex-col gap-md" onSubmit={submit} noValidate>
       <AdminPageHeader
-        title="Event"
-        description="The name, dates, place and contacts that appear across your site and emails."
+        title={organization ? 'Site' : 'Event'}
+        description={organization
+          ? 'The time zone, contacts and social accounts that your site and emails use.'
+          : 'The name, dates, place and contacts that appear across your site and emails.'}
       />
 
       <SettingsLayout key={generation} label="Event settings sections" sections={sections}>
@@ -891,14 +900,20 @@ export default function AdminEventSettings() {
         <SettingsErrorSummary formRef={formRef} attempt={refusedSave} active={refusedSave > 0} />
 
         <SettingsSection id="basics" label="Basics">
-          <Panel title="Basics" description="Shown in the site header, the browser tab and every email.">
+          <Panel
+            title="Basics"
+            description={organization ? 'Your organizer profile holds the name, the description and the website.' : 'Shown in the site header, the browser tab and every email.'}
+            actions={organization ? <Link to="/admin/events/organizer/profile" className={linkButtonClass}>Edit organizer profile</Link> : undefined}
+          >
             <div className="admin-settings-fields">
-              <TextField
-                label="Event name"
-                value={form.name}
-                onChange={(value) => setForm((c) => ({ ...c, name: value }))}
-                error={errorFor('name')}
-              />
+              {organization ? null : (
+                <TextField
+                  label="Event name"
+                  value={form.name}
+                  onChange={(value) => setForm((c) => ({ ...c, name: value }))}
+                  error={errorFor('name')}
+                />
+              )}
               <TextField
                 label="Short name"
                 hint="Used in the site header and in email subjects."
@@ -906,16 +921,18 @@ export default function AdminEventSettings() {
                 onChange={(value) => setForm((c) => ({ ...c, shortName: value }))}
                 error={errorFor('shortName')}
               />
-              <div className="admin-settings-field--wide">
-                <TextField
-                  label="One-line description"
-                  optional
-                  hint="A short phrase shown beside the event name."
-                  value={form.tagline}
-                  onChange={(value) => setForm((c) => ({ ...c, tagline: value }))}
-                  error={errorFor('tagline')}
-                />
-              </div>
+              {organization ? null : (
+                <div className="admin-settings-field--wide">
+                  <TextField
+                    label="One-line description"
+                    optional
+                    hint="A short phrase shown beside the event name."
+                    value={form.tagline}
+                    onChange={(value) => setForm((c) => ({ ...c, tagline: value }))}
+                    error={errorFor('tagline')}
+                  />
+                </div>
+              )}
               <div className="admin-settings-field--wide">
                 <TimeZoneField
                   hint="Every date and send time on the site and in emails uses this zone."
@@ -929,281 +946,287 @@ export default function AdminEventSettings() {
           </Panel>
         </SettingsSection>
 
-        <SettingsSection id="dates" label="Days and tracks">
-          <EventDaysEditor
-            days={form.days}
-            onChange={(days) => setForm((c) => ({ ...c, days }))}
-            errorFor={errorFor}
-            dayUsage={dayUsage}
-            usageReady={liveReady && draftsReady}
-          />
-          <EventTracksEditor
-            tracks={form.tracks}
-            onChange={(tracks) => setForm((c) => ({ ...c, tracks }))}
-            errorFor={errorFor}
-            trackUsage={trackUsage}
-            usageReady={liveReady && draftsReady}
-          />
-        </SettingsSection>
+        {organization ? null : (
+          <>
+            <SettingsSection id="dates" label="Days and tracks">
+              <EventDaysEditor
+                days={form.days}
+                onChange={(days) => setForm((c) => ({ ...c, days }))}
+                errorFor={errorFor}
+                dayUsage={dayUsage}
+                usageReady={liveReady && draftsReady}
+              />
+              <EventTracksEditor
+                tracks={form.tracks}
+                onChange={(tracks) => setForm((c) => ({ ...c, tracks }))}
+                errorFor={errorFor}
+                trackUsage={trackUsage}
+                usageReady={liveReady && draftsReady}
+              />
+            </SettingsSection>
 
-        <SettingsSection id="venue" label="Venue and rooms">
-          <Panel title="Venue" description="Where people go. The site shows this address.">
-            <div className="admin-settings-fields">
-              <div className="admin-settings-field--wide">
-                <TextField
-                  label="Venue name"
-                  width="lg"
-                  value={form.venue.name}
-                  onChange={(value) => setGroup('venue', { name: value })}
-                  error={errorFor('venue.name')}
-                />
-              </div>
-              <TextField
-                label="Street address"
-                value={form.venue.addressLine1}
-                onChange={(value) => setGroup('venue', { addressLine1: value })}
-              />
-              <TextField
-                label="Building, floor or suite"
-                optional
-                value={form.venue.addressLine2}
-                onChange={(value) => setGroup('venue', { addressLine2: value })}
-              />
-              <TextField
-                label="City"
-                value={form.venue.city}
-                onChange={(value) => setGroup('venue', { city: value })}
-              />
-              <TextField
-                label="State or region"
-                value={form.venue.region}
-                onChange={(value) => setGroup('venue', { region: value })}
-              />
-              <TextField
-                label="ZIP or postal code"
-                width="sm"
-                value={form.venue.postalCode}
-                onChange={(value) => setGroup('venue', { postalCode: value })}
-              />
-              <TextField
-                label="Country"
-                value={form.venue.country}
-                onChange={(value) => setGroup('venue', { country: value })}
-              />
-              <div className="admin-settings-field--wide">
-                <TextField
-                  label="Directions link"
-                  optional
-                  width="lg"
-                  hint="A link to directions or a map. A Map block that uses the event venue links here."
-                  value={form.venue.mapUrl}
-                  onChange={(value) => setGroup('venue', { mapUrl: value })}
-                />
-              </div>
-            </div>
-          </Panel>
-          <VenueReferenceEditor
-            venue={form.venue}
-            onChange={(patch) => setGroup('venue', patch)}
-            errorFor={errorFor}
-            placeUsage={placeUsage}
-            storedMapImage={baseline.current.stored?.venue?.map?.image ?? ''}
-          />
-        </SettingsSection>
-
-        <SettingsSection id="registration" label="Registration">
-          <Panel title="Registration" description={`When people can sign up and where the register button goes. ${zoneWords}`}>
-            <div className="admin-settings-fields">
-              <TextField
-                label="Registration opens"
-                type="datetime-local"
-                value={form.registration.opensAt}
-                onChange={(value) => setGroup('registration', { opensAt: value })}
-                error={errorFor('registration.opensAt') ?? errorFor('registration')}
-              />
-              <TextField
-                label="Registration closes"
-                type="datetime-local"
-                value={form.registration.closesAt}
-                onChange={(value) => setGroup('registration', { closesAt: value })}
-                error={errorFor('registration.closesAt')}
-              />
-              {/* The registration action (M7 issue 8). One destination, used
-                  both by the control the site draws and by the registration
-                  email the manual ticket provider sends, so the two can never
-                  point at different places. Leaving the URL empty is a real
-                  answer: no control is drawn anywhere. */}
-              <div className="admin-settings-field--wide">
-                <TextField
-                  label="Register button link"
-                  optional
-                  width="lg"
-                  type="url"
-                  hint="Starts with https://. Leave it empty and the site shows no register button."
-                  value={form.registration.externalUrl}
-                  onChange={(value) => setGroup('registration', { externalUrl: value })}
-                  error={errorFor('registration.externalUrl')}
-                />
-              </div>
-              <TextField
-                label="Register button says"
-                optional
-                hint="Leave it empty for “Register”."
-                value={form.registration.actionLabel}
-                onChange={(value) => setGroup('registration', { actionLabel: value })}
-                error={errorFor('registration.actionLabel')}
-              />
-              {/* The goal (issue #180): the overview sets the approved count
-                  against it. A text field with a numeric keyboard rather than
-                  type="number", because a number field reads an entry it cannot
-                  parse as empty, and an empty goal is sent as null, which would
-                  clear the stored goal instead of refusing the entry. */}
-              <TextField
-                label="Registration goal"
-                width="xs"
-                inputMode="numeric"
-                hint="The overview compares approved attendees with this number. Anyone can read it. Leave it empty for no goal."
-                value={form.registration.goal}
-                onChange={(value) => setGroup('registration', { goal: value })}
-                error={errorFor('registration.goal')}
-                className="tabular-nums"
-              />
-            </div>
-          </Panel>
-        </SettingsSection>
-
-        <SettingsSection id="going-public" label="Going public">
-          {/* The lifecycle dates (audit 07 #1). Nothing else sets them, and
-              without an announce date the site stays in draft for good. */}
-          <Panel title="Announce and archive" description="These dates move the site from draft to public, and from public to archived.">
-            <div className="admin-settings-fields">
-              <p className="admin-settings-field--wide text-admin-sm text-admin-ink">
-                <span className="font-semibold">Phase now:</span> {PHASE_WORDS[phase] ?? phase}
-              </p>
-              {canEditLifecycle ? (
-                <>
-                  <div id="announced-date" tabIndex={-1} className="admin-settings-field--wide">
-                    <EventDateTimeField
-                      label="Announced"
-                      value={stampFieldValue('announcedAt')}
-                      timeZone={form.timezone}
-                      onChange={setStamp('announcedAt')}
-                      onProblemChange={stampProblem('announcedAt')}
-                      showError={showStampErrors || Boolean(errorFor('announcedAt'))}
-                      hint="Before this date the site is in draft: no countdown, and registration answers stay open to change."
-                      summaryPrefix="Announced"
-                      emptySummary="Not set. The site stays in draft."
-                      clearable
-                    />
-                    <FieldError message={errorFor('announcedAt')} />
-                  </div>
+            <SettingsSection id="venue" label="Venue and rooms">
+              <Panel title="Venue" description="Where people go. The site shows this address.">
+                <div className="admin-settings-fields">
                   <div className="admin-settings-field--wide">
-                    <EventDateTimeField
-                      label="Archived"
-                      value={stampFieldValue('archivedAt')}
-                      timeZone={form.timezone}
-                      onChange={setStamp('archivedAt')}
-                      onProblemChange={stampProblem('archivedAt')}
-                      showError={showStampErrors || Boolean(errorFor('archivedAt'))}
-                      hint="From this date the event reads as archived. Set the announce date first."
-                      summaryPrefix="Archived"
-                      emptySummary="Not set. The event is not archived."
-                      clearable
+                    <TextField
+                      label="Venue name"
+                      width="lg"
+                      value={form.venue.name}
+                      onChange={(value) => setGroup('venue', { name: value })}
+                      error={errorFor('venue.name')}
                     />
-                    <FieldError message={errorFor('archivedAt')} />
                   </div>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <p className="text-admin-sm font-semibold text-admin-ink">Announced</p>
-                    <p className="text-admin-base text-admin-ink">{stampWords('announcedAt')}</p>
+                  <TextField
+                    label="Street address"
+                    value={form.venue.addressLine1}
+                    onChange={(value) => setGroup('venue', { addressLine1: value })}
+                  />
+                  <TextField
+                    label="Building, floor or suite"
+                    optional
+                    value={form.venue.addressLine2}
+                    onChange={(value) => setGroup('venue', { addressLine2: value })}
+                  />
+                  <TextField
+                    label="City"
+                    value={form.venue.city}
+                    onChange={(value) => setGroup('venue', { city: value })}
+                  />
+                  <TextField
+                    label="State or region"
+                    value={form.venue.region}
+                    onChange={(value) => setGroup('venue', { region: value })}
+                  />
+                  <TextField
+                    label="ZIP or postal code"
+                    width="sm"
+                    value={form.venue.postalCode}
+                    onChange={(value) => setGroup('venue', { postalCode: value })}
+                  />
+                  <TextField
+                    label="Country"
+                    value={form.venue.country}
+                    onChange={(value) => setGroup('venue', { country: value })}
+                  />
+                  <div className="admin-settings-field--wide">
+                    <TextField
+                      label="Directions link"
+                      optional
+                      width="lg"
+                      hint="A link to directions or a map. A Map block that uses the event venue links here."
+                      value={form.venue.mapUrl}
+                      onChange={(value) => setGroup('venue', { mapUrl: value })}
+                    />
                   </div>
-                  <div>
-                    <p className="text-admin-sm font-semibold text-admin-ink">Archived</p>
-                    <p className="text-admin-base text-admin-ink">{stampWords('archivedAt')}</p>
-                  </div>
-                  <p className="admin-settings-field--wide text-admin-sm text-admin-ink-secondary">
-                    Our team sets these dates. To change them, contact us.
-                  </p>
-                </>
-              )}
-            </div>
-          </Panel>
-          <MilestonesEditor
-            milestones={form.milestones}
-            onChange={(milestones) => setForm((current) => ({ ...current, milestones }))}
-            errorFor={errorFor}
-          />
-        </SettingsSection>
+                </div>
+              </Panel>
+              <VenueReferenceEditor
+                venue={form.venue}
+                onChange={(patch) => setGroup('venue', patch)}
+                errorFor={errorFor}
+                placeUsage={placeUsage}
+                storedMapImage={baseline.current.stored?.venue?.map?.image ?? ''}
+              />
+            </SettingsSection>
 
-        <SettingsSection id="home-page" label="Home page">
-          <Panel title="Countdown deadline" description="Before the event, the home page counts down to its start. Point the countdown at a real deadline instead, such as the end of an early-bird price. Once it passes, the page counts down to the event again.">
-            {form.announcedAt ? null : <DraftNote canEdit={canEditLifecycle} />}
-            <div className="admin-settings-fields">
-              <TextField
-                label="Deadline name"
-                hint="The heading over the countdown. For example: Early-bird price ends."
-                value={form.homePage.deadlineLabel}
-                onChange={(value) => setGroup('homePage', { deadlineLabel: value })}
-                error={errorFor('homePage.deadline.label')}
+            <SettingsSection id="registration" label="Registration">
+              <Panel title="Registration" description={`When people can sign up and where the register button goes. ${zoneWords}`}>
+                <div className="admin-settings-fields">
+                  <TextField
+                    label="Registration opens"
+                    type="datetime-local"
+                    value={form.registration.opensAt}
+                    onChange={(value) => setGroup('registration', { opensAt: value })}
+                    error={errorFor('registration.opensAt') ?? errorFor('registration')}
+                  />
+                  <TextField
+                    label="Registration closes"
+                    type="datetime-local"
+                    value={form.registration.closesAt}
+                    onChange={(value) => setGroup('registration', { closesAt: value })}
+                    error={errorFor('registration.closesAt')}
+                  />
+                  {/* The registration action (M7 issue 8). One destination, used
+                      both by the control the site draws and by the registration
+                      email the manual ticket provider sends, so the two can never
+                      point at different places. Leaving the URL empty is a real
+                      answer: no control is drawn anywhere. */}
+                  <div className="admin-settings-field--wide">
+                    <TextField
+                      label="Register button link"
+                      optional
+                      width="lg"
+                      type="url"
+                      hint="Starts with https://. Leave it empty and the site shows no register button."
+                      value={form.registration.externalUrl}
+                      onChange={(value) => setGroup('registration', { externalUrl: value })}
+                      error={errorFor('registration.externalUrl')}
+                    />
+                  </div>
+                  <TextField
+                    label="Register button says"
+                    optional
+                    hint="Leave it empty for “Register”."
+                    value={form.registration.actionLabel}
+                    onChange={(value) => setGroup('registration', { actionLabel: value })}
+                    error={errorFor('registration.actionLabel')}
+                  />
+                  {/* The goal (issue #180): the overview sets the approved count
+                      against it. A text field with a numeric keyboard rather than
+                      type="number", because a number field reads an entry it cannot
+                      parse as empty, and an empty goal is sent as null, which would
+                      clear the stored goal instead of refusing the entry. */}
+                  <TextField
+                    label="Registration goal"
+                    width="xs"
+                    inputMode="numeric"
+                    hint="The overview compares approved attendees with this number. Anyone can read it. Leave it empty for no goal."
+                    value={form.registration.goal}
+                    onChange={(value) => setGroup('registration', { goal: value })}
+                    error={errorFor('registration.goal')}
+                    className="tabular-nums"
+                  />
+                </div>
+              </Panel>
+            </SettingsSection>
+
+            <SettingsSection id="going-public" label="Going public">
+              {/* The lifecycle dates (audit 07 #1). Nothing else sets them, and
+                  without an announce date the site stays in draft for good. */}
+              <Panel title="Announce and archive" description="These dates move the site from draft to public, and from public to archived.">
+                <div className="admin-settings-fields">
+                  <p className="admin-settings-field--wide text-admin-sm text-admin-ink">
+                    <span className="font-semibold">Phase now:</span> {PHASE_WORDS[phase] ?? phase}
+                  </p>
+                  {canEditLifecycle ? (
+                    <>
+                      <div id="announced-date" tabIndex={-1} className="admin-settings-field--wide">
+                        <EventDateTimeField
+                          label="Announced"
+                          value={stampFieldValue('announcedAt')}
+                          timeZone={form.timezone}
+                          onChange={setStamp('announcedAt')}
+                          onProblemChange={stampProblem('announcedAt')}
+                          showError={showStampErrors || Boolean(errorFor('announcedAt'))}
+                          hint="Before this date the site is in draft: no countdown, and registration answers stay open to change."
+                          summaryPrefix="Announced"
+                          emptySummary="Not set. The site stays in draft."
+                          clearable
+                        />
+                        <FieldError message={errorFor('announcedAt')} />
+                      </div>
+                      <div className="admin-settings-field--wide">
+                        <EventDateTimeField
+                          label="Archived"
+                          value={stampFieldValue('archivedAt')}
+                          timeZone={form.timezone}
+                          onChange={setStamp('archivedAt')}
+                          onProblemChange={stampProblem('archivedAt')}
+                          showError={showStampErrors || Boolean(errorFor('archivedAt'))}
+                          hint="From this date the event reads as archived. Set the announce date first."
+                          summaryPrefix="Archived"
+                          emptySummary="Not set. The event is not archived."
+                          clearable
+                        />
+                        <FieldError message={errorFor('archivedAt')} />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <p className="text-admin-sm font-semibold text-admin-ink">Announced</p>
+                        <p className="text-admin-base text-admin-ink">{stampWords('announcedAt')}</p>
+                      </div>
+                      <div>
+                        <p className="text-admin-sm font-semibold text-admin-ink">Archived</p>
+                        <p className="text-admin-base text-admin-ink">{stampWords('archivedAt')}</p>
+                      </div>
+                      <p className="admin-settings-field--wide text-admin-sm text-admin-ink-secondary">
+                        Our team sets these dates. To change them, contact us.
+                      </p>
+                    </>
+                  )}
+                </div>
+              </Panel>
+              <MilestonesEditor
+                milestones={form.milestones}
+                onChange={(milestones) => setForm((current) => ({ ...current, milestones }))}
+                errorFor={errorFor}
               />
-              <div className="admin-settings-field--wide">
-                <EventDateTimeField
-                  label="Deadline"
-                  value={form.deadlineAt}
-                  timeZone={form.timezone}
-                  onChange={(instant) => setForm((current) => ({ ...current, deadlineAt: instant ?? '' }))}
-                  onProblemChange={stampProblem('deadlineAt')}
-                  showError={showStampErrors || Boolean(errorFor('homePage.deadline.at'))}
-                  hint="Use the same moment as the ticket sales end or registration close it names."
-                  summaryPrefix={form.announcedAt ? 'Counts down to' : 'Set for'}
-                  emptySummary={form.announcedAt ? 'Not set. The page counts down to the event.' : 'Not set.'}
-                  clearable
+            </SettingsSection>
+          </>
+        )}
+
+        {organization ? null : (
+          <SettingsSection id="home-page" label="Home page">
+            <Panel title="Countdown deadline" description="Before the event, the home page counts down to its start. Point the countdown at a real deadline instead, such as the end of an early-bird price. Once it passes, the page counts down to the event again.">
+              {form.announcedAt ? null : <DraftNote canEdit={canEditLifecycle} />}
+              <div className="admin-settings-fields">
+                <TextField
+                  label="Deadline name"
+                  hint="The heading over the countdown. For example: Early-bird price ends."
+                  value={form.homePage.deadlineLabel}
+                  onChange={(value) => setGroup('homePage', { deadlineLabel: value })}
+                  error={errorFor('homePage.deadline.label')}
                 />
-                <FieldError message={errorFor('homePage.deadline.at')} />
+                <div className="admin-settings-field--wide">
+                  <EventDateTimeField
+                    label="Deadline"
+                    value={form.deadlineAt}
+                    timeZone={form.timezone}
+                    onChange={(instant) => setForm((current) => ({ ...current, deadlineAt: instant ?? '' }))}
+                    onProblemChange={stampProblem('deadlineAt')}
+                    showError={showStampErrors || Boolean(errorFor('homePage.deadline.at'))}
+                    hint="Use the same moment as the ticket sales end or registration close it names."
+                    summaryPrefix={form.announcedAt ? 'Counts down to' : 'Set for'}
+                    emptySummary={form.announcedAt ? 'Not set. The page counts down to the event.' : 'Not set.'}
+                    clearable
+                  />
+                  <FieldError message={errorFor('homePage.deadline.at')} />
+                </div>
               </div>
-            </div>
-          </Panel>
-          <Panel title="During and after the event" description="What the top of the home page adds once the event starts and once it ends. It follows your event dates. Leave a field empty and it adds nothing.">
-            {form.announcedAt ? null : <DraftNote canEdit={canEditLifecycle} />}
-            <div className="admin-settings-fields">
-              <TextField
-                label="Watch live link"
-                hint="From the first day’s start to the last day’s end, the home page says “Happening now” and shows a Watch live button. Use a page on this site, such as /live, or an https:// link."
-                inputMode="url"
-                value={form.homePage.liveUrl}
-                onChange={(value) => setGroup('homePage', { liveUrl: value })}
-                error={errorFor('homePage.liveUrl')}
-              />
-              <TextField
-                label="Recap or recordings link"
-                hint="After the event, a thank-you and this link take the place of the register button. Use a page on this site, such as /recap, or an https:// link."
-                inputMode="url"
-                value={form.homePage.recapUrl}
-                onChange={(value) => setGroup('homePage', { recapUrl: value })}
-                error={errorFor('homePage.recapUrl')}
-              />
-              <TextField
-                label="Recap button text"
-                hint="Leave it empty for “See the recap”."
-                value={form.homePage.recapLabel}
-                onChange={(value) => setGroup('homePage', { recapLabel: value })}
-                error={errorFor('homePage.recapLabel')}
-              />
-              <TextField
-                label="Next event dates"
-                hint="Shown with the thank-you after the event, as you write it. For example: October 14–16, 2027."
-                value={form.homePage.nextDates}
-                onChange={(value) => setGroup('homePage', { nextDates: value })}
-                error={errorFor('homePage.nextDates')}
-              />
-            </div>
-          </Panel>
-        </SettingsSection>
+            </Panel>
+            <Panel title="During and after the event" description="What the top of the home page adds once the event starts and once it ends. It follows your event dates. Leave a field empty and it adds nothing.">
+              {form.announcedAt ? null : <DraftNote canEdit={canEditLifecycle} />}
+              <div className="admin-settings-fields">
+                <TextField
+                  label="Watch live link"
+                  hint="From the first day’s start to the last day’s end, the home page says “Happening now” and shows a Watch live button. Use a page on this site, such as /live, or an https:// link."
+                  inputMode="url"
+                  value={form.homePage.liveUrl}
+                  onChange={(value) => setGroup('homePage', { liveUrl: value })}
+                  error={errorFor('homePage.liveUrl')}
+                />
+                <TextField
+                  label="Recap or recordings link"
+                  hint="After the event, a thank-you and this link take the place of the register button. Use a page on this site, such as /recap, or an https:// link."
+                  inputMode="url"
+                  value={form.homePage.recapUrl}
+                  onChange={(value) => setGroup('homePage', { recapUrl: value })}
+                  error={errorFor('homePage.recapUrl')}
+                />
+                <TextField
+                  label="Recap button text"
+                  hint="Leave it empty for “See the recap”."
+                  value={form.homePage.recapLabel}
+                  onChange={(value) => setGroup('homePage', { recapLabel: value })}
+                  error={errorFor('homePage.recapLabel')}
+                />
+                <TextField
+                  label="Next event dates"
+                  hint="Shown with the thank-you after the event, as you write it. For example: October 14–16, 2027."
+                  value={form.homePage.nextDates}
+                  onChange={(value) => setGroup('homePage', { nextDates: value })}
+                  error={errorFor('homePage.nextDates')}
+                />
+              </div>
+            </Panel>
+          </SettingsSection>
+        )}
 
         <SettingsSection id="contacts" label="Email and contacts">
-          <Panel title="Email" description="How your event emails are signed and where replies go.">
+          <Panel title="Email" description={organization ? 'How your emails are signed and where replies go.' : 'How your event emails are signed and where replies go.'}>
             <div className="admin-settings-fields">
               <div className="admin-settings-field--wide admin-settings-readonly">
                 <span>
@@ -1233,17 +1256,17 @@ export default function AdminEventSettings() {
               />
             </div>
           </Panel>
-          <Panel title="Contacts" description="Who runs the event and where attendees can ask for help.">
+          <Panel title="Contacts" description={organization ? 'Who runs the site and where people can ask for help.' : 'Who runs the event and where attendees can ask for help.'}>
             <div className="admin-settings-fields">
               <TextField
-                label="Organization running the event"
+                label={organization ? 'Organization that runs the site' : 'Organization running the event'}
                 value={form.legal.operatorName}
                 onChange={(value) => setGroup('legal', { operatorName: value })}
                 error={errorFor('legal.operatorName')}
               />
               <TextField
                 label="Help email"
-                hint="Attendees write here with questions."
+                hint={organization ? 'People write here with questions.' : 'Attendees write here with questions.'}
                 type="email"
                 value={form.legal.supportEmail}
                 onChange={(value) => setGroup('legal', { supportEmail: value })}
@@ -1251,7 +1274,7 @@ export default function AdminEventSettings() {
               />
               <TextField
                 label="Code of conduct reports"
-                hint="Attendees write here about safety or conduct concerns."
+                hint={organization ? 'People write here about safety or conduct concerns.' : 'Attendees write here about safety or conduct concerns.'}
                 type="email"
                 value={form.legal.conductEmail}
                 onChange={(value) => setGroup('legal', { conductEmail: value })}
@@ -1270,7 +1293,7 @@ export default function AdminEventSettings() {
         </SettingsSection>
 
         <SettingsSection id="sharing" label="Search and sharing">
-          <Panel title="Search" description="How the event and its organizer show in search results.">
+          {organization ? null : <Panel title="Search" description="How the event and its organizer show in search results.">
             <div className="admin-settings-fields">
               <div className="admin-settings-field--wide">
                 <TextAreaField
@@ -1293,15 +1316,16 @@ export default function AdminEventSettings() {
                 onChange={(value) => setGroup('seo', { organizerUrl: value })}
               />
             </div>
-          </Panel>
+          </Panel>}
           <SocialHandlesEditor
+            organization={organization}
             social={form.social}
             onChange={(patch) => setGroup('social', patch)}
             errorFor={errorFor}
           />
         </SettingsSection>
 
-        <SettingsSection id="speaker-resources" label="Speaker resources">
+        {organization ? null : <SettingsSection id="speaker-resources" label="Speaker resources">
           <Panel title="Speaker resources" description="A slide template link on each speaker’s dashboard. Leave both fields empty to show none.">
             <div className="admin-settings-fields">
               <TextField
@@ -1320,7 +1344,7 @@ export default function AdminEventSettings() {
               />
             </div>
           </Panel>
-        </SettingsSection>
+        </SettingsSection>}
       </SettingsLayout>
 
       {/* A save whose answer was lost holds the draft for comparison
@@ -1328,7 +1352,7 @@ export default function AdminEventSettings() {
           Save button was held. */}
       <SaveBar
         count={saveBarCount(unsaved.count, { saving, unconfirmed: unconfirmedSave })}
-        where="in event settings"
+        where={organization ? 'in site settings' : 'in event settings'}
         form={FORM_ID}
         onDiscard={discard}
         busy={saving}

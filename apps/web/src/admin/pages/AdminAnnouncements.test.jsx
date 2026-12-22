@@ -14,7 +14,7 @@ vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast
 // Banner times are on the event's clock. A zone that is not the runner's
 // shows the saved instant does not depend on the device (#1637).
 let eventConfig = { timezone: 'America/Chicago' };
-vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig }) }));
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig, features: {} }) }));
 // The email composer has its own tests and its own endpoint calls.
 vi.mock('../components/AnnouncementEmailComposer.jsx', () => ({
   default: () => (

@@ -15,6 +15,7 @@ function senderDomainVerified(sender) {
 
 function evaluateReadiness({
   event,
+  features,
   providers,
   theme,
   bootstrap,
@@ -84,7 +85,9 @@ function evaluateReadiness({
   const ticketingProvider = ticketing.provider || 'none';
   const needsWebhook = ticketingProvider !== 'none' && ticketingProvider !== 'manual';
   const ticketingOk = !needsWebhook || Boolean(ticketing.webhookRegisteredAt);
-  row(
+  // A site that runs only small events (ADR 0012) sells no tickets, so with no
+  // provider there is nothing to check.
+  if (features?.events !== true || needsWebhook) row(
     'ticketing',
     'Ticketing',
     ticketingOk,

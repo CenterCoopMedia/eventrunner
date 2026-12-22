@@ -257,7 +257,7 @@ export default function AdminVersionRecords() {
             label="Content type"
             value={collection}
             onChange={(id) => writeParam('collection', id === DEFAULT_COLLECTION ? '' : id)}
-            options={COLLECTION_CHOICES.filter(({ id }) => id !== 'cmsEvents' || features?.events === true).map((option) => ({ value: option.id, label: option.label }))}
+            options={COLLECTION_CHOICES.filter(({ id }) => (features?.events === true ? id !== 'cmsSchedule' && id !== 'cmsOrganizations' : id !== 'cmsEvents')).map((option) => ({ value: option.id, label: option.label }))}
           />
         </div>
         <div className="min-w-0 grow basis-64">

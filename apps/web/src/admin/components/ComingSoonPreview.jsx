@@ -80,7 +80,7 @@ export default function ComingSoonPreview({ page, children }) {
         />
       </div>
       <p className="admin-page-preview__note">
-        Your unsaved changes show here as you type. Buttons show only when registration has a link or the pitch call is open.
+        Your unsaved changes show here as you type.{config.features?.events === true ? '' : ' Buttons show only when registration has a link or the pitch call is open.'}
       </p>
       <div ref={regionRef} role="region" aria-label="Coming-soon page preview" tabIndex={0} className="admin-page-preview__region">
         <AuthContext.Provider value={frameAuth}>

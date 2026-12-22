@@ -105,9 +105,12 @@ function describeSearch({ q, source, status, send }) {
   return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 }
 
+/** The senders that a site with only small events (ADR 0012) does not have. */
+const CONFERENCE_SOURCE_RE = /^(?:speaker|ticketing|attendee|session)-/;
+
 export default function AdminEmailLog() {
   const call = useAdminApi();
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
   const timeZone = typeof eventConfig?.timezone === 'string' && eventConfig.timezone ? eventConfig.timezone : undefined;
   const [searchParams, setSearchParams] = useSearchParams();
   const urlFilters = readFilters(searchParams);
@@ -303,7 +306,7 @@ export default function AdminEmailLog() {
   // select never has to hold a value it has no option for.
   const sourceOptions = [
     { value: '', label: 'Any' },
-    ...Object.entries(SOURCE_LABELS).map(([value, label]) => ({ value, label })),
+    ...Object.entries(SOURCE_LABELS).filter(([value]) => features?.events !== true || !CONFERENCE_SOURCE_RE.test(value)).map(([value, label]) => ({ value, label })),
   ];
 
   const rows = result?.rows ?? [];

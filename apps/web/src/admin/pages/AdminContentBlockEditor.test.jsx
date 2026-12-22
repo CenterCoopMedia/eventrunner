@@ -570,6 +570,21 @@ describe('AdminContentBlockEditor value fields', () => {
     });
   });
 
+  it('offers a map only by its own embed on a site that runs small events', async () => {
+    liveFeatures = { events: true };
+    pagesLive = [{
+      ...HOME_PAGE,
+      id: 'travel',
+      path: '/travel',
+      systemPage: false,
+      sections: [{ ...HOME_PAGE.sections[0], id: 'travel_map', allowedBlocks: [] }],
+    }];
+    await renderAt('/admin/pages/travel/sections/travel_map/blocks/_new');
+    await chooseBlockType('Map');
+    expect(screen.getByRole('textbox', { name: 'Google Maps embed' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Use the event’s venue' })).toBeNull();
+  });
+
   it('saves a formatted value from the richtext block editor', async () => {
     pagesLive = [{
       id: 'about',

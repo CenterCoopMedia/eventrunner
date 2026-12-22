@@ -67,6 +67,16 @@ describe('AdminWhatsNew', () => {
     expect(row('Session reactions')).toBeInTheDocument();
   });
 
+  it('leaves conference news out on a site that runs small events', () => {
+    Object.assign(state.config.features, { events: true, updates: false });
+    open();
+    expect(row('Written updates')).toBeInTheDocument();
+    expect(within(row('Contact form')).getByRole('link', { name: 'Open Site for Contact form' })).toHaveAttribute('href', '/admin/settings');
+    for (const name of ['Session reactions', 'Promo codes', 'Travel and access needs from speakers']) {
+      expect(screen.queryByRole('heading', { name })).toBeNull();
+    }
+  });
+
   it('claims no state before the live settings arrive', () => {
     state.config.sources.features = 'snapshot';
     open('/admin/whats-new?show=off');

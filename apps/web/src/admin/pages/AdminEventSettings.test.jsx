@@ -21,9 +21,10 @@ let tier = 'operator';
 vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ adminTier: tier }) }));
 
 let eventConfig;
+let features = {};
 let source;
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({
-  useEventConfig: () => ({ eventConfig, sources: { event: source } }),
+  useEventConfig: () => ({ eventConfig, features, sources: { event: source } }),
 }));
 
 vi.mock('../adminSource.js', () => ({ subscribeAdminCollection: () => () => {} }));
@@ -64,6 +65,24 @@ const page = () => <MemoryRouter><AdminEventSettings /></MemoryRouter>;
 function saveBar() {
   return screen.queryByRole('region', { name: 'Unsaved changes' });
 }
+
+it('shows only the settings of a site that runs small events, and leaves the rest of the document alone', async () => {
+  features = { events: true };
+  tier = 'operator';
+  source = 'live';
+  eventConfig = storedEvent({ days: [] });
+  callMock.mockReset().mockResolvedValue({});
+  render(page());
+  fireEvent.change(screen.getByLabelText(/^Short name/), { target: { value: 'Press Club' } });
+  save();
+  await waitFor(() => expect(sentEvent()).toEqual({ shortName: 'Press Club' }));
+  features = {};
+  expect(screen.getAllByRole('heading', { level: 2 }).map((node) => node.textContent)).not.toContain('Venue');
+  for (const name of ['Event name', 'Venue name', 'Registration opens', 'Search description', 'Slide template link']) {
+    expect(screen.queryByLabelText(name)).toBeNull();
+  }
+  expect(screen.getByRole('link', { name: 'Edit organizer profile' })).toHaveAttribute('href', '/admin/events/organizer/profile');
+});
 
 function save() {
   fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));

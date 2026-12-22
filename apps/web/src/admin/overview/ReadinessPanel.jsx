@@ -28,8 +28,11 @@ const COLLECTIONS = Object.freeze([
   ['cmsEvents', 'Small events', '/admin/events'],
 ]);
 
-// Most sites have no small events, so the row appears only with a figure to show.
-const inUse = (content) => ([id]) => id !== 'cmsEvents'
+// A conference site has no small events, so the row appears there only with a
+// figure to show. An organization site always has the row, and no sessions.
+const inUse = (content, organization) => ([id]) => (organization
+  ? id !== 'cmsSchedule' && id !== 'cmsOrganizations'
+  : id !== 'cmsEvents')
   || (content?.[id]?.published ?? 0) + (content?.[id]?.drafts ?? 0) > 0;
 
 const COLUMNS = Object.freeze([
@@ -43,10 +46,10 @@ const COLUMNS = Object.freeze([
  * carries no second button. `pending` holds every row at its final size
  * until the figures arrive.
  *
- * @param {{ content: Record<string, { published: number, drafts: number }>|undefined, pending?: boolean }} props
+ * @param {{ content: Record<string, { published: number, drafts: number }>|undefined, pending?: boolean, organization?: boolean }} props
  */
-export default function ReadinessPanel({ content, pending = false }) {
-  const rows = COLLECTIONS.filter(inUse(content)).map(([id, label, to]) => ({
+export default function ReadinessPanel({ content, pending = false, organization = false }) {
+  const rows = COLLECTIONS.filter(inUse(content, organization)).map(([id, label, to]) => ({
     id,
     cells: {
       collection: to ? <Link to={to} className="admin-readiness-link">{label}</Link> : label,

@@ -2,5 +2,6 @@
   "date": "2026-12-17",
   "title": "Announcement emails in Spanish",
   "summary": "On a site in English and Spanish, write both versions of an announcement email. Each person gets the one in their language.",
-  "to": "announcements"
+  "to": "announcements",
+  "conference": true
 }

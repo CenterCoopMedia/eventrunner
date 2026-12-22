@@ -66,6 +66,8 @@ Each task shows **Done** or **To do**. The server decides the state. It uses the
 
 **Approve the privacy policy and terms.** The site starts with a first draft of both pages. Your legal counsel reviews and edits them in the page editor. Then an operator opens the **Approve the privacy policy and terms** step, ticks **Our counsel reviewed and approved the privacy policy and the terms**, and selects **Approve**. The public notice on both pages then goes away. Staff see the step but cannot mark it complete.
 
+On the site of an organization the page is **Set up your site**. It has no **Connect ticket sales** step, because that site sells no tickets.
+
 The first-visit tour of the admin panel does not open over this page. It opens on the next admin page you visit.
 
 Your site is ready to share only when every client task and hosting check is ready. If your tasks are done but a hosting check is pending, the page says **Awaiting Event Runner setup**. During a check, or when a check fails, the page does not announce that the site is ready to share. A failed refresh keeps the last results visible with a warning.
@@ -173,6 +175,16 @@ The admin opens here, for staff and operators alike. The page states how the eve
 **Content readiness.** A table with one row per collection: Pages, Content blocks, Sessions, Organizations, Timeline, and Updates. **On the site** counts the records attendees can see. **Unpublished changes** counts the records with a draft that is not published yet, including new records that were never published. A zero is printed as 0, and when nothing at all is on the site the panel says so.
 
 **Milestones.** When the event settings list milestones or a registration goal, a **Milestones** panel sets the approved count against the goal and lists each milestone with its date and the days left. You set both under Settings → Event settings, in **Milestones and the registration goal**. With neither set, the panel is not shown.
+
+### The overview of an organization
+
+The site of an organization runs small events and no conference, so its overview has no registration funnel and no milestones. **Content readiness** has a row for **Small events**. Pages that only a conference uses, such as Speakers, Attendees and Ticketing, are not on the rail, and their addresses open the overview.
+
+**Plan a conference.** A conference is always a site of its own, with its own schedule, speakers and tickets. The panel gives the steps:
+
+1. Open your organization in the Event Runner console and ask the hosting team for a signup link.
+2. Open the link, choose **A conference**, and answer the questions.
+3. When the new site is ready, add it under **Events** with its address in **Event site**. Mark it as a flagship event to put it at the top of your home page.
 
 ## Pages
 
@@ -285,7 +297,7 @@ A page's blocks live in the page editor, beside the page's structure. Open a pag
 
 **Add a Google map to a page.** Open the page in **Pages**, open the section, then add a **Map** block. In Google Maps, choose **Share → Embed a map**. Paste the copied HTML or its embed link in **Google Maps embed**. Enter a label that names the place, such as “Map of the convention center”. Add a street address if you want it to appear below the map and be used by the **Open in Google Maps** link. Check the preview, then publish the block.
 
-**Use the event’s venue.** Select **Use the event’s venue** in a **Map** block to show the place saved in **Settings → Event settings → Venue**. The block uses the venue name and street address for the interactive map and the saved **Map URL** for its outside link. The uploaded **Venue map** image shows the building and its rooms.
+**Use the event’s venue.** Select **Use the event’s venue** in a **Map** block to show the place saved in **Settings → Event settings → Venue**. The block uses the venue name and street address for the interactive map and the saved **Map URL** for its outside link. The uploaded **Venue map** image shows the building and its rooms. On the site of an organization, which has no venue settings, paste a Google Maps embed instead.
 
 **A fact is a term and a description.** The **fact** block carries three parts: The term ("Where", "Who", "Format"), the fact itself (the hall's name, the audience), and one optional line under it (the address, a way to get there). It asks for no source and no finding, because a venue counts nothing. A run of facts renders as one ruled list of term and description pairs. Use it for anything that is true and is not a number.
 
@@ -1103,6 +1115,8 @@ The page sends a package of up to 9 MB built from at most 50,000 stored document
 
 Set the event name, dates, time zone, venue, social accounts, milestones, places, movements, and map. Saving changes only the fields you edited. If another organizer changed one of those fields since you opened the page, the form names the conflict and keeps your edits. Open Event settings in a new tab, review the current values, and reapply the edits you want to save.
 
+On the site of an organization this page is **Site**. It holds the short name, the time zone, the email and contact settings, and the social accounts. The name, description and website are in the organizer profile, which **Edit organizer profile** opens.
+
 **From address.** The address is shown as read-only text for all admins, including operators. To send from a different address, contact us. Operators can still edit the sender name and reply-to address. Staff can read those values.
 
 **Mailing address.** Our team sets the mailing address in the email footer during setup. Admins cannot change it here. On **Set up your event**, **Hosting status → Email mailing address** says whether it is set. Contact the Event Runner team if it is missing. This advisory does not stop you from sharing the site, but announcements and reminders cannot be sent until the address is set. Receipts and sign-in codes are not blocked by this check.
@@ -1272,7 +1286,7 @@ Google Calendar sync requires Public schedule, Session bookmarks and Calendar ex
 
 New sites start with attendee badges, live updates, and change requests on. These features need no provider setup. Custom badges start off; see [Settings → Badges](#settings-badges). Explicit setup choices and stored settings on existing sites stay unchanged. Written updates keep their existing default.
 
-**Small events** is off on every site. Turn it on only for the site of an organization, and keep it off on a conference site. While it is on, the home page shows the organizer, the events ahead and the past events in place of the conference home page, `/events` lists every event, and each event has its own page below it. One event that you mark as the flagship fills the top of the home page in its own color until its last day ends. With no flagship event, the page starts with the events ahead. While the switch is off, the home page is the conference home page and `/events` is an ordinary page address. The switch does not turn on while the site has a page, live or draft, at `/events` or below it: change that page's address and publish it first.
+**Small events** is off on every site. Turn it on only for the site of an organization, and keep it off on a conference site. While it is on, the home page shows the organizer, the events ahead and the past events in place of the conference home page, `/events` lists every event, and each event has its own page below it. One event that you mark as the flagship fills the top of the home page in its own color until its last day ends. With no flagship event, the page starts with the events ahead. While the switch is off, the home page is the conference home page and `/events` is an ordinary page address. The switch does not turn on while the site has a page, live or draft, at `/events` or below it: change that page's address and publish it first. If a conference site turns it on by mistake, the admin leaves out the conference sections, but no data is lost: turn **Small events** off again in **Features**.
 
 While **Custom badges** is on and Event settings holds neither a code of conduct email nor a support email, the Features page shows a warning: attendee profiles then show no address for badge reports. Add either address in Event settings. The in-app **Report** control works without one.
 

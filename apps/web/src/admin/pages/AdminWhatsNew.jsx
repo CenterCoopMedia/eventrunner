@@ -9,6 +9,7 @@ import { ticketing } from '@generated/eventConfig.js';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
+import { ORGANIZATION_KEYS } from '../organizationFeatures.js';
 import { DOCKET, tierReaches } from '../AdminLayout.jsx';
 import { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import ListFilters from '../components/ListFilters.jsx';
@@ -20,7 +21,12 @@ import './adminWhatsNew.css';
 
 const SECTIONS = new Map(DOCKET.flatMap((group) => group.items).map((item) => [item.to, item]));
 // The rail's "Event" is clear under its Settings head, and not on its own.
-const pageName = (section) => (section.to === 'settings' ? 'Event settings' : section.label);
+const pageName = (section, organization) => (organization && section.organizationLabel) || (section.to === 'settings' ? 'Event settings' : section.label);
+const sectionOf = (entry) => SECTIONS.get(entry.to.split('/')[0]);
+
+// A site that runs small events has no page or switch for the rest (ADR 0012).
+const forOrganization = (entry) => !entry.conference
+  && (entry.feature ? ORGANIZATION_KEYS.has(entry.feature) : !sectionOf(entry).conference);
 
 const dateWords = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 
@@ -30,7 +36,7 @@ const dateWords = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone
 const canActOn = ({ needs }) => needs !== 'team'
   && !(needs === 'stripe' && ticketing?.provider && ticketing.provider !== 'stripe');
 
-function EntryAction({ entry, on, isOperator }) {
+function EntryAction({ entry, on, isOperator, organization }) {
   if (entry.feature) {
     if (isOperator) {
       return (
@@ -41,13 +47,13 @@ function EntryAction({ entry, on, isOperator }) {
     }
     return on === false ? <p>Ask an operator to turn this on.</p> : null;
   }
-  const section = SECTIONS.get(entry.to.split('/')[0]);
+  const section = sectionOf(entry);
   if (!tierReaches(isOperator ? 'operator' : 'staff', section.tier)) {
     return <p>Ask an operator to set this up.</p>;
   }
   return (
     <Link to={`/admin/${entry.to}`} className={linkButtonClass}>
-      Open {pageName(section)}<span className="sr-only"> for {entry.title}</span>
+      Open {pageName(section, organization)}<span className="sr-only"> for {entry.title}</span>
     </Link>
   );
 }
@@ -57,6 +63,8 @@ export default function AdminWhatsNew() {
   const { features, sources } = useEventConfig();
   const [params, setParams] = useSearchParams();
   const uid = user?.uid;
+  const organization = features.events === true;
+  const news = organization ? WHATS_NEW.filter(forOrganization) : WHATS_NEW;
   useEffect(() => markWhatsNewSeen(uid), [uid]);
 
   // On or Off is said only from the site's live settings, never from the
@@ -65,7 +73,7 @@ export default function AdminWhatsNew() {
   const stateOf = (entry) => (entry.feature && live ? features[entry.feature] === true : null);
   const filters = [{ id: 'off', label: 'Off on this site', match: (entry) => stateOf(entry) === false && canActOn(entry) }];
   const show = params.get('show') === 'off' ? 'off' : 'all';
-  const entries = show === 'off' ? WHATS_NEW.filter(filters[0].match) : WHATS_NEW;
+  const entries = show === 'off' ? news.filter(filters[0].match) : news;
 
   return (
     <div className="flex flex-col gap-md">
@@ -76,7 +84,7 @@ export default function AdminWhatsNew() {
           filters={filters}
           value={show}
           onChange={(id) => setParams(id === 'off' ? { show: 'off' } : {}, { replace: true, preventScrollReset: true })}
-          items={WHATS_NEW}
+          items={news}
         />
       </div>
       {show === 'off' && !live ? <AdminLoadingState recover label="Loading this site’s features…" /> : null}
@@ -101,7 +109,7 @@ export default function AdminWhatsNew() {
                       {on === null ? '…' : on ? 'On' : 'Off'}
                     </StatusBadge>
                   ) : null}
-                  <EntryAction entry={entry} on={on} isOperator={isOperator} />
+                  <EntryAction entry={entry} on={on} isOperator={isOperator} organization={organization} />
                 </div>
               </li>
             );

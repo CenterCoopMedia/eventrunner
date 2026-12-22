@@ -181,6 +181,7 @@ function fieldErrorList(page) {
 
 export default function AdminComingSoon() {
   const { eventConfig, features, liveEventConfig, sources } = useEventConfig();
+  const organization = features.events === true;
   const call = useAdminApi();
   const { showToast } = useToast();
   const stored = liveEventConfig ?? eventConfig;
@@ -301,7 +302,7 @@ export default function AdminComingSoon() {
 
         <div className="grid items-start gap-md xl:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-md">
-            <Panel title="Page text" description="The dates, place and tagline come from Event settings.">
+            <Panel title="Page text" description={organization ? 'Your organizer profile holds the name.' : 'The dates, place and tagline come from Event settings.'}>
               <div className="flex flex-col gap-md">
                 <TextField
                   label="Label"
@@ -344,7 +345,7 @@ export default function AdminComingSoon() {
                 </div>
                 <TextField
                   label="Headline"
-                  hint="Blank shows the event name."
+                  hint={organization ? 'Blank shows your organization’s name.' : 'Blank shows the event name.'}
                   value={form.headline}
                   onChange={(value) => set('headline', value)}
                   placeholder={name}
@@ -352,14 +353,14 @@ export default function AdminComingSoon() {
                   error={errorFor('headline')}
                   optional
                 />
-                <SelectField
+                {organization ? null : <SelectField
                   label="Date size"
                   hint="The dates and place under the headline."
                   value={form.dateSize}
                   onChange={(value) => set('dateSize', value)}
                   options={DATE_SIZE_OPTIONS}
                   error={errorFor('dateSize')}
-                />
+                />}
                 <RichTextEditor
                   label="Message"
                   help={`Blank shows: “${comingSoonDefaultMessage(features)}”`}
@@ -422,7 +423,7 @@ export default function AdminComingSoon() {
                 ) : null}
               </div>
             </Panel>
-            <Panel title="Buttons">
+            {organization ? null : <Panel title="Buttons">
               <div className="flex flex-col gap-sm">
                 <Switch
                   label="Show the registration button"
@@ -443,7 +444,7 @@ export default function AdminComingSoon() {
                   onChange={(checked) => set('actionsFirst', checked)}
                 />
               </div>
-            </Panel>
+            </Panel>}
           </div>
           {/* The picture's placement sits under the preview, and from 1280px
               the two stay in view while the form beside them scrolls, so a

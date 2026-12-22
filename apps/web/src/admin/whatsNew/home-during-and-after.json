@@ -3,5 +3,6 @@
   "title": "Home page during and after the event",
   "summary": "While your event runs, the home page shows “Happening now” and a Watch live button. Afterward it thanks people and can link to your recap and name your next dates.",
   "setup": "Fill in the links and dates in Event settings, under Home page. The parts appear by themselves on your event dates, once your site has an Announced date under Going public. An empty field changes nothing.",
-  "to": "settings"
+  "to": "settings",
+  "conference": true
 }

@@ -1,6 +1,6 @@
 {
   "date": "2026-11-12",
   "title": "Undo a delete",
-  "summary": "After you delete a published page, session, update or organization, select Undo to bring it back as a draft. Version history keeps removed records too.",
+  "summary": "After you delete a published page, update or other record, select Undo to bring it back as a draft. Version history keeps removed records too.",
   "to": "versions"
 }

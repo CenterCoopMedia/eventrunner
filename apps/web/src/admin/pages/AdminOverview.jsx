@@ -46,6 +46,7 @@ import '../../components/loadingState.css';
 import { Notice, primaryButtonClass, secondaryButtonClass } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
 import EventFigures from '../overview/EventFigures.jsx';
+import ConferencePanel from '../overview/ConferencePanel.jsx';
 import MilestonesPanel from '../overview/MilestonesPanel.jsx';
 import FunnelPanel from '../overview/FunnelPanel.jsx';
 import ReadinessPanel from '../overview/ReadinessPanel.jsx';
@@ -103,7 +104,10 @@ export function invoiceReviewWords(count) {
 
 export default function AdminOverview() {
   const call = useAdminApi();
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
+  // A site that runs only small events (ADR 0012) has no registrations,
+  // tickets, speakers or sessions to count.
+  const organization = features.events === true;
   const [stats, setStats] = useState(null);
   const [reviewCount, setReviewCount] = useState(0);
   const [error, setError] = useState(null);
@@ -247,23 +251,27 @@ export default function AdminOverview() {
             <BusyLabel busy={busy} pending="Trying again…">Try again</BusyLabel>
           </button>
         </Notice>
-      ) : <EventFigures stats={stats} />}
+      ) : organization ? null : <EventFigures stats={stats} />}
 
       <div className={failed ? undefined : 'admin-overview-working-grid'}>
-        {failed ? null : <ReadinessPanel content={stats?.content} pending={pending} />}
+        {failed ? null : <ReadinessPanel content={stats?.content} pending={pending} organization={organization} />}
         <div className="admin-overview-support">
-          <MilestonesPanel
-            milestones={eventConfig.milestones}
-            goal={eventConfig.registration?.goal}
-            approved={stats?.registrations?.byStatus?.approved}
-            timezone={eventConfig.timezone}
-            pending={pending}
-          />
-          {failed ? null : (
-            // The funnel goes last: an empty event's funnel is one sentence,
-            // shorter than its three pending stages, and last it moves nothing
-            // when it lands.
-            <FunnelPanel funnel={stats?.funnel} revoked={stats?.registrations?.byStatus?.revoked} pending={pending} />
+          {organization ? <ConferencePanel /> : (
+            <>
+              <MilestonesPanel
+                milestones={eventConfig.milestones}
+                goal={eventConfig.registration?.goal}
+                approved={stats?.registrations?.byStatus?.approved}
+                timezone={eventConfig.timezone}
+                pending={pending}
+              />
+              {failed ? null : (
+                // The funnel goes last: an empty event's funnel is one sentence,
+                // shorter than its three pending stages, and last it moves nothing
+                // when it lands.
+                <FunnelPanel funnel={stats?.funnel} revoked={stats?.registrations?.byStatus?.revoked} pending={pending} />
+              )}
+            </>
           )}
         </div>
       </div>

@@ -36,6 +36,14 @@ export const TOUR_GROUP_COPY = Object.freeze({
   settings: 'How this site is set up.',
 });
 
+/** The lines that differ on a site that runs only small events (ADR 0012). */
+const ORGANIZATION_GROUP_COPY = Object.freeze({
+  lead: 'What is on the site, and what waits to be published.',
+  program: 'The events that you run.',
+  registration: 'The invoices that you send.',
+  communications: 'What you tell people, and what the site sent.',
+});
+
 /**
  * The tour's steps for a docket (already filtered to the reader's tier).
  * A group with no label (the lead group) takes its first item's label.
@@ -43,20 +51,21 @@ export const TOUR_GROUP_COPY = Object.freeze({
  * @param {{ id: string, label: string|null, items: { label: string }[] }[]} docket
  * @returns {{ id: string, heading: string, copy?: string|null, items?: string[] }[]}
  */
-export function tourSteps(docket) {
+export function tourSteps(docket, organization = false) {
+  const copy = organization ? { ...TOUR_GROUP_COPY, ...ORGANIZATION_GROUP_COPY } : TOUR_GROUP_COPY;
   return [
     { id: 'welcome', heading: 'Welcome to the admin panel' },
     ...docket.map((group) => ({
       id: group.id,
       heading: group.label ?? group.items[0]?.label ?? '',
-      copy: TOUR_GROUP_COPY[group.id] ?? null,
+      copy: copy[group.id] ?? null,
       items: group.items.map((item) => item.label),
     })),
     { id: 'site', heading: 'Edit from the site' },
   ];
 }
 
-function StepBody({ step }) {
+function StepBody({ step, organization }) {
   if (step.id === 'welcome') {
     return (
       <>
@@ -65,11 +74,12 @@ function StepBody({ step }) {
           or the Escape key. Take it again from the foot of the rail.
         </p>
         <p>
-          Saving a page, a session or another content record keeps a draft. Visitors see it only
-          after you publish it. Everything else changes the live site, or sends email, at once:
-          settings, branding, speakers, live updates, the site banner, tickets and promo codes,
-          attendee approvals, opening the site, deleting a record and replacing an image
-          everywhere. Each content record shows one of three words:
+          Saving a page, {organization ? 'an event' : 'a session'} or another content record keeps a draft. Visitors see it only
+          after you publish it. Everything else changes the live site, or sends email, at once:{' '}
+          {organization
+            ? 'settings, branding, the organizer profile, the site banner, opening the site, '
+            : 'settings, branding, speakers, live updates, the site banner, tickets and promo codes, attendee approvals, opening the site, '}
+          deleting a record and replacing an image everywhere. Each content record shows one of three words:
         </p>
         <ul className="flex flex-wrap gap-xs">
           {RECORD_STATE_IDS.map((id) => (
@@ -104,8 +114,8 @@ function StepBody({ step }) {
  *   onEnd: () => void,   // End tour, Finish tour, or Escape
  * }} props
  */
-export default function AdminTour({ docket, takeFocus = false, onEnd }) {
-  const steps = tourSteps(docket);
+export default function AdminTour({ docket, organization = false, takeFocus = false, onEnd }) {
+  const steps = tourSteps(docket, organization);
   const [index, setIndex] = useState(0);
   const [focusPending, setFocusPending] = useState(takeFocus);
   const headingRef = useRef(null);
@@ -151,7 +161,7 @@ export default function AdminTour({ docket, takeFocus = false, onEnd }) {
         Step {at + 1} of {steps.length}
       </p>
       <div className="mt-sm flex flex-col gap-xs text-admin-base text-admin-ink">
-        <StepBody step={step} />
+        <StepBody step={step} organization={organization} />
       </div>
       <div className="mt-md flex flex-wrap items-center gap-xs">
         <button type="button" className={secondaryButtonClass} disabled={at === 0} onClick={() => move(-1)}>

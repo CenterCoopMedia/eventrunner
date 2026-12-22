@@ -10,6 +10,7 @@
 // "which of these 40 files is the logo?" a guessing game, and the folder is
 // already part of every object path.
 import { useState } from 'react';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import MediaLibrary from '../components/media/MediaLibrary.jsx';
 import AdminPageHeader from '../components/adminChrome.jsx';
 import '../components/recordList.css';
@@ -28,6 +29,7 @@ const FOLDERS = [
 ];
 
 export default function AdminMedia() {
+  const organization = useEventConfig().features.events === true;
   const [folder, setFolder] = useState(FOLDERS[0]);
 
   return (
@@ -45,7 +47,7 @@ export default function AdminMedia() {
         ))}
       </div>
 
-      <p className="text-admin-sm text-admin-ink-secondary">{folder.hint}</p>
+      <p className="text-admin-sm text-admin-ink-secondary">{organization && folder.id === 'cms-images' ? 'Images used inside pages, posts, and events.' : folder.hint}</p>
       <MediaLibrary key={folder.id} folder={folder.id} />
     </div>
   );

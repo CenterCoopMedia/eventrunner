@@ -68,7 +68,7 @@ import {
   ADMIN_DESKTOP_VIEWPORT,
   ADMIN_TIERS,
   DOCKET,
-  TIER_SCOPE,
+  tierScope,
   activeGroupId,
   adminCrumbs,
   choicesOnArrival,
@@ -695,11 +695,11 @@ describe('the admin shell', () => {
       DOCKET.flatMap((group) => group.items).filter(predicate).map((item) => item.label);
     const staffLabels = labels((item) => item.tier === 'staff' && !item.feature);
     const operatorLabels = labels((item) => item.tier === 'operator');
-    expect(TIER_SCOPE.staff).toBe(
+    expect(tierScope().staff).toBe(
       `${staffLabels.slice(0, -1).join(', ')} and ${staffLabels.at(-1)}`,
     );
-    expect(TIER_SCOPE.staff).toContain('Event');
-    expect(TIER_SCOPE.operatorOnly).toBe('Registration form, Features, Branding, Web address and Access');
+    expect(tierScope().staff).toContain('Event');
+    expect(tierScope().operatorOnly).toBe('Registration form, Features, Branding, Web address and Access');
     expect(operatorLabels).toEqual(['Registration form', 'Features', 'Branding', 'Web address', 'Access']);
   });
 
@@ -728,11 +728,24 @@ describe('the admin shell', () => {
     ]);
     expect(staffDocket[0].items.map((item) => item.to)).toEqual(['overview', 'setup', 'whats-new']);
     expect(staffDocket.at(-1).items.map((item) => item.to)).toEqual(['settings']);
-    expect(docketForTier('operator', { events: true })).toEqual(DOCKET);
     // Events is on the rail only where the site turned it on.
     const events = (features) => docketForTier('operator', features).flatMap((group) => group.items).some((item) => item.to === 'events');
     expect([events({ events: true }), events({ events: false }), events()]).toEqual([true, false, false]);
     expect(docketForTier(null)).toEqual([]);
+  });
+
+  it('draws no conference section on a site that runs only small events, and names the site there', () => {
+    const docket = docketForTier('operator', { events: true });
+    expect(docket.map((group) => [group.label, group.items.map((item) => item.label)])).toEqual([
+      [null, ['Overview', 'Set up your site', 'What’s new']],
+      ['Content', ['Pages', 'Coming-soon page', 'Updates', 'Timeline', 'Media', 'Version history', 'Unpublished changes']],
+      ['Program', ['Events']],
+      ['Payments', ['Invoices']],
+      ['Communications', ['Announcements', 'Email log']],
+      ['Operations', ['Feedback', 'Change requests', 'Data export']],
+      ['Settings', ['Site', 'Features', 'Branding', 'Web address', 'Access']],
+    ]);
+    expect(tierScope({ events: true }).staff).toMatch(/Events, Invoices, .* and Site$/);
   });
 
   // A phone that runs scripts: the menu sheet starts closed, so the count

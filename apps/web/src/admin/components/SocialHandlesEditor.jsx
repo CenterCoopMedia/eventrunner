@@ -109,8 +109,9 @@ function afterRender(callback) {
  * @param {{ hashtag: string, handles: Array<object> }} props.social the form's social slice
  * @param {(patch: object) => void} props.onChange merges a patch into that slice
  * @param {(field: string) => string|undefined} props.errorFor
+ * @param {boolean} [props.organization] true on a site that runs small events, whose accounts belong to the organizer
  */
-export default function SocialHandlesEditor({ social, onChange, errorFor }) {
+export default function SocialHandlesEditor({ social, onChange, errorFor, organization = false }) {
   const [notice, setNotice] = useState('');
   const listRef = useRef(null);
   const addRef = useRef(null);
@@ -141,7 +142,7 @@ export default function SocialHandlesEditor({ social, onChange, errorFor }) {
   return (
     <Panel
       title="Social accounts"
-      description="The event’s own accounts. The site footer and the footer of every built-in email list them in this order. Leave the list empty and neither footer shows social links."
+      description={`${organization ? 'Your organization’s' : 'The event’s'} own accounts. The site footer and the footer of every built-in email list them in this order. Leave the list empty and neither footer shows social links.`}
       actions={
         <button ref={addRef} type="button" className={secondaryButtonClass} onClick={addHandle}>
           Add account

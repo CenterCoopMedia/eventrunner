@@ -1181,6 +1181,29 @@ describe('feature flags', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it('lets a conference site turn small events on and off again, and gives a site with no event days no such switch', async () => {
+    const sent = () => fetch.mock.calls.map(([, request]) => JSON.parse(request.body).features.changes);
+    fetch.mockImplementation(async () => okResponse({ docPath: 'config/features' }));
+    await renderAt('/admin/features');
+    await pushConfig('features', { schedule: true });
+    await pushConfig('event', { days: [{ id: 'day-1', date: '2027-05-13' }] });
+    fireEvent.click(screen.getByRole('switch', { name: 'Small events' }));
+    saveEventSettings();
+    await waitFor(() => expect(sent()).toEqual([{ events: true }]));
+    await pushConfig('features', { schedule: true, events: true });
+    expect(screen.queryByRole('switch', { name: 'Public schedule' })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Small events' })).toBeChecked();
+    fireEvent.click(screen.getByRole('switch', { name: 'Small events' }));
+    saveEventSettings();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn it off' }));
+    await waitFor(() => expect(sent()).toEqual([{ events: true }, { events: false }]));
+    await pushConfig('features', { schedule: true, events: false });
+    expect(screen.getByRole('switch', { name: 'Public schedule' })).toBeInTheDocument();
+    await pushConfig('event', { days: [] });
+    await pushConfig('features', { schedule: true, events: true });
+    expect(screen.queryByRole('switch', { name: 'Small events' })).toBeNull();
+  });
+
   it('keeps future schema keys visible in a fallback group without duplicating known features', async () => {
     const { featureGroupsFor } = await import('./AdminFeatureSettings.jsx');
     const keys = [...KNOWN_FEATURE_KEYS, 'futureFeature'];

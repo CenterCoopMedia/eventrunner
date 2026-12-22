@@ -4,12 +4,18 @@
 // must not show: an empty date, "Event" as a name, or a conference link.
 import { expect, test } from '@playwright/test';
 import path from 'node:path';
-import { adminAuth, adminDb, ensureUser } from './helpers.mjs';
+import { ADMIN_EMAIL, adminAuth, adminDb, ensureUser } from './helpers.mjs';
 
 const NAME = 'Example Press Club';
 const CONFERENCE_LINK = /^\/(schedule|speakers?|sponsors|attendees|pitch|registration|tickets?|updates|travel)(\/|$|\?|#)/;
 const EMPTY_VALUE = /\bundefined\b|\bnull\b|\bNaN\b|Invalid Date|\(\s*\)/;
 const CONFERENCE_WORDS = /\b(attendees?|speakers?|sponsors?|sessions|tickets?|schedule|registration|this event|the event)\b/i;
+
+// Admin lines that name a conference or a sponsor on purpose.
+const ADMIN_LINES = new Set([
+  'A conference gets a site of its own, with a schedule, speakers and tickets.',
+  'Create and send invoices to sponsors and partners, then track payments.',
+]);
 
 /** What a reader of the page must not find. */
 async function expectNoConference(page, { words = true } = {}) {
@@ -78,5 +84,31 @@ test.describe.serial('a site with no conference', () => {
     await page.goto('/dashboard');
     await expect(page.getByText(/^Welcome back/)).toBeVisible();
     await expectNoConference(page);
+  });
+
+  test('the admin has no conference section, and the setup checklist has no ticket step', async ({ page }) => {
+    test.slow();
+    await signIn(page, ADMIN_EMAIL, '/signin');
+    await page.goto('/admin/setup');
+    await expect(page.getByRole('heading', { level: 1, name: 'Set up your site' })).toBeVisible();
+    const steps = page.getByRole('list', { name: 'Setup steps' });
+    await expect(steps).toContainText('Add a second operator');
+    await expect(steps).not.toContainText(/ticket/i);
+
+    const rail = page.getByRole('navigation', { name: 'Admin sections' });
+    const addresses = await rail.locator('a[href^="/admin/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+    expect(addresses).toContain('/admin/events');
+    for (const address of addresses) {
+      await page.goto(address);
+      await expect(page.locator('main h1'), address).toBeVisible();
+      await expect(page.locator('main [aria-busy="true"]'), address).toHaveCount(0);
+      const text = await page.locator('main').innerText();
+      expect(text, address).not.toMatch(EMPTY_VALUE);
+      const lines = text.replaceAll('Event Runner', '').split('\n').filter((line) => CONFERENCE_WORDS.test(line) && !ADMIN_LINES.has(line));
+      expect.soft(lines, address).toEqual([]);
+    }
+    await page.goto('/admin/sessions');
+    await expect(page).toHaveURL(/\/admin\/overview$/);
+    await expect(page.getByRole('heading', { name: 'Plan a conference' })).toBeVisible();
   });
 });

@@ -3,5 +3,6 @@
   "title": "Count down to a deadline",
   "summary": "The home page countdown can point at a deadline you name, such as the end of an early-bird price. When it passes, the countdown returns to the start of your event.",
   "setup": "Give the deadline a name and a time in Event settings, under Home page. It does not change ticket sales, so set the same time there. The countdown shows once your site has an Announced date under Going public.",
-  "to": "settings"
+  "to": "settings",
+  "conference": true
 }

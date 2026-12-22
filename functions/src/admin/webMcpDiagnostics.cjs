@@ -142,6 +142,7 @@ async function readEventReadiness({ db, getConfig }) {
   ]);
   const rows = evaluateReadiness({
     event: config.event,
+    features: config.features,
     providers: config.providers,
     theme: config.theme,
     bootstrap: config.bootstrap,

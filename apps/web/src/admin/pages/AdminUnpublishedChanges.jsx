@@ -541,7 +541,7 @@ export default function AdminUnpublishedChanges() {
     <div className="flex flex-col gap-md">
       <AdminPageHeader
         title="Unpublished changes"
-        description="Pages, content blocks, sessions, organizations, updates, and timeline entries that are saved but not yet on the site. Publish here or in each editor."
+        description={`${features.events === true ? 'Events, pages, content blocks, updates' : 'Pages, content blocks, sessions, organizations, updates,'} and timeline entries that are saved but not yet on the site. Publish here or in each editor.`}
         actions={
           <>
             {/* The buttons hold their places, unavailable, while the counts

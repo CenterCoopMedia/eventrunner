@@ -40,7 +40,7 @@
 // operator must keep access." names the rule an operator just met — and it
 // stays until the next attempt. Addresses are lowercased on write by the
 // server; the form lowercases as it goes so the list and the field agree.
-// Each tier's sections are named in TIER_SCOPE, in the rail's own words,
+// Each tier's sections are named by tierScope, in the rail's own words,
 // so the description, the confirmation sentences and the shell's refusal
 // cannot drift apart.
 //
@@ -63,7 +63,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import { useAdminApi } from '../adminApi.js';
-import { TIER_SCOPE } from '../AdminLayout.jsx';
+import { tierScope } from '../AdminLayout.jsx';
 import {
   Notice,
   Panel,
@@ -138,7 +138,7 @@ export function nextEndReloadDelay(accounts, nowMs) {
  *           previousTier: 'operator'|'staff'|null|undefined,
  *           expiresAt?: string|null, previousTemporary?: boolean }} change
  */
-export function describeChange({ email, tier, previousTier, expiresAt = null, previousTemporary = false, action }, timeZone) {
+export function describeChange({ email, tier, previousTier, expiresAt = null, previousTemporary = false, action }, timeZone, scope = tierScope()) {
   if (action === 'resend') {
     return {
       title: `Send sign-in instructions to ${email}`,
@@ -180,8 +180,8 @@ export function describeChange({ email, tier, previousTier, expiresAt = null, pr
     return {
       title: `Set ${word} access for ${email}`,
       consequence: tier === 'operator'
-        ? `${email} will have operator access to the admin panel at once and can open every section, including ${TIER_SCOPE.operatorOnly}.`
-        : `${email} will have staff access to the admin panel at once and can run ${TIER_SCOPE.staff}.${endSentence}`,
+        ? `${email} will have operator access to the admin panel at once and can open every section, including ${scope.operatorOnly}.`
+        : `${email} will have staff access to the admin panel at once and can run ${scope.staff}.${endSentence}`,
       confirmLabel: `Set ${word} access`,
       destructive: false,
     };
@@ -190,13 +190,13 @@ export function describeChange({ email, tier, previousTier, expiresAt = null, pr
     return tier === 'operator'
       ? {
         title: `Grant operator access to ${email}`,
-        consequence: `${email} can sign in to the admin panel at once and open every section, including ${TIER_SCOPE.operatorOnly}. An operator can change who has access, including yours.`,
+        consequence: `${email} can sign in to the admin panel at once and open every section, including ${scope.operatorOnly}. An operator can change who has access, including yours.`,
         confirmLabel: 'Grant operator access',
         destructive: false,
       }
       : {
         title: ends ? `Grant staff access to ${email} until ${ends}` : `Grant staff access to ${email}`,
-        consequence: `${email} can sign in to the admin panel at once and run ${TIER_SCOPE.staff}.${endSentence} Staff cannot open ${TIER_SCOPE.operatorOnly}.`,
+        consequence: `${email} can sign in to the admin panel at once and run ${scope.staff}.${endSentence} Staff cannot open ${scope.operatorOnly}.`,
         confirmLabel: 'Grant staff access',
         destructive: false,
       };
@@ -204,7 +204,7 @@ export function describeChange({ email, tier, previousTier, expiresAt = null, pr
   return tier === 'operator'
     ? {
       title: `Change ${email} to operator`,
-      consequence: `${email} gains ${TIER_SCOPE.operatorOnly}. An operator can change who has access, including yours.${
+      consequence: `${email} gains ${scope.operatorOnly}. An operator can change who has access, including yours.${
         previousTemporary ? ' Operator access has no end time, so the end time is removed.' : ''
       }`,
       confirmLabel: 'Change to operator',
@@ -212,7 +212,7 @@ export function describeChange({ email, tier, previousTier, expiresAt = null, pr
     }
     : {
       title: `Change ${email} to staff`,
-      consequence: `${email} loses ${TIER_SCOPE.operatorOnly} and keeps ${TIER_SCOPE.staff}.${endSentence}`,
+      consequence: `${email} loses ${scope.operatorOnly} and keeps ${scope.staff}.${endSentence}`,
       confirmLabel: 'Change to staff',
       destructive: false,
     };
@@ -258,8 +258,9 @@ function busyWords({ action, tier }) {
  * focus moves; this only exposes the two elements they land on.
  */
 function ChangeConfirm({ change, busy, error, onConfirm, onCancel, surfaceRef, errorRef, timeZone }) {
+  const { features } = useEventConfig();
   const headingId = useId();
-  const words = describeChange(change, timeZone);
+  const words = describeChange(change, timeZone, tierScope(features));
   const ground = words.destructive
     ? 'border-admin-rule-alarm bg-admin-ground-alarm'
     : 'border-admin-rule-strong bg-admin-ground-proof';
@@ -302,7 +303,8 @@ export default function AdminAccess() {
   const call = useAdminApi();
   const { showToast } = useToast();
   const { user, refreshAdminStatus } = useAuth();
-  const { eventConfig: { timezone: timeZone } } = useEventConfig();
+  const { eventConfig: { timezone: timeZone }, features } = useEventConfig();
+  const scope = tierScope(features);
 
   // null until the first load answers; then the list, even when a LATER
   // reload fails (those keep the last values).
@@ -599,7 +601,7 @@ export default function AdminAccess() {
             ? `${accounts.length} account${accounts.length === 1 ? '' : 's'}, ${operatorCount} operator${operatorCount === 1 ? '' : 's'}`
             : loading && !loadError ? IDENTIFIERS_PENDING : undefined
         }
-        description={`Choose who can manage your event. Operators can open every section, including ${TIER_SCOPE.operatorOnly}. Staff can open every other section.`}
+        description={`Choose who can manage your ${features.events === true ? 'site' : 'event'}. Operators can open every section, including ${scope.operatorOnly}. Staff can open every other section.`}
       />
 
       <Panel
@@ -608,7 +610,7 @@ export default function AdminAccess() {
       >
         <details className="admin-access-roles mb-sm text-admin-sm text-admin-ink-secondary">
           <summary className="cursor-pointer font-semibold text-admin-ink">What each role can open</summary>
-          <p className="mt-2xs">Operators can manage {TIER_SCOPE.operatorOnly}. Staff can manage {TIER_SCOPE.staff}.</p>
+          <p className="mt-2xs">Operators can manage {scope.operatorOnly}. Staff can manage {scope.staff}.</p>
         </details>
         <form ref={formRef} onSubmit={submitGrant} className="flex flex-col gap-sm" noValidate>
           <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-end gap-sm">

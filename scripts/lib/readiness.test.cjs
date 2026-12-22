@@ -31,6 +31,12 @@ test('the table has exactly the seven §5.1.1 rows, in spec order', () => {
   assert.deepEqual(rows.map((r) => r.id), ['legal', 'sender', 'seeded', 'branding', 'admins', 'ticketing', 'auth']);
 });
 
+test('a site that runs only small events has no ticketing row unless it has a provider', () => {
+  const ids = (overrides) => evaluateReadiness(readySnapshot({ features: { events: true }, ...overrides })).map((r) => r.id);
+  assert.deepEqual(ids(), ['legal', 'sender', 'seeded', 'branding', 'admins', 'auth']);
+  assert.ok(ids({ providers: { ticketing: { provider: 'stripe' } } }).includes('ticketing'));
+});
+
 test('a fully configured deployment passes every row', () => {
   assert.equal(allReady(evaluateReadiness(readySnapshot())), true);
 });

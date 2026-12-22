@@ -65,7 +65,7 @@
 // page down. Its steps are this docket.
 import './adminWorkspace.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import useAccountViews from '../hooks/useAccountViews.js';
 import RoleSwitcher from '../components/RoleSwitcher.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -144,6 +144,10 @@ export const ADMIN_DESKTOP_VIEWPORT = '(min-width: 1024px)';
  * operator); features, branding, access and system errors are the
  * operator's, because each one changes what the deployment is rather than
  * what the event says.
+ *
+ * `conference` marks a section that only a conference uses. A site that runs
+ * only small events (ADR 0012) has no such section, and `organizationLabel`
+ * is a section's name there.
  */
 export const DOCKET = Object.freeze([
   {
@@ -153,7 +157,7 @@ export const DOCKET = Object.freeze([
       { to: 'overview', label: 'Overview', tier: 'staff' },
       // The launch checklist (ADR 0007). Staff read it; the steps that
       // need an operator say so on the page.
-      { to: 'setup', label: 'Set up your event', tier: 'staff' },
+      { to: 'setup', label: 'Set up your event', organizationLabel: 'Set up your site', tier: 'staff' },
       { to: 'whats-new', label: 'What’s new', tier: 'staff' },
     ],
   },
@@ -169,7 +173,7 @@ export const DOCKET = Object.freeze([
       { to: 'updates', label: 'Updates', tier: 'staff' },
       { to: 'timeline', label: 'Timeline', tier: 'staff' },
       { to: 'media', label: 'Media', tier: 'staff' },
-      { to: 'materials', label: 'Materials', tier: 'staff' },
+      { to: 'materials', label: 'Materials', tier: 'staff', conference: true },
       { to: 'versions', label: 'Version history', tier: 'staff' },
       { to: 'unpublished', label: 'Unpublished changes', tier: 'staff' },
     ],
@@ -181,22 +185,23 @@ export const DOCKET = Object.freeze([
     items: [
       // Only on an organization site (ADR 0012), where the switch is on.
       { to: 'events', label: 'Events', tier: 'staff', feature: 'events' },
-      { to: 'sessions', label: 'Sessions', tier: 'staff' },
-      { to: 'pitches', label: 'Session pitches', tier: 'staff' },
-      { to: 'speakers', label: 'Speakers', tier: 'staff' },
-      { to: 'organizations', label: 'Organizations', tier: 'staff' },
+      { to: 'sessions', label: 'Sessions', tier: 'staff', conference: true },
+      { to: 'pitches', label: 'Session pitches', tier: 'staff', conference: true },
+      { to: 'speakers', label: 'Speakers', tier: 'staff', conference: true },
+      { to: 'organizations', label: 'Organizations', tier: 'staff', conference: true },
     ],
   },
   {
     id: 'registration',
     label: 'Registration and tickets',
+    organizationLabel: 'Payments',
     icon: 'registration',
     items: [
-      { to: 'attendees', label: 'Attendees', tier: 'staff' },
-      { to: 'ticketing', label: 'Ticketing', tier: 'staff' },
-      { to: 'registration-form', label: 'Registration form', tier: 'operator' },
+      { to: 'attendees', label: 'Attendees', tier: 'staff', conference: true },
+      { to: 'ticketing', label: 'Ticketing', tier: 'staff', conference: true },
+      { to: 'registration-form', label: 'Registration form', tier: 'operator', conference: true },
       { to: 'invoices', label: 'Invoices', tier: 'staff' },
-      { to: 'badges', label: 'Badges', tier: 'staff' },
+      { to: 'badges', label: 'Badges', tier: 'staff', conference: true },
     ],
   },
   {
@@ -205,8 +210,8 @@ export const DOCKET = Object.freeze([
     icon: 'communications',
     items: [
       { to: 'announcements', label: 'Announcements', tier: 'staff' },
-      { to: 'reminders', label: 'Scheduled reminders', tier: 'staff' },
-      { to: 'live-updates', label: 'Live updates', tier: 'staff' },
+      { to: 'reminders', label: 'Scheduled reminders', tier: 'staff', conference: true },
+      { to: 'live-updates', label: 'Live updates', tier: 'staff', conference: true },
       { to: 'email-log', label: 'Email log', tier: 'staff' },
     ],
   },
@@ -215,9 +220,9 @@ export const DOCKET = Object.freeze([
     label: 'Operations',
     icon: 'operations',
     items: [
-      { to: 'import', label: 'Import records', tier: 'staff' },
+      { to: 'import', label: 'Import records', tier: 'staff', conference: true },
       { to: 'feedback', label: 'Feedback', tier: 'staff' },
-      { to: 'feed-moderation', label: 'Feed moderation', tier: 'staff' },
+      { to: 'feed-moderation', label: 'Feed moderation', tier: 'staff', conference: true },
       { to: 'change-requests', label: 'Change requests', tier: 'staff' },
       { to: 'data-export', label: 'Data export', tier: 'staff' },
     ],
@@ -227,7 +232,7 @@ export const DOCKET = Object.freeze([
     label: 'Settings',
     icon: 'settings',
     items: [
-      { to: 'settings', label: 'Event', tier: 'staff' },
+      { to: 'settings', label: 'Event', organizationLabel: 'Site', tier: 'staff' },
       { to: 'features', label: 'Features', tier: 'operator' },
       { to: 'branding', label: 'Branding', tier: 'operator' },
       { to: 'web-address', label: 'Web address', tier: 'operator' },
@@ -297,28 +302,31 @@ export function sectionTier(pathname) {
 }
 
 
-const labelsForTier = (tier) =>
-  DOCKET.flatMap((group) => group.items).filter((item) => item.tier === tier && !item.feature).map((item) => item.label);
-
 /**
  * Each tier's sections, named once in the rail's own words, for every
  * sentence that describes a tier: the refusal below, the Access page's
  * description and its confirmation sentences. Derived from the docket so a
  * section added there is named everywhere at once.
  */
-export const TIER_SCOPE = Object.freeze({
-  staff: listWords(labelsForTier('staff')),
-  operatorOnly: listWords(labelsForTier('operator')),
-});
+export function tierScope(features = {}) {
+  const items = docketForTier('operator', features).flatMap((group) => group.items);
+  const labels = (tier) => listWords(items.filter((item) => item.tier === tier).map((item) => item.label));
+  return { staff: labels('staff'), operatorOnly: labels('operator') };
+}
 
 /**
- * The docket with the sections `held` cannot reach left out, and those of a
- * feature that this site does not use.
+ * The docket with the sections `held` cannot reach left out, and those that
+ * this site does not use: a feature that is off, and a conference's sections
+ * on a site that runs only small events.
  */
 export function docketForTier(held, features = {}) {
+  const organization = features.events === true;
+  const named = (entry) => (organization && entry.organizationLabel ? { ...entry, label: entry.organizationLabel } : entry);
   return DOCKET.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => tierReaches(held, item.tier) && (!item.feature || features[item.feature] === true)),
+    ...named(group),
+    items: group.items
+      .filter((item) => tierReaches(held, item.tier) && (!item.feature || features[item.feature] === true) && !(organization && item.conference))
+      .map(named),
   })).filter((group) => group.items.length > 0);
 }
 
@@ -530,11 +538,12 @@ function CollapsedDocket({ docket, activeGroup, pathname, unreadNews }) {
  * move is one click away.
  */
 function TierRefusal() {
+  const { features } = useEventConfig();
   return (
     <div className="px-md py-lg">
       <AdminEmptyState
         title="This section needs operator access"
-        description={`Your account has staff access. Staff run ${TIER_SCOPE.staff}. Ask an operator to change your access if you need this section.`}
+        description={`Your account has staff access. Staff run ${tierScope(features).staff}. Ask an operator to change your access if you need this section.`}
       />
     </div>
   );
@@ -612,7 +621,13 @@ function AdminDesk() {
   // a navigation since this shell mounted, kept in memory only.
   const activeGroup = activeGroupId(docket, pathname);
   // The full docket: a page renders its header only where its tier reaches.
-  const crumbs = useMemo(() => adminCrumbs(DOCKET, pathname), [pathname]);
+  const organization = features.events === true;
+  const crumbs = useMemo(
+    () => adminCrumbs(organization ? docketForTier('operator', { events: true }) : DOCKET, pathname),
+    [organization, pathname],
+  );
+  // An address of a section that only a conference has.
+  const conferenceOnly = organization && DOCKET.some((group) => group.items.some((item) => item.conference && item.to === section));
   const [groupChoices, setGroupChoices] = useState(() =>
     choicesOnArrival(readDocketGroups(), activeGroup),
   );
@@ -956,11 +971,11 @@ function AdminDesk() {
               `.admin-tour` (index.css) keeps room under it for the title
               band's pull, so the band lands below it, never over it. */}
           {tour === null ? null : (
-            <AdminTour key={tour} docket={docket} takeFocus={tour > 0} onEnd={endTour} />
+            <AdminTour key={tour} docket={docket} organization={organization} takeFocus={tour > 0} onEnd={endTour} />
           )}
           {refused ? <TierRefusal /> : (
             <AdminCrumbContext.Provider value={crumbs}>
-              <Outlet />
+              {conferenceOnly ? <Navigate to="/admin/overview" replace /> : <Outlet />}
             </AdminCrumbContext.Provider>
           )}
         </div>
