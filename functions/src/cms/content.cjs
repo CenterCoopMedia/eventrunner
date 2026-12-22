@@ -694,6 +694,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
             return null;
           }
         }
+        const privateSnap = moving ? await tx.get(db.collection('event_private').doc(docId)) : null;
         if (moving && (await tx.get(db.collection(collection).doc(docId))).exists) {
           throw new RequestError(409, 'address-locked', 'slug: this event is published, so its address cannot change');
         }
@@ -819,7 +820,14 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           ...(moving ? { createOnly: true, rejectLive: true, replacesDirtyDraft: stored.status === 'dirty' } : {}),
         });
         // After writeDraft: a Firestore transaction refuses a read after a write.
-        if (moving) tx.delete(draftRef);
+        if (moving) {
+          tx.delete(draftRef);
+          // The meeting link goes to the new address with its event.
+          if (privateSnap.exists) {
+            tx.set(db.collection('event_private').doc(moveTo), privateSnap.data());
+            tx.delete(privateSnap.ref);
+          }
+        }
         if (heroLock) tx.set(heroLock.ref, heroLock.data);
         savedAt = written.savedAt;
         return written.docPath;

@@ -514,11 +514,13 @@ test('an event that was never published moves to a new address once', async () =
     }), res);
     return res;
   };
-  const db = makeFakeDb({ 'cmsEvents_drafts/clinic': draft, 'cmsEvents_drafts/taken': { ...draft, title: 'Other' } });
+  const meeting = { joinUrl: 'https://meet.example.org/a', joinNotes: null, revision: '0123456789abcdef' };
+  const db = makeFakeDb({ 'event_private/clinic': meeting, 'cmsEvents_drafts/clinic': draft, 'cmsEvents_drafts/taken': { ...draft, title: 'Other' } });
   const both = await Promise.all([move(db), move(db)]);
   const again = await move(db);
   assert.deepEqual([...both, again].map((res) => [res.statusCode, res.body.docId, res.body.savedAt]), Array(3).fill([200, 'clinic-day', both[0].body.savedAt]));
   assert.equal(db.read('cmsEvents_drafts', 'clinic'), undefined);
+  assert.deepEqual([db.read('event_private', 'clinic'), db.read('event_private', 'clinic-day')], [undefined, meeting]);
   assert.deepEqual([db.read('cmsEvents_drafts', 'clinic-day').title, db.read('cmsEvents_drafts', 'clinic-day').visible], ['Clinic day', false]);
   assert.equal(db.ids('admin_logs').length, 1);
   assert.deepEqual(db.read('admin_logs', db.ids('admin_logs')[0]).details, { from: 'cmsEvents_drafts/clinic' });
