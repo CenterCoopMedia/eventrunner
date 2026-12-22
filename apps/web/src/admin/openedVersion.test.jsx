@@ -50,6 +50,18 @@ it('follows a new record from its first save', () => {
   expect(editor.seen()).toEqual(recordSeen(row(1000, 1)));
 });
 
+it('follows a new record whose live copy is reported before its draft', () => {
+  const editor = openEditor(null);
+  act(() => editor.version().saved(1000));
+  act(() => editor.version().published());
+  editor.arrives({ draft: null, live: { revision: 1 } });
+  editor.arrives(row(1000, 1));
+  expect(editor.seen()).toEqual(recordSeen(row(1000, 1)));
+  // Another person's edit still counts after such a report.
+  editor.arrives(row(2000, 1));
+  expect(editor.seen()).toBeUndefined();
+});
+
 it('follows its own publish and not a second one', () => {
   const first = row(1000, 1);
   const editor = openEditor(first);

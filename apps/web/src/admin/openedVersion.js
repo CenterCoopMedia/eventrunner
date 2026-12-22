@@ -7,8 +7,12 @@ const contentVersion = (row) => ({
 });
 
 /** True when every version the listener reported came from this editor. */
-function onlyOwn(opened, versions) {
-  if (versions.some(({ stamp }) => !opened.stamps.includes(stamp))) return false;
+function onlyOwn(opened, earlier, now) {
+  const versions = [...earlier, now];
+  // The live and draft listeners answer apart, so an earlier report without a
+  // draft is half a record and says nothing about who saved.
+  if (!opened.stamps.includes(now.stamp)
+    || earlier.some(({ stamp }) => stamp !== null && !opened.stamps.includes(stamp))) return false;
   const others = new Set(versions.map(({ live }) => live).filter((live) => live !== opened.live));
   // A publish adds one to the revision, so a skipped number is someone else's.
   return others.size <= opened.publishes
@@ -59,7 +63,7 @@ export function useOpenedVersion(row, versionOf = contentVersion) {
   let seen = opened?.seen;
   if (opened && row) {
     const now = versionOf(row);
-    if (onlyOwn(opened, [...reported.current, now])) seen = now.seen;
+    if (onlyOwn(opened, reported.current, now)) seen = now.seen;
   }
   return { seen, open, saved, published, refused };
 }
