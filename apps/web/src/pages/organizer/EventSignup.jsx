@@ -112,8 +112,8 @@ export default function EventSignup({ id: eventId, event }) {
           <p ref={doneRef} tabIndex={-1} role="status" className="text-body">
             {done.emailed
               ? online
-                ? text(`You are signed up. We sent the meeting link and a calendar file to ${done.email}.`, `Tu inscripción está hecha. Enviamos el enlace de la reunión y un archivo de calendario a ${done.email}.`)
-                : text(`You are signed up. We sent the details and a calendar file to ${done.email}.`, `Tu inscripción está hecha. Enviamos los detalles y un archivo de calendario a ${done.email}.`)
+                ? text(`You are signed up. We sent the meeting link to ${done.email}.`, `Tu inscripción está hecha. Enviamos el enlace de la reunión a ${done.email}.`)
+                : text(`You are signed up. We sent the details to ${done.email}.`, `Tu inscripción está hecha. Enviamos los detalles a ${done.email}.`)
               : text(`You are signed up, but the email to ${done.email} did not leave. Send it again.`, `Tu inscripción está hecha, pero no salió el correo a ${done.email}. Envíalo otra vez.`)}
           </p>
           {done.emailed ? <p className="organizer-quiet">{text('To cancel, use the link in that email.', 'Para cancelar, usa el enlace de ese correo.')}</p> : null}
@@ -136,8 +136,8 @@ export default function EventSignup({ id: eventId, event }) {
       {heading}
       <form ref={formRef} noValidate onSubmit={onSubmit} onFocus={prepareAppCheck} className="organizer-signup" aria-describedby={`${id}-about`}>
         <p id={`${id}-about`}>
-          {online ? text('It is free. We email you the meeting link and a calendar file.', 'Es gratis. Te enviamos por correo el enlace de la reunión y un archivo de calendario.')
-            : text('It is free. We email you the details and a calendar file.', 'Es gratis. Te enviamos por correo los detalles y un archivo de calendario.')}
+          {online ? text('It is free. We email you the meeting link.', 'Es gratis. Te enviamos por correo el enlace de la reunión.')
+            : text('It is free. We email you the details.', 'Es gratis. Te enviamos por correo los detalles.')}
         </p>
         <div className="organizer-signup__fields grid">
           <TextField label={text('Name', 'Nombre')} autoComplete="name" required maxLength={MAX_NAME_LENGTH}
