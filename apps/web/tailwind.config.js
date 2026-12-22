@@ -51,13 +51,18 @@ export default {
   // Excluding the tests makes the build reflect the app alone, which is
   // what the test was written to measure.
   content: [...WEB_CONTENT, `!${ADMIN_CONTENT}`, `!${SPECIMEN_CONTENT}`],
-  // Words in comments, not classes: the public site has no markup using
-  // these, so the scan would otherwise ship their utilities.
-  blocklist: ['shadow', 'shrink', 'contents'],
-  // No public markup uses these families. Off, their unused defaults leave
-  // the universal rule of every page's first stylesheet. `.tabular-nums`
-  // is a plain rule in index.css instead.
-  corePlugins: { backdropFilter: false, filter: false, fontVariantNumeric: false, borderSpacing: false, contain: false, scrollSnapType: false, gradientColorStops: false, content: false },
+  // Words in comments and code (`if (!tab)` reads as an important `.tab`),
+  // not classes: the public site has no markup using these, so the scan
+  // would otherwise ship their utilities.
+  blocklist: ['shrink', 'contents', 'transition', 'transform', 'blur',
+    '!tab', '!timeline', '!container', '!hidden', '!block'],
+  // No public markup uses these families, and the motion contract test
+  // forbids shadows outside the admin's floating layer. Off, their unused defaults
+  // leave the universal rule of every page's first stylesheet.
+  // `.tabular-nums` is a plain rule in index.css instead.
+  corePlugins: { backdropFilter: false, filter: false, fontVariantNumeric: false, borderSpacing: false, contain: false, scrollSnapType: false, gradientColorStops: false, content: false,
+    boxShadow: false, boxShadowColor: false, ringWidth: false, ringColor: false,
+    ringOpacity: false, ringOffsetWidth: false, ringOffsetColor: false },
   theme: {
     extend: {
       colors: {

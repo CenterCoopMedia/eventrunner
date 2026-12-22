@@ -223,11 +223,14 @@ test('printing from dark mode gets the light edition', () => {
   const query = css.match(/@media print \{([\s\S]*?)\n\}/);
   assert.ok(query, 'the stylesheet carries a print block');
 
+  // An alias that reads the same in both modes is declared by the screen
+  // block that matches the same element, so paper needs no copy of it.
+  const aliases = names.filter((name) =>
+    values.light[name] === values.dark[name] && values.light[name].startsWith('var('));
+  assert.ok(aliases.length > 20, 'the shared aliases are not nearly empty');
   for (const name of names) {
-    assert.ok(
-      query[1].includes(`${name}: ${values.light[name]};`),
-      `${name} prints its LIGHT value`,
-    );
+    const printed = query[1].includes(`${name}: ${values.light[name]};`);
+    assert.equal(printed, !aliases.includes(name), `${name} prints its LIGHT value`);
   }
 
   // Every selector leads with the `html` type selector, which is what beats
@@ -278,6 +281,21 @@ test('the active preset gets a block per mode, no other preset is shipped, and n
         assert.ok(baseline.has(name), `${name} is already declared: a theme remaps, never adds`);
       }
     }
+  }
+});
+
+test('the active preset adds selectors to the mode blocks, not a second copy of the palette', () => {
+  // Each copy cost every page of every site about 3 KB of its first stylesheet.
+  const css = buildTokenCss(THEME);
+  const bare = css.replace(/@media[^{]*\{[\s\S]*?\n\}/g, '');
+  const copies = [...bare.matchAll(/--session-card-surface-rgb:/g)].length;
+  assert.equal(copies, 3, 'the first-paint baseline, light and dark');
+  for (const [mode, other] of [['light', 'dark'], ['dark', 'light']]) {
+    assert.ok(css.includes([
+      `:root[data-mode='${other}'] .tone-band`, `:root[data-mode='${mode}']`, `[data-mode='${mode}']`,
+      `:root[data-theme='${THEME.preset}'][data-mode='${other}'] .tone-band`,
+      `:root[data-theme='${THEME.preset}'][data-mode='${mode}']`, `[data-theme='${THEME.preset}'][data-mode='${mode}'] {`,
+    ].join(',\n')), `${mode} lists the plain and the active preset's selectors`);
   }
 });
 
