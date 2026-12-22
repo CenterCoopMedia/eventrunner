@@ -7,7 +7,7 @@
 //
 // The speaker, the saved wording and the staff grant are removed at the
 // end, so the other specs see the shipped invitation.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   adminDb, adminIdToken, callFunction, mailFileSize, signIn, waitForTaggedMail,
 } from './helpers.mjs';

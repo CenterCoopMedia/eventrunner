@@ -8,7 +8,7 @@
 // the account moving to `approved` (config/features.autoApproveTicketHolders,
 // turned on by e2e/fixtures/answers.json), and bookmarking a session — runs
 // through the real pages a signed-in attendee uses.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminAuth, adminDb, mailFileSize, waitForOtpCode } from './helpers.mjs';
 
 test.describe.serial('Ticket claim -> approved -> bookmark', () => {

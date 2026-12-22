@@ -1,5 +1,5 @@
 /* global document, getComputedStyle, innerWidth, devicePixelRatio, visualViewport, screen */
-import { chromium, expect, test as base } from '@playwright/test';
+import { chromium, expect, test as base } from './fixtures.mjs';
 import { REFLOW_PROFILES, setReflowProfile, setRootTextSize } from './reflow.mjs';
 
 export const settingsTag = { tag: '@browser-text-settings' };

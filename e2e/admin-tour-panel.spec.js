@@ -4,7 +4,7 @@
 // press, and it is there, usable, once the panel closes. The rule is CSS
 // (adminWorkspace.css), which jsdom does not apply, so a browser proves it.
 // Nothing is saved.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });

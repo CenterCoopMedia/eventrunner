@@ -5,7 +5,7 @@
 // Shift+Tab between, and the words stay. In a new page, Back to pages by
 // keyboard and by mouse asks; Stay returns focus to Back to pages. Nothing
 // is saved: each editor is discarded at the end.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });

@@ -2,7 +2,7 @@
 // and the Branding editor and preview share the row by a bar the reader
 // moves. Each is checked by keyboard, in a real browser, at real widths.
 /* global document, getComputedStyle */
-import { expect } from '@playwright/test';
+import { expect } from './fixtures.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { settingsTag, test } from './browser-text-settings.mjs';

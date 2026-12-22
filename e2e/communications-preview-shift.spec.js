@@ -2,8 +2,8 @@
 // its fields (issues #2001 and #2012) or an audience is empty (issue #2009), on Slow 4G with the cache off, at desktop and
 // phone width. The page load is scored without recent input; the field
 // messages appear after a press, which the browser scores as input.
-import { test, expect } from '@playwright/test';
-import { ADMIN_EMAIL, clearEditHolds, signIn } from './helpers.mjs';
+import { test, expect } from './fixtures.mjs';
+import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
 function watchShift() {
   globalThis.__shift = { load: 0, input: 0 };
@@ -29,10 +29,6 @@ const shift = (page) => page.evaluate(() => globalThis.__shift);
 const shown = (value) => Number(value.toFixed(2));
 // The app shell loads for most of a minute on Slow 4G with the cache off.
 const SLOW_LOAD = { timeout: 90_000 };
-
-// On Slow 4G the page-exit release rarely lands before the page closes. A
-// leftover hold made the reminder schedules spec read-only (#2186).
-test.afterAll(() => clearEditHolds(['reminder_schedules/speakers', 'reminder_schedules/attendees', 'speaker_reminders/wording']));
 
 for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]]) {
   test(`an empty announcement preview names its fields without moving the page at ${name} width`, async ({ page, context }) => {

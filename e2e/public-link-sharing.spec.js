@@ -1,7 +1,7 @@
 // Hosted browser integration. The OS share sheet is replaced at its API
 // boundary; this checks the real page, trusted press and recovery action,
 // rather than claiming to exercise iOS or Android system UI.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminDb } from './helpers.mjs';
 
 test('a public session shares its current route and offers copy after a share failure', async ({ page }) => {

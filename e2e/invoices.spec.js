@@ -34,7 +34,7 @@
 // functions/src/admin/invoicePayLink.test.cjs with signed fixture events.
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   ADMIN_EMAIL, adminDb, callFunction, ensureUser, idTokenFor, mailFileSize, signIn, taggedMailSince, waitForTaggedMail,
 } from './helpers.mjs';

@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 
 const ROOT = process.cwd();
 const FIXTURE = path.join(ROOT, 'e2e/fixtures/console-workspace');

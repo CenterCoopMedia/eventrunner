@@ -7,7 +7,7 @@
 // Firestore listeners are held for the whole test, as hero-geometry.spec.js
 // holds them, so the header keeps the snapshot's styles while auth answers.
 /* global window, document */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { signIn } from './helpers.mjs';
 
 const EMAIL = 'e2e-header-account-slot@example.test';

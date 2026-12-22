@@ -5,7 +5,7 @@
 // prints it, and the legal sign-off saved through updateEventConfig into
 // config/event. The spec sets legal.reviewRequired to true first and puts
 // the stored legal block back when it is done, so no later spec meets it.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
 
 test.describe.serial('the setup checklist', () => {

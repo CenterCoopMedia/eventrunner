@@ -2,7 +2,7 @@
 // main signed-in pages, at phone and desktop width. A serious or critical
 // finding fails the run. This is the standing check, so a real screen-reader
 // run stays occasional and optional (#1953).
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import { ADMIN_EMAIL, adminDb, endTourAt, signIn } from './helpers.mjs';
 

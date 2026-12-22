@@ -5,7 +5,7 @@
 // color inherited from the surrounding admin. These checks run in Chromium
 // because jsdom does not implement iframe viewport geometry or CSS layout.
 /* global document, getComputedStyle */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, signIn, openAdminGroups } from './helpers.mjs';
 
 const THEMES = ['civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine'];

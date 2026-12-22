@@ -6,7 +6,7 @@
 // width and setting for the PR. The stored settings are put back afterwards.
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminDb } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });

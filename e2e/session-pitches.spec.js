@@ -2,7 +2,7 @@
 // Auth, and Firestore emulators. All identities use reserved example.test
 // addresses. No browser page or ticket is involved.
 import { createHash } from 'node:crypto';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   adminDb, adminIdToken, callFunction, ensureUser, idTokenFor,
 } from './helpers.mjs';

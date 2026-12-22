@@ -11,7 +11,7 @@
 //
 // The spec restores config/bootstrap to its seeded state when it is done,
 // because every later spec signs in as the seeded operator.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   ADMIN_EMAIL, adminDb, adminIdToken, callFunction, ensureUser, idTokenFor, openAdminGroups, signIn,
 } from './helpers.mjs';
@@ -22,11 +22,14 @@ const STAFF_ADDRESS_AS_TYPED = 'E2E-Staff@Example.TEST';
 test.describe.serial('admin tiers and the Access page', () => {
   const bootstrapRef = () => adminDb().doc('config/bootstrap');
   let seededBootstrap;
+  // A staff save below sets the tagline; later specs read the seeded one.
+  let seededEvent;
   let operatorToken;
   let staffToken;
 
   test.beforeAll(async () => {
     seededBootstrap = (await bootstrapRef().get()).data();
+    seededEvent = (await adminDb().doc('config/event').get()).data();
     expect(seededBootstrap.adminEmails, 'the seeded operator is on adminEmails').toContain(ADMIN_EMAIL);
     operatorToken = await adminIdToken();
     staffToken = await idTokenFor(await ensureUser(STAFF_EMAIL));
@@ -34,6 +37,7 @@ test.describe.serial('admin tiers and the Access page', () => {
 
   test.afterAll(async () => {
     if (seededBootstrap) await bootstrapRef().set(seededBootstrap);
+    if (seededEvent) await adminDb().doc('config/event').set(seededEvent);
   });
 
   test('a stranger to config/bootstrap has no admin access at all', async () => {

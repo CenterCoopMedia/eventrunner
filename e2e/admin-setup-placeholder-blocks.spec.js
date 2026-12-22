@@ -4,7 +4,7 @@
 // there are on one line that holds its place, so nothing moves while they
 // load (layout shift 0). Opened, it lists each with its page and section,
 // a block on no page last, and a block's link opens that block's editor.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });

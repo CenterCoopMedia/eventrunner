@@ -2,7 +2,7 @@
 // grants enforce access, and removal replaces content with one audited
 // tombstone. All identities and posts here are fictional emulator data.
 import fs from 'node:fs/promises';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   ADMIN_EMAIL, PROJECT_ID, adminDb, adminIdToken, callFunction, ensureUser, idTokenFor, signIn,
 } from './helpers.mjs';

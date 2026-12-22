@@ -11,7 +11,7 @@
 // default Playwright context is off the record, which Chrome's install
 // check may refuse, and `channel: 'chromium'` runs the full browser rather
 // than the headless shell, which may lack the CDP method.
-import { test, expect, chromium } from '@playwright/test';
+import { test, expect, chromium } from './fixtures.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import seed from '../scripts/lib/seed.cjs';

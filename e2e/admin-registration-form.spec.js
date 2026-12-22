@@ -1,7 +1,7 @@
 // Settings → Registration form (ADR 0008 §4): an operator turns on a
 // standard question, writes one of their own, sees both in the preview,
 // and saves. The saved record carries the revision guard.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, signIn } from './helpers.mjs';
 
 test('an operator writes the registration questions, previews them, and saves them', async ({ page }) => {

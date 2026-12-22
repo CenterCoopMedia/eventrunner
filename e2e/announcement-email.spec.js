@@ -14,7 +14,7 @@
 // the first send's frozen content from the history, an audited read, and
 // follow it to that send's recipient rows in the email log.
 import fs from 'node:fs';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, FUNCTIONS_ORIGIN, MAIL_FILE, adminDb, mailFileSize, signIn } from './helpers.mjs';
 
 const RUN = Date.now().toString(36);

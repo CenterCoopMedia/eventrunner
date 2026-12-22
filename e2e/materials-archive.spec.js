@@ -15,7 +15,7 @@
 // removed at the end, and config/bootstrap is restored.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { getStorage } from 'firebase-admin/storage';
 import { PROJECT_ID, adminApp, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
 

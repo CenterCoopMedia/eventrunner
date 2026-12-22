@@ -19,7 +19,7 @@
 // own ids and deletes them when it is done, so no later spec meets them.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   ADMIN_EMAIL, adminDb, adminIdToken, callFunction, ensureUser, idTokenFor, openAdminGroups, signIn,
 } from './helpers.mjs';

@@ -12,7 +12,7 @@
 // onSpeakerWritten trigger: a re-import that changes an approved speaker
 // queues the change for review, and speakers_public does not move until
 // staff apply it.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, mailFileSize, signIn } from './helpers.mjs';
 
 const RUN = Date.now();

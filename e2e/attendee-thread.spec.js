@@ -3,7 +3,7 @@
 // the existing moderation endpoint, and a removed root closes replies while
 // its replies stay readable. All identities and posts here are fictional
 // emulator data; no email is sent.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   PROJECT_ID, adminDb, callFunction, ensureUser, idTokenFor, signIn,
 } from './helpers.mjs';

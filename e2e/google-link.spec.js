@@ -4,7 +4,7 @@
 // auth/account-exists-with-different-credential; the sign-in panel sends a
 // code to the address, and the code sign-in adds Google to the account.
 import { resolve } from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminAuth, adminDb, clearSignInRateLimits, mailFileSize, signIn, waitForOtpCode } from './helpers.mjs';
 
 const authModule = `/@fs/${resolve('e2e/browser-auth.js').replaceAll('\\', '/')}`;

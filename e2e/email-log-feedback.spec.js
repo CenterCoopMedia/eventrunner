@@ -1,7 +1,7 @@
 // Hosted synthetic read failures: a bottom-of-page action keeps its result visible.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, APP_BASE_URL, signIn } from './helpers.mjs';
 
 test('the email pager shows a recoverable failure where the operator clicked', async ({ page }) => {

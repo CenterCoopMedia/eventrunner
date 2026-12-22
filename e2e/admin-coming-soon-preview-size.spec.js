@@ -5,7 +5,7 @@
 // the Scale control stays on screen, with focus on it. Phone and Fit
 // work the same way back. Nothing is saved. The first load runs on a slow
 // network with no cache and must not move the page (layout shift 0).
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });
