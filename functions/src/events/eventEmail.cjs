@@ -168,30 +168,33 @@ function icsAttachment(options) {
 }
 
 /**
- * The values of the email's head and foot. They name this event and its
- * organizer, never the site's conference, whose dates and hall would read as
- * a second date and place. The site's logo and picture stay only where the
- * site is the organizer's own, or where an organizer chose them for email.
- * The event's own picture comes first.
+ * The values of the head and foot of an email that the organizer of small
+ * events sends. They name the organizer, never the site's conference, whose
+ * dates and hall would read as a second date and place. The site's logo and
+ * picture stay only where the site is the organizer's own, or where an
+ * organizer chose them for email. The event's own picture comes first.
  *
  * @param {object} config
- * @param {object} event
- * @param {() => object} [getBucket]
+ * @param {{ title?: string, picture?: object|null }} [event]
  */
-async function frameTokens(config, event, getBucket = () => require('../core/storage.cjs').getBucket()) {
-  const { loadEventPicture, pictureTokens } = require('../email/images.cjs');
+function organizerFrame(config, { title, picture = null } = {}) {
+  const { pictureTokens } = require('../email/images.cjs');
   const organization = organizerName(config);
   const ownSite = organization === config?.event?.name;
-  const picture = await loadEventPicture({ config, event, getBucket })
-    ?? (ownSite || config?.email?.headerImage ? config?.emailPicture : null);
   return {
-    event_name: event.title,
+    event_name: title ?? organization,
     brand_name: organization,
     event_details: '',
     operator_name: organization,
     ...(ownSite || config?.email?.logo ? {} : { logo_url: '' }),
-    ...pictureTokens(config, picture),
+    ...pictureTokens(config, picture ?? (ownSite || config?.email?.headerImage ? config?.emailPicture : null)),
   };
+}
+
+/** The head and foot of an email about one event, with the event's own picture. */
+async function frameTokens(config, event, getBucket = () => require('../core/storage.cjs').getBucket()) {
+  const { loadEventPicture } = require('../email/images.cjs');
+  return organizerFrame(config, { title: event.title, picture: await loadEventPicture({ config, event, getBucket }) });
 }
 
 /** The template values that describe the event. */
@@ -256,4 +259,4 @@ async function sendEventEmail({ sendEmail, canAttach, config, log, getBucket }, 
   }, sendOptions);
 }
 
-module.exports = { CANCEL_PATH, eventNews, newsKey, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, frameTokens, eventTokens, sendEventEmail };
+module.exports = { CANCEL_PATH, eventNews, newsKey, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, organizerFrame, frameTokens, eventTokens, sendEventEmail };

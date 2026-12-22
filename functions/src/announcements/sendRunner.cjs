@@ -41,7 +41,7 @@
 const { EmailBatchError } = require('../email/send.cjs');
 const { holdsLease, leaseIsLive, newLeaseToken } = require('../core/lease.cjs');
 const { newUnsubscribeKey, readSuppressedIds, SUBSCRIBERS, suppressionIdFor, testUnsubscribeUrl, unsubscribeUrlFor } = require('./suppression.cjs');
-const { auditRedactFor, personalize, resolveChannel, unsubscribeHeaders } = require('./compose.cjs');
+const { announcementFrom, auditRedactFor, personalize, resolveChannel, unsubscribeHeaders } = require('./compose.cjs');
 
 const SENDS = 'announcement_sends';
 const CHUNK_SIZE = 200;
@@ -265,6 +265,7 @@ async function runChunk({ db, sendId, lease, getConfig, provider, emailCore, now
       const bodies = personalize(spanish ?? data, url);
       return {
         to: recipient.email,
+        from: announcementFrom(config),
         subject: spanish?.subject ?? data.renderedSubject,
         html: bodies.html,
         text: bodies.text,

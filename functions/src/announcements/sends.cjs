@@ -85,6 +85,7 @@ const {
   renderSpanishAnnouncement,
   resolveChannel,
   spanishCount,
+  announcementFrom,
   senderOf,
   unsubscribeNote,
   validateDraft,
@@ -452,6 +453,7 @@ function createSendAnnouncementTestHandler(deps) {
         const bodies = personalize(version, testUnsubscribeUrl(config));
         result = await emailCore.send({
           to: gate.email,
+          from: announcementFrom(config),
           subject: `${prefix}: ${version.subject}`,
           html: bodies.html,
           text: bodies.text,
