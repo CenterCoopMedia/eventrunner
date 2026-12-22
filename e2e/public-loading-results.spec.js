@@ -19,6 +19,18 @@ const CORS = {
   'access-control-allow-headers': 'authorization, content-type, x-firebase-appcheck',
 };
 
+// The waiting stages count from navigation start (useLoadingStage.js), and
+// a running fake clock spends that time while the dev server serves a cold
+// page. Past 10 s the wait opens at its late stage and the first line is never
+// said (#2286). Each test pauses the clock here and resumes it once its
+// navigation returns, so the load's time is not counted.
+async function installClock(page) {
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  // Before navigation nothing is scheduled, so the jump fires nothing.
+  await page.clock.pauseAt(now + 1000);
+}
+
 async function holdRequest(page, url, matches, respond = (route) => route.continue()) {
   const seen = Promise.withResolvers();
   const release = Promise.withResolvers();
@@ -145,10 +157,11 @@ test.describe('public wait results', () => {
   test('sign-in announces a restored session after the held account lookup', async ({ page }) => {
     await useClientSnapshot(page);
     await signInFixture(page, uid);
-    await page.clock.install();
+    await installClock(page);
     const auth = await holdRequest(page, (url) => url.pathname.endsWith('/accounts:lookup'),
       (request) => request.method() === 'POST');
     await page.goto('/signin');
+    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Sign-in options' });
     await expectStages(page, 'Checking your sign-in…', busy);
     await auth.seen;
@@ -163,10 +176,11 @@ test.describe('public wait results', () => {
     const stalled = 'We could not confirm your sign-in yet. You can sign in below or try again.';
     await useClientSnapshot(page);
     await signInFixture(page, uid);
-    await page.clock.install();
+    await installClock(page);
     const auth = await holdRequest(page, (url) => url.pathname.endsWith('/accounts:lookup'),
       (request) => request.method() === 'POST');
     await page.goto('/signin');
+    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Sign-in options' });
     await expectStages(page, 'Checking your sign-in…', busy);
     await auth.seen;
@@ -184,9 +198,10 @@ test.describe('public wait results', () => {
 
   test('sign-in announces its options after a held SDK load', async ({ page }) => {
     await useClientSnapshot(page);
-    await page.clock.install();
+    await installClock(page);
     const auth = await holdRequest(page, '**/src/firebase.js*', () => true);
     await page.goto('/signin', { waitUntil: 'commit' });
+    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Sign-in options' });
     await expectStages(page, 'Checking your sign-in…', busy);
     await auth.seen;
@@ -196,9 +211,10 @@ test.describe('public wait results', () => {
   });
 
   test('claim announces the sign-in options after a held SDK load', async ({ page }) => {
-    await page.clock.install();
+    await installClock(page);
     const auth = await holdRequest(page, '**/src/firebase.js*', () => true);
     await page.goto(CLAIM, { waitUntil: 'commit' });
+    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Ticket claim', exact: true });
     await expectStages(page, 'Checking your sign-in…', busy);
     await auth.seen;
@@ -210,9 +226,10 @@ test.describe('public wait results', () => {
 
   test('an account profile arriving late opens the original claim form', async ({ page }) => {
     await signInFixture(page, uid);
-    await page.clock.install();
+    await installClock(page);
     const profile = await holdFirestoreDoc(page, `users/${uid}`);
     await page.goto(CLAIM);
+    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Ticket claim', exact: true });
     await expectStages(page, 'Setting up your account…', busy);
     await profile.seen;
@@ -232,9 +249,10 @@ test.describe('public wait results', () => {
   ]) {
     test(`${title} announces the result after the read body arrives`, async ({ page }) => {
       await signInFixture(page, uid);
-      await page.clock.install();
+      await installClock(page);
       const read = await holdEndpoint(page, endpoint, body);
       await page.goto(url);
+      await page.clock.resume();
       const busy = page.getByRole('region', { name, exact: true });
       await expectStages(page, label, busy);
       await read.seen;
@@ -246,9 +264,10 @@ test.describe('public wait results', () => {
   }
 
   test('the ticket catalog announces its result after a hold', async ({ page }) => {
-    await page.clock.install();
+    await installClock(page);
     const catalog = await holdEndpoint(page, 'ticketingCatalog', { provider: 'none' });
     await page.goto('/tickets');
+    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Ticket information' });
     await expectStages(page, 'Loading ticket information…', busy);
     await catalog.seen;
@@ -257,11 +276,12 @@ test.describe('public wait results', () => {
   });
 
   test('the catalog stays silent when the read completes in under 300 ms', async ({ page }) => {
-    await page.clock.install();
+    await installClock(page);
     await page.route(`${FUNCTIONS_ORIGIN}/ticketingCatalog`, (route) => route.fulfill({
       status: 503, headers: CORS, json: { error: { message: 'Ticket information is temporarily unavailable.' } },
     }));
     await page.goto('/tickets');
+    await page.clock.resume();
     await expect(page.getByRole('alert')).toHaveText('Ticket information is temporarily unavailable.');
     const catalog = await holdEndpoint(page, 'ticketingCatalog', { provider: 'none' });
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
@@ -280,10 +300,11 @@ test.describe('public wait results', () => {
 
   test('the catalog and the initial registration questions each name their held read', async ({ page }) => {
     await signInFixture(page, uid);
-    await page.clock.install();
+    await installClock(page);
     const catalog = await holdEndpoint(page, 'ticketingCatalog', STRIPE_CATALOG);
     const form = await holdFirestoreDoc(page, 'config/registration_form');
     await page.goto('/tickets');
+    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Ticket information' });
     await expectStages(page, 'Loading ticket information…', busy);
     await catalog.seen;
@@ -304,8 +325,9 @@ test.describe('public wait results', () => {
     await page.route(checkout, (route) => route.request().method() === 'OPTIONS'
       ? route.fulfill({ status: 204, headers: CORS })
       : route.fulfill({ status: 409, headers: CORS, json: { error: { code: 'form-changed', message: 'The registration questions changed.' } } }));
-    await page.clock.install();
+    await installClock(page);
     await page.goto('/tickets');
+    await page.clock.resume();
     await page.getByRole('button', { name: 'Add 1 General admission ticket' }).click();
     await page.getByRole('button', { name: 'Next: Attendees' }).click();
     await page.getByLabel('First name', { exact: true }).fill('Fixture');
@@ -332,9 +354,10 @@ test.describe('public wait results', () => {
 
   test('speaker next steps and the Materials tab announce the result of each held read', async ({ page }) => {
     await signInFixture(page, uid);
-    await page.clock.install();
+    await installClock(page);
     const checklistRead = await holdEndpoint(page, 'listSessionMaterials', { materials: [] });
     await page.goto('/speaker/dashboard');
+    await page.clock.resume();
     const checklist = page.getByRole('region', { name: 'Speaker checklist' });
     await expectStages(page, 'Checking your next steps…', checklist);
     await checklistRead.seen;
@@ -352,8 +375,9 @@ test.describe('public wait results', () => {
 
   test('photo crop announces successful image decode', async ({ page }) => {
     await signInFixture(page, uid);
-    await page.clock.install();
+    await installClock(page);
     await page.goto('/profile');
+    await page.clock.resume();
     const name = 'loading-photo.png';
     const fixture = `${APP_BASE_URL}/__loading_photo__.png`;
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOwKKrBihiGlgQAp2xJgcACTO8AAAAASUVORK5CYII=', 'base64');
