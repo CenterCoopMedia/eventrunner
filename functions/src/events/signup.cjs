@@ -4,8 +4,8 @@
  * Sign-up for a small event, with no account.
  *
  *   getEventSignupStatus  GET ?eventId= → { state }: open, full or closed.
- *   submitEventSignup     POST { eventId, name, email, submissionKey,
- *                         honeypot } → { ok, emailed }.
+ *   submitEventSignup     POST { eventId, name, email, language,
+ *                         submissionKey, honeypot } → { ok, emailed }.
  *   cancelEventSignup     GET and POST at the link in the email. GET shows a
  *                         button and POST cancels, because mail scanners
  *                         fetch every link.
@@ -98,7 +98,9 @@ function readSignupRequest(body) {
   if (typeof source.submissionKey !== 'string' || !SUBMISSION_KEY_RE.test(source.submissionKey)) {
     return { ok: false, message: 'submissionKey: must be 8-128 characters of [A-Za-z0-9_-].' };
   }
-  return { ok: true, eventId: source.eventId, name, email, submissionKey: source.submissionKey };
+  return { ok: true, eventId: source.eventId, name, email, submissionKey: source.submissionKey,
+    // The language of the page. Every email about this sign-up uses it.
+    language: ['en', 'es'].includes(source.language) ? source.language : null };
 }
 
 /**
@@ -112,7 +114,7 @@ function freshNews(told, noticeTries = 0) {
 
 /** Take a place, or find the one this address already holds. */
 async function storeSignup({ db, request, ipHash, nowMs }) {
-  const { eventId, name, email, submissionKey } = request;
+  const { eventId, name, email, language, submissionKey } = request;
   const signupId = signupIdFor(eventId, email);
   const refs = {
     features: db.collection('config').doc('features'),
@@ -152,10 +154,11 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
     if (submissions.includes(submissionKey)) return registered ? found(stored) : { outcome: 'registered' };
 
     const kept = [...submissions, submissionKey];
-    const record = registered ? { ...stored, submissions: kept } : {
+    const record = registered ? { ...stored, language: language ?? stored.language ?? null, submissions: kept } : {
       eventId,
       name,
       email,
+      language,
       status: 'registered',
       submissions: kept,
       cancelToken: crypto.randomBytes(32).toString('hex'),

@@ -31,7 +31,7 @@ const ALERT_CLASS = `${MESSAGE_CLASS} border-danger/40 bg-danger/10 text-danger`
 
 /** @param {{ id: string, event: object }} props a published event that takes sign-ups */
 export default function EventSignup({ id: eventId, event }) {
-  const { text } = usePublicLanguage();
+  const { language, text } = usePublicLanguage();
   const { features } = useEventConfig();
   // No link to a page that visitors cannot open.
   const privacyPage = useContent().getPublicPage('/privacy', features);
@@ -91,7 +91,7 @@ export default function EventSignup({ id: eventId, event }) {
     pendingRef.current = true;
     setSending(true);
     const result = await postPublicForm('submitEventSignup', {
-      ...payload, honeypot: website, submissionKey: submissionKey.keyFor(payload),
+      ...payload, language, honeypot: website, submissionKey: submissionKey.keyFor(payload),
     }, {
       demo: text('This read-only demo does not take sign-ups.', 'Esta demostración no acepta inscripciones.'),
       noFetch: failures.unconfirmed, noOrigin: failures.unconfirmed, unconfirmed: failures.unconfirmed,
@@ -152,7 +152,7 @@ export default function EventSignup({ id: eventId, event }) {
         {/* What functions/src/events/signup.cjs keeps, and why. It names no end date: deletion after an event is off
             until an operator sets it (maintenance/signupRetention.cjs). */}
         <p className="organizer-quiet">
-          {text('When you sign up, we store your name and email address to hold your place and to email you about this event.', 'Cuando te inscribes, guardamos tu nombre y tu correo electrónico para reservar tu lugar y escribirte sobre este evento.')}
+          {text('When you sign up, we store your name, email address and language to hold your place and to email you about this event.', 'Cuando te inscribes, guardamos tu nombre, tu correo electrónico y tu idioma para reservar tu lugar y escribirte sobre este evento.')}
           {privacyPage ? <>{' '}<PublicLink to="/privacy" className="underline underline-offset-2">{text('Privacy policy', 'Política de privacidad')}</PublicLink></> : null}
         </p>
         <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, overflow: 'hidden' }}>
