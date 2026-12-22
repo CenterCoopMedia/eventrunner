@@ -13,11 +13,54 @@ const ISSUER = 'https://token.actions.githubusercontent.com';
 const JWKS_URL = `${ISSUER}/.well-known/jwks`;
 const SKEW_SECONDS = 60;
 const TIMEOUT_MS = 10000;
+// GitHub's key endpoint answered one call with a 503 (ncsummit, Dec. 22,
+// 2026). Keys are kept this long and a 5xx or network error is read again once.
+const KEYS_TTL_MS = 5 * 60_000;
+const RETRY_DELAY_MS = 500;
 
 class ActionsTokenError extends Error {}
 
 function decodePart(part) {
   return JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
+}
+
+// One cache per fetch function: a function instance shares globalThis.fetch's,
+// and a test's own fetch starts empty.
+const keyCache = new WeakMap();
+
+async function fetchKeys(fetch) {
+  for (let attempt = 1; ; attempt += 1) {
+    let response;
+    try {
+      response = await fetch(JWKS_URL, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    } catch (err) {
+      if (attempt === 1) {
+        await new Promise((resolve) => { setTimeout(resolve, RETRY_DELAY_MS); });
+        continue;
+      }
+      throw new Error(`GitHub signing keys unavailable (${err.message})`);
+    }
+    if (response.status >= 500 && attempt === 1) {
+      await new Promise((resolve) => { setTimeout(resolve, RETRY_DELAY_MS); });
+      continue;
+    }
+    if (!response.ok) throw new Error(`GitHub signing keys unavailable (HTTP ${response.status})`);
+    try {
+      const { keys } = await response.json();
+      return Array.isArray(keys) ? keys : [];
+    } catch (err) {
+      throw new Error(`GitHub signing keys unavailable (${err.message})`);
+    }
+  }
+}
+
+/** GitHub's keys, from the cache unless `fresh`; `cached` says which. */
+async function readKeys({ fetch, now, fresh }) {
+  const entry = keyCache.get(fetch);
+  if (!fresh && entry && now() - entry.at < KEYS_TTL_MS) return { keys: entry.keys, cached: true };
+  const keys = await fetchKeys(fetch);
+  keyCache.set(fetch, { keys, at: now() });
+  return { keys, cached: false };
 }
 
 /**
@@ -37,15 +80,11 @@ async function verifyActionsToken({ token, repository, fetch, now, audience, wor
     throw new ActionsTokenError('unreadable token');
   }
   if (header.alg !== 'RS256' || typeof header.kid !== 'string') throw new ActionsTokenError('wrong algorithm');
-  let keys;
-  try {
-    const response = await fetch(JWKS_URL, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    ({ keys } = await response.json());
-  } catch (err) {
-    throw new Error(`GitHub signing keys unavailable (${err.message})`);
-  }
-  const jwk = Array.isArray(keys) && keys.find((key) => key.kid === header.kid && key.kty === 'RSA');
+  const find = (keys) => keys.find((key) => key.kid === header.kid && key.kty === 'RSA');
+  const read = await readKeys({ fetch, now, fresh: false });
+  let jwk = find(read.keys);
+  // GitHub can rotate in a new key before the cache expires.
+  if (!jwk && read.cached) jwk = find((await readKeys({ fetch, now, fresh: true })).keys);
   if (!jwk) throw new ActionsTokenError('unknown signing key');
   const signed = crypto.verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`),
     crypto.createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(parts[2], 'base64url'));
