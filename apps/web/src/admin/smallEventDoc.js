@@ -17,9 +17,10 @@ export const isOver = (event, now = Date.now()) => Date.parse(event?.endsAt ?? '
 /**
  * Whether people sign up for an event they join online: as it is on the site,
  * where a saved draft does not stop sign-ups, or as `edited` would publish it.
+ * Nobody signs up for an event that is hidden from the site.
  */
-export const needsMeetingLink = (live, edited) => [live?.visible === false ? null : live, edited]
-  .some((event) => takesOnlineSignups(event) && !isOver(event));
+export const needsMeetingLink = (live, edited) => [live, edited]
+  .some((event) => event?.visible !== false && takesOnlineSignups(event) && !isOver(event));
 
 /**
  * One row per event: the events ahead soonest first, then those with no date,

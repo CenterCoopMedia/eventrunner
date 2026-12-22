@@ -2582,6 +2582,10 @@
   .skip-link {
     display: none;
   }
+  /* The header's own menu rules outrank a bare `nav`. */
+  .site-header-bar > .site-header-nav[data-placement] {
+    display: none;
+  }
 
   .event-hero {
     display: block;
