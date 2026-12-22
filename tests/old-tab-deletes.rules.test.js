@@ -99,7 +99,7 @@ describe.each([
     const opened = await shownRecord(db, collection, 'opening');
     await db.doc(`${collection}_drafts/opening`).update({ title: 'Closing panel', status: 'dirty', updatedAt: T1, updatedBy: 'second@example.test' });
     const edited = await shownRecord(db, collection, 'opening');
-    expectRefused(await remove(opened), '“Closing panel” is published now, last saved by second@example.test.');
+    expectRefused(await remove(opened), '“Opening panel” is published now and has changes that are not published yet, last saved by second@example.test.');
     await db.doc(`${collection}/opening`).update({ revision: 2 });
     expectRefused(await remove(edited), 'Check it, then try again.');
     expectOutOfDate(await remove(undefined));

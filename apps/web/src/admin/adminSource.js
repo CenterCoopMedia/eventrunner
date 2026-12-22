@@ -16,10 +16,9 @@ import { trackServerRead } from '../lib/serverReads.js';
 const VERSION_PAGE_SIZE = 25;
 
 export async function readAdminPage(id) {
-  const draft = await getDocFromServer(doc(db, 'cmsPages_drafts', id));
-  if (draft.exists()) return { id, draft: { id, ...draft.data() }, live: null };
-  const live = await getDocFromServer(doc(db, 'cmsPages', id));
-  return live.exists() ? { id, draft: null, live: { id, ...live.data() } } : null;
+  const [draft, live] = await Promise.all(['cmsPages_drafts', 'cmsPages'].map((name) => getDocFromServer(doc(db, name, id))));
+  const stored = (snapshot) => (snapshot.exists() ? { id, ...snapshot.data() } : null);
+  return draft.exists() || live.exists() ? { id, draft: stored(draft), live: stored(live) } : null;
 }
 
 /** Bound each read; a docPath-only cursor skips older versions already represented. */

@@ -102,7 +102,7 @@ test.describe.serial('a button pressed in an old tab', () => {
       await draft.update({ label: 'Travel grants', status: 'dirty', draftRevision: 'newer', updatedAt: new Date(), updatedBy: 'second@example.test' });
 
       await question.getByRole('button', { name: 'Delete this page' }).click();
-      const refusal = page.getByText(`${STALE} “Travel grants” is published now, last saved by second@example.test. Check it, then try again.`);
+      const refusal = page.getByText(`${STALE} “Scholarships” is published now and has changes that are not published yet, last saved by second@example.test. Check it, then try again.`);
       await expect(refusal).toBeVisible();
       expect((await live.get()).exists).toBe(true);
       await pictures(page, 'page', refusal);
@@ -110,6 +110,65 @@ test.describe.serial('a button pressed in an old tab', () => {
       await page.getByRole('button', { name: 'Load newer version' }).click();
       await expect(page.getByLabel('Navigation label', { exact: true })).toHaveValue('Travel grants');
       await page.getByRole('region', { name: 'Delete Travel grants' }).getByRole('button', { name: 'Delete this page' }).click();
+      await expect.poll(async () => (await live.get()).exists).toBe(false);
+    } finally {
+      await live.delete();
+      await draft.delete();
+    }
+  });
+
+  test('does not delete a session that someone edited before the question opened', async ({ page }) => {
+    const live = adminDb().doc('cmsSchedule/old-tab-session');
+    const draft = adminDb().doc('cmsSchedule_drafts/old-tab-session');
+    const { days } = (await adminDb().doc('config/event').get()).data();
+    const stored = { title: 'Records clinic', type: 'panel', dayId: days[0].id, startTime: '10:00', endTime: '10:45', speakerIds: [], visible: true, order: 900 };
+    try {
+      await live.set({ ...stored, revision: 1, publishedAt: new Date() });
+      await draft.set({ ...stored, status: 'clean', basedOnRevision: 1, updatedAt: new Date(), updatedBy: ADMIN_EMAIL });
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await signIn(page, ADMIN_EMAIL);
+      await page.goto('/admin/sessions/old-tab-session');
+      await endTour(page);
+      const title = page.getByLabel('Public title', { exact: true });
+      await expect(title).toHaveValue('Records clinic');
+
+      // The panel hears about the other person's edit and still shows the
+      // title it opened with, so a delete is about that older version.
+      await draft.update({ title: 'Open records clinic', status: 'dirty', updatedAt: new Date(), updatedBy: 'second@example.test' });
+      await expect(page.getByRole('dialog', { name: 'Records clinic' }).getByText('Live with unpublished changes', { exact: true })).toBeVisible();
+      await expect(title).toHaveValue('Records clinic');
+      await page.getByRole('button', { name: 'Delete this session' }).click();
+      const question = page.getByRole('region', { name: /^Delete .*clinic/ });
+      await question.getByRole('button', { name: 'Delete this session' }).click();
+      await expect(page.getByText(`${STALE} “Records clinic” is published now and has changes that are not published yet, last saved by second@example.test. Check it, then try again.`)).toBeVisible();
+      expect((await live.get()).exists).toBe(true);
+
+      // The refusal said what is stored now, so the next press is about that.
+      await question.getByRole('button', { name: 'Delete this session' }).click();
+      await expect.poll(async () => (await live.get()).exists).toBe(false);
+    } finally {
+      await live.delete();
+      await draft.delete();
+    }
+  });
+
+  test('deletes an update that this person has just saved and published', async ({ page }) => {
+    const live = adminDb().doc('cmsUpdates/old-tab-update');
+    const draft = adminDb().doc('cmsUpdates_drafts/old-tab-update');
+    const stored = { title: 'Parking', body: 'Use lot 4.', category: 'Travel', visible: true, publishAt: new Date(Date.now() - 86_400_000) };
+    try {
+      await live.set({ ...stored, revision: 1, publishedAt: new Date() });
+      await draft.set({ ...stored, status: 'clean', basedOnRevision: 1, updatedAt: new Date(), updatedBy: ADMIN_EMAIL });
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await signIn(page, ADMIN_EMAIL);
+      await page.goto('/admin/updates/old-tab-update');
+      await endTour(page);
+      await page.getByLabel('Title', { exact: true }).fill('Parking and transit');
+      await page.getByRole('button', { name: 'Publish', exact: true }).click();
+      await expect.poll(async () => (await live.get()).data()?.revision).toBe(2);
+      await expect(page.getByText('Published.', { exact: true }).first()).toBeVisible();
+      await page.getByRole('button', { name: 'Delete this update' }).click();
+      await page.getByRole('region', { name: /^Delete/ }).getByRole('button', { name: 'Delete this update' }).click();
       await expect.poll(async () => (await live.get()).exists).toBe(false);
     } finally {
       await live.delete();

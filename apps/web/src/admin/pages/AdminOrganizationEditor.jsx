@@ -59,7 +59,7 @@ import {
   AdminEmptyState,
   AdminLoadingState,
 } from '../components/adminChrome.jsx';
-import { recordSeen } from '../recordSeen.js';
+import { useOpenedVersion } from '../openedVersion.js';
 
 const COLLECTION = 'cmsOrganizations';
 const ORGANIZATIONS_LIST = '/admin/organizations';
@@ -152,6 +152,8 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
   const creating = mode === 'create' && !createdId;
   const docId = mode === 'edit' ? organizationId : createdId;
   const row = docId ? findRow(docId) : null;
+  const version = useOpenedVersion(row);
+  const { open: openVersion } = version;
   // Keep the creation lock through the edit route that creation opens.
   const saveScope = docId === createdId ? null : docId;
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline, isCurrentRecord } = useAdminSaveState(null, saveScope);
@@ -190,13 +192,14 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
     }
     adoptedRef.current = docId;
     adopt(row.current);
+    openVersion(row);
     setEditor({ form: incoming, savedForm: incoming });
     setTouched(new Set());
     setAttempted(false);
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
-  }, [mode, docId, ready, row, saving, adopt, merge]);
+  }, [mode, docId, ready, row, saving, adopt, merge, openVersion]);
 
   // A new organization joins the end of the wall unless the operator says
   // otherwise.
@@ -303,12 +306,14 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
         if ('visible' in body) savedChanges.visible = body.visible;
         if (isCurrentRecord()) setEditor((current) => ({ ...current, savedForm: { ...current.savedForm, ...savedChanges } }));
       }
+      if (isCurrentRecord()) version.saved(saved.savedAt);
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
         stage = 'publish';
         const response = await call('cmsPublish', { collection: COLLECTION, docIds: [id], reviewedAt: savedStamp(COLLECTION, id, saved) });
         const verdict = summarizePublish(response, COLLECTION, [id], 'organizations');
         if (!verdict.ok) throw new Error(verdict.message);
+        if (isCurrentRecord()) version.published();
         message = verdict.message;
       }
       if (!isCurrentRecord()) return;
@@ -335,6 +340,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       reportDeleted({ ...deleted, collection: COLLECTION, docId, editorPath: `${ORGANIZATIONS_LIST}/${encodeURIComponent(docId)}` }, ORGANIZATIONS_LIST);
     } catch (err) {
       if (!isCurrentRecord()) return;
+      if (err?.code === 'stale-confirmation') version.refused();
       setErrorTitle('The organization was not deleted');
       setError(plannerError(err));
     } finally {
@@ -432,6 +438,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
             observedRef.current = latest;
             setEditor({ form: latest, savedForm: latest });
             adopt(row?.current);
+            openVersion(row);
           }}
         />
 
@@ -540,7 +547,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
               disabled={saving}
               consequence="The live organization and its draft are removed. Its page address is free again. The logo stays in the media library. Its representatives lose access, and an edit waiting for review is removed."
               permanence={<RecordRecovery collection="cmsOrganizations" docId={docId} />}
-              seen={recordSeen(row)}
+              seen={version.seen}
               onConfirm={remove}
             />
           </section>

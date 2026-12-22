@@ -248,11 +248,12 @@ function isAlreadyExistsError(err) {
 
 /** A content record as it is stored now, in words for the person at a stale screen. */
 function recordNow(draft, live) {
-  const stored = draft ?? live;
+  const stored = live ?? draft;
   const title = [stored.title, stored.label, stored.name].find((value) => typeof value === 'string' && value.trim());
   const state = live ? (live.visible === false ? 'published but hidden' : 'published') : 'an unpublished draft';
+  const changes = live && draft?.status === 'dirty' ? ' and has changes that are not published yet' : '';
   const by = typeof draft?.updatedBy === 'string' && draft.updatedBy.includes('@') ? `, last saved by ${draft.updatedBy}` : '';
-  return `${title ? `“${title.trim()}”` : 'It'} is ${state} now${by}. Check it, then try again.`;
+  return `${title ? `“${title.trim()}”` : 'It'} is ${state} now${changes}${by}. Check it, then try again.`;
 }
 
 /**

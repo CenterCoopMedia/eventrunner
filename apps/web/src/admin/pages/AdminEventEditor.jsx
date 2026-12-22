@@ -32,7 +32,7 @@ import {
   CheckboxField, DestructiveConfirm, FieldError, Notice, SelectField, ServerErrorSummary, TextAreaField, TextField, secondaryButtonClass,
 } from '../components/formControls.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
-import { recordSeen } from '../recordSeen.js';
+import { useOpenedVersion } from '../openedVersion.js';
 
 const RichTextEditor = lazy(() => import('../components/RichTextEditor.jsx'));
 
@@ -112,6 +112,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const docId = storedId ?? slug;
   const moving = !creating && slug !== docId;
   const row = creating ? null : findRow(docId);
+  const version = useOpenedVersion(row);
+  const { open: openVersion } = version;
   // One save state for the whole create: its id changes while the title is typed.
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed, offline, isCurrentRecord } = useAdminSaveState(null, mode === 'edit' ? eventId : 'new');
   const saving = action !== null || unconfirmed;
@@ -137,13 +139,14 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     savedAtRef.current = null;
     adopt(row.current);
     setOpening((count) => count + 1);
+    openVersion(row);
     setEditor({ form: incoming, savedForm: incoming });
     setTouched(new Set());
     setAttempted(null);
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
-  }, [mode, docId, ready, row, saving, adopt, merge]);
+  }, [mode, docId, ready, row, saving, adopt, merge, openVersion]);
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   useFocusFirstError(formRef, focusRequest);
@@ -228,6 +231,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
           merge(fields);
           editConflict.clear();
         }
+        version.saved(saved?.savedAt);
         setEditor((current) => ({ ...current, savedForm: form }));
       }
       let message = 'Draft saved. It is not live until you publish it.';
@@ -236,6 +240,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         const response = await call('cmsPublish', { collection: COLLECTION, docIds: [slug], reviewedAt: savedStamp(COLLECTION, slug, saved) });
         const verdict = summarizePublish(response, COLLECTION, [slug], 'events');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
+        if (isCurrentRecord()) version.published();
         message = 'Published.';
         // The first publish fixes the address.
         if (isCurrentRecord()) setTypedSlug(null);
@@ -271,6 +276,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         setError({ message: err.message, fieldErrors: [], status: err.status });
         return;
       }
+      if (err?.code === 'stale-confirmation') version.refused();
       setErrorTitle('Could not delete. Try again.');
       setError(contentError(err, { fallback: 'This event could not be deleted. Try again.', labels: LABELS }));
     } finally {
@@ -316,6 +322,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
             setEditor({ form: latest, savedForm: latest });
             setTypedSlug(null);
             adopt(row?.current);
+            openVersion(row);
           }} />
 
         <TextField {...field('title')} required />
@@ -378,7 +385,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
           <DestructiveConfirm trigger="Delete this event" triggerIcon="delete" title={`Delete ${form.title.trim() || 'Untitled event'}`}
             confirmLabel="Delete this event" busyLabel="Deleting the event…" busy={action === 'delete'} disabled={saving}
             consequence="The live event and its draft are removed together. Its version history stays."
-            permanence={<RecordRecovery collection={COLLECTION} docId={docId} />} seen={recordSeen(row)} onConfirm={remove} />
+            permanence={<RecordRecovery collection={COLLECTION} docId={docId} />} seen={version.seen} onConfirm={remove} />
         </section>
       ) : null}
       {emailDialog}

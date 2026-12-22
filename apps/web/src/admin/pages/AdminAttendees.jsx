@@ -405,7 +405,11 @@ export default function AdminAttendees() {
       await call('deleteAttendee', { uid, expected });
       deleted({ name });
     } catch (err) {
-      deleteUnfinished({ uid, name, expected, error: err });
+      // The account changed after the first press, so the person confirms again on the record as it is now.
+      if (err?.code === 'stale-confirmation') {
+        setDeleteResult(null);
+        deleteFailed({ uid, name, expected, error: err });
+      } else deleteUnfinished({ uid, name, expected, error: err });
     } finally {
       setRetrying(false);
     }

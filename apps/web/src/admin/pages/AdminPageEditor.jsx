@@ -99,6 +99,7 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditHold } from '../editHold.jsx';
 import { useShownWhenHeld } from '../editHoldContext.js';
 import AdminIconControl from '../components/AdminIconControl.jsx';
+import { useOpenedVersion } from '../openedVersion.js';
 
 // THE OPERATOR PICKS A TASK, NOT A LAYOUT (this review).
 //
@@ -511,6 +512,8 @@ function PageEditor({ mode, block, onCreated }) {
   // before the server answers, so a refused save leaves ids here that no
   // stored revision has; those sections get no block list.
   const storedRow = findRow(savedId ?? pageId);
+  const version = useOpenedVersion(storedRow);
+  const { open: openVersion } = version;
   const revisionConflict = error?.code === 'page-revision-conflict';
   const storedSections = new Map((storedRow?.current?.sections ?? []).map((section) => [section.id, section]));
   const localDraft = useLocalDraft({
@@ -527,10 +530,11 @@ function PageEditor({ mode, block, onCreated }) {
     loadedIdRef.current = id;
     const editable = toEditablePage(draft ?? live);
     setExpectedRevision(pageEditRevision(draft, live));
+    openVersion({ draft, live });
     editable.sections = editable.sections.map((section) => ({ ...section, [EDITOR_SECTION_KEY]: nextSectionKey.current++ }));
     setPage(editable);
     setSavedSnapshot(pageSnapshot(editable));
-  }, []);
+  }, [openVersion]);
 
   useEffect(() => {
     if (mode === 'edit' && ready && row && loadedIdRef.current !== pageId) loadPage(row);
@@ -795,6 +799,7 @@ function PageEditor({ mode, block, onCreated }) {
       // reloaded, so the form stays and nothing is published (#1790).
       const saved = await call('cmsSavePage', { page: payload, expectedRevision, ...(creating ? { create: true } : {}) }, { alreadyDone: 'report' });
       setExpectedRevision(saved.revision);
+      version.saved(saved.savedAt);
       // The next session keeps newer typing under the assigned document id.
       // Stop the old new-page session before its cleanup can write it back.
       if (creating) {
@@ -874,6 +879,7 @@ function PageEditor({ mode, block, onCreated }) {
   function reportPublish(response, requestedIds) {
     const verdict = summarizePublish(response, 'cmsPages', requestedIds);
     if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
+    version.published();
     setStatus(verdict.message);
   }
 
@@ -1597,8 +1603,7 @@ function PageEditor({ mode, block, onCreated }) {
                 page.path || 'its path'
               } stops resolving on the public site. The content blocks inside it are not deleted.`}
               permanence={<RecordRecovery collection="cmsPages" docId={page.id} />}
-              // The form keeps the page it opened, so a delete names that edit.
-              seen={{ edit: expectedRevision, live: storedRow?.live?.revision ?? null }}
+              seen={version.seen}
               onConfirm={remove}
             />
           )

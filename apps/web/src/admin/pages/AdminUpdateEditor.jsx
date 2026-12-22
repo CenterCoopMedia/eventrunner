@@ -56,7 +56,7 @@ import {
   AdminEmptyState,
   AdminLoadingState,
 } from '../components/adminChrome.jsx';
-import { recordSeen } from '../recordSeen.js';
+import { useOpenedVersion } from '../openedVersion.js';
 
 /** A server field name → the form field it marks. */
 const SERVER_FIELD = Object.freeze({ title: 'title', body: 'body', publishAt: 'date', category: 'category' });
@@ -126,6 +126,8 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
   const formId = useId();
   const categoryListId = useId();
   const row = mode === 'edit' ? findRow(updateId) : null;
+  const version = useOpenedVersion(row);
+  const { open: openVersion } = version;
 
   const [form, setForm] = useState(blankUpdateForm);
   // The form as last filled or saved. A difference is an unsaved edit.
@@ -171,6 +173,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     // closes this form the same way it closes any other loaded update.
     if (awaitingCreatedRow) return;
     adopt(row.current);
+    openVersion(row);
     const filled = toUpdateForm(row, timeZone);
     setForm(filled);
     setSavedForm(filled);
@@ -180,7 +183,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
-  }, [mode, ready, row, updateId, adoptedId, awaitingCreatedRow, timeZone, adopt]);
+  }, [mode, ready, row, updateId, adoptedId, awaitingCreatedRow, timeZone, adopt, openVersion]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -245,12 +248,14 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
       if (isCurrentRecord()) {
         setSavedForm(form);
         adopt(update);
+        version.saved(saved?.savedAt);
       }
       if (publish) {
         stage = 'publish';
         const response = await call('cmsPublish', { collection: 'cmsUpdates', docIds: [id], reviewedAt: savedStamp('cmsUpdates', id, saved) });
         const verdict = summarizePublish(response, 'cmsUpdates', [id], 'updates');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
+        if (isCurrentRecord()) version.published();
         message = 'Published.';
       }
       if (!isCurrentRecord()) return;
@@ -285,6 +290,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
       reportDeleted({ ...deleted, collection: 'cmsUpdates', docId: updateId, editorPath: `${UPDATES_ROOT}/${encodeURIComponent(updateId)}` }, UPDATES_ROOT);
     } catch (err) {
       if (!isCurrentRecord()) return;
+      if (err?.code === 'stale-confirmation') version.refused();
       setErrorTitle('Could not delete. Try again.');
       setError(contentError(err, { fallback: 'This item could not be deleted. Try again.', labels: { title: 'Title', body: 'Text', publishAt: 'Date', category: 'Category' } }));
     } finally {
@@ -319,6 +325,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     setDateIncomplete(false);
     setAttempted(false);
     adopt(latest);
+    openVersion(row);
   }
 
   const placement = placementSummary(
@@ -465,7 +472,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
               disabled={saving}
               consequence="The live update and its draft are removed together. Its version history stays."
               permanence={<RecordRecovery collection="cmsUpdates" docId={id} />}
-              seen={recordSeen(row)}
+              seen={version.seen}
               onConfirm={remove}
             />
           </section>
