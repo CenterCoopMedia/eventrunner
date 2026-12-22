@@ -239,13 +239,14 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
   if (!app.canEdit) return <Navigate to={statusPath(orgId, appId)} replace />;
   // The other kind of site has no page here, for example Tickets when there is no conference.
   const steps = stepsFor(app.answers);
+  const chosen = Boolean(app.answers.site.kind);
   if (!steps.includes(step)) return <Navigate to={setupPath(orgId, appId, stepById('site'))} replace />;
   const open = openStepIds(app, refused);
   if (!open.includes(step.id)) return <Navigate to={setupPath(orgId, appId, stepById(open.at(-1)))} replace />;
 
   const index = steps.indexOf(step);
   const previous = open.includes(steps[index - 1]?.id) ? steps[index - 1] : null;
-  const next = open.includes(steps[index + 1]?.id) || (step.id === 'review' && refused.length > 0) ? steps[index + 1] : null;
+  const next = open.includes(steps[index + 1]?.id) || step.id === 'site' || (step.id === 'review' && refused.length > 0) ? steps[index + 1] : null;
   const View = STEP_VIEWS[step.id];
   const shownErrors = showAll ? stepErrors : {};
   const problemPaths = Object.keys(shownErrors);
@@ -258,6 +259,7 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
     <div className="setup">
       <StepList
         steps={steps}
+        chosen={chosen}
         step={step}
         progress={app.progress}
         open={open}
@@ -269,7 +271,7 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
         onGo={(e, target) => { e.preventDefault(); go(setupPath(orgId, appId, target), 'leave'); }}
       />
       <section className="step-body" aria-labelledby="step-title">
-        <p className="muted">Step {index + 1} of {steps.length}</p>
+        <p className="muted">Step {index + 1}{chosen ? ` of ${steps.length}` : ''}</p>
         <div className="step-heading">
           <PageHeading id="step-title" tabIndex={-1}>{step.title}</PageHeading>
           <IconControl icon="close" label="Close setup" to={statusPath(orgId, appId)} aria-disabled={navigating || undefined}

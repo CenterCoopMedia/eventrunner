@@ -82,10 +82,20 @@ test('small events: the first question leaves out Your event and Tickets, and th
   // Nothing chosen: the step says what it needs.
   await next('Your organization');
   await expect(page.locator('#f-site-kind-error')).toHaveText('Choose what you will run.');
-  await page.getByRole('radio', { name: /^Small events/ }).check();
+  await page.goto(`${origin}${SETUP}/site`);
   const nav = page.getByRole('navigation', { name: 'Setup steps' });
+  await expect(nav.getByRole('listitem')).toHaveCount(2);
+  // The answer adds steps under the first two. Nothing on the page moves.
+  const places = async () => [
+    await nav.getByText('What will you run?').boundingBox(), await nav.getByText('Your organization').boundingBox(),
+    await page.getByRole('radio', { name: /^A conference/ }).boundingBox(), await page.getByText('Need a hand?').boundingBox(),
+  ].map(({ x, y }) => [x, y]);
+  const before = await places();
+  await page.getByRole('radio', { name: /^Small events/ }).check();
   await expect(nav.getByRole('link', { name: /Your home page/ })).toBeVisible();
   await expect(nav.getByRole('link', { name: /Your event|Tickets/ })).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveText('Saved.');
+  expect(await places()).toEqual(before);
 
   await next('Your organization');
   await heading('Your organization');

@@ -29,10 +29,10 @@ export const SITE_CHOICES = Object.freeze([
 /** Whether the client starts with small events and no conference. */
 export const isSmallEventsSite = (answers) => answers?.site?.kind === 'smallEvents';
 
-/** The steps for this kind of site. A request with no choice yet shows the conference steps. */
+/** The steps for this kind of site. Before the client chooses, only the ones that every site starts with. */
 export function stepsFor(answers) {
-  const kind = isSmallEventsSite(answers) ? 'smallEvents' : 'conference';
-  return STEPS.filter((step) => !step.only || step.only === kind);
+  const kind = answers?.site?.kind;
+  return kind ? STEPS.filter((step) => !step.only || step.only === kind) : STEPS.slice(0, 2);
 }
 
 /** What a request is called: its conference, or the organization that runs small events. */
@@ -52,6 +52,7 @@ export const SIGNUPS_CLOSED = 'This site is not taking sign-ups right now. We sa
  * @param {string[]} refusedSteps steps whose last change the server did not save
  */
 export function openStepIds(app, refusedSteps = []) {
+  if (!app.answers.site.kind) return ['site'];
   const answers = stepsFor(app.answers).map((step) => step.id).filter((id) => id !== 'agreement');
   return lockedReason(app, refusedSteps) ? answers : [...answers, 'agreement'];
 }
@@ -59,6 +60,7 @@ export function openStepIds(app, refusedSteps = []) {
 /** Why the Agreement cannot open yet; an empty reason means it can open. */
 export function lockedReason(app, refusedSteps = []) {
   if (app.status !== 'draft') return 'Setup is closed for this request.';
+  if (!app.answers.site.kind) return 'Choose what you will run first.';
   if (!app.signups?.open) return 'This site is not taking sign-ups right now. Try again later.';
   if (refusedSteps.length > 0) return 'Save the answers that have not been saved first.';
   if (Object.keys(app.errors).length > 0) return 'Finish the answers that need attention first.';
