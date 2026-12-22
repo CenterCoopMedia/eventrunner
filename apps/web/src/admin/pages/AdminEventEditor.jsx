@@ -170,6 +170,10 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     setEditor((current) => ({ ...current, form: update(current.form) }));
   };
   const set = (field) => (value) => patch(field, (current) => ({ ...current, [field]: value }));
+  // The number of places hides with sign-up, so a wrong number cannot stay behind and stop a save.
+  const setSignup = (value) => patch('signup', (current) => ({
+    ...current, signup: value, ...(!value && localErrors.has('capacity') ? { capacity: savedForm.capacity } : {}),
+  }));
   const field = (key) => ({ label: LABELS[key], value: form[key], onChange: set(key), error: errorFor(key) });
   const timeProblem = (key) => (problem) => setTimeProblems((current) => (current[key] === problem ? current : { ...current, [key]: problem }));
 
@@ -350,7 +354,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         {form.signup || !form.linkUrl ? (
           <div className="flex flex-col gap-3xs">
             <CheckboxField label="People can sign up on the event’s page" hint="Sign-up is free. Each person gets the details by email, then a reminder before the event."
-              checked={form.signup} onChange={set('signup')} aria-invalid={errorFor('signup') ? 'true' : undefined} aria-describedby={errorFor('signup') ? `${formId}-signup` : undefined} />
+              checked={form.signup} onChange={setSignup} aria-invalid={errorFor('signup') ? 'true' : undefined} aria-describedby={errorFor('signup') ? `${formId}-signup` : undefined} />
             <FieldError id={`${formId}-signup`} message={errorFor('signup')} />
           </div>
         ) : null}
@@ -360,7 +364,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       {!creating && (meetingUnsaved || (form.format !== 'in_person' && !form.linkUrl)) ? (
         <EventMeetingSection key={opening} eventId={docId} disabled={saving} onUnsavedChange={setMeetingUnsaved} />
       ) : null}
-      {!creating && row?.live && !row.live.linkUrl ? (
+      {!creating && row?.live ? (
         <section aria-labelledby={`${formId}-signups`} className="mt-md flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">
           <h3 id={`${formId}-signups`} className={panelSectionTitleClass}>Sign-ups</h3>
           <Link to={`${LIST}/${encodeURIComponent(docId)}/signups`} className={secondaryButtonClass}>See who signed up</Link>

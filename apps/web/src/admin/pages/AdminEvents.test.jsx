@@ -340,6 +340,23 @@ describe('sign-ups in the admin', () => {
     expect(screen.queryByText('Unsaved changes')).toBeNull();
   });
 
+  it('drops a wrong number of places when sign-up is turned off', async () => {
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic', { signup: true, capacity: 30 })], []);
+    fireEvent.change(await screen.findByLabelText('Places'), { target: { value: '0' } });
+    fireEvent.click(screen.getByLabelText('People can sign up on the event’s page'));
+    fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).fields).toEqual({ signup: false });
+  });
+
+  it('keeps the way to the sign-ups of an event that now links to its own site', async () => {
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic', { linkUrl: 'https://clinic.example.org/' })], []);
+    expect(await screen.findByRole('link', { name: 'See who signed up' })).toHaveAttribute('href', '/admin/events/Clinic/signups');
+  });
+
   it('says why an event with sign-ups cannot be deleted', async () => {
     await renderAt('/admin/events/Clinic');
     await pushEvents([event('Clinic')], []);
