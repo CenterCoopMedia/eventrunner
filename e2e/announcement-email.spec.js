@@ -40,6 +40,7 @@ async function waitForMessages(since, predicate, count) {
 test.describe.serial('announcement email', () => {
   test.beforeAll(async () => {
     const db = adminDb();
+    const since = mailFileSize();
     for (const [index, email] of RECIPIENTS.entries()) {
       await db.collection('users').doc(`announce-${RUN}-${index}`).set({
         email,
@@ -50,6 +51,11 @@ test.describe.serial('announcement email', () => {
         role: 'attendee',
       });
     }
+    // Each new account gets its registration prompt from a users/{uid}
+    // trigger (ticketing/registrationPrompt.cjs), sent whenever the functions
+    // emulator gets to it. Wait for both, or one can land inside the window
+    // where a preview must send nothing (#2287).
+    await waitForMessages(since, (m) => RECIPIENTS.includes(m.to) && m.tag === 'ticket.get_ticket', RECIPIENTS.length);
   });
 
   test.afterAll(async () => {
