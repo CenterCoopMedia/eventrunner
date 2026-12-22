@@ -2,7 +2,7 @@
 // server puts the current call in the page, so the home page draws the right
 // button from its first paint and the live answer moves nothing.
 import { test, expect } from './fixtures.mjs';
-import { adminDb } from './helpers.mjs';
+import { adminDb, setBuiltContent } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });
 
@@ -29,12 +29,15 @@ function watchPage() {
 
 let savedCall;
 let savedEvent;
+let putContentBack;
 test.beforeAll(async () => {
+  putContentBack = await setBuiltContent();
   savedCall = await call().get();
   savedEvent = (await event().get()).data();
   await event().set({ ...savedEvent, historicalDemo: false });
 });
 test.afterAll(async () => {
+  await putContentBack?.();
   await event().set(savedEvent);
   if (savedCall.exists) await call().set(savedCall.data()); else await call().delete();
 });

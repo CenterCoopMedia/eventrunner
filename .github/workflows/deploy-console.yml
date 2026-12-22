@@ -127,11 +127,30 @@ jobs:
           CONSOLE_SKIP_ORDER_CHECK: ${{ vars.CONSOLE_SKIP_ORDER_CHECK }}
         run: node scripts/set-console-alerts.cjs
 
-      - name: Deploy
+      - name: Deploy Firestore rules and indexes
         working-directory: console
         env:
           CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
-        run: node ../scripts/firebase-deploy.cjs --project "$CONSOLE_PROJECT_ID"
+        run: node ../scripts/firebase-deploy.cjs --only firestore --project "$CONSOLE_PROJECT_ID"
+
+      # The same cap of 10 at a time as a client site (#2294): the CLI alone
+      # released 40 at a time and used up the CPU quota.
+      # This step keeps the name "Deploy": a retry of an older run reads it
+      # with that run's guard-deploy.cjs, which knows only this step.
+      - name: Deploy
+        working-directory: console
+        env:
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
+          EVENT_BOOTSTRAP: 'false'
+        run: node ../scripts/deploy-functions.cjs
+
+      # Hosting rewrites name the functions, so hosting goes after them, as in
+      # a full deploy.
+      - name: Deploy hosting
+        working-directory: console
+        env:
+          CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
+        run: node ../scripts/firebase-deploy.cjs --only hosting --project "$CONSOLE_PROJECT_ID"
 
       - name: Deploy security fixes to configured active clients and wait for results
         if: github.event_name == 'push' || inputs.rollout_clients

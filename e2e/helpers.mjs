@@ -20,7 +20,9 @@
 // reason. scripts/dev/run-e2e.sh still tees the emulator output to
 // E2E_EMULATOR_LOG, but only as a post-mortem debugging aid — no test reads it.
 import fs from 'node:fs';
+import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { expect } from '@playwright/test';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -72,6 +74,28 @@ export async function shownRecord(collection, docId) {
     adminDb().doc(`${collection}_drafts/${docId}`), adminDb().doc(`${collection}/${docId}`),
   )).map((snap) => (snap.exists ? snap.data() : null));
   return { edit: pageEditRevision(draft, live), live: live?.revision ?? null };
+}
+
+/**
+ * Puts the published content blocks back to the ones the app's build carries,
+ * for a spec that measures how the first paint gives way to the live content.
+ * Specs in one shard share a site, so an earlier file can have published other
+ * text, and the page then moves for a reason the spec does not test.
+ *
+ * @returns {Promise<() => Promise<void>>} puts back the blocks that were there
+ */
+export async function setBuiltContent() {
+  const { siteContent } = await import(pathToFileURL(path.resolve(process.env.E2E_GENERATED_DIR, 'siteContent.js')).href);
+  const blocks = adminDb().collection('cmsContent');
+  const replaceAll = async (wanted) => {
+    const batch = adminDb().batch();
+    for (const { ref } of (await blocks.get()).docs) if (!wanted.has(ref.id)) batch.delete(ref);
+    for (const [id, data] of wanted) batch.set(blocks.doc(id), data);
+    await batch.commit();
+  };
+  const saved = new Map((await blocks.get()).docs.map((doc) => [doc.id, doc.data()]));
+  await replaceAll(new Map(Object.entries(siteContent)));
+  return () => replaceAll(saved);
 }
 
 export async function callFunction(name, body, idToken = null) {

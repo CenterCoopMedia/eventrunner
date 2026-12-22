@@ -14,13 +14,17 @@
 // The canvas cuts exactly the square the reader positioned, scaled to
 // CROP_OUTPUT_SIZE, and hands the result upward as a File the field
 // uploads through its existing path.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { CROP_OUTPUT_SIZE, clampOffset, coverLayout, cropRectangle } from '../../lib/photoCrop.js';
+import { observeSize } from '../../lib/observeSize.js';
 import { primaryActionClass, quietActionClass } from '../controlClasses.js';
 import LoadingState from '../LoadingState.jsx';
 
 const SQUARE = 224; // px, the frame on screen
-const WIDE = 288; // fits a 320px phone
+const WIDE = 288; // until the wide frame is measured: it fills its column
+// At most 20rem high, and never more than 45% of a low screen.
+const WIDE_MAX = 'min(40rem, 90dvh)';
 const PAN_STEP = 12; // px per arrow press
 const ZOOM_STEP = 0.15;
 const ZOOM_MIN = 1;
@@ -41,13 +45,15 @@ export default function PhotoCrop({
   file, label, onApply, onCancel, ratio = 1, outputWidth = CROP_OUTPUT_SIZE,
   primaryClass = primaryActionClass, quietClass = quietActionClass,
 }) {
-  const viewport = ratio === 1 ? SQUARE : WIDE;
+  const { text } = usePublicLanguage();
+  const [viewport, setViewport] = useState(ratio === 1 ? SQUARE : WIDE);
   const viewportHeight = viewport / ratio;
   const [image, setImage] = useState(null); // HTMLImageElement, once loaded
   const [zoom, setZoom] = useState(ZOOM_MIN);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [failed, setFailed] = useState(false);
   const dragRef = useRef(null);
+  const frameRef = useRef(null);
   const openRef = useRef(null); // the address of the picture in the frame
 
   useEffect(() => {
@@ -70,6 +76,26 @@ export default function PhotoCrop({
       openRef.current = null;
     };
   }, [file]);
+
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (ratio === 1 || !frame) return undefined;
+    let drawn = viewport;
+    const measure = () => {
+      const width = frame.offsetWidth;
+      if (!width || width === drawn) return;
+      // The same part of the picture stays in the frame.
+      const scale = width / drawn;
+      drawn = width;
+      setViewport(width);
+      setOffset((was) => ({ x: was.x * scale, y: was.y * scale }));
+    };
+    measure();
+    const observer = observeSize(frame, measure);
+    return () => observer.disconnect();
+    // `viewport` is only the size to start from.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ratio, failed]);
 
   const layout = useMemo(
     () =>
@@ -184,6 +210,7 @@ export default function PhotoCrop({
         {/* The frame. One tab stop; the instructions are its accessible
             description, and every arrow is a real, stated move. */}
         <div
+          ref={frameRef}
           role="application"
           aria-label={`Position the crop for ${label}`}
           aria-busy={!image}
@@ -194,7 +221,7 @@ export default function PhotoCrop({
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           className="relative cursor-move touch-none overflow-hidden rounded-brand border-hairline border-rule-hairline bg-surface-alt select-none"
-          style={{ width: viewport, height: viewportHeight }}
+          style={ratio === 1 ? { width: viewport, height: viewportHeight } : { width: '100%', maxWidth: WIDE_MAX, aspectRatio: ratio }}
         >
           {image ? (
             <img
@@ -216,8 +243,10 @@ export default function PhotoCrop({
           ) : null}
         </div>
         <p id={`crop-instructions-${file.name.length}`} className="text-body text-text-secondary">
-          Use the arrow keys to move the picture inside the {ratio === 1 ? 'square' : 'frame'} — hold Shift to move faster —
-          and the slider to zoom. What the {ratio === 1 ? 'square' : 'frame'} shows is what gets saved.
+          {text(
+            'Drag the picture, or use the arrow keys, to move it. Hold Shift to move faster. The slider zooms. The frame shows what is saved.',
+            'Arrastra la imagen, o usa las teclas de flecha, para moverla. Mantén presionada la tecla Mayús para moverla más rápido. El control deslizante acerca la imagen. El marco muestra lo que se guarda.',
+          )}
         </p>
       </div>
 
