@@ -76,7 +76,7 @@ describe('tourSteps', () => {
     for (const operatorOnly of ['Registration form', 'Features', 'Branding', 'Access']) {
       expect(named).not.toContain(operatorOnly);
     }
-    expect(steps.find((step) => step.id === 'settings').items).toEqual(['Event']);
+    expect(steps.find((step) => step.id === 'settings').items).toEqual(['Event', 'Email design']);
   });
 
   it('has one copy line for every docket group, and none of them names a page', () => {

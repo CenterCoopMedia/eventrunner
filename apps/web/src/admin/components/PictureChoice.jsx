@@ -25,8 +25,8 @@ export function ChoicePicture({ shapes }) {
 
 /**
  * @param {{ legend: string, value: string, onChange: (value: string) => void,
- *   choices: { value: string, name: string, summary: string, shapes: number[][] }[],
- *   columns?: number, disabled?: boolean }} props
+ *   choices: { value: string, name: string, summary: string, shapes?: number[][], picture?: React.ReactNode }[],
+ *   columns?: number, disabled?: boolean }} props `picture` is drawn larger, in place of `shapes`
  */
 export default function PictureChoice({ legend, value, onChange, choices, columns = 3, disabled = false }) {
   const name = useId();
@@ -37,8 +37,8 @@ export default function PictureChoice({ legend, value, onChange, choices, column
         {choices.map((choice) => {
           const inputId = `${name}-${choice.value}`;
           return (
-            <label key={choice.value} htmlFor={inputId} className="admin-picture-choice__option" data-selected={choice.value === value || undefined}>
-              <ChoicePicture shapes={choice.shapes} />
+            <label key={choice.value} htmlFor={inputId} className="admin-picture-choice__option" data-large={choice.picture ? true : undefined} data-selected={choice.value === value || undefined}>
+              {choice.picture ?? <ChoicePicture shapes={choice.shapes} />}
               <span className="admin-picture-choice__head">
                 <input
                   data-help-skip="Each option shows a picture of the layout and a one-line description."

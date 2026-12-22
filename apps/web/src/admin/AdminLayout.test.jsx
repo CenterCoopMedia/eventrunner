@@ -544,7 +544,7 @@ describe('the admin shell', () => {
       }
     }
     // Every docket destination has a text label and its own link.
-    expect(nav.querySelectorAll('a')).toHaveLength(34);
+    expect(nav.querySelectorAll('a')).toHaveLength(35);
     expect(screen.getByRole('link', { name: 'Scheduled reminders' })).toHaveAttribute('href', '/admin/reminders');
     expect(screen.getByRole('link', { name: 'Updates' })).toHaveAttribute('href', '/admin/updates');
     expect(screen.getByRole('link', { name: 'Unpublished changes' })).toHaveAttribute(
@@ -615,7 +615,7 @@ describe('the admin shell', () => {
       'Attendees', 'Ticketing', 'Registration form', 'Invoices', 'Badges',
     ]);
     expect(DOCKET.find((group) => group.id === 'settings').items.map((item) => item.label)).toEqual([
-      'Event', 'Features', 'Branding', 'Web address', 'Access',
+      'Event', 'Features', 'Branding', 'Email design', 'Web address', 'Access',
     ]);
     const byTier = (tier) =>
       DOCKET.flatMap((group) => group.items).filter((item) => item.tier === tier && !item.feature).map((item) => item.to);
@@ -627,7 +627,7 @@ describe('the admin shell', () => {
       'attendees', 'ticketing', 'invoices', 'badges',
       'announcements', 'reminders', 'live-updates', 'email-log',
       'import', 'feedback', 'feed-moderation', 'change-requests', 'data-export',
-      'settings',
+      'settings', 'email-design',
     ]);
   });
 
@@ -727,7 +727,7 @@ describe('the admin shell', () => {
       'settings',
     ]);
     expect(staffDocket[0].items.map((item) => item.to)).toEqual(['overview', 'setup', 'whats-new']);
-    expect(staffDocket.at(-1).items.map((item) => item.to)).toEqual(['settings']);
+    expect(staffDocket.at(-1).items.map((item) => item.to)).toEqual(['settings', 'email-design']);
     // Events is on the rail only where the site turned it on.
     const events = (features) => docketForTier('operator', features).flatMap((group) => group.items).some((item) => item.to === 'events');
     expect([events({ events: true }), events({ events: false }), events()]).toEqual([true, false, false]);
@@ -743,9 +743,9 @@ describe('the admin shell', () => {
       ['Payments', ['Invoices']],
       ['Communications', ['Announcements', 'Event email list', 'Email log']],
       ['Operations', ['Feedback', 'Change requests', 'Data export']],
-      ['Settings', ['Site', 'Features', 'Branding', 'Web address', 'Access']],
+      ['Settings', ['Site', 'Features', 'Branding', 'Email design', 'Web address', 'Access']],
     ]);
-    expect(tierScope({ events: true }).staff).toMatch(/Events, Invoices, .* and Site$/);
+    expect(tierScope({ events: true }).staff).toMatch(/Events, Invoices, .* Site and Email design$/);
   });
 
   // A phone that runs scripts: the menu sheet starts closed, so the count

@@ -113,6 +113,12 @@ describe('buildPreviewDoc', () => {
     expectFixedPoint(output);
   });
 
+  it('loads https images only for a caller that asks', () => {
+    expect(buildPreviewDoc('<p>Hi</p>')).not.toContain('https:');
+    const output = buildPreviewDoc('<script>x</script><p>Hi</p>', { remoteImages: true });
+    expect(output).toContain("default-src 'none'; img-src data: https:; style-src");
+  });
+
   it('optionally fits the standard mail wrapper without changing stored content, nested buttons or safety barriers', () => {
     const stored = '<table role="presentation" width="600" style="width:600px;max-width:100%"><tr><td>Event guide<table role="presentation" width="180"><tr><td><a href="https://example.test/schedule">Read the schedule</a></td></tr></table></td></tr></table>';
     const original = parse(buildPreviewDoc(stored));

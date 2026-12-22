@@ -142,17 +142,20 @@ function settle(html, { maxPasses = MAX_PASSES } = {}) {
  * be shown safely and the caller should show the plain text instead.
  *
  * @param {string|null|undefined} html the stored body
- * @param {{ fitWidth?: boolean }} [options] fit the standard email wrapper to the review panel
+ * @param {{ fitWidth?: boolean, remoteImages?: boolean }} [options] fitWidth fits the
+ *   standard email wrapper to the review panel; remoteImages also loads https
+ *   images, for a sample this site just rendered and never for a stored email
  * @returns {string|null} a whole document, doctype first, or null
  */
-export function buildPreviewDoc(html, { fitWidth = false } = {}) {
+export function buildPreviewDoc(html, { fitWidth = false, remoteImages = false } = {}) {
   const settled = settle(typeof html === 'string' ? html : '');
   if (settled === null) return null;
   const doc = parseHtml(settled);
 
+  const policyText = remoteImages ? PREVIEW_POLICY.replace('img-src data:', 'img-src data: https:') : PREVIEW_POLICY;
   const policy = doc.createElement('meta');
   policy.setAttribute('http-equiv', 'Content-Security-Policy');
-  policy.setAttribute('content', PREVIEW_POLICY);
+  policy.setAttribute('content', policyText);
 
   const scheme = doc.createElement('meta');
   scheme.setAttribute('name', 'color-scheme');
@@ -162,7 +165,8 @@ export function buildPreviewDoc(html, { fitWidth = false } = {}) {
   base.setAttribute('target', '_blank');
 
   const style = doc.createElement('style');
-  style.textContent = CANVAS_STYLE + (fitWidth ? FIT_WIDTH_STYLE : '');
+  // A short sample keeps its page color down to the end of the frame.
+  style.textContent = CANVAS_STYLE + (fitWidth ? FIT_WIDTH_STYLE : '') + (remoteImages ? 'body{min-height:100vh}' : '');
 
   doc.head.prepend(policy, scheme, base, style);
   const output = serialize(doc);
@@ -173,7 +177,7 @@ export function buildPreviewDoc(html, { fitWidth = false } = {}) {
   const framed = parseHtml(output);
   const [first, second, third] = framed.head.children;
   const oursFirst =
-    first?.localName === 'meta' && first.getAttribute('content') === PREVIEW_POLICY &&
+    first?.localName === 'meta' && first.getAttribute('content') === policyText &&
     second?.localName === 'meta' && second.getAttribute('name') === 'color-scheme' &&
     third?.localName === 'base' && !third.hasAttribute('href');
   if (!oursFirst || serialize(framed) !== output || !isInert(framed, new Set([first, second, third]))) {

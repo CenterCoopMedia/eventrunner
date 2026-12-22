@@ -287,6 +287,18 @@ test('an organization site is seeded with a profile, small events on, and nothin
   assert.equal(copy.match(/event site|event code of conduct|sessions you|the event ends|venue|speaker/i)?.[0], undefined);
 });
 
+test('a new site starts with the picture email design, and a live site keeps its present emails', async () => {
+  const db = makeFakeDb();
+  const run = (force) => quietly(() => runInit({
+    db, store, bucket: noBucket, args: initArgs({ force }), tierA: TIER_A, env: ENV, now: () => 0,
+  }));
+  await run(false);
+  assert.equal(db.read('config', 'email').design, 'picture');
+  await db.collection('config').doc('email').delete();
+  assert.equal((await run(true)).value, 0);
+  assert.equal((await db.collection('config').doc('email').get()).exists, false);
+});
+
 test('a forced seed of an organization site follows the profile that staff edited', async () => {
   const db = makeFakeDb();
   const run = (force) => quietly(() => runInit({

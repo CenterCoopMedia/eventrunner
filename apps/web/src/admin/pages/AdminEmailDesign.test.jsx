@@ -1,0 +1,124 @@
+// The Email design screen. The server renders every preview and test
+// (functions/src/admin/emailDesign.test.cjs), so adminApi is mocked here.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { AdminApiError } from '../adminApi.js';
+
+const call = vi.fn();
+const showToast = vi.fn();
+let site;
+let pushDoc;
+vi.mock('../adminApi.js', async (original) => ({ ...(await original()), useAdminApi: () => call }));
+vi.mock('../adminSource.js', async (original) => ({
+  ...(await original()),
+  subscribeAdminDoc: (path, onNext) => { pushDoc = onNext; return () => {}; },
+}));
+vi.mock('../editHold.jsx', () => ({ EditHold: ({ children }) => children }));
+vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast }) }));
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => site }));
+
+import AdminEmailDesign from './AdminEmailDesign.jsx';
+
+const previews = () => call.mock.calls.filter(([name, body]) => name === 'emailDesignSample' && body.action === 'preview').map(([, body]) => body);
+const tests = () => call.mock.calls.filter(([, body]) => body.action === 'test').map(([, body]) => body);
+const saves = () => call.mock.calls.filter(([name]) => name === 'updateEmailDesign').map(([, body]) => body);
+
+async function open(stored) {
+  const router = createMemoryRouter([{ path: '*', element: <AdminEmailDesign /> }], { initialEntries: ['/admin/email-design'] });
+  render(<RouterProvider router={router} />);
+  await act(async () => pushDoc(stored));
+}
+
+beforeEach(() => {
+  site = { eventConfig: { contentLanguages: { available: ['en', 'es'], default: 'en' } }, features: { events: true } };
+  showToast.mockReset();
+  call.mockReset();
+  call.mockImplementation(async (name, body) => (body.action === 'test' ? { sentTo: 'me@example.org' } : { subject: `${body.sample} ${body.design}`, html: '<p>Hi</p>' }));
+});
+
+describe('Email design', () => {
+  it('shows the present look until a design is saved, and saves the picked one', async () => {
+    await open(null);
+    expect(screen.getByText('Your emails keep their present look until you save a design.')).toBeInTheDocument();
+    expect(previews()).toEqual([{ action: 'preview', design: null, sample: 'signup', language: 'en' }]);
+    expect(screen.getByRole('button', { name: 'Save design' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Detail card' }));
+    expect(await screen.findByText('signup ticket')).toBeInTheDocument();
+    expect(saves()).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save design' }));
+    expect(await screen.findByText('Your emails use this design: Detail card.')).toBeInTheDocument();
+    // Empty: the server refuses this save when somebody saved a design meanwhile.
+    expect(saves()).toEqual([{ email: { design: 'ticket' }, expected: {} }]);
+    expect(screen.getByRole('button', { name: 'Save design' })).toBeDisabled();
+  });
+
+  it('previews the chosen email in the chosen language, and ignores a late answer', async () => {
+    let answerFirst;
+    call.mockImplementationOnce(() => new Promise((resolve) => { answerFirst = resolve; }));
+    await open({ design: 'color' });
+    fireEvent.click(screen.getByRole('button', { name: 'Español' }));
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'announcement' } });
+    expect(await screen.findByText('announcement color')).toBeInTheDocument();
+    expect(previews().at(-1)).toEqual({ action: 'preview', design: 'color', sample: 'announcement', language: 'es' });
+    await act(async () => answerFirst({ subject: 'late answer', html: '<p>Late</p>' }));
+    expect(screen.queryByText('late answer')).toBeNull();
+  });
+
+  it('offers a ticket order in place of a sign-up on a conference site', async () => {
+    site.features = {};
+    await open(null);
+    expect([...screen.getByLabelText('Email').options].map((option) => option.value)).toEqual(['order', 'announcement', 'code']);
+  });
+
+  it('sends one test for repeated clicks, and keeps its key only when the reply was lost', async () => {
+    await open({ design: 'color' });
+    const button = screen.getByRole('button', { name: 'Send a test to yourself' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(await screen.findByText('Test sent to me@example.org.')).toBeInTheDocument();
+    expect(tests()).toHaveLength(1);
+    // A repeat asks again with the same key; a reload would drop the picked design.
+    expect(call.mock.calls.find(([, body]) => body.action === 'test')[2]).toEqual({ alreadyDone: 'resend' });
+
+    call.mockRejectedValueOnce(new AdminApiError({ code: 'unconfirmed', status: 504, message: 'No answer.' }));
+    fireEvent.click(button);
+    await screen.findByText('No answer.');
+    call.mockRejectedValueOnce(new AdminApiError({ code: 'send-failed', status: 502, message: 'Not sent.' }));
+    fireEvent.click(button);
+    await screen.findByText('Not sent.');
+    fireEvent.click(button);
+    await waitFor(() => expect(tests()).toHaveLength(4));
+    const keys = tests().map((body) => body.submissionKey);
+    expect(keys[1]).not.toBe(keys[0]);
+    expect(keys[2]).toBe(keys[1]);
+    expect(keys[3]).not.toBe(keys[2]);
+  });
+
+  it('gives another email its own key after a lost reply', async () => {
+    await open({ design: 'color' });
+    const button = screen.getByRole('button', { name: 'Send a test to yourself' });
+    call.mockRejectedValueOnce(new AdminApiError({ code: 'unconfirmed', status: 0, message: 'No answer.' }));
+    fireEvent.click(button);
+    await screen.findByText('No answer.');
+    fireEvent.click(screen.getByRole('radio', { name: 'Detail card' }));
+    await screen.findByText('signup ticket');
+    fireEvent.click(button);
+    await waitFor(() => expect(tests()).toHaveLength(2));
+    expect(tests()[1].submissionKey).not.toBe(tests()[0].submissionKey);
+  });
+
+  it('shows the other design when somebody saved one meanwhile', async () => {
+    await open(null);
+    fireEvent.click(screen.getByRole('radio', { name: 'Color header' }));
+    call.mockImplementation(async (name) => {
+      if (name === 'updateEmailDesign') throw new AdminApiError({ code: 'edit-conflict', status: 409, message: 'Someone else changed this.', conflict: { fields: ['design'] } });
+      return { subject: 's', html: '<p>Hi</p>' };
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save design' }));
+    expect(await screen.findByText(/Someone else changed this/)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Color header' })).toBeChecked();
+  });
+});

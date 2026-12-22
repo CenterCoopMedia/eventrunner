@@ -9,6 +9,7 @@ const {
   createUpdateThemeHandler,
   createUpdateBadgesHandler,
   createUpdateOrganizerHandler,
+  createUpdateEmailDesignHandler,
   internals: { applyConfigWrite, findReadOnlyViolations },
 } = require('./config.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
@@ -1094,10 +1095,10 @@ function tieredDeps(seed = {}) {
   };
 }
 
-test('every panel-writable doc states a tier, and only features and theme are operator-only', () => {
+test('every panel-writable doc states a tier, and features and theme are operator-only', () => {
   const { CONFIG_DOC_TIERS, WRITABLE_CONFIG_DOCS } = internals;
   assert.deepEqual(Object.keys(CONFIG_DOC_TIERS).sort(), Object.keys(WRITABLE_CONFIG_DOCS).sort());
-  assert.deepEqual(CONFIG_DOC_TIERS, { event: 'staff', features: 'operator', theme: 'operator', badges: 'staff', organizer: 'staff' });
+  assert.deepEqual(CONFIG_DOC_TIERS, { event: 'staff', features: 'operator', theme: 'operator', badges: 'staff', organizer: 'staff', email: 'staff' });
 });
 
 test('a staff caller is refused a theme write and a features write — the branding and flag surfaces are the operator’s', async () => {
@@ -1823,6 +1824,22 @@ test('staff save the organizer profile, which is live at once and versioned', as
   await createUpdateOrganizerHandler(deps)(makeReq({ organizer: { name: 'Club', phone: '1' } }), bad);
   assert.equal(bad.statusCode, 400);
   assert.equal(bad.body.error.message, 'phone: unknown field');
+});
+
+test('staff save the email design; another value and a stale editor are refused', async () => {
+  const deps = tieredDeps();
+  const save = async (body, options) => {
+    const res = makeRes();
+    await createUpdateEmailDesignHandler(deps)(makeReq(body, options), res);
+    return res.statusCode;
+  };
+  assert.equal(await save({ email: { design: 'other' } }), 400);
+  assert.equal(await save({ email: { design: 'color', extra: 1 } }), 400);
+  assert.equal(deps.db.docs.get('config/email'), undefined);
+  assert.equal(await save({ email: { design: 'picture' }, expected: {} }, { token: 'staff-token' }), 200);
+  assert.equal(deps.db.docs.get('config/email').design, 'picture');
+  assert.equal(await save({ email: { design: 'ticket' }, expected: {} }), 409);
+  assert.equal(await save({ email: { design: 'ticket' }, expected: { design: 'picture' } }), 200);
 });
 
 test('on an organization site the profile names the site, and a conference keeps its own name', async () => {

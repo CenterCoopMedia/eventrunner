@@ -237,6 +237,7 @@ export const DOCKET = Object.freeze([
       { to: 'settings', label: 'Event', organizationLabel: 'Site', tier: 'staff' },
       { to: 'features', label: 'Features', tier: 'operator' },
       { to: 'branding', label: 'Branding', tier: 'operator' },
+      { to: 'email-design', label: 'Email design', tier: 'staff' },
       { to: 'web-address', label: 'Web address', tier: 'operator' },
       { to: 'access', label: 'Access', tier: 'operator' },
     ],

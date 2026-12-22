@@ -103,6 +103,7 @@ const MODULES = [
   './src/imports/recordImport.cjs',
   './src/admin/dataExport.cjs',
   './src/admin/eventPackage.cjs',
+  './src/admin/emailDesign.cjs',
   './src/admin/invoices.cjs',
   './src/admin/invoicePdf.cjs',
   './src/admin/webAddress.cjs',

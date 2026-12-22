@@ -6,7 +6,7 @@ const { emailLook, logoStandsOut } = require('../look.cjs');
 const { render } = require('../render.cjs');
 const { renderAttendeeTemplate, spanishTemplateVariant } = require('../attendeeTemplates.cjs');
 const { getDefaultTemplate, listTemplateIds } = require('../templates.cjs');
-const { EMAIL_DESIGNS } = require('./designs.cjs');
+const { EMAIL_DESIGNS } = require('shared/emailDesign');
 const { buildSpeakerWording, defaultSpeakerWordingFields } = require('./speakerWordingFields.cjs');
 const { eventTokens } = require('../../events/eventEmail.cjs');
 

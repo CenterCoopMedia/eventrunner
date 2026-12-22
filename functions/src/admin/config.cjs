@@ -1,14 +1,14 @@
 'use strict';
 
 /**
- * Validated writers for `config/{event,features,theme,badges,organizer}`
- * (issue #14). Five handlers: updateEventConfig, updateFeatures,
- * updateTheme, updateBadges, updateOrganizer. Every write:
+ * Validated writers for `config/{event,features,theme,badges,organizer,email}`
+ * (issue #14). Six handlers: updateEventConfig, updateFeatures,
+ * updateTheme, updateBadges, updateOrganizer, updateEmailDesign. Every write:
  *
  *   1. Requires admin (core/auth requireAdmin — token + verified email +
  *      config/bootstrap membership) at the doc's tier (issue #186):
  *      features and theme are operator-only, because a feature flag or the
- *      site's identity is a deployment decision; event, badges and organizer
+ *      site's identity is a deployment decision; event, badges, organizer and email
  *      admit staff, because dates, venue, places, tracks, the register link,
  *      social handles, milestones, the registration goal, and the badge
  *      catalogue are the content an organizer runs day to day. On config/event,
@@ -16,7 +16,7 @@
  *      address and legal postal address are set by the team during setup
  *      and cannot change here, for any role. Comparisons run inside the
  *      write transaction, so unchanged values in a full form save are safe.
- *   2. Targets only {event, features, theme, badges, organizer}. Other domain modules
+ *   2. Targets only {event, features, theme, badges, organizer, email}. Other domain modules
  *      own their named config documents, including `config/pitch_call`.
  *      `config/bootstrap`
  *      (the admin-list seed) and `config/providers` (a read-only mirror of
@@ -45,7 +45,7 @@
  *      clears the list. To clear an optional nested value, send it explicitly null.
  *      Event and feature edits compare each changed field with its loaded
  *      value inside the transaction. Features merge and validate together.
- *      Theme, badges and organizer stay whole-doc replaces. Every write stamps
+ *      Theme, badges, organizer and email stay whole-doc replaces. Every write stamps
  *      { updatedAt, updatedBy: email }. On
  *      config/event the verification pair is carried forward from the
  *      stored doc so a save cannot drop it — and the read is part of the
@@ -78,6 +78,7 @@ const {
 const { findThemeContrastFailures, resolveLegacyColors, themePresetId } = require('shared/theme');
 const { lifecycleStampErrors } = require('./lifecycleStamps.cjs');
 const { organizerSiteSettings, validateOrganizer } = require('shared/organizer');
+const { validateEmailDesign } = require('shared/emailDesign');
 const { EVENTS_PATH, isEventsPath } = require('shared/smallEvent');
 const { VENUE_MAP_RESETTABLE_KEYS } = require('shared/venue');
 const { publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier } = require('../cms/publisher.cjs');
@@ -102,6 +103,7 @@ const WRITABLE_CONFIG_DOCS = Object.freeze({
   theme: validateTheme,
   badges: validateBadgesConfig,
   organizer: validateOrganizer,
+  email: validateEmailDesign,
 });
 
 /**
@@ -351,6 +353,7 @@ const CONFIG_DOC_TIERS = Object.freeze({
   theme: 'operator',
   badges: 'staff',
   organizer: 'staff',
+  email: 'staff',
 });
 
 
@@ -674,7 +677,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
     updatedAt = await db.runTransaction(async (tx) => {
       let opened = fields;
       if (!isSettingsEdit && expected !== undefined) {
-        // Theme, badges and organizer replace the whole doc: check every key against the
+        // Theme, badges, organizer and email replace the whole doc: check every key against the
         // values the editor opened, then validate the merged doc.
         const snap = await tx.get(ref);
         opened = mergeOpenedFields({
@@ -880,7 +883,7 @@ function createConfigWriteHandler({ docId, action }, {
     if (!isPlainObject(body)) return badRequest(res, `${docId}: must be an object`);
     const isSettingsEdit = docId === 'event' || docId === 'features';
     const payload = isSettingsEdit ? body.changes : body;
-    // Theme, badges and organizer: the doc as the editor opened it. Omitted: last save wins.
+    // Theme, badges, organizer and email: the doc as the editor opened it. Omitted: last save wins.
     const expected = isSettingsEdit ? body.expected : req.body?.expected;
     if (!isSettingsEdit && expected !== undefined && !isPlainObject(expected)) {
       return badRequest(res, 'expected: must be an object');
@@ -937,10 +940,12 @@ const createUpdateBadgesHandler = (deps) =>
   createConfigWriteHandler({ docId: 'badges', action: 'updateBadges' }, deps);
 const createUpdateOrganizerHandler = (deps) =>
   createConfigWriteHandler({ docId: 'organizer', action: 'updateOrganizer' }, deps);
+const createUpdateEmailDesignHandler = (deps) =>
+  createConfigWriteHandler({ docId: 'email', action: 'updateEmailDesign' }, deps);
 
 /**
  * Deployable exports: updateEventConfig,
- * updateFeatures, updateTheme, updateBadges, updateOrganizer. firebase-functions and
+ * updateFeatures, updateTheme, updateBadges, updateOrganizer, updateEmailDesign. firebase-functions and
  * firebase-admin are required lazily HERE ONLY (house rule).
  */
 function buildHandlers() {
@@ -968,6 +973,7 @@ function buildHandlers() {
     updateTheme: expose(createUpdateThemeHandler),
     updateBadges: expose(createUpdateBadgesHandler),
     updateOrganizer: expose(createUpdateOrganizerHandler),
+    updateEmailDesign: expose(createUpdateEmailDesignHandler),
   };
 }
 
@@ -977,6 +983,7 @@ module.exports = {
   createUpdateThemeHandler,
   createUpdateBadgesHandler,
   createUpdateOrganizerHandler,
+  createUpdateEmailDesignHandler,
   get handlers() {
     return buildHandlers();
   },
