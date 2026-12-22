@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { useScheduleZone, zoneChoices } from './scheduleZone.js';
+import { eventZoneName, useScheduleZone, zoneChoices } from './scheduleZone.js';
 import { formatSessionStart, formatSessionTimeRange } from './sessionTime.js';
 
 const event = { timezone: 'America/New_York', days: [{ id: 'd1', date: '2026-10-15', startTime: '09:00', endTime: '17:00' }] };
@@ -47,6 +47,18 @@ describe('zoneChoices', () => {
   it('offers nothing where the event has no dated day', () => {
     expect(zoneChoices({ timezone: 'America/New_York', days: [{ id: 'd1' }] }, 'Asia/Tokyo')).toBeNull();
     expect(zoneChoices({}, 'Asia/Tokyo')).toBeNull();
+  });
+});
+
+describe('eventZoneName', () => {
+  it('names the zone the same on both sides of a clock change', () => {
+    const days = [{ id: 'd1', date: '2026-10-30' }, { id: 'd2', date: '2026-11-02' }];
+    expect(eventZoneName({ timezone: 'America/New_York', days })).toBe('ET');
+    expect(eventZoneName({ timezone: 'Europe/Paris', days: [{ date: '2027-03-27' }, { date: '2027-03-29' }] })).toBe('France Time');
+  });
+
+  it('names nothing where the event has no dated day', () => {
+    expect(eventZoneName({ timezone: 'America/New_York', days: [{ id: 'd1' }] })).toBeNull();
   });
 });
 

@@ -338,7 +338,7 @@ describe('MySchedule', () => {
     const paper = container.querySelector('.schedule-print');
     expect([...paper.querySelectorAll('.schedule-print__title')].map((title) => title.textContent))
       .toEqual(['[Fixture] Afternoon editing lab', '[Fixture] Day-two roundtable']);
-    expect(paper).toHaveTextContent(/All times are event time \(C.?T\)\./);
+    expect(paper).toHaveTextContent(/All times are event time \(CT\)\./);
     expect(paper).toHaveTextContent('[Fixture] Editing lab');
     expect(paper.querySelector('button, a, input, textarea')).toBeNull();
     // Everything else a reader can press or type in stays on the screen.

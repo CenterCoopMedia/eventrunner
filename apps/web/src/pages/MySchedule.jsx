@@ -28,10 +28,10 @@ import SchedulePrint from '../components/SchedulePrint.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import TransferLine from '../components/TransferLine.jsx';
 import { isBackIssue } from '../lib/backIssue.js';
-import { formatDayDate, zonedDateTime, zoneLabel } from '../lib/eventTime.js';
+import { formatDayDate } from '../lib/eventTime.js';
 import { resolveTracks } from '../lib/scheduleTracks.js';
 import { sortSessions } from '../lib/scheduleView.js';
-import { useScheduleZone } from '../lib/scheduleZone.js';
+import { eventZoneName, useScheduleZone } from '../lib/scheduleZone.js';
 import { buildIcsCalendar, downloadIcs, icsFileName } from '../utils/calendar.js';
 import { downloadMySchedulePdf, SchedulePdfError } from '../lib/schedulePdf.js';
 import { sessionCancelled } from 'shared/sessionCancelled';
@@ -151,8 +151,7 @@ export default function MySchedule() {
   // The handout is in event time, as the program's is, and says so.
   const myDays = useMemo(() => days.filter((day) => myByDay.has(day.id)), [days, myByDay]);
   const columns = useMemo(() => resolveTracks(eventConfig), [eventConfig]);
-  const eventZone = zoneSwitch?.names.event ?? (myDays.length > 0
-    ? zoneLabel(eventConfig.timezone, zonedDateTime(myDays[0].date, '12:00', eventConfig.timezone) ?? undefined) : null);
+  const eventZone = useMemo(() => eventZoneName(eventConfig), [eventConfig]);
   const { pending: schedulePending, onRetry: retrySchedule } = useContentPending('cmsSchedule');
 
   if (!available) {

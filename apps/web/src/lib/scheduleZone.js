@@ -34,6 +34,12 @@ function shortZoneName(timeZone, hours) {
   return labels.size > 1 ? generic : [...labels][0];
 }
 
+/** The event zone's short name, right on every one of its days, or null without a dated day. */
+export function eventZoneName(eventConfig) {
+  const hours = eventHours(eventConfig);
+  return hours.length > 0 ? shortZoneName(eventConfig.timezone, hours) : null;
+}
+
 /**
  * The zones a reader can choose between, or null where the clocks agree at
  * every hour of the event's days. New York and Detroit do. New York and

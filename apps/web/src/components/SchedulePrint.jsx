@@ -76,6 +76,7 @@ export default memo(function SchedulePrint({ days, sessionsByDay, columns, event
                 {entries.map((entry) => {
                   const range = formatSessionTimeRange(eventConfig, entry.session, language);
                   const meta = metaLine(entry.session, columns, eventConfig);
+                  const room = sessionRoom(eventConfig, entry.session);
                   return (
                     <li key={entry.session.id} className="schedule-print__row">
                       <p className="schedule-print__time font-mono">
@@ -95,6 +96,7 @@ export default memo(function SchedulePrint({ days, sessionsByDay, columns, event
                           <ul className="schedule-print__calls">
                             {entry.children.map((child) => {
                               const start = formatSessionStart(eventConfig, child, language);
+                              const childRoom = sessionRoom(eventConfig, child);
                               return (
                                 <li key={child.id}>
                                   <span className="schedule-print__time font-mono">
@@ -107,6 +109,7 @@ export default memo(function SchedulePrint({ days, sessionsByDay, columns, event
                                         not survive a photocopier either. */}
                                     <span className="font-data">
                                       {` (${text('part of', 'parte de')} `}<span lang={entry.session.publicLanguage}>{entry.session.title}</span>)
+                                      {childRoom && childRoom !== room ? ` · ${childRoom}` : null}
                                     </span>
                                   </span>
                                 </li>
