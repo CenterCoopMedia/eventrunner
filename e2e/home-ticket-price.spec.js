@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
-import { APP_BASE_URL, adminDb } from './helpers.mjs';
+import { APP_BASE_URL, adminDb, setBuiltContent } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });
 
@@ -31,12 +31,15 @@ function watchShift() {
 
 let saved;
 let savedTheme;
+let putContentBack;
 test.beforeAll(async () => {
+  putContentBack = await setBuiltContent();
   saved = (await event().get()).data();
   savedTheme = (await theme().get()).data();
   await event().set({ ...saved, historicalDemo: false });
 });
 test.afterAll(async () => {
+  await putContentBack?.();
   await event().set(saved);
   await theme().set(savedTheme);
 });
