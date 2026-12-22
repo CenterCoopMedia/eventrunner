@@ -20,6 +20,7 @@ import { useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { canStoreCustomBadgeReport, validateCustomBadges } from 'shared/badges';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { fetchPublicProfile } from '../lib/profileSource.js';
 import { RETRY_DELAY_MS } from '../lib/retrySubscription.js';
@@ -41,11 +42,12 @@ import { useRouteResult } from '../lib/routeResult.js';
  * Render only strings — the projection coerces these fields and the rules
  * type-check them, but a page that hands React a map crashes outright.
  */
-function text(value) {
+function plain(value) {
   return typeof value === 'string' ? value : '';
 }
 
 export default function AttendeeProfile() {
+  const { text } = usePublicLanguage();
   const { uid } = useParams();
   const { features, badges: badgesConfig, eventConfig } = useEventConfig();
   // Outside an AuthProvider (isolated tests) there is no reporter.
@@ -95,27 +97,27 @@ export default function AttendeeProfile() {
   if (!features.attendeeDirectory) {
     return (
       <EmptyState
-        title="This event doesn’t have an attendee directory"
-        description="Everything else about the event is on the home page."
+        title={text('This event doesn’t have an attendee directory', 'Este evento no tiene un directorio de asistentes')}
+        description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={
           <Link to="/" className={primaryActionClass}>
-            Go to the home page
+            {text('Go to the home page', 'Ir a la página de inicio')}
           </Link>
         }
       />
     );
   }
 
-  if (state.status === 'loading') return <PageWait label="Loading profile…" phase={uid} recover onRetry={reloadPage} />;
+  if (state.status === 'loading') return <PageWait label={text('Loading profile…', 'Cargando perfil…')} phase={uid} recover onRetry={reloadPage} />;
 
   if (state.status === 'unavailable') {
     return (
       <EmptyState
-        title="This profile isn’t available"
-        description="It may be private, or the attendee may not have set one up."
+        title={text('This profile isn’t available', 'Este perfil no está disponible')}
+        description={text('It may be private, or the attendee may not have set one up.', 'Puede que sea privado o que la persona no lo haya creado.')}
         action={
           <Link to="/attendees" className={primaryActionClass}>
-            Back to the directory
+            {text('Back to the directory', 'Volver al directorio')}
           </Link>
         }
       />
@@ -162,37 +164,37 @@ export default function AttendeeProfile() {
             size="lg"
             uid={uid}
             photoPath={profile.photoPath}
-            displayName={text(profile.displayName)}
+            displayName={plain(profile.displayName)}
           />
           <div className="min-w-0">
             <h1 className="break-words font-heading text-h1 font-semibold text-text-primary">
-              {text(profile.displayName)}
+              {plain(profile.displayName)}
             </h1>
-            {text(profile.pronouns) ? (
+            {plain(profile.pronouns) ? (
               <p className="mt-2xs font-data text-caption text-text-secondary">
-                {text(profile.pronouns)}
+                {plain(profile.pronouns)}
               </p>
             ) : null}
-            {text(profile.jobTitle) || text(profile.organization) ? (
+            {plain(profile.jobTitle) || plain(profile.organization) ? (
               <p className="mt-2xs font-data text-caption text-text-secondary">
-                {[text(profile.jobTitle), text(profile.organization)].filter(Boolean).join(' · ')}
+                {[plain(profile.jobTitle), plain(profile.organization)].filter(Boolean).join(' · ')}
               </p>
             ) : null}
             {profile.speakerId ? (
               <p className="mt-xs font-data text-caption font-semibold text-text-primary">
-                Speaker at this event
+                {text('Speaker at this event', 'Ponente en este evento')}
               </p>
             ) : null}
           </div>
         </div>
-        {text(profile.bio) ? (
+        {plain(profile.bio) ? (
           <p className="mt-lg whitespace-pre-line text-body text-text-secondary">
-            {text(profile.bio)}
+            {plain(profile.bio)}
           </p>
         ) : null}
         {(features.badges && badges.length > 0) || customBadges.length > 0 ? (
           <section className="mt-xl">
-            <SectionHead level={2} title="Badges" />
+            <SectionHead level={2} title={text('Badges', 'Insignias')} />
             <ul className="mt-sm flex flex-wrap gap-2xs">
               {features.badges && badges.map((badgeId) => (
                 <li key={badgeId}>
@@ -210,14 +212,14 @@ export default function AttendeeProfile() {
                       }}
                       type="button"
                       className={`${textControlStateClass} touch-target inline-flex items-center font-data text-caption text-text-secondary underline underline-offset-4 aria-disabled:cursor-not-allowed aria-disabled:no-underline`}
-                      aria-label={`Report badge “${badge}”`}
+                      aria-label={text(`Report badge “${badge}”`, `Reportar la insignia “${badge}”`)}
                       aria-expanded={reporting === badge}
                       // Open only: closing or switching here would unmount a report mid-send and
                       // lose its answer. The panel closes itself (Cancel, Escape, Done).
                       aria-disabled={(reporting !== null && reporting !== badge) || undefined}
                       onClick={() => setSelected({ uid: viewerUid, badge: reporting ?? badge })}
                     >
-                      Report
+                      {text('Report', 'Reportar')}
                     </button>
                   ) : null}
                 </li>
@@ -234,7 +236,8 @@ export default function AttendeeProfile() {
             ) : null}
             {reportContact ? (
               <p className="mt-sm text-caption text-text-secondary">
-                To report a custom badge, {canReport ? 'use Report next to it or ' : ''}write to{' '}
+                {canReport ? text('To report a custom badge, use Report next to it or write to', 'Para reportar una insignia personalizada, usa Reportar junto a ella o escribe a')
+                  : text('To report a custom badge, write to', 'Para reportar una insignia personalizada, escribe a')}{' '}
                 <a className="underline underline-offset-2" href={`mailto:${reportContact}`}>{reportContact}</a>.
               </p>
             ) : null}
@@ -242,7 +245,7 @@ export default function AttendeeProfile() {
         ) : null}
         <p className="mt-xl">
           <Link to="/attendees" className="font-data text-caption text-text-secondary underline underline-offset-2 hover:text-text-primary">
-            Back to the directory
+            {text('Back to the directory', 'Volver al directorio')}
           </Link>
         </p>
       </article>

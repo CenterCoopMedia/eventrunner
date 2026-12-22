@@ -40,6 +40,7 @@ import { memo, useContext, useDeferredValue, useEffect, useMemo, useRef, useStat
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { canStoreCustomBadgeReport, validateCustomBadges } from 'shared/badges';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { subscribeDirectory } from '../lib/profileSource.js';
 import { IS_DEMO } from '../lib/demoMode.js';
@@ -70,7 +71,7 @@ import './attendees.css';
  * coerces them, but a directory that hands React a map crashes for every
  * visitor at once — the cheapest place to be sure is the render itself.
  */
-function text(value) {
+function plain(value) {
   return typeof value === 'string' ? value : '';
 }
 
@@ -156,16 +157,11 @@ function useDirectoryFilters(scope) {
   return [filters, updateFilters];
 }
 
-const homeLink = (
-  <Link to="/" className={primaryActionClass}>
-    Go to the home page
-  </Link>
-);
-
 /**
  * `reporter` is the signed-in viewer ({ user, uid }) who may report, or null.
  */
 const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, showBadges, showCustomBadges, reporter }) {
+  const { text } = usePublicLanguage();
   const [selected, setSelected] = useState(null);
   const reportTriggers = useRef(new Map());
   const badges = showBadges
@@ -191,7 +187,7 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
     requestAnimationFrame(() => reportTriggers.current.get(badge)?.focus());
   }
 
-  const affiliation = [text(profile.jobTitle), text(profile.organization)]
+  const affiliation = [plain(profile.jobTitle), plain(profile.organization)]
     .filter(Boolean)
     .join(' · ');
   return (
@@ -215,9 +211,9 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
           {profile.displayName}
         </Link>
       </h3>
-      {text(profile.pronouns) ? (
+      {plain(profile.pronouns) ? (
         <span className="font-data text-caption text-text-secondary">
-          {text(profile.pronouns)}
+          {plain(profile.pronouns)}
         </span>
       ) : null}
       {/* How you tell two people with the same name
@@ -232,7 +228,7 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
         <ul className="flex flex-wrap gap-2xs">
           {profile.speakerId ? (
             <li>
-              <Tag>Speaker</Tag>
+              <Tag>{text('Speaker', 'Ponente')}</Tag>
             </li>
           ) : null}
           {badges.map((badgeId) => (
@@ -252,14 +248,14 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
                   type="button"
                   className={`${textControlStateClass} touch-target inline-flex items-center font-data text-caption text-text-secondary underline underline-offset-4 aria-disabled:cursor-not-allowed aria-disabled:no-underline`}
                   // Two attendees can share a badge, so the name says whose it is.
-                  aria-label={`Report ${profile.displayName}’s badge “${badge}”`}
+                  aria-label={text(`Report ${profile.displayName}’s badge “${badge}”`, `Reportar la insignia “${badge}” de ${profile.displayName}`)}
                   aria-expanded={reporting === badge}
                   // Open only: closing or switching here would unmount a report mid-send and
                   // lose its answer. The panel closes itself (Cancel, Escape, Done).
                   aria-disabled={(reporting !== null && reporting !== badge) || undefined}
                   onClick={() => setSelected({ uid: reporter.uid, badge: reporting ?? badge })}
                 >
-                  Report
+                  {text('Report', 'Reportar')}
                 </button>
               ) : null}
             </li>
@@ -267,7 +263,7 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
         </ul>
       ) : null}
       {reporting ? (
-        <div role="group" aria-label={`Report about ${profile.displayName}`} className="basis-full">
+        <div role="group" aria-label={text(`Report about ${profile.displayName}`, `Reporte sobre ${profile.displayName}`)} className="basis-full">
           <CustomBadgeReportPanel key={reporting} uid={profile.id} badge={reporting} user={reporter.user} onClose={closeReport} />
         </div>
       ) : null}
@@ -276,6 +272,7 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
 });
 
 const DirectoryIndex = memo(function DirectoryIndex({ profiles, badgesConfig, showBadges, showCustomBadges, reporter }) {
+  const { text } = usePublicLanguage();
   return (
     <div className="attendee-index mt-lg">
       {groupByLetter(profiles).map((group) => (
@@ -295,7 +292,7 @@ const DirectoryIndex = memo(function DirectoryIndex({ profiles, badgesConfig, sh
             id={`attendee-letter-${group.letter}`}
             title={group.letter}
             rule="hairline"
-            folio={group.members.length === 1 ? '1 person' : `${group.members.length} people`}
+            folio={group.members.length === 1 ? text('1 person', '1 persona') : text(`${group.members.length} people`, `${group.members.length} personas`)}
           />
           <ul>
             {group.members.map((profile) => (
@@ -316,6 +313,7 @@ const DirectoryIndex = memo(function DirectoryIndex({ profiles, badgesConfig, sh
 });
 
 export default function Attendees() {
+  const { text } = usePublicLanguage();
   const { features, badges: badgesConfig, eventConfig } = useEventConfig();
   const { uid, status, attendeeAccess } = useProfile();
   // Outside an AuthProvider (isolated tests) there is no reporter.
@@ -419,16 +417,16 @@ export default function Attendees() {
   const loading = profiles === null && !failed;
 
   useRouteResult(directoryEnabled && !signedOutWithNothingToSee && !failed && !feedFailed);
-  useRouteSignIn(directoryEnabled && signedOutWithNothingToSee, 'Sign in to see who’s attending.');
+  useRouteSignIn(directoryEnabled && signedOutWithNothingToSee, text('Sign in to see who’s attending.', 'Inicia sesión para ver quién asiste.'));
 
   if (!directoryEnabled) {
     return (
       <>
-      <h1 className="font-heading text-h1 font-semibold text-text-primary">Attendees</h1>
+      <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Attendees', 'Asistentes')}</h1>
       <EmptyState
-        title="This event doesn’t have an attendee directory"
-        description="Everything else about the event is on the home page."
-        action={homeLink}
+        title={text('This event doesn’t have an attendee directory', 'Este evento no tiene un directorio de asistentes')}
+        description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
+        action={<Link to="/" className={primaryActionClass}>{text('Go to the home page', 'Ir a la página de inicio')}</Link>}
       />
       </>
     );
@@ -437,13 +435,13 @@ export default function Attendees() {
   if (signedOutWithNothingToSee) {
     return (
       <>
-      <h1 className="font-heading text-h1 font-semibold text-text-primary">Attendees</h1>
+      <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Attendees', 'Asistentes')}</h1>
       <EmptyState
-        title="Sign in to see who’s attending"
-        description="The attendee directory is open to registered attendees and speakers."
+        title={text('Sign in to see who’s attending', 'Inicia sesión para ver quién asiste')}
+        description={text('The attendee directory is open to registered attendees and speakers.', 'El directorio está abierto a asistentes con inscripción y a ponentes.')}
         action={
           <Link to="/signin" className={primaryActionClass}>
-            Go to sign in
+            {text('Go to sign in', 'Ir a iniciar sesión')}
           </Link>
         }
       />
@@ -454,16 +452,16 @@ export default function Attendees() {
   return (
     <div className="grid gap-xl lg:grid-cols-[2fr_1fr]">
       <SystemPage pageId="attendees">
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">Attendees</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Attendees', 'Asistentes')}</h1>
         {IS_DEMO ? (
           <p className="mt-xs text-body text-text-secondary">
-            A sample of fictional attendees. These profiles show how the directory works.
+            {text('A sample of fictional attendees. These profiles show how the directory works.', 'Una muestra de asistentes ficticios. Estos perfiles muestran cómo funciona el directorio.')}
           </p>
         ) : null}
         {status === 'ready' && !attendeeAccess ? (
           <p className="mt-xs text-body text-text-secondary">
-            You can see attendees with public profiles. The full directory opens up once your
-            registration is approved.
+            {text('You can see attendees with public profiles. The full directory opens up once your registration is approved.',
+              'Puedes ver a los asistentes con perfil público. El directorio completo se abrirá cuando se apruebe tu inscripción.')}
           </p>
         ) : null}
 
@@ -475,21 +473,21 @@ export default function Attendees() {
         {loading ? (
           // The route's loading frame drew this same index (PageShape.jsx).
           <IndexShape status={(
-            <LoadingState pageLoad inline rows={0} label="Loading the attendee directory…" phase={directoryScope}
+            <LoadingState pageLoad inline rows={0} label={text('Loading the attendee directory…', 'Cargando el directorio…')} phase={directoryScope}
               recover onRetry={() => setReadAttempt((value) => value + 1)} />
           )} />
         ) : failed ? (
           <div className="mt-lg">
             <EmptyState
-              title="The directory is unavailable right now"
-              description="This is usually temporary. The page keeps trying in the background."
+              title={text('The directory is unavailable right now', 'El directorio no está disponible en este momento')}
+              description={text('This is usually temporary. The page keeps trying in the background.', 'Suele ser temporal. La página sigue intentándolo.')}
             />
           </div>
         ) : sorted.length === 0 ? (
           <div className="mt-lg">
             <EmptyState
-              title="No attendee profiles yet"
-              description="Profiles appear here as attendees complete them."
+              title={text('No attendee profiles yet', 'Aún no hay perfiles de asistentes')}
+              description={text('Profiles appear here as attendees complete them.', 'Los perfiles aparecerán aquí a medida que los asistentes los completen.')}
             />
           </div>
         ) : (
@@ -500,32 +498,34 @@ export default function Attendees() {
             <div className="no-print mt-lg flex flex-wrap items-start gap-lg">
               <div className="w-full max-w-md lg:w-auto lg:flex-1">
                 <SearchField
-                  label="Search the directory"
+                  label={text('Search the directory', 'Buscar en el directorio')}
                   value={query}
                   onChange={(nextQuery) => updateFilters({ query: nextQuery, organizations })}
                   status={
                     resultQuery
-                      ? `${filtered.length} ${filtered.length === 1 ? 'attendee matches' : 'attendees match'} “${resultQuery}”`
+                      ? text(`${filtered.length} ${filtered.length === 1 ? 'attendee matches' : 'attendees match'} “${resultQuery}”`,
+                        `${filtered.length} ${filtered.length === 1 ? 'asistente coincide' : 'asistentes coinciden'} con “${resultQuery}”`)
                       : undefined
                   }
-                  placeholder="Name, organization, role…"
+                  placeholder={text('Name, organization, role…', 'Nombre, organización, cargo…')}
                 />
               </div>
               {organizationOptions.length > 0 ? (
                 <div className="flex-1">
                   <FilterGroup
-                    legend="Organization"
+                    legend={text('Organization', 'Organización')}
                     options={organizationOptions}
                     selected={organizations}
                     onChange={(nextOrganizations) => updateFilters({ organizations: nextOrganizations })}
-                    clearLabel="Clear organization filter"
+                    clearLabel={text('Clear organization filter', 'Quitar el filtro de organización')}
                   />
                 </div>
               ) : null}
             </div>
             {reportContact ? (
               <p className="mt-sm text-caption text-text-secondary">
-                To report a custom badge, {reporter ? 'use Report next to it where shown, or ' : ''}write to{' '}
+                {reporter ? text('To report a custom badge, use Report next to it where shown, or write to', 'Para reportar una insignia personalizada, usa Reportar junto a ella si aparece, o escribe a')
+                  : text('To report a custom badge, write to', 'Para reportar una insignia personalizada, escribe a')}{' '}
                 <a className="underline underline-offset-2" href={`mailto:${reportContact}`}>{reportContact}</a>.
               </p>
             ) : null}
@@ -534,10 +534,11 @@ export default function Attendees() {
               // is never mistaken for an empty directory.
               <div className="mt-lg">
                 <EmptyState
-                  title="No attendees match"
-                  description={`Nothing in the directory matches ${
-                    resultQuery ? `“${resultQuery}”` : 'that organization filter'
-                  }. Clear the search or the filter to see everybody.`}
+                  title={text('No attendees match', 'Ningún asistente coincide')}
+                  description={text(
+                    `Nothing in the directory matches ${resultQuery ? `“${resultQuery}”` : 'that organization filter'}. Clear the search or the filter to see everybody.`,
+                    `Nada en el directorio coincide con ${resultQuery ? `“${resultQuery}”` : 'ese filtro de organización'}. Borra la búsqueda o quita el filtro para ver a todos.`,
+                  )}
                 />
               </div>
             ) : (
@@ -555,7 +556,9 @@ export default function Attendees() {
           </>
         )}
       </SystemPage>
-      <ProfileSidebar />
+      {/* Below the list on a narrow screen, so it waits for the list: the
+          loading rows are shorter, and the card would show and then move. */}
+      <div className={loading ? 'max-lg:invisible' : undefined}><ProfileSidebar /></div>
     </div>
   );
 }
