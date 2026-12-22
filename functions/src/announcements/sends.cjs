@@ -74,8 +74,8 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
-const { AUDIENCES, AudienceError, isAudience, listAudiences, resolveAudience } = require('./audience.cjs');
-const { readSuppressedIds, suppressionIdFor, testUnsubscribeUrl } = require('./suppression.cjs');
+const { AUDIENCES, AudienceError, isAudience, listAudiences, requireListOn, resolveAudience } = require('./audience.cjs');
+const { testUnsubscribeUrl } = require('./suppression.cjs');
 const {
   composerFields,
   personalize,
@@ -102,6 +102,7 @@ const {
   startSendRecord,
   takeLease,
   runChunk,
+  reachable,
 } = require('./sendRunner.cjs');
 
 const HISTORY_LIMIT = 20;
@@ -193,7 +194,8 @@ class RetryError extends Error {
 
 /**
  * The recipients of a retry: the earlier send's transient failures, less
- * every address that unsubscribed since. Refuses an earlier send that is
+ * every address that unsubscribed since, and every one staff took off the
+ * event email list since. Refuses an earlier send that is
  * missing, still sending, has nothing to retry, or was retried already.
  */
 async function resolveRetry({ db, retryOf, audience }) {
@@ -211,12 +213,12 @@ async function resolveRetry({ db, retryOf, audience }) {
   // A retried address keeps the language the earlier send gave it.
   const spanishEmails = new Set((Array.isArray(earlier.recipients) ? earlier.recipients : [])
     .filter((r) => r?.language === 'es').map((r) => r.email));
+  await requireListOn({ db, audience });
   const list = (Array.isArray(earlier.retryRecipients) ? earlier.retryRecipients : [])
     .filter((email) => typeof email === 'string')
     .map((email) => ({ uid: null, email, ...(spanishEmails.has(email) ? { language: 'es' } : {}) }));
   if (list.length === 0) throw new RetryError('nothing-to-retry', 'This send has no failed addresses that can be sent again.');
-  const suppressedIds = await readSuppressedIds(db, list.map((r) => suppressionIdFor(r.email)));
-  const recipients = list.filter((r) => !suppressedIds.has(suppressionIdFor(r.email)));
+  const recipients = await reachable(db, audience, list);
   return { recipients, suppressed: list.length - recipients.length, unusable: 0 };
 }
 
@@ -281,7 +283,7 @@ function createListAnnouncementSendsHandler(deps) {
       return res.status(200).json({
         sends: docs.map((doc) => summarize(doc.id, doc.data() || {}, nowMs)),
         nextCursor: snap.docs.length > request.limit && lastAt !== null ? { createdAt: lastAt, id: last.id } : null,
-        audiences: listAudiences(),
+        audiences: await listAudiences(db),
         channel: policy.ok
           ? { canSend: channel.ok, blocker: channel.ok ? null : channel.message, mode: channel.ok ? channel.mode : null }
           : { canSend: false, blocker: policy.message, mode: null },

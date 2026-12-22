@@ -9,7 +9,7 @@ import { ticketing } from '@generated/eventConfig.js';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
-import { ORGANIZATION_KEYS } from '../organizationFeatures.js';
+import { ORGANIZATION_KEYS, ORGANIZATION_ONLY_KEYS } from '../organizationFeatures.js';
 import { DOCKET, tierReaches } from '../AdminLayout.jsx';
 import { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import ListFilters from '../components/ListFilters.jsx';
@@ -64,7 +64,7 @@ export default function AdminWhatsNew() {
   const [params, setParams] = useSearchParams();
   const uid = user?.uid;
   const organization = features.events === true;
-  const news = organization ? WHATS_NEW.filter(forOrganization) : WHATS_NEW;
+  const news = WHATS_NEW.filter(organization ? forOrganization : (entry) => !ORGANIZATION_ONLY_KEYS.has(entry.feature));
   useEffect(() => markWhatsNewSeen(uid), [uid]);
 
   // On or Off is said only from the site's live settings, never from the

@@ -16,6 +16,8 @@
  *   speakers    accounts linked to a speaker record (speakerId set), and
  *               every speaker record that is published ('approved') or
  *               linked ('accepted'), with or without an account.
+ *   subscribers the event email list (#2212, events/subscribers.cjs): people
+ *               who confirmed. Only while the site has the list turned on.
  *
  * A claimed ticket and a linked speaker record go to their account's
  * address, so one person gets one copy when the ticket or the record names
@@ -27,7 +29,8 @@
  * the site and is not an attendee, so it is in neither attendee audience,
  * the same rule the event figures and the Attendees page apply (#2000),
  * and a ticket at its address does not add it. A site team account linked
- * to a speaker record is still in `speakers`.
+ * to a speaker record is still in `speakers`, and one that joined the event
+ * email list is still in `subscribers`.
  *
  * A revoked account is never in an audience, nor is its address through a
  * ticket or a speaker record. An entry with no usable address is left out
@@ -37,10 +40,10 @@
  * not in any audience: a pending account has not registered.
  *
  * Language: the account's saved language, else the language the ticket's
- * order was placed in, else the event default.
+ * order was placed in or the list was joined in, else the event default.
  */
 
-const { normalizeEmail, suppressionIdFor, readSuppressedIds, internals: suppressionInternals } = require('./suppression.cjs');
+const { SUBSCRIBERS, normalizeEmail, suppressionIdFor, readSuppressedIds, internals: suppressionInternals } = require('./suppression.cjs');
 const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
 const { SITE_TEAM } = require('../users/lifecycle.cjs');
 
@@ -75,11 +78,32 @@ const AUDIENCES = Object.freeze({
     empty: 'No speaker is published or linked to an account yet. Add speakers on the Speakers page, or choose another audience.',
     speakers: true,
   }),
+  subscribers: Object.freeze({
+    label: 'Event email list',
+    description: 'People who asked for event emails on your site and confirmed their address.',
+    empty: 'Nobody has confirmed their address for event emails yet. Choose another audience.',
+    subscribers: true,
+  }),
 });
 
+/** A site with small events has the event email list, while its switch is on, and no attendees or speakers. */
+const isOffered = (rule, features) => (features?.events === true ? Boolean(rule.subscribers) && features.eventEmails === true : !rule.subscribers);
+
+/** The live switches, not the copy that getEventConfig keeps for some minutes, so turning the list off stops it at once. */
+const readFeatures = async (db) => (await db.collection('config').doc('features').get()).data();
+
+/** Refuse the event email list on a site where it is off. */
+async function requireListOn({ db, audience }) {
+  const rule = AUDIENCES[audience];
+  if (rule.subscribers && !isOffered(rule, await readFeatures(db))) {
+    throw new AudienceError('audience-off', 'audience: Event emails is off in Features on this site');
+  }
+}
+
 /** The audiences as the composer lists them. */
-function listAudiences() {
-  return Object.entries(AUDIENCES).map(([id, { label, description }]) => ({ id, label, description }));
+async function listAudiences(db) {
+  const features = await readFeatures(db);
+  return Object.entries(AUDIENCES).filter(([, rule]) => isOffered(rule, features)).map(([id, { label, description }]) => ({ id, label, description }));
 }
 
 function isAudience(id) {
@@ -119,17 +143,19 @@ async function orderLanguages(db, orderIds) {
  * @param {{ db: FirebaseFirestore.Firestore, audience: string, event?: object, withLanguage?: boolean }} args
  * @returns {Promise<{ recipients: Array<{ uid: string|null, email: string, language?: 'es' }>,
  *   suppressed: number, unusable: number }>} recipients sorted by address
- * @throws {AudienceError} unknown audience, or more than MAX_AUDIENCE
+ * @throws {AudienceError} unknown audience, an event email list that is off, or more than MAX_AUDIENCE
  */
 async function resolveAudience({ db, audience, event, withLanguage = false }) {
   if (!isAudience(audience)) throw new AudienceError('unknown-audience', 'audience: must be one of the listed audiences');
   const rule = AUDIENCES[audience];
+  await requireListOn({ db, audience });
   const fields = ['email', 'registrationStatus', 'speakerId', 'role'];
   if (withLanguage) fields.push('registrationLanguage');
-  const [userSnap, ticketSnap, speakerSnap] = await Promise.all([
+  const [userSnap, ticketSnap, speakerSnap, subscriberSnap] = await Promise.all([
     db.collection('users').select(...fields).get(),
     rule.tickets ? db.collection(TICKETS).where('status', '==', 'valid').select('email', 'claimedByUid', 'orderId').get() : null,
     rule.speakers ? db.collection(SPEAKERS).where('status', 'in', [...SPEAKER_STATUSES]).select('email', 'uid').get() : null,
+    rule.subscribers ? db.collection(SUBSCRIBERS).select('email', 'language').get() : null,
   ]);
 
   // Every account, by id and by address: a ticket or a speaker record at an
@@ -145,7 +171,7 @@ async function resolveAudience({ db, audience, event, withLanguage = false }) {
     accounts.set(doc.id, account);
     if (!email) continue;
     if (!accountByEmail.has(email)) accountByEmail.set(email, account);
-    if (data.registrationStatus === 'revoked' || (!rule.speakers && data.role === SITE_TEAM)) barred.add(email);
+    if (data.registrationStatus === 'revoked' || (rule.statuses && data.role === SITE_TEAM)) barred.add(email);
   }
 
   // Each address once. Its language is chosen after every source is read,
@@ -172,7 +198,7 @@ async function resolveAudience({ db, audience, event, withLanguage = false }) {
     if (data.registrationStatus === 'revoked') continue;
     const member = rule.speakers
       ? typeof data.speakerId === 'string' && data.speakerId !== ''
-      : rule.statuses.includes(data.registrationStatus) && data.role !== SITE_TEAM;
+      : rule.statuses?.includes(data.registrationStatus) && data.role !== SITE_TEAM;
     if (member) add(account.email, account, null);
   }
 
@@ -198,6 +224,11 @@ async function resolveAudience({ db, audience, event, withLanguage = false }) {
     }
   }
 
+  for (const doc of subscriberSnap?.docs ?? []) {
+    const { email, language } = doc.data() || {};
+    add(usableEmail(email), undefined, `${SUBSCRIBERS}/${doc.id}`, language);
+  }
+
   const unusable = unusableKeys.size;
   const candidates = [...byEmail.values()].map(({ email, holder, fallback }) => {
     const language = holder?.data.registrationLanguage;
@@ -221,6 +252,7 @@ module.exports = {
   MAX_AUDIENCE,
   AudienceError,
   listAudiences,
+  requireListOn,
   isAudience,
   resolveAudience,
 };

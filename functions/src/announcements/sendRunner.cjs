@@ -40,7 +40,7 @@
 
 const { EmailBatchError } = require('../email/send.cjs');
 const { holdsLease, leaseIsLive, newLeaseToken } = require('../core/lease.cjs');
-const { newUnsubscribeKey, readSuppressedIds, suppressionIdFor, testUnsubscribeUrl, unsubscribeUrlFor } = require('./suppression.cjs');
+const { newUnsubscribeKey, readSuppressedIds, SUBSCRIBERS, suppressionIdFor, testUnsubscribeUrl, unsubscribeUrlFor } = require('./suppression.cjs');
 const { auditRedactFor, personalize, resolveChannel, unsubscribeHeaders } = require('./compose.cjs');
 
 const SENDS = 'announcement_sends';
@@ -213,6 +213,19 @@ async function releaseLease({ db, sendId, token }) {
 }
 
 /**
+ * The recipients a list written earlier may still reach: nobody who opted out
+ * since, and nobody whom staff took off the event email list (#2212) since.
+ */
+async function reachable(db, audience, recipients) {
+  const ids = recipients.map((r) => suppressionIdFor(r.email));
+  const [suppressed, onList] = await Promise.all([
+    readSuppressedIds(db, ids),
+    audience === 'subscribers' ? readSuppressedIds(db, ids, SUBSCRIBERS) : null,
+  ]);
+  return recipients.filter((r, index) => !suppressed.has(ids[index]) && (!onList || onList.has(ids[index])));
+}
+
+/**
  * Send the next chunk under a lease takeLease() granted, then save the
  * progress and release the lease.
  *
@@ -240,8 +253,7 @@ async function runChunk({ db, sendId, lease, getConfig, provider, emailCore, now
       return { error: [409, channel.ok ? 'channel-changed' : channel.code, message] };
     }
     // An opt-out recorded after the send started still holds.
-    const suppressed = await readSuppressedIds(db, chunk.map((r) => suppressionIdFor(r.email)));
-    const targets = chunk.filter((r) => !suppressed.has(suppressionIdFor(r.email)));
+    const targets = await reachable(db, data.audience, chunk);
     delta.suppressed = chunk.length - targets.length;
     const messages = targets.map((recipient) => {
       const url = data.mode === 'app'
@@ -334,4 +346,5 @@ module.exports = {
   markStopped,
   releaseLease,
   runChunk,
+  reachable,
 };

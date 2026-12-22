@@ -389,6 +389,16 @@ Events is on the rail only while **Small events** is on in Features, which is fo
 
 **Delete** removes the live event and its draft together. Published versions stay in **Version history → Removed records** and can be restored as a draft.
 
+## Event email list
+
+The list is on the rail while **Small events** is on. An operator turns on **Event emails** in **Settings → Features**, and it starts off. The home page and the events page then show **Get event emails**. A visitor enters an email address and agrees to get emails about your events. The site emails them a link, and they join the list only when they confirm there. The link works for 7 days.
+
+**Email the list.** The site sends nothing to the list by itself. Write each email in **Announcements → Announcement email** and choose **Event email list** as the audience. Every email has a link to unsubscribe. A person who unsubscribed gets no more of your announcements unless they ask again on your site and confirm.
+
+**The page** shows how many people are on the list, each address, and when the person confirmed. **Download the list** gives you a CSV file. **Delete** takes off a person who asks you to. An address that unsubscribes through Postmark's own link stays on this page, and Postmark sends it nothing more.
+
+If an operator turns **Event emails** off, nobody can join and you cannot start an email to the list. To finish a send that stopped part way, turn **Event emails** on again. The list stays on this page, so you can still download it or delete a person.
+
 ## Unpublished changes
 
 Everything that is saved and not yet on the site, in one place, under Content on the rail. Staff and operators both open it. The page lists pages, content blocks, sessions, organizations, updates, and timeline entries. Speaker edits are not listed here: You review them on each speaker's page.
@@ -935,6 +945,7 @@ Staff and operators can email one announcement to an audience. A banner and an e
    - **Registered attendees**: Approved attendees and every valid ticket holder, with or without an account.
    - **Approved attendees**: Accounts with approved attendee access.
    - **Speakers**: Published speakers and speakers linked to an account.
+   - **Event email list**: People who asked for event emails and confirmed their address. Only on a site with **Event emails** on.
 
    A revoked account is never in an audience. Each address gets one copy, even when several accounts, tickets or speaker records share it. A claimed ticket and a linked speaker record go to the account's address.
 2. Write the **Subject** and the **Email message** in plain text. A blank line starts a new paragraph. You can add one button with **Button link (optional)** and **Button label (optional)**. The site puts the message inside the event's email header and footer.

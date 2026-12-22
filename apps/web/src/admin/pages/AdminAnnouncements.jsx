@@ -104,9 +104,10 @@ export default function AdminAnnouncements() {
   const call = useAdminApi();
   const { showToast } = useToast();
   const { eventConfig, features } = useEventConfig();
-  // The email channel writes to attendees and speakers, whom a site that runs
-  // only small events (ADR 0012) does not have.
   const organization = features.events === true;
+  // A site that runs only small events (ADR 0012) has no attendees or speakers
+  // to email. It has the event email list (#2212), while that is on.
+  const bannersOnly = organization && features.eventEmails !== true;
   // The same fallback EventDateTimeField uses, so the list and the form agree.
   const timeZone = isKnownTimeZone(eventConfig?.timezone) ? eventConfig.timezone : 'UTC';
   const [rows, setRows] = useState(null);
@@ -289,11 +290,11 @@ export default function AdminAnnouncements() {
     <div className="admin-communications flex flex-col gap-md">
       <AdminPageHeader
         title="Announcements"
-        description={organization ? 'Show a banner on your site.' : 'Choose a site banner or an email to your attendees.'}
+        description={bannersOnly ? 'Show a banner on your site.' : `Choose a site banner or an email to your ${organization ? 'event email list' : 'attendees'}.`}
         actions={<Link to="/admin/email-log" className={linkButtonClass}>Open email log</Link>}
       />
 
-      {organization ? null : <div className="admin-communications__channels" role="tablist" aria-label="Announcement type" onKeyDown={changeChannelWithKeyboard}>
+      {bannersOnly ? null : <div className="admin-communications__channels" role="tablist" aria-label="Announcement type" onKeyDown={changeChannelWithKeyboard}>
         {[['banners', 'Site banners'], ['email', 'Email']].map(([value, label]) => (
           <button
             key={value}
@@ -315,7 +316,7 @@ export default function AdminAnnouncements() {
       {/* Keep both panels mounted so changing channels preserves drafts and email review state. */}
       <div
         id="announcement-panel-banners"
-        {...(organization ? null : { role: 'tabpanel', 'aria-labelledby': 'announcement-channel-banners' })}
+        {...(bannersOnly ? null : { role: 'tabpanel', 'aria-labelledby': 'announcement-channel-banners' })}
         className="admin-communications__panel flex flex-col gap-md"
         hidden={channel !== 'banners'}
       >
@@ -462,7 +463,7 @@ export default function AdminAnnouncements() {
         )}
       </div>
 
-      {organization ? null : <div
+      {bannersOnly ? null : <div
         id="announcement-panel-email"
         role="tabpanel"
         aria-labelledby="announcement-channel-email"

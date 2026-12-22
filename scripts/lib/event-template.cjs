@@ -262,7 +262,7 @@ function storageObjectPath(value) {
 /** Feature switches that let the public send something in, or show people. */
 const PUBLIC_INTAKE_FEATURES = Object.freeze([
   'feedbackInbox', 'changeRequests', 'publicAttendeeProfiles', 'webmcpPublic',
-  'calendarSync', 'attendeeDirectory',
+  'calendarSync', 'attendeeDirectory', 'eventEmails',
 ]);
 
 const EMAIL_IN_TEXT_RE = /mailto:|[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}/i;

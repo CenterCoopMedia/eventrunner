@@ -273,7 +273,7 @@ function SendHistory({
   sends, timeZone, onReuse, onRetry, onContinue, continuingId, sending, openId, details, onToggle, rowRefs, onCompose,
 }) {
   if (sends.length === 0) {
-    return <div className="flex flex-col items-start gap-xs"><p className="text-admin-sm text-admin-ink-secondary">Write an announcement to keep attendees informed.</p><button type="button" className={secondaryButtonClass} onClick={onCompose}>Write announcement</button></div>;
+    return <div className="flex flex-col items-start gap-xs"><p className="text-admin-sm text-admin-ink-secondary">Write an announcement to tell people what is new.</p><button type="button" className={secondaryButtonClass} onClick={onCompose}>Write announcement</button></div>;
   }
   return (
     <ul className="flex flex-col">
@@ -760,7 +760,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                   </div>
                 </div>
               ) : null}
-              <SelectField help="Choose the attendee group that should receive this email."
+              <SelectField help="Choose the group that should receive this email."
                 label="Audience"
                 value={selectedAudience}
                 options={audienceOptions}
@@ -851,7 +851,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
           {preview ? (
             <section aria-labelledby="announcement-email-preview" className="flex flex-col gap-sm">
               <div className="flex items-center gap-2xs"><h3 id="announcement-email-preview" ref={previewHeadingRef} tabIndex={-1} className="font-admin-ui text-admin-lg font-bold text-admin-ink focus:outline-none">
-                Preview</h3><HelpTooltip label="Preview">Review what the recipient or attendee will see before continuing.</HelpTooltip></div>
+                Preview</h3><HelpTooltip label="Preview">Review what the recipient will see before continuing.</HelpTooltip></div>
               <dl className="admin-email-workspace__envelope grid grid-cols-[max-content_1fr] gap-x-sm gap-y-3xs text-admin-sm">
                 <dt className="font-semibold text-admin-ink">To</dt>
                 <dd className="text-admin-ink">{`${recipients(count)}: ${preview.audienceLabel}`}</dd>

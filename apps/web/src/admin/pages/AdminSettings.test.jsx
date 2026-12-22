@@ -1222,7 +1222,9 @@ describe('feature flags', () => {
 
     for (const key of KNOWN_FEATURE_KEYS) {
       const inputs = document.querySelectorAll(`input[name="${key}"]`);
-      expect(inputs).toHaveLength(1);
+      // Event emails does nothing on a conference site.
+      expect(inputs).toHaveLength(key === 'eventEmails' ? 0 : 1);
+      if (key === 'eventEmails') continue;
       expect(inputs[0]).toHaveAccessibleName();
       expect(inputs[0]).toHaveAccessibleDescription();
       const card = inputs[0].closest('.admin-feature-card');

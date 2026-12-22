@@ -110,16 +110,17 @@ function testUnsubscribeUrl(config) {
 }
 
 /**
- * Which of the given suppression ids hold a record. Reads by document id in
+ * Which of the given suppression ids hold a record: an opt-out, or a place on
+ * the event email list (SUBSCRIBERS has the same ids). Reads by document id in
  * groups, so the cost is one read per candidate and no query index.
- * @param {FirebaseFirestore.Firestore} db @param {string[]} ids
+ * @param {FirebaseFirestore.Firestore} db @param {string[]} ids @param {string} [collection]
  * @returns {Promise<Set<string>>}
  */
-async function readSuppressedIds(db, ids) {
+async function readSuppressedIds(db, ids, collection = SUPPRESSIONS) {
   const found = new Set();
   const unique = [...new Set(ids)];
   for (let start = 0; start < unique.length; start += 300) {
-    const refs = unique.slice(start, start + 300).map((id) => db.collection(SUPPRESSIONS).doc(id));
+    const refs = unique.slice(start, start + 300).map((id) => db.collection(collection).doc(id));
     if (refs.length === 0) continue;
     const snaps = await db.getAll(...refs);
     for (const snap of snaps) if (snap.exists) found.add(snap.id);

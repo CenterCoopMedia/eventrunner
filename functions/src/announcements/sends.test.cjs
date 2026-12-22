@@ -595,6 +595,74 @@ for (const backend of backends) {
     assert.equal(h.mail.length, 0);
   });
 
+  const LIST_ON = { events: true, eventEmails: true };
+  const joinList = (h, email, language = 'en') => h.db.collection('event_email_subscribers').doc(suppressionIdFor(email)).set({ email, language });
+
+  t('the event email list gets each confirmed address once, in its own language, and no one who unsubscribed', async () => {
+    const people = [
+      { uid: 'o', email: 'owner@example.org', registrationStatus: 'approved', speakerId: null, role: 'site_team' },
+      { uid: 'r', email: 'revoked@example.org', registrationStatus: 'revoked', speakerId: null },
+      { uid: 'a', email: 'attendee@example.org', registrationStatus: 'approved', speakerId: null },
+    ];
+    const h = await harness({ backend, seedOptions: { ...BILINGUAL, people } });
+    await h.db.collection('config').doc('features').set(LIST_ON);
+    for (const email of ['owner@example.org', 'revoked@example.org', 'ada@example.org', 'gone@example.org']) await joinList(h, email);
+    await joinList(h, 'lu@example.org', 'es');
+    await h.db.collection('email_suppressions').doc(suppressionIdFor('gone@example.org')).set({ reason: 'link' });
+    const spanish = { ...DRAFT, spanishSubject: 'Asunto', spanishMessage: 'Mensaje', ...(DRAFT.linkUrl ? { spanishLinkLabel: 'Abrir' } : {}) };
+    const { preview } = await previewAndSend(h, { audience: 'subscribers', draft: spanish });
+    assert.equal(preview.body.audienceLabel, 'Event email list');
+    assert.equal(preview.body.suppressedCount, 1);
+    assert.equal(preview.body.spanish.recipientCount, 1);
+    assert.deepEqual(h.mail.map(({ to }) => to).sort(), ['ada@example.org', 'lu@example.org', 'owner@example.org']);
+  });
+
+  t('the event email list is an audience only while small events and event emails are both on', async () => {
+    const h = await harness({ backend });
+    await joinList(h, 'ada@example.org');
+    const offered = async () => (await call(h.list, { body: {} })).body.audiences.some(({ id }) => id === 'subscribers');
+    for (const features of [{}, { events: true }, { eventEmails: true }]) {
+      await h.db.collection('config').doc('features').set(features);
+      assert.equal(await offered(), false);
+      const refused = await call(h.preview, { body: { draft: DRAFT, audience: 'subscribers' } });
+      assert.equal(refused.status, 400);
+      assert.match(refused.body.error.message, /Event emails is off/);
+    }
+    await h.db.collection('config').doc('features').set(LIST_ON);
+    assert.deepEqual((await call(h.list, { body: {} })).body.audiences.map(({ id }) => id), ['subscribers']);
+    // Turned off between the preview and the send.
+    const { body: preview } = await call(h.preview, { body: { draft: DRAFT, audience: 'subscribers' } });
+    await h.db.collection('config').doc('features').set({ events: true });
+    const sent = await call(h.send, { body: { sendId: preview.sendId, receipt: preview.receipt, draft: DRAFT, audience: 'subscribers' } });
+    assert.equal(sent.status, 400);
+    assert.equal(h.mail.length, 0);
+  });
+
+  t('a send that continues leaves out a person staff took off the event email list since', async () => {
+    const h = await harness({ backend });
+    await h.db.collection('config').doc('features').set(LIST_ON);
+    const emails = Array.from({ length: 201 }, (_, index) => `p${String(index).padStart(3, '0')}@example.org`);
+    for (const email of emails) await joinList(h, email);
+    const { preview, sent } = await previewAndSend(h, { audience: 'subscribers' });
+    assert.equal(sent.body.send.status, 'sending');
+    await h.db.collection('event_email_subscribers').doc(suppressionIdFor(emails[200])).delete();
+    const done = await call(h.send, { body: { sendId: preview.body.sendId } });
+    assert.equal(done.body.send.status, 'sent');
+    assert.ok(!h.mail.some(({ to }) => to === emails[200]));
+    assert.equal(done.body.send.counts.suppressed, 1);
+  });
+
+  t('a retry leaves out a person staff took off the event email list', async () => {
+    const h = await harness({ backend });
+    await h.db.collection('config').doc('features').set(LIST_ON);
+    await joinList(h, 'ada@example.org');
+    await h.db.collection('announcement_sends').doc('send-earlier').set({
+      status: 'sent', audience: 'subscribers', recipients: [], retryRecipients: ['ada@example.org', 'left@example.org'],
+    });
+    const { body } = await call(h.preview, { body: { draft: DRAFT, audience: 'subscribers', retryOf: 'send-earlier' } });
+    assert.equal(body.recipientCount, 1);
+  });
+
   t('an attendee audience of only site team accounts is empty: the preview says so and the server refuses the send', async () => {
     const people = [
       { uid: 'o', email: 'owner@example.org', registrationStatus: 'approved', speakerId: null, role: 'site_team' },
