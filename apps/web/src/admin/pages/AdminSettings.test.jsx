@@ -241,7 +241,7 @@ describe('event settings', () => {
     const index = screen.getByRole('navigation', { name: 'Event settings sections' });
     expect(within(index).getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Basics', 'Days and tracks', 'Venue and rooms', 'Registration', 'Going public',
-      'Email and contacts', 'Search and sharing', 'Speaker resources',
+      'During and after', 'Email and contacts', 'Search and sharing', 'Speaker resources',
     ]);
     const form = getByLabelText('Event name').form;
     for (const input of document.querySelectorAll('input, select, textarea')) {
@@ -1463,6 +1463,24 @@ describe('badges: the save bar', () => {
 
 // THE MILESTONES AND THE REGISTRATION GOAL (issue #180): stored on
 // config/event, listed on the overview.
+describe('during and after the event', () => {
+  it('sends only the changed field and clears it with null', async () => {
+    await renderAt('/admin/settings');
+    await pushConfig('event', LIVE_EVENT);
+    fireEvent.change(getByLabelText('Recap or recordings link'), { target: { value: ' /recap ' } });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
+    saveEventSettings();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).event.changes).toEqual({ homePage: { recapUrl: '/recap' } });
+
+    fireEvent.change(getByLabelText('Recap or recordings link'), { target: { value: '' } });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
+    saveEventSettings();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(bodyOf(1).event.changes).toEqual({ homePage: { recapUrl: null } });
+  }, 20000);
+});
+
 describe('milestones and the registration goal', () => {
   const SAVED = [
     { label: 'Proposals close', date: '2026-08-01' },
