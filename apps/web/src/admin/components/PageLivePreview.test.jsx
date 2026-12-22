@@ -42,12 +42,12 @@ it('switches a bilingual preview without writing the document language or the sa
   const page = () => within(dialog.querySelector('iframe').contentDocument.body);
   const site = page().getByRole('group', { name: 'Site language' });
   expect(within(site).getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
-  expect(page().queryByText('Algunos contenidos pueden aparecer en inglés.')).toBeNull();
+  expect(page().queryByText('Puede haber textos en inglés.')).toBeNull();
 
   fireEvent.click(within(control).getByRole('button', { name: 'Español' }));
   const spanish = page().getByRole('group', { name: 'Idioma del sitio' });
   expect(within(spanish).getByRole('button', { name: 'Español' })).toHaveAttribute('aria-pressed', 'true');
-  expect(page().getByText('Algunos contenidos pueden aparecer en inglés.')).toBeInTheDocument();
+  expect(page().getByText('Puede haber textos en inglés.')).toBeInTheDocument();
 
   // The selector the frame draws switches the preview the same way.
   fireEvent.click(within(spanish).getByRole('button', { name: 'English' }));

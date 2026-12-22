@@ -130,7 +130,7 @@ export default function SessionTile({
             ) : null}
           </span>
         </div>
-        <h3 id={session.id} lang={session.publicLanguage} className="session-tile__title font-heading font-semibold text-text-primary">
+        <h3 id={session.id} lang={session.publicLanguage} className="session-tile__title wrap-anywhere font-heading font-semibold text-text-primary">
           <Link to={{ pathname: `/schedule/${session.id}`, search }} className="hover:underline">
             {session.title}
           </Link>

@@ -164,6 +164,25 @@ function failAfterRetry(findImage) {
 
 afterEach(() => vi.useRealTimers());
 
+describe('language row (issue 2225)', () => {
+  const bilingual = { ...FIXTURE_EVENT, contentLanguages: { default: 'en', available: ['en', 'es'] } };
+
+  it('holds the row before the language code loads, and puts the choice in it', async () => {
+    const { container, unmount } = renderShell({}, { event: bilingual });
+    const row = () => container.querySelector('header .no-print.touch-target:not(a, button)');
+    expect(row()).toBeEmptyDOMElement();
+    unmount();
+    const { container: later } = renderShell({}, { event: bilingual, publicLanguage: { ...englishLanguage, available: ['en', 'es'] } });
+    const group = await screen.findByRole('group', { name: 'Site language' });
+    expect(later.querySelector('header .no-print.touch-target:not(a, button)')).toContainElement(group);
+  });
+
+  it('leaves no empty row on a site in one language', () => {
+    const { container } = renderShell({});
+    expect(container.querySelector('header .no-print.touch-target:not(a, button)')).toBeNull();
+  });
+});
+
 describe('Layout public model tools', () => {
   it('does not load the optional registration module when the feature is off', async () => {
     renderPublicWebMcpRegistration.mockClear();
