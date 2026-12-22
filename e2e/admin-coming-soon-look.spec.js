@@ -9,7 +9,7 @@
 // stored settings are put back after.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from './fixtures.mjs';
+import { editAsAgent, test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, openAdminGroups, signIn } from './helpers.mjs';
 
 // Slow-network checks run on the built bundle, as visitors get the app.
@@ -80,6 +80,7 @@ for (const colorScheme of ['light', 'dark']) {
     test(`the fade slider sits under the preview at ${width} px in ${colorScheme} mode`, async ({ browser }) => {
       test.setTimeout(240_000);
       const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme });
+      await editAsAgent(context);
       try {
         const page = await context.newPage();
         await signIn(page, ADMIN_EMAIL);
