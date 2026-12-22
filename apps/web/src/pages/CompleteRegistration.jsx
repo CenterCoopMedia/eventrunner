@@ -27,7 +27,7 @@ import RegistrationQuestionFields from '../components/registration/RegistrationQ
 import QuestionHelp from '../components/registration/QuestionHelp.jsx';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import { saveRegistrationAnswers } from '../lib/registrationAnswersApi.js';
-import { answerWords, questionWords } from '../lib/ticketingSpanish.js';
+import { answerWords, notSavedWords, questionWords } from '../lib/ticketingSpanish.js';
 import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
@@ -357,10 +357,7 @@ export default function CompleteRegistration() {
       } else if (error?.code === 'bad-request' && fieldErrorsOf(error.message)) {
         showErrors(target, fieldErrorsOf(error.message));
       } else {
-        setFailure([
-          `${error?.message || 'Your answers could not be saved.'} Your answers are still here.`,
-          `${error?.status === 401 ? 'Tu sesión venció. Inicia sesión de nuevo.' : 'No se pudieron guardar tus respuestas.'} Tus respuestas siguen aquí.`,
-        ]);
+        setFailure(notSavedWords(error));
       }
     } finally {
       if (saveRef.current === send) {

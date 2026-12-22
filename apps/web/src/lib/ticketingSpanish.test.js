@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { activeQuestions, checkAnswers } from 'shared/registrationForm';
-import { answerRefusal, answerWords, closedReasonWords, dietaryWords, questionWords, refusalWords } from './ticketingSpanish.js';
+import { answerRefusal, answerWords, closedReasonWords, dietaryWords, notSavedWords, questionWords, refusalWords } from './ticketingSpanish.js';
 
 const spanish = (_english, words) => words;
 const GENERIC_ANSWER = 'Revisa esta respuesta.';
@@ -32,6 +34,19 @@ describe('Spanish for messages the server and shared checks give in English', ()
     const [english, words] = refusalWords({ code: 'constructor', message: 'A new refusal.' });
     expect(english).toBe('A new refusal.');
     expect(words).toMatch(/^No pudimos completar la solicitud/);
+  });
+
+  it('keeps the next step when the server does not save the answers', () => {
+    expect(notSavedWords({ code: 'answers-changed', status: 409, message: 'Your saved answers changed.' })).toEqual([
+      'Your saved answers changed. Your answers are still here.',
+      'Tus respuestas guardadas cambiaron. Recarga la página para revisarlas antes de guardar de nuevo. Tus respuestas siguen aquí.',
+    ]);
+    expect(notSavedWords({ code: 'constructor' })[1]).toBe('No se pudieron guardar tus respuestas. Tus respuestas siguen aquí.');
+    const server = readFileSync(resolve(import.meta.dirname, '../../../../functions/src/ticketing/ticketAnswers.cjs'), 'utf8');
+    const handledByThePage = ['form-changed', 'registration-closed', 'bad-request'];
+    const codes = [...server.matchAll(/(?:refuse\(\d+|sendError\(res, \d+), '([a-z-]+)'/g)].map(([, code]) => code).filter((code) => !handledByThePage.includes(code));
+    expect(codes).toContain('answers-changed');
+    for (const code of codes) expect(notSavedWords({ code })[1], code).not.toMatch(/^No se pudieron guardar/);
   });
 
   it('says why sales are closed', () => {

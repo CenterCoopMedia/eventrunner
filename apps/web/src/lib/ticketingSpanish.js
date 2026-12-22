@@ -70,6 +70,25 @@ export function closedReasonWords(reason) {
   ];
 }
 
+// Why the server did not save registration answers (functions/src/ticketing/ticketAnswers.cjs).
+const NOT_SAVED = Object.freeze({
+  'answers-changed': 'Tus respuestas guardadas cambiaron. Recarga la página para revisarlas antes de guardar de nuevo.',
+  unauthorized: 'Tu sesión venció. Inicia sesión de nuevo.',
+  forbidden: 'Solo puedes responder por una entrada que tienes.',
+  'not-found': 'Esa entrada no existe.',
+  'ticket-not-valid': 'Esta entrada no es válida, así que no acepta respuestas.',
+  'account-answers-unavailable': 'Este evento usa entradas, así que las respuestas se guardan con tu entrada. Recarga la página.',
+  'payload-too-large': 'Las respuestas son demasiado largas.',
+});
+
+/** Why the answers were not saved, as [English, Spanish]. */
+export function notSavedWords(error) {
+  return [
+    `${error?.message || 'Your answers could not be saved.'} Your answers are still here.`,
+    `${(error?.code && Object.hasOwn(NOT_SAVED, error.code) && NOT_SAVED[error.code]) || 'No se pudieron guardar tus respuestas.'} Tus respuestas siguen aquí.`,
+  ];
+}
+
 // The reasons checkAnswers gives (shared/registrationForm), in its own words,
 // and the one the registration page adds.
 const ANSWERS = Object.freeze({
