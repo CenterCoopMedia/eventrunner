@@ -43,3 +43,20 @@ export function subscribeSmallEvent(id, onNext, onError) {
     (error) => (error?.code === 'permission-denied' ? onNext(null) : onError(error)),
   );
 }
+
+/** Follow the saved draft of an event, or the live event when no draft waits. The rules let only the site team read one. */
+export function subscribeSmallEventDraft(id, onNext, onError) {
+  return subscribeWithRetry(
+    (failed) => subscribeToFirebase(({ db, doc, onSnapshot }) => {
+      const found = {};
+      const stops = [`${SMALL_EVENTS_COLLECTION}_drafts`, SMALL_EVENTS_COLLECTION].map((name, index) => (
+        onSnapshot(doc(db, name, id), (snapshot) => {
+          found[index] = snapshot.exists() ? snapshot.data() : null;
+          if (0 in found && 1 in found) onNext(found[0] ?? found[1]);
+        }, failed)
+      ));
+      return () => stops.forEach((stop) => stop());
+    }, failed),
+    (error) => (error?.code === 'permission-denied' ? onNext(null) : onError(error)),
+  );
+}

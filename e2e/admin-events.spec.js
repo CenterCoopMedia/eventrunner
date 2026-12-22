@@ -11,6 +11,7 @@ test.use({ bundled: true });
 const EVIDENCE = 'test-results/admin-visual-evidence';
 const ID = 'e2e-records-clinic';
 const DAY = `${new Date().getUTCFullYear() + 1}-03-10`;
+const COPY = `${ID}-2`;
 const doc = (path) => adminDb().doc(path);
 const saved = {};
 
@@ -40,7 +41,7 @@ test.describe.serial('the events admin', () => {
 
   test.afterAll(async () => {
     for (const [path, data] of Object.entries(saved)) await (data ? doc(path).set(data) : doc(path).delete());
-    for (const name of ['cmsEvents', 'cmsEvents_drafts', 'event_private', 'event_signup_totals']) await doc(`${name}/${ID}`).delete();
+    for (const name of ['cmsEvents', 'cmsEvents_drafts', 'event_private', 'event_signup_totals']) for (const id of [ID, COPY]) await doc(`${name}/${id}`).delete();
     for (const { ref } of (await adminDb().collection('event_signups').where('eventId', '==', ID).get()).docs) await ref.delete();
   });
 
@@ -184,6 +185,57 @@ test.describe.serial('the events admin', () => {
     await editor.getByRole('link', { name: 'See who signed up' }).press('Enter');
     await expect(page.getByRole('heading', { name: 'E2E records clinic: 3 of 30 places taken' })).toBeVisible();
   });
+
+  test('staff copy an event with the keyboard and preview the draft, which a visitor cannot open', async ({ page, context, browser }) => {
+    await editAsAgent(context);
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/events');
+    await page.getByRole('link', { name: 'Duplicate: E2E records clinic' }).press('Enter');
+    const panel = page.getByRole('dialog', { name: 'New event' });
+    await expect(panel.getByLabel('Page address')).toHaveValue(COPY);
+    await expect(panel.getByRole('group', { name: 'Start' }).getByLabel('Date')).toHaveValue('');
+    await expect(panel.getByLabel('Places')).toHaveValue('30');
+    expect((await doc(`cmsEvents_drafts/${COPY}`).get()).exists).toBe(false);
+    await page.screenshot({ path: `${EVIDENCE}/events-copy-1440.png` });
+    await panel.getByRole('button', { name: 'Save', exact: true }).press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/admin/events/${COPY}$`));
+    const opened = context.waitForEvent('page');
+    await page.getByRole('link', { name: /Preview draft/ }).press('Enter');
+    const preview = await opened;
+    await expect(preview.getByText('This is a preview of the saved draft.')).toBeVisible();
+    await expect(preview.getByText('No date yet')).toBeVisible();
+    // Nothing in the form or the share controls takes the keyboard.
+    await preview.getByRole('link', { name: 'All events' }).focus();
+    await preview.keyboard.press('Tab');
+    await expect(preview.locator('#site-footer a').first()).toBeFocused();
+    await preview.close();
+
+    const visitor = await browser.newPage();
+    await visitor.goto(`/events/${COPY}?preview=1`);
+    await expect(visitor.getByRole('heading', { name: 'This event is not available' })).toBeVisible();
+    await visitor.close();
+  });
+
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    test(`the preview of a draft loads with no layout shift at ${width} pixels`, async ({ page }) => {
+      // The dev server sends every module by itself, about 80 s of loading on Slow 4G.
+      test.setTimeout(240_000);
+      await page.setViewportSize({ width, height });
+      await signIn(page, ADMIN_EMAIL);
+      await page.addInitScript(watchShift);
+      await slowNetwork(page);
+      await page.goto(`/events/${COPY}?preview=1`, { timeout: 150_000 });
+      await expect(page.getByText('This is a preview of the saved draft.')).toBeVisible({ timeout: 150_000 });
+      await page.waitForTimeout(4000);
+      expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
+      const shift = await page.evaluate(() => globalThis.__shift);
+      console.log(`draft preview layout shift at ${width}: ${shift.toFixed(4)}`);
+      await page.screenshot({ path: `${EVIDENCE}/events-preview-${width}.png`, fullPage: true });
+      expect(shift).toBeLessThan(0.005);
+      // The copy has the same title, so the list tests below would find two events.
+      if (width === 1440) await doc(`cmsEvents_drafts/${COPY}`).delete();
+    });
+  }
 
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     test(`the sign-up list loads with no layout shift at ${width} pixels`, async ({ page }) => {

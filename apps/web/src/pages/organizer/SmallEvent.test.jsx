@@ -1,13 +1,17 @@
 // One small event's page: the reader's own time, the calendar choices and the
 // share link, and which of them a cancelled or past event keeps.
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 const zone = vi.hoisted(() => ({ reader: 'America/New_York' }));
 vi.mock('../../lib/eventTime.js', async (importOriginal) => ({ ...await importOriginal(), readerZone: () => zone.reader }));
 const subscribeSmallEvent = vi.hoisted(() => vi.fn());
-vi.mock('../../lib/organizerEvents.js', () => ({ subscribeSmallEvent, fetchSignupState: vi.fn() }));
+const subscribeSmallEventDraft = vi.hoisted(() => vi.fn());
+const auth = vi.hoisted(() => ({ adminStatus: 'denied' }));
+vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => auth }));
+vi.mock('../../contexts/ContentContext.jsx', () => ({ useContent: () => ({ getPublicPage: () => null }) }));
+vi.mock('../../lib/organizerEvents.js', () => ({ subscribeSmallEvent, subscribeSmallEventDraft, fetchSignupState: vi.fn(async () => 'open') }));
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { name: 'Club site' }, features: {} }) }));
 import SmallEvent from './SmallEvent.jsx';
 
@@ -53,3 +57,34 @@ it.each([['cancelled', { cancelled: true }], ['past', { startsAt: '2026-12-01T19
     expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
   },
 );
+
+describe('the preview of a draft', () => {
+  const page = () => <MemoryRouter initialEntries={['/events/clinic?preview=1']}><SmallEvent id="clinic" /></MemoryRouter>;
+  const DRAFT = { ...EVENT, title: 'Draft clinic', startsAt: null, endsAt: null, format: null, venueName: null, venueAddress: null, visible: false, signup: true };
+  beforeEach(() => {
+    subscribeSmallEvent.mockReset().mockImplementation((id, onNext) => { onNext(null); return () => {}; });
+    subscribeSmallEventDraft.mockReset().mockImplementation((id, onNext) => { onNext(DRAFT); return () => {}; });
+  });
+  afterEach(() => { auth.adminStatus = 'denied'; });
+
+  it('waits to know who asks, then shows the team an unfinished draft whose controls do nothing', async () => {
+    auth.adminStatus = 'unknown';
+    const { rerender } = render(page());
+    expect(screen.queryByText('This event is not available')).toBeNull();
+    expect(subscribeSmallEvent).not.toHaveBeenCalled();
+    auth.adminStatus = 'admin';
+    rerender(page());
+    expect(await screen.findByRole('heading', { level: 1, name: 'Draft clinic' })).toBeInTheDocument();
+    expect(screen.getByText(/This is a preview of the saved draft/)).toBeInTheDocument();
+    expect(screen.getByText('No date yet')).toBeInTheDocument();
+    expect(screen.getByText('No place yet')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email').closest('[inert]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy event link', hidden: true }).closest('[inert]')).not.toBeNull();
+  });
+
+  it('gives a visitor the published event only', async () => {
+    render(page());
+    expect(await screen.findByText('This event is not available')).toBeInTheDocument();
+    expect(subscribeSmallEventDraft).not.toHaveBeenCalled();
+  });
+});

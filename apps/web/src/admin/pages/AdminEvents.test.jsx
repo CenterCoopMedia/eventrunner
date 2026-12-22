@@ -176,6 +176,47 @@ describe('the event editor', () => {
     expect(screen.queryByText('No such event')).toBeNull();
   });
 
+  it('starts a new event from a copy, at a free address and with no date, and creates it once', async () => {
+    const stored = event('clinic', { title: 'Clinic', signup: true, capacity: 12, cancelled: true, flagship: true, people: [{ name: 'Ada', role: null, organization: null, bio: null, photo: null, links: [] }] });
+    const other = event('clinic-2', { title: 'Clinic' });
+    await renderAt('/admin/events');
+    await pushEvents([stored, other], []);
+    fireEvent.click(screen.getAllByRole('link', { name: 'Duplicate: Clinic' })[0]);
+    const panel = await screen.findByRole('dialog', { name: 'New event' });
+    expect(within(panel).getByText(/This is a copy of “Clinic”/)).toBeInTheDocument();
+    expect(within(panel).getByLabelText('Page address')).toHaveValue('clinic-3');
+    expect(fetch).not.toHaveBeenCalled();
+    let answer;
+    fetch.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const save = within(panel).getByRole('button', { name: 'Save' });
+    fireEvent.click(save);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    // The listener can show the new draft before the save answers.
+    await pushEvents([stored, other], [event('clinic-3', { title: 'Clinic' })]);
+    fireEvent.click(save);
+    expect(within(panel).getByLabelText('Page address')).toHaveValue('clinic-3');
+    await act(async () => answer(response({ savedAt: 1 })));
+    await waitFor(() => expect(currentPath).toBe('/admin/events/clinic-3'));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(endpointOf(0)).toBe('cmsCreateContent');
+    expect(bodyOf(0)).toMatchObject({ docId: 'clinic-3', visible: true, fields: { title: 'Clinic', startsAt: null, endsAt: null, cancelled: false, signup: true, capacity: 12, people: [{ name: 'Ada' }] } });
+    expect(bodyOf(0).fields).not.toHaveProperty('flagship');
+  });
+
+  it('says when the event to copy is gone', async () => {
+    await renderAt('/admin/events/new/event?from=gone');
+    await pushEvents([], []);
+    expect(await screen.findByText('No such event')).toBeInTheDocument();
+  });
+
+  it('links the preview of a saved event that has a page here', async () => {
+    await renderAt('/admin/events/clinic');
+    await pushEvents([], [event('clinic')]);
+    expect(await screen.findByRole('link', { name: /Preview draft/ })).toHaveAttribute('href', '/events/clinic?preview=1');
+    await pushEvents([], [event('clinic', { linkUrl: 'https://clinic.example.org/' })]);
+    expect(screen.queryByRole('link', { name: /Preview draft/ })).toBeNull();
+  });
+
   it('moves an unpublished event to a new address, and keeps a published one where it is', async () => {
     const draft = event('clinic', { title: 'Clinic', eventType: 'Brown bag', status: 'dirty', updatedAt: { toMillis: () => 1_800_000_000_000 } });
     await renderAt('/admin/events/clinic');

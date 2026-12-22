@@ -3,9 +3,8 @@
 // id is the event's page address, so a new address moves the draft, and the
 // first publish fixes it.
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { EVENTS_PATH } from 'shared/smallEvent';
-import { generateSlug } from 'shared/slug';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
@@ -16,7 +15,7 @@ import { useDeletedRecord } from '../deletionUndo.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { summarizePublish } from '../publishResult.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
-import { changedSmallEventFields, smallEventFields, smallEventForm, smallEventFormErrors, withStart } from '../smallEventDoc.js';
+import { changedSmallEventFields, copiedEventForm, slugFor, smallEventFields, smallEventForm, smallEventFormErrors, withStart } from '../smallEventDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
@@ -80,6 +79,10 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   });
   // null while the address is the stored one, or follows the title of a new event.
   const [typedSlug, setTypedSlug] = useState(null);
+  // A new event can start as a copy of the one that ?from= names. `taken` holds the addresses in use when
+  // the copy was made: a save that is still under way must not find its own address among them.
+  const from = useSearchParams()[0].get('from');
+  const [copy, setCopy] = useState(null);
   // The id a save gave this event, until the route has it (null for a new event).
   const [given, setGiven] = useState(null);
   const [touched, setTouched] = useState(() => new Set());
@@ -108,7 +111,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const givenId = given && (given.route === eventId || given.id === eventId) ? given.id : null;
   const creating = mode === 'create' && !givenId;
   const storedId = givenId ?? eventId;
-  const slug = typedSlug ?? storedId ?? generateSlug(form.title).slice(0, 80).replace(/-$/, '');
+  const slug = typedSlug ?? storedId ?? slugFor(form.title, copy?.taken);
   const docId = storedId ?? slug;
   const moving = !creating && slug !== docId;
   const row = creating ? null : findRow(docId);
@@ -117,6 +120,14 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   // One save state for the whole create: its id changes while the title is typed.
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed, offline, isCurrentRecord } = useAdminSaveState(null, mode === 'edit' ? eventId : 'new');
   const saving = action !== null || unconfirmed;
+
+  const source = mode === 'create' && from && !copy ? findRow(from) : null;
+  useEffect(() => {
+    if (!ready || !source) return;
+    const copied = copiedEventForm(source.current);
+    setCopy({ title: copied.title.trim() || 'Untitled event', taken: new Set(rows.map((item) => item.id)) });
+    setEditor({ form: copied, savedForm: copied });
+  }, [ready, source, rows]);
 
   // Open the stored event, and keep the fields nobody touched current.
   useEffect(() => {
@@ -164,7 +175,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   };
   const editedFields = changedSmallEventFields(form, savedForm);
   // While a new address is saved, the list can lose the old one first.
-  const missing = mode === 'edit' && !givenId && ready && !row && !saving;
+  const copying = mode === 'create' && Boolean(from) && !copy;
+  const missing = (copying && ready && !source) || (mode === 'edit' && !givenId && ready && !row && !saving);
   const unsaved = !missing && (editedFields.size > 0 || moving || (creating && typedSlug !== null));
   const leaveGuard = useUnsavedNavigation(unsaved || meeting.unsaved || meeting.saving, { blocked: action !== null || meeting.saving });
   const close = () => leaveGuard.leave(LIST, { state: { keepScroll: true } });
@@ -284,7 +296,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     }
   }
 
-  if (missing || (mode === 'edit' && adoptedRef.current !== docId)) {
+  if (missing || copying || (mode === 'edit' && adoptedRef.current !== docId)) {
     return (
       <SidePanel title="Event" onClose={close}>
         {missing ? (
@@ -308,6 +320,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       holdKey={creating ? null : `${COLLECTION}/${docId}`}
       title={creating ? 'New event' : form.title.trim() || 'Untitled event'}
       state={row ? row.state : null}
+      previewTo={row && !row.current.linkUrl ? `${EVENTS_PATH}/${encodeURIComponent(docId)}?preview=1` : null}
       formId={formId} unsaved={unsaved || meeting.unsaved} action={action} saving={saving} status={status} error={error} errorTitle={errorTitle}
       leaveGuard={leaveGuard} onPublish={() => save({ publish: true })} onClose={close}
     >
@@ -325,6 +338,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
             openVersion(row);
           }} />
 
+        {creating && copy ? <p className="text-admin-sm text-admin-ink-secondary">{`This is a copy of “${copy.title}”. Set its date. The meeting link and the people who signed up were not copied.`}</p> : null}
         <TextField {...field('title')} required />
         {creating || !row?.live ? (
           <TextField label={LABELS.slug} hint={`The page is at ${EVENTS_PATH}/${slug || 'address'}. The address cannot change after the event is first published.`} autoComplete="off"

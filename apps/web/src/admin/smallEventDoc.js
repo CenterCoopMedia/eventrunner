@@ -2,6 +2,7 @@
 // and its checks. The rules are the server's own (shared/smallEvent), so a
 // field names its problem before the save does.
 import { smallEventPublishErrors, smallEventSlugError, validateSmallEventFields } from 'shared/smallEvent';
+import { generateSlug } from 'shared/slug';
 import { recordStateOf } from './recordState.js';
 
 const FIELDS = [
@@ -49,6 +50,24 @@ export function smallEventForm(event, timezone = '') {
     capacity: String(event?.capacity ?? ''),
     visible: event?.visible !== false,
   };
+}
+
+/**
+ * The form of a new event made from a stored one, for the workshop that runs
+ * every month. It has no date, so nobody publishes the old one by mistake.
+ */
+export function copiedEventForm(event) {
+  return { ...smallEventForm(event), startsAt: null, endsAt: null, cancelled: false, visible: true };
+}
+
+/** The address for a title: `clinic`, or `clinic-2` when that one is `taken`. */
+export function slugFor(title, taken = new Set()) {
+  const base = generateSlug(title).slice(0, 80).replace(/-$/, '');
+  if (!taken.has(base)) return base;
+  const short = base.slice(0, 76).replace(/-$/, '');
+  let number = 2;
+  while (taken.has(`${short}-${number}`)) number += 1;
+  return `${short}-${number}`;
 }
 
 /** The fields a save sends, as the server stores them. A blank one is null. */
