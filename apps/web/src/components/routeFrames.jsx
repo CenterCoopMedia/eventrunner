@@ -43,14 +43,18 @@ function ClaimFrame({ children }) {
 }
 
 function PitchFrame({ children }) {
+  const { text } = usePublicLanguage();
   const { eventConfig: event } = useEventConfig();
   return (
     <article className="w-full space-y-lg">
       <header className="space-y-sm">
-        <h1 className={H1}>Pitch a session</h1>
-        <p className="text-lead text-text-secondary">Share an idea for {event.shortName}. Tell the organizers what people will learn and how you will involve them.</p>
+        <h1 className={H1}>{text('Pitch a session', 'Propón una sesión')}</h1>
+        <p className="text-lead text-text-secondary">{text(
+          `Share an idea for ${event.shortName}. Tell the organizers what people will learn and how you will involve them.`,
+          `Comparte una idea para ${event.shortName}. Cuenta a los organizadores qué va a aprender la gente y cómo va a participar.`,
+        )}</p>
         <section className="space-y-xs border-t-hairline border-rule-hairline pt-sm">
-          <h2 className="sr-only">Call for sessions</h2>
+          <h2 className="sr-only">{text('Call for sessions', 'Convocatoria de sesiones')}</h2>
           {children}
         </section>
       </header>

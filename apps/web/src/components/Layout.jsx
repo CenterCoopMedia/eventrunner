@@ -821,16 +821,16 @@ export default function Layout() {
             </div>
             {operatorName || supportLinkShown ? (
               <p className="mt-sm">
-                {operatorName ? `Operated by ${operatorName}` : null}
+                {operatorName ? text(`Operated by ${operatorName}`, `Operado por ${operatorName}`) : null}
                 {operatorName && supportLinkShown ? ' · ' : null}
                 {supportLinkShown && supportUrl === contact.route ? (
                   <Link to={supportUrl} className={FOOTER_LINK_CLASS}>
-                    Contact support
+                    {text('Contact support', 'Contactar con soporte')}
                   </Link>
                 ) : null}
                 {supportLinkShown && supportUrl !== contact.route ? (
                   <a href={supportUrl} className={FOOTER_LINK_CLASS}>
-                    Contact support
+                    {text('Contact support', 'Contactar con soporte')}
                   </a>
                 ) : null}
               </p>

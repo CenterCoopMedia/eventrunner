@@ -34,6 +34,7 @@ vi.mock('../components/SignInPanel.jsx', () => ({
   FormError: ({ message }) => (message ? <p role="alert">{message}</p> : null),
 }));
 
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import SessionPitch from './SessionPitch.jsx';
 import { DRAFT_KEY } from '../lib/pitchDraft.js';
 
@@ -52,14 +53,14 @@ function Where() {
   return null;
 }
 
-function pitchRoute(path) {
+function pitchRoute(path, language = englishLanguage) {
   return (
-    <MemoryRouter initialEntries={[path]}>
+    <LanguageContext.Provider value={language}><MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/pitch" element={<><SessionPitch /><Where /></>} />
         <Route path="/pitch/:stepSlug" element={<><SessionPitch /><Where /></>} />
       </Routes>
-    </MemoryRouter>
+    </MemoryRouter></LanguageContext.Provider>
   );
 }
 
@@ -478,5 +479,58 @@ describe('SessionPitch with no deadline', () => {
     pitchCall = { enabled: true, externalFormUrl: null };
     renderPitch();
     expect(screen.getByText('Submissions are closed')).toBeInTheDocument();
+  });
+});
+
+describe('the pitch form in Spanish', () => {
+  const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
+  const forward = () => fireEvent.click(screen.getByRole('button', { name: /^Siguiente:/ }));
+
+  it('checks, reviews and answers in Spanish, with the consent statement in English', async () => {
+    pitchCall = WITH_LISTS;
+    user = SIGNED_IN;
+    render(pitchRoute('/pitch', SPANISH));
+    expect(screen.getByRole('heading', { level: 1, name: 'Propón una sesión' })).toBeInTheDocument();
+    expect(screen.getByText('La convocatoria está abierta')).toBeInTheDocument();
+    forward();
+    expect(screen.getByText('Escribe el título de la sesión.')).toBeInTheDocument();
+    expect(screen.getByText('Describe tu idea para la sesión.')).toBeInTheDocument();
+    type('Título de la sesión', 'Datos locales');
+    type('Descripción de la sesión', 'Un taller.');
+    forward();
+    expect(stepHeading()).toHaveTextContent('Formato');
+    expect(screen.getByRole('option', { name: '60 minutos' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Personas nuevas en el tema' })).toBeInTheDocument();
+    forward();
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar ponente' }));
+    forward();
+    expect(screen.getByText('Escribe el nombre de esta persona.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar ponente 1' }));
+    forward();
+    forward();
+    expect(stepHeading()).toHaveTextContent('Revisar y enviar');
+    expect(screen.getByRole('link', { name: 'Editar tu sesión' })).toBeInTheDocument();
+    const consent = screen.getByRole('checkbox', { name: /^I agree that organizers may store my pitch/ });
+    expect(screen.getByText(/^I agree that organizers/)).toHaveAttribute('lang', 'en');
+    fireEvent.click(consent);
+    call.mockRejectedValueOnce(Object.assign(new Error('English from the server.'), { code: 'rate-limited' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enviaste varias propuestas en poco tiempo. Espera 15 minutos e inténtalo de nuevo. Tus respuestas siguen aquí. Elige Enviar propuesta otra vez.');
+    call.mockResolvedValueOnce({ id: 'p1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }));
+    expect(await screen.findByRole('heading', { name: 'Tu propuesta está guardada' })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Submit|Deadline|pitch|organizers/);
+  });
+
+  it('says in Spanish that the call is closed or on another form', () => {
+    pitchCall = { ...NATIVE, enabled: false };
+    const view = render(pitchRoute('/pitch', SPANISH));
+    expect(screen.getByText('La convocatoria está cerrada')).toBeInTheDocument();
+    expect(screen.getByText(/^La convocatoria está cerrada\. No puedes enviar/)).toBeInTheDocument();
+    view.unmount();
+    pitchCall = { ...NATIVE, externalFormUrl: FORM };
+    render(pitchRoute('/pitch', SPANISH));
+    expect(screen.getByRole('link', { name: /^Abrir el formulario de propuestas/ })).toHaveAttribute('href', FORM);
+    expect(screen.getByText('No necesitas una entrada para proponer una sesión.')).toBeInTheDocument();
   });
 });

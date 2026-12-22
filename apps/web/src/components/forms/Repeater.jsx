@@ -25,6 +25,8 @@ import { useEffect, useRef } from 'react';
 import { quietActionClass } from '../controlClasses.js';
 import './Repeater.css';
 
+const inEnglish = (english) => english;
+
 /**
  * @param {object} props
  * @param {string} props.legend the list's name
@@ -37,6 +39,8 @@ import './Repeater.css';
  * @param {number} [props.max] rows the list may hold; at the cap the add
  *   control stays, unavailable, and its name says so
  * @param {string} [props.emptyLine] what the list says with no row in it
+ * @param {(english: string, spanish: string) => string} [props.text] from
+ *   usePublicLanguage, on a page that has its Spanish
  */
 export default function Repeater({
   legend,
@@ -48,6 +52,7 @@ export default function Repeater({
   rowName = 'row',
   max,
   emptyLine,
+  text = inEnglish,
 }) {
   const listRef = useRef(null);
   const addRef = useRef(null);
@@ -81,7 +86,7 @@ export default function Repeater({
         {Number.isFinite(max) ? (
           <span className="font-normal text-text-secondary">
             {' '}
-            — {rows.length} of {max}
+            — {text(`${rows.length} of ${max}`, `${rows.length} de ${max}`)}
           </span>
         ) : null}
       </legend>
@@ -95,13 +100,13 @@ export default function Repeater({
             <button
               type="button"
               className={quietActionClass}
-              aria-label={`Remove ${rowName} ${index + 1}`}
+              aria-label={text(`Remove ${rowName} ${index + 1}`, `Quitar ${rowName} ${index + 1}`)}
               onClick={() => {
                 focusAfterRemove.current = Math.max(0, index - 1);
                 onRemove(row.id);
               }}
             >
-              Remove
+              {text('Remove', 'Quitar')}
             </button>
           </li>
         ))}
@@ -117,7 +122,7 @@ export default function Repeater({
           }}
         >
           {addLabel}
-          {full ? <span className="sr-only">{` (${rows.length} of ${max}, the limit)`}</span> : null}
+          {full ? <span className="sr-only">{text(` (${rows.length} of ${max}, the limit)`, ` (${rows.length} de ${max}, el límite)`)}</span> : null}
         </button>
       </div>
     </fieldset>
