@@ -361,6 +361,24 @@ describe('the Unpublished changes page', () => {
     expectPageAgrees();
   });
 
+  it('asks before a publish emails the people signed up for an event, and sends the answer (issue 683)', async () => {
+    await renderAt('/admin/unpublished');
+    pushDrafts({ cmsEvents: [{ id: 'clinic', title: 'Clinic', status: 'dirty', basedOnRevision: 1 }] });
+    const ask = { ok: false, status: 409, json: async () => ({ error: { code: 'signup-email-choice', message: 'Choose.', signups: [{ eventId: 'clinic', count: 3 }] } }) };
+    fetch.mockResolvedValueOnce(ask);
+    const button = screen.getByRole('button', { name: 'Publish 1 small event' });
+    fireEvent.click(button);
+    let dialog = await screen.findByRole('alertdialog', { name: 'People have signed up' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Go back' }));
+    await waitFor(() => expect(resultText()).toBe('Nothing was published.'));
+    fetch.mockResolvedValueOnce(ask).mockResolvedValueOnce(ok({ queueId: 'q1', status: 'done', results: { cmsEvents: { published: ['clinic'], skipped: [], chunksCommitted: 1 } } }));
+    fireEvent.click(button);
+    dialog = await screen.findByRole('alertdialog', { name: 'People have signed up' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(resultText()).toBe('Published.'));
+    expect(bodyOf(2)).toEqual({ ...bodyOf(1), emailSignups: true });
+  });
+
   it('(b) publishes one collection with its ids, and the list clears when the drafts go clean', async () => {
     await renderAt('/admin/unpublished');
     pushDrafts({ cmsContent: [block('subtitle')], cmsPages: [{ id: 'home', label: 'Home', status: 'dirty', basedOnRevision: null }] });

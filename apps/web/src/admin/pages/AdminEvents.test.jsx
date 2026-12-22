@@ -10,6 +10,8 @@ const adminErrors = new Map();
 // in which a page is still loading.
 let holdAdminCollections = false;
 let organizer = null;
+// event_private/{id}, as the admin listener gives it; `meeting.push` delivers a newer one.
+const meeting = { stored: null, push: null };
 vi.mock('../adminSource.js', () => ({
   subscribeAdminCollection: (name, onNext, onError) => {
     adminSubscriptions.set(name, onNext);
@@ -18,7 +20,8 @@ vi.mock('../adminSource.js', () => ({
     return () => adminSubscriptions.delete(name);
   },
   subscribeAdminDoc: (path, onNext) => {
-    onNext(organizer);
+    if (path.startsWith('event_private/')) meeting.push = onNext;
+    onNext(path.startsWith('event_private/') ? meeting.stored : organizer);
     return () => {};
   },
 }));
@@ -71,6 +74,12 @@ function response(body) {
   return { ok: true, status: 200, json: async () => body };
 }
 
+function refused(status, error) {
+  return { ok: false, status, json: async () => ({ error }) };
+}
+
+const askAboutEmail = (count, eventId = 'Clinic') => refused(409, { code: 'signup-email-choice', message: 'Choose.', signups: [{ eventId, count }] });
+
 function published(ids) {
   return response({ results: { cmsEvents: { published: ids, skipped: [] } } });
 }
@@ -114,6 +123,7 @@ beforeEach(() => {
   contentSubscriptions.clear();
   holdAdminCollections = false;
   organizer = null;
+  meeting.stored = null;
   currentPath = '';
   globalThis.fetch = vi.fn();
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -232,6 +242,109 @@ describe('the event editor', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).fields).toEqual({ people: [{ name: 'Ada Lin', role: null, organization: null, bio: null, photo: null, links: [] }] });
     expect(bodyOf(0).expected).toEqual({ people: [] });
+  });
+});
+
+describe('sign-ups in the admin', () => {
+  it('saves sign-up and places, and names a number that is not whole', async () => {
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic')], []);
+    const signup = await screen.findByLabelText('People can sign up on the event’s page');
+    expect(screen.queryByLabelText('Places')).toBeNull();
+    fireEvent.click(signup);
+    fireEvent.change(screen.getByLabelText('Places'), { target: { value: 'ten' } });
+    const save = screen.getByRole('button', { name: 'Save', exact: true });
+    fireEvent.click(save);
+    expect(await screen.findByText(/Enter a whole number of 1 or more/)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Places'), { target: { value: '30' } });
+    fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
+    fireEvent.click(save);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).fields).toEqual({ signup: true, capacity: 30 });
+  });
+
+  it('asks before a publish emails people, and sends the answer', async () => {
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic')], [event('Clinic', { status: 'dirty', cancelled: true })]);
+    const publish = await screen.findByRole('button', { name: 'Publish', exact: true });
+    fetch.mockResolvedValueOnce(response({ savedAt: 5 })).mockResolvedValueOnce(askAboutEmail(24));
+    fireEvent.click(publish);
+    let dialog = await screen.findByRole('alertdialog', { name: 'People have signed up' });
+    expect(within(dialog).getByLabelText('Email the 24 people who signed up about this change')).toBeChecked();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Go back' }));
+    expect((await screen.findAllByText(/Nothing was published\./)).length).toBeGreaterThan(0);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    fetch.mockResolvedValueOnce(response({ savedAt: 6 })).mockResolvedValueOnce(askAboutEmail(1)).mockResolvedValueOnce(published(['Clinic']));
+    fireEvent.click(publish);
+    dialog = await screen.findByRole('alertdialog', { name: 'People have signed up' });
+    fireEvent.click(within(dialog).getByLabelText('Email the person who signed up about this change'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByText('Published.')).toBeInTheDocument();
+    expect(endpointOf(4)).toBe('cmsPublish');
+    expect(bodyOf(4)).toEqual({ ...bodyOf(3), emailSignups: false });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('saves the meeting link on its own, against the one it opened', async () => {
+    meeting.stored = { joinUrl: 'https://meet.example.org/a', joinNotes: null, revision: 'aaaaaaaaaaaaaaaa' };
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic')], []);
+    const section = await screen.findByRole('region', { name: 'Meeting link' });
+    const link = within(section).getByLabelText('Link');
+    expect(link).toHaveValue('https://meet.example.org/a');
+    const save = within(section).getByRole('button', { name: 'Save meeting details' });
+    fireEvent.change(link, { target: { value: 'meet' } });
+    fireEvent.click(save);
+    expect(within(section).getByText('Start the link with http:// or https://.')).toBeInTheDocument();
+    expect(link).toHaveFocus();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.change(link, { target: { value: 'https://meet.example.org/b' } });
+    // Someone else saves: the typed link stays, and the server decides.
+    act(() => meeting.push({ joinUrl: 'https://meet.example.org/c', joinNotes: null, revision: 'cccccccccccccccc' }));
+    expect(link).toHaveValue('https://meet.example.org/b');
+    fetch.mockResolvedValueOnce(askAboutEmail(2)).mockResolvedValueOnce(response({ joinUrl: 'https://meet.example.org/b', joinNotes: null, revision: 'bbbbbbbbbbbbbbbb' }));
+    fireEvent.click(save);
+    fireEvent.click(save);
+    const dialog = await screen.findByRole('alertdialog', { name: 'People have signed up' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save meeting details' }));
+    expect(await within(section).findByText('Meeting details saved.')).toBeInTheDocument();
+    expect(endpointOf(1)).toBe('saveEventMeeting');
+    expect(bodyOf(1)).toEqual({ eventId: 'Clinic', joinUrl: 'https://meet.example.org/b', joinNotes: '', expectedRevision: 'aaaaaaaaaaaaaaaa', emailSignups: true });
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+  });
+
+  it('says why an event with sign-ups cannot be deleted', async () => {
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic')], []);
+    // The open question reads the version history first.
+    fetch.mockResolvedValueOnce(response({ entries: [] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete this event' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    fetch.mockResolvedValueOnce(refused(409, { code: 'has-signups', message: 'People signed up for this event.' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this event' }));
+    expect(await screen.findByText('People signed up for this event.')).toBeInTheDocument();
+  });
+
+  it('shows who signed up, and deletes one person once', async () => {
+    const person = (id, name, status = 'registered') => ({ id, name, email: `${id}@example.org`, status, registeredAt: '2026-12-01T15:00:00.000Z', cancelledAt: null });
+    fetch.mockResolvedValueOnce(response({ signups: [person('a', 'Ada Lin'), person('b', 'Bo Reyes'), person('c', 'Cy Park', 'cancelled')] }));
+    await renderAt('/admin/events/Clinic/signups');
+    await pushEvents([event('Clinic', { capacity: 30 })], []);
+    expect(await screen.findByRole('heading', { name: 'Clinic: 2 of 30 places taken' })).toBeInTheDocument();
+    expect([endpointOf(0), bodyOf(0)]).toEqual(['getEventSignups', { eventId: 'Clinic' }]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete Ada Lin' })[0]);
+    fetch.mockResolvedValueOnce(response({ ok: true }));
+    const confirm = screen.getByRole('button', { name: 'Delete this person' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    expect(await screen.findByText('Ada Lin was deleted from the list.')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(bodyOf(1)).toEqual({ eventId: 'Clinic', signupId: 'a' });
+    expect(screen.getByRole('heading', { name: 'Clinic: 1 of 30 places taken' })).toBeInTheDocument();
+    expect(document.activeElement).toContainElement(screen.getByText('Ada Lin was deleted from the list.'));
   });
 });
 

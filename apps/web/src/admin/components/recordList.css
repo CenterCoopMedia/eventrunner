@@ -267,6 +267,8 @@
   .admin-record-list__cards li[data-selected] { background: rgb(var(--admin-action-soft-rgb)); }
   /* A one-line card still opens from a full control-height target. */
   .admin-record-list__cards .admin-record-list__open { min-height: var(--admin-control-height); }
+  /* An open question takes a row of its own, so the card keeps its width. */
+  .admin-record-list__cards li > span:last-child:has(section) { grid-column: 1 / -1; }
   /* Two or more actions take their own line under the record, so they never
      squeeze its name and status into a narrow column. */
   .admin-record-list__cards li > span:last-child:has(> :nth-child(2)) {
