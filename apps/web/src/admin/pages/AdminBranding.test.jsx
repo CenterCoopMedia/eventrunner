@@ -1384,6 +1384,22 @@ describe('publishing the theme', () => {
     expect(screen.getByText('Published. The new style is live.')).toBeInTheDocument();
   });
 
+  it('says an Undo was refused, also when the form was edited while it ran', async () => {
+    await renderBranding(PRESET_THEME);
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    const undo = await screen.findByRole('button', { name: 'Undo publish' });
+    let refuse;
+    fetch.mockReturnValueOnce(new Promise((resolve) => { refuse = () => resolve(errorResponse(409, 'edit-conflict', 'Someone else changed this.')); }));
+    fireEvent.click(undo);
+    fireEvent.change(getByLabelText('Logo description'), { target: { value: 'My description' } });
+    expect(screen.getByText('Undoing your change…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Publish the theme' })).toBeDisabled();
+    await act(async () => refuse());
+    expect(await screen.findByText('Someone else changed this after your save, so Undo changed nothing.')).toBeInTheDocument();
+    expect(getByLabelText('Logo description')).toHaveValue('My description');
+  });
+
   // Issue #24: each slot is an ImagePicker over the branding/ namespace. The
   // path stays editable by hand, because the four placeholders init seeds
   // have no library row.

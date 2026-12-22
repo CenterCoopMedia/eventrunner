@@ -70,7 +70,8 @@ export default function AdminBadgeSettings() {
   const [categories, setCategories] = useState(() => toForm(badges));
   const [error, setError] = useState(null);
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
-  // The last save, with its Undo. It shows until the set is edited again.
+  // The last save, with its Undo. It shows until the set is edited again;
+  // once Undo is pressed it stays, so a refusal is always said.
   const [outcome, setOutcome] = useState(null);
   const saveCount = useRef(0);
   const errorRef = useRef(null);
@@ -179,7 +180,7 @@ export default function AdminBadgeSettings() {
   function discard() {
     setCategories(saved);
     setError(null);
-    setOutcome(null);
+    setOutcome((current) => (current?.pressed ? current : null));
     showToast('Changes discarded.');
   }
 
@@ -212,8 +213,9 @@ export default function AdminBadgeSettings() {
       saveCount.current += 1;
       setOutcome({
         key: saveCount.current,
-        sets: [sent, prior],
+        set: sent,
         undo: async () => {
+          setOutcome((current) => (current ? { ...current, pressed: true } : current));
           const back = { ...doc, ...toPayload(prior) };
           await call('updateBadges', { badges: back, expected: doc });
           edit.adopt(back);
@@ -243,7 +245,7 @@ export default function AdminBadgeSettings() {
 
       {/* One sentence from the first frame, so a save result never moves the work. */}
       <p className="admin-settings-status admin-settings-status--undo" role="status">
-        {outcome?.sets.includes(categories) ? (
+        {outcome && (outcome.pressed || outcome.set === categories) ? (
           <SavedUndo key={outcome.key} inline message="Saved. Attendees see the new set immediately."
             undo={outcome.undo} undone="Undone. Attendees see the earlier set again." />
         ) : <span>Changes reach attendee profiles as soon as you save them.</span>}

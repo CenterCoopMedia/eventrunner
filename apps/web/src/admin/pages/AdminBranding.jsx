@@ -663,7 +663,8 @@ export default function AdminBranding() {
   const [heroEdit, setHeroEdit] = useState({ dirty: false, busy: false });
   const leaveGuard = useUnsavedNavigation(heroEdit.dirty || heroEdit.busy, { blocked: saving || heroEdit.busy });
   const [status, setStatus] = useState('');
-  // The last publish, with its Undo. An edit after it takes the Undo away.
+  // The last publish, with its Undo. An edit after it takes the Undo away,
+  // but once Undo is pressed its line stays, so a refusal is always said.
   const [outcome, setOutcome] = useState(null);
   const [undoing, setUndoing] = useState(false);
   const publishCount = useRef(0);
@@ -855,7 +856,6 @@ export default function AdminBranding() {
       setOutcome({
         key: publishCount.current,
         form: committed,
-        edited: PUBLISHED,
         // No Undo to an unset theme, or to one Publish would refuse.
         undo: expected && findThemeContrastFailures(expected).length === 0
           ? () => undoPublish({ sent: theme, sentForm: committed, prior: expected }) : undefined,
@@ -876,21 +876,16 @@ export default function AdminBranding() {
   async function undoPublish({ sent, sentForm, prior }) {
     const previous = latest.current.storedTheme;
     setUndoing(true);
+    setOutcome((current) => (current ? { ...current, pressed: true } : current));
     try {
       await call('updateTheme', { theme: prior, expected: sent });
     } finally {
       setUndoing(false);
     }
     adoptTheme(prior);
-    if (latest.current.form !== sentForm) {
-      // An edit typed while the Undo ran stays on screen.
-      setOutcome(null);
-      setStatus(UNDONE);
-      return;
-    }
-    const restored = reseedFromTheme(prior);
-    setPublished({ previous, doc: toThemeDoc(restored) });
-    setOutcome((current) => (current ? { ...current, form: restored, edited: UNDONE } : current));
+    // An edit typed while the Undo ran stays on screen.
+    if (latest.current.form !== sentForm) return;
+    setPublished({ previous, doc: toThemeDoc(reseedFromTheme(prior)) });
   }
 
   // Theme fields only: the homepage image editor on this page keeps its own
@@ -949,9 +944,9 @@ export default function AdminBranding() {
       <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The theme was not published" />
       {/* One sentence from the first frame, so a result never moves the page. */}
       <p className="admin-settings-status admin-settings-status--undo" role="status">
-        {outcome?.form === form ? (
+        {outcome && (outcome.pressed || outcome.form === form) ? (
           <SavedUndo key={outcome.key} inline label="Undo publish" message={PUBLISHED} undo={outcome.undo} undone={UNDONE} />
-        ) : <span>{status || outcome?.edited || 'Publishing changes the look of the public site at once.'}</span>}
+        ) : <span>{status || (outcome && PUBLISHED) || 'Publishing changes the look of the public site at once.'}</span>}
       </p>
       {contrastFailures.length > 0 ? (
         <Notice
