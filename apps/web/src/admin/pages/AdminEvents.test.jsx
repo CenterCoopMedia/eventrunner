@@ -164,6 +164,37 @@ describe('the event editor', () => {
     expect(screen.queryByText('No such event')).toBeNull();
   });
 
+  it('moves an unpublished event to a new address, and keeps a published one where it is', async () => {
+    const draft = event('clinic', { title: 'Clinic', eventType: 'Brown bag', status: 'dirty', updatedAt: { toMillis: () => 1_800_000_000_000 } });
+    await renderAt('/admin/events/clinic');
+    await pushEvents([], [draft, event('taken', { status: 'dirty' })]);
+    const address = await screen.findByLabelText('Page address');
+    expect(address).toHaveValue('clinic');
+    const types = [...document.getElementById(screen.getByLabelText('Type').getAttribute('list')).children].map((option) => option.value);
+    expect(types).toEqual(['Webinar', 'Workshop', 'Press briefing', 'Conference', 'Brown bag']);
+    const save = screen.getByRole('button', { name: 'Save', exact: true });
+    fireEvent.change(address, { target: { value: 'taken' } });
+    fireEvent.click(save);
+    expect(await screen.findByText('Another event already uses this address.')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.change(address, { target: { value: 'clinic-day' } });
+    let answer;
+    fetch.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    fireEvent.click(save);
+    fireEvent.click(save);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0)).toEqual({ collection: 'cmsEvents', docId: 'clinic', fields: { title: 'Clinic' }, expected: { title: 'Clinic' }, moveTo: 'clinic-day' });
+    // The list hears about the move before the save answers.
+    await pushEvents([], [{ ...draft, id: 'clinic-day' }]);
+    expect(screen.queryByText('No such event')).toBeNull();
+    await act(async () => answer(response({ docId: 'clinic-day', savedAt: 1_800_000_000_500 })));
+    await waitFor(() => expect(currentPath).toBe('/admin/events/clinic-day'));
+    expect(screen.getByLabelText('Page address')).toHaveValue('clinic-day');
+    expect(screen.getByText('Draft saved. It is not live until you publish it.')).toBeInTheDocument();
+    await pushEvents([event('clinic-day')], []);
+    expect(screen.queryByLabelText('Page address')).toBeNull();
+  });
+
   it('refuses to publish without a date, and still saves the draft', async () => {
     await renderAt('/admin/events/new/event');
     await screen.findByRole('heading', { level: 2, name: 'New event' });
@@ -210,13 +241,13 @@ describe('the organizer profile', () => {
     await renderAt('/admin/events/organizer/profile');
     const panel = await screen.findByRole('dialog', { name: 'Organizer profile' });
     fireEvent.change(within(panel).getByLabelText('Name'), { target: { value: '' } });
-    fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save and publish' }));
     expect(await within(panel).findByText('Enter a name.')).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
     fireEvent.change(within(panel).getByLabelText('Name'), { target: { value: 'Example Press Club' } });
     fetch.mockResolvedValueOnce(response({ docPath: 'config/organizer' }));
-    fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
-    expect(await within(panel).findByText('Saved. The site shows it within a minute.')).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save and publish' }));
+    expect(await within(panel).findByText('Published. The site shows it within a minute.')).toBeInTheDocument();
     expect(endpointOf(0)).toBe('updateOrganizer');
     expect(bodyOf(0).organizer).toEqual({ name: 'Example Press Club', logo: null, summary: null, description: null, website: null, links: [], contactEmail: null });
     expect(bodyOf(0).expected.name).toBe('Press Club');
@@ -227,7 +258,7 @@ describe('the organizer profile', () => {
     const panel = await screen.findByRole('dialog', { name: 'Organizer profile' });
     fireEvent.change(await within(panel).findByLabelText('Name'), { target: { value: 'Press Club' } });
     fetch.mockResolvedValueOnce(response({ docPath: 'config/organizer' }));
-    fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save and publish' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     // Empty: the server compares every stored field with nothing.
     expect(bodyOf(0).expected).toEqual({});

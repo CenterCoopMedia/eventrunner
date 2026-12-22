@@ -8,7 +8,9 @@ const { mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../co
  *
  *   cmsCreateContent  admin POST — new draft; 409 if the doc exists
  *   cmsUpdateContent  admin POST — merge onto the draft (forking one from
- *                     the live doc if only that exists); DRAFTS ONLY
+ *                     the live doc if only that exists); DRAFTS ONLY.
+ *                     `moveTo` gives a small event that was never published
+ *                     another address
  *   cmsDeleteContent  admin POST — removes live + draft in one transaction
  *   cmsMoveContent    admin POST — recovers and publishes a block
  *   cmsMoveContentAsDraft admin POST — recovers a block as a dirty draft
@@ -457,6 +459,15 @@ function checkSmallEventFields({ collection, fields }) {
   return verdict;
 }
 
+/** Whether a stored small event already has every one of these values. */
+function alreadyHolds(stored, fields) {
+  if (Object.keys(fields).length === 0) return false;
+  const clean = (source) => JSON.stringify(checkSmallEventFields({ collection: SMALL_EVENTS_COLLECTION, fields: source }).fields);
+  const current = contentFieldsOf(stored);
+  const merged = clean({ ...current, ...fields });
+  return merged !== undefined && merged === clean(current);
+}
+
 /** The refusal for a new document id that cannot be its page address, or null. */
 function pageAddressError(collection, docId) {
   if (collection === ORGANIZATIONS_COLLECTION) return organizationSlugError(docId);
@@ -656,6 +667,15 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
     }
 
     const { collection, docId, extraFields } = target;
+    // The id of a small event is its page address, so a new address moves the
+    // draft. Nothing points at the event before its first publish.
+    const moveTo = req.body?.moveTo;
+    if (moveTo !== undefined) {
+      const refusal = collection === SMALL_EVENTS_COLLECTION ? smallEventSlugError(moveTo) : 'moveTo: only an event has an address to change';
+      if (refusal) return badRequest(res, refusal);
+    }
+    const moving = moveTo !== undefined && moveTo !== docId;
+    const savedId = moving ? moveTo : docId;
 
     // ONE transaction: the merge base, the speaker-reference reads, and the
     // draft write (see checkSpeakerReferences).
@@ -663,8 +683,20 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
     let savedAt;
     try {
       docPath = await db.runTransaction(async (tx) => {
-        const draftSnap = await tx.get(db.collection(draftCollectionFor(collection)).doc(docId));
+        const draftRef = db.collection(draftCollectionFor(collection)).doc(docId);
+        const draftSnap = await tx.get(draftRef);
         let stored;
+        if (moving && !draftSnap.exists) {
+          // The same request again, after it moved the draft.
+          const moved = (await tx.get(db.collection(draftCollectionFor(collection)).doc(moveTo))).data();
+          if (moved?.updatedBy === actor.email && alreadyHolds(moved, checked.fields)) {
+            savedAt = draftStamp(moved);
+            return null;
+          }
+        }
+        if (moving && (await tx.get(db.collection(collection).doc(docId))).exists) {
+          throw new RequestError(409, 'address-locked', 'slug: this event is published, so its address cannot change');
+        }
         if (draftSnap.exists) {
           stored = draftSnap.data();
           if (reviewedAt !== undefined && draftStamp(stored) !== reviewedAt) {
@@ -779,13 +811,15 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           db,
           tx,
           collection,
-          docId,
+          docId: savedId,
           fields: structure.fields,
-          visible: typeof req.body?.visible === 'boolean' ? req.body.visible : undefined,
+          visible: typeof req.body?.visible === 'boolean' ? req.body.visible : moving ? ownVisible(stored) : undefined,
           actor,
           now,
+          ...(moving ? { createOnly: true, rejectLive: true, replacesDirtyDraft: stored.status === 'dirty' } : {}),
         });
         // After writeDraft: a Firestore transaction refuses a read after a write.
+        if (moving) tx.delete(draftRef);
         if (heroLock) tx.set(heroLock.ref, heroLock.data);
         savedAt = written.savedAt;
         return written.docPath;
@@ -798,10 +832,18 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           ? notFound(res, message)
           : sendError(res, status, code, message);
       }
+      if (moving && isAlreadyExistsError(err)) {
+        return sendError(res, 409, 'already-exists', alreadyExistsMessage(collection, moveTo));
+      }
       throw err;
     }
-    await logAdminAction({ db, action: 'cms-update-content', docPath, actor, now, log });
-    res.status(200).json({ docPath, docId, status: 'dirty', savedAt });
+    if (docPath) {
+      await logAdminAction({
+        db, action: 'cms-update-content', docPath, actor, now, log,
+        ...(moving ? { details: { from: `${draftCollectionFor(collection)}/${docId}` } } : {}),
+      });
+    }
+    res.status(200).json({ docPath: docPath ?? `${draftCollectionFor(collection)}/${savedId}`, docId: savedId, status: 'dirty', savedAt });
   };
 }
 

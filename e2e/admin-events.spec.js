@@ -68,15 +68,32 @@ test.describe.serial('the events admin', () => {
   test('the organizer profile saves straight to the site', async ({ page }) => {
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/events');
-    await page.getByRole('link', { name: 'Edit organizer profile' }).click();
+    const heading = page.getByRole('heading', { level: 1, name: 'Events' });
+    const top = async () => (await heading.boundingBox()).y;
+    const edit = page.getByRole('link', { name: 'Edit organizer profile' });
+    await expect(edit).toBeVisible();
+    // The tour stands above the page on a first visit; a drawer hides it and keeps its room.
+    const endTour = page.getByRole('button', { name: 'End tour' });
+    await expect(endTour).toBeVisible();
+    const withTour = await top();
+    await edit.click();
     const panel = page.getByRole('dialog', { name: 'Organizer profile' });
+    await expect(panel).toBeVisible();
+    expect(await top()).toBe(withTour);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await endTour.click();
+    const withoutTour = await top();
+    await edit.click();
+    await expect(panel).toBeVisible();
+    expect(await top()).toBe(withoutTour);
     await panel.getByLabel('Name', { exact: true }).fill('E2E Press Club');
     await panel.getByRole('button', { name: 'Add a link' }).click();
     await expect(panel.getByLabel('Link 1 label')).toBeFocused();
     await page.keyboard.type('Newsletter');
     await panel.getByLabel('Link 1 address').fill('https://club.example.org/news');
-    await panel.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(panel.getByText('Saved. The site shows it within a minute.')).toBeVisible();
+    await panel.getByRole('button', { name: 'Save and publish' }).click();
+    await expect(panel.getByText('Published. The site shows it within a minute.')).toBeVisible();
     await page.screenshot({ path: `${EVIDENCE}/events-profile-1440.png` });
     expect((await doc('config/organizer').get()).data()).toMatchObject({ name: 'E2E Press Club', links: [{ label: 'Newsletter', url: 'https://club.example.org/news' }] });
   });

@@ -74,7 +74,7 @@ export default function AdminEventsList({ creating = false, profile = false }) {
   const addLink = <Link to="/admin/events/new/event" state={{ keepScroll: true }} className={primaryButtonClass}>Add an event</Link>;
   const statusCell = (row) => (
     <span className="flex flex-wrap items-center gap-2xs">
-      {row.state.id === 'live' ? <span className="sr-only">{row.state.label}</span> : <RecordState state={row.state} />}
+      <RecordState state={row.state} />
       {row.current.cancelled ? <StatusBadge tone="neutral">Cancelled</StatusBadge> : null}
       {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
       {isOver(row.current) ? <StatusBadge tone="neutral">Past</StatusBadge> : null}
@@ -95,7 +95,6 @@ export default function AdminEventsList({ creating = false, profile = false }) {
     <div className="flex flex-col gap-md">
       <AdminPageHeader
         title="Events"
-        identifiers={`${rows.length} ${rows.length === 1 ? 'event' : 'events'}`}
         description="The home page shows the events ahead, then the past ones. The next flagship event fills the top until its last day ends."
         actions={(
           <>

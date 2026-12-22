@@ -505,6 +505,41 @@ test('a save that names the draft it saw is refused when that draft changed', as
   assert.equal((await save(unseen, 'now'))[0], 400);
 });
 
+test('an event that was never published moves to a new address once', async () => {
+  const draft = { title: 'Clinic', description: null, visible: false, status: 'dirty', basedOnRevision: null, updatedAt: new Date(1) };
+  const move = async (db, body = {}) => {
+    const res = fakeRes();
+    await createCmsUpdateContentHandler(deps(db))(req({
+      body: { collection: 'cmsEvents', docId: 'clinic', fields: { title: ' Clinic day ' }, expected: { title: 'Clinic' }, moveTo: 'clinic-day', ...body }, rawBody: true,
+    }), res);
+    return res;
+  };
+  const db = makeFakeDb({ 'cmsEvents_drafts/clinic': draft, 'cmsEvents_drafts/taken': { ...draft, title: 'Other' } });
+  const both = await Promise.all([move(db), move(db)]);
+  const again = await move(db);
+  assert.deepEqual([...both, again].map((res) => [res.statusCode, res.body.docId, res.body.savedAt]), Array(3).fill([200, 'clinic-day', both[0].body.savedAt]));
+  assert.equal(db.read('cmsEvents_drafts', 'clinic'), undefined);
+  assert.deepEqual([db.read('cmsEvents_drafts', 'clinic-day').title, db.read('cmsEvents_drafts', 'clinic-day').visible], ['Clinic day', false]);
+  assert.equal(db.ids('admin_logs').length, 1);
+  assert.deepEqual(db.read('admin_logs', db.ids('admin_logs')[0]).details, { from: 'cmsEvents_drafts/clinic' });
+
+  const taken = await move(db, { docId: 'clinic-day', fields: { title: 'Clinic day' }, expected: undefined, moveTo: 'taken' });
+  assert.deepEqual([taken.statusCode, taken.body.error.message], [409, 'slug: another event already uses "taken"']);
+  assert.equal(db.read('cmsEvents_drafts', 'taken').title, 'Other');
+  assert.equal((await move(db, { docId: 'clinic-day', moveTo: 'Not An Address' })).statusCode, 400);
+  assert.equal((await move(db, { collection: 'cmsTimeline', docId: 'entry' })).statusCode, 400);
+});
+
+test('a published event keeps its address', async () => {
+  const db = makeFakeDb({ 'cmsEvents/clinic': { title: 'Clinic', visible: true, revision: 1 } });
+  const res = fakeRes();
+  await createCmsUpdateContentHandler(deps(db))(req({
+    body: { collection: 'cmsEvents', docId: 'clinic', fields: { title: 'Clinic' }, moveTo: 'clinic-day' }, rawBody: true,
+  }), res);
+  assert.deepEqual([res.statusCode, res.body.error.code], [409, 'address-locked']);
+  assert.equal(db.read('cmsEvents_drafts', 'clinic-day'), undefined);
+});
+
 test('an unrelated session edit preserves valid legacy 12-hour clocks', async () => {
   const db = makeFakeDb({
     'cmsSchedule_drafts/legacy': {

@@ -92,8 +92,8 @@ export default function AdminOrganizerProfile() {
       adopt(organizer);
       edit.clear();
       setEditor((current) => ({ form: same(current.form, form) ? toForm(organizer) : current.form, saved: toForm(organizer) }));
-      setStatus('Saved. The site shows it within a minute.');
-      showToast('Organizer profile saved.', { announce: false });
+      setStatus('Published. The site shows it within a minute.');
+      showToast('Organizer profile published.', { announce: false });
     } catch (err) {
       if (edit.capture(err) || capture(err)) return;
       setError(contentError(err, { labels: LABELS }));
@@ -111,10 +111,9 @@ export default function AdminOrganizerProfile() {
       status={unsaved ? <UnsavedEditBadge /> : null}
       footer={(
         <>
-          {status || error ? <EditorActionFeedback unsaved={unsaved} status={status} error={error} />
-            : <span className="text-admin-sm text-admin-ink-secondary">A save shows on the site at once.</span>}
+          {status || error ? <EditorActionFeedback unsaved={unsaved} status={status} error={error} /> : null}
           <button type="submit" form={formId} className={`${primaryButtonClass} ms-auto self-end`} disabled={saving || !form} aria-busy={action !== null || undefined}>
-            <BusyLabel busy={action !== null} pending="Saving profile…">Save</BusyLabel>
+            <BusyLabel busy={action !== null} pending="Publishing profile…">Save and publish</BusyLabel>
           </button>
         </>
       )}

@@ -1,6 +1,7 @@
 // The event editor (#685): create or edit one event of an organization site
 // through the generic content endpoints, and publish it with cmsPublish. The
-// id is the event's page address, so it is chosen once, on the create.
+// id is the event's page address, so a new address moves the draft, and the
+// first publish fixes it.
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { EVENTS_PATH } from 'shared/smallEvent';
@@ -39,6 +40,7 @@ const FORMATS = [
   { value: 'in_person', label: 'In person' },
   { value: 'hybrid', label: 'In person and online' },
 ];
+const TYPES = ['Webinar', 'Workshop', 'Press briefing', 'Conference'];
 const LABELS = {
   slug: 'Page address', title: 'Title', subtitle: 'Summary', eventType: 'Type', linkUrl: 'Event site', timezone: 'Time zone',
   startsAt: 'Start', endsAt: 'End', format: 'Format', venueName: 'Venue', venueAddress: 'Venue address', description: 'Description',
@@ -66,15 +68,16 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
   const { eventConfig } = useEventConfig();
-  const { ready, error: listenerError, findRow } = events;
+  const { rows, ready, error: listenerError, findRow } = events;
   const formId = useId();
   const [{ form, savedForm }, setEditor] = useState(() => {
     const blank = smallEventForm(null, eventConfig.timezone);
     return { form: blank, savedForm: blank };
   });
-  // null while the address follows the title.
+  // null while the address is the stored one, or follows the title of a new event.
   const [typedSlug, setTypedSlug] = useState(null);
-  const [createdId, setCreatedId] = useState(null);
+  // The id a save gave this event, until the route has it (null for a new event).
+  const [given, setGiven] = useState(null);
   const [touched, setTouched] = useState(() => new Set());
   // 'draft' or 'publish' once that press was refused; publishing asks for more.
   const [attempted, setAttempted] = useState(null);
@@ -95,9 +98,12 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const editorRef = useRef(null);
   editorRef.current = { form, savedForm, conflict: editConflict.conflict };
 
-  const creating = mode === 'create' && !createdId;
-  const slug = typedSlug ?? generateSlug(form.title).slice(0, 80).replace(/-$/, '');
-  const docId = mode === 'edit' ? eventId : (createdId ?? slug);
+  const givenId = given && (given.route === eventId || given.id === eventId) ? given.id : null;
+  const creating = mode === 'create' && !givenId;
+  const storedId = givenId ?? eventId;
+  const slug = typedSlug ?? storedId ?? generateSlug(form.title).slice(0, 80).replace(/-$/, '');
+  const docId = storedId ?? slug;
+  const moving = !creating && slug !== docId;
   const row = creating ? null : findRow(docId);
   // One save state for the whole create: its id changes while the title is typed.
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed, offline, isCurrentRecord } = useAdminSaveState(null, mode === 'edit' ? eventId : 'new');
@@ -135,7 +141,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   useFocusFirstError(formRef, focusRequest);
 
   const errorsFor = (publish) => {
-    const errors = smallEventFormErrors(form, { slug: creating ? slug : null, taken: (id) => Boolean(findRow(id)), publish });
+    const errors = smallEventFormErrors(form, { slug: creating || moving ? slug : null, taken: (id) => Boolean(findRow(id)), publish });
     for (const [field, problem] of Object.entries(timeProblems)) if (problem) errors.set(field, problem);
     return errors;
   };
@@ -146,8 +152,9 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     return (attempted || touched.has(top) ? localErrors.get(field) : undefined) ?? serverErrors.get(field);
   };
   const editedFields = changedSmallEventFields(form, savedForm);
-  const missing = mode === 'edit' && createdId !== docId && ready && !row;
-  const unsaved = !missing && (editedFields.size > 0 || (creating && typedSlug !== null));
+  // While a new address is saved, the list can lose the old one first.
+  const missing = mode === 'edit' && !givenId && ready && !row && !saving;
+  const unsaved = !missing && (editedFields.size > 0 || moving || (creating && typedSlug !== null));
   const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
   const close = () => leaveGuard.leave(LIST, { state: { keepScroll: true } });
   useCommandRecent(row?.current?.title);
@@ -175,15 +182,18 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     const fields = creating ? values : Object.fromEntries(Object.entries(values).filter(([key]) => editedFields.has(key)));
     const body = { collection: COLLECTION, docId, fields };
     if (creating || editedFields.has('visible')) body.visible = form.visible;
+    // The title goes with a new address, so the server knows a repeat of this save.
+    if (moving) {
+      fields.title = values.title;
+      body.moveTo = slug;
+    }
     let stage = 'save';
     try {
       let saved;
       if (creating) {
         saved = await call('cmsCreateContent', body);
         if (isCurrentRecord()) {
-          adoptedRef.current = docId;
           observedRef.current = form;
-          setCreatedId(docId);
         }
       } else {
         editConflict.refuseReverts(fields, row?.current);
@@ -195,6 +205,11 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       }
       savedAtRef.current = saved?.savedAt ?? null;
       if (isCurrentRecord()) {
+        if (creating || moving) {
+          adoptedRef.current = slug;
+          setGiven({ route: eventId, id: slug });
+          setTypedSlug(null);
+        }
         if (creating) adopt(fields);
         else {
           merge(fields);
@@ -205,21 +220,20 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
         stage = 'publish';
-        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [docId], reviewedAt: savedStamp(COLLECTION, docId, saved) });
-        const verdict = summarizePublish(response, COLLECTION, [docId], 'events');
+        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [slug], reviewedAt: savedStamp(COLLECTION, slug, saved) });
+        const verdict = summarizePublish(response, COLLECTION, [slug], 'events');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
         message = 'Published.';
       }
       if (!isCurrentRecord()) return;
       setStatus(message);
-      if (mode === 'create') {
-        showToast(message, { announce: false });
-        navigate(`${LIST}/${docId}`, { replace: true, state: { keepScroll: true } });
-      }
+      if (mode === 'create') showToast(message, { announce: false });
+      if (slug !== eventId) navigate(`${LIST}/${slug}`, { replace: true, state: { keepScroll: true } });
     } catch (err) {
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
       if (editConflict.capture(err)) return;
+      if (stage === 'publish' && mode === 'edit' && moving) navigate(`${LIST}/${slug}`, { replace: true, state: { keepScroll: true } });
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, labels: LABELS }));
     } finally {
@@ -257,6 +271,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     );
   }
 
+  const types = [...new Set([...TYPES, ...rows.map((item) => item.current.eventType?.trim()).filter(Boolean)])];
   const inPerson = form.format !== 'online';
   const time = (key, onChange) => (
     <EventDateTimeField label={LABELS[key]} value={form[key]} timeZone={form.timezone} onChange={onChange} onProblemChange={timeProblem(key)}
@@ -271,7 +286,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       leaveGuard={leaveGuard} onPublish={() => save({ publish: true })} onClose={close}
     >
       <form id={formId} ref={formRef} className="flex flex-col gap-md" noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
-        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? LIST : '.'} unconfirmed={unconfirmed} offline={offline} />
+        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={slug === eventId ? '.' : LIST} unconfirmed={unconfirmed} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
         <EditConflictNotice conflict={editConflict.conflict} latest={row?.current} labels={LABELS} busy={saving}
           onSaveMine={() => { editConflict.overrule(row?.current); save({ publish: lastPublishRef.current }); }}
@@ -279,21 +294,23 @@ export default function AdminEventEditor({ mode, eventId, events }) {
             const latest = smallEventForm(row?.current);
             observedRef.current = latest;
             setEditor({ form: latest, savedForm: latest });
+            setTypedSlug(null);
             adopt(row?.current);
           }} />
 
         <TextField {...field('title')} required />
-        {creating ? (
-          <TextField label={LABELS.slug} hint={`The page is at ${EVENTS_PATH}/${slug || 'address'}. The address cannot change after the first save.`} autoComplete="off"
+        {creating || !row?.live ? (
+          <TextField label={LABELS.slug} hint={`The page is at ${EVENTS_PATH}/${slug || 'address'}. The address cannot change after the event is first published.`} autoComplete="off"
             value={slug} onChange={(value) => { setTypedSlug(value); setTouched((current) => new Set(current).add('slug')); }} error={errorFor('slug')} required />
         ) : null}
         <TextField {...field('subtitle')} hint="One sentence, shown under the title in the list." />
-        <TextField {...field('eventType')} width="sm" hint="For example Webinar, Workshop or Conference." />
-        <TextField {...field('linkUrl')} inputMode="url" hint="Only for an event with a site of its own, such as a conference. The list then links there, and the event has no page here." />
+        <TextField {...field('eventType')} width="sm" hint="Choose a type or write your own." list={`${formId}-types`} />
+        <datalist id={`${formId}-types`}>{types.map((type) => <option key={type} value={type} />)}</datalist>
 
         <TimeZoneField label={LABELS.timezone} value={form.timezone} onChange={set('timezone')} error={errorFor('timezone')} />
         {time('startsAt', (value) => patch('startsAt', (current) => withStart(current, value)))}
         {time('endsAt', set('endsAt'))}
+        <TextField {...field('linkUrl')} inputMode="url" hint="Only for an event with a site of its own, such as a conference. The list then links there, and the event has no page here." />
         <SelectField {...field('format')} options={FORMATS} width="sm" />
         {inPerson ? <TextField {...field('venueName')} /> : null}
         {inPerson ? <TextAreaField {...field('venueAddress')} rows={2} /> : null}
