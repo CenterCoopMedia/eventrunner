@@ -101,7 +101,7 @@
      transition is publicControls.css's). The site style sets the shadow at
      rest through --offset-shadow-x, --offset-shadow-y and
      --offset-shadow-color. */
-  [data-movement][data-buttons='offset'] .public-action:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active {
+  [data-movement][data-buttons='offset'] .public-action:not(:where(.segmented__option)):not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active {
     transform: translate(2px, 2px);
     box-shadow: 1px 1px 0 var(--offset-shadow-color, rgb(var(--color-text-primary-rgb)));
   }
@@ -116,7 +116,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-  [data-movement][data-buttons='offset'] .public-action:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):hover {
+  [data-movement][data-buttons='offset'] .public-action:not(:where(.segmented__option)):not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):hover {
     transform: translate(-2px, -2px);
     box-shadow: calc(var(--offset-shadow-x, 3px) + 2px) calc(var(--offset-shadow-y, 3px) + 2px) 0 var(--offset-shadow-color, rgb(var(--color-text-primary-rgb)));
   }
