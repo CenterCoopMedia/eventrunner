@@ -28,7 +28,7 @@ const STRANGER_EMAIL = 'e2e-stats-stranger@example.test';
 const TICKET_STATUSES = ['valid', 'refunded', 'cancelled', 'pending_info'];
 const REGISTRATION_STATUSES = ['pending', 'ticketed', 'approved', 'revoked'];
 const SPEAKER_STATUSES = ['draft', 'invited', 'accepted', 'approved', 'removed'];
-const PUBLISHABLE_COLLECTIONS = ['cmsContent', 'cmsSchedule', 'cmsOrganizations', 'cmsTimeline', 'cmsUpdates', 'cmsPages'];
+const PUBLISHABLE_COLLECTIONS = ['cmsContent', 'cmsSchedule', 'cmsOrganizations', 'cmsTimeline', 'cmsUpdates', 'cmsPages', 'cmsEvents'];
 
 /** Every document in a collection, read whole, and the ones `predicate` keeps. */
 async function countDocs(collection, predicate = () => true) {

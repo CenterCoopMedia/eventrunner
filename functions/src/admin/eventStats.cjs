@@ -10,7 +10,7 @@
  * the collection totals. The unclaimed paid-ticket count joins admission,
  * payment and account records on the server through the staff read.
  *
- * The thirty-five counts each use a whole collection or `==` filters only,
+ * The thirty-seven counts each use a whole collection or `==` filters only,
  * so the single-field indexes Firestore keeps by default serve every one
  * and firestore.indexes.json does not change:
  *
@@ -20,7 +20,7 @@
  *   speakers       total, one per SPEAKER_STATUSES                                 6
  *   content        per PUBLISHABLE_COLLECTIONS: live `visible == true` (what the
  *                  rules serve publicly) and draft `status == 'dirty'` (the
- *                  predicate cms/store.cjs listDirty uses)                         12
+ *                  predicate cms/store.cjs listDirty uses)                         14
  *
  * The status keys come from the shared constants, so a status added there is
  * counted here with no second list to keep in step. A total is the whole

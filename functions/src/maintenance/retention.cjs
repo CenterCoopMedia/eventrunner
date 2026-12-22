@@ -119,6 +119,8 @@ const COLLECTIONS = Object.freeze({
   cmsOrganizations_drafts: stays(SITE_CONTENT),
   cmsTimeline: stays(SITE_CONTENT),
   cmsTimeline_drafts: stays(SITE_CONTENT),
+  cmsEvents: stays(SITE_CONTENT),
+  cmsEvents_drafts: stays(SITE_CONTENT),
   cmsUpdates: stays(SITE_CONTENT),
   cmsUpdates_drafts: stays(SITE_CONTENT),
   cmsUpdates_deleted: stays(SITE_CONTENT),

@@ -19,6 +19,7 @@ describe('the collection words', () => {
       'Organizations',
       'Updates',
       'Timeline',
+      'Small events',
     ]);
   });
 

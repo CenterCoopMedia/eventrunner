@@ -157,6 +157,7 @@ const EXCLUDED_REASONS = Object.freeze({
   cmsOrganizations: 'prior event records',
   cmsTimeline: 'prior event records',
   cmsUpdates: 'prior event records',
+  cmsEvents: 'prior event records',
   cmsVersionHistory: 'operational records',
   cmsPublishQueue: 'operational records',
   cmsMeta: 'operational records',

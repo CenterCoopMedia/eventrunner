@@ -143,6 +143,7 @@ test('PUBLISHABLE_COLLECTIONS is the fixed §8.4 set, frozen', () => {
     'cmsTimeline',
     'cmsUpdates',
     'cmsPages',
+    'cmsEvents',
   ]);
   assert.ok(Object.isFrozen(PUBLISHABLE_COLLECTIONS));
 });

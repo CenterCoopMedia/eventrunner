@@ -18,7 +18,7 @@ vi.mock('../lib/clientErrorReport.js', () => ({
 const { call } = vi.hoisted(() => ({ call: vi.fn(async () => ({ ok: true })) }));
 vi.mock('./adminApi.js', () => ({ useAdminApi: () => call }));
 
-const ALL = ['cmsContent', 'cmsPages', 'cmsSchedule', 'cmsOrganizations', 'cmsUpdates', 'cmsTimeline'];
+const ALL = ['cmsContent', 'cmsPages', 'cmsSchedule', 'cmsOrganizations', 'cmsUpdates', 'cmsTimeline', 'cmsEvents'];
 const counts = (values = {}) => Object.fromEntries(ALL.map((id) => [id, values[id] ?? 0]));
 let listener;
 const detach = vi.fn();

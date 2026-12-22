@@ -148,6 +148,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Small events. A published event is public in full, so its
+    // meeting link and sign-ups are never fields on it.
+    match /cmsEvents/{docId} {
+      allow read: if resource.data.visible == true;
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /cmsEvents_drafts/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // Site-wide messages. The canonical row is admin-readable so staff can
     // see scheduled and ended copy. A public get is allowed only inside
     // the window. A public list is not, because rules cannot prove a

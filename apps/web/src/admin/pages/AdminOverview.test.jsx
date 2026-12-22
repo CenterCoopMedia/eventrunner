@@ -581,6 +581,14 @@ describe('the admin overview', () => {
 
   // THE FUNNEL AND READINESS PANELS (issue #181), read from the same answer.
   describe('the funnel and content readiness', () => {
+    it('gives small events a row only on a site that has some', async () => {
+      fetch.mockResolvedValueOnce(okResponse({ ...ZERO, content: { ...ZERO.content, cmsEvents: { published: 2, drafts: 1 } } }));
+      await renderAt('/admin/overview');
+      await figuresLoaded();
+      const readiness = screen.getByRole('heading', { name: 'Content readiness' }).closest('section');
+      expect(within(readiness).getByText('Small events')).toBeInTheDocument();
+    });
+
     it('states each funnel stage as a fraction of all accounts beside a bar it labels', async () => {
       fetch.mockResolvedValueOnce(okResponse(STATS));
       await renderAt('/admin/overview');

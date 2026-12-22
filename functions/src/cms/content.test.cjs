@@ -1143,7 +1143,7 @@ test('resolveTarget routes cmsPages/cmsUpdates to their validated writers (never
   const updates = internals.resolveTarget({ collection: 'cmsUpdates', docId: 'u1' });
   assert.equal(updates.ok, false);
   assert.match(updates.message, /cmsSaveUpdate/);
-  assert.deepEqual(internals.GENERIC_COLLECTIONS, ['cmsContent', 'cmsSchedule', 'cmsOrganizations', 'cmsTimeline']);
+  assert.deepEqual(internals.GENERIC_COLLECTIONS, ['cmsContent', 'cmsSchedule', 'cmsOrganizations', 'cmsTimeline', 'cmsEvents']);
 });
 
 // --- speakerIds referential integrity (ADR 0001, decision 8) -------------------
@@ -2258,4 +2258,56 @@ test('a deletion marker for a field the editor left empty keeps what another edi
   const saved = db.read('cmsSchedule_drafts', 's1');
   assert.equal(saved.title, 'Title from B');
   assert.deepEqual(saved.translations, translations);
+});
+
+// --- small events --------------------------------------------------
+
+const WEBINAR = Object.freeze({
+  title: 'Records requests that get answers',
+  startsAt: '2027-01-12T18:00:00.000Z',
+  endsAt: '2027-01-12T19:00:00.000Z',
+  timezone: 'America/New_York',
+  format: 'online',
+});
+
+function saveEvent(create, db, docId, fields) {
+  const res = fakeRes();
+  return create(deps(db))(req({ body: { collection: 'cmsEvents', docId, fields } }), res).then(() => res);
+}
+
+test('a small event is saved as a draft with a title alone, and its description is sanitized', async () => {
+  const db = makeFakeDb();
+  const created = await saveEvent(createCmsCreateContentHandler, db, 'records-requests', { title: '  Records requests ' });
+  assert.equal(created.statusCode, 200, JSON.stringify(created.body));
+  const updated = await saveEvent(createCmsUpdateContentHandler, db, 'records-requests', {
+    description: '<p onclick="x()">Bring a request.</p><script>x()</script>',
+  });
+  assert.equal(updated.statusCode, 200, JSON.stringify(updated.body));
+  const draft = db.read('cmsEvents_drafts', 'records-requests');
+  assert.equal(draft.title, 'Records requests');
+  assert.equal(draft.description, '<p>Bring a request.</p>');
+  assert.equal(db.read('cmsEvents', 'records-requests'), undefined, 'a save publishes nothing');
+  await saveEvent(createCmsUpdateContentHandler, db, 'records-requests', { description: '<p><br></p>' });
+  assert.equal(db.read('cmsEvents_drafts', 'records-requests').description, null);
+});
+
+test('a small event refuses the meeting link and any other field outside its set', async () => {
+  const db = makeFakeDb();
+  const res = await saveEvent(createCmsCreateContentHandler, db, 'records-requests', {
+    ...WEBINAR, meetingUrl: 'https://example.org/meet/1',
+  });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error.message, 'meetingUrl: unknown field');
+  assert.equal(db.read('cmsEvents_drafts', 'records-requests'), undefined);
+});
+
+test('a small event address is checked and used once', async () => {
+  const db = makeFakeDb();
+  const bad = await saveEvent(createCmsCreateContentHandler, db, 'Records Requests', WEBINAR);
+  assert.equal(bad.statusCode, 400);
+  assert.match(bad.body.error.message, /^slug: /);
+  assert.equal((await saveEvent(createCmsCreateContentHandler, db, 'records-requests', WEBINAR)).statusCode, 200);
+  const again = await saveEvent(createCmsCreateContentHandler, db, 'records-requests', WEBINAR);
+  assert.equal(again.statusCode, 409);
+  assert.equal(again.body.error.message, 'slug: another event already uses "records-requests"');
 });

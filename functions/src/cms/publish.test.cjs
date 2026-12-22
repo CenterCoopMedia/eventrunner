@@ -969,3 +969,26 @@ test('a failed publish row stays failed, with its error, through later publishes
   assert.notEqual(newest.docs[0].id, failedId);
   assert.equal(newest.docs[0].data().status, 'done');
 });
+
+test('a small event publishes only when a visitor could use its page', async () => {
+  const draft = { title: 'Records requests', timezone: 'America/New_York', format: 'in_person', status: 'dirty', visible: true };
+  const db = makeFakeDb({ 'cmsEvents_drafts/records-requests': draft });
+  const publish = async () => {
+    const res = fakeRes();
+    await createStampedPublishHandler(deps(db))(req({ body: { collection: 'cmsEvents', docIds: ['records-requests'] } }), res);
+    return res;
+  };
+  const refused = await publish();
+  assert.equal(refused.statusCode, 400);
+  assert.equal(refused.body.error.message, [
+    'Records requests: startsAt: enter when the event starts',
+    'Records requests: endsAt: enter when the event ends',
+    'Records requests: venueName: enter where the event takes place',
+  ].join('; '));
+  assert.equal(db.read('cmsEvents', 'records-requests'), undefined);
+  await db.collection('cmsEvents_drafts').doc('records-requests').update({
+    startsAt: '2027-01-12T18:00:00.000Z', endsAt: '2027-01-12T19:00:00.000Z', venueName: 'Library',
+  });
+  assert.equal((await publish()).statusCode, 200);
+  assert.equal(db.read('cmsEvents', 'records-requests').venueName, 'Library');
+});

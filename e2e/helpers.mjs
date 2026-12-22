@@ -61,7 +61,7 @@ export function adminAuth() {
 /** POST one HTTP function, returning `{ status, body }`. Mirrors scripts/dev/invite-smoke.mjs. */
 // The stamps an admin screen sends with a Publish all (#1790): each dirty
 // draft's updatedAt in milliseconds, as the database holds it now.
-const PUBLISHABLE_COLLECTIONS = ['cmsContent', 'cmsSchedule', 'cmsOrganizations', 'cmsTimeline', 'cmsUpdates', 'cmsPages'];
+const PUBLISHABLE_COLLECTIONS = ['cmsContent', 'cmsSchedule', 'cmsOrganizations', 'cmsTimeline', 'cmsUpdates', 'cmsPages', 'cmsEvents'];
 export async function dirtyDraftStamps() {
   const stamps = {};
   for (const collection of PUBLISHABLE_COLLECTIONS) {

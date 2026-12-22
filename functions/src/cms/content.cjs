@@ -53,8 +53,14 @@ const {
   validateOrganizationFields,
 } = require('./organizations.cjs');
 const { TIMELINE_COLLECTION, validateTimelineFields } = require('./timeline.cjs');
+const {
+  SMALL_EVENTS_COLLECTION,
+  smallEventSlugError,
+  validateSmallEventFields,
+} = require('shared/smallEvent');
+const { hasRichTextContent } = require('shared/richTextContent');
 const { readOrganizationAccess, removeOrganizationAccess } = require('./organizationRepresentatives.cjs');
-const { sanitizeRichTextFields } = require('./richText.cjs');
+const { sanitizeRichTextFields, sanitizeRichTextHtml } = require('./richText.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { writePendingDelta } = require('./pendingCounts.cjs');
 const { publisherNotificationSecrets, requestSitePublish, withPublisherNotifier } = require('./publisher.cjs');
@@ -127,6 +133,7 @@ const GENERIC_COLLECTIONS = Object.freeze([
   'cmsSchedule',
   'cmsOrganizations',
   'cmsTimeline',
+  'cmsEvents',
 ]);
 
 /**
@@ -424,11 +431,42 @@ function checkTimelineFields({ collection, fields, sent }) {
 }
 
 /**
+ * Small event fields at the content-write seam, judged on the
+ * MERGED result like the seams above (shared/smallEvent). The description is
+ * sanitized here because the sanitizer is server code; markup with nothing
+ * to read in it is stored as no description. A no-op for every other
+ * collection.
+ *
+ * @param {{ collection: string, fields: object }} args
+ * @returns {{ ok: true, fields: object } | { ok: false, message: string }}
+ */
+function checkSmallEventFields({ collection, fields }) {
+  if (collection !== SMALL_EVENTS_COLLECTION) return { ok: true, fields };
+  const clean = { ...fields };
+  if (typeof clean.description === 'string') {
+    const html = sanitizeRichTextHtml(clean.description);
+    clean.description = hasRichTextContent(html) ? html : null;
+  }
+  const verdict = validateSmallEventFields(clean);
+  if (!verdict.ok) return { ok: false, message: verdict.errors.join('; ') };
+  return verdict;
+}
+
+/** The refusal for a new document id that cannot be its page address, or null. */
+function pageAddressError(collection, docId) {
+  if (collection === ORGANIZATIONS_COLLECTION) return organizationSlugError(docId);
+  if (collection === SMALL_EVENTS_COLLECTION) return smallEventSlugError(docId);
+  return null;
+}
+
+/**
  * The words a create meets when its document already exists. For an
- * organization the id is its page address (#193), so the refusal names the
- * slug, at the save, where the editor puts it on the Page address field.
+ * organization (#193) or a small event the id is its page address, so the
+ * refusal names the slug, at the save, where the editor puts it on the Page
+ * address field.
  */
 function alreadyExistsMessage(collection, docId) {
+  if (collection === SMALL_EVENTS_COLLECTION) return `slug: another event already uses "${docId}"`;
   return collection === ORGANIZATIONS_COLLECTION
     ? slugTakenMessage(docId)
     : 'That document already exists; use cmsUpdateContent.';
@@ -474,11 +512,8 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
     if (!checked.ok) return badRequest(res, checked.message);
 
     const { collection, docId, extraFields } = target;
-    // An organization's id is its page address, so it has to be one (#193).
-    if (collection === ORGANIZATIONS_COLLECTION) {
-      const slugError = organizationSlugError(docId);
-      if (slugError) return badRequest(res, slugError);
-    }
+    const addressError = pageAddressError(collection, docId);
+    if (addressError) return badRequest(res, addressError);
 
     // ONE transaction: the live-doc existence check, the speaker-reference
     // reads, and the draft write. See checkSpeakerReferences — a reference
@@ -537,12 +572,15 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
         });
         if (!timeline.ok) throw new RequestError(400, 'bad-request', timeline.message);
 
+        const smallEvent = checkSmallEventFields({ collection, fields: timeline.fields });
+        if (!smallEvent.ok) throw new RequestError(400, 'bad-request', smallEvent.message);
+
         const structure = await checkSessionStructure({
           db,
           tx,
           collection,
           docId,
-          fields: timeline.fields,
+          fields: smallEvent.fields,
         });
         if (!structure.ok) throw new RequestError(400, 'bad-request', structure.message);
 
@@ -709,12 +747,15 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
         });
         if (!timeline.ok) throw new RequestError(400, 'bad-request', timeline.message);
 
+        const smallEvent = checkSmallEventFields({ collection, fields: timeline.fields });
+        if (!smallEvent.ok) throw new RequestError(400, 'bad-request', smallEvent.message);
+
         const structure = await checkSessionStructure({
           db,
           tx,
           collection,
           docId,
-          fields: timeline.fields,
+          fields: smallEvent.fields,
         });
         if (!structure.ok) throw new RequestError(400, 'bad-request', structure.message);
 

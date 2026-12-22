@@ -106,6 +106,7 @@ test('init seeds config, pages, and content, and exits 0 despite unmet readiness
     cmsOrganizations: 0,
     cmsTimeline: 0,
     cmsUpdates: 0,
+    cmsEvents: 0,
     cmsPages: 0,
   });
   // Every seeded section's blocks are written, the sponsor strip's lede

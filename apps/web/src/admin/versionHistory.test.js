@@ -32,7 +32,7 @@ describe('the collection choices', () => {
 
   it('name each one in the list, singular and plural', () => {
     expect(COLLECTION_CHOICES.map((choice) => choice.label)).toEqual([
-      'Content blocks', 'Pages', 'Sessions', 'Organizations', 'Updates', 'Timeline',
+      'Content blocks', 'Pages', 'Sessions', 'Organizations', 'Updates', 'Timeline', 'Small events',
     ]);
     expect(collectionChoice('cmsTimeline')).toMatchObject({ singular: 'timeline entry', plural: 'timeline entries' });
     expect(collectionChoice('cmsContent')).toMatchObject({ singular: 'content block', plural: 'content blocks' });
