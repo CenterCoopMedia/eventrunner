@@ -5,7 +5,7 @@
 import { useId } from 'react';
 import { secondaryActionClass } from '../controlClasses.js';
 
-const buttonClass = `${secondaryActionClass} flex-none px-0!`;
+const buttonClass = `${secondaryActionClass} flex-none !px-0`;
 
 export default function TicketQuantity({ name, quantity, add, remove, error, onStep }) {
   const errorId = useId();

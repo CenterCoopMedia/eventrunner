@@ -231,6 +231,12 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     // At 320 px with large text, the counter still fits beside or under the name.
     await page.setViewportSize({ width: 320, height: 844 });
     await expect.poll(async () => { const box = await page.getByRole('button', { name: 'Add 1 General admission ticket' }).boundingBox(); return box.x + box.width; }).toBeLessThanOrEqual(320);
+    for (const name of ['Next: Attendees', 'Remove 1 General admission ticket']) {
+      const box = await page.getByRole('button', { name }).boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(320);
+    }
+    expect(await page.locator('.ticket-buy-bar').evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     for (const end of [0, 1e6]) {

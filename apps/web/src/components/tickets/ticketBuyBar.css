@@ -4,13 +4,21 @@
    page, where it cannot cover the tickets. */
 .ticket-buy-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-md);
+  gap: var(--space-xs) var(--space-md);
+}
+
+/* The total takes the free width, and the button moves under it only when
+   enlarged text leaves less than this for it. */
+.ticket-buy-bar > p {
+  flex: 1 1 7rem;
 }
 
 .ticket-buy-bar .stepper-pager {
-  flex: none;
+  min-width: 0;
+  max-width: 100%;
   margin: 0;
   padding: 0;
   border: 0;
