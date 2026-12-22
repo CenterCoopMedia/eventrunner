@@ -414,24 +414,31 @@ attempts. If the last attempt still fails, the original response reaches Firebas
 handling. Other HTTP failures retain Firebase's error handling. Logs contain only fixed
 retry counts and wait times. The next CLI child starts at least 1.5 seconds after a successful
 one, the same gap as between writes, and 105 seconds after a failed one, so a child that
-stopped on a quota refusal cannot pass its window to the next. Existing recovery
-waits count toward that gap.
+stopped on a quota refusal cannot pass its window to the next. Existing initial-group and
+inventory-recovery waits count toward that gap.
 
-**Ten at a time.** Every created or updated Function starts a new copy, with at least one CPU,
-beside the old one, and the project's Cloud Run CPU quota is shared by all of them. The Firebase
-CLI releases 40 Functions at a time, which used the quota up, and the site returned 503s (#2294).
-So every Functions deploy caps that at 10 (`FUNCTIONS_CONCURRENCY`,
-`scripts/lib/firebase-concurrency-cap.cjs`). A Function holds its place until Google reports its
-new revision ready, so the next one starts as soon as one is done. An ordinary deploy stays one
-plain `--only functions` deploy, with the CLI's own skip of unchanged Functions. The cap reaches
-into the pinned `firebase-tools`; a test fails when that code changes, and a CLI child that cannot
-apply the cap deploys nothing rather than release 40 at a time. A failed deploy names each failed
-Function; recovery deploys those and any that are absent.
+**Batches.** Every updated Function starts a new copy, with at least one CPU, beside the old one,
+and the project's Cloud Run CPU quota is shared by all of them. An ordinary deploy that updated
+about 200 Functions at once used the quota up, and the site returned 503s (#2294). So the script
+updates 10 Functions at a time (`BATCH_FUNCTIONS`), one CLI child per batch. A child
+returns when its Functions' new revisions are ready, and the next batch starts then. Event and
+blocking triggers go first, then scheduled and task-queue Functions, then HTTP and callable
+Functions, each group by id. Each batch skips its unchanged Functions as a full deploy does:
+the pinned CLI never skips a Function that an `--only` selector names, so
+`scripts/lib/firebase-skip-unchanged.cjs` clears that mark in the first attempt's batches. Recovery groups update every Function they
+name, because a create can carry the new hash before its invoker policy or schedule is set. A failed
+batch stops the later ones and the log lists the Functions done, in the failed batch, and not
+started. A rerun skips the batches that finished, because their Functions are unchanged.
+Batches, not a cap on running updates: a cap of 10 in one CLI run limits how many updates run
+at once, not how many start each minute. Each update took about 15 seconds there, so rehearsal
+started about 40 new copies a minute and Cloud Run refused 63 for CPU quota (run 51131490117).
+Batches of 10 started 11 to 12 a minute with none refused, because each batch waits for its
+CLI child to start and finish.
 
 **Removed Functions.** A deployed Function whose export left the code keeps running its old code.
-Without a person to ask, the pinned CLI would stop the whole deploy there. The script lists these
-Functions and answers "keep" for them only (`scripts/lib/firebase-keep-removed.cjs`), so any other
-planned deletion still stops the deploy. After each Functions deploy, the log has a warning with the
+A batch names only Functions in the code, so the CLI plans no deletion of a removed one. If a bare
+`--only functions` deploy ever asks, the script answers "keep" for these Functions only
+(`scripts/lib/firebase-keep-removed.cjs`), so any other planned deletion still stops the deploy. After each Functions deploy, the log has a warning with the
 name of each one and of its Cloud Run service. The deploy deletes nothing by default.
 
 To delete them:
@@ -461,16 +468,17 @@ Before each Functions deploy, the script reads the complete Functions inventory 
 unreachable region. A failed or partial inventory stops the deploy.
 
 **Case 1: First deployment.** When a bootstrap inventory reports no Functions, the script discovers
-all local Functions before any deployment. It creates them in one deploy, 10 at a time like every
-other deploy (see **Ten at a time** above). The write pacing alone
+all local Functions before any deployment. It creates them in the same batches of 10 as every
+other deploy (see **Batches** above), each after the one before is ready. The write pacing alone
 stays below Google's write quotas: 60 per 60 seconds per region for second-generation Functions,
 and 80 per 100 seconds per project for first-generation Functions. See
 [Google's Functions quotas](https://docs.cloud.google.com/functions/quotas).
 
-The initial deploy uses `--force` with explicit selectors to accept initial retry and cleanup
-policies. The script rejects selectors that reach other local Functions. It does not repeat a
-full deploy after it; it verifies the complete inventory instead. A failed initial deploy enters
-the recovery below when every cause is transient. Any other failure or inventory check stops
+Each initial batch uses `--force` with explicit selectors to accept initial retry and cleanup
+policies. The script rejects selectors that reach other local Functions. Before a later batch, it
+reads the complete inventory again and stops if any target already exists. It does not repeat a
+full deploy after the batches; it verifies the complete inventory instead. A failed batch enters
+the recovery below when every cause is transient. Any other failed batch or inventory check stops
 the run.
 
 Initial `--force` also accepts Firebase CLI's default Artifact Registry cleanup policy: Container
@@ -490,7 +498,7 @@ npx firebase deploy --only functions:<id>[,functions:<id>...] \
 ```
 
 The script checks the complete inventory after this targeted deploy. Every targeted handler must
-exist with retry enabled before the normal full deploy runs without `--force`. If Firebase exits 0
+exist with retry enabled before the normal batches run without `--force`. If Firebase exits 0
 without finishing a targeted create or retry-policy change, the quota recovery below runs first.
 The handlers then exist with retry enabled, so Firebase does not ask again. Firebase continues
 to stop for function deletion, unsafe trigger migration, and other protected changes. The script
@@ -525,9 +533,9 @@ provider-configuration failure.
 Keep the commit, `EVENT_FIREBASE_REGION`, and GitHub Environment provider settings unchanged,
 and rerun the same `bootstrap: true` dispatch. Each new attempt reads a complete inventory. A
 nonempty inventory forbids full-deploy force; Case 2 creates the absent retry handlers first,
-then the full deploy runs without `--force`.
+then the batches run without `--force`.
 
-**Check after the full deploy.** After the full deploy exits 0, the script discovers the local
+**Check after the batches.** After the last batch exits 0, the script discovers the local
 Functions, if it has not yet, and reads the complete inventory again. Each local Function must be
 there, with the same id, in each of its regions. A missing Function enters bounded quota recovery.
 A region that is not literal, an incomplete inventory, or a discovery failure stops immediately.
@@ -550,7 +558,7 @@ prints one line for each at the end of the step's log. It recovers only these ca
 A quota failure waits 105 seconds. A new-project failure waits 2 minutes, then 4, then 8 minutes
 for each later wait. The helper then reads a fresh complete inventory and deploys only the
 unfinished Functions: the failed ones and any that are absent. Those deploys use explicit selectors
-in one deploy, without `--force`; new retry handlers among them go through the
+in batches of 10, without `--force`; new retry handlers among them go through the
 Case 2 check first. Recovery stops when another wait would end more than 30 minutes after the first
 failure. In the audit for #1807, the longest recovery that Actions history shows took 8 minutes.
 See [Google's quota limits](https://docs.cloud.google.com/functions/quotas).
@@ -1553,7 +1561,7 @@ The client console ([ADR 0007](adr/0007-client-console-self-serve-onboarding.md)
 
 Dispatch `.github/workflows/deploy-console.yml` from `main`. It runs in the GitHub Environment `console`, which is limited to `main`, and signs in with Workload Identity Federation as the console's deploy service account. The provider's condition names this workflow and that Environment, so no other workflow can use it.
 
-It deploys Firestore rules and indexes, then the functions with `scripts/deploy-functions.cjs` from `console/` with the same cap of 10 as a client site, then hosting, whose rewrites name the functions.
+It deploys Firestore rules and indexes, then the functions with `scripts/deploy-functions.cjs` from `console/` in the same batches of 10 as a client site, then hosting, whose rewrites name the functions.
 
 | Environment variable | Holds |
 |---|---|
