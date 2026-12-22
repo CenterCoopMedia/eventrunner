@@ -31,6 +31,7 @@ import {
   CheckboxField, DestructiveConfirm, FieldError, Notice, SelectField, ServerErrorSummary, TextAreaField, TextField, secondaryButtonClass,
 } from '../components/formControls.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
+import WideCrop from '../components/media/WideCrop.jsx';
 import { useOpenedVersion } from '../openedVersion.js';
 
 const RichTextEditor = lazy(() => import('../components/RichTextEditor.jsx'));
@@ -365,6 +366,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         </Suspense>
         <ImagePicker label={LABELS.image} value={form.image} onChange={set('image')} error={errorFor('image')}
           onSelectionChange={(value, libraryAlt) => patch('image', (current) => ({ ...current, image: value, alt: libraryAlt ?? '' }))} />
+        {form.image ? <WideCrop key={form.image} path={form.image} alt={form.alt} onCropped={set('image')} /> : null}
         {form.image ? <TextField {...field('alt')} hint="Describe the picture for someone who cannot see it." required /> : null}
         <ColorField value={form.color} onChange={set('color')} error={errorFor('color')} />
         <EventPeopleFields people={form.people} onChange={set('people')} errorFor={errorFor} />

@@ -1,5 +1,5 @@
-// PhotoCrop — the square crop step a photo field opens once a picture is
-// chosen (issue #175).
+// PhotoCrop — the crop step a photo field opens once a picture is chosen
+// (issue #175). The frame is square; an event's picture takes a wide one.
 //
 // THE KEYBOARD IS THE FIRST-CLASS POINTER. The frame takes focus, and the
 // arrow keys move the crop one step (Shift moves ten); the zoom control is
@@ -19,7 +19,8 @@ import { CROP_OUTPUT_SIZE, clampOffset, coverLayout, cropRectangle } from '../..
 import { primaryActionClass, quietActionClass } from '../controlClasses.js';
 import LoadingState from '../LoadingState.jsx';
 
-const VIEWPORT = 224; // px, the frame on screen
+const SQUARE = 224; // px, the frame on screen
+const WIDE = 288; // fits a 320px phone
 const PAN_STEP = 12; // px per arrow press
 const ZOOM_STEP = 0.15;
 const ZOOM_MIN = 1;
@@ -31,9 +32,17 @@ const ZOOM_MAX = 4;
  *   label: string,              // what this photo is, for the copy: "your profile photo"
  *   onApply: (file: File) => void,
  *   onCancel: () => void,
+ *   ratio?: number,             // the frame's width over its height
+ *   outputWidth?: number,       // px; a frame that is not square never enlarges the picture to it
+ *   primaryClass?: string, quietClass?: string, // the caller's own button classes
  * }} props
  */
-export default function PhotoCrop({ file, label, onApply, onCancel }) {
+export default function PhotoCrop({
+  file, label, onApply, onCancel, ratio = 1, outputWidth = CROP_OUTPUT_SIZE,
+  primaryClass = primaryActionClass, quietClass = quietActionClass,
+}) {
+  const viewport = ratio === 1 ? SQUARE : WIDE;
+  const viewportHeight = viewport / ratio;
   const [image, setImage] = useState(null); // HTMLImageElement, once loaded
   const [zoom, setZoom] = useState(ZOOM_MIN);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -65,11 +74,12 @@ export default function PhotoCrop({ file, label, onApply, onCancel }) {
         ? coverLayout({
             imageWidth: image.naturalWidth,
             imageHeight: image.naturalHeight,
-            viewport: VIEWPORT,
+            viewport,
+            viewportHeight,
             zoom,
           })
         : null,
-    [image, zoom],
+    [image, viewport, viewportHeight, zoom],
   );
 
   useEffect(() => {
@@ -117,27 +127,27 @@ export default function PhotoCrop({ file, label, onApply, onCancel }) {
 
   function apply() {
     if (!image) return;
-    // The cut is the exact square the reader positioned, scaled to the
-    // output size (lib/photoCrop.js owns the rectangle).
+    // The cut is exactly what the reader positioned, scaled to the output
+    // size (lib/photoCrop.js owns the rectangle). cropRectangle recomputes from the same state the frame is drawn
+    // with, so what was on screen is what lands in the file.
+    const rect = cropRectangle({
+      imageWidth: image.naturalWidth,
+      imageHeight: image.naturalHeight,
+      viewport,
+      viewportHeight,
+      zoom,
+      offsetX: offset.x,
+      offsetY: offset.y,
+    });
     const element = document.createElement('canvas');
-    element.width = CROP_OUTPUT_SIZE;
-    element.height = CROP_OUTPUT_SIZE;
+    element.width = ratio === 1 ? outputWidth : Math.min(outputWidth, Math.round(rect.sWidth));
+    element.height = Math.round(element.width / ratio);
     const context = element.getContext('2d');
     if (!context) {
       setFailed(true);
       return;
     }
-    // cropRectangle recomputes from the same state the frame is drawn
-    // with, so what was on screen is what lands in the file.
-    const rect = cropRectangle({
-      imageWidth: image.naturalWidth,
-      imageHeight: image.naturalHeight,
-      viewport: VIEWPORT,
-      zoom,
-      offsetX: offset.x,
-      offsetY: offset.y,
-    });
-    context.drawImage(image, rect.sx, rect.sy, rect.sWidth, rect.sHeight, 0, 0, CROP_OUTPUT_SIZE, CROP_OUTPUT_SIZE);
+    context.drawImage(image, rect.sx, rect.sy, rect.sWidth, rect.sHeight, 0, 0, element.width, element.height);
     element.toBlob((blob) => {
       if (!blob) {
         setFailed(true);
@@ -153,7 +163,7 @@ export default function PhotoCrop({ file, label, onApply, onCancel }) {
       <div role="alert" className="mt-sm font-data text-caption text-danger">
         That picture could not be opened. Try a different file.
         <div className="mt-xs">
-          <button type="button" className={quietActionClass} onClick={onCancel}>
+          <button type="button" className={quietClass} onClick={onCancel}>
             Back
           </button>
         </div>
@@ -178,7 +188,7 @@ export default function PhotoCrop({ file, label, onApply, onCancel }) {
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           className="relative cursor-move touch-none overflow-hidden rounded-brand border-hairline border-rule-hairline bg-surface-alt select-none"
-          style={{ width: VIEWPORT, height: VIEWPORT }}
+          style={{ width: viewport, height: viewportHeight }}
         >
           {image ? (
             <img
@@ -200,8 +210,8 @@ export default function PhotoCrop({ file, label, onApply, onCancel }) {
           ) : null}
         </div>
         <p id={`crop-instructions-${file.name.length}`} className="text-body text-text-secondary">
-          Use the arrow keys to move the picture inside the square — hold Shift to move faster —
-          and the slider to zoom. What the square shows is what gets saved.
+          Use the arrow keys to move the picture inside the {ratio === 1 ? 'square' : 'frame'} — hold Shift to move faster —
+          and the slider to zoom. What the {ratio === 1 ? 'square' : 'frame'} shows is what gets saved.
         </p>
       </div>
 
@@ -222,10 +232,10 @@ export default function PhotoCrop({ file, label, onApply, onCancel }) {
       </div>
 
       <div className="flex flex-wrap gap-xs">
-        <button type="button" className={primaryActionClass} onClick={apply} disabled={!image}>
+        <button type="button" className={primaryClass} onClick={apply} disabled={!image}>
           Use this crop
         </button>
-        <button type="button" className={quietActionClass} onClick={onCancel}>
+        <button type="button" className={quietClass} onClick={onCancel}>
           Cancel
         </button>
       </div>
