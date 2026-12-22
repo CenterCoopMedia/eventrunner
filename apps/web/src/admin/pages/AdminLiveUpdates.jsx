@@ -39,8 +39,9 @@ import AdminPageHeader, {
 import { UPDATE_CATEGORY_MAX } from 'shared/update';
 import '../operationRecovery.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
-import { DELETED_EDIT_NOTICE, EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { DELETED_EDIT_NOTICE, EditConflictNotice, openedValues, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
+import SavedUndo from '../savedUndo.jsx';
 import AdminIconControl from '../components/AdminIconControl.jsx';
 
 const EMPTY_FORM = { message: '', pinned: false, category: '', audience: 'everyone' };
@@ -97,6 +98,7 @@ export default function AdminLiveUpdates() {
   const errorRef = useRef(null);
   const removedRef = useRef(null);
   const writeRef = useRef(false);
+  const saveCount = useRef(0);
   const edit = useEditConflict();
   const deleted = edit.conflict?.deleted === true;
   const saveId = deleted ? null : editingId;
@@ -160,7 +162,7 @@ export default function AdminLiveUpdates() {
     setError(null);
     setOutcome(null);
     try {
-      await call('saveLiveUpdate', {
+      const { id, saved, replaced } = await call('saveLiveUpdate', {
         ...(saveId ? { id: saveId } : {}),
         update: {
           message: form.message,
@@ -171,7 +173,20 @@ export default function AdminLiveUpdates() {
         ...(saveId ? { expected: edit.expected(SAVED_KEYS) } : {}),
       });
       const message = saveId ? 'Live update saved.' : 'Live update posted.';
-      setOutcome({ message, id: saveId });
+      saveCount.current += 1;
+      setOutcome({
+        key: saveCount.current,
+        message,
+        ...(saveId ? {
+          undone: 'Undone. The live update is back to how it was before your change.',
+          undo: replaced
+            ? () => call('saveLiveUpdate', { id, update: replaced, expected: saved, undo: true })
+            : undefined,
+        } : {
+          undone: 'Undone. The live update is off the site.',
+          undo: () => call('deleteLiveUpdate', { id, expected: saved }),
+        }),
+      });
       showToast(message, { announce: false });
       setEditingId(null);
       setForm(EMPTY_FORM);
@@ -185,14 +200,16 @@ export default function AdminLiveUpdates() {
     }
   }
 
-  async function remove(id) {
+  async function remove(row) {
+    const { id } = row;
     if (writeRef.current) return;
     writeRef.current = true;
     setDeletingId(id);
     setRemoved('');
+    setOutcome(null);
     setRowErrors((current) => ({ ...current, [id]: null }));
     try {
-      await call('deleteLiveUpdate', { id });
+      await call('deleteLiveUpdate', { id, expected: openedValues(row, SAVED_KEYS) });
       setRemoved('Live update removed.');
       showToast('Live update removed.', { announce: false });
       if (editingId === id) {
@@ -200,7 +217,6 @@ export default function AdminLiveUpdates() {
         setForm(EMPTY_FORM);
         edit.adopt(null);
         setError(null);
-        setOutcome(null);
       }
     } catch (err) {
       setRowErrors((current) => ({ ...current, [id]: err.message }));
@@ -230,7 +246,7 @@ export default function AdminLiveUpdates() {
 
       <Panel title={editingId ? 'Edit update' : 'Post an update'}>
         <EditHold holdKey={saveId ? `live_updates/${saveId}` : null} onLeave={cancelEdit} notice={deleted ? DELETED_EDIT_NOTICE : undefined}>
-        <form ref={composerRef} className="flex flex-col gap-sm" onSubmit={submit} onChangeCapture={() => setOutcome(null)}>
+        <form ref={composerRef} className="flex flex-col gap-sm" onSubmit={submit}>
           <fieldset  disabled={saving || Boolean(deletingId)} className="admin-live-composer min-w-0">
           <legend className="sr-only">Update details </legend>
           <div className="admin-live-composer__message min-w-0">
@@ -275,7 +291,6 @@ export default function AdminLiveUpdates() {
             onDiscardMine={() => { if (latest) setForm(formOf(latest)); edit.adopt(latest); }}
           />
           <ServerErrorSummary error={error} errorRef={errorRef} />
-          {outcome ? <Notice tone="ok" message={outcome.message} /> : null}
           <div className="flex flex-wrap gap-xs">
             <button type="submit" className={primaryButtonClass} disabled={saving || Boolean(deletingId)} aria-busy={saving || undefined}>
               <BusyLabel busy={saving} pending={saveId ? 'Saving the update…' : 'Posting the update…'}>
@@ -288,6 +303,7 @@ export default function AdminLiveUpdates() {
               </button>
             ) : null}
           </div>
+          {outcome ? <SavedUndo key={outcome.key} message={outcome.message} undo={outcome.undo} undone={outcome.undone} /> : null}
         </form>
         </EditHold>
       </Panel>
@@ -347,7 +363,7 @@ export default function AdminLiveUpdates() {
                       disabled={saving || Boolean(deletingId)}
                       consequence="The update disappears from the public updates feed and from its own page."
                       permanence="This cannot be undone."
-                      onConfirm={() => remove(row.id)}
+                      onConfirm={() => remove(row)}
                     />
                   </div>
                 </div>

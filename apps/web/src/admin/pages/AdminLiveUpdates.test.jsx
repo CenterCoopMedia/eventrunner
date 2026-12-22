@@ -91,13 +91,13 @@ describe('AdminLiveUpdates', () => {
 
     // Moment 3: the first press states what goes, the second does it.
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    expect(callMock).not.toHaveBeenCalledWith('deleteLiveUpdate', { id: 'u1' });
+    expect(callMock).not.toHaveBeenCalledWith('deleteLiveUpdate', { id: 'u1', expected: expect.any(Object) });
     fireEvent.click(screen.getByRole('button', { name: 'Remove this update' }));
 
     await act(async () => {
       await Promise.resolve();
     });
-    expect(callMock).toHaveBeenCalledWith('deleteLiveUpdate', { id: 'u1' });
+    expect(callMock).toHaveBeenCalledWith('deleteLiveUpdate', { id: 'u1', expected: expect.any(Object) });
   });
 
   it('shows a notice when the liveUpdates feature is off', () => {
@@ -242,5 +242,49 @@ describe('live update action feedback', () => {
     const row = screen.getByText('Keep me').closest('li');
     expect(await within(row).findByRole('alert')).toHaveTextContent('Removal failed. Try again.');
     expect(within(row).getByRole('button', { name: 'Remove this update' })).toBeEnabled();
+  });
+
+  it('undoes a post once however often Undo is pressed, and keeps it while the next one is typed', async () => {
+    const saved = { message: 'Posted by mistake', pinned: false, category: null, audience: 'everyone' };
+    callMock.mockResolvedValueOnce({ id: 'new-id', saved }).mockResolvedValueOnce({ id: 'new-id', deleted: true });
+    render(<AdminLiveUpdates />);
+    pushRows([]);
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Posted by mistake' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Post update' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'The next one' } });
+    const before = callMock.mock.calls.length;
+    fireEvent.click(undo);
+    fireEvent.click(undo);
+    expect(await screen.findByText('Undone. The live update is off the site.')).toBeInTheDocument();
+    expect(callMock.mock.calls.slice(before)).toEqual([['deleteLiveUpdate', { id: 'new-id', expected: saved }]]);
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(screen.getByLabelText('Message')).toHaveValue('The next one');
+  });
+
+  it('undoes an edit with the values the server stored, and says so when someone changed it since', async () => {
+    // Another editor pinned the row before this save, so the server kept that.
+    const saved = { message: 'After', pinned: true, category: 'Venue', audience: 'speakers' };
+    const replaced = { ...saved, message: 'Before' };
+    callMock.mockResolvedValueOnce({ id: 'a', saved, replaced }).mockRejectedValueOnce(Object.assign(new Error('raw'), { status: 409, code: 'edit-conflict' }));
+    render(<AdminLiveUpdates />);
+    pushRows([{ id: 'a', message: 'Before', pinned: false, category: 'Venue', audience: 'speakers' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'After' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(callMock).toHaveBeenLastCalledWith('saveLiveUpdate', { id: 'a', update: replaced, expected: saved, undo: true });
+    expect(await screen.findByText('Someone else changed this after your save, so Undo changed nothing.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('offers no Undo when the row had no audience, which no save can put back', async () => {
+    callMock.mockResolvedValueOnce({ id: 'a' });
+    render(<AdminLiveUpdates />);
+    pushRows([{ id: 'a', message: 'Old row' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Live update saved.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 });

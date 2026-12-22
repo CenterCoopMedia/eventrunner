@@ -71,7 +71,7 @@ test('a phone edit opens the composer, keeps a failed draft and exposes its retr
     await page.unroute('**/saveLiveUpdate');
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
     const composer = page.locator('form').filter({ has: message });
-    await expect(composer.getByRole('status')).toHaveText('Live update saved.');
+    await expect(composer.getByRole('status')).toContainText('Live update saved.');
     await expect.poll(async () => (await db.collection('live_updates').doc(IDS[15]).get()).data().message).toBe('The closing session now starts at 4:30 PM in the main hall.');
     await expect(message).toHaveValue('');
     await composer.getByRole('status').scrollIntoViewIfNeeded();

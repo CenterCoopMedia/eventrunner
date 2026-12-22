@@ -5,7 +5,7 @@
  * mutations use authenticated Functions endpoints and write admin_logs.
  */
 const crypto = require('node:crypto');
-const { mergeOpenedFields, EditConflict } = require('../core/confirmation.cjs');
+const { mergeOpenedFields, requireOpened, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
@@ -159,6 +159,19 @@ function timeMs(value) {
   return typeof value?.toMillis === 'function' ? value.toMillis() : value.getTime();
 }
 
+/** A stored announcement as the editor sends one, or null when its times cannot be saved again. */
+function sentForm(row) {
+  const [startsAt, endsAt] = [row?.startsAt, row?.endsAt].map(announcementTimeMs);
+  if (startsAt === null || endsAt === null) return null;
+  return {
+    message: row.message,
+    level: row.level,
+    startsAt: new Date(startsAt).toISOString(),
+    endsAt: new Date(endsAt).toISOString(),
+    link: row.link ?? null,
+  };
+}
+
 /** Another editor's start or end time leaves the merged announcement with no time to show. */
 class MergedTimesError extends Error {
   constructor() {
@@ -186,11 +199,16 @@ function createSaveAnnouncementHandler({ db, auth, getConfig, now = Date.now, lo
     const id = rawId ?? crypto.randomUUID();
     const ref = db.collection(ANNOUNCEMENTS_COLLECTION).doc(id);
     const at = new Date(now());
+    // `saved` and `replaced` are the stored values after and before this save: what an Undo sends.
+    let result;
     try {
       // The canonical row and the public document commit together. A failed
       // projection leaves nothing, so a retry cannot create a second row.
-      await db.runTransaction(async (tx) => {
+      result = await db.runTransaction(async (tx) => {
         const existing = await tx.get(ref);
+        if (req.body?.undo === true) {
+          requireOpened({ expected: expected && prepareAnnouncement(expected).value, stored: existing.data(), sent: verdict.value });
+        }
         const value = expected === undefined ? verdict.value : mergeOpenedFields({
           sent: verdict.value, expected: prepareAnnouncement(expected).value ?? {}, stored: existing.data(),
         });
@@ -205,6 +223,8 @@ function createSaveAnnouncementHandler({ db, auth, getConfig, now = Date.now, lo
         const announcements = projectAnnouncements(snap.docs, announcementTimeMs(at), { id, data: record });
         tx.set(ref, record);
         tx.set(publicDoc(db), { announcements });
+        const replaced = existing.exists ? sentForm(existing.data()) : null;
+        return { saved: sentForm(record), ...(replaced ? { replaced } : {}) };
       });
     } catch (err) {
       if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
@@ -220,7 +240,7 @@ function createSaveAnnouncementHandler({ db, auth, getConfig, now = Date.now, lo
       now,
       log,
     });
-    return res.status(200).json({ id });
+    return res.status(200).json({ id, ...result });
   };
 }
 
@@ -233,6 +253,11 @@ function createDeleteAnnouncementHandler({ db, auth, getConfig, now = Date.now, 
     if (typeof id !== 'string' || !DOC_ID_RE.test(id)) {
       return badRequest(res, 'id: must be a valid announcement id');
     }
+    // The announcement as the caller saw it. Omitted: whatever is stored goes.
+    const expected = req.body?.expected;
+    if (expected !== undefined && (expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
+      return badRequest(res, 'expected: must be the announcement as opened');
+    }
     const ref = db.collection(ANNOUNCEMENTS_COLLECTION).doc(id);
     const at = new Date(now());
     let outcome;
@@ -240,6 +265,7 @@ function createDeleteAnnouncementHandler({ db, auth, getConfig, now = Date.now, 
       outcome = await db.runTransaction(async (tx) => {
         const existing = await tx.get(ref);
         if (!existing.exists) return 'missing';
+        requireOpened({ expected: expected && prepareAnnouncement(expected).value, stored: existing.data() });
         await tx.get(publicDoc(db));
         const snap = await tx.get(activeAnnouncementQuery(db, at));
         const announcements = projectAnnouncements(
@@ -252,6 +278,7 @@ function createDeleteAnnouncementHandler({ db, auth, getConfig, now = Date.now, 
         return 'deleted';
       });
     } catch (err) {
+      if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error('deleteAnnouncement failed', err);
       return internal(res, 'The announcement could not be deleted. Keep this page open and contact support for help.');
     }

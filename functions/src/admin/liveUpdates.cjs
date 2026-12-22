@@ -12,7 +12,14 @@
  *                    stamped once, on first create, and preserved on every
  *                    later edit — editing a typo must not bump an entry back
  *                    to the top of a time-ordered feed.
- *   deleteLiveUpdate POST { id } — remove one entry.
+ *                    With `undo: true`, the save applies only while the
+ *                    whole row still holds `expected`.
+ *                    The answer holds `saved`, the values stored, and
+ *                    `replaced`, the values before them: what an Undo sends.
+ *                    A row that had no audience has no `replaced`, because
+ *                    no save can make a row admins-only again.
+ *   deleteLiveUpdate POST { id, expected? } — remove one entry. With
+ *                    `expected`, only while it still holds those values.
  *
  * `live_updates` has no draft/publish revision model (unlike cmsUpdates):
  * every write lands directly on the live doc, with all client writes denied
@@ -51,7 +58,7 @@
  */
 
 const crypto = require('node:crypto');
-const { mergeOpenedFields, EditConflict } = require('../core/confirmation.cjs');
+const { mergeOpenedFields, requireOpened, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
@@ -152,6 +159,7 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
 
     const at = new Date(now());
     const ref = db.collection(LIVE_UPDATES_COLLECTION).doc(id);
+    let result;
     try {
       // One transaction for the read, the write and the audit row. An edit
       // that omits the audience keeps the row's, so the value it keeps and
@@ -161,7 +169,7 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
       // everyone. On contention Firestore runs the callback again on the
       // newer row. The audit row is created in the same commit (the shape
       // logAdminAction writes), so it can never name a stale audience.
-      await db.runTransaction(async (tx) => {
+      result = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         const prior = snap.exists ? snap.data() : null;
         // postedAt is stamped once and never moved: an edit fixing a typo
@@ -171,8 +179,10 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
         const sent = liveUpdateFields(update, prior);
         // Each row is read on its own defaults: a legacy row with no audience
         // was opened as everyone, whatever the row holds now.
+        const view = (row) => liveUpdateFields(row, null);
+        if (req.body?.undo === true) requireOpened({ expected, stored: prior, sent, view });
         const { message, pinned, category, audience } = mergeOpenedFields({
-          sent, expected, stored: prior, view: (row) => liveUpdateFields(row, null),
+          sent, expected, stored: prior, view,
         });
         // No updatedBy/actor field here — see the module doc comment: this
         // doc can be anonymously readable, and admin_logs is where actor
@@ -193,13 +203,17 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
           at,
           details: { audience, previousAudience },
         });
+        return {
+          saved: { message, pinned, category, audience },
+          ...(AUDIENCES.includes(previousAudience) ? { replaced: view(prior) } : {}),
+        };
       });
     } catch (err) {
       if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error('saveLiveUpdate write failed', err);
       return internal(res, 'The live update could not be saved. Keep this page open and contact support for help.');
     }
-    res.status(200).json({ id });
+    res.status(200).json({ id, ...result });
   };
 }
 
@@ -219,6 +233,10 @@ function createDeleteLiveUpdateHandler({ db, auth, getConfig, now = Date.now, lo
     if (!isNonEmptyString(id) || !DOC_ID_RE.test(id)) {
       return badRequest(res, 'id: must be a valid live update id');
     }
+    const expected = req.body?.expected;
+    if (expected !== undefined && (expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
+      return badRequest(res, 'expected: must be the live update as opened');
+    }
 
     const ref = db.collection(LIVE_UPDATES_COLLECTION).doc(id);
     let deleted;
@@ -226,10 +244,12 @@ function createDeleteLiveUpdateHandler({ db, auth, getConfig, now = Date.now, lo
       deleted = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists) return false;
+        requireOpened({ expected, stored: snap.data(), view: (row) => liveUpdateFields(row, null) });
         tx.delete(ref);
         return true;
       });
     } catch (err) {
+      if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error('deleteLiveUpdate failed', err);
       return internal(res, 'The live update could not be deleted. Keep this page open and contact support for help.');
     }

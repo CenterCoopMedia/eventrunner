@@ -870,6 +870,8 @@ The page has two parts: site banners and announcement email.
 
 Create, edit, and remove the ruled message bands shown across the public site. Choose **Notice** or **Urgent**, then set the start and end time. You can add one absolute `http` or `https` link and its visible label. A save is live immediately. The site shows the announcement only during that window, and a visitor who dismisses it does not see that same record again in that browser.
 
+**Undo.** After a save, select **Undo** under the form. A new banner leaves the site, and an edited banner goes back to its earlier text, times and link. If someone else changed the banner after your save, Undo changes nothing and says so. **Undo** stays until you save, edit or remove another banner, or leave the page.
+
 ### Announcement email
 
 Staff and operators can email one announcement to an audience. A banner and an email are separate: Sending an email does not change the site, and saving a banner sends no email.
@@ -930,7 +932,9 @@ Each entry has these fields:
 
 The list shows each entry's audience and category beside its time. Every save writes an `admin_logs` row with your address, the audience, and the audience the entry had before, so a change that shows an entry to more people can be traced. A delete writes a row too.
 
-**Entries from before audiences.** An entry saved before the audience field existed has no audience. The database shows it to admins only, so it is gone from the public card. The list marks it **Admins only, no audience set**, and a notice above the form counts these entries. Select **Edit**: the form opens on **Everyone, signed in or not**, which is what the entry meant when you wrote it. Choose the audience and save.
+**Entries from before audiences.** An entry saved before the audience field existed has no audience. The database shows it to admins only, so it is gone from the public card. The list marks it **Admins only, no audience set**, and a notice above the form counts these entries. Select **Edit**: the form opens on **Everyone, signed in or not**, which is what the entry meant when you wrote it. Choose the audience and save. That first save has no **Undo**, because an entry cannot go back to having no audience.
+
+**Undo.** After a post or a save, select **Undo** under the form. A new entry leaves the site, and an edited entry goes back to how it was. If someone else changed the entry after your save, Undo changes nothing and says so. **Undo** stays until you save, edit or remove another entry, or leave the page.
 
 **Key dates.** The card also lists the event's key dates: the milestones under Settings → Event settings, in **Milestones and the registration goal**. They are in date order, and two milestones on the same date are in name order. Each shows its name and its date, with the year. The key dates show when the feed is empty too. With no entries and no milestones, the card is not shown. The card shows only while **Live updates** is on under Features.
 
