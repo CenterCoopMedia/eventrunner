@@ -161,6 +161,7 @@ describe('PhotoCrop', () => {
   it.each([['ArrowRight', 0], ['ArrowLeft', 200]])('after %s to the edge, Apply cuts the side that the frame shows', async (key, side) => {
     const drawImage = vi.fn();
     HTMLCanvasElement.prototype.getContext = () => ({ drawImage });
+    HTMLCanvasElement.prototype.toBlob = vi.fn();
     renderCrop();
     const box = await screen.findByRole('application');
     await vi.waitFor(() => expect(box.querySelector('img')).not.toBeNull());
