@@ -172,7 +172,8 @@ const StepsFrame = (heading, intro, headingEs = heading, introEs = intro) => fun
 
 function ProfileFrame({ children }) {
   const { needsProfileSetup } = useProfile();
-  return <article className="w-full"><h1 className={H1}>{needsProfileSetup ? 'Complete your profile' : 'Your profile'}</h1><Line className="mt-xs text-body" /><Below gap="mt-xl">{children}</Below></article>;
+  const { text } = usePublicLanguage();
+  return <article className="w-full"><h1 className={H1}>{needsProfileSetup ? text('Complete your profile', 'Completa tu perfil') : text('Your profile', 'Tu perfil')}</h1><Line className="mt-xs text-body" /><Below gap="mt-xl">{children}</Below></article>;
 }
 
 // An event past registration shows its closed page under "Tickets".

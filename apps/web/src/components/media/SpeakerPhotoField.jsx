@@ -24,6 +24,7 @@ import AssetImage from './AssetImage.jsx';
 import PhotoCrop from './PhotoCrop.jsx';
 import DefaultAvatarPicker from './DefaultAvatarPicker.jsx';
 import BusyLabel from '../BusyLabel.jsx';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 
 export default function SpeakerPhotoField({
   user,
@@ -35,6 +36,7 @@ export default function SpeakerPhotoField({
   appearance = 'public',
   onBusyChange = null,
 }) {
+  const { text } = usePublicLanguage();
   const labelId = useId();
   const inputRef = useRef(null);
   const [error, setError] = useState(null);
@@ -161,7 +163,7 @@ export default function SpeakerPhotoField({
       {cropFile ? (
         <PhotoCrop
           file={cropFile}
-          label="your speaker photo"
+          label={text('your speaker photo', 'tu foto de ponente')}
           onApply={(file) => upload(file)}
           onCancel={() => setCropFile(null)}
         />

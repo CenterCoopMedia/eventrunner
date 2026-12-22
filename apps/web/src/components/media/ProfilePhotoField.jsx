@@ -23,10 +23,12 @@ import AssetImage from './AssetImage.jsx';
 import PhotoCrop from './PhotoCrop.jsx';
 import DefaultAvatarPicker from './DefaultAvatarPicker.jsx';
 import BusyLabel from '../BusyLabel.jsx';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 
 const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, onChange, onPendingChange }, ref) {
+  const { text } = usePublicLanguage();
   const inputRef = useRef(null);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(null); // [English, Spanish]
   const [busy, setBusy] = useState(false);
   // The chosen-but-not-yet-cropped picture (issue #175): the crop step sits
   // between the file picker and the local preview.
@@ -113,7 +115,7 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
       try {
         await deleteStaged(staged);
       } catch {
-        setError('Your new photo is still public. Try again.');
+        setError(['Your new photo is still public. Try again.', 'Tu foto nueva sigue siendo pública. Inténtalo de nuevo.']);
         return;
       }
     }
@@ -132,7 +134,7 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
       try {
         await deleteStaged(staged);
       } catch {
-        setError('Your new photo is still public. Try again.');
+        setError(['Your new photo is still public. Try again.', 'Tu foto nueva sigue siendo pública. Inténtalo de nuevo.']);
         return;
       }
     }
@@ -164,7 +166,7 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
         onChange(path);
         return path;
       } catch (error) {
-        setError('Your photo could not be uploaded. Try again.');
+        setError(['Your photo could not be uploaded. Try again.', 'No se pudo subir tu foto. Inténtalo de nuevo.']);
         throw error;
       } finally {
         setBusy(false);
@@ -204,14 +206,15 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
   async function choose(event) {
     const file = event.target.files?.[0] ?? null;
     if (!file) return;
-    const problem = checkFile(file, {
+    const limits = {
       types: PROFILE_PHOTO_TYPES,
       maxBytes: PROFILE_PHOTO_MAX_BYTES,
       // The upload endpoint refuses a file of exactly 2 MiB.
       exclusive: true,
-    });
+    };
+    const problem = checkFile(file, limits);
     if (problem) {
-      setError(problem);
+      setError([problem, checkFile(file, { ...limits, text: (_english, spanish) => spanish })]);
       if (inputRef.current) inputRef.current.value = '';
       return;
     }
@@ -233,25 +236,25 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="block font-semibold text-text-primary">Photo</span>
+      <span className="block font-semibold text-text-primary">{text('Photo', 'Foto')}</span>
       {/* Square portrait, brand radius (design brief §2.4) — not a circle. */}
       <div className="flex items-center gap-4">
         {previewUrl ? (
           <img
             src={previewUrl}
-            alt="Your new profile photo"
+            alt={text('Your new profile photo', 'Tu nueva foto de perfil')}
             className="h-20 w-20 rounded-brand bg-surface-alt object-cover"
           />
         ) : value && !defaultUrl ? (
           <AssetImage
             path={value}
-            alt="Your current profile photo"
+            alt={text('Your current profile photo', 'Tu foto de perfil actual')}
             className="h-20 w-20 rounded-brand bg-surface-alt object-cover"
           />
         ) : defaultUrl ? (
           <img
             src={defaultUrl}
-            alt="Your chosen default avatar"
+            alt={text('Your chosen default avatar', 'El avatar predeterminado que elegiste')}
             className="h-20 w-20 rounded-brand bg-surface-alt object-cover"
           />
         ) : (
@@ -259,7 +262,7 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
             aria-hidden="true"
             className="flex h-20 w-20 items-center justify-center rounded-brand border border-dashed border-text-primary/20 text-xs text-text-secondary"
           >
-            None
+            {text('None', 'Ninguna')}
           </span>
         )}
         <div className="flex flex-col gap-2">
@@ -267,7 +270,7 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
             htmlFor="profile-photo"
             className="file-input-label touch-target inline-flex w-fit cursor-pointer items-center justify-center rounded-brand border border-text-primary/20 bg-surface px-4 py-2 font-semibold text-text-primary hover:bg-surface-alt"
           >
-            <BusyLabel busy={busy} pending="Uploading your photo…">{(value || pendingFile) ? 'Replace photo' : 'Upload a photo'}</BusyLabel>
+            <BusyLabel busy={busy} pending={text('Uploading your photo…', 'Subiendo tu foto…')}>{(value || pendingFile) ? text('Replace photo', 'Cambiar la foto') : text('Upload a photo', 'Subir una foto')}</BusyLabel>
           </label>
           <input
             id="profile-photo"
@@ -286,7 +289,7 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
               onClick={remove}
               disabled={busy}
             >
-              Remove photo
+              {text('Remove photo', 'Quitar la foto')}
             </button>
           ) : null}
         </div>
@@ -294,7 +297,7 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
       {cropFile ? (
         <PhotoCrop
           file={cropFile}
-          label="your profile photo"
+          label={text('your profile photo', 'tu foto de perfil')}
           onApply={(file) => hold(file)}
           onCancel={() => {
             setCropFile(null);
@@ -302,14 +305,14 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
           }}
         />
       ) : null}
-      <DefaultAvatarPicker value={value} onChange={clearLocal} namePrefix="profile" />
+      <DefaultAvatarPicker value={value} onChange={clearLocal} namePrefix="profile" text={text} />
       <p id="profile-photo-hint" className="text-sm text-text-secondary">
-        {PROFILE_PHOTO_TYPES.map(typeLabel).join(', ')} · up to{' '}
-        {formatBytes(PROFILE_PHOTO_MAX_BYTES)}. Save your profile to publish the change.
+        {PROFILE_PHOTO_TYPES.map(typeLabel).join(', ')} · {text('up to', 'hasta')}{' '}
+        {formatBytes(PROFILE_PHOTO_MAX_BYTES)}. {text('Save your profile to publish the change.', 'Guarda tu perfil para publicar el cambio.')}
       </p>
       {error ? (
         <p role="alert" className="text-sm text-danger">
-          {error}
+          {text(...error)}
         </p>
       ) : null}
     </div>

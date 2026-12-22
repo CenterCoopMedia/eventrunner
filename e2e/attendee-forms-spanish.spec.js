@@ -1,4 +1,4 @@
-// The registration questions and the ticket claim in Spanish (Refs #2216):
+// The registration questions, the ticket claim and the profile in Spanish (Refs #2216):
 // by keyboard, at phone and desktop widths, with a slow network.
 /* global document, window */
 import fs from 'node:fs/promises';
@@ -116,5 +116,28 @@ test.describe.serial('attendee forms in Spanish', () => {
     await pressKey(page.getByRole('button', { name: 'Reclamar entrada' }));
     await expect(page.getByRole('heading', { level: 1, name: 'Entrada reclamada' })).toBeVisible();
     await screenshot(page, `claim-es-${width}-2-claimed`);
+
+    await page.goto('/profile?lang=es');
+    const name = page.getByLabel('Nombre', { exact: true });
+    await expect(name).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^(Completa tu|Tu) perfil$/ })).toBeVisible();
+    await expectStill(page, `profile-es-${width}`);
+    await assertPageFits(page);
+    await screenshot(page, `profile-es-${width}-1-form`);
+    const save = page.getByRole('button', { name: 'Guardar perfil' });
+    await name.fill('');
+    await pressKey(save);
+    await expect(name).toBeFocused();
+    await expect(page.getByText('Escribe el nombre que quieres que vean otros asistentes.')).toBeVisible();
+    await page.keyboard.type('Ana Prueba');
+    await page.getByRole('radio', { name: /^Solo asistentes/ }).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('radio', { name: /^Nadie/ })).toBeChecked();
+    await screenshot(page, `profile-es-${width}-2-visibility`);
+    await pressKey(save);
+    await expect(page.getByText('Perfil guardado.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cerrar el aviso' })).toBeVisible();
+    await screenshot(page, `profile-es-${width}-3-saved`);
+    expect((await adminDb().doc(`users/${uid}`).get()).data()).toMatchObject({ displayName: 'Ana Prueba', profileVisibility: 'private' });
   });
 });

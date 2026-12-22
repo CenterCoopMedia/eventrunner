@@ -32,12 +32,13 @@ import {
   checkCustomBadgeLabel,
   foldCustomBadgeLabel,
 } from 'shared/badges';
-import { customBadgeProblemMessage, reviewCustomBadgeChange } from 'shared/customBadgeSave';
+import { reviewCustomBadgeChange } from 'shared/customBadgeSave';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { completesRegistration, saveRegistrationProfile } from '../lib/profileRegistration.js';
 import { confirmOwnProfileSave } from '../lib/profileSource.js';
+import { BADGES_OFF, badgeProblemWords, badgeSaveWords } from '../lib/profileSpanish.js';
 import { isUnconfirmedError, isUnconfirmedFirestoreError } from '../lib/authedWrite.js';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
@@ -51,33 +52,51 @@ import { Checkbox, Radio } from '../components/forms/Choice.jsx';
 import BusyLabel from '../components/BusyLabel.jsx';
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 
-const UNCONFIRMED_PROFILE_TOAST =
-  'Your profile could not be confirmed. Reload the page to check it before you save again. Your changes are still on this form.';
+// Words kept outside the component are [English, Spanish].
+const UNCONFIRMED_PROFILE_TOAST = [
+  'Your profile could not be confirmed. Reload the page to check it before you save again. Your changes are still on this form.',
+  'No pudimos confirmar tu perfil. Recarga la página para comprobarlo antes de guardar de nuevo. Tus cambios siguen en este formulario.',
+];
 
 const VISIBILITY_COPY = {
   public: {
-    label: 'Anyone',
-    description: 'Your profile appears in the directory and is readable by anyone, signed in or not.',
+    label: ['Anyone', 'Cualquier persona'],
+    description: [
+      'Your profile appears in the directory and is readable by anyone, signed in or not.',
+      'Tu perfil aparece en el directorio y cualquier persona puede leerlo, con o sin sesión iniciada.',
+    ],
   },
   attendees_only: {
-    label: 'Attendees only',
-    description: 'Only approved attendees and speakers can see your profile.',
+    label: ['Attendees only', 'Solo asistentes'],
+    description: [
+      'Only approved attendees and speakers can see your profile.',
+      'Solo asistentes y ponentes con aprobación pueden ver tu perfil.',
+    ],
   },
   private: {
-    label: 'Nobody',
-    description: 'You are left out of the directory entirely.',
+    label: ['Nobody', 'Nadie'],
+    description: ['You are left out of the directory entirely.', 'No apareces en el directorio.'],
   },
 };
 
 // An organization site has no attendee directory, but other approved accounts
 // can still read a profile there, so it asks the same question in its own words.
 const ORGANIZATION_VISIBILITY_COPY = {
-  public: { label: 'Anyone', description: 'Anyone can read your profile, signed in or not.' },
-  attendees_only: {
-    label: 'People with an approved account',
-    description: 'Only people whose account on this site is approved can read your profile.',
+  public: {
+    label: ['Anyone', 'Cualquier persona'],
+    description: ['Anyone can read your profile, signed in or not.', 'Cualquier persona puede leer tu perfil, con o sin sesión iniciada.'],
   },
-  private: { label: 'Nobody', description: 'Only you and the people who run this site can read your profile.' },
+  attendees_only: {
+    label: ['People with an approved account', 'Personas con una cuenta aprobada'],
+    description: [
+      'Only people whose account on this site is approved can read your profile.',
+      'Solo las personas con una cuenta aprobada en este sitio pueden leer tu perfil.',
+    ],
+  },
+  private: {
+    label: ['Nobody', 'Nadie'],
+    description: ['Only you and the people who run this site can read your profile.', 'Solo tú y el equipo de este sitio pueden leer tu perfil.'],
+  },
 };
 
 /**
@@ -130,7 +149,7 @@ function totalSelectable(categories) {
 export default function Profile() {
   const { user } = useAuth();
   const { eventConfig, features, badges: badgesConfig } = useEventConfig();
-  const { language } = usePublicLanguage();
+  const { language, text } = usePublicLanguage();
   const { profile, status, needsProfileSetup, saveProfile } = useProfile();
   const { showToast } = useToast();
 
@@ -141,7 +160,7 @@ export default function Profile() {
   // would publish the old photo and orphan the replacement.
   const [photoPending, setPhotoPending] = useState(false);
   const photoRef = useRef(null);
-  const [nameError, setNameError] = useState(null);
+  const [nameError, setNameError] = useState(false);
   const [customBadgeError, setCustomBadgeError] = useState(null);
   const nameRef = useRef(null);
   const customBadgeRefs = useRef([]);
@@ -190,16 +209,16 @@ export default function Profile() {
 
   // Account setup holds the page (its LoadingState); the result is the form.
   useRouteResult(Boolean(user) && status !== 'pending-account' && form != null);
-  useRouteSignIn(!user, 'Sign in to set up your profile.');
+  useRouteSignIn(!user, text('Sign in to set up your profile.', 'Inicia sesión para completar tu perfil.'));
 
   if (!user) {
     return (
       <EmptyState
-        title="Sign in to set up your profile"
-        description="Your profile is part of your account, so it lives behind sign-in."
+        title={text('Sign in to set up your profile', 'Inicia sesión para completar tu perfil')}
+        description={text('Your profile is part of your account, so it lives behind sign-in.', 'Tu perfil es parte de tu cuenta, así que necesitas iniciar sesión para verlo.')}
         action={
           <Link to="/signin" className={primaryActionClass}>
-            Go to sign in
+            {text('Go to sign in', 'Ir a iniciar sesión')}
           </Link>
         }
       />
@@ -208,7 +227,7 @@ export default function Profile() {
 
   if (status === 'pending-account' || form == null) {
     return (
-      <PageWait label="Setting up your account…" />
+      <PageWait label={text('Setting up your account…', 'Preparando tu cuenta…')} />
     );
   }
 
@@ -249,11 +268,11 @@ export default function Profile() {
     event.preventDefault();
     if (photoPending || saving) return;
     if (form.displayName.trim().length === 0) {
-      setNameError('Enter the name you want other attendees to see.');
+      setNameError(true);
       nameRef.current?.focus();
       return;
     }
-    setNameError(null);
+    setNameError(false);
     const customBadgesOn = features.customBadges === true;
     // The form slot of each entered badge, so a refusal for the n-th entered
     // badge marks the right field.
@@ -281,11 +300,11 @@ export default function Profile() {
     };
     if (review && !review.ok) {
       const slot = enteredSlots[review.index] ?? null;
-      showBadgeError(slot, customBadgeProblemMessage(review.reason, slot ?? review.index));
+      showBadgeError(slot, badgeProblemWords(review.reason, slot ?? review.index));
       return;
     }
     if (review && !review.removalOnly && !customBadgesOn) {
-      showBadgeError(null, 'Custom badges are turned off for this event. You can remove saved badges, but not add or change them.');
+      showBadgeError(null, BADGES_OFF);
       return;
     }
     const badgeOptions = { user, previousCustomBadges: savedBadges };
@@ -301,7 +320,7 @@ export default function Profile() {
     try {
       validateProfileBounds(profileText);
     } catch {
-      showToast('Your profile could not be saved. Try again.', { tone: 'error' });
+      showToast(text('Your profile could not be saved. Try again.', 'No se pudo guardar tu perfil. Inténtalo de nuevo.'), { tone: 'error' });
       return;
     }
     if (review && !review.removalOnly) {
@@ -335,8 +354,8 @@ export default function Profile() {
           })
           : 'not-stored';
         if (confirmed === 'unknown') {
-          showBadgeError(null, badgeError.message);
-          showToast(UNCONFIRMED_PROFILE_TOAST, { tone: 'error' });
+          showBadgeError(null, badgeSaveWords(badgeError));
+          showToast(text(...UNCONFIRMED_PROFILE_TOAST), { tone: 'error' });
           setSaving(false);
           return;
         }
@@ -345,13 +364,8 @@ export default function Profile() {
             ? badgeError.code.slice('custom-badge-'.length)
             : null;
           const slot = reason && Number.isInteger(badgeError.index) ? enteredSlots[badgeError.index] ?? null : null;
-          const message = slot != null
-            ? customBadgeProblemMessage(reason, slot)
-            : (typeof badgeError.message === 'string' && badgeError.message
-              ? badgeError.message
-              : 'Your custom badges could not be saved. Try again.');
-          showBadgeError(slot, message);
-          showToast('Your profile was not saved. Your changes are still on this form.', { tone: 'error' });
+          showBadgeError(slot, slot != null ? badgeProblemWords(reason, slot) : badgeSaveWords(badgeError));
+          showToast(text('Your profile was not saved. Your changes are still on this form.', 'Tu perfil no se guardó. Tus cambios siguen en este formulario.'), { tone: 'error' });
           setSaving(false);
           return;
         }
@@ -369,7 +383,7 @@ export default function Profile() {
         try {
           uploadedPath = await photoRef.current.commit();
         } catch {
-          showToast('Your photo could not be uploaded. Try again.', { tone: 'error' });
+          showToast(text('Your photo could not be uploaded. Try again.', 'No se pudo subir tu foto. Inténtalo de nuevo.'), { tone: 'error' });
           return;
         }
         photoPath = uploadedPath;
@@ -394,7 +408,7 @@ export default function Profile() {
       // The old photo object stays until syncUserPublic has published the
       // new path. Deleting it here would race that write and break the
       // directory image.
-      showToast('Profile saved.');
+      showToast(text('Profile saved.', 'Perfil guardado.'));
     } catch (error) {
       // A lost answer may have stored the profile (#1525): read it back.
       const confirmed = fields && (isUnconfirmedError(error) || isUnconfirmedFirestoreError(error))
@@ -403,14 +417,14 @@ export default function Profile() {
       if (confirmed === 'stored') {
         photoRef.current?.release();
         if (removal) savedCustomBadgesRef.current = removal;
-        showToast('Profile saved.');
+        showToast(text('Profile saved.', 'Perfil guardado.'));
         return;
       }
       if (confirmed === 'unknown') {
         // The stored profile may name the new photo, so it stays, and no
         // later photo change may delete it.
         photoRef.current?.protect();
-        showToast(UNCONFIRMED_PROFILE_TOAST, { tone: 'error' });
+        showToast(text(...UNCONFIRMED_PROFILE_TOAST), { tone: 'error' });
         return;
       }
       // The new object is public and no profile names it. Delete it. The
@@ -430,8 +444,8 @@ export default function Profile() {
       // the save worked.
       showToast(
         stillPublic
-          ? 'Your profile could not be saved. The new photo is still public. Try again.'
-          : 'Your profile could not be saved. Try again.',
+          ? text('Your profile could not be saved. The new photo is still public. Try again.', 'No se pudo guardar tu perfil. La foto nueva sigue siendo pública. Inténtalo de nuevo.')
+          : text('Your profile could not be saved. Try again.', 'No se pudo guardar tu perfil. Inténtalo de nuevo.'),
         { tone: 'error' },
       );
     } finally {
@@ -442,10 +456,10 @@ export default function Profile() {
   return (
     <article className="w-full">
       <h1 className="font-heading text-h1 font-semibold text-text-primary">
-        {needsProfileSetup ? 'Complete your profile' : 'Your profile'}
+        {needsProfileSetup ? text('Complete your profile', 'Completa tu perfil') : text('Your profile', 'Tu perfil')}
       </h1>
       <p className="mt-xs text-body text-text-secondary">
-        {features.events === true ? '' : 'This is what other attendees see about you. '}Everything except your name is optional.
+        {features.events === true ? '' : text('This is what other attendees see about you. ', 'Esto es lo que otros asistentes ven de ti. ')}{text('Everything except your name is optional.', 'Todo es opcional, excepto tu nombre.')}
       </p>
 
       <form className="mt-xl space-y-lg" onSubmit={handleSubmit} noValidate>
@@ -458,7 +472,7 @@ export default function Profile() {
         />
         <div>
           <label htmlFor="displayName" className="block font-semibold text-text-primary">
-            Name
+            {text('Name', 'Nombre')}
           </label>
           <input
             id="displayName"
@@ -473,7 +487,7 @@ export default function Profile() {
           />
           {nameError ? (
             <p id="displayName-error" role="alert" className="mt-2xs font-data text-caption text-danger">
-              {nameError}
+              {text('Enter the name you want other attendees to see.', 'Escribe el nombre que quieres que vean otros asistentes.')}
             </p>
           ) : null}
         </div>
@@ -481,7 +495,7 @@ export default function Profile() {
         <div className="grid gap-lg sm:grid-cols-2">
           <div>
             <label htmlFor="pronouns" className="block font-semibold text-text-primary">
-              Pronouns
+              {text('Pronouns', 'Pronombres')}
             </label>
             <input
               id="pronouns"
@@ -493,7 +507,7 @@ export default function Profile() {
           </div>
           <div>
             <label htmlFor="jobTitle" className="block font-semibold text-text-primary">
-              Role
+              {text('Role', 'Cargo')}
             </label>
             <input
               id="jobTitle"
@@ -508,7 +522,7 @@ export default function Profile() {
 
         <div>
           <label htmlFor="organization" className="block font-semibold text-text-primary">
-            Organization
+            {text('Organization', 'Organización')}
           </label>
           <input
             id="organization"
@@ -522,7 +536,7 @@ export default function Profile() {
 
         <div>
           <label htmlFor="bio" className="block font-semibold text-text-primary">
-            About you
+            {text('About you', 'Acerca de ti')}
           </label>
           <textarea
             id="bio"
@@ -535,15 +549,15 @@ export default function Profile() {
         </div>
 
         <fieldset>
-          <legend className="font-semibold text-text-primary">Who can see your profile</legend>
+          <legend className="font-semibold text-text-primary">{text('Who can see your profile', 'Quién puede ver tu perfil')}</legend>
           <div className="mt-xs space-y-xs">
             {visibilityOptions.map((value) => (
               <Radio
                 key={value}
                 name="profileVisibility"
                 value={value}
-                label={visibilityCopy[value].label}
-                description={visibilityCopy[value].description}
+                label={text(...visibilityCopy[value].label)}
+                description={text(...visibilityCopy[value].description)}
                 checked={form.profileVisibility === value}
                 onChange={() => setField('profileVisibility', value)}
               />
@@ -553,11 +567,13 @@ export default function Profile() {
 
         {badgeCategories.length > 0 ? (
           <section className="mt-xl">
-            <SectionHead level={2} title="Badges" />
+            <SectionHead level={2} title={text('Badges', 'Insignias')} />
             {nearBadgeLimit ? (
               <p className="mt-sm font-data text-caption text-text-secondary" role="status">
-                This event is close to the platform’s {MAX_TOTAL_BADGES}-badge total across all
-                categories, so some categories may offer fewer picks than usual.
+                {text(
+                  `This event is close to the platform’s ${MAX_TOTAL_BADGES}-badge total across all categories, so some categories may offer fewer picks than usual.`,
+                  `Este evento está cerca del límite de ${MAX_TOTAL_BADGES} insignias en total, así que algunas categorías pueden permitir menos opciones de lo habitual.`,
+                )}
               </p>
             ) : null}
             {badgeCategories.map((category) => {
@@ -571,8 +587,8 @@ export default function Profile() {
                   {category.maxPicks != null ? (
                     <p className="mt-2xs font-data text-caption text-text-secondary" role="status">
                       {atCap
-                        ? `You’ve picked all ${category.maxPicks} — clear one to choose another.`
-                        : `Pick up to ${category.maxPicks} (${picked} chosen).`}
+                        ? text(`You’ve picked all ${category.maxPicks} — clear one to choose another.`, `Ya elegiste el máximo (${category.maxPicks}). Quita una para elegir otra.`)
+                        : text(`Pick up to ${category.maxPicks} (${picked} chosen).`, `Elige hasta ${category.maxPicks} (elegidas: ${picked}).`)}
                     </p>
                   ) : null}
                   <div className="mt-xs grid gap-xs sm:grid-cols-2">
@@ -598,15 +614,15 @@ export default function Profile() {
 
         {features.customBadges === true ? (
           <section className="mt-xl">
-            <SectionHead level={2} title="Custom badges" />
+            <SectionHead level={2} title={text('Custom badges', 'Insignias personalizadas')} />
             {customBadgeError?.index == null && customBadgeError?.message ? (
               <p role="alert" className="mt-sm font-data text-caption text-danger">
-                {customBadgeError.message}
+                {text(...customBadgeError.message)}
               </p>
             ) : null}
             <div className="mt-md grid gap-md sm:grid-cols-3">
               {form.customBadges.map((badge, index) => {
-                const error = customBadgeError?.index === index ? customBadgeError.message : null;
+                const error = customBadgeError?.index === index ? text(...customBadgeError.message) : null;
                 // A saved label that a later list change refuses stays on the
                 // account but is not shown to others (ADR 0011 section 4).
                 const hidden = !error && savedCustomBadgesRef.current.includes(badge)
@@ -620,7 +636,7 @@ export default function Profile() {
                       htmlFor={`customBadge-${index}`}
                       className="block font-semibold text-text-primary"
                     >
-                      Custom badge {index + 1}
+                      {text(`Custom badge ${index + 1}`, `Insignia personalizada ${index + 1}`)}
                     </label>
                     <input
                       id={`customBadge-${index}`}
@@ -646,7 +662,10 @@ export default function Profile() {
                         id={`customBadge-${index}-hidden`}
                         className="mt-2xs font-data text-caption text-text-secondary"
                       >
-                        Other attendees do not see this badge because it does not meet the event’s current badge rules. Change it or clear it.
+                        {text(
+                          'Other attendees do not see this badge because it does not meet the event’s current badge rules. Change it or clear it.',
+                          'Otros asistentes no ven esta insignia porque no cumple las reglas actuales del evento. Cámbiala o bórrala.',
+                        )}
                       </p>
                     ) : null}
                   </div>
@@ -659,13 +678,16 @@ export default function Profile() {
           // attendee can still remove what their account keeps (ADR 0011
           // section 5).
           <section className="mt-xl">
-            <SectionHead level={2} title="Custom badges" />
+            <SectionHead level={2} title={text('Custom badges', 'Insignias personalizadas')} />
             <p className="mt-sm text-body text-text-secondary">
-              Custom badges are turned off for this event, so other attendees do not see these. You can remove them from your account.
+              {text(
+                'Custom badges are turned off for this event, so other attendees do not see these. You can remove them from your account.',
+                'Las insignias personalizadas están desactivadas para este evento, así que otros asistentes no ven estas. Puedes quitarlas de tu cuenta.',
+              )}
             </p>
             {customBadgeError?.message ? (
               <p role="alert" className="mt-sm font-data text-caption text-danger">
-                {customBadgeError.message}
+                {text(...customBadgeError.message)}
               </p>
             ) : null}
             <ul className="mt-md space-y-xs">
@@ -677,7 +699,7 @@ export default function Profile() {
                     className="font-data text-caption text-text-secondary underline"
                     onClick={() => setCustomBadge(index, '')}
                   >
-                    Remove {badge}
+                    {text(`Remove ${badge}`, `Quitar ${badge}`)}
                   </button>
                 </li>
               ) : null))}
@@ -686,7 +708,7 @@ export default function Profile() {
         ) : null}
 
         <button type="submit" className={primaryActionClass} disabled={saving || photoPending}>
-          <BusyLabel busy={saving} pending="Saving your profile…">Save profile</BusyLabel>
+          <BusyLabel busy={saving} pending={text('Saving your profile…', 'Guardando tu perfil…')}>{text('Save profile', 'Guardar perfil')}</BusyLabel>
         </button>
       </form>
     </article>

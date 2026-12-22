@@ -20,7 +20,7 @@ export const ROUTE_NAMES = {
   'tickets/status': ['Order status'],
   'tickets/mine': ['Your tickets'],
   'registration/:stepSlug?': ['Complete your registration', 'Completa tu inscripción'],
-  profile: ['Your profile'],
+  profile: ['Your profile', 'Tu perfil'],
   'profile/change-requests': ['Your change requests'],
   'profile/organization': ['Your organization'],
   dashboard: ['Dashboard'],

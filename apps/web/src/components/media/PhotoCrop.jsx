@@ -193,10 +193,10 @@ export default function PhotoCrop({
   if (failed) {
     return (
       <div role="alert" className="mt-sm font-data text-caption text-danger">
-        That picture could not be opened. Try a different file.
+        {text('That picture could not be opened. Try a different file.', 'No se pudo abrir esa imagen. Prueba con otro archivo.')}
         <div className="mt-xs">
           <button type="button" className={quietClass} onClick={onCancel}>
-            Back
+            {text('Back', 'Volver')}
           </button>
         </div>
       </div>
@@ -205,14 +205,14 @@ export default function PhotoCrop({
 
   return (
     <div className="mt-sm flex flex-col gap-sm">
-      <LoadingState active={!image} label="Loading the image…" completion="The image is ready to crop." rows={0} />
+      <LoadingState active={!image} label={text('Loading the image…', 'Cargando la imagen…')} completion={text('The image is ready to crop.', 'La imagen está lista para recortar.')} rows={0} />
       <div className="flex flex-wrap items-start gap-md">
         {/* The frame. One tab stop; the instructions are its accessible
             description, and every arrow is a real, stated move. */}
         <div
           ref={frameRef}
           role="application"
-          aria-label={`Position the crop for ${label}`}
+          aria-label={text(`Position the crop for ${label}`, `Ajusta el recorte de ${label}`)}
           aria-busy={!image}
           aria-describedby={`crop-instructions-${file.name.length}`}
           tabIndex={0}
@@ -268,10 +268,10 @@ export default function PhotoCrop({
 
       <div className="flex flex-wrap gap-xs">
         <button type="button" className={primaryClass} onClick={apply} disabled={!image}>
-          Use this crop
+          {text('Use this crop', 'Usar este recorte')}
         </button>
         <button type="button" className={quietClass} onClick={onCancel}>
-          Cancel
+          {text('Cancel', 'Cancelar')}
         </button>
       </div>
     </div>
