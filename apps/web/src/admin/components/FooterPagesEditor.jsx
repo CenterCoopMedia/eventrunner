@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { navItemFor } from '../../lib/siteNavigation.js';
 import { useAdminApi } from '../adminApi.js';
-import { settingsChanges, settingsConflict } from '../settingsChanges.js';
+import { settingsChanges, settingsConflict, undoneSettings } from '../settingsChanges.js';
+import SavedUndo from '../savedUndo.jsx';
 import { moveItem } from '../reorder.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { ActionFeedback } from './ActionFeedback.jsx';
@@ -21,6 +22,9 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
   const [saved, setSaved] = useState(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [outcome, setOutcome] = useState(null);
+  const [undoing, setUndoing] = useState(false);
+  const saveCount = useRef(0);
   const [announcement, setAnnouncement] = useState('');
   const saving = useRef(false);
   const baseline = useRef(null);
@@ -38,15 +42,16 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
   // A chosen page that is hidden now stays listed, so it can be cleared.
   const lightRows = [...lightPicks, ...lightPageIds.filter((id) => !lightPicks.includes(id))];
   const dirty = draft !== null;
-  const locked = !ready || !available?.event || disabled || busy;
+  const locked = !ready || !available?.event || disabled || busy || undoing;
 
   useEffect(() => {
-    onEditStateChange({ dirty, busy });
-  }, [dirty, busy, onEditStateChange]);
+    onEditStateChange({ dirty, busy: busy || undoing });
+  }, [dirty, busy, undoing, onEditStateChange]);
   useEffect(() => () => onEditStateChange({ dirty: false, busy: false }), [onEditStateChange]);
 
   function change(fields) {
     setFeedback(null);
+    setOutcome(null);
     if (!dirty) baseline.current = {
       form: { footerPageGroup: { heading: group.heading || null, pageIds: selected }, lightViewPageIds: lightPageIds },
       stored: {
@@ -74,12 +79,25 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
     setFeedback(null);
     try {
       const loaded = baseline.current;
-      await call('updateEventConfig', { event: settingsChanges(
+      const sent = settingsChanges(
         loaded.form, { footerPageGroup: next, lightViewPageIds: lightPageIds }, loaded.stored,
-      ) });
+      );
+      await call('updateEventConfig', { event: sent });
       setSaved({ base: stored, group: next, lightBase: storedLight, lightPageIds });
       setDraft(null);
-      setFeedback({ tone: 'ok', message: 'Footer pages saved.' });
+      saveCount.current += 1;
+      setOutcome({
+        key: saveCount.current,
+        undo: async () => {
+          setUndoing(true);
+          try {
+            await call('updateEventConfig', { event: undoneSettings(sent) });
+            setSaved(null);
+          } finally {
+            setUndoing(false);
+          }
+        },
+      });
     } catch (error) {
       setFeedback({ tone: 'error', message: settingsConflict(error)?.message ?? error.message });
     } finally {
@@ -150,6 +168,7 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
           {dirty ? <button type="button" className={linkButtonClass} disabled={busy}
             onClick={() => { setDraft(null); setAnnouncement(''); setFeedback(null); }}>Cancel</button> : null}
         </div>
+        {outcome ? <SavedUndo key={outcome.key} message="Footer pages saved." undo={outcome.undo} undone="Undone. The footer pages are back to how they were before your change." /> : null}
         {feedback ? <ActionFeedback {...feedback} /> : null}
       </div>
     </Panel>

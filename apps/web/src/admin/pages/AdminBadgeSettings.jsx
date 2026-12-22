@@ -14,7 +14,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
-import { useSavedMessage } from '../useSavedMessage.js';
+import SavedUndo from '../savedUndo.jsx';
 import { Panel, ServerErrorSummary, TextField } from '../components/formControls.jsx';
 import FeatureSwitch from '../components/FeatureSwitch.jsx';
 import AdminPageHeader from '../components/adminChrome.jsx';
@@ -70,7 +70,9 @@ export default function AdminBadgeSettings() {
   const [categories, setCategories] = useState(() => toForm(badges));
   const [error, setError] = useState(null);
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
-  const [status, setStatus] = useSavedMessage(categories);
+  // The last save, with its Undo. It shows until the set is edited again.
+  const [outcome, setOutcome] = useState(null);
+  const saveCount = useRef(0);
   const errorRef = useRef(null);
   const listRef = useRef(null);
   const addCategoryRef = useRef(null);
@@ -177,7 +179,7 @@ export default function AdminBadgeSettings() {
   function discard() {
     setCategories(saved);
     setError(null);
-    setStatus('');
+    setOutcome(null);
     showToast('Changes discarded.');
   }
 
@@ -190,7 +192,7 @@ export default function AdminBadgeSettings() {
     if (saving) return;
     if (!beginSave(true)) return;
     setError(null);
-    setStatus('');
+    setOutcome(null);
     const sent = categories;
     const doc = {
       ...toPayload(sent),
@@ -206,7 +208,19 @@ export default function AdminBadgeSettings() {
       await call('updateBadges', { badges: doc, ...(expected ? { expected } : {}) });
       edit.adopt(doc);
       setSaved(sent);
-      setStatus('Saved. Attendees see the new set immediately.');
+      const prior = toForm(expected);
+      saveCount.current += 1;
+      setOutcome({
+        key: saveCount.current,
+        sets: [sent, prior],
+        undo: async () => {
+          const back = { ...doc, ...toPayload(prior) };
+          await call('updateBadges', { badges: back, expected: doc });
+          edit.adopt(back);
+          setSaved(prior);
+          setCategories((current) => (current === sent ? prior : current));
+        },
+      });
       showToast('Badges saved.', { announce: false });
     } catch (err) {
       if (edit.capture(err)) return;
@@ -229,8 +243,11 @@ export default function AdminBadgeSettings() {
       <FeatureSwitch featureKeys={['badges', 'customBadges']} />
 
       {/* One sentence from the first frame, so a save result never moves the work. */}
-      <p className="admin-settings-status" role="status">
-        {status || 'Changes reach attendee profiles as soon as you save them.'}
+      <p className="admin-settings-status admin-settings-status--undo" role="status">
+        {outcome?.sets.includes(categories) ? (
+          <SavedUndo key={outcome.key} inline message="Saved. Attendees see the new set immediately."
+            undo={outcome.undo} undone="Undone. Attendees see the earlier set again." />
+        ) : <span>Changes reach attendee profiles as soon as you save them.</span>}
       </p>
       <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
         <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />

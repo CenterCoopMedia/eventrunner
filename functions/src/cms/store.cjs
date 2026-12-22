@@ -24,6 +24,9 @@
 
 const { draftCollectionFor } = require('./blockTypes.cjs');
 const { ConfirmationConflict } = require('../core/confirmation.cjs');
+const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
+const { eventNews } = require('../events/eventEmail.cjs');
+const { publishChangesNews } = require('../events/noticeChoice.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
 const {
@@ -56,7 +59,10 @@ const PAGE_DOCS_PER_CHUNK = 1;
 
 /** Documents per publish chunk for a collection. */
 function docsPerChunk(collection) {
-  return collection === 'cmsPages' ? PAGE_DOCS_PER_CHUNK : DOCS_PER_CHUNK;
+  if (collection === 'cmsPages') return PAGE_DOCS_PER_CHUNK;
+  // An event can write its choice about the email too.
+  if (collection === SMALL_EVENTS_COLLECTION) return Math.floor((MAX_WRITES_PER_BATCH - FIXED_WRITES_PER_CHUNK) / (WRITES_PER_DOC + 1));
+  return DOCS_PER_CHUNK;
 }
 
 /**
@@ -359,7 +365,10 @@ function isPreconditionFailure(err) {
   return /FAILED_PRECONDITION|NOT_FOUND/i.test(String(err?.message || ''));
 }
 
-/** Firestore Timestamp-or-fake equality for snapshot updateTimes. */
+// The publish screens read drafts live, so the admin checks the list again
+// rather than reloading (#1790).
+const DRAFTS_CHANGED = 'A draft changed after this page showed it. Check the changes, then publish again.';
+
 /**
  * A draft's `updatedAt` as milliseconds, or null. The browser reads the same
  * field from its live snapshot and sends it back as the stamp of what the
@@ -379,6 +388,7 @@ function isAlreadyLive(draft, live) {
   return draft?.status === 'clean' && typeof live?.revision === 'number' && draft.basedOnRevision === live.revision;
 }
 
+/** Firestore Timestamp-or-fake equality for snapshot updateTimes. */
 function sameUpdateTime(a, b) {
   if (a == null || b == null) return false;
   return typeof a.isEqual === 'function' ? a.isEqual(b) : a === b;
@@ -423,11 +433,12 @@ function remainingPublishIds(docIds, progress) {
  *
  * @param {{ db: FirebaseFirestore.Firestore, collection: string,
  *           docIds: string[], actor: { uid: string, email: string },
- *           now?: () => number, queueRef?: FirebaseFirestore.DocumentReference }} args
+ *           now?: () => number, queueRef?: FirebaseFirestore.DocumentReference,
+ *           emailSignups?: boolean }} args
  * @returns {Promise<{ published: string[], skipped: Array<{docId: string, reason: string}>,
  *                     chunksCommitted: number }>}
  */
-async function publishDocs({ db, collection, docIds, actor, now = Date.now, queueRef, reviewedAt }) {
+async function publishDocs({ db, collection, docIds, actor, now = Date.now, queueRef, reviewedAt, emailSignups }) {
   const draftCol = draftCollectionFor(collection);
   await ensurePendingCounts({ db, now });
   const metaRef = pendingCountsRef(db);
@@ -531,6 +542,10 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
           { lastUpdateTime: draftSnaps[j].updateTime },
         );
         batch.set(db.collection('cmsVersionHistory').doc(), publication.version);
+        // With the event, so no notice can leave before the choice is stored.
+        if (collection === SMALL_EVENTS_COLLECTION && publishChangesNews(live, draft, now())) {
+          batch.set(db.collection('event_private').doc(docId), { quietEvent: emailSignups === false ? eventNews(draft) : null }, { merge: true });
+        }
         keptIds.push(docId);
         chunkPublished.push(docId);
       }
@@ -659,6 +674,7 @@ module.exports = {
   remainingPublishIds,
   draftStamp,
   isAlreadyLive,
+  DRAFTS_CHANGED,
   ensurePendingCounts,
   logAdminAction,
   contentFieldsOf,

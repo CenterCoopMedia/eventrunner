@@ -1,0 +1,198 @@
+'use strict';
+
+/**
+ * The emails to people signed up for a small event, after the confirmation:
+ *
+ *   - a reminder one day before the start, and one to two hours before
+ *   - the current details, when the time, the place or the meeting link changed
+ *   - that the event is cancelled
+ *
+ * WHEN. The reminders are a branch of the hourly reminder job
+ * (reminders/run.cjs). A change goes out at once: `onEventPublished` and
+ * `onEventMeetingSaved` run the same pass for that one event, and the hourly
+ * branch takes what they did not finish.
+ *
+ * NO QUEUE. A sign-up's `told` holds the last news its holder got, and
+ * `newsKey` gives the news as it is now (eventEmail.cjs). A pass looks at the
+ * sign-ups where the two differ. A changed email has all the details, so it
+ * also stands for a reminder that is due at the same time.
+ *
+ * THE ORGANIZER'S CHOICE. A change that the organizer chose not to send
+ * (noticeChoice.cjs) is stored as told, with no email. Reminders still go.
+ *
+ * ONCE EACH. The email core claims `noticeKey` with the news before it sends,
+ * and the key changes only when the result is stored. So two passes at once
+ * send one email. When storing fails, the same news is not sent again and
+ * later news still is. News that is already old when its email has left keeps
+ * the key, so a pass that is sending the newer news can still store it. A
+ * provider that refuses a message is tried in three passes, then the news
+ * counts as told. So does a claim that three passes found with no result:
+ * the pass that made it stopped. A send with an unknown result counts as
+ * told at once, because a second copy is worse.
+ *
+ * WHICH EVENTS. Those that have not ended, on a site with the `events`
+ * feature on. A hidden event still counts: hiding takes its page off the
+ * site, and only cancelling calls the event off.
+ */
+
+const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
+const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
+const { EVENT_PRIVATE } = require('./meeting.cjs');
+const { SIGNUPS, freshNews } = require('./signup.cjs');
+const { TOTALS } = require('./noticeChoice.cjs');
+const { eventNews, newsKey, sendEventEmail } = require('./eventEmail.cjs');
+
+const MAX_TRIES = 3;
+const PARALLEL_SENDS = 10;
+/** People read at once for one event. */
+const BATCH = 2000;
+/** The 540-second function timeout, less a minute for the sends in flight. */
+const RUN_BUDGET_MS = 480_000;
+
+const PHASES = ['planned', 'day', 'soon'];
+
+/** The email that takes a person from what they were told to the news now, or null for none. */
+function templateFor(told, news, event, meeting) {
+  const [toldPhase, toldDetails, toldLink] = told.split(':');
+  const [phase, details, link] = news.split(':');
+  const loudEvent = details !== toldDetails && meeting?.quietEvent !== eventNews(event);
+  if (event.cancelled) return loudEvent ? 'event.cancelled' : null;
+  // A person told that it is cancelled has no link to compare.
+  const loudLink = Boolean(toldLink) && link !== toldLink && event.format !== 'in_person' && meeting?.quietLink !== true;
+  if (loudEvent || loudLink) return 'event.changed';
+  return PHASES.indexOf(phase) > Math.max(0, PHASES.indexOf(toldPhase)) ? 'event.reminder' : null;
+}
+
+/** Email one person, and store what they know now. False when this site cannot send. */
+async function tellPerson(deps, { ref, eventRef, meetingRef }) {
+  const { db, log, now } = deps;
+  // The event again for each person: a pass that started before a change must
+  // not send the old details after the pass that sent the new ones. One read
+  // of all three, so an email never mixes an old time with a new link.
+  const [snap, eventSnap, meetingSnap] = await db.getAll(ref, eventRef, meetingRef);
+  const signup = snap.exists ? snap.data() : null;
+  if (signup?.status !== 'registered' || !eventSnap.exists) return true;
+  const event = eventSnap.data();
+  const meeting = meetingSnap.exists ? meetingSnap.data() : null;
+  const news = newsKey(event, meeting, now());
+  if (signup.told === news) return true;
+  const templateId = templateFor(signup.told, news, event, meeting);
+  // Stored as told with no email, so this person does not take a place in the
+  // batch of every later pass: no news to send, or a reminder after the start.
+  const late = templateId === 'event.reminder' && now() >= Date.parse(event.startsAt);
+  // A change is one email even when a reminder comes due while it leaves.
+  const about = templateId === 'event.reminder' ? news : news.slice(news.indexOf(':') + 1);
+  const sent = !templateId || late ? { status: 'sent' } : await sendEventEmail(deps, {
+    templateId, onceKey: `event-notice:${ref.id}:${signup.noticeKey}:${about}`, signupId: ref.id, signup, event, meeting, nowMs: now(),
+  }, { reportPreviousFailure: true });
+  if (!sent) return false;
+  // Another pass claimed this email and waits for the provider, or stopped.
+  const waiting = Boolean(sent.skipped) && sent.status === 'sent' && sent.accepted !== true;
+  const tries = signup.noticeTries + 1;
+  const refused = sent.status !== 'sent' && !sent.ambiguous && !sent.uncertain;
+  if (refused) log.warn('event notice refused', { signupId: ref.id, templateId, tries });
+  await db.runTransaction(async (tx) => {
+    const [latest, eventNow, meetingNow] = await Promise.all([tx.get(ref), tx.get(eventRef), tx.get(meetingRef)]);
+    // Cancelled and signed up again, or told something newer, while the email left.
+    if (!latest.exists || latest.data().noticeKey !== signup.noticeKey) return;
+    const current = eventNow.exists && newsKey(eventNow.data(), meetingNow.exists ? meetingNow.data() : null, now()) === news;
+    if (!current) {
+      if (!refused && !waiting) tx.update(ref, { told: news });
+    } else if (waiting && tries < MAX_TRIES) tx.update(ref, { noticeTries: tries });
+    else tx.update(ref, refused && tries < MAX_TRIES ? freshNews(signup.told, tries) : freshNews(news));
+  });
+  return true;
+}
+
+/**
+ * One pass over every event ahead, or over one event.
+ *
+ * @param {{ db, getConfig, sendEmail: Function, canAttach?: boolean, eventId?: string,
+ *           deadlineMs?: number, batchSize?: number, now?: () => number, log?: Console }} options
+ */
+async function runEventNotices({ db, getConfig, sendEmail, canAttach = false, eventId: only = null, now = Date.now, log = console, deadlineMs = now() + RUN_BUDGET_MS, batchSize = BATCH }) {
+  const features = await db.collection('config').doc('features').get();
+  if (features.data()?.events !== true) return { outcome: 'off' };
+  const policy = await checkDemoWrites({ db });
+  throwIfDemoPolicyUnavailable(policy);
+  if (!policy.ok) return { outcome: 'off' };
+  const events = db.collection(SMALL_EVENTS_COLLECTION);
+  const nowIso = new Date(now()).toISOString();
+  const ahead = only
+    ? [await events.doc(only).get()].filter((snap) => snap.data()?.endsAt > nowIso)
+    : (await events.where('endsAt', '>', nowIso).orderBy('endsAt').get()).docs;
+  let deps = null;
+  for (const { id: eventId, ref: eventRef } of ahead) {
+    const total = await db.collection(TOTALS).doc(eventId).get();
+    if (!total.data()?.registered) continue;
+    const meetingRef = db.collection(EVENT_PRIVATE).doc(eventId);
+    const [eventSnap, meetingSnap] = await db.getAll(eventRef, meetingRef);
+    if (!eventSnap.exists) continue;
+    const news = newsKey(eventSnap.data(), meetingSnap.exists ? meetingSnap.data() : null, now());
+    // Somebody whose email was refused stays behind until the next pass, so
+    // each batch asks for that many more.
+    const seen = new Set();
+    while (now() < deadlineMs) {
+      const behind = await db.collection(SIGNUPS)
+        .where('eventId', '==', eventId).where('status', '==', 'registered').where('told', '!=', news).limit(batchSize + seen.size).get();
+      const queue = behind.docs.filter(({ id }) => !seen.has(id));
+      if (queue.length === 0) break;
+      for (const { id } of queue) seen.add(id);
+      deps ??= { db, sendEmail, canAttach, now, log, config: await getConfig() };
+      let canSend = true;
+      await Promise.all(Array.from({ length: PARALLEL_SENDS }, async () => {
+        while (canSend && queue.length > 0 && now() < deadlineMs) {
+          const { ref } = queue.shift();
+          try {
+            canSend = await tellPerson(deps, { ref, eventRef, meetingRef }) && canSend;
+          } catch (err) {
+            log.error('event notice failed', { signupId: ref.id, error: String(err?.message || err) });
+          }
+        }
+      }));
+      if (!canSend) break;
+    }
+  }
+  return { outcome: 'done' };
+}
+
+/** Whether a write to the published event or to its meeting record is news. */
+const eventChanged = (before, after) => Boolean(before && after) && eventNews(before) !== eventNews(after);
+const linkChanged = (before, after) => Boolean(after) && (before?.joinUrl ?? null) !== (after.joinUrl ?? null);
+
+/** Deployable exports. */
+function buildHandlers() {
+  const { onDocumentWritten } = require('firebase-functions/v2/firestore');
+  const { defineSecret } = require('firebase-functions/params');
+  const { SEND_SECRETS_BY_PROVIDER } = require('../email/send.cjs').internals;
+  const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
+  const providerName = (process.env.EVENT_EMAIL_PROVIDER || '').trim();
+  const secrets = (SEND_SECRETS_BY_PROVIDER[providerName] || []).map(defineSecret);
+  // No `retry`: the hourly branch takes what a failed pass left.
+  const onNews = (collection, isNews) => onDocumentWritten({
+    region, document: `${collection}/{eventId}`, secrets, timeoutSeconds: 540,
+  }, async ({ data, params }) => {
+    if (!isNews(data?.before?.data(), data?.after?.data())) return;
+    const { getDb } = require('../core/firestore.cjs');
+    const { getEventConfig } = require('../core/config.cjs');
+    const { getEmailProvider } = require('../email/providers/index.cjs');
+    const { createEmailCore } = require('../email/send.cjs');
+    const db = getDb();
+    const getConfig = () => getEventConfig({ db });
+    const provider = getEmailProvider({ env: process.env });
+    const { send } = createEmailCore({ db, provider, getConfig });
+    await runEventNotices({
+      db, getConfig, sendEmail: send, canAttach: provider.capabilities?.attachments === true, eventId: params.eventId,
+    });
+  });
+  return {
+    onEventPublished: onNews(SMALL_EVENTS_COLLECTION, eventChanged),
+    onEventMeetingSaved: onNews(EVENT_PRIVATE, linkChanged),
+  };
+}
+
+module.exports = {
+  get handlers() { return buildHandlers(); },
+  runEventNotices,
+  internals: { MAX_TRIES, eventChanged, linkChanged },
+};

@@ -145,3 +145,5 @@
 
 /* The page's one status line: always one sentence, so it never moves the cards. */
 .admin-settings-status { margin: 0; min-block-size: 1.25rem; font-size: var(--admin-text-sm); color: rgb(var(--admin-ink-secondary-rgb)); }
+/* Keeps room for its Undo, so a save result never moves the work. */
+.admin-settings-status--undo { display: flex; align-items: center; gap: var(--space-2xs); min-block-size: 3rem; }

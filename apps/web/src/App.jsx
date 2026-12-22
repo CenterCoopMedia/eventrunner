@@ -18,7 +18,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx';
 import DeferredPage from './components/DeferredPage.jsx';
 import MyTicketsRoute from './components/MyTicketsRoute.jsx';
 import { BlockRecoveryContext } from './components/blocks/registry.jsx';
-import { adminRoute, publicRoutes, prefetchRoutes } from './routes.jsx';
+import { adminRoute, organizerSite, publicRoutes, prefetchRoutes } from './routes.jsx';
 import { installDeferredRoutePrefetch } from './lib/deferredRoutePrefetch.js';
 import { IS_DEMO } from './lib/demoMode.js';
 import { eventAppPath } from './lib/eventPath.js';
@@ -36,6 +36,7 @@ if (!IS_DEMO && document.documentElement.lang === 'es') {
 
 export function AppRoutes() {
   const { pathname } = useLocation();
+  const { features } = useEventConfig();
   useEffect(() => installDeferredRoutePrefetch(document, prefetchRoutes, IS_DEMO), []);
   return useRoutes([
     {
@@ -48,10 +49,21 @@ export function AppRoutes() {
     },
     {
       element: <LaunchGate />,
-      children: [{
+      children: [...(features.events === true ? [{
+        // An organization site (ADR 0012): the profile and its small events
+        // take the front page and /events. Its other pages keep the shell below.
+        element: (
+          <div className="page-surface flex min-h-svh flex-col">
+            <ErrorBoundary>
+              <DeferredPage component={organizerSite.Component} label="events" routeKey={pathname} recover />
+            </ErrorBoundary>
+          </div>
+        ),
+        children: ['/', 'events', 'events/:slug'].map((path) => ({ path, element: null })),
+      }] : []), {
         element: <BlockRecoveryContext.Provider value><Layout /></BlockRecoveryContext.Provider>,
         children: [
-          { index: true, element: <Home /> },
+          ...(features.events === true ? [] : [{ index: true, element: <Home /> }]),
           ...publicRoutes.map(({ path, Component, label, name, shape, frame }) => {
             const Page = path === 'tickets/mine' ? MyTicketsRoute : DeferredPage;
             // A key per route gives each its own Suspense boundary, so a link

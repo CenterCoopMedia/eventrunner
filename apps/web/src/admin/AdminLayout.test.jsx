@@ -618,7 +618,7 @@ describe('the admin shell', () => {
       'Event', 'Features', 'Branding', 'Web address', 'Access',
     ]);
     const byTier = (tier) =>
-      DOCKET.flatMap((group) => group.items).filter((item) => item.tier === tier).map((item) => item.to);
+      DOCKET.flatMap((group) => group.items).filter((item) => item.tier === tier && !item.feature).map((item) => item.to);
     expect(byTier('operator')).toEqual(['registration-form', 'features', 'branding', 'web-address', 'access']);
     expect(byTier('staff')).toEqual([
       'overview', 'setup', 'whats-new',
@@ -693,7 +693,7 @@ describe('the admin shell', () => {
   it('names each tier’s sections once, in the rail’s own words, Event included for staff', () => {
     const labels = (predicate) =>
       DOCKET.flatMap((group) => group.items).filter(predicate).map((item) => item.label);
-    const staffLabels = labels((item) => item.tier === 'staff');
+    const staffLabels = labels((item) => item.tier === 'staff' && !item.feature);
     const operatorLabels = labels((item) => item.tier === 'operator');
     expect(TIER_SCOPE.staff).toBe(
       `${staffLabels.slice(0, -1).join(', ')} and ${staffLabels.at(-1)}`,
@@ -728,7 +728,10 @@ describe('the admin shell', () => {
     ]);
     expect(staffDocket[0].items.map((item) => item.to)).toEqual(['overview', 'setup', 'whats-new']);
     expect(staffDocket.at(-1).items.map((item) => item.to)).toEqual(['settings']);
-    expect(docketForTier('operator')).toEqual(DOCKET);
+    expect(docketForTier('operator', { events: true })).toEqual(DOCKET);
+    // Events is on the rail only where the site turned it on.
+    const events = (features) => docketForTier('operator', features).flatMap((group) => group.items).some((item) => item.to === 'events');
+    expect([events({ events: true }), events({ events: false }), events()]).toEqual([true, false, false]);
     expect(docketForTier(null)).toEqual([]);
   });
 

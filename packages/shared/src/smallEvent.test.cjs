@@ -3,7 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  SMALL_EVENT_FIELDS, hasEventPage, isEventsPath, smallEventSlugError, smallEventPublishErrors, validateSmallEventFields,
+  SMALL_EVENT_FIELDS, hasEventPage, isEventsPath, smallEventSlugError, smallEventPublishErrors, smallEventSignupState,
+  validateSmallEventFields,
 } = require('./smallEvent.cjs');
 
 const EVENT = Object.freeze({
@@ -70,6 +71,15 @@ test('an event can link to a page elsewhere and can be a flagship', () => {
   assert.deepEqual(errorsOf({ flagship: 'yes' }), ['flagship: must be a boolean']);
 });
 
+test('an event color is six hex digits, or none', () => {
+  const hash = '#';
+  assert.equal(validateSmallEventFields({ ...EVENT, color: ` ${hash}1A2B3C ` }).fields.color, `${hash}1a2b3c`);
+  for (const none of [undefined, null, '']) assert.equal(validateSmallEventFields({ ...EVENT, color: none }).fields.color, null);
+  for (const bad of ['red', `${hash}abc`, `${hash}1a2b3c;x`, 7]) {
+    assert.deepEqual(errorsOf({ color: bad }), ['color: enter a color as # and six digits']);
+  }
+});
+
 test('publishing names what a visitor would miss', () => {
   assert.deepEqual(smallEventPublishErrors(EVENT), []);
   assert.deepEqual(smallEventPublishErrors({ title: 'x' }).map((error) => error.split(':')[0]),
@@ -94,4 +104,25 @@ test('an event hosted elsewhere has no page here, and a label is trimmed', () =>
 test('the event list owns /events and the addresses below it only', () => {
   assert.deepEqual(['/events', '/events/a', '/events-2027', '/eventsx', '/', null].map(isEventsPath),
     [true, true, false, false, false, false]);
+});
+
+test('capacity is a whole number, and sign-up needs a page here', () => {
+  assert.equal(validateSmallEventFields({ ...EVENT, capacity: 20 }).fields.capacity, 20);
+  assert.equal(validateSmallEventFields(EVENT).fields.capacity, null);
+  for (const capacity of [0, 1.5, '20', 100_001]) assert.match(errorsOf({ capacity })[0], /^capacity: /, String(capacity));
+  assert.match(smallEventPublishErrors({ ...EVENT, signup: true, linkUrl: 'https://example.org/' })[0], /^signup: /);
+});
+
+test('sign-up is open until the event is full, cancelled or over', () => {
+  const live = { ...EVENT, visible: true, signup: true, capacity: 2, cancelled: false };
+  const before = Date.parse(EVENT.startsAt) - 1;
+  assert.equal(smallEventSignupState(live, 1, before), 'open');
+  assert.equal(smallEventSignupState(live, 2, before), 'full');
+  assert.equal(smallEventSignupState({ ...live, capacity: null }, 5000, before), 'open');
+  assert.equal(smallEventSignupState(live, 0, Date.parse(EVENT.startsAt) + 1), 'open');
+  assert.equal(smallEventSignupState(live, 0, Date.parse(EVENT.endsAt)), 'closed');
+  assert.equal(smallEventSignupState({ ...live, cancelled: true }, 2, before), 'closed');
+  for (const event of [null, { ...live, visible: false }, { ...live, signup: false }, { ...live, linkUrl: 'https://example.org/' }]) {
+    assert.equal(smallEventSignupState(event, 0, before), null);
+  }
 });

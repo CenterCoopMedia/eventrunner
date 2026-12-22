@@ -37,6 +37,9 @@ export const adminRoute = Object.assign(routePage(
   { chunkName: 'AdminApp' },
 ), { path: 'admin/*' });
 
+// An organization site's front page and event pages, in a shell of their own.
+export const organizerSite = routePage(() => import('./pages/organizer/OrganizerSite.jsx'), { chunkName: 'OrganizerSite' });
+
 // Pages that show speakers load the speakers snapshot beside their chunk.
 const withSpeakers = (importer) => () => Promise.all([importer(), loadSpeakerSnapshot()]).then(([module]) => module);
 

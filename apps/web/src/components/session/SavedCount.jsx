@@ -27,7 +27,7 @@ export default function SavedCount({ count, className = '', title }) {
   if (!Number.isFinite(count) || count < 0) return null;
   return (
     <p className={`text-caption text-text-secondary ${className}`.trim()} title={title}>
-      <Count value={count} label={text('saved', 'guardados')} />
+      <Count value={count} label={text('saved', count === 1 ? 'guardado' : 'guardados')} />
       {title ? <span className="sr-only"> — {title}</span> : null}
     </p>
   );

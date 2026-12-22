@@ -88,6 +88,11 @@ test('listTemplateIds includes account, speaker, claim, and native ticket confir
     'changeRequest.declined',
     'changeRequest.done',
     'changeRequest.received',
+    // Issue #683: sign-up for a small event, fixed wording.
+    'event.cancelled',
+    'event.changed',
+    'event.reminder',
+    'event.signup_confirmation',
     'feedback.confirmation',
     // Issue #208 part 4: an issued invoice, emailed by staff with its PDF.
     'invoice.send',

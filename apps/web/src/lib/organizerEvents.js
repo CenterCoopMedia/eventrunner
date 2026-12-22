@@ -1,0 +1,45 @@
+// The organizer site's reads: the profile with its event list (listEvents)
+// and one small event's page.
+import { subscribeToFirebase } from './firebaseLoader.js';
+import { subscribeWithRetry } from './retrySubscription.js';
+import { resolveFunctionsOrigin } from './errorReporting.js';
+import { SMALL_EVENTS_COLLECTION } from 'shared/smallEvent';
+
+/**
+ * One answer of listEvents. With no `query` it holds the profile, the
+ * flagship and the first page of both lists.
+ *
+ * @param {{ upcoming?: string, past?: string }} [query] a `nextUpcoming` or `nextPast` value
+ * @param {AbortSignal} [signal]
+ * @param {{ getIdToken: () => Promise<string> }|null} [team] a signed-in team member, who may read the list
+ *   while visitors see the coming-soon page
+ */
+export async function fetchEventList(query = {}, signal, team = null) {
+  const search = new URLSearchParams(query).toString();
+  const response = await fetch(`${resolveFunctionsOrigin()}/listEvents${search ? `?${search}` : ''}`, {
+    signal, ...(team ? { headers: { Authorization: `Bearer ${await team.getIdToken()}` } } : {}),
+  });
+  if (!response.ok) throw new Error(`listEvents answered ${response.status}`);
+  return response.json();
+}
+
+/** Whether people can sign up for an event now: 'open', 'full' or 'closed'. */
+export async function fetchSignupState(eventId, signal) {
+  const response = await fetch(`${resolveFunctionsOrigin()}/getEventSignupStatus?${new URLSearchParams({ eventId })}`, { signal });
+  if (!response.ok) throw new Error(`getEventSignupStatus answered ${response.status}`);
+  return (await response.json()).state;
+}
+
+/**
+ * Follow one published event. `onNext(null)` means there is no such page:
+ * the rules refuse a hidden event and a missing one alike.
+ */
+export function subscribeSmallEvent(id, onNext, onError) {
+  // The retry is outside, so it also covers an SDK that did not load.
+  return subscribeWithRetry(
+    (failed) => subscribeToFirebase(({ db, doc, onSnapshot }) => (
+      onSnapshot(doc(db, SMALL_EVENTS_COLLECTION, id), (snapshot) => onNext(snapshot.exists() ? snapshot.data() : null), failed)
+    ), failed),
+    (error) => (error?.code === 'permission-denied' ? onNext(null) : onError(error)),
+  );
+}

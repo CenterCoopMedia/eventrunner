@@ -101,6 +101,9 @@ export function leadsToNoPublicPage(url, pages, features) {
   const path = inSitePath(url);
   if (path === null || path === '/' || !isCanonicalPagePath(path)) return false;
   if (systemPageIdForPath(path) || isReservedPathSegment(firstPathSegment(path))) return false;
+  // On an organization site the event list and each event have a route. The
+  // event page itself says when an event is hidden or gone.
+  if (features?.events === true && /^\/events(\/[^/]+)?$/.test(path)) return false;
   return !pages.some((page) => page?.path === path && isPublicPage(page, features));
 }
 

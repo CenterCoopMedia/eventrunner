@@ -243,6 +243,20 @@ test('Spanish follows ?lang=es only where the event offers it', async () => {
   assert.match(await htmlOf(seed(), { url: '/low-bandwidth?lang=es' }), /<html lang="en">/);
 });
 
+test('the Spanish page writes times as the full Spanish schedule does', async () => {
+  const event = { ...seed()['config/event'], contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  const data = seed({ 'config/event': event, 'cmsSchedule/open': session({ title: 'Open', startTime: '3:15 PM', endTime: null }) });
+  const spanish = await htmlOf(data, { url: '/low-bandwidth?lang=es' });
+  for (const expected of ['<br>9:00–9:45 EDT<br>', '<br>23:30–0:15 EDT', '<br>15:15 EDT', 'el 15 de octubre de 2026 a las 9:05 EDT.']) {
+    assert.ok(spanish.includes(expected), expected);
+  }
+  assert.doesNotMatch(spanish, /\d (?:AM|PM)\b|GMT/);
+  const changing = { ...event, days: [{ ...event.days[0], date: '2026-11-01' }] };
+  assert.ok((await htmlOf(seed({ 'config/event': changing, 'cmsSchedule/keynote': session({ title: 'Night', startTime: '00:30', endTime: '03:00' }) }),
+    { url: '/low-bandwidth?lang=es' })).includes('<br>0:30 EDT–3:00 EST'));
+  assert.ok((await htmlOf(data)).includes('<br>3:15 PM EDT'), 'English keeps the 12-hour clock');
+});
+
 test('a session with an untranslated description stays in one language', async () => {
   const event = { ...seed()['config/event'], contentLanguages: { default: 'en', available: ['en', 'es'] } };
   const clinic = (es) => seed({ 'config/event': event,

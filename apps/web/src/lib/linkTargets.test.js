@@ -99,6 +99,15 @@ describe('leadsToNoPublicPage', () => {
     expect(leadsToNoPublicPage('https://example.org/guidelines', PAGES, ON)).toBe(false);
   });
 
+  it('keeps the event list and an event on an organization site, and only there', () => {
+    const organization = { ...ON, events: true };
+    for (const url of ['/events', '/events/', '/events/records-clinic?from=home']) {
+      expect(leadsToNoPublicPage(url, PAGES, organization)).toBe(false);
+      expect(leadsToNoPublicPage(url, PAGES, ON)).toBe(true);
+    }
+    expect(leadsToNoPublicPage('/events/a/b', PAGES, organization)).toBe(true);
+  });
+
   it('keeps the link while the pages are not known', () => {
     expect(leadsToNoPublicPage('/guidelines', undefined, ON)).toBe(false);
     expect(withoutSwitchedOffLinks([{ blockType: 'cta', url: '/guidelines' }], ON)).toHaveLength(1);

@@ -598,9 +598,13 @@ export default function Schedule() {
                   onChange={updateQuery}
                   status={
                     query.trim()
-                      ? text(`${matchedCount} sessions match “${query.trim()}”`, `${matchedCount} sesiones coinciden con «${query.trim()}»`)
+                      ? matchedCount === 1
+                        ? text(`1 session matches “${query.trim()}”`, `1 sesión coincide con «${query.trim()}»`)
+                        : text(`${matchedCount} sessions match “${query.trim()}”`, `${matchedCount} sesiones coinciden con «${query.trim()}»`)
                       : activeFilterCount > 0
-                        ? text(`${matchedCount} sessions match the selected filters`, `${matchedCount} sesiones coinciden con los filtros seleccionados`)
+                        ? matchedCount === 1
+                          ? text('1 session matches the selected filters', '1 sesión coincide con los filtros seleccionados')
+                          : text(`${matchedCount} sessions match the selected filters`, `${matchedCount} sesiones coinciden con los filtros seleccionados`)
                         : undefined
                   }
                   placeholder={text('Title, room, speaker…', 'Título, sala, ponente…')}
