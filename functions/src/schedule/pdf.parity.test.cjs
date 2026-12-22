@@ -158,6 +158,23 @@ test('pdf parity: a fixed clock gives the same bytes twice', async (t) => {
   assert.equal(first.sha256, second.sha256);
 });
 
+// Written from the fixtures, not from the snapshot, so a renewed snapshot
+// cannot hide a lost session, room or speaker.
+test('pdf parity: every session, room and speaker of the fixture is printed', async (t) => {
+  const { pages } = await render(t, FIXTURES['public, full theme']);
+  const printed = [...pages.join('\n').matchAll(/<([0-9A-F]+)> Tj/g)]
+    .map(([, code]) => Buffer.from(code, 'hex').toString('latin1')).join(' ');
+  const count = (text) => printed.split(text).length - 1;
+  for (const { id, title, dayId } of SESSIONS) {
+    if (dayId !== 'day-9' && /^s-(fill|long|latin|day3)/.test(id)) assert.equal(count(title), 1, id);
+  }
+  assert.equal(count('Untitled session'), 1);
+  assert.equal(count('Orphan session'), 0);
+  assert.equal(count('Salle Été'), 1);
+  assert.equal(count('Main hall'), 27); // the long, CJK and closing sessions, and 24 others
+  assert.equal(count('Alex Rivera'), 9); // the long session and every third of the 24
+});
+
 if (process.env.UPDATE_PDF_PARITY === '1') {
   test('pdf parity: write the snapshot', async (t) => {
     const out = {};
