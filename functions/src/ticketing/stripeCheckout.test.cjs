@@ -327,18 +327,19 @@ test('missing payment keys leave free sales and comps usable while paid types re
   assert.equal(db.read('ticket_inventory', 'current').sold, 2);
 });
 
-test('a regular price is shown and never charged', async () => {
+test('a regular price and a group are shown and never reach the order', async () => {
   const { deps, db } = setup({ catalogPatch: { showHomePrice: true, ticketTypes: [
-    { id: 'general', name: 'Early bird', unitAmount: 2000, regularAmount: 2500, capacity: 100 },
+    { id: 'general', name: 'Early bird', unitAmount: 2000, regularAmount: 2500, group: 'Whole event', capacity: 100 },
   ] } });
   const shown = await readTicketingCatalog(deps);
   assert.equal(shown.showHomePrice, true);
   assert.equal(shown.ticketTypes[0].regularAmount, 2500);
+  assert.equal(shown.ticketTypes[0].group, 'Whole event');
   assert.equal((await checkout(deps, request())).statusCode, 200);
   const [orderId] = db.ids('ticket_orders');
   const order = db.read('ticket_orders', orderId);
   assert.equal(order.totalAmount, 2000);
-  assert.equal(JSON.stringify(order).includes('regularAmount'), false);
+  assert.equal(/regularAmount|Whole event/.test(JSON.stringify(order)), false);
 });
 
 test('an absent catalog remains closed without requiring a Stripe client or payment key', async () => {

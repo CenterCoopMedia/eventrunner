@@ -18,9 +18,11 @@
     animation: word-reveal var(--motion-reveal) var(--motion-settle) both;
     animation-delay: calc(var(--word-index, 0) * var(--motion-stagger) * var(--stagger-scale));
   }
-  /* The page settles in when it opens. It starts visible. */
+  /* The page settles in when it opens. It starts visible. The end state is
+     not held: a held transform would tie a fixed bar inside the page to the
+     page instead of the screen (tickets/ticketBuyBar.css). */
   [data-movement] #main-content {
-    animation: page-settle var(--motion-signature) var(--motion-settle) both;
+    animation: page-settle var(--motion-signature) var(--motion-settle) backwards;
   }
 }
 

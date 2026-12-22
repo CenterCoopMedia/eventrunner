@@ -181,6 +181,8 @@ function validateTicketCatalog(input) {
       const type = {
         id: source.id,
         name: text(source.name, 120, true),
+        // The heading this type is listed under on the ticket page. Empty means no heading.
+        group: text(source.group, 80),
         description: text(source.description, 1000),
         unitAmount: source.unitAmount,
         // Shown struck out beside the price. Nothing that charges reads it.
@@ -197,6 +199,7 @@ function validateTicketCatalog(input) {
       if (!isTicketTypeId(type.id) || seen.has(type.id)) problem(`${path}id`, 'Use a unique lowercase ID with letters, numbers, hyphens, or underscores.');
       seen.add(type.id);
       if (!type.name) problem(`${path}name`, 'A ticket name of at most 120 characters is required.');
+      if (type.group === null) problem(`${path}group`, 'Use text of at most 80 characters.');
       if (type.description === null) problem(`${path}description`, 'Use text of at most 1,000 characters.');
       if (!integer(type.unitAmount, 0, MAX_AMOUNT)) problem(`${path}unitAmount`, 'Use an integer price in minor currency units. Zero is free.');
       if (type.regularAmount !== null && !integer(type.regularAmount, type.unitAmount + 1, MAX_AMOUNT)) problem(`${path}regularAmount`, 'The regular price must be higher than the price. Leave it empty for none.');

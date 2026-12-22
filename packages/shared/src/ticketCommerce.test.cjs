@@ -36,6 +36,13 @@ test('a regular price is optional and must be higher than the price', () => {
   assert.equal(validateTicketCatalog(catalog({ showHomePrice: 'yes' })).ok, false);
 });
 
+test('a ticket group is optional trimmed text of at most 80 characters', () => {
+  const check = (group) => validateTicketCatalog(catalog({ ticketTypes: [{ ...catalog().ticketTypes[0], group }] }));
+  assert.equal(check(undefined).value.ticketTypes[0].group, '');
+  assert.equal(check(' Friday ').value.ticketTypes[0].group, 'Friday');
+  assert.deepEqual(check('x'.repeat(81)).issues.map((issue) => issue.path), ['ticketTypes.0.group']);
+});
+
 test('prices, capacities, supported minor units, and quantity bounds fail closed', () => {
   for (const patch of [
     { currency: 'jpy' }, { currency: 'constructor' }, { capacity: 1.5 }, { capacity: 0 },
