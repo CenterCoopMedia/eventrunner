@@ -186,6 +186,15 @@ test inputs are the same. A pull request that used local results does not qualif
 Any other merge group runs its selected tiers on hosted runners. DCO is not
 run again, and the secret scan and `CI gate` always run.
 
+A push to `main` runs every tier, less each tier that a run of its tree already
+passed, when a merge-queue run passed that exact commit. A tier counts when one
+successful merge-queue or pull request run of that tree passed all of its jobs,
+with all four e2e shards. The queue skips the tiers its changed paths do not
+select, so the push still runs those; they back up the path classifier. A push
+with no passed merge-queue run of its commit runs every tier. Each push to
+`main` has its own concurrency group, so a newer push does not wait behind an
+older one.
+
 The documentation check validates local links and the Pages entrypoint's basic
 metadata. Generated pages under `docs/docs/**` must also carry an SVG favicon,
 canonical URL, and complete Open Graph and Twitter metadata. The built demo in

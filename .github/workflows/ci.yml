@@ -10,8 +10,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# A push to main gets its own group, so a newer push never waits behind an
+# older one (#2219); most push runs reuse the merge queue's result.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -31,20 +33,21 @@ jobs:
       contents: read
       statuses: read
       actions: read
-    # PRs and merge groups select tiers by changed paths. Main pushes and manual runs use all tiers.
+    # PRs and merge groups select tiers by changed paths. Manual runs use all
+    # tiers. Main pushes use all tiers less those a run of the tree passed.
     outputs:
       local: ${{ steps.local.outputs.verified }}
       tested: ${{ steps.tested.outputs.verified }}
-      docs: ${{ steps.classify.outputs.docs }}
-      demo: ${{ steps.classify.outputs.demo }}
-      lint: ${{ steps.classify.outputs.lint }}
-      audit: ${{ steps.classify.outputs.audit }}
-      unit: ${{ steps.classify.outputs.unit }}
-      unitWeb: ${{ steps.classify.outputs.unitWeb }}
-      build: ${{ steps.classify.outputs.build }}
-      hygiene: ${{ steps.classify.outputs.hygiene }}
-      rules: ${{ steps.classify.outputs.rules }}
-      e2e: ${{ steps.classify.outputs.e2e }}
+      docs: ${{ steps.tested.outputs.docs || steps.classify.outputs.docs }}
+      demo: ${{ steps.tested.outputs.demo || steps.classify.outputs.demo }}
+      lint: ${{ steps.tested.outputs.lint || steps.classify.outputs.lint }}
+      audit: ${{ steps.tested.outputs.audit || steps.classify.outputs.audit }}
+      unit: ${{ steps.tested.outputs.unit || steps.classify.outputs.unit }}
+      unitWeb: ${{ steps.tested.outputs.unitWeb || steps.classify.outputs.unitWeb }}
+      build: ${{ steps.tested.outputs.build || steps.classify.outputs.build }}
+      hygiene: ${{ steps.tested.outputs.hygiene || steps.classify.outputs.hygiene }}
+      rules: ${{ steps.tested.outputs.rules || steps.classify.outputs.rules }}
+      e2e: ${{ steps.tested.outputs.e2e || steps.classify.outputs.e2e }}
       e2eConsoleOnly: ${{ steps.classify.outputs.e2eConsoleOnly }}
     steps:
       # The step name records the commit every job tests: for a pull request,
@@ -96,16 +99,49 @@ jobs:
         id: tested
         # A merge group whose head tree already passed every selected job in a
         # pull request run reuses that result (#1485). A new tree runs its tiers.
+        # A push to main whose exact commit passed in the merge queue skips each
+        # tier a run of its tree passed (#2219). With no such queue run, it runs
+        # every tier.
         uses: actions/github-script@v9
         env:
           SELECTED: ${{ toJSON(steps.classify.outputs) }}
         with:
           script: |
             core.setOutput('verified', 'false');
-            if (context.eventName !== 'merge_group') return;
             const fs = require('node:fs');
             const path = require('node:path');
             const { execFileSync } = require('node:child_process');
+            if (context.eventName === 'push') {
+              try {
+                // Main's own finder: a push runs the checked-out code.
+                const { reusedTiers } = require(path.join(process.env.GITHUB_WORKSPACE, 'scripts/ci/tested-tree.cjs'));
+                const tree = execFileSync('git', ['rev-parse', `${context.sha}^{tree}`], { encoding: 'utf8' }).trim();
+                const reused = await reusedTiers({
+                  commit: context.sha,
+                  tree,
+                  listRuns: async (event) => (await github.rest.actions.listWorkflowRuns({
+                    ...context.repo, workflow_id: 'ci.yml', event, status: 'success', per_page: 100,
+                    ...(event === 'merge_group' ? { head_sha: context.sha } : {}),
+                  })).data.workflow_runs,
+                  listJobs: (run_id) => github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                    ...context.repo, run_id, filter: 'latest', per_page: 100,
+                  }),
+                  treeOf: async (commit_sha) => (await github.rest.git.getCommit({ ...context.repo, commit_sha })).data.tree.sha,
+                });
+                if (!reused) {
+                  core.notice(`No merge-queue run passed ${context.sha}; every tier runs.`);
+                  return;
+                }
+                for (const [tier, run] of reused) {
+                  core.setOutput(tier, 'false');
+                  core.notice(`${tier} passed for tree ${tree} in ${run.html_url}; it is not run again.`);
+                }
+              } catch (error) {
+                core.warning(`Merge-queue lookup unavailable; running every tier: ${error.message}`);
+              }
+              return;
+            }
+            if (context.eventName !== 'merge_group') return;
             // Load the finder from the group's base, never its proposed replacement.
             // Its first rollout runs the selected tiers until this file is in the base.
             const finder = path.join(process.env.RUNNER_TEMP, 'tested-tree.cjs');
