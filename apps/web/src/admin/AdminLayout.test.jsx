@@ -619,7 +619,7 @@ describe('the admin shell', () => {
     ]);
     const byTier = (tier) =>
       DOCKET.flatMap((group) => group.items).filter((item) => item.tier === tier && !item.feature).map((item) => item.to);
-    expect(byTier('operator')).toEqual(['registration-form', 'features', 'branding', 'email-design', 'web-address', 'access']);
+    expect(byTier('operator')).toEqual(['registration-form', 'features', 'branding', 'web-address', 'access']);
     expect(byTier('staff')).toEqual([
       'overview', 'setup', 'whats-new',
       'pages', 'coming-soon', 'updates', 'timeline', 'media', 'materials', 'versions', 'unpublished',
@@ -627,7 +627,7 @@ describe('the admin shell', () => {
       'attendees', 'ticketing', 'invoices', 'badges',
       'announcements', 'reminders', 'live-updates', 'email-log',
       'import', 'feedback', 'feed-moderation', 'change-requests', 'data-export',
-      'settings',
+      'settings', 'email-design',
     ]);
   });
 
@@ -699,8 +699,8 @@ describe('the admin shell', () => {
       `${staffLabels.slice(0, -1).join(', ')} and ${staffLabels.at(-1)}`,
     );
     expect(tierScope().staff).toContain('Event');
-    expect(tierScope().operatorOnly).toBe('Registration form, Features, Branding, Email design, Web address and Access');
-    expect(operatorLabels).toEqual(['Registration form', 'Features', 'Branding', 'Email design', 'Web address', 'Access']);
+    expect(tierScope().operatorOnly).toBe('Registration form, Features, Branding, Web address and Access');
+    expect(operatorLabels).toEqual(['Registration form', 'Features', 'Branding', 'Web address', 'Access']);
   });
 
   it('lets an operator reach everything, staff reach staff only, and an undeclared tier reach nothing but operators', () => {
@@ -727,7 +727,7 @@ describe('the admin shell', () => {
       'settings',
     ]);
     expect(staffDocket[0].items.map((item) => item.to)).toEqual(['overview', 'setup', 'whats-new']);
-    expect(staffDocket.at(-1).items.map((item) => item.to)).toEqual(['settings']);
+    expect(staffDocket.at(-1).items.map((item) => item.to)).toEqual(['settings', 'email-design']);
     // Events is on the rail only where the site turned it on.
     const events = (features) => docketForTier('operator', features).flatMap((group) => group.items).some((item) => item.to === 'events');
     expect([events({ events: true }), events({ events: false }), events()]).toEqual([true, false, false]);
@@ -745,7 +745,7 @@ describe('the admin shell', () => {
       ['Operations', ['Feedback', 'Change requests', 'Data export']],
       ['Settings', ['Site', 'Features', 'Branding', 'Email design', 'Web address', 'Access']],
     ]);
-    expect(tierScope({ events: true }).staff).toMatch(/Events, Invoices, .* and Site$/);
+    expect(tierScope({ events: true }).staff).toMatch(/Events, Invoices, .* Site and Email design$/);
   });
 
   // A phone that runs scripts: the menu sheet starts closed, so the count

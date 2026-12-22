@@ -12,6 +12,7 @@
   .admin-picture-choice__option:hover { border-color: rgb(var(--admin-action-rgb)); }
 }
 .admin-picture-choice__picture { display: block; width: 100%; max-width: 8rem; height: auto; }
+.admin-picture-choice__option[data-large] .admin-picture-choice__picture { max-width: none; border: 1px solid rgb(var(--admin-rule-control-rgb)); border-radius: var(--admin-radius); }
 .admin-picture-choice__sheet { fill: rgb(var(--admin-ground-soft-rgb)); stroke: rgb(var(--admin-rule-control-rgb)); }
 .admin-picture-choice__ink { fill: rgb(var(--admin-ink-secondary-rgb)); }
 .admin-picture-choice__option[data-selected] .admin-picture-choice__ink { fill: rgb(var(--admin-action-rgb)); }
@@ -24,11 +25,14 @@
 .admin-picture-choice__summary { font-size: var(--admin-text-xs); line-height: 1.4; color: rgb(var(--admin-ink-secondary-rgb)); }
 @container picture-choice (max-width: 40rem) {
   .admin-picture-choice__choices { grid-template-columns: minmax(0, 1fr); }
-  .admin-picture-choice__option { display: grid; grid-template-columns: 4rem minmax(0, 1fr); align-items: center; }
+  .admin-picture-choice__option { display: grid; grid-template-columns: 4rem minmax(0, 1fr); column-gap: var(--space-sm); align-items: center; }
+  .admin-picture-choice__option[data-large] { grid-template-columns: min(9rem, 32cqi) minmax(0, 1fr); grid-template-rows: 1fr 1fr; }
+  .admin-picture-choice__option[data-large] .admin-picture-choice__head { align-self: end; }
+  .admin-picture-choice__option[data-large] .admin-picture-choice__summary { align-self: start; }
   .admin-picture-choice__picture { grid-row: span 2; }
 }
 @container picture-choice (max-width: 12rem) {
-  .admin-picture-choice__option { grid-template-columns: minmax(0, 1fr); padding-inline: var(--space-2xs); }
+  .admin-picture-choice__option, .admin-picture-choice__option[data-large] { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; padding-inline: var(--space-2xs); }
   .admin-picture-choice__picture { grid-row: auto; max-width: 4rem; }
   .admin-picture-choice__head { flex-wrap: wrap; }
 }

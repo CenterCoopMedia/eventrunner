@@ -22,24 +22,76 @@ import AdminPageHeader from '../components/adminChrome.jsx';
 import { Notice, Panel, SelectField, primaryButtonClass, secondaryButtonClass } from '../components/formControls.jsx';
 
 const DESIGNS = [
-  {
-    value: 'color', name: 'Color header', summary: 'The title on a band of your brand color.',
-    shapes: [[8, 4, 48, 14], [8, 22, 40], [8, 27, 30], [8, 32, 48, 5]],
-  },
-  {
-    value: 'picture', name: 'Picture header', summary: 'A picture above the title. An email with no picture uses the color header.',
-    shapes: [[8, 4, 14], [8, 9, 48, 12, 'faint'], [8, 24, 36], [8, 32, 48, 5]],
-  },
-  {
-    value: 'ticket', name: 'Ticket card', summary: 'The details on a white card, on a page tinted with your color.',
-    shapes: [[8, 4, 30], [8, 10, 48, 26, 'outline'], [12, 14, 26], [12, 19, 40, 1, 'faint'], [12, 27, 40, 5]],
-  },
+  { value: 'color', name: 'Color header', summary: 'The title on a band of your brand color.' },
+  { value: 'picture', name: 'Picture header', summary: 'A picture above the title. An email with no picture uses the color header.' },
+  { value: 'ticket', name: 'Ticket card', summary: 'The details on a white card, on a page tinted with your color.' },
 ];
 const SAMPLES = {
   signup: 'Event sign-up', order: 'Ticket order', announcement: 'Announcement', code: 'Sign-in code',
 };
 // The widths an email is read at: a phone, and the message pane of a laptop.
 const WIDTHS = { phone: 390, laptop: 680 };
+
+// Until the site's colors are read, a picture draws in the admin's own.
+const GROUND = 'rgb(var(--admin-ground-raised-rgb))';
+const INK = 'rgb(var(--admin-ink-secondary-rgb))';
+const PLAIN = Object.fromEntries(DESIGNS.map(({ value }) => [value, {
+  head: { ground: value === 'color' ? INK : GROUND, text: value === 'color' ? GROUND : INK },
+  body: { ground: GROUND, text: INK }, card: { ground: GROUND }, rule: INK,
+  date: { ground: INK, lead: GROUND }, button: { ground: INK, text: GROUND }, foot: { ground: INK, text: GROUND },
+}]));
+
+/** One design as a small drawing of an email, in the site's own colors. */
+function DesignPicture({ design, look }) {
+  const c = (look ?? PLAIN)[design];
+  const bar = (x, y, width, height, fill) => <rect x={x} y={y} width={width} height={height} rx={height / 2} fill={fill} />;
+  const button = (x, y, width) => (
+    <>
+      <rect x={x} y={y} width={width} height="7" rx="1" fill={c.button.ground} />
+      {bar(x + width / 2 - 10, y + 2.75, 20, 1.5, c.button.text)}
+    </>
+  );
+  return (
+    <svg viewBox="0 0 96 72" className="admin-picture-choice__picture" aria-hidden="true" focusable="false">
+      <rect width="96" height="72" fill={look?.canvas ?? 'rgb(var(--admin-ground-soft-rgb))'} />
+      <rect x="12" y="6" width="72" height="54" fill={c.body.ground} />
+      {design === 'color' ? (
+        <>
+          <rect x="12" y="6" width="72" height="22" fill={c.head.ground} />
+          {bar(17, 10, 16, 2, c.head.text)}
+          {bar(17, 18, 46, 4, c.head.text)}
+          <rect x="17" y="32" width="10" height="10" fill={c.date.ground} />
+          {bar(19, 36, 6, 2, c.date.lead)}
+          {bar(31, 33.5, 34, 2, c.body.text)}
+          {bar(31, 38.5, 24, 2, c.body.text)}
+          {button(17, 47, 62)}
+        </>
+      ) : design === 'picture' ? (
+        <>
+          {bar(17, 8.5, 16, 2, c.head.text)}
+          <rect x="12" y="13" width="72" height="19" fill={c.date.ground} />
+          <circle cx="68" cy="19" r="3" fill={c.date.lead} />
+          <path d="M12 32 30 19l13 9 9-6 32 10z" fill={c.date.lead} opacity="0.6" />
+          {bar(17, 36, 46, 4, c.body.text)}
+          {bar(17, 43, 34, 2, c.body.text)}
+          {button(17, 49, 62)}
+        </>
+      ) : (
+        <>
+          {bar(17, 10, 46, 4, c.body.text)}
+          <rect x="17" y="18" width="62" height="38" fill={c.card.ground} />
+          {bar(21, 22, 34, 3, c.body.text)}
+          <path d="M17 30h62" stroke={c.rule} strokeDasharray="2 1.5" />
+          {bar(21, 34, 28, 2, c.body.text)}
+          {bar(21, 39, 20, 2, c.body.text)}
+          {button(21, 45, 54)}
+        </>
+      )}
+      <rect x="12" y="60" width="72" height="8" fill={c.foot.ground} />
+      {bar(17, 63, 30, 2, c.foot.text)}
+    </svg>
+  );
+}
 
 /** The email at one reading width, scaled down to the room there is. */
 function EmailFrame({ html, width, busy }) {
@@ -167,14 +219,14 @@ export default function AdminEmailDesign() {
     <div className="flex flex-col gap-md">
       <AdminPageHeader
         title="Email design"
-        description="Choose how your emails look. Colors, fonts and the logo come from Branding and change when it changes."
+        description="Choose how your emails look. They take the colors, fonts and logo of your site, and follow it when it changes."
       />
       <div className="grid min-w-0 gap-md xl:grid-cols-2 xl:items-start">
         <Panel title="Design">
           <EditHold holdKey="config/email">
             <form className="flex flex-col gap-md" onSubmit={save} aria-label="Email design">
               <p role="status" className="min-h-[3em] text-admin-sm text-admin-ink sm:min-h-0">{status}</p>
-              <PictureChoice legend="Choose a design" value={design} onChange={setPicked} choices={DESIGNS} disabled={!loaded || saving} />
+              <PictureChoice legend="Choose a design" value={design} onChange={setPicked} choices={DESIGNS.map((item) => ({ ...item, picture: <DesignPicture design={item.value} look={preview.email?.look} /> }))} disabled={!loaded || saving} />
               <p className="text-admin-sm text-admin-ink-secondary">A sign-in code email stays short. It takes only your logo and colors.</p>
               <AdminPendingSave busy={action !== null} to="." unconfirmed={unconfirmed} offline={offline} />
               {error ? <Notice tone="error" message={error} /> : null}

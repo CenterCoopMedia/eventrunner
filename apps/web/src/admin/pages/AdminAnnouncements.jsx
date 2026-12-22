@@ -291,7 +291,12 @@ export default function AdminAnnouncements() {
       <AdminPageHeader
         title="Announcements"
         description={bannersOnly ? 'Show a banner on your site.' : `Choose a site banner or an email to your ${organization ? 'event email list' : 'attendees'}.`}
-        actions={<Link to="/admin/email-log" className={linkButtonClass}>Open email log</Link>}
+        actions={(
+          <>
+            {bannersOnly ? null : <Link to="/admin/email-design" className={linkButtonClass}>Change email design</Link>}
+            <Link to="/admin/email-log" className={linkButtonClass}>Open email log</Link>
+          </>
+        )}
       />
 
       {bannersOnly ? null : <div className="admin-communications__channels" role="tablist" aria-label="Announcement type" onKeyDown={changeChannelWithKeyboard}>

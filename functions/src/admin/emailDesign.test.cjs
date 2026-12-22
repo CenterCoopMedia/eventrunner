@@ -35,7 +35,7 @@ function setup({ languages, seed = {}, provider } = {}) {
     db, getConfig, sendEmail: core.send, now: () => NOW, log: QUIET,
     auth: { verifyIdToken: async (token) => ({ uid: token, email: `${token}@example.org`, email_verified: true }) },
   });
-  const call = async (body, token = 'operator') => {
+  const call = async (body, token = 'staff') => {
     const res = { set() { return this; }, status(code) { this.code = code; return this; }, json(value) { this.body = value; return this; } };
     await handler({ method: 'POST', headers: { authorization: `Bearer ${token}` }, body }, res);
     return res;
@@ -62,9 +62,9 @@ test('every sample renders in every design and in the present look, with nothing
   }
 });
 
-test('a preview is for operators, and sends nothing', async () => {
+test('a preview is for staff, and sends nothing', async () => {
   const { call, sent } = setup();
-  assert.equal((await call({ action: 'preview', sample: 'order', design: 'color' }, 'staff')).code, 403);
+  assert.equal((await call({ action: 'preview', sample: 'order', design: 'color' }, 'attendee')).code, 403);
   assert.equal((await call({ action: 'preview', sample: 'order', design: 'color' })).code, 200);
   for (const bad of [{ action: 'send' }, { design: 'other' }, { design: undefined }, { sample: 'toString' }, { action: 'test' }]) {
     assert.equal((await call({ action: 'preview', sample: 'order', design: 'color', ...bad })).code, 400);
@@ -78,9 +78,9 @@ test('a test goes once to the signed-in organizer, whatever address the request 
   const answers = await Promise.all([call(body), call(body)]);
   answers.push(await call(body));
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].to, OPERATOR);
+  assert.equal(sent[0].to, STAFF);
   assert.match(sent[0].subject, /^Test: /);
-  assert.ok(answers.some(({ code, body: answer }) => code === 200 && answer.sentTo === OPERATOR));
+  assert.ok(answers.some(({ code, body: answer }) => code === 200 && answer.sentTo === STAFF));
   assert.equal(answers[2].code, 200);
   assert.equal((await db.collection('admin_logs').get()).docs.length, 1);
   await call({ ...body, submissionKey: 'click-0002' });

@@ -7,8 +7,8 @@
  *
  *   1. Requires admin (core/auth requireAdmin — token + verified email +
  *      config/bootstrap membership) at the doc's tier (issue #186):
- *      features, theme and email are operator-only, because a feature flag or the
- *      site's identity is a deployment decision; event, badges and organizer
+ *      features and theme are operator-only, because a feature flag or the
+ *      site's identity is a deployment decision; event, badges, organizer and email
  *      admit staff, because dates, venue, places, tracks, the register link,
  *      social handles, milestones, the registration goal, and the badge
  *      catalogue are the content an organizer runs day to day. On config/event,
@@ -353,7 +353,7 @@ const CONFIG_DOC_TIERS = Object.freeze({
   theme: 'operator',
   badges: 'staff',
   organizer: 'staff',
-  email: 'operator',
+  email: 'staff',
 });
 
 

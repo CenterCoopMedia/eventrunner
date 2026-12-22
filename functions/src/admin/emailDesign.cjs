@@ -2,9 +2,10 @@
 
 /**
  * One sample email in a design the organizer is looking at (#2343), saved or
- * not. Endpoint `emailDesignSample`, operator tier like Branding:
+ * not. Endpoint `emailDesignSample`, staff tier, like the
+ * announcements and the wording of the emails:
  *
- *   preview  the subject and the html
+ *   preview  the subject and the html, and the colors of each design
  *   test     the same email, sent to the signed-in organizer and nobody else
  *
  * A sample is built with the templates and helpers the real sends use, so
@@ -19,6 +20,7 @@ const { sendError, badRequest, methodNotAllowed, internal } = require('../core/e
 const { logAdminAction } = require('../cms/store.cjs');
 const { renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
 const { requestLanguage } = require('../email/attendeeLanguage.cjs');
+const { emailLook } = require('../email/look.cjs');
 const { transactionalStream } = require('../email/stream.cjs');
 const { loadTemplate } = require('../email/templates.cjs');
 const { renderAnnouncement, personalize } = require('../announcements/compose.cjs');
@@ -87,7 +89,7 @@ async function savedOrShipped({ db, config, language, nowMs }, id, tokenValues) 
 function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, now = Date.now, log = console }) {
   return async function emailDesignSample(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'operator' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     const { action, design, sample, submissionKey } = req.body ?? {};
     if (!['preview', 'test'].includes(action)) return badRequest(res, 'action: must be preview or test');
@@ -103,7 +105,7 @@ function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, now = 
       const config = { ...(await getConfig()), email: { design } };
       const language = requestLanguage(config.event, req.body.language);
       const rendered = await SAMPLES[sample]({ db, config, language, nowMs: now() });
-      if (action === 'preview') return res.status(200).json({ subject: rendered.subject, html: rendered.html });
+      if (action === 'preview') return res.status(200).json({ subject: rendered.subject, html: rendered.html, look: emailLook(config.theme) });
 
       const policy = await checkDemoWrites({ db });
       if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);

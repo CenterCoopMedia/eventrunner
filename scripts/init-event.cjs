@@ -122,7 +122,7 @@ const TEMPLATE_APPLY_WRITES = Object.freeze([
   // cmsMeta/pending, the unpublished-change count the publish keeps.
   'cmsMeta',
 ]);
-const TEMPLATE_APPLY_CONFIG = Object.freeze(['event', 'features', 'theme', 'badges', 'providers', 'bootstrap', 'template', 'launch']);
+const TEMPLATE_APPLY_CONFIG = Object.freeze(['event', 'features', 'theme', 'badges', 'providers', 'bootstrap', 'template', 'launch', 'email']);
 
 function usage() {
   return [
@@ -562,12 +562,20 @@ async function runInit({
   // launch document, which reads as open, and the retry would see the event
   // and skip this. A site that is already live keeps whatever state it has.
   let launchResult = null;
+  let emailResult = null;
   if (!eventSnap.exists && !dryRun) {
     const launchRef = db.collection('config').doc('launch');
     const launchSnap = await launchRef.get();
     if (!launchSnap.exists) {
       await launchRef.set({ comingSoon: true, updatedAt: new Date(now()), updatedBy: SEED_ACTOR.email });
       launchResult = { docId: 'launch', action: 'create', reason: 'coming soon until the first publish' };
+    }
+    // A site that is already live keeps its present emails until somebody
+    // picks a design (#2343), so only a first run sets one.
+    const emailRef = db.collection('config').doc('email');
+    if (!(await emailRef.get()).exists) {
+      await emailRef.set({ design: 'picture', updatedAt: new Date(now()), updatedBy: SEED_ACTOR.email });
+      emailResult = { docId: 'email', action: 'create', reason: 'the picture header design' };
     }
   }
 
@@ -580,6 +588,7 @@ async function runInit({
     db, docs, force, dryRun, now, bootstrapAdditions,
   });
   if (launchResult) configResults.push(launchResult);
+  if (emailResult) configResults.push(emailResult);
   if (templateDoc) {
     configResults.unshift({
       docId: 'template',

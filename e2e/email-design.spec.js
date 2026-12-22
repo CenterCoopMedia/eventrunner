@@ -7,8 +7,12 @@ import { ADMIN_EMAIL, adminDb, mailFileSize, signIn, taggedMailSince, waitForTag
 const choice = () => adminDb().collection('config').doc('email');
 
 test.describe.serial('Email design', () => {
-  test.beforeAll(() => choice().delete());
-  test.afterAll(() => choice().delete());
+  let seeded;
+  test.beforeAll(async () => {
+    seeded = (await choice().get()).data();
+    await choice().delete();
+  });
+  test.afterAll(() => (seeded ? choice().set(seeded) : choice().delete()));
 
   test('an operator picks a design, tests it and saves it', async ({ page }) => {
     await signIn(page, ADMIN_EMAIL);
