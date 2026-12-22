@@ -40,6 +40,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const EXPIRES_IN_DAYS = 30;
 const LIST_LIMIT = 100;
 const TOKEN_MAX_LEN = 200;
+const CREATE_ID_RE = /^[a-f0-9]{32}$/;
+const ALREADY_CREATED = 'This signup link was already created, and its email may have been sent. Find it in the list. If the client did not get the email, revoke that link, then create a new one.';
 
 const invalid = () => new ConsoleError(404, 'link-invalid', `This signup link is not valid. Ask ${hostName()} for a new link.`);
 
@@ -55,10 +57,12 @@ function requireName(value) {
  * Make a link. Automatic invoices can call this with their own `by`.
  *
  * @param {{ db: object, now?: () => number, publicUrl: string }} deps
- * @param {{ organizationName: string, by: string }} input
+ * @param {{ organizationName: string, by: string, createId?: string }} input `createId`
+ *   is the form's id for this link: a second press after a lost answer sends
+ *   it again, and makes no second link (#1790)
  * @returns {Promise<{ link: object, url: string }>} the only time the url exists
  */
-async function createLink({ db, now = Date.now, publicUrl }, { organizationName, by }) {
+async function createLink({ db, now = Date.now, publicUrl }, { organizationName, by, createId }) {
   if (typeof publicUrl !== 'string' || !/^https?:\/\//.test(publicUrl)) {
     const failed = new ConsoleError(502, 'not-configured', 'The console address is not set, so a link cannot be made.');
     failed.cause = new Error('CONSOLE_PUBLIC_URL is not set');
@@ -71,7 +75,7 @@ async function createLink({ db, now = Date.now, publicUrl }, { organizationName,
   }
   const token = randomBytes(32).toString('base64url');
   const at = new Date(now());
-  const ref = db.collection(COLLECTION).doc();
+  const ref = createId ? db.collection(COLLECTION).doc(createId) : db.collection(COLLECTION).doc();
   const data = {
     organizationName: name,
     tokenHash: hashToken(token),
@@ -81,6 +85,8 @@ async function createLink({ db, now = Date.now, publicUrl }, { organizationName,
     expiresAt: new Date(at.getTime() + EXPIRES_IN_DAYS * DAY_MS),
   };
   await db.runTransaction(async (tx) => {
+    // Only the token's hash is stored, so the first answer cannot be given again.
+    if ((await tx.get(ref)).exists) throw new ConsoleError(409, 'already-created', ALREADY_CREATED);
     tx.create(ref, data);
     tx.create(db.collection('console_audit').doc(), { action: 'create-signup-link', linkId: ref.id, by, at });
   });
@@ -99,7 +105,11 @@ async function createSignupLink(deps, { body, user }) {
     err.field = 'recipientEmail';
     throw err;
   }
-  const created = await createLink(deps, { organizationName: body.organizationName, by: user.uid });
+  const { createId } = body;
+  if (createId !== undefined && !(typeof createId === 'string' && CREATE_ID_RE.test(createId))) {
+    throw new ConsoleError(400, 'bad-request', 'Reload the page, then create the link again.');
+  }
+  const created = await createLink(deps, { organizationName: body.organizationName, by: user.uid, createId });
   const { link, url } = created;
   let messageId;
   try {

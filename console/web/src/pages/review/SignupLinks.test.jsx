@@ -56,7 +56,9 @@ describe('SignupLinks', () => {
     create();
     const field = await screen.findByLabelText('Signup link');
     expect(field).toHaveTextContent(URL_ONE);
-    expect(callApi).toHaveBeenCalledWith('createSignupLink', { organizationName: 'New Org', recipientEmail: 'recipient@example.org' });
+    expect(callApi).toHaveBeenCalledWith('createSignupLink', {
+      organizationName: 'New Org', recipientEmail: 'recipient@example.org', createId: expect.stringMatching(/^[a-f0-9]{32}$/),
+    });
     expect(screen.getByText('The mail provider accepted the signup email.')).toBeInTheDocument();
     expect(screen.getByText(/Save this link before leaving/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Copy signup link' }));
@@ -67,6 +69,32 @@ describe('SignupLinks', () => {
     await screen.findByRole('list', { name: 'Links' });
     expect(screen.queryByLabelText('Signup link')).not.toBeInTheDocument();
     expect(document.body.textContent).not.toContain('secret-token');
+  });
+
+  it('sends the same id after a lost answer, and a new one once the server says the link exists', async () => {
+    let links = [OPEN];
+    const answers = [
+      () => { links = [NEW, OPEN]; throw Object.assign(new Error('We could not confirm the change was saved.'), { code: 'network', noAnswer: true }); },
+      () => { throw Object.assign(new Error('This signup link was already created.'), { code: 'already-created', status: 409 }); },
+      () => ({ link: { ...NEW, id: 'l10' }, url: URL_ONE, emailAccepted: true }),
+    ];
+    const ids = [];
+    serve({
+      listSignupLinks: () => ({ links }),
+      createSignupLink: ({ createId }) => { ids.push(createId); return answers.shift()(); },
+    });
+    page();
+    await screen.findByRole('list', { name: 'Links' });
+    create();
+    expect(await screen.findByRole('alert')).toHaveTextContent('We could not confirm the change was saved.');
+    fireEvent.click(screen.getByRole('button', { name: 'Create link' }));
+    expect(await screen.findByText('This signup link was already created.')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Links' })).getByText('New Org')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Signup link')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create link' }));
+    expect(await screen.findByLabelText('Signup link')).toBeInTheDocument();
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   it('says to copy by hand when the browser refuses', async () => {

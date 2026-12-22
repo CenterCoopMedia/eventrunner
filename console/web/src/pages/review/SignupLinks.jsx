@@ -2,6 +2,7 @@ import PageHeading from '../../PageHeading.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { isBareEmailAddress } from 'shared/email';
+import { newKey } from 'shared/requestIntent';
 import { callApi } from '../../api.js';
 import ActionFeedback, { ActionResult } from '../../ActionFeedback.jsx';
 import { LINK_STATUS_LABELS, formatDateTime } from '../../reviewText.js';
@@ -90,6 +91,9 @@ export default function SignupLinks() {
   const fieldRef = useRef(null);
   const emailRef = useRef(null);
   const resultRefs = useRef({});
+  // One id until the server says the link exists, so a press after a lost
+  // answer cannot make a second link and send a second email (#1790).
+  const createId = useRef(null);
   const beginRead = useLatestRead();
 
   useEffect(() => {
@@ -140,7 +144,9 @@ export default function SignupLinks() {
     setEmailError('');
     setBusy(true);
     try {
-      const body = await callApi('createSignupLink', { organizationName: clean, recipientEmail });
+      createId.current ||= newKey();
+      const body = await callApi('createSignupLink', { organizationName: clean, recipientEmail, createId: createId.current });
+      createId.current = null;
       await load();
       setCreated(body);
       setName('');
@@ -150,7 +156,13 @@ export default function SignupLinks() {
         setFieldError(err.message);
       } else if (err.field === 'recipientEmail') {
         setEmailError(err.message);
-      } else setError(err);
+      } else {
+        if (err.code === 'already-created') {
+          createId.current = null;
+          await load();
+        }
+        setError(err);
+      }
     }
     setBusy(false);
   }
