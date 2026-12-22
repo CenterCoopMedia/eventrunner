@@ -4,7 +4,7 @@
 // first publish fixes it.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { EVENTS_PATH, takesOnlineSignups } from 'shared/smallEvent';
+import { EVENTS_PATH } from 'shared/smallEvent';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
@@ -15,7 +15,7 @@ import { useDeletedRecord } from '../deletionUndo.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { summarizePublish } from '../publishResult.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
-import { changedSmallEventFields, copiedEventForm, isOver, slugFor, smallEventFields, smallEventForm, smallEventFormErrors, withStart } from '../smallEventDoc.js';
+import { changedSmallEventFields, copiedEventForm, needsMeetingLink, slugFor, smallEventFields, smallEventForm, smallEventFormErrors, withStart } from '../smallEventDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
@@ -310,6 +310,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   }
 
   const types = [...new Set([...TYPES, ...rows.map((item) => item.current.eventType?.trim()).filter(Boolean)])];
+  const linkMissing = !creating && needsMeetingLink(row?.live, form) && events.lacksLink(docId);
   const inPerson = form.format !== 'online';
   const time = (key, onChange) => (
     <EventDateTimeField label={LABELS[key]} value={form[key]} timeZone={form.timezone} onChange={onChange} onProblemChange={timeProblem(key)}
@@ -382,9 +383,9 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         {form.signup ? <TextField {...field('capacity')} width="sm" inputMode="numeric" autoComplete="off" hint="How many people can sign up. Leave it blank for no limit." /> : null}
       </form>
 
-      {!creating && (meeting.unsaved || (form.format !== 'in_person' && !form.linkUrl)) ? (
+      {!creating && (meeting.unsaved || linkMissing || (form.format !== 'in_person' && !form.linkUrl)) ? (
         <EventMeetingSection key={opening} eventId={docId} disabled={saving} onState={setMeeting}
-          linkMissing={!isOver(form) && takesOnlineSignups(form) && events.lacksLink(docId)} />
+          linkMissing={linkMissing} />
       ) : null}
       {!creating && row?.live ? (
         <section aria-labelledby={`${formId}-signups`} className="mt-md flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">

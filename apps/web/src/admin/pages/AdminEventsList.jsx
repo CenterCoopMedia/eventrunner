@@ -3,7 +3,6 @@
 // over the list, and so does the organizer's profile.
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { takesOnlineSignups } from 'shared/smallEvent';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { eventDays, eventStartTime } from '../../lib/smallEventText.js';
 import { useAdminApi } from '../adminApi.js';
@@ -12,7 +11,7 @@ import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { summarizePublish } from '../publishResult.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
 import { hiddenFromSite } from '../siteVisibility.js';
-import { isOver } from '../smallEventDoc.js';
+import { isOver, needsMeetingLink } from '../smallEventDoc.js';
 import { useAdminEvents, useMeetingLinks } from '../useAdminEvents.js';
 import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { ActionFeedback } from '../components/ActionFeedback.jsx';
@@ -82,7 +81,7 @@ export default function AdminEventsList({ creating = false, profile = false }) {
       {row.current.cancelled ? <StatusBadge tone="neutral">Cancelled</StatusBadge> : null}
       {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
       {isOver(row.current) ? <StatusBadge tone="neutral">Past</StatusBadge> : null}
-      {!isOver(row.current) && takesOnlineSignups(row.current) && links.lacksLink(row.id) ? <StatusBadge tone="caution">No meeting link</StatusBadge> : null}
+      {needsMeetingLink(row.live, row.current) && links.lacksLink(row.id) ? <StatusBadge tone="caution">No meeting link</StatusBadge> : null}
     </span>
   );
   const flagshipButton = (row) => {

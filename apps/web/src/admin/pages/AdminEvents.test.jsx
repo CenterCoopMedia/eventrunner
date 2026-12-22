@@ -179,6 +179,20 @@ describe('an online event with no meeting link', () => {
     expect(marked()).toEqual([]);
   });
 
+  it.each([
+    ['sign-up off', { signup: false }], ['in person', { format: 'in_person' }],
+    ['cancelled', { cancelled: true }], ['a site of its own', { linkUrl: 'https://clinic.example.org/' }],
+  ])('stays marked while the site still takes sign-ups and only the draft says %s', async (_words, draft) => {
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic', { signup: true })], [event('Clinic', { signup: true, status: 'dirty', ...draft })]);
+    const section = await screen.findByRole('region', { name: 'Meeting link' });
+    expect(within(section).getByText(/^No meeting link is stored/)).toBeInTheDocument();
+    expect(screen.getAllByText('No meeting link').length).toBeGreaterThan(0);
+    // Published, the draft's setting ends the sign-ups and the mark.
+    await pushEvents([event('Clinic', { signup: true, ...draft })], []);
+    expect(screen.queryByText(/^No meeting link/)).toBeNull();
+  });
+
   it('is not marked when the links could not be read, and the list still opens', async () => {
     holdAdminCollections = true;
     await renderAt('/admin/events');
