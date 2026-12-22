@@ -294,7 +294,7 @@ function SpeakerShape({ status }) {
   const socials = speaker?.socialHandles ? Object.entries(speaker.socialHandles) : [];
   return (
     <article>
-      <p className="mb-md"><span className="font-data text-caption font-semibold"><Label text="← Back to speakers" /></span></p>
+      <p className="mb-md"><span className="font-data text-caption font-semibold"><Label text={text('← Back to speakers', '← Volver a ponentes')} /></span></p>
       <Rule weight="hairline" />
       <div className="py-sm">
         <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs">

@@ -31,6 +31,7 @@
 import { useId } from 'react';
 import { useLocation } from 'react-router';
 import { PublicLink as Link } from './PublicLink.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useContent } from '../contexts/ContentContext.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
 import { sectionNaming } from './sectionNaming.jsx';
@@ -69,8 +70,8 @@ const MARK_SIZES = Object.freeze([
 const MARK_SIZE_HINTS = Object.freeze(['15rem', '12rem', '9rem']);
 
 /** A tier's label, or the one heading an untiered group gets. */
-function tierLabel(tier) {
-  return typeof tier === 'string' && tier.trim() ? tier.trim() : 'Supporters';
+function tierLabel(tier, text) {
+  return typeof tier === 'string' && tier.trim() ? tier.trim() : text('Supporters', 'Colaboradores');
 }
 
 /**
@@ -118,10 +119,10 @@ export function visibleOrganizations(organizations) {
  * @param {Array<object>} organizations already filtered and in order
  * @returns {Array<{ tier: string, members: object[] }>}
  */
-export function groupByTier(organizations) {
+export function groupByTier(organizations, text = (english) => english) {
   const groups = new Map();
   for (const org of organizations) {
-    const key = tierLabel(org?.tier);
+    const key = tierLabel(org?.tier, text);
     const members = groups.get(key) ?? [];
     members.push(org);
     groups.set(key, members);
@@ -168,7 +169,8 @@ export default function SponsorWall({
   leadsPage = false,
 }) {
   const { search } = useLocation();
-  const groups = groupByTier(organizations);
+  const { text } = usePublicLanguage();
+  const groups = groupByTier(organizations, text);
   if (groups.length === 0) return null;
   // On /sponsors the first logo is often the page's largest paint (#1938).
   // The home strip sits below the hero, so all of its logos wait.
@@ -189,7 +191,8 @@ export default function SponsorWall({
         id={`${idPrefix}-${rank}`}
         title={group.tier}
         folio={
-          group.members.length === 1 ? '1 organization' : `${group.members.length} organizations`
+          group.members.length === 1 ? text('1 organization', '1 organización')
+            : text(`${group.members.length} organizations`, `${group.members.length} organizaciones`)
         }
       />
       <ul
@@ -222,7 +225,7 @@ export default function SponsorWall({
               <SponsorName org={org} search={search} />
             </NameTag>
             <Link to={{ pathname: `/sponsors/${encodeURIComponent(org.id)}`, search }} className="mt-xs inline-block font-data text-caption text-accent hover:underline">
-              Read more<span className="sr-only"> about {org.name}</span>
+              {text('Read more', 'Leer más')}<span className="sr-only"> {text('about', 'sobre')} {org.name}</span>
             </Link>
             {/* `arrangement` (brief §6.1) decides how much of a supporter
                 the wall says: `list` is the reading wall, with each

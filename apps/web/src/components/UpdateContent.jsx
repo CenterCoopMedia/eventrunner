@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { validUpdateBlock, validUpdateImage } from 'shared/updateContent';
 import ImageBlock from './blocks/ImageBlock.jsx';
@@ -11,6 +12,7 @@ export function UpdateImage({ image }) {
 }
 
 function PracticePoll({ block }) {
+  const { text } = usePublicLanguage();
   const [selected, setSelected] = useState('');
   const [answer, setAnswer] = useState('');
   return (
@@ -20,7 +22,7 @@ function PracticePoll({ block }) {
     }}>
       <fieldset>
         <legend className="font-heading text-h3 font-semibold">{block.question}</legend>
-        <p className="mt-xs text-caption text-text-secondary">Demo poll. Your choice stays on this page. No votes are sent or counted.</p>
+        <p className="mt-xs text-caption text-text-secondary">{text('Demo poll. Your choice stays on this page. No votes are sent or counted.', 'Encuesta de demostración. Tu elección se queda en esta página. No se envía ni se cuenta ningún voto.')}</p>
         <div className="my-sm space-y-xs">
           {block.options.map((option) => (
             <label key={option} className="flex min-h-11 cursor-pointer items-center gap-xs text-body">
@@ -30,8 +32,8 @@ function PracticePoll({ block }) {
             </label>
           ))}
         </div>
-        <button type="submit" className={primaryActionClass} disabled={!selected}>Try the poll</button>
-        <p role="status" className="mt-xs text-body text-text-secondary">{answer ? `You chose: ${answer}. This is a preview, not a submitted vote.` : ''}</p>
+        <button type="submit" className={primaryActionClass} disabled={!selected}>{text('Try the poll', 'Probar la encuesta')}</button>
+        <p role="status" className="mt-xs text-body text-text-secondary">{answer ? text(`You chose: ${answer}. This is a preview, not a submitted vote.`, `Elegiste: ${answer}. Es una vista previa, no un voto enviado.`) : ''}</p>
       </fieldset>
     </form>
   );
