@@ -23,12 +23,20 @@
 }
 .admin-rich-text p,
 .admin-rich-text ol,
+.admin-rich-text ul,
 .admin-rich-text blockquote,
 .admin-rich-text .ql-code-block-container {
   @apply mt-xs first:mt-0;
 }
-.admin-rich-text ol {
+.admin-rich-text ol,
+.admin-rich-text ul {
   @apply ps-lg;
+}
+.admin-rich-text ul {
+  list-style-type: disc;
+}
+.admin-rich-text ol {
+  list-style-type: decimal;
 }
 .admin-rich-text li {
   @apply mt-2xs;

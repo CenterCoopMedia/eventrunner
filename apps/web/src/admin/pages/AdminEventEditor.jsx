@@ -2,7 +2,7 @@
 // through the generic content endpoints, and publish it with cmsPublish. The
 // id is the event's page address, so a new address moves the draft, and the
 // first publish fixes it.
-import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { EVENTS_PATH } from 'shared/smallEvent';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -23,6 +23,7 @@ import EventDateTimeField from '../components/EventDateTimeField.jsx';
 import EventMeetingSection from '../components/EventMeetingSection.jsx';
 import EventPeopleFields from '../components/EventPeopleFields.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
+import RichTextField from '../components/RichTextField.jsx';
 import SidePanel from '../components/SidePanel.jsx';
 import TimeZoneField from '../components/TimeZoneField.jsx';
 import { useSignupEmailChoice } from '../components/signupEmailChoice.jsx';
@@ -32,8 +33,6 @@ import {
 } from '../components/formControls.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
 import { useOpenedVersion } from '../openedVersion.js';
-
-const RichTextEditor = lazy(() => import('../components/RichTextEditor.jsx'));
 
 const COLLECTION = 'cmsEvents';
 const LIST = '/admin/events';
@@ -356,13 +355,11 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         {inPerson ? <TextField {...field('venueName')} /> : null}
         {inPerson ? <TextAreaField {...field('venueAddress')} rows={2} /> : null}
 
-        <Suspense fallback={<p role="status" className="text-admin-sm text-admin-ink-secondary">Loading formatted text editor…</p>}>
-          <RichTextEditor label={LABELS.description} value={form.description} onChange={set('description')} error={errorFor('description')}
-            onNormalize={(stored, normalized) => setEditor((current) => ({
-              form: current.form.description === stored ? { ...current.form, description: normalized } : current.form,
-              savedForm: current.savedForm.description === stored ? { ...current.savedForm, description: normalized } : current.savedForm,
-            }))} />
-        </Suspense>
+        <RichTextField label={LABELS.description} value={form.description} onChange={set('description')} error={errorFor('description')}
+          onNormalize={(stored, normalized) => setEditor((current) => ({
+            form: current.form.description === stored ? { ...current.form, description: normalized } : current.form,
+            savedForm: current.savedForm.description === stored ? { ...current.savedForm, description: normalized } : current.savedForm,
+          }))} />
         <ImagePicker label={LABELS.image} value={form.image} onChange={set('image')} error={errorFor('image')}
           onSelectionChange={(value, libraryAlt) => patch('image', (current) => ({ ...current, image: value, alt: libraryAlt ?? '' }))} />
         {form.image ? <TextField {...field('alt')} hint="Describe the picture for someone who cannot see it." required /> : null}

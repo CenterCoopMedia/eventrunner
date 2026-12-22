@@ -17,7 +17,7 @@
 // cap has no "Add block" link pointing here in the first place.
 import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/pageEditing';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useHref, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isStarterContent } from 'shared/seed';
@@ -35,6 +35,7 @@ import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import ContentTranslations from '../components/ContentTranslations.jsx';
+import RichTextField from '../components/RichTextField.jsx';
 import { contentError } from '../contentError.js';
 import { useAdminPages } from '../useAdminPages.js';
 import { useAdminContent } from '../useAdminContent.js';
@@ -94,11 +95,6 @@ import { useEditHoldCanSave, useShownWhenHeld } from '../editHoldContext.js';
 import { EditHold } from '../editHold.jsx';
 import { savedStamp } from '../publishStamps.js';
 import { useOpenedVersion } from '../openedVersion.js';
-
-// Quill stays outside both the public entry and the general content-editor
-// route. It loads only when the registry says this particular field is rich
-// text, which keeps the existing public and lazy-chunk budgets intact.
-const RichTextEditor = lazy(() => import('../components/RichTextEditor.jsx'));
 
 const BUTTON_COLOR_NAMES = {
   accent: 'Brand color',
@@ -288,23 +284,15 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
         if (field.type === 'richtext') {
           return (
             <div key={field.id} className="sm:col-span-2">
-              <Suspense
-                fallback={(
-                  <p role="status" className="text-admin-sm text-admin-ink-secondary">
-                    Loading formatted text editor…
-                  </p>
-                )}
-              >
-                <RichTextEditor help={hint}
-                  label={label}
-                  value={value}
-                  onChange={(next) => onChange(field.id, next)}
-                  onNormalize={(stored, normalized) => onNormalize(field.id, stored, normalized)}
-                  error={error}
-                  required={field.required}
-                  newMapBlockHref={newMapBlockHref}
-                />
-              </Suspense>
+              <RichTextField help={hint}
+                label={label}
+                value={value}
+                onChange={(next) => onChange(field.id, next)}
+                onNormalize={(stored, normalized) => onNormalize(field.id, stored, normalized)}
+                error={error}
+                required={field.required}
+                newMapBlockHref={newMapBlockHref}
+              />
             </div>
           );
         }
