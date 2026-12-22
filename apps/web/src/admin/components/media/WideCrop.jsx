@@ -6,6 +6,7 @@ import { useAdminApi } from '../../adminApi.js';
 import PhotoCrop from '../../../components/media/PhotoCrop.jsx';
 import { assetUrl } from '../../../lib/mediaSource.js';
 import { PROFILE_PHOTO_TYPES, fileToBase64 } from '../../../lib/mediaUpload.js';
+import { isReplyLost } from '../AdminPendingSave.jsx';
 import { FieldError, fieldHintClass, primaryButtonClass, secondaryButtonClass } from '../formControls.jsx';
 
 /** The original's name with "-wide", and the extension of the cut. */
@@ -16,15 +17,21 @@ function wideName(path, cut) {
 
 /**
  * @param {{ path: string, alt: string, onCropped: (path: string) => void }} props
- *   Give it `key={path}`: another picture starts from the button again.
  */
 export default function WideCrop({ path, alt, onCropped }) {
   const call = useAdminApi();
   const [state, setState] = useState({ step: 'idle' });
   const buttonRef = useRef(null);
-  const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const show = (next) => { if (mounted.current) setState(next); };
+  // Another picture starts from the button again, and drops an answer for the old one.
+  const shown = useRef(null);
+  useEffect(() => {
+    shown.current = path;
+    setState({ step: 'idle' });
+    return () => { shown.current = null; };
+  }, [path]);
+  const show = (next) => { if (shown.current === path) setState(next); };
+  // After the render that brings the button back.
+  const focusButton = () => window.setTimeout(() => buttonRef.current?.focus(), 0);
   const busy = state.step === 'opening' || state.step === 'saving';
 
   async function open() {
@@ -44,20 +51,22 @@ export default function WideCrop({ path, alt, onCropped }) {
 
   async function save(cut) {
     setState({ step: 'saving' });
+    focusButton();
     try {
       const { asset } = await call('mediaUpload', {
         folder: 'cms-images', filename: wideName(path, cut), contentType: cut.type, data: await fileToBase64(cut), alt: alt ?? '',
       });
-      if (mounted.current) onCropped(asset.path);
-    } catch {
-      show({ step: 'idle', error: 'The cropped picture was not saved. The event keeps the picture it had. Try again.' });
+      if (shown.current === path) onCropped(asset.path);
+    } catch (error) {
+      show({ step: 'idle', error: isReplyLost(error)
+        ? 'We could not tell if the cropped picture was saved. The event keeps the picture it had. Look for the crop in the media library before you try again.'
+        : 'The cropped picture was not saved. The event keeps the picture it had. Try again.' });
     }
   }
 
   function cancel() {
     setState({ step: 'idle' });
-    // After the render that brings the button back.
-    window.setTimeout(() => buttonRef.current?.focus(), 0);
+    focusButton();
   }
 
   if (state.step === 'crop') {
@@ -69,13 +78,13 @@ export default function WideCrop({ path, alt, onCropped }) {
   return (
     <div className="flex flex-col items-start gap-2xs">
       <button ref={buttonRef} type="button" className={secondaryButtonClass} aria-disabled={busy || undefined} aria-busy={busy || undefined}
-        aria-describedby="wide-crop-hint" onClick={open}>
+        aria-describedby={state.error ? 'wide-crop-hint wide-crop-error' : 'wide-crop-hint'} onClick={open}>
         {state.step === 'opening' ? 'Opening the picture…' : state.step === 'saving' ? 'Saving the crop…' : 'Crop to a wide picture'}
       </button>
       <p id="wide-crop-hint" className={fieldHintClass}>
         The event page shows the picture twice as wide as it is high, and cuts off the rest. Crop it to choose what shows. The original stays in the media library.
       </p>
-      <FieldError id="wide-crop-error" message={state.error} />
+      <FieldError id="wide-crop-error" role="alert" message={state.error} />
     </div>
   );
 }

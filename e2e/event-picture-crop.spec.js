@@ -9,7 +9,7 @@ import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './help
 test.use({ bundled: true });
 
 const doc = (path) => adminDb().doc(path);
-const paths = [];
+const assets = [];
 let savedFeatures;
 
 test.beforeAll(async () => {
@@ -20,7 +20,10 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await (savedFeatures ? doc('config/features').set(savedFeatures) : doc('config/features').delete());
   for (const width of [390, 1440]) for (const name of ['cmsEvents', 'cmsEvents_drafts']) await doc(`${name}/e2e-crop-${width}`).delete();
-  for (const path of paths) await callFunction('mediaDelete', { path, force: true }, await adminIdToken());
+  for (const assetId of assets) {
+    const answer = await callFunction('mediaDelete', { assetId, force: true }, await adminIdToken());
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+  }
 });
 
 /** The color in the middle of a picture: 'red', 'green' or 'blue'. */
@@ -80,7 +83,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     }, await adminIdToken());
     expect(upload.status, JSON.stringify(upload.body)).toBe(200);
     const original = upload.body.asset.path;
-    paths.push(original);
+    assets.push(upload.body.asset.id);
     const id = `e2e-crop-${width}`;
     await doc(`cmsEvents/${id}`).set({
       title: `Crop check ${width}`, subtitle: null, image: original, alt: 'Three bands',
@@ -119,7 +122,9 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
 
     const field = editor.getByLabel('Picture', { exact: true });
     await expect(field).toHaveValue(/bands-\d+-wide/);
-    paths.push(await field.inputValue());
+    // A stored path is folder, asset id, file name.
+    assets.push((await field.inputValue()).split('/')[1]);
+    await expect(open).toBeFocused();
     await expect(editor.getByLabel('Alt text')).toHaveValue('Three bands');
     const preview = editor.locator('.asset-slot-frame img');
     await expect(preview).toBeVisible();

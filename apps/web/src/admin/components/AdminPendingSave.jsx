@@ -4,6 +4,11 @@ import { useBusyLate } from '../../components/BusyLabel.jsx';
 import { Notice, linkButtonClass } from './formControls.jsx';
 import { isUnconfirmedError } from '../../lib/authedWrite.js';
 
+/** True when a write can have reached the server although its reply is lost. */
+export function isReplyLost(error) {
+  return !error?.queueId && (isUnconfirmedError(error) || [408, 502, 504].includes(error?.status));
+}
+
 /** Keep a write locked while awaiting its reply or after losing its reply. */
 export function useAdminSaveState(idle, recordId) {
   const [saves, setSaves] = useState(() => new Map());
@@ -45,8 +50,7 @@ export function useAdminSaveState(idle, recordId) {
   }
 
   function capture(error) {
-    if (error?.queueId || !(isUnconfirmedError(error) || error?.status === 408
-      || error?.status === 502 || error?.status === 504)) return false;
+    if (!isReplyLost(error)) return false;
     update({ unconfirmed: true });
     return true;
   }
