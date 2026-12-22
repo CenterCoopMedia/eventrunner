@@ -516,7 +516,6 @@ jobs:
       FUNCTIONS_EMULATOR_PORT: "5001"
       APP_PORT: "5173"
       BUNDLE_PORT: "4173"
-      E2E_BUNDLE_DIR: ${{ runner.temp }}/e2e-bundle
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -541,6 +540,8 @@ jobs:
           key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: firebase-emulators-${{ runner.os }}-
       - name: Seed the emulators and build the bundle
+        env:
+          E2E_BUNDLE_DIR: ${{ runner.temp }}/e2e-bundle
         run: bash scripts/dev/build-e2e-bundle.sh
       - uses: actions/upload-artifact@v7
         with:
@@ -577,7 +578,6 @@ jobs:
       FUNCTIONS_EMULATOR_PORT: "5001"
       APP_PORT: "5173"
       BUNDLE_PORT: "4173"
-      E2E_BUNDLE_DIR: ${{ runner.temp }}/e2e-bundle
     # Credential-free (issue #38): Playwright drives the real app
     # against the full emulator suite (auth, firestore, storage, functions)
     # with the console email provider and manual ticketing — no secrets, no
@@ -687,6 +687,9 @@ jobs:
       - name: Run e2e tests
         id: e2e_journeys
         if: ${{ !cancelled() && steps.chromium_sandbox.outcome == 'success' }}
+        env:
+          # Downloaded above; global setup serves it after checking its seed.
+          E2E_BUNDLE_DIR: ${{ runner.temp }}/e2e-bundle
         # Use the same emulator wrapper as npm run test:e2e for captured mail.
         run: bash scripts/dev/run-e2e.sh
       - name: Build the public demo for visual evidence
