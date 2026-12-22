@@ -6,8 +6,7 @@
 // enough to scan and long enough to answer "what's next" on the first
 // screen of the event.
 //
-// No copy lives in this component: the session titles and times are the
-// event's own data, the card names itself, and an event with the
+// The session titles and times are the event's own data. An event with the
 // bookmarking feature off draws nothing at all — there is nothing to list.
 import { useMemo } from 'react';
 import { PublicLink as Link } from '../PublicLink.jsx';
@@ -25,7 +24,7 @@ const cardClass =
   'rounded-brand-lg border-hairline border-rule-hairline bg-surface-alt p-md';
 
 export default function MySessionsCard() {
-  const { language } = usePublicLanguage();
+  const { language, text } = usePublicLanguage();
   const { eventConfig, features } = useEventConfig();
   const { scheduleData } = useContent();
   const { bookmarkedIds } = useMyBookmarks();
@@ -64,18 +63,18 @@ export default function MySessionsCard() {
   return (
     <section aria-labelledby="my-sessions-heading" className={cardClass}>
       <h2 id="my-sessions-heading" className="font-heading text-h3 font-semibold text-text-primary">
-        My sessions
+        {text('My sessions', 'Mis sesiones')}
       </h2>
       {upcoming.length === 0 ? (
         <>
           <p className="mt-xs text-body text-text-secondary">
-            Bookmark sessions from the schedule and the next ones up show here.
+            {text('Bookmark sessions from the schedule and the next ones up show here.', 'Guarda sesiones en el programa y aquí verás las próximas.')}
           </p>
           <Link
             to="/schedule"
             className="mt-md inline-block font-medium text-accent hover:underline"
           >
-            Browse the schedule
+            {text('Browse the schedule', 'Ver el programa')}
           </Link>
         </>
       ) : (
@@ -109,7 +108,7 @@ export default function MySessionsCard() {
             to="/schedule/mine"
             className="mt-md inline-block font-medium text-accent hover:underline"
           >
-            Your full schedule
+            {text('Your full schedule', 'Tu programa completo')}
           </Link>
         </>
       )}

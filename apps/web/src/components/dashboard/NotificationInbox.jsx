@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { PublicLink as Link } from '../PublicLink.jsx';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useSocialAccess } from '../../hooks/useSocialFeed.js';
 import {
   loadSocialNotificationPage,
@@ -35,14 +36,16 @@ export default function NotificationInbox() {
   return <OwnerInbox key={uid} user={user} />;
 }
 
+// The messages in state are [English, Spanish], so they follow a language switch.
 function OwnerInbox({ user }) {
+  const { text, language } = usePublicLanguage();
   const [page, setPage] = useState(null);
   const [paging, setPaging] = useState(false);
   const [writes, setWrites] = useState({});
   const [error, setError] = useState(null);
   const [closed, setClosed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(null);
   const active = useRef(false);
   const paged = useRef(false);
   const headIds = useRef(new Set());
@@ -60,13 +63,16 @@ function OwnerInbox({ user }) {
       setClosed(true);
       setPage(null);
       setWrites({});
-      setNotice('');
+      setNotice(null);
       const signIn = failure.status === 401 || failure.code === 'unauthenticated';
+      const refusal = feedRefusalText(failure.code);
       // The inbox renders only for a qualifying account, so a refusal here
       // is the ticket grant (#1006) unless the server names another cause.
       setError({ kind: 'access', signIn, message: signIn
-        ? 'Sign in again to read your notifications.'
-        : feedRefusalText(failure.code) ?? 'Your inbox is unavailable. Reload to check your access again.' });
+        ? ['Sign in again to read your notifications.', 'Inicia sesión de nuevo para leer tus notificaciones.']
+        : refusal
+          ? [refusal, feedRefusalText(failure.code, (_english, spanish) => spanish)]
+          : ['Your inbox is unavailable. Reload to check your access again.', 'Tus notificaciones no están disponibles. Recarga la página para comprobar tu acceso de nuevo.'] });
       return;
     }
     setError({ kind, message });
@@ -85,7 +91,7 @@ function OwnerInbox({ user }) {
           pageEpoch.current += 1;
           pageFlight.current = null;
           setPaging(false);
-          setNotice('New replies arrived. Select “Show older notifications” to continue.');
+          setNotice(['New replies arrived. Select “Show older notifications” to continue.', 'Llegaron respuestas nuevas. Elige “Ver notificaciones anteriores” para continuar.']);
         }
         headIds.current = new Set(next.items.map((item) => item.id));
         const retainHistory = paged.current;
@@ -95,7 +101,7 @@ function OwnerInbox({ user }) {
           : next);
         setError((previous) => previous?.kind === 'watch' ? null : previous);
       },
-      onError: (failure) => fail(failure, 'Your inbox could not load. Try again.'),
+      onError: (failure) => fail(failure, ['Your inbox could not load. Try again.', 'No se pudieron cargar tus notificaciones. Inténtalo de nuevo.']),
     });
     return () => {
       active.current = false;
@@ -116,7 +122,7 @@ function OwnerInbox({ user }) {
       setPage((previous) => ({ ...next, items: mergeNotifications(previous?.items ?? [], next.items) }));
       setError((previous) => previous?.kind === 'page' ? null : previous);
     } catch (failure) {
-      if (pageEpoch.current === epoch) fail(failure, 'Older notifications could not load. Try “Show older notifications” again.', 'page');
+      if (pageEpoch.current === epoch) fail(failure, ['Older notifications could not load. Try “Show older notifications” again.', 'No se pudieron cargar las notificaciones anteriores. Elige “Ver notificaciones anteriores” de nuevo.'], 'page');
     } finally {
       if (pageFlight.current === flight) {
         pageFlight.current = null;
@@ -129,20 +135,20 @@ function OwnerInbox({ user }) {
     if (!active.current || flights.current.has(id)) return;
     const focusedControl = document.activeElement;
     flights.current.add(id);
-    setNotice('');
+    setNotice(null);
     setWrites((rows) => ({ ...rows, [id]: { pending: true } }));
     try {
       const result = await markSocialNotificationRead({ user, notificationId: id });
       if (!active.current) return;
       setWrites((rows) => ({ ...rows, [id]: { readAt: result.readAt } }));
-      setNotice('Notification marked as read.');
+      setNotice(['Notification marked as read.', 'Notificación marcada como leída.']);
       if (document.activeElement === focusedControl || document.activeElement === document.body) {
         threadLinks.current.get(id)?.focus();
       }
     } catch (failure) {
       if (accessFailure(failure)) fail(failure);
       else if (active.current) setWrites((rows) => ({ ...rows, [id]: {
-        error: 'The read state was not confirmed. Try “Mark as read” again.',
+        error: ['The read state was not confirmed. Try “Mark as read” again.', 'No se confirmó el cambio. Elige “Marcar como leída” de nuevo.'],
       } }));
     } finally {
       flights.current.delete(id);
@@ -154,52 +160,52 @@ function OwnerInbox({ user }) {
     <section aria-labelledby="notification-inbox-heading"
       className="rounded-brand-lg border-hairline border-rule-hairline bg-surface-alt p-md">
       <h2 id="notification-inbox-heading" className="font-heading text-h3 font-semibold text-text-primary">
-        Reply notifications
+        {text('Reply notifications', 'Notificaciones de respuestas')}
       </h2>
-      {error ? <p role="alert" className="mt-sm text-body text-text-secondary">{error.message}</p> : null}
+      {error ? <p role="alert" className="mt-sm text-body text-text-secondary">{text(...error.message)}</p> : null}
       {closed ? (
-        error?.signIn ? <Link to="/signin" className={`${quietActionClass} mt-sm`}>Sign in</Link>
+        error?.signIn ? <Link to="/signin" className={`${quietActionClass} mt-sm`}>{text('Sign in', 'Iniciar sesión')}</Link>
           : <button type="button" className={`${quietActionClass} mt-sm`} onClick={() => window.location.reload()}>
-            Reload inbox
+            {text('Reload inbox', 'Recargar las notificaciones')}
           </button>
       ) : (
         <>
           {error?.kind === 'watch' ? (
             <button type="button" className={`${quietActionClass} mt-sm`} onClick={() => setAttempt((value) => value + 1)}>
-              Try loading again
+              {text('Try loading again', 'Volver a cargar')}
             </button>
           ) : null}
-          {!page && !error ? <LoadingState label="Loading your reply notifications…" rows={2} /> : null}
+          {!page && !error ? <LoadingState label={text('Loading your reply notifications…', 'Cargando tus notificaciones de respuestas…')} rows={2} /> : null}
           {page && items.length === 0 ? (
-            <p className="mt-sm text-body text-text-secondary">No reply notifications yet. Replies to your posts appear here.</p>
+            <p className="mt-sm text-body text-text-secondary">{text('No reply notifications yet. Replies to your posts appear here.', 'Todavía no tienes notificaciones. Aquí aparecen las respuestas a tus publicaciones.')}</p>
           ) : null}
           {items.length > 0 ? (
-            <ul className="mt-sm" aria-label="Reply notifications">
+            <ul className="mt-sm" aria-label={text('Reply notifications', 'Notificaciones de respuestas')}>
               {items.map((item) => {
                 const date = notificationTime(item.createdAt);
                 const read = Boolean(writes[item.id]?.readAt || item.readAt);
                 const pending = writes[item.id]?.pending === true;
                 return (
                   <li key={item.id} className="border-t-hairline border-t-rule-hairline py-sm first:border-t-0">
-                    <p className="text-body text-text-primary">Someone replied to your post.</p>
+                    <p className="text-body text-text-primary">{text('Someone replied to your post.', 'Alguien respondió a tu publicación.')}</p>
                     <p className="mt-xs font-mono text-caption text-text-secondary">
-                      {date ? <time dateTime={date.toISOString()}>{date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time> : 'Time unavailable'}
-                      {' · '}{read ? 'Read' : 'Unread'}
+                      {date ? <time dateTime={date.toISOString()}>{date.toLocaleString(language === 'es' ? 'es-US' : undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time> : text('Time unavailable', 'Hora no disponible')}
+                      {' · '}{read ? text('Read', 'Leída') : text('Unread', 'Sin leer')}
                     </p>
                     <div className="mt-xs flex flex-wrap items-center gap-sm">
                       <Link to={`/attendees/posts/${item.rootPostId}`}
                         ref={(element) => { if (element) threadLinks.current.set(item.id, element); else threadLinks.current.delete(item.id); }}
                         className={`${textControlStateClass} touch-target inline-flex items-center font-medium text-accent underline`}>
-                        Open thread
+                        {text('Open thread', 'Abrir la conversación')}
                       </Link>
                       {!read ? (
                         <button type="button" className={quietActionClass} aria-disabled={pending} aria-busy={pending}
                           onClick={() => markRead(item.id)}>
-                          {pending ? 'Saving read state…' : 'Mark as read'}
+                          {pending ? text('Saving read state…', 'Guardando…') : text('Mark as read', 'Marcar como leída')}
                         </button>
                       ) : null}
                     </div>
-                    {writes[item.id]?.error ? <p role="alert" className="mt-xs text-caption text-text-secondary">{writes[item.id].error}</p> : null}
+                    {writes[item.id]?.error ? <p role="alert" className="mt-xs text-caption text-text-secondary">{text(...writes[item.id].error)}</p> : null}
                   </li>
                 );
               })}
@@ -209,13 +215,13 @@ function OwnerInbox({ user }) {
             <div className="mt-sm">
               {page.hasMore ? (
                 <button type="button" className={quietActionClass} aria-disabled={paging} aria-busy={paging} onClick={showOlder}>
-                  {paging ? 'Loading older notifications…' : 'Show older notifications'}
+                  {paging ? text('Loading older notifications…', 'Cargando notificaciones anteriores…') : text('Show older notifications', 'Ver notificaciones anteriores')}
                 </button>
-              ) : items.length > 0 ? <p className="text-caption text-text-secondary">No older notifications.</p> : null}
-              {items.length > 0 ? <p className="mt-xs text-caption text-text-secondary">Removed or unavailable posts may no longer open.</p> : null}
+              ) : items.length > 0 ? <p className="text-caption text-text-secondary">{text('No older notifications.', 'No hay notificaciones anteriores.')}</p> : null}
+              {items.length > 0 ? <p className="mt-xs text-caption text-text-secondary">{text('Removed or unavailable posts may no longer open.', 'Es posible que algunas publicaciones ya no se puedan abrir.')}</p> : null}
             </div>
           ) : null}
-          <p role="status" className="sr-only">{notice}</p>
+          <p role="status" className="sr-only">{notice ? text(...notice) : ''}</p>
         </>
       )}
     </section>

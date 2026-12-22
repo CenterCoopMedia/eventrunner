@@ -32,18 +32,21 @@ export function ticketAccessText(state, subject, text = (english) => english) {
     : text(...NOT_INCLUDED_TEXT[subject]);
 }
 
-const FEED_REFUSED = 'Your ticket does not include the attendee feed, or your access is updating.';
+const FEED_REFUSED = [
+  'Your ticket does not include the attendee feed, or your access is updating.',
+  'Tu entrada no incluye el muro de asistentes o tu acceso se está actualizando.',
+];
 
 /** A feed or thread read refused while the account itself qualifies. */
-export const FEED_ACCESS_REFUSED_TEXT = `${FEED_REFUSED} This page checks again in the background.`;
+export const FEED_ACCESS_REFUSED_TEXT = `${FEED_REFUSED[0]} This page checks again in the background.`;
 
 /**
  * The words for a feed refusal while the account itself qualifies: a server
  * grant code names its state, and a Firestore read refusal names both. Null
  * for any other code.
  */
-export function feedRefusalText(code) {
+export function feedRefusalText(code, text = (english) => english) {
   const state = ticketAccessState(code);
-  if (state) return ticketAccessText(state, 'feed');
-  return code === 'permission-denied' ? FEED_REFUSED : null;
+  if (state) return ticketAccessText(state, 'feed', text);
+  return code === 'permission-denied' ? text(...FEED_REFUSED) : null;
 }

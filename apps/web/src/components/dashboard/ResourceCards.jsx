@@ -8,6 +8,7 @@
 // their FAQ renames the card; a page that is hidden or was never seeded
 // draws no card.
 import { PublicLink as Link } from '../PublicLink.jsx';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { usePublicContent as useContent } from '../../contexts/PublicLanguageProvider.jsx';
 
 // The seeded page ids an attendee is sent to. A page id the event does not
@@ -17,6 +18,7 @@ const RESOURCE_PAGE_IDS = Object.freeze(['travel', 'faq', 'conduct', 'contact'])
 
 export default function ResourceCards() {
   const { pages } = useContent();
+  const { text } = usePublicLanguage();
 
   const resources = RESOURCE_PAGE_IDS.map((id) =>
     (Array.isArray(pages) ? pages : []).find(
@@ -27,7 +29,7 @@ export default function ResourceCards() {
   if (resources.length === 0) return null;
 
   return (
-    <nav aria-label="Event resources">
+    <nav aria-label={text('Event resources', 'Recursos del evento')}>
       <ul className="grid gap-sm sm:grid-cols-2 lg:grid-cols-4">
         {resources.map((page) => (
           <li key={page.id}>

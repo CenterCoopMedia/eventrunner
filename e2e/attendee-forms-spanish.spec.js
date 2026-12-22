@@ -1,4 +1,4 @@
-// The registration questions, the ticket claim, the order pages and the profile in Spanish (Refs #2216):
+// The registration questions, the ticket claim, the order pages, the profile and the dashboard in Spanish (Refs #2216):
 // by keyboard, at phone and desktop widths, with a slow network.
 /* global document, window */
 import fs from 'node:fs/promises';
@@ -172,5 +172,15 @@ test.describe.serial('attendee forms in Spanish', () => {
     await expect(page.getByRole('button', { name: 'Cerrar el aviso' })).toBeVisible();
     await screenshot(page, `profile-es-${width}-3-saved`);
     expect((await adminDb().doc(`users/${uid}`).get()).data()).toMatchObject({ displayName: 'Ana Prueba', profileVisibility: 'private' });
+
+    await page.goto('/dashboard?lang=es');
+    await expect(page.getByText('Fuera del directorio')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Panel personal' })).toBeVisible();
+    await expect(page).toHaveTitle(/^Panel personal/);
+    await expectStill(page, `dashboard-es-${width}`);
+    await assertPageFits(page);
+    await screenshot(page, `dashboard-es-${width}`);
+    await pressKey(page.getByRole('link', { name: 'Editar tu perfil' }));
+    await expect(page.getByRole('heading', { level: 1, name: 'Tu perfil' })).toBeVisible();
   });
 });

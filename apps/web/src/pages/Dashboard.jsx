@@ -6,6 +6,7 @@ import { useOutletContext } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import AdminEntryLink from '../components/AdminEntryLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -22,28 +23,29 @@ import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 export default function Dashboard() {
   const accountViews = useOutletContext();
   const { user } = useAuth();
+  const { text } = usePublicLanguage();
   const { features } = useEventConfig();
   const { profile, status } = useProfile();
 
   useRouteResult(Boolean(user));
-  useRouteSignIn(!user, 'Sign in to see your dashboard.');
+  useRouteSignIn(!user, text('Sign in to see your dashboard.', 'Inicia sesión para ver tu panel.'));
 
   if (status === 'pending-account') {
     return (
-      <PageWait label="Loading your dashboard…" />
+      <PageWait label={text('Loading your dashboard…', 'Cargando tu panel…')} />
     );
   }
 
   if (!user) {
     return (
       <EmptyState
-        title="Sign in to see your dashboard"
+        title={text('Sign in to see your dashboard', 'Inicia sesión para ver tu panel')}
         description={features.events === true
-          ? 'Your dashboard holds your account details.'
-          : 'Your dashboard gathers your registration status, your sessions, and the event’s updates in one place.'}
+          ? text('Your dashboard holds your account details.', 'Tu panel reúne los datos de tu cuenta.')
+          : text('Your dashboard gathers your registration status, your sessions, and the event’s updates in one place.', 'Tu panel reúne el estado de tu inscripción, tus sesiones y las novedades del evento.')}
         action={
           <Link to="/signin" className={primaryActionClass}>
-            Sign in
+            {text('Sign in', 'Iniciar sesión')}
           </Link>
         }
       />
@@ -53,14 +55,14 @@ export default function Dashboard() {
   return (
     <article>
       <header>
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">Dashboard</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Dashboard', 'Panel personal')}</h1>
         {/* The account's own name, exactly as the profile carries it: a
             person whose profile is not complete yet still gets the
             greeting, because the dashboard is where they are sent to fix
             that. */}
         <p className="mt-xs text-body text-text-secondary">
-          Welcome back{profile?.displayName ? `, ${profile.displayName}` : ''}.
-          {features.events === true ? null : ' This is your place at the event.'}
+          {text('Welcome back', 'Hola de nuevo')}{profile?.displayName ? `, ${profile.displayName}` : ''}.
+          {features.events === true ? null : text(' This is your place at the event.', ' Aquí tienes todo lo tuyo en el evento.')}
         </p>
         <AdminEntryLink account={accountViews} />
       </header>

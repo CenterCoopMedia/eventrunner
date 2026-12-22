@@ -197,6 +197,11 @@ function MyScheduleFrame({ children }) {
   );
 }
 
+function DashboardFrame({ children }) {
+  const { text } = usePublicLanguage();
+  return <article><header><h1 className={H1}>{text('Dashboard', 'Panel personal')}</h1><Line className="mt-xs text-body" /></header><Below gap="mt-xl">{children}</Below></article>;
+}
+
 // `rows` and `inline` match the page's own wait, so its rows and padding
 // are the fallback's too. `feature` names the switches the page needs: with
 // one off, the page shows only its unavailable state, so its frame draws
@@ -221,7 +226,7 @@ export const ROUTE_FRAMES = {
   registration: { Frame: StepsFrame('Complete your registration', 'The organizers ask everyone attending a few questions. Each step saves when you move on.', 'Completa tu inscripción', 'Los organizadores hacen algunas preguntas a cada asistente. Cada paso se guarda cuando avanzas.') },
   profile: { Frame: ProfileFrame },
   organization: { Frame: ({ children }) => <article className="w-full"><Title /><Line className="mt-xs text-body" /><Below>{children}</Below></article> },
-  dashboard: { Frame: ({ children }) => <article><header><h1 className={H1}>Dashboard</h1><Line className="mt-xs text-body" /></header><Below gap="mt-xl">{children}</Below></article> },
+  dashboard: { Frame: DashboardFrame },
   attendee: {
     Frame: ({ children }) => (
       <div className="grid gap-xl lg:grid-cols-[2fr_1fr]">
