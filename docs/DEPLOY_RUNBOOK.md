@@ -420,7 +420,7 @@ inventory-recovery waits count toward that gap.
 **Batches.** Every updated Function starts a new copy, with at least one CPU, beside the old one,
 and the project's Cloud Run CPU quota is shared by all of them. An ordinary deploy that updated
 about 200 Functions at once used the quota up, and the site returned 503s (#2294). So the script
-updates 10 Functions at a time (`UPDATE_BATCH_FUNCTIONS`), one CLI child per batch. A child
+updates 10 Functions at a time (`BATCH_FUNCTIONS`), one CLI child per batch. A child
 returns when its Functions' new revisions are ready, and the next batch starts then. Event and
 blocking triggers go first, then scheduled and task-queue Functions, then HTTP and callable
 Functions, each group by id. Each batch skips its unchanged Functions as a full deploy does:

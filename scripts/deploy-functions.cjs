@@ -378,6 +378,19 @@ function deployOrder(endpoint) {
 
 const label = ({ id, region }) => `${id}(${region})`;
 
+/**
+ * The --only selector of one function, as the pinned CLI parses it: a bare
+ * id means the default codebase, so another codebase (the Console's
+ * "console") must name itself or the selector matches nothing.
+ */
+function functionSelector(id, config) {
+  const { codebase } = config[0];
+  return codebase === functionsProjectConfig.DEFAULT_CODEBASE ? id : `${codebase}:${id}`;
+}
+
+// Local functions carry no codebase of their own; they are in the configured one.
+const inCodebase = (fn, config) => ({ codebase: config[0].codebase, ...fn });
+
 function triggerIdentity(trigger, inheritedRegion) {
   const identity = { ...trigger };
   delete identity.retry;
@@ -425,8 +438,8 @@ function planNewRetryFunctions(inventory, localFunctions, config, targets = null
   const ids = [...new Set(newRetry.map((fn) => fn.id))].sort();
   if (ids.length === 0) return { functions: [], selectors: [] };
 
-  const selectors = ids.map((id) => `functions:${id}`);
-  const filters = ids.flatMap((id) => parseFunctionSelector(id, config));
+  const selectors = ids.map((id) => `functions:${functionSelector(id, config)}`);
+  const filters = ids.flatMap((id) => parseFunctionSelector(functionSelector(id, config), config));
   const matches = (endpoint) => filters.some((filter) => endpointMatchesFilter(endpoint, filter));
 
   const deployedHits = inventory.filter((fn) => matches(fn) && !targetKeys.has(label(fn)));
@@ -434,7 +447,7 @@ function planNewRetryFunctions(inventory, localFunctions, config, targets = null
     throw new Error(`a forced deploy of ${selectors.join(',')} would also change deployed `
       + `function(s): ${deployedHits.map(label).join(', ')}`);
   }
-  const localHits = localFunctions.filter((fn) => matches(fn) && !ids.includes(fn.id));
+  const localHits = localFunctions.filter((fn) => matches(inCodebase(fn, config)) && !ids.includes(fn.id));
   if (localHits.length > 0) {
     throw new Error(`a forced deploy of ${selectors.join(',')} would also deploy `
       + `function(s): ${localHits.map((fn) => fn.id).join(', ')}`);
@@ -657,8 +670,9 @@ function planFunctionBatches(localFunctions, config, allFunctions = localFunctio
         code: 'FUNCTIONS_INITIAL_REGIONS', functionId: fn.id,
       });
     }
-    const filters = parseFunctionSelector(fn.id, config);
-    if (allFunctions.some((other) => other.id !== fn.id && filters.some((filter) => endpointMatchesFilter(other, filter)))) {
+    const filters = parseFunctionSelector(functionSelector(fn.id, config), config);
+    if (allFunctions.some((other) => other.id !== fn.id
+      && filters.some((filter) => endpointMatchesFilter(inCodebase(other, config), filter)))) {
       throw Object.assign(new Error('an initial selector also selects another function'), {
         code: 'FUNCTIONS_INITIAL_SELECTORS', functionId: fn.id,
       });
@@ -667,7 +681,7 @@ function planFunctionBatches(localFunctions, config, allFunctions = localFunctio
       batches.push(batch);
       batch = { selectors: [], filters: [], ids: [] };
     }
-    batch.selectors.push(`functions:${fn.id}`);
+    batch.selectors.push(`functions:${functionSelector(fn.id, config)}`);
     batch.filters.push(...filters);
     batch.ids.push(fn.id);
   }

@@ -135,7 +135,9 @@ jobs:
 
       # The same batches of 10 as a client site (#2294): one full deploy
       # started every changed function at once and used up the CPU quota.
-      - name: Deploy functions
+      # This step keeps the name "Deploy": a retry of an older run reads it
+      # with that run's guard-deploy.cjs, which knows only this step.
+      - name: Deploy
         working-directory: console
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}

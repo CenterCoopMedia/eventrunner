@@ -145,7 +145,7 @@ function assertNoBareForce(calls) {
     if (!args.includes('--force')) continue;
     const only = args[args.indexOf('--only') + 1];
     assert.notEqual(only, 'functions', `bare --only functions with --force: ${args.join(' ')}`);
-    for (const selector of only.split(',')) assert.match(selector, /^functions:[A-Za-z0-9_-]+$/);
+    for (const selector of only.split(',')) assert.match(selector, /^functions:(?:[a-z0-9_-]+:)?[A-Za-z0-9_-]+$/);
   }
 }
 
@@ -1472,7 +1472,24 @@ test('the Console codebase deploys in the same batches and checks removed export
     localFunctions: [local('listOrganizations', false)],
   });
   assert.equal(ok.code, 0, ok.errors.join('\n'));
-  assert.deepEqual(ok.calls.map((call) => call.args), [SCOPED_DEPLOY('listOrganizations')]);
+  // A bare id names the default codebase, so the pinned CLI would match nothing.
+  assert.deepEqual(ok.calls.map((call) => call.args), [SCOPED_DEPLOY('console:listOrganizations')]);
+  const { targetCodebases } = require('firebase-tools/lib/deploy/functions/functionsDeployHelper.js');
+  const only = ok.calls[0].args[ok.calls[0].args.indexOf('--only') + 1];
+  assert.deepEqual(targetCodebases(readConfig(), getEndpointFilters({ only }, readConfig())), ['console']);
+  assert.deepEqual(targetCodebases(readConfig(), getEndpointFilters({ only: 'functions:listOrganizations' }, readConfig())), []);
+
+  const retry = await runDeploy({
+    bootstrap: false, readConfig,
+    completeInventory: [consoleDeployed('listOrganizations')],
+    localFunctions: [local('listOrganizations', false), local('onConsoleWritten', true)],
+  });
+  assert.equal(retry.code, 0, retry.errors.join('\n'));
+  assert.deepEqual(retry.calls.map((call) => call.args), [
+    ['deploy', '--only', 'functions:console:onConsoleWritten', '--project', PROJECT, '--non-interactive', '--force'],
+    SCOPED_DEPLOY('console:listOrganizations'),
+  ]);
+  assertNoBareForce(retry.calls);
   const removed = await runDeploy({
     bootstrap: false, readConfig,
     completeInventory: [consoleDeployed('listOrganizations'), consoleDeployed('retiredConsole')],

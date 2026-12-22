@@ -20,7 +20,7 @@ function deployJobs(environment) {
     return {
       workflow: 'deploy-console.yml',
       jobs: new Map([
-        ['Deploy the console', ['Deploy Firestore rules and indexes', 'Deploy functions', 'Deploy hosting']],
+        ['Deploy the console', ['Deploy Firestore rules and indexes', 'Deploy', 'Deploy hosting']],
         ['Check the report emails end to end', ''],
       ]),
     };
