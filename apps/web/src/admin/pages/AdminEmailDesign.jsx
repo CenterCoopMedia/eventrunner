@@ -12,6 +12,7 @@ import { isUnconfirmedError } from '../../lib/authedWrite.js';
 import { observeSize } from '../../lib/observeSize.js';
 import { useAdminApi } from '../adminApi.js';
 import { subscribeAdminDoc } from '../adminSource.js';
+import { useSnapshotOrder } from '../adminWriteClock.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
 import { buildPreviewDoc } from '../emailPreview.js';
@@ -176,7 +177,12 @@ export default function AdminEmailDesign() {
   const { action, set: setAction, begin, capture, unconfirmed, offline } = useAdminSaveState(null);
   const saving = action !== null || unconfirmed;
 
-  useEffect(() => subscribeAdminDoc('config/email', (doc) => { setStored(doc); setFailed(false); }, () => setFailed(true)), []);
+  // The listener and the reply to a save can cross; the newer one stays.
+  const isNewer = useSnapshotOrder();
+  useEffect(() => subscribeAdminDoc('config/email', (doc) => {
+    if (isNewer(doc?.updatedAt)) setStored(doc);
+    setFailed(false);
+  }, () => setFailed(true)), [isNewer]);
   const loaded = stored !== undefined;
   const saved = useMemo(() => emailChoice(stored), [stored]);
   const email = draft ?? saved;
@@ -218,9 +224,9 @@ export default function AdminEmailDesign() {
     setError(null);
     const sent = draft;
     try {
-      await call('updateEmailDesign', { email: sent, expected: edit.expectedWhole(sent) });
-      adopt(sent);
-      setStored(sent);
+      // The stored choice can hold a field that somebody else changed meanwhile.
+      const answer = await call('updateEmailDesign', { email: sent, expected: edit.expectedWhole(sent) });
+      if (isNewer(answer.updatedAt)) setStored(answer.saved);
       setDraft((now) => (sameChoice(now, sent) ? null : now));
       showToast('Email design saved. Every email uses it within five minutes.');
     } catch (err) {

@@ -1856,6 +1856,13 @@ test('staff save the email design; another value and a stale editor are refused'
   assert.equal(await save({ email: { design: 'ticket' }, expected: {} }), 409);
   const own = { design: 'ticket', headerImage: 'cms-images/abc/room.jpg', alt: 'A full room', brandColor: rgbToHex([17, 34, 51]), buttonColor: rgbToHex([68, 85, 102]), headingFont: 'merriweather', bodyFont: 'cabin', logo: 'branding/abc/logo.png' };
   assert.equal(await save({ email: own, expected: { design: 'picture' } }), 200);
+  // A picture that somebody else replaced meanwhile stays, and the answer has it.
+  deps.db.docs.set('config/email', { ...deps.db.docs.get('config/email'), alt: 'A hall' });
+  const merged = makeRes();
+  await createUpdateEmailDesignHandler(deps)(makeReq({ email: { ...own, bodyFont: 'merriweather' }, expected: own }), merged);
+  assert.deepEqual(merged.body.saved, { ...own, alt: 'A hall', bodyFont: 'merriweather' });
+  assert.equal(merged.body.updatedAt, deps.db.docs.get('config/email').updatedAt.toISOString());
+  assert.equal(await save({ email: own, expected: merged.body.saved }), 200);
   // Back to the look of the site: the save replaces the whole choice.
   assert.equal(await save({ email: { design: 'ticket' }, expected: own }), 200);
   const { updatedAt, updatedBy, ...stored } = deps.db.docs.get('config/email');

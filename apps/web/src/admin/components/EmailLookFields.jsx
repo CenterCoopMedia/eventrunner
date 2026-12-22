@@ -40,12 +40,15 @@ export default function EmailLookFields({ email, look, errors, disabled, onChang
         <h3 id={headingId} className="text-admin-base font-semibold text-admin-ink">Adjust for email only</h3>
         <p className={fieldHintClass}>Your site does not change. A field that you leave blank follows your site.</p>
       </div>
-      {email.design === 'picture' ? (
+      {/* A picture stays here in every design, so what is wrong with it can be seen and changed. */}
+      {email.design === 'picture' || email.headerImage ? (
         <>
           <ImagePicker
             {...field('headerImage')}
             label="Header picture"
-            hint="Leave it blank to use the picture at the top of your home page. An email about an event with its own picture shows that one."
+            hint={email.design === 'picture'
+              ? 'Leave it blank to use the picture at the top of your home page. An email about an event with its own picture shows that one.'
+              : 'Only the design with a picture header shows it.'}
             onSelectionChange={(path, alt) => onChange({ headerImage: path, alt })}
           />
           {email.headerImage ? (
