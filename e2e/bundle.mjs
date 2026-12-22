@@ -62,6 +62,10 @@ export async function serveBundle(env = process.env) {
   }
   const { port, hostname } = new URL(env.E2E_BUNDLE_URL);
   const { preview } = await import('vite');
+  // preview() sets NODE_ENV=production on this process when it is unset, and
+  // the test workers inherit it: a Vite dev server a spec starts would then
+  // run without import.meta.env.DEV (admin-specimen's before view).
+  const nodeEnv = process.env.NODE_ENV;
   const server = await preview({
     root: path.join(ROOT, 'apps/web'),
     configFile: false,
@@ -69,5 +73,7 @@ export async function serveBundle(env = process.env) {
     build: { outDir: dir },
     preview: { host: hostname, port: Number(port), strictPort: true },
   });
+  if (nodeEnv === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = nodeEnv;
   return () => server.close();
 }
