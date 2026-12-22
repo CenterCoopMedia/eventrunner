@@ -1095,6 +1095,18 @@ job's own service account — no GitHub token, no `repository_dispatch`, no cros
 (ADR 0001, decision 4; the container is `publisher/Dockerfile`, the logic is
 `scripts/publish-site.cjs`).
 
+A save of the event, feature or branding settings, opening or closing the site, and a change to a
+speaker the public can see start the same job. Speaker edits made while a job has not started yet
+share that job.
+
+**Until a rebuild ends, or on a site without this job,** the snapshot is older than the site.
+`routeMeta` and `updatesMeta` compare the build time in `index.html` with the last publish, settings
+save and public speaker change, and mark the page they serve. A marked page keeps its loading frame
+until the live content answers, so readers do not see old content that jumps. After four seconds, or
+with no connection, it shows the snapshot. A deploy or a rebuild ends this. The signed-in pages and
+`/schedule/mine` are static files and carry no mark. A copy the CDN stored before the change stays
+unmarked for up to five minutes. A speaker removed on a site without this job is not detected.
+
 **Sitemap, robots, and manifest do not wait for this job.** `scripts/publish-site.cjs` writes
 `sitemap.xml`, `robots.txt`, and the web manifest from a live Firestore read, but this job runs only
 when a CMS publish triggers it — a fresh deployment, and every ordinary `deploy-client.yml` run,

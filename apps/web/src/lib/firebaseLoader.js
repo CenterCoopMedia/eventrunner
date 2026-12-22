@@ -117,6 +117,16 @@ export function firebaseReady() {
 }
 
 /**
+ * Start the live reads at once, without the wait for the page's paint: a page
+ * that is held for them (lib/oldCopy.js) has nothing to paint first.
+ */
+export function startFirebaseNow() {
+  const load = loadFirebase();
+  startup ||= load.catch((error) => { startup = null; throw error; });
+  startup.catch(() => {});
+}
+
+/**
  * Start App Check before a likely attested request (a sign-in panel, a
  * signed-in route), so its token is ready by submit. An anonymous public page
  * never loads reCAPTCHA (#625); appCheckHeaders still starts it on demand.

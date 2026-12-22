@@ -255,7 +255,7 @@ function buildOgHtml({ template, meta }) {
   // `$`, so a title carrying `$&` would otherwise be read as a replacement
   // pattern and inject the matched text instead of itself.
   html = TITLE_RE.test(html) ? html.replace(TITLE_RE, () => `<title>${title}</title>`) : html;
-  const metaOnly = tags.replace(/^<title>.*<\/title>\n\s*/, '');
+  const metaOnly = tags.replace(/^<title>.*<\/title>\n\s*/, '') + oldCopyTag(meta.oldCopy);
   html = HEAD_CLOSE_RE.test(html)
     ? html.replace(HEAD_CLOSE_RE, () => `    ${metaOnly}\n  </head>`)
     : `${html}\n${metaOnly}`;
@@ -301,6 +301,7 @@ const {
 const { withContentLanguage } = require('shared/languageUrls');
 const { isValidDocId } = require('../cms/store.cjs');
 const { readComingSoon } = require('../cms/launch.cjs');
+const { readOldCopy, oldCopyTag } = require('./oldCopy.cjs');
 
 /**
  * @param {{ db: FirebaseFirestore.Firestore, getConfig: () => Promise<object>,
@@ -353,6 +354,7 @@ function createUpdatesMetaHandler({
       meta.icon = resolveIcon({ config, publicBase });
 
       const template = await fetchTemplateFn({ publicBase, now });
+      meta.oldCopy = await readOldCopy({ db, template, log });
       const html = buildOgHtml({ template, meta });
 
       res.status(200);
@@ -1386,6 +1388,7 @@ function buildRouteHtml({ template, meta }) {
   for (const { locale, href } of meta.alternates ?? []) {
     tags.push(`<link rel="alternate" hreflang="${escapeHtml(locale)}" href="${escapeHtml(href)}">`);
   }
+  if (meta.oldCopy) tags.push(oldCopyTag(meta.oldCopy));
   if (meta.lightView) tags.push(`<meta name="light-view" content="${escapeHtml(meta.lightView)}">`);
   tags.push(`<meta property="og:title" content="${title}">`);
   if (description) tags.push(`<meta property="og:description" content="${description}">`);
@@ -1526,6 +1529,8 @@ function createRouteMetaHandler({
         return internal(res, 'The page could not be served.');
       }
 
+      // Beside the route's own reads; it never rejects.
+      const oldCopy = readOldCopy({ db, template, log });
       const path = requestedRoutePath(req);
       let subject = null;
       let homeBlocks;
@@ -1571,6 +1576,7 @@ function createRouteMetaHandler({
         ticketing: jsonLdContext.ticketing,
         now,
       });
+      meta.oldCopy = await oldCopy;
       res.status(200);
       res.set('Content-Type', 'text/html; charset=utf-8');
       res.set('Content-Language', meta.language);

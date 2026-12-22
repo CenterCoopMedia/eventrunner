@@ -4,9 +4,10 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import LaunchGate from './LaunchGate.jsx';
 
 const state = vi.hoisted(() => ({ comingSoon: true, isAdmin: false, legal: {} }));
-vi.mock('../lib/launchSource.js', () => ({ snapshotComingSoon: () => false, useComingSoon: () => state.comingSoon }));
+vi.mock('../lib/launchSource.js', () => ({ snapshotComingSoon: () => false, useLaunchState: () => ({ comingSoon: state.comingSoon, answered: true }) }));
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ isAdmin: state.isAdmin }) }));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { legal: state.legal } }) }));
+vi.mock('../contexts/ContentContext.jsx', () => ({ useContent: () => ({ liveDataReady: true }) }));
 vi.mock('./ComingSoon.jsx', () => ({ default: () => <h1>Coming soon</h1> }));
 
 beforeEach(() => {

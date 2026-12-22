@@ -201,6 +201,9 @@ function deployedPitchCall(call) {
  * @returns {Promise<object>}
  */
 async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl = fetch }) {
+  // Stamped before the first read: a change saved while these reads run is
+  // then newer than the copy, and routeMeta marks the copy as old (#2253).
+  const snapshotGeneratedAt = new Date().toISOString();
   const configIds = ['event', 'features', 'theme'];
   // config/launch rides the same read, and is optional: a site from before
   // the coming-soon page has no such document, and is open.
@@ -330,7 +333,7 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
     speakers,
     updates,
     events,
-    snapshotGeneratedAt: new Date().toISOString(),
+    snapshotGeneratedAt,
   };
 }
 

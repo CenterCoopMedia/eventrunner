@@ -26,6 +26,7 @@ import { treeShaking } from './treeShaking.js';
 import { isDemoModeFlag } from './src/lib/demoModeFlag.js';
 import { offlineBundle } from './offlineBundle.js';
 import shellTitle from './shellTitle.js';
+import { copyStamp } from './copyStamp.js';
 import loadingScreen from './loadingScreen.js';
 import { signInDomain } from './signInDomain.js';
 import { whatsNewId } from './whatsNewId.js';
@@ -144,7 +145,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       if (loadEnv(mode, here, 'VITE_E2E_EMULATOR_BUILD').VITE_E2E_EMULATOR_BUILD !== 'true') return [];
       return [{ tag: 'meta', attrs: { name: 'eventrunner-build', content: 'e2e-emulators' }, injectTo: 'head' }];
     },
-  }, nonBlockingEntry(), shellTitle({ generatedDir }),
+  }, nonBlockingEntry(), shellTitle({ generatedDir }), copyStamp({ generatedDir }),
   loadingScreen({ generatedDir, bucket: loadEnv(mode, here, 'VITE_').VITE_FIREBASE_STORAGE_BUCKET ?? '', site: eventMount(mode) }), snapshotHtml(), specimenBoundary(), signInDomain({ envDir: here }), buildVersion(process.env.EVENT_BUILD_COMMIT),
   offlineBundle({
     root: here,

@@ -48,6 +48,21 @@ describe('Firebase startup', () => {
     act(() => root.unmount());
   });
 
+  it('opens at once for a page held for its live documents, with no App Check', async () => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    const { firebaseReady, startFirebaseNow } = await import('./firebaseLoader.js');
+    const waiting = firebaseReady();
+    startFirebaseNow();
+    await waiting;
+    expect([imported, appChecks]).toEqual([1, 0]);
+
+    vi.resetModules();
+    const again = await import('./firebaseLoader.js');
+    again.startFirebaseNow();
+    await again.firebaseReady();
+    expect(appChecks).toBe(0);
+  });
+
   it('waits for the shown page to paint before it opens', async () => {
     const frames = [];
     vi.stubGlobal('requestAnimationFrame', (callback) => { frames.push(callback); return frames.length; });

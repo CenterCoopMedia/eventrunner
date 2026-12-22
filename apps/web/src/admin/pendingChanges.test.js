@@ -186,6 +186,7 @@ describe('runSummary', () => {
     for (const [config, sentence] of [['theme', 'Saved Branding.'], ['event', 'Saved the event settings.'], ['features', 'Saved Features.']]) {
       expect(runSummary({ id: `q-${config}`, status: 'done', request: {}, progress: {}, config }).sentence).toBe(sentence);
     }
+    expect(runSummary({ id: 'q-speakers', status: 'done', request: {}, progress: {}, speakers: true }).sentence).toBe('Updated the public speakers.');
   });
 
   const request = { cmsContent: ['a', 'b', 'c'], cmsPages: ['home'] };

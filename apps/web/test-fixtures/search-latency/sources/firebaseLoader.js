@@ -7,3 +7,4 @@ export function firebaseReady() { return false; }
 export function subscribeToFirebase() { return () => {}; }
 export async function appCheckHeaders() { return {}; }
 export function prepareAppCheck() {}
+export function startFirebaseNow() {}

@@ -30,6 +30,9 @@
  */
 
 const { addressesToLink, linkSpeakerForEmail } = require('./accountLink.cjs');
+const {
+  publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier,
+} = require('../cms/publisher.cjs');
 const { buildPublicSpeaker, isPubliclyVisibleSpeaker } = require('shared/speaker');
 
 const SPEAKERS = 'speakers';
@@ -109,15 +112,57 @@ function createSyncSpeakerPublic({ db, now = () => new Date(), log = console }) 
   };
 }
 
+// A job that has not started this long after its request is not coming.
+const REBUILD_WAIT_MS = 10 * 60 * 1000;
+
+/**
+ * Rebuild the site's built-in copy after the public list of speakers changed,
+ * as a content publish does (cms/publish.cjs), so a first paint shows the new
+ * speaker (#2253). A site without the publisher gets no row. A rebuild that
+ * was requested and has not started reads this change too, so a burst of
+ * edits asks once: the job marks its row `running` before it reads
+ * (scripts/publish-site.cjs). Never throws: a retry of the trigger would find
+ * the projection unchanged, and visitors read the live document meanwhile.
+ */
+async function rebuildForSpeaker({ db, env, now, log, requestPublish, ...deps }) {
+  if (!resolvePublisherConfig(env).configured) return;
+  try {
+    const queue = db.collection('cmsPublishQueue');
+    const ref = queue.doc();
+    const requested = await db.runTransaction(async (tx) => {
+      const latest = (await tx.get(queue.orderBy('requestedAt', 'desc').limit(1))).docs[0]?.data();
+      const at = now();
+      const waiting = latest?.speakers === true && !latest.publisher?.status
+        && latest.publisher?.invoke?.status !== 'failed'
+        && at.getTime() - (latest.requestedAt.toMillis?.() ?? latest.requestedAt.getTime()) < REBUILD_WAIT_MS;
+      if (waiting) return false;
+      tx.create(ref, {
+        status: 'done', request: {}, speakers: true, progress: {}, plannedChunks: 0,
+        requestedAt: at, updatedAt: at, finishedAt: at,
+      });
+      return true;
+    });
+    if (requested) await requestPublish({ db, queueId: ref.id, env, now: () => now().getTime(), log, ...deps });
+  } catch (err) {
+    log.error('onSpeakerWritten could not request a site rebuild', err);
+  }
+}
+
 /**
  * Core of the trigger: the projection, then the link rule for the addresses
  * this write may have made linkable. `before` and `after` only choose which
- * addresses to look at; the link reads the current records itself.
+ * addresses to look at; the link reads the current records itself. A change
+ * the public can see also asks the site publisher for a rebuild.
  */
-function createOnSpeakerWritten({ db, auth, now = () => new Date(), log = console }) {
+function createOnSpeakerWritten({
+  db, auth, now = () => new Date(), log = console,
+  env = process.env, notifyOperator, requestPublish = requestSitePublish,
+}) {
   const syncSpeakerPublic = createSyncSpeakerPublic({ db, now, log });
   return async function onSpeakerWritten({ speakerId, before = null, after = null }) {
     const projected = await syncSpeakerPublic({ speakerId });
+    // Before the link: a retry after a failed link finds the projection unchanged.
+    if (projected.action !== 'unchanged') await rebuildForSpeaker({ db, env, now, log, requestPublish, notifyOperator });
     for (const email of addressesToLink(before, after)) await linkSpeakerForEmail({ db, auth, email, now });
     return projected;
   };
@@ -144,10 +189,13 @@ function buildHandlers() {
       // ever writes a deleted speaker again.)
       retry: true,
       document: 'speakers/{speakerId}',
+      secrets: publisherNotificationSecrets(),
     }, async (event) => {
       const { getDb } = require('../core/firestore.cjs');
       const { getAuth } = require('firebase-admin/auth');
-      await createOnSpeakerWritten({ db: getDb(), auth: getAuth() })({
+      const { getEventConfig } = require('../core/config.cjs');
+      const db = getDb();
+      await createOnSpeakerWritten(withPublisherNotifier({ db, auth: getAuth(), getConfig: () => getEventConfig({ db }) }))({
         speakerId: event.params.speakerId,
         before: event.data?.before?.data() ?? null,
         after: event.data?.after?.data() ?? null,
