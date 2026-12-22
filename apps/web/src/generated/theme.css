@@ -458,8 +458,8 @@
   --table-head-rule-width: var(--rule-strong-width);
 
   /* Admin identity — fixed type and shape (admin story part 6g). Never writable from config/theme: the pairing is the identity. */
-  --admin-font-ui: 'Source Sans 3', 'Segoe UI', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif;
-  --admin-font-data: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --admin-font-ui: 'Source Sans 3', 'sans-humanist fallback', 'Segoe UI', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif;
+  --admin-font-data: 'IBM Plex Mono', 'plex-mono fallback', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --admin-rule-hairline-width: var(--er-width-hairline);
   --admin-rule-strong-width: var(--er-width-hairline);
   --admin-rule-header-width: var(--er-width-hairline);

@@ -555,6 +555,12 @@ test('woff2HasFvar tells a variable face from a static one', () => {
   assert.equal(woff2HasFvar('merriweather-700-latin'), false);
 });
 
+test('the admin faces name the local fallback that takes the same room while the font loads', () => {
+  const css = buildTokenCss({});
+  assert.match(css, /--admin-font-ui: 'Source Sans 3', 'sans-humanist fallback', /);
+  assert.match(css, /--admin-font-data: 'IBM Plex Mono', 'plex-mono fallback', /);
+});
+
 test('every face a live switch can reach is declared, whatever the build-time preset', () => {
   // config/theme arrives over onSnapshot, so the type map is LIVE: publishing
   // a preset, picking a heading-face option, naming a role outright in

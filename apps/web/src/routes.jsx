@@ -4,6 +4,7 @@ import { withAuthGate } from './components/AuthGate.jsx';
 import { withPageBlocks } from './components/blocks/registry.jsx';
 import { loadSpecimenPage, SPECIMEN_PATH } from './pages/specimen/specimenRoute.js';
 import { loadPresetRemaps } from './lib/presetRemaps.js';
+import { withAdminFont } from './lib/adminFont.js';
 import { loadSpeakerSnapshot } from './lib/speakerSnapshot.js';
 import { ROUTE_FRAMES } from './components/routeFrames.jsx';
 import { ROUTE_NAMES } from './lib/routeNames.js';
@@ -36,7 +37,7 @@ function pageRoute(path, importer, label, chunkName, shape, frame) {
 // The admin brings its own shell and access gate. Theme remaps are code,
 // loaded alongside the editor rather than with the public first paint.
 export const adminRoute = Object.assign(routePage(
-  () => Promise.all([import('./admin/AdminApp.jsx'), loadPresetRemaps()]).then(([module]) => module),
+  () => withAdminFont(Promise.all([import('./admin/AdminApp.jsx'), loadPresetRemaps()]).then(([module]) => module)),
   { chunkName: 'AdminApp' },
 ), { path: 'admin/*' });
 

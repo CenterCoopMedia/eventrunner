@@ -392,7 +392,7 @@ function resolveAdminFonts(tokens) {
   for (const [name, setId] of tokenEntries(tokens.admin.fonts)) {
     const set = FONT_SETS[setId];
     if (!set) continue;
-    stacks[name] = set.stack;
+    stacks[name] = fontStackWithFallback(setId, set.stack);
     for (const face of set.faces || []) {
       faces.push({ family: set.family, file: face.file, weight: face.weight });
     }
