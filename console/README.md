@@ -155,7 +155,7 @@ A status email that fails is logged and does not undo the change. The status pag
 | `launchApplication` | Operators | `ready` to `launched` (**Mark as launched**), when the event site opens to the public. Emails the Owners. |
 | `deleteSpamApplication` | Operators | Deletes a request that is not approved, frees its name, and writes an audit record. Needs `confirm: true` and `expectedVersion`. |
 | `retryBuild` | Owners and operators | Runs a failed build again. An Owner has a daily limit. A build that has not failed gets `409 not-retryable`, and a ticket account that is gone, in test mode or being changed gets `409 connection-needed`. |
-| `createSignupLink` | Operators | Makes a signup link for an organization name, calls `sendSignupLink` with `recipientEmail`, and returns the URL and whether Postmark accepted the message. See "Signup links". |
+| `createSignupLink` | Operators | Makes a signup link for an organization name, calls `sendSignupLink` with `recipientEmail`, and returns the URL and whether Postmark accepted the message. The form sends one `createId` until the server answers, so a second press after a lost answer gets `409 already-created` and sends no second email. See "Signup links". |
 | `listSignupLinks` | Operators | The newest 100 links, with an open link past its date shown as `expired`. Never the URL or the token hash. |
 | `revokeSignupLink` | Operators | Revokes an open link. Any other link gets `409`. Writes an audit record. |
 | `getConsoleSettings` | Operators | Reads `console_config/settings` and the current agreement. |
