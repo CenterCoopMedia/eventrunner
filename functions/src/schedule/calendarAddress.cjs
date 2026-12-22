@@ -76,7 +76,9 @@ async function changeCalendarAddress({ db, uid, action, replaces, publicBase, re
       return null;
     }
     if (requireAccount && !account.exists) throw new AccountGoneError();
-    if (action === 'create' ? current : !current || addressOf(publicBase, current) !== replaces) return current;
+    // The code decides, because the site's web address can change while a
+    // page stays open.
+    if (action === 'create' ? current : !current || FEED_PATH.exec(replaces)?.[1] !== current) return current;
     const next = newCode();
     tx.set(ref, { code: next, createdAt: new Date(now()) });
     return next;

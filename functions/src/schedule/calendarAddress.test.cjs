@@ -170,6 +170,14 @@ test('a new address stops the old one at once, and a repeat of the press does no
   assert.equal((await s.get(first.body.address)).code, 200);
 });
 
+test('a page opened before the site changed its web address still replaces the code', async () => {
+  const s = site();
+  const { address } = (await s.post({ action: 'create' })).body;
+  const replaced = await s.post({ action: 'replace', replaces: address.replace(BASE, 'https://old.example.org/') });
+  assert.equal(replaced.body.address, `${BASE}calendar/${CODES[1]}.ics`);
+  assert.equal((await s.get(address)).code, 404);
+});
+
 test('turn off ends the address, twice is safe, and a late replace from another tab does not bring it back', async () => {
   const s = site();
   const { address } = (await s.post({ action: 'create' })).body;
