@@ -29,11 +29,11 @@ const COLLECTIONS = Object.freeze([
 ]);
 
 // A conference site has no small events, so the row appears there only with a
-// figure to show. An organization site always has the row, and no sessions.
+// figure to show. An organization site always has the row. It has no pages for
+// sessions and organizations, so records from before get no row.
 const inUse = (content, organization) => ([id]) => (organization
   ? id !== 'cmsSchedule' && id !== 'cmsOrganizations'
-  : id !== 'cmsEvents')
-  || (content?.[id]?.published ?? 0) + (content?.[id]?.drafts ?? 0) > 0;
+  : id !== 'cmsEvents' || (content?.cmsEvents?.published ?? 0) + (content?.cmsEvents?.drafts ?? 0) > 0);
 
 const COLUMNS = Object.freeze([
   { id: 'collection', label: 'Content' },

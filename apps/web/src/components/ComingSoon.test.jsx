@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
-const state = vi.hoisted(() => ({ eventConfig: {}, theme: {}, pitchOpen: true }));
-vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: state.eventConfig, theme: state.theme }) }));
+const state = vi.hoisted(() => ({ eventConfig: {}, features: {}, theme: {}, pitchOpen: true }));
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: state.eventConfig, features: state.features, theme: state.theme }) }));
 vi.mock('../lib/useRegistrationLink.js', () => ({ useRegistrationLink: () => ({ href: '/tickets', label: 'Get tickets' }) }));
 vi.mock('../lib/usePitchCallOpen.js', () => ({ usePitchCallOpen: () => state.pitchOpen }));
 vi.mock('./RegistrationAction.jsx', () => ({
@@ -34,6 +34,7 @@ async function loadedImage(alt) {
 describe('ComingSoon', () => {
   beforeEach(() => {
     state.eventConfig = { ...EVENT };
+    state.features = {};
     state.theme = {};
     state.pitchOpen = true;
     resetImageSizeCacheForTest();
@@ -55,6 +56,14 @@ describe('ComingSoon', () => {
     expect(screen.getByRole('link', { name: 'Get tickets' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Pitch a session' })).toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  });
+
+  it('shows no conference button on a site that runs only small events, also with old settings', () => {
+    state.features = { events: true };
+    state.eventConfig = { ...EVENT, comingSoonPage: { showRegistration: true, showPitch: true } };
+    page();
+    expect(screen.getByRole('heading', { level: 1, name: 'Example Summit' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Get tickets|Pitch a session/ })).toBeNull();
   });
 
   it('draws the label at a medium size, as a leaning accent tag, or not at all (issue 2090)', () => {

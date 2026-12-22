@@ -67,8 +67,11 @@ export default function ComingSoon() {
   const name = text(eventConfig?.name) || 'Event site';
   const page = resolveComingSoonPage(eventConfig?.comingSoonPage, name);
   const linked = useRegistrationLink();
-  const registration = page.showRegistration ? linked : null;
-  const pitchOpen = usePitchCallOpen() && page.showPitch;
+  // Both buttons belong to a conference. A site that runs only small events (ADR
+  // 0012) can still hold their settings from before, and its admin has none of them.
+  const conference = features?.events !== true;
+  const registration = conference && page.showRegistration ? linked : null;
+  const pitchOpen = usePitchCallOpen() && conference && page.showPitch;
   useDocumentTitle(page.label);
   const image = page.image ? assetUrl(page.image) : null;
 

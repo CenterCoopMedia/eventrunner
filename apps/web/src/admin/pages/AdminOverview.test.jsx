@@ -592,6 +592,17 @@ describe('the admin overview', () => {
       expect(within(readiness).getByText('Small events')).toBeInTheDocument();
     });
 
+    it('gives old sessions and organizations no row on a site that runs only small events', async () => {
+      fetch.mockResolvedValueOnce(okResponse({ ...ZERO, content: { ...ZERO.content, cmsSchedule: { published: 3, drafts: 0 }, cmsOrganizations: { published: 1, drafts: 1 } } }));
+      await renderAt('/admin/overview');
+      await waitFor(() => expect(configSubscriptions.has('features')).toBe(true));
+      act(() => configSubscriptions.get('features')({ events: true }));
+      const readiness = screen.getByRole('heading', { name: 'Content readiness' }).closest('section');
+      await waitFor(() => expect(within(readiness).queryByRole('link', { name: 'Sessions' })).toBeNull());
+      expect(within(readiness).getByRole('link', { name: 'Small events' })).toBeInTheDocument();
+      expect(within(readiness).queryByRole('link', { name: /Sessions|Organizations/ })).toBeNull();
+    });
+
     it('states each funnel stage as a fraction of the first beside a bar it labels', async () => {
       fetch.mockResolvedValueOnce(okResponse(STATS));
       await renderAt('/admin/overview');

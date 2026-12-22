@@ -190,7 +190,8 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
   }, [app, step, location.key, scope, user]);
 
   const onConnections = useCallback(({ connections, errors }) => {
-    setApp((prev) => ({ ...withStepErrors(prev, 'tickets', errors), connections }));
+    // The answer can arrive after a change to small events, which has no Tickets step to show its errors.
+    setApp((prev) => ({ ...(isSmallEventsSite(prev.answers) ? prev : withStepErrors(prev, 'tickets', errors)), connections }));
   }, [setApp]);
 
   const onOwnersNeeded = useCallback((ownersNeeded) => {
