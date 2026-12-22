@@ -8,7 +8,8 @@
  *
  *   saveLiveUpdate   POST { id?, update: { message, pinned?, category?,
  *                    audience? } } — create or edit one entry. Omitting `id`
- *                    creates a new entry with a random id. `postedAt` is
+ *                    creates a new entry, under `createId` when the form
+ *                    sends one (core/createOnce.cjs). `postedAt` is
  *                    stamped once, on first create, and preserved on every
  *                    later edit — editing a typo must not bump an entry back
  *                    to the top of a time-ordered feed.
@@ -61,6 +62,7 @@ const crypto = require('node:crypto');
 const { mergeOpenedFields, requireOpened, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { AlreadyCreatedError, isCreateId, requireFirstCreate } = require('../core/createOnce.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { internals: pagesInternals } = require('../cms/pages.cjs');
 const { validUpdateCategory, UPDATE_CATEGORY_MAX } = require('shared/update');
@@ -150,7 +152,11 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
     if (rawId !== undefined && (!isNonEmptyString(rawId) || !DOC_ID_RE.test(rawId))) {
       return badRequest(res, 'id: must be a valid live update id');
     }
-    const id = rawId === undefined ? crypto.randomUUID() : rawId;
+    const createId = req.body?.createId;
+    if (!isCreateId(createId) || (createId !== undefined && rawId !== undefined)) {
+      return badRequest(res, 'createId: must be a new live update id, without id');
+    }
+    const id = rawId ?? createId ?? crypto.randomUUID();
     // The live update as the editor opened it. Omitted: last save wins.
     const expected = req.body?.expected;
     if (expected !== undefined && (rawId === undefined || expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
@@ -172,6 +178,11 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
       result = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         const prior = snap.exists ? snap.data() : null;
+        if (prior && createId !== undefined) {
+          const stored = liveUpdateFields(prior, null);
+          requireFirstCreate(liveUpdateFields(update, null), stored);
+          return { saved: stored };
+        }
         // postedAt is stamped once and never moved: an edit fixing a typo
         // must not bump an entry back to the top of a time-ordered feed.
         const postedAt = prior?.postedAt ? prior.postedAt : at;
@@ -210,6 +221,7 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
       });
     } catch (err) {
       if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
+      if (err instanceof AlreadyCreatedError) return sendError(res, err.status, err.code, err.message);
       log.error('saveLiveUpdate write failed', err);
       return internal(res, 'The live update could not be saved. Keep this page open and contact support for help.');
     }

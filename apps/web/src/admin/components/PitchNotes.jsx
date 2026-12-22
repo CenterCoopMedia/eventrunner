@@ -7,6 +7,7 @@ import AdminIconControl from './AdminIconControl.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { useReportBusy, useReportUnsaved } from '../pitchUnsaved.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useCreateOnce } from '../../lib/useCreateOnce.js';
 import {
   SaveStatus, ServerErrorSummary, TextAreaField, ghostButtonClass, linkButtonClass, secondaryButtonClass,
 } from './formControls.jsx';
@@ -78,6 +79,7 @@ export default function PitchNotes({ pitch, call, onUnsaved, onBusy }) {
   // A note saved here shows at once, before the live row catches up.
   const [local, setLocal] = useState({});
   const errorRef = useRef(null);
+  const createOnce = useCreateOnce(pitch.id);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
 
   const stored = Array.isArray(pitch.reviewNotes) ? pitch.reviewNotes : [];
@@ -94,7 +96,8 @@ export default function PitchNotes({ pitch, call, onUnsaved, onBusy }) {
     if (busy) return false;
     setBusy(true); setError(null); setStatus(''); setWhere(request.noteId ?? 'add');
     try {
-      const { note } = await call('saveSessionPitchNote', { id: pitch.id, ...request });
+      const send = (createId) => call('saveSessionPitchNote', { id: pitch.id, ...request, ...(createId ? { createId } : {}) });
+      const { note } = request.action === 'add' ? await createOnce(request.text, send) : await send();
       setLocal((previous) => ({ ...previous, [note.id]: note }));
       setStatus(message);
       return true;

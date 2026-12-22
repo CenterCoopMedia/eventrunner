@@ -7,6 +7,7 @@ import {
   updateSpeakerMaterial,
   uploadSpeakerMaterialFile,
 } from '../../lib/speakerMaterialsApi.js';
+import { useCreateOnce } from '../../lib/useCreateOnce.js';
 import {
   inputClass,
   primaryActionClass,
@@ -174,6 +175,8 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
   const scopeKey = `${userId ?? ''}:${speakerId ?? ''}:${sessionId ?? ''}`;
   const scopeKeyRef = useRef(scopeKey);
   scopeKeyRef.current = scopeKey;
+  const createLinkOnce = useCreateOnce(scopeKey);
+  const uploadFileOnce = useCreateOnce(scopeKey);
   const canRead = Boolean(user && sessionId && speakerId);
   const current = load?.scope === scopeKey && load.user === user && load.attempt === attempt;
   const loading = !current || load.status === 'loading';
@@ -229,12 +232,8 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
     const operationScope = scopeKey;
     setLinkState({ busy: true, error: null });
     try {
-      await addSpeakerMaterialLink({
-        user,
-        sessionId,
-        url: link.url.trim(),
-        label: link.label.trim(),
-      });
+      const sent = { url: link.url.trim(), label: link.label.trim() };
+      await createLinkOnce(sent, (createId) => addSpeakerMaterialLink({ user, sessionId, ...sent, createId }));
       if (scopeKeyRef.current !== operationScope) return;
       setLink({ url: '', label: '' });
       setLinkState({ busy: false, error: null });
@@ -242,6 +241,7 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
     } catch (error) {
       if (scopeKeyRef.current !== operationScope) return;
       setLinkState({ busy: false, error: errorMessage(error, 'The link could not be added.') });
+      if (error?.code === 'already-created') refresh('', operationScope);
     }
   }
 
@@ -251,7 +251,9 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
     const operationScope = scopeKey;
     setFileState({ busy: true, error: null });
     try {
-      await uploadSpeakerMaterialFile({ user, sessionId, file });
+      await uploadFileOnce([file?.name, file?.size, file?.lastModified], (createId) => (
+        uploadSpeakerMaterialFile({ user, sessionId, file, createId })
+      ));
       if (scopeKeyRef.current !== operationScope) return;
       if (fileInputRef.current) fileInputRef.current.value = '';
       setFile(null);
@@ -260,6 +262,7 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
     } catch (error) {
       if (scopeKeyRef.current !== operationScope) return;
       setFileState({ busy: false, error: errorMessage(error, 'The file could not be uploaded.') });
+      if (error?.code === 'already-created') refresh('', operationScope);
     }
   }
 

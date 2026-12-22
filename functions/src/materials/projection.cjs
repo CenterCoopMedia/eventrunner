@@ -106,7 +106,9 @@ function sameProjection(a, b) {
  * registrations can share an operator-managed object, so only the new
  * byte-upload path sets `managedStorageObject`. The current canonical doc
  * is checked first because Firestore events can arrive late: a delete event
- * must not remove bytes used by a record recreated at the same id. A
+ * must not remove bytes used by a record recreated at the same id. An upload
+ * sent again after a delete (core/createOnce.cjs) has that id with its own
+ * path, so only a record that names this path keeps the bytes. A
  * Storage failure rejects so the retrying trigger can try again; deleting
  * an already-absent object remains successful.
  */
@@ -119,9 +121,9 @@ async function cleanupDeletedMaterialFile({ db, bucket, materialId, deletedMater
     return { action: 'unchanged' };
   }
   const current = await db.collection(MATERIALS).doc(materialId).get();
-  if (current.exists) return { action: 'unchanged' };
-
   const { sessionId, storagePath } = deletedMaterial;
+  if (current.exists && current.data().storagePath === storagePath) return { action: 'unchanged' };
+
   if (!isSessionMaterialStoragePath(storagePath, sessionId)) {
     log.error('Deleted file material carried an invalid Storage path; refusing cleanup', {
       materialId,

@@ -24,15 +24,15 @@ export function listSpeakerSessionMaterials({ user, sessionId }) {
   ).then((payload) => (Array.isArray(payload.materials) ? payload.materials : []));
 }
 
-export function addSpeakerMaterialLink({ user, sessionId, url, label }) {
+export function addSpeakerMaterialLink({ user, sessionId, url, label, createId }) {
   return callAdminEndpoint(
     'addSessionMaterialLink',
-    { sessionId, url, label },
+    { createId, sessionId, url, label },
     idTokenGetter(user),
   );
 }
 
-export async function uploadSpeakerMaterialFile({ user, sessionId, file }) {
+export async function uploadSpeakerMaterialFile({ user, sessionId, file, createId }) {
   if (!file) throw new Error('Choose a file to upload.');
   if (!Number.isFinite(file.size) || file.size <= 0) throw new Error('Choose a file that is not empty.');
   if (file.size > MAX_SPEAKER_MATERIAL_FILE_BYTES) {
@@ -44,6 +44,7 @@ export async function uploadSpeakerMaterialFile({ user, sessionId, file }) {
   return callAdminEndpoint(
     'uploadSessionMaterial',
     {
+      createId,
       sessionId,
       filename: file.name,
       contentType: file.type || 'application/octet-stream',

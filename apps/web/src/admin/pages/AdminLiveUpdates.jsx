@@ -15,6 +15,7 @@ import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { subscribeAdminCollection } from '../adminSource.js';
+import { useCreateOnce } from '../../lib/useCreateOnce.js';
 import { formatPublishedAt, toDate } from '../versionHistory.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import {
@@ -100,6 +101,7 @@ export default function AdminLiveUpdates() {
   const writeRef = useRef(false);
   const saveCount = useRef(0);
   const edit = useEditConflict();
+  const createOnce = useCreateOnce();
   const deleted = edit.conflict?.deleted === true;
   const saveId = deleted ? null : editingId;
 
@@ -162,16 +164,15 @@ export default function AdminLiveUpdates() {
     setError(null);
     setOutcome(null);
     try {
-      const { id, saved, replaced } = await call('saveLiveUpdate', {
-        ...(saveId ? { id: saveId } : {}),
-        update: {
-          message: form.message,
-          pinned: form.pinned,
-          category: form.category.trim() ? form.category.trim() : null,
-          audience: form.audience,
-        },
-        ...(saveId ? { expected: edit.expected(SAVED_KEYS) } : {}),
-      });
+      const update = {
+        message: form.message,
+        pinned: form.pinned,
+        category: form.category.trim() ? form.category.trim() : null,
+        audience: form.audience,
+      };
+      const { id, saved, replaced } = saveId
+        ? await call('saveLiveUpdate', { id: saveId, update, expected: edit.expected(SAVED_KEYS) })
+        : await createOnce(update, (createId) => call('saveLiveUpdate', { createId, update }));
       const message = saveId ? 'Live update saved.' : 'Live update posted.';
       saveCount.current += 1;
       setOutcome({

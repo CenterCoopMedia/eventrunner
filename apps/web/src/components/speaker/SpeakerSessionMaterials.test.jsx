@@ -126,6 +126,7 @@ describe('SpeakerSessionMaterials', () => {
       sessionId: 'session-one',
       url: 'https://example.org/slides',
       label: 'Slides',
+      createId: expect.stringMatching(/^[a-f0-9]{32}$/),
     }));
     expect(await screen.findByText('Link sent for organizer review.')).toBeInTheDocument();
 
@@ -136,9 +137,30 @@ describe('SpeakerSessionMaterials', () => {
       user: authUser,
       sessionId: 'session-one',
       file,
+      createId: expect.stringMatching(/^[a-f0-9]{32}$/),
     }));
     expect(await screen.findByText('File sent for organizer review.')).toBeInTheDocument();
     expect(onMaterialsChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['link', addLink, 'Send link'],
+    ['file', uploadFile, 'Upload file'],
+  ])('sends the same id when a %s is sent again after a lost answer', async (kind, send, button) => {
+    send.mockRejectedValueOnce(Object.assign(new Error('We did not hear back.'), { code: 'unconfirmed', status: 0 }));
+    render(<SpeakerSessionMaterials sessionId="session-one" speakerId="speaker-one" />);
+    await screen.findByText(/No materials have been sent/i);
+    if (kind === 'link') {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Link URL' }), { target: { value: 'https://example.org/slides' } });
+    } else {
+      fireEvent.change(screen.getByLabelText('File'), { target: { files: [new File(['synthetic'], 'handout.txt')] } });
+    }
+    const form = screen.getByRole('button', { name: button }).closest('form');
+    fireEvent.submit(form);
+    expect(await screen.findByText('We did not hear back.')).toBeInTheDocument();
+    fireEvent.submit(form);
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls[1][0].createId).toBe(send.mock.calls[0][0].createId);
   });
 
   it('shows a server refusal for a foreign session', async () => {

@@ -31,6 +31,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { downloadSessionMaterialFile } from '../../lib/materialsSource.js';
 import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useCreateOnce } from '../../lib/useCreateOnce.js';
 import { useAdminApi } from '../adminApi.js';
 import AdminIconControl from '../components/AdminIconControl.jsx';
 import { DEFAULT_SORT, REVIEW_LABEL, filterMaterials } from '../components/MaterialsTable.jsx';
@@ -76,6 +77,7 @@ function AddLinkForm({ sessionId, onAdded }) {
   const call = useAdminApi();
   const { showToast } = useToast();
   const formRef = useRef(null);
+  const createOnce = useCreateOnce(sessionId);
   const [url, setUrl] = useState('');
   const [label, setLabel] = useState('');
   const [error, setError] = useState(null);
@@ -93,12 +95,16 @@ function AddLinkForm({ sessionId, onAdded }) {
     setSaving(true);
     setError(null);
     try {
-      await call('addSessionMaterialLink', { sessionId, url, label });
+      await createOnce({ url, label }, (createId) => (
+        call('addSessionMaterialLink', { createId, sessionId, url, label })
+      ));
       setUrl('');
       setLabel('');
       showToast('Material added.');
       onAdded();
     } catch (err) {
+      // The message sends the reader to the list, so the list is read again.
+      if (err?.code === 'already-created') onAdded();
       setError(plannerError(err));
     } finally {
       setSaving(false);

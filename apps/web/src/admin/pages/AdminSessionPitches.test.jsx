@@ -525,7 +525,20 @@ describe('AdminSessionPitch decisions, notes and edits', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
     expect(await screen.findByText('Note added.')).toBeInTheDocument();
     expect(screen.getByText('Strong fit.')).toBeInTheDocument();
-    expect(call).toHaveBeenCalledWith('saveSessionPitchNote', { id: PITCH.id, action: 'add', text: 'Strong fit.' });
+    expect(call).toHaveBeenCalledWith('saveSessionPitchNote', { id: PITCH.id, action: 'add', text: 'Strong fit.', createId: expect.stringMatching(/^[a-f0-9]{32}$/) });
+  });
+
+  it('sends the same note id when pressed again after a lost answer', async () => {
+    openPitch({ ...PITCH, status: 'in_review' });
+    fireEvent.change(screen.getByLabelText('Add a note'), { target: { value: 'Strong fit.' } });
+    call.mockRejectedValueOnce(Object.assign(new Error('We did not hear back.'), { code: 'unconfirmed', status: 0 }))
+      .mockResolvedValueOnce({ note: { id: 'c'.repeat(32), uid: 'me', email: 'me@example.test', text: 'Strong fit.', createdAt: '2026-11-05T16:00:00Z', editedAt: null } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add note' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(await screen.findByText('Note added.')).toBeInTheDocument();
+    const [lost, again] = call.mock.calls.filter(([name]) => name === 'saveSessionPitchNote');
+    expect(again).toEqual(lost);
   });
 
   it('edits the proposal and sends the corrected fields with the revision it read', async () => {
