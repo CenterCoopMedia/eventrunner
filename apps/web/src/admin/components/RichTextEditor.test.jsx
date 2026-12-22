@@ -85,6 +85,20 @@ describe('RichTextEditor', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
+  it('leaves the focus in the field a person types in, when it loads and when its value changes', async () => {
+    const form = (editor) => <><input aria-label="Title" />{editor}</>;
+    const editorWith = (value) => form(<RichTextEditor label="answer" value={value} onChange={() => {}} />);
+    const { rerender } = render(form(null));
+    const title = screen.getByRole('textbox', { name: 'Title' });
+    title.focus();
+    rerender(editorWith('<p>Starting text</p>'));
+    expect(await screen.findByRole('textbox', { name: 'answer' })).toHaveTextContent('Starting text');
+    expect(title).toHaveFocus();
+    rerender(editorWith('<p>Text from another person</p>'));
+    expect(screen.getByRole('textbox', { name: 'answer' })).toHaveTextContent('Text from another person');
+    expect(title).toHaveFocus();
+  });
+
   it('sanitizes HTML paste before Quill converts it', async () => {
     const { onChange } = renderEditor({ value: '' });
     const editor = await screen.findByRole('textbox', { name: 'answer' });
