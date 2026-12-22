@@ -86,10 +86,13 @@ function eventWhere(event, language = 'en') {
   return event.format === 'hybrid' ? `${venue}. ${online}` : venue;
 }
 
-/** The link that cancels one sign-up, or null when the site has no address. */
-function cancelUrl(config, signupId, cancelToken) {
+/**
+ * The link that cancels one sign-up, or null when the site has no address.
+ * Its page opens in the language of the email.
+ */
+function cancelUrl(config, signupId, cancelToken, language = 'en') {
   const url = eventPageUrl(config, CANCEL_PATH);
-  return url && `${url}?${new URLSearchParams({ s: signupId, t: cancelToken })}`;
+  return url && `${url}?${new URLSearchParams({ s: signupId, t: cancelToken, ...(language === 'es' ? { lang: 'es' } : {}) })}`;
 }
 
 /**
@@ -182,14 +185,15 @@ async function sendEventEmail({ sendEmail, canAttach, config, log }, email, send
   const { transactionalStream } = require('../email/stream.cjs');
   const { templateId, onceKey, signupId, signup, event, meeting, nowMs } = email;
   const channel = transactionalStream(config);
-  const cancel = cancelUrl(config, signupId, signup.cancelToken);
+  const language = requestLanguage(config?.event, signup.language);
+  const cancel = cancelUrl(config, signupId, signup.cancelToken, language);
   if (!channel.ok || !cancel) {
     log.error('event email cannot be sent', { reason: channel.ok ? 'no-site-url' : 'transactional-stream' });
     return null;
   }
-  const about = { config, eventId: signup.eventId, event, language: requestLanguage(config?.event, signup.language), meeting, nowMs };
+  const about = { config, eventId: signup.eventId, event, language, meeting, nowMs };
   const rendered = renderAttendeeTemplate({
-    template: getDefaultTemplate(templateId), override: null, config, language: about.language, now: () => new Date(nowMs),
+    template: getDefaultTemplate(templateId), override: null, config, language, now: () => new Date(nowMs),
     tokenValues: { ...frameTokens(config, event), ...eventTokens(about), cancel_url: cancel },
   });
   return sendEmail({

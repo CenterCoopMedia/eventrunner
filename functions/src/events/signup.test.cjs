@@ -343,6 +343,22 @@ test('two sites on one host have their own calendar entries', () => {
   assert.notEqual(uid('https://example.org/one/'), uid('https://example.org/two/'));
 });
 
+test('the cancel link of a Spanish email opens its page in Spanish, up to the answer', async () => {
+  const site = setup({ siteConfig: config({ contentLanguages: { default: 'en', available: ['en', 'es'] } }) });
+  await site.signUp({ language: 'es' });
+  const link = new URL(/https:\S+cancel-signup\S+/.exec(site.sent[0].text)[0]);
+  const query = Object.fromEntries(link.searchParams);
+  assert.deepEqual(query, { ...site.link(), lang: 'es' });
+  const shown = await site.cancel('GET', query);
+  assert.match(shown.body, /<html lang="es">/);
+  assert.match(shown.body, /Cancelar mi inscripción/);
+  assert.match(shown.body, /action="\?s=[0-9a-f]{64}&amp;t=[0-9a-f]{64}&amp;lang=es"/);
+  assert.match((await site.cancel('POST', query)).body, /Tu inscripción está cancelada/);
+  assert.equal(site.registered(), 0);
+  const wrong = await site.cancel('GET', { ...query, t: 'b'.repeat(64) });
+  assert.deepEqual([wrong.statusCode, /Este enlace no es válido/.test(wrong.body)], [400, true]);
+});
+
 test('a wrong or missing cancel token changes nothing', async () => {
   const site = setup();
   await site.signUp();
