@@ -427,8 +427,34 @@ plain `--only functions` deploy, with the CLI's own skip of unchanged Functions.
 into the pinned `firebase-tools`; a test fails when that code changes, and a CLI child that cannot
 apply the cap deploys nothing rather than release 40 at a time. A failed deploy names each failed
 Function; recovery deploys those and any that are absent.
-A deployed Function whose export left the code stops an ordinary deploy before anything is
-written, including the retry-policy step below: delete it on that project first (#1863).
+
+**Removed Functions.** A deployed Function whose export left the code keeps running its old code.
+Without a person to ask, the pinned CLI would stop the whole deploy there. The script lists these
+Functions and answers "keep" for them only (`scripts/lib/firebase-keep-removed.cjs`), so any other
+planned deletion still stops the deploy. After each Functions deploy, the log has a warning with the
+name of each one and of its Cloud Run service. The deploy deletes nothing by default.
+
+To delete them:
+
+1. Check when each one was last called. The deploy does not check this. With an account that can
+   view the client project's logs, run:
+
+   ```sh
+   gcloud logging read \
+     'resource.type="cloud_run_revision" AND resource.labels.service_name="<CLOUD_RUN_SERVICE>" AND log_id("run.googleapis.com/requests")' \
+     --project=<GCP_PROJECT_ID> --freshness=30d --limit=1 --format='value(timestamp)'
+   ```
+
+   An empty answer means no request in the logs of the last 30 days. Keep a Function that people
+   called recently: an open tab or an old email can still use it. A scheduled or event-triggered
+   Function is always called by its own trigger, which goes away with it.
+2. Run **Deploy** for that client with the exact names in `retire_functions`, separated by commas.
+
+The run deletes them (`scripts/retire-functions.cjs`) after the Functions deploy succeeds, in every
+region where they are deployed. A scheduled Function's Cloud Scheduler job goes first. The run stops
+before it deploys or deletes any Function when a name is still in the code, the commit is not the newest
+one on `main`, `allow_older_sha` is on, or the Function is a blocking, task-queue or first-generation
+one. Delete those three types by hand.
 
 Before each Functions deploy, the script reads the complete Functions inventory through the pinned
 `firebase-tools` backend used by `functions:list`. It rejects missing regional availability or any
@@ -1542,7 +1568,7 @@ It deploys Firestore rules and indexes, then the functions with `scripts/deploy-
 | `CONSOLE_GITHUB_APP_ID`, `CONSOLE_GITHUB_INSTALLATION_ID`, `CONSOLE_GITHUB_REPOSITORY` | Also written to `.env`. Unset means a build does not start, and operators are told. |
 | `CONSOLE_TEST_MODE` | Also written to `.env`. Leave it unset on a console that serves clients. `true` makes a rehearsal console: acceptance lets a test-mode ticket account through, and every build it starts runs in test mode. Only the ticket account is in test mode: a build still makes real, billed resources. |
 
-A deploy does not delete a function that left the code. In `--non-interactive` mode it stops, lists each one and prints its `firebase functions:delete` command. Run those commands and deploy again. A removed public function keeps answering at its direct address until it is deleted.
+A deploy does not delete a function that left the code. It finishes, and the log has a warning with the name and region of each one. A removed public function keeps answering at its direct address until it is deleted. This workflow has no `retire_functions` input, so check when the function was last called (**Removed Functions**, step 1), then run `npx firebase functions:delete <name> --region <region> --project <console-project-id>` from `console/`. Read the list it shows before you confirm.
 
 Two optional values in the `console` Environment fill `console_config/alerts` on each deploy (`scripts/set-console-alerts.cjs`): the secret `CONSOLE_AGENT_ALERT_EMAILS` (comma-separated addresses for `agentEmails`) and the variable `CONSOLE_SKIP_ORDER_CHECK` (comma-separated project IDs for `skipOrderCheck`). The address list is a secret because the Actions log is public. An unset value leaves its field as it is, so clear a field in the Firebase console.
 

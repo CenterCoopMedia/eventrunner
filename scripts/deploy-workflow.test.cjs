@@ -450,3 +450,13 @@ test('the functions env passes the Hosting site, so a custom web address targets
   assert.equal(functionsEnv({ EVENT_FIREBASE_PROJECT_ID: 'client-prod' }, '1').get('EVENT_HOSTING_SITE'), 'client-prod');
   assert.equal(functionsEnv({ EVENT_FIREBASE_PROJECT_ID: 'client-prod', EVENT_HOSTING_SITE: 'site' }, '1').get('EVENT_HOSTING_SITE'), 'site');
 });
+
+test('no function is retired by default, and a request runs the functions job even when no function changed', () => {
+  const dispatch = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'deploy.yml'), 'utf8');
+  for (const source of [dispatch, workflow]) {
+    assert.match(source, /retire_functions:\n {8}description: [^\n]+\n {8}type: string\n {8}default: ''\n/);
+  }
+  assert.match(dispatch, /retire_functions: \$\{\{ inputs\.retire_functions \}\}/);
+  assert.match(workflow, /\(needs\.changes\.outputs\.functions != 'false' \|\| inputs\.retire_functions != ''\)/);
+  assert.match(workflow, /EVENT_RETIRE_FUNCTIONS: \$\{\{ inputs\.retire_functions \}\}\n {10}EVENT_ALLOW_OLDER_SHA: \$\{\{ inputs\.allow_older_sha \}\}\n {8}run: node scripts\/deploy-functions\.cjs/);
+});

@@ -4,6 +4,7 @@
 const { createRequire } = require('node:module');
 const { installGoogleFetch } = require('./lib/google-fetch.cjs');
 const { CONCURRENCY_ENV, installConcurrencyCap } = require('./lib/firebase-concurrency-cap.cjs');
+const { KEEP_ENV, installKeepRemoved } = require('./lib/firebase-keep-removed.cjs');
 
 // Every request of this CLI child, including apiv2's own retries, passes through
 // the shared Google boundary. Its planner, hash-based skip, prompts and
@@ -20,4 +21,5 @@ if (process.env[CONCURRENCY_ENV] !== undefined) {
     process.exit(1);
   }
 }
+if (process.env[KEEP_ENV]) installKeepRemoved(firebaseRequire, process.env[KEEP_ENV].split(','));
 firebaseRequire('./lib/bin/firebase.js');

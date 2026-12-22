@@ -41,6 +41,10 @@ on:
         description: Required explanation for an intentional rollback; recorded in the run summary.
         type: string
         default: ''
+      retire_functions:
+        description: Exact names of deployed functions to delete, after an operator has checked the last request of each. Empty deletes nothing.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -66,4 +70,5 @@ jobs:
       after_run: ${{ inputs.after_run }}
       allow_older_sha: ${{ inputs.allow_older_sha }}
       rollback_reason: ${{ inputs.rollback_reason }}
+      retire_functions: ${{ inputs.retire_functions }}
     secrets: inherit
