@@ -95,6 +95,17 @@ export function collectFormats(sessions) {
 }
 
 /**
+ * How many sessions a filtered day shows. A matched calling point keeps its
+ * parent on the page and a matched parent keeps its calling points, so both
+ * count: the figure is what a reader finds when they open the day.
+ *
+ * @param {Array<{ session: object, children: object[] }>} entries
+ */
+export function countShown(entries) {
+  return entries.reduce((count, entry) => count + 1 + entry.children.length, 0);
+}
+
+/**
  * Whether a session passes the facet filters. A facet with nothing selected
  * filters nothing; a session must pass every facet that is on.
  *
@@ -168,10 +179,10 @@ export function filterEntries(sessions, keep) {
 /** The sort orders the schedule offers. 'saved' needs the bookmark counts. */
 const SCHEDULE_SORTS = Object.freeze(['time', 'saved']);
 
-/** A comma-separated parameter as a list, kept only where `allowed` knows a token. */
+/** A comma-separated parameter as a list without repeats, kept only where `allowed` knows a token. */
 function csvParam(value, allowed) {
   if (typeof value !== 'string' || !value) return [];
-  const tokens = value.split(',').map((token) => token.trim()).filter(Boolean);
+  const tokens = [...new Set(value.split(',').map((token) => token.trim()).filter(Boolean))];
   if (!Array.isArray(allowed)) return tokens;
   const known = new Set(allowed);
   return tokens.filter((token) => known.has(token));

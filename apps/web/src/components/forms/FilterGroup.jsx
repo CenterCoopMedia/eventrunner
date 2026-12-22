@@ -32,7 +32,8 @@ import { quietActionClass } from '../controlClasses.js';
  * @param {Array<{ value: string, label: string, count?: number }>} props.options
  * @param {string[]} props.selected
  * @param {(next: string[]) => void} props.onChange
- * @param {string} [props.clearLabel] the clear control's own words
+ * @param {string|null} [props.clearLabel] the clear control's own words, or
+ *   null where the page has one clear control for every facet
  */
 export default function FilterGroup({
   legend,
@@ -70,15 +71,13 @@ export default function FilterGroup({
         {options.map((option) => (
           <Checkbox
             key={option.value}
-            label={
-              option.count === undefined ? option.label : `${option.label} (${option.count})`
-            }
+            label={option.count === undefined ? option.label : <>{option.label} ({option.count})</>}
             checked={selected.includes(option.value)}
             onChange={() => toggle(option.value)}
           />
         ))}
       </div>
-      {active > 0 ? (
+      {active > 0 && clearLabel ? (
         <div>
           <button type="button" className={quietActionClass} onClick={clear}>
             {clearLabel}
