@@ -504,6 +504,17 @@ function defaultPages() {
 const LEGAL_PAGE_IDS = Object.freeze(['privacy', 'terms']);
 
 /**
+ * The pages of an organization site (ADR 0012). Its front page and /events
+ * are drawn from the profile and the small events, and the rest of the
+ * default set is about a conference: a venue, sessions, speakers, a recap.
+ */
+const ORGANIZATION_PAGE_IDS = Object.freeze(['conduct', 'contact', 'privacy', 'terms']);
+
+function organizationPages() {
+  return defaultPages().filter((page) => ORGANIZATION_PAGE_IDS.includes(page.id));
+}
+
+/**
  * The event's dates as one range, from `config/event.days`, or null where
  * the event has published no day yet. "14–16 October 2026" inside one
  * month, "30 September – 2 October 2026" across two, and both dates in full
@@ -881,6 +892,7 @@ const REPLACED_CONTENT_IDS = Object.freeze({
 
 module.exports = {
   defaultPages,
+  organizationPages,
   buildSeedContent,
   buildLegalContentDocs,
   buildEmailTemplateSeeds,

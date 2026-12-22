@@ -212,6 +212,9 @@ async function sendAttendeeApproved({ db, sendEmail, getConfig, uid, result, now
   const { loadTemplate } = require('../email/templates.cjs');
   const { activeQuestions } = require('shared/registrationForm');
   const config = await getConfig();
+  // The email says "You are registered", and an organization site has no
+  // conference to register for (ADR 0012).
+  if (config?.features?.events === true) return false;
   const language = attendeeLanguage(result.account, config?.event);
   const formSnap = await db.collection('config').doc('registration_form').get();
   const asksQuestions = activeQuestions(formSnap.exists ? formSnap.data() : null).length > 0;

@@ -98,7 +98,7 @@ function buildPrivacyBlocks(ctx) {
       field: 'summary',
       blockType: 'richtext',
       value: clause(
-        `${operator} operates this event site and is responsible for the personal information ` +
+        `${operator} operates this ${ctx.organizationSite ? 'site' : 'event site'} and is responsible for the personal information ` +
         'described here. This template describes how the site works today; it has not been reviewed by counsel.',
       ),
     },
@@ -106,10 +106,12 @@ function buildPrivacyBlocks(ctx) {
       section: 'privacy_data',
       field: 'account',
       blockType: 'richtext',
-      value: clause(
-        'When you create an account we store the email address you sign in with, the name and ' +
-        'profile details you choose to provide, and the sessions you bookmark.',
-      ),
+      value: clause(ctx.organizationSite
+        ? 'When you sign up for an event we store your name and email address, and we use them to send you ' +
+          'email about that event. When you create an account we store the email address you sign in with ' +
+          'and the name and profile details you choose to provide.'
+        : 'When you create an account we store the email address you sign in with, the name and ' +
+          'profile details you choose to provide, and the sessions you bookmark.'),
     },
     {
       section: 'privacy_data',
@@ -139,7 +141,7 @@ function buildPrivacyBlocks(ctx) {
       field: 'period',
       blockType: 'richtext',
       value: clause(
-        '[Replace] State how long attendee records are kept after the event ends and what is deleted.',
+        `[Replace] State how long attendee records are kept after ${ctx.organizationSite ? 'an' : 'the'} event ends and what is deleted.`,
       ),
     },
     {
@@ -153,7 +155,7 @@ function buildPrivacyBlocks(ctx) {
       field: 'requests',
       blockType: 'richtext',
       value: clause(
-        '[Replace] State which access, correction, and deletion rights apply in this event ' +
+        `[Replace] State which access, correction, and deletion rights apply in ${ctx.organizationSite ? 'your' : 'this event'} ` +
         'jurisdiction and how a person exercises them.',
       ),
     },
@@ -201,7 +203,7 @@ function buildTermsBlocks(ctx) {
       field: 'summary',
       blockType: 'richtext',
       value: clause(
-        `These terms cover the use of this event site, operated by ${operator}. This template ` +
+        `These terms cover the use of this ${ctx.organizationSite ? 'site' : 'event site'}, operated by ${operator}. This template ` +
         'describes how the site works today; it has not been reviewed by counsel.',
       ),
     },
@@ -219,7 +221,7 @@ function buildTermsBlocks(ctx) {
       field: 'expectations',
       blockType: 'richtext',
       value: clause(
-        `Attendees agree to the event code of conduct. Reports go to ${conduct}, and accounts may be ` +
+        `Attendees agree to the ${ctx.organizationSite ? '' : 'event '}code of conduct. Reports go to ${conduct}, and accounts may be ` +
         'suspended for conduct violations.',
         { marked: false },
       ),
@@ -229,8 +231,8 @@ function buildTermsBlocks(ctx) {
       field: 'disclaimer',
       blockType: 'richtext',
       value: clause(
-        '[Replace] State the warranty disclaimer, limitation of liability, and governing law for this ' +
-        'event jurisdiction.',
+        '[Replace] State the warranty disclaimer, limitation of liability, and governing law for ' +
+        `${ctx.organizationSite ? 'your' : 'this event'} jurisdiction.`,
       ),
     },
     {
@@ -271,6 +273,8 @@ function buildLegalContent({ event, providers, features = {} }) {
     conductEmail: event?.legal?.conductEmail || '',
     ticketingProvider: providers?.ticketing?.provider || 'none',
     emailProvider: providers?.email?.provider || 'console',
+    // Small events have sign-ups, and no sessions or conference (ADR 0012).
+    organizationSite: features.events === true,
     // Google sign-in is a manual Firebase Auth step (§5.6 item 1); the
     // attestation on config/event is the only thing that knows it happened.
     googleSignIn: Boolean(event?.auth?.googleProviderEnabled ?? features.googleSignIn),

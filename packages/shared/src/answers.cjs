@@ -55,7 +55,7 @@ const {
 } = require('./config/index.cjs');
 const { safeUrlHref } = require('./urlSafety.cjs');
 const { isEmailAddress } = require('./email.cjs');
-const { validateOrganizer } = require('./organizer.cjs');
+const { organizerSiteSettings, validateOrganizer } = require('./organizer.cjs');
 
 /**
  * New-site defaults written to config/features. Custom badges start off
@@ -365,13 +365,13 @@ function buildProviders({ tierA, overrides = {} }) {
  * the one source of its name, description and website.
  */
 function organizationSettings({ organizer, event }) {
-  const { name, summary, website } = organizer;
+  // The checked profile, so a blank summary counts as no summary here too.
+  const settings = organizerSiteSettings(validateOrganizer(organizer).organizer ?? organizer);
   return {
     ...Object.fromEntries(Object.entries(isPlainObject(event) ? event : {})
       .filter(([key]) => ORGANIZATION_SETTINGS.includes(key))),
-    name,
-    shortName: orDefault(event?.shortName, name),
-    seo: { description: orDefault(summary, `Events from ${name}.`), organizerName: name, organizerUrl: website },
+    ...settings,
+    shortName: orDefault(event?.shortName, settings.name),
   };
 }
 

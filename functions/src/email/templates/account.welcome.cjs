@@ -36,9 +36,7 @@ const text = [
   '',
   // The stripped _html list loses its link targets; text readers get them
   // explicitly.
-  'Schedule: {{schedule_url}}',
-  '',
-  'You can update your details any time on your profile: {{profile_url}}',
+  '{{#if schedule_url}}Schedule: {{schedule_url}}\n\n{{/if}}You can update your details any time on your profile: {{profile_url}}',
   '',
   TEXT_FOOTER,
 ].join('\n');

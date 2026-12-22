@@ -158,13 +158,13 @@ const SPANISH = {
       '<p>Te damos la bienvenida a {{event_name}}. Tu cuenta está lista.</p>',
       '<p><a href="{{login_url}}">Inicia sesión</a></p>',
       '<p>Próximos pasos:</p>',
-      '<ul><li><a href="{{schedule_url}}">Consulta el programa</a></li>{{#if profile_url}}<li><a href="{{profile_url}}">Completa tu perfil</a></li>{{/if}}</ul>',
+      '<ul>{{#if schedule_url}}<li><a href="{{schedule_url}}">Consulta el programa</a></li>{{/if}}{{#if profile_url}}<li><a href="{{profile_url}}">Completa tu perfil</a></li>{{/if}}</ul>',
       '{{#if profile_url}}<p>Puedes actualizar tus datos cuando quieras en <a href="{{profile_url}}">tu perfil</a>.</p>{{/if}}',
     ],
     text: [
       'Hola{{#if first_name}}, {{first_name}}{{/if}}:', '', 'Te damos la bienvenida a {{event_name}}. Tu cuenta está lista.', '',
-      'Inicia sesión: {{login_url}}', '', 'Consulta el programa: {{schedule_url}}',
-      '{{#if profile_url}}Completa tu perfil: {{profile_url}}\n\nPuedes actualizar tus datos cuando quieras en tu perfil.{{/if}}',
+      'Inicia sesión: {{login_url}}', '',
+      '{{#if schedule_url}}Consulta el programa: {{schedule_url}}\n{{/if}}{{#if profile_url}}Completa tu perfil: {{profile_url}}\n\nPuedes actualizar tus datos cuando quieras en tu perfil.{{/if}}',
     ],
   }),
   'ticket.get_ticket': spanish({
