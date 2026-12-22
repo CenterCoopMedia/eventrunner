@@ -350,6 +350,20 @@ async function pageTexts(bytes) {
   });
 }
 
+test('buildSchedulePdf: four long speaker names stay on the page', async () => {
+  const { PDFDocument, StandardFonts } = require('pdf-lib');
+  const names = ['Alexandra Montgomery', 'Christopher Washington', 'Elizabeth Richardson', 'Catherine Williams'];
+  const [page] = await pageTexts(await buildSchedulePdf({
+    event: EVENT, theme: THEME, sessions: [session({ speakerIds: ['0', '1', '2', '3'] })], speakerNamesById: { ...names },
+  }));
+  const line = names.join(', ');
+  const block = page.split('BT').find((one) => one.includes(line));
+  const size = Number(block.match(/ ([\d.]+) Tf/)[1]);
+  const x = Number(block.match(/([\d.]+) [\d.]+ Tm/)[1]);
+  const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
+  assert.ok(x + font.widthOfTextAtSize(line, size) <= 612 - 48, `${x} at ${size}`);
+});
+
 test('both PDFs name the event time zone once, at the top, in the language of the file', async () => {
   const build = (extra = {}, zone = 'America/New_York') => buildSchedulePdf({
     event: { ...EVENT, timezone: zone }, theme: THEME, sessions: [session({ id: 's1' }), session({ id: 's2', dayId: 'day-2' })], ...extra,

@@ -391,7 +391,13 @@ async function buildSchedulePdf({
         page.drawText(speakerText, {
           x: titleColX,
           y: y - 13,
-          size: 9,
+          size: fitText({
+            measure: (t, size) => bodyFont.widthOfTextAtSize(t, size),
+            text: speakerText,
+            maxWidth: titleColWidth,
+            maxSize: 9,
+            minSize: 6,
+          }).size,
           font: bodyFont,
           color: toColor(colors.inkMuted),
         });
