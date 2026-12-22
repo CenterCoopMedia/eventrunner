@@ -403,6 +403,17 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
   const [retry, setRetry] = useState(null); // { id, count, subject } of the send to retry
   const [restoreEmail, setRestoreEmail] = useState('');
   const [restoring, setRestoring] = useState(false);
+  const [restoreAsked, setRestoreAsked] = useState(false);
+  const restoreHeadingRef = useRef(null);
+  const restoreButtonRef = useRef(null);
+  // Set by a press that swaps the button and the question; typing in the
+  // field also closes the question, and keeps its focus.
+  const moveRestoreFocus = useRef(false);
+  useEffect(() => {
+    if (!moveRestoreFocus.current) return;
+    moveRestoreFocus.current = false;
+    (restoreAsked ? restoreHeadingRef : restoreButtonRef).current?.focus();
+  }, [restoreAsked]);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [focusSendId, setFocusSendId] = useState(null);
   const [openId, setOpenId] = useState(null);
@@ -692,21 +703,35 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
     setConfirming(false);
   }
 
-  async function restore(event) {
+  function askRestore(event) {
     event.preventDefault();
+    moveRestoreFocus.current = true;
+    setRestoreAsked(true);
+  }
+
+  function closeRestore() {
+    moveRestoreFocus.current = true;
+    setRestoreAsked(false);
+  }
+
+  async function restore() {
     if (restoring) return;
     setRestoring(true);
     try {
       const response = await call('removeEmailSuppression', { email: restoreEmail });
-      let message = 'This address was not unsubscribed. Nothing changed.';
       if (response.removed) {
-        // With Postmark unsubscribe handling, Postmark keeps its own opt-out.
-        message = providerManaged
-          ? 'This address is restored here. Ask the event administrator to restore delivery with the email provider too.'
-          : 'This address gets announcement email again.';
+        showToast('This address gets announcement email again.');
+        setRestoreEmail('');
+      } else if (response.provider === 'refused') {
+        showToast('This address was not restored. The email service blocks it, for example because an email was reported as spam. Nobody can remove this block here.', { tone: 'error' });
+      } else if (response.provider === 'newer') {
+        showToast('This address was not restored, because the person unsubscribed again just now.', { tone: 'error' });
+      } else if (response.provider === 'unknown') {
+        showToast('This address was not restored, because the email service gave no clear answer. Try again in a few minutes.', { tone: 'error' });
+      } else {
+        showToast('This address was not unsubscribed. Nothing changed.');
       }
-      showToast(message);
-      if (response.removed) setRestoreEmail('');
+      closeRestore();
     } catch (err) {
       showToast(communicationsError(err, 'The action could not be completed. Try again.'), { tone: 'error' });
     } finally {
@@ -722,7 +747,6 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
   const actionErrorMessage = hasServerMessage
     ? error.message
     : 'The email action could not be confirmed. Keep this page open and contact support for help.';
-  const providerManaged = channel?.mode === 'provider';
   const audienceOptions = audiences.map((audience) => ({ value: audience.id, label: audience.label }));
   const audienceHint = audiences.find((audience) => audience.id === selectedAudience)?.description;
   const count = preview?.recipientCount ?? 0;
@@ -1027,22 +1051,33 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
             </button>
           </div>
         ) : null}
-        <form className="mt-md flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-sm" onSubmit={restore}>
-          <TextField help="Restore announcements only when the person asks to receive them again. The email provider may also need to restore delivery."
-            label="Restore an unsubscribed address"
-            hint={providerManaged
-              ? 'Restore only when the person asks to receive announcements again. Ask the event administrator to restore delivery with the email provider too.'
-              : 'Use this only when the person asks to get announcement email again.'}
+        <form className="mt-md flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-sm" onSubmit={askRestore}>
+          <TextField label="Restore an unsubscribed address"
+            hint="Use this only when the person asks to get announcement email again."
             type="email"
             autoComplete="off"
             value={restoreEmail}
-            onChange={setRestoreEmail}
+            onChange={(value) => { setRestoreEmail(value); setRestoreAsked(false); }}
+            disabled={restoring}
           />
-          <div>
-            <button type="submit" className={secondaryButtonClass} aria-busy={restoring ? 'true' : undefined}>
-              <BusyLabel busy={restoring} pending="Restoring the address…">Restore address</BusyLabel>
-            </button>
-          </div>
+          {restoreAsked ? (
+            <section aria-labelledby="announcement-email-restore" className="flex flex-col gap-xs rounded-admin-panel border-admin-strong border-admin-rule-strong px-md py-sm">
+              <h3 id="announcement-email-restore" ref={restoreHeadingRef} tabIndex={-1} className="text-admin-base font-bold text-admin-ink wrap-anywhere focus:outline-none">
+                {`Send announcements to ${restoreEmail.trim()} again?`}
+              </h3>
+              <p className="text-admin-sm text-admin-ink">
+                This removes the person’s unsubscribe here and at the email service. Continue only if the person asked for it.
+              </p>
+              <div className="flex flex-wrap gap-xs">
+                <button type="button" className={primaryButtonClass} aria-busy={restoring ? 'true' : undefined} onClick={restore}>
+                  <BusyLabel busy={restoring} pending="Restoring the address…">Restore this address</BusyLabel>
+                </button>
+                <button type="button" className={secondaryButtonClass} aria-disabled={restoring ? 'true' : undefined} onClick={() => { if (!restoring) closeRestore(); }}>Cancel</button>
+              </div>
+            </section>
+          ) : (
+            <div><button ref={restoreButtonRef} type="submit" className={secondaryButtonClass}>Restore address</button></div>
+          )}
         </form>
       </Panel>
     </div>

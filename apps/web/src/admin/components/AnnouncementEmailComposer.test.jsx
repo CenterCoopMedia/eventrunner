@@ -624,25 +624,25 @@ describe('AnnouncementEmailComposer', () => {
     expect(within(rows[1]).getByText(/200 addresses were not sent\./)).toBeInTheDocument();
   });
 
-  it('restores an unsubscribed address on request', async () => {
-    respond({ listAnnouncementSends: listResponse([]), removeEmailSuppression: { removed: true } });
+  it.each([
+    [{ removed: true, provider: 'removed' }, /^This address gets announcement email again\.$/, ''],
+    [{ removed: false, provider: 'none' }, /^This address was not unsubscribed\. Nothing changed\.$/, 'back@example.org'],
+    [{ removed: false, provider: 'refused' }, /^This address was not restored\. The email service blocks it/, 'back@example.org'],
+    [{ removed: false, provider: 'newer' }, /the person unsubscribed again just now\.$/, 'back@example.org'],
+    [{ removed: false, provider: 'unknown' }, /^This address was not restored, because the email service gave no clear answer/, 'back@example.org'],
+  ])('restores an unsubscribed address only after a second press: %j', async (answer, words, left) => {
+    respond({ listAnnouncementSends: listResponse([]), removeEmailSuppression: answer });
     await renderLoaded();
-    fireEvent.change(screen.getByLabelText('Restore an unsubscribed address'), { target: { value: 'back@example.org' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Restore address' })); });
+    const field = screen.getByRole('textbox', { name: 'Restore an unsubscribed address' });
+    fireEvent.change(field, { target: { value: 'back@example.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Restore address' }));
+    expect(screen.getByRole('heading', { name: 'Send announcements to back@example.org again?' })).toHaveFocus();
+    expect(call).not.toHaveBeenCalledWith('removeEmailSuppression', expect.anything());
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Restore this address' })); });
     expect(call).toHaveBeenCalledWith('removeEmailSuppression', { email: 'back@example.org' });
-    expect(showToast).toHaveBeenCalledWith('This address gets announcement email again.');
-  });
-
-  it('says a restore also needs Postmark when Postmark handles unsubscribes', async () => {
-    respond({
-      listAnnouncementSends: listResponse([], { canSend: true, blocker: null, mode: 'provider' }),
-      removeEmailSuppression: { removed: true },
-    });
-    await renderLoaded();
-    expect(screen.getByText(/Ask the event administrator to restore delivery with the email provider too/)).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Restore an unsubscribed address' }), { target: { value: 'back@example.org' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Restore address' })); });
-    expect(showToast).toHaveBeenCalledWith('This address is restored here. Ask the event administrator to restore delivery with the email provider too.');
+    expect(showToast.mock.lastCall[0]).toMatch(words);
+    expect(field).toHaveValue(left);
+    expect(screen.getByRole('button', { name: 'Restore address' })).toHaveFocus();
   });
 
   it('states every count it has and nothing it does not', () => {

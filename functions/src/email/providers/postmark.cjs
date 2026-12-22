@@ -259,6 +259,39 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
   }
 
   /**
+   * Take one address off a stream's suppression list (#2323). Postmark keeps
+   * this list itself, and refuses every message to an address on it. A spam
+   * complaint is never taken off: the list is read first, and Postmark's
+   * answer to the delete does not name the reason.
+   * `askedAt` is when the person asked for the emails. An opt-out after that
+   * is their latest word, so it stays, and `at` is its time.
+   * @param {string} streamId @param {string} email @param {{ askedAt?: number }} [options]
+   * @returns {Promise<{ outcome: 'removed'|'none'|'refused'|'newer', at?: number }>} throws when the answer is unclear
+   */
+  async function removeSuppression(streamId, email, { askedAt = Infinity } = {}) {
+    const list = `${API_BASE}/message-streams/${encodeURIComponent(streamId)}/suppressions`;
+    const headers = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Postmark-Server-Token': serverToken };
+    const ask = async (url, init) => {
+      // A person waits for this answer on a page.
+      const response = await fetchImpl(url, { ...init, headers, signal: AbortSignal.timeout(5000) });
+      const rows = response.status === 200 ? (await response.json())?.Suppressions : null;
+      if (!Array.isArray(rows)) throw new Error(`postmark suppressions answered ${response.status}`);
+      return rows.filter((row) => String(row?.EmailAddress).toLowerCase() === email.toLowerCase());
+    };
+    const found = await ask(`${list}/dump?${new URLSearchParams({ EmailAddress: email })}`, { method: 'GET' });
+    if (found.length === 0) return { outcome: 'none' };
+    if (found.some((row) => row.SuppressionReason === 'SpamComplaint')) return { outcome: 'refused' };
+    if (askedAt !== Infinity) {
+      const at = Math.max(...found.map((row) => Date.parse(row.CreatedAt)));
+      if (Number.isNaN(at)) throw new Error('postmark suppressions gave no time');
+      if (at > askedAt) return { outcome: 'newer', at };
+    }
+    const [result] = await ask(`${list}/delete`, { method: 'POST', body: JSON.stringify({ Suppressions: [{ EmailAddress: email }] }) });
+    if (!result) throw new Error('postmark suppressions gave no result for the address');
+    return { outcome: result.Status === 'Deleted' ? 'removed' : 'refused' };
+  }
+
+  /**
    * Decode Authorization: Basic and constant-time-compare user:pass against
    * EMAIL_WEBHOOK_BASIC_AUTH; false when either side is absent (ADR 0001, decision 6).
    * @param {Buffer|string} rawBody @param {Record<string,string>} headers
@@ -444,6 +477,7 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
     capabilities: { attachments: true, cc: true },
     attachmentLimits: { maxBytes: MAX_ATTACHMENT_BYTES },
     getMessageStream,
+    removeSuppression,
     verifyDeliveryWebhook,
     parseDeliveryEvent,
     verifySenderDomain,

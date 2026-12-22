@@ -463,6 +463,17 @@ describe('the event email list', () => {
   });
 });
 
+describe('a person whose emails may not arrive', () => {
+  it('is marked on the event email list, with the reason below', async () => {
+    const person = (name, emailBlock) => ({ id: name, email: `${name}@example.org`, confirmedAt: '2026-12-01T15:00:00.000Z', emailBlock });
+    fetch.mockResolvedValueOnce(response({ subscribers: [person('ada', null), person('bo', 'refused')] }));
+    await renderAt('/admin/event-emails');
+    expect((await screen.findAllByText('Emails blocked')).length).toBeGreaterThan(0);
+    expect(screen.getByText(/^Emails blocked: The email service blocks this address/)).toBeInTheDocument();
+    expect(screen.queryByText(/Delivery not checked/)).toBeNull();
+  });
+});
+
 describe('two sign-up lists', () => {
   it('says when the sign-ups of an old event were deleted', async () => {
     fetch.mockResolvedValueOnce(response({ signups: [], deletedAt: '2027-07-13T20:00:00.000Z', deletedPeople: 12 }));

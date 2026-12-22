@@ -9,7 +9,8 @@ const {
 const {
   SUBSCRIBERS, SUBSCRIBER_REQUESTS, SUPPRESSIONS, createEmailUnsubscribeHandler, recordSuppression, signUnsubscribe, suppressionIdFor,
 } = require('../announcements/suppression.cjs');
-const { createEmailCore } = require('../email/send.cjs');
+const { createEmailCore, createDeliveryWebhookHandler } = require('../email/send.cjs');
+const { createPostmarkProvider } = require('../email/providers/postmark.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
 const NOW = Date.parse('2027-01-10T12:00:00.000Z');
@@ -19,9 +20,10 @@ const siteConfig = (event = {}) => ({
   tierA: { publicUrl: 'https://events.example.org' },
   event: { name: 'Example Press Club', sender: { email: 'hello@example.org', name: 'Example' }, ...event },
   bootstrap: { staffEmails: ['staff@example.test'] },
+  providers: { email: { provider: 'postmark', messageStream: 'outbound', announcementStream: 'news' } },
 });
 
-function setup({ features = { events: true, eventEmails: true }, event = {}, docs = {}, sendResult = { status: 'sent', providerMessageId: 'm' } } = {}) {
+function setup({ lift = async () => ({ outcome: 'none' }), features = { events: true, eventEmails: true }, event = {}, docs = {}, sendResult = { status: 'sent', providerMessageId: 'm' } } = {}) {
   const db = makeFakeDb({
     'config/event': { name: 'Example Press Club' },
     'config/bootstrap': { staffEmails: ['staff@example.test'] },
@@ -36,7 +38,9 @@ function setup({ features = { events: true, eventEmails: true }, event = {}, doc
   const { send } = createEmailCore({ db, provider, getConfig, sleep: async () => {}, log });
   let clock = NOW;
   const auth = { async verifyIdToken(token) { return { uid: token, email: `${token}@example.test`, email_verified: true }; } };
-  const deps = { db, auth, getConfig, sendEmail: send, now: () => clock, log };
+  const lifted = [];
+  const getProvider = () => ({ async removeSuppression(...args) { lifted.push(args); return lift(); } });
+  const deps = { db, auth, getConfig, getProvider, sendEmail: send, now: () => clock, log };
   const call = async (create, req) => {
     const res = { statusCode: null, body: null, headers: {},
       set(name, value) { this.headers[name] = value; return this; },
@@ -48,7 +52,7 @@ function setup({ features = { events: true, eventEmails: true }, event = {}, doc
     return res;
   };
   const site = {
-    db, sent, logged,
+    db, sent, logged, lifted,
     at(ms) { clock = ms; },
     ask: (body = {}, ip = '203.0.113.5') => call(createRequestEventEmailsHandler, {
       method: 'POST', headers: { 'x-forwarded-for': ip }, body: { email: ADA, language: 'en', submissionKey: 'key-00000001', ...body },
@@ -265,7 +269,7 @@ test('staff read, export and delete, with no token in any answer', async () => {
   await site.ask({ email: 'waiting@example.org', submissionKey: 'key-00000003' });
   const list = await site.staff(createGetEventEmailListHandler);
   assert.deepEqual(list.body.subscribers.map(({ email, ...rest }) => [email, Object.keys(rest)]), [
-    ['zoe@example.org', ['id', 'confirmedAt']], [ADA, ['id', 'confirmedAt']],
+    ['zoe@example.org', ['id', 'confirmedAt', 'emailBlock']], [ADA, ['id', 'confirmedAt', 'emailBlock']],
   ]);
   const file = await site.staff(createExportEventEmailListHandler);
   assert.equal(file.body.csv, '\uFEFF"Email","Confirmed at (UTC)"\r\n"zoe@example.org","2027-01-10T12:00:00.000Z"\r\n"ada@example.org","2027-01-10T12:00:01.000Z"\r\n');
@@ -299,4 +303,93 @@ test('the sweep deletes old requests and limits, and nobody on the list', async 
   assert.ok(site.request() && await limits() > 0);
   await sweepEventEmailRequests({ db: site.db, now: () => NOW + REQUEST_TTL_MS + 1 });
   assert.deepEqual([site.request(), await limits(), site.person('on@example.org').email], [undefined, 0, 'on@example.org']);
+});
+
+test('the block that Postmark keeps goes only after the person confirms again', async () => {
+  const site = setup({ lift: async () => ({ outcome: 'removed' }) });
+  await site.db.collection(SUPPRESSIONS).doc(suppressionIdFor(ADA)).set({ via: 'provider' });
+  await site.ask();
+  await site.open('GET', site.link());
+  assert.deepEqual(site.lifted, [], 'neither the request nor opening the link lifts it');
+  assert.match((await site.open('POST', site.link())).body, /<h1>You are on the list<\/h1>/);
+  assert.deepEqual(site.lifted, [['news', ADA, { askedAt: NOW }]]);
+  assert.equal(site.person().emailBlock, null);
+  await site.open('POST', site.link());
+  assert.equal(site.lifted.length, 1, 'an old link lifts no later block');
+  const rows = (await site.db.collection('admin_logs').get()).docs.map((doc) => doc.data());
+  assert.deepEqual(rows.map(({ details }) => details), [{ suppression: 'removed' }, { provider: 'removed' }]);
+  assert.ok(!JSON.stringify(rows).includes(ADA));
+});
+
+test('a block that stays is said to the person, in their language, and to staff', async () => {
+  const site = setup({ lift: async () => ({ outcome: 'refused' }), event: { contentLanguages: { default: 'en', available: ['en', 'es'] } } });
+  await site.ask({ language: 'es' });
+  const waiting = (await site.open('GET', site.link())).body;
+  assert.ok(waiting.includes('<html lang="es">') && waiting.includes('Confirma tu dirección de correo') && waiting.includes('Quiero recibir correos'));
+  const page = (await site.open('POST', site.link())).body;
+  assert.match(page, /es posible que no recibas nuestros correos/);
+  assert.ok(!page.includes('<form'), 'trying again cannot help');
+  assert.match((await site.open('GET', site.link())).body, /es posible que no recibas nuestros correos/);
+  const list = await site.staff(createGetEventEmailListHandler);
+  assert.deepEqual(list.body.subscribers.map(({ email, emailBlock }) => [email, emailBlock]), [[ADA, 'refused']]);
+});
+
+test('without an answer from Postmark the person is on the list and can try again', async () => {
+  let answer = () => { throw new Error('offline'); };
+  const site = setup({ lift: async () => answer() });
+  await site.ask();
+  const page = (await site.open('POST', site.link())).body;
+  assert.match(page, /may not reach you yet/);
+  assert.match(page, /<button type="submit">Try again<\/button>/);
+  assert.equal(site.person().emailBlock, 'unknown');
+  await site.open('GET', site.link());
+  assert.equal(site.lifted.length, 1);
+  answer = () => ({ outcome: 'removed' });
+  assert.match((await site.open('POST', site.link())).body, /<h1>You are on the list<\/h1>/);
+  assert.equal(site.person().emailBlock, null);
+});
+
+test('an opt-out that Postmark reports takes the person off the list and out of the file', async () => {
+  const site = setup();
+  await site.join();
+  await site.db.collection('sent_emails').doc('row').set({ to: ADA, source: 'announcement', providerMessageId: 'pm-1' });
+  const provider = createPostmarkProvider({ env: { EMAIL_PROVIDER_API_KEY: 'token', EMAIL_WEBHOOK_BASIC_AUTH: 'hook:pass' } });
+  const body = {
+    RecordType: 'SubscriptionChange', MessageID: 'pm-1', Recipient: ADA, SuppressSending: true,
+    SuppressionReason: 'ManualSuppression', Origin: 'Recipient', ChangedAt: new Date(NOW + 1000).toISOString(),
+  };
+  const res = { status(code) { this.statusCode = code; return this; }, set() { return this; }, send() { return this; }, json() { return this; }, end() { return this; } };
+  await createDeliveryWebhookHandler({ db: site.db, provider, now: () => NOW + 2000, log: { error() {}, warn() {}, info() {} } })({
+    method: 'POST', rawBody: Buffer.from(JSON.stringify(body)), body,
+    headers: { authorization: `Basic ${Buffer.from('hook:pass').toString('base64')}` },
+  }, res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual((await site.staff(createGetEventEmailListHandler)).body.subscribers, []);
+  assert.equal((await site.staff(createExportEventEmailListHandler)).body.rowCount, 0);
+});
+
+test('trying again never undoes an unsubscribe made after the confirmation', async () => {
+  let answer;
+  const site = setup({ lift: async () => { if (!answer) throw new Error('offline'); return answer; } });
+  await site.join();
+  const retry = async () => (await site.open('POST', site.link(site.sent[0]))).body;
+  site.at(NOW + 5000);
+  await site.ask({ submissionKey: 'key-00000002' });
+  answer = { outcome: 'newer', at: NOW + 6000 };
+  // Nothing says that the person is off the list while they are still on it.
+  const { runTransaction } = site.db;
+  site.db.runTransaction = async () => { throw new Error('busy'); };
+  assert.match(await retry(), /Try again/);
+  site.db.runTransaction = runTransaction;
+  assert.ok(site.person());
+
+  assert.match(await retry(), /You are not on the list/);
+  assert.deepEqual(site.lifted.at(-1)[2], { askedAt: NOW }, 'measured from the confirmation, not from this press');
+  assert.deepEqual([site.person(), site.suppressed()], [undefined, true]);
+  assert.equal((await site.open('POST', site.link())).statusCode, 400, 'a request from before the unsubscribe is void');
+
+  site.at(NOW + 7000);
+  await site.ask({ submissionKey: 'key-00000003' });
+  answer = { outcome: 'removed' };
+  assert.match((await site.open('POST', site.link())).body, /<h1>You are on the list<\/h1>/, 'a new confirmation still works');
 });
