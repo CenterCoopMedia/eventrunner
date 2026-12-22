@@ -2318,7 +2318,7 @@ test('routeMeta: the front page of an organizer site describes the organizer, an
   assert.equal(data.url, res.sent.match(/<link rel="canonical" href="([^"]+)">/)[1]);
   // A site that runs only small events has no event days at all (ADR 0012).
   const noDays = await getRoute(routeHandler({ ...EVENTS_ON, event: { ...SITE_EVENT, days: [], tagline: '' } }, docs), '/');
-  assert.equal(noDays.sent.match(/<title>(.*?)<\/title>/)[1], SITE_EVENT.name);
+  assert.equal(noDays.sent.match(/<title>(.*?)<\/title>/)[1], 'Example Press Club');
   assert.equal(jsonLdOf(noDays)['@type'], 'Organization');
   assert.ok(!/startDate|endDate|undefined|Invalid Date/.test(noDays.sent));
   const off = await getRoute(routeHandler({ features: { schedule: true } }, docs), '/');
