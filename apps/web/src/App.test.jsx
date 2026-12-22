@@ -191,7 +191,8 @@ describe('app shell', () => {
         expect(panel).not.toHaveTextContent(/admin/i);
         expect(screen.getByRole('banner')).toBeInTheDocument();
         fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Partners', exact: true }));
-        expect(await screen.findByRole('heading', { name: 'Partners', exact: true })).toBeInTheDocument();
+        // The loading frame has this heading too, and the page then replaces it.
+        await waitFor(() => expect(screen.getByRole('heading', { name: 'Partners', exact: true })).toBeInTheDocument());
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       } finally {
         quiet.mockRestore();
