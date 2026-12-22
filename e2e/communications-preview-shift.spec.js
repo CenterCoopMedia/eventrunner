@@ -2,8 +2,11 @@
 // its fields (issues #2001 and #2012) or an audience is empty (issue #2009), on Slow 4G with the cache off, at desktop and
 // phone width. The page load is scored without recent input; the field
 // messages appear after a press, which the browser scores as input.
-import { test, expect } from './fixtures.mjs';
+import { editAsAgent, test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
+
+// Slow-network checks run on the built bundle, as visitors get the app.
+test.use({ bundled: true });
 
 function watchShift() {
   globalThis.__shift = { load: 0, input: 0 };
@@ -32,6 +35,7 @@ const SLOW_LOAD = { timeout: 90_000 };
 
 for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]]) {
   test(`an empty announcement preview names its fields without moving the page at ${name} width`, async ({ page, context }) => {
+    await editAsAgent(context);
     test.setTimeout(200_000);
     await page.setViewportSize(viewport);
     await signIn(page, ADMIN_EMAIL);
@@ -53,6 +57,7 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['pho
   });
 
   test(`the scheduled reminders page loads and previews without moving the page at ${name} width`, async ({ page, context }) => {
+    await editAsAgent(context);
     test.setTimeout(200_000);
     await page.setViewportSize(viewport);
     await signIn(page, ADMIN_EMAIL);
@@ -77,6 +82,7 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['pho
   });
 
   test(`the speaker reminder list loads and changes its filter without moving the page at ${name} width`, async ({ page, context }) => {
+    await editAsAgent(context);
     test.setTimeout(200_000);
     await page.setViewportSize(viewport);
     await signIn(page, ADMIN_EMAIL);
