@@ -76,10 +76,15 @@ function namedSlotOf(eventConfig, session) {
   return { title: values.session_title, time: values.session_time, room: values.session_room };
 }
 
+// A confirmation sent before the email dropped the date of an old full date
+// and time still names it. The same slot must not count as a changed one.
+const slotText = (value) => String(value ?? '').replace(/\d{4}-\d{2}-\d{2}T(\d{2}:\d{2})[^–]*/g, '$1');
+
 /** True when two named slots are the same title, time and room. */
 function sameNamedSlot(a, b) {
   if (!a || !b) return false;
-  return ['title', 'time', 'room'].every((key) => String(a[key] ?? '') === String(b[key] ?? ''));
+  return ['title', 'room'].every((key) => String(a[key] ?? '') === String(b[key] ?? ''))
+    && slotText(a.time) === slotText(b.time);
 }
 
 /**

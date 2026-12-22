@@ -175,12 +175,29 @@ test('cleanupDeletedMaterialFile: a stale delete event cannot remove a recreated
     bucket,
     materialId: 'm-file',
     deletedMaterial: {
-      sessionId: 's1', type: 'file', storagePath: 'session-materials/s1/old-object',
+      sessionId: 's1', type: 'file', storagePath: 'session-materials/s1/current-object',
       managedStorageObject: true,
     },
   });
   assert.deepEqual(result, { action: 'unchanged' });
   assert.deepEqual(bucket.deleted, []);
+});
+
+test('cleanupDeletedMaterialFile: a late delete event removes the old bytes when the upload was sent again', async () => {
+  const db = fakeDb({
+    'session_materials/m-file': {
+      sessionId: 's1', type: 'file', storagePath: 'session-materials/s1/current-object',
+    },
+  });
+  const bucket = fakeBucket();
+  const oldPath = 'session-materials/s1/old-object';
+  await cleanupDeletedMaterialFile({
+    db,
+    bucket,
+    materialId: 'm-file',
+    deletedMaterial: { sessionId: 's1', type: 'file', storagePath: oldPath, managedStorageObject: true },
+  });
+  assert.deepEqual(bucket.deleted.map(({ path }) => path), [oldPath]);
 });
 
 test('cleanupDeletedMaterialFile: refuses to delete outside the material session path', async () => {
