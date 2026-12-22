@@ -117,9 +117,18 @@ test('a person who unsubscribed leaves the list, and comes back only by a new co
 test('an unsubscribe removes a person whose opt-out was already recorded', async () => {
   const site = setup();
   await site.join();
-  await recordSuppression({ db: site.db, id: suppressionIdFor(ADA), via: 'link' });
+  await site.db.collection(SUPPRESSIONS).doc(suppressionIdFor(ADA)).set({ via: 'link' });
   await site.unsubscribe();
   assert.equal(site.person(), undefined);
+});
+
+test('recording an opt-out also ends a link that waits, so a confirmation at that moment cannot remove it', async () => {
+  const site = setup();
+  await site.ask();
+  const link = site.link();
+  await recordSuppression({ db: site.db, id: suppressionIdFor(ADA), via: 'provider' });
+  assert.equal((await site.open('POST', link)).statusCode, 400);
+  assert.deepEqual([site.person(), site.suppressed()], [undefined, true]);
 });
 
 test('a new address, a person on the list and a person who unsubscribed get the same answer and the same email', async () => {

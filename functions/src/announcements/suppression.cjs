@@ -128,20 +128,19 @@ async function readSuppressedIds(db, ids) {
 }
 
 /**
- * Record an opt-out. Idempotent: a repeat keeps the first time.
+ * Record an opt-out and take the address off the event email list (#2212), in
+ * one step: a confirmation at the same moment would otherwise find the request
+ * still there and remove this record. Idempotent: a repeat keeps the first time.
  * @param {{ db, id: string, via: string, sendId?: string|null, now?: () => number }} args
  */
 async function recordSuppression({ db, id, via, sendId = null, now = Date.now }) {
   const ref = db.collection(SUPPRESSIONS).doc(id);
-  try {
-    await ref.create({ scope: 'announcements', via, sendId, createdAt: new Date(now()) });
-    return { created: true };
-  } catch (err) {
-    if (err?.code === 6 || err?.code === 'already-exists' || /ALREADY_EXISTS/i.test(String(err?.message || ''))) {
-      return { created: false };
-    }
-    throw err;
-  }
+  return db.runTransaction(async (tx) => {
+    const created = !(await tx.get(ref)).exists;
+    if (created) tx.set(ref, { scope: 'announcements', via, sendId, createdAt: new Date(now()) });
+    for (const name of [SUBSCRIBERS, SUBSCRIBER_REQUESTS]) tx.delete(db.collection(name).doc(id));
+    return { created };
+  });
 }
 
 async function takeRateLimitSlot({ db, ipHash, now = Date.now }) {
@@ -293,7 +292,6 @@ function createEmailUnsubscribeHandler({ db, getConfig, now = Date.now, log = co
       const oneClick = req.body && typeof req.body === 'object' && req.body['List-Unsubscribe'] === 'One-Click';
       const via = oneClick ? 'one-click' : 'link';
       const recorded = await recordSuppression({ db, id: rid, via, sendId, now });
-      await Promise.all([SUBSCRIBERS, SUBSCRIBER_REQUESTS].map((name) => db.collection(name).doc(rid).delete()));
       if (recorded.created) {
         await logAdminAction({
           db,
