@@ -2311,3 +2311,17 @@ test('a small event address is checked and used once', async () => {
   assert.equal(again.statusCode, 409);
   assert.equal(again.body.error.message, 'slug: another event already uses "records-requests"');
 });
+
+test('deleting a small event deletes its meeting link in the same transaction', async () => {
+  const db = makeFakeDb({
+    'cmsEvents/records-requests': { ...WEBINAR, visible: true },
+    'event_private/records-requests': { joinUrl: 'https://example.org/meet', joinNotes: null, revision: 1 },
+    'event_private/other': { joinUrl: 'https://example.org/other', joinNotes: null, revision: 1 },
+  });
+  const res = await saveEvent(createCmsDeleteContentHandler, db, 'records-requests');
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(db.read('cmsEvents', 'records-requests'), undefined);
+  assert.equal(db.read('event_private', 'records-requests'), undefined);
+  assert.ok(db.read('event_private', 'other'));
+  assert.equal(db.commitCount, 0, 'one transaction, not a write batch');
+});

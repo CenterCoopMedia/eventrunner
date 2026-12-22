@@ -120,6 +120,7 @@
   "saveAnnouncement": "./src/admin/announcements.cjs",
   "saveChangeRequestNoticeSettings": "./src/admin/changeRequests.cjs",
   "saveChangeRequestOutcome": "./src/admin/changeRequests.cjs",
+  "saveEventMeeting": "./src/events/meeting.cjs",
   "saveLiveUpdate": "./src/admin/liveUpdates.cjs",
   "saveOwnCustomBadges": "./src/admin/customBadges.cjs",
   "saveOwnSpeakerLogistics": "./src/speakers/profileSteps.cjs",

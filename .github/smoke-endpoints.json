@@ -18,6 +18,7 @@
     "cmsSetSiteLaunch",
     "cmsSaveUpdate",
     "cmsDeleteUpdate",
+    "saveEventMeeting",
     "ownOrganizationProfile",
     "organizationRepresentatives",
     "updateEventConfig",

@@ -58,6 +58,7 @@ const {
   smallEventSlugError,
   validateSmallEventFields,
 } = require('shared/smallEvent');
+const { EVENT_PRIVATE } = require('../events/meeting.cjs');
 const { hasRichTextContent } = require('shared/richTextContent');
 const { readOrganizationAccess, removeOrganizationAccess } = require('./organizationRepresentatives.cjs');
 const { sanitizeRichTextFields, sanitizeRichTextHtml } = require('./richText.cjs');
@@ -967,7 +968,8 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, now = Date.now, lo
     //
     // An organization takes its representatives' access and its queued
     // edit with it, in the same transaction (issue #334): a new
-    // organization at the same address must not inherit either.
+    // organization at the same address must not inherit either. A small
+    // event takes its meeting link with it for the same reason.
     const deletion = { db, collection: target.collection, docId: target.docId };
     let paths;
     try {
@@ -1002,6 +1004,12 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, now = Date.now, lo
             db, tx, organizationId: target.docId, access, actor, at: new Date(now()),
           });
           return { ...deleted, removedRepresentatives: access.grants.length, removedQueuedEdit: access.request.exists };
+        });
+      } else if (target.collection === SMALL_EVENTS_COLLECTION) {
+        paths = await db.runTransaction(async (tx) => {
+          const deleted = await deleteBoth({ ...deletion, tx });
+          tx.delete(db.collection(EVENT_PRIVATE).doc(target.docId));
+          return deleted;
         });
       } else {
         paths = await deleteBoth(deletion);
