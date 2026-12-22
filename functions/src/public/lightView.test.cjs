@@ -116,6 +116,9 @@ test('two rooms with one name each give their floor once', async () => {
   const html = await htmlOf(data);
   assert.ok(html.includes('EDT<br>Studio, Floor 3<'), html);
   assert.doesNotMatch(html, /Floor 3, Floor 3/);
+  data['cmsSchedule/keynote'].location = 'Room 101';
+  data['config/event'].venue.places[1].floor = '1';
+  assert.ok((await htmlOf(data)).includes('EDT<br>Room 101, 1<'));
 });
 
 test('a cancelled session stays on the page and says so in words', async () => {

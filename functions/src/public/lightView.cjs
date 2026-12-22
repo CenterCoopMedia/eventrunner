@@ -324,7 +324,7 @@ function scheduleHtml({ event, sessions, speakers, language, locale, t }) {
     const room = sessionRoom(event, session);
     const details = [
       room,
-      place?.floor && !room.includes(place.floor) ? place.floor : '',
+      place?.floor && !room.endsWith(`, ${place.floor.trim()}`) ? place.floor : '',
       tracks.has(letter) ? `${letter} · ${tracks.get(letter)}` : '',
     ].filter(Boolean).join(', ');
     const people = (Array.isArray(session.speakerIds) ? session.speakerIds : []).map((id) => names.get(id)).filter(Boolean).join(', ');
