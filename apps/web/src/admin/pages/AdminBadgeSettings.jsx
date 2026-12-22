@@ -221,7 +221,6 @@ export default function AdminBadgeSettings() {
           setCategories((current) => (current === sent ? prior : current));
         },
       });
-      showToast('Badges saved.', { announce: false });
     } catch (err) {
       if (edit.capture(err)) return;
       if (captureUnconfirmed(err)) return;

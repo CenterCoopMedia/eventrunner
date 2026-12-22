@@ -1109,7 +1109,7 @@ describe('publishing the theme', () => {
     expect(theme.logos).toEqual({ primary: 'branding/new.svg' });
     // The admin colours travel too, the brand default said outright.
     expect(theme.adminScheme).toBe('brand');
-    expect(await screen.findByText('Published. The public site shows the new style now.')).toBeInTheDocument();
+    expect(await screen.findByText('Published. The new style is live.')).toBeInTheDocument();
   });
 
   it('posts the header logo choice and footer switch only once chosen, issue 1167', async () => {
@@ -1348,7 +1348,7 @@ describe('publishing the theme', () => {
     fireEvent.change(getByLabelText('Main brand color'), { target: { value: hex('00aa55') } });
     expect(screen.getByText('Live with unpublished changes')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
-    await screen.findByText('Published. The public site shows the new style now.');
+    await screen.findByText('Published. The new style is live.');
     expect(screen.getByText('Live')).toBeInTheDocument();
 
     const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
@@ -1356,6 +1356,32 @@ describe('publishing the theme', () => {
     expect(screen.getByText('Live')).toBeInTheDocument();
     fireEvent.change(getByLabelText('Main brand color'), { target: { value: hex('aabbcc') } });
     expect(screen.getByText('Live with unpublished changes')).toBeInTheDocument();
+  });
+
+  it('puts the earlier theme back with Undo, checked against the published one', async () => {
+    await renderBranding(PRESET_THEME);
+    fetch.mockResolvedValue(okResponse({ docPath: 'config/theme' }));
+    fireEvent.change(getByLabelText('Main brand color'), { target: { value: hex('00aa55') } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    const undo = await screen.findByRole('button', { name: 'Undo publish' });
+    fireEvent.click(undo);
+    fireEvent.click(undo);
+    expect(await screen.findByText('Undone. The earlier style is live again.')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const [publish, back] = fetch.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(back).toEqual({ theme: PRESET_THEME, expected: publish.theme });
+    expect(getByLabelText('Main brand color')).toHaveValue(hex('1a3a6e'));
+    expect(screen.getByText('Live')).toBeInTheDocument();
+  });
+
+  it('takes Undo away once the form is edited again', async () => {
+    await renderBranding(PRESET_THEME);
+    fetch.mockResolvedValue(okResponse({ docPath: 'config/theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await screen.findByRole('button', { name: 'Undo publish' });
+    fireEvent.change(getByLabelText('Logo description'), { target: { value: 'My description' } });
+    expect(screen.queryByRole('button', { name: 'Undo publish' })).toBeNull();
+    expect(screen.getByText('Published. The new style is live.')).toBeInTheDocument();
   });
 
   // Issue #24: each slot is an ImagePicker over the branding/ namespace. The

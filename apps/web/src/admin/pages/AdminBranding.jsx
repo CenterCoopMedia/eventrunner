@@ -68,9 +68,10 @@ import {
   resolveThemePalettes,
 } from 'shared/theme';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
-import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import SavedUndo from '../savedUndo.jsx';
+import '../components/settingsLayout.css';
 import { useAdminPages } from '../useAdminPages.js';
 import { useAdminContent } from '../useAdminContent.js';
 import HomeHeroImageEditor from '../components/HomeHeroImageEditor.jsx';
@@ -112,7 +113,6 @@ import {
   FieldError,
   Notice,
   Panel,
-  SaveStatus,
   SelectField,
   ServerErrorSummary,
   TextField,
@@ -624,6 +624,9 @@ function brandingTaskForField(field) {
   return 'advanced';
 }
 
+const PUBLISHED = 'Published. The new style is live.';
+const UNDONE = 'Undone. The earlier style is live again.';
+
 export default function AdminBranding() {
   const { theme, publicTheme, sources, eventConfig } = useEventConfig();
   // The stored config/theme alone, not merged with the build snapshot: what
@@ -640,7 +643,6 @@ export default function AdminBranding() {
   const call = useAdminApi();
   const { rows: pageRows, ready: pagesReady } = useAdminPages();
   const { rows: contentRows, ready: contentReady } = useAdminContent();
-  const { showToast } = useToast();
 
   const [form, setForm] = useState(() => toForm(theme));
   // The headlines the highlighted words mark: the homepage's (its published
@@ -661,6 +663,12 @@ export default function AdminBranding() {
   const [heroEdit, setHeroEdit] = useState({ dirty: false, busy: false });
   const leaveGuard = useUnsavedNavigation(heroEdit.dirty || heroEdit.busy, { blocked: saving || heroEdit.busy });
   const [status, setStatus] = useState('');
+  // The last publish, with its Undo. An edit after it takes the Undo away.
+  const [outcome, setOutcome] = useState(null);
+  const [undoing, setUndoing] = useState(false);
+  const publishCount = useRef(0);
+  const latest = useRef({ form, storedTheme });
+  useEffect(() => { latest.current = { form, storedTheme }; }, [form, storedTheme]);
   const [activeTask, setActiveTask] = useState('identity');
   // Bumped by Play the movement again: the preview remounts and replays.
   const [previewReplay, setPreviewReplay] = useState(0);
@@ -700,6 +708,7 @@ export default function AdminBranding() {
     committedBrand.current = next.brandColor;
     setForm(next);
     setError(null);
+    return next;
   }, []);
 
   // Adopt the runtime doc once CONFIG/THEME itself arrives, then leave the
@@ -823,9 +832,10 @@ export default function AdminBranding() {
   }
 
   async function publish() {
-    if (!beginSave(true)) return;
+    if (undoing || !beginSave(true)) return;
     setError(null);
     setStatus('');
+    setOutcome(null);
     // Enter in the brand field submits without a blur, so a pending brand
     // colour is committed here before the theme is sent.
     let theme = candidate;
@@ -841,8 +851,15 @@ export default function AdminBranding() {
       await call('updateTheme', { theme, ...(expected ? { expected } : {}) });
       setPublished({ previous: storedTheme, doc: theme });
       adoptTheme(theme);
-      setStatus('Published. The public site shows the new style now.');
-      showToast('Theme published.');
+      publishCount.current += 1;
+      setOutcome({
+        key: publishCount.current,
+        form: committed,
+        edited: PUBLISHED,
+        // No Undo to an unset theme, or to one Publish would refuse.
+        undo: expected && findThemeContrastFailures(expected).length === 0
+          ? () => undoPublish({ sent: theme, sentForm: committed, prior: expected }) : undefined,
+      });
     } catch (err) {
       // A wait message from Discard no longer holds once the publish stops.
       setStatus('');
@@ -854,15 +871,38 @@ export default function AdminBranding() {
     }
   }
 
+  // The server refuses this whole when someone else changed the same field
+  // after the publish, and keeps their changes to other fields.
+  async function undoPublish({ sent, sentForm, prior }) {
+    const previous = latest.current.storedTheme;
+    setUndoing(true);
+    try {
+      await call('updateTheme', { theme: prior, expected: sent });
+    } finally {
+      setUndoing(false);
+    }
+    adoptTheme(prior);
+    if (latest.current.form !== sentForm) {
+      // An edit typed while the Undo ran stays on screen.
+      setOutcome(null);
+      setStatus(UNDONE);
+      return;
+    }
+    const restored = reseedFromTheme(prior);
+    setPublished({ previous, doc: toThemeDoc(restored) });
+    setOutcome((current) => (current ? { ...current, form: restored, edited: UNDONE } : current));
+  }
+
   // Theme fields only: the homepage image editor on this page keeps its own
   // changes and its own Save.
   function revert() {
     // A publish in flight finishes first; discarding under it would mix the
     // two, so the action says why it waits instead of doing nothing.
-    if (saving) {
-      setStatus('The theme is still publishing. Discard your theme changes once it finishes.');
+    if (saving || undoing) {
+      setStatus(`The theme is still ${saving ? 'publishing' : 'being undone'}. Discard your theme changes once it finishes.`);
       return;
     }
+    setOutcome(null);
     reseedFromTheme(liveTheme);
     adoptTheme(acknowledged ?? storedTheme);
     setStatus('Theme changes discarded. The form shows the published theme.');
@@ -889,7 +929,7 @@ export default function AdminBranding() {
         )}
         // One filled action; Discard sits in the more menu (direction: page anatomy).
         actions={
-          <button type="submit" className={primaryButtonClass} disabled={saving || unconfirmedSave}>
+          <button type="submit" className={primaryButtonClass} disabled={saving || undoing || unconfirmedSave}>
             <BusyLabel busy={saving} pending="Publishing the theme…">Publish the theme</BusyLabel>
           </button>
         }
@@ -907,7 +947,12 @@ export default function AdminBranding() {
         onDiscardMine={() => { reseedFromTheme(theme); adoptTheme(storedTheme); }}
       />
       <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The theme was not published" />
-      {status ? <SaveStatus message={status} /> : null}
+      {/* One sentence from the first frame, so a result never moves the page. */}
+      <p className="admin-settings-status admin-settings-status--undo" role="status">
+        {outcome?.form === form ? (
+          <SavedUndo key={outcome.key} inline label="Undo publish" message={PUBLISHED} undo={outcome.undo} undone={UNDONE} />
+        ) : <span>{status || outcome?.edited || 'Publishing changes the look of the public site at once.'}</span>}
+      </p>
       {contrastFailures.length > 0 ? (
         <Notice
           tone="caution"
