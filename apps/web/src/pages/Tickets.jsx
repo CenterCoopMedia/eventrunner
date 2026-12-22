@@ -676,7 +676,7 @@ export default function Tickets() {
         {step.slug === 'tickets' ? null : buyer}
         <div className="grid items-start gap-sm sm:gap-lg lg:grid-cols-[minmax(14rem,18rem)_minmax(0,1fr)]">
           <StepList steps={steps} current={current} hrefFor={hrefFor} wide={wide} label="Ticket purchase steps" />
-          <section className="min-w-0 space-y-xs sm:space-y-md" aria-labelledby="ticket-step-heading">
+          <section className="ticket-step min-w-0" aria-labelledby="ticket-step-heading">
             <StepHeading index={current} total={steps.length} title={step.heading} headingRef={headingRef} headingId="ticket-step-heading" />
             {formNotice ? <p role="status" className={noteClass}>{formNotice}</p> : null}
             <form ref={formRef} className="space-y-lg" noValidate onSubmit={(event) => { event.preventDefault(); if (review) pay(); else goNext(); }}>

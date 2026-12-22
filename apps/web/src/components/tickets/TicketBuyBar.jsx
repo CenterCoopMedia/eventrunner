@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { observeSize } from '../../lib/observeSize.js';
-import './ticketBuyBar.css';
+import './ticketStep.css';
 
 // The total and the next step in one row. Large text or a narrow screen wraps
 // it, and the page keeps its measured height free.

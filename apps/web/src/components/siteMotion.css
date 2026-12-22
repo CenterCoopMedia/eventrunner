@@ -20,7 +20,7 @@
   }
   /* The page settles in when it opens. It starts visible. The end state is
      not held: a held transform would tie a fixed bar inside the page to the
-     page instead of the screen (tickets/ticketBuyBar.css). */
+     page instead of the screen (tickets/ticketStep.css). */
   [data-movement] #main-content {
     animation: page-settle var(--motion-signature) var(--motion-settle) backwards;
   }

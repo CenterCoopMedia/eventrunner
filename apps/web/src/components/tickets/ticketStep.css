@@ -1,4 +1,22 @@
-/* The buy bar (#1738): the total and the next step in one row. It ends the
+/* The ticket step (#1738). Its rules live here and not in utility classes, so
+   they load with the ticket page and add nothing to the first download. */
+.ticket-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+}
+
+@media (width >= 40rem) {
+  .ticket-step {
+    gap: var(--space-md);
+  }
+}
+
+.ticket-types > li:first-child {
+  padding-top: var(--space-sm);
+}
+
+/* The buy bar: the total and the next step in one row. It ends the
    ticket step on a wide screen and stays at the bottom of a phone screen. A
    very short viewport (a phone on its side, or deep zoom) keeps it in the
    page, where it cannot cover the tickets. */
@@ -34,7 +52,24 @@
   flex: 1 1 5rem;
 }
 
+.ticket-type-head > :last-child {
+  flex: none;
+}
+
+.ticket-quantity > p {
+  max-width: 10rem;
+  text-align: end;
+}
+
+.ticket-counter > span {
+  min-width: 2rem;
+}
+
 .ticket-counter > button {
+  flex: none;
+  padding-inline: 0;
+  font-size: var(--text-h3);
+  line-height: 1;
   min-width: 44px;
   min-height: 44px;
 }

@@ -29,7 +29,7 @@ function TicketType({ type, catalog, timezone, eventYear, heading: Heading, cont
             <PriceWithRegular unitAmount={type.unitAmount} regularAmount={type.regularAmount} currency={catalog.currency} />
           </p>
         </div>
-        {control ?? (type.available ? null : <p className="flex-none font-semibold">{soldOut ? 'Sold out' : 'Unavailable'}</p>)}
+        {control ?? (type.available ? null : <p className="font-semibold">{soldOut ? 'Sold out' : 'Unavailable'}</p>)}
       </div>
       {type.description ? <p className="wrap-anywhere whitespace-pre-line">{type.description}</p> : null}
       {type.emailEndings?.length ? <p>Only for attendee email addresses ending in {emailEndingsText(type.emailEndings)}.</p> : null}
@@ -52,7 +52,7 @@ export default function TicketTypeList({ catalog, timezone, eventYear, renderCon
         <div key={group}>
           {group ? <h3 className="wrap-anywhere border-b-hairline border-rule-strong pb-xs font-heading text-h3 font-semibold">{group}</h3> : null}
           {/* The space above the first row is smaller: a heading, with its own space, comes before it. */}
-          <ul className="[&>li:first-child]:pt-sm">
+          <ul className="ticket-types">
             {members.map((type) => (
               <TicketType key={type.id} type={type} catalog={catalog} timezone={timezone} eventYear={eventYear} heading={group ? 'h4' : 'h3'} control={renderControl?.(type)} />
             ))}
