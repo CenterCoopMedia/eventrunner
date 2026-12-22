@@ -1,1 +1,1 @@
-export { EMAIL_DESIGNS, validateEmailDesign } from './emailDesign.cjs';
+export { EMAIL_DESIGNS, EMAIL_OVERRIDE_KEYS, validateEmailDesign } from './emailDesign.cjs';

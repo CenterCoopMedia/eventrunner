@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const { createEmailDesignSampleHandler, internals } = require('./emailDesign.cjs');
 const { createEmailCore } = require('../email/send.cjs');
 const { resetTemplateCacheForTest } = require('../email/templates.cjs');
+const { rgbToHex } = require('shared/theme');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
 const OPERATOR = 'operator@example.org';
@@ -13,8 +14,9 @@ const STAFF = 'staff@example.org';
 const NOW = Date.parse('2026-12-22T12:10:00Z');
 const QUIET = { error() {}, warn() {}, info() {} };
 const KEY = 'click-0001';
+const PLUM = rgbToHex([122, 31, 92]);
 
-function setup({ languages, seed = {}, provider } = {}) {
+function setup({ languages, seed = {}, provider, files = {} } = {}) {
   resetTemplateCacheForTest();
   const event = {
     name: 'Example Press Club', timezone: 'America/New_York', historicalDemo: false,
@@ -26,13 +28,14 @@ function setup({ languages, seed = {}, provider } = {}) {
   // The saved design is `ticket`: a sample must show the one that was asked for.
   const getConfig = async () => ({
     event, features: {}, theme: null, email: { design: 'ticket' }, bootstrap: { adminEmails: [OPERATOR], staffEmails: [STAFF] },
-    providers: {}, tierA: { publicUrl: 'https://club.example.org' },
+    providers: {}, tierA: { publicUrl: 'https://club.example.org', storageBucket: 'club.appspot.com' },
   });
   const sent = [];
   const send = provider ?? (async (message) => { sent.push(message); return { providerMessageId: `m${sent.length}`, status: 'sent' }; });
   const core = createEmailCore({ db, getConfig, provider: { name: 'fake', send }, log: QUIET });
   const handler = createEmailDesignSampleHandler({
     db, getConfig, sendEmail: core.send, now: () => NOW, log: QUIET,
+    getBucket: () => ({ file: (name) => ({ download: async () => [Buffer.from(JSON.stringify(files[name]))] }) }),
     auth: { verifyIdToken: async (token) => ({ uid: token, email: `${token}@example.org`, email_verified: true }) },
   });
   const call = async (body, token = 'staff') => {
@@ -49,7 +52,7 @@ test('every sample renders in every design and in the present look, with nothing
     for (const language of ['en', 'es']) {
       const seen = new Set();
       for (const design of [null, 'color', 'ticket']) {
-        const { code, body } = await call({ action: 'preview', sample, language, design });
+        const { code, body } = await call({ action: 'preview', sample, language, email: design && { design } });
         assert.equal(code, 200, `${sample} ${design}`);
         assert.ok(body.subject);
         assert.match(body.html, new RegExp(`<html lang="${language}">`), `${sample} ${language}`);
@@ -64,25 +67,42 @@ test('every sample renders in every design and in the present look, with nothing
 
 test('a preview is for staff, and sends nothing', async () => {
   const { call, sent } = setup();
-  assert.equal((await call({ action: 'preview', sample: 'order', design: 'color' }, 'attendee')).code, 403);
-  assert.equal((await call({ action: 'preview', sample: 'order', design: 'color' })).code, 200);
-  for (const bad of [{ action: 'send' }, { design: 'other' }, { design: undefined }, { sample: 'toString' }, { action: 'test' }]) {
-    assert.equal((await call({ action: 'preview', sample: 'order', design: 'color', ...bad })).code, 400);
+  assert.equal((await call({ action: 'preview', sample: 'order', email: { design: 'color' } }, 'attendee')).code, 403);
+  assert.equal((await call({ action: 'preview', sample: 'order', email: { design: 'color' } })).code, 200);
+  for (const bad of [{ action: 'send' }, { email: { design: 'other' } }, { email: undefined }, { email: { design: 'color', logo: 'speakers/a.png' } }, { sample: 'toString' }, { action: 'test' }]) {
+    assert.equal((await call({ action: 'preview', sample: 'order', email: { design: 'color' }, ...bad })).code, 400);
   }
   assert.equal(sent.length, 0);
 });
 
+test('a preview shows the unsaved header picture and colors, and says when no picture is ready', async () => {
+  const headerImage = 'cms-images/abc123/room.jpg';
+  const files = { 'cms-images/abc123/_sizes/manifest.json': {
+    status: 'ready', source: headerImage, sourceGeneration: '1', width: 2000, height: 1000, sizes: [],
+    emailPicture: { path: 'cms-images/abc123/_sizes/1/email.jpg', width: 1200, height: 600 },
+  } };
+  const body = { action: 'preview', sample: 'announcement', email: { design: 'picture', headerImage, alt: 'A full room', buttonColor: PLUM } };
+  const ready = (await setup({ files }).call(body)).body;
+  assert.match(ready.html, /<img src="[^"]*email\.jpg[^"]*" alt="A full room"/);
+  assert.match(ready.html, new RegExp(PLUM));
+  assert.equal(ready.look.picture.button.ground, PLUM);
+  assert.equal(ready.found.picture, true);
+  const missing = (await setup().call(body)).body;
+  assert.equal(missing.found.picture, false);
+  assert.doesNotMatch(missing.html, /A full room/);
+});
+
 test('a preview of saved wording that has no footer is the email that is sent', async () => {
   const { call, sent } = setup({ seed: { 'email_templates/auth.otp': { subject: 'Your code', html: '<p>{{code}}</p>', text: '{{code}}' } } });
-  const { body } = await call({ action: 'preview', sample: 'code', design: 'color' });
+  const { body } = await call({ action: 'preview', sample: 'code', email: { design: 'color' } });
   assert.match(body.html, /1 Main St/);
-  await call({ action: 'test', sample: 'code', design: 'color', submissionKey: KEY });
+  await call({ action: 'test', sample: 'code', email: { design: 'color' }, submissionKey: KEY });
   assert.equal(sent[0].html, body.html);
 });
 
 test('a test goes once to the signed-in organizer, whatever address the request names', async () => {
   const { call, sent, db } = setup();
-  const body = { action: 'test', sample: 'signup', design: 'color', submissionKey: KEY, to: 'someone@example.org', email: 'someone@example.org' };
+  const body = { action: 'test', sample: 'signup', email: { design: 'color' }, submissionKey: KEY, to: 'someone@example.org', recipient: 'someone@example.org' };
   const answers = await Promise.all([call(body), call(body)]);
   answers.push(await call(body));
   assert.equal(sent.length, 1);
@@ -97,7 +117,7 @@ test('a test goes once to the signed-in organizer, whatever address the request 
 
 test('a send that may have arrived is not called a failure, also when the same request comes again', async () => {
   const { call } = setup({ provider: async () => { throw new Error('connection lost'); } });
-  const body = { action: 'test', sample: 'code', design: 'color', submissionKey: KEY };
+  const body = { action: 'test', sample: 'code', email: { design: 'color' }, submissionKey: KEY };
   for (const { code, body: answer } of [await call(body), await call(body)]) {
     assert.equal(code, 409);
     assert.equal(answer.error.code, 'send-uncertain');
@@ -106,7 +126,7 @@ test('a send that may have arrived is not called a failure, also when the same r
 
 test('a refused test says so, also when the same request comes again', async () => {
   const { call } = setup({ provider: async () => ({ providerMessageId: null, status: 'failed', error: 'refused' }) });
-  const body = { action: 'test', sample: 'code', design: 'color', submissionKey: KEY };
+  const body = { action: 'test', sample: 'code', email: { design: 'color' }, submissionKey: KEY };
   assert.equal((await call(body)).code, 502);
   assert.equal((await call(body)).code, 502);
 });

@@ -162,7 +162,18 @@ Choose how the emails from your site look. Pick one of three designs by its pict
 - **Picture header** puts a picture above the title. An email with no picture uses the color header.
 - **Detail card** puts the details on a white card, on a page tinted with your color.
 
-Everyone on the event team can use this screen. **Announcements** has a link to it. The emails take the colors, the fonts and the logo of your site, and change when the site changes. The words stay the same, including any wording you saved before. A sign-in code email stays short and takes only the logo and the colors.
+Everyone on the event team can use this screen. **Announcements** has a link to it. The emails take the colors, the fonts and the logo of your site, and change when the site changes, unless you set your own here. The words stay the same, including any wording you saved before. A sign-in code email stays short and takes only the logo and the colors.
+
+**Adjust for email only.** You can change the look of your emails and leave your site as it is. A field that you leave blank follows your site.
+
+- **Header picture** shows with the picture header. Blank means the picture at the top of your home page. An email about an event with its own picture shows that one. The picture appears at most half as high as it is wide, cut around its middle. Write a description for people whose mail app does not show pictures.
+- **Main color** and **Button color**. A color that is too light for its text gets darker in the email.
+- **Title font** and **Text font**. Many mail apps cannot load a font and show a similar one.
+- **Logo**. Choose a PNG, JPEG or WebP image from the media library.
+
+**Use the look of your site** clears all of these. Save the design to use the change.
+
+You write the words of an email where you send it: in **Announcements**, or in **Scheduled reminders**.
 
 **Preview.** Choose an email, then **Phone** or **Laptop**. On a site in English and Spanish, choose the language too. The people, the order and the event in the preview are made up.
 

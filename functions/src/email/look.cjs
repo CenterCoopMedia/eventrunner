@@ -31,6 +31,7 @@ const TINT_CONTRAST = 1.08;
 
 const isRgb = (rgb) => Array.isArray(rgb);
 const brightness = ([r, g, b]) => (r * 299 + g * 587 + b * 114) / 1000;
+const takesWhite = (rgb) => contrastRatio(rgb, WHITE) >= TEXT_CONTRAST;
 const mix = (from, to, share) => from.map((channel, i) => Math.round(channel + (to[i] - channel) * share));
 
 /** The first candidate that reads on the ground, else black or white. One of those two always holds 4.5:1. */
@@ -38,8 +39,27 @@ function textOn(ground, candidates = []) {
   return [...candidates, WHITE].filter(isRgb).find((rgb) => contrastRatio(rgb, ground) >= TEXT_CONTRAST) ?? BLACK;
 }
 
-/** @param {object|null|undefined} theme config/theme */
-function emailLook(theme) {
+/** The color, or a darker one of the same hue that takes white text and stays readable when a mail app forces a dark mode. */
+function readableGround(rgb) {
+  if (takesWhite(rgb) || brightness(rgb) >= LIGHT_GROUND) return rgb;
+  return darkEnough(rgb);
+}
+
+/** The color, darkened as little as it needs to take white text, or to be read on white. */
+function darkEnough(rgb) {
+  for (let share = 0; share < 1; share += 0.02) {
+    const shade = mix(rgb, BLACK, share);
+    if (takesWhite(shade)) return shade;
+  }
+  return BLACK;
+}
+
+/**
+ * @param {object|null|undefined} theme config/theme
+ * @param {object|null} [email] config/email, whose colors and fonts replace
+ *   the site's in email only (shared/emailDesign)
+ */
+function emailLook(theme, email) {
   const palettes = resolveThemePalettes(theme);
   const mode = resolveMode(theme?.mode, false);
   const palette = palettes[mode];
@@ -48,14 +68,14 @@ function emailLook(theme) {
     .sort((a, b) => relativeLuminance(a) - relativeLuminance(b));
   const ink = textOn(WHITE, [grounds[0]]);
   // The brand color as the site shows it, and the one that reads on white.
-  const brand = palette.primary ?? ink;
-  const solid = textOn(WHITE, [brand, palette.primaryDark, other.primary, other.primaryDark, ink]);
-  const accent = palette.accent ?? brand;
+  const own = email?.brandColor ? hexToRgb(email.brandColor) : null;
+  const brand = own ?? palette.primary ?? ink;
+  const solid = own ? darkEnough(own) : textOn(WHITE, [brand, palette.primaryDark, other.primary, other.primaryDark, ink]);
+  const accent = (own ? null : palette.accent) ?? brand;
   const tint = [palettes.light.surface, palettes.light.surfaceAlt].filter(isRgb)
     .find((rgb) => relativeLuminance(rgb) >= 0.75 && contrastRatio(rgb, WHITE) >= TINT_CONTRAST)
     ?? [0.1, 0.2, 0.35, 0.5].map((share) => mix(WHITE, brand, share)).find((rgb) => contrastRatio(rgb, WHITE) >= TINT_CONTRAST)
     ?? mix(WHITE, ink, 0.08);
-  const takesWhite = (rgb) => contrastRatio(rgb, WHITE) >= TEXT_CONTRAST;
   const band = takesWhite(brand) || brightness(brand) >= LIGHT_GROUND ? brand : solid;
 
   /** The colors of text on one ground. */
@@ -66,7 +86,11 @@ function emailLook(theme) {
     muted: textOn(ground, [mix(ink, ground, 0.3), ink]),
   });
   const block = (ground, lead) => ({ ground, text: textOn(ground, [ink]), lead: textOn(ground, lead) });
-  const button = (ground) => ({ ground, text: WHITE });
+  const chosenButton = email?.buttonColor ? readableGround(hexToRgb(email.buttonColor)) : null;
+  const button = (site) => {
+    const ground = chosenButton ?? site;
+    return { ground, text: textOn(ground, [WHITE, ink]) };
+  };
 
   const looks = {
     color: {
@@ -98,7 +122,8 @@ function emailLook(theme) {
       foot: on(tint),
     },
   };
-  const roles = resolveFontRoles(theme);
+  const site = resolveFontRoles(theme);
+  const roles = { heading: email?.headingFont ?? site.heading, body: email?.bodyFont ?? site.body };
   return {
     brand: rgbToHex(brand),
     canvas: rgbToHex(mix(tint, ink, 0.06)),

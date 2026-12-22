@@ -61,6 +61,9 @@ function imagePlacements(collection, id, doc) {
       } else if (id === 'organizer') {
         // The organizer's name describes its logo.
         add(['logo']);
+      } else if (id === 'email') {
+        add(['headerImage'], 'alt');
+        add(['logo']);
       }
       break;
   }

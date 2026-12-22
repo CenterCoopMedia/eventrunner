@@ -15,6 +15,7 @@ const {
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 const { createSavePageHandler } = require('../cms/pages.cjs');
 const { writeDraft, logAdminAction } = require('../cms/store.cjs');
+const { rgbToHex } = require('shared/theme');
 const { resolveLegacyColors, THEME_COLOR_KEYS } = require('shared/theme');
 
 // ---------------------------------------------------------------- fixtures
@@ -1834,12 +1835,19 @@ test('staff save the email design; another value and a stale editor are refused'
     return res.statusCode;
   };
   assert.equal(await save({ email: { design: 'other' } }), 400);
-  assert.equal(await save({ email: { design: 'color', extra: 1 } }), 400);
+  for (const wrong of [{ extra: 1 }, { buttonColor: 'red' }, { headingFont: 'comic' }, { logo: 'branding/logo.svg' }, { headerImage: 'cms-images/abc/room.jpg' }, { alt: 'No picture' }]) {
+    assert.equal(await save({ email: { design: 'color', ...wrong } }), 400, JSON.stringify(wrong));
+  }
   assert.equal(deps.db.docs.get('config/email'), undefined);
   assert.equal(await save({ email: { design: 'picture' }, expected: {} }, { token: 'staff-token' }), 200);
   assert.equal(deps.db.docs.get('config/email').design, 'picture');
   assert.equal(await save({ email: { design: 'ticket' }, expected: {} }), 409);
-  assert.equal(await save({ email: { design: 'ticket' }, expected: { design: 'picture' } }), 200);
+  const own = { design: 'ticket', headerImage: 'cms-images/abc/room.jpg', alt: 'A full room', brandColor: rgbToHex([17, 34, 51]), buttonColor: rgbToHex([68, 85, 102]), headingFont: 'merriweather', bodyFont: 'cabin', logo: 'branding/abc/logo.png' };
+  assert.equal(await save({ email: own, expected: { design: 'picture' } }), 200);
+  // Back to the look of the site: the save replaces the whole choice.
+  assert.equal(await save({ email: { design: 'ticket' }, expected: own }), 200);
+  const { updatedAt, updatedBy, ...stored } = deps.db.docs.get('config/email');
+  assert.deepEqual(stored, { design: 'ticket' });
 });
 
 test('on an organization site the profile names the site, and a conference keeps its own name', async () => {

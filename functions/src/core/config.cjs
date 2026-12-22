@@ -2,7 +2,7 @@
 
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
-const { loadEmailLogo } = require('../email/logo.cjs');
+const { loadEmailImages } = require('../email/images.cjs');
 
 /**
  * Config loader for the functions runtime (ADR 0001, decision 4).
@@ -72,7 +72,8 @@ let cache = null; // { loadedAt, value }
  * @returns {Promise<{ event: object|null, features: object, theme: object|null,
  *   badges: object|null, providers: object|null, bootstrap: object|null,
  *   organizer: object|null, email: object|null, tierA: ReturnType<typeof getTierA>,
- *   emailLogo: { path: string, width: number, height: number }|null }>}
+ *   emailLogo: { path: string, width: number, height: number }|null,
+ *   emailPicture: { path: string, width: number, height: number, alt: string }|null }>}
  *   Missing docs load as null (features as {}) — a handler that requires a
  *   seeded doc checks and fails itself; a half-seeded deployment must not
  *   crash every function in the container.
@@ -103,8 +104,9 @@ async function getEventConfig({
     organizer: docs.organizer,
     email: docs.email,
     tierA: getTierA(env),
-    // Where the email copy of the theme's logo is, read once per cache load.
-    emailLogo: await loadEmailLogo(docs.theme, getBucket),
+    // Where the email copies of the logo and the header picture are, read
+    // once per cache load.
+    ...await loadEmailImages({ db, theme: docs.theme, email: docs.email, getBucket }),
   };
   cache = { loadedAt: now(), value };
   return value;

@@ -177,17 +177,27 @@ function organizationName(config) {
 /**
  * The values of the email's head and foot. They name this event and its
  * organizer, never the site's conference, whose dates and hall would read as
- * a second date and place. The site's logo stays only where it is the
- * organizer's own.
+ * a second date and place. The site's logo and picture stay only where the
+ * site is the organizer's own, or where an organizer chose them for email.
+ * The event's own picture comes first.
+ *
+ * @param {object} config
+ * @param {object} event
+ * @param {() => object} [getBucket]
  */
-function frameTokens(config, event) {
+async function frameTokens(config, event, getBucket = () => require('../core/storage.cjs').getBucket()) {
+  const { loadEventPicture, pictureTokens } = require('../email/images.cjs');
   const organization = organizationName(config);
+  const ownSite = organization === config?.event?.name;
+  const picture = await loadEventPicture({ config, event, getBucket })
+    ?? (ownSite || config?.email?.headerImage ? config?.emailPicture : null);
   return {
     event_name: event.title,
     brand_name: organization,
     event_details: '',
     operator_name: organization,
-    ...(organization === config?.event?.name ? {} : { logo_url: '' }),
+    ...(ownSite || config?.email?.logo ? {} : { logo_url: '' }),
+    ...pictureTokens(config, picture),
   };
 }
 
@@ -210,14 +220,14 @@ function eventTokens({ config, eventId, event, meeting, language = 'en', nowMs }
 /**
  * Email one person about the event they signed up for.
  *
- * @param {{ sendEmail: Function, canAttach: boolean, config: object, log: Console }} deps
+ * @param {{ sendEmail: Function, canAttach: boolean, config: object, log: Console, getBucket?: () => object }} deps
  * @param {{ templateId: string, onceKey: string, signupId: string, signup: object,
  *           event: object, meeting: object|null, nowMs: number }} email
  * @param {object} [sendOptions] passed to the email core
  * @returns {Promise<object|null>} the email core's result, or null when this
  *   site cannot send it: no address of its own, or no usable mail stream
  */
-async function sendEventEmail({ sendEmail, canAttach, config, log }, email, sendOptions) {
+async function sendEventEmail({ sendEmail, canAttach, config, log, getBucket }, email, sendOptions) {
   const { renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
   const { requestLanguage } = require('../email/attendeeLanguage.cjs');
   const { getDefaultTemplate } = require('../email/templates.cjs');
@@ -233,7 +243,7 @@ async function sendEventEmail({ sendEmail, canAttach, config, log }, email, send
   const about = { config, eventId: signup.eventId, event, language, meeting, nowMs };
   const rendered = renderAttendeeTemplate({
     template: getDefaultTemplate(templateId), override: null, config, language, now: () => new Date(nowMs),
-    tokenValues: { ...frameTokens(config, event), ...eventTokens(about), cancel_url: cancel },
+    tokenValues: { ...await frameTokens(config, event, getBucket), ...eventTokens(about), cancel_url: cancel },
   });
   return sendEmail({
     to: signup.email,

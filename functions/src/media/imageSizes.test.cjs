@@ -16,6 +16,7 @@ const {
   createImageSizesHandler,
   createImageSizesCleanupHandler,
   renderEmailCopy,
+  renderEmailPicture,
   renderImageSizes,
   sniffImageType,
   internals: { MAX_SOURCE_BYTES, MAX_INPUT_PIXELS, SIZE_CACHE_CONTROL },
@@ -256,8 +257,8 @@ test('the trigger writes each copy under the original generation, and a manifest
   }
   // The original stays exactly as uploaded.
   assert.equal(bucket.objects.get(SOURCE).buffer, original);
-  // Only branding uploads get an email copy.
-  assert.ok(![...bucket.objects.keys()].some((key) => key.endsWith('email.png')));
+  // A speaker's photo never appears in email.
+  assert.ok(![...bucket.objects.keys()].some((key) => /email\.(png|jpg)$/.test(key)));
 
   const manifest = manifestOf(bucket);
   assert.equal(manifest.status, 'ready');
@@ -293,6 +294,25 @@ test('a branding upload also gets a small PNG email copy, listed in its manifest
   assert.equal(meta.height, 112);
   const manifest = JSON.parse(bucket.objects.get('branding/abc123/_sizes/manifest.json').buffer.toString('utf8'));
   assert.deepEqual(manifest.email, { path: emailPath, width: meta.width, height: 112, bytes: saved.buffer.length, tones: [] });
+});
+
+test('a library upload also gets a header picture for email: a JPEG cut to half as high as it is wide', async () => {
+  const name = 'cms-images/a1b2c3/room.jpg';
+  const prefix = 'cms-images/a1b2c3/_sizes/';
+  const original = await cameraJpeg({ width: 2400, height: 1600 });
+  const bucket = fakeBucket({ [name]: original });
+  await createImageSizesHandler({ bucket, log: quietLog, now: () => NOW })(finalized(name, { size: String(original.length) }));
+  const saved = bucket.objects.get(`${prefix}1/email.jpg`);
+  assert.equal(saved.options.contentType, 'image/jpeg');
+  const meta = await sharp(saved.buffer).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height, meta.exif], ['jpeg', 1200, 600, undefined]);
+  const manifest = JSON.parse(bucket.objects.get(`${prefix}manifest.json`).buffer.toString('utf8'));
+  assert.deepEqual(manifest.emailPicture, { path: `${prefix}1/email.jpg`, width: 1200, height: 600, bytes: saved.buffer.length });
+  assert.equal(manifest.email.path, `${prefix}1/email.png`);
+
+  // Never enlarged, and a wide picture keeps its shape.
+  const wide = await renderEmailPicture(await smallPng({ width: 900, height: 200 }));
+  assert.deepEqual([wide.width, wide.height], [900, 200]);
 });
 
 test('a small original gets a ready manifest with no copies', async () => {

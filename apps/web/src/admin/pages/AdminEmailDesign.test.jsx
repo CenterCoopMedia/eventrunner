@@ -18,6 +18,10 @@ vi.mock('../editHold.jsx', () => ({ EditHold: ({ children }) => children }));
 vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => site }));
 
+vi.mock('../components/media/ImagePicker.jsx', () => ({ default: ({ label, value, onSelectionChange }) => (
+  <button type="button" onClick={() => onSelectionChange('cms-images/abc/room.jpg', '')}>{`${label}: ${value || 'none'}`}</button>
+) }));
+
 import AdminEmailDesign from './AdminEmailDesign.jsx';
 
 const previews = () => call.mock.calls.filter(([name, body]) => name === 'emailDesignSample' && body.action === 'preview').map(([, body]) => body);
@@ -34,14 +38,14 @@ beforeEach(() => {
   site = { eventConfig: { contentLanguages: { available: ['en', 'es'], default: 'en' } }, features: { events: true } };
   showToast.mockReset();
   call.mockReset();
-  call.mockImplementation(async (name, body) => (body.action === 'test' ? { sentTo: 'me@example.org' } : { subject: `${body.sample} ${body.design}`, html: '<p>Hi</p>' }));
+  call.mockImplementation(async (name, body) => (body.action === 'test' ? { sentTo: 'me@example.org' } : { subject: `${body.sample} ${body.email?.design}`, html: '<p>Hi</p>' }));
 });
 
 describe('Email design', () => {
   it('shows the present look until a design is saved, and saves the picked one', async () => {
     await open(null);
     expect(screen.getByText('Your emails keep their present look until you save a design.')).toBeInTheDocument();
-    expect(previews()).toEqual([{ action: 'preview', design: null, sample: 'signup', language: 'en' }]);
+    expect(previews()).toEqual([{ action: 'preview', email: null, sample: 'signup', language: 'en' }]);
     expect(screen.getByRole('button', { name: 'Save design' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('radio', { name: 'Detail card' }));
@@ -62,7 +66,7 @@ describe('Email design', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Español' }));
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'announcement' } });
     expect(await screen.findByText('announcement color')).toBeInTheDocument();
-    expect(previews().at(-1)).toEqual({ action: 'preview', design: 'color', sample: 'announcement', language: 'es' });
+    expect(previews().at(-1)).toEqual({ action: 'preview', email: { design: 'color' }, sample: 'announcement', language: 'es' });
     await act(async () => answerFirst({ subject: 'late answer', html: '<p>Late</p>' }));
     expect(screen.queryByText('late answer')).toBeNull();
   });
@@ -120,5 +124,42 @@ describe('Email design', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save design' }));
     expect(await screen.findByText(/Someone else changed this/)).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Color header' })).toBeChecked();
+  });
+
+  it('changes the look for email only, and goes back to the look of the site with one button', async () => {
+    await open({ design: 'picture', updatedAt: 'x', updatedBy: 'y' });
+    const reset = screen.getByRole('button', { name: 'Use the look of your site' });
+    const save = screen.getByRole('button', { name: 'Save design' });
+    expect(reset).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Header picture: none' }));
+    // The preview shows the picture before it has a description; a save waits for one.
+    await waitFor(() => expect(previews().at(-1).email.headerImage).toBe('cms-images/abc/room.jpg'));
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Picture description'), { target: { value: 'A full room' } });
+    fireEvent.change(screen.getByLabelText('Title font'), { target: { value: 'cabin' } });
+    fireEvent.change(screen.getByLabelText('Button color'), { target: { value: 'blue' } });
+    expect(screen.getByText(/six letters or digits/)).toBeInTheDocument();
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Button color'), { target: { value: '' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    const own = { design: 'picture', headerImage: 'cms-images/abc/room.jpg', alt: 'A full room', headingFont: 'cabin' };
+    expect(saves()[0].email).toEqual(own);
+    await waitFor(() => expect(reset).toBeEnabled());
+
+    fireEvent.click(reset);
+    expect(reset).toBeDisabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    expect(saves()[1].email).toEqual({ design: 'picture' });
+    expect(saves()[1].expected).toEqual(own);
+  });
+
+  it('says why an email shows no picture', async () => {
+    call.mockImplementation(async () => ({ subject: 's', html: '<p>Hi</p>', found: { logo: true, picture: false } }));
+    await open({ design: 'picture' });
+    expect(await screen.findByText(/Your home page has no picture that an email can show/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Look again' }));
+    await waitFor(() => expect(previews()).toHaveLength(2));
   });
 });
