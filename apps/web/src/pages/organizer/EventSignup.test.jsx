@@ -72,7 +72,7 @@ it('keeps the request key after a lost answer and takes a new one after an answe
   press();
   expect(await screen.findByRole('alert')).toHaveTextContent('No answer.');
   press();
-  expect(await screen.findByRole('status')).toHaveTextContent('This event is full. If this address has a place, we are sending the email again. It can take a few minutes.');
+  expect(await screen.findByRole('status')).toHaveTextContent('This event is full. If this address has a place, look for our email in the next few minutes. If it does not come, try again.');
   expect(screen.getByLabelText('Email')).toHaveValue('ada@example.org');
   press();
   await screen.findByText(/^You are signed up/);

@@ -62,7 +62,7 @@ export default function EventSignup({ id: eventId, event }) {
 
   const online = event.format !== 'in_person';
   const failures = {
-    'event-full': text('This event is full. If this address has a place, we are sending the email again. It can take a few minutes.', 'Este evento está completo. Si esta dirección tiene un lugar, te enviamos el correo otra vez. Puede tardar unos minutos.'),
+    'event-full': text('This event is full. If this address has a place, look for our email in the next few minutes. If it does not come, try again.', 'Este evento está completo. Si esta dirección tiene un lugar, busca nuestro correo en los próximos minutos. Si no llega, inténtalo de nuevo.'),
     'signup-closed': text('Sign-up for this event is closed.', 'La inscripción a este evento está cerrada.'),
     'not-found': text('This event does not take sign-ups now.', 'Este evento no acepta inscripciones ahora.'),
     'rate-limited': text('Too many sign-ups came from this address or network. Try again later.', 'Llegaron demasiadas inscripciones desde esta dirección o red. Inténtalo más tarde.'),

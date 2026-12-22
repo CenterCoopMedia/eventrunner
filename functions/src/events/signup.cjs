@@ -70,7 +70,7 @@ const FULL_ANSWER_MS = 2000;
 const REFUSALS = Object.freeze({
   limited: [429, 'rate-limited', 'Too many sign-ups from this address or network. Try again later.'],
   addressLimited: [429, 'address-limited', 'This address reached its limit of 5 requests in 24 hours, so we sent no email. Look for an earlier one, or try again tomorrow.'],
-  full: [409, 'event-full', 'This event is full. If this address has a place, we are sending the email again. It can take a few minutes.'],
+  full: [409, 'event-full', 'This event is full. If this address has a place, look for our email in the next few minutes. If it does not come, try again.'],
   closed: [409, 'signup-closed', 'Sign-up for this event is closed.'],
   missing: [404, 'not-found', 'This event is not on the site.'],
 });
