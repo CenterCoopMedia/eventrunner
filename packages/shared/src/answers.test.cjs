@@ -132,6 +132,11 @@ test('an organization site refuses a conference, a second name and small events 
   assert.deepEqual(answerErrors(answers).map((error) => error.split(':')[0]), ['event.name', 'event.days', 'features.events']);
 });
 
+test('a blank organizer summary gives the site a description from its name', () => {
+  const { docs } = build({ ...ORGANIZATION, organizer: { name: 'Example Press Club', summary: '  ' } });
+  assert.equal(docs.event.seo.description, 'Events from Example Press Club.');
+});
+
 test('the shared profile rules apply to the organizer, and a conference has no profile document', () => {
   assert.deepEqual(answerErrors({ ...ORGANIZATION, organizer: { name: 'Club', phone: '1' } }), ['config/organizer: phone: unknown field']);
   assert.equal('organizer' in build({ ...ORGANIZATION, organizer: undefined }).docs, false);

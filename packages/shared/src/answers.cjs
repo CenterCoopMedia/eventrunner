@@ -365,7 +365,8 @@ function buildProviders({ tierA, overrides = {} }) {
  * the one source of its name, description and website.
  */
 function organizationSettings({ organizer, event }) {
-  const settings = organizerSiteSettings(organizer);
+  // The checked profile, so a blank summary counts as no summary here too.
+  const settings = organizerSiteSettings(validateOrganizer(organizer).organizer ?? organizer);
   return {
     ...Object.fromEntries(Object.entries(isPlainObject(event) ? event : {})
       .filter(([key]) => ORGANIZATION_SETTINGS.includes(key))),
