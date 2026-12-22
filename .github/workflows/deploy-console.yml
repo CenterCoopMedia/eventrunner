@@ -133,8 +133,8 @@ jobs:
           CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
         run: node ../scripts/firebase-deploy.cjs --only firestore --project "$CONSOLE_PROJECT_ID"
 
-      # The same cap of 10 at a time as a client site (#2294): the CLI alone
-      # released 40 at a time and used up the CPU quota.
+      # The same batches of 10 as a client site (#2294): one full deploy
+      # started every changed function at once and used up the CPU quota.
       # This step keeps the name "Deploy": a retry of an older run reads it
       # with that run's guard-deploy.cjs, which knows only this step.
       - name: Deploy

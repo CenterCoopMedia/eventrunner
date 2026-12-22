@@ -40,6 +40,10 @@ const deployedRetry = (id, retry = true) => ({ ...deployed(id), eventTrigger: ev
 const local = (id, retry, regions = [REGION]) => ({
   id, retry, regions, platform: 'gcfv2', eventTrigger: retry ? eventTrigger(true) : null,
 });
+// An ordinary deploy of one function that is already deployed.
+const ONE_FUNCTION = {
+  bootstrap: false, completeInventory: [deployed('existingHttp')], localFunctions: [local('existingHttp', false)],
+};
 
 test('the paced CLI entrypoint loads the locked Firebase CLI', () => {
   const result = spawnSync(process.execPath, [path.join(__dirname, 'firebase-functions-cli.cjs'), '--version'], {
@@ -152,7 +156,7 @@ test('ordinary deploys with no new retry functions use one plain full deploy', a
     localFunctions: [local('existingHttp', false)],
   });
   assert.equal(code, 0);
-  assert.deepEqual(calls.map((call) => call.args), [FULL_DEPLOY]);
+  assert.deepEqual(calls.map((call) => call.args), [SCOPED_DEPLOY('existingHttp')]);
 });
 
 test('a new retry function on an existing deployment gets one targeted forced deploy, then a plain full deploy', async () => {
@@ -171,7 +175,7 @@ test('a new retry function on an existing deployment gets one targeted forced de
       'deploy', '--only', 'functions:onTicketOrderConfirmation',
       '--project', PROJECT, '--non-interactive', '--force',
     ],
-    FULL_DEPLOY,
+    SCOPED_DEPLOY('existingHttp', 'onTicketWritten'),
   ]);
   assertNoBareForce(calls);
   assert.ok(messages.some((message) => /onTicketOrderConfirmation\(us-central1\)/.test(message)));
@@ -186,7 +190,7 @@ test('several new retry functions share one targeted forced deploy', async () =>
   assert.equal(code, 0);
   assert.equal(calls.length, 2);
   assert.equal(calls[0].args[2], 'functions:newRetryA,functions:newRetryB');
-  assert.deepEqual(calls[1].args, FULL_DEPLOY);
+  assert.deepEqual(calls[1].args, SCOPED_DEPLOY('existingHttp'));
   assertNoBareForce(calls);
 });
 
@@ -197,7 +201,7 @@ test('an existing retry function deploys without force', async () => {
     localFunctions: [local('onTicketWritten', true)],
   });
   assert.equal(code, 0);
-  assert.deepEqual(calls.map((call) => call.args), [FULL_DEPLOY]);
+  assert.deepEqual(calls.map((call) => call.args), [SCOPED_DEPLOY('onTicketWritten')]);
 });
 
 // Failed deploy 40971642963: the GCFv2 API reports retryPolicy, while the
@@ -302,7 +306,7 @@ test('an existing retry upgrade gets a targeted force and the pinned planner has
   assert.equal(code, 0);
   assert.deepEqual(calls.map((call) => call.args), [
     ['deploy', '--only', 'functions:syncUserPublic', '--project', PROJECT, '--non-interactive', '--force'],
-    FULL_DEPLOY,
+    SCOPED_DEPLOY('onApprovalPolicyWritten'),
   ]);
   assertNoBareForce(calls);
   const { selectors } = planNewRetryFunctions([existing, alreadyRetrying], localFunctions, config);
@@ -352,7 +356,7 @@ test('a new function without retry deploys without force', async () => {
     localFunctions: [local('existingHttp', false), local('newHttp', false)],
   });
   assert.equal(code, 0);
-  assert.deepEqual(calls.map((call) => call.args), [FULL_DEPLOY]);
+  assert.deepEqual(calls.map((call) => call.args), [SCOPED_DEPLOY('existingHttp', 'newHttp')]);
 });
 
 test('a retry function deployed in another region stops before any deploy', async () => {
@@ -461,7 +465,7 @@ test('a bootstrap over a partial deploy creates the absent retry handlers first'
   assert.equal(calls.length, 2);
   assert.equal(calls[0].args[2], 'functions:onUserCreated');
   assert.ok(calls[0].args.includes('--force'));
-  assert.deepEqual(calls[1].args, FULL_DEPLOY);
+  assert.deepEqual(calls[1].args, SCOPED_DEPLOY('existingHttp'));
   assertNoBareForce(calls);
 });
 
@@ -513,6 +517,7 @@ test('a fresh deploy stays within every rolling v1 and v2 write-quota window', a
     wait: async (milliseconds) => { clock += milliseconds; },
     run: async (args) => {
       calls.push(args);
+      assert.ok(args[args.indexOf('--only') + 1].split(',').length <= 10);
       const { regionalChangesets: plan } = await createDeploymentPlan({
         wantBackend: backendOf(desired), haveBackend: backendOf(inventory), codebase: 'default',
         filters: getEndpointFilters({ only: args[args.indexOf('--only') + 1] }, config), deleteAll: false,
@@ -538,8 +543,7 @@ test('a fresh deploy stays within every rolling v1 and v2 write-quota window', a
       && other.at >= write.at && other.at < write.at + window);
     assert.ok(inWindow.length <= limit, `${write.platform} ${write.region}: ${inWindow.length} writes in ${window} ms`);
   }
-  // One forced deploy; the concurrency cap, not grouping, keeps the starts few at a time.
-  assert.equal(calls.length, 1);
+  assert.ok(calls.length > 1, 'a fresh site must not create all functions in one burst');
   assert.ok(calls.every((args) => args[args.indexOf('--only') + 1] !== 'functions'));
 });
 
@@ -593,15 +597,26 @@ test('an initial deploy recovers a missing create through a later unforced deplo
   assert.equal(code, 0);
   assert.equal(inventory.length, 51);
   assert.equal(new Set(inventory.map((fn) => fn.id)).size, 51);
-  // One forced deploy of every create, then one recovery of the missing create.
-  assert.equal(calls.length, 2);
-  assert.ok(calls[0].args.includes('--force'));
-  assert.deepEqual(calls[1].args, SCOPED_DEPLOY('handler000'));
+  // Six forced batches of at most 10 creates, then one recovery of the missing create.
+  assert.equal(calls.length, 7);
+  assert.ok(calls.slice(0, 6).every((call) => call.args.includes('--force')));
+  assert.deepEqual(calls[6].args, SCOPED_DEPLOY('handler000'));
   assertNoBareForce(calls);
   assert.deepEqual(waits, [105_000]);
 });
 
-test('a failed initial deploy with no transient cause stops at once', async () => {
+test('later forced initial batches stop on an unknown inventory or an already deployed target', async () => {
+  const localFunctions = Array.from({ length: 11 }, (_, index) => local(`handler${String(index).padStart(3, '0')}`, false));
+  for (const deployedInventory of [new Error('unreachable'), [deployed('handler010')]]) {
+    const { code, calls, waits } = await runDeploy({ bootstrap: true, localFunctions, deployedInventory });
+    assert.equal(code, 1);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(waits, []);
+    assertNoBareForce(calls);
+  }
+});
+
+test('a failed initial group stops before waiting or creating the next group', async () => {
   const { code, calls, waits } = await runDeploy({
     bootstrap: true, localFunctions: Array.from({ length: 51 }, (_, index) => local(`handler${index}`, false)), status: () => 2,
   });
@@ -622,7 +637,7 @@ test('a full deploy that repeatedly exits 0 with a function absent retries only 
   });
   assert.equal(code, 1);
   assert.deepEqual(calls.map((call) => call.args), [
-    FULL_DEPLOY, ...Array(QUOTA_WAITS_TO_DEADLINE).fill(SCOPED_DEPLOY('downloadEventPackage')),
+    SCOPED_DEPLOY('downloadEventPackage', 'existingHttp'), ...Array(QUOTA_WAITS_TO_DEADLINE).fill(SCOPED_DEPLOY('downloadEventPackage')),
   ]);
   assert.deepEqual(waits, Array(QUOTA_WAITS_TO_DEADLINE).fill(105_000));
   assert.equal(errors.length, 1);
@@ -691,7 +706,7 @@ test('a targeted retry deploy that exits 0 incomplete waits before any full depl
   assert.deepEqual(calls.map((call) => call.args), [
     ['deploy', '--only', 'functions:onUserCreated', '--project', PROJECT, '--non-interactive', '--force'],
     ['deploy', '--only', 'functions:onUserCreated', '--project', PROJECT, '--non-interactive', '--force'],
-    FULL_DEPLOY,
+    SCOPED_DEPLOY('existingHttp'),
   ]);
   assertNoBareForce(calls);
   assert.deepEqual(waits, [105_000]);
@@ -729,15 +744,18 @@ test('a forced bootstrap deploy never reuses broad force after inventory becomes
 });
 
 test('a function with no literal region fails the deploy check closed', async () => {
-  const { code, errors, waits } = await runDeploy({
+  const { calls, code, errors, waits } = await runDeploy({
     bootstrap: false,
     completeInventory: [deployed('paramRegion')],
     localFunctions: [{ id: 'paramRegion', retry: false, regions: null }],
     deployedInventory: [deployed('paramRegion')],
   });
   assert.equal(code, 1);
+  assert.deepEqual(calls, []);
   assert.deepEqual(waits, []);
-  assert.match(errors[0], /paramRegion\(no literal region\)/);
+  assert.match(errors[0], /could not plan the batches/);
+  assert.match(errors[0], /"phase":"batch-plan"/);
+  assert.match(errors[0], /"code":"FUNCTIONS_INITIAL_REGIONS"/);
 });
 
 test('a failed inventory read after the deploy fails closed', async () => {
@@ -768,7 +786,7 @@ test('post-deploy diagnostics retain pinned Firebase status and nested transport
     localFunctions: [local('existingHttp', false)], deployedInventory: error,
   });
   assert.equal(code, 1);
-  assert.deepEqual(calls.map((call) => call.args), [FULL_DEPLOY]);
+  assert.deepEqual(calls.map((call) => call.args), [SCOPED_DEPLOY('existingHttp')]);
   assert.match(errors[0], /"phase":"post-deploy-inventory"/);
   assert.match(errors[0], /"sdkStatus":503/);
   assert.doesNotMatch(errors[0], /"httpStatus"/);
@@ -781,7 +799,7 @@ test('inventory diagnostics bound cyclic cause chains and refuse unknown string 
   const cause = Object.assign(new Error('private inner message'), { code: 'ETIMEDOUT' });
   error.cause = cause;
   cause.original = error;
-  const { code, errors } = await runDeploy({ bootstrap: false, deployedInventory: error });
+  const { code, errors } = await runDeploy({ ...ONE_FUNCTION, deployedInventory: error });
   assert.equal(code, 1);
   assert.match(errors[0], /"code":"ETIMEDOUT"/);
   assert.doesNotMatch(errors[0], /private/);
@@ -792,7 +810,7 @@ test('a default Firebase status is SDK metadata rather than proof of an HTTP res
   const error = new FirebaseError('untrusted wrapper message', {
     original: Object.assign(new Error('untrusted transport message'), { code: 'ECONNRESET' }),
   });
-  const { errors } = await runDeploy({ bootstrap: false, deployedInventory: error });
+  const { errors } = await runDeploy({ ...ONE_FUNCTION, deployedInventory: error });
   assert.match(errors[0], /"sdkStatus":500/);
   assert.match(errors[0], /"code":"ECONNRESET"/);
   assert.doesNotMatch(errors[0], /"httpStatus"|untrusted/);
@@ -801,7 +819,7 @@ test('a default Firebase status is SDK metadata rather than proof of an HTTP res
 test('inventory diagnostics stop at four wrappers instead of logging arbitrary depth', async () => {
   let error = Object.assign(new Error('private deepest message'), { code: 'ECONNRESET' });
   for (let index = 0; index < 4; index += 1) error = new FirebaseError('private wrapper', { original: error });
-  const { code, errors } = await runDeploy({ bootstrap: false, deployedInventory: error });
+  const { code, errors } = await runDeploy({ ...ONE_FUNCTION, deployedInventory: error });
   assert.equal(code, 1);
   assert.doesNotMatch(errors[0], /ECONNRESET|private/);
   assert.equal((errors[0].match(/"type":"FirebaseError"/g) || []).length, 4);
@@ -839,7 +857,7 @@ test('each inventory structural failure retains its fixed reason before and afte
       log: { log() {}, error: (message) => preErrors.push(message) },
       run: () => assert.fail('an inventory refusal must not deploy'),
     });
-    const post = await runDeploy({ bootstrap: false, deployedInventory: failure });
+    const post = await runDeploy({ ...ONE_FUNCTION, deployedInventory: failure });
     assert.equal(preCode, 1);
     assert.equal(post.code, 1);
     assert.equal(post.calls.length, 1);
@@ -943,9 +961,9 @@ test('local discovery reports each function with its retry flag and regions', as
     httpOnly: { platform: 'gcfv2', region: [REGION], httpsTrigger: {} },
   }));
   assert.deepEqual(functions, [
-    { id: 'httpOnly', retry: false, regions: [REGION], platform: 'gcfv2', eventTrigger: null },
-    { id: 'onNoRetry', retry: false, regions: [REGION], platform: 'gcfv2', eventTrigger: eventTrigger(false) },
-    { id: 'onRetry', retry: true, regions: [REGION], platform: 'gcfv2', eventTrigger: eventTrigger(true) },
+    { id: 'httpOnly', retry: false, regions: [REGION], platform: 'gcfv2', eventTrigger: null, deployOrder: 2 },
+    { id: 'onNoRetry', retry: false, regions: [REGION], platform: 'gcfv2', eventTrigger: eventTrigger(false), deployOrder: 0 },
+    { id: 'onRetry', retry: true, regions: [REGION], platform: 'gcfv2', eventTrigger: eventTrigger(true), deployOrder: 0 },
   ]);
 });
 
@@ -1113,6 +1131,71 @@ test('the real functions source reports onTicketOrderConfirmation as a retry fun
   assert.ok(functions.some((fn) => !fn.retry));
 });
 
+test('a batch skips the unchanged functions its selectors name, as a full deploy does', async () => {
+  const { createRequire } = require('node:module');
+  const { installSkipUnchanged } = require('./lib/firebase-skip-unchanged.cjs');
+  const firebaseRequire = createRequire(require.resolve('firebase-tools/package.json'));
+  const applyHash = firebaseRequire('./lib/deploy/functions/cache/applyHash.js');
+  const { updateEndpointTargetedStatus } = firebaseRequire('./lib/deploy/functions/prepare.js');
+  const config = [{ codebase: 'default', source: 'functions' }];
+  const endpoint = (id) => ({ id, region: REGION, platform: 'gcfv2', codebase: 'default', httpsTrigger: {} });
+  const backendOf = (...endpoints) => ({
+    endpoints: { [REGION]: Object.fromEntries(endpoints.map((e) => [e.id, e])) }, environmentVariables: {},
+  });
+  const plan = async (patched) => {
+    const want = backendOf(endpoint('unchangedHttp'), endpoint('changedHttp'));
+    const filters = getEndpointFilters({ only: 'functions:unchangedHttp,functions:changedHttp' }, config);
+    updateEndpointTargetedStatus({ default: want }, filters);
+    const original = applyHash.applyBackendHashToBackends;
+    if (patched) installSkipUnchanged(firebaseRequire);
+    try {
+      applyHash.applyBackendHashToBackends({ default: want }, { sources: { default: { functionsSourceV2Hash: 'new-source' } } });
+    } finally {
+      applyHash.applyBackendHashToBackends = original;
+    }
+    const current = want.endpoints[REGION].unchangedHttp.hash;
+    const have = backendOf(
+      { ...endpoint('unchangedHttp'), state: 'ACTIVE', hash: current },
+      { ...endpoint('changedHttp'), state: 'ACTIVE', hash: 'old-hash' },
+    );
+    const { regionalChangesets } = await createDeploymentPlan({
+      wantBackend: want, haveBackend: have, codebase: 'default', filters, deleteAll: false,
+    });
+    const changes = Object.values(regionalChangesets);
+    return {
+      updated: changes.flatMap((change) => change.endpointsToUpdate.map((update) => update.endpoint.id)),
+      skipped: changes.flatMap((change) => change.endpointsToSkip.map((skip) => skip.id)),
+    };
+  };
+  // The pinned CLI updates every function a selector names, even when its hash is current.
+  assert.deepEqual(await plan(false), { updated: ['unchangedHttp', 'changedHttp'], skipped: [] });
+  assert.deepEqual(await plan(true), { updated: ['changedHttp'], skipped: ['unchangedHttp'] });
+});
+
+test('only an unforced batch asks the CLI child to skip unchanged functions', async () => {
+  const envs = [];
+  const run = createDeployRunner({
+    now: () => 0,
+    wait: async () => {},
+    spawn: (executable, argv, options) => { envs.push(options.env); return { status: 0 }; },
+  });
+  await run(FULL_DEPLOY, { stdio: 'inherit', skipUnchanged: true, keep: ['old(us-central1)', 'older(us-central1)'] });
+  await run(FULL_DEPLOY, { stdio: 'inherit' });
+  assert.deepEqual(envs.map((env) => env.DEPLOY_FUNCTIONS_SKIP_UNCHANGED), ['1', '']);
+  // Each child gets only the names it was given to keep.
+  assert.deepEqual(envs.map((env) => env.DEPLOY_FUNCTIONS_KEEP), ['old(us-central1),older(us-central1)', '']);
+
+  const { calls } = await runDeploy({
+    bootstrap: false,
+    completeInventory: [deployed('existingHttp')],
+    localFunctions: [local('existingHttp', false), local('newRetry', true)],
+  });
+  assert.deepEqual(calls.map((call) => [call.args.includes('--force'), Boolean(call.options.skipUnchanged)]), [
+    [true, false],
+    [false, true],
+  ]);
+});
+
 test('the pinned Firebase planner sees only creates under the targeted selectors', async () => {
   const config = [{ codebase: 'default', source: 'functions' }];
   const endpoint = (id, retry) => ({
@@ -1202,7 +1285,10 @@ test('a write-quota failure waits one quota window and retries only the failed f
     debugLog: () => log,
   });
   assert.equal(code, 0);
-  assert.deepEqual(calls.map((call) => call.args), [FULL_DEPLOY, SCOPED_DEPLOY('downloadEventPackage')]);
+  assert.deepEqual(calls.map((call) => call.args), [SCOPED_DEPLOY('downloadEventPackage', 'existingHttp'), SCOPED_DEPLOY('downloadEventPackage')]);
+  // A recovery target may already carry the new hash with its invoker policy
+  // or schedule unset, so recovery never skips it as unchanged.
+  assert.deepEqual(calls.map((call) => call.options.skipUnchanged), [true, false]);
   assert.deepEqual(waits, [105_000]);
 });
 
@@ -1218,7 +1304,7 @@ test('propagation retries double to their cap and stop at the deadline with the 
   });
   assert.equal(code, 2);
   assert.deepEqual(waits, [120_000, 240_000, 480_000, 480_000, 480_000]);
-  assert.deepEqual(calls.map((call) => call.args), [FULL_DEPLOY, ...Array(5).fill(SCOPED_DEPLOY('onUserCreated'))]);
+  assert.deepEqual(calls.map((call) => call.args), [SCOPED_DEPLOY('existingHttp', 'onUserCreated'), ...Array(5).fill(SCOPED_DEPLOY('onUserCreated'))]);
   assert.ok(errors.some((line) => line.includes(`create onUserCreated(us-central1): Request to`) && line.includes('HTTP Error: 403')));
   assert.match(errors.at(-1), /recovery stopped after 6 attempt\(s\); another wait would pass its 30-minute deadline/);
   assertNoEnvironmentValues(errors);
@@ -1262,8 +1348,12 @@ test('a failed deploy with no debug log stops at once and says the log had no er
   assert.equal(calls.length, 1);
   assert.deepEqual(waits, []);
   assert.deepEqual(errors, [
-    'deploy-functions: Firebase deploy failed (exit 1)',
-    'deploy-functions: Firebase deploy failed: firebase-debug.log has no error lines for this run',
+    'deploy-functions: batch 1/1 failed; later batches did not start.',
+    'deploy-functions: done (0): none',
+    'deploy-functions: in the failed batch (1): existingHttp',
+    'deploy-functions: not started (0): none',
+    'deploy-functions: batch failed (exit 1)',
+    'deploy-functions: batch failed: firebase-debug.log has no error lines for this run',
   ]);
 });
 
@@ -1282,13 +1372,13 @@ test('a quota failure in the retry-policy deploy still owes the full deploy', as
   assert.deepEqual(calls.map((call) => call.args), [
     ['deploy', '--only', 'functions:onUserCreated', '--project', PROJECT, '--non-interactive', '--force'],
     ['deploy', '--only', 'functions:onUserCreated', '--project', PROJECT, '--non-interactive', '--force'],
-    FULL_DEPLOY,
+    SCOPED_DEPLOY('existingHttp'),
   ]);
   assert.deepEqual(waits, [105_000]);
 });
 
-test('a failed recovery deploy retries only the failures it names', async () => {
-  const localFunctions = Array.from({ length: 51 }, (_, index) => local(`handler${String(index).padStart(3, '0')}`, false));
+test('a failed recovery group keeps the later groups it never ran in the next scope', async () => {
+  const localFunctions = Array.from({ length: 11 }, (_, index) => local(`handler${String(index).padStart(3, '0')}`, false));
   const allFailed = await firebaseDebugLog(localFunctions.map((fn) => failures.quota(fn.id, 'update')));
   const firstFailed = await firebaseDebugLog([failures.quota('handler000', 'update')]);
   const { calls, code, waits } = await runDeploy({
@@ -1299,14 +1389,60 @@ test('a failed recovery deploy retries only the failures it names', async () => 
     debugLog: (args, call) => (call === 1 ? allFailed : firstFailed),
   });
   assert.equal(code, 0);
-  // Attempt 2 deploys every failure at once; only handler000 fails again.
+  // Group 1 of attempt 2 fails, so handler010's group never runs there.
   assert.deepEqual(calls.map((call) => call.args), [
-    FULL_DEPLOY,
-    SCOPED_DEPLOY(...localFunctions.map((fn) => fn.id)),
-    SCOPED_DEPLOY('handler000'),
+    SCOPED_DEPLOY(...localFunctions.slice(0, 10).map((fn) => fn.id)),
+    SCOPED_DEPLOY(...localFunctions.slice(0, 10).map((fn) => fn.id)),
+    SCOPED_DEPLOY('handler000', 'handler010'),
   ]);
   assert.deepEqual(waits, [105_000, 105_000]);
 });
+
+test('an ordinary deploy updates ten functions at a time, background functions first', async () => {
+  const withOrder = (fn, deployOrder) => ({ ...fn, deployOrder });
+  const http = Array.from({ length: 14 }, (_, index) => withOrder(local(`api${String(index).padStart(2, '0')}`, false), 2));
+  const scheduled = [withOrder(local('nightlyDigest', false), 1)];
+  const triggers = Array.from({ length: 6 }, (_, index) => withOrder(local(`onWrite${index}`, index % 2 === 0), 0));
+  const localFunctions = [...http, ...scheduled, ...triggers];
+  const { calls, code, messages, waits } = await runDeploy({
+    bootstrap: false,
+    completeInventory: localFunctions.map((fn) => (fn.retry ? deployedRetry(fn.id) : deployed(fn.id))),
+    localFunctions,
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(calls.map((call) => call.args), [
+    SCOPED_DEPLOY('onWrite0', 'onWrite1', 'onWrite2', 'onWrite3', 'onWrite4', 'onWrite5', 'nightlyDigest', 'api00', 'api01', 'api02'),
+    SCOPED_DEPLOY(...http.slice(3, 13).map((fn) => fn.id)),
+    SCOPED_DEPLOY('api13'),
+  ]);
+  assertNoBareForce(calls);
+  // The next batch starts when the CLI child returns, with no fixed pause.
+  assert.deepEqual(waits, []);
+  assert.ok(messages.includes('deploy-functions: batch 3/3: api13'));
+});
+
+test('a failed batch stops the later batches and names the functions done and not done', async () => {
+  const localFunctions = Array.from({ length: 25 }, (_, index) => local(`fn${String(index).padStart(2, '0')}`, false));
+  const ids = localFunctions.map((fn) => fn.id);
+  const { calls, code, errors, waits } = await runDeploy({
+    bootstrap: false,
+    completeInventory: localFunctions.map((fn) => deployed(fn.id)),
+    localFunctions,
+    status: (args, call) => (call === 2 ? 1 : 0),
+  });
+  assert.equal(code, 1);
+  assert.deepEqual(calls.map((call) => call.args), [SCOPED_DEPLOY(...ids.slice(0, 10)), SCOPED_DEPLOY(...ids.slice(10, 20))]);
+  assert.deepEqual(waits, []);
+  assert.deepEqual(errors.slice(0, 4), [
+    'deploy-functions: batch 2/3 failed; later batches did not start.',
+    `deploy-functions: done (10): ${ids.slice(0, 10).join(', ')}`,
+    `deploy-functions: in the failed batch (10): ${ids.slice(10, 20).join(', ')}`,
+    `deploy-functions: not started (5): ${ids.slice(20).join(', ')}`,
+  ]);
+});
+
+const KEPT_LOCAL = Array.from({ length: 11 }, (_, index) => local(`kept${String(index).padStart(2, '0')}`, false));
+
 async function deployWithRemoved({ retireNames, refuse, status = 0 }) {
   const calls = [];
   const errors = [];
@@ -1314,8 +1450,10 @@ async function deployWithRemoved({ retireNames, refuse, status = 0 }) {
   const code = await main({
     env: { EVENT_FIREBASE_PROJECT_ID: PROJECT, EVENT_BOOTSTRAP: 'false', EVENT_RETIRE_FUNCTIONS: retireNames },
     log: { log() {}, error: (line) => errors.push(line) },
-    verifyCompleteInventory: async () => [deployed('existingHttp'), deployed('retiredHttp'), { ...deployed('otherBase'), codebase: 'other' }],
-    discoverFunctions: async () => [local('existingHttp', false)],
+    verifyCompleteInventory: async () => [
+      ...KEPT_LOCAL.map((fn) => deployed(fn.id)), deployed('retiredHttp'), { ...deployed('otherBase'), codebase: 'other' },
+    ],
+    discoverFunctions: async () => KEPT_LOCAL,
     run: (args, { keep }) => { calls.push({ args, keep }); return { status }; },
     refuse,
     retire: async ({ names, codebase }) => { handed.push({ names, codebase, deploys: calls.length }); return 7; },
@@ -1323,20 +1461,47 @@ async function deployWithRemoved({ retireNames, refuse, status = 0 }) {
   return { calls, code, errors, handed };
 }
 
-test('a deployed function that left the code is kept by the deploy, and handed over after the deploy is verified', async () => {
+test('a deployed function that left the code is kept through every batch, and handed over after the deploy is verified', async () => {
+  // Unset and empty retire_functions are the ordinary deploy: nothing is named.
   for (const [retireNames, names] of [[undefined, []], ['', []], ['retiredHttp', ['retiredHttp']]]) {
     const { calls, code, handed } = await deployWithRemoved({ retireNames, refuse: () => null });
     assert.equal(code, 7);
-    assert.deepEqual(calls, [{ args: FULL_DEPLOY, keep: ['retiredHttp(us-central1)'] }]);
-    assert.deepEqual(handed, [{ names, codebase: 'default', deploys: 1 }]);
+    assert.deepEqual(calls, [
+      { args: SCOPED_DEPLOY(...KEPT_LOCAL.slice(0, 10).map((fn) => fn.id)), keep: ['retiredHttp(us-central1)'] },
+      { args: SCOPED_DEPLOY('kept10'), keep: ['retiredHttp(us-central1)'] },
+    ]);
+    assert.deepEqual(handed, [{ names, codebase: 'default', deploys: 2 }]);
   }
 });
 
+test('the pinned Firebase planner plans no deletion of a removed function under a batch of selectors', async () => {
+  const config = [{ codebase: 'default', source: 'functions' }];
+  // The CLI deletes only functions it deployed, which carry its label.
+  const endpoint = (id) => ({
+    id, region: REGION, platform: 'gcfv2', codebase: 'default', httpsTrigger: {}, labels: { 'deployment-tool': 'cli-firebase' },
+  });
+  const backendOf = (...endpoints) => ({ endpoints: { [REGION]: Object.fromEntries(endpoints.map((e) => [e.id, e])) } });
+  const filters = getEndpointFilters({ only: 'functions:kept00,functions:kept01' }, config);
+  const { regionalChangesets } = await createDeploymentPlan({
+    wantBackend: backendOf(endpoint('kept00'), endpoint('kept01')),
+    haveBackend: backendOf(endpoint('kept00'), endpoint('kept01'), endpoint('retiredHttp')),
+    codebase: 'default', filters, deleteAll: false,
+  });
+  assert.deepEqual(Object.values(regionalChangesets).flatMap((change) => change.endpointsToDelete), []);
+  // A bare `--only functions` would plan it, which is the question the keep list answers.
+  const full = await createDeploymentPlan({
+    wantBackend: backendOf(endpoint('kept00')),
+    haveBackend: backendOf(endpoint('kept00'), endpoint('retiredHttp')),
+    codebase: 'default', filters: getEndpointFilters({ only: 'functions' }, config), deleteAll: false,
+  });
+  assert.deepEqual(Object.values(full.regionalChangesets).flatMap((change) => change.endpointsToDelete.map((e) => e.id)), ['retiredHttp']);
+});
+
 test('a refused retirement stops the run before it deploys or deletes', async () => {
-  const { calls, code, errors, handed } = await deployWithRemoved({ retireNames: 'existingHttp' });
+  const { calls, code, errors, handed } = await deployWithRemoved({ retireNames: 'kept03' });
   assert.equal(code, 1);
   assert.deepEqual([calls, handed], [[], []]);
-  assert.deepEqual(errors, ['deploy-functions: refusing retire_functions: still in the code: existingHttp. No function was deployed or deleted.']);
+  assert.deepEqual(errors, ['deploy-functions: refusing retire_functions: still in the code: kept03. No function was deployed or deleted.']);
 });
 
 test('a failed deploy retires nothing', async () => {
@@ -1383,7 +1548,7 @@ test('the pinned Firebase CLI keeps only the named functions and still refuses a
   await assert.rejects(ask([deployed('retiredHttp')]), refused);
 });
 
-test('the Console codebase deploys with its own selectors and keeps removed exports of its own codebase', async () => {
+test('the Console codebase deploys in the same batches with its own selectors and keeps removed exports of its own codebase', async () => {
   const readConfig = () => [{ codebase: 'console', source: 'functions' }];
   const consoleDeployed = (id) => ({ ...deployed(id), codebase: 'console' });
   const ok = await runDeploy({
@@ -1392,7 +1557,12 @@ test('the Console codebase deploys with its own selectors and keeps removed expo
     localFunctions: [local('listOrganizations', false)],
   });
   assert.equal(ok.code, 0, ok.errors.join('\n'));
-  assert.deepEqual(ok.calls.map((call) => call.args), [FULL_DEPLOY]);
+  // A bare id names the default codebase, so the pinned CLI would match nothing.
+  assert.deepEqual(ok.calls.map((call) => call.args), [SCOPED_DEPLOY('console:listOrganizations')]);
+  const { targetCodebases } = require('firebase-tools/lib/deploy/functions/functionsDeployHelper.js');
+  const only = ok.calls[0].args[ok.calls[0].args.indexOf('--only') + 1];
+  assert.deepEqual(targetCodebases(readConfig(), getEndpointFilters({ only }, readConfig())), ['console']);
+  assert.deepEqual(targetCodebases(readConfig(), getEndpointFilters({ only: 'functions:listOrganizations' }, readConfig())), []);
 
   const retry = await runDeploy({
     bootstrap: false, readConfig,
@@ -1402,14 +1572,9 @@ test('the Console codebase deploys with its own selectors and keeps removed expo
   assert.equal(retry.code, 0, retry.errors.join('\n'));
   assert.deepEqual(retry.calls.map((call) => call.args), [
     ['deploy', '--only', 'functions:console:onConsoleWritten', '--project', PROJECT, '--non-interactive', '--force'],
-    FULL_DEPLOY,
+    SCOPED_DEPLOY('console:listOrganizations'),
   ]);
   assertNoBareForce(retry.calls);
-  // A bare id names the default codebase, so the pinned CLI would match nothing.
-  const { targetCodebases } = require('firebase-tools/lib/deploy/functions/functionsDeployHelper.js');
-  const only = retry.calls[0].args[retry.calls[0].args.indexOf('--only') + 1];
-  assert.deepEqual(targetCodebases(readConfig(), getEndpointFilters({ only }, readConfig())), ['console']);
-  assert.deepEqual(targetCodebases(readConfig(), getEndpointFilters({ only: 'functions:onConsoleWritten' }, readConfig())), []);
   const removed = await runDeploy({
     bootstrap: false, readConfig,
     completeInventory: [consoleDeployed('listOrganizations'), consoleDeployed('retiredConsole')],
@@ -1425,72 +1590,4 @@ test('the Console firebase.json is a single codebase this script accepts', () =>
   const { readFunctionsConfig } = require('./deploy-functions.cjs');
   const [codebase] = readFunctionsConfig(path.join(__dirname, '..', 'console'));
   assert.equal(codebase.codebase, 'console');
-});
-
-test('every CLI child gets the concurrency cap, and only the names it was given to keep', async () => {
-  const envs = [];
-  const run = createDeployRunner({
-    now: () => 0,
-    wait: async () => {},
-    spawn: (executable, argv, options) => { envs.push(options.env); return { status: 0 }; },
-  });
-  await run(FULL_DEPLOY, { stdio: 'inherit', keep: ['old(us-central1)', 'older(us-central1)'] });
-  await run([...SCOPED_DEPLOY('newRetry'), '--force'], { stdio: 'inherit' });
-  assert.deepEqual(envs.map((env) => env.DEPLOY_FUNCTIONS_CONCURRENCY), ['10', '10']);
-  assert.deepEqual(envs.map((env) => env.DEPLOY_FUNCTIONS_KEEP), ['old(us-central1),older(us-central1)', '']);
-});
-
-// The cap reaches into the pinned CLI, so this test fails when firebase-tools
-// changes the code it relies on: update the cap with the CLI, never drop it.
-test('the pinned Firebase CLI releases at most ten functions at a time under the cap', () => {
-  const { createRequire } = require('node:module');
-  const { installConcurrencyCap } = require('./lib/firebase-concurrency-cap.cjs');
-  const firebaseRequire = createRequire(require.resolve('firebase-tools/package.json'));
-  assert.equal(require('firebase-tools/package.json').version, '16.0.0');
-  const release = fs.readFileSync(firebaseRequire.resolve('./lib/deploy/functions/release/index.js'), 'utf8');
-  assert.match(release, /functionExecutor: new executor\.QueueExecutor\(throttlerOptions\)/);
-  assert.match(release, /concurrency: 40,/);
-  // A function holds its executor slot until its revision is ready.
-  const fabricator = fs.readFileSync(firebaseRequire.resolve('./lib/deploy/functions/release/fabricator.js'), 'utf8');
-  assert.match(fabricator, /this\.functionExecutor\s*\.run\(\(\) => scraper\.withToken\(async \(token\) => \{[\s\S]{0,400}?updateFunction\(apiFunction\);\s*return await poller\.pollOperation\(/);
-
-  const executor = firebaseRequire('./lib/deploy/functions/release/executor.js');
-  const uncapped = new executor.QueueExecutor({ concurrency: 40 });
-  assert.equal(uncapped.queue.concurrency, 40);
-  const restore = installConcurrencyCap(firebaseRequire, 10);
-  try {
-    assert.equal(new executor.QueueExecutor({ retries: 30, concurrency: 40 }).queue.concurrency, 10);
-    assert.equal(new executor.QueueExecutor({ concurrency: 2 }).queue.concurrency, 2);
-    assert.equal(new executor.QueueExecutor({}).queue.concurrency, 10);
-  } finally {
-    restore();
-  }
-  assert.equal(new executor.QueueExecutor({ concurrency: 40 }).queue.concurrency, 40);
-});
-
-test('a CLI child that cannot apply the cap deploys nothing', () => {
-  const { installConcurrencyCap } = require('./lib/firebase-concurrency-cap.cjs');
-  const { createRequire } = require('node:module');
-  const real = createRequire(require.resolve('firebase-tools/package.json'));
-  const changed = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-'));
-  try {
-    const release = path.join(changed, 'index.js');
-    fs.writeFileSync(release, 'const executor_1 = require("./executor");\nnew executor_1.QueueExecutor({ concurrency: 40 });\n');
-    const fake = Object.assign((id) => real(id), { resolve: (id) => (id.endsWith('release/index.js') ? release : real.resolve(id)) });
-    assert.throws(() => installConcurrencyCap(fake, 10), { code: 'FUNCTIONS_CONCURRENCY_CAP' });
-  } finally {
-    fs.rmSync(changed, { recursive: true, force: true });
-  }
-  assert.throws(() => installConcurrencyCap(real, 0), { code: 'FUNCTIONS_CONCURRENCY_CAP' });
-
-  const refused = spawnSync(process.execPath, [path.join(__dirname, 'firebase-functions-cli.cjs'), '--version'], {
-    encoding: 'utf8', timeout: 10_000, env: { ...process.env, CI: 'true', DEPLOY_FUNCTIONS_CONCURRENCY: 'many' },
-  });
-  assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /nothing was deployed/);
-  assert.equal(refused.stdout, '');
-  const capped = spawnSync(process.execPath, [path.join(__dirname, 'firebase-functions-cli.cjs'), '--version'], {
-    encoding: 'utf8', timeout: 10_000, env: { ...process.env, CI: 'true', DEPLOY_FUNCTIONS_CONCURRENCY: '10' },
-  });
-  assert.equal(capped.status, 0, capped.stderr);
 });
