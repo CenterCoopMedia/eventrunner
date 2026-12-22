@@ -281,9 +281,12 @@
      as the rule beside an option does at the start of a wrapped row. */
   .segmented__option {
     flex-grow: 1;
-    box-shadow: 0 calc(-1 * var(--rule-hairline-width)) 0 rgb(var(--color-border-control-rgb));
+    margin-block-start: calc(-1 * var(--rule-hairline-width));
+    border-block-start: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
   }
   .segmented__option + .segmented__option {
+    /* A choice alone on a wrapped row also covers the step it starts back by. */
+    max-inline-size: calc(100% + var(--rule-hairline-width));
     margin-inline-start: calc(-1 * var(--rule-hairline-width));
     border-inline-start: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
   }
