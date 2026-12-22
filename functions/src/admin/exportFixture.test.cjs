@@ -101,7 +101,7 @@ test('the ticket catalog passes validateTicketCatalog', () => {
 
 test('admissions carry the fields the Stripe and sync writers store, keyed by externalId', () => {
   const order = seed['ticket_orders/ord_fixture1'];
-  const stripeKeys = sorted([...Object.keys(ticketsForFreeOrder(order)[0]), 'checkedInAt', 'checkedInByUid']);
+  const stripeKeys = sorted([...Object.keys(ticketsForFreeOrder(order)[0]), 'arrivals', 'checkedInAt', 'checkedInByUid']);
   const syncedKeys = sorted([...Object.keys(normalizeTicket({ externalId: 'x' }, 'eventbrite')),
     'claimedByUid', 'claimedAt', 'claimPromptSentAt', 'createdAt', 'updatedAt']);
   for (const { id, data } of docsOf('tickets')) {

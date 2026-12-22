@@ -32,6 +32,7 @@
 
 const { readLogistics } = require('shared/speakerLogistics');
 const { pitchStatusOf } = require('shared/pitch');
+const { arrivalsOf } = require('../ticketing/ticketArrivals.cjs');
 
 /** Keys removed at every depth of every exported record. */
 const SECRET_KEY_RE = /^(?:raw|rawPayload|payload|stripeRequest|idempotencyKey|checkoutUrl)$|token(?!s$)|secret|password|passcode|apikey|api_key|privatekey|private_key|credential|signature/i;
@@ -427,6 +428,7 @@ function admissionRecord(id, data) {
     claimedByAccountId: textOrNull(source.claimedByUid),
     claimedAt: toIso(source.claimedAt),
     checkedInAt: toIso(source.checkedInAt),
+    arrivals: arrivalsOf(source).map(({ at }) => toIso(at)),
     purchasedAt: toIso(source.purchasedAt),
     createdAt: toIso(source.createdAt),
   });

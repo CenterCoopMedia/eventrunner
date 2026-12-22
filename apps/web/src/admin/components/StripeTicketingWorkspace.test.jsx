@@ -171,6 +171,17 @@ describe('complimentary tickets and online check-in', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo recorded check-in' }));
     await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCheckIn', { ticketId: 'opaque-seat-1', action: 'undo', reason: 'Test scan before attendee arrival.', confirmed: true }));
   });
+  it('shows each day a returning attendee came, and undoes only the latest', async () => {
+    const arrivals = ['2026-01-03T10:00:00Z', '2026-01-04T09:00:00Z'];
+    call.mockResolvedValue({ result: 'checked_in', ticket: { ...TICKET, arrivals, checkedInAt: arrivals[1] } });
+    render(<StripeCheckInPanel call={call} isOperator timezone="UTC" onChanged={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Ticket code for check-in'), { target: { value: TICKET.externalId } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check in attendee' }));
+    await screen.findByText('Checked in. Admit this attendee.');
+    expect(screen.getAllByText(/^Checked in Jan/).map((line) => line.textContent)).toEqual([expect.stringContaining('Jan 3'), expect.stringContaining('Jan 4')]);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo check-in' }));
+    expect(screen.getByText(/This removes only the check-in recorded at Jan 4/)).toBeInTheDocument();
+  });
   it('does not show staff an operator-only check-in correction', async () => {
     call.mockResolvedValue({ result: 'checked_in', ticket: { ...TICKET, checkedInAt: '2026-01-03T10:00:00Z' } });
     render(<StripeCheckInPanel call={call} isOperator={false} timezone="UTC" onChanged={vi.fn()} />);
