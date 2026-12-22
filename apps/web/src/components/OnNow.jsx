@@ -4,14 +4,16 @@
 //
 // THE BOX KEEPS ITS HEIGHT. A session's row always has room for three lines,
 // and each cell keeps the same number of rows for as long as the page is open:
-// the most sessions that start together at this event, up to three. So nothing
-// below moves when the live schedule answers or when the hour changes. Only a
-// row where the room and the title both wrap is taller: a room is never cut.
+// the most sessions that run at one time at this event, up to three. So nothing
+// below moves when the live schedule answers or when the hour changes. Two
+// things can still add height, because a visitor needs them more: a live
+// schedule with more sessions at one time than the built one, and a row where
+// the room and the title both wrap.
 //
 // The clock is the event's. Only the printed times follow the time zone the
 // reader picked on the schedule page.
-import { useEffect, useId, useState } from 'react';
-import { nowAndNext } from 'shared/nowNext';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { listedSessions, nowAndNext } from 'shared/nowNext';
 import { sessionRoom } from 'shared/venue';
 import { useContent } from '../contexts/ContentContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -30,17 +32,23 @@ const LAYER_CLASS = 'col-start-1 row-start-1 min-w-0';
 
 /** The empty lines that hold a row's height. */
 const Blank = () => (
-  <div aria-hidden="true" className={`invisible ${LAYER_CLASS} py-2xs`}><p className={TIME_CLASS}>&nbsp;</p><p className={TITLE_CLASS}>&nbsp;<br />&nbsp;</p></div>
+  <div aria-hidden="true" className={`invisible ${LAYER_CLASS} py-xs`}><p className={TIME_CLASS}>&nbsp;</p><p className={TITLE_CLASS}>&nbsp;<br />&nbsp;</p></div>
 );
 
-/** The most sessions that start together, from 1 to MAX_ROWS. */
+/**
+ * The most sessions that run at one time, from 1 to MAX_ROWS. The number is
+ * highest when a session starts, so each start is the moment to count. A
+ * schedule with no session yet holds all the rows.
+ */
 export function rowsFor(sessions) {
-  const counts = {};
-  for (const { dayId, startTime } of sessions) {
-    const key = `${dayId} ${clock24(startTime)}`;
-    counts[key] = (counts[key] ?? 0) + 1;
-  }
-  return Math.min(MAX_ROWS, Math.max(1, ...Object.values(counts)));
+  const spans = listedSessions(sessions).map(({ dayId, startTime, endTime }) => {
+    const start = clock24(startTime);
+    const end = clock24(endTime);
+    return { dayId, start, end: end > start ? end : '24:00' };
+  });
+  const counts = spans.map(({ dayId, start }) => spans.filter((other) => other.dayId === dayId
+    && other.start <= start && (other.end > start || other.start === start)).length);
+  return counts.length ? Math.min(MAX_ROWS, Math.max(...counts)) : MAX_ROWS;
 }
 
 function Row({ session, timeConfig, language }) {
@@ -49,7 +57,7 @@ function Row({ session, timeConfig, language }) {
   return (
     <li className="grid">
       <Blank />
-      <div className={`${LAYER_CLASS} py-2xs`}>
+      <div className={`${LAYER_CLASS} py-xs`}>
         <p className={TIME_CLASS}>
           <time dateTime={range.startIso}>{range.startLabel}</time>
           {range.endLabel ? <>–<time dateTime={range.endIso}>{range.endLabel}</time></> : null}
@@ -75,7 +83,7 @@ function Cell({ title, none, sessions, rows, text, ...row }) {
           <ul className={LAYER_CLASS}>
             {shown.map((session) => <Row key={session.id} session={session} {...row} />)}
           </ul>
-        ) : <p className={`${LAYER_CLASS} py-2xs text-body text-text-secondary`}>{none}</p>}
+        ) : <p className={`${LAYER_CLASS} py-xs text-body text-text-secondary`}>{none}</p>}
       </div>
     </section>
   );
@@ -88,7 +96,9 @@ export default function OnNow() {
   const { language, text } = usePublicLanguage();
   const { timeConfig } = useScheduleZone(eventConfig);
   const at = useEventClock();
-  const [rows] = useState(() => rowsFor(scheduleData));
+  const needed = useMemo(() => rowsFor(scheduleData), [scheduleData]);
+  const [rows, setRows] = useState(needed);
+  if (needed > rows) setRows(needed);
   useEffect(wantSchedule, [wantSchedule]);
   const sessions = getPublicPage('schedule', features) ? nowAndNext(eventConfig, scheduleData, at) : null;
   if (!sessions) return null;

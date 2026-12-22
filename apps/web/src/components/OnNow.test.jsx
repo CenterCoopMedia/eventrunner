@@ -74,8 +74,19 @@ it('draws nothing while the schedule page is not public', () => {
   expect(draw().container).toBeEmptyDOMElement();
 });
 
-it('holds one to three rows, for the most sessions that start together', () => {
-  expect(rowsFor([])).toBe(1);
+it('shows every running session when the live schedule has more at one time than the built one', () => {
+  state.content = { ...state.content, scheduleData: [SESSIONS[0]] };
+  const { rerender } = draw();
+  state.content = { ...state.content, scheduleData: [session('a', '10:00', '11:00'), session('x', '09:30', '10:45')] };
+  rerender(<LanguageContext.Provider value={language()}><MemoryRouter><OnNow /></MemoryRouter></LanguageContext.Provider>);
+  expect(cell('On now').getAllByRole('listitem')).toHaveLength(2);
+});
+
+it('holds one to three rows, for the most sessions that run at one time', () => {
+  expect(rowsFor([])).toBe(3);
+  expect(rowsFor([session('a', '09:00', '10:00'), session('b', '10:00', '11:00')])).toBe(1);
+  expect(rowsFor([session('a', '09:00', '11:00'), session('b', '09:30', '10:30')])).toBe(2);
+  expect(rowsFor([session('a', '09:00', '11:00'), session('b', '09:30', '10:30', { cancelled: true })])).toBe(1);
   expect(rowsFor([session('a', '9:00 AM', ''), session('b', '09:00', '')])).toBe(2);
   expect(rowsFor(SESSIONS)).toBe(3);
 });

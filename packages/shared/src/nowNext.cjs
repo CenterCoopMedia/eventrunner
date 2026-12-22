@@ -9,6 +9,13 @@
 const { sessionCancelled } = require('./sessionCancelled.cjs');
 const { compareStartTimes, nowInZone, resolveSessionInstants } = require('./time.cjs');
 
+/** The sessions either list can hold: no cancelled one, and no talk inside a block. */
+function listedSessions(sessions) {
+  const ids = new Set(sessions.map((session) => session.id));
+  return sessions.filter((session) => !sessionCancelled(session)
+    && !(session.parentId !== session.id && ids.has(session.parentId)));
+}
+
 /**
  * `now` holds the sessions that run at `at`, in start order. `next` holds the
  * sessions that start together at the next start time of the same day, on the
@@ -25,10 +32,10 @@ function nowAndNext(eventConfig, sessions, at = new Date()) {
   const now = [];
   let next = [];
   let nextStart = Infinity;
-  const ids = new Set(sessions.map((session) => session.id));
-  const ordered = sessions
-    .filter((session) => !sessionCancelled(session) && !(session.parentId !== session.id && ids.has(session.parentId)))
-    .sort((a, b) => compareStartTimes(a, b) || (a.order ?? 0) - (b.order ?? 0));
+  const ordered = listedSessions(sessions)
+    .sort((a, b) => compareStartTimes(a, b) || (a.order ?? 0) - (b.order ?? 0)
+      // The built copy and the live answer can list equal sessions in another order.
+      || String(a.id).localeCompare(String(b.id)));
   for (const session of ordered) {
     const { start, end, startDate } = resolveSessionInstants(eventConfig, session);
     if (!start) continue;
@@ -43,4 +50,4 @@ function nowAndNext(eventConfig, sessions, at = new Date()) {
   return now.length || next.length ? { now, next } : null;
 }
 
-module.exports = { nowAndNext };
+module.exports = { listedSessions, nowAndNext };
