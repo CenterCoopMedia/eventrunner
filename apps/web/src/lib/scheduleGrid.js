@@ -28,7 +28,7 @@
 // This module still refuses them itself, because a renderer meets what is
 // already stored, including documents written before those checks existed.
 import { resolveTracks } from './scheduleTracks.js';
-import { clock24 } from './sessionTime.js';
+import { clock24, compareStartTimes } from './sessionTime.js';
 
 /** The event's lines as grid columns, and the column each session runs on. */
 export function trackColumns(tracks) {
@@ -115,7 +115,7 @@ export function roomEntries(entries, columnOf) {
       ...entry.children.filter(elsewhere(entry))
         .map((child) => ({ session: child, children: [], parent: entry.session })),
     ])
-    .sort((a, b) => String(clock24(a.session.startTime) ?? '').localeCompare(String(clock24(b.session.startTime) ?? '')));
+    .sort((a, b) => compareStartTimes(a.session, b.session));
 }
 
 /**

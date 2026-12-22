@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isSessionPast, isDayPast, nowInZone, sessionClockMinutes } = require('./time.cjs');
+const { compareStartTimes, isSessionPast, isDayPast, nowInZone, sessionClockMinutes } = require('./time.cjs');
 
 const CONFIG = {
   timezone: 'America/Chicago',
@@ -109,4 +109,12 @@ test('sessionClockMinutes reads 24-hour, legacy 12-hour and ISO datetime clocks'
   assert.equal(sessionClockMinutes('2027-06-10T14:05:00'), 845);
   assert.equal(sessionClockMinutes('9:30'), null);
   assert.equal(sessionClockMinutes(undefined), null);
+});
+
+test('compareStartTimes orders mixed stored clocks by the time, with no start first', () => {
+  const starts = ['1:00 PM', '10:00', '2027-06-09T11:30:00', '9:00 AM', undefined, '09:30'];
+  assert.deepEqual(
+    starts.map((startTime) => ({ startTime })).sort(compareStartTimes).map((session) => session.startTime),
+    [undefined, '9:00 AM', '09:30', '10:00', '2027-06-09T11:30:00', '1:00 PM'],
+  );
 });

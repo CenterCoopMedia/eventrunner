@@ -109,6 +109,11 @@ function clock24(value) {
   return [Math.floor(minutes / 60), minutes % 60].map((part) => String(part).padStart(2, '0')).join(':');
 }
 
+/** Orders two sessions by start time, in any stored clock shape. One with no start comes first. */
+function compareStartTimes(a, b) {
+  return String(clock24(a?.startTime) ?? '').localeCompare(String(clock24(b?.startTime) ?? ''));
+}
+
 /**
  * Resolve a session's start/end to real Date instants on the event's wall
  * clock: `{ start, end, startDate, endDate }` (the last two are the
@@ -168,6 +173,7 @@ function isSessionPast(eventConfig, session, now = new Date()) {
 
 module.exports = {
   clock24,
+  compareStartTimes,
   resolveSessionInstants,
   nowInZone,
   getDay,

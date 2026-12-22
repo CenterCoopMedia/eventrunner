@@ -1,3 +1,4 @@
+import { clock24, sessionClockMinutes } from 'shared/time';
 import { sessionRoom } from 'shared/venue';
 
 const EMPTY_INPUT_SCHEMA = Object.freeze({
@@ -106,8 +107,8 @@ function publicSchedule(state) {
     .filter((session) => session?.visible === true);
   const entries = published.map((session) => ({
     day: text(session.dayId, 80),
-    startTime: text(session.startTime, 8),
-    endTime: text(session.endTime, 8),
+    startTime: text(clock24(session.startTime), 8),
+    endTime: text(clock24(session.endTime), 8),
     title: text(session.title),
     location: text(sessionRoom(state.eventConfig, session) || null),
     type: text(session.type, 40),
@@ -121,11 +122,9 @@ function publicSchedule(state) {
     if (typeof session.title !== 'string' || session.title.trim() === '') {
       issues.push({ kind: 'missing-title', day: text(session.dayId, 80) });
     }
-    if (
-      typeof session.startTime !== 'string' ||
-      typeof session.endTime !== 'string' ||
-      session.startTime >= session.endTime
-    ) {
+    const start = sessionClockMinutes(session.startTime);
+    const end = sessionClockMinutes(session.endTime);
+    if (start === null || end === null || start >= end) {
       issues.push({ kind: 'invalid-time', title: text(session.title) });
     }
   }

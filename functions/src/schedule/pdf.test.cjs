@@ -130,6 +130,16 @@ test('groupSessionsByDay: groups by arbitrary-length days[] in configured order'
   assert.deepEqual(grouped[2].sessions.map((s) => s.id), ['c']);
 });
 
+test('groupSessionsByDay: older clock shapes sort by the time, not the text', () => {
+  const sessions = [
+    session({ id: 'one', dayId: 'day-1', startTime: '1:00 PM' }),
+    session({ id: 'eleven', dayId: 'day-1', startTime: '2026-10-14T11:00:00' }),
+    session({ id: 'ten', dayId: 'day-1', startTime: '10:00' }),
+    session({ id: 'nine', dayId: 'day-1', startTime: '9:00 AM' }),
+  ];
+  assert.deepEqual(groupSessionsByDay(sessions, THREE_DAYS)[0].sessions.map((s) => s.id), ['nine', 'ten', 'eleven', 'one']);
+});
+
 test('groupSessionsByDay: a session naming an unconfigured dayId is dropped, not misfiled', () => {
   const sessions = [session({ id: 'orphan', dayId: 'no-such-day' })];
   const grouped = groupSessionsByDay(sessions, THREE_DAYS);
@@ -201,6 +211,8 @@ test('formatClock / formatSessionTime: 24h wall clock to 12h display', () => {
   assert.equal(formatClock('00:00'), '12:00 AM');
   assert.equal(formatClock('12:00'), '12:00 PM');
   assert.equal(formatClock('23:59'), '11:59 PM');
+  assert.equal(formatClock('9:00 AM'), '9:00 AM');
+  assert.equal(formatClock('2026-10-14T13:00:00'), '1:00 PM');
   assert.equal(formatSessionTime({ startTime: '09:30', endTime: '10:00' }), '9:30 AM–10:00 AM');
   assert.equal(formatSessionTime({ startTime: '09:30' }), '9:30 AM');
   assert.equal(formatSessionTime({}), '');

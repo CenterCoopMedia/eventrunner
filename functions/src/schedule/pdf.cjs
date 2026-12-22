@@ -35,6 +35,7 @@ const { speakerDisplayName, isPubliclyVisibleSpeaker } = require('shared/speaker
 const { contentLanguages, resolveContentVariant, selectContentLanguage } = require('shared/contentLanguages');
 const { sessionPlainTitle } = require('shared/sessionCancelled');
 const { sessionRoom } = require('shared/venue');
+const { clock24, compareStartTimes } = require('shared/time');
 const { requestedContentLanguage } = require('../core/http.cjs');
 const { decideSessionGrant, readGrantContext } = require('../ticketing/resourceAccess.cjs');
 // The theme, branding, wrapping and font-safety helpers are shared with the
@@ -84,12 +85,7 @@ function groupSessionsByDay(sessions, days) {
   }
   return safeDays.map((day) => ({
     day,
-    sessions: (byDayId.get(day.id) || []).slice().sort((a, b) => {
-      const at = typeof a.startTime === 'string' ? a.startTime : '';
-      const bt = typeof b.startTime === 'string' ? b.startTime : '';
-      if (at !== bt) return at < bt ? -1 : 1;
-      return (a.order ?? 0) - (b.order ?? 0);
-    }),
+    sessions: (byDayId.get(day.id) || []).slice().sort((a, b) => compareStartTimes(a, b) || (a.order ?? 0) - (b.order ?? 0)),
   }));
 }
 
@@ -164,8 +160,9 @@ function eventZoneNote(event, spanish) {
   }
 }
 
-/** "09:30" -> "9:30 AM" display, 24h wall-clock in, 12h out. Malformed input passes through unchanged. */
-function formatClock(hhmm) {
+/** Any stored clock shape -> "9:30 AM". Malformed input passes through unchanged. */
+function formatClock(stored) {
+  const hhmm = clock24(stored);
   if (typeof hhmm !== 'string' || !/^\d{2}:\d{2}$/.test(hhmm)) return hhmm || '';
   const [h, m] = hhmm.split(':').map(Number);
   const period = h >= 12 ? 'PM' : 'AM';

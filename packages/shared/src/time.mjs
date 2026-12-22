@@ -1,5 +1,6 @@
 export {
   clock24,
+  compareStartTimes,
   resolveSessionInstants,
   nowInZone,
   getDay,

@@ -81,6 +81,18 @@ describe('public WebMCP tools', () => {
     expect(json).not.toContain('storagePath');
   });
 
+  it('reads older clock shapes and reports none of them as an invalid time', () => {
+    const base = { dayId: 'day-1', title: 'Session', visible: true };
+    const result = publicToolInternals.publicSchedule(state({
+      scheduleData: [
+        { ...base, startTime: '9:00 AM', endTime: '1:00 PM' },
+        { ...base, startTime: '2026-10-14T10:00:00', endTime: '11:00' },
+      ],
+    }));
+    expect(result.entries.items.map((entry) => [entry.startTime, entry.endTime])).toEqual([['09:00', '13:00'], ['10:00', '11:00']]);
+    expect(result.issues.total).toBe(0);
+  });
+
   it('reports malformed schedule facts without exposing a document id', () => {
     const result = publicToolInternals.publicSchedule(state({
       scheduleData: [{

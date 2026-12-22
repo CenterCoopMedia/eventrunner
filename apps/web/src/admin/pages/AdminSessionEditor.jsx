@@ -38,7 +38,7 @@ import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedCha
 import { clashKey, draftParentRoomClashes, endsAfterDay, roomClashes, roomKeys, roomWarning, rowClashes, speakerClashes } from '../sessionWarnings.js';
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import { NewTabNote } from '../../components/ExternalLink.jsx';
-import { formatSessionTimeRange } from '../../lib/sessionTime.js';
+import { clock24, formatSessionTimeRange } from '../../lib/sessionTime.js';
 import { describeTimeZone } from '../../lib/eventDateTime.js';
 import {
   DestructiveConfirm,
@@ -91,8 +91,9 @@ function toForm(row) {
     title: session.title ?? '',
     description: session.description ?? '',
     dayId: session.dayId ?? '',
-    startTime: session.startTime ?? '',
-    endTime: session.endTime ?? '',
+    // A time input shows only HH:MM, and older sessions hold "9:00 AM".
+    startTime: clock24(session.startTime) ?? '',
+    endTime: clock24(session.endTime) ?? '',
     track: session.track ?? '',
     placeId: session.placeId ?? '',
     location: session.location ?? '',
