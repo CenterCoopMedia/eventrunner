@@ -71,6 +71,15 @@
 .organizer-signup > :is(p, div) { inline-size: 100%; }
 .organizer-signup__fields { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
 @media (min-width: 40rem) { .organizer-signup__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-lg); } }
+/* Every host has a logo row and a name row, shared across the line, so names of one and two lines keep the logos level. */
+.organizer-hosts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: .5rem var(--space-lg); margin-block-start: var(--space-md); }
+.organizer-hosts > li, .organizer-hosts :is(a, div) { display: grid; grid-row: span 2; grid-template-rows: subgrid; justify-items: start; }
+.organizer-hosts > li { padding-block-end: var(--space-md); }
+.organizer-hosts :is(a, div) { color: inherit; text-decoration: none; }
+.organizer-hosts__logo { inline-size: 10rem; max-inline-size: 100%; block-size: 4rem; object-fit: contain; object-position: left center; }
+:root[data-mode='dark'] img.organizer-hosts__logo { padding: .25rem; background: white; border-radius: var(--radius-base); object-position: center; }
+.organizer-hosts__name { grid-row: 2; max-inline-size: 100%; min-block-size: 2.75rem; font-weight: 700; overflow-wrap: anywhere; }
+.organizer-hosts a .organizer-hosts__name { text-decoration: underline; text-underline-offset: .18em; }
 .organizer-people { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); margin-block-start: var(--space-md); }
 .organizer-people > li { display: flex; gap: var(--space-md); }
 .organizer-people__photo { flex: none; inline-size: 5rem; block-size: 5rem; object-fit: cover; border-radius: var(--radius-base); }

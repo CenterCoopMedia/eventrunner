@@ -8,7 +8,7 @@ import { recordStateOf } from './recordState.js';
 const FIELDS = [
   'title', 'subtitle', 'image', 'alt', 'startsAt', 'endsAt', 'timezone', 'format', 'venueName', 'venueAddress',
   'description', 'people', 'cancelled', 'linkUrl', 'eventType', 'color',
-  'signup', 'capacity',
+  'signup', 'capacity', 'coOrganizers',
 ];
 const HOUR = 3_600_000;
 
@@ -52,6 +52,7 @@ export function smallEventForm(event, timezone = '') {
       name: person.name ?? '', role: person.role ?? '', organization: person.organization ?? '', bio: person.bio ?? '',
       photo: person.photo ?? '', links: (person.links ?? []).map(({ label, url }) => ({ label: label ?? '', url: url ?? '' })),
     })),
+    coOrganizers: (event?.coOrganizers ?? []).map(({ name, website, logo }) => ({ name: name ?? '', website: website ?? '', logo: logo ?? '' })),
     cancelled: event?.cancelled === true,
     signup: event?.signup === true,
     capacity: String(event?.capacity ?? ''),
@@ -80,6 +81,7 @@ export function slugFor(title, taken = new Set()) {
 /** The fields a save sends, as the server stores them. A blank one is null. */
 export function smallEventFields(form) {
   const blank = (value) => (value === '' ? null : value);
+  const blanks = (entry) => Object.fromEntries(Object.entries(entry).map(([key, value]) => [key, blank(value)]));
   return {
     ...Object.fromEntries(FIELDS.map((key) => [key, blank(form[key])])),
     venueAddress: blank(joinLines(form.venueAddress)),
@@ -87,9 +89,10 @@ export function smallEventFields(form) {
     // Text that is no whole number goes as it is, and the check names it.
     capacity: /^\d+$/.test(form.capacity.trim()) ? Number(form.capacity) : blank(form.capacity.trim()),
     people: form.people.map((person) => ({
-      ...Object.fromEntries(Object.entries(person).map(([key, value]) => [key, blank(value)])),
+      ...blanks(person),
       links: person.links,
     })),
+    coOrganizers: form.coOrganizers.length ? form.coOrganizers.map(blanks) : null,
   };
 }
 

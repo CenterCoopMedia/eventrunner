@@ -20,6 +20,8 @@
    keeps its two present meanings: a sponsor or partner on the event site, and the client account
    in the console.
 8. **People on a small event are stored on that event.** They are not records in `speakers`.
+9. **An event run with other organizations still belongs to one site.** The others are a public
+   credit on the event, its "co-organizers". They get no role and no part of the money or sign-ups.
 
 ## Why
 
@@ -46,6 +48,9 @@ the matching term in the structured data that search engines read.
 
 Reusing `speakers` would list a workshop instructor in the conference's speaker directory and
 structured data, and bring approval, invitations and a portal that a small event does not need.
+
+One organization has to answer for the money, the sign-ups and the address in the email footer, and
+the site's own already does. Partners asked to be named, which needs no access.
 
 ## Options considered
 

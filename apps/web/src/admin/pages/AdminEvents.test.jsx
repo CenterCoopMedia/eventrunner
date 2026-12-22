@@ -366,6 +366,24 @@ describe('the event editor', () => {
     expect(bodyOf(0).fields).toEqual({ people: [{ name: 'Ada Lin', role: null, organization: null, bio: null, photo: null, links: [] }] });
     expect(bodyOf(0).expected).toEqual({ people: [] });
   });
+
+  it('adds a co-organizer with the focus on the name, and gives the focus back when it is removed', async () => {
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic')], []);
+    const add = await screen.findByRole('button', { name: 'Add a co-organizer' });
+    fireEvent.click(add);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Organization name')));
+    fireEvent.change(screen.getByLabelText('Organization name'), { target: { value: 'Example Library' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Example Library' }));
+    await waitFor(() => expect(document.activeElement).toBe(add));
+    fireEvent.click(add);
+    fireEvent.change(screen.getByLabelText('Organization name'), { target: { value: 'Example College' } });
+    fireEvent.change(screen.getByLabelText('Website'), { target: { value: 'https://college.example.org/' } });
+    fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).fields).toEqual({ coOrganizers: [{ name: 'Example College', website: 'https://college.example.org/', logo: null }] });
+  });
 });
 
 describe('sign-ups in the admin', () => {

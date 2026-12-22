@@ -1,7 +1,7 @@
 // One small event's page: the reader's own time, the calendar choices and the
 // share link, and which of them a cancelled or past event keeps.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 const zone = vi.hoisted(() => ({ reader: 'America/New_York' }));
@@ -20,9 +20,10 @@ const EVENT = {
   startsAt: '2027-01-14T19:00:00.000Z', endsAt: '2027-01-14T20:00:00.000Z', timezone: 'America/New_York',
   format: 'in_person', venueName: 'Library Hall', venueAddress: '1 Main St\nTrenton', eventType: null,
 };
-function open(event = {}) {
+const CLUB = { name: 'Example Press Club', website: 'https://club.example.org/', logo: null };
+function open(event = {}, organizer = CLUB) {
   subscribeSmallEvent.mockImplementation((id, onNext) => { onNext({ ...EVENT, ...event }); return () => {}; });
-  return render(<MemoryRouter><SmallEvent id="clinic" /></MemoryRouter>);
+  return render(<MemoryRouter><SmallEvent id="clinic" organizer={organizer} /></MemoryRouter>);
 }
 
 beforeEach(() => { vi.useFakeTimers({ now: new Date('2027-01-01T12:00:00.000Z'), toFake: ['Date'] }); });
@@ -57,6 +58,34 @@ it.each([['cancelled', { cancelled: true }], ['past', { startsAt: '2026-12-01T19
     expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
   },
 );
+
+it('names the organizer, then the co-organizers, on the page and in the calendar entry', () => {
+  const { unmount } = open({ coOrganizers: [{ name: 'Example Library', website: 'https://library.example.org/', logo: 'cms-images/l/logo.webp' }, { name: 'Example College', website: null, logo: null }] });
+  const section = screen.getByRole('region', { name: 'Organized by' });
+  expect(within(section).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Example Press Club', 'Example Library', 'Example College']);
+  expect(within(section).getAllByRole('link').map((link) => [link.textContent, link.href])).toEqual([
+    ['Example Press Club', 'https://club.example.org/'], ['Example Library', 'https://library.example.org/'],
+  ]);
+  expect(section.querySelectorAll('.organizer-hosts__logo')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Add to calendar' }));
+  expect(new URL(screen.getByRole('link', { name: /Google Calendar/ }).href).searchParams.get('details'))
+    .toMatch(/^Organized by Example Press Club, Example Library and Example College\n\n/);
+  unmount();
+  // A site with no profile uses its own name.
+  open({ coOrganizers: [{ name: 'Example Library' }] }, null);
+  expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Club site', 'Example Library']);
+});
+
+it('is the same page with no co-organizers as before the field', () => {
+  const pages = [{}, { coOrganizers: null }, { coOrganizers: [] }].map((event) => {
+    const { container, unmount } = open(event);
+    const html = container.innerHTML;
+    unmount();
+    return html;
+  });
+  expect(pages[0]).not.toContain('Organized by');
+  expect(new Set(pages).size).toBe(1);
+});
 
 describe('the preview of a draft', () => {
   const page = () => <MemoryRouter initialEntries={['/events/clinic?preview=1']}><SmallEvent id="clinic" /></MemoryRouter>;

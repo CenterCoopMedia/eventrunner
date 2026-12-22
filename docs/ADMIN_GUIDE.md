@@ -402,7 +402,9 @@ Events is on the rail only while **Small events** is on in Features, which is fo
 
 **Add an event.** Only the title is required for a draft. The page address comes from the title. You can change it until the event is first published, and then it stays, so links to the page keep working. To publish, an event also needs a start, an end, a time zone and a format, a venue if people attend in person, and a description for its picture. Enter an **Event site** only for an event that has its own site, such as a conference: the list then links there, and the event has no page here.
 
-**Duplicate an event.** Press **Duplicate** on an event's row to start a new event from it, such as the next session of a monthly workshop. The copy keeps the text, the picture, the people, the place and the sign-up settings. It has no date, and the meeting link and the people who signed up are not copied. Nothing is saved until you press **Save** or **Publish**.
+**Co-organizers.** If other organizations run the event with you, add up to six of them under **Co-organizers**. Each needs a name and can have a website and a logo. The event page then has an **Organized by** section with your organization first, and the calendar entry that a visitor adds from the page names all of you. Your organization still sends the emails and holds the sign-ups, and a co-organizer gets no access to the admin.
+
+**Duplicate an event.** Press **Duplicate** on an event's row to start a new event from it, such as the next session of a monthly workshop. The copy keeps the text, the picture, the co-organizers, the people, the place and the sign-up settings. It has no date, and the meeting link and the people who signed up are not copied. Nothing is saved until you press **Save** or **Publish**.
 
 **Preview a draft.** Save the event, then select **Preview draft** at the top of its panel. The event's page opens in a new tab with your saved changes. Only your team can open it. Sign-up, calendar and share do not work in a preview. An event with a site of its own has no page here, so it has no preview.
 

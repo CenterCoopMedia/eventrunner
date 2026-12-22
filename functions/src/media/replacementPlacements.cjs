@@ -49,6 +49,10 @@ function imagePlacements(collection, id, doc) {
         // A photo is described by the person's name, which stays.
         doc.people.forEach((_, index) => add(['people', index, 'photo']));
       }
+      if (Array.isArray(doc?.coOrganizers)) {
+        // A logo is described by the co-organizer's name.
+        doc.coOrganizers.forEach((_, index) => add(['coOrganizers', index, 'logo']));
+      }
       break;
     case 'config':
       if (id === 'theme') {

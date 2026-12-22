@@ -21,6 +21,7 @@ import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingS
 import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
 import EventMeetingSection from '../components/EventMeetingSection.jsx';
+import EventCoOrganizerFields from '../components/EventCoOrganizerFields.jsx';
 import EventPeopleFields from '../components/EventPeopleFields.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import RichTextField from '../components/RichTextField.jsx';
@@ -47,7 +48,7 @@ const LABELS = {
   slug: 'Page address', title: 'Title', subtitle: 'Summary', eventType: 'Type', linkUrl: 'Event site', timezone: 'Time zone',
   startsAt: 'Start', endsAt: 'End', format: 'Format', venueName: 'Venue', venueAddress: 'Venue address', description: 'Description',
   image: 'Picture', alt: 'Alt text', color: 'Color', people: 'People', cancelled: 'Cancelled', visible: 'Visibility',
-  signup: 'Sign-up', capacity: 'Places',
+  signup: 'Sign-up', capacity: 'Places', coOrganizers: 'Co-organizers',
 };
 
 /** The color input shows black for no color, so "none" is a control of its own. */
@@ -367,6 +368,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         {form.image ? <WideCrop path={form.image} alt={form.alt} onCropped={set('image')} /> : null}
         {form.image ? <TextField {...field('alt')} hint="Describe the picture for someone who cannot see it." required /> : null}
         <ColorField value={form.color} onChange={set('color')} error={errorFor('color')} />
+        <EventCoOrganizerFields coOrganizers={form.coOrganizers} onChange={set('coOrganizers')} errorFor={errorFor} />
         <EventPeopleFields people={form.people} onChange={set('people')} errorFor={errorFor} />
 
         <CheckboxField label="Show this event when it is published" hint="Clear this to take a published event off the site at the next publish."

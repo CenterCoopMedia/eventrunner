@@ -25,6 +25,17 @@ describe('small event form', () => {
     expect(smallEventFormErrors({ ...draft, people: [{ name: '', links: [] }] }).get('people[0].name')).toBe('Enter a name.');
   });
 
+  it('keeps co-organizers, and stores an empty list as no value', () => {
+    const coOrganizers = [{ name: 'Example Library', website: null, logo: null }];
+    const form = smallEventForm({ ...EVENT, coOrganizers });
+    expect(form.coOrganizers).toEqual([{ name: 'Example Library', website: '', logo: '' }]);
+    expect(smallEventFields(form).coOrganizers).toEqual(coOrganizers);
+    expect(smallEventFields({ ...form, coOrganizers: [] }).coOrganizers).toBeNull();
+    // An event from before the field opens with no unsaved change.
+    expect(smallEventFields(smallEventForm(EVENT)).coOrganizers).toBeNull();
+    expect(smallEventFormErrors({ ...form, coOrganizers: [{ name: '', website: 'x', logo: '' }] }).get('coOrganizers[0].name')).toBe('Enter a name.');
+  });
+
   it('compares lists by value, and keeps a picture with its description', () => {
     const form = smallEventForm(EVENT);
     expect(changedSmallEventFields(form, smallEventForm(EVENT)).size).toBe(0);

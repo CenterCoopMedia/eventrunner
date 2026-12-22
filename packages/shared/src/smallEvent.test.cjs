@@ -61,6 +61,25 @@ test('people keep safe links and library photos only', () => {
   assert.deepEqual(errorsOf({ people: [{}] }), ['people[0].name: enter a name']);
 });
 
+test('co-organizers have a name, a safe link and a library logo, and none is stored as null', () => {
+  const { fields } = validateSmallEventFields({
+    ...EVENT, coOrganizers: [{ name: ' Example Library ', website: ' https://LIBRARY.example.org ', logo: 'cms-images/l/logo.webp' }, { name: 'Example College', website: '' }],
+  });
+  assert.deepEqual(fields.coOrganizers, [
+    { name: 'Example Library', website: 'https://library.example.org/', logo: 'cms-images/l/logo.webp' },
+    { name: 'Example College', website: null, logo: null },
+  ]);
+  for (const none of [undefined, null, []]) assert.equal(validateSmallEventFields({ ...EVENT, coOrganizers: none }).fields.coOrganizers, null);
+  assert.deepEqual(errorsOf({ coOrganizers: [{ website: 'javascript:alert(1)', logo: 'profile-photos/u1/a.png', email: 'x' }] }), [
+    'coOrganizers[0].email: unknown field',
+    'coOrganizers[0].name: enter a name',
+    'coOrganizers[0].website: must start with http:// or https://',
+    'coOrganizers[0].logo: choose an image from the media library',
+  ]);
+  assert.deepEqual(errorsOf({ coOrganizers: Array(7).fill({ name: 'A' }) }), ['coOrganizers: list up to 6 organizations']);
+  assert.deepEqual(errorsOf({ coOrganizers: ['A'] }), ['coOrganizers[0]: must be an organization']);
+});
+
 test('an event can link to a page elsewhere and can be a flagship', () => {
   const { fields } = validateSmallEventFields({ ...EVENT, linkUrl: ' https://EXAMPLE.org/summit ', flagship: true });
   assert.equal(fields.linkUrl, 'https://example.org/summit');

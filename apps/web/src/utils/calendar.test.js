@@ -209,6 +209,18 @@ describe('smallEventCalendar', () => {
     ]));
   });
 
+  it('names the co-organizers between the summary and the address', () => {
+    const page = { url: 'https://club.example.org/events/clinic', location: '' };
+    const event = { title: 'Clinic', subtitle: 'Bring one.', startsAt: '2027-01-14T19:00:00.000Z', endsAt: '2027-01-14T20:00:00.000Z' };
+    const calendar = smallEventCalendar(event, { ...page, organizedBy: 'Organized by A and B' });
+    const details = `Bring one.\n\nOrganized by A and B\n\n${page.url}`;
+    expect(new URL(calendar.googleUrl).searchParams.get('details')).toBe(details);
+    expect(new URL(calendar.outlookUrl).searchParams.get('body')).toBe(details);
+    expect(calendar.ics().replaceAll('\r\n ', '')).toContain('Bring one.\\n\\nOrganized by A and B\\n\\n');
+    const now = new Date('2027-01-01T00:00:00.000Z');
+    expect(smallEventCalendar(event, { ...page, organizedBy: '' }).ics(now)).toBe(smallEventCalendar(event, page).ics(now));
+  });
+
   it('keeps one calendar entry for an event in every page language', () => {
     const uid = (url) => smallEventCalendar({ title: 'Clinic', startsAt: '2027-01-14T19:00:00.000Z', endsAt: '2027-01-14T20:00:00.000Z' }, { url, location: '' })
       .ics().replaceAll('\r\n ', '').split('\r\n').find((line) => line.startsWith('UID:'));

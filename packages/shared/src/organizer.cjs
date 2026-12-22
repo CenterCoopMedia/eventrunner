@@ -74,6 +74,23 @@ function organizerName({ organizer, event }) {
 }
 
 /**
+ * "Organized by A, B and C" for an event with co-organizers, the site's own
+ * organizer first. Blank for an event that one organization runs, where the
+ * page and the emails already carry its name.
+ *
+ * @param {{ organizer?: object|null, event?: object|null }} config
+ * @param {{ coOrganizers?: Array<{ name: string }>|null }} smallEvent
+ */
+function organizedByLine(config, smallEvent, language = 'en') {
+  const others = smallEvent.coOrganizers ?? [];
+  if (others.length === 0) return '';
+  const names = [organizerName(config), ...others.map(({ name }) => name)].filter(Boolean);
+  // en-GB puts no comma before "and", as the rest of the site's text.
+  const list = new Intl.ListFormat(language === 'es' ? 'es' : 'en-GB').format(names);
+  return language === 'es' ? `Organizado por ${list}` : `Organized by ${list}`;
+}
+
+/**
  * The words a person agrees to when they ask for event emails (#2212). The
  * form shows this sentence and the server stores it with the confirmation.
  */
@@ -83,4 +100,4 @@ function eventEmailConsent(name, language = 'en') {
     : `Send me emails from ${name} about its events. I can unsubscribe at any time.`;
 }
 
-module.exports = { ORGANIZER_FIELDS, ORGANIZER_LIMITS, eventEmailConsent, organizerName, organizerSiteSettings, validateOrganizer };
+module.exports = { ORGANIZER_FIELDS, ORGANIZER_LIMITS, eventEmailConsent, organizedByLine, organizerName, organizerSiteSettings, validateOrganizer };

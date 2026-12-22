@@ -140,7 +140,7 @@ export default function OrganizerSite() {
       <AnnouncementBanners />
       <main id="main-content" tabIndex={-1} className="organizer flex-1">
         {home ? <OrganizerHome organizer={organizer} list={answer} />
-          : slug ? <SmallEvent key={slug} id={slug} /> : <OrganizerEvents organizer={organizer} list={answer} fetchPage={fetchPage} />}
+          : slug ? <SmallEvent key={slug} id={slug} organizer={organizer} /> : <OrganizerEvents organizer={organizer} list={answer} fetchPage={fetchPage} />}
       </main>
       <Footer organizer={organizer} />
     </>
