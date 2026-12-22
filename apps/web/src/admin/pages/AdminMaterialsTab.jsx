@@ -346,11 +346,13 @@ export default function AdminMaterialsTab() {
       const message = plannerMessage(err.message || failed);
       note(material.id, { error: message });
       showToast(message, { tone: 'error', announce: false });
+      if (err.code === 'stale-confirmation') load();
     } finally {
       note(material.id, { busy: false });
     }
   }
-  const review = (material, reviewStatus) => change(material, 'setMaterialReviewStatus', { reviewStatus },
+  const review = (material, reviewStatus) => change(material, 'setMaterialReviewStatus',
+    { reviewStatus, expected: { filename: material.filename, url: material.url, reviewStatus: material.reviewStatus } },
     (rows) => rows.map((row) => (row.id === material.id ? { ...row, reviewStatus } : row)),
     `Marked ${REVIEW_LABEL[reviewStatus].toLowerCase()}.`, 'The review status was not updated. Try again.');
   const remove = (material) => change(material, 'deleteSessionMaterial', {},

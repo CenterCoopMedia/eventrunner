@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 const {
   createListAdminAccessHandler,
-  createSetAdminAccessHandler,
+  createSetAdminAccessHandler: buildSetAdminAccessHandler,
   createResendAdminAccessInstructionsHandler,
   internals: { accountsOf, applyAccessChange, readEmail, ACCESS_TIERS },
 } = require('./access.cjs');
@@ -78,6 +78,17 @@ function world(bootstrap = { adminEmails: [OPS, SECOND_OPS], staffEmails: [STAFF
 }
 
 const bootstrapOf = (db) => db.read('config', 'bootstrap');
+
+/** The access a current list shows for an address, as the page sends it. */
+function shownAccess(db, email) {
+  const row = accountsOf(bootstrapOf(db), T0.getTime()).find((account) => account.email === readEmail(email));
+  return { tier: row?.tier ?? null, expiresAt: row?.expiresAt ?? null };
+}
+
+/** The handler, called from an up-to-date page unless the body says what the page showed. */
+const createSetAdminAccessHandler = (deps) => (request, res) => buildSetAdminAccessHandler(deps)({
+  ...request, body: { expected: shownAccess(deps.db, request.body?.email), ...request.body },
+}, res);
 const adminLogs = (db) => db.ids('admin_logs').map((id) => db.read('admin_logs', id));
 
 // ---------------------------------------------------------------- pure parts
@@ -120,7 +131,7 @@ test('support labels come from bootstrap metadata and do not grant or preserve a
     { email: 'support@example.org', tier: 'operator', support: true },
   ]);
   const { db } = world(bootstrap);
-  const result = await applyAccessChange({ db, email: 'support@example.org', tier: 'none' });
+  const result = await applyAccessChange({ db, email: 'support@example.org', tier: 'none', seen: { tier: 'operator', expiresAt: null } });
   assert.equal(result.changed, true);
   const after = (await db.collection('config').doc('bootstrap').get()).data();
   assert.deepEqual(accountsOf(after), [{ email: 'client@example.org', tier: 'operator' }]);
@@ -315,7 +326,7 @@ test('setAdminAccess: a missing bootstrap document admits nobody, even a caller 
 
 test('applyAccessChange: an absent bootstrap document is written as fresh lists (the seed path, not the gate)', async () => {
   const db = makeFakeDb({});
-  const result = await applyAccessChange({ db, email: SECOND_OPS, tier: 'operator' });
+  const result = await applyAccessChange({ db, email: SECOND_OPS, tier: 'operator', seen: { tier: null, expiresAt: null } });
   assert.deepEqual(result, {
     ok: true, changed: true, tierChanged: true, expiryChanged: false, previousTier: null,
     previousExpiresAtMs: null, expiresAtMs: null,
@@ -376,7 +387,7 @@ test('applyAccessChange: a concurrent grant is not lost — the transaction read
       { merge: true },
     );
   };
-  const result = await applyAccessChange({ db, email: STAFF, tier: 'staff' });
+  const result = await applyAccessChange({ db, email: STAFF, tier: 'staff', seen: { tier: null, expiresAt: null } });
   assert.equal(result.ok, true);
   assert.deepEqual(db.read('config', 'bootstrap').staffEmails, ['racer@example.org', STAFF]);
 });
@@ -1060,4 +1071,32 @@ test('resends have a recipient budget independent of caller-chosen send ids and 
   await handler(req('ops', { email: STAFF, sendId: 'attempt-0' }), retry);
   assert.equal(retry.statusCode, 200);
   assert.equal(messages.length, 3);
+});
+
+test('setAdminAccess: a page that shows an older role or end time changes nothing and is told the access now', async () => {
+  const { db, deps, messages } = world({ adminEmails: [OPS], staffEmails: [], createdAt: 'seeded' });
+  const press = async (body) => {
+    const res = makeRes();
+    await createSetAdminAccessHandler(deps)(req('ops', { email: STAFF, ...body }), res);
+    return res;
+  };
+  // The page still lists the person as staff; their access was removed since.
+  const old = await press({ tier: 'operator', expected: { tier: 'staff', expiresAt: null } });
+  assert.equal(old.statusCode, 409);
+  assert.equal(old.body.error.code, 'stale-confirmation');
+  assert.equal(old.body.error.message, `Someone changed this since you opened it, so nothing was changed. ${STAFF} has no access now.`);
+  assert.equal((await press({ tier: 'operator', expected: undefined })).statusCode, 409);
+  assert.deepEqual(bootstrapOf(db).adminEmails, [OPS]);
+  assert.equal(messages.length, 0);
+
+  const ends = '2026-10-01T16:00:00.000Z';
+  assert.equal((await press({ tier: 'staff', expiresAt: ends })).statusCode, 200);
+  const permanent = await press({ tier: 'staff', expected: { tier: 'staff', expiresAt: null }, expiresAt: '2026-10-05T16:00:00.000Z' });
+  assert.equal(permanent.statusCode, 409);
+  assert.match(permanent.body.error.message, /has staff access until October 1, 2026, 12:00 PM EDT\./);
+
+  // The same press twice: the second finds its own result.
+  const twice = await press({ tier: 'staff', expected: { tier: null, expiresAt: null }, expiresAt: ends });
+  assert.equal(twice.statusCode, 200);
+  assert.equal(twice.body.changed, false);
 });

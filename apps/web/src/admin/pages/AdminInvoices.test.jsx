@@ -824,7 +824,7 @@ describe('paying an invoice by card (issue 519)', () => {
     const card = screen.getByRole('region', { name: 'Pay by card' });
     expect(within(card).getByText(/Stripe test mode/)).toBeInTheDocument();
     fireEvent.click(within(card).getByRole('button', { name: 'Create payment link' }));
-    await waitFor(() => expect(invoiceCalls().at(-1)).toEqual({ action: 'createPayLink', invoiceId: ISSUED.id }));
+    await waitFor(() => expect(invoiceCalls().at(-1)).toEqual({ action: 'createPayLink', invoiceId: ISSUED.id, expectedRevision: ISSUED.revision }));
     const link = await within(card).findByRole('link', { name: /Open the card payment link/ });
     expect(link.getAttribute('href') === PAY_URL).toBe(true);
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');

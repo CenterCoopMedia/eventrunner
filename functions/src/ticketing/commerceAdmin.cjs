@@ -6,7 +6,7 @@ const { randomUUID } = require('node:crypto');
 const { requireAdmin, verifyAuthToken } = require('../core/auth.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { sendError } = require('../core/errors.cjs');
-const { confirmationVersion, requireConfirmation, mergeOpenedFields, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { confirmationVersion, requireConfirmation, mergeOpenedFields, requireSeen, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { internals: { safeDocId, TICKETS } } = require('./index.cjs');
 const { arrivalsOf, arrivalPatch, arrivedOnDay } = require('./ticketArrivals.cjs');
 const { listPromoCodes, savePromoCode, deletePromoCode, promoRef, releasedPromoUse } = require('./promoCodes.cjs');
@@ -224,9 +224,12 @@ async function pauseSales({ db, provider, actor, body, now }) {
     const snap = await tx.get(ref);
     if (!snap.exists) fail(404, 'not-found', 'Set up the ticket catalog first.');
     const catalog = snap.data();
-    if (body.expectedRevision !== undefined && body.expectedRevision !== (catalog.revision || 0)) {
-      throw new ConfirmationConflict();
-    }
+    if ((catalog.salesPaused === true) === body.paused) return;
+    requireSeen({
+      seen: body.expectedRevision,
+      current: catalog.revision || 0,
+      now: () => `Ticket sales are ${catalog.salesPaused === true ? 'paused' : 'not paused'} now. Go back and check the ticket settings, then try again.`,
+    });
     tx.update(ref, { salesPaused: body.paused, revision: (catalog.revision || 0) + 1, updatedAt: now(), updatedBy: actor.uid });
     audit(tx, logRef, { action: body.paused ? 'sales-paused' : 'sales-resumed', actor, now, reason });
   });

@@ -487,6 +487,7 @@ export default function AdminAccess() {
         previousTier: accounts ? existing?.tier ?? null : undefined,
         expiresAt,
         previousTemporary: isTemporary(existing),
+        previousExpiresAt: existing?.expiresAt ?? null,
         grantForm: { ...form },
       },
       event.currentTarget.querySelector('button[type="submit"]'),
@@ -498,7 +499,7 @@ export default function AdminAccess() {
     busyRef.current = true;
     setBusy(true);
     setChangeError(null);
-    const { email, tier, previousTier, expiresAt = null } = pending;
+    const { email, tier, previousTier, previousExpiresAt = null, expiresAt = null } = pending;
     try {
       if (pending.action === 'resend') {
         const response = await call('resendAdminAccessInstructions', { email, sendId: pending.sendId });
@@ -511,7 +512,9 @@ export default function AdminAccess() {
       }
       // An end time is sent only when there is one, so a permanent grant
       // asks exactly what it asked before #331.
-      const response = await call('setAdminAccess', expiresAt ? { email, tier, expiresAt } : { email, tier });
+      const response = await call('setAdminAccess', {
+        email, tier, expected: { tier: previousTier ?? null, expiresAt: previousExpiresAt }, ...(expiresAt ? { expiresAt } : {}),
+      });
       const nextTier = response?.tier ?? (tier === 'none' ? null : tier);
       // The server read the stored standing inside its transaction; it wins
       // over what this page remembered when the two differ.
@@ -570,11 +573,15 @@ export default function AdminAccess() {
             : 'Email acceptance could not be confirmed. Try again checks this attempt without sending a second copy.'
         : /at least one operator/i.test(err?.message ?? '')
           ? 'At least one operator must keep access.'
-          : refused
+          : err?.code === 'stale-confirmation'
+            ? err.message
+            : refused
             ? 'Access could not be changed. Try again.'
             : 'The response could not be confirmed. Access may already be saved. Refresh the list before trying again.';
       setChangeError(message);
       showToast(message, { tone: 'error', announce: false });
+      // The list behind the question shows the access stored now.
+      if (err?.code === 'stale-confirmation') load();
     } finally {
       busyRef.current = false;
       setBusy(false);

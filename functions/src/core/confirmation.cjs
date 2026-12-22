@@ -150,6 +150,27 @@ function requireOpened({ expected, stored, sent, view = (record) => record }) {
   throw conflict;
 }
 
+const OUT_OF_DATE_SCREEN = 'This page is out of date, so nothing was changed. Refresh it, then try again.';
+
+/**
+ * The one check for an action that sets a state instead of saving a form:
+ * pausing sales, giving access, opening the site (#2265). `seen` is what the
+ * person's screen showed, `current` the same value as stored now, and `now`
+ * returns that stored value in plain words. Call it in the transaction that writes.
+ * An action whose result is already stored answers success first, without
+ * this check, so a second press of the same button is not refused.
+ * `seen` undefined comes only from a tab older than this check, so it is
+ * refused too.
+ */
+function requireSeen({ seen, current, now }) {
+  if (seen !== undefined && sameValue(seen, current)) return;
+  const conflict = new ConfirmationConflict();
+  conflict.message = seen === undefined
+    ? OUT_OF_DATE_SCREEN
+    : `Someone changed this since you opened it, so nothing was changed. ${now()}`;
+  throw conflict;
+}
+
 /** A refused save as the `{ ok: false }` result some handlers return. */
 function editConflictResult(err) {
   return { ok: false, status: err.status, code: err.code, message: err.message, details: err.details };
@@ -162,6 +183,7 @@ module.exports = {
   requireConfirmation,
   mergeOpenedFields,
   requireOpened,
+  requireSeen,
   ConfirmationConflict,
   EditConflict,
 };

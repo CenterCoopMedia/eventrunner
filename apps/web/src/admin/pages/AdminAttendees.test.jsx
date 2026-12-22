@@ -93,7 +93,7 @@ describe('AdminAttendees', () => {
     fireEvent.click(table().getByRole('button', { name: 'Approve Ada Lovelace' }));
     await act(async () => { await Promise.resolve(); });
 
-    expect(callMock).toHaveBeenCalledWith('approveUser', { uid: 'uid-ada' });
+    expect(callMock).toHaveBeenCalledWith('approveUser', { uid: 'uid-ada', expected: { registrationStatus: 'pending', approvalSource: null } });
   });
 
   it('revokes an approved account through revokeUser', async () => {
@@ -106,7 +106,7 @@ describe('AdminAttendees', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Revoke this person’s access' }));
     await act(async () => { await Promise.resolve(); });
 
-    expect(callMock).toHaveBeenCalledWith('revokeUser', { uid: 'uid-ada' });
+    expect(callMock).toHaveBeenCalledWith('revokeUser', { uid: 'uid-ada', expected: { registrationStatus: 'approved', approvalSource: 'admin' } });
   });
 
   it('offers only the actions the §3.4 table allows', async () => {
@@ -147,7 +147,7 @@ describe('AdminAttendees', () => {
     expect(screen.getByText(/A new ticket will not restore access/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Revoke this person’s access' }));
     await act(async () => { await Promise.resolve(); });
-    expect(callMock).toHaveBeenCalledWith('revokeUser', { uid: 'uid-ada' });
+    expect(callMock).toHaveBeenCalledWith('revokeUser', { uid: 'uid-ada', expected: { registrationStatus: 'revoked', approvalSource: null } });
   });
 
   it('leaves site-team accounts out of the list and its tab counts', async () => {

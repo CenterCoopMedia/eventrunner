@@ -405,13 +405,19 @@ export default function AdminInvoiceEditor({ mode }) {
     clearError();
     setStatus('');
     try {
-      const result = await call('invoiceAdmin', { action: 'createPayLink', invoiceId });
+      const result = await call('invoiceAdmin', { action: 'createPayLink', invoiceId, expectedRevision: revision });
       applyInvoice(result);
       const message = result.repeated
         ? `The card payment link for ${result.invoice.number} is still open.`
         : `Made a card payment link for ${result.invoice.number}.`;
       setStatus(message);
       showToast(message, { announce: false });
+    } catch (err) {
+      // Show the invoice as stored now beside the refusal.
+      if (err.code === 'stale-confirmation') {
+        await call('invoiceAdmin', { action: 'get', invoiceId }).then(applyInvoice, () => {});
+      }
+      throw err;
     } finally {
       setBusy(null);
     }

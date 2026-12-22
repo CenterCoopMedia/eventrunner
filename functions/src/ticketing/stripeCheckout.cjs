@@ -11,6 +11,7 @@ const { answeredQuestions, checkAnswers, readRegistrationForm } = require('share
 const { getEventPhase } = require('shared/config');
 const { verifyAuthToken } = require('../core/auth.cjs');
 const { promoRef, takePromoCheck } = require('./promoCodes.cjs');
+const { requireSeen } = require('../core/confirmation.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { stripeErrorDetails } = require('./stripeErrors.cjs');
 const { sendError, methodNotAllowed } = require('../core/errors.cjs');
@@ -41,6 +42,15 @@ function catalogValue(snap) {
   const result = validateTicketCatalog(snap?.exists ? snap.data() : null);
   if (!result.ok) throw new CommerceError('ticketing-unavailable', 'Ticket sales are not configured.', 503);
   return result.value;
+}
+
+/** The ticket type a comp asks for, as the catalog has it now. */
+function compTypeNow(catalog, request) {
+  const type = catalog.ticketTypes.find((candidate) => candidate.id === request.lines[0].ticketTypeId);
+  const state = !type ? 'That ticket type is no longer offered.'
+    : !type.active ? `“${type.name}” is turned off now.`
+      : `“${type.name}” has ${type.capacity} places in all now.`;
+  return `${state} Go back and review the tickets, then try again.`;
 }
 
 /**
@@ -263,8 +273,8 @@ async function reserveCommerceOrder({
     // The catalog is in this transaction's read set. A concurrent price or
     // policy save retries here before capacity, quota, or payment is written.
     // Existing orders returned above retain their original accepted terms.
-    if ((!comp && request.catalogRevision !== catalog.revision) ||
-        (comp && expectedRevision !== undefined && expectedRevision !== catalog.revision)) {
+    if (comp) requireSeen({ seen: expectedRevision, current: catalog.revision, now: () => compTypeNow(catalog, request) });
+    else if (request.catalogRevision !== catalog.revision) {
       throw new CommerceError('catalog-changed', 'Ticket prices or terms have changed. Review the updated catalog before continuing.');
     }
     const form = hasAnswers ? readRegistrationForm(formSnap.exists ? formSnap.data() : null) : null;

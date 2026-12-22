@@ -56,7 +56,10 @@ function setup(launch) {
   });
   async function call(options) {
     const res = fakeRes();
-    await handler(req(options), res);
+    // An up-to-date page, unless the body says what the page showed.
+    const request = req(options);
+    const shown = db.read('config', 'launch')?.updatedAt;
+    await handler({ ...request, body: { expectedUpdatedAt: shown ? shown.getTime() : null, ...request.body } }, res);
     return res;
   }
   return { db, call, publisherCalls };
@@ -129,4 +132,16 @@ test('an older site with no launch document is open, and can still be closed', a
   const closed = await call({ body: { comingSoon: true } });
   assert.equal(closed.body.changed, true);
   assert.equal(db.read('config', 'launch').comingSoon, true);
+});
+
+test('an old tab cannot open a site that was opened and closed again since', async () => {
+  const { db, call, publisherCalls } = setup({ comingSoon: true, updatedAt: new Date(NOW - 1000) });
+  const old = await call({ body: { comingSoon: false, expectedUpdatedAt: NOW - 5000 } });
+  assert.equal(old.statusCode, 409);
+  assert.equal(old.body.error.message, 'Someone changed this since you opened it, so nothing was changed. Visitors see the coming-soon page now. Go back, then try again.');
+  assert.equal((await call({ body: { comingSoon: false, expectedUpdatedAt: undefined } })).statusCode, 409);
+  assert.equal(db.read('config', 'launch').comingSoon, true);
+  assert.deepEqual(db.ids('cmsPublishQueue'), []);
+  assert.deepEqual(publisherCalls, []);
+  assert.equal((await call({ body: { comingSoon: false, expectedUpdatedAt: NOW - 1000 } })).statusCode, 200);
 });

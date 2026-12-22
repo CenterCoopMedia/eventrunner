@@ -59,7 +59,8 @@ it('claims, refunds and replay converge privately; explicit revocation retains s
   await db.collection('users/holder/bookmarks').doc('workshop').set({ bookmarkedAt: new Date() });
   await db.collection('users/holder/sessionNotes').doc('workshop').set({ text: 'Private synthetic note' });
   await db.collection('sessionReactions/workshop/users').doc('holder').set({ emoji: 'heart' });
-  await applyRevokeUser({ db, uid: 'holder' });
+  const { registrationStatus, approvalSource } = (await db.collection('users').doc('holder').get()).data();
+  await applyRevokeUser({ db, uid: 'holder', seen: { registrationStatus, approvalSource } });
   expect(await privateGrant()).toBeUndefined();
   await trigger(stale);
   expect((await privateGrant()).classIds).toEqual([]);

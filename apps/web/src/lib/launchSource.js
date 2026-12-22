@@ -20,13 +20,27 @@ export function snapshotComingSoon() {
   }
 }
 
-/** @returns {boolean} true while visitors should see the coming-soon page */
-export function useComingSoon() {
+/**
+ * The stored launch state: whether visitors should see the coming-soon page,
+ * and when it was last changed (milliseconds, or null when nothing says).
+ * An open or close sends that time, so the server can refuse one pressed
+ * from an old view.
+ *
+ * @returns {{ comingSoon: boolean, updatedAt: number|null }}
+ */
+export function useLaunchState() {
   const [live, setLive] = useState(null);
   useEffect(() => {
     if (IS_DEMO) return undefined;
-    return subscribeConfigDoc('launch', (data) => setLive(data?.comingSoon === true));
+    return subscribeConfigDoc('launch', (data) => setLive({
+      comingSoon: data?.comingSoon === true, updatedAt: data?.updatedAt?.toMillis?.() ?? null,
+    }));
   }, []);
-  if (IS_DEMO) return false;
-  return live ?? snapshotComingSoon();
+  if (IS_DEMO) return { comingSoon: false, updatedAt: null };
+  return live ?? { comingSoon: snapshotComingSoon(), updatedAt: null };
+}
+
+/** @returns {boolean} true while visitors should see the coming-soon page */
+export function useComingSoon() {
+  return useLaunchState().comingSoon;
 }

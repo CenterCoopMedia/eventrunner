@@ -27,6 +27,7 @@ const {
   methodNotAllowed,
   internal,
 } = require('../core/errors.cjs');
+const { ConfirmationConflict, requireSeen } = require('../core/confirmation.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 
 const MATERIALS = 'session_materials';
@@ -46,13 +47,32 @@ class InvalidReviewStatusError extends Error {
   }
 }
 
+/** What a reviewer sees of a material, as bulk.cjs lists it. */
+function reviewedMaterial({ type, url, filename, reviewStatus }) {
+  return {
+    filename: typeof filename === 'string' ? filename : '',
+    url: type === 'link' && typeof url === 'string' ? url : null,
+    reviewStatus: reviewStatus ?? null,
+  };
+}
+
+const STATUS_WORDS = { pending: 'waiting for review', approved: 'approved', rejected: 'rejected' };
+
+function materialNow(stored) {
+  const { filename, url, reviewStatus } = reviewedMaterial(stored);
+  const name = filename ? `“${filename}”` : 'The material';
+  const status = STATUS_WORDS[reviewStatus] ?? 'waiting for review';
+  return `${name}${url ? ` now links to ${url} and` : ''} is ${status}${url ? '' : ' now'}. Look at it, then try again.`;
+}
+
 /**
  * @param {{ db: object, materialId: string, reviewStatus: string,
+ *           seen?: { filename: string, url: string|null, reviewStatus: string|null },
  *           actor?: { uid: string, email: string }, now?: () => number,
  *           log?: Pick<Console, 'warn'> }} args
  * @returns {Promise<{ material: object }>}
  */
-async function setMaterialReviewStatus({ db, materialId, reviewStatus, actor, now = Date.now, log = console }) {
+async function setMaterialReviewStatus({ db, materialId, reviewStatus, seen, actor, now = Date.now, log = console }) {
   if (!VALID_STATUSES.includes(reviewStatus)) {
     throw new InvalidReviewStatusError(reviewStatus);
   }
@@ -60,9 +80,13 @@ async function setMaterialReviewStatus({ db, materialId, reviewStatus, actor, no
   const result = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new MaterialNotFoundError(materialId);
+    const stored = snap.data();
+    if (stored.reviewStatus !== reviewStatus) {
+      requireSeen({ seen, current: reviewedMaterial(stored), now: () => materialNow(stored) });
+    }
     const next = { reviewStatus, updatedAt: new Date(now()) };
     tx.update(ref, next);
-    return { material: { ...snap.data(), ...next } };
+    return { material: { ...stored, ...next } };
   });
   if (actor) {
     await logAdminAction({
@@ -102,7 +126,7 @@ function buildHandlers() {
       const gate = await requireAdmin({ auth: getAuth(), db, getConfig }, req, { tier: 'staff' });
       if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
 
-      const { materialId, reviewStatus } = req.body || {};
+      const { materialId, reviewStatus, expected } = req.body || {};
       if (typeof materialId !== 'string' || !materialId) {
         return badRequest(res, 'materialId: must be a non-empty string');
       }
@@ -111,10 +135,11 @@ function buildHandlers() {
       }
       try {
         const result = await setMaterialReviewStatus({
-          db, materialId, reviewStatus, actor: { uid: gate.uid, email: gate.email },
+          db, materialId, reviewStatus, seen: expected, actor: { uid: gate.uid, email: gate.email },
         });
         res.status(200).json(result);
       } catch (err) {
+        if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
         if (err instanceof MaterialNotFoundError) return notFound(res, 'Material not found.');
         console.error('setMaterialReviewStatus failed', err);
         return internal(res, 'The review status could not be saved. Keep this page open and contact support for help.');

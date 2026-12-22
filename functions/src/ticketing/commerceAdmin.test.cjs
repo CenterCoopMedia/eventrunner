@@ -603,7 +603,7 @@ test('My tickets preserves manual and Eventbrite claimed-ticket access', async (
 test('a concurrent demo switch prevents every transactional organizer mutation', async () => {
   const operations = [
     { action: 'saveCatalog', catalog: catalog(), expectedRevision: 1 },
-    { action: 'pauseSales', paused: true, reason: 'Pausing intake.' },
+    { action: 'pauseSales', paused: true, expectedRevision: 1, reason: 'Pausing intake.' },
     { action: 'updateAttendee', ticketId: 'ticket-1', firstName: 'Edited', lastName: 'Guest', email: ticket.email, reason: 'Correction.' },
     { action: 'cancelTickets', orderId: 'order-1', ticketIds: ['ticket-1'], reason: 'Requested.', confirmed: true },
     { action: 'allocateRefund', orderId: 'order-1', refundId: 're_synthetic', ticketIds: ['ticket-1'], reason: 'Requested.', confirmed: true },
@@ -664,7 +664,7 @@ test('catalog updates preserve sold capacity, original currency, revision, and i
 test('an operator comp uses the shared reservation and one ticket per assigned attendee', async () => {
   const db = dbFor({ 'ticket_catalog/current': catalog() });
   const body = {
-    action: 'issueComp', ticketTypeId: 'general', requestId: 'synthetic-comp-request-1',
+    action: 'issueComp', expectedRevision: 1, ticketTypeId: 'general', requestId: 'synthetic-comp-request-1',
     attendees: [{ firstName: 'Guest', lastName: 'One', email: 'guest@example.org' }],
     reason: 'Speaker invitation.', confirmed: true,
   };
@@ -693,7 +693,7 @@ test('a complimentary CSV batch issues each row once per email and ticket type, 
     { row: 4, ticketTypeId: 'speaker', attendee: guest('Three') },
     { row: 5, ticketTypeId: 'missing', attendee: guest('Four') },
   ];
-  const body = { action: 'issueCompCsv', rows, reason: 'Speaker invitation.', confirmed: true };
+  const body = { action: 'issueCompCsv', expectedRevision: 1, rows, reason: 'Speaker invitation.', confirmed: true };
   const handler = admin(db);
   const sold = async () => (await db.collection('ticket_inventory').doc('current').get()).data().sold;
   const before = await sold();
@@ -716,7 +716,7 @@ test('a complimentary CSV batch issues each row once per email and ticket type, 
 
   // A comp issued by hand, and a changed name on a row already issued, count
   // as the email's existing ticket of that type.
-  const manual = await call(handler, { action: 'issueComp', ticketTypeId: 'general', requestId: 'comp_manual_0001', attendees: [guest('Six')], reason: 'Invited by hand.', confirmed: true }, 'operator');
+  const manual = await call(handler, { action: 'issueComp', expectedRevision: 1, ticketTypeId: 'general', requestId: 'comp_manual_0001', attendees: [guest('Six')], reason: 'Invited by hand.', confirmed: true }, 'operator');
   assert.equal(manual.statusCode, 200);
   const later = await call(handler, { ...body, rows: [
     { row: 2, ticketTypeId: 'general', attendee: { ...guest('One'), firstName: 'Renamed' } },
@@ -893,4 +893,57 @@ test('the Orders list indexes (provider, createdAt) are declared in both directi
     assert.ok(indexes.some((ix) => ix.collectionGroup === 'ticket_orders' && JSON.stringify(ix.fields)
       === JSON.stringify([{ fieldPath: 'provider', order: 'ASCENDING' }, { fieldPath: 'createdAt', order }])), order);
   }
+});
+
+test('an old tab cannot reopen ticket sales someone paused again, and is told the state now', async () => {
+  const db = dbFor({ 'ticket_catalog/current': catalog({ salesPaused: true, revision: 5 }) });
+  const press = (paused, expectedRevision) => call(admin(db), { action: 'pauseSales', paused, expectedRevision, reason: 'Synthetic reason.' }, 'operator');
+  assert.equal((await press(false, 5)).statusCode, 200);
+  assert.equal((await press(true, 6)).statusCode, 200);
+  const logged = db.ids('admin_logs').length;
+
+  const old = await press(false, 5);
+  assert.equal(old.statusCode, 409);
+  assert.equal(old.body.error.code, 'stale-confirmation');
+  assert.match(old.body.error.message, /^Someone changed this since you opened it, so nothing was changed\. Ticket sales are paused now\./);
+  const unsaid = await press(false, undefined);
+  assert.equal(unsaid.statusCode, 409);
+  assert.match(unsaid.body.error.message, /This page is out of date/);
+  assert.equal(db.read('ticket_catalog', 'current').salesPaused, true);
+  assert.equal(db.read('ticket_catalog', 'current').revision, 7);
+
+  // The second press of a button that already did its work changes nothing more.
+  assert.equal((await press(true, 6)).statusCode, 200);
+  assert.equal(db.read('ticket_catalog', 'current').revision, 7);
+  assert.equal(db.ids('admin_logs').length, logged);
+});
+
+test('a sales change made while another is being saved is refused', async () => {
+  const db = dbFor({ 'ticket_catalog/current': catalog({ salesPaused: true, revision: 5 }) });
+  let raced = false;
+  db.beforeCommit = async () => {
+    if (raced) return;
+    raced = true;
+    await db.collection('ticket_catalog').doc('current').set({ capacity: 10, revision: 6 }, { merge: true });
+  };
+  const result = await call(admin(db), { action: 'pauseSales', paused: false, expectedRevision: 5, reason: 'Synthetic reason.' }, 'operator');
+  assert.equal(result.statusCode, 409);
+  assert.equal(db.read('ticket_catalog', 'current').salesPaused, true);
+});
+
+test('complimentary tickets reviewed against an older ticket setup are not issued', async () => {
+  const db = dbFor({ 'ticket_catalog/current': catalog({ revision: 2 }) });
+  const attendee = { firstName: 'Guest', lastName: 'One', email: 'guest@example.org' };
+  const single = await call(admin(db), {
+    action: 'issueComp', expectedRevision: 1, ticketTypeId: 'general', requestId: 'synthetic-comp-request-1',
+    attendees: [attendee], reason: 'Speaker invitation.', confirmed: true,
+  }, 'operator');
+  assert.equal(single.statusCode, 409);
+  assert.match(single.body.error.message, /Someone changed this since you opened it.*“Full event pass” has 20 places in all now/);
+  const csv = await call(admin(db), {
+    action: 'issueCompCsv', expectedRevision: 1, rows: [{ row: 2, ticketTypeId: 'general', attendee }], reason: 'Speaker invitation.', confirmed: true,
+  }, 'operator');
+  assert.equal(csv.body.results[0].status, 'failed');
+  assert.match(csv.body.results[0].message, /Someone changed this/);
+  assert.equal(db.ids('ticket_orders').length, 1);
 });

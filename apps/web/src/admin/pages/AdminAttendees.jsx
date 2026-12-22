@@ -312,10 +312,10 @@ export default function AdminAttendees() {
   };
   const openRow = openUid ? sorted.find((row) => row.id === openUid) ?? null : null;
 
-  async function act(endpoint, uid) {
-    setBusyUid(uid);
+  async function act(endpoint, row) {
+    setBusyUid(row.id);
     try {
-      const result = await call(endpoint, { uid });
+      const result = await call(endpoint, { uid: row.id, expected: { registrationStatus: row.registrationStatus ?? null, approvalSource: row.approvalSource ?? null } });
       showToast(
         result?.changed === false
           ? 'That account was already in this state.'
@@ -427,7 +427,7 @@ export default function AdminAttendees() {
             type="button"
             className={secondaryButtonClass}
             aria-label={ticketApproved ? `Keep after refund for ${name}` : `Approve ${name}`}
-            onClick={() => act('approveUser', row.id)}
+            onClick={() => act('approveUser', row)}
             disabled={busyUid === row.id}
           >
             {ticketApproved ? 'Keep after refund' : 'Approve'}
@@ -444,7 +444,7 @@ export default function AdminAttendees() {
               busy={busyUid === row.id}
               disabled={busyUid === row.id}
               consequence={`They lose access to the attendee-only pages.${row.approvalSource === 'ticket' ? ' Their ticket is not refunded.' : ''} A new ticket will not restore access. Their bookmarks and profile stay on the record. Approving them again restores access.`}
-              onConfirm={() => act('revokeUser', row.id)}
+              onConfirm={() => act('revokeUser', row)}
             />
           </span>
         ) : null}

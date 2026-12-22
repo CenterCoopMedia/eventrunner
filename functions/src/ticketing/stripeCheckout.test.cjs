@@ -3,13 +3,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  createTicketingCatalogHandler, reserveCommerceOrder, recoverCheckoutAttempt, createCompOrder, readTicketingCatalog,
+  createTicketingCatalogHandler, reserveCommerceOrder, recoverCheckoutAttempt, createCompOrder: issueComp, readTicketingCatalog,
 } = require('./stripeCheckout.cjs');
 const { inventoryTransitionPatch, transitionOrderInventory, SAFE_RETRY_MS, checkoutRequestFor, priceSelections } = require('./stripeCommerce.cjs');
 const { claimTicketsForUser } = require('./registration.cjs');
 const { validateTicketCatalog } = require('shared/ticketCommerce');
 const { createStripeProvider } = require('./providers/stripe.cjs');
 const { drainTicketSyncQueue } = require('./sync.cjs');
+
+/** A comp issued from an up-to-date ticket setup, unless the caller says otherwise. */
+const createCompOrder = (args) => issueComp({
+  expectedRevision: validateTicketCatalog(args.db.read('ticket_catalog', 'current')).value?.revision, ...args,
+});
 
 const {
   START, ADA, BOB, PERSON, QUIET, catalog, request, response, setup, makeSession, checkout, status,

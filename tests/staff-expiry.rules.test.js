@@ -192,7 +192,7 @@ describe('the server and the rules agree on one stored grant', () => {
     const ends = new Date(Date.now() + 4000);
     const res = makeRes();
     await createSetAdminAccessHandler({ db: adminDb, auth, getConfig, log: QUIET })(
-      { method: 'POST', headers: { authorization: 'Bearer ops' }, body: { email: DEMO, tier: 'staff', expiresAt: ends.toISOString() } },
+      { method: 'POST', headers: { authorization: 'Bearer ops' }, body: { email: DEMO, tier: 'staff', expiresAt: ends.toISOString(), expected: { tier: null, expiresAt: null } } },
       res,
     );
     expect(res.statusCode, JSON.stringify(res.body)).toBe(200);

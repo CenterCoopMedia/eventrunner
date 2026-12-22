@@ -138,7 +138,9 @@ function setup({ invoice = issued(), stripe = true, extra = {}, publicUrl = ENV.
     advance(ms) { clock += ms; },
     async call(body, user = 'staff') {
       const res = resOf();
-      await admin({ method: 'POST', body, headers: { authorization: `Bearer ${user}` } }, res);
+      // A link is asked for from an up-to-date invoice, unless the body says otherwise.
+      const seen = body.action === 'createPayLink' ? { expectedRevision: db.read('invoices', body.invoiceId)?.revision ?? 0 } : {};
+      await admin({ method: 'POST', body: { ...seen, ...body }, headers: { authorization: `Bearer ${user}` } }, res);
       return res;
     },
     async deliver(request) {
@@ -715,4 +717,17 @@ test('the paid date is the day Stripe recorded the payment, on the event clock',
   const stored = env.stored();
   assert.equal(stored.payment.paidOn, '2026-10-18');
   assert.ok(stored.payment.recordedAt.getTime() > NOW.getTime());
+});
+
+test('a link asked for from an older view of the invoice is not made, and the refusal names the total now', async () => {
+  const env = setup();
+  const seen = env.stored().revision ?? 0;
+  for (const expectedRevision of [seen + 1, undefined]) {
+    const res = await env.call({ action: 'createPayLink', invoiceId: ID, expectedRevision });
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.error.code, 'stale-confirmation');
+    if (expectedRevision !== undefined) assert.match(res.body.error.message, /Someone changed this since you opened it.*The invoice total is \$[\d,.]+ now/);
+  }
+  assert.equal(env.stored().payLinks, undefined);
+  assert.equal(env.fake.sessions.size, 0);
 });

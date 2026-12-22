@@ -200,6 +200,38 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     expect(writes[0].catalog.salesPaused).toBe(false);
   });
 
+  test('reopening sales from an old tab says they are paused and changes nothing', async ({ page }) => {
+    const message = 'Someone changed this since you opened it, so nothing was changed. Ticket sales are paused now. Go back and check the ticket settings, then try again.';
+    const pressed = [];
+    await mockEndpoint(page, 'getTicketingStatus', async () => ({ provider: 'stripe', webhookSupported: true, webhookRegisteredAt: null, lastDeliveryAt: null, queue: { pending: 0, exhausted: 0 } }));
+    await mockEndpoint(page, 'ticketingCommerceAdmin', async (body, route) => {
+      if (body.action === 'pauseSales') {
+        pressed.push(body);
+        await route.fulfill({ status: 409, headers: HEADERS, json: { error: { code: 'stale-confirmation', message } } });
+        return null;
+      }
+      if (body.action === 'orders') return { orders: [], nextCursor: null };
+      if (body.action === 'tickets') return { tickets: [], nextCursor: null };
+      return { provider: 'stripe', mode: 'test', catalog: { ...CATALOG, salesPaused: true }, inventory: { held: 0, sold: 0 } };
+    });
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/ticketing');
+    await expect(page.getByRole('heading', { name: 'Stripe sales', exact: true })).toBeVisible();
+    const endTour = page.getByRole('button', { name: 'End tour', exact: true });
+    if (await endTour.isVisible()) await endTour.click();
+    await page.getByRole('button', { name: 'Reopen sales', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Reopen new ticket sales?' });
+    await dialog.getByLabel('Reason for changing sales').fill('Launch approved.');
+    await dialog.getByRole('button', { name: 'Reopen new sales' }).click();
+    await expect(dialog.getByText(message)).toBeVisible();
+    expect(pressed).toEqual([expect.objectContaining({ paused: false, expectedRevision: CATALOG.revision })]);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await assertPageFits(page, `Refused reopen at ${width}px`);
+      await screenshot(page, `old-tab-sales-${width}`);
+    }
+  });
+
   test('an empty cart asks for a ticket choice instead of offering a free reservation', async ({ page }) => {
     await mockEndpoint(page, 'ticketingCatalog', async () => PUBLIC);
     await page.setViewportSize({ width: 390, height: 844 });

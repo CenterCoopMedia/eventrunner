@@ -164,7 +164,10 @@ test.describe.serial('bulk material download and coverage', () => {
     );
     expect(linked.status).toBe(200);
     materialIds.link = linked.body.id;
-    const rejected = await callFunction('setMaterialReviewStatus', { materialId: linked.body.id, reviewStatus: 'rejected' }, token);
+    const rejected = await callFunction('setMaterialReviewStatus', {
+      materialId: linked.body.id, reviewStatus: 'rejected',
+      expected: { filename: 'Reading list', url: 'https://example.org/reading-list', reviewStatus: 'pending' },
+    }, token);
     expect(rejected.status).toBe(200);
 
     context = await browser.newContext({ acceptDownloads: true });

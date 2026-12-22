@@ -46,13 +46,16 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
     setBusy(true);
     setError('');
     try {
-      const result = await call('ticketingCommerceAdmin', { action: 'pauseSales', paused: pause, reason: reason.trim() });
+      const result = await call('ticketingCommerceAdmin', { action: 'pauseSales', paused: pause.paused, expectedRevision: pause.revision, reason: reason.trim() });
       if (result.catalog) setData(result);
       else setData(await call('ticketingCommerceAdmin', { action: 'catalog' }));
       setPause(null);
       bump();
-    } catch (err) { setError(plannerMessage(err.message)); }
-    finally { busyRef.current = false; setBusy(false); }
+    } catch (err) {
+      setError(plannerMessage(err.message));
+      // The page behind the question shows what is stored now.
+      if (err.code === 'stale-confirmation') bump();
+    } finally { busyRef.current = false; setBusy(false); }
   }
 
   // A failed check of Stripe's payment state blocks nothing the organizer is doing:
@@ -79,7 +82,7 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
       <div className="flex flex-wrap items-center gap-sm">
         <StatusBadge tone={data.mode === 'live' ? 'caution' : 'info'}>{data.mode === 'live' ? 'Live payments' : 'Test mode'}</StatusBadge>
         <StatusBadge tone={salesStatus === 'New sales enabled' ? 'ok' : 'caution'}>{salesStatus}</StatusBadge>
-        {isOperator ? <button type="button" className={secondaryButtonClass} onClick={() => { setPause(!data.catalog?.salesPaused); setReason(''); setError(''); }}>{data.catalog?.salesPaused ? 'Reopen sales' : 'Pause sales'}</button> : null}
+        {isOperator ? <button type="button" className={secondaryButtonClass} onClick={() => { setPause({ paused: !data.catalog?.salesPaused, revision: data.catalog?.revision ?? 0 }); setReason(''); setError(''); }}>{data.catalog?.salesPaused ? 'Reopen sales' : 'Pause sales'}</button> : null}
       </div>
       {connectionEnded ? <div className="mt-sm">
         <Notice tone="caution" message="Paid ticket sales are closed because the Stripe connection ended. ">
@@ -98,8 +101,8 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
     <StripeTicketList call={call} kind="orders" catalog={data.catalog} timezone={eventConfig.timezone} refreshToken={refresh} onOpenOrder={setOrderId} />
     <StripeTicketList call={call} kind="tickets" catalog={data.catalog} timezone={eventConfig.timezone} refreshToken={refresh} onOpenOrder={setOrderId} />
     {isOperator ? <details className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md"><summary className="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink">Issue complimentary admission</summary><div className="mt-md"><StripeCompPanel call={call} catalog={data.catalog} onComplete={(id) => { if (id) setOrderId(id); bump(); }} /></div></details> : null}
-    {pause !== null ? <TicketingConfirmation title={pause ? 'Pause new ticket sales?' : 'Reopen new ticket sales?'} confirmLabel={pause ? 'Pause new sales' : 'Reopen new sales'} busyLabel={pause ? 'Pausing new sales…' : 'Reopening new sales…'} busy={busy} error={error} onClose={() => { setPause(null); setError(''); }} onConfirm={changeSales}>
-      <p>{pause ? 'Attendees will not be able to start new purchases. Purchases already in progress can finish. Refunds and check-in remain available.' : 'Available ticket types will be offered for sale.'}</p>
+    {pause !== null ? <TicketingConfirmation title={pause.paused ? 'Pause new ticket sales?' : 'Reopen new ticket sales?'} confirmLabel={pause.paused ? 'Pause new sales' : 'Reopen new sales'} busyLabel={pause.paused ? 'Pausing new sales…' : 'Reopening new sales…'} busy={busy} error={error} onClose={() => { setPause(null); setError(''); }} onConfirm={changeSales}>
+      <p>{pause.paused ? 'Attendees will not be able to start new purchases. Purchases already in progress can finish. Refunds and check-in remain available.' : 'Available ticket types will be offered for sale.'}</p>
       <p>{data.mode === 'live' ? 'These sales collect real payments.' : 'These sales use test payments.'}</p>
       <TextAreaField data-help-skip="Operator-only sales change; the label directly asks for its reason." label="Reason for changing sales" value={reason} onChange={setReason} required maxLength={500} />
     </TicketingConfirmation> : null}
