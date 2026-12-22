@@ -85,14 +85,11 @@ describe('Profile', () => {
     ).toBeInTheDocument();
   });
 
-  it('asks for no visibility on an organization site, except to take back a public profile', () => {
+  it('lets a person on an organization site keep their profile private, in words without a directory', () => {
     features = { ...features, events: true };
-    const { unmount } = renderPage();
-    expect(screen.queryByRole('group', { name: 'Who can see your profile' })).toBeNull();
-    unmount();
-    profileValue = { ...profileValue, profile: { ...SEEDED_PROFILE, profileVisibility: 'public' } };
     renderPage();
-    expect(screen.getByRole('group', { name: 'Who can see your profile' })).toBeInTheDocument();
+    const group = screen.getByRole('group', { name: 'Who can see your profile' });
+    expect(group).not.toHaveTextContent(/attendee|speaker|directory/i);
     fireEvent.click(screen.getByRole('radio', { name: /^Nobody/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
     expect(saveProfileMock.mock.calls[0][0].profileVisibility).toBe('private');

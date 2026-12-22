@@ -72,8 +72,8 @@ function run(script, args) {
 
 export default async function globalSetup() {
   await seed();
-  // The text-settings and console-only runs have no bundled spec.
-  if (process.env.PLAYWRIGHT_TEXT_SETTINGS === 'true' || process.env.PLAYWRIGHT_CONSOLE_ONLY === 'true') return undefined;
+  // The text-settings, console-only and organization runs have no bundled spec.
+  if (organizationSite || process.env.PLAYWRIGHT_TEXT_SETTINGS === 'true' || process.env.PLAYWRIGHT_CONSOLE_ONLY === 'true') return undefined;
   return serveBundle();
 }
 

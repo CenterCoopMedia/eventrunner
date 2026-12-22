@@ -69,6 +69,17 @@ const VISIBILITY_COPY = {
   },
 };
 
+// An organization site has no attendee directory, but other approved accounts
+// can still read a profile there, so it asks the same question in its own words.
+const ORGANIZATION_VISIBILITY_COPY = {
+  public: { label: 'Anyone', description: 'Anyone can read your profile, signed in or not.' },
+  attendees_only: {
+    label: 'People with an approved account',
+    description: 'Only people whose account on this site is approved can read your profile.',
+  },
+  private: { label: 'Nobody', description: 'Only you and the people who run this site can read your profile.' },
+};
+
 /**
  * config/badges as the form needs it: one group per category, carrying the
  * category's maxPicks. The cap is enforced here as well as in the
@@ -205,12 +216,11 @@ export default function Profile() {
   // an event with the flag off can still hold profiles stored as `public`
   // from a previous setting, so the current value is never hidden from the
   // person who chose it.
-  // An organization site has no attendee directory, so it asks only a person
-  // whose stored profile is public, who can then take it back.
   const visibilityOptions = PROFILE_VISIBILITIES.filter(
     (value) =>
       value !== 'public' || features.publicAttendeeProfiles || form.profileVisibility === 'public',
   );
+  const visibilityCopy = features.events === true ? ORGANIZATION_VISIBILITY_COPY : VISIBILITY_COPY;
   const badgeCategories = features.badges ? readBadgeCategories(badgesConfig) : [];
   const nearBadgeLimit =
     MAX_TOTAL_BADGES - totalSelectable(badgeCategories) <= APPROACHING_LIMIT_MARGIN;
@@ -524,7 +534,7 @@ export default function Profile() {
           />
         </div>
 
-        {features.events === true && profile?.profileVisibility !== 'public' ? null : <fieldset>
+        <fieldset>
           <legend className="font-semibold text-text-primary">Who can see your profile</legend>
           <div className="mt-xs space-y-xs">
             {visibilityOptions.map((value) => (
@@ -532,14 +542,14 @@ export default function Profile() {
                 key={value}
                 name="profileVisibility"
                 value={value}
-                label={VISIBILITY_COPY[value].label}
-                description={VISIBILITY_COPY[value].description}
+                label={visibilityCopy[value].label}
+                description={visibilityCopy[value].description}
                 checked={form.profileVisibility === value}
                 onChange={() => setField('profileVisibility', value)}
               />
             ))}
           </div>
-        </fieldset>}
+        </fieldset>
 
         {badgeCategories.length > 0 ? (
           <section className="mt-xl">
