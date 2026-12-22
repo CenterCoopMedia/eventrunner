@@ -31,7 +31,7 @@ import { IS_DEMO } from '../lib/demoMode.js';
 import { resolveRootAttributes, writeSiteStyleAttributes } from '../lib/themeAttributes.js';
 import { loadPresetRemaps, presetRemapsLoaded } from '../lib/presetRemaps.js';
 import { startModeSync } from '../lib/modeRuntime.js';
-import { getRouteTitlePart, subscribeRouteTitle } from '../lib/useDocumentTitle.js';
+import { composeDocumentTitle, subscribeRouteTitle } from '../lib/useDocumentTitle.js';
 import { resolveShape, themePresetId } from 'shared/themeAppearance';
 import { publicSubscriptionsForRoute } from '../lib/publicSubscriptions.js';
 import { brandingSrc } from '../lib/mediaSource.js';
@@ -305,13 +305,11 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   // from the page's own title to the bare event name the moment the app
   // finished booting.
   useEffect(() => {
-    const apply = (part) => {
-      if (part === undefined) return;
-      document.title = part
-        ? `${part} · ${value.eventConfig.name}`
-        : value.eventConfig.name;
+    const apply = () => {
+      const title = composeDocumentTitle(value.eventConfig.name);
+      if (title !== undefined) document.title = title;
     };
-    apply(getRouteTitlePart());
+    apply();
     return subscribeRouteTitle(apply);
   }, [value.eventConfig.name]);
 

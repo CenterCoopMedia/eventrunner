@@ -60,6 +60,8 @@ export default function EventSignup({ id: eventId, event }) {
     'signup-closed': text('Sign-up for this event is closed.', 'La inscripción a este evento está cerrada.'),
     'not-found': text('This event does not take sign-ups now.', 'Este evento no acepta inscripciones ahora.'),
     'rate-limited': text('Too many sign-ups came from this address or network. Try again later.', 'Llegaron demasiadas inscripciones desde esta dirección o red. Inténtalo más tarde.'),
+    // The bot check refused this browser (withAppCheckGate in functions/src/auth/otp.cjs).
+    unauthorized: text('We could not check that a person sent this form. Reload the page, or use another browser.', 'No pudimos comprobar que una persona envió este formulario. Vuelve a cargar la página o usa otro navegador.'),
     unconfirmed: text('We could not confirm your sign-up. Check your connection and try again. You will not be signed up twice.', 'No pudimos confirmar tu inscripción. Comprueba tu conexión e inténtalo de nuevo. No quedarás inscrito dos veces.'),
   };
   const fullNotice = text('This event is full.', 'Este evento está completo.');

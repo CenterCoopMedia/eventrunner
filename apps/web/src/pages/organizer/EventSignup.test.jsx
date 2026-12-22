@@ -48,6 +48,16 @@ it('marks the fields that are missing, moves to the first one and sends nothing'
   expect(post).not.toHaveBeenCalled();
 });
 
+it('says why the bot check refused the form, and not that the connection failed', async () => {
+  post.mockResolvedValueOnce({ ok: false, error: 'x', code: 'unauthorized' });
+  open();
+  type('Name', 'Ada');
+  type('Email', 'ada@example.org');
+  press();
+  expect(await screen.findByRole('alert')).toHaveTextContent('We could not check that a person sent this form. Reload the page, or use another browser.');
+  expect(screen.getByLabelText('Email')).toHaveValue('ada@example.org');
+});
+
 it('keeps the request key after a lost answer and takes a new one after an answer', async () => {
   post.mockResolvedValueOnce({ ok: false, error: 'No answer.' }).mockResolvedValueOnce({ ok: false, error: 'x', code: 'event-full' })
     .mockResolvedValueOnce({ ok: true, emailed: true });

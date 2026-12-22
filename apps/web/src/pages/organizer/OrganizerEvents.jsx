@@ -53,8 +53,7 @@ function EventPages({ fetchPage, side, first, moved = [], next, title, id, none,
 export default function OrganizerEvents({ list, fetchPage }) {
   const { text } = usePublicLanguage();
   const title = text('Events', 'Eventos');
-  // The title the server gives this address (functions/src/public/og.cjs).
-  useDocumentTitle(list.organizer ? text(`${list.organizer.name} events`, `Eventos de ${list.organizer.name}`) : title);
+  useDocumentTitle(title);
   return (
     <div className="stage organizer-band">
       <h1>{title}</h1>

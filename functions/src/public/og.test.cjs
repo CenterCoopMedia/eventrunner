@@ -2263,7 +2263,8 @@ const jsonLdOf = (res) => JSON.parse(res.sent.match(/<script type="application\/
 test('routeMeta: a small event is described by its own title, picture and structured data', async () => {
   const docs = { ...SITE_DOCS, 'config/organizer': ORGANIZER, 'cmsEvents/records': SMALL_EVENT };
   const res = await getRoute(routeHandler(EVENTS_ON, docs), '/events/records');
-  assert.ok(res.sent.includes(`<title>Records requests · ${SITE_EVENT.name}</title>`));
+  assert.ok(res.sent.includes(`<title>Records requests · Example Press Club</title>`));
+  assert.ok(res.sent.includes('<meta property="og:site_name" content="Example Press Club">'));
   assert.ok(res.sent.includes('<meta name="description" content="Bring one, please. Q&amp;A after.">'));
   assert.match(res.sent, /<link rel="canonical" href="[^"]+\/events\/records">/);
   assert.match(res.sent, /<meta property="og:image" content="[^"]+cms-images%2Fa1%2Froom\.webp[^"]*">/);
@@ -2296,7 +2297,7 @@ test('routeMeta: a private field on a stored event never reaches the page', asyn
 
 test('routeMeta: the event list describes the organizer', async () => {
   const res = await getRoute(routeHandler(EVENTS_ON, { ...SITE_DOCS, 'config/organizer': ORGANIZER }), '/events');
-  assert.ok(res.sent.includes(`<title>Example Press Club events · ${SITE_EVENT.name}</title>`));
+  assert.ok(res.sent.includes(`<title>Events · Example Press Club</title>`));
   const data = jsonLdOf(res);
   assert.equal(data['@type'], 'Organization');
   assert.deepEqual([data.url, data.email, data.sameAs], [ORGANIZER.website, ORGANIZER.contactEmail, ['https://social.example/@club']]);
@@ -2309,13 +2310,14 @@ test('routeMeta: the front page of an organizer site describes the organizer, an
   const { website, ...profile } = ORGANIZER;
   const docs = { ...SITE_DOCS, 'config/organizer': profile };
   const res = await getRoute(routeHandler(EVENTS_ON, docs), '/');
-  assert.ok(res.sent.includes(`<title>${SITE_EVENT.name}</title>`));
+  assert.ok(res.sent.includes(`<title>Example Press Club</title>`));
   assert.ok(res.sent.includes('<meta name="description" content="We train local reporters.">'));
   assert.ok(!res.sent.includes('content="noindex"'));
   const data = jsonLdOf(res);
   assert.equal(data['@type'], 'Organization');
   assert.equal(data.url, res.sent.match(/<link rel="canonical" href="([^"]+)">/)[1]);
   const off = await getRoute(routeHandler({ features: { schedule: true } }, docs), '/');
+  assert.ok(off.sent.includes(`<title>${SITE_EVENT.name}`));
   assert.ok(!off.sent.includes('"Organization"') || !off.sent.includes('Example Press Club'));
 });
 

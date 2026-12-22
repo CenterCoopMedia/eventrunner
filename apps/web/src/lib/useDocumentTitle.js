@@ -39,6 +39,9 @@ import { pageHeading } from 'shared/page';
 let claimedPart = null;
 let derivedPart = null;
 let namedPart = null;
+// The name after the part. Null is the event's own name; an organizer's pages
+// carry the organizer's. Undefined keeps the served title while it loads.
+let siteName = null;
 const subscribers = new Set();
 
 /** The part in force: what a page claimed, else what the route derives, else its name. */
@@ -48,7 +51,20 @@ export function getRouteTitlePart() {
 }
 
 /**
- * Watch the route part. Returns the unsubscribe function, so an effect can
+ * The whole title, or undefined to keep the one that shows.
+ *
+ * @param {string} eventName
+ * @returns {string|undefined}
+ */
+export function composeDocumentTitle(eventName) {
+  const part = getRouteTitlePart();
+  if (part === undefined || siteName === undefined) return undefined;
+  const site = siteName ?? eventName;
+  return part ? `${part} · ${site}` : site;
+}
+
+/**
+ * Watch the route part and the site name. Returns the unsubscribe function, so an effect can
  * return it directly.
  *
  * @param {(part: string|null) => void} listener
@@ -99,6 +115,7 @@ export function resetRouteTitleForTest() {
   claimedPart = null;
   derivedPart = null;
   namedPart = null;
+  siteName = null;
   subscribers.clear();
 }
 
@@ -124,6 +141,23 @@ export function useDocumentTitle(part) {
       if (claimedPart === applied) setClaimedPart(null);
     };
   }, [part]);
+}
+
+/**
+ * Name the site these pages belong to, when it is not the event: an
+ * organizer's front page and events (pages/organizer/OrganizerSite.jsx).
+ *
+ * @param {string|null|undefined} name undefined while it loads
+ */
+export function useDocumentSite(name) {
+  useEffect(() => {
+    siteName = name === undefined ? undefined : normalize(name);
+    subscribers.forEach((listener) => listener(getRouteTitlePart()));
+  }, [name]);
+  useEffect(() => () => {
+    siteName = null;
+    subscribers.forEach((listener) => listener(getRouteTitlePart()));
+  }, []);
 }
 
 /**
