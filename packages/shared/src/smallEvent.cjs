@@ -43,7 +43,7 @@ const EVENT_FORMATS = Object.freeze(['online', 'in_person', 'hybrid']);
 const SMALL_EVENT_FIELDS = Object.freeze([
   'title', 'subtitle', 'image', 'alt', 'startsAt', 'endsAt', 'timezone', 'format',
   'venueName', 'venueAddress', 'description', 'people', 'cancelled',
-  'linkUrl', 'flagship', 'eventType', 'signup', 'capacity',
+  'linkUrl', 'flagship', 'eventType', 'color', 'signup', 'capacity',
 ]);
 const PERSON_FIELDS = Object.freeze(['name', 'role', 'organization', 'bio', 'photo', 'links']);
 const LINK_FIELDS = Object.freeze(['label', 'url']);
@@ -69,6 +69,7 @@ const SMALL_EVENT_LIMITS = Object.freeze({
 });
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const COLOR_RE = /^#[0-9a-f]{6}$/;
 const CONTROL_CHARACTER = /\p{Cc}/u;
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -208,6 +209,8 @@ function validateSmallEventFields(fields) {
   else if (description && description.length > SMALL_EVENT_LIMITS.description) {
     errors.push(`description: use ${SMALL_EVENT_LIMITS.description} characters or fewer`);
   }
+  const color = typeof source.color === 'string' ? source.color.trim().toLowerCase() || null : source.color ?? null;
+  if (color !== null && !COLOR_RE.test(color)) errors.push('color: enter a color as # and six digits');
   const flag = (key) => {
     const value = source[key] ?? false;
     if (typeof value !== 'boolean') errors.push(`${key}: must be a boolean`);
@@ -236,6 +239,7 @@ function validateSmallEventFields(fields) {
     linkUrl: (source.linkUrl ?? '') === '' ? null : readUrl(source.linkUrl, { at: 'linkUrl', errors }),
     flagship: flag('flagship'),
     eventType: line('eventType'),
+    color,
     signup: flag('signup'),
     capacity,
   };

@@ -226,6 +226,9 @@ function classifyPages({ pages = [], features = {} }) {
   for (const page of pages) {
     const c = classifyPage({ page, features });
     if (!c.path) continue;
+    // An organization site's front page is the organizer's, whatever the
+    // conference home page's record says (buildSmallEventRoutes).
+    if (c.path === '/' && features.events === true) continue;
     if (c.publishable) publicRoutes.push({ id: c.id, path: c.path });
     else {
       excluded.push({
@@ -323,15 +326,16 @@ function buildUpdateRoutes({ updates = [], parentPublic }) {
 }
 
 /**
- * The event list and each small event's page, only with the
- * `events` feature on. The list has no cmsPages document, so the feature is
- * its whole gate. A cancelled event keeps its page and leaves the sitemap;
+ * An organization site's front page, its event list and each small event's
+ * page, only with the `events` feature on. The first two have no cmsPages
+ * document, so the feature is their whole gate. A cancelled event keeps its page and leaves the sitemap;
  * an event hosted elsewhere has no page here.
  */
 function buildSmallEventRoutes({ events = [], features }) {
   if (features?.events !== true) return [];
   const pages = events.filter((event) => hasEventPage(event) && event.cancelled !== true);
   return [
+    { id: 'organizer', path: '/' },
     { id: 'events', path: EVENTS_PATH },
     ...pages.map(({ id }) => ({ id, path: `${EVENTS_PATH}/${id}` })),
   ];
@@ -422,7 +426,7 @@ function buildSitemapXml({
   const spanishSections = publishedSpanishSections(blocks, event);
   let hasAlternates = false;
   const urls = sorted.flatMap((route) => {
-    const versions = route.path === '/'
+    const versions = route.path === '/' && features.events !== true
       ? homepageMetadata(event, blocks).urls
       : publicRouteUrls(encodeRoutePath(route.path), route.doc, route.kind, event, spanishSections);
     const locations = Object.entries(versions).map(([language, path]) => [language, escapeXml(joinEventPath(publicBase, path))]);

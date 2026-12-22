@@ -7,7 +7,8 @@
  * its stored end time. Nothing runs at the end time and nothing is stored
  * about it, so an event moves by itself with no deploy.
  *
- * The answer is `{ flagship, upcoming, nextUpcoming, past, nextPast }`.
+ * The answer is `{ organizer, flagship, upcoming, nextUpcoming, past, nextPast }`.
+ * `organizer` is the public profile, `config/organizer`, or null when none is stored.
  * `upcoming` holds one page of the events that have not ended, soonest end
  * first, and `past` one page of the others, latest end first. The end time
  * orders both, because an order by start would need a composite index on
@@ -18,12 +19,16 @@
  * `flagship` is the marked event that ends soonest, or null when none is
  * marked or the last one has ended. It keeps its place in `upcoming` too.
  *
+ * While the coming-soon page shows, only the site team gets an answer, with
+ * their sign-in: they see the real site before visitors do.
+ *
  * An event with a page elsewhere, such as a conference on its own site, has
  * `linkUrl` and a null `path`. The answer says nothing about layout.
  */
 
 const { SMALL_EVENTS_COLLECTION, EVENTS_PATH, smallEventSlugError } = require('shared/smallEvent');
 const { badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { requireAdmin } = require('../core/auth.cjs');
 const { readComingSoon } = require('../cms/launch.cjs');
 
 const PAGE_SIZE = 24;
@@ -32,7 +37,7 @@ const MAX_AGE_SECONDS = 60;
 
 const CARD_FIELDS = Object.freeze([
   'title', 'subtitle', 'image', 'alt', 'startsAt', 'endsAt', 'timezone', 'format', 'venueName',
-  'eventType', 'linkUrl',
+  'eventType', 'linkUrl', 'color',
 ]);
 
 const isListed = (doc) => doc.visible === true && doc.cancelled !== true;
@@ -90,15 +95,16 @@ function maxAge(upcoming, now) {
  * The settings are read here and not through core/config.cjs, whose copy can
  * be five minutes old: a switch turned off would show late.
  *
- * @param {{ db: FirebaseFirestore.Firestore, now?: () => number, log?: Pick<Console, 'error'> }} deps
+ * @param {{ db: FirebaseFirestore.Firestore, auth: object, getConfig: () => Promise<object>, now?: () => number, log?: Pick<Console, 'error'> }} deps
  */
-function createListEventsHandler({ db, now = Date.now, log = console }) {
+function createListEventsHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function listEvents(req, res) {
     if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
     try {
       const features = await db.collection('config').doc('features').get();
-      // While the coming-soon page shows, the site publishes nothing else.
-      if (features.data()?.events !== true || await readComingSoon(db)) {
+      const comingSoon = await readComingSoon(db);
+      if (features.data()?.events !== true
+        || (comingSoon && !(await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' })).ok)) {
         return notFound(res, 'This site has no event list.');
       }
       const asked = ['upcoming', 'past'].filter((key) => req.query?.[key] !== undefined);
@@ -108,13 +114,15 @@ function createListEventsHandler({ db, now = Date.now, log = console }) {
       if (only && !after) return badRequest(res, `${only}: use the next value of the page before.`);
       const time = now();
       const at = new Date(time).toISOString();
-      const [flagship, upcoming, past] = await Promise.all([
+      const [organizer, flagship, upcoming, past] = await Promise.all([
+        only ? null : db.collection('config').doc('organizer').get(),
         only ? null : readFlagship({ db, at }),
         only === 'past' ? null : readPage({ db, at, after, past: false }),
         only === 'upcoming' ? null : readPage({ db, at, after, past: true }),
       ]);
-      res.set('Cache-Control', `public, max-age=${maxAge(upcoming?.page, time)}`);
+      res.set('Cache-Control', comingSoon ? 'private, no-store' : `public, max-age=${maxAge(upcoming?.page, time)}`);
       return res.status(200).json({
+        organizer: organizer?.data() ?? null,
         flagship,
         upcoming: upcoming?.page ?? null,
         nextUpcoming: upcoming?.next ?? null,
@@ -135,7 +143,10 @@ function buildHandlers() {
   return {
     listEvents: onRequest({ region, maxInstances: 10 }, withEventCors(async (req, res) => {
       const { getDb } = require('../core/firestore.cjs');
-      await createListEventsHandler({ db: getDb() })(req, res);
+      const { getAuth } = require('firebase-admin/auth');
+      const { getEventConfig } = require('../core/config.cjs');
+      const db = getDb();
+      await createListEventsHandler({ db, auth: getAuth(), getConfig: () => getEventConfig({ db }) })(req, res);
     }, ['GET'])),
   };
 }

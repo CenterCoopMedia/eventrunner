@@ -71,6 +71,15 @@ test('an event can link to a page elsewhere and can be a flagship', () => {
   assert.deepEqual(errorsOf({ flagship: 'yes' }), ['flagship: must be a boolean']);
 });
 
+test('an event color is six hex digits, or none', () => {
+  const hash = '#';
+  assert.equal(validateSmallEventFields({ ...EVENT, color: ` ${hash}1A2B3C ` }).fields.color, `${hash}1a2b3c`);
+  for (const none of [undefined, null, '']) assert.equal(validateSmallEventFields({ ...EVENT, color: none }).fields.color, null);
+  for (const bad of ['red', `${hash}abc`, `${hash}1a2b3c;x`, 7]) {
+    assert.deepEqual(errorsOf({ color: bad }), ['color: enter a color as # and six digits']);
+  }
+});
+
 test('publishing names what a visitor would miss', () => {
   assert.deepEqual(smallEventPublishErrors(EVENT), []);
   assert.deepEqual(smallEventPublishErrors({ title: 'x' }).map((error) => error.split(':')[0]),
