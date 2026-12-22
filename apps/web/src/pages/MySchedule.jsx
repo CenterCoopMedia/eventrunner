@@ -70,10 +70,13 @@ export default function MySchedule() {
   const { timeConfig, zoneSwitch } = useScheduleZone(eventConfig);
   const { scheduleData } = useContent();
   const { user, loading: authLoading } = useAuth();
-  const { attendeeAccess, profileReady } = useProfile();
-  const profileLoading = Boolean(user && !profileReady);
+  const { attendeeAccess, profileReady, profileFailed } = useProfile();
   const { bookmarkedIds: accountBookmarkedIds, loading: bookmarksLoading } = useMyBookmarks();
   const device = useDeviceBookmarks();
+  // After a failed account read, saves in this browser can still be shown. With
+  // none, the page keeps waiting: an empty schedule could be a wrong answer.
+  const accountUnread = Boolean(user && !profileReady && profileFailed && device.ids.length > 0);
+  const profileLoading = Boolean(user && !profileReady && !accountUnread);
   const deviceOnly = !user || !attendeeAccess;
   const available = features.schedule && features.sessionBookmarks;
   const materialsSettled = useMaterialsSettled(Boolean(available && features.sessionMaterials));
@@ -216,7 +219,10 @@ export default function MySchedule() {
           </p>
           {user && !attendeeAccess ? (
             <p className="mt-2xs text-body text-text-secondary">
-              {text(
+              {accountUnread ? text(
+                'Your account could not be loaded. Sessions saved to it are not shown here yet.',
+                'No se pudo cargar tu cuenta. Las sesiones guardadas en ella todavía no aparecen aquí.',
+              ) : text(
                 'This account does not have attendee access. Your browser saves stay on this device.',
                 'Esta cuenta no tiene acceso de asistente. Las sesiones guardadas en el navegador se quedan en este dispositivo.',
               )}
