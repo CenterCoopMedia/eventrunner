@@ -901,8 +901,10 @@ describe('ticket access states', () => {
 
 it.each([
   ['unconfirmed', false, 'El servidor no confirmó el cambio. Es posible que esté guardado.'],
-  ['forbidden', false, 'No se pudo guardar la sesión.'],
-  ['forbidden', true, 'No se pudo quitar la sesión guardada.'],
+  ['session-cancelled', false, 'Esta sesión está cancelada, así que no se puede guardar.'],
+  ['forbidden', false, 'Tu cuenta no tiene acceso de asistente.'],
+  ['a-new-code', false, 'No se pudo guardar la sesión.'],
+  ['a-new-code', true, 'No se pudo quitar la sesión guardada.'],
 ])('answers a %s bookmark change in Spanish (saved before: %s)', async (code, bookmarked, words) => {
   setSessionBookmarkedMock.mockRejectedValue(Object.assign(new Error('English from the server.'), { code }));
   renderActions({
