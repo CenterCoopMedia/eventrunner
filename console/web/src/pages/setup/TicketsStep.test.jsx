@@ -207,6 +207,24 @@ describe('Tickets step', () => {
     expect(callsTo('disconnectAccount')).toEqual([{ orgId: 'o1', appId: 'a1', provider: 'stripe' }]);
   });
 
+  it('keeps a late disconnect answer from locking a site that changed to small events', async () => {
+    let answer;
+    serve({ answers: answersWith('stripe'), errors: {} }, {
+      disconnectAccount: () => new Promise((resolve) => { answer = resolve; }),
+      saveApplicationStep: (body) => ({ step: body.step, saved: true, errors: {} }),
+    });
+    renderSetup('tickets');
+    fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(answer).toBeTypeOf('function'));
+    const steps = () => within(screen.getByRole('navigation', { name: 'Setup steps' }));
+    fireEvent.click(steps().getByRole('link', { name: /What will you run/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /^Small events/ }));
+    expect(steps().getByRole('link', { name: /Agreement/ })).toBeInTheDocument();
+    await act(async () => answer({ connections: connections({ stripe: notConnected }), errors: { 'tickets.connection': 'Connect your Stripe account.' }, revoked: true }));
+    expect(steps().getByRole('link', { name: /Agreement/ })).toBeInTheDocument();
+  });
+
   it('tells the client when the provider has no way for us to end the connection', async () => {
     serve({ answers: answersWith('eventbrite'), connections: connections({ stripe: notConnected, eventbrite: eventbriteAccount() }) }, {
       listEventbriteEvents: { events: [] },
