@@ -70,7 +70,7 @@ const MARK_SIZES = Object.freeze([
 const MARK_SIZE_HINTS = Object.freeze(['15rem', '12rem', '9rem']);
 
 /** A tier's label, or the one heading an untiered group gets. */
-function tierLabel(tier, text) {
+function tierLabel(tier, text = (english) => english) {
   return typeof tier === 'string' && tier.trim() ? tier.trim() : text('Supporters', 'Colaboradores');
 }
 
@@ -119,10 +119,10 @@ export function visibleOrganizations(organizations) {
  * @param {Array<object>} organizations already filtered and in order
  * @returns {Array<{ tier: string, members: object[] }>}
  */
-export function groupByTier(organizations, text = (english) => english) {
+export function groupByTier(organizations) {
   const groups = new Map();
   for (const org of organizations) {
-    const key = tierLabel(org?.tier, text);
+    const key = tierLabel(org?.tier);
     const members = groups.get(key) ?? [];
     members.push(org);
     groups.set(key, members);
@@ -170,7 +170,7 @@ export default function SponsorWall({
 }) {
   const { search } = useLocation();
   const { text } = usePublicLanguage();
-  const groups = groupByTier(organizations, text);
+  const groups = groupByTier(organizations);
   if (groups.length === 0) return null;
   // On /sponsors the first logo is often the page's largest paint (#1938).
   // The home strip sits below the hero, so all of its logos wait.
@@ -189,7 +189,8 @@ export default function SponsorWall({
         variant="folio"
         level={level}
         id={`${idPrefix}-${rank}`}
-        title={group.tier}
+        // Only the heading is translated: a translated key could merge two groups.
+        title={tierLabel(group.members[0].tier, text)}
         folio={
           group.members.length === 1 ? text('1 organization', '1 organización')
             : text(`${group.members.length} organizations`, `${group.members.length} organizaciones`)

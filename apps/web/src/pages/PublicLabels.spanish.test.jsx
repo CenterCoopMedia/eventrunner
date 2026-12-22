@@ -99,6 +99,11 @@ describe('public labels in Spanish', () => {
     expect(screen.getByRole('link', { name: 'Leer más sobre Example Desk' })).toBeInTheDocument();
   });
 
+  it('keeps a tier with the translated name apart from the group with no tier', () => {
+    open('/sponsors', { organizationsData: [{ ...org, tier: 'Colaboradores' }, { id: 'x', visible: true, name: 'No Tier', order: 1 }] });
+    expect(screen.getAllByRole('heading', { name: 'Colaboradores' })).toHaveLength(2);
+  });
+
   it('labels a sponsor page', () => {
     open('/sponsors/desk', { organizationsData: [org] });
     expect(screen.getByRole('link', { name: '← Volver a patrocinadores' })).toBeInTheDocument();
