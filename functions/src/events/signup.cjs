@@ -359,5 +359,5 @@ module.exports = {
   createSubmitEventSignupHandler,
   createGetEventSignupStatusHandler,
   createCancelEventSignupHandler,
-  internals: { signupIdFor, CANCEL_PATH, NETWORK_LIMIT, ADDRESS_LIMIT, FULL_ANSWER_MS },
+  internals: { readWindow, signupIdFor, CANCEL_PATH, NETWORK_LIMIT, ADDRESS_LIMIT, FULL_ANSWER_MS },
 };

@@ -177,8 +177,8 @@ function createClientHostRouter({ loadHost, handleHostRequest = () => null, fetc
       mount = route.mount;
       const path = stripEventMount(url.pathname, route.mount);
       const read = method === 'GET' || method === 'HEAD';
-      // The two pages behind a link in an email, where a button posts back.
-      const posts = path === '/unsubscribe' || path === '/tickets/cancel-signup';
+      // The pages behind a link in an email, where a button posts back.
+      const posts = ['/unsubscribe', '/tickets/cancel-signup', '/tickets/confirm-emails'].includes(path);
       if (!read && !(method === 'POST' && posts)) {
         return message(method, 405, 'Method not allowed.', { allow: posts ? 'GET, HEAD, POST' : 'GET, HEAD' });
       }

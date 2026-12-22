@@ -238,6 +238,20 @@ const SPANISH = {
       'No tienes que hacer nada. Responde a este correo si tienes alguna pregunta.',
     ],
   }),
+  'event.email_confirmation': spanish({
+    subject: 'Confirma tu correo: eventos de {{event_name}}',
+    html: [
+      '<p>Alguien pidió que {{event_name}} envíe correos sobre sus eventos a esta dirección.</p>',
+      '<p><a href="{{confirm_url}}">Confirmar mi correo</a></p>',
+      '<p>Si el enlace no funciona, copia esta dirección en tu navegador:<br>{{confirm_url}}</p>',
+      '<p>El enlace sirve durante 7 días. Si no lo pediste, no hagas nada: no te agregaremos a la lista.</p>',
+    ],
+    text: [
+      'Alguien pidió que {{event_name}} envíe correos sobre sus eventos a esta dirección.', '',
+      'Confirmar mi correo: {{confirm_url}}', '',
+      'El enlace sirve durante 7 días. Si no lo pediste, no hagas nada: no te agregaremos a la lista.',
+    ],
+  }),
   'changeRequest.received': changeNotice('Recibimos tu solicitud de cambio para {{event_name}}', 'Recibimos tu solicitud de cambio. El equipo del evento la revisará.'),
   'changeRequest.done': changeNotice('Se completó tu solicitud de cambio para {{event_name}}', 'El equipo del evento marcó tu solicitud de cambio como completada.'),
   'changeRequest.declined': changeNotice('Novedades sobre tu solicitud de cambio para {{event_name}}', 'El equipo del evento leyó tu solicitud de cambio y no tiene previsto hacer este cambio.'),

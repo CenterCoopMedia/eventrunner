@@ -21,6 +21,10 @@
  * skip a suppressed address. Sign-in codes, receipts and speaker mail are
  * transactional and do not read it.
  *
+ * An opt-out also takes the address off the event email list
+ * (events/subscribers.cjs), and a later confirmation by that person is what
+ * removes the record there.
+ *
  * THE SIGNED LINK. The link names the send and the recipient's suppression
  * id, plus an HMAC-SHA256 of the two under a random key that lives only on
  * the server-only send record (`announcement_sends/{sendId}.unsubscribeKey`).
@@ -47,6 +51,10 @@ const { extractClientIp, hashIp } = clientErrorInternals;
 
 const SUPPRESSIONS = 'email_suppressions';
 const SENDS = 'announcement_sends';
+// The event email list and the requests to join it (events/subscribers.cjs).
+// Both use the suppression id, so an opt-out finds the person's records.
+const SUBSCRIBERS = 'event_email_subscribers';
+const SUBSCRIBER_REQUESTS = 'event_email_requests';
 const RATE_LIMIT_COLLECTION = 'unsubscribe_rate_limits';
 const RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -120,20 +128,27 @@ async function readSuppressedIds(db, ids) {
 }
 
 /**
- * Record an opt-out. Idempotent: a repeat keeps the first time.
- * @param {{ db, id: string, via: string, sendId?: string|null, now?: () => number }} args
+ * Record an opt-out and take the address off the event email list (#2212), in
+ * one step: a confirmation at the same moment would otherwise find the request
+ * still there and remove this record. Idempotent: a repeat keeps the first time.
+ *
+ * A provider can report an opt-out late or twice. `at` is when the person opted
+ * out, and what the person asked for after that stays. Without it, the person
+ * opts out now, and everything goes.
+ * @param {{ db, id: string, via: string, sendId?: string|null, at?: number, now?: () => number }} args
  */
-async function recordSuppression({ db, id, via, sendId = null, now = Date.now }) {
-  const ref = db.collection(SUPPRESSIONS).doc(id);
-  try {
-    await ref.create({ scope: 'announcements', via, sendId, createdAt: new Date(now()) });
-    return { created: true };
-  } catch (err) {
-    if (err?.code === 6 || err?.code === 'already-exists' || /ALREADY_EXISTS/i.test(String(err?.message || ''))) {
-      return { created: false };
-    }
-    throw err;
-  }
+async function recordSuppression({ db, id, via, sendId = null, now = Date.now, at = Infinity }) {
+  const refs = [SUPPRESSIONS, SUBSCRIBERS, SUBSCRIBER_REQUESTS].map((name) => db.collection(name).doc(id));
+  const isLater = (value) => (value?.toDate?.() ?? value)?.getTime?.() > at;
+  return db.runTransaction(async (tx) => {
+    const [suppression, subscriber, request] = await Promise.all(refs.map((ref) => tx.get(ref)));
+    if (isLater(subscriber.data()?.confirmedAt)) return { created: false };
+    const created = !suppression.exists;
+    if (created) tx.set(refs[0], { scope: 'announcements', via, sendId, createdAt: new Date(now()) });
+    tx.delete(refs[1]);
+    if (!isLater(request.data()?.requestedAt)) tx.delete(refs[2]);
+    return { created };
+  });
 }
 
 async function takeRateLimitSlot({ db, ipHash, now = Date.now }) {
@@ -374,6 +389,8 @@ function buildHandlers() {
 module.exports = {
   get handlers() { return buildHandlers(); },
   SUPPRESSIONS,
+  SUBSCRIBERS,
+  SUBSCRIBER_REQUESTS,
   normalizeEmail,
   suppressionIdFor,
   signUnsubscribe,
@@ -391,5 +408,6 @@ module.exports = {
     EMAIL_RE,
     page,
     sendPage,
+    signaturesMatch,
   },
 };

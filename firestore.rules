@@ -1023,6 +1023,11 @@ service cloud.firestore {
     match /event_signups/{docId} { allow read, write: if false; }
     match /event_signup_totals/{docId} { allow read, write: if false; }
     match /event_signup_rate_limits/{docId} { allow read, write: if false; }
+    // The event email list and its confirm tokens. Staff read the list
+    // through a function that leaves the tokens out.
+    match /event_email_subscribers/{docId} { allow read, write: if false; }
+    match /event_email_requests/{docId} { allow read, write: if false; }
+    match /event_email_rate_limits/{docId} { allow read, write: if false; }
     match /retention_notices/{docId} { allow read, write: if false; }
     match /custom_badge_report_rate_limits/{docId} { allow read, write: if false; }
     match /social_post_rate_limits/{docId} { allow read, write: if false; }
