@@ -81,19 +81,25 @@ A request is `draft` from the moment a signup link is used. It becomes `approved
 
 ```json
 {
+  "site": { "kind": "conference" },
   "organization": { "name": "", "website": "", "address": "" },
   "event": {
     "name": "", "shortName": "", "tagline": "", "timezone": "",
     "days": [{ "date": "2027-05-13", "startTime": "09:00", "endTime": "17:00", "label": "Workshops" }],
     "venue": { "name": "", "address": "" }
   },
+  "organizer": { "summary": "", "description": "", "contactEmail": "", "timezone": "" },
   "webAddress": { "name": "nclocal" },
   "tickets": { "choice": "stripe" },
   "email": { "senderName": "", "replyTo": "" }
 }
 ```
 
-`tickets.choice` is `stripe`, `eventbrite`, `spreadsheet`, `none`, or null before the client chooses. The team step has no answers: it uses the members and invites.
+`tickets.choice` is `stripe`, `eventbrite`, `spreadsheet`, `none`, or null before the client chooses.
+
+`site.kind` is `conference`, `smallEvents`, or null before the client chooses, which counts as a conference. A `smallEvents` site ([ADR 0012](../docs/adr/0012-organization-sites.md)) answers `organizer` and never `event` or `tickets`. The draft keeps answers the client typed for the other kind, and the frozen answers leave them out.
+
+The team step has no answers: it uses the members and invites.
 
 A web-address name is 3 to 27 characters of lowercase letters, digits and hyphens. It does not start or end with a hyphen, and it is not on the reserved list in `functions/src/siteNames.cjs`. One `site_names` document per name means one holder per name.
 
@@ -138,7 +144,7 @@ A confirmed change also needs `expectedVersion`: the `confirmationVersion` of th
 
 A refusal for a form carries `error.fields`, a map of field path to message, for example `{ "event.days.0.date": "Enter a real date." }`.
 
-The answers are checked with the same rules as `scripts/init-event.cjs` (ADR 0007). `functions/src/checks.cjs` turns them into the answers file `init-event.cjs` reads (`toInitAnswers`), builds `config/event` with the shared `buildEvent`, and checks it with the shared `validateEventConfig`. Each error goes back to its field in plain words. The sender address of a new site is `hello@<name>.eventrunner.org`.
+The answers are checked with the same rules as `scripts/init-event.cjs` (ADR 0007). `functions/src/checks.cjs` turns them into the answers file `init-event.cjs` reads (`toInitAnswers`), builds `config/event` with the shared `buildEvent`, and checks it with the shared `validateEventConfig`. A small-events site also has an `organizer` profile, which the shared `validateOrganizer` checks. Each error goes back to its field in plain words. The sender address of a new site is `hello@<name>.eventrunner.org`.
 
 A status email that fails is logged and does not undo the change. The status page shows the true state.
 

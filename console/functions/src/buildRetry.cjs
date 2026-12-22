@@ -8,6 +8,7 @@
  * again, so a retry starts the same workflow.
  */
 
+const { requestTitle } = require('./answers.cjs');
 const { ConsoleError } = require('./http.cjs');
 const { randomUUID } = require('node:crypto');
 const { isOperator, readMember, toIso } = require('./access.cjs');
@@ -112,7 +113,7 @@ async function retryBuild(deps, { body, user }) {
   const { app } = result;
   const started = await runStartBuild(
     { log: console, now, ...deps },
-    { orgId: app.orgId, appId, eventName: reviewedAnswers(app)?.event?.name || '', by: user.uid, attemptId },
+    { orgId: app.orgId, appId, eventName: requestTitle(reviewedAnswers(app)), by: user.uid, attemptId },
   );
   const needsHelp = !started && (await ref.get()).data()?.buildStart?.needsHelp === true;
   return { body: { started, ...(needsHelp ? { needsHelp } : {}) } };
@@ -163,7 +164,7 @@ async function reportSilentBuilds(deps) {
         const attemptId = app.buildStart?.attemptId;
         const runId = runIdentity(app, build);
         let observedRunUrl;
-        const notice = { orgId: app.orgId, appId: doc.id, eventName: reviewedAnswers(app)?.event?.name || '' };
+        const notice = { orgId: app.orgId, appId: doc.id, eventName: requestTitle(reviewedAnswers(app)) };
         if (attemptId && !runId && ['pending', 'started'].includes(app.buildStart.state) && (!build || build.state === 'queued')) {
           const runs = await provisionRuns.findProvisionRuns(provisionRunTitle(doc.id, attemptId), toIso(app.buildStart.at));
           if (runs.length === 0) {

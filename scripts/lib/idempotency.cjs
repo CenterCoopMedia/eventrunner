@@ -109,6 +109,9 @@ function decideConfigWrite({ docId, existing, next, force = false }) {
       value: { ...existing, ...merged },
     };
   }
+  // The profile is public copy that staff edit in the admin, so a build that
+  // runs again never puts the signup answers back over it.
+  if (docId === 'organizer') return { action: 'skip', reason: 'the site keeps its own profile', value: existing };
   if (!force) {
     return { action: 'skip', reason: 'exists (re-run with --force to refresh)', value: existing };
   }

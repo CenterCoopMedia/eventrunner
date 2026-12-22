@@ -28,8 +28,14 @@
  *     "theme":    { colors, fonts, texture, radius, logos },
  *     "badges":   { categories: [...] },
  *     "providers":{ email, ticketing, notifier },
- *     "owner":    { name, email }               // --template only (issue #328)
+ *     "owner":    { name, email },              // --template only (issue #328)
+ *     "organizer":{ name, summary, ... }        // an organization site only
  *   }
+ *
+ * `organizer` makes the site an organization site (ADR 0012): the profile
+ * and small events, with no conference. `config/event` is then only the
+ * site's settings. Its name comes from the profile, it has no days, and
+ * `event` may hold nothing but ORGANIZATION_SETTINGS.
  *
  * Provider selection is NOT read from the answers file: it is Tier A
  * (`EVENT_EMAIL_PROVIDER`, `EVENT_TICKETING_PROVIDER`,
@@ -49,6 +55,7 @@ const {
 } = require('./config/index.cjs');
 const { safeUrlHref } = require('./urlSafety.cjs');
 const { isEmailAddress } = require('./email.cjs');
+const { validateOrganizer } = require('./organizer.cjs');
 
 /**
  * New-site defaults written to config/features. Custom badges start off
@@ -56,6 +63,12 @@ const { isEmailAddress } = require('./email.cjs');
  * accepts a policy version for the site.
  */
 const DEFAULT_ON_FEATURES = Object.freeze(['schedule', 'speakers', 'sponsors', 'attendeeDirectory', 'badges', 'liveUpdates', 'changeRequests']);
+
+/** The same for an organization site: the event list, and no conference page. */
+const ORGANIZATION_ON_FEATURES = Object.freeze(['events', 'changeRequests']);
+
+/** What `event` may hold beside an `organizer`: facts about the site, none about a conference. */
+const ORGANIZATION_SETTINGS = Object.freeze(['shortName', 'timezone', 'sender', 'legal', 'social']);
 
 /**
  * The interactive prompt set. Declared as data so the question list, its
@@ -246,7 +259,7 @@ function parseAnswersFile(text) {
   const errors = [];
   // `owner` is read only by `init-event.cjs --template` (issue #328): the
   // named person who answers for an event made from a past one.
-  const known = ['adminEmails', 'staffEmails', 'event', 'features', 'theme', 'badges', 'providers', 'owner'];
+  const known = ['adminEmails', 'staffEmails', 'event', 'features', 'theme', 'badges', 'providers', 'owner', 'organizer'];
   for (const key of Object.keys(parsed)) {
     if (!known.includes(key)) errors.push(`${key}: unknown top-level key in the answers file`);
   }
@@ -258,6 +271,9 @@ function parseAnswersFile(text) {
   }
   if (parsed.owner !== undefined && !isPlainObject(parsed.owner)) {
     errors.push('owner: must be an object with name and email');
+  }
+  if (parsed.organizer !== undefined && !isPlainObject(parsed.organizer)) {
+    errors.push('organizer: must be an object with at least a name');
   }
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, answers: parsed };
@@ -271,15 +287,16 @@ function parseAnswersFile(text) {
  * naming the key, so a typo is never a silently ignored toggle.
  *
  * @param {object} [overrides]
- * @param {{ ticketingProvider?: string }} [options]
+ * @param {{ ticketingProvider?: string, organizationSite?: boolean }} [options]
  * @returns {{ features: object, warnings: string[] }}
  */
-function buildFeatures(overrides = {}, { ticketingProvider } = {}) {
+function buildFeatures(overrides = {}, { ticketingProvider, organizationSite = false } = {}) {
+  const defaultOn = organizationSite ? ORGANIZATION_ON_FEATURES : DEFAULT_ON_FEATURES;
   const warnings = [];
   const features = {};
   for (const key of KNOWN_FEATURE_KEYS) {
     // Monitoring defaults on when the stored flag is absent. Write only a choice.
-    if (key !== 'coreWebVitals') features[key] = DEFAULT_ON_FEATURES.includes(key);
+    if (key !== 'coreWebVitals') features[key] = defaultOn.includes(key);
   }
   features.autoApproveTicketHolders = ticketingProvider === 'stripe';
   for (const [key, value] of Object.entries(overrides || {})) {
@@ -344,6 +361,30 @@ function buildProviders({ tierA, overrides = {} }) {
 }
 
 /**
+ * The settings of an organization site as `event` answers. The profile is
+ * the one source of its name, description and website.
+ */
+function organizationSettings({ organizer, event }) {
+  const { name, summary, website } = organizer;
+  return {
+    ...Object.fromEntries(Object.entries(isPlainObject(event) ? event : {})
+      .filter(([key]) => ORGANIZATION_SETTINGS.includes(key))),
+    name,
+    shortName: orDefault(event?.shortName, name),
+    seo: { description: orDefault(summary, `Events from ${name}.`), organizerName: name, organizerUrl: website },
+  };
+}
+
+/** What makes the answers of an organization site contradict themselves. */
+function organizationErrors({ event, features }) {
+  const errors = Object.keys(isPlainObject(event) ? event : {})
+    .filter((key) => !ORGANIZATION_SETTINGS.includes(key))
+    .map((key) => `event.${key}: an organization site has no conference, so leave this out`);
+  if (features?.events === false) errors.push('features.events: an organization site needs small events on');
+  return errors;
+}
+
+/**
  * The event doc, with every §2.2 field present so a half-seeded document
  * never makes a consumer guess whether a field is absent or empty.
  *
@@ -357,7 +398,8 @@ function buildProviders({ tierA, overrides = {} }) {
  * @returns {object} config/event
  */
 function buildEvent({ answers, tierA }) {
-  const src = isPlainObject(answers.event) ? answers.event : {};
+  const given = isPlainObject(answers.organizer) ? organizationSettings(answers) : answers.event;
+  const src = isPlainObject(given) ? given : {};
   const venue = isPlainObject(src.venue) ? src.venue : {};
   const sender = isPlainObject(src.sender) ? src.sender : {};
   const legal = isPlainObject(src.legal) ? src.legal : {};
@@ -495,13 +537,15 @@ function defaultBadges() {
 }
 
 /**
- * Build and validate all six documents init writes (§5.1 steps b–c).
+ * Build and validate the documents init writes (§5.1 steps b–c): six, and
+ * `config/organizer` too for an organization site.
  *
  * @param {{ answers: object, tierA: object, baseTheme: object, now?: () => number }} args
  *   `baseTheme` is the theme document the answers overlay (the seed passes
  *   `defaultTheme()`).
  * @returns {{ ok: boolean, errors: string[], warnings: string[], docs: object }}
- *   `docs` is `{ event, features, theme, badges, providers, bootstrap }`;
+ *   `docs` is `{ event, features, theme, badges, providers, bootstrap }`,
+ *   with `organizer` for an organization site;
  *   it is returned even when `ok` is false so a caller can show what it
  *   would have written next to the errors.
  */
@@ -512,8 +556,16 @@ function buildConfigDocs({ answers, tierA, baseTheme, now = Date.now }) {
   const errors = [];
   const warnings = [];
 
+  const organizationSite = isPlainObject(answers.organizer);
+  const profile = organizationSite ? validateOrganizer(answers.organizer) : null;
+  if (organizationSite) {
+    errors.push(...profile.errors.map((e) => `config/organizer: ${e}`), ...organizationErrors(answers));
+  }
+
   const event = buildEvent({ answers, tierA });
-  const { features, warnings: featureWarnings } = buildFeatures(answers.features, { ticketingProvider: tierA.ticketingProvider });
+  const { features, warnings: featureWarnings } = buildFeatures(answers.features, {
+    ticketingProvider: tierA.ticketingProvider, organizationSite,
+  });
   const { providers, warnings: providerWarnings } = buildProviders({ tierA, overrides: answers.providers });
   warnings.push(...featureWarnings, ...providerWarnings);
 
@@ -562,6 +614,7 @@ function buildConfigDocs({ answers, tierA, baseTheme, now = Date.now }) {
       badges,
       providers,
       bootstrap: { adminEmails, staffEmails, createdAt },
+      ...(profile?.ok ? { organizer: profile.organizer } : {}),
     },
   };
 }

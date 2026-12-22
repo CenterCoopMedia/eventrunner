@@ -179,3 +179,10 @@ test('a flagged doc another actor published or drafted is the client’s', () =>
     'overwrite',
   );
 });
+
+test('a build that runs again keeps the organizer profile that staff edited', () => {
+  const existing = { name: 'Example Press Club', summary: 'Edited by staff.' };
+  const next = { name: 'Example Press Club', summary: 'From signup.' };
+  assert.deepEqual(decideConfigWrite({ docId: 'organizer', existing, next, force: true }).value, existing);
+  assert.equal(decideConfigWrite({ docId: 'organizer', existing: null, next }).action, 'create');
+});

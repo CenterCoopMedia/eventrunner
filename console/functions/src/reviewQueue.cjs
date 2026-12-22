@@ -6,6 +6,7 @@
  * Operators only, checked live against the allowlist.
  */
 
+const { requestTitle } = require('./answers.cjs');
 const { ConsoleError } = require('./http.cjs');
 const { toIso } = require('./access.cjs');
 const { STATUSES, readApplication, requireOperator, reviewedAnswers, siteNameOf } = require('./reviewAccess.cjs');
@@ -40,7 +41,7 @@ async function listApplicationsForReview({ db }, { body, user }) {
       id: doc.id,
       orgId: app.orgId,
       organizationName: names.get(app.orgId) || '',
-      eventName: answers?.event?.name || '',
+      eventName: requestTitle(answers),
       webAddressName: siteNameOf(app),
       status: app.status,
       submittedAt: toIso(app.submittedAt),

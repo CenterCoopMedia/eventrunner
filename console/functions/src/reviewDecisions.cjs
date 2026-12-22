@@ -1,5 +1,6 @@
 'use strict';
 
+const { requestTitle } = require('./answers.cjs');
 const { requireConfirmation } = require('./confirmation.cjs');
 
 /**
@@ -94,7 +95,7 @@ async function notifyOwners({ db, mailer, publicUrl, log = console }, app, { sta
     const base = typeof publicUrl === 'string' && /^https?:\/\//.test(publicUrl) ? publicUrl : '';
     const change = {
       organizationName: org.exists ? org.data().name : '',
-      eventName: reviewedAnswers(app)?.event?.name || '',
+      eventName: requestTitle(reviewedAnswers(app)),
       status,
       note,
       link: statusLink(base, app.orgId, app.id),

@@ -12,6 +12,7 @@
 
 const { ConsoleError } = require('./http.cjs');
 const { requireMemberOrOperator, requireOwner, toIso } = require('./access.cjs');
+const { requestTitle } = require('./answers.cjs');
 const { checkAnswers } = require('./checks.cjs');
 const { runStartBuild } = require('./buildDispatch.cjs');
 const { historyEntry, readApplication } = require('./applications.cjs');
@@ -162,7 +163,7 @@ async function acceptAgreement(deps, { body, user }) {
       updatedBy: user.uid,
       history: [...(Array.isArray(data.history) ? data.history : []), historyEntry('approved', at, user.uid)],
     });
-    return { eventName: answers.event.name, agreement: terms.agreement };
+    return { eventName: requestTitle(answers), agreement: terms.agreement };
   });
 
   const after = { ...deps, now, log };

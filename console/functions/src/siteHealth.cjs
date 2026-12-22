@@ -1,6 +1,7 @@
 'use strict';
 
 const { CONSOLE_REQUEST_GROUPS } = require('shared/consoleRequest');
+const { requestTitle } = require('./answers.cjs');
 const { notifyOperators } = require('./applicationStatus.cjs');
 const { reviewedAnswers } = require('./reviewAccess.cjs');
 const { toMillis } = require('./access.cjs');
@@ -42,7 +43,7 @@ async function checkSiteHealth(deps) {
       });
       if (recipients) {
         const sent = await notifyOperators({ log, ...deps }, { orgId: doc.data().orgId, appId: doc.id,
-          eventName: reviewedAnswers(doc.data())?.event?.name || domain, kind: 'site-unavailable',
+          eventName: requestTitle(reviewedAnswers(doc.data())) || domain, kind: 'site-unavailable',
           problem: `${domain}: ${!site.ok ? 'the site' : ''}${!site.ok && !admin.ok ? ' and ' : ''}${!admin.ok ? 'the admin page' : ''} did not answer successfully.`,
           skip: recipients,
           onSent: (to) => db.runTransaction(async (tx) => {
