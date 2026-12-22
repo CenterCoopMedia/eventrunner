@@ -122,7 +122,7 @@ export function SmallEventPage({ id, event, preview = false }) {
         <ShareLink path={path} title={event.title}
           shareLabel={text('Share this event', 'Compartir este evento')} copyLabel={text('Copy event link', 'Copiar enlace del evento')} />
       </div>
-      {event.image ? <AssetImage path={event.image} alt={event.alt ?? ''} decorative={!event.alt} className="organizer-event__picture" sizes="(min-width: 76rem) 76rem, 92vw" priority /> : null}
+      {event.image ? <AssetImage path={event.image} alt={event.alt ?? ''} decorative={!event.alt} className="organizer-event__picture" sizes="(min-width: 57rem) 52rem, 92vw" priority /> : null}
       <PublicRichText value={event.description} liftHeadings className="rich-text organizer-section" />
       {preview && signup ? <div inert="">{signup}</div> : signup}
       {people.length ? (
