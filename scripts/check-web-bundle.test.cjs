@@ -13,14 +13,13 @@ test('a deploy build refuses the e2e emulator flag, set to any value', () => {
   assert.match(envProblem({ VITE_E2E_EMULATOR_BUILD: '' }), /is set/);
 });
 
-test('built files that name the emulator host are refused', (t) => {
+test('a page with the emulator build tag is refused, and organizer text naming 127.0.0.1 is not', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-web-bundle-'));
   t.after(() => fs.rmSync(dir, { recursive: true }));
   fs.mkdirSync(path.join(dir, 'assets'));
-  fs.writeFileSync(path.join(dir, 'index.html'), '<script src="/assets/app.js"></script>');
-  fs.writeFileSync(path.join(dir, 'assets', 'app.js'), 'fetch("https://us-central1-x.cloudfunctions.net")');
-  fs.writeFileSync(path.join(dir, 'assets', 'photo.png'), '127.0.0.1');
+  fs.writeFileSync(path.join(dir, 'index.html'), '<head><title>Learn networking with 127.0.0.1</title></head>');
+  fs.writeFileSync(path.join(dir, 'assets', 'eventConfig.js'), 'export const tagline = "Learn networking with 127.0.0.1";');
   assert.deepEqual(bundleProblems(dir), []);
-  fs.writeFileSync(path.join(dir, 'assets', 'firebase.js'), 'connect("http://127.0.0.1:9099")');
-  assert.deepEqual(bundleProblems(dir), [`${path.join('assets', 'firebase.js')} names the emulator host 127.0.0.1.`]);
+  fs.writeFileSync(path.join(dir, 'index.html'), '<head><meta name="eventrunner-build" content="e2e-emulators"></head>');
+  assert.deepEqual(bundleProblems(dir), ['index.html is the e2e emulator build.']);
 });

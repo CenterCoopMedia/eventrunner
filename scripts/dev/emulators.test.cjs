@@ -68,7 +68,7 @@ test('the run gives its app URL, Functions host, browser ports and own TMPDIR to
   assert.equal(added.E2E_APP_URL, `http://127.0.0.1:${ports.app}`);
   assert.equal(added.EVENT_PUBLIC_URL, added.E2E_APP_URL);
   assert.equal(added.E2E_BUNDLE_URL, `http://127.0.0.1:${ports.bundle}`);
-  assert.equal(added.EVENT_ALLOWED_ORIGINS, added.E2E_BUNDLE_URL);
+  assert.equal(added.EVENT_ALLOWED_ORIGINS, `${added.E2E_APP_URL},${added.E2E_BUNDLE_URL}`);
   assert.equal(added.FUNCTIONS_EMULATOR_HOST, `127.0.0.1:${ports.functions}`);
   assert.equal(added.TMPDIR, first);
   // A Vite dev server the command starts reads these (firebaseSettings.js, console/web/src/firebase.js).
@@ -92,8 +92,8 @@ test('free ports are distinct, below the ephemeral range and bindable', async ()
 test('exec takes the emulator list, project, config, app URL variables and one command', () => {
   const root = path.resolve(__dirname, '../..');
   assert.deepEqual(
-    parseArgs(['exec', '--only', 'firestore,storage', '--project', 'demo-x', '--app-url-env', 'A,B', '--bundle-url-env', 'C', 'vitest run']),
-    { only: 'firestore,storage', project: 'demo-x', config: path.join(root, 'firebase.json'), appUrlEnv: ['A', 'B'], bundleUrlEnv: ['C'], command: 'vitest run' },
+    parseArgs(['exec', '--only', 'firestore,storage', '--project', 'demo-x', '--app-url-env', 'A,B', '--origins-env', 'C', 'vitest run']),
+    { only: 'firestore,storage', project: 'demo-x', config: path.join(root, 'firebase.json'), appUrlEnv: ['A', 'B'], originsEnv: ['C'], command: 'vitest run' },
   );
   assert.equal(
     parseArgs(['exec', '--config', 'console/firebase.json', '--only', 'auth', '--project', 'demo-x', 'true']).config,

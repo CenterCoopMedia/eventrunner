@@ -27,8 +27,8 @@
  * VITE_STORAGE_EMULATOR_PORT for a Vite dev server the command starts.
  * --app-url-env sets the named variables to that URL for the emulators too
  * (the Functions emulator reads EVENT_PUBLIC_URL). E2E_BUNDLE_URL is the
- * address the built app is served on, and --bundle-url-env sets the named
- * variables to it (EVENT_ALLOWED_ORIGINS). Each run also gets its own
+ * address the built app is served on, and --origins-env sets the named
+ * variables to both origins, app first (EVENT_ALLOWED_ORIGINS). Each run also gets its own
  * TMPDIR: the Storage emulator keeps its files in os.tmpdir()/firebase/storage
  * and deletes them when it stops, under another run that may still use them.
  *
@@ -167,7 +167,7 @@ function runTmpdir() {
 }
 
 /** The variables the run adds for the emulators and the command. */
-function runEnv(ports, env, appUrlEnv, tmpdir, bundleUrlEnv = []) {
+function runEnv(ports, env, appUrlEnv, tmpdir, originsEnv = []) {
   const appUrl = env.E2E_APP_URL || `http://127.0.0.1:${ports.app}`;
   const bundleUrl = `http://127.0.0.1:${ports.bundle}`;
   const added = {
@@ -180,13 +180,13 @@ function runEnv(ports, env, appUrlEnv, tmpdir, bundleUrlEnv = []) {
     VITE_STORAGE_EMULATOR_PORT: String(ports.storage),
   };
   for (const name of appUrlEnv) added[name] = appUrl;
-  for (const name of bundleUrlEnv) added[name] = bundleUrl;
+  for (const name of originsEnv) added[name] = `${appUrl},${bundleUrl}`;
   return added;
 }
 
 function parseArgs(argv) {
   const [mode, ...rest] = argv;
-  const options = { appUrlEnv: [], bundleUrlEnv: [], config: BASE_CONFIG };
+  const options = { appUrlEnv: [], originsEnv: [], config: BASE_CONFIG };
   while (rest.length > 1 && rest[0].startsWith('--')) {
     const flag = rest.shift();
     const value = rest.shift();
@@ -194,17 +194,17 @@ function parseArgs(argv) {
     else if (flag === '--project') options.project = value;
     else if (flag === '--config') options.config = path.resolve(ROOT, value);
     else if (flag === '--app-url-env') options.appUrlEnv = value.split(',').filter(Boolean);
-    else if (flag === '--bundle-url-env') options.bundleUrlEnv = value.split(',').filter(Boolean);
+    else if (flag === '--origins-env') options.originsEnv = value.split(',').filter(Boolean);
     else throw new Error(`Unknown option ${flag}.`);
   }
   if (mode !== 'exec' || !options.only || !options.project || rest.length !== 1 || !rest[0]) {
-    throw new Error('usage: emulators.cjs exec --only <emulators> --project <id> [--config <firebase.json>] [--app-url-env NAME,NAME] [--bundle-url-env NAME,NAME] "<command>"');
+    throw new Error('usage: emulators.cjs exec --only <emulators> --project <id> [--config <firebase.json>] [--app-url-env NAME,NAME] [--origins-env NAME,NAME] "<command>"');
   }
   return { ...options, command: rest[0] };
 }
 
 async function exec(argv) {
-  const { only, project, config: baseConfig, appUrlEnv, bundleUrlEnv, command } = parseArgs(argv);
+  const { only, project, config: baseConfig, appUrlEnv, originsEnv, command } = parseArgs(argv);
   // Known race (coordinator ruling, Dec. 14, 2026): a port is free when
   // probed, and a run starting at the same moment can take it before
   // firebase-tools binds it. That run fails with "port taken".
@@ -216,7 +216,7 @@ async function exec(argv) {
     const firebase = require.resolve('firebase-tools/lib/bin/firebase.js', { paths: [ROOT] });
     const child = spawn(process.execPath, [firebase, '--config', configFile, 'emulators:exec', '--only', only, '--project', project, command], {
       cwd: ROOT,
-      env: { ...process.env, ...runEnv(ports, process.env, appUrlEnv, tmpdir, bundleUrlEnv) },
+      env: { ...process.env, ...runEnv(ports, process.env, appUrlEnv, tmpdir, originsEnv) },
       stdio: 'inherit',
     });
     const forward = (signal) => () => { if (child.exitCode === null) child.kill(signal); };

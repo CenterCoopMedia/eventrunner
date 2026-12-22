@@ -19,6 +19,6 @@ e2e_emulators() {
     --only firestore,storage,auth,functions \
     --project "$EVENT_FIREBASE_PROJECT_ID" \
     --app-url-env EVENT_PUBLIC_URL \
-    --bundle-url-env EVENT_ALLOWED_ORIGINS \
+    --origins-env EVENT_ALLOWED_ORIGINS \
     "$1"
 }
