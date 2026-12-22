@@ -186,7 +186,10 @@ function linkResolver({ pages, features, urlOf }) {
 
 // ------------------------------------------------------------------ markup
 
-const paragraph = (value) => (text(value) ? `<p>${escapeHtml(text(value)).replace(/\r?\n/g, '<br>')}</p>` : '');
+/** Escaped text that keeps its line breaks. */
+const lines = (value) => escapeHtml(value).replace(/\r?\n/g, '<br>');
+
+const paragraph = (value) => (text(value) ? `<p>${lines(text(value))}</p>` : '');
 
 function anchor(href, label) {
   return href ? `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>` : escapeHtml(label);
@@ -196,7 +199,7 @@ function anchor(href, label) {
 const langAttr = (language, pageLanguage) => (language === pageLanguage ? '' : ` lang="${language}"`);
 
 /** Escaped words, marked when they are in another language than the text around them. */
-const words = (value, lang) => (lang ? `<span${lang}>${escapeHtml(value)}</span>` : escapeHtml(value));
+const words = (value, lang) => (lang ? `<span${lang}>${lines(value)}</span>` : lines(value));
 
 /** Sanitized rich text with its headings set below the page's own. */
 function richText(value, resolveLink) {
