@@ -37,7 +37,7 @@ async function put(id, fields) {
 
 const SUMMIT = event(60, {
   title: 'Example Summit', subtitle: 'Two days of working sessions.', eventType: 'Conference', format: 'in_person',
-  venueName: 'Library Hall', flagship: true, linkUrl: 'https://summit.example.org/',
+  venueName: 'Library Hall', flagship: true, endsAt: new Date(Date.now() + 61 * DAY).toISOString(), linkUrl: 'https://summit.example.org/',
 });
 
 function watchShift() {
@@ -151,7 +151,7 @@ test.describe.serial('an organization site', () => {
           console.log(`sign-up ${name} layout shift at ${width}: ${shift.toFixed(4)}`);
           expect(shift).toBeLessThan(0.005);
         };
-        await put(id, event(12, { title: 'Budget clinic', description: '<p>Read a city budget.</p>', signup: true, capacity: 1 }));
+        await put(id, event(12, { title: 'Budget clinic', description: '<p>Read a city budget.</p><h2>Before you come</h2><p>Bring a page of your own budget. We read it together and find the numbers that changed.</p>', signup: true, capacity: 1 }));
         if (state === 'full') await doc(`event_signup_totals/${id}`).set({ registered: 1 });
         await page.setViewportSize({ width, height });
         await page.addInitScript(watchShift);
@@ -161,7 +161,7 @@ test.describe.serial('an organization site', () => {
         await expect(name).toBeVisible({ timeout: 150_000 });
 
         if (state === 'full') {
-          await expect(page.getByText(/^This event is full\. If you already have a place, enter/)).toBeVisible();
+          await expect(page.getByRole('main').getByRole('status')).toHaveText('This event is full.');
           await settled('full');
           await name.fill('Bo');
           await page.getByLabel('Email').fill('bo@example.org');

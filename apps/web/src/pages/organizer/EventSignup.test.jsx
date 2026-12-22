@@ -79,7 +79,8 @@ it('offers the email again, with the details kept, when it did not leave', async
 it('says when the event is full and still lets a person with a place ask for the email', async () => {
   fetchSignupState.mockResolvedValue('full');
   open({ format: 'in_person' });
-  expect(await screen.findByRole('status')).toHaveTextContent('This event is full. If you already have a place, enter your details to get the email again.');
+  expect(await screen.findByRole('status')).toHaveTextContent(/^This event is full\.$/);
+  expect(screen.getByText('Have a place? We can email you again.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Email me again' })).toBeInTheDocument();
 });
 
