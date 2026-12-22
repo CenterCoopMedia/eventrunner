@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import { useHref, useLocation, useNavigate } from 'react-router';
+import LoadingState from '../components/LoadingState.jsx';
 import { useContent } from './ContentContext.jsx';
 import { useEventConfig } from './EventConfigContext.jsx';
 import { englishLanguage, isAdminRoute, LanguageContext, usePublicLanguage } from './PublicLanguageContext.jsx';
@@ -19,13 +20,19 @@ export function PublicLanguageProvider({ children }) {
   const rootHref = useHref('/');
   const navigate = useNavigate();
   const [published, setPublished] = useState(null);
+  // The server served this document in Spanish (functions/src/public/og.cjs).
+  // The page waits for its Spanish text, which loads apart from the first
+  // script: drawn in English first, its rows wrap again and move (#2225).
+  const [servedSpanish] = useState(() => globalThis.document?.documentElement.lang === 'es');
   const isAdmin = isAdminRoute(pathname);
   const needsRuntime = published !== null || (!isAdmin
     && (mayHaveSpanish(eventConfig) || new URLSearchParams(search).has('lang')));
   const value = isAdmin ? englishLanguage : { ...(published ?? englishLanguage), rootHref, navigate };
   return (
     <LanguageContext.Provider value={value}>
-      {children}
+      {servedSpanish && needsRuntime && !published
+        ? <main className="stage py-xl"><LoadingState pageLoad rows={0} label="Cargando…" /></main>
+        : children}
       {needsRuntime ? (
         <Suspense fallback={null}><PublicLanguageRuntime onChange={setPublished} /></Suspense>
       ) : null}
