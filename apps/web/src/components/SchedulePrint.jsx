@@ -45,9 +45,10 @@ function metaLine(session, columns) {
  *   eventConfig: object,
  * }} props
  */
-export default memo(function SchedulePrint({ days, sessionsByDay, columns, eventConfig }) {
+export default memo(function SchedulePrint({ days, sessionsByDay, columns, eventConfig, zoneNote = null }) {
   return (
     <div className="schedule-print">
+      {zoneNote ? <p className="font-data">{zoneNote}</p> : null}
       {days.map((day) => {
         const entries = withCallingPoints(sessionsByDay.get(day.id) ?? []);
         const date = formatDayDate(day, eventConfig.timezone);

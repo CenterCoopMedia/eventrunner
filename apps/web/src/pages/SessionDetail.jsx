@@ -15,9 +15,11 @@ import { SpeakerNames, useSessionSpeakerNames } from '../components/SessionCard.
 import SessionActions from '../components/session/SessionActions.jsx';
 import ShareLink from '../components/ShareLink.jsx';
 import SessionFormat from '../components/session/SessionFormat.jsx';
+import ZoneSwitch from '../components/schedule/ZoneSwitch.jsx';
 import SessionMaterialsList from '../components/SessionMaterialsList.jsx';
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
+import { useScheduleZone } from '../lib/scheduleZone.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { useDocumentDescription } from '../lib/useDocumentDescription.js';
 import { primaryActionClass } from '../components/controlClasses.js';
@@ -46,6 +48,7 @@ export default function SessionDetail() {
   const { language, text } = usePublicLanguage();
   const { sessionId } = useParams();
   const { eventConfig, features } = useEventConfig();
+  const { timeConfig, zoneSwitch } = useScheduleZone(eventConfig);
   const { scheduleData } = useContent();
   const { bookmarkedIds } = useMyBookmarks();
   // The schedule list already refreshes from this clock. A detail page left
@@ -89,7 +92,7 @@ export default function SessionDetail() {
   if (!session && waiting) return waiting;
   if (!session) return <NotFoundState search={search} />;
 
-  const range = formatSessionTimeRange(eventConfig, session, language);
+  const range = formatSessionTimeRange(timeConfig, session, language);
   const day = Array.isArray(eventConfig.days)
     ? eventConfig.days.find((d) => d?.id === session.dayId)
     : null;
@@ -132,6 +135,7 @@ export default function SessionDetail() {
         {session.location ? (
           <p className="mt-2xs font-data text-caption text-text-secondary">{session.location}</p>
         ) : null}
+        {range ? <ZoneSwitch zoneSwitch={zoneSwitch} /> : null}
         <SpeakerNames speakers={speakerNames} features={features} />
         <ShareLink className="mt-sm" path={`/schedule/${encodeURIComponent(session.id)}`} title={session.title}
           shareLabel={text('Share session', 'Compartir sesión')} copyLabel={text('Copy session link', 'Copiar enlace de la sesión')} />

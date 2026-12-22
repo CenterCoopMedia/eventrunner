@@ -19,6 +19,7 @@
 // stores. Everything folds to lower case once, here, so the page compares
 // with indexOf and nothing else.
 import { parentFinder } from './scheduleGrid.js';
+import { clock24 } from './sessionTime.js';
 
 /** Lower-case, or ''. */
 function fold(value) {
@@ -247,7 +248,7 @@ export function writeScheduleView(view, defaults = {}, previousParams) {
 export function sortSessions(sessions) {
   return [...sessions].sort(
     (a, b) =>
-      String(a.startTime).localeCompare(String(b.startTime)) ||
+      String(clock24(a.startTime)).localeCompare(String(clock24(b.startTime))) ||
       (a.order ?? 0) - (b.order ?? 0) ||
       String(a.title).localeCompare(String(b.title)),
   );
@@ -272,7 +273,7 @@ export function sortEntries(entries, sort, countsById = null) {
   return list.sort(
     (a, b) =>
       countOf(b) - countOf(a) ||
-      String(a.session?.startTime ?? '').localeCompare(String(b.session?.startTime ?? '')) ||
+      String(clock24(a.session?.startTime) ?? '').localeCompare(String(clock24(b.session?.startTime) ?? '')) ||
       (a.session?.order ?? 0) - (b.session?.order ?? 0) ||
       String(a.session?.title ?? '').localeCompare(String(b.session?.title ?? '')),
   );

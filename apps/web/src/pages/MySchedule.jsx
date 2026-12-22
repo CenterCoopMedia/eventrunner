@@ -19,6 +19,7 @@ import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import { PageWait } from '../components/routeFrames.jsx';
 import SessionCard from '../components/SessionCard.jsx';
+import ZoneSwitch from '../components/schedule/ZoneSwitch.jsx';
 import SessionNote from '../components/session/SessionNote.jsx';
 import ShareSchedule from '../components/schedule/ShareSchedule.jsx';
 import CalendarSyncCard from '../components/schedule/CalendarSyncCard.jsx';
@@ -27,6 +28,7 @@ import TransferLine from '../components/TransferLine.jsx';
 import { isBackIssue } from '../lib/backIssue.js';
 import { formatDayDate } from '../lib/eventTime.js';
 import { sortSessions } from '../lib/scheduleView.js';
+import { useScheduleZone } from '../lib/scheduleZone.js';
 import { buildIcsCalendar, downloadIcs, icsFileName } from '../utils/calendar.js';
 import { downloadMySchedulePdf } from '../lib/schedulePdf.js';
 import { sessionMovement } from 'shared/venue';
@@ -62,6 +64,7 @@ function subscribeOnline(onChange) {
 export default function MySchedule() {
   const { language, text } = usePublicLanguage();
   const { eventConfig, features } = useEventConfig();
+  const { timeConfig, zoneSwitch } = useScheduleZone(eventConfig);
   const { scheduleData } = useContent();
   const { user, loading: authLoading } = useAuth();
   const { attendeeAccess, profileReady } = useProfile();
@@ -268,7 +271,9 @@ export default function MySchedule() {
           />
         </div>
       ) : (
-        days
+        <>
+        <ZoneSwitch zoneSwitch={zoneSwitch} />
+        {days
           .filter((day) => (myByDay.get(day.id) ?? []).length > 0)
           .map((day) => (
             // The Atlas sheet, on the one surface that holds a programme
@@ -312,7 +317,7 @@ export default function MySchedule() {
                       ) : null}
                       <SessionCard
                         session={session}
-                        eventConfig={eventConfig}
+                        eventConfig={timeConfig}
                         features={features}
                         bookmarked
                         backIssue={isBackIssue(day, eventConfig, now)}
@@ -329,7 +334,8 @@ export default function MySchedule() {
                 })}
               </ul>
             </section>
-          ))
+          ))}
+        </>
       )}
 
       {/* The owner's own consent panel (issue #172): its choice is separate

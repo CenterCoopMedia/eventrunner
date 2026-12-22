@@ -9,6 +9,8 @@
 // module knows any event's dates or timezone (event-neutrality). A session's
 // own times are in lib/sessionTime.js, which only schedule surfaces load.
 
+import { IS_DEMO } from './demoMode.js';
+
 const DATE_RE = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 const TIME_24H_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
@@ -51,7 +53,7 @@ export function dateTimeFields(formatter, instant) {
 }
 
 // The UTC-ms value whose fields equal `instant`'s wall clock in `timeZone`.
-function wallClockAsUtcMs(instant, timeZone) {
+export function wallClockAsUtcMs(instant, timeZone) {
   const p = dateTimeFields(wallClockFormatter(timeZone), instant);
   // Some ICU builds render midnight as "24" in hour12:false mode.
   const hour = p.hour === '24' ? '00' : p.hour;
@@ -106,6 +108,18 @@ export function zonedDateTime(dateStr, timeStr, timeZone) {
     return null;
   }
 }
+
+/** The zone this device is set to. */
+export const readerZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/**
+ * The line that names the zone where a reader has no switch. The demo's
+ * saved HTML is drawn before the reader's zone is known, so there the line
+ * is as tall as the switch that may replace it.
+ */
+export const zoneLine = IS_DEMO
+  ? { className: 'mt-xs flex items-center font-data text-caption text-text-secondary', style: { minBlockSize: 'calc(2.75rem + 2px)' } }
+  : { className: 'mt-2xs font-data text-caption text-text-secondary' };
 
 /** Short zone name ("EDT", or "GMT+5:30" where no abbreviation exists). */
 export function zoneLabel(timeZone, instant = new Date()) {

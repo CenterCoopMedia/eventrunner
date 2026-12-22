@@ -112,6 +112,15 @@ describe('PageShape', () => {
     expect(labels(draw('schedule-page').container, '.schedule-grid')).toEqual([' ', ' ']);
   });
 
+  it('holds the time switch’s place for a reader in another zone', () => {
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'America/Los_Angeles' });
+    eventConfig = { timezone: 'America/New_York', days: [{ id: 'd1', label: 'Friday', date: '2027-03-19' }] };
+    const { container } = draw('schedule-page');
+    zone.mockRestore();
+    expect([...container.querySelectorAll('.segmented [data-label]')].map((node) => node.dataset.label))
+      .toEqual(['Event time (ET)', 'Your time (PT)']);
+  });
+
   it('draws a chip for each filter its link opens with', () => {
     eventConfig = { days: [{ id: 'd1', label: 'Friday' }], tracks: [{ letter: 'A', name: 'Reporting' }] };
     scheduleData = [{ id: 's1', dayId: 'd1', visible: true, type: 'panel', track: 'A' }];

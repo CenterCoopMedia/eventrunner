@@ -8,6 +8,7 @@ import {
   matchesQuery,
   readScheduleView,
   sortEntries,
+  sortSessions,
   writeScheduleView,
 } from './scheduleView.js';
 
@@ -208,6 +209,14 @@ describe('the view in the URL', () => {
       day: null,
       sort: 'time',
     });
+  });
+});
+
+describe('sortSessions', () => {
+  it('puts times stored in different formats in clock order', () => {
+    const at = (id, startTime) => ({ id, startTime, title: id });
+    const mixed = [at('noon', '12 PM'), at('four', '16:00'), at('nine', '9:00 AM'), at('ten', '2027-06-10T10:00')];
+    expect(sortSessions(mixed).map((session) => session.id)).toEqual(['nine', 'ten', 'noon', 'four']);
   });
 });
 

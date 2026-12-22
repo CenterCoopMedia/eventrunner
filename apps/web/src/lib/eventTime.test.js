@@ -61,6 +61,30 @@ describe('formatSessionTimeRange', () => {
 // The masthead nameplate's dateline (design brief §2.1). Days are runtime
 // config, so the helper must survive a malformed array without blanking the
 // shell that renders it on every page.
+describe('session times stored in an older format', () => {
+  const eventConfig = { timezone: 'America/New_York', days: [{ id: 'd1', date: '2027-06-10' }] };
+  const range = (startTime, endTime) => formatSessionTimeRange(eventConfig, { dayId: 'd1', startTime, endTime });
+  const plain = range('15:15', '16:00');
+
+  it.each([
+    ['a 12-hour clock', '3:15 PM', '4 PM'],
+    ['a full datetime', '2027-06-10T15:15', '2027-06-10T16:00:00'],
+    ['one of each', '3:15 pm', '16:00'],
+  ])('reads %s as the same time', (_, start, end) => {
+    expect(range(start, end)).toEqual(plain);
+    expect(plain).toMatchObject({ startIso: '2027-06-10T15:15', endIso: '2027-06-10T16:00' });
+  });
+
+  it('ends after midnight on the next day', () => {
+    expect(range('11:30 PM', '12:15 AM')).toMatchObject({ startIso: '2027-06-10T23:30', endIso: '2027-06-11T00:15' });
+  });
+
+  it('still has no time for text that is not one', () => {
+    expect(range('after lunch', '4 PM')).toBeNull();
+    expect(range(undefined, undefined)).toBeNull();
+  });
+});
+
 describe('formatEventDateRange', () => {
   const ZONE = 'America/New_York';
 

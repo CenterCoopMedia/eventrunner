@@ -165,6 +165,18 @@ function renderMySchedule({
 }
 
 describe('MySchedule', () => {
+  it('offers the reader’s own time beside the event’s (issue 1733)', () => {
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'Asia/Tokyo' });
+    const { container, unmount } = renderMySchedule({ bookmarkedIds: new Set(fixtureSessions.map((session) => session.id)) });
+    const shown = () => container.querySelector('.session-block time').textContent;
+    const before = shown();
+    fireEvent.click(screen.getByRole('radio', { name: /^Your time/ }));
+    expect(shown()).not.toBe(before);
+    unmount();
+    zone.mockRestore();
+    localStorage.clear();
+  });
+
   beforeEach(() => {
     removeDeviceBookmarks(getDeviceBookmarks().ids);
     clockHolder.now = new Date('2099-10-15T16:00:00Z');

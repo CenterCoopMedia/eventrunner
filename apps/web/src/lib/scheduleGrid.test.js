@@ -86,6 +86,13 @@ describe('withCallingPoints', () => {
 });
 
 describe('buildGridRows', () => {
+  it('keeps one time in one row, however each session stores it', () => {
+    const columns = [{ id: 'A' }, { id: 'B' }];
+    const entry = (id, startTime) => ({ session: session(id, { track: id, startTime }), children: [] });
+    const rows = buildGridRows([entry('A', '1:30 PM'), entry('B', '13:30')], { columns, columnOf: ({ track }) => track });
+    expect(rows.map((row) => row.time)).toEqual(['13:30']);
+  });
+
   const columns = [
     { letter: 'A', name: 'Practice' },
     { letter: 'B', name: 'Sustainability' },

@@ -11,7 +11,7 @@
 // when the site has movement on: the list is a data-reveal-group, and this
 // file adds no motion of its own.
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
-import { formatSessionStart } from '../../lib/sessionTime.js';
+import { clock24, formatSessionStart } from '../../lib/sessionTime.js';
 import { sessionStateOf } from '../../lib/scheduleState.js';
 import SessionTile from './SessionTile.jsx';
 
@@ -34,14 +34,14 @@ export function startParts(label) {
  * keep its card, focus and open state.
  */
 export function rankedRows(entries) {
-  return entries.map((entry) => ({ start: entry.session.startTime ?? '', key: entry.session.id, entries: [entry] }));
+  return entries.map((entry) => ({ start: clock24(entry.session.startTime) ?? '', key: entry.session.id, entries: [entry] }));
 }
 
 /** Entries grouped by start time, in their given order. */
 export function groupByStart(entries) {
   const groups = [];
   for (const entry of entries) {
-    const key = entry.session.startTime ?? '';
+    const key = clock24(entry.session.startTime) ?? '';
     const last = groups[groups.length - 1];
     if (last && last.start === key) last.entries.push(entry);
     else {
@@ -62,15 +62,16 @@ export default function ScheduleCards({
   return (
     <ol data-schedule-results="" className="schedule-cards">
       {(ranked ? rankedRows(entries) : groupByStart(entries)).map((group) => {
-        const label = formatSessionStart(eventConfig, group.entries[0].session, language)?.startLabel;
-        const start = label ? startParts(label) : null;
+        const shown = formatSessionStart(eventConfig, group.entries[0].session, language);
+        // A weekday stands with the day period, so the clock keeps its size.
+        const start = shown ? startParts(shown.startDay ? shown.startLabel.slice(shown.startDay.length + 1) : shown.startLabel) : null;
         return (
           <li key={group.key} className="schedule-slot">
             <p className="schedule-slot__time" aria-hidden="true">
               {start ? (
                 <>
                   <span className="schedule-slot__clock">{start.clock}</span>
-                  {start.period ? <span className="schedule-slot__meridiem">{start.period}</span> : null}
+                  {start.period || shown.startDay ? <span className="schedule-slot__meridiem">{[start.period, shown.startDay].filter(Boolean).join(' ')}</span> : null}
                 </>
               ) : (
                 <span className="schedule-slot__meridiem">{text('Time to be announced', 'Hora por confirmar')}</span>
