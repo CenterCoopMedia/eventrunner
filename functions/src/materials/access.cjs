@@ -5,9 +5,8 @@
  *
  * Access is granted to: the session's own speaker, an admin, or anyone with
  * `reviewStatus === 'approved' && isSessionPast(config, session, now)`.
- * `isSessionPast` (packages/shared/src/time.cjs) fails closed on a
- * malformed/missing endTime or an unconfigured `dayId` — the reference
- * implementation's strict-ISO discipline, preserved verbatim.
+ * `isSessionPast` (packages/shared/src/time.cjs) refuses when the session's
+ * day is not configured or its start or end time cannot be read.
  *
  * `listSessionMaterials` is NOT in the spec table's export list, but is
  * necessary glue this port needs and the spec doesn't name: with
