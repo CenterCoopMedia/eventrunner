@@ -23,9 +23,12 @@
  * ONCE EACH. The email core claims `noticeKey` with the news before it sends,
  * and the key changes only when the result is stored. So two passes at once
  * send one email. When storing fails, the same news is not sent again and
- * later news still is. A provider that refuses a message is tried in three
- * passes, then the news counts as told. A send with an unknown result counts
- * as told at once, because a second copy is worse.
+ * later news still is. News that is already old when its email has left keeps
+ * the key, so a pass that is sending the newer news can still store it. A
+ * provider that refuses a message is tried in three passes, then the news
+ * counts as told. So does a claim that three passes found with no result:
+ * the pass that made it stopped. A send with an unknown result counts as
+ * told at once, because a second copy is worse.
  *
  * WHICH EVENTS. Those that have not ended, on a site with the `events`
  * feature on. A hidden event still counts: hiding takes its page off the
@@ -83,16 +86,20 @@ async function tellPerson(deps, { ref, eventRef, meetingRef }) {
     templateId, onceKey: `event-notice:${ref.id}:${signup.noticeKey}:${about}`, signupId: ref.id, signup, event, meeting, nowMs: now(),
   }, { reportPreviousFailure: true });
   if (!sent) return false;
-  // Another pass claimed this email and still waits for the provider.
-  if (sent.skipped && sent.status === 'sent' && sent.accepted !== true) return true;
+  // Another pass claimed this email and waits for the provider, or stopped.
+  const waiting = Boolean(sent.skipped) && sent.status === 'sent' && sent.accepted !== true;
   const tries = signup.noticeTries + 1;
   const refused = sent.status !== 'sent' && !sent.ambiguous && !sent.uncertain;
   if (refused) log.warn('event notice refused', { signupId: ref.id, templateId, tries });
   await db.runTransaction(async (tx) => {
-    const latest = await tx.get(ref);
-    // Cancelled, or cancelled and signed up again, while the email left.
+    const [latest, eventNow, meetingNow] = await Promise.all([tx.get(ref), tx.get(eventRef), tx.get(meetingRef)]);
+    // Cancelled and signed up again, or told something newer, while the email left.
     if (!latest.exists || latest.data().noticeKey !== signup.noticeKey) return;
-    tx.update(ref, refused && tries < MAX_TRIES ? freshNews(signup.told, tries) : freshNews(news));
+    const current = eventNow.exists && newsKey(eventNow.data(), meetingNow.exists ? meetingNow.data() : null, now()) === news;
+    if (!current) {
+      if (!refused && !waiting) tx.update(ref, { told: news });
+    } else if (waiting && tries < MAX_TRIES) tx.update(ref, { noticeTries: tries });
+    else tx.update(ref, refused && tries < MAX_TRIES ? freshNews(signup.told, tries) : freshNews(news));
   });
   return true;
 }
@@ -122,11 +129,12 @@ async function runEventNotices({ db, getConfig, sendEmail, canAttach = false, ev
     const [eventSnap, meetingSnap] = await db.getAll(eventRef, meetingRef);
     if (!eventSnap.exists) continue;
     const news = newsKey(eventSnap.data(), meetingSnap.exists ? meetingSnap.data() : null, now());
-    // Somebody whose email was refused stays behind until the next pass.
+    // Somebody whose email was refused stays behind until the next pass, so
+    // each batch asks for that many more.
     const seen = new Set();
     while (now() < deadlineMs) {
       const behind = await db.collection(SIGNUPS)
-        .where('eventId', '==', eventId).where('status', '==', 'registered').where('told', '!=', news).limit(batchSize).get();
+        .where('eventId', '==', eventId).where('status', '==', 'registered').where('told', '!=', news).limit(batchSize + seen.size).get();
       const queue = behind.docs.filter(({ id }) => !seen.has(id));
       if (queue.length === 0) break;
       for (const { id } of queue) seen.add(id);

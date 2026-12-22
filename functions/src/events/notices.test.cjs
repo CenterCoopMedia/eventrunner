@@ -253,6 +253,7 @@ test('one pass reaches everybody, however many batches that takes', async () => 
   site.at(START - HOUR);
   site.provider({ status: 'failed', providerStatus: 422, error: 'refused', providerMessageId: null });
   assert.equal((await site.run({ batchSize: 20 })).length, 7, 'a refused email is tried once in a pass');
+  assert.equal((await site.run({ batchSize: 2 })).length, 7, 'refused emails do not hide the people after them');
 });
 
 test('a pass that started before a cancellation does not undo it', async () => {
@@ -271,6 +272,43 @@ test('a pass that started before a cancellation does not undo it', async () => {
   const last = new Map(site.sent.map((mail) => [mail.to, mail.subject]));
   assert.equal(last.size, 12);
   assert.deepEqual([...new Set(last.values())], ['Cancelled: Records clinic']);
+});
+
+test('a cancellation that leaves beside an older change is sent once, whichever finishes last', async () => {
+  for (const order of [[0, 1], [1, 0]]) {
+    const site = await setup();
+    const left = [];
+    const send = async (subjects) => {
+      const count = site.sent.length;
+      site.provider(new Promise((resolve) => { left.push(() => resolve({ status: 'sent', providerMessageId: 'm' })); }));
+      const pass = site.pass();
+      while (site.sent.length === count) await new Promise((resolve) => { setImmediate(resolve); });
+      assert.deepEqual(site.sent.slice(1).map((mail) => mail.subject), subjects);
+      return pass;
+    };
+    await site.meeting({ joinUrl: 'https://meet.example.org/two' });
+    const change = send(['Changed: Records clinic']);
+    while (left.length < 1 || site.sent.length < 2) await new Promise((resolve) => { setImmediate(resolve); });
+    await site.edit({ cancelled: true });
+    const cancelled = send(['Changed: Records clinic', 'Cancelled: Records clinic']);
+    while (left.length < 2 || site.sent.length < 3) await new Promise((resolve) => { setImmediate(resolve); });
+    const passes = [change, cancelled];
+    for (const index of order) { left[index](); await passes[index]; }
+    site.provider({ status: 'sent', providerMessageId: 'm' });
+    assert.deepEqual(await site.run(), [], `order ${order}`);
+  }
+});
+
+test('an email whose pass stopped is given up after three passes, and the reminders still come', async () => {
+  const site = await setup();
+  await site.meeting({ joinUrl: 'https://meet.example.org/two' });
+  site.provider(new Promise(() => {}));
+  site.pass();
+  while (site.sent.length < 2) await new Promise((resolve) => { setImmediate(resolve); });
+  site.provider({ status: 'sent', providerMessageId: 'm' });
+  for (let run = 0; run < MAX_TRIES; run += 1) assert.deepEqual(await site.run(), []);
+  site.at(START - DAY);
+  assert.deepEqual(await site.run(), ['Reminder: Records clinic']);
 });
 
 test('an email with an unknown result is not sent again', async () => {
@@ -352,7 +390,8 @@ test('two passes at once send one email, also when a reminder comes due in betwe
   site.at(START - DAY);
   const before = site.signup();
   await site.pass();
-  assert.deepEqual(site.signup(), before, 'the second pass leaves the result to the first');
+  // The second pass counts its try and leaves the result to the first.
+  assert.deepEqual(site.signup(), { ...before, noticeTries: before.noticeTries + 1 });
   left({ status: 'sent', providerMessageId: 'm' });
   assert.deepEqual(await first, ['Changed: Records clinic']);
 });
