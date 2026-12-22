@@ -68,6 +68,11 @@ for (const width of [390, 1440]) test(`the attendee directory has Spanish labels
   await expect(main.getByRole('heading', { level: 1, name: 'Asistentes' })).toBeVisible();
   await expect(main.getByRole('link', { name: 'Ana Prueba' })).toBeVisible();
   await measure('attendees');
+  if (width === 1440) {
+    // The card fills its grid cell, as tall as the directory beside it.
+    const gap = await main.getByRole('complementary').evaluate((card) => Math.abs(card.getBoundingClientRect().height - card.closest('.grid').getBoundingClientRect().height));
+    expect(gap).toBeLessThan(1);
+  }
 
   const search = main.getByRole('searchbox', { name: 'Buscar en el directorio' });
   await search.focus();
@@ -105,8 +110,7 @@ test('a directory that never answers still shows the profile card on a phone', a
   });
   await page.goto('/attendees');
   const card = page.getByRole('complementary', { name: 'Your profile' });
-  await expect(page.locator('.attendee-card-wait')).toBeAttached();
+  await expect(page.locator('main aside')).toBeAttached();
   await expect(card).toBeHidden();
   await expect(card).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('.attendee-card-wait')).toBeAttached();
 });

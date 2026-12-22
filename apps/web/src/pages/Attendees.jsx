@@ -157,6 +157,9 @@ function useDirectoryFilters(scope) {
   return [filters, updateFilters];
 }
 
+/** The longest the profile card waits for the list on a narrow screen. */
+const CARD_WAIT_MS = 10_000;
+
 /**
  * `reporter` is the signed-in viewer ({ user, uid }) who may report, or null.
  */
@@ -324,6 +327,12 @@ export default function Attendees() {
   );
   const [snapshot, setSnapshot] = useState({ key: null, profiles: null, failed: false });
   const [readAttempt, setReadAttempt] = useState(0);
+  // On a stalled connection a reader still gets their card.
+  const [holdCard, setHoldCard] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setHoldCard(false), CARD_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
   // A failed attendee feed keeps the route from saying it finished loading.
   const [feedFailed, setFeedFailed] = useState(false);
 
@@ -556,7 +565,10 @@ export default function Attendees() {
           </>
         )}
       </SystemPage>
-      <div className={loading ? 'attendee-card-wait' : undefined}><ProfileSidebar /></div>
+      {/* On a narrow screen the card sits below the list, and the loading rows
+          are shorter than most lists: shown early, it would move. From lg up
+          the wrapper is no box, so the card itself fills the grid cell. */}
+      <div className={`lg:contents${holdCard && loading ? ' max-lg:invisible' : ''}`}><ProfileSidebar /></div>
     </div>
   );
 }
