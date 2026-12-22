@@ -215,7 +215,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         if (creating || moving) {
           adoptedRef.current = slug;
           setGiven({ route: eventId, id: slug });
-          setTypedSlug(null);
+          // An address typed while the save ran stays, as an unsaved edit.
+          setTypedSlug((current) => (current === typedSlug ? null : current));
         }
         if (creating) adopt(fields);
         else {
@@ -231,6 +232,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         const verdict = summarizePublish(response, COLLECTION, [slug], 'events');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
         message = 'Published.';
+        // The first publish fixes the address.
+        if (isCurrentRecord()) setTypedSlug(null);
       }
       if (!isCurrentRecord()) return;
       setStatus(message);

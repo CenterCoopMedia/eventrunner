@@ -207,6 +207,28 @@ describe('the event editor', () => {
     expect(screen.queryByLabelText('Page address')).toBeNull();
   });
 
+  it('keeps an address typed while a save runs', async () => {
+    await renderAt('/admin/events/new/event');
+    await screen.findByRole('heading', { level: 2, name: 'New event' });
+    await pushEvents([], []);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Clinic' } });
+    let answer;
+    fetch.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText('Page address'), { target: { value: 'clinic-day' } });
+    const draft = event('clinic', { title: 'Clinic', status: 'dirty' });
+    await pushEvents([], [draft]);
+    await act(async () => answer(response({ status: 'dirty' })));
+    await waitFor(() => expect(currentPath).toBe('/admin/events/clinic'));
+    expect(screen.getByLabelText('Page address')).toHaveValue('clinic-day');
+    fetch.mockResolvedValueOnce(response({ docId: 'clinic-day' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(bodyOf(1)).toMatchObject({ docId: 'clinic', moveTo: 'clinic-day' });
+    await waitFor(() => expect(currentPath).toBe('/admin/events/clinic-day'));
+  });
+
   it('refuses to publish without a date, and still saves the draft', async () => {
     await renderAt('/admin/events/new/event');
     await screen.findByRole('heading', { level: 2, name: 'New event' });
