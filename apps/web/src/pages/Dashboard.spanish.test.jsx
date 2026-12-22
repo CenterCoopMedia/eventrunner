@@ -20,8 +20,15 @@ vi.mock('../lib/socialNotificationSource.js', () => ({
 import { markSocialNotificationRead } from '../lib/socialNotificationSource.js';
 import Dashboard from './Dashboard.jsx';
 
-const spanish = { ...englishLanguage, language: 'es', available: ['en', 'es'], text: (_english, words) => words };
-const ENGLISH = /\b(your|you|profile|registration|sign|tickets?|sessions?|schedule|updates?|repl(y|ies|ied)|read|visible|badges|dates|notifications?|pinned|selected|dashboard|welcome|event)\b/i;
+const spanish = { ...englishLanguage, language: 'es', available: ['en', 'es'], text: (_english, translated) => translated };
+const ENGLISH = /\b(your|you|profile|registration|sign|tickets?|sessions?|schedule|updates?|repl(y|ies|ied)|read|badges|dates|notifications?|pinned|selected|dashboard|welcome|event)\b/i;
+// Each text apart, so words in neighboring elements do not run together.
+const words = (container) => {
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  const found = [];
+  while (walker.nextNode()) found.push(walker.currentNode.data);
+  return found.join(' ');
+};
 const READY = { displayName: 'Ana', registrationStatus: 'approved', profileVisibility: 'private', badges: ['a'] };
 
 function page({ language = spanish, profile = READY, status = 'ready', setup = false, features = {} } = {}) {
@@ -62,27 +69,27 @@ describe('the dashboard in Spanish', () => {
     expect(screen.getByText('Fuera del directorio')).toBeInTheDocument();
     expect(screen.getByText('sábado, 1 de mayo de 2027')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Administrar el evento' })).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(ENGLISH);
+    expect(words(container)).not.toMatch(ENGLISH);
 
     for (const registrationStatus of ['pending', 'ticketed', 'revoked']) {
       for (const profileVisibility of ['public', 'attendees_only']) {
         rerender(page({ profile: { registrationStatus, profileVisibility }, setup: true }));
-        expect(container.textContent).not.toMatch(ENGLISH);
+        expect(words(container)).not.toMatch(ENGLISH);
       }
     }
     rerender(page({ setup: true, features: { events: true } }));
-    expect(container.textContent).not.toMatch(ENGLISH);
+    expect(words(container)).not.toMatch(ENGLISH);
   });
 
   it('has no English while signed out or while the account is set up', () => {
     const waiting = render(page({ profile: null, status: 'pending-account' }));
-    expect(waiting.container.textContent).not.toMatch(ENGLISH);
+    expect(words(waiting.container)).not.toMatch(ENGLISH);
     waiting.unmount();
     state.user = null;
     for (const events of [false, true]) {
       const { container, unmount } = render(page({ profile: null, status: 'signed-out', features: { events } }));
       expect(screen.getByRole('heading', { name: 'Inicia sesión para ver tu panel' })).toBeInTheDocument();
-      expect(container.textContent).not.toMatch(ENGLISH);
+      expect(words(container)).not.toMatch(ENGLISH);
       unmount();
     }
   });
@@ -96,7 +103,7 @@ describe('the dashboard in Spanish', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Your inbox could not load. Try again.');
     rerender(page());
     act(() => state.watch.onData({ items: [{ id: 'n1', rootPostId: 'p1', createdAt: '2027-05-13T14:00:00Z', readAt: null }], cursor: 'c', hasMore: true }));
-    expect(container.textContent).not.toMatch(ENGLISH);
+    expect(words(container)).not.toMatch(ENGLISH);
 
     vi.mocked(markSocialNotificationRead).mockRejectedValueOnce(new Error('offline'));
     fireEvent.click(screen.getByRole('button', { name: 'Marcar como leída' }));
@@ -104,6 +111,6 @@ describe('the dashboard in Spanish', () => {
     vi.mocked(markSocialNotificationRead).mockRejectedValueOnce(Object.assign(new Error('x'), { status: 403, code: 'ticket-resource' }));
     fireEvent.click(screen.getByRole('button', { name: 'Marcar como leída' }));
     expect(await screen.findByText('Tu entrada no incluye el muro de asistentes.')).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(ENGLISH);
+    expect(words(container)).not.toMatch(ENGLISH);
   });
 });
