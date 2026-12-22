@@ -17,7 +17,10 @@
  * no file without it (the rule in users/export.cjs).
  *
  * DELETING a person who holds a place gives the place back in the same
- * transaction. Deleting again changes nothing. It sends no email, and the
+ * transaction. The accepted request keys stay under the record's id, with no
+ * name, address or event, so a late copy of an old request cannot bring the
+ * person back (signup.cjs). A new sign-up by that person works as any other.
+ * Deleting again changes nothing. It sends no email, and the
  * audit row holds the record's id and never the name or address. The email
  * log keeps the address until its own sweep, 90 days after each email.
  */
@@ -105,7 +108,7 @@ function createDeleteEventSignupHandler({ now = Date.now, ...deps }) {
     await db.runTransaction(async (tx) => {
       const [snap, total] = await Promise.all([tx.get(ref), tx.get(totalRef)]);
       if (!snap.exists || snap.data().eventId !== eventId) return;
-      tx.delete(ref);
+      tx.set(ref, { status: 'deleted', submissions: snap.data().submissions, deletedAt: new Date(now()) });
       if (snap.data().status === 'registered') tx.set(totalRef, { registered: Math.max(0, (total.data()?.registered ?? 0) - 1) });
       tx.set(db.collection(ADMIN_LOGS).doc(), {
         action: 'delete-event-signup', docPath: `${SIGNUPS}/${signupId}`, uid: gate.uid, email: gate.email, at: new Date(now()),

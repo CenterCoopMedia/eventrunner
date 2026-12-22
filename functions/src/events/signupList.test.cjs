@@ -90,7 +90,9 @@ test('deleting a person gives the place back once, however often it is sent', as
   const site = setup();
   const sent = await Promise.all([site.call(createDeleteEventSignupHandler), site.call(createDeleteEventSignupHandler)]);
   for (const res of [...sent, await site.call(createDeleteEventSignupHandler)]) assert.deepEqual([res.statusCode, res.body], [200, { ok: true }]);
-  assert.deepEqual([site.total(), site.db.read('event_signups', ADA)], [0, undefined]);
+  assert.equal(site.total(), 0);
+  assert.deepEqual(site.db.read('event_signups', ADA), { status: 'deleted', submissions: ['key-00000001'], deletedAt: new Date('2027-01-04T10:00:00.000Z') }, 'no name, address or event stays');
+  assert.deepEqual((await site.call(createGetEventSignupsHandler)).body.signups.map(({ id }) => id), [BO]);
   const rows = await site.logs();
   assert.deepEqual([rows.length, rows[0].action], [1, 'delete-event-signup']);
   assert.doesNotMatch(JSON.stringify(rows), /Ada|ada@/);
@@ -99,7 +101,7 @@ test('deleting a person gives the place back once, however often it is sent', as
 test('deleting a cancelled person or a person of another event does not change this event’s count', async () => {
   const site = setup();
   assert.equal((await site.call(createDeleteEventSignupHandler, { signupId: BO })).statusCode, 200);
-  assert.equal(site.db.read('event_signups', BO), undefined);
+  assert.equal(site.db.read('event_signups', BO).email, undefined);
   assert.equal((await site.call(createDeleteEventSignupHandler, { signupId: CY })).statusCode, 200);
   assert.ok(site.db.read('event_signups', CY));
   assert.equal(site.total(), 1);
