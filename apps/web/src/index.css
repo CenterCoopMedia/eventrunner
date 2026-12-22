@@ -408,7 +408,9 @@
      to — got the dot pattern nobody asked for. An opt-in cannot leak; an
      opt-out always can.
 
-     The overlay is decorative, so it never intercepts the pointer. */
+     It is the background of the page itself, so all content is drawn on top
+     of it. As an absolute overlay it was drawn over the text and buttons
+     that have no position of their own. */
   .page-surface {
     @apply relative bg-surface;
   }
@@ -424,11 +426,7 @@
   }
   /* --paper-dot lets a style set the dot per mode; unset, it is the ink
      at 4% in both modes, as it always was. */
-  :root[data-texture='paper'] .page-surface::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
+  :root[data-texture='paper'] .page-surface {
     background-image: radial-gradient(
       var(--paper-dot, rgb(var(--color-text-primary-rgb) / 0.04)) 1px,
       transparent 1px
