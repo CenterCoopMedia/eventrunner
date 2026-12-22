@@ -161,6 +161,7 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     motifMotion: theme.motifMotion,
     setDividers: theme.setDividers,
     avatarMotion: theme.avatarMotion,
+    grayscalePortraits: theme.grayscalePortraits,
     // The person stand-in (#1830): directories render it on first paint.
     avatarStyle: theme.avatarStyle,
     // The site style (#2055): the shell writes its attributes and the
@@ -340,28 +341,20 @@ function emitEventsData(events) {
  * @returns {string}
  */
 // The speakers page's loading frame draws as many plates as the page will
-// (up to four) and a frame only where a headshot will show, before the
-// speakers chunk arrives (#615). Same order as the directory
-// (ContentContext's prepareSpeakerDocs): by name, then id.
-const SHELF_PLATES = 4;
-
+// (up to four), each with a photo frame when any speaker has a photo, before
+// the speakers chunk arrives (#615, #1737).
 function speakerShelf(speakers = []) {
-  const ordered = [...speakers].sort(
-    (a, b) => String(a.displayName ?? '').localeCompare(String(b.displayName ?? '')) ||
-      String(a.id).localeCompare(String(b.id)),
-  );
   const headshot = (speaker) => typeof speaker.headshotPath === 'string' && speaker.headshotPath.length > 0;
   const filled = (value) => typeof value === 'string' && value.trim().length > 0;
   // A speaker page's outline, drawn before it knows the speaker, draws a line
   // only when at least half the speakers' pages draw it, so most pages keep
   // their place when they replace it (#1907).
-  const most = (draws) => ordered.length > 0 && ordered.filter(draws).length * 2 >= ordered.length;
+  const most = (draws) => speakers.length > 0 && speakers.filter(draws).length * 2 >= speakers.length;
   return {
-    count: ordered.length,
+    count: speakers.length,
     // How many have a headshot: a speaker page loaded directly draws a photo
     // box unless none has one.
-    photos: ordered.filter(headshot).length,
-    headshots: ordered.slice(0, SHELF_PLATES).map(headshot),
+    photos: speakers.filter(headshot).length,
     pronouns: most((speaker) => filled(speaker.pronouns)),
     credit: most((speaker) => filled(speaker.jobTitle) || filled(speaker.organization)),
     links: most((speaker) => Object.keys(speaker.socialHandles ?? {}).length > 0),

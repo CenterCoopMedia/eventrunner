@@ -9,6 +9,9 @@ import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
 import { adminDb } from './helpers.mjs';
 
+// Slow-network checks run on the built bundle, as visitors get the app.
+test.use({ bundled: true });
+
 test.use({ trace: 'off', screenshot: 'off' });
 
 const SLOW_LOAD = { timeout: 90_000 };

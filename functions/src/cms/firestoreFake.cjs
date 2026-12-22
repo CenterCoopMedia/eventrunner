@@ -175,8 +175,8 @@ function makeFakeDb(seed = {}) {
       // transaction that writes the account).
       _kind: 'query',
       where(field, op, value) {
-        if (!['==', '<', '>', '>=', '<=', 'in'].includes(op)) {
-          throw new Error(`fake supports only '==', '<', '>', '>=', '<=' and 'in', got ${op}`);
+        if (!['==', '!=', '<', '>', '>=', '<=', 'in'].includes(op)) {
+          throw new Error(`fake supports only '==', '!=', '<', '>', '>=', '<=' and 'in', got ${op}`);
         }
         if (op === 'in' && (!Array.isArray(value) || value.length < 1 || value.length > 30)) {
           throw new Error(`fake 'in' wants 1 to 30 values, got ${Array.isArray(value) ? value.length : typeof value}`);
@@ -200,6 +200,7 @@ function makeFakeDb(seed = {}) {
           .map(([id, data]) => ({ id, data }))
           .filter(({ data }) => filters.every((f) => {
             const actual = readPath(data, f.field);
+            if (f.op === '!=') return actual !== undefined && actual !== null && actual !== f.value;
             if (f.op === '<') return orderValue(actual) < orderValue(f.value);
             if (f.op === '>') return actual !== undefined && orderValue(actual) > orderValue(f.value);
             if (f.op === '>=') return actual !== undefined && orderValue(actual) >= orderValue(f.value);

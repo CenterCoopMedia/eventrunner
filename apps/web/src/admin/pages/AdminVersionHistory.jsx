@@ -28,6 +28,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { pageEditRevision } from 'shared/pageEditing';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { useSignupEmailChoice } from '../components/signupEmailChoice.jsx';
 import AdminPageHeader, {
   AdminEmptyState,
   AdminLoadingState,
@@ -96,7 +97,7 @@ export default function AdminVersionHistory() {
   const [searchParams] = useSearchParams();
   const choice = collectionChoice(collection);
   const docPath = choice ? `${choice.id}/${docId}` : null;
-  const call = useAdminApi();
+  const { call, dialog: emailDialog } = useSignupEmailChoice(useAdminApi());
   const { eventConfig } = useEventConfig();
   const timeZone = typeof eventConfig?.timezone === 'string' && eventConfig.timezone ? eventConfig.timezone : undefined;
   const records = useAdminRecords(choice ? choice.id : null);
@@ -323,8 +324,8 @@ export default function AdminVersionHistory() {
       } else {
         setNotice((current) => ({ ...current, publishError: verdict.message }));
       }
-    } catch {
-      if (isCurrent()) setNotice((current) => ({ ...current, publishError: 'The restored version could not be published. Try again.' }));
+    } catch (err) {
+      if (isCurrent()) setNotice((current) => ({ ...current, publishError: err?.contentPublishResult ? err.message : 'The restored version could not be published. Try again.' }));
     } finally {
       if (isCurrent()) {
         mutationRef.current = null;
@@ -578,6 +579,7 @@ export default function AdminVersionHistory() {
           </button>
         </div>
       ) : null}
+      {emailDialog}
     </div>
   );
 }

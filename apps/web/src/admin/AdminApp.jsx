@@ -107,6 +107,10 @@ const AdminVersionHistory = lazy(() => import('./pages/AdminVersionHistory.jsx')
 const AdminUnpublishedChanges = lazy(() => import('./pages/AdminUnpublishedChanges.jsx'), 'AdminUnpublishedChanges');
 // The timeline list (issue #194), which opens its editor, loads the same way.
 const AdminTimelineList = lazy(() => import('./pages/AdminTimelineList.jsx'), 'AdminTimelineList');
+// The events list (issue #685), which opens its editor and the organizer
+// profile, loads the same way.
+const AdminEventsList = lazy(() => import('./pages/AdminEventsList.jsx'), 'AdminEventsList');
+const AdminEventSignups = lazy(() => import('./pages/AdminEventSignups.jsx'), 'AdminEventSignups');
 // Invoices (issue #208): the list, the editor and the settings page load
 // when somebody opens them, the same way.
 const AdminInvoicesList = lazy(() => import('./pages/AdminInvoicesList.jsx'), 'AdminInvoicesList');
@@ -320,6 +324,12 @@ export default function AdminApp() {
             path="timeline/:entryId"
             element={<DeferredAdminPage label="timeline"><AdminTimelineList /></DeferredAdminPage>}
           />
+          {/* An event, and the organizer's profile, open in a side panel over the list. */}
+          <Route path="events" element={<DeferredAdminPage label="events"><AdminEventsList /></DeferredAdminPage>} />
+          <Route path="events/new/event" element={<DeferredAdminPage label="events"><AdminEventsList creating /></DeferredAdminPage>} />
+          <Route path="events/organizer/profile" element={<DeferredAdminPage label="events"><AdminEventsList profile /></DeferredAdminPage>} />
+          <Route path="events/:eventId" element={<DeferredAdminPage label="events"><AdminEventsList /></DeferredAdminPage>} />
+          <Route path="events/:eventId/signups" element={<DeferredAdminPage label="sign-ups"><AdminEventSignups /></DeferredAdminPage>} />
           {/* A speaker opens in a side panel over the list: all three addresses
               render the list, which opens the record the address names. */}
           <Route path="speakers" element={<StaticAdminPage><AdminSpeakersList /></StaticAdminPage>} />

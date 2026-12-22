@@ -94,7 +94,7 @@ function routeUrl(path) {
 
 beforeEach(() => {
   configDocs.event = { ...eventConfig, historicalDemo: false };
-  configDocs.features = { ...Object.fromEntries(Object.keys(features).map((key) => [key, true])), webmcpPublic: false, webmcpAdmin: false, liveUpdates: false };
+  configDocs.features = { ...Object.fromEntries(Object.keys(features).map((key) => [key, true])), webmcpPublic: false, webmcpAdmin: false, liveUpdates: false, events: false };
   configDocs.badges = { categories: [], customBadgeBlockList: [] };
   configDocs.launch = { comingSoon: false };
   // The historical snapshot omits history. A valid live page can add it,

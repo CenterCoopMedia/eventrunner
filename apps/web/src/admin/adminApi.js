@@ -29,7 +29,7 @@ const MESSAGE_PREFIX_RE = /^[^:]*Invalid [a-z]+:\s*/i;
 const FIELD_SEGMENT_RE = /^([A-Za-z0-9_$[\].]+):\s*(.+)$/;
 
 export class AdminApiError extends Error {
-  constructor({ code, message, status, queueId = null, usage = null, conflict = null }) {
+  constructor({ code, message, status, queueId = null, usage = null, conflict = null, signups = null }) {
     super(message);
     this.name = 'AdminApiError';
     this.code = code;
@@ -50,6 +50,9 @@ export class AdminApiError extends Error {
     // A 409 edit-conflict names the fields another editor changed and the
     // last save of the record (functions/src/core/confirmation.cjs).
     this.conflict = conflict;
+    // A 409 signup-email-choice names each event and how many people signed
+    // up for it (functions/src/events/noticeChoice.cjs).
+    this.signups = signups;
     this.fieldErrors = fieldErrorsOf(message);
   }
 }
@@ -155,6 +158,7 @@ export async function callAdminEndpoint(name, body, getIdToken, { alreadyDone } 
       queueId: typeof payload?.queueId === 'string' ? payload.queueId : null,
       usage: Array.isArray(payload?.usage) ? payload.usage : null,
       conflict: error.code === 'edit-conflict' ? conflictOf(error) : null,
+      signups: Array.isArray(error.signups) ? error.signups : null,
     });
   }
   // A confirmed write: every list now waits for a server read after it.

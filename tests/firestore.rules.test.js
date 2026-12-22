@@ -2107,6 +2107,17 @@ describe("contact_messages and contact_rate_limits stay deny-all", () => {
   });
 });
 
+// Event sign-ups (issue #683): names, addresses and cancel tokens.
+describe("event sign-up records stay deny-all", () => {
+  it("denies all access, admin included", async () => {
+    for (const path of ["event_signups/s1", "event_signup_totals/webinar", "event_signup_rate_limits/h1"]) {
+      await assertFails(getDoc(doc(anon(), path)));
+      await assertFails(getDoc(doc(admin(), path)));
+      await assertFails(setDoc(doc(admin(), path), { registered: 0 }));
+    }
+  });
+});
+
 // Change requests (issue #188). Admins of either tier read them through the
 // admin page's listener; no client writes them, admin included, because
 // every write must commit with its admin_logs row on the server. The

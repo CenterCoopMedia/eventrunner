@@ -186,7 +186,8 @@ describe('live update action feedback', () => {
     expect(message).not.toBeDisabled();
     expect(message).toHaveValue('');
     expect(screen.getByRole('status')).toHaveTextContent('Live update saved.');
-    expect(showToastMock).toHaveBeenLastCalledWith('Live update saved.', { announce: false });
+    // The line with Undo is the only result; a note would repeat it.
+    expect(showToastMock).not.toHaveBeenCalled();
   });
 
   it('focuses a save refusal and keeps the attempted message', async () => {

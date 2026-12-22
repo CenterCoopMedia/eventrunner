@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { changedSmallEventFields, mergeSmallEventRevisions, smallEventFields, smallEventForm, smallEventFormErrors, withStart } from './smallEventDoc.js';
+
+const at = (iso) => new Date(iso).toISOString();
+const EVENT = {
+  title: 'Clinic', startsAt: at('2027-01-14T19:00Z'), endsAt: at('2027-01-14T20:00Z'), timezone: 'America/New_York', format: 'online',
+  people: [{ name: 'Ada', links: [{ label: 'Site', url: 'https://example.org/' }] }],
+};
+
+describe('small event form', () => {
+  it('stores what it opened, with blanks as null', () => {
+    const fields = smallEventFields(smallEventForm(EVENT));
+    expect(fields).toMatchObject({ ...EVENT, people: [{ name: 'Ada', role: null, photo: null, links: EVENT.people[0].links }], subtitle: null, color: null });
+    // The list's own control sets it, so an edit never clears it.
+    expect('flagship' in fields).toBe(false);
+    expect(smallEventForm(null, 'America/Denver').timezone).toBe('America/Denver');
+  });
+
+  it('names the field that stops a draft, and asks for more to publish', () => {
+    expect([...smallEventFormErrors(smallEventForm(null), { slug: '' }).keys()]).toEqual(['title', 'slug']);
+    const draft = { ...smallEventForm(null), title: 'Clinic' };
+    expect(smallEventFormErrors(draft, { slug: 'clinic' }).size).toBe(0);
+    expect([...smallEventFormErrors(draft, { slug: 'clinic', publish: true }).keys()]).toEqual(['startsAt', 'endsAt', 'timezone']);
+    expect(smallEventFormErrors(draft, { slug: 'clinic', taken: () => true }).get('slug')).toBe('Another event already uses this address.');
+    expect(smallEventFormErrors({ ...draft, people: [{ name: '', links: [] }] }).get('people[0].name')).toBe('Enter a name.');
+  });
+
+  it('compares lists by value, and keeps a picture with its description', () => {
+    const form = smallEventForm(EVENT);
+    expect(changedSmallEventFields(form, smallEventForm(EVENT)).size).toBe(0);
+    expect([...changedSmallEventFields({ ...form, alt: 'A room' }, form)].sort()).toEqual(['alt', 'image']);
+    expect([...changedSmallEventFields({ ...form, people: [] }, form)]).toEqual(['people']);
+  });
+
+  it('moves the end with the start', () => {
+    expect(withStart({ startsAt: null, endsAt: null }, at('2027-01-14T19:00Z')).endsAt).toBe(at('2027-01-14T20:00Z'));
+    expect(withStart({ ...EVENT, endsAt: at('2027-01-14T21:30Z') }, at('2027-02-01T19:00Z')).endsAt).toBe(at('2027-02-01T21:30Z'));
+    expect(withStart(EVENT, null)).toMatchObject({ startsAt: null, endsAt: EVENT.endsAt });
+  });
+});
+
+it('lists the events ahead, then undated ones, then past ones latest first', () => {
+  const event = (id, day) => ({ id, startsAt: day && at(`${day}T10:00Z`), endsAt: day && at(`${day}T11:00Z`) });
+  const rows = mergeSmallEventRevisions(
+    [event('old', '2026-01-01'), event('late', '2027-09-01'), event('recent', '2026-12-01')],
+    [event('idea', null), { ...event('late', '2027-03-01'), status: 'dirty' }, event('soon', '2027-04-01')],
+    Date.parse('2027-01-01'),
+  );
+  expect(rows.map((row) => row.id)).toEqual(['late', 'soon', 'idea', 'recent', 'old']);
+  expect(rows[0].state.id).toBe('dirty');
+});

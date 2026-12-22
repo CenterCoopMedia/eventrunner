@@ -643,6 +643,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
   // it derives its writes from `fields` without mutating it.
   let updatedAt;
   let rebuilt = false;
+  let saved;
   try {
     updatedAt = await db.runTransaction(async (tx) => {
       let opened = fields;
@@ -797,6 +798,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
           requestedBy: actor.email, requestedAt: at, updatedAt: at, finishedAt: at,
         });
       }
+      saved = stripStamps(written);
       return at.toISOString();
     });
   } catch (err) {
@@ -813,7 +815,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
     }
     throw err;
   }
-  return { ok: true, docPath, updatedAt, rebuilt };
+  return { ok: true, docPath, updatedAt, rebuilt, saved };
 }
 
 /**
@@ -882,6 +884,9 @@ function createConfigWriteHandler({ docId, action }, {
     res.status(200).json({
       docPath: result.docPath,
       ...(docId === 'event' ? { updatedAt: result.updatedAt } : {}),
+      // A checked theme save can keep another editor's fields, so the editor
+      // is told what is stored (#1815).
+      ...(docId === 'theme' && expected !== undefined ? { saved: result.saved } : {}),
       ...(result.rebuilt ? { queueId: rebuild.id, publisher } : {}),
     });
   };

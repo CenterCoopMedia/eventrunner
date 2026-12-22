@@ -179,6 +179,8 @@ export const DOCKET = Object.freeze([
     label: 'Program',
     icon: 'program',
     items: [
+      // Only on an organization site (ADR 0012), where the switch is on.
+      { to: 'events', label: 'Events', tier: 'staff', feature: 'events' },
       { to: 'sessions', label: 'Sessions', tier: 'staff' },
       { to: 'pitches', label: 'Session pitches', tier: 'staff' },
       { to: 'speakers', label: 'Speakers', tier: 'staff' },
@@ -296,7 +298,7 @@ export function sectionTier(pathname) {
 
 
 const labelsForTier = (tier) =>
-  DOCKET.flatMap((group) => group.items).filter((item) => item.tier === tier).map((item) => item.label);
+  DOCKET.flatMap((group) => group.items).filter((item) => item.tier === tier && !item.feature).map((item) => item.label);
 
 /**
  * Each tier's sections, named once in the rail's own words, for every
@@ -309,11 +311,14 @@ export const TIER_SCOPE = Object.freeze({
   operatorOnly: listWords(labelsForTier('operator')),
 });
 
-/** The docket with the sections `held` cannot reach left out. */
-export function docketForTier(held) {
+/**
+ * The docket with the sections `held` cannot reach left out, and those of a
+ * feature that this site does not use.
+ */
+export function docketForTier(held, features = {}) {
   return DOCKET.map((group) => ({
     ...group,
-    items: group.items.filter((item) => tierReaches(held, item.tier)),
+    items: group.items.filter((item) => tierReaches(held, item.tier) && (!item.feature || features[item.feature] === true)),
   })).filter((group) => group.items.length > 0);
 }
 
@@ -549,7 +554,7 @@ export default function AdminLayout() {
 }
 
 function AdminDesk() {
-  const { eventConfig, theme } = useEventConfig();
+  const { eventConfig, features, theme } = useEventConfig();
   const { user, adminTier, refreshAdminStatus, signOut } = useAuth();
   const uid = user?.uid;
   const { pathname } = useLocation();
@@ -572,7 +577,7 @@ function AdminDesk() {
   // nothing on a guess: the server decides, and the rail says the check
   // failed and offers it again.
   const tierKnown = adminTier === 'operator' || adminTier === 'staff';
-  const docket = docketForTier(tierKnown ? adminTier : 'staff');
+  const docket = docketForTier(tierKnown ? adminTier : 'staff', features);
   const required = sectionTier(pathname);
   const refused = tierKnown && required !== null && !tierReaches(adminTier, required);
   useRouteLoadingAttempt(refused);

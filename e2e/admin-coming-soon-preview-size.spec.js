@@ -5,8 +5,11 @@
 // the Scale control stays on screen, with focus on it. Phone and Fit
 // work the same way back. Nothing is saved. The first load runs on a slow
 // network with no cache and must not move the page (layout shift 0).
-import { test, expect } from './fixtures.mjs';
+import { editAsAgent, test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
+
+// Slow-network checks run on the built bundle, as visitors get the app.
+test.use({ bundled: true });
 
 test.use({ trace: 'off', screenshot: 'off' });
 
@@ -30,6 +33,7 @@ for (const width of [390, 500, 1280]) {
   test(`the desktop preview can be read at actual size from a ${width} px window`, async ({ browser }) => {
     test.setTimeout(240_000);
     const context = await browser.newContext({ viewport: { width, height: 844 } });
+    await editAsAgent(context);
     try {
       const page = await context.newPage();
       await signIn(page, ADMIN_EMAIL);

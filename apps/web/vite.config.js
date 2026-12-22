@@ -135,6 +135,15 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
         return storagePreconnectTags({ bucket: env.VITE_FIREBASE_STORAGE_BUCKET, demo: isDemoModeFlag(env.VITE_DEMO_MODE) });
       },
     },
+  }, {
+    // The e2e suite's emulator build names itself, so a deploy can refuse
+    // it (scripts/check-web-bundle.cjs). No other build has the tag.
+    name: 'e2e-emulator-build-marker',
+    apply: 'build',
+    transformIndexHtml() {
+      if (loadEnv(mode, here, 'VITE_E2E_EMULATOR_BUILD').VITE_E2E_EMULATOR_BUILD !== 'true') return [];
+      return [{ tag: 'meta', attrs: { name: 'eventrunner-build', content: 'e2e-emulators' }, injectTo: 'head' }];
+    },
   }, nonBlockingEntry(), shellTitle({ generatedDir }),
   loadingScreen({ generatedDir, bucket: loadEnv(mode, here, 'VITE_').VITE_FIREBASE_STORAGE_BUCKET ?? '', site: eventMount(mode) }), snapshotHtml(), specimenBoundary(), signInDomain({ envDir: here }), buildVersion(process.env.EVENT_BUILD_COMMIT),
   offlineBundle({
@@ -194,10 +203,13 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/seed',
       'shared/seedCount',
       'shared/slug',
+      'shared/smallEvent',
+      'shared/organizer',
       'shared/email',
       'shared/readiness',
       'shared/speakerReadiness',
       'shared/invoice',
+      'shared/ics',
       'shared/imageSizes',
       'shared/imageCaption',
       'shared/comingSoonPage',

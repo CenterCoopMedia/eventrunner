@@ -348,7 +348,7 @@ test('the theme snapshot carries the logo placement choices, issue 1167', () => 
   assert.equal(context.theme.headlineAccentOwnLine, true);
 });
 
-test('scheduleData.js carries the speakers page shelf: the count and the first four headshots, in directory order (issue 615)', () => {
+test('scheduleData.js carries the speakers page shelf: the count and how many have a photo (issue 615)', () => {
   const out = emitScheduleData({
     sessions: [],
     speakers: [
@@ -359,8 +359,8 @@ test('scheduleData.js carries the speakers page shelf: the count and the first f
       { id: 'd', displayName: 'Dee', headshotPath: 'speakers/dee.jpg' },
     ],
   });
-  assert.match(out, /export const speakerShelf = \{\s*count: 5,\s*photos: 3,\s*headshots: \[\s*false,\s*false,\s*true,\s*true,?\s*\],/);
-  assert.match(emitScheduleData({ sessions: [] }), /export const speakerShelf = \{\s*count: 0,\s*photos: 0,\s*headshots: \[\],\s*pronouns: false,\s*credit: false,\s*links: false,?\s*\};/);
+  assert.match(out, /export const speakerShelf = \{\s*count: 5,\s*photos: 3,/);
+  assert.match(emitScheduleData({ sessions: [] }), /export const speakerShelf = \{\s*count: 0,\s*photos: 0,\s*pronouns: false,\s*credit: false,\s*links: false,?\s*\};/);
 });
 
 test('scheduleData.js says which lines most speaker pages draw, for the outline drawn before the speaker is known (issue 1907)', () => {

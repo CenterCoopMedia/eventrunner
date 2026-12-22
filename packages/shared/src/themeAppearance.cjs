@@ -365,6 +365,7 @@ function resolveNameplateMark(theme) {
  *   section heads take the hairline. Layout and SectionHead read it from
  *   the theme.
  * - avatarMotion: the drawn avatars (avatarStyle) move.
+ * - grayscalePortraits: speaker photos render in black and white.
  */
 const THEME_LOOK_SWITCHES = Object.freeze({
   hideHeroMark: 'hide-hero-mark',
@@ -372,6 +373,7 @@ const THEME_LOOK_SWITCHES = Object.freeze({
   motifMotion: 'motif-motion',
   setDividers: 'set-dividers',
   avatarMotion: 'avatar-motion',
+  grayscalePortraits: 'grayscale-portraits',
 });
 
 /**

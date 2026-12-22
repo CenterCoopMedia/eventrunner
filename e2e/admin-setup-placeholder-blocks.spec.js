@@ -7,6 +7,9 @@
 import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
+// Slow-network checks run on the built bundle, as visitors get the app.
+test.use({ bundled: true });
+
 test.use({ trace: 'off', screenshot: 'off' });
 
 const SLOW_LOAD = { timeout: 90_000 };

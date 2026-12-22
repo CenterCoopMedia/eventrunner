@@ -70,6 +70,7 @@ const EDITOR_SEGMENT = Object.freeze({
   cmsUpdates: 'updates',
   cmsOrganizations: 'organizations',
   cmsTimeline: 'timeline',
+  cmsEvents: 'events',
 });
 
 /**

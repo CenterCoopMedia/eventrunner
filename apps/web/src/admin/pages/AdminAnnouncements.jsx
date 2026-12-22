@@ -248,7 +248,6 @@ export default function AdminAnnouncements() {
           undo: () => call('deleteAnnouncement', { id, expected: saved }),
         }),
       });
-      showToast(message, { announce: false });
       cancelEdit();
     } catch (err) {
       if (edit.capture(err)) return;

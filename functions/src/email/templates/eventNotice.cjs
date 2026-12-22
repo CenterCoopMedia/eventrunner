@@ -1,0 +1,65 @@
+'use strict';
+
+/**
+ * Shared body builder for the emails about a small event: the sign-up
+ * confirmation (events/signup.cjs), the reminder, and the notices of changed
+ * details and of a cancelled event (events/notices.cjs). Fixed wording,
+ * rendered without an override.
+ *
+ * The bodies carry the meeting link and the reader's cancel link, so the
+ * email log never stores them. They do not repeat the name that the visitor
+ * typed: anyone can type an address that is not theirs, and the name would
+ * let them put their own words in a stranger's inbox.
+ */
+
+const { wrap, TEXT_FOOTER } = require('./layout.cjs');
+const { GLOBAL_TOKEN_NAMES } = require('../render.cjs');
+
+const TITLE = '{{event_title}}';
+const TITLE_LINK = `<a href="{{event_url}}">${TITLE}</a>`;
+
+/** `lead` holds TITLE once. `cancel` is the words before the cancel link. */
+const WORDING = Object.freeze({
+  'event.signup_confirmation': {
+    subject: `You are signed up: ${TITLE}`,
+    lead: `You are signed up for ${TITLE}.`,
+    cancel: 'If you cannot come, or if you did not sign up,',
+  },
+  'event.reminder': {
+    subject: `Reminder: ${TITLE}`,
+    lead: `${TITLE} starts {{event_start}}.`,
+    cancel: 'If you cannot come,',
+  },
+  'event.changed': {
+    subject: `Changed: ${TITLE}`,
+    lead: `The details of ${TITLE} changed. This email has the current ones, and the calendar file replaces the earlier one.`,
+    cancel: 'If you can no longer come,',
+  },
+});
+
+function eventNoticeTemplate(id) {
+  const { subject, lead, cancel } = WORDING[id];
+  return {
+    id,
+    subject,
+    tokens: [...GLOBAL_TOKEN_NAMES, 'event_title', 'event_when', 'event_start', 'event_where', 'event_url', 'join_url', 'join_notes', 'cancel_url'],
+    requiredTokens: ['event_title', 'event_when', 'cancel_url'],
+    storeRendered: false,
+    html: wrap([
+      `<p>${lead.replace(TITLE, TITLE_LINK)}</p>`,
+      '<p><strong>When:</strong> {{event_when}}{{#if event_where}}<br><strong>Where:</strong> {{event_where}}{{/if}}</p>',
+      '{{#if join_url}}<p><a href="{{join_url}}">Join the event online</a></p><p>If the link does not work, copy this address into your browser:<br>{{join_url}}</p>{{/if}}',
+      '{{#if join_notes}}<p style="white-space:pre-line;">{{join_notes}}</p>{{/if}}',
+      `<p>${cancel} <a href="{{cancel_url}}">cancel this sign-up</a>.</p>`,
+    ].join('\n')),
+    text: [
+      lead, '',
+      'When: {{event_when}}{{#if event_where}}\nWhere: {{event_where}}{{/if}}',
+      'Event page: {{event_url}}', '',
+      `{{#if join_url}}Join the event online: {{join_url}}\n\n{{/if}}{{#if join_notes}}{{join_notes}}\n\n{{/if}}${cancel} cancel this sign-up: {{cancel_url}}`,
+      '', TEXT_FOOTER,
+    ].join('\n'),
+  };
+}
+
+module.exports = { eventNoticeTemplate };

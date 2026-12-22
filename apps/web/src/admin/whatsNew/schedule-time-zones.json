@@ -1,6 +1,0 @@
-{
-  "date": "2026-12-21",
-  "title": "Session times in the visitor's time zone",
-  "summary": "Visitors in another time zone choose event time or their own time on the schedule, session pages and My schedule. Their browser remembers the choice.",
-  "to": "sessions"
-}

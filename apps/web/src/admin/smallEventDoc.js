@@ -1,0 +1,111 @@
+// cmsEvents helpers for the event list and editor (#685): the rows, the form
+// and its checks. The rules are the server's own (shared/smallEvent), so a
+// field names its problem before the save does.
+import { smallEventPublishErrors, smallEventSlugError, validateSmallEventFields } from 'shared/smallEvent';
+import { recordStateOf } from './recordState.js';
+
+const FIELDS = [
+  'title', 'subtitle', 'image', 'alt', 'startsAt', 'endsAt', 'timezone', 'format', 'venueName', 'venueAddress',
+  'description', 'people', 'cancelled', 'linkUrl', 'eventType', 'color',
+  'signup', 'capacity',
+];
+const HOUR = 3_600_000;
+
+export const isOver = (event, now = Date.now()) => Date.parse(event?.endsAt ?? '') <= now;
+
+/**
+ * One row per event: the events ahead soonest first, then those with no date,
+ * then the past ones, latest first.
+ */
+export function mergeSmallEventRevisions(liveDocs, draftDocs, now = Date.now()) {
+  const liveById = new Map((liveDocs ?? []).map((doc) => [doc.id, doc]));
+  const draftById = new Map((draftDocs ?? []).map((doc) => [doc.id, doc]));
+  const group = ({ current }) => (isOver(current, now) ? 2 : current.startsAt ? 0 : 1);
+  const time = ({ current }) => Date.parse(current.startsAt ?? '') || 0;
+  return [...new Set([...liveById.keys(), ...draftById.keys()])]
+    .map((id) => {
+      const live = liveById.get(id) ?? null;
+      const draft = draftById.get(id) ?? null;
+      return { id, live, draft, current: draft ?? live, state: recordStateOf({ live, draft }) };
+    })
+    .sort((a, b) => group(a) - group(b) || (group(a) === 2 ? time(b) - time(a) : time(a) - time(b)) || a.id.localeCompare(b.id));
+}
+
+/** The form of a stored event, or of a new one in the site's time zone. */
+export function smallEventForm(event, timezone = '') {
+  const text = Object.fromEntries(FIELDS.map((key) => [key, event?.[key] ?? '']));
+  return {
+    ...text,
+    startsAt: event?.startsAt ?? null,
+    endsAt: event?.endsAt ?? null,
+    timezone: event?.timezone ?? timezone,
+    format: event?.format ?? 'online',
+    people: (event?.people ?? []).map((person) => ({
+      name: person.name ?? '', role: person.role ?? '', organization: person.organization ?? '', bio: person.bio ?? '',
+      photo: person.photo ?? '', links: (person.links ?? []).map(({ label, url }) => ({ label: label ?? '', url: url ?? '' })),
+    })),
+    cancelled: event?.cancelled === true,
+    signup: event?.signup === true,
+    capacity: String(event?.capacity ?? ''),
+    visible: event?.visible !== false,
+  };
+}
+
+/** The fields a save sends, as the server stores them. A blank one is null. */
+export function smallEventFields(form) {
+  const blank = (value) => (value === '' ? null : value);
+  return {
+    ...Object.fromEntries(FIELDS.map((key) => [key, blank(form[key])])),
+    alt: form.image ? blank(form.alt) : null,
+    // Text that is no whole number goes as it is, and the check names it.
+    capacity: /^\d+$/.test(form.capacity.trim()) ? Number(form.capacity) : blank(form.capacity.trim()),
+    people: form.people.map((person) => ({
+      ...Object.fromEntries(Object.entries(person).map(([key, value]) => [key, blank(value)])),
+      links: person.links,
+    })),
+  };
+}
+
+/** The form's fields that differ. A picture and its description go together. */
+export function changedSmallEventFields(next, previous) {
+  const changed = new Set(Object.keys(next).filter((key) => JSON.stringify(next[key]) !== JSON.stringify(previous[key])));
+  if (changed.has('image') || changed.has('alt')) ['image', 'alt'].forEach((key) => changed.add(key));
+  return changed;
+}
+
+/** Move the end with the start, or put it an hour later when it has none. */
+export function withStart(form, startsAt) {
+  const start = Date.parse(startsAt ?? '');
+  if (!Number.isFinite(start)) return { ...form, startsAt };
+  const length = Date.parse(form.endsAt ?? '') - Date.parse(form.startsAt ?? '');
+  if (form.endsAt && !(length > 0)) return { ...form, startsAt };
+  return { ...form, startsAt, endsAt: new Date(start + (length > 0 ? length : HOUR)).toISOString() };
+}
+
+/** Server words, `title: enter a title`, as a map of field to sentence. */
+export function errorMap(errors) {
+  const map = new Map();
+  for (const error of errors) {
+    const at = error.indexOf(': ');
+    const field = error.slice(0, at);
+    const words = error.slice(at + 2);
+    if (!map.has(field)) map.set(field, `${words[0].toUpperCase()}${words.slice(1)}.`);
+  }
+  return map;
+}
+
+/**
+ * What stops this save, by field. `slug` is checked for a new event only,
+ * and publishing asks for more than a draft does.
+ */
+export function smallEventFormErrors(form, { slug = null, taken = () => false, publish = false } = {}) {
+  const fields = smallEventFields(form);
+  const verdict = validateSmallEventFields(fields);
+  const errors = [...(verdict.ok ? [] : verdict.errors), ...(publish ? smallEventPublishErrors(fields) : [])];
+  if (slug !== null) {
+    const refusal = smallEventSlugError(slug);
+    if (refusal) errors.push(refusal);
+    else if (taken(slug)) errors.push('slug: another event already uses this address');
+  }
+  return errorMap(errors);
+}

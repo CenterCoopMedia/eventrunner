@@ -188,6 +188,13 @@ function buildPlan({ env, generatedDir }) {
     },
     {
       stage: 'deploy',
+      label: 'Refuse the e2e emulator bundle',
+      command: process.execPath,
+      args: [path.join(ROOT, 'scripts', 'check-web-bundle.cjs'), DIST_DIR],
+      env: {},
+    },
+    {
+      stage: 'deploy',
       label: 'Map the hosting target for this project',
       command: npx,
       args: [

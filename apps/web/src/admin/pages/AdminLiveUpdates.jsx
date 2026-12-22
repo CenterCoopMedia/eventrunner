@@ -187,7 +187,6 @@ export default function AdminLiveUpdates() {
           undo: () => call('deleteLiveUpdate', { id, expected: saved }),
         }),
       });
-      showToast(message, { announce: false });
       setEditingId(null);
       setForm(EMPTY_FORM);
       edit.adopt(null);

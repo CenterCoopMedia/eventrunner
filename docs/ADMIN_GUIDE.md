@@ -141,10 +141,12 @@ The square icon also sets the app icon. A phone or a desktop browser shows the a
 
 - *Typography* — the heading face, picked from the alternates your style offers, and any of the four font roles named outright from the 23-family library.
 - *Illustrations* — a set of small drawings that carry the style's vocabulary, or none. They take the site's own ink and never carry a colour of their own, so they cannot fight your palette. **Show a small drawing beside the event name** puts the set's small mark in the header next to the name. It stays off until you turn it on.
-- *Surface and shape* — the surface texture, the corners, the spacing, and any extra control your style has of its own. **Ticket page background** can set the ticket page on a band in your other colour set: Light on a dark site, dark on a light one. **Photo style** can show the event photo on the homepage and the schedule, and each banner's own image, in warm black and white through a fine dot screen, like a newspaper photo. Both start at the plain choice, so a site looks the same until you change them.
+- *Surface and shape* — the surface texture, the corners, the spacing, and any extra control your style has of its own. **Ticket page background** can set the ticket page on a band in your other colour set: Light on a dark site, dark on a light one. **Photo style** can show the event photo on the homepage and the schedule, and each banner's own image, in warm black and white through a fine dot screen, like a newspaper photo. **Show speaker photos in black and white** helps photos from different cameras look like one set. All three start at the plain choice, so a site looks the same until you change them.
 - *Advanced colour settings* — edit the remaining colour roles, with a light tab and a dark tab holding separate values.
 
 **Most staff never open Advanced**, and that is the intended outcome: Every value in there is normally worked out from the site style and the one brand colour. Setting a colour by hand takes it out of that derivation permanently, so it stops moving when your brand colour moves. Open **Advanced colour settings** when a brand guide names an exact value that the derived one does not reach; not to explore.
+
+**Undo a publish.** Publishing changes the live site at once. Select **Undo publish** at the top of the page to put the earlier style back. It stays until you edit the style again or leave the page. If someone else changed the same setting after your publish, Undo changes nothing and says so. Their changes to other settings stay.
 
 **A contrast failure stops a publish, not a save.** A draft may hold two colours too close together to read. Publishing that draft is refused, and the message names the pair, the mode, and the ratio it measured. Fix the pair, then publish again.
 
@@ -350,6 +352,20 @@ An entry describes one past edition of the event. Saving writes a draft. Publish
 **Place a Timeline block.** Open a page in **Pages**, open a section, and add a block of type **Timeline**. Publish the block to show the published entries on that page. Each Timeline block uses the same list of entries.
 
 **Delete** removes the live entry and its draft together. Published versions stay in **Version history → Removed records** and can be restored as a draft. Unpublished edits are lost. An entry that was never published cannot be restored.
+
+## Events
+
+Events is on the rail only while **Small events** is on in Features, which is for the site of an organization. The list holds the webinars, workshops and trainings on this site, and conferences that have a site of their own. The events ahead come first, then those with no date, then the past ones.
+
+**Add an event.** Only the title is required for a draft. The page address comes from the title. You can change it until the event is first published, and then it stays, so links to the page keep working. To publish, an event also needs a start, an end, a time zone and a format, a venue if people attend in person, and a description for its picture. Enter an **Event site** only for an event that has its own site, such as a conference: the list then links there, and the event has no page here.
+
+**The flagship event.** Press **Flagship** on an event's row to put it at the top of the home page, in the **Color** you set on the event. If several events are marked, the one that ends first is shown, and the next one follows it. After its last day it moves to the past events by itself. If the event has unpublished changes, the mark waits with them until you publish.
+
+**Cancel or hide.** **This event is cancelled** takes an event off the list. Its page stays and says that it is cancelled. Clear **Show this event when it is published** and publish to take the page off the site too.
+
+**Edit organizer profile** changes the name, logo, summary, text and links on the home page. It has no draft: **Save and publish** changes the site at once.
+
+**Delete** removes the live event and its draft together. Published versions stay in **Version history → Removed records** and can be restored as a draft.
 
 ## Unpublished changes
 
@@ -1240,7 +1256,7 @@ Google Calendar sync requires Public schedule, Session bookmarks and Calendar ex
 
 New sites start with attendee badges, live updates, and change requests on. These features need no provider setup. Custom badges start off; see [Settings → Badges](#settings-badges). Explicit setup choices and stored settings on existing sites stay unchanged. Written updates keep their existing default.
 
-**Small events** is off on every site. Keep it off for now, because the public event pages are not ready. While it is off, `/events` is an ordinary page address. The switch does not turn on while the site has a page, live or draft, at `/events` or below it: change that page's address and publish it first.
+**Small events** is off on every site. Turn it on only for the site of an organization, and keep it off on a conference site. While it is on, the home page shows the organizer, the events ahead and the past events in place of the conference home page, `/events` lists every event, and each event has its own page below it. One event that you mark as the flagship fills the top of the home page in its own color until its last day ends. With no flagship event, the page starts with the events ahead. While the switch is off, the home page is the conference home page and `/events` is an ordinary page address. The switch does not turn on while the site has a page, live or draft, at `/events` or below it: change that page's address and publish it first.
 
 While **Custom badges** is on and Event settings holds neither a code of conduct email nor a support email, the Features page shows a warning: attendee profiles then show no address for badge reports. Add either address in Event settings. The in-app **Report** control works without one.
 

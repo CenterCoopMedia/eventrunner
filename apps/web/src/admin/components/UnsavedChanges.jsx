@@ -35,7 +35,7 @@ export function UnsavedChangesDialog({ onStay, onDiscard, canDiscard = true }) {
       className="admin-modal max-w-[40ch] rounded-admin-panel border-admin-strong border-admin-rule-strong bg-admin-ground-raised p-md font-admin-ui text-admin-base text-admin-ink"
     >
       <div className="grid gap-sm">
-        <h2 id={headingId} className="font-admin-ui text-admin-lg font-bold text-admin-ink">
+        <h2 id={headingId} className="text-admin-xl font-bold text-admin-ink">
           Unsaved changes
         </h2>
         <p id={descriptionId} className="text-admin-sm text-admin-ink-secondary">

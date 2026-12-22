@@ -1,6 +1,10 @@
 /* Loaded with TicketingConfirmation.jsx's chunk, not the initial stylesheet
-   (#1933). Its dialog's utility classes set no block size or overflow. */
+   (#1933). Its dialog's utility classes set no width, block size or overflow. */
 .ticketing-confirmation {
+  /* The dialog opens outside .admin-stone, so it names the admin face for its heading itself. */
+  --font-heading: var(--admin-font-ui);
+  /* Clear of both screen edges on a phone. */
+  width: calc(100% - var(--space-md) * 2);
   max-block-size: calc(100dvh - var(--space-lg));
   overflow: auto;
 }

@@ -57,9 +57,13 @@ function usageLocation(reference) {
     cmsOrganizations: ['Organization', `/admin/organizations/${encodeURIComponent(id ?? '')}`],
     cmsUpdates: ['Update', `/admin/updates/${encodeURIComponent(id ?? '')}`],
     cmsTimeline: ['Timeline entry', `/admin/timeline/${encodeURIComponent(id ?? '')}`],
+    cmsEvents: ['Event', `/admin/events/${encodeURIComponent(id ?? '')}`],
     speakers: ['Speaker', `/admin/speakers/${encodeURIComponent(id ?? '')}`],
   };
-  if (collection === 'config') return id === 'theme' ? ['Branding', '/admin/branding'] : ['Event settings', '/admin/settings'];
+  if (collection === 'config') {
+    return { theme: ['Branding', '/admin/branding'], organizer: ['Organizer profile', '/admin/events/organizer/profile'] }[id]
+      ?? ['Event settings', '/admin/settings'];
+  }
   return locations[collection] ?? ['Event content', '/admin/pages'];
 }
 

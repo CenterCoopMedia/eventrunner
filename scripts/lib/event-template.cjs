@@ -75,7 +75,7 @@ const THEME_TEMPLATE_KEYS = Object.freeze([
   // stay behind with `logos`.
   'headerLogo', 'footerLogo', 'heroLogo', 'heroLayout', 'heroFade',
   'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers',
-  'avatarStyle', 'avatarMotion',
+  'avatarStyle', 'avatarMotion', 'grayscalePortraits',
   ...Object.keys(THEME_SITE_STYLE_FIELDS), 'headlineAccentWords', 'headlineAccentOwnLine',
 ]);
 
@@ -122,6 +122,7 @@ const EXCLUDED_REASONS = Object.freeze({
   auth_send_ceiling: 'rate limits',
   feedback_rate_limits: 'rate limits',
   contact_rate_limits: 'rate limits',
+  event_signup_rate_limits: 'rate limits',
   change_request_rate_limits: 'rate limits',
   session_pitch_rate_limits: 'rate limits',
   client_error_rate_limits: 'rate limits',
@@ -159,6 +160,8 @@ const EXCLUDED_REASONS = Object.freeze({
   cmsUpdates: 'prior event records',
   cmsEvents: 'prior event records',
   event_private: 'prior event records',
+  event_signups: 'accounts and profiles',
+  event_signup_totals: 'accounts and profiles',
   cmsVersionHistory: 'operational records',
   cmsPublishQueue: 'operational records',
   cmsMeta: 'operational records',
