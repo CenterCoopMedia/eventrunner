@@ -87,6 +87,10 @@ export function runSummary(row) {
   if (row.speakers === true) {
     return { id: row.id, word: known.word, tone: known.tone, sentence: 'Updated the public speakers.' };
   }
+  // A record that left the site (functions/src/cms/store.cjs writeRemoval).
+  if (row.removed) {
+    return { id: row.id, word: known.word, tone: known.tone, sentence: 'Took one record off the site.' };
+  }
   let sentence;
   const action = replacing ? 'image placements updated' : 'published';
   if (row.status === 'done') {

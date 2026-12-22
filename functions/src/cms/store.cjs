@@ -270,6 +270,26 @@ function requireSeenRecord({ seen, draft, live }) {
 }
 
 /**
+ * The queue row for a record that visitors could see and that this
+ * transaction takes off the site. It publishes nothing. Its `updatedAt` marks
+ * the built-in copy, which still has the record, as old
+ * (public/oldCopy.cjs), so it is written with or without a site publisher;
+ * after the commit the handler asks for the rebuild
+ * (publisher.cjs requestRemovalRebuild).
+ *
+ * @returns {string|null} the row's id; null when visitors could not see it
+ */
+function writeRemoval({ db, tx, collection, docId, live, actor, at }) {
+  if (!isVisible(live)) return null;
+  const ref = db.collection('cmsPublishQueue').doc();
+  tx.create(ref, {
+    status: 'done', request: {}, removed: `${collection}/${docId}`, progress: {}, plannedChunks: 0,
+    ...(actor?.email ? { requestedBy: actor.email } : {}), requestedAt: at, updatedAt: at, finishedAt: at,
+  });
+  return ref.id;
+}
+
+/**
  * Delete the live doc and its draft ATOMICALLY (ADR 0001, decision 4) — never
  * one without the other. cmsVersionHistory rows are deliberately kept
  * (audit trail); a later recreation of the same docId publishes above the
@@ -289,14 +309,15 @@ function requireSeenRecord({ seen, draft, live }) {
  *
  * @param {{ db: FirebaseFirestore.Firestore, tx?: FirebaseFirestore.Transaction,
  *           collection: string, docId: string, verify?: (stored: { draft: object|null, live: object|null }) => void,
- *           now?: () => number }} args
- * @returns {Promise<{ livePath: string, draftPath: string, publishedRevision: number|null }>}
+ *           actor?: { email: string }, now?: () => number }} args
+ * @returns {Promise<{ livePath: string, draftPath: string, publishedRevision: number|null, existed: boolean,
+ *                     queueId: string|null }>} `queueId` names the row of writeRemoval
  */
-async function deleteBoth({ db, tx = null, collection, docId, verify, now = Date.now }) {
+async function deleteBoth({ db, tx = null, collection, docId, verify, actor, now = Date.now }) {
   const draftCol = draftCollectionFor(collection);
   if (!tx) {
     return db.runTransaction((ownedTx) => deleteBoth({
-      db, tx: ownedTx, collection, docId, verify, now,
+      db, tx: ownedTx, collection, docId, verify, actor, now,
     }));
   }
   const liveRef = db.collection(collection).doc(docId);
@@ -317,9 +338,10 @@ async function deleteBoth({ db, tx = null, collection, docId, verify, now = Date
   await writePendingDelta({ db, tx, collection, delta: wasDirty ? -1 : 0, now });
   tx.delete(liveRef);
   tx.delete(draftRef);
+  const queueId = writeRemoval({ db, tx, collection, docId, live: liveSnap.data(), actor, at: new Date(now()) });
   // `existed` false: an earlier press already deleted both, so the caller
   // answers the same success and records nothing (#1790).
-  return { livePath: `${collection}/${docId}`, draftPath: `${draftCol}/${docId}`, publishedRevision, existed: liveSnap.exists || draftSnap.exists };
+  return { livePath: `${collection}/${docId}`, draftPath: `${draftCol}/${docId}`, publishedRevision, existed: liveSnap.exists || draftSnap.exists, queueId };
 }
 
 

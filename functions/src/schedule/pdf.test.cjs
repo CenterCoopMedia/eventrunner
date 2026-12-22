@@ -12,7 +12,6 @@ const {
     hexToRgb01,
     resolveThemeColors,
     resolveBranding,
-    fitText,
     groupSessionsByDay,
     resolveSpeakerLine,
     deriveApprovedSpeakerName,
@@ -113,38 +112,6 @@ test('resolveBranding: fails soft on a missing/half-seeded config/event', () => 
   assert.deepEqual(resolveBranding(null), { name: 'Event schedule', tagline: null, venueLine: null });
   assert.deepEqual(resolveBranding({}), { name: 'Event schedule', tagline: null, venueLine: null });
   assert.equal(resolveBranding({ venue: {} }).venueLine, null);
-});
-
-// ------------------------------------------------------------------ fitText
-
-test('fitText: picks the largest size whose measured width fits', () => {
-  // Deterministic synthetic measure: width = length * size * 0.5.
-  const measure = (text, size) => text.length * size * 0.5;
-  const { size, width } = fitText({ measure, text: 'Hello', maxWidth: 100, maxSize: 60, minSize: 6 });
-  assert.ok(size <= 60 && size >= 6);
-  assert.ok(width <= 100);
-  // One size up must have overflowed (binary search found the true max).
-  assert.ok(measure('Hello', size + 1) > 100);
-});
-
-test('fitText: empty text returns maxSize with zero width, never calls measure', () => {
-  let called = false;
-  const result = fitText({ measure: () => { called = true; return 0; }, text: '', maxWidth: 100, maxSize: 24 });
-  assert.equal(result.size, 24);
-  assert.equal(result.width, 0);
-  assert.equal(called, false);
-});
-
-test('fitText: even the minimum size overflows -> returns minSize (best effort, no throw)', () => {
-  const measure = () => 9999;
-  const result = fitText({ measure, text: 'Way too long', maxWidth: 10, maxSize: 24, minSize: 6 });
-  assert.equal(result.size, 6);
-});
-
-test('fitText: maxSize below minSize is handled without an infinite loop', () => {
-  const measure = (text, size) => size;
-  const result = fitText({ measure, text: 'x', maxWidth: 100, maxSize: 4, minSize: 10 });
-  assert.equal(result.size, 10);
 });
 
 // ---------------------------------------------------------- day grouping
@@ -349,6 +316,79 @@ async function pageTexts(bytes) {
       .replace(/<([0-9A-F]+)> Tj/g, (_, hexText) => Buffer.from(hexText, 'hex').toString('latin1'));
   });
 }
+
+/** Each piece of text on each page: `{ page, x, y, size, text }`. */
+async function drawnText(bytes) {
+  return (await pageTexts(bytes)).flatMap((content, page) => content.split('BT').slice(1).map((block) => {
+    const [, x, y] = block.match(/([\d.]+) ([\d.]+) Tm/).map(Number);
+    return { page, x, y, size: Number(block.match(/ ([\d.]+) Tf/)[1]), text: block.match(/ Tm\n([^\n]*)\n/)[1].replace(/\x96/g, '–') };
+  }));
+}
+
+test('long text wraps in its own column, on both PDFs and in both languages', async () => {
+  const { PDFDocument, StandardFonts } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  const body = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const names = ['Alexandra Montgomery', 'Christopher Washington', 'Elizabeth Richardson', 'Catherine Williams'];
+  const long = session({
+    id: 'long', startTime: '10:00', endTime: '10:45',
+    title: 'Building stronger communities through local partnerships and collaborative action together',
+    location: 'The courtyard beside the main hall, or Room 214 if it rains',
+    speakerIds: ['0', '1', '2', '3'],
+  });
+  const next = session({ id: 'next', startTime: '11:00', endTime: '11:45', title: 'Next session' });
+  const mine = { ownerName: 'Alex Placeholder', onlySessionIds: ['long', 'next'], excludedSessionIds: new Set(['long']) };
+  for (const extra of [{}, mine, { language: 'es' }, { ...mine, language: 'es' }]) {
+    const pieces = (await drawnText(await buildSchedulePdf({
+      event: EVENT, theme: THEME, sessions: [long, next], speakerNamesById: { ...names }, ...extra,
+    }))).filter(({ page, y }) => page === 0 && y < 792 - 96 - 26);
+    const [time, room, title] = [...new Set(pieces.map(({ x }) => x))].sort((a, b) => a - b);
+    const ends = { [time]: room, [room]: title, [title]: 612 - 48 };
+    for (const { x, size, text } of pieces) {
+      const font = size === 12 ? bold : body;
+      assert.ok(x + font.widthOfTextAtSize(text, size) <= ends[x], `${text} ends in the next column`);
+    }
+    const column = (x) => pieces.filter((piece) => piece.x === x).map(({ text }) => text).join(' ');
+    assert.ok(pieces.some(({ text }) => text === '10:00 AM–10:45 AM'), 'a long time stays on one line');
+    assert.ok(column(room).startsWith(long.location));
+    assert.ok(column(title).startsWith(`${long.title} ${names.join(', ')}`));
+    // The next row starts under every line of the long one.
+    const nextY = pieces.find(({ text }) => text === 'Next session').y;
+    const lowest = Math.min(...pieces.filter(({ text, y }) => y !== nextY && text).map(({ y }) => y));
+    assert.ok(nextY < lowest - 13, `${nextY} under ${lowest}`);
+  }
+});
+
+test('a session that fits on a page never splits across two', async () => {
+  const sessions = Array.from({ length: 30 }, (_, index) => session({
+    id: `s${index}`, title: `Start${index} ${'and a longer title for the session '.repeat(8)}End${index}`,
+  }));
+  const bytes = await buildSchedulePdf({ event: EVENT, theme: THEME, sessions });
+  const pages = await pageTexts(bytes);
+  assert.ok(pages.length > THREE_DAYS.length);
+  for (let index = 0; index < sessions.length; index += 1) {
+    const start = pages.findIndex((page) => new RegExp(`Start${index}\\b`).test(page));
+    assert.ok(start >= 0 && new RegExp(`End${index}\\b`).test(pages[start]), `session ${index}`);
+  }
+  for (const { y } of await drawnText(bytes)) assert.ok(y >= 48, `text at ${y} is in the bottom margin`);
+});
+
+test('a session taller than a page continues on the next page, with every line', async () => {
+  const ids = Array.from({ length: 300 }, (_, index) => `p${index}`);
+  const speakerNamesById = Object.fromEntries(ids.map((id, index) => [id, `Speaker${index} With A Long Family Name`]));
+  const sessions = [session({ id: 'tall', title: 'Tall', speakerIds: ids }), session({ id: 'after', startTime: '11:00', title: 'After' })];
+  const pieces = await drawnText(await buildSchedulePdf({
+    event: { ...EVENT, days: EVENT.days.slice(0, 1) }, theme: THEME, sessions, speakerNamesById,
+    ownerName: 'Alex Placeholder', onlySessionIds: ['tall', 'after'], excludedSessionIds: new Set(['tall']),
+  }));
+  const at = (pattern) => pieces.findIndex(({ text }) => pattern.test(text));
+  for (let index = 0; index < ids.length; index += 1) assert.ok(at(new RegExp(`Speaker${index}\\b`)) >= 0, `speaker ${index}`);
+  assert.equal(pieces[at(/^Tall$/)].page, 0);
+  assert.ok(pieces[at(/^Not included with your ticket$/)].page > 0);
+  assert.ok(at(/^After$/) > at(/^Not included with your ticket$/));
+  for (const { y } of pieces) assert.ok(y >= 48, `text at ${y} is in the bottom margin`);
+});
 
 test('both PDFs name the event time zone once, at the top, in the language of the file', async () => {
   const build = (extra = {}, zone = 'America/New_York') => buildSchedulePdf({
