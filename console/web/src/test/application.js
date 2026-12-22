@@ -4,8 +4,10 @@ import { callApi } from '../api.js';
 
 export function emptyAnswers() {
   return {
+    site: { kind: 'conference' },
     organization: { name: 'NC Local', website: '', address: '' },
     event: { name: '', shortName: '', tagline: '', timezone: 'America/New_York', days: [], venue: { name: '', address: '' } },
+    organizer: { summary: '', description: '', contactEmail: '', timezone: 'America/New_York' },
     webAddress: { name: '' },
     tickets: { choice: null },
     email: { senderName: '', replyTo: '' },
@@ -14,6 +16,7 @@ export function emptyAnswers() {
 
 export function fullAnswers() {
   return {
+    site: { kind: 'conference' },
     organization: { name: 'NC Local', website: 'https://nclocal.org', address: '1 Main Street\nRaleigh, NC 27601' },
     event: {
       name: 'NC Local News Summit',
@@ -23,14 +26,27 @@ export function fullAnswers() {
       days: [{ date: '2027-05-13', startTime: '09:00', endTime: '17:00' }],
       venue: { name: 'City Hall', address: '2 Main Street' },
     },
+    organizer: { summary: '', description: '', contactEmail: '', timezone: 'America/New_York' },
     webAddress: { name: 'nclocal' },
     tickets: { choice: 'stripe' },
     email: { senderName: 'NC Local', replyTo: 'ops@nclocal.org' },
   };
 }
 
+/** A request for a site that runs small events and no conference (ADR 0012). */
+export function smallEventsAnswers() {
+  const { event, tickets } = emptyAnswers();
+  return {
+    ...fullAnswers(),
+    site: { kind: 'smallEvents' },
+    event,
+    organizer: { summary: 'Training for local newsrooms.', description: 'A nonprofit in Raleigh.', contactEmail: 'hello@nclocal.org', timezone: 'America/New_York' },
+    tickets,
+  };
+}
+
 const ALL_DONE = {
-  organization: true, event: true, webAddress: true, team: true, tickets: true, email: true, review: true, agreement: false,
+  site: true, organization: true, event: true, organizer: true, webAddress: true, team: true, tickets: true, email: true, review: true, agreement: false,
 };
 
 /** `connections` as getApplication returns it: a connected Stripe account. */

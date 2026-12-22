@@ -1577,6 +1577,15 @@ A client starts from a signup link and from nowhere else. The event fee is invoi
 
 From there the client signs in, enters the details and accepts the agreement, and the build starts. No operator step follows.
 
+The first question is **What will you run?** The answer decides the questions that follow and the site that is built ([ADR 0012](adr/0012-organization-sites.md)):
+
+| Answer | Questions | Site |
+|---|---|---|
+| **Small events** | The organization, its home page, the web address, the team and email. There are no event dates and no tickets. | The home page introduces the organization and lists its events. |
+| **A conference** | The organization, the event with its dates and venue, the web address, the team, tickets and email. | A site for that one conference. |
+
+The client can change the answer until they accept the agreement, and the console keeps what they typed for the other kind. A conference is always a site of its own. When an organization that runs small events asks for a conference, create another signup link. An Owner adds the request to the same organization and answers **A conference**.
+
 A client who is already an Owner of an organization can add the event to it instead of making a new one. The team carries over, and the new request starts with the website, mailing address and reply address of that organization's latest request that was not withdrawn or declined. The name you entered is then not used.
 
 A link works once and expires after 30 days. It is not tied to an email address, so a forwarded link works for the first person who uses it. The page lists each link with its status, who used it and when. Select **Revoke** on an open link that went to the wrong place. When a client says a link says it is used, expired or revoked, create a new one.
@@ -1782,7 +1791,7 @@ A run that dies before the script starts, for example on a refused identity toke
 When the client's event site opens to the public, select **Mark as launched** on its review page.
 That moves the request from `ready` to `launched` and emails each Owner "Your site is open to the public".
 
-A new site starts in draft: `config/event.announcedAt` is null. When the client's event goes public, an operator sets **Announced** in admin **Event settings → Announce and archive**. Until then the home page shows no countdown, and registration answers do not lock.
+A new conference site starts in draft: `config/event.announcedAt` is null. When the client's event goes public, an operator sets **Announced** in admin **Event settings → Announce and archive**. Until then the home page shows no countdown, and registration answers do not lock. A site for small events has no announce date to set. It opens when an operator selects **Open the site** on **Unpublished changes**.
 
 ### 12.3 What the hand-built rehearsal taught
 

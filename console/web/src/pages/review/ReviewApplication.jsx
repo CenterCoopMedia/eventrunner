@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { callApi } from '../../api.js';
 import { ROLE_LABELS, formatDate } from '../../text.js';
 import { STATUS_LABELS, TICKET_LABELS, formatDateTime } from '../../reviewText.js';
+import { isSmallEventsSite, requestTitle } from '../../setup/steps.js';
 import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
 import ReviewActions from './ReviewActions.jsx';
 import ReviewAnswers from './ReviewAnswers.jsx';
@@ -214,7 +215,7 @@ export default function ReviewApplication() {
   return (
     <section aria-labelledby="review-title">
       <div className="directory-heading">
-        <PageHeading id="review-title" tabIndex={-1}>{app.answers?.event?.name || 'Request'}</PageHeading>
+        <PageHeading id="review-title" tabIndex={-1}>{requestTitle(app.answers) || 'Request'}</PageHeading>
         <IconControl icon="refresh" label="Refresh request" disabled={Boolean(working) || refreshing} onClick={refresh} />
       </div>
       <p className="folio">{organization.name}</p>
@@ -246,11 +247,15 @@ export default function ReviewApplication() {
 
       <Acceptance acceptance={app.acceptance} />
 
-      <h2 id="tickets-title">Ticket sales</h2>
-      <dl className="answers">
-        <div className="answer"><dt>Choice</dt><dd>{TICKET_LABELS[app.ticketChoice] || 'Not given'}</dd></div>
-        <div className="answer"><dt>Account</dt><dd>{connection.label}</dd></div>
-      </dl>
+      {isSmallEventsSite(app.answers) ? null : (
+        <>
+          <h2 id="tickets-title">Ticket sales</h2>
+          <dl className="answers">
+            <div className="answer"><dt>Choice</dt><dd>{TICKET_LABELS[app.ticketChoice] || 'Not given'}</dd></div>
+            <div className="answer"><dt>Account</dt><dd>{connection.label}</dd></div>
+          </dl>
+        </>
+      )}
 
       <h2 id="team-title">Team</h2>
       <Team team={team} />

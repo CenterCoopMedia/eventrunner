@@ -23,8 +23,9 @@ function application() {
     id: 'visual-gathering', orgId: 'visual-newsroom', status: 'draft', myRole: 'owner', operator: true,
     canEdit: true, canAccept: true, canWithdraw: true, acceptance: null, errors: {}, ownersNeeded: 0,
     address: 'community-gathering.example.test', signups: { open: true },
-    progress: { organization: true, event: true, webAddress: true, team: true, tickets: true, email: true, review: true, agreement: false },
+    progress: { site: true, organization: true, event: true, webAddress: true, team: true, tickets: true, email: true, review: true, agreement: false },
     answers: {
+      site: { kind: 'conference' },
       organization: { name: 'Community Newsroom', website: 'https://newsroom.example.test', address: '1 Community Street' },
       event: { name: 'Community News Gathering', shortName: 'News Gathering', tagline: 'A gathering for local journalism',
         timezone: 'America/New_York', days: [{ date: '2027-05-01', startTime: '09:00', endTime: '17:00' }], venue: { name: 'Community Hall', address: '2 Community Street' } },
@@ -312,7 +313,7 @@ test('console waiting stages remain readable and current-step focus stays distin
     await page.goto(`${origin}${APP_PATH}/organization`);
     await expect(page.getByLabel('Website (optional)')).toBeVisible();
     const steps = page.getByRole('navigation', { name: 'Setup steps' });
-    await steps.getByText('Show all 8 steps', { exact: true }).focus();
+    await steps.getByText('Show all 9 steps', { exact: true }).focus();
     await page.keyboard.press('Enter');
     await page.clock.pauseAt(new Date('2026-11-01T12:10:00.000Z'));
     const teamLink = steps.getByRole('link', { name: /Your team/ });
@@ -380,7 +381,7 @@ test('console waiting stages remain readable and current-step focus stays distin
     await page.getByRole('heading', { name: 'Your team', exact: true }).focus();
     // A completed step move closes the narrow list. Open it before testing
     // the selected link's keyboard focus, as a reader does.
-    await steps.getByText('Show all 8 steps', { exact: true }).focus();
+    await steps.getByText('Show all 9 steps', { exact: true }).focus();
     await page.keyboard.press('Enter');
     const current = steps.locator('a[aria-current="step"]');
     await expect(current).toHaveAttribute('href', `${APP_PATH}/team`);

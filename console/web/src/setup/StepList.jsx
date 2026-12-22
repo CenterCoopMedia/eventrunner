@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { STEPS, setupPath } from './steps.js';
+import { setupPath } from './steps.js';
 
 /** One navigation list: beside the step on wide screens, folded above it on phones. */
-export default function StepList({ step, progress, open, ownersNeeded, reason, orgId, appId, onGo, disabled }) {
+export default function StepList({ steps, chosen, step, progress, open, ownersNeeded, reason, orgId, appId, onGo, disabled }) {
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 52rem)').matches);
   useEffect(() => {
     const query = window.matchMedia('(min-width: 52rem)');
@@ -13,17 +13,17 @@ export default function StepList({ step, progress, open, ownersNeeded, reason, o
     return () => query.removeEventListener('change', update);
   }, []);
   const isDone = (id) => id === 'team' ? ownersNeeded === 0 : progress[id];
-  const done = STEPS.filter((s) => isDone(s.id)).length;
+  const done = steps.filter((s) => isDone(s.id)).length;
   const list = (
     <>
-      <p className="muted" id="step-progress">{done} of {STEPS.length} steps done</p>
+      <p className="muted" id="step-progress">{chosen ? `${done} of ${steps.length} steps done` : 'Your answer sets the steps.'}</p>
       <ol className="steps" aria-describedby="step-progress">
-        {STEPS.map((s, i) => {
+        {steps.map((s, i) => {
           const current = s.id === step.id;
           const available = open.includes(s.id);
           const body = (
             <>
-              <span className="step-number" aria-hidden="true">{isDone(s.id) ? '✓' : i + 1}</span>
+              <span className="step-number" aria-hidden="true">{available && isDone(s.id) ? '✓' : i + 1}</span>
               <span className="step-text">
                 <span>{s.title}</span>
                 <span className="step-state">{!available ? 'Not started' : isDone(s.id) ? 'Done' : 'To do'}</span>
@@ -60,7 +60,7 @@ export default function StepList({ step, progress, open, ownersNeeded, reason, o
     <nav aria-label="Setup steps" className="step-nav">
       {wide ? list : (
         <details key={step.id} className="step-nav-fold">
-          <summary>Show all {STEPS.length} steps</summary>
+          <summary>{chosen ? `Show all ${steps.length} steps` : 'Show the first steps'}</summary>
           {list}
         </details>
       )}

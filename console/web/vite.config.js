@@ -22,7 +22,7 @@ export default defineConfig({
             // Keep the lazy Setup route within its per-chunk budget.
             {
               name: 'setup-steps',
-              test: /[\\/]src[\\/]setup[\\/]StepList\.jsx$/,
+              test: /[\\/](setup[\\/]StepList|pages[\\/]setup[\\/]ReviewStep)\.jsx$/,
               includeDependenciesRecursively: false,
             },
           ],

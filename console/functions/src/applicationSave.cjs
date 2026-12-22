@@ -70,7 +70,9 @@ async function saveApplicationStep({ db, now = Date.now, consoleTestMode: testMo
     }
     const answers = { ...withDefaults(data.answers), [step]: clean };
     tx.update(ref, { answers, updatedAt: at, updatedBy: user.uid });
-    return { saved: true, errors: stepErrors(checkAnswers(answers, data.connections, { testMode }), step) };
+    const errors = checkAnswers(answers, data.connections, { testMode });
+    // The kind of site decides which of the other answers count, so a change to it returns every error.
+    return { saved: true, errors: step === 'site' ? errors : stepErrors(errors, step) };
   });
 
   return {

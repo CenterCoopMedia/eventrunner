@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { callApi } from '../../api.js';
 import {
-  ANSWER_STEPS, STEPS, errorsOfStep, lockedReason, openStepIds, setupPath, statusPath, stepById, stepByPath,
+  ANSWER_STEPS, errorsOfStep, isSmallEventsSite, lockedReason, openStepIds, setupPath, statusPath, stepById, stepByPath, stepsFor,
 } from '../../setup/steps.js';
 import { saveStatusText, useAutosave } from '../../setup/useAutosave.js';
 import ActionFeedback from '../../ActionFeedback.jsx';
@@ -11,7 +11,9 @@ import AgreementStep from './AgreementStep.jsx';
 import EmailStep from './EmailStep.jsx';
 import EventStep, { browserTimeZone, NEW_DAY } from './EventStep.jsx';
 import OrganizationStep from './OrganizationStep.jsx';
+import OrganizerStep from './OrganizerStep.jsx';
 import ReviewStep, { Problems } from './ReviewStep.jsx';
+import SiteStep from './SiteStep.jsx';
 import TeamStep from './TeamStep.jsx';
 import TicketsStep from './TicketsStep.jsx';
 import LoadingState from '../../LoadingState.jsx';
@@ -25,8 +27,10 @@ import { fieldId, StepErrorFocus } from '../../setup/Field.jsx';
 const WebAddressStep = lazy(() => import('./WebAddressStep.jsx'));
 
 const STEP_VIEWS = {
+  site: SiteStep,
   organization: OrganizationStep,
   event: EventStep,
+  organizer: OrganizerStep,
   webAddress: WebAddressStep,
   tickets: TicketsStep,
   email: EmailStep,
@@ -61,8 +65,15 @@ function useApplication(orgId, appId) {
   return { app, setApp, error, reading, reload, retryRead };
 }
 
-/** The application with one step's errors replaced by the server's new ones. */
+/**
+ * The application with one step's errors replaced by the server's new ones.
+ * The kind of site decides which answers count, so the site step returns every error.
+ */
 function withStepErrors(app, step, stepErrors) {
+  if (step === 'site') {
+    const progress = Object.fromEntries(ANSWER_STEPS.map((id) => [id, Object.keys(errorsOfStep(stepErrors, id)).length === 0]));
+    return { ...app, errors: stepErrors, progress: { ...app.progress, ...progress, review: Object.keys(stepErrors).length === 0 } };
+  }
   const others = Object.fromEntries(Object.entries(app.errors).filter(([path]) => !(path === step || path.startsWith(`${step}.`))));
   return {
     ...app,
@@ -171,8 +182,9 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
     let answers;
     if (step.id === 'event') answers = { ...value,
       timezone: value.timezone || browserTimeZone(), days: value.days.length ? value.days : [{ ...NEW_DAY }] };
+    if (step.id === 'organizer') answers = { ...value, timezone: value.timezone || browserTimeZone() };
     if (step.id === 'email') answers = { ...value,
-      senderName: value.senderName || app.answers.event.shortName || app.answers.event.name,
+      senderName: value.senderName || (isSmallEventsSite(app.answers) ? app.answers.organization.name : app.answers.event.shortName || app.answers.event.name),
       replyTo: value.replyTo || (user?.emailVerified ? user.email : '') };
     if (answers && JSON.stringify(answers) !== JSON.stringify(value)) setPreset({ visit: location.key, step: step.id, answers });
   }, [app, step, location.key, scope, user]);
@@ -221,16 +233,20 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
 
   const stepErrors = useMemo(() => (app && step ? errorsOfStep(app.errors, step.id) : {}), [app, step]);
 
-  if (!step) return <Navigate to={setupPath(orgId, appId, STEPS[0])} replace />;
+  if (!step) return <Navigate to={setupPath(orgId, appId, stepById('site'))} replace />;
   if (error && !app) return <ActionFeedback kind="error"><p>{error}</p><IconControl icon="refresh" label="Reload setup" busy={reading} onClick={retryRead} /></ActionFeedback>;
   if (!app) return <LoadingState long onRetry={retryRead}>Loading your setup.</LoadingState>;
   if (!app.canEdit) return <Navigate to={statusPath(orgId, appId)} replace />;
+  // The other kind of site has no page here, for example Tickets when there is no conference.
+  const steps = stepsFor(app.answers);
+  const chosen = Boolean(app.answers.site.kind);
+  if (!steps.includes(step)) return <Navigate to={setupPath(orgId, appId, stepById('site'))} replace />;
   const open = openStepIds(app, refused);
   if (!open.includes(step.id)) return <Navigate to={setupPath(orgId, appId, stepById(open.at(-1)))} replace />;
 
-  const index = STEPS.indexOf(step);
-  const previous = open.includes(STEPS[index - 1]?.id) ? STEPS[index - 1] : null;
-  const next = open.includes(STEPS[index + 1]?.id) || (step.id === 'review' && refused.length > 0) ? STEPS[index + 1] : null;
+  const index = steps.indexOf(step);
+  const previous = open.includes(steps[index - 1]?.id) ? steps[index - 1] : null;
+  const next = open.includes(steps[index + 1]?.id) || step.id === 'site' || (step.id === 'review' && refused.length > 0) ? steps[index + 1] : null;
   const View = STEP_VIEWS[step.id];
   const shownErrors = showAll ? stepErrors : {};
   const problemPaths = Object.keys(shownErrors);
@@ -242,6 +258,8 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
   return (
     <div className="setup">
       <StepList
+        steps={steps}
+        chosen={chosen}
         step={step}
         progress={app.progress}
         open={open}
@@ -253,7 +271,7 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
         onGo={(e, target) => { e.preventDefault(); go(setupPath(orgId, appId, target), 'leave'); }}
       />
       <section className="step-body" aria-labelledby="step-title">
-        <p className="muted">Step {index + 1} of {STEPS.length}</p>
+        <p className="muted">Step {index + 1}{chosen ? ` of ${steps.length}` : ''}</p>
         <div className="step-heading">
           <PageHeading id="step-title" tabIndex={-1}>{step.title}</PageHeading>
           <IconControl icon="close" label="Close setup" to={statusPath(orgId, appId)} aria-disabled={navigating || undefined}
@@ -283,7 +301,7 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
           </Suspense>
           </form>
         ) : null}
-        {step.id === 'team' ? <TeamStep orgId={orgId} onOwnersNeeded={onOwnersNeeded} /> : null}
+        {step.id === 'team' ? <TeamStep orgId={orgId} smallEvents={isSmallEventsSite(app.answers)} onOwnersNeeded={onOwnersNeeded} /> : null}
         {step.id === 'review' ? (
           <ReviewStep
             app={app}

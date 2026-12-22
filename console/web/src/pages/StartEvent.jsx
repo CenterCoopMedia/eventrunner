@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { callApi } from '../api.js';
 import { useAuth } from '../auth.jsx';
-import { STEPS, setupPath, statusPath } from '../setup/steps.js';
+import { setupPath, statusPath, stepById } from '../setup/steps.js';
 import { ORGANIZATION_NAME_ERROR, cleanOrganizationName } from '../text.js';
 import { tokenFrom } from './AcceptInvite.jsx';
 import { browserTimeZone } from './setup/EventStep.jsx';
@@ -72,7 +72,7 @@ export default function StartEvent() {
     const destination = isNew ? { organizationName: clean } : { orgId: target };
     try {
       const { orgId, appId } = await callApi('redeemSignupLink', { linkId, token, ...destination, timezone: browserTimeZone() });
-      navigate(setupPath(orgId, appId, STEPS[0]), { replace: true });
+      navigate(setupPath(orgId, appId, stepById('site')), { replace: true });
     } catch (err) {
       setBusy(false);
       if (LINK_REFUSALS.includes(err.code)) setRefusal({ code: err.code, message: err.message });
@@ -121,7 +121,7 @@ export default function StartEvent() {
         {owned.length ? (
           <fieldset className="choices" disabled={busy} aria-describedby="start-target-hint">
             <legend>Organization</legend>
-            <p id="start-target-hint" className="hint">Add this event to an organization you own to keep its team and details.</p>
+            <p id="start-target-hint" className="hint">Add this site to an organization you own to keep its team and details.</p>
             {owned.map((org) => (
               <label key={org.id} className="choice">
                 <input type="radio" name="start-target" value={org.id} checked={target === org.id} onChange={() => setTarget(org.id)} />

@@ -97,7 +97,7 @@ A request is `draft` from the moment a signup link is used. It becomes `approved
 
 `tickets.choice` is `stripe`, `eventbrite`, `spreadsheet`, `none`, or null before the client chooses.
 
-`site.kind` is `conference`, `smallEvents`, or null before the client chooses, which counts as a conference. A `smallEvents` site ([ADR 0012](../docs/adr/0012-organization-sites.md)) answers `organizer` and never `event` or `tickets`. The draft keeps answers the client typed for the other kind, and the frozen answers leave them out.
+`site.kind` is `conference`, `smallEvents`, or null before the client chooses. A client must choose before the agreement opens. A `smallEvents` site ([ADR 0012](../docs/adr/0012-organization-sites.md)) answers `organizer` and never `event` or `tickets`. The draft keeps answers the client typed for the other kind, and the frozen answers leave them out.
 
 The team step has no answers: it uses the members and invites.
 
@@ -136,7 +136,7 @@ A confirmed change also needs `expectedVersion`: the `confirmationVersion` of th
 | `removeMember` | Owners | Removes a member. The last Owner cannot be removed. |
 | `listApplications` | Members and operators | Lists the organization's requests, newest first. |
 | `getApplication` | Members and operators | Reads one request, with its errors by field, the progress of each step, the note from the hosting team, what the caller can do, `signups` (`{ open }`) and `build` (`{ failed, needsReconnect }`). The client never gets the error, the run link or the step detail. An operator also gets `frozen`, `review` and who made each change. |
-| `saveApplicationStep` | Members | Saves one step's answers while the request is `draft`. Returns that step's errors by field. The web-address step saves only a name the request can hold: it reserves the name and releases the old one in one transaction. |
+| `saveApplicationStep` | Members | Saves one step's answers while the request is `draft`. Returns that step's errors by field. The `site` step returns the errors of every step, because the kind of site decides which answers count. The web-address step saves only a name the request can hold: it reserves the name and releases the old one in one transaction. |
 | `checkWebAddress` | Anyone signed in | Says at once if a name has a bad format, is reserved, or is held by another request. |
 | `getAgreement` | Members and operators | Reads the current agreement. Once a request is accepted, reads the accepted version and who accepted it. `agreement` is null when none is set. |
 | `acceptAgreement` | Owners | Needs a draft, every step to pass, sign-ups open, a live connection (on a live console, not a test-mode one), the version on the page, and a typed name, legal name and job title. Copies `answers` to `frozen`, creates the record in `agreement_acceptances`, sets `approved` and starts the build. See "Signup links and the agreement". Five a day for one account. An older version gets `409 agreement-changed`. |
@@ -307,14 +307,14 @@ The console does not hear about a client who removes the app from their provider
 | `/` | The reader's organizations. A reader with none is told that event sites start from a signup link, and that a teammate joins from an invite email. |
 | `/start/:linkId` | A signup link. It reads the token from the address, then asks for the organization name. A link this person already used goes straight to the request. |
 | `/organizations/:orgId` | The organization and its event site |
-| `/organizations/:orgId/applications/:appId/<step>` | One step of the setup. The steps are `organization`, `event`, `web-address`, `team`, `tickets`, `email`, `review` and `agreement`. |
+| `/organizations/:orgId/applications/:appId/<step>` | One step of the setup. A conference has the steps `site`, `organization`, `event`, `web-address`, `team`, `tickets`, `email`, `review` and `agreement`. A site for small events has `organizer` in place of `event`, and no `tickets`. |
 | `/organizations/:orgId/applications/:appId` | The status page: the plain stages, the note from the hosting team, the connected account, **Withdraw the request** on a draft, and the failed-build steps. |
 | `/connect/:provider/return` | Where a provider sends the browser back. It finishes the connection and returns to the page the client left. |
 | `/review/links` | Operators only: create a signup link, copy it once, and see and revoke links. |
 
 Each step saves as the client types, after a short pause. Next, Back and the step list send a waiting save first. When a save fails, the step stays open and says the answers are not saved; the next try sends them again, and Next waits until they are saved. When the server refuses a web-address name, it keeps the old name, so the review holds the request and links to the step until a new name saves. Errors show by field once the client touches the field. Add `?check=1` to a step address to show all of its errors and put the focus on the first one; the review links use it. The tickets step saves the choice, then for Stripe and Eventbrite shows **Connect with Stripe** or **Connect with Eventbrite**. It saves waiting answers before the browser leaves for the provider. The answers check needs a live connection, and for Eventbrite a chosen event, before the request can move on.
 
-The agreement step is last, and opens when every answer passes and sign-ups are open. After acceptance the client goes to the status page, which says the site is being built. An address for a step that is not open goes to the last open one. The step list shows those steps without a link.
+The agreement step is last, and opens when every answer passes and sign-ups are open. After acceptance the client goes to the status page, which says the site is being built. An address for a step that is not open goes to the last open one, and an address for a step of the other kind of site goes to the first step. Before the client answers the first step, only that step is open. The step list shows those steps without a link.
 
 ## Tests
 

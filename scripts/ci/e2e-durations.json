@@ -58,6 +58,7 @@
     "console-action-feedback.spec.js": 15,
     "console-design.spec.js": 6,
     "console-routes.spec.js": 2,
+    "console-small-events.spec.js": 3,
     "console-workspace.spec.js": 8,
     "content-translations.spec.js": 9,
     "custom-badge-reports.spec.js": 47,

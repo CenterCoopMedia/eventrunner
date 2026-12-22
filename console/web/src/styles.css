@@ -261,6 +261,8 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
 .setup { display: grid; gap: var(--space-lg); }
 @media (min-width: 52rem) {
   .setup { grid-template-columns: 15rem minmax(0, 1fr); align-items: start; }
+  /* Room for the longest list, so the page below stays put when the first answer changes the steps. */
+  .step-nav { min-height: 38rem; }
 }
 .step-nav p { margin: 0 0 var(--space-xs); font-size: 0.9rem; }
 .step-nav-fold summary { min-height: 44px; padding-block: var(--space-xs); cursor: pointer; }
@@ -303,7 +305,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
   font-size: 0.85rem;
 }
 .step-body { min-width: 0; }
-.step-body > .muted:first-child { margin: 0; }
+.step-body > .muted:first-child { margin: 0 0 var(--space-xs); }
 .step-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-lg); }
 .save-status { min-height: 1.6em; margin: var(--space-md) 0 0; color: rgb(var(--ink-muted)); font-size: 0.95rem; }
 

@@ -28,6 +28,17 @@ test('a member saves one step; the reply carries that step\'s errors by field', 
   assert.deepEqual(stored.updatedAt, new Date(NOW));
 });
 
+test('the site step returns every error, because the kind of site decides which answers count', async () => {
+  const db = draftDb();
+  const small = await save(db, ben, 'site', { kind: 'smallEvents' });
+  assert.deepEqual(Object.keys(small.body.errors).sort(), [
+    'email.replyTo', 'email.senderName', 'organization.address', 'organizer.summary', 'organizer.timezone', 'webAddress.name',
+  ]);
+  const conference = await save(db, ben, 'site', { kind: 'conference' });
+  assert.ok('event.name' in conference.body.errors && 'tickets.choice' in conference.body.errors);
+  assert.ok(!('organizer.summary' in conference.body.errors));
+});
+
 test('an unknown step, an operator, a stranger and another organization are refused', async () => {
   const db = draftDb();
   await assert.rejects(save(db, ana, 'team', {}), { status: 400 });

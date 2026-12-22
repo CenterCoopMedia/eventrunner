@@ -8,7 +8,7 @@ import WaitingBuddy from '../WaitingBuddy.jsx';
 import IconControl from '../IconControl.jsx';
 import ConnectionPanel, { ConnectionNotice } from '../setup/ConnectionPanel.jsx';
 import { PROVIDER_COPY } from '../setup/connections.js';
-import { ANSWER_STEPS, BUILD_FAILED_LABEL, STATUS_LABELS, TICKET_CHOICES, setupPath, statusPath, stepById } from '../setup/steps.js';
+import { ANSWER_STEPS, BUILD_FAILED_LABEL, STATUS_LABELS, TICKET_CHOICES, isSmallEventsSite, requestTitle, setupPath, statusPath, stepById } from '../setup/steps.js';
 import { formatDate, hostName } from '../text.js';
 import BusyButton from '../BusyButton.jsx';
 
@@ -318,9 +318,10 @@ export default function ApplicationStatus() {
 
   if (!app) return error ? <div className="console-workspace"><p className="message error" role="alert">{error}</p><IconControl icon="refresh" label="Refresh request" onClick={() => load()} /></div> : <LoadingState long className="console-workspace" onRetry={load}>Loading your request.</LoadingState>;
 
-  const title = app.answers.event.name || 'New event site';
+  const title = requestTitle(app.answers) || 'New event site';
   const closed = [...CONSOLE_REQUEST_GROUPS.closed, 'archived'].includes(app.status);
-  const choice = app.answers.tickets.choice;
+  // A site for small events sells no tickets, whatever was chosen before the client changed the kind.
+  const choice = isSmallEventsSite(app.answers) ? 'none' : app.answers.tickets.choice;
   const accounts = PROVIDERS.filter((provider) => connectionResults[provider] || app.connections[provider].connected || app.connections[provider].unfinished || (provider === choice && !closed));
   const recoverable = buildFailed || buildWaiting;
   const reconnectProvider = recoverable && app.build.needsReconnect && PROVIDERS.includes(choice) ? choice : null;

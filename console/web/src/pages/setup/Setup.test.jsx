@@ -152,17 +152,17 @@ describe('Setup', () => {
     });
     renderSetup('event');
     expect(await screen.findByRole('heading', { level: 1, name: 'Your event' })).toBeInTheDocument();
-    expect(screen.getByText('Step 2 of 8')).toBeInTheDocument();
+    expect(screen.getByText('Step 3 of 9')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Setup steps' });
-    expect(within(nav).getByText('3 of 8 steps done')).toBeInTheDocument();
+    expect(within(nav).getByText('3 of 9 steps done')).toBeInTheDocument();
     const links = within(nav).getAllByRole('link');
     expect(links.map((l) => l.textContent.replace(/^[✓\d]+/, ''))).toEqual([
-      'Your organizationDone', 'Your eventDone', 'Your web addressTo do', 'Your teamDone', 'TicketsTo do', 'EmailTo do', 'ReviewTo do', 'AgreementTo do',
+      'What will you run?To do', 'Your organizationDone', 'Your eventDone', 'Your web addressTo do', 'Your teamDone', 'TicketsTo do', 'EmailTo do', 'ReviewTo do', 'AgreementTo do',
     ]);
-    expect(links[1]).toHaveAttribute('aria-current', 'step');
-    expect(links[0]).toHaveAccessibleName('Your organization Done');
-    expect(within(links[0]).getByText('Done')).not.toHaveClass('visually-hidden');
-    expect(links[2]).toHaveAttribute('href', '/organizations/o1/applications/a1/web-address');
+    expect(links[2]).toHaveAttribute('aria-current', 'step');
+    expect(links[1]).toHaveAccessibleName('Your organization Done');
+    expect(within(links[1]).getByText('Done')).not.toHaveClass('visually-hidden');
+    expect(links[3]).toHaveAttribute('href', '/organizations/o1/applications/a1/web-address');
     expect(callApi).toHaveBeenCalledWith('getApplication', { orgId: 'o1', appId: 'a1' });
   });
 
@@ -173,7 +173,7 @@ describe('Setup', () => {
     const nav = screen.getByRole('navigation', { name: 'Setup steps' });
     const team = within(nav).getByRole('link', { name: 'Your team To do' });
     expect(within(team).getByText('To do')).not.toHaveClass('visually-hidden');
-    expect(within(nav).getByText('6 of 8 steps done')).toBeInTheDocument();
+    expect(within(nav).getByText('7 of 9 steps done')).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Agreement To do' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next: Agreement' })).toBeInTheDocument();
     fireEvent.click(team);
@@ -198,16 +198,16 @@ describe('Setup', () => {
     setupViewport(false);
     renderSetup('event');
     await screen.findByRole('heading', { level: 1, name: 'Your event' });
-    expect(screen.getByText('Step 2 of 8')).toBeInTheDocument();
+    expect(screen.getByText('Step 3 of 9')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Setup steps' });
-    const summary = within(nav).getByText('Show all 8 steps');
+    const summary = within(nav).getByText('Show all 9 steps');
     expect(summary.tagName).toBe('SUMMARY');
     expect(summary.parentElement).not.toHaveAttribute('open');
     expect(within(nav).getAllByRole('list', { hidden: true })).toHaveLength(1);
     fireEvent.click(summary);
     const links = within(nav).getAllByRole('link');
-    expect(links).toHaveLength(8);
-    expect(links[1]).toHaveAttribute('aria-current', 'step');
+    expect(links).toHaveLength(9);
+    expect(links[2]).toHaveAttribute('aria-current', 'step');
   });
 
   it('keeps the current step and draft when the layout changes across the breakpoint', async () => {
@@ -216,13 +216,13 @@ describe('Setup', () => {
     const name = await screen.findByLabelText('Organization name');
     fireEvent.change(name, { target: { value: 'Edited organization' } });
     act(() => resize(true));
-    expect(screen.queryByText('Show all 8 steps')).not.toBeInTheDocument();
+    expect(screen.queryByText('Show all 9 steps')).not.toBeInTheDocument();
     expect(screen.getAllByRole('navigation', { name: 'Setup steps' })).toHaveLength(1);
     expect(screen.getByRole('link', { name: /Your organization/ })).toHaveAttribute('aria-current', 'step');
     expect(name).toHaveValue('Edited organization');
     act(() => resize(false));
-    expect(screen.getByText('Show all 8 steps').parentElement).not.toHaveAttribute('open');
-    expect(screen.getByText('Step 1 of 8')).toBeInTheDocument();
+    expect(screen.getByText('Show all 9 steps').parentElement).not.toHaveAttribute('open');
+    expect(screen.getByText('Step 2 of 9')).toBeInTheDocument();
     expect(name).toHaveValue('Edited organization');
   });
 
@@ -231,22 +231,36 @@ describe('Setup', () => {
     renderSetup('organization');
     const name = await screen.findByLabelText('Organization name');
     fireEvent.change(name, { target: { value: 'Edited organization' } });
-    fireEvent.click(screen.getByText('Show all 8 steps'));
+    fireEvent.click(screen.getByText('Show all 9 steps'));
     fireEvent.click(screen.getByRole('link', { name: /Your event/ }));
     await screen.findByRole('heading', { level: 1, name: 'Your event' });
     expect(callsTo('saveApplicationStep')[0].answers.name).toBe('Edited organization');
-    expect(screen.getByText('Show all 8 steps').parentElement).not.toHaveAttribute('open');
-    expect(screen.getByText('Step 2 of 8')).toBeInTheDocument();
+    expect(screen.getByText('Show all 9 steps').parentElement).not.toHaveAttribute('open');
+    expect(screen.getByText('Step 3 of 9')).toBeInTheDocument();
+  });
+
+  it('a change to small events swaps the steps and the errors at once', async () => {
+    serveApi({
+      getApplication: { application: application({ answers: { ...emptyAnswers(), site: { kind: 'conference' } }, errors: { 'event.name': 'Enter the event name.', 'tickets.choice': 'Choose how you sell tickets.' } }) },
+      saveApplicationStep: (body) => ({ step: body.step, saved: true, errors: { 'organizer.summary': 'Say in one sentence what your organization does.' } }),
+    });
+    renderSetup('site');
+    fireEvent.click(await screen.findByRole('radio', { name: /^Small events/ }));
+    const nav = screen.getByRole('navigation', { name: 'Setup steps' });
+    expect(within(nav).queryByRole('link', { name: /Your event|Tickets/ })).not.toBeInTheDocument();
+    fireEvent.click(within(nav).getByRole('link', { name: /Review/ }));
+    const problems = await screen.findByRole('region', { name: 'Answers that need attention' });
+    expect(within(problems).getAllByRole('link').map((link) => link.textContent)).toEqual(['Say in one sentence what your organization does.']);
   });
 
   it('Next and Back move between steps at their own addresses', async () => {
-    renderSetup('organization');
-    await screen.findByRole('heading', { level: 1, name: 'Your organization' });
+    renderSetup('site');
+    await screen.findByRole('heading', { level: 1, name: 'What will you run?' });
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Next:/ }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your event' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Your organization' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'What will you run?' })).toBeInTheDocument();
   });
 
   it.each([{ failsOnce: false, outcome: 'succeeds' }, { failsOnce: true, outcome: 'fails' }])('keeps both edits after browser Back when the first save $outcome', async ({ failsOnce }) => {
@@ -562,7 +576,7 @@ describe('Setup', () => {
 
   it('sends an unknown step to the first step', async () => {
     renderSetup('nowhere');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your organization' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'What will you run?' })).toBeInTheDocument();
   });
 
   it('updates load errors and recovers when setup can be reloaded', async () => {
@@ -718,7 +732,7 @@ describe('Setup', () => {
       renderSetup('review');
       fireEvent.click(await screen.findByRole('button', { name: /^Next:/ }));
       expect(await screen.findByRole('heading', { level: 1, name: 'Agreement' })).toBeInTheDocument();
-      expect(screen.getByText('Step 8 of 8')).toBeInTheDocument();
+      expect(screen.getByText('Step 9 of 9')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Next:/ })).not.toBeInTheDocument();
     });
