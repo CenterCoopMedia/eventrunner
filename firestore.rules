@@ -1019,6 +1019,7 @@ service cloud.firestore {
     match /event_signups/{docId} { allow read, write: if false; }
     match /event_signup_totals/{docId} { allow read, write: if false; }
     match /event_signup_rate_limits/{docId} { allow read, write: if false; }
+    match /retention_notices/{docId} { allow read, write: if false; }
     match /custom_badge_report_rate_limits/{docId} { allow read, write: if false; }
     match /social_post_rate_limits/{docId} { allow read, write: if false; }
     match /change_request_rate_limits/{docId} { allow read, write: if false; }

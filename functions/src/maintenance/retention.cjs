@@ -2,8 +2,9 @@
 
 /**
  * What a data retention window would cover (issue #675). A dry run: it reads
- * config/event, the collection names and count aggregates, and it holds no
- * delete, no write and no schedule. scripts/retention-dry-run.cjs prints it.
+ * config/event, when each small event ended, the collection names and count
+ * aggregates, and it holds no delete, no write and no schedule.
+ * scripts/retention-dry-run.cjs prints it.
  *
  * COLLECTIONS names every Firestore collection of a site and what the window
  * does with it. In a subcollection's path, `*` stands for any parent id.
@@ -61,6 +62,11 @@ const COLLECTIONS = Object.freeze({
   ticket_answer_holds: covered('registration', 'Imported answers waiting for a claim.'),
   ticket_access_grants: covered('registration', 'What each account\'s ticket opens.'),
   record_imports: partly('registration', 'Digests of imported registrations.', 'keys for imported sessions, speakers and organizations'),
+
+  // Sign-ups for small events. Each event has a date of its own, and
+  // signupRetention.cjs deletes them on a site where it is turned on.
+  event_signups: covered('event sign-up', 'Names and addresses, counted from the end of each event.'),
+  event_signup_rate_limits: covered('event sign-up', 'Limits, by hashed network address or email address.'),
 
   // Orders. The payment facts stay for refunds, disputes and tax records.
   ticket_orders: partly(
@@ -141,13 +147,12 @@ const COLLECTIONS = Object.freeze({
   session_pitch_settings: stays(STAFF_ONLY),
   reminder_schedules: stays(STAFF_ONLY),
   event_private: stays('Meeting links and joining notes for small events. Staff only.'),
-  event_signups: stays('Names and addresses of people signed up for small events. Each event has a date of its own, so these need their own decision.'),
-  event_signup_rate_limits: stays('Limits, by hashed network address or email address. They need the same decision.'),
   ticket_catalog: stays(STAFF_ONLY),
   ticket_promo_codes: stays(STAFF_ONLY),
 
   // No personal data.
   event_signup_totals: none('Counts by event.'),
+  retention_notices: none('When Owners were told about a deletion, by event.'),
   auth_send_ceiling: none('One count for the site.'),
   sessionBookmarks: none('Counts by session.'),
   sessionReactions: none('Counts by session.'),
@@ -167,16 +172,18 @@ const COLLECTIONS = Object.freeze({
 
 /**
  * The last event day on the site, and the day the window is reached: `days`
- * whole days later. Dates are the event's own calendar dates.
+ * whole days later. Dates are the event's own calendar dates. An
+ * organization site has no event days, so it has no such window: null.
  *
  * @param {object|null} event config/event
  * @param {number} days
  * @param {Date} now
- * @returns {{ lastDay: string, reachedOn: string, reached: boolean, timeZone: string }}
+ * @returns {{ lastDay: string, reachedOn: string, reached: boolean, timeZone: string }|null}
  */
 function retentionWindow(event, days, now) {
   if (!Number.isSafeInteger(days) || days < 1) throw new Error('days must be a whole number of 1 or more');
   if (!isKnownTimeZone(event?.timezone)) throw new Error('config/event has no usable timezone');
+  if (Array.isArray(event.days) && event.days.length === 0) return null;
   const dates = Array.isArray(event.days) ? event.days.map((day) => day?.date) : [];
   // One unreadable date could be the last one, so none is skipped.
   if (dates.length === 0 || !dates.every(isCalendarDate)) {
@@ -202,10 +209,22 @@ async function countCollection(db, path) {
   return Object.hasOwn(COLLECTIONS, name) ? all - await countOf(db.collection(name)) : all;
 }
 
+/** Each small event that ended and still has sign-ups, with its own date. */
+async function endedEvents({ db, days, now }) {
+  const ended = await db.collection('cmsEvents').where('endsAt', '<=', now.toISOString()).orderBy('endsAt').select('endsAt', 'timezone').get();
+  const events = await Promise.all(ended.docs.map(async (doc) => ({
+    id: doc.id,
+    // The date the Owners read in their email (signupRetention.cjs).
+    reachedOn: splitEventDateTime(new Date(Date.parse(doc.data().endsAt) + days * 86_400_000).toISOString(), doc.data().timezone).date,
+    count: await countOf(db.collection('event_signups').where('eventId', '==', doc.id)),
+  })));
+  return events.filter(({ count }) => count > 0);
+}
+
 /**
  * @param {{ db: object, days: number, now: Date }} args
- * @returns {Promise<{ days: number, window: object, unlisted: string[],
- *   rows: Array<{ path: string, count: number, use: string }> }>}
+ * @returns {Promise<{ days: number, window: object|null, unlisted: string[],
+ *   events: Array<{ id: string, reachedOn: string, count: number }>, rows: Array<{ path: string, count: number, use: string }> }>}
  *   `unlisted` names root collections the site holds and COLLECTIONS does not.
  */
 async function planRetention({ db, days, now }) {
@@ -216,18 +235,21 @@ async function planRetention({ db, days, now }) {
   const rows = await Promise.all(Object.entries(COLLECTIONS).map(async ([path, entry]) => (
     { path, ...entry, count: await countCollection(db, path) }
   )));
-  return { days, window, unlisted, rows };
+  return { days, window, unlisted, events: await endedEvents({ db, days, now }), rows };
 }
 
 /** The plan as lines an operator reads: collection names and counts, no record. */
-function formatPlan({ days, window, rows }) {
+function formatPlan({ days, window, events, rows }) {
   const of = (use) => rows.filter((row) => row.use === use);
   const line = (row, text) => `  ${row.path}: ${row.count}. ${text}`;
   const countsOf = (list) => list.map((row) => `${row.path}: ${row.count}`).join(', ');
   const groups = [...new Set(rows.map((row) => row.group).filter(Boolean))];
   return [
     'Dry run. Nothing is deleted or changed.',
-    `The last event day is ${window.lastDay} (${window.timeZone}). A window of ${days} days ${window.reached ? 'was reached' : 'would be reached'} on ${window.reachedOn}.`,
+    window
+      ? `The last event day is ${window.lastDay} (${window.timeZone}). A window of ${days} days ${window.reached ? 'was reached' : 'would be reached'} on ${window.reachedOn}.`
+      : 'This site has no event days, so only its small events have a date.',
+    ...events.map(({ id, reachedOn, count }) => `The small event ${id} has ${count} sign-up records. ${days} days after its end is ${reachedOn}.`),
     'Each count is every record the site holds now.',
     ...groups.flatMap((group) => [
       '',
