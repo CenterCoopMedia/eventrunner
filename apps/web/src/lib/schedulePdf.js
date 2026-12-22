@@ -14,6 +14,10 @@ const UNREACHABLE_MESSAGE = [
   'No pudimos conectar con el servidor. Vuelve a intentarlo en un minuto y revisa tu conexión si sigue fallando.',
 ];
 const FAILED_MESSAGE = ['The schedule PDF could not be generated.', 'No se pudo generar el PDF del programa.'];
+const INCOMPLETE_MESSAGE = [
+  'The download stopped before the file finished. Try again.',
+  'La descarga se detuvo antes de terminar el archivo. Inténtalo de nuevo.',
+];
 const english = (en) => en;
 
 /** Thrown by {@link downloadSchedulePdf} when the server refuses or fails. */
@@ -22,6 +26,27 @@ export class SchedulePdfError extends Error {
     super(message);
     this.name = 'SchedulePdfError';
   }
+}
+
+/** Read the PDF and hand it to the browser through a download anchor. */
+async function savePdf(response, filename, { doc, text, signal }) {
+  let blob;
+  try {
+    blob = await response.blob();
+  } catch {
+    throw new SchedulePdfError(text(...INCOMPLETE_MESSAGE));
+  }
+  signal?.throwIfAborted();
+  const url = URL.createObjectURL(blob);
+  const anchor = doc.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  doc.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  // Deferred: revoking immediately can race the browser's own read of the
+  // blob URL in some engines.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 /**
@@ -53,18 +78,7 @@ export async function downloadSchedulePdf({ origin, language, text = english, fe
   if (!response.ok) {
     throw new SchedulePdfError(text('The schedule PDF is not available for this event.', 'El PDF del programa no está disponible para este evento.'));
   }
-  const blob = await response.blob();
-  signal?.throwIfAborted();
-  const url = URL.createObjectURL(blob);
-  const anchor = doc.createElement('a');
-  anchor.href = url;
-  anchor.download = 'schedule.pdf';
-  doc.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  // Deferred: revoking immediately can race the browser's own read of the
-  // blob URL in some engines.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  await savePdf(response, 'schedule.pdf', { doc, text, signal });
 }
 
 /**
@@ -111,13 +125,5 @@ export async function downloadMySchedulePdf({ origin, user, language, text = eng
   if (!response.ok) {
     throw new SchedulePdfError(text('Your schedule PDF is not available right now.', 'El PDF de tu programa no está disponible en este momento.'));
   }
-  const blob = await response.blob();
-  const url = URL.createObjectURL(blob);
-  const anchor = doc.createElement('a');
-  anchor.href = url;
-  anchor.download = 'my-schedule.pdf';
-  doc.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  await savePdf(response, 'my-schedule.pdf', { doc, text });
 }

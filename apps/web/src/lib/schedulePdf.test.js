@@ -44,6 +44,18 @@ describe('downloadSchedulePdf', () => {
     await expect(downloadMySchedulePdf({ ...spanish, user: null, fetchImpl: vi.fn() })).rejects.toThrow('Inicia sesión para descargar tu programa.');
   });
 
+  it.each([
+    ['the event schedule', downloadSchedulePdf],
+    ['my schedule', downloadMySchedulePdf],
+  ])('says when the download of %s stopped partway', async (_name, download) => {
+    const doc = fakeDocument();
+    const fetchImpl = async () => ({ ok: true, blob: async () => { throw new TypeError('network error'); } });
+    await expect(download({
+      origin: 'https://functions.example', user: { getIdToken: async () => 'token' }, fetchImpl, documentRef: doc,
+    })).rejects.toThrow('The download stopped before the file finished. Try again.');
+    expect(doc.anchor.click).not.toHaveBeenCalled();
+  });
+
   it('a refusal from the server reads as an error the page can state', async () => {
     const fetchImpl = vi.fn(async () => ({ ok: false }));
     await expect(

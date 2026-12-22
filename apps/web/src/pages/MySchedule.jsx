@@ -31,7 +31,7 @@ import { formatDayDate } from '../lib/eventTime.js';
 import { sortSessions } from '../lib/scheduleView.js';
 import { useScheduleZone } from '../lib/scheduleZone.js';
 import { buildIcsCalendar, downloadIcs, icsFileName } from '../utils/calendar.js';
-import { downloadMySchedulePdf } from '../lib/schedulePdf.js';
+import { downloadMySchedulePdf, SchedulePdfError } from '../lib/schedulePdf.js';
 import { sessionMovement } from 'shared/venue';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
@@ -101,7 +101,9 @@ export default function MySchedule() {
     } catch (err) {
       setPdfState({
         status: 'error',
-        message: err.message || 'Your schedule PDF could not be generated.',
+        message: err instanceof SchedulePdfError
+          ? err.message
+          : text('Your schedule PDF could not be generated.', 'No se pudo descargar tu programa en PDF. Vuelve a intentarlo.'),
       });
     }
   }
@@ -248,7 +250,7 @@ export default function MySchedule() {
           ) : null}
           {pdfState.status === 'error' ? (
             <p role="alert" className="basis-full font-data text-caption text-danger">
-              {text(pdfState.message, 'No se pudo descargar tu programa en PDF. Vuelve a intentarlo.')}
+              {pdfState.message}
             </p>
           ) : null}
         </div>

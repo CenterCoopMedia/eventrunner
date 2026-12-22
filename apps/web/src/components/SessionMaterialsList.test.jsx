@@ -67,14 +67,37 @@ describe('SessionMaterialsList', () => {
     expect(screen.getByRole('button', { name: 'handout.pdf' })).toBeInTheDocument();
   });
 
-  it('opens the resolved URL in a new tab on click', async () => {
+  it('opens the resolved URL in a new tab with no opener and no referrer', async () => {
     fetchSessionMaterialUrlMock.mockResolvedValueOnce({ url: 'https://example.org/deck', type: 'link', filename: 'Slides' });
-    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => {});
+    const tab = { opener: window, document: document.implementation.createHTMLDocument() };
+    const followed = vi.fn((event) => event.preventDefault());
+    tab.document.addEventListener('click', followed);
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(tab);
     renderList([{ id: 'm1', type: 'link', filename: 'Slides', reviewStatus: 'approved' }]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Slides (opens in a new tab)' }));
 
-    await waitFor(() => expect(openSpy).toHaveBeenCalledWith('https://example.org/deck', '_blank', 'noopener,noreferrer'));
+    await waitFor(() => expect(followed).toHaveBeenCalledTimes(1));
+    expect(followed.mock.calls[0][0].target).toMatchObject({ href: 'https://example.org/deck', rel: 'noreferrer' });
+    expect(tab.opener).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    openSpy.mockRestore();
+  });
+
+  it('says when the browser blocked the tab, and opens it in the next tap', async () => {
+    fetchSessionMaterialUrlMock.mockClear();
+    fetchSessionMaterialUrlMock.mockResolvedValueOnce({ url: 'https://example.org/deck', type: 'link', filename: 'Slides' });
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    renderList([{ id: 'm1', type: 'link', filename: 'Slides', reviewStatus: 'approved' }]);
+    const control = screen.getByRole('button', { name: 'Slides (opens in a new tab)' });
+
+    fireEvent.click(control);
+    expect(await screen.findByRole('status')).toHaveTextContent('Your browser did not open the link.');
+
+    fireEvent.click(control);
+    expect(openSpy).toHaveBeenLastCalledWith('https://example.org/deck', '_blank', 'noopener,noreferrer');
+    expect(fetchSessionMaterialUrlMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('status')).toBeNull();
     openSpy.mockRestore();
   });
 

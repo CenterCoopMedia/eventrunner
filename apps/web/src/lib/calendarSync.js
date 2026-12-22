@@ -61,7 +61,7 @@ export async function requestCalendarAccess(user) {
       'auth/credential-already-in-use', 'auth/account-exists-with-different-credential'].includes(error.code)) {
       throw new CalendarScopeRefusedError();
     }
-    throw new CalendarAccessError('request');
+    throw new CalendarAccessError(error.code === 'auth/popup-blocked' ? 'popup' : 'request');
   }
 }
 
