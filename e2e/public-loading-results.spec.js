@@ -70,7 +70,9 @@ async function useCommittedSnapshot(page, { demo = true } = {}) {
   await page.route(/\/src\/generated\/[A-Za-z]+\.js(?:\?|$)/, async (route) => {
     const name = new URL(route.request().url()).pathname.split('/').at(-1);
     const source = await readFile(resolve('apps/web/src/generated', name), 'utf8');
-    await route.fulfill({ response: await route.fetch(), body: demo ? source : source.replace('historicalDemo: true', 'historicalDemo: false') });
+    // No route.fetch() here: a page can ask for one of these files as its test
+    // ends, and a fetch cut off then fails a test that had passed (#2286).
+    await route.fulfill({ contentType: 'text/javascript', body: demo ? source : source.replace('historicalDemo: true', 'historicalDemo: false') });
   });
 }
 
