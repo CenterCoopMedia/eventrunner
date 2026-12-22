@@ -29,6 +29,7 @@ export const FEATURE_CHOICES = {
   webmcpAdmin: { label: 'Admin browser tools', hint: 'Expose authenticated read-only admin diagnostics in supported browsers.' },
   changeRequests: { label: 'Change requests', hint: 'Let signed-in visitors and staff send change requests.' },
   socialFeed: { label: 'Attendee feed', hint: 'Let approved attendees and speakers read, post, reply and report. The attendee directory must also be on. Name the staff who will check Feed moderation before you turn it on.' },
+  events: { label: 'Small events', hint: 'Use /events for webinars, workshops and trainings. Keep this off for now: the public event pages are not ready.' },
 };
 
 /**

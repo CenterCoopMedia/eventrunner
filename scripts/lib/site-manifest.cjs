@@ -29,6 +29,7 @@ const { SYSTEM_PAGE_ROUTES } = require('shared/routing');
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
 const { isPublicPage, pageFeatureGate } = require('shared/page');
+const { EVENTS_PATH, hasEventPage } = require('shared/smallEvent');
 const { publicRouteUrls, publishedSpanishSections } = require('shared/contentLanguages');
 const { homepageMetadata } = require('shared/homepageMetadata');
 const { APP_ICON_SIZES, liveAppIconPath } = require('shared/appIcons');
@@ -322,15 +323,30 @@ function buildUpdateRoutes({ updates = [], parentPublic }) {
 }
 
 /**
- * Every route the sitemap may list: the public `cmsPages` routes plus the
+ * The event list and each small event's page, only with the
+ * `events` feature on. The list has no cmsPages document, so the feature is
+ * its whole gate. A cancelled event keeps its page and leaves the sitemap;
+ * an event hosted elsewhere has no page here.
+ */
+function buildSmallEventRoutes({ events = [], features }) {
+  if (features?.events !== true) return [];
+  const pages = events.filter((event) => hasEventPage(event) && event.cancelled !== true);
+  return [
+    { id: 'events', path: EVENTS_PATH },
+    ...pages.map(({ id }) => ({ id, path: `${EVENTS_PATH}/${id}` })),
+  ];
+}
+
+/**
+ * Every route the sitemap may list: the public `cmsPages` routes, the
  * four detail-record kinds, each gated on its own parent page's
- * classification (see `buildSessionRoutes`).
+ * classification (see `buildSessionRoutes`), and the small event pages.
  *
  * @param {{ pages: object[], features: object, sessions: object[],
- *           speakers: object[], organizations: object[], updates: object[] }} args
+ *           speakers: object[], organizations: object[], updates: object[], events?: object[] }} args
  * @returns {Array<{ id: string, path: string, kind?: 'page'|'session', doc?: object }>}
  */
-function collectPublicRoutes({ pages, features, sessions, speakers, organizations, updates }) {
+function collectPublicRoutes({ pages, features, sessions, speakers, organizations, updates, events }) {
   const { public: pageRoutes } = classifyPages({ pages, features });
   const publicPageIds = new Set(pageRoutes.map((r) => r.id));
   const pagesById = new Map((pages ?? []).map((page) => [page?.id, page]));
@@ -342,6 +358,7 @@ function collectPublicRoutes({ pages, features, sessions, speakers, organization
     ...buildSpeakerRoutes({ speakers, parentPublic: publicPageIds.has('speakers') }),
     ...buildSponsorRoutes({ organizations, parentPublic: publicPageIds.has('sponsors') }),
     ...buildUpdateRoutes({ updates, parentPublic: publicPageIds.has('updates') }),
+    ...buildSmallEventRoutes({ events, features }),
   ];
 }
 
@@ -385,19 +402,19 @@ function escapeXml(value) {
  * again (functions/src/cms/launch.cjs), which writes the full sitemap.
  *
  * @param {{ publicUrl: string, event?: object, pages: object[], features: object,
- *           sessions?: object[], speakers?: object[], organizations?: object[], updates?: object[], blocks?: object[],
+ *           sessions?: object[], speakers?: object[], organizations?: object[], updates?: object[], events?: object[], blocks?: object[],
  *           comingSoon?: boolean }} args
  * @returns {string} sitemap.xml content
  */
 function buildSitemapXml({
-  publicUrl, event, pages, features, sessions = [], speakers = [], organizations = [], updates = [], blocks = [],
+  publicUrl, event, pages, features, sessions = [], speakers = [], organizations = [], updates = [], events = [], blocks = [],
   comingSoon = false,
 }) {
   assertNoPitchPageCollisions(pages);
   const { publicBase } = parseEventPublicBase(publicUrl);
   if (!publicBase) throw new Error('A public URL is required for the sitemap.');
   const publicRoutes = collectPublicRoutes({
-    pages, features, sessions, speakers, organizations, updates,
+    pages, features, sessions, speakers, organizations, updates, events,
   });
   const sorted = publicRoutes
     .filter((route) => !comingSoon || route.path === '/')
@@ -540,17 +557,17 @@ function buildWebManifest({ event = {}, theme = {} }) {
  *
  * @param {{ event: object, features: object, theme: object,
  *           pages: object[], sessions?: object[], speakers?: object[], organizations?: object[],
- *           updates?: object[], blocks?: object[], publicUrl: string, hashRouter?: boolean,
+ *           updates?: object[], events?: object[], blocks?: object[], publicUrl: string, hashRouter?: boolean,
  *           comingSoon?: boolean }} args
  * @returns {{ sitemapXml: string, robotsTxt: string, manifest: object }}
  */
 function buildSiteArtifacts({
-  event, features, theme, pages, sessions = [], speakers = [], organizations = [], updates = [], publicUrl,
+  event, features, theme, pages, sessions = [], speakers = [], organizations = [], updates = [], events = [], publicUrl,
   blocks = [], hashRouter = false, comingSoon = false,
 }) {
   return {
     sitemapXml: buildSitemapXml({
-      publicUrl, event: hashRouter ? undefined : event, pages, features, sessions, speakers, organizations, updates, blocks,
+      publicUrl, event: hashRouter ? undefined : event, pages, features, sessions, speakers, organizations, updates, events, blocks,
       comingSoon,
     }),
     robotsTxt: buildRobotsTxt({ publicUrl, pages, features }),
@@ -569,6 +586,7 @@ module.exports = {
   buildSpeakerRoutes,
   buildSponsorRoutes,
   buildUpdateRoutes,
+  buildSmallEventRoutes,
   collectPublicRoutes,
   buildSitemapXml,
   buildRobotsTxt,

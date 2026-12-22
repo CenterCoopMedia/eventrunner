@@ -58,6 +58,9 @@ function imagePlacements(collection, id, doc) {
         add(['venue', 'map', 'image'], 'library');
         add(['comingSoonPage', 'image'], 'alt', 'imageDark');
         add(['comingSoonPage', 'imageDark']);
+      } else if (id === 'organizer') {
+        // The organizer's name describes its logo.
+        add(['logo']);
       }
       break;
   }

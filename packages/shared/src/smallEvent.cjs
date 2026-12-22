@@ -32,12 +32,15 @@ const { isMediaLibraryPath, storageObjectPath } = require('./venueFields.cjs');
 
 const SMALL_EVENTS_COLLECTION = 'cmsEvents';
 
+/** The event list. Each event's page is one segment below it. */
+const EVENTS_PATH = '/events';
+
 const EVENT_FORMATS = Object.freeze(['online', 'in_person', 'hybrid']);
 
 const SMALL_EVENT_FIELDS = Object.freeze([
   'title', 'subtitle', 'image', 'alt', 'startsAt', 'endsAt', 'timezone', 'format',
   'venueName', 'venueAddress', 'description', 'people', 'cancelled',
-  'linkUrl', 'flagship',
+  'linkUrl', 'flagship', 'eventType',
 ]);
 const PERSON_FIELDS = Object.freeze(['name', 'role', 'organization', 'bio', 'photo', 'links']);
 const LINK_FIELDS = Object.freeze(['label', 'url']);
@@ -46,6 +49,7 @@ const SMALL_EVENT_LIMITS = Object.freeze({
   slug: 80,
   title: 120,
   subtitle: 200,
+  eventType: 40,
   alt: 240,
   venueName: 120,
   venueAddress: 300,
@@ -222,6 +226,7 @@ function validateSmallEventFields(fields) {
     cancelled: flag('cancelled'),
     linkUrl: (source.linkUrl ?? '') === '' ? null : readUrl(source.linkUrl, { at: 'linkUrl', errors }),
     flagship: flag('flagship'),
+    eventType: line('eventType'),
   };
   return errors.length > 0 ? { ok: false, errors } : { ok: true, fields: out };
 }
@@ -245,12 +250,33 @@ function smallEventPublishErrors(event) {
   return errors;
 }
 
+/** Whether a page address is the event list or below it. */
+function isEventsPath(path) {
+  return path === EVENTS_PATH || String(path ?? '').startsWith(`${EVENTS_PATH}/`);
+}
+
+/**
+ * Whether a live event has its own page here. A cancelled event keeps its
+ * page, which says so; only the list and the sitemap leave it out.
+ */
+function hasEventPage(event) {
+  return event?.visible === true && !event.linkUrl;
+}
+
 module.exports = {
   SMALL_EVENTS_COLLECTION,
+  EVENTS_PATH,
   SMALL_EVENT_FIELDS,
   SMALL_EVENT_LIMITS,
   EVENT_FORMATS,
   smallEventSlugError,
   validateSmallEventFields,
   smallEventPublishErrors,
+  isEventsPath,
+  hasEventPage,
+  // The field readers that the organizer profile shares (organizer.cjs).
+  readText,
+  readImage,
+  readUrl,
+  readLinks,
 };

@@ -209,7 +209,7 @@ test('no file holds a secret, a credential, a private note, a staff address or a
     for (const word of [...FORBIDDEN, ...FORBIDDEN_VALUES]) assert.ok(!text.includes(word), `${path} must not contain ${word}`);
   }
   const config = json(files, 'content/config.json');
-  assert.deepEqual(Object.keys(config).sort(), ['badges', 'event', 'features', 'pitch_call', 'theme']);
+  assert.deepEqual(Object.keys(config).sort(), ['badges', 'event', 'features', 'organizer', 'pitch_call', 'theme']);
   assert.deepEqual(config.pitch_call, { enabled: false, closesAt: '2026-02-01T00:00:00.000Z', externalFormUrl: null });
   // A theme's design tokens are not credentials.
   assert.deepEqual(config.theme.tokens, { light: {} });

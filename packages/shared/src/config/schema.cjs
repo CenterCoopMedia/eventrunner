@@ -132,6 +132,9 @@ const KNOWN_FEATURE_KEYS = [
   'socialFeed',
   // The light event view at /low-bandwidth (issue #336).
   'lightView',
+  // Small events and the organizer profile. While it is on,
+  // /events and every address below it belong to the event list.
+  'events',
 ];
 
 // The approval settings belong to the organizer of one deployment: a

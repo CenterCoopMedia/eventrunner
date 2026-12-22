@@ -75,7 +75,7 @@ const MAX_PACKAGE_DOCS = 50000;
 const MAX_PACKAGE_BYTES = 9 * 1024 * 1024;
 
 /** The config documents a package carries. Every one is world-readable already. */
-const CONFIG_DOCS = Object.freeze(['event', 'theme', 'features', 'badges', 'pitch_call']);
+const CONFIG_DOCS = Object.freeze(['event', 'theme', 'features', 'badges', 'pitch_call', 'organizer']);
 
 /** The body keys this endpoint accepts. */
 const BODY_KEYS = Object.freeze(['sections', 'includeStaffNotes']);
@@ -134,7 +134,7 @@ const SECTIONS = Object.freeze([
         path: 'content/config.json',
         source: 'config',
         format: 'json',
-        description: `The public settings documents (${CONFIG_DOCS.map((id) => `config/${id}`).join(', ')}): event details, days, venue, site style, feature switches, badges and the pitch call. One object keyed by document id.`,
+        description: `The public settings documents (${CONFIG_DOCS.map((id) => `config/${id}`).join(', ')}): event details, days, venue, site style, feature switches, badges, the pitch call and the organizer profile. One object keyed by document id.`,
         build: async ({ db }) => {
           const snaps = await db.getAll(...CONFIG_DOCS.map((id) => db.collection('config').doc(id)));
           const out = {};

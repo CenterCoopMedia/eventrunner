@@ -35,6 +35,7 @@
     "./profile": { "require": "./src/profile.cjs", "import": "./src/profile.mjs" },
     "./publicProfile": { "require": "./src/publicProfile.cjs", "import": "./src/publicProfile.mjs" },
     "./smallEvent": { "require": "./src/smallEvent.cjs", "import": "./src/smallEvent.mjs" },
+    "./organizer": { "require": "./src/organizer.cjs", "import": "./src/organizer.mjs" },
     "./slug": { "require": "./src/slug.cjs", "import": "./src/slug.mjs" },
     "./email": { "require": "./src/email.cjs", "import": "./src/email.mjs" },
     "./speaker": { "require": "./src/speaker.cjs", "import": "./src/speaker.mjs" },

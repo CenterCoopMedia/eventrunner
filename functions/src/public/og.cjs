@@ -289,6 +289,10 @@ const {
   systemPageIdForPath,
 } = require('shared/routing');
 const { pageHeading, isPublicPage } = require('shared/page');
+const { isKnownTimeZone, zoneOffsetMinutes } = require('shared/eventDateTime');
+const {
+  EVENTS_PATH, SMALL_EVENTS_COLLECTION, hasEventPage, isEventsPath, smallEventSlugError,
+} = require('shared/smallEvent');
 const { metaExcerpt: excerpt, eventMetaDescription } = require('shared/pageMetadata');
 const { homepageMetadata } = require('shared/homepageMetadata');
 const {
@@ -496,7 +500,7 @@ function requestedRoutePath(req) {
  * directory title under a person's URL.
  *
  * @param {{ db: FirebaseFirestore.Firestore, config: object, path: string }} args
- * @returns {Promise<{ kind: 'page'|'session'|'speaker', doc: object } | null>}
+ * @returns {Promise<{ kind: 'page'|'session'|'speaker'|'sponsor'|'events'|'small-event', doc: object } | null>}
  */
 async function resolveRouteSubject({ db, config, path }) {
   const segments = path === '/' ? [] : path.slice(1).split('/');
@@ -512,6 +516,18 @@ async function resolveRouteSubject({ db, config, path }) {
   if (systemId) {
     const gate = SYSTEM_PAGE_ROUTES[systemId].feature;
     if (gate !== null && features[gate] !== true) return null;
+  }
+
+  // Small events. With the feature off, /events is an ordinary
+  // page address and falls through to the page lookup below.
+  if (features.events === true && isEventsPath(path)) {
+    const organizerSnap = await db.collection('config').doc('organizer').get();
+    const organizer = organizerSnap.exists ? organizerSnap.data() : null;
+    if (path === EVENTS_PATH) return { kind: 'events', doc: {}, organizer };
+    if (segments.length !== 2 || smallEventSlugError(second)) return null;
+    const snap = await db.collection(SMALL_EVENTS_COLLECTION).doc(second).get();
+    const data = snap.exists ? snap.data() : null;
+    return hasEventPage(data) ? { kind: 'small-event', doc: data, organizer } : null;
   }
 
   if (segments.length === 2 && first === 'sponsors') {
@@ -646,12 +662,15 @@ function imageTypeFor(objectPath) {
  * An operator who uploads a PNG or a JPEG gets theirs, and its dimensions
  * are left unstated because nothing here has measured it.
  *
- * @param {{ config: object, publicBase: string|null }} args
+ * `own` is a picture that belongs to this one route, such as a small event's
+ * featured image, and comes first.
+ *
+ * @param {{ config: object, publicBase: string|null, own?: string|null }} args
  * @returns {{ url: string, type: string|null, width: number|null, height: number|null }|null}
  */
-function resolveCardImage({ config, publicBase }) {
+function resolveCardImage({ config, publicBase, own = null }) {
   const bucket = config?.tierA?.storageBucket || null;
-  const candidates = [config?.theme?.logos?.ogDefault, config?.event?.seo?.defaultOgImagePath];
+  const candidates = [own, config?.theme?.logos?.ogDefault, config?.event?.seo?.defaultOgImagePath];
   for (const candidate of candidates) {
     if (!isNonEmptyString(candidate)) continue;
     const type = imageTypeFor(candidate);
@@ -785,6 +804,7 @@ const EVENT_ATTENDANCE_MODES = Object.freeze({
 });
 
 const EVENT_STATUS_SCHEDULED = 'https://schema.org/EventScheduled';
+const EVENT_STATUS_CANCELLED = 'https://schema.org/EventCancelled';
 
 const OFFER_AVAILABILITY = Object.freeze({
   inStock: 'https://schema.org/InStock',
@@ -792,6 +812,9 @@ const OFFER_AVAILABILITY = Object.freeze({
 });
 
 const MAX_EVENT_JSON_LD_PERFORMERS = 100;
+
+/** Routes that describe the organizer or a small event, never the conference. */
+const SMALL_EVENT_KINDS = new Set(['events', 'small-event']);
 
 function resolveTimestamp(now) {
   const value = typeof now === 'function' ? now() : now;
@@ -1066,6 +1089,91 @@ function buildEventJsonLd({
   return data;
 }
 
+/** The organizer profile as a schema.org Organization, or null when it has no name. */
+function buildOrganizerJsonLd({ organizer, url, publicBase, bucket }) {
+  if (!isNonEmptyString(organizer?.name)) return null;
+  const links = (Array.isArray(organizer.links) ? organizer.links : []).map((link) => safeUrlHref(link?.url)).filter(Boolean);
+  return {
+    '@type': 'Organization',
+    ...compactStrings({
+      name: organizer.name,
+      url: safeUrlHref(organizer.website) || url,
+      logo: brandingObjectUrl(organizer.logo, { publicBase, bucket }),
+      description: organizer.summary || organizer.description,
+      email: organizer.contactEmail,
+    }),
+    ...(links.length > 0 ? { sameAs: links } : {}),
+  };
+}
+
+/** A stored instant on the event's own clock, with its offset: `2027-01-12T13:00:00-05:00`. */
+function instantOnClock(instant, timezone) {
+  const ms = Date.parse(instant ?? '');
+  if (!Number.isFinite(ms) || !isKnownTimeZone(timezone)) return instant;
+  const minutes = zoneOffsetMinutes(new Date(ms), timezone);
+  const abs = Math.abs(minutes);
+  const pad = (value) => String(value).padStart(2, '0');
+  const wall = new Date(ms + minutes * 60_000).toISOString().slice(0, 19);
+  return `${wall}${minutes < 0 ? '-' : '+'}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+}
+
+/**
+ * One small event as a schema.org Event. An online event's location is its
+ * own page: the meeting link is private and is not on the document.
+ * Google wants a postal address on a Place, so a venue with no
+ * address line gives its name there.
+ */
+function buildSmallEventJsonLd({ event, url, imageUrl, organizer }) {
+  const place = {
+    '@type': 'Place',
+    ...compactStrings({ name: event.venueName, address: event.venueAddress || event.venueName }),
+  };
+  const online = { '@type': 'VirtualLocation', url };
+  const [mode, location] = {
+    in_person: ['offline', place],
+    hybrid: ['mixed', [place, online]],
+  }[event.format] ?? ['online', online];
+  const performer = (Array.isArray(event.people) ? event.people : [])
+    .filter((person) => isNonEmptyString(person?.name))
+    .map((person) => ({ '@type': 'Person', name: person.name.trim() }));
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Event',
+    ...compactStrings({
+      name: event.title,
+      description: smallEventDescription(event),
+      url,
+      image: imageUrl,
+      startDate: instantOnClock(event.startsAt, event.timezone),
+      endDate: instantOnClock(event.endsAt, event.timezone),
+    }),
+    eventAttendanceMode: EVENT_ATTENDANCE_MODES[mode],
+    eventStatus: event.cancelled === true ? EVENT_STATUS_CANCELLED : EVENT_STATUS_SCHEDULED,
+    location,
+    ...(organizer ? { organizer } : {}),
+    ...(performer.length > 0 ? { performer } : {}),
+  };
+}
+
+const INLINE_TAGS = new Set(['a', 'b', 'code', 'em', 'i', 's', 'span', 'strong', 'u']);
+
+/** Stored rich text as plain text. It is sanitizer output, so a bare `<` in it is always a tag. */
+function richTextToPlainText(html) {
+  // The split keeps each tag's name between the texts: a block tag parts two words.
+  return (typeof html === 'string' ? html : '')
+    .split(/<\/?([a-z][a-z0-9]*)[^>]*>/)
+    .map((part, index) => (index % 2 === 0 ? part : INLINE_TAGS.has(part) ? '' : ' '))
+    .join('')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** The event's own one-line description: its subtitle, or the start of its body as plain text. */
+function smallEventDescription(event) {
+  return isNonEmptyString(event.subtitle) ? event.subtitle.trim() : excerpt(richTextToPlainText(event.description));
+}
+
 /**
  * JSON for a `<script>` data body (ld+json or json). `<`, `>`, and `&`
  * become their JSON unicode escapes, which parse identically and cannot
@@ -1158,6 +1266,31 @@ function resolveRouteMeta({
   const canonicalPath = subject.kind === 'sponsor'
     ? `/sponsors/${encodeURIComponent(path.slice('/sponsors/'.length))}`
     : path;
+  if (SMALL_EVENT_KINDS.has(subject.kind)) {
+    // The address the sitemap lists: an event has no Spanish version of its own.
+    const urlOf = (route) => joinEventPath(publicBase, publicRouteUrls(route, subject.doc, subject.kind, event).en);
+    const url = urlOf(path);
+    const organizer = buildOrganizerJsonLd({
+      organizer: subject.organizer, url: urlOf(EVENTS_PATH), publicBase, bucket: config?.tierA?.storageBucket || null,
+    });
+    const route = { ...shell, url, noindex: false };
+    if (subject.kind === 'events') {
+      return {
+        ...route,
+        title: titled(organizer ? `${organizer.name} events` : 'Events'),
+        description: organizer?.description ? excerpt(organizer.description) : eventDescription,
+        jsonLd: organizer && { '@context': 'https://schema.org', ...organizer },
+      };
+    }
+    const own = resolveCardImage({ config, publicBase, own: subject.doc.image });
+    return {
+      ...route,
+      title: titled(subject.doc.title),
+      description: smallEventDescription(subject.doc) || eventDescription,
+      image: own,
+      jsonLd: buildSmallEventJsonLd({ event: subject.doc, url, imageUrl: own?.url, organizer }),
+    };
+  }
   const home = path === '/' ? homepageMetadata(event, homeBlocks) : null;
   const language = home && !home.text[selectedLanguage] ? 'en' : selectedLanguage;
   const urls = home?.urls ?? publicRouteUrls(canonicalPath, subject.doc, subject.kind, event, spanishSections);
@@ -1417,7 +1550,7 @@ function createRouteMetaHandler({
             degraded = true;
             log.error('routeMeta could not resolve translated page blocks', err);
           }),
-        config && publicBase && !comingSoon && subject
+        config && publicBase && !comingSoon && subject && !SMALL_EVENT_KINDS.has(subject.kind)
           ? readEventJsonLdContext({ db, config, log })
           : Promise.resolve({ speakers: [], ticketing: null }),
       ]);

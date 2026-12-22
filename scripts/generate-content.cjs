@@ -44,6 +44,7 @@ const { readImageHeader } = require('./lib/image-header.cjs');
 const { publishedTicketCatalog } = require('shared/ticketCommerce');
 const { readClosesAt, readPitchFormUrl } = require('shared/pitch');
 const { isPublicPage } = require('shared/page');
+const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
 const { isMediaLibraryPath, storageObjectPath } = require('shared/venueFields');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -266,6 +267,9 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
     && isPublicPage(pages.find((page) => page.id === 'updates'), config.features)
     ? await readVisibleCollection('cmsUpdates')
     : [];
+  const events = launch?.comingSoon !== true && config.features.events === true
+    ? await readVisibleCollection(SMALL_EVENTS_COLLECTION)
+    : [];
   // `speakerId` on the projection is the document id under another name;
   // the emitted snapshot addresses speakers by `id` like every other
   // collection, so carrying both would be two spellings of one value.
@@ -314,6 +318,7 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
     timeline,
     speakers,
     updates,
+    events,
     snapshotGeneratedAt: new Date().toISOString(),
   };
 }
