@@ -386,24 +386,31 @@ test('a site whose default language is Spanish sends the Spanish email', async (
   assert.match(site.sent[0].text, /Cuándo: jueves, 14 de enero de 2027/);
 });
 
-test('the email uses the language of the sign-up page, and a repeat from the other page changes it', async () => {
-  const site = setup({ siteConfig: config({ contentLanguages: { default: 'en', available: ['en', 'es'] } }) });
-  await site.signUp({ language: 'es' });
-  assert.equal(site.signup().language, 'es');
-  assert.match(site.sent[0].subject, /^Tienes tu lugar: /);
-  assert.ok(site.sent[0].text.includes('https://events.example.org/events/webinar?lang=es'));
-  // An older copy of the page names no language: the stored one stays.
-  await site.signUp({ submissionKey: 'key-00000002' });
-  assert.match(site.sent[1].subject, /^Tienes tu lugar: /);
-  await site.signUp({ submissionKey: 'key-00000003', language: 'en' });
-  assert.match(site.sent[2].subject, /^You are signed up: /);
+test('every email uses the language of the first sign-up page, and a repeat by anybody does not change it', async () => {
+  for (const [first, other, subject] of [['es', 'en', /^Tienes tu lugar: /], ['en', 'es', /^You are signed up: /]]) {
+    const site = setup({ event: { capacity: 2 }, siteConfig: config({ contentLanguages: { default: other, available: ['en', 'es'] } }) });
+    await site.signUp({ language: first });
+    await site.signUp({ language: other, submissionKey: 'key-00000002' });
+    await site.signUp({ email: 'bo@example.org', submissionKey: 'key-00000003', language: other });
+    await site.signUp({ language: other, submissionKey: 'key-00000004' }); // full now
+    assert.equal(site.signup().language, first);
+    const mails = site.sent.filter(({ to }) => to === 'ada@example.org');
+    assert.equal(mails.length, 3);
+    for (const mail of mails) {
+      assert.match(mail.subject, subject);
+      assert.ok(mail.text.includes(`https://events.example.org/events/webinar?lang=${first}`));
+    }
+  }
 });
 
 test('a language that the site does not offer, or that is no language, gives the default', async () => {
   const site = setup();
   await site.signUp({ language: 'es' });
   await site.signUp({ email: 'bo@example.org', submissionKey: 'key-00000002', language: { es: true } });
-  for (const mail of site.sent) assert.match(mail.subject, /^You are signed up: /);
+  for (const mail of site.sent) {
+    assert.match(mail.subject, /^You are signed up: /);
+    assert.doesNotMatch(mail.text, /lang=/);
+  }
   assert.equal(site.signup('bo@example.org').language, null);
 });
 

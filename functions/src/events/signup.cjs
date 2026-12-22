@@ -153,8 +153,10 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
     // a delete no email goes out, not even one that failed the first time.
     if (submissions.includes(submissionKey)) return registered ? found(stored) : { outcome: 'registered' };
 
+    // A repeat changes no field that the emails use: anyone can type an
+    // address that is not theirs.
     const kept = [...submissions, submissionKey];
-    const record = registered ? { ...stored, language: language ?? stored.language ?? null, submissions: kept } : {
+    const record = registered ? { ...stored, submissions: kept } : {
       eventId,
       name,
       email,

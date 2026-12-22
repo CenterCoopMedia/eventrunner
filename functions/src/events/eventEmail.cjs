@@ -13,6 +13,7 @@
 
 const crypto = require('node:crypto');
 const { eventPageUrl } = require('../core/config.cjs');
+const { contentLanguages } = require('shared/contentLanguages');
 const { escapeIcsText, toIcsUtc, icsDocument } = require('shared/ics');
 
 // Below a reserved address, so no page that a client made can be there.
@@ -156,13 +157,14 @@ function frameTokens(config, event) {
 
 /** The template values that describe the event. */
 function eventTokens({ config, eventId, event, meeting, language = 'en', nowMs }) {
-  const { attendeeUrl } = require('../email/attendeeTemplates.cjs');
+  const url = eventPageUrl(config, `/events/${eventId}`);
   return {
     event_title: event.title,
     event_when: eventWhen(event, language),
     event_start: eventStart(event, language, nowMs),
     event_where: eventWhere(event, language),
-    event_url: attendeeUrl(eventPageUrl(config, `/events/${eventId}`), language),
+    // With no language in the link, the browser's saved choice decides.
+    event_url: contentLanguages(config?.event).available.length > 1 ? `${url}?lang=${language}` : url,
     join_url: (event.format !== 'in_person' && meeting?.joinUrl) || '',
     join_notes: meeting?.joinNotes || '',
   };
