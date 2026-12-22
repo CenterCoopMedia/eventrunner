@@ -37,7 +37,7 @@ import { newSubmissionKey } from '../lib/submissionKey.js';
 import { blankPitch, clearPitch, restorePitch, savePitch, submissionOf } from '../lib/pitchDraft.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { IS_DEMO } from '../lib/demoMode.js';
-import { pitchCall as deployedPitchCall } from '@generated/eventConfig.js';
+import { pitchCallCopy } from '../lib/pitchCallCopy.js';
 import LoadingState, { LoadingStateView } from '../components/LoadingState.jsx';
 import LoadingAnnouncement from '../components/LoadingAnnouncement.jsx';
 import useLoadingStage from '../lib/useLoadingStage.js';
@@ -124,9 +124,9 @@ export default function SessionPitch() {
   const modeKnown = IS_DEMO || Boolean(settings);
   const checkingCall = !modeKnown && !configError;
   // Until the live call answers, the lines under the check take their size
-  // from the call as deployed, hidden, so the answer does not push the page
-  // down (#1580) and a stale deployed value never reads as current.
-  const shownCall = settings ?? (IS_DEMO || configError ? null : deployedPitchCall);
+  // from the call the page came with, hidden, so the answer does not push the page
+  // down (#1580) and a stale value never reads as current.
+  const shownCall = settings ?? (IS_DEMO || configError ? null : pitchCallCopy());
   const deadline = Date.parse(readClosesAt(shownCall?.closesAt));
   const shownOpen = !configError && isPitchCallOpen(shownCall, now);
   const options = readPitchFormOptions(settings);

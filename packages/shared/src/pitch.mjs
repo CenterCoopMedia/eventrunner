@@ -4,6 +4,7 @@ export const {
   readPitchDeadline,
   isPitchCallOpen,
   readPitchFormUrl,
+  publicPitchCall,
   MAX_FORM_URL_LENGTH,
   PITCH_NOTICE_TEMPLATE_IDS,
   DECISION_TEMPLATE_IDS,

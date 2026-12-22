@@ -31,6 +31,22 @@ function readPitchFormUrl(value) {
 }
 
 /**
+ * The call for sessions as a page's first paint carries it, in the form
+ * isPitchCallOpen reads: `enabled`, and `closesAt` as a normalized RFC 3339
+ * string or null for no deadline. A deadline the rule cannot read closes the
+ * call, as it does live. `externalFormUrl` is the public form link /pitch
+ * shows, or null. No other stored field is copied.
+ */
+function publicPitchCall(call) {
+  const externalFormUrl = readPitchFormUrl(call?.externalFormUrl);
+  const closed = { enabled: false, closesAt: null, externalFormUrl };
+  if (!call || call.enabled !== true) return closed;
+  if (call.closesAt === null) return { enabled: true, closesAt: null, externalFormUrl };
+  const closesAt = readClosesAt(call.closesAt);
+  return closesAt ? { enabled: true, closesAt, externalFormUrl } : closed;
+}
+
+/**
  * Pitch emails (issue #324). A receipt goes to a person who pitches through
  * this site's form. An acceptance or a decline goes only when staff send it
  * from the review queue. Operators can edit the subject and the wording of
@@ -131,6 +147,7 @@ module.exports = {
   readPitchDeadline,
   isPitchCallOpen,
   readPitchFormUrl,
+  publicPitchCall,
   MAX_FORM_URL_LENGTH,
   PITCH_NOTICE_TEMPLATE_IDS,
   DECISION_TEMPLATE_IDS,
