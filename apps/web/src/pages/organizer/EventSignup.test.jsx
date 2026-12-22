@@ -20,7 +20,7 @@ beforeEach(() => {
   fetchSignupState.mockReset().mockResolvedValue('open');
 });
 
-it('signs a person up once however often the button is pressed, and says where the link went', async () => {
+it('signs a person up once however often the button is pressed, and says where the details went', async () => {
   let answer;
   post.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
   open();
@@ -33,7 +33,7 @@ it('signs a person up once however often the button is pressed, and says where t
     eventId: 'clinic', name: 'Ada Lin', email: 'ada@example.org', honeypot: '', submissionKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,128}$/),
   }, expect.anything(), { attest: true });
   answer({ ok: true, emailed: true });
-  const message = await screen.findByText('You are signed up. We sent the meeting link to ada@example.org.');
+  const message = await screen.findByText('You are signed up. We sent the details to ada@example.org.');
   expect(message).toHaveFocus();
   press('Sign up another person');
   expect(screen.getByLabelText('Name')).toHaveValue('');

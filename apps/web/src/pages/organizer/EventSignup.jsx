@@ -110,9 +110,7 @@ export default function EventSignup({ id: eventId, event }) {
         <div className="organizer-signup" style={heldHeight ? { minHeight: heldHeight } : undefined}>
           <p ref={doneRef} tabIndex={-1} role="status" className="text-body">
             {done.emailed
-              ? online
-                ? text(`You are signed up. We sent the meeting link to ${done.email}.`, `Tu inscripción está hecha. Enviamos el enlace de la reunión a ${done.email}.`)
-                : text(`You are signed up. We sent the details to ${done.email}.`, `Tu inscripción está hecha. Enviamos los detalles a ${done.email}.`)
+              ? text(`You are signed up. We sent the details to ${done.email}.`, `Tu inscripción está hecha. Enviamos los detalles a ${done.email}.`)
               : text(`You are signed up, but the email to ${done.email} did not leave. Send it again.`, `Tu inscripción está hecha, pero no salió el correo a ${done.email}. Envíalo otra vez.`)}
           </p>
           {done.emailed ? <p className="organizer-quiet">{text('To cancel, use the link in that email.', 'Para cancelar, usa el enlace de ese correo.')}</p> : null}
