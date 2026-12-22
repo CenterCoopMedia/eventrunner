@@ -1,12 +1,27 @@
-/* The printed programme's rules. They load with SchedulePrint.jsx and not in
-   the first stylesheet, which every page pays for. The rule that keeps the
-   handout off the screen stays in index.css, so the first paint has it. */
+/* THE PRINTED PROGRAMME (design brief §2.1; every visual story, part 2,
+   "Print view"). A registration desk hands this out.
+
+   Print is not the screen with the controls hidden. The page carries a
+   second view written for paper — components/SchedulePrint.jsx — and two
+   rules in index.css swap them: the screen view leaves the layout, the
+   printed one enters it. Outside print media `.schedule-print` is `display: none`,
+   which keeps it out of the accessibility tree as well as out of the page,
+   so a screen reader never meets a session twice.
+
+   ONE PRINT VIEW, SIX REGISTERS. The rules below name the four type roles
+   and the rule tokens and nothing else, so the handout prints in whichever
+   register the active preset is: Broadsheet's programme page, Civic's
+   posted agenda, Field Guide's dated observation sheet, Atlas's pocket
+   timetable. No rule here asks which theme is on.
+
+   FULL CONTRAST. Everything prints in the primary ink, including the
+   support lines that sit in the secondary ink on screen. Paper has no
+   backlight, and a handout is read across a room.
+
+   These rules load with SchedulePrint.jsx and not in the first stylesheet,
+   which every page pays for. */
 @media print {
-  .schedule-screen {
-    display: none;
-  }
   .schedule-print {
-    display: block;
     color: rgb(var(--color-text-primary-rgb));
   }
   .schedule-print p,

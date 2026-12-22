@@ -1999,25 +1999,6 @@
   }
 }
 
-/* THE PRINTED PROGRAMME (design brief §2.1; every visual story, part 2,
-   "Print view"). A registration desk hands this out.
-
-   Print is not the screen with the controls hidden. The page carries a
-   second view written for paper — components/SchedulePrint.jsx — and this
-   block is what swaps them: the screen view leaves the layout, the printed
-   one enters it. Outside print media `.schedule-print` is `display: none`,
-   which keeps it out of the accessibility tree as well as out of the page,
-   so a screen reader never meets a session twice.
-
-   ONE PRINT VIEW, SIX REGISTERS. The rules below name the four type roles
-   and the rule tokens and nothing else, so the handout prints in whichever
-   register the active preset is: Broadsheet's programme page, Civic's
-   posted agenda, Field Guide's dated observation sheet, Atlas's pocket
-   timetable. No rule here asks which theme is on.
-
-   FULL CONTRAST. Everything prints in the primary ink, including the
-   support lines that sit in the secondary ink on screen. Paper has no
-   backlight, and a handout is read across a room. */
 /* Event heroes: shared content and controls, authored preset compositions. */
 @layer components {
   /* The running header's name is one truncated line (Nameplate oneLine). */
@@ -2522,7 +2503,9 @@
   }
 }
 
-/* Its print rules load with the schedule page (components/schedulePrint.css). */
+/* The print rules under `@media print` below swap the two schedule views,
+   and stay here so a served snapshot prints right before its scripts load.
+   The rest of the handout's rules are in components/schedulePrint.css. */
 .schedule-print {
   display: none;
 }
@@ -2557,6 +2540,13 @@
   }
   .event-hero__copy { inline-size: 100%; margin: 0; padding: 0; border: 0; }
   .event-hero__title { font-size: var(--text-h1); line-height: var(--text-h1-leading); }
+
+  .schedule-screen {
+    display: none;
+  }
+  .schedule-print {
+    display: block;
+  }
 }
 
 @media (forced-colors: active) {

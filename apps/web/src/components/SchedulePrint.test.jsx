@@ -148,8 +148,10 @@ describe('the print stylesheet', () => {
   });
 
   it('swaps the two views rather than hiding the controls of one', () => {
-    expect(printBlock).toMatch(/\.schedule-screen \{\s*display: none;/);
-    expect(printBlock).toMatch(/\.schedule-print \{\s*display: block;/);
+    // In the first stylesheet: a served snapshot prints before scripts load.
+    const firstPrint = indexCss.slice(indexCss.indexOf('@media print'));
+    expect(firstPrint).toMatch(/\.schedule-screen \{\s*display: none;/);
+    expect(firstPrint).toMatch(/\.schedule-print \{\s*display: block;/);
   });
 
   it('prints no control', () => {
