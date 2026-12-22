@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createSaveTicketAnswersHandler } = require('./ticketAnswers.cjs');
+const { claimTicket } = require('./registration.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
 const bootstrap = { adminEmails: ['operator@example.test'], staffEmails: ['staff@example.test'] };
@@ -161,12 +162,52 @@ test('answers are refused after registration closes, for a changed form, a bad a
 
 const { syncAnswerStatus } = require('./ticketAnswers.cjs');
 
-test('answers need a claimed ticket, so they always belong to an account', async () => {
-  const db = world({ 'tickets/t-open': { externalId: 't-open', status: 'valid', claimedByUid: null } });
-  const res = await save(db, 'staff', { ticketId: 't-open', formRevision: 4, answers: ANSWERS });
-  assert.equal(res.statusCode, 409);
-  assert.equal(res.body.error.code, 'ticket-unclaimed');
+test('staff answers for an unclaimed ticket wait in a hold and reach the account at claim', async () => {
+  const orderId = `ord_${'a'.repeat(40)}`;
+  const id = `${orderId}_0_0`;
+  const db = world({
+    'config/event': { historicalDemo: false },
+    'users/bo': { uid: 'bo' },
+    [`tickets/${id}`]: { externalId: id, orderId, status: 'valid', claimedByUid: null, email: 'Bo@example.test' },
+    [`ticket_orders/${orderId}`]: { registrationFormRevision: 3, registrationQuestions: [{ id: 'photoConsent' }, { id: 'q_old', name: 'Old question' }],
+      seats: [{ externalId: id, email: 'bo@example.test', answers: { photoConsent: true, q_old: 'Kept', q_shirt: 'S' } }] },
+  });
+  const { directoryListing: _holderOnly, ...given } = ANSWERS;
+  assert.equal((await save(db, 'bo', { ticketId: id, formRevision: 4, answers: given })).statusCode, 403, 'the holder claims first');
+  const consent = await save(db, 'staff', { ticketId: id, formRevision: 4, answers: ANSWERS });
+  assert.equal(consent.statusCode, 400);
+  assert.match(consent.body.error.message, /Only the ticket holder/);
+  assert.equal(db.read('ticket_answer_holds', id), undefined);
+
+  const res = await save(db, 'staff', { ticketId: id, formRevision: 4, answers: given, requestId: 'staff-save', expectedAnswerRevision: null });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.answerRevision, 1);
+  assert.equal((await save(db, 'staff', { ticketId: id, formRevision: 4, answers: given, requestId: 'staff-save', expectedAnswerRevision: null })).body.answerRevision, 1, 'a replay writes nothing');
+  const hold = db.read('ticket_answer_holds', id);
+  assert.deepEqual(hold.answers, { q_old: 'Kept', organization: 'Example News', dietary: { choices: ['Vegan'], other: null }, q_shirt: 'M' });
+  assert.equal(hold.uid, undefined);
+  assert.equal(db.read('ticket_answers', id), undefined);
+  assert.equal(db.read('admin_logs', db.ids('admin_logs').at(-1)).docPath, `ticket_answer_holds/${id}`);
+
+  assert.deepEqual(await claimTicket({ db, externalId: id, uid: 'bo', email: 'bo@example.test' }), { claimed: true });
+  const claimed = db.read('ticket_answers', id);
+  assert.deepEqual([claimed.uid, claimed.answers.q_shirt, claimed.updatedBy], ['bo', 'M', 'staff@example.test']);
+  assert.equal(db.read('ticket_answer_holds', id), undefined);
+  assert.equal(db.read('ticket_orders', orderId).seats[0].answers, undefined);
+});
+
+test('staff answers held for one email never pass to another', async () => {
+  const db = world({
+    'config/event': { historicalDemo: false },
+    'users/bo': { uid: 'bo' },
+    'tickets/t-open': { externalId: 't-open', status: 'valid', claimedByUid: null, email: 'first@example.test' },
+  });
+  const { directoryListing: _holderOnly, ...given } = ANSWERS;
+  await save(db, 'staff', { ticketId: 't-open', formRevision: 4, answers: given });
+  await db.collection('tickets').doc('t-open').update({ email: 'bo@example.test' });
+  assert.deepEqual(await claimTicket({ db, externalId: 't-open', uid: 'bo', email: 'bo@example.test' }), { claimed: true });
   assert.equal(db.read('ticket_answers', 't-open'), undefined);
+  assert.equal(db.read('ticket_answer_holds', 't-open'), undefined);
 });
 
 test('each record keeps the questions as they were answered, and the ticket status', async () => {

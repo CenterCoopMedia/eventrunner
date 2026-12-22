@@ -59,7 +59,7 @@ const COLLECTIONS = Object.freeze({
   // Registration: admissions and the answers given with them.
   tickets: covered('registration', 'Admissions, with a name and address, from every ticketing source.'),
   ticket_answers: covered('registration', 'Registration answers, with diet and access needs.'),
-  ticket_answer_holds: covered('registration', 'Imported answers waiting for a claim.'),
+  ticket_answer_holds: covered('registration', 'Imported or staff-entered answers waiting for a claim.'),
   ticket_access_grants: covered('registration', 'What each account\'s ticket opens.'),
   record_imports: partly('registration', 'Digests of imported registrations.', 'keys for imported sessions, speakers and organizations'),
 

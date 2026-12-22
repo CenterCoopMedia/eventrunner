@@ -45,9 +45,9 @@ beforeEach(() => {
   registrationMock.mockReset().mockResolvedValue({ names: {}, records: [], form: null });
 });
 
-async function pushRegistration(form, records, names = {}, unclaimedPaidUids = []) {
+async function pushRegistration(form, records, names = {}, unclaimed = []) {
   await act(async () => {});
-  registrationMock.mockResolvedValueOnce({ form, records, names, unclaimedPaidUids });
+  registrationMock.mockResolvedValueOnce({ form, records, names, unclaimed });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Refresh registration' })));
 }
 
@@ -292,7 +292,7 @@ describe('AdminAttendees export', () => {
     const [name, body] = callMock.mock.calls[0];
     expect(name).toBe('exportAttendees');
     // Sorted by name, as the page lists them.
-    expect(body).toEqual({ uids: ['uid-bo', 'uid-cy'], filter: { status: 'approved', searched: true } });
+    expect(body).toEqual({ uids: ['uid-bo', 'uid-cy'], ticketIds: [], filter: { status: 'approved', searched: true } });
     expect(JSON.stringify(body)).not.toContain('example');
   });
 
@@ -509,17 +509,64 @@ describe('AdminAttendees record and delete', () => {
       { revision: 1, standard: { accessNeeds: { enabled: true } }, custom: [] },
       [{ id: 't-ada', uid: row().id, answers: { accessNeeds: 'Step-free stage.' }, unclaimed: true }],
       { [row().id]: 'Ada Ticket Name' },
-      [row().id],
+      [{ id: 't-ada', uid: row().id, name: 'Ada Ticket Name', email: 'ada@example.com', paid: false, label: 'Ticket not yet claimed' }],
     );
     expect(table().getByText('From ticket')).toBeInTheDocument();
     expect(table().getByText('Ticket not yet claimed')).toBeInTheDocument();
-    expect(table().getByText('No ticket')).toBeInTheDocument();
+    expect(table().queryByText('No ticket')).toBeNull();
     fireEvent.click(table().getByRole('button', { name: /^Ada Ticket Name/ }));
     const record = within(screen.getByRole('dialog', { name: 'Ada Ticket Name' }));
     expect(record.getByText('Name from ticket')).toBeInTheDocument();
     expect(record.getByText('Ticket not yet claimed')).toBeInTheDocument();
     expect(record.getByText('Ticket 1 · Claim pending')).toBeInTheDocument();
     expect(record.getByText('Step-free stage.')).toBeInTheDocument();
+  });
+
+  it('lists a ticket holder with no account, with the answers and no account action', async () => {
+    callMock.mockClear();
+    callMock.mockResolvedValueOnce({ filename: 'attendees.csv', csv: 'x', rowCount: 1, skipped: 1 });
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row()]);
+    await pushRegistration(
+      { revision: 1, standard: { accessNeeds: { enabled: true } }, custom: [] },
+      [{ id: 't-gia', uid: null, answers: { accessNeeds: 'Level access.' }, unclaimed: true }],
+      {},
+      [
+        { id: 't-gia', uid: null, name: 'Gia Guest', email: 'gia@example.org', paid: true, label: 'Paid ticket not yet claimed' },
+        { id: 't-one', uid: row().id, name: '', email: 'ada@example.com', paid: true, label: 'Paid ticket not yet claimed' },
+        { id: 't-two', uid: row().id, name: '', email: 'ada@example.com', paid: false, label: 'Ticket not yet claimed' },
+      ],
+    );
+    expect(screen.getAllByText('2 attendees')).not.toHaveLength(0);
+    fireEvent.click(filterTab(/^Ticket not claimed/));
+    expect(bodyRows()).toHaveLength(2);
+    expect(table().getAllByText('Paid ticket not yet claimed')).toHaveLength(2);
+    const gia = within(bodyRows().find((item) => item.textContent.includes('Gia Guest')));
+    expect(gia.getByText('No account')).toBeInTheDocument();
+    expect(gia.queryByRole('button', { name: /Approve|Revoke/ })).toBeNull();
+
+    fireEvent.click(gia.getByRole('button', { name: /^Gia Guest/ }));
+    const record = within(screen.getByRole('dialog', { name: 'Gia Guest' }));
+    expect(record.getByText('Level access.')).toBeInTheDocument();
+    expect(record.getByText(/has a ticket and no account/)).toBeInTheDocument();
+    expect(record.queryByRole('button', { name: /Delete account/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Download/ }));
+    await act(async () => { await Promise.resolve(); });
+    expect(callMock.mock.calls[0][1]).toEqual({ uids: [row().id], ticketIds: ['t-gia'], filter: { status: 'unclaimed', searched: false } });
+    expect(screen.getByText(/1 attendee changed since the list loaded and is not in the file/)).toBeInTheDocument();
+  });
+
+  it('shows a holder once when their account arrives, and reads the tickets again', async () => {
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row()]);
+    await pushRegistration(null, [], {}, [{ id: 't-gia', uid: null, name: 'Gia Guest', email: 'gia@example.org', paid: false, label: 'Ticket not yet claimed' }]);
+    expect(bodyRows()).toHaveLength(2);
+    const reads = registrationMock.mock.calls.length;
+    await pushRows([row(), row({ id: 'uid-gia', displayName: 'Gia Guest', email: 'Gia@example.org' })]);
+    expect(bodyRows()).toHaveLength(2);
+    expect(table().queryByText('No account')).toBeNull();
+    expect(registrationMock.mock.calls).toHaveLength(reads + 1);
   });
 
   it('shows past attendance as a meta line on the row face', async () => {

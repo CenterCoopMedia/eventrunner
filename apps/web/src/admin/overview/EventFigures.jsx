@@ -56,7 +56,11 @@ export default function EventFigures({ stats }) {
           ]} />
           <dl className="admin-figure-note flex flex-wrap gap-x-xs">
             <dt>Ticket not yet claimed</dt>
-            <dd><Figure value={registrations.pendingPaidClaim} pending={pending} /> {plural(registrations.pendingPaidClaim, 'account', 'accounts')}</dd>
+            {/* A row of its own, so the figures land without a new line. */}
+            <dd className="basis-full">
+              <Figure value={registrations.pendingClaim} pending={pending} /> {plural(registrations.pendingClaim, 'account', 'accounts')},{' '}
+              <Figure value={registrations.pendingPaidClaim} pending={pending} /> with a paid ticket
+            </dd>
           </dl>
           <p className="admin-figure-note">
             <Figure value={registrations.profileComplete} pending={pending} /> of <Figure value={accounts} pending={pending} /> {plural(pending ? 0 : accounts, 'profile', 'profiles')} complete.
@@ -67,6 +71,9 @@ export default function EventFigures({ stats }) {
           <Breakdown values={tickets.byStatus} pending={pending} labels={[
             ['valid', 'valid'], ['refunded', 'refunded'], ['cancelled', 'canceled'], ['pending_info', 'waiting for details'],
           ]} />
+          <p className="admin-figure-note">
+            <Figure value={tickets.unclaimed} pending={pending} /> not yet claimed, <Figure value={tickets.unclaimedNoAccount} pending={pending} /> of them for people with no account.
+          </p>
         </FigureItem>
         <FigureItem title="Speakers" to="/admin/speakers" action="Manage speakers">
           <Total value={speakers.total} one="speaker" many="speakers" pending={pending} />

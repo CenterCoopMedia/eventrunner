@@ -158,9 +158,9 @@ The admin opens here, for staff and operators alike. The page states how the eve
 
 | Sentence | What it counts |
 |---|---|
-| Accounts | Every account, then the accounts at each registration status: no ticket, ticketed, approved, and revoked. No ticket means the person signed in but holds no ticket and has no approval. |
+| Accounts | Every account, then the accounts at each registration status: no ticket, ticketed, approved, and revoked. No ticket means the person signed in but holds no ticket and has no approval. **Ticket not yet claimed** counts the accounts whose email matches a valid ticket nobody has claimed, and how many of those tickets are paid. |
 | Profiles complete | The accounts with a complete profile, out of all accounts. |
-| Tickets | Every stored ticket record, then valid, refunded, cancelled, and waiting for details. Native Stripe issues one record per seat; other providers retain their source ticket model. |
+| Tickets | Every stored ticket record, then valid, refunded, cancelled, and waiting for details. Native Stripe issues one record per seat; other providers retain their source ticket model. The line below counts the valid tickets nobody has claimed, and how many of them are for people with no account. |
 | Speakers | Every speaker record, by stage: Draft, invited, accepted, approved, and removed. |
 | Sessions | The sessions on the site, and the sessions with unpublished changes. A new session that was never published counts as one with unpublished changes. |
 
@@ -168,7 +168,7 @@ The admin opens here, for staff and operators alike. The page states how the eve
 
 **Read at.** The time under the title says when the server counted the figures, on the event's clock. The figures do not change by themselves. Select **Refresh figures** to count again. If a refresh fails, the page keeps the figures it has and says when they were read.
 
-**Registration funnel.** Three stages, each stated as a number of all accounts beside a bar: **Accounts**, then **Ticketed or approved**, then **Approved**. The middle stage counts approved accounts too, because an admin can approve an account that never held a ticket. Revoked accounts count as accounts and in no later stage, and the panel says how many there are. With no accounts, the panel says "No one has signed up yet." and draws no bar.
+**Registration funnel.** Four stages, each stated as a number of the first beside a bar: **Accounts, and tickets for people with no account**, then **Accounts**, then **Ticketed or approved**, then **Approved**. The middle stage counts approved accounts too, because an admin can approve an account that never held a ticket. Revoked accounts count as accounts and in no later stage, and the panel says how many there are. With no accounts and no such tickets, the panel says "No one has signed up yet." and draws no bar.
 
 **Content readiness.** A table with one row per collection: Pages, Content blocks, Sessions, Organizations, Timeline, and Updates. **On the site** counts the records attendees can see. **Unpublished changes** counts the records with a draft that is not published yet, including new records that were never published. A zero is printed as 0, and when nothing at all is on the site the panel says so.
 
@@ -562,7 +562,11 @@ The schedule does nothing on a historical demo, and nothing after the last event
 
 ## Attendees
 
-The attendee list has registration status, search and status tabs with counts. Accounts of addresses on the Owner or Editor list belong to the site team. They are left out of the list, its counts, the download and the overview figures. The list and record show a ticket holder name when a blank profile matches a ticket. They label the name **From ticket**. Select a person's row to open their record in a side panel. The current status determines the available action.
+The attendee list has registration status, search and status tabs with counts. Accounts of addresses on the Owner or Editor list belong to the site team. They are left out of the list, its counts, the download and the overview figures. The list and record show a ticket holder name when a blank profile matches a ticket. They label the name **From ticket**.
+
+Every valid ticket that nobody has claimed shows here, whoever sold it and whatever it cost. When its email matches an account, the account's row says **Ticket not yet claimed**, or **Paid ticket not yet claimed**. Any other has a row of its own that says **No account**, one row for each ticket, with the name, email and answers on the ticket. That row has no Approve or Revoke. The ticket joins the person's account when they sign in with that email address. The **Ticket not claimed** tab shows all of these rows.
+
+Select a person's row to open their record in a side panel. The current status determines the available action.
 
 - **No ticket** → Approve. The person signed in but holds no ticket and no approval. It is not a request waiting for you.
 - **Ticketed** → Approve or Revoke access
@@ -572,7 +576,7 @@ The attendee list has registration status, search and status tabs with counts. A
 
 Approve and revoke always go through the server endpoints. Every registration field involved is server-owned and not editable directly, even for the account's own owner.
 
-**Export the list.** Select **Download** in the title band to save the rows on screen after your search and status tab. The CSV has one row per account in the order the page lists it. Ten account columns come before the registration answer columns.
+**Export the list.** Select **Download** in the title band to save the rows on screen after your search and status tab. The CSV has one row per account in the order the page lists it. One row for each unclaimed ticket whose holder has no account comes after them. Eleven columns come before the registration answer columns.
 
 | Column | What it holds |
 |---|---|
@@ -586,8 +590,9 @@ Approve and revoke always go through the server endpoints. Every registration fi
 | Social handles | `label: handle` pairs, sorted by label |
 | Profile visibility | The stored value: `public`, `attendees_only`, or `private` |
 | Name source | `Ticket holder` when the name comes from a ticket |
+| Ticket claim | The page's label for a ticket nobody has claimed, such as `Ticket not yet claimed`, or blank |
 
-The remaining columns show the questions from **Registration and tickets → Registration form** in the order attendees see them. Their headers start with `Answer:`, as in `Answer: Dietary needs`. The file includes saved answers from unclaimed tickets that match an account by email. When an account has several tickets, the export prefers a valid ticket and then a claimed ticket. These columns include diet and access needs. Keep the file private.
+The remaining columns show the questions from **Registration and tickets → Registration form** in the order attendees see them. Their headers start with `Answer:`, as in `Answer: Dietary needs`. The file includes saved answers from unclaimed tickets. When an account has several tickets, the export prefers a valid ticket and then a claimed ticket. These columns include diet and access needs. Keep the file private.
 
 A cell with more than one entry joins them with a semicolon. The file carries no account id, pronouns, bio, photo, or dates. The status and visibility columns keep the stored words, so a spreadsheet filter on them stays stable.
 
@@ -651,7 +656,7 @@ Keep **Ticket sales** off while configuring. Check **Commercial terms are approv
 
 **Show the price on the home page** is off by default. When it is on, the home page shows the name and price of one ticket beside the ticket button: the cheapest paid public ticket on sale that has no email-ending rule. When an early-bird sale ends, the next price on sale takes its place. A ticket type can also have a **Regular price**. The home page and the ticket page show it struck out beside the price. It must be higher than the price, and it never changes what a buyer pays. Enter a price that you really charge outside the offer, and leave the field empty for no struck-out price.
 
-**Ticket group** puts ticket types under a heading on the ticket page, for example by day or by kind of attendee. Give each type in the group the same text; the field suggests the groups you already use. Types without a group come first, with no heading. When no type has a group, the page shows one plain list. Groups follow the order of the ticket types, and they never change a price or a limit.
+**Ticket group** puts ticket types under a heading on the ticket page, for example by kind of attendee. Every ticket type admits a person to the whole event: a group or a name such as “Friday” does not limit the days that a person can attend. Give each type in the group the same text; the field suggests the groups you already use. Types without a group come first, with no heading. When no type has a group, the page shows one plain list. Groups follow the order of the ticket types, and they never change a price or a limit.
 
 On the ticket page a buyer chooses a quantity with minus and plus buttons. The buttons stop at the type's limit, the limit per order and the tickets left. A type with no tickets left says **Sold out**. On a phone, the total and the button for the next step stay at the bottom of the screen.
 

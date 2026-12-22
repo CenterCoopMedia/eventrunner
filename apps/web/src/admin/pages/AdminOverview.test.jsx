@@ -56,7 +56,7 @@ const STATS = {
     byStatus: { pending: 120, ticketed: 30, approved: 250, revoked: 12 },
     profileComplete: 300,
   },
-  tickets: { total: 280, byStatus: { valid: 260, refunded: 13, cancelled: 5, pending_info: 2 } },
+  tickets: { total: 280, byStatus: { valid: 260, refunded: 13, cancelled: 5, pending_info: 2 }, unclaimed: 11, unclaimedNoAccount: 8 },
   speakers: { total: 24, byStatus: { draft: 6, invited: 7, accepted: 3, approved: 4, removed: 1 } },
   content: {
     cmsContent: { published: 90, drafts: 8 },
@@ -67,6 +67,7 @@ const STATS = {
     cmsPages: { published: 15, drafts: 16 },
   },
   funnel: [
+    { id: 'people', count: 420 },
     { id: 'accounts', count: 412 },
     { id: 'ticketed-or-approved', count: 280 },
     { id: 'approved', count: 250 },
@@ -77,13 +78,14 @@ const STATS = {
 const ZERO = {
   readAt: '2026-10-14T13:14:00.000Z',
   registrations: { total: 0, byStatus: { pending: 0, ticketed: 0, approved: 0, revoked: 0 }, profileComplete: 0 },
-  tickets: { total: 0, byStatus: { valid: 0, refunded: 0, cancelled: 0, pending_info: 0 } },
+  tickets: { total: 0, byStatus: { valid: 0, refunded: 0, cancelled: 0, pending_info: 0 }, unclaimed: 0, unclaimedNoAccount: 0 },
   speakers: { total: 0, byStatus: { draft: 0, invited: 0, accepted: 0, approved: 0, removed: 0 } },
   content: Object.fromEntries(
     ['cmsContent', 'cmsSchedule', 'cmsOrganizations', 'cmsTimeline', 'cmsUpdates', 'cmsPages']
       .map((name) => [name, { published: 0, drafts: 0 }]),
   ),
   funnel: [
+    { id: 'people', count: 0 },
     { id: 'accounts', count: 0 },
     { id: 'ticketed-or-approved', count: 0 },
     { id: 'approved', count: 0 },
@@ -170,7 +172,7 @@ afterEach(() => {
 describe('the admin overview', () => {
   it('opens at /admin and groups every server figure into labeled actionable cards', async () => {
     fetch.mockResolvedValueOnce(okResponse({
-      ...STATS, registrations: { ...STATS.registrations, pendingPaidClaim: 2 },
+      ...STATS, registrations: { ...STATS.registrations, pendingClaim: 3, pendingPaidClaim: 2 },
     }));
     await renderAt('/admin');
 
@@ -182,10 +184,11 @@ describe('the admin overview', () => {
 
     expect(total('Attendees')).toBe('412 accounts');
     expect(breakdown('Attendees')).toEqual(['120 no ticket', '30 ticketed', '250 approved', '12 revoked']);
-    expect(within(card('Attendees')).getByText('Ticket not yet claimed').parentElement).toHaveTextContent('2 accounts');
+    expect(within(card('Attendees')).getByText('Ticket not yet claimed').parentElement).toHaveTextContent('3 accounts, 2 with a paid ticket');
     expect(card('Attendees')).toHaveTextContent('300 of 412 profiles complete.');
     expect(total('Tickets')).toBe('280 tickets');
     expect(breakdown('Tickets')).toEqual(['260 valid', '13 refunded', '5 canceled', '2 waiting for details']);
+    expect(card('Tickets')).toHaveTextContent('11 not yet claimed, 8 of them for people with no account.');
     expect(total('Speakers')).toBe('24 speakers');
     expect(breakdown('Speakers')).toEqual(['6 draft', '7 invited', '3 accepted', '4 approved', '1 removed']);
     expect(total('Program')).toBe('48 sessions on the site');
@@ -589,7 +592,7 @@ describe('the admin overview', () => {
       expect(within(readiness).getByText('Small events')).toBeInTheDocument();
     });
 
-    it('states each funnel stage as a fraction of all accounts beside a bar it labels', async () => {
+    it('states each funnel stage as a fraction of the first beside a bar it labels', async () => {
       fetch.mockResolvedValueOnce(okResponse(STATS));
       await renderAt('/admin/overview');
       await figuresLoaded();
@@ -597,16 +600,17 @@ describe('the admin overview', () => {
 
       const stages = within(panel).getAllByRole('listitem');
       expect(stages.map((li) => li.querySelector('p').textContent.replace(/\s+/g, ' ').trim())).toEqual([
-        'Accounts: 412 of 412',
-        'Ticketed or approved: 280 of 412',
-        'Approved: 250 of 412',
+        'Accounts, and tickets for people with no account: 420 of 420',
+        'Accounts: 412 of 420',
+        'Ticketed or approved: 280 of 420',
+        'Approved: 250 of 420',
       ]);
       const bars = within(panel).getAllByRole('progressbar');
-      expect(bars.map((bar) => bar.tagName)).toEqual(['PROGRESS', 'PROGRESS', 'PROGRESS']);
+      expect(bars.map((bar) => bar.tagName)).toEqual(['PROGRESS', 'PROGRESS', 'PROGRESS', 'PROGRESS']);
       expect(bars.map((bar) => [bar.getAttribute('value'), bar.getAttribute('max')])).toEqual([
-        ['412', '412'], ['280', '412'], ['250', '412'],
+        ['420', '420'], ['412', '420'], ['280', '420'], ['250', '420'],
       ]);
-      expect(bars[1]).toHaveAccessibleName('Ticketed or approved: 280 of 412');
+      expect(bars[2]).toHaveAccessibleName('Ticketed or approved: 280 of 420');
       expect(panel.textContent).toContain('12 revoked. They count as accounts but not in the later stages.');
     });
 

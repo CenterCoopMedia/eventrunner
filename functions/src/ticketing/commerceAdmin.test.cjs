@@ -275,6 +275,16 @@ test('claimed identity cannot be transferred through the attendee correction for
   assert.equal((await db.collection('ticket_orders').doc('order-1').get()).data().seats[0].firstName, 'Corrected');
 });
 
+test('a new attendee email removes the answers staff entered for the first person', async () => {
+  const held = { 'ticket_answer_holds/ticket-1': { answers: { organization: 'First News' }, holderEmail: ticket.email } };
+  const db = dbFor(held);
+  const body = { action: 'updateAttendee', ticketId: 'ticket-1', firstName: 'New', lastName: 'Guest', reason: 'Correction' };
+  assert.equal((await call(admin(db), { ...body, email: ticket.email })).statusCode, 200);
+  assert.ok(db.read('ticket_answer_holds', 'ticket-1'));
+  assert.equal((await call(admin(db), { ...body, email: 'other@example.org' })).statusCode, 200);
+  assert.equal(db.read('ticket_answer_holds', 'ticket-1'), undefined);
+});
+
 test('two attendee corrections of different fields both keep their work', async () => {
   const db = dbFor();
   const expected = { email: ticket.email, firstName: ticket.firstName, lastName: ticket.lastName };

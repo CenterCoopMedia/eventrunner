@@ -9,6 +9,7 @@ const { sendError } = require('../core/errors.cjs');
 const { confirmationVersion, requireConfirmation, mergeOpenedFields, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { internals: { safeDocId, TICKETS } } = require('./index.cjs');
 const { listPromoCodes, savePromoCode, deletePromoCode, promoRef, releasedPromoUse } = require('./promoCodes.cjs');
+const { HOLDS } = require('./ticketAnswers.cjs');
 const { ORDERS, CATALOG, CONNECTION, INVENTORY, CommerceError, normalizeInventory, inventoryTransitionPatch, addOnViews } = require('./stripeCommerce.cjs');
 const { internals: { scopeMatches } } = require('./providers/stripe.cjs');
 
@@ -385,6 +386,7 @@ async function correctAttendee({ db, provider, actor, body, now }) {
     // A new email is a new person: registration answers given for the first
     // one (ADR 0008 §5) never pass to them. A name fix keeps the answers.
     const newHolder = changes.email !== ticket.email;
+    if (newHolder) tx.delete(db.collection(HOLDS).doc(ticketId));
     tx.update(orderRef, {
       seats: (order.seats || []).map((seat) => {
         if (seat.externalId !== ticketId) return seat;
