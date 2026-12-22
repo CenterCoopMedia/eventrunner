@@ -72,7 +72,7 @@ it('keeps the request key after a lost answer and takes a new one after an answe
   press();
   expect(await screen.findByRole('alert')).toHaveTextContent('No answer.');
   press();
-  expect(await screen.findByRole('status')).toHaveTextContent('This event is full. If you already have a place, look for the link in your email.');
+  expect(await screen.findByRole('status')).toHaveTextContent('This event is full. If this address has a place, look for our email in the next few minutes. If it does not come, try again.');
   expect(screen.getByLabelText('Email')).toHaveValue('ada@example.org');
   press();
   await screen.findByText(/^You are signed up/);
@@ -96,7 +96,12 @@ it('says when the event is full and still lets a person with a place ask for the
   open({ format: 'in_person' });
   expect(await screen.findByRole('status')).toHaveTextContent(/^This event is full\.$/);
   expect(screen.getByText('Have a place? We can email you again.')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Email me again' })).toBeInTheDocument();
+  type('Name', 'Ada');
+  type('Email', 'ada@example.org');
+  post.mockResolvedValueOnce({ ok: false, error: 'x', code: 'address-limited' });
+  press('Email me again');
+  expect(screen.getByRole('button', { name: /Sending your request/ })).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent('This address reached its limit of 5 requests in 24 hours, so we sent no email.');
 });
 
 it('works when the state cannot be read', async () => {

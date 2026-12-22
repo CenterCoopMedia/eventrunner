@@ -148,7 +148,7 @@ test('a person who took the last place and asks again reads "full" and gets the 
   await site.signUp({ submissionKey: 'key-00000002' });
   assert.equal(site.sent.length, 3);
   const last = await site.signUp({ submissionKey: 'key-00000003' });
-  assert.deepEqual([last.body.error.code, site.sent.length], ['event-full', 3], 'the address limit stops the email and not the answer');
+  assert.deepEqual([last.statusCode, last.body.error.code, site.sent.length], [429, 'address-limited', 3], 'the limit stops the email and says so');
 });
 
 test('the same requests get the same answers for a stranger and for every kind of past sign-up', async () => {
@@ -198,7 +198,7 @@ test('the same requests get the same answers for a stranger and for every kind o
     return answers;
   };
   const stranger = await run('stranger');
-  assert.deepEqual(stranger.map(([status]) => status), [...Array(3 + ADDRESS_LIMIT.max).fill(409), 429, 200, 200, 200, 200, 200, 429]);
+  assert.deepEqual(stranger.map(([status]) => status), [...Array(ADDRESS_LIMIT.max).fill(409), 429, 429, 429, 429, 200, 200, 200, 200, 200, 429]);
   assert.deepEqual(stranger[0][2], [FULL_ANSWER_MS]);
   for (const history of ['signed up', 'cancelled', 'deleted', 'unconfirmed', 'cancels', 'deletes']) assert.deepEqual(await run(history), stranger, history);
 });
@@ -235,7 +235,10 @@ test('one address and one network have limits, and a +tag does not reset the add
   for (let i = 0; i < ADDRESS_LIMIT.max; i += 1) {
     assert.equal((await site.signUp({ email: `ada+${i}@example.org`, submissionKey: `key-0000000${i}` })).statusCode, 200);
   }
-  assert.equal((await site.signUp({ email: 'ada+x@example.org', submissionKey: 'key-0000000x' })).statusCode, 429);
+  const limited = await site.signUp({ email: 'ada+x@example.org', submissionKey: 'key-0000000x' });
+  assert.deepEqual([limited.statusCode, limited.body.error.code], [429, 'address-limited']);
+  // The message, here and in EventSignup.jsx, names the number.
+  assert.ok(limited.body.error.message.includes(`limit of ${ADDRESS_LIMIT.max} requests in 24 hours`));
   assert.equal(site.sent.length, ADDRESS_LIMIT.max);
   site.at(NOW + ADDRESS_LIMIT.windowMs);
   assert.equal((await site.signUp({ submissionKey: 'key-0000000y' })).statusCode, 200);
@@ -244,7 +247,7 @@ test('one address and one network have limits, and a +tag does not reset the add
   for (let i = 0; i < NETWORK_LIMIT.max; i += 1) {
     assert.equal((await busy.signUp({ email: `p${i}@example.org`, submissionKey: `key-000000${10 + i}` })).statusCode, 200);
   }
-  assert.equal((await busy.signUp({ email: 'late@example.org', submissionKey: 'key-00000099' })).statusCode, 429);
+  assert.equal((await busy.signUp({ email: 'late@example.org', submissionKey: 'key-00000099' })).body.error.code, 'rate-limited');
 });
 
 test('a filled honeypot gets the normal answer and stores nothing', async () => {

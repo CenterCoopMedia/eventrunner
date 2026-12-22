@@ -28,9 +28,9 @@
  * whether the event is open, full or closed. The answer comes from those
  * alone, so it never says who signed up or who cancelled. A full event says
  * "full" to everybody, after the same wait, and emails the person who holds
- * a place their link again. The address limit can stop that email; it does
- * not change the answer. Two things can still hint at a past sign-up: its
- * own requests count against the address limit for a day, and with exactly
+ * a place their link again. At the address limit nothing is sent, and the
+ * answer says so to everybody. Two things can still hint at a past sign-up:
+ * its own requests count against the address limit for a day, and with exactly
  * one place left, a repeat leaves the event open where a new person fills it.
  *
  * REPEATS. The form keeps one submissionKey until it gets an answer. The
@@ -69,7 +69,8 @@ const FULL_ANSWER_MS = 2000;
 
 const REFUSALS = Object.freeze({
   limited: [429, 'rate-limited', 'Too many sign-ups from this address or network. Try again later.'],
-  full: [409, 'event-full', 'This event is full. If you already have a place, look for the link in your email.'],
+  addressLimited: [429, 'address-limited', 'This address reached its limit of 5 requests in 24 hours, so we sent no email. Look for an earlier one, or try again tomorrow.'],
+  full: [409, 'event-full', 'This event is full. If this address has a place, look for our email in the next few minutes. If it does not come, try again.'],
   closed: [409, 'signup-closed', 'Sign-up for this event is closed.'],
   missing: [404, 'not-found', 'This event is not on the site.'],
 });
@@ -140,14 +141,15 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
     const count = total.exists ? total.data().registered : 0;
     const state = features.data()?.events === true && event.exists
       ? smallEventSignupState(event.data(), count, nowMs) : null;
-    if (networkLimited || (state === 'open' && addressLimited)) return { outcome: 'limited' };
+    if (networkLimited) return { outcome: 'limited' };
+    if (addressLimited && (state === 'open' || state === 'full')) return { outcome: 'addressLimited' };
     const at = new Date(nowMs);
     for (const [ref, { requests, limited }] of windows) {
       if (!limited) tx.set(ref, { requests: [...requests, nowMs], updatedAt: at });
     }
 
     if (state !== 'open') {
-      return { ...(state === 'full' && registered && !addressLimited ? found(stored) : {}), outcome: state ?? 'missing' };
+      return { ...(state === 'full' && registered ? found(stored) : {}), outcome: state ?? 'missing' };
     }
     // The email's own key keeps it from sending twice. After a cancellation or
     // a delete no email goes out, not even one that failed the first time.
