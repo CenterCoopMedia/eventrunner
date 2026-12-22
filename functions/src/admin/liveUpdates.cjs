@@ -12,7 +12,8 @@
  *                    stamped once, on first create, and preserved on every
  *                    later edit — editing a typo must not bump an entry back
  *                    to the top of a time-ordered feed.
- *   deleteLiveUpdate POST { id } — remove one entry.
+ *   deleteLiveUpdate POST { id, expected? } — remove one entry. With
+ *                    `expected`, only while it still holds those values.
  *
  * `live_updates` has no draft/publish revision model (unlike cmsUpdates):
  * every write lands directly on the live doc, with all client writes denied
@@ -51,7 +52,7 @@
  */
 
 const crypto = require('node:crypto');
-const { mergeOpenedFields, EditConflict } = require('../core/confirmation.cjs');
+const { mergeOpenedFields, requireOpened, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
@@ -219,6 +220,10 @@ function createDeleteLiveUpdateHandler({ db, auth, getConfig, now = Date.now, lo
     if (!isNonEmptyString(id) || !DOC_ID_RE.test(id)) {
       return badRequest(res, 'id: must be a valid live update id');
     }
+    const expected = req.body?.expected;
+    if (expected !== undefined && (expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
+      return badRequest(res, 'expected: must be the live update as opened');
+    }
 
     const ref = db.collection(LIVE_UPDATES_COLLECTION).doc(id);
     let deleted;
@@ -226,10 +231,12 @@ function createDeleteLiveUpdateHandler({ db, auth, getConfig, now = Date.now, lo
       deleted = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists) return false;
+        requireOpened({ expected, stored: snap.data(), view: (row) => liveUpdateFields(row, null) });
         tx.delete(ref);
         return true;
       });
     } catch (err) {
+      if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error('deleteLiveUpdate failed', err);
       return internal(res, 'The live update could not be deleted. Keep this page open and contact support for help.');
     }

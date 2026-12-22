@@ -459,3 +459,30 @@ test('a save opened on a legacy row with no audience keeps the speakers audience
   assert.equal(db.docs.get('live_updates/u1').message, 'new');
   assert.equal(db.docs.get('live_updates/u1').audience, 'speakers');
 });
+
+test('deleteLiveUpdate with the values as posted removes only an unchanged entry', async () => {
+  const posted = { message: 'Doors open.', pinned: false, category: null, audience: 'everyone' };
+  const press = async (db, expected) => {
+    const res = fakeRes();
+    await createDeleteLiveUpdateHandler(deps({ db }))(adminReq({ id: 'u1', expected }), res);
+    return res;
+  };
+  const changed = fakeDb({ 'live_updates/u1': { ...posted, message: 'Doors open at noon.' } });
+  const refused = await press(changed, posted);
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.body.error.code, 'edit-conflict');
+  assert.match(refused.body.error.message, /was not removed/);
+  assert.equal(changed.docs.get('live_updates/u1').message, 'Doors open at noon.');
+
+  // An edit that lands between the read and the commit is not deleted either.
+  const racing = fakeDb({ 'live_updates/u1': posted });
+  racing.beforeCommit = () => racing.collection('live_updates').doc('u1').set({ ...posted, pinned: true });
+  assert.equal((await press(racing, posted)).statusCode, 409);
+  assert.equal(racing.docs.get('live_updates/u1').pinned, true);
+
+  const same = fakeDb({ 'live_updates/u1': posted });
+  const [a, b] = await Promise.all([press(same, posted), press(same, posted)]);
+  assert.deepEqual([a.statusCode, b.statusCode], [200, 200]);
+  assert.equal(same.docs.has('live_updates/u1'), false);
+  assert.equal((await press(same, 'x')).statusCode, 400);
+});

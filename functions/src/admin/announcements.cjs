@@ -5,7 +5,7 @@
  * mutations use authenticated Functions endpoints and write admin_logs.
  */
 const crypto = require('node:crypto');
-const { mergeOpenedFields, EditConflict } = require('../core/confirmation.cjs');
+const { mergeOpenedFields, requireOpened, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
@@ -233,6 +233,11 @@ function createDeleteAnnouncementHandler({ db, auth, getConfig, now = Date.now, 
     if (typeof id !== 'string' || !DOC_ID_RE.test(id)) {
       return badRequest(res, 'id: must be a valid announcement id');
     }
+    // The announcement as the caller saw it. Omitted: whatever is stored goes.
+    const expected = req.body?.expected;
+    if (expected !== undefined && (expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
+      return badRequest(res, 'expected: must be the announcement as opened');
+    }
     const ref = db.collection(ANNOUNCEMENTS_COLLECTION).doc(id);
     const at = new Date(now());
     let outcome;
@@ -240,6 +245,7 @@ function createDeleteAnnouncementHandler({ db, auth, getConfig, now = Date.now, 
       outcome = await db.runTransaction(async (tx) => {
         const existing = await tx.get(ref);
         if (!existing.exists) return 'missing';
+        requireOpened({ expected: expected && prepareAnnouncement(expected).value, stored: existing.data() });
         await tx.get(publicDoc(db));
         const snap = await tx.get(activeAnnouncementQuery(db, at));
         const announcements = projectAnnouncements(
@@ -252,6 +258,7 @@ function createDeleteAnnouncementHandler({ db, auth, getConfig, now = Date.now, 
         return 'deleted';
       });
     } catch (err) {
+      if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error('deleteAnnouncement failed', err);
       return internal(res, 'The announcement could not be deleted. Keep this page open and contact support for help.');
     }

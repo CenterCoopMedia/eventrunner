@@ -130,6 +130,22 @@ function mergeOpenedFields({
   return fields;
 }
 
+/**
+ * Refuse a delete when the record no longer holds the values the caller saw.
+ * `expected` undefined deletes whatever is stored. `view` is as in
+ * mergeOpenedFields.
+ */
+function requireOpened({ expected, stored, view = (record) => record }) {
+  if (expected === undefined) return;
+  const opened = view(expected);
+  const current = view(stored);
+  const fields = Object.keys(opened).filter((key) => !sameValue(opened[key], current[key]));
+  if (fields.length === 0) return;
+  const conflict = new EditConflict(fields, stored);
+  conflict.message = 'Someone else changed this after you opened it, so it was not removed. Look at their version, then try again.';
+  throw conflict;
+}
+
 /** A refused save as the `{ ok: false }` result some handlers return. */
 function editConflictResult(err) {
   return { ok: false, status: err.status, code: err.code, message: err.message, details: err.details };
@@ -141,6 +157,7 @@ module.exports = {
   matchesConfirmation,
   requireConfirmation,
   mergeOpenedFields,
+  requireOpened,
   ConfirmationConflict,
   EditConflict,
 };

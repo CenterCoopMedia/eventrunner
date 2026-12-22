@@ -307,3 +307,24 @@ test('a stale announcement save after another editor deleted it is refused and w
   assert.match(response.body.error.message, /deleted/);
   assert.deepEqual(db.docs, before);
 });
+
+test('deleteAnnouncement with the values as saved removes only an unchanged banner', async () => {
+  const db = fakeDb();
+  const post = async (create, body) => {
+    const response = res();
+    await create(deps(db))(req(body), response);
+    return response;
+  };
+  const link = { url: 'https://example.org/map', label: ' Map ' };
+  const { id } = (await post(createSaveAnnouncementHandler, { announcement: input({ link }) })).body;
+  await post(createSaveAnnouncementHandler, { id, announcement: input({ link, message: 'Use the side door.' }) });
+  const refused = await post(createDeleteAnnouncementHandler, { id, expected: input({ link }) });
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.body.error.code, 'edit-conflict');
+  assert.equal(db.docs.get(`announcements/${id}`).message, 'Use the side door.');
+
+  const removed = await post(createDeleteAnnouncementHandler, { id, expected: input({ link, message: 'Use the side door.' }) });
+  assert.equal(removed.statusCode, 200);
+  assert.equal(db.docs.has(`announcements/${id}`), false);
+  assert.deepEqual(db.docs.get('announcements_public/current'), { announcements: [] });
+});
