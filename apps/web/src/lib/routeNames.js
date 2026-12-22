@@ -21,7 +21,7 @@ export const ROUTE_NAMES = {
   'tickets/mine': ['Your tickets', 'Tus entradas'],
   'registration/:stepSlug?': ['Complete your registration', 'Completa tu inscripción'],
   profile: ['Your profile', 'Tu perfil'],
-  'profile/change-requests': ['Your change requests'],
+  'profile/change-requests': ['Your change requests', 'Tus solicitudes de cambio'],
   'profile/organization': ['Your organization'],
   dashboard: ['Dashboard', 'Panel personal'],
   // The directory's page document names these once it loads; until then the

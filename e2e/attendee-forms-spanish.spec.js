@@ -1,4 +1,4 @@
-// The registration questions, the ticket claim, the order pages, the profile, the dashboard and the saved schedule in Spanish (Refs #2216):
+// The registration questions, the ticket claim, the order pages, the profile, the dashboard, the saved schedule, the feedback form and change requests in Spanish (Refs #2216):
 // by keyboard, at phone and desktop widths, with a slow network.
 /* global document, window */
 import fs from 'node:fs/promises';
@@ -44,7 +44,7 @@ test.describe.serial('attendee forms in Spanish', () => {
     originalEvent = (await eventRef().get()).data();
     originalFeatures = (await adminDb().doc('config/features').get()).data();
     originalForm = (await formRef().get()).data() ?? null;
-    await adminDb().doc('config/features').set({ schedule: true, sessionBookmarks: true, sessionMaterials: true }, { merge: true });
+    await adminDb().doc('config/features').set({ schedule: true, sessionBookmarks: true, sessionMaterials: true, feedbackInbox: true, changeRequests: true }, { merge: true });
     await eventRef().set({ contentLanguages: BILINGUAL, historicalDemo: false }, { merge: true });
     await formRef().set({ revision: 1, standard: { organization: { enabled: true, required: true }, photoConsent: { enabled: true, required: false } }, custom: [] });
   });
@@ -242,5 +242,39 @@ test.describe.serial('attendee forms in Spanish', () => {
     await expectStill(page, `shared-schedule-es-${width}`);
     await assertPageFits(page);
     await screenshot(page, `shared-schedule-es-${width}`);
+
+    const footer = page.locator('footer');
+    await pressKey(footer.getByRole('button', { name: 'Enviar comentarios' }));
+    const feedback = page.getByRole('dialog', { name: 'Envía tus comentarios' });
+    await expect(feedback.getByLabel('Mensaje')).toBeFocused();
+    await pressKey(feedback.getByRole('button', { name: 'Enviar comentarios' }));
+    await expect(feedback.getByText('Escribe un mensaje.')).toBeVisible();
+    await expect(feedback.getByLabel('Mensaje')).toBeFocused();
+    await screenshot(page, `feedback-es-${width}`);
+    await page.keyboard.type('Falta el mapa.');
+    await page.keyboard.press('Escape');
+    await expect(feedback.getByText('¿Descartar tu borrador?')).toBeVisible();
+    await expect(feedback.getByRole('button', { name: 'Seguir escribiendo' })).toBeFocused();
+    await screenshot(page, `feedback-es-${width}-draft`);
+    await pressKey(feedback.getByRole('button', { name: 'Descartar borrador' }));
+    await expect(feedback).toHaveCount(0);
+
+    await pressKey(footer.getByRole('button', { name: 'Pedir un cambio' }));
+    const change = page.getByRole('dialog', { name: 'Pide un cambio' });
+    await expect(change.getByLabel('¿Qué hay que cambiar?')).toBeFocused();
+    await page.keyboard.type(`El mapa está al revés ${stamp}`);
+    await screenshot(page, `change-request-es-${width}`);
+    await pressKey(change.getByRole('button', { name: /Enviar solicitud/ }));
+    await expect(page.getByText('Recibimos tu solicitud. El equipo del evento la leerá.')).toBeVisible();
+
+    await page.goto('/profile/change-requests?lang=es');
+    await expect(page.getByText(`El mapa está al revés ${stamp}`)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Tus solicitudes de cambio' })).toBeVisible();
+    await expect(page).toHaveTitle(/^Tus solicitudes de cambio/);
+    await expectStill(page, `change-requests-es-${width}`);
+    await assertPageFits(page);
+    await screenshot(page, `change-requests-es-${width}`);
+    await pressKey(page.getByRole('button', { name: /Actualizar/ }));
+    await expect(page.getByText('Estado: Recibida')).toBeVisible();
   });
 });

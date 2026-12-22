@@ -3,9 +3,13 @@ import { MAX_SCREENSHOTS, MIB, screenshotTotalMib } from '../screenshotPolicy.mj
 
 const ACCEPT = 'image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp';
 
+// The admin and the console write English; the public site passes its own
+// `text`. An error is [English, Spanish], so it follows a language switch.
+const english = (words) => words;
+
 export function useScreenshotFiles(mib) {
   const nextId = useRef(0);
-  const [selection, setSelection] = useState({ files: [], error: '' });
+  const [selection, setSelection] = useState({ files: [], error: null });
   const totalMib = screenshotTotalMib(mib);
 
   function add(files) {
@@ -16,11 +20,11 @@ export function useScreenshotFiles(mib) {
       const combined = [...current, ...eligible];
       const files = combined.slice(0, MAX_SCREENSHOTS);
       if (files.reduce((total, { file }) => total + file.size, 0) > totalMib * MIB) {
-        return { files: current, error: `Choose screenshots up to ${totalMib} MiB in total.` };
+        return { files: current, error: [`Choose screenshots up to ${totalMib} MiB in total.`, `Elige capturas de hasta ${totalMib} MiB en total.`] };
       }
       const error = eligible.length !== additions.length
-        ? `Choose images up to ${mib} MiB each. Empty files cannot be attached.`
-        : combined.length > MAX_SCREENSHOTS ? 'Choose up to 3 screenshots.' : '';
+        ? [`Choose images up to ${mib} MiB each. Empty files cannot be attached.`, `Elige imágenes de hasta ${mib} MiB cada una. No se pueden adjuntar archivos vacíos.`]
+        : combined.length > MAX_SCREENSHOTS ? ['Choose up to 3 screenshots.', 'Elige hasta 3 capturas.'] : null;
       return { files, error };
     });
   }
@@ -37,12 +41,12 @@ export function useScreenshotFiles(mib) {
 
   return {
     ...selection, mib, totalMib, add, onPaste,
-    remove: (id) => setSelection(({ files }) => ({ files: files.filter((entry) => entry.id !== id), error: '' })),
-    reset: () => setSelection({ files: [], error: '' }),
+    remove: (id) => setSelection(({ files }) => ({ files: files.filter((entry) => entry.id !== id), error: null })),
+    reset: () => setSelection({ files: [], error: null }),
   };
 }
 
-export default function ScreenshotField({ selection, disabled, className, legendClass, inputClass, buttonClass }) {
+export default function ScreenshotField({ selection, disabled, className, legendClass, inputClass, buttonClass, text = english }) {
   const id = useId();
   const input = useRef(null);
   const { files, error, mib, totalMib, add, remove } = selection;
@@ -59,10 +63,13 @@ export default function ScreenshotField({ selection, disabled, className, legend
         if (!disabled) add(event.dataTransfer.files);
       }}
     >
-      <legend className={legendClass}><label htmlFor={id}>Screenshots (optional)</label></legend>
+      <legend className={legendClass}><label htmlFor={id}>{text('Screenshots (optional)', 'Capturas de pantalla (opcional)')}</label></legend>
       <p id={`${id}-help`}>
-        Choose, paste, or drop up to 3 PNG, JPEG, or WebP images here. Up to {mib} MiB each.
-        {totalMib < mib * MAX_SCREENSHOTS ? ` Up to ${totalMib} MiB total.` : ''}
+        {text(
+          `Choose, paste, or drop up to 3 PNG, JPEG, or WebP images here. Up to ${mib} MiB each.`,
+          `Elige, pega o arrastra aquí hasta 3 imágenes PNG, JPEG o WebP. Hasta ${mib} MiB cada una.`,
+        )}
+        {totalMib < mib * MAX_SCREENSHOTS ? text(` Up to ${totalMib} MiB total.`, ` Hasta ${totalMib} MiB en total.`) : ''}
       </p>
       <input
         ref={input}
@@ -78,24 +85,24 @@ export default function ScreenshotField({ selection, disabled, className, legend
         }}
       />
       <p aria-live="polite" aria-atomic="true">
-        {files.length ? `${files.length} of ${MAX_SCREENSHOTS} screenshots selected.` : ''}
+        {files.length ? text(`${files.length} of ${MAX_SCREENSHOTS} screenshots selected.`, `Capturas elegidas: ${files.length} de ${MAX_SCREENSHOTS}.`) : ''}
       </p>
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? <p role="alert">{text(...error)}</p> : null}
       {files.length ? (
-        <ul aria-label="Selected screenshots">
+        <ul aria-label={text('Selected screenshots', 'Capturas elegidas')}>
           {files.map(({ file, id: fileId }, index) => (
             <li key={fileId} style={{ overflowWrap: 'anywhere' }}>
-              <span>{file.name || `Screenshot ${index + 1}`}</span>{' '}
+              <span>{file.name || text(`Screenshot ${index + 1}`, `Captura ${index + 1}`)}</span>{' '}
               <button
                 type="button"
                 className={buttonClass}
-                aria-label={`Remove screenshot ${index + 1}, ${file.name || 'pasted image'}`}
+                aria-label={text(`Remove screenshot ${index + 1}, ${file.name || 'pasted image'}`, `Quitar la captura ${index + 1}, ${file.name || 'imagen pegada'}`)}
                 onClick={() => {
                   remove(fileId);
                   input.current?.focus();
                 }}
               >
-                Remove
+                {text('Remove', 'Quitar')}
               </button>
             </li>
           ))}

@@ -45,6 +45,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { submitFeedback } from '../lib/feedbackApi.js';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { createSubmissionKey } from '../lib/submissionKey.js';
+import { requestRefusalWords } from '../lib/requestSpanish.js';
 import { available, wrapModalTab } from '../lib/modalFocus.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
 import { focusFirstError, SelectField, TextAreaField, TextField } from './forms/publicForm.jsx';
@@ -70,11 +71,13 @@ export const DIALOG_FRAME_CLASS =
 
 /** The server's stored-message limit (functions/src/admin/feedback.cjs). */
 export const MAX_MESSAGE_LENGTH = 4000;
+const LENGTH_LIMIT = MAX_MESSAGE_LENGTH.toLocaleString('en-US');
 
+// Each label is [English, Spanish].
 const CATEGORY_OPTIONS = [
-  { value: 'feedback', label: 'General feedback' },
-  { value: 'bug', label: 'Something is broken' },
-  { value: 'other', label: 'Other' },
+  { value: 'feedback', label: ['General feedback', 'Comentario general'] },
+  { value: 'bug', label: ['Something is broken', 'Algo no funciona'] },
+  { value: 'other', label: ['Other', 'Otro'] },
 ];
 
 export default function FeedbackModal({ onClose }) {
@@ -93,8 +96,9 @@ export default function FeedbackModal({ onClose }) {
   const [category, setCategory] = useState(CATEGORY_OPTIONS[0].value);
   const screenshots = useScreenshotFiles(PUBLIC_SCREENSHOT_MIB);
   const [website, setWebsite] = useState(''); // honeypot
-  const { language } = usePublicLanguage();
+  const { language, text } = usePublicLanguage();
   const [submitting, setSubmitting] = useState(false);
+  // Each message is [English, Spanish], so it follows a language switch.
   const [error, setError] = useState(null);
   const [messageError, setMessageError] = useState(null);
   const [receipt, setReceipt] = useState(null);
@@ -145,7 +149,7 @@ export default function FeedbackModal({ onClose }) {
     const normalizedMessage = message.trim();
     if (!normalizedMessage) {
       // The field says it, and the reader is put in front of the field.
-      setMessageError('Please enter a message.');
+      setMessageError(['Please enter a message.', 'Escribe un mensaje.']);
       // A rejection from the server, if one is still standing, goes now:
       // nothing is being sent, so it would be stating a problem that may
       // already be fixed.
@@ -157,7 +161,10 @@ export default function FeedbackModal({ onClose }) {
       return;
     }
     if (normalizedMessage.length > MAX_MESSAGE_LENGTH) {
-      setMessageError(`Please keep your message to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`);
+      setMessageError([
+        `Please keep your message to ${LENGTH_LIMIT} characters.`,
+        `Tu mensaje puede tener hasta ${LENGTH_LIMIT} caracteres.`,
+      ]);
       setError(null);
       window.setTimeout(() => focusFirstError(formRef.current), 0);
       return;
@@ -199,7 +206,7 @@ export default function FeedbackModal({ onClose }) {
     if (!mountedRef.current) return;
     setSubmitting(false);
     if (!result.ok) {
-      setError(result.error);
+      setError(requestRefusalWords(result.error));
       return;
     }
     // Receipt copy describes the payload that actually completed, never a
@@ -220,7 +227,7 @@ export default function FeedbackModal({ onClose }) {
       <div className="flex flex-col gap-md">
         {!receipt ? (
           <WritingDialogHeading id={titleId} draft={draft} submitting={submitting}>
-            Share feedback
+            {text('Share feedback', 'Envía tus comentarios')}
           </WritingDialogHeading>
         ) : null}
         {receipt ? (
@@ -232,7 +239,7 @@ export default function FeedbackModal({ onClose }) {
               aria-describedby={receiptId}
               className="font-heading text-h3 font-semibold text-text-primary"
             >
-              Thanks for letting us know
+              {text('Thanks for letting us know', 'Gracias por avisarnos')}
             </h2>
             <p id={receiptId} className="font-data text-caption text-text-secondary">
               {/* Receipt-only wording: the backend's confirmation send is
@@ -241,12 +248,12 @@ export default function FeedbackModal({ onClose }) {
                   caller-visible error), so this must never assert that an
                   email was actually delivered — only that the message
                   itself was received. */}
-              We got your feedback.
-              {receipt.email ? ' If you left an email, we’ll try to send a confirmation.' : null}
+              {text('We got your feedback.', 'Recibimos tus comentarios.')}
+              {receipt.email ? text(' If you left an email, we’ll try to send a confirmation.', ' Si dejaste un correo, intentaremos enviarte una confirmación.') : null}
             </p>
             <div>
               <button type="button" className={primaryActionClass} onClick={draft.requestDismissal}>
-                Close
+                {text('Close', 'Cerrar')}
               </button>
             </div>
           </div>
@@ -255,21 +262,21 @@ export default function FeedbackModal({ onClose }) {
             onSubmit={submit} onPaste={submitting ? undefined : screenshots.onPaste}>
             {error ? (
               <p role="alert" className="rounded-brand border-hairline border-danger/40 bg-danger/10 px-sm py-xs font-data text-caption text-danger">
-                {error}
+                {text(...error)}
               </p>
             ) : null}
 
             <SelectField
-              label="What is this about?"
+              label={text('What is this about?', '¿Sobre qué es?')}
               value={category}
               onChange={(next) => {
                 if (submissionStateRef.current === 'idle') setCategory(next);
               }}
-              options={CATEGORY_OPTIONS}
+              options={CATEGORY_OPTIONS.map(({ value, label }) => ({ value, label: text(...label) }))}
               disabled={submitting}
             />
             <TextAreaField
-              label="Message"
+              label={text('Message', 'Mensaje')}
               value={message}
               // THE MARK COMES OFF WHEN THE ANSWER ARRIVES. The field held
               // `aria-invalid` and its message while the reader typed the
@@ -283,20 +290,20 @@ export default function FeedbackModal({ onClose }) {
                   setMessageError(null);
                 }
               }}
-              error={messageError}
-              hint={`Up to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters.`}
+              error={messageError && text(...messageError)}
+              hint={text(`Up to ${LENGTH_LIMIT} characters.`, `Hasta ${LENGTH_LIMIT} caracteres.`)}
               rows={5}
               maxLength={MAX_MESSAGE_LENGTH}
               readOnly={submitting}
             />
             <TextField
-              label="Email (optional)"
+              label={text('Email (optional)', 'Correo electrónico (opcional)')}
               type="email"
               value={email}
               onChange={(next) => {
                 if (submissionStateRef.current === 'idle') setEmail(next);
               }}
-              hint="Leave your email if you’d like a reply."
+              hint={text('Leave your email if you’d like a reply.', 'Deja tu correo si quieres una respuesta.')}
               readOnly={submitting}
             />
             <PublicScreenshotField selection={screenshots} disabled={submitting} />
@@ -322,7 +329,10 @@ export default function FeedbackModal({ onClose }) {
               <LoadingStatus
                 stage={submissionStage}
                 figure="none"
-                label={submitting ? 'Sending your feedback. Keep this window open until we confirm it was received.' : ''}
+                label={submitting ? text(
+                  'Sending your feedback. Keep this window open until we confirm it was received.',
+                  'Enviando tus comentarios. Deja esta ventana abierta hasta que confirmemos que los recibimos.',
+                ) : ''}
               />
             </div>
 
@@ -333,7 +343,7 @@ export default function FeedbackModal({ onClose }) {
                 aria-disabled={submitting || undefined}
                 onClick={draft.requestDismissal}
               >
-                Cancel
+                {text('Cancel', 'Cancelar')}
               </button>
               {/* Keep focus on the action while the request runs. The ref
                   guard refuses duplicate submits from every input path. */}
@@ -344,8 +354,8 @@ export default function FeedbackModal({ onClose }) {
                 aria-busy={submitting || undefined}
               >
                 <span className="public-action-label">
-                  <span aria-hidden={submitting || undefined}>Send feedback</span>
-                  <span aria-hidden={!submitting || undefined}>Sending feedback…</span>
+                  <span aria-hidden={submitting || undefined}>{text('Send feedback', 'Enviar comentarios')}</span>
+                  <span aria-hidden={!submitting || undefined}>{text('Sending feedback…', 'Enviando comentarios…')}</span>
                 </span>
               </button>
             </div>

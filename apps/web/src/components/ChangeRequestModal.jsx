@@ -22,6 +22,8 @@
 // of the form (issue 219).
 import { useEffect, useId, useRef, useState } from 'react';
 import { PublicLink as Link } from './PublicLink.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
+import { requestRefusalWords } from '../lib/requestSpanish.js';
 import { submitChangeRequest } from '../lib/changeRequestApi.js';
 import { createSubmissionKey } from '../lib/submissionKey.js';
 import { markChangeRequestSent } from '../lib/changeRequestMarker.js';
@@ -45,6 +47,7 @@ export const MAX_PAGE_LENGTH = 200;
  */
 export default function ChangeRequestModal({ onClose, user, initialPage = '' }) {
   const titleId = useId();
+  const { text } = usePublicLanguage();
   const [submissionKey] = useState(createSubmissionKey);
   const submissionStateRef = useRef('idle');
 
@@ -53,6 +56,7 @@ export default function ChangeRequestModal({ onClose, user, initialPage = '' }) 
   const [page, setPage] = useState(initialPageValue);
   const screenshots = useScreenshotFiles(SIGNED_IN_SCREENSHOT_MIB);
   const [submitting, setSubmitting] = useState(false);
+  // Each message is [English, Spanish], so it follows a language switch.
   const [error, setError] = useState(null);
   const [messageError, setMessageError] = useState(null);
   const [sent, setSent] = useState(false);
@@ -83,7 +87,7 @@ export default function ChangeRequestModal({ onClose, user, initialPage = '' }) 
     event.preventDefault();
     if (submissionStateRef.current !== 'idle' || draft.confirming) return;
     if (!message.trim()) {
-      setMessageError('Say what should change.');
+      setMessageError(['Say what should change.', 'Escribe qué hay que cambiar.']);
       setError(null);
       // After the render that marks the field. The submit control stays
       // enabled: a dead control announces nothing.
@@ -109,7 +113,7 @@ export default function ChangeRequestModal({ onClose, user, initialPage = '' }) 
     submissionStateRef.current = result.ok ? 'sent' : 'idle';
     setSubmitting(false);
     if (!result.ok) {
-      setError(result.error);
+      setError(requestRefusalWords(result.error));
       return;
     }
     markChangeRequestSent(user?.uid);
@@ -128,29 +132,29 @@ export default function ChangeRequestModal({ onClose, user, initialPage = '' }) 
       <div className="flex flex-col gap-md">
         {!sent ? (
           <WritingDialogHeading id={titleId} draft={draft} submitting={submitting}>
-            Request a change
+            {text('Request a change', 'Pide un cambio')}
           </WritingDialogHeading>
         ) : null}
         {sent ? (
           <div className="public-writing-dialog__receipt flex flex-col gap-md">
             <h2 id={titleId} className="font-heading text-h3 font-semibold text-text-primary">
-              Request sent
+              {text('Request sent', 'Solicitud enviada')}
             </h2>
             <p role="status" className="font-data text-caption text-text-secondary">
-              We got your request. The event team will read it.
+              {text('We got your request. The event team will read it.', 'Recibimos tu solicitud. El equipo del evento la leerá.')}
             </p>
             <p className="font-data text-caption text-text-secondary">
               {/* Issue #330: the reader can follow the request. The dialog
                   closes on the way, so it does not sit over the next page. */}
               <Link to="/profile/change-requests" className="underline" onClick={onClose}>
-                See your change requests
+                {text('See your change requests', 'Ver tus solicitudes de cambio')}
               </Link>
             </p>
             <div>
               {/* The send control is gone, so focus moves to the one
                   control left rather than dropping to the page. */}
               <button type="button" className={primaryActionClass} onClick={draft.requestDismissal} autoFocus>
-                Close
+                {text('Close', 'Cerrar')}
               </button>
             </div>
           </div>
@@ -159,20 +163,20 @@ export default function ChangeRequestModal({ onClose, user, initialPage = '' }) 
             onPaste={submitting ? undefined : screenshots.onPaste} noValidate>
             {error ? (
               <p role="alert" className="rounded-brand border-hairline border-danger/40 bg-danger/10 px-sm py-xs font-data text-caption text-danger">
-                {error}
+                {text(...error)}
               </p>
             ) : null}
 
             <TextAreaField
-              label="What should change?"
+              label={text('What should change?', '¿Qué hay que cambiar?')}
               value={message}
               onChange={(next) => {
                 if (submissionStateRef.current !== 'idle') return;
                 setMessage(next);
                 if (messageError && next.trim()) setMessageError(null);
               }}
-              error={messageError}
-              hint="Only the event team reads your request. It is stored with your sign-in address."
+              error={messageError && text(...messageError)}
+              hint={text('Only the event team reads your request. It is stored with your sign-in address.', 'Solo el equipo del evento lee tu solicitud. Se guarda con el correo de tu inicio de sesión.')}
               rows={5}
               maxLength={MAX_MESSAGE_LENGTH}
               readOnly={submitting}
@@ -180,20 +184,20 @@ export default function ChangeRequestModal({ onClose, user, initialPage = '' }) 
               autoFocus
             />
             <TextField
-              label="Page (optional)"
+              label={text('Page (optional)', 'Página (opcional)')}
               value={page}
               onChange={(next) => {
                 if (submissionStateRef.current === 'idle') setPage(next);
               }}
               maxLength={MAX_PAGE_LENGTH}
-              hint="The page the change is about."
+              hint={text('The page the change is about.', 'La página que hay que cambiar.')}
               readOnly={submitting}
             />
             <PublicScreenshotField selection={screenshots} disabled={submitting} />
 
             <div className="flex flex-wrap justify-end gap-xs">
               <button type="button" className={secondaryActionClass} aria-disabled={submitting || undefined} onClick={draft.requestDismissal}>
-                Cancel
+                {text('Cancel', 'Cancelar')}
               </button>
               {/* State the busy action immediately. The control keeps focus
                   while the request runs; submit() refuses a second press. */}
@@ -203,7 +207,7 @@ export default function ChangeRequestModal({ onClose, user, initialPage = '' }) 
                 aria-disabled={submitting || undefined}
                 aria-busy={submitting || undefined}
               >
-                <BusyLabel busy={submitting} pending="Sending your request…">Send request</BusyLabel>
+                <BusyLabel busy={submitting} pending={text('Sending your request…', 'Enviando tu solicitud…')}>{text('Send request', 'Enviar solicitud')}</BusyLabel>
               </button>
             </div>
           </form>

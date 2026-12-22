@@ -22,6 +22,7 @@ vi.mock('../contexts/EventConfigContext.jsx', () => ({
 
 vi.mock('../components/SignInPanel.jsx', () => ({ default: () => <p>Sign-in panel</p> }));
 
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import MyChangeRequests, { statusWord } from './MyChangeRequests.jsx';
 
 const USER = { uid: 'uid-ada', emailVerified: true, getIdToken: async () => 'id-token' };
@@ -54,10 +55,10 @@ const OPEN = {
   outcome: null,
 };
 
-function renderPage() {
+function renderPage(language = englishLanguage) {
   return render(
     <MemoryRouter initialEntries={['/profile/change-requests']}>
-      <MyChangeRequests />
+      <LanguageContext.Provider value={language}><MyChangeRequests /></LanguageContext.Provider>
     </MemoryRouter>,
   );
 }
@@ -191,8 +192,38 @@ describe('MyChangeRequests', () => {
   });
 
   it('names each status in plain words', () => {
-    expect(['new', 'in_progress', 'done', 'declined', 'other'].map((status) => statusWord(status))).toEqual(
+    expect(['new', 'in_progress', 'done', 'declined', 'other'].map((status) => statusWord(status)[0])).toEqual(
       ['Received', 'In progress', 'Done', 'Not planned', 'Received'],
     );
+  });
+});
+
+const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
+
+describe('MyChangeRequests in Spanish', () => {
+  it('reads in Spanish, and keeps the words that people wrote', async () => {
+    listMock.mockResolvedValueOnce({ ok: true, requests: [OPEN, DONE] });
+    renderPage(SPANISH);
+    await flush();
+    expect(screen.getByRole('heading', { level: 1, name: 'Tus solicitudes de cambio' })).toBeInTheDocument();
+    expect(item('Add the parking map.')).toHaveTextContent('Estado: Recibida');
+    expect(item('Add the parking map.')).toHaveTextContent(/Historial.*Recibida.*No prevista.*Reabierta/);
+    expect(item('wrong')).toHaveTextContent('Estado: Hecha');
+    expect(item('wrong')).toHaveTextContent('Página: /travel');
+    expect(screen.getByText('Respuesta del equipo del evento')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver el resultado' })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Request|Status|Reply|History|Received|Only you/);
+  });
+
+  it('says in Spanish that there is no request, how to send one and why a list did not load', async () => {
+    listMock.mockResolvedValueOnce({ ok: true, requests: [] });
+    renderPage(SPANISH);
+    await flush();
+    expect(screen.getByText('No enviaste ninguna solicitud de cambio.')).toBeInTheDocument();
+    expect(screen.getByText('Para enviar una, elige Pedir un cambio al pie de cualquier página.')).toBeInTheDocument();
+    listMock.mockResolvedValueOnce({ ok: false, error: 'Your change requests could not be loaded. Try again.' });
+    fireEvent.click(screen.getByRole('button', { name: /Actualizar/ }));
+    await flush();
+    expect(screen.getByRole('alert')).toHaveTextContent('No se pudieron cargar tus solicitudes de cambio. Inténtalo de nuevo.');
   });
 });
