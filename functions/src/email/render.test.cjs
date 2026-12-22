@@ -115,7 +115,7 @@ test('every _html token in shipped templates resolves through the resolver map',
   const fs = require('node:fs');
   const path = require('node:path');
   const dir = path.join(__dirname, 'templates');
-  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.cjs') && f !== 'layout.cjs') : [];
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.cjs') && !f.endsWith('.test.cjs') && f !== 'layout.cjs') : [];
   for (const file of files) {
     const tpl = require(path.join(dir, file));
     for (const body of [tpl.subject, tpl.html, tpl.text]) {

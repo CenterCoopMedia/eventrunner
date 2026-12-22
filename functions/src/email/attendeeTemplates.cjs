@@ -25,8 +25,10 @@ function changeNotice(subject, lead) {
 }
 
 /** The Spanish form of ./templates/eventNotice.cjs. */
-function eventNotice(subject, lead, cancel) {
-  return spanish({
+function eventNotice(subject, lead, cancel, notice) {
+  return {
+    notice: { join: 'Participar en línea', page: 'Página del evento', cancel: 'Cancelar mi inscripción', ...notice },
+    ...spanish({
     subject,
     html: [
       `<p>${lead.replace('{{event_title}}', '<a href="{{event_url}}">{{event_title}}</a>')}</p>`,
@@ -41,7 +43,8 @@ function eventNotice(subject, lead, cancel) {
       'Página del evento: {{event_url}}', '',
       `{{#if join_url}}Participa en línea: {{join_url}}\n\n{{/if}}{{#if join_notes}}{{join_notes}}\n\n{{/if}}${cancel} cancela esta inscripción: {{cancel_url}}`,
     ],
-  });
+    }),
+  };
 }
 
 const SPANISH = {
@@ -224,9 +227,13 @@ const SPANISH = {
       'Consulta tus entradas: {{cta_url}}',
     ],
   }),
-  'event.signup_confirmation': eventNotice('Tienes tu lugar: {{event_title}}', 'Tienes tu lugar en {{event_title}}.', 'Si no puedes asistir, o si no te inscribiste,'),
-  'event.reminder': eventNotice('Recordatorio: {{event_title}}', '{{event_title}} empieza {{event_start}}.', 'Si no puedes asistir,'),
-  'event.changed': eventNotice('Cambios: {{event_title}}', 'Cambiaron los datos de {{event_title}}. Este correo tiene los actuales, y el archivo de calendario reemplaza al anterior.', 'Si ya no puedes asistir,'),
+  'event.signup_confirmation': eventNotice('Tienes tu lugar: {{event_title}}', 'Tienes tu lugar en {{event_title}}.', 'Si no puedes asistir, o si no te inscribiste,', { kicker: 'Tienes tu lugar en', lead: 'Tienes tu lugar.' }),
+  'event.reminder': eventNotice('Recordatorio: {{event_title}}', '{{event_title}} empieza {{event_start}}.', 'Si no puedes asistir,', { kicker: 'Empieza {{event_start}}', lead: 'Empieza {{event_start}}.' }),
+  'event.changed': eventNotice('Cambios: {{event_title}}', 'Cambiaron los datos de {{event_title}}. Este correo tiene los actuales, y el archivo de calendario reemplaza al anterior.', 'Si ya no puedes asistir,', {
+    kicker: 'Cambiaron los datos',
+    lead: 'Cambiaron los datos. Este correo tiene los actuales, y el archivo de calendario reemplaza al anterior.',
+    leadInTicket: true,
+  }),
   'event.cancelled': spanish({
     subject: 'Cancelado: {{event_title}}',
     html: [
