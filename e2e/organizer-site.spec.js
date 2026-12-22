@@ -173,7 +173,7 @@ test.describe.serial('an organization site', () => {
           await name.fill('Bo');
           await page.getByLabel('Email').fill('bo@example.org');
           await page.getByRole('button', { name: 'Email me again' }).press('Enter');
-          await expect(page.locator('.organizer-signup').getByRole('status')).toHaveText('This event is full. If you already have a place, look for the link in your email.', { timeout: 30_000 });
+          await expect(page.locator('.organizer-signup').getByRole('status')).toHaveText('This event is full. If this address has a place, we are sending the email again. It can take a few minutes.', { timeout: 30_000 });
           await evidence('full');
           expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
           return;

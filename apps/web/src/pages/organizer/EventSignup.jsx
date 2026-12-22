@@ -25,7 +25,7 @@ import { createSubmissionKey } from '../../lib/submissionKey.js';
 const MAX_NAME_LENGTH = 120;
 const EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
-const MESSAGE_CLASS = 'col-start-1 row-start-1 rounded-brand border-hairline px-sm py-xs text-body';
+const MESSAGE_CLASS = 'col-start-1 row-start-1 self-start rounded-brand border-hairline px-sm py-xs text-body';
 const QUIET_CLASS = `${MESSAGE_CLASS} border-border bg-surface-alt text-text-primary`;
 const ALERT_CLASS = `${MESSAGE_CLASS} border-danger/40 bg-danger/10 text-danger`;
 
@@ -62,10 +62,12 @@ export default function EventSignup({ id: eventId, event }) {
 
   const online = event.format !== 'in_person';
   const failures = {
-    'event-full': text('This event is full. If you already have a place, look for the link in your email.', 'Este evento está completo. Si ya tienes un lugar, busca el enlace en tu correo.'),
+    'event-full': text('This event is full. If this address has a place, we are sending the email again. It can take a few minutes.', 'Este evento está completo. Si esta dirección tiene un lugar, te enviamos el correo otra vez. Puede tardar unos minutos.'),
     'signup-closed': text('Sign-up for this event is closed.', 'La inscripción a este evento está cerrada.'),
     'not-found': text('This event does not take sign-ups now.', 'Este evento no acepta inscripciones ahora.'),
     'rate-limited': text('Too many sign-ups came from this address or network. Try again later.', 'Llegaron demasiadas inscripciones desde esta dirección o red. Inténtalo más tarde.'),
+    // Five for one event (ADDRESS_LIMIT in functions/src/events/signup.cjs).
+    'address-limited': text('This address reached its limit of 5 requests in 24 hours, so we sent no email. Look for an earlier one, or try again tomorrow.', 'Esta dirección llegó a su límite de 5 solicitudes en 24 horas y no enviamos ningún correo. Busca uno anterior o inténtalo mañana.'),
     // The bot check refused this browser (withAppCheckGate in functions/src/auth/otp.cjs).
     unauthorized: text('We could not check that a person sent this form. Reload the page, or use another browser.', 'No pudimos comprobar que una persona envió este formulario. Vuelve a cargar la página o usa otro navegador.'),
     unconfirmed: text('We could not confirm your sign-up. Check your connection and try again. You will not be signed up twice.', 'No pudimos confirmar tu inscripción. Comprueba tu conexión e inténtalo de nuevo. No quedarás inscrito dos veces.'),
@@ -163,12 +165,12 @@ export default function EventSignup({ id: eventId, event }) {
           {/* Both labels share a cell, so the button keeps its width. */}
           <span className="grid">
             <span aria-hidden={sending ? 'true' : undefined} className={`col-start-1 row-start-1 ${sending ? 'invisible' : ''}`}>{button}</span>
-            {sending ? <span className="col-start-1 row-start-1">{text('Signing you up…', 'Enviando tu inscripción…')}</span> : null}
+            {sending ? <span className="col-start-1 row-start-1">{full ? text('Sending your request…', 'Enviando tu solicitud…') : text('Signing you up…', 'Enviando tu inscripción…')}</span> : null}
           </span>
         </button>
         <div className="grid">
-          {/* The room of the usual answer: two lines on a phone. Only a longer failure moves the page. */}
-          <p aria-hidden="true" className={`invisible ${QUIET_CLASS}`}>{failures['event-full']}</p>
+          {/* The room of the longest answer to "Email me again". Only a longer failure moves the page. */}
+          <p aria-hidden="true" className={`invisible ${QUIET_CLASS}`}>{failures['address-limited']}</p>
           {/* "Full" is the expected answer to a person who asks for the email again. */}
           {failure && failure.code !== 'event-full' ? <p role="alert" className={ALERT_CLASS}>{failure.message}</p>
             : failure || full ? <p role="status" className={QUIET_CLASS}>{failure ? failure.message : fullNotice}</p> : null}
