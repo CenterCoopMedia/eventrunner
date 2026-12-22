@@ -131,6 +131,21 @@ test('recording an opt-out also ends a link that waits, so a confirmation at tha
   assert.deepEqual([site.person(), site.suppressed()], [undefined, true]);
 });
 
+test('a provider report of an old opt-out, late or twice, changes nothing the person asked for since', async () => {
+  const site = setup();
+  await site.join();
+  const report = () => recordSuppression({ db: site.db, id: suppressionIdFor(ADA), via: 'provider', at: NOW + 1000 });
+  await report();
+  assert.deepEqual([site.person(), site.suppressed()], [undefined, true]);
+  site.at(NOW + 2000);
+  await site.ask({ submissionKey: 'key-00000002' });
+  await report();
+  assert.equal(site.suppressed(), true);
+  assert.equal((await site.open('POST', site.link())).statusCode, 200);
+  await report();
+  assert.deepEqual([site.person().email, site.suppressed()], [ADA, false]);
+});
+
 test('a new address, a person on the list and a person who unsubscribed get the same answer and the same email', async () => {
   const site = setup();
   await site.join('on@example.org', 'key-00000001');
