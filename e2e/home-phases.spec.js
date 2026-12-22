@@ -1,4 +1,5 @@
-// The home page before, during and after the event (#1731), at phone and
+// The home page before, during and after the event (#1731), with the countdown
+// at an organizer's deadline before it (#1739), at phone and
 // desktop width in light and dark. The settings are in the built snapshot and
 // the live document alike, as they are on a published site, so the layout
 // must not move on load.
@@ -24,6 +25,7 @@ const PHASES = {
 const HOME_PAGE = {
   liveUrl: 'https://video.example.org/live', recapUrl: '/schedule',
   recapLabel: 'Watch the recordings', nextDates: 'October 13–15, 2027',
+  deadline: { label: 'Early-bird price ends', at: `${dayAt(9).date}T23:59:00Z` },
 };
 const LINES = {
   during: 'Happening now',
@@ -73,6 +75,7 @@ for (const [phase, offsets] of Object.entries(PHASES)) {
       for (const [when, line] of Object.entries(LINES)) {
         await expect(hero.getByText(line, { exact: true })).toHaveCount(when === phase ? 1 : 0);
       }
+      await expect(page.getByRole('heading', { name: 'Early-bird price ends' })).toHaveCount(phase === 'before' ? 1 : 0);
       if (phase === 'during') await expect(live).toBeInViewport();
       if (phase === 'after') await expect(recap).toBeInViewport();
       await page.evaluate(() => globalThis.document.fonts.ready.then(() => null));
