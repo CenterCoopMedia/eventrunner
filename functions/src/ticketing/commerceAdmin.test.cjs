@@ -407,6 +407,18 @@ test('a check-in before the event counts for its first day', async () => {
   assert.equal((await call(checkInAt(db, '2027-05-14T13:00:00Z'), SCAN)).body.result, 'checked_in');
 });
 
+test('a main day and an evening event on one date are two event days', async () => {
+  const days = [{ id: 'main', date: '2027-05-13', startTime: '08:30', endTime: '17:00' },
+    { id: 'evening', date: '2027-05-13', startTime: '17:30', endTime: '19:30' }, { id: 'two', date: '2027-05-14', startTime: '09:00', endTime: '17:00' }];
+  const db = dbFor({ 'config/event': { ...EVENT_DAYS, days } });
+  const results = [];
+  // New York: 8 AM, 4:59 PM, 5:10 PM before the evening starts, 7 PM, and 8 AM on day two, before its start.
+  for (const instant of ['2027-05-13T12:00:00Z', '2027-05-13T20:59:00Z', '2027-05-13T21:10:00Z', '2027-05-13T23:00:00Z', '2027-05-14T12:00:00Z']) {
+    results.push((await call(checkInAt(db, instant), SCAN)).body.result);
+  }
+  assert.deepEqual(results, ['checked_in', 'already_checked_in', 'checked_in', 'already_checked_in', 'checked_in']);
+});
+
 test('a ticket checked in before arrivals were listed keeps its arrival', async () => {
   const old = { ...ticket, checkedInAt: new Date('2027-05-13T13:00:00Z'), checkedInByUid: 'staff' };
   const db = dbFor({ 'config/event': EVENT_DAYS, 'tickets/ticket-1': old });

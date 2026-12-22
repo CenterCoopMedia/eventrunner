@@ -26,21 +26,27 @@ function arrivalPatch(arrivals) {
 }
 
 /**
- * The event day a moment belongs to: the latest event day that has begun, or
- * the first day before the event. So a one-day event admits a ticket once,
- * also after midnight or when a badge is collected the evening before. An
- * event without dates uses the calendar date.
+ * The event day a moment belongs to, named by the local time the day opens:
+ * the latest day that has opened, or the first day before the event. So a
+ * one-day event admits a ticket once, also after midnight or when a badge is
+ * collected the evening before.
+ *
+ * A day opens at midnight, not at its start time, because people arrive
+ * before the start. A second day on one date (a main day and an evening
+ * event, #1994) opens when the day before it ends. An event without days
+ * uses the calendar date.
  *
  * @param {Date} at
- * @param {{ timezone?: string, days?: Array<{ date?: string }> }} [event] config/event
- * @returns {string} YYYY-MM-DD
+ * @param {{ timezone?: string, days?: Array<{ date?: string, endTime?: string }> }} [event] config/event, days in time order
+ * @returns {string} YYYY-MM-DD, or YYYY-MM-DDTHH:MM for a second day on a date
  */
 function arrivalDay(at, event) {
   const instant = at.toISOString();
   // A time zone nobody can read must not stop the door.
-  const { date } = splitEventDateTime(instant, event?.timezone) ?? splitEventDateTime(instant, 'UTC');
-  const days = (Array.isArray(event?.days) ? event.days : []).map((day) => day?.date).filter(Boolean).sort();
-  return days.filter((day) => day <= date).at(-1) ?? days[0] ?? date;
+  const local = splitEventDateTime(instant, event?.timezone) ?? splitEventDateTime(instant, 'UTC');
+  const days = (Array.isArray(event?.days) ? event.days : []).filter((day) => day?.date);
+  const opens = days.map((day, i) => (days[i - 1]?.date === day.date ? `${day.date}T${days[i - 1].endTime}` : day.date));
+  return opens.filter((open) => open <= `${local.date}T${local.time}`).at(-1) ?? opens[0] ?? local.date;
 }
 
 /** A stored moment, whether Firestore returned a Timestamp, a Date or text. */
