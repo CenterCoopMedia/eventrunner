@@ -24,7 +24,7 @@
 const { ConsoleError } = require('./http.cjs');
 const { confirmationVersion } = require('./confirmation.cjs');
 const { requireMemberOrOperator, toIso, toMillis, validOrgId } = require('./access.cjs');
-const { emptyAnswers, withDefaults } = require('./answers.cjs');
+const { emptyAnswers, requestTitle, withDefaults } = require('./answers.cjs');
 const { RETRY_STATUSES, buildForClient, readBuild } = require('./buildState.cjs');
 const { checkAnswers } = require('./checks.cjs');
 const { connectionsForClient } = require('./connectionState.cjs');
@@ -39,7 +39,7 @@ const CLOSED = CONSOLE_REQUEST_GROUPS.closed;
 /** The refusal for a change to a site the hosting team archived. */
 const ARCHIVED_MESSAGE = 'This site is archived. Ask the hosting team to restore it.';
 const WITHDRAWABLE = CONSOLE_REQUEST_GROUPS.editable;
-const STEP_IDS = Object.freeze(['organization', 'event', 'webAddress', 'team', 'tickets', 'email', 'review', 'agreement']);
+const STEP_IDS = Object.freeze(['site', 'organization', 'event', 'organizer', 'webAddress', 'team', 'tickets', 'email', 'review', 'agreement']);
 
 const NOT_FOUND = 'We could not find that request.';
 
@@ -225,7 +225,7 @@ async function listApplications({ db, now = Date.now }, { body, user }) {
     return {
       id: doc.id,
       status: data.status,
-      eventName: answers.event.name,
+      eventName: requestTitle(answers),
       address: answers.webAddress.name ? siteAddress(answers.webAddress.name) : null,
       createdAt: toIso(data.createdAt),
       updatedAt: toIso(data.updatedAt),

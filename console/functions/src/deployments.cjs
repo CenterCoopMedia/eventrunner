@@ -1,5 +1,6 @@
 'use strict';
 
+const { requestTitle } = require('./answers.cjs');
 const { ConsoleError } = require('./http.cjs');
 const { confirmationVersion, requireConfirmation } = require('./confirmation.cjs');
 const { toIso, toMillis } = require('./access.cjs');
@@ -42,7 +43,7 @@ async function listDeployments({ db, now = Date.now, deployments }, { user }) {
     const recent = runs.runs.filter((run) => run.clients.includes(environment));
     const current = recent.find(active) || recent[0] || null;
     return {
-      id: doc.id, eventName: reviewedAnswers(app)?.event?.name || siteNameOf(app) || doc.id,
+      id: doc.id, eventName: requestTitle(reviewedAnswers(app)) || siteNameOf(app) || doc.id,
       confirmationVersion: confirmationVersion(doc),
       status: app.status, environment: environment || null, build: records.has(doc.id) ? readableBuild(build) : null,
       canRetry: canRetryBuild(app, build, now()), canStop: Boolean(runId(build, deployments.repository) &&

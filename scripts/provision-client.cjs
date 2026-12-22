@@ -54,6 +54,7 @@ const { GITHUB_HEADERS, installationToken } = require('../console/functions/src/
 const { retryHttp, transientStatus, transportError } = require('../console/functions/src/retryHttp.cjs');
 const { ACCOUNT_COLLECTION, connectionSecretId, deleteStoredConnection } = require('../console/functions/src/connections.cjs');
 const { PROVIDERS, PROVIDER_NAMES, liveConnection } = require('../console/functions/src/connectionState.cjs');
+const { requestTitle } = require('../console/functions/src/answers.cjs');
 const { senderAddress, toInitAnswers } = require('../console/functions/src/checks.cjs');
 const { siteAddress } = require('../console/functions/src/siteNames.cjs');
 const { internals: { WEBHOOK_EVENTS } } = require('../functions/src/ticketing/providers/stripe.cjs');
@@ -2201,7 +2202,7 @@ async function checkProvisionCapacity({ appId, deps }) {
   const frozen = reviewedAnswers(app);
   const name = siteNameOf(app);
   const ctx = { deps, app, appId, attemptId, recordRef, settings: siteSettings, projectId: siteSettings.projectId,
-    name, domain: siteAddress(name), eventName: frozen?.event?.name || '', steps: [] };
+    name, domain: siteAddress(name), eventName: requestTitle(frozen), steps: [] };
   const [postmark, postmarkDomains, dns, googleChecks, github] = await Promise.all([
     capacityCheck('Postmark servers', () => postmarkCapacity(ctx, settings.postmarkServerLimit)),
     capacityCheck('Postmark sending domains', () => postmarkDomainCapacity(ctx)),
@@ -2325,7 +2326,7 @@ async function provision({ appId, testMode = false, deps }) {
     attemptId,
     testMode,
     name: siteNameOf(app),
-    eventName: frozen?.event?.name || '',
+    eventName: requestTitle(frozen),
     steps: [],
     ownersEmailedAt: previous.exists ? previous.data().ownersEmailedAt || null : null,
     ticketsKey: previous.exists ? previous.data().ticketsKey || null : null,
@@ -2451,7 +2452,7 @@ async function markStopped({ appId, runId, deps }) {
     deps,
     recordRef: db.collection(BUILD_COLLECTION).doc(appId),
     steps,
-    eventName: reviewedAnswers(app)?.event?.name || '',
+    eventName: requestTitle(reviewedAnswers(app)),
   }, last?.state === 'running' ? last : null,
   'The run stopped before it finished. Read the run log.', { runUrl: record.state === 'running' ? record.runUrl : null });
   return 0;
