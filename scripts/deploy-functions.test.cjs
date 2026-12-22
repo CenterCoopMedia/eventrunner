@@ -1307,30 +1307,83 @@ test('a failed recovery deploy retries only the failures it names', async () => 
   ]);
   assert.deepEqual(waits, [105_000, 105_000]);
 });
-test('a deployed function that left the code stops an ordinary deploy before any write', async () => {
-  const { calls, code, errors } = await runDeploy({
-    bootstrap: false,
-    completeInventory: [deployed('existingHttp'), deployed('retiredHttp'), { ...deployed('otherBase'), codebase: 'other' }],
-    localFunctions: [local('existingHttp', false)],
+async function deployWithRemoved({ retireNames, refuse, status = 0 }) {
+  const calls = [];
+  const errors = [];
+  const handed = [];
+  const code = await main({
+    env: { EVENT_FIREBASE_PROJECT_ID: PROJECT, EVENT_BOOTSTRAP: 'false', EVENT_RETIRE_FUNCTIONS: retireNames },
+    log: { log() {}, error: (line) => errors.push(line) },
+    verifyCompleteInventory: async () => [deployed('existingHttp'), deployed('retiredHttp'), { ...deployed('otherBase'), codebase: 'other' }],
+    discoverFunctions: async () => [local('existingHttp', false)],
+    run: (args, { keep }) => { calls.push({ args, keep }); return { status }; },
+    refuse,
+    retire: async ({ names, codebase }) => { handed.push({ names, codebase, deploys: calls.length }); return 7; },
   });
-  assert.equal(code, 1);
-  assert.deepEqual(calls, []);
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /^deploy-functions: 1 deployed function\(s\) are no longer in the code: retiredHttp\(us-central1\)\. /);
-  assert.match(errors[0], /Delete them on this project first \(issue 1863\); nothing else was deployed\.$/);
+  return { calls, code, errors, handed };
+}
+
+test('a deployed function that left the code is kept by the deploy, and handed over after the deploy is verified', async () => {
+  for (const [retireNames, names] of [[undefined, []], ['', []], ['retiredHttp', ['retiredHttp']]]) {
+    const { calls, code, handed } = await deployWithRemoved({ retireNames, refuse: () => null });
+    assert.equal(code, 7);
+    assert.deepEqual(calls, [{ args: FULL_DEPLOY, keep: ['retiredHttp(us-central1)'] }]);
+    assert.deepEqual(handed, [{ names, codebase: 'default', deploys: 1 }]);
+  }
 });
 
-test('a removed export stops the deploy before the forced retry-policy deploy', async () => {
+test('a refused retirement stops the run before it deploys or deletes', async () => {
+  const { calls, code, errors, handed } = await deployWithRemoved({ retireNames: 'existingHttp' });
+  assert.equal(code, 1);
+  assert.deepEqual([calls, handed], [[], []]);
+  assert.deepEqual(errors, ['deploy-functions: refusing retire_functions: still in the code: existingHttp. No function was deployed or deleted.']);
+});
+
+test('a failed deploy retires nothing', async () => {
+  const { code, handed } = await deployWithRemoved({ retireNames: 'retiredHttp', refuse: () => null, status: 1 });
+  assert.equal(code, 1);
+  assert.deepEqual(handed, []);
+});
+
+test('a forced retry-policy deploy never asks to keep a removed function', async () => {
   const { calls, code } = await runDeploy({
     bootstrap: false,
     completeInventory: [deployed('existingHttp'), deployed('retiredHttp')],
     localFunctions: [local('existingHttp', false), local('newRetry', true)],
   });
-  assert.equal(code, 1);
-  assert.deepEqual(calls, []);
+  assert.equal(code, 0);
+  assertNoBareForce(calls);
+  assert.deepEqual(calls.map(({ args, options }) => [args.includes('--force'), options.keep]), [
+    [true, undefined], [false, ['retiredHttp(us-central1)']],
+  ]);
 });
 
-test('the Console codebase deploys with its own selectors and checks removed exports in its own codebase', async () => {
+// The answer reaches into the pinned CLI, so this runs the CLI's own prompt.
+test('the pinned Firebase CLI keeps only the named functions and still refuses any other deletion', async () => {
+  const { createRequire } = require('node:module');
+  const { installKeepRemoved } = require('./lib/firebase-keep-removed.cjs');
+  const firebaseRequire = createRequire(require.resolve('firebase-tools/package.json'));
+  const release = fs.readFileSync(firebaseRequire.resolve('./lib/deploy/functions/release/index.js'), 'utf8');
+  assert.match(release, /const shouldDelete = await prompts\.promptForFunctionDeletion\(fnsToDelete, options\);\s*if \(!shouldDelete\) \{[\s\S]{0,80}changes\.endpointsToDelete = \[\];/);
+  const prompts = firebaseRequire('./lib/deploy/functions/prompts.js');
+  const ask = (functions, options = {}) => prompts.promptForFunctionDeletion(functions, { nonInteractive: true, ...options });
+  const refused = /deletion cannot proceed in non-interactive mode/;
+
+  await assert.rejects(ask([deployed('retiredHttp')]), refused);
+  const restore = installKeepRemoved(firebaseRequire, ['retiredHttp(us-central1)']);
+  try {
+    assert.equal(await ask([deployed('retiredHttp')]), false);
+    // The same name in another region is a function that moved, not a removed one.
+    await assert.rejects(ask([deployed('retiredHttp', 'us-east1')]), refused);
+    await assert.rejects(ask([deployed('retiredHttp'), deployed('other')]), refused);
+    assert.equal(await ask([]), true);
+  } finally {
+    restore();
+  }
+  await assert.rejects(ask([deployed('retiredHttp')]), refused);
+});
+
+test('the Console codebase deploys with its own selectors and keeps removed exports of its own codebase', async () => {
   const readConfig = () => [{ codebase: 'console', source: 'functions' }];
   const consoleDeployed = (id) => ({ ...deployed(id), codebase: 'console' });
   const ok = await runDeploy({
@@ -1360,11 +1413,12 @@ test('the Console codebase deploys with its own selectors and checks removed exp
   const removed = await runDeploy({
     bootstrap: false, readConfig,
     completeInventory: [consoleDeployed('listOrganizations'), consoleDeployed('retiredConsole')],
+    deployedInventory: [consoleDeployed('listOrganizations'), consoleDeployed('retiredConsole')],
     localFunctions: [local('listOrganizations', false)],
   });
-  assert.equal(removed.code, 1);
-  assert.deepEqual(removed.calls, []);
-  assert.match(removed.errors[0], /retiredConsole\(us-central1\)/);
+  assert.equal(removed.code, 0, removed.errors.join('\n'));
+  assert.deepEqual(removed.calls.map(({ options }) => options.keep), [['retiredConsole(us-central1)']]);
+  assert.match(removed.messages.join('\n'), /retiredConsole\(us-central1\) still runs its old code/);
 });
 
 test('the Console firebase.json is a single codebase this script accepts', () => {
@@ -1373,16 +1427,17 @@ test('the Console firebase.json is a single codebase this script accepts', () =>
   assert.equal(codebase.codebase, 'console');
 });
 
-test('every CLI child gets the concurrency cap, forced or not', async () => {
+test('every CLI child gets the concurrency cap, and only the names it was given to keep', async () => {
   const envs = [];
   const run = createDeployRunner({
     now: () => 0,
     wait: async () => {},
     spawn: (executable, argv, options) => { envs.push(options.env); return { status: 0 }; },
   });
-  await run(FULL_DEPLOY, { stdio: 'inherit' });
+  await run(FULL_DEPLOY, { stdio: 'inherit', keep: ['old(us-central1)', 'older(us-central1)'] });
   await run([...SCOPED_DEPLOY('newRetry'), '--force'], { stdio: 'inherit' });
   assert.deepEqual(envs.map((env) => env.DEPLOY_FUNCTIONS_CONCURRENCY), ['10', '10']);
+  assert.deepEqual(envs.map((env) => env.DEPLOY_FUNCTIONS_KEEP), ['old(us-central1),older(us-central1)', '']);
 });
 
 // The cap reaches into the pinned CLI, so this test fails when firebase-tools

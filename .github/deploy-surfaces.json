@@ -7,6 +7,7 @@
     "scripts/prepare-functions.cjs",
     "scripts/functions-env.cjs",
     "scripts/deploy-functions.cjs",
+    "scripts/retire-functions.cjs",
     "scripts/firebase-deploy.cjs",
     "scripts/migrate-security-data.cjs",
     "scripts/migrate-pitch-declined.cjs",

@@ -42,6 +42,10 @@ on:
         description: Required explanation when allow_older_sha is true.
         type: string
         default: ''
+      retire_functions:
+        description: Exact names of deployed functions to delete. Each must have left the code.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -330,13 +334,14 @@ jobs:
     name: Deploy functions
     needs: [guard, shared, validate-env, changes]
     # Skipped only when `changes` succeeded and found the code and the
-    # deployed settings unchanged. A failed or skipped `changes` deploys.
+    # deployed settings unchanged. A failed or skipped `changes` deploys, and
+    # so does a request to retire functions.
     if: >-
       !cancelled() &&
       needs.guard.result == 'success' &&
       needs.shared.result == 'success' &&
       needs.validate-env.result == 'success' &&
-      needs.changes.outputs.functions != 'false'
+      (needs.changes.outputs.functions != 'false' || inputs.retire_functions != '')
     environment: ${{ inputs.client }}
     runs-on: ubuntu-latest
     steps:
@@ -386,6 +391,8 @@ jobs:
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
           EVENT_BOOTSTRAP: ${{ inputs.bootstrap }}
+          EVENT_RETIRE_FUNCTIONS: ${{ inputs.retire_functions }}
+          EVENT_ALLOW_OLDER_SHA: ${{ inputs.allow_older_sha }}
         run: node scripts/deploy-functions.cjs
 
       - name: Remove persisted security exposure from earlier releases

@@ -16,8 +16,8 @@
  * when their platform, codebase and trigger identity are unchanged. The
  * selectors must reach only intended creates or retry upgrades, without
  * deletions or trigger recreation. The rest deploys without --force.
- * A function whose export left the code stops this deploy until an
- * operator deletes it on that project (#1863 tracks retiring it here).
+ * A function whose export left the code stays as it is (lib/firebase-keep-removed.cjs).
+ * After the deploy, retire-functions.cjs names it, and deletes it only when asked by name.
  *
  * Every functions deploy runs with the CLI's release concurrency capped at
  * FUNCTIONS_CONCURRENCY (#2294; lib/firebase-concurrency-cap.cjs): every
@@ -66,6 +66,8 @@ const {
 } = require('./firebase-deploy.cjs');
 const { WRITE_INTERVAL_MS } = require('./lib/google-fetch.cjs');
 const { CONCURRENCY_ENV } = require('./lib/firebase-concurrency-cap.cjs');
+const { KEEP_ENV } = require('./lib/firebase-keep-removed.cjs');
+const { removedFunctions, requestedNames, refuseRetirement, retireFunctions } = require('./retire-functions.cjs');
 
 // The directory of firebase.json, which is also each CLI child's working
 // directory: the repository root for a client site, console/ for the Console.
@@ -108,7 +110,7 @@ function createDeployRunner({ spawn = spawnSync, now = () => performance.now(), 
       const remaining = gap - (now() - finishedAt);
       if (remaining > 0) await wait(remaining);
     }
-    const env = { ...process.env, [CONCURRENCY_ENV]: String(FUNCTIONS_CONCURRENCY) };
+    const env = { ...process.env, [CONCURRENCY_ENV]: String(FUNCTIONS_CONCURRENCY), [KEEP_ENV]: (options?.keep || []).join(',') };
     const result = runFirebase(args, { spawn, stdio: options?.stdio, env });
     finishedAt = now();
     lastFailed = failed(result);
@@ -574,19 +576,6 @@ async function deployAttempt({
       log.error(reportFailure('deploy-functions: refusing a forced deploy of retry policies', {}, error));
       return { code: 1 };
     }
-    if (!targets) {
-      // The full deploy would refuse to delete a function whose export left
-      // the code, but only after the forced retry-policy deploy. Refuse
-      // before either writes anything.
-      const localIds = new Set(localFunctions.map((fn) => fn.id));
-      const removed = inventory.filter((fn) => (fn.codebase || functionsProjectConfig.DEFAULT_CODEBASE) === config[0].codebase
-        && !localIds.has(fn.id)).map(label);
-      if (removed.length > 0) {
-        log.error(`deploy-functions: ${removed.length} deployed function(s) are no longer in the code: ${removed.join(', ')}. `
-          + 'Delete them on this project first (issue 1863); nothing else was deployed.');
-        return { code: 1 };
-      }
-    }
     const retryResult = await deployRetryPolicies({
       projectId, plan, inventory, localFunctions, run, verifyCompleteInventory, log,
     });
@@ -607,8 +596,9 @@ async function deployAttempt({
       if (only) log.log(`deploy-functions: recovery deploy of ${group.ids.length} function(s): ${group.ids.join(', ')}`);
     }
     if (only) {
+      const keep = removedFunctions(inventory, localFunctions, config[0].codebase).map(label);
       log.log(`deploy-functions: deploying with at most ${FUNCTIONS_CONCURRENCY} functions in flight`);
-      const deployment = await run(firebaseDeployArgs({ projectId, only }), { stdio: 'inherit' });
+      const deployment = await run(firebaseDeployArgs({ projectId, only }), { stdio: 'inherit', keep });
       if (failed(deployment)) {
         // Every function in the deploy started; the CLI's summary names the
         // failed ones, and recovery deploys them and any that are absent.
@@ -699,6 +689,8 @@ async function main({
   wait = defaultWait,
   now = Date.now,
   log = console,
+  refuse = refuseRetirement,
+  retire = retireFunctions,
 } = {}) {
   const projectId = env.EVENT_FIREBASE_PROJECT_ID?.trim();
   const bootstrap = env.EVENT_BOOTSTRAP;
@@ -718,6 +710,21 @@ async function main({
   } catch (error) {
     log.error(diagnosticFailure('deploy-functions: could not verify a complete functions inventory', 'pre-deploy-inventory', error));
     return 1;
+  }
+
+  const names = requestedNames(env.EVENT_RETIRE_FUNCTIONS);
+  if (names.length > 0) {
+    let refusal;
+    try {
+      refusal = refuse({ names, inventory, localFunctions: await discoverFunctions(projectId), codebase: readConfig()[0].codebase, env });
+    } catch (error) {
+      log.error(diagnosticFailure('deploy-functions: could not read the local functions', 'pre-deploy-discovery', error));
+      return 1;
+    }
+    if (refusal) {
+      log.error(`deploy-functions: refusing retire_functions: ${refusal}. No function was deployed or deleted.`);
+      return 1;
+    }
   }
 
   // #827: Fresh-client run 43091008410 exited 0 with 17 creates missing after
@@ -748,7 +755,9 @@ async function main({
           log.log(`deploy-functions: inventory ${JSON.stringify(inventoryMetadata(endpoint))}`);
         }
         log.log(`deploy-functions: verified ${result.localFunctions.length} function(s) in the deployed inventory`);
-        return 0;
+        return retire({
+          projectId, names, inventory: result.deployed, localFunctions: result.localFunctions, codebase: readConfig()[0].codebase, verifyCompleteInventory, log,
+        });
       }
       if (!result.recoverable) {
         reportIncompleteDeployment(log, result, ' Automatic recovery is unsafe without a literal region for every function.');
