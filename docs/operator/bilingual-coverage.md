@@ -119,5 +119,3 @@ shipped wording.
   detail routes are marked Spanish under `lang=es` but carry English text.
 - Update posts, speaker profiles and registration questions have no Spanish
   fields.
-- A deployed check of Hosting CDN separation between English and Spanish route
-  HTML has not been recorded.

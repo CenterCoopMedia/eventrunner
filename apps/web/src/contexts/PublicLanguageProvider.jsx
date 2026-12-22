@@ -5,6 +5,7 @@ import { useContent } from './ContentContext.jsx';
 import { useEventConfig } from './EventConfigContext.jsx';
 import { englishLanguage, isAdminRoute, LanguageContext, usePublicLanguage } from './PublicLanguageContext.jsx';
 
+const spanishWait = { ...englishLanguage, language: 'es', text: (_en, es) => es };
 const PublicLanguageRuntime = lazy(() => import('./PublicLanguageRuntime.jsx'));
 
 // The loader only checks whether it might need the resolver. The runtime
@@ -26,12 +27,16 @@ export function PublicLanguageProvider({ children }) {
   const [servedSpanish] = useState(() => globalThis.document?.documentElement.lang === 'es');
   const isAdmin = isAdminRoute(pathname);
   const needsRuntime = published !== null || (!isAdmin
-    && (mayHaveSpanish(eventConfig) || new URLSearchParams(search).has('lang')));
+    && (servedSpanish || mayHaveSpanish(eventConfig) || new URLSearchParams(search).has('lang')));
   const value = isAdmin ? englishLanguage : { ...(published ?? englishLanguage), rootHref, navigate };
   return (
     <LanguageContext.Provider value={value}>
       {servedSpanish && needsRuntime && !published
-        ? <main className="stage py-xl"><LoadingState pageLoad rows={0} label="Cargando…" /></main>
+        ? (
+          <LanguageContext.Provider value={spanishWait}>
+            <main className="stage py-xl"><LoadingState pageLoad rows={0} label="Cargando…" /></main>
+          </LanguageContext.Provider>
+        )
         : children}
       {needsRuntime ? (
         <Suspense fallback={null}><PublicLanguageRuntime onChange={setPublished} /></Suspense>
