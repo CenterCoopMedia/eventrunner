@@ -360,7 +360,7 @@ test('long text wraps in its own column, on both PDFs and in both languages', as
   }
 });
 
-test('a session never splits across two pages', async () => {
+test('a session that fits on a page never splits across two', async () => {
   const sessions = Array.from({ length: 30 }, (_, index) => session({
     id: `s${index}`, title: `Start${index} ${'and a longer title for the session '.repeat(8)}End${index}`,
   }));
@@ -372,6 +372,22 @@ test('a session never splits across two pages', async () => {
     assert.ok(start >= 0 && new RegExp(`End${index}\\b`).test(pages[start]), `session ${index}`);
   }
   for (const { y } of await drawnText(bytes)) assert.ok(y >= 48, `text at ${y} is in the bottom margin`);
+});
+
+test('a session taller than a page continues on the next page, with every line', async () => {
+  const ids = Array.from({ length: 300 }, (_, index) => `p${index}`);
+  const speakerNamesById = Object.fromEntries(ids.map((id, index) => [id, `Speaker${index} With A Long Family Name`]));
+  const sessions = [session({ id: 'tall', title: 'Tall', speakerIds: ids }), session({ id: 'after', startTime: '11:00', title: 'After' })];
+  const pieces = await drawnText(await buildSchedulePdf({
+    event: { ...EVENT, days: EVENT.days.slice(0, 1) }, theme: THEME, sessions, speakerNamesById,
+    ownerName: 'Alex Placeholder', onlySessionIds: ['tall', 'after'], excludedSessionIds: new Set(['tall']),
+  }));
+  const at = (pattern) => pieces.findIndex(({ text }) => pattern.test(text));
+  for (let index = 0; index < ids.length; index += 1) assert.ok(at(new RegExp(`Speaker${index}\\b`)) >= 0, `speaker ${index}`);
+  assert.equal(pieces[at(/^Tall$/)].page, 0);
+  assert.ok(pieces[at(/^Not included with your ticket$/)].page > 0);
+  assert.ok(at(/^After$/) > at(/^Not included with your ticket$/));
+  for (const { y } of pieces) assert.ok(y >= 48, `text at ${y} is in the bottom margin`);
 });
 
 test('both PDFs name the event time zone once, at the top, in the language of the file', async () => {

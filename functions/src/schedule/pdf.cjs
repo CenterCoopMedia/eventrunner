@@ -20,8 +20,8 @@
  *
  * Layout is one page per configured day (continuation pages when a day's
  * sessions overflow one page), each session printed as time range, room,
- * title, then speaker names when resolved. A session never splits across two
- * pages.
+ * title, then speaker names when resolved. A session splits across two pages
+ * only when it is taller than a page.
  *
  * Library choice: `pdf-lib` — pure JS, no native deps (no libcairo/canvas
  * toolchain to keep working across every client's Cloud Functions runtime),
@@ -336,7 +336,11 @@ async function buildSchedulePdf({
       continue;
     }
 
-    for (const session of daySessions) {
+    const continueDay = () => {
+      ({ page, y } = newPage(`${dayLabelOf(day)} (${spanish ? 'continuación' : 'cont.'})`));
+    };
+
+    for (const [index, session] of daySessions.entries()) {
       const timeText = safeBody(formatSessionTime(session));
       const locationText = safeBody(sessionRoom(event, session));
       const { value: localized } = resolveContentVariant(session, 'session', language, event);
@@ -367,26 +371,30 @@ async function buildSchedulePdf({
           ],
         },
       ].map(({ x, width, blocks }) => {
-        const lines = blocks.flatMap(({ text, ...style }) => (text
-          ? wrapText({ font: style.font, text, size: style.size, maxWidth: width - COLUMN_GAP }).map((line) => ({ line, ...style }))
-          : []));
-        // The first line sits on the row's own baseline.
-        const drop = lines.slice(1).reduce((sum, { leading }) => sum + leading, 0);
-        return { x, lines, drop };
+        // The first line sits on the row's own baseline, at depth 0.
+        let depth = 0;
+        return blocks
+          .flatMap(({ text, ...style }) => (text
+            ? wrapText({ font: style.font, text, size: style.size, maxWidth: width - COLUMN_GAP }).map((line) => ({ x, line, ...style }))
+            : []))
+          .map((line, at) => ({ ...line, depth: at === 0 ? 0 : (depth += line.leading) }));
       });
-      const drop = Math.max(...columns.map((column) => column.drop));
-      if (y - drop < MARGIN + ROW_MIN_HEIGHT) {
-        ({ page, y } = newPage(`${dayLabelOf(day)} (${spanish ? 'continuación' : 'cont.'})`));
-      }
-      for (const { x, lines } of columns) {
-        let lineY = y;
-        lines.forEach(({ line, size, leading, font, color }, index) => {
-          if (index > 0) lineY -= leading;
-          page.drawText(line, { x, y: lineY, size, font, color });
-        });
+      const drop = Math.max(...columns.flat().map((line) => line.depth));
+      if (index > 0 && y - drop < MARGIN + ROW_MIN_HEIGHT) continueDay();
+      // Only a session taller than a whole page takes more than one pass.
+      let from = 0;
+      for (;;) {
+        const end = from + y - MARGIN;
+        for (const { x, line, size, font, color, depth } of columns.flat()) {
+          if (depth >= from && depth <= end) page.drawText(line, { x, y: y - (depth - from), size, font, color });
+        }
+        const rest = columns.flat().map((line) => line.depth).filter((depth) => depth > end);
+        if (rest.length === 0) break;
+        from = Math.min(...rest);
+        continueDay();
       }
 
-      y -= ROW_MIN_HEIGHT + drop + ROW_GAP;
+      y -= ROW_MIN_HEIGHT + drop - from + ROW_GAP;
     }
   }
 
