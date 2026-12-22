@@ -80,7 +80,7 @@ export default function DirectoriesSection({ folio }) {
         name="Speaker shelf"
         file="pages/Speakers.jsx"
         contract="specimen-label"
-        note="A real portrait leads at a size a face survives. A speaker with no picture is the name and the credit only, with no empty frame."
+        note="A real portrait leads at a size a face survives. When only some speakers have a picture, the live page sets the initials of the others in the same frame. When none has one, it draws no frames."
       >
         <ul className="portrait-shelf grid gap-x-lg sm:grid-cols-2 lg:grid-cols-3">
           {SHELF.map((speaker) => (
