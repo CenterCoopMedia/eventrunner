@@ -21,13 +21,15 @@ import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
+import EventMeetingSection from '../components/EventMeetingSection.jsx';
 import EventPeopleFields from '../components/EventPeopleFields.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import SidePanel from '../components/SidePanel.jsx';
 import TimeZoneField from '../components/TimeZoneField.jsx';
+import { useSignupEmailChoice } from '../components/signupEmailChoice.jsx';
 import { AdminEmptyState, AdminLoadingState } from '../components/adminChrome.jsx';
 import {
-  CheckboxField, DestructiveConfirm, Notice, SelectField, ServerErrorSummary, TextAreaField, TextField, secondaryButtonClass,
+  CheckboxField, DestructiveConfirm, FieldError, Notice, SelectField, ServerErrorSummary, TextAreaField, TextField, secondaryButtonClass,
 } from '../components/formControls.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
 
@@ -45,6 +47,7 @@ const LABELS = {
   slug: 'Page address', title: 'Title', subtitle: 'Summary', eventType: 'Type', linkUrl: 'Event site', timezone: 'Time zone',
   startsAt: 'Start', endsAt: 'End', format: 'Format', venueName: 'Venue', venueAddress: 'Venue address', description: 'Description',
   image: 'Picture', alt: 'Alt text', color: 'Color', people: 'People', cancelled: 'Cancelled', visible: 'Visibility',
+  signup: 'Sign-up', capacity: 'Places',
 };
 
 /** The color input shows black for no color, so "none" is a control of its own. */
@@ -64,7 +67,7 @@ function ColorField({ value, onChange, error }) {
 /** Mounted by the list while an event, or the new one, is open; the list owns the listeners. */
 export default function AdminEventEditor({ mode, eventId, events }) {
   const navigate = useNavigate();
-  const call = useAdminApi();
+  const { call, dialog: emailDialog } = useSignupEmailChoice(useAdminApi());
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
   const { eventConfig } = useEventConfig();
@@ -86,6 +89,9 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const [error, setError] = useState(null);
   const [errorTitle, setErrorTitle] = useState(undefined);
   const [status, setStatus] = useState('');
+  // The meeting link saves apart from the event. Each opened event starts it afresh.
+  const [meeting, setMeeting] = useState({ unsaved: false, saving: false });
+  const [opening, setOpening] = useState(0);
   const errorRef = useRef(null);
   const formRef = useRef(null);
   const adoptedRef = useRef(null);
@@ -129,6 +135,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     adoptedRef.current = docId;
     savedAtRef.current = null;
     adopt(row.current);
+    setOpening((count) => count + 1);
     setEditor({ form: incoming, savedForm: incoming });
     setTouched(new Set());
     setAttempted(null);
@@ -155,7 +162,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   // While a new address is saved, the list can lose the old one first.
   const missing = mode === 'edit' && !givenId && ready && !row && !saving;
   const unsaved = !missing && (editedFields.size > 0 || moving || (creating && typedSlug !== null));
-  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
+  const leaveGuard = useUnsavedNavigation(unsaved || meeting.unsaved || meeting.saving, { blocked: action !== null || meeting.saving });
   const close = () => leaveGuard.leave(LIST, { state: { keepScroll: true } });
   useCommandRecent(row?.current?.title);
   const patch = (field, update) => {
@@ -163,6 +170,10 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     setEditor((current) => ({ ...current, form: update(current.form) }));
   };
   const set = (field) => (value) => patch(field, (current) => ({ ...current, [field]: value }));
+  // The number of places hides with sign-up, so a wrong number cannot stay behind and stop a save.
+  const setSignup = (value) => patch('signup', (current) => ({
+    ...current, signup: value, ...(!value && localErrors.has('capacity') ? { capacity: savedForm.capacity } : {}),
+  }));
   const field = (key) => ({ label: LABELS[key], value: form[key], onChange: set(key), error: errorFor(key) });
   const timeProblem = (key) => (problem) => setTimeProblems((current) => (current[key] === problem ? current : { ...current, [key]: problem }));
 
@@ -208,7 +219,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         if (creating || moving) {
           adoptedRef.current = slug;
           setGiven({ route: eventId, id: slug });
-          setTypedSlug(null);
+          // An address typed while the save ran stays, as an unsaved edit.
+          setTypedSlug((current) => (current === typedSlug ? null : current));
         }
         if (creating) adopt(fields);
         else {
@@ -224,6 +236,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         const verdict = summarizePublish(response, COLLECTION, [slug], 'events');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
         message = 'Published.';
+        // The first publish fixes the address.
+        if (isCurrentRecord()) setTypedSlug(null);
       }
       if (!isCurrentRecord()) return;
       setStatus(message);
@@ -251,6 +265,11 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       reportDeleted({ ...deleted, collection: COLLECTION, docId, editorPath: `${LIST}/${docId}` }, LIST);
     } catch (err) {
       if (!isCurrentRecord()) return;
+      if (err?.code === 'has-signups') {
+        setErrorTitle('This event was not deleted');
+        setError({ message: err.message, fieldErrors: [], status: err.status });
+        return;
+      }
       setErrorTitle('Could not delete. Try again.');
       setError(contentError(err, { fallback: 'This event could not be deleted. Try again.', labels: LABELS }));
     } finally {
@@ -282,7 +301,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       holdKey={creating ? null : `${COLLECTION}/${docId}`}
       title={creating ? 'New event' : form.title.trim() || 'Untitled event'}
       state={row ? row.state : null}
-      formId={formId} unsaved={unsaved} action={action} saving={saving} status={status} error={error} errorTitle={errorTitle}
+      formId={formId} unsaved={unsaved || meeting.unsaved} action={action} saving={saving} status={status} error={error} errorTitle={errorTitle}
       leaveGuard={leaveGuard} onPublish={() => save({ publish: true })} onClose={close}
     >
       <form id={formId} ref={formRef} className="flex flex-col gap-md" noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
@@ -332,7 +351,25 @@ export default function AdminEventEditor({ mode, eventId, events }) {
           checked={form.visible} onChange={set('visible')} />
         <CheckboxField label="This event is cancelled" hint="It leaves the list. Its page stays and says that the event is cancelled."
           checked={form.cancelled} onChange={set('cancelled')} />
+        {form.signup || !form.linkUrl ? (
+          <div className="flex flex-col gap-3xs">
+            <CheckboxField label="People can sign up on the event’s page" hint="Sign-up is free. Each person gets the details by email, then a reminder before the event."
+              checked={form.signup} onChange={setSignup} aria-invalid={errorFor('signup') ? 'true' : undefined} aria-describedby={errorFor('signup') ? `${formId}-signup` : undefined} />
+            <FieldError id={`${formId}-signup`} message={errorFor('signup')} />
+          </div>
+        ) : null}
+        {form.signup ? <TextField {...field('capacity')} width="sm" inputMode="numeric" autoComplete="off" hint="How many people can sign up. Leave it blank for no limit." /> : null}
       </form>
+
+      {!creating && (meeting.unsaved || (form.format !== 'in_person' && !form.linkUrl)) ? (
+        <EventMeetingSection key={opening} eventId={docId} disabled={saving} onState={setMeeting} />
+      ) : null}
+      {!creating && row?.live ? (
+        <section aria-labelledby={`${formId}-signups`} className="mt-md flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">
+          <h3 id={`${formId}-signups`} className={panelSectionTitleClass}>Sign-ups</h3>
+          <Link to={`${LIST}/${encodeURIComponent(docId)}/signups`} className={secondaryButtonClass}>See who signed up</Link>
+        </section>
+      ) : null}
 
       {!creating ? (
         <section aria-labelledby={`${formId}-remove`} className="mt-md flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">
@@ -343,6 +380,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
             permanence={<RecordRecovery collection={COLLECTION} docId={docId} />} onConfirm={remove} />
         </section>
       ) : null}
+      {emailDialog}
     </DraftRecordPanel>
   );
 }
