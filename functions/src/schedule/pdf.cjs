@@ -350,7 +350,7 @@ async function buildSchedulePdf({
         ({ page, y } = newPage(`${dayLabelOf(day)} (${spanish ? 'continuación' : 'cont.'})`));
       }
 
-      const timeColWidth = 104; // holds "10:00 AM–10:45 AM" and a gap
+      const timeColWidth = 90;
       const locationColWidth = 110;
       const titleColX = MARGIN + timeColWidth + locationColWidth;
       const titleColWidth = contentWidth - timeColWidth - locationColWidth;
@@ -391,13 +391,7 @@ async function buildSchedulePdf({
         page.drawText(speakerText, {
           x: titleColX,
           y: y - 13,
-          size: fitText({
-            measure: (t, size) => bodyFont.widthOfTextAtSize(t, size),
-            text: speakerText,
-            maxWidth: titleColWidth,
-            maxSize: 9,
-            minSize: 6,
-          }).size,
+          size: 9,
           font: bodyFont,
           color: toColor(colors.inkMuted),
         });
