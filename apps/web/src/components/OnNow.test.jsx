@@ -67,6 +67,12 @@ it('speaks Spanish on a Spanish page', () => {
   expect(screen.getByRole('link', { name: 'Ver el programa completo' })).toBeInTheDocument();
 });
 
+it('keeps an editor in the draft preview', () => {
+  render(<MemoryRouter initialEntries={['/?preview=1']}><OnNow /></MemoryRouter>);
+  expect(screen.getByRole('link', { name: 'Session a' })).toHaveAttribute('href', '/schedule/a?preview=1');
+  expect(screen.getByRole('link', { name: 'See the full schedule' })).toHaveAttribute('href', '/schedule?preview=1');
+});
+
 it('draws nothing while the schedule page is not public', () => {
   state.content.getPublicPage = () => null;
   expect(draw().container).toBeEmptyDOMElement();

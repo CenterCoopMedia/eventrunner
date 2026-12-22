@@ -13,6 +13,7 @@
 // The clock is the event's. Only the printed times follow the time zone the
 // reader picked on the schedule page.
 import { useId, useMemo, useState } from 'react';
+import { useLocation } from 'react-router';
 import { listedSessions, nowAndNext } from 'shared/nowNext';
 import { sessionRoom } from 'shared/venue';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -49,6 +50,7 @@ export function rowsFor(eventConfig, sessions) {
 function Row({ session, timeConfig, language }) {
   const range = formatSessionTimeRange(timeConfig, session, language);
   const room = sessionRoom(timeConfig, session);
+  const { search } = useLocation();
   return (
     <li className="grid">
       <Blank />
@@ -59,7 +61,7 @@ function Row({ session, timeConfig, language }) {
           {` ${range.zone}`}{room ? ` · ${room}` : null}
         </p>
         <p className={TITLE_CLASS}>
-          <Link to={`/schedule/${session.id}`} lang={session.publicLanguage} className="font-semibold text-text-primary hover:underline">{session.title}</Link>
+          <Link to={{ pathname: `/schedule/${session.id}`, search }} lang={session.publicLanguage} className="font-semibold text-text-primary hover:underline">{session.title}</Link>
         </p>
       </div>
     </li>
@@ -90,6 +92,7 @@ export default function OnNow() {
   const { language, text } = usePublicLanguage();
   const { timeConfig } = useScheduleZone(eventConfig);
   const at = useEventClock();
+  const { search } = useLocation();
   const needed = useMemo(() => rowsFor(eventConfig, scheduleData), [eventConfig, scheduleData]);
   const [rows, setRows] = useState(needed);
   if (needed > rows) setRows(needed);
@@ -102,7 +105,7 @@ export default function OnNow() {
         <Cell title={text('On now', 'En curso')} none={text('No session is on right now.', 'No hay ninguna sesión en este momento.')} sessions={sessions.now} {...shared} />
         <Cell title={text('Next', 'A continuación')} none={text('No more sessions start today.', 'Hoy no empieza ninguna otra sesión.')} sessions={sessions.next} {...shared} />
       </div>
-      <Link to="/schedule" className="mt-sm inline-block font-medium text-accent hover:underline">{text('See the full schedule', 'Ver el programa completo')}</Link>
+      <Link to={{ pathname: '/schedule', search }} className="mt-sm inline-block font-medium text-accent hover:underline">{text('See the full schedule', 'Ver el programa completo')}</Link>
     </div>
   );
 }
