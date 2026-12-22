@@ -2,7 +2,7 @@
 // (#2202). The list request is held until the page draws "Loading access…",
 // then let through, so every run sees the same handover that a slow network
 // gives. The layout-shift score must stay 0.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });

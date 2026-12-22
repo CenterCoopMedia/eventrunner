@@ -3,8 +3,11 @@
 // pages through them all, and each event has a page with a sign-up form. Layout shift is measured
 // on Slow 4G with the cache off. The features and the organizer profile are
 // restored and the events deleted at the end, because later specs read them.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminDb } from './helpers.mjs';
+
+// Slow-network checks run on the built bundle, as visitors get the app.
+test.use({ bundled: true });
 
 const DAY = 86_400_000;
 const ORGANIZER = {

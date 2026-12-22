@@ -1,7 +1,7 @@
 // Disconnect Google Calendar from My schedule. The Google popup is the Auth
 // emulator's own. Only the Calendar and revocation endpoints are synthetic,
 // at the network edge: no test may reach a real Google account.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminAuth, adminDb, signIn } from './helpers.mjs';
 import { calendarProvider } from '../apps/web/src/test/calendarProvider.mjs';
 

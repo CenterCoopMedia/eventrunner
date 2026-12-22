@@ -2,8 +2,11 @@
 // staff add an event with the keyboard and publish it, a visitor sees it, the
 // row control makes it the flagship event, and the organizer profile saves
 // straight to the site. Layout shift is measured on Slow 4G with the cache off.
-import { test, expect } from '@playwright/test';
+import { editAsAgent, test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, signIn } from './helpers.mjs';
+
+// Slow-network checks run on the built bundle, as visitors get the app.
+test.use({ bundled: true });
 
 const EVIDENCE = 'test-results/admin-visual-evidence';
 const ID = 'e2e-records-clinic';
@@ -41,7 +44,8 @@ test.describe.serial('the events admin', () => {
     for (const { ref } of (await adminDb().collection('event_signups').where('eventId', '==', ID).get()).docs) await ref.delete();
   });
 
-  test('staff add an event with the keyboard, publish it, and make it the flagship', async ({ page, browser }) => {
+  test('staff add an event with the keyboard, publish it, and make it the flagship', async ({ page, context, browser }) => {
+    await editAsAgent(context);
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/events');
     await page.getByRole('link', { name: 'Add an event' }).first().press('Enter');
@@ -75,7 +79,8 @@ test.describe.serial('the events admin', () => {
     await visitor.close();
   });
 
-  test('typing goes on in the title when the description editor loads late', async ({ page }) => {
+  test('typing goes on in the title when the description editor loads late', async ({ page, context }) => {
+    await editAsAgent(context);
     let load;
     const typed = new Promise((resolve) => { load = resolve; });
     await page.route(/\/RichTextEditor[^/]*\.js/, async (route) => { await typed; await route.continue(); });
@@ -93,7 +98,8 @@ test.describe.serial('the events admin', () => {
     await expect(panel.getByLabel('Page address')).toHaveValue('records-clinic');
   });
 
-  test('the organizer profile saves straight to the site', async ({ page }) => {
+  test('the organizer profile saves straight to the site', async ({ page, context }) => {
+    await editAsAgent(context);
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/events');
     const heading = page.getByRole('heading', { level: 1, name: 'Events' });
@@ -126,7 +132,8 @@ test.describe.serial('the events admin', () => {
     expect((await doc('config/organizer').get()).data()).toMatchObject({ name: 'E2E Press Club', links: [{ label: 'Newsletter', url: 'https://club.example.org/news' }] });
   });
 
-  test('sign-up, the meeting link and the email question work with the keyboard', async ({ page }) => {
+  test('sign-up, the meeting link and the email question work with the keyboard', async ({ page, context }) => {
+    await editAsAgent(context);
     await signIn(page, ADMIN_EMAIL);
     await page.goto(`/admin/events/${ID}`);
     const editor = page.getByRole('dialog', { name: 'E2E records clinic' });

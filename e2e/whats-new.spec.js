@@ -1,6 +1,6 @@
 // What's new (#2218): the unread mark, the one-click path to a feature's
 // switch, and a page that holds still while it loads.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
 function watchShift() {
