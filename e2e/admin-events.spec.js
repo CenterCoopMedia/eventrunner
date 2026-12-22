@@ -132,7 +132,8 @@ test.describe.serial('the events admin', () => {
     expect((await doc('config/organizer').get()).data()).toMatchObject({ name: 'E2E Press Club', links: [{ label: 'Newsletter', url: 'https://club.example.org/news' }] });
   });
 
-  test('sign-up, the meeting link and the email question work with the keyboard', async ({ page }) => {
+  test('sign-up, the meeting link and the email question work with the keyboard', async ({ page, context }) => {
+    await editAsAgent(context);
     await signIn(page, ADMIN_EMAIL);
     await page.goto(`/admin/events/${ID}`);
     const editor = page.getByRole('dialog', { name: 'E2E records clinic' });

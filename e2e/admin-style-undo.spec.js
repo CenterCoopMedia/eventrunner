@@ -1,6 +1,6 @@
 // Undo after publishing the site style (#1815), against the real functions
 // and Firestore. Takes the review pictures at desktop and phone width.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
 
 const EVIDENCE = 'test-results/admin-visual-evidence';
