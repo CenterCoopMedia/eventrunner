@@ -24,6 +24,7 @@ export const pagesData = [
     layout: {
       arrangement: 'grid',
     },
+    showNow: true,
     sections: [
       {
         id: 'hero',

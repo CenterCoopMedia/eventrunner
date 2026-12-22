@@ -156,7 +156,7 @@ export function prepareTimelineDocs(docs) {
     );
 }
 
-export function ContentProvider({ readSource = 'published', pathname, search = '', publicTools = IS_DEMO, languageNeedsSchedule = false, children }) {
+export function ContentProvider({ readSource = 'published', pathname, search = '', publicTools = IS_DEMO, languageNeedsSchedule = false, eventRunning = false, children }) {
   // One overlay slot per collection; null = no runtime result yet, so the
   // committed snapshot stands (fail-soft first paint).
   const [storedOverlay, setOverlay] = useState({ readSource, ...EMPTY_OVERLAY });
@@ -313,14 +313,17 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
   // Subscribe as soon as the page has a Timeline block, even while it has
   // no entries to render. The placement comes from raw content, independently
   // of the filtering in getSectionBlocks.
-  const pageNeedsTimeline = value.pageHasTimelineBlock(value.getPage(pathname?.replace(/\/+$/, '') || '/'));
+  const page = value.getPage(pathname?.replace(/\/+$/, '') || '/');
+  const pageNeedsTimeline = value.pageHasTimelineBlock(page);
+  // The home page lists what is on now only while the event runs (#2379).
+  const homeNeedsSchedule = eventRunning && page?.id === 'home' && page.showNow === true;
   const neededCollections = useMemo(() => {
     const streams = publicSubscriptionsForRoute(pathname, search, publicTools);
     // The session's requested set keeps each stream once.
-    if (languageNeedsSchedule) streams.push('cmsSchedule');
+    if (languageNeedsSchedule || homeNeedsSchedule) streams.push('cmsSchedule');
     if (pageNeedsTimeline) streams.push('cmsTimeline');
     return streams.filter((name) => RUNTIME_COLLECTIONS.includes(name));
-  }, [pathname, search, publicTools, languageNeedsSchedule, pageNeedsTimeline]);
+  }, [pathname, search, publicTools, languageNeedsSchedule, homeNeedsSchedule, pageNeedsTimeline]);
 
   useEffect(() => {
     const session = sessionRef.current;

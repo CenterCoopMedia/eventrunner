@@ -80,6 +80,7 @@
     "google-link.spec.js": 5,
     "header-account-slot.spec.js": 95,
     "hero-geometry.spec.js": 101,
+    "home-now.spec.js": 40,
     "home-phases.spec.js": 5,
     "home-ticket-price.spec.js": 3,
     "image-captions.spec.js": 20,

@@ -1204,6 +1204,8 @@ The **Stripe** ticket button stays hidden until an operator publishes the catalo
 
 Both links take a page on this site, such as `/recap`, or an `https://` address. A link to a page on this site shows only while that page is public.
 
+**On now and next.** While the event runs, the home page can list the sessions that are on now and the ones that start next. They come from the published schedule, so you enter nothing. A new site has this on. On a site from before this feature, open **Pages**, then **Home**, open **Page settings**, turn on **Show what is on now and next**, and publish the page. The list shows only while the schedule is public and sessions are left that day. Cancelled sessions are not in it. When many sessions run at the same time, it shows the first three and says how many there are. The times use the time zone that the visitor chose on the schedule page. The [light version](#settings-features) of the site shows the same sessions, as of the time when the visitor opened it.
+
 **Printing.** Print any schedule page and you get the handout: Every day of the event, every session and every stop under it, tracks named by letter and name, no buttons. You do not have to prepare anything for it, and you get the light edition even if you print from a dark screen.
 
 ### Places

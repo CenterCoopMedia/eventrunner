@@ -675,7 +675,7 @@ async function runInit({
   // keepStored): pages this release seeds hidden stay visible on a site an
   // earlier release seeded them visible on.
   const pageResult = await seedCollection({
-    db, store, collection: 'cmsPages', docs: seedablePages, dryRun, now, force, keepStored: ['visible'],
+    db, store, collection: 'cmsPages', docs: seedablePages, dryRun, now, force, keepStored: ['visible', 'showNow'],
   });
   pageResult.skipped = [...collisionSkips, ...pageResult.skipped];
   console.log(

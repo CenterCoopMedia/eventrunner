@@ -24,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { getEventPhase } from 'shared/config';
 import EventCountdown from './EventCountdown.jsx';
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 
 const ZONE = 'UTC';
 
@@ -58,6 +59,20 @@ afterEach(() => {
 });
 
 describe('EventCountdown', () => {
+  it.each([
+    ['2026-06-01T09:00:00Z', ['Cuenta regresiva', 'Días', 'Horas', 'Minutos', 'Segundos']],
+    ['2026-06-10T12:00:00Z', ['Estado del evento', 'Este evento está en curso.']],
+    ['2026-07-01T12:00:00Z', ['Estado del evento', 'Este evento ha terminado.']],
+  ])('is in Spanish on a Spanish page, at %s (issue 2379)', (now, words) => {
+    vi.setSystemTime(new Date(now));
+    render(
+      <LanguageContext.Provider value={{ ...englishLanguage, language: 'es', text: (_en, es) => es }}>
+        <EventCountdown eventConfig={BASE_CONFIG} />
+      </LanguageContext.Provider>,
+    );
+    for (const word of words) expect(screen.getByText(word)).toBeInTheDocument();
+  });
+
   // Exactly 1 day, 2 hours, 3 minutes, 9 seconds before day 1's start — four
   // distinct digits, and still distinct one tick later (…3:08), so each
   // assertion below can match on text without colliding with a sibling unit.

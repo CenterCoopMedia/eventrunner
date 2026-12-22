@@ -20,6 +20,8 @@ import MyTicketsRoute from './components/MyTicketsRoute.jsx';
 import { BlockRecoveryContext } from './components/blocks/registry.jsx';
 import { siteHasRoute } from './lib/conferenceRoutes.js';
 import { adminRoute, organizerSite, publicRoutes, prefetchRoutes } from './routes.jsx';
+import { getEventPhase } from 'shared/config/lifecycle';
+import { useEventClock } from './hooks/useEventClock.js';
 import { installDeferredRoutePrefetch } from './lib/deferredRoutePrefetch.js';
 import { IS_DEMO } from './lib/demoMode.js';
 import FieldVitals from './components/FieldVitals.jsx';
@@ -97,12 +99,14 @@ function ContentGate({ children }) {
   const [searchParams] = useSearchParams();
   const { isAdmin } = useAuth();
   const { eventConfig, features } = useEventConfig();
+  const now = useEventClock();
   const readSource =
     searchParams.get('preview') === '1' && isAdmin ? 'draft' : 'published';
 
   return (
     <ContentProvider readSource={readSource} pathname={pathname} search={search} publicTools={IS_DEMO || features.webmcpPublic === true}
-      languageNeedsSchedule={features.schedule && mayHaveSpanish(eventConfig)}>
+      languageNeedsSchedule={features.schedule && mayHaveSpanish(eventConfig)}
+      eventRunning={features.schedule && getEventPhase(eventConfig, now) === 'in_progress'}>
       <LiveDataSignal />
       {/* The demo sends no measurements (lib/fieldVitals.js). */}
       {IS_DEMO ? null : <FieldVitals />}

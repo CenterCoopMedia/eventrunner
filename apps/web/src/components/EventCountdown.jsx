@@ -48,6 +48,7 @@
 // through a changed `eventConfig` prop.
 import { useEffect, useId, useState } from 'react';
 import { getEventPhase } from 'shared/config/lifecycle';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
 import { countdownParts, openDeadline, resolveEventStart } from '../lib/eventTime.js';
 
@@ -62,16 +63,17 @@ function hasPendingAnnouncement(eventConfig) {
   );
 }
 
-const RUNNING_LINE = 'This event is happening now.';
-const POST_EVENT_LINE = 'This event has ended.';
+// Each fixed phrase in English and Spanish.
+const RUNNING_LINE = ['This event is happening now.', 'Este evento está en curso.'];
+const POST_EVENT_LINE = ['This event has ended.', 'Este evento ha terminado.'];
 // One word, so the three heads of the summary row read as a row: "Dates",
 // "Key facts", "Countdown". The unit under each figure says what is being
 // counted, so the head does not have to say it twice.
-const COUNTDOWN_LABEL = 'Countdown';
+const COUNTDOWN_LABEL = ['Countdown', 'Cuenta regresiva'];
 // The cell's head once the clock has stopped mattering. Two heads, one per
 // state: "Countdown" is not true of an event that is running, and it is not
 // true of one that has finished.
-const STATED_LABEL = 'Event status';
+const STATED_LABEL = ['Event status', 'Estado del evento'];
 
 // Only these phases count down. Anything else — draft, in_progress, ended,
 // archived, or a phase this file has not been taught — renders nothing or
@@ -83,10 +85,10 @@ const COUNTING_PHASES = new Set(['announced', 'registration_open', 'registration
 const RUNNING_CHECK_MS = 60_000;
 
 const UNITS = [
-  { key: 'days', label: 'Days', pad: false },
-  { key: 'hours', label: 'Hours', pad: true },
-  { key: 'minutes', label: 'Minutes', pad: true },
-  { key: 'seconds', label: 'Seconds', pad: true },
+  { key: 'days', label: ['Days', 'Días'], pad: false },
+  { key: 'hours', label: ['Hours', 'Horas'], pad: true },
+  { key: 'minutes', label: ['Minutes', 'Minutos'], pad: true },
+  { key: 'seconds', label: ['Seconds', 'Segundos'], pad: true },
 ];
 
 const STATED_LINE_CLASS = 'mt-sm text-body text-text-secondary text-pretty';
@@ -133,6 +135,7 @@ function Cell({ labelId, title, children }) {
 }
 
 export default function EventCountdown({ eventConfig }) {
+  const { text } = usePublicLanguage();
   const labelId = useId();
   const [now, setNow] = useState(() => new Date());
   const phase = getEventPhase(eventConfig, now);
@@ -165,9 +168,9 @@ export default function EventCountdown({ eventConfig }) {
 
   if (STATED_PHASES.has(phase)) {
     return (
-      <Cell labelId={labelId} title={STATED_LABEL}>
+      <Cell labelId={labelId} title={text(...STATED_LABEL)}>
         <p className={STATED_LINE_CLASS}>
-          {phase === 'in_progress' ? RUNNING_LINE : POST_EVENT_LINE}
+          {text(...(phase === 'in_progress' ? RUNNING_LINE : POST_EVENT_LINE))}
         </p>
       </Cell>
     );
@@ -181,7 +184,7 @@ export default function EventCountdown({ eventConfig }) {
   const parts = countdownParts(target.getTime() - now.getTime());
 
   return (
-    <Cell labelId={labelId} title={deadline ? deadline.label : COUNTDOWN_LABEL}>
+    <Cell labelId={labelId} title={deadline ? deadline.label : text(...COUNTDOWN_LABEL)}>
       {/* Not a live region: a screen reader is not interrupted once a
           second for a figure nobody asked to be read aloud. The cell's own
           head states what the group is; a reader who tabs to it hears that
@@ -190,7 +193,7 @@ export default function EventCountdown({ eventConfig }) {
         {UNITS.map((unit) => (
           <div key={unit.key} className="flex flex-col">
             <dt className="order-last mt-2xs font-data text-caption text-text-secondary">
-              {unit.label}
+              {text(...unit.label)}
             </dt>
             <dd data-numeric className="font-mono text-h3 font-semibold text-text-primary">
               {unit.pad ? String(parts[unit.key]).padStart(2, '0') : String(parts[unit.key])}

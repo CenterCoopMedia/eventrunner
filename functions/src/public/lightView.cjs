@@ -34,6 +34,8 @@ const { RICH_TEXT_ALLOWED_TAGS, RICH_TEXT_DROP_WITH_CONTENT_TAGS } = require('sh
 const { partsIn, isCalendarDate, isKnownTimeZone, resolveEventDateTime } = require('shared/eventDateTime');
 const { sessionClockMinutes } = require('shared/time');
 const { sessionCancelled } = require('shared/sessionCancelled');
+const { nowAndNext } = require('shared/nowNext');
+const { getEventPhase } = require('shared/config/lifecycle');
 const { resolveMovement, resolveVenuePlaces, sessionRoom, venuePlace } = require('shared/venue');
 const { venueAddress } = require('shared/venueFields');
 const { safeUrlHref } = require('shared/urlSafety');
@@ -55,7 +57,7 @@ const MAX_BLOCKS = 500;
 /** Firestore takes at most this many values in one `in` filter. */
 const IN_FILTER_LIMIT = 30;
 
-const EVENT_FIELDS = ['name', 'timezone', 'days', 'tracks', 'venue', 'contentLanguages', 'legal.reviewRequired', 'lightViewPageIds'];
+const EVENT_FIELDS = ['name', 'timezone', 'days', 'announcedAt', 'archivedAt', 'tracks', 'venue', 'contentLanguages', 'legal.reviewRequired', 'lightViewPageIds'];
 const FEATURE_FIELDS = ['lightView', ...Object.values(SYSTEM_PAGE_ROUTES).map(({ feature }) => feature).filter(Boolean),
   'publicAttendeeProfiles'];
 // `description` is not drawn. resolveContentVariant needs it to tell a complete
@@ -65,7 +67,7 @@ const SESSION_FIELDS = [
   'translations', 'publishedAt', 'cancelled',
 ];
 const SPEAKER_FIELDS = ['displayName', 'jobTitle', 'organization'];
-const PAGE_FIELDS = ['label', 'title', 'path', 'url', 'systemPage', 'visible', 'sections', 'translations', 'publishedAt'];
+const PAGE_FIELDS = ['label', 'title', 'path', 'url', 'systemPage', 'visible', 'sections', 'translations', 'publishedAt', 'showNow'];
 // publicContentDoc reads the writer fields to tell the seed's text from an
 // organizer's, then removes them.
 const BLOCK_FIELDS = [
@@ -309,12 +311,13 @@ function dayDate(day, locale) {
     .format(new Date(`${day.date}T00:00:00Z`));
 }
 
-function scheduleHtml({ event, sessions, speakers, language, locale, t }) {
+/** Draws one session as a list item, with the talks inside it. */
+function sessionItem({ event, speakers, language, t }) {
   const names = new Map(speakers.map((speaker) => [speaker.id, text(speaker.displayName)]));
   const tracks = new Map((Array.isArray(event.tracks) ? event.tracks : [])
     .map((track) => [text(track?.letter).toUpperCase(), text(track?.name)]).filter(([letter, name]) => letter && name));
 
-  function item(day, session, children) {
+  return function item(day, session, children) {
     const variant = resolveContentVariant(session, 'session', language, event);
     const title = text(variant.value.title);
     const cancelled = sessionCancelled(session);
@@ -334,8 +337,27 @@ function scheduleHtml({ event, sessions, speakers, language, locale, t }) {
       details ? `<br>${escapeHtml(details)}` : ''}${
       people ? `<br>${escapeHtml(`${t('Speakers', 'Ponentes')}: ${people}`)}` : ''}${
       children.length ? `<ul>${children.map((child) => item(day, child, [])).join('')}</ul>` : ''}</li>`;
-  }
+  };
+}
 
+/**
+ * What is on now and next, as on the home page (issue #2379): only with that
+ * page's switch on, and only while the event runs. The page states the time
+ * that it was read, so an old copy does not pass for the present.
+ */
+function nowHtml({ event, sessions, pages, readAt, t, ...context }) {
+  if (pages.find((page) => page.id === 'home')?.showNow !== true || getEventPhase(event, readAt) !== 'in_progress') return '';
+  const found = nowAndNext(event, sessions, readAt);
+  if (!found) return '';
+  const item = sessionItem({ event, t, ...context });
+  const part = (title, list, none) => `<h3>${title}</h3>${list.length
+    ? `<ul>${list.map((session) => item(event.days.find((day) => day.id === session.dayId), session, [])).join('')}</ul>` : paragraph(none)}`;
+  return part(t('On now', 'En curso'), found.now, t('No session is on right now.', 'No hay ninguna sesión en este momento.'))
+    + part(t('Next', 'A continuación'), found.next, t('No more sessions start today.', 'Hoy no empieza ninguna otra sesión.'));
+}
+
+function scheduleHtml({ event, sessions, speakers, language, locale, t }) {
+  const item = sessionItem({ event, speakers, language, t });
   const days = groupSessionsByDay(sessions, event.days).map(({ day, sessions: daySessions }) => {
     // One level of nesting, as on the full schedule (apps/web scheduleGrid.js).
     const byId = new Map(daySessions.map((session) => [session.id, session]));
@@ -471,6 +493,7 @@ function renderLightView({ event, features, content, publicBase, language, readA
   const sections = [];
   const add = (id, title, html) => { if (html) sections.push({ id, title, html }); };
   if (content.showSchedule) {
+    add('now', t('Now and next', 'Ahora y después'), nowHtml({ ...content, event, language, readAt, t }));
     add('schedule', t('Schedule', 'Programa'), scheduleHtml({ ...content, event, language, locale, t })
       + onFullSite('/schedule', t('Session descriptions on the full site', 'Descripciones de las sesiones en el sitio completo')));
   }

@@ -1384,7 +1384,7 @@ function PageEditor({ mode, block, onCreated }) {
           >
             <AdminIcon name="settings" />
             <span>Page settings</span>
-            <span className="admin-page-settings__hint">Name, web address, template{page.id === 'home' ? ', dates' : ''}</span>
+            <span className="admin-page-settings__hint">Name, web address, template{page.id === 'home' ? ', dates, on now and next' : ''}</span>
           </button>
         </h2>
         <div id="admin-page-settings-content" hidden={!pageSettingsOpen} className="admin-page-settings__content">
@@ -1579,6 +1579,18 @@ function PageEditor({ mode, block, onCreated }) {
                 label="Show the dates on the home page"
                 checked={page.hideDates !== true}
                 onChange={(checked) => update({ hideDates: !checked })}
+              />
+            </Panel>
+          ) : null}
+          {page.id === 'home' ? (
+            <Panel help="The sessions come from the published schedule. You enter nothing here."
+              title="On now and next"
+              description="While the event runs, the home page can list the sessions that are on now and the ones that start next."
+            >
+              <CheckboxField help="This shows only while the event runs, while the schedule is public and sessions are left that day. Cancelled sessions are not listed. The light version of the site shows it too. The change goes live when you publish the page."
+                label="Show what is on now and next"
+                checked={page.showNow === true}
+                onChange={(checked) => update({ showNow: checked })}
               />
             </Panel>
           ) : null}

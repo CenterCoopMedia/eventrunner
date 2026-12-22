@@ -1,6 +1,6 @@
 // Home owns the visible hero heading, CMS actions, and optional artwork.
 // Other CMS sections stay in their authored order through SystemPage.
-import { useId } from 'react';
+import { lazy, Suspense, useId, useState } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { usePublicContent as useContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
@@ -33,6 +33,10 @@ import { sectionLayoutOf } from '../lib/pageLayout.js';
 import { withoutSwitchedOffLinks } from '../lib/linkTargets.js';
 import { eventDateRangeLabel, formatDayDate, formatDayHours } from '../lib/eventTime.js';
 import { SEED_WHEN_PLACEHOLDER, isStarterContent } from 'shared/seed';
+
+// Its code stays out of the first script. The page is complete without it, so
+// a chunk that does not load draws nothing.
+const OnNow = lazy(() => import('../components/OnNow.jsx').catch(() => ({ default: () => null })));
 
 /**
  * The one composed moment on the first screen: three equal cells across the
@@ -158,6 +162,10 @@ export default function Home() {
   const pitchOpen = usePitchCallOpen() && !homePhase.started;
 
   const page = getPage('home') ?? getPage('/');
+  const showNow = homePhase.running && page?.showNow === true;
+  // A page that opens with On now waits for its code behind the page's own
+  // loading state, so nothing moves. One that gains it later does not hide.
+  const [opensWithNow] = useState(showNow);
   const title = getBlock('hero', 'title');
 
   if (!page && !title) {
@@ -376,6 +384,8 @@ export default function Home() {
         </EventHero>
       </section>
       <span id="home-content" tabIndex={-1} />
+
+      {showNow ? (opensWithNow ? <OnNow /> : <Suspense fallback={null}><OnNow /></Suspense>) : null}
 
       {features?.liveUpdates ? (
         <div className="my-xl">

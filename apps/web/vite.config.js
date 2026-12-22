@@ -205,6 +205,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/seedCount',
       'shared/slug',
       'shared/sessionCancelled',
+      'shared/nowNext',
       'shared/smallEvent',
       'shared/organizer',
       'shared/emailDesign',
