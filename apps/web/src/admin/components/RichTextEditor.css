@@ -25,6 +25,7 @@
 .admin-rich-text ol,
 .admin-rich-text ul,
 .admin-rich-text blockquote,
+.admin-rich-text pre,
 .admin-rich-text .ql-code-block-container {
   @apply mt-xs first:mt-0;
 }
@@ -72,11 +73,14 @@
   @apply border-s-admin-strong border-admin-rule-strong ps-sm text-admin-ink-secondary;
 }
 .admin-rich-text code,
+.admin-rich-text pre,
 .admin-rich-text .ql-code-block-container {
   @apply rounded-admin-small bg-admin-ground-soft px-2xs py-3xs font-admin-data text-admin-sm;
 }
+.admin-rich-text pre,
 .admin-rich-text .ql-code-block-container {
   @apply overflow-x-auto p-sm;
+  white-space: pre-wrap;
 }
 .admin-rich-text hr {
   @apply my-sm border-t-admin-hairline border-admin-rule-strong;
