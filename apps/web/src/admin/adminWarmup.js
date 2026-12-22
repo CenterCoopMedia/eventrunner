@@ -28,7 +28,7 @@ export const SECTION_WRITES = new Map([
   ['organizations', [...CONTENT_WRITES, 'updateFeatures']],
   ['sessions', [...CONTENT_WRITES, 'updateFeatures']],
   ['timeline', CONTENT_WRITES],
-  ['events', [...CONTENT_WRITES, 'updateOrganizer', 'saveEventMeeting', 'deleteEventSignup']],
+  ['events', [...CONTENT_WRITES, 'updateOrganizer', 'saveEventMeeting', 'deleteEventSignup', 'mediaUpload']],
   ['pages', ['cmsSavePage', 'cmsDeletePage', ...CONTENT_WRITES, 'updateEventConfig']],
   ['announcements', ['saveAnnouncement', 'deleteAnnouncement', 'announcementMessages', 'sendAnnouncementTest', 'sendAnnouncementEmail', 'removeEmailSuppression']],
   ['import', ['importRecordsCsv']],

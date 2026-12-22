@@ -371,7 +371,7 @@ An entry describes one past edition of the event. Saving writes a draft. Publish
 
 ## Events
 
-Events is on the rail only while **Small events** is on in Features, which is for the site of an organization. The list holds the webinars, workshops and trainings on this site, and conferences that have a site of their own. The events ahead come first, then those with no date, then the past ones.
+Events is on the rail only while **Small events** is on in Features, which is for the site of an organization. The list holds the webinars, workshops and trainings on this site, and conferences that have a site of their own. The events ahead come first, then those with no date, then the past ones. The event page and the event cards show a picture twice as wide as it is high. Under a PNG, JPEG or WebP picture, **Crop to a wide picture** lets you choose the part that shows. The event page shows such a crop whole; on a wide screen it cuts other pictures lower. The crop is saved as a new picture in the media library with a name that ends in “-wide-crop”, and the original stays there. Keep that ending: the page knows the crop by it.
 
 **Add an event.** Only the title is required for a draft. The page address comes from the title. You can change it until the event is first published, and then it stays, so links to the page keep working. To publish, an event also needs a start, an end, a time zone and a format, a venue if people attend in person, and a description for its picture. Enter an **Event site** only for an event that has its own site, such as a conference: the list then links there, and the event has no page here.
 

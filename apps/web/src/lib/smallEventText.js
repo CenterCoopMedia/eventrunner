@@ -6,6 +6,14 @@ function formatter(event, language, options) {
   return new Intl.DateTimeFormat(LOCALES[language] ?? LOCALES.en, { timeZone: event.timezone, ...options });
 }
 
+/** Ends the file name of a picture that staff cut to the wide shape (admin WideCrop.jsx). */
+export const WIDE_CROP = '-wide-crop';
+
+/** True for a picture that staff cut to the shape of the event page. */
+export function isWideCrop(path) {
+  return new RegExp(`${WIDE_CROP}\\.[a-z]+$`).test(path ?? '');
+}
+
 const DAY = { month: 'long', day: 'numeric', year: 'numeric' };
 
 function sameDay(event) {

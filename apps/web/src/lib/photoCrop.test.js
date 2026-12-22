@@ -74,4 +74,12 @@ describe('cropRectangle', () => {
     expect(rect.sWidth).toBe(100);
     expect(rect.sHeight).toBe(100);
   });
+
+  it('a wide frame covers, moves and cuts by its own height', () => {
+    // 400x400 in a 200x100 frame: the width governs, so only the height overhangs.
+    const wide = { imageWidth: 400, imageHeight: 400, viewport: 200, viewportHeight: 100, zoom: 1 };
+    expect(coverLayout(wide)).toMatchObject({ drawWidth: 200, drawHeight: 200, maxOffsetX: 0, maxOffsetY: 50 });
+    expect(cropRectangle({ ...wide, offsetX: 0, offsetY: 0 })).toEqual({ sx: 0, sy: 100, sWidth: 400, sHeight: 200 });
+    expect(cropRectangle({ ...wide, offsetX: 0, offsetY: 50 }).sy).toBe(0);
+  });
 });
