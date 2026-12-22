@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { STAGES } from '../lib/useLoadingStage.js';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { announce, prepareAnnouncer } from '../lib/announce.js';
 
 /** The waiting stage at which a busy control says it is late (ten seconds). */
@@ -69,13 +70,14 @@ export const COUNT_STALLED_WORDS = 'The count has not changed for ten seconds.';
  * @param {{ busy: boolean, pending: string, measured?: boolean, children: React.ReactNode }} props
  */
 export default function BusyLabel({ busy, pending, measured = false, children }) {
+  const { text } = usePublicLanguage();
   const ref = useRef(null);
   const pendingRef = useRef(null);
   const lateRef = useRef(null);
   const escalates = busy && !measured;
   const isLate = useBusyLate(escalates);
   const [fits, setFits] = useState(true);
-  const line = `${lateWords(pending).replace(/…$/, '.')} This is taking longer than usual.`;
+  const line = text(`${lateWords(pending).replace(/…$/, '.')} This is taking longer than usual.`, `${pending.replace(/…$/, '.')} Está tardando más de lo habitual.`);
 
   // Before the late words paint: if "Still saving…" would take a second
   // line, show "Waiting…" instead. A new press starts from the short words.
@@ -107,7 +109,7 @@ export default function BusyLabel({ busy, pending, measured = false, children })
       <span ref={pendingRef} className={`[grid-area:1/1] self-start ${busy && !isLate ? '' : 'invisible'}`} aria-hidden={!busy || isLate || undefined}>
         {pending}
       </span>
-      {isLate ? <span ref={lateRef} className="[grid-area:1/1] w-0 min-w-full self-start">{shortLateWords(pending, fits)}</span> : null}
+      {isLate ? <span ref={lateRef} className="[grid-area:1/1] w-0 min-w-full self-start">{text(shortLateWords(pending, fits), 'Esperando…')}</span> : null}
     </span>
   );
 }

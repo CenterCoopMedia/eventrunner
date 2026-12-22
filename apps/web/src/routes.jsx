@@ -84,9 +84,9 @@ export const publicRoutes = [
 
 export const prefetchRoutes = [{ path: '/' }, adminRoute, ...publicRoutes];
 
-// A page served in Spanish waits for its Spanish text (PublicLanguageProvider),
+// A page that opens in Spanish waits for its Spanish text (PublicLanguageProvider),
 // so its own code loads beside that text, not after it.
-if (!IS_DEMO && document.documentElement.lang === 'es') {
+if (!IS_DEMO && (document.documentElement.lang === 'es' || new URLSearchParams(location.search).get('lang') === 'es')) {
   // Null for an address outside this event's mount, which draws no page.
   const path = eventAppPath(location.pathname);
   if (path) publicRoutes.find((route) => matchPath(`/${route.path}`, path))?.prefetch();

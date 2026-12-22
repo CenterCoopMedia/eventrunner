@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkAnswers } from 'shared/registrationForm';
-import { answerRefusal, closedReasonWords, refusalWords } from './ticketingSpanish.js';
+import { activeQuestions, checkAnswers } from 'shared/registrationForm';
+import { answerRefusal, answerWords, closedReasonWords, dietaryWords, notSavedWords, questionWords, refusalWords } from './ticketingSpanish.js';
 
 const spanish = (_english, words) => words;
 const GENERIC_ANSWER = 'Revisa esta respuesta.';
@@ -34,8 +36,42 @@ describe('Spanish for messages the server and shared checks give in English', ()
     expect(words).toMatch(/^No pudimos completar la solicitud/);
   });
 
+  it('keeps the next step when the server does not save the answers', () => {
+    expect(notSavedWords({ code: 'answers-changed', status: 409, message: 'Your saved answers changed.' })).toEqual([
+      'Your saved answers changed. Your answers are still here.',
+      'Tus respuestas guardadas cambiaron. Recarga la página para revisarlas antes de guardar de nuevo. Tus respuestas siguen aquí.',
+    ]);
+    expect(notSavedWords({ code: 'constructor' })[1]).toBe('No se pudieron guardar tus respuestas. Tus respuestas siguen aquí.');
+    const server = readFileSync(resolve(import.meta.dirname, '../../../../functions/src/ticketing/ticketAnswers.cjs'), 'utf8');
+    const handledByThePage = ['form-changed', 'registration-closed', 'bad-request'];
+    const codes = [...server.matchAll(/(?:refuse\(\d+|sendError\(res, \d+), '([a-z-]+)'/g)].map(([, code]) => code).filter((code) => !handledByThePage.includes(code));
+    expect(codes).toContain('answers-changed');
+    for (const code of codes) expect(notSavedWords({ code })[1], code).not.toMatch(/^No se pudieron guardar/);
+  });
+
   it('says why sales are closed', () => {
     expect(closedReasonWords('Ticket sales are paused.')[1]).toBe('La venta de entradas está en pausa.');
     expect(closedReasonWords(null)).toEqual(['The organizers are not accepting new ticket orders right now.', 'Los organizadores no aceptan pedidos nuevos en este momento.']);
+  });
+
+  it('translates the default standard questions, and leaves staff wording and consents alone', () => {
+    const ids = ['organization', 'jobTitle', 'phone', 'dietary', 'accessNeeds', 'photoConsent', 'directoryListing'];
+    const form = (extra = {}) => ({ standard: Object.fromEntries(ids.map((id) => [id, { enabled: true, required: false, ...extra }])), custom: [] });
+    for (const question of activeQuestions(form())) {
+      const consent = ['yes_no', 'directory'].includes(question.kind);
+      for (const words of [question.label, question.help].filter(Boolean)) {
+        if (consent) expect(questionWords(question, words, spanish), words).toBe(words);
+        else expect(questionWords(question, words, spanish), words).not.toBe(words);
+      }
+      if (question.kind === 'dietary') for (const choice of question.choices.filter((each) => !['Halal', 'Kosher'].includes(each))) expect(dietaryWords(choice, spanish), choice).not.toBe(choice);
+    }
+    const [own] = activeQuestions(form({ label: 'Your newsroom' }));
+    expect(questionWords(own, own.label, spanish)).toBe('Your newsroom');
+    // Staff wording that matches another question's default is still staff wording.
+    for (const question of activeQuestions(form({ label: 'Job title' })).filter(({ id }) => id !== 'jobTitle')) {
+      expect(questionWords(question, question.label, spanish), question.id).toBe('Job title');
+    }
+    expect(questionWords({ standard: false }, 'Organization', spanish)).toBe('Organization');
+    expect(answerWords({ kind: 'dietary' }, { choices: ['Vegan', 'Other'], other: 'Sin sal' }, spanish)).toBe('Vegana; Otra: Sin sal');
   });
 });

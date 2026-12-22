@@ -37,6 +37,11 @@ function SignInFrame({ children }) {
   return <Narrow heading={text('Sign in', 'Iniciar sesión')}>{children}</Narrow>;
 }
 
+function ClaimFrame({ children }) {
+  const { text } = usePublicLanguage();
+  return <Narrow heading={text('Claim your ticket', 'Reclama tu entrada')}>{children}</Narrow>;
+}
+
 function PitchFrame({ children }) {
   const { eventConfig: event } = useEventConfig();
   return (
@@ -154,11 +159,12 @@ const AccountFrame = (heading, intro, action) => function AccountPage({ children
   );
 };
 
-// A stepped form page: title and intro over the steps.
-const StepsFrame = (heading, intro) => function StepsPage({ children }) {
+// A stepped form page: title and intro over the steps, with their Spanish when the page has it.
+const StepsFrame = (heading, intro, headingEs = heading, introEs = intro) => function StepsPage({ children }) {
+  const { text } = usePublicLanguage();
   return (
     <article className="w-full space-y-lg">
-      <header className="space-y-xs"><h1 className={`wrap-anywhere ${H1}`}>{heading}</h1><p className="text-body"><Label text={intro} /></p></header>
+      <header className="space-y-xs"><h1 className={`wrap-anywhere ${H1}`}>{text(heading, headingEs)}</h1><p className="text-body"><Label text={text(intro, introEs)} /></p></header>
       {children}
     </article>
   );
@@ -193,7 +199,7 @@ function MyScheduleFrame({ children }) {
 // none of the page's content (InFrame).
 export const ROUTE_FRAMES = {
   signin: { Frame: SignInFrame, rows: 0 },
-  claim: { Frame: ({ children }) => <Narrow heading="Claim your ticket">{children}</Narrow>, rows: 0 },
+  claim: { Frame: ClaimFrame, rows: 0 },
   invitation: { Frame: ({ children }) => <Narrow heading="Your invitation" gap>{children}</Narrow> },
   speakerDashboard: { Frame: ({ children }) => <div className="mt-lg">{children}</div> },
   pitch: { Frame: PitchFrame, rows: 0, inline: true },
@@ -208,7 +214,7 @@ export const ROUTE_FRAMES = {
   myTickets: { Frame: AccountFrame('Your tickets', 'These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.', 'Refresh tickets'), rows: 0 },
   changeRequests: { Frame: AccountFrame('Your change requests', 'Only you and the event team can see these requests.', 'Refresh'), rows: 0 },
   speakerProfile: { Frame: StepsFrame('Your speaker profile', 'This is what appears on the public programme once an organizer approves it. Each step saves when you move on.') },
-  registration: { Frame: StepsFrame('Complete your registration', 'The organizers ask everyone attending a few questions. Each step saves when you move on.') },
+  registration: { Frame: StepsFrame('Complete your registration', 'The organizers ask everyone attending a few questions. Each step saves when you move on.', 'Completa tu inscripción', 'Los organizadores hacen algunas preguntas a cada asistente. Cada paso se guarda cuando avanzas.') },
   profile: { Frame: ProfileFrame },
   organization: { Frame: ({ children }) => <article className="w-full"><Title /><Line className="mt-xs text-body" /><Below>{children}</Below></article> },
   dashboard: { Frame: ({ children }) => <article><header><h1 className={H1}>Dashboard</h1><Line className="mt-xs text-body" /></header><Below gap="mt-xl">{children}</Below></article> },

@@ -23,7 +23,7 @@ import { resolveRegistrationAction } from 'shared/registration';
 import { DEFAULT_REGISTRATION_LABEL } from '../lib/useRegistrationLink.js';
 import { registrationEnded } from '../lib/registrationAvailability.js';
 import { useEventClock } from '../hooks/useEventClock.js';
-import { activeQuestions, answerText, checkAnswers, readRegistrationForm } from 'shared/registrationForm';
+import { activeQuestions, checkAnswers, readRegistrationForm } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { resolveSectionBand } from 'shared/themeAppearance';
@@ -46,7 +46,7 @@ import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { subscribeRegistrationForm } from '../lib/registrationFormSource.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { TicketingRequestError, ticketingRequest } from '../lib/ticketingCommerce.js';
-import { closedReasonWords, refusalWords } from '../lib/ticketingSpanish.js';
+import { answerWords, closedReasonWords, questionWords, refusalWords } from '../lib/ticketingSpanish.js';
 import {
   forgetCheckoutAttempt, newTicketingRequestId, readCheckoutAttempt, rememberCheckoutAttempt, safeCheckoutUrl,
 } from '../lib/ticketingDetails.js';
@@ -800,8 +800,8 @@ export default function Tickets() {
                           <dl className="space-y-2xs">
                             {questions.map((question) => (
                               <div key={question.id}>
-                                <dt className="text-caption font-semibold text-text-secondary">{question.label}</dt>
-                                <dd className="wrap-anywhere">{question.kind === 'yes_no' && attendee.answers?.[question.id] === true ? text('Yes', 'Sí') : answerText(question, attendee.answers?.[question.id]).trim() || text('Not answered', 'Sin respuesta')}</dd>
+                                <dt className="text-caption font-semibold text-text-secondary">{questionWords(question, question.label, text)}</dt>
+                                <dd className="wrap-anywhere">{answerWords(question, attendee.answers?.[question.id], text).trim() || text('Not answered', 'Sin respuesta')}</dd>
                               </div>
                             ))}
                           </dl>

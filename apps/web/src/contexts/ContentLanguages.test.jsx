@@ -108,7 +108,8 @@ it.each([
   expect(screen.getByTestId('source-label')).toHaveTextContent('Visit');
 });
 
-it('a page served in Spanish draws nothing in English first (issue 2225)', async () => {
+// An account page comes from one English shell, so only its address asks for Spanish.
+it.each([['served in Spanish', 'es'], ['from the English shell, with lang=es in its address', 'en']])('a page %s draws nothing in English first (issue 2225)', async (_page, servedLang) => {
   const drawn = [];
   function Words() {
     const { text } = usePublicLanguage();
@@ -119,7 +120,7 @@ it('a page served in Spanish draws nothing in English first (issue 2225)', async
     <PublicLanguageProvider><Words /></PublicLanguageProvider>
   </ContentProvider></EventConfigProvider></BrowserRouter>);
   history.replaceState(null, '', '/schedule?lang=es');
-  document.documentElement.lang = 'es';
+  document.documentElement.lang = servedLang;
   try {
     show();
     expect(await screen.findByText('Buscar')).toBeInTheDocument();

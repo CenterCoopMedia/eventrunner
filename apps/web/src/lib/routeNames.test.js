@@ -32,7 +32,9 @@ describe('route names (issue 957)', () => {
       'profile/change-requests': 'MyChangeRequests', 'profile/organization': 'OrganizationProfile',
     };
     for (const [key, page] of Object.entries(pages)) {
-      expect(read(`../pages/${page}.jsx`)).toContain(`useDocumentTitle('${ROUTE_NAMES[key][0]}')`);
+      const [english, spanish] = ROUTE_NAMES[key];
+      expect(read(`../pages/${page}.jsx`)).toContain(spanish
+        ? `useDocumentTitle(text('${english}', '${spanish}'))` : `useDocumentTitle('${english}')`);
     }
   });
 });

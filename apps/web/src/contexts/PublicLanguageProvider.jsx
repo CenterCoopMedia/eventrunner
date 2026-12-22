@@ -24,14 +24,16 @@ export function PublicLanguageProvider({ children }) {
   // The server served this document in Spanish (functions/src/public/og.cjs).
   // The page waits for its Spanish text, which loads apart from the first
   // script: drawn in English first, its rows wrap again and move (#2225).
-  const [servedSpanish] = useState(() => globalThis.document?.documentElement.lang === 'es');
+  // An account page comes from one English shell, so there the address says it.
+  const [opensInSpanish] = useState(() => globalThis.document?.documentElement.lang === 'es'
+    || (mayHaveSpanish(eventConfig) && new URLSearchParams(search).get('lang') === 'es'));
   const isAdmin = isAdminRoute(pathname);
   const needsRuntime = published !== null || (!isAdmin
-    && (servedSpanish || mayHaveSpanish(eventConfig) || new URLSearchParams(search).has('lang')));
+    && (opensInSpanish || mayHaveSpanish(eventConfig) || new URLSearchParams(search).has('lang')));
   const value = isAdmin ? englishLanguage : { ...(published ?? englishLanguage), rootHref, navigate };
   return (
     <LanguageContext.Provider value={value}>
-      {servedSpanish && needsRuntime && !published
+      {opensInSpanish && needsRuntime && !published
         ? (
           <LanguageContext.Provider value={spanishWait}>
             <main className="stage py-xl"><LoadingState pageLoad rows={0} label="Cargando…" /></main>

@@ -163,7 +163,7 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
       await page.keyboard.press('Tab');
       await page.keyboard.type('ana@example.test');
       await pressKey(page.getByRole('button', { name: 'Siguiente: Preguntas' }));
-      await page.getByLabel('Organization (obligatoria)').fill(ORGANIZATION);
+      await page.getByLabel('Organización (obligatoria)').fill(ORGANIZATION);
       await screenshot(page, `tickets-es-${width}-3-questions`);
       await pressKey(page.getByRole('button', { name: 'Siguiente: Resumen' }));
       await expect(page.getByRole('checkbox', { name: 'He leído y acepto la política de reembolsos' })).toBeVisible();

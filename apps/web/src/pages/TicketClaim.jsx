@@ -38,8 +38,8 @@ import BusyLabel from '../components/BusyLabel.jsx';
 import { useRouteOwner, useRouteSpeaker, useRouteWait } from '../lib/routeLoading.jsx';
 import { useRouteResult } from '../lib/routeResult.js';
 
-const Panel = ({ children }) => (
-  <div className="mt-lg space-y-md border-hairline border-rule-hairline bg-surface-alt p-lg">
+const Panel = ({ children, ...rest }) => (
+  <div {...rest} className="mt-lg space-y-md border-hairline border-rule-hairline bg-surface-alt p-lg">
     {children}
   </div>
 );
@@ -47,24 +47,33 @@ const Panel = ({ children }) => (
 // Every claim links only the tickets whose attendee email is the account's
 // verified address (registration.cjs claimTicket, email_mismatch). No claim
 // accepts another address or needs an invitation link.
-const CLAIM_EMAIL_RULE = 'Each ticket on an order has its own attendee email, and only that address can claim it. If someone else bought your ticket, use the email they entered for you, not theirs. If you have more than one Google account, choose the one with that address. You do not need an invitation link.';
+const CLAIM_EMAIL_RULE = [
+  'Each ticket on an order has its own attendee email, and only that address can claim it. If someone else bought your ticket, use the email they entered for you, not theirs. If you have more than one Google account, choose the one with that address. You do not need an invitation link.',
+  'Cada entrada de un pedido tiene el correo de su asistente, y solo ese correo puede reclamarla. Si otra persona compró tu entrada, usa el correo que escribió para ti, no el suyo. Si tienes más de una cuenta de Google, elige la que usa ese correo. No necesitas un enlace de invitación.',
+];
 
-const PREPARING_ACCOUNT = 'Setting up your account…';
-const RELOAD_CLAIM = 'Setting up your account. Check your connection and reload this page, or contact the organizers if this continues.';
+const PREPARING_ACCOUNT = ['Setting up your account…', 'Preparando tu cuenta…'];
+const RELOAD_CLAIM = [
+  'Setting up your account. Check your connection and reload this page, or contact the organizers if this continues.',
+  'Estamos preparando tu cuenta. Comprueba tu conexión y vuelve a cargar esta página, o comunícate con los organizadores si esto continúa.',
+];
 
+// Marked as a page wait (index.css), so the footer stays back until the form is drawn.
 function PreparingAccount({ retryHref, stage }) {
+  const { text } = usePublicLanguage();
   const prolonged = stage === 'prolonged';
   return (
-    <Panel>
-      <LoadingStatus label={prolonged ? RELOAD_CLAIM : PREPARING_ACCOUNT} stage={stage} announce={false} />
+    <Panel data-page-load="" data-loading-stage={stage}>
+      <LoadingStatus label={text(...(prolonged ? RELOAD_CLAIM : PREPARING_ACCOUNT))} stage={stage} announce={false} />
       {prolonged ? (
-        <a href={retryHref} className={primaryActionClass}>Reload claim page</a>
+        <a href={retryHref} className={primaryActionClass}>{text('Reload claim page', 'Volver a cargar la página')}</a>
       ) : null}
     </Panel>
   );
 }
 
 export default function TicketClaim() {
+  const { text } = usePublicLanguage();
   const { user, loading: authLoading } = useAuth();
   const { profile, status } = useProfile();
   const [searchParams] = useSearchParams();
@@ -82,12 +91,12 @@ export default function TicketClaim() {
   const route = useRouteWait(waiting);
   const owned = useRouteOwner(route, waiting);
   const { stage, clock } = useLoadingStage({ active: waiting, routeAttempt: owned ?? undefined });
-  const readyWords = needsSignIn ? 'Sign-in options are ready to claim your ticket.' : 'The ticket claim form is ready.';
+  const readyWords = needsSignIn ? text('Sign-in options are ready to claim your ticket.', 'Ya puedes iniciar sesión para reclamar tu entrada.') : text('The ticket claim form is ready.', 'El formulario para reclamar tu entrada está listo.');
   // A wait on the navigation's clock hands these words to the route, said
   // here if this region said a stage line; a later wait says them itself.
   useRouteResult(true, readyWords);
   const { said, spoke } = useRouteSpeaker(owned, readyWords);
-  const waitLabel = authLoading ? 'Checking your sign-in…' : PREPARING_ACCOUNT;
+  const waitLabel = authLoading ? text('Checking your sign-in…', 'Comprobando tu sesión…') : text(...PREPARING_ACCOUNT);
   // Both waits reload with the order number kept. A reload only reads.
   const retryParams = new URLSearchParams(searchParams);
   if (orderNumber || retryParams.has('order')) retryParams.set('order', orderNumber);
@@ -98,7 +107,7 @@ export default function TicketClaim() {
     feedback = (
       <>
         <LoadingStateView pageLoad label={waitLabel} rows={0} stage={stage} announce={false} />
-        {stage === 'prolonged' ? <a href={retryHref} className={primaryActionClass}>Reload claim page</a> : null}
+        {stage === 'prolonged' ? <a href={retryHref} className={primaryActionClass}>{text('Reload claim page', 'Volver a cargar la página')}</a> : null}
       </>
     );
   } else if (preparing) {
@@ -107,7 +116,7 @@ export default function TicketClaim() {
 
   return (
     <article className="mx-auto max-w-md">
-      {(waiting || needsSignIn) ? <h1 className="font-heading text-h1 font-semibold text-text-primary">Claim your ticket</h1> : null}
+      {(waiting || needsSignIn) ? <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Claim your ticket', 'Reclama tu entrada')}</h1> : null}
       {feedback}
       <LoadingAnnouncement
         label={waitLabel}
@@ -116,19 +125,19 @@ export default function TicketClaim() {
         active={waiting}
         completion={owned ? said : readyWords}
         onAnnounce={spoke}
-        prolongedAnnouncement={preparing ? RELOAD_CLAIM : undefined}
+        prolongedAnnouncement={preparing ? text(...RELOAD_CLAIM) : undefined}
       />
-      <section aria-label="Ticket claim" aria-busy={waiting}>
+      <section aria-label={text('Ticket claim', 'Reclamar una entrada')} aria-busy={waiting}>
         {waiting ? null : needsSignIn ? (
           <>
             <p className="mt-md text-text-secondary" role={reauthenticate === identity && user ? 'alert' : undefined}>
               {!user
-                ? 'Sign in with the email address on your ticket to claim it.'
+                ? text('Sign in with the email address on your ticket to claim it.', 'Inicia sesión con el correo electrónico de tu entrada para reclamarla.')
                 : reauthenticate === identity
-                  ? 'Your sign-in could not be verified. Sign in again before claiming your ticket.'
-                  : 'Verify your email before claiming your ticket. Sign in with an emailed code below.'}
+                  ? text('Your sign-in could not be verified. Sign in again before claiming your ticket.', 'No se pudo verificar tu sesión. Inicia sesión de nuevo antes de reclamar tu entrada.')
+                  : text('Verify your email before claiming your ticket. Sign in with an emailed code below.', 'Verifica tu correo antes de reclamar tu entrada. Inicia sesión abajo con un código enviado por correo.')}
             </p>
-            <p className="mb-md mt-xs text-text-secondary">{CLAIM_EMAIL_RULE}</p>
+            <p className="mb-md mt-xs text-text-secondary">{text(...CLAIM_EMAIL_RULE)}</p>
             <SignInPanel key={identity || 'signed-out'} initialEmail={user?.email || ''} onSignedIn={() => setReauthenticate(null)} />
           </>
         ) : (
@@ -141,10 +150,10 @@ export default function TicketClaim() {
 }
 
 function ClaimForm({ user, orderNumber, setOrderNumber, onRequireSignIn }) {
-  const { language } = usePublicLanguage();
+  const { language, text } = usePublicLanguage();
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState(null); // the server's success payload
-  const [error, setError] = useState(null); // { message } — one shape, every cause
+  const [error, setError] = useState(null); // [English, Spanish] — one shape, every cause
   const errorRef = useRef(null);
   const active = useRef(true);
   const inFlight = useRef(false);
@@ -162,7 +171,7 @@ function ClaimForm({ user, orderNumber, setOrderNumber, onRequireSignIn }) {
       if (inFlight.current || !active.current) return;
       const trimmed = orderNumber.trim();
       if (!trimmed) {
-        setError({ message: 'Enter the order number from your confirmation email.' });
+        setError(['Enter the order number from your confirmation email.', 'Escribe el número de pedido de tu correo de confirmación.']);
         return;
       }
       setError(null);
@@ -186,12 +195,9 @@ function ClaimForm({ user, orderNumber, setOrderNumber, onRequireSignIn }) {
         // because that IS distinguishable and recoverable by trying again.
         // A claim with no answer may have gone through (#1525), so it says
         // where to check rather than "try again".
-        setError({
-          message:
-            err instanceof TicketClaimError && isUnconfirmedError(err)
-              ? err.message
-              : 'No ticket matches that order number. Check it against your confirmation email, or contact the organizers.',
-        });
+        setError(err instanceof TicketClaimError && isUnconfirmedError(err)
+          ? [err.message, 'El servidor no confirmó la solicitud. Es posible que la entrada ya esté reclamada. Abre Tus entradas para comprobarlo antes de intentarlo de nuevo.']
+          : ['No ticket matches that order number. Check it against your confirmation email, or contact the organizers.', 'Ninguna entrada coincide con ese número de pedido. Compáralo con tu correo de confirmación o comunícate con los organizadores.']);
       } finally {
         inFlight.current = false;
         if (active.current) setSubmitting(false);
@@ -203,15 +209,15 @@ function ClaimForm({ user, orderNumber, setOrderNumber, onRequireSignIn }) {
   if (result) {
     return (
       <>
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">Ticket claimed</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Ticket claimed', 'Entrada reclamada')}</h1>
         <Panel>
           <p role="status" className="text-text-primary">
             {result.claimed > 1
-              ? `${result.claimed} tickets on that order are now linked to your account.`
-              : 'Your ticket is now linked to your account.'}
+              ? text(`${result.claimed} tickets on that order are now linked to your account.`, `Las ${result.claimed} entradas de ese pedido ya están vinculadas a tu cuenta.`)
+              : text('Your ticket is now linked to your account.', 'Tu entrada ya está vinculada a tu cuenta.')}
           </p>
           <Link to="/tickets/mine" className={primaryActionClass}>
-            View and print your tickets
+            {text('View and print your tickets', 'Ver e imprimir tus entradas')}
           </Link>
         </Panel>
       </>
@@ -220,16 +226,17 @@ function ClaimForm({ user, orderNumber, setOrderNumber, onRequireSignIn }) {
 
   return (
     <>
-      <h1 className="font-heading text-h1 font-semibold text-text-primary">Claim your ticket</h1>
+      <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Claim your ticket', 'Reclama tu entrada')}</h1>
       <p className="mt-xs text-body text-text-secondary text-pretty">
-        You are signed in{user.email ? ` as ${user.email}` : ''}. Enter the order number from
-        your confirmation email. Only the tickets on that order assigned to
-        {user.email ? ` ${user.email}` : ' this address'} are linked to this account.
+        {text(
+          `You are signed in${user.email ? ` as ${user.email}` : ''}. Enter the order number from your confirmation email. Only the tickets on that order assigned to ${user.email || 'this address'} are linked to this account.`,
+          `Iniciaste sesión${user.email ? ` como ${user.email}` : ''}. Escribe el número de pedido de tu correo de confirmación. Solo se vinculan a esta cuenta las entradas de ese pedido asignadas a ${user.email || 'este correo'}.`,
+        )}
       </p>
       <Panel>
         <form onSubmit={submit} noValidate>
           <label htmlFor="order-number" className="block font-semibold text-text-primary">
-            Order number
+            {text('Order number', 'Número de pedido')}
           </label>
           <input
             id="order-number"
@@ -253,11 +260,11 @@ function ClaimForm({ user, orderNumber, setOrderNumber, onRequireSignIn }) {
               <span aria-hidden="true" className="font-semibold">
                 !
               </span>
-              <span>{error.message}</span>
+              <span>{text(...error)}</span>
             </p>
           ) : null}
           <button type="submit" disabled={submitting} className={`${primaryActionClass} mt-md`}>
-            <BusyLabel busy={submitting} pending="Claiming the ticket…">Claim ticket</BusyLabel>
+            <BusyLabel busy={submitting} pending={text('Claiming the ticket…', 'Reclamando la entrada…')}>{text('Claim ticket', 'Reclamar entrada')}</BusyLabel>
           </button>
         </form>
       </Panel>
