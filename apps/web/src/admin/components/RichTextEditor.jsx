@@ -354,7 +354,9 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
     const quill = quillRef.current;
     const supplied = value ?? '';
     if (!quill || supplied === lastValueRef.current) return;
-    quill.clipboard.dangerouslyPasteHTML(sanitizeHtml(supplied), 'silent');
+    // Not dangerouslyPasteHTML: it moves the focus here, and this editor loads
+    // while a person can already be typing in another field.
+    quill.setContents(quill.clipboard.convert({ html: sanitizeHtml(supplied), text: '' }), 'silent');
     quill.history.clear();
     const normalized = outputHtml(quill);
     lastValueRef.current = normalized;

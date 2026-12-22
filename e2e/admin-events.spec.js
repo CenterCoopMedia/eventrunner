@@ -65,6 +65,24 @@ test.describe.serial('the events admin', () => {
     await visitor.close();
   });
 
+  test('typing goes on in the title when the description editor loads late', async ({ page }) => {
+    let load;
+    const typed = new Promise((resolve) => { load = resolve; });
+    await page.route(/\/RichTextEditor[^/]*\.js/, async (route) => { await typed; await route.continue(); });
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/events/new/event');
+    const panel = page.getByRole('dialog', { name: 'New event' });
+    const title = panel.getByLabel('Title', { exact: true });
+    await title.click();
+    await page.keyboard.type('Records ');
+    load();
+    await expect(panel.getByRole('textbox', { name: 'Description' })).toBeVisible();
+    await page.keyboard.type('clinic');
+    await expect(title).toBeFocused();
+    await expect(title).toHaveValue('Records clinic');
+    await expect(panel.getByLabel('Page address')).toHaveValue('records-clinic');
+  });
+
   test('the organizer profile saves straight to the site', async ({ page }) => {
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/events');
