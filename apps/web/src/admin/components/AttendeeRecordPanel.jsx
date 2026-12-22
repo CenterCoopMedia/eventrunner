@@ -57,8 +57,13 @@ export const ENTITLEMENT_LOST_NOTE = 'A valid ticket restores ticket access. Rev
 
 export const SPEAKER_LINKED_REASON = 'This account is linked to a speaker. Delete the speaker record first.';
 
+/** The registration status this screen shows, as the server compares it (#2265). */
+export function seenStatus(row) {
+  return { registrationStatus: row.registrationStatus ?? null, approvalSource: row.approvalSource ?? null };
+}
+
 /** The 409 codes deleteAttendee answers before its transaction commits. */
-const REFUSED_BEFORE_DELETE_CODES = Object.freeze(['own-account', 'admin-account', 'speaker-linked', 'too-many-claims']);
+const REFUSED_BEFORE_DELETE_CODES = Object.freeze(['own-account', 'admin-account', 'speaker-linked', 'too-many-claims', 'stale-confirmation']);
 
 /**
  * Whether a failed delete was refused before the server removed anything:
@@ -221,14 +226,14 @@ export default function AttendeeRecordPanel({
     }
   }
 
-  async function deleteAccount() {
+  async function deleteAccount(expected) {
     setDeleting(true);
     onDeleteStart?.(row.id);
     try {
-      await call('deleteAttendee', { uid: row.id });
+      await call('deleteAttendee', { uid: row.id, expected });
       onDeleted?.({ uid: row.id, name });
     } catch (err) {
-      onDeleteFailed?.({ uid: row.id, name, error: err });
+      onDeleteFailed?.({ uid: row.id, name, expected, error: err });
     } finally {
       setDeleting(false);
     }
@@ -352,6 +357,7 @@ export default function AttendeeRecordPanel({
             disabled={Boolean(row.speakerId) || deleting}
             consequence="This removes the account, its directory profile, its shared schedule, its sign-in, its saved sessions, its private notes, its profile photo, its change requests, its organization representative access and any edit it sent for review, its registration answers, its session pitches, and its ticket claim. The ticket record, sent email records, feedback, session reactions, and the admin log stay."
             permanence="This cannot be undone."
+            seen={seenStatus(row)}
             onConfirm={deleteAccount}
           />
         </div>

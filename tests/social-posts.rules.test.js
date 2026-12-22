@@ -59,7 +59,7 @@ const payload = (overrides = {}) => ({ text: 'Lunch at noon.', submissionKey: 'i
 const create = (token = 'approved', body = payload(), deps, request) => call(createCreateSocialPostHandler, token, body, deps, request);
 const remove = (postId = 'root', deps) => call(createRemoveSocialPostHandler, 'staff', { postId }, deps);
 const report = (postId, token = 'speaker', deps) => call(createReportSocialPostHandler, token, { postId }, deps);
-const deleteAccount = (deps) => call(createDeleteAttendeeHandler, 'operator', { uid: TOKENS.approved.uid }, deps);
+const deleteAccount = (deps) => call(createDeleteAttendeeHandler, 'operator', { uid: TOKENS.approved.uid, expected: { registrationStatus: 'approved', approvalSource: null } }, deps);
 const data = async (postId) => (await db.collection('social_posts').doc(postId).get()).data();
 const idFor = (token, key = 'intent_1') => createHash('sha256').update(`${TOKENS[token].uid}\0${key}`).digest('hex');
 const client = (name) => testEnv.authenticatedContext(TOKENS[name].uid, {

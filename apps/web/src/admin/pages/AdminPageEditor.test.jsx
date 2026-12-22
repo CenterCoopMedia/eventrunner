@@ -1147,7 +1147,20 @@ describe('page editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete this page' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(urlOf(1)).toMatch(/\/cmsDeletePage$/);
-    expect(bodyOf(1)).toEqual({ id: 'scholarships' });
+    expect(bodyOf(1)).toEqual({ id: 'scholarships', expected: { edit: '["draft","ignored",null]', live: null } });
+  });
+
+  it('says what is stored now when a delete is refused, and offers the newer version', async () => {
+    draftDocs = [SCHOLARSHIPS_DRAFT];
+    fetch.mockResolvedValueOnce(okResponse({ entries: [], nextCursor: null }));
+    await renderAt('/admin/pages/scholarships');
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete this page' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const message = 'Someone changed this since you opened it, so nothing was changed. “Scholarships” is published now. Check it, then try again.';
+    fetch.mockResolvedValueOnce(errorResponse(409, 'stale-confirmation', message));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this page' }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Load newer version' })).toBeEnabled();
   });
 
   it('starts existing sections collapsed and keeps changes through reopening', async () => {

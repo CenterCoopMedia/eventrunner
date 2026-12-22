@@ -42,6 +42,7 @@ import {
 import { ActionFeedback, useActionResultFocus } from './ActionFeedback.jsx';
 import { AdminLoadingState, RecordState, StatusBadge, proofRowClass } from './adminChrome.jsx';
 import { reviewedAt } from '../publishStamps.js';
+import { recordSeen } from '../recordSeen.js';
 
 const FooterPagesEditor = lazy(() => import('./FooterPagesEditor.jsx'));
 
@@ -205,7 +206,7 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
     }
   }
 
-  async function remove(row) {
+  async function remove(row, expected) {
     if (requestPending.current || inlineEdit.busy) return;
     requestPending.current = true;
     actionFocus.remember(row.id);
@@ -214,7 +215,7 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
     const label = contentBlockTitle(row.current);
     const position = blocks.findIndex((block) => block.id === row.id);
     try {
-      const deleted = await call('cmsDeleteContent', { section: sectionId, field: row.current.field });
+      const deleted = await call('cmsDeleteContent', { section: sectionId, field: row.current.field, expected });
       setRowResult(row.id, { tone: 'ok', message: `${label} deleted. The live block and its draft were removed.`, removed: true, label, position });
       reportDeleted({ ...deleted, collection: 'cmsContent', docId: row.id, pageId, message: `${label} deleted. The live block and its draft were removed.`, editorPath: blockEditorPath(pageId, sectionId, row.current.field) });
     } catch (err) {
@@ -426,7 +427,8 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
                       disabled={writeBlocked}
                       consequence="The live revision and its draft both go, and the section renders without this block."
                       permanence={<RecordRecovery collection="cmsContent" docId={row.id} />}
-                      onConfirm={() => remove(row)}
+                      seen={recordSeen(row)}
+                      onConfirm={(seen) => remove(row, seen)}
                     />
                     <ActionMenu
                       label={`More actions for ${label}`}

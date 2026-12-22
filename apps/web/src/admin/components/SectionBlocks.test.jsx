@@ -702,7 +702,7 @@ describe('contextual block actions', () => {
     fetch.mockResolvedValueOnce(okResponse({}));
     fireEvent.click(confirm);
     const result = await blocks.findByText(/deleted. The live block and its draft were removed/);
-    expect(bodyOf(1)).toEqual({ section: 'intro', field: 'body' });
+    expect(bodyOf(1)).toEqual({ section: 'intro', field: 'body', expected: { edit: '["draft","ignored",null]', live: null } });
     await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([]));
     expect(result).toBeInTheDocument();

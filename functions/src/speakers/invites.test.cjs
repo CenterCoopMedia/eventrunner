@@ -18,7 +18,8 @@ const {
   internals,
 } = require('./invites.cjs');
 const { SPEAKER_INVITES, hashInviteToken, INVITE_TTL_MS } = require('./inviteTokens.cjs');
-const { applyDeleteSpeaker } = require('./lifecycle.cjs');
+const { applyDeleteSpeaker: deleteSpeaker } = require('./lifecycle.cjs');
+const { draftStamp } = require('../cms/store.cjs');
 const { makeSpeakersDb: makeBareSpeakersDb } = require('./speakersFake.cjs');
 
 // requireAdmin reads config/bootstrap LIVE from the db it is handed (issue
@@ -114,6 +115,12 @@ const adminReq = (body) => ({ method: 'POST', body, headers: { authorization: 'B
 test.beforeEach(() => resetTemplateCacheForTest());
 
 /* --- minting ---------------------------------------------------------- */
+
+/** A delete from a screen that shows the speaker as stored now. */
+async function applyDeleteSpeaker({ db, speakerId, ...rest }) {
+  const stored = (await db.collection('speakers').doc(speakerId).get()).data();
+  return deleteSpeaker({ db, speakerId, seen: { updatedAt: draftStamp(stored) }, ...rest });
+}
 
 test('sending an invite moves draft → invited and records a hashed token', async () => {
   const db = makeSpeakersDb(world());

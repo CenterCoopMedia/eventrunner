@@ -349,9 +349,12 @@ function deps(db, { auth = makeAuth({ 'uid-ada': 'ada@example.com', 'uid-bo': 'b
   return { db, auth, bucket: files, getConfig, getBucket: () => files, now: () => T0, log: QUIET };
 }
 
-async function remove(d, uid = 'uid-ada', token = 'admin') {
+/** A delete from a screen that shows the account as stored now, unless the test names what it showed. */
+async function remove(d, uid = 'uid-ada', token = 'admin', expected = undefined) {
   const res = makeRes();
-  await createDeleteAttendeeHandler(d)(req(token, { uid }), res);
+  const stored = expected ? null : (await d.db.collection('users').doc(uid).get()).data();
+  const shown = expected ?? { registrationStatus: stored?.registrationStatus ?? null, approvalSource: stored?.approvalSource ?? null };
+  await createDeleteAttendeeHandler(d)(req(token, { uid, expected: shown }), res);
   return res;
 }
 

@@ -570,7 +570,9 @@ describe('the update editor', () => {
     expect(screen.getByText(/Unpublished edits are lost/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete this update' }));
     await waitFor(() => expect(callsTo('cmsDeleteUpdate')).toHaveLength(1));
-    expect(bodyOf(callsTo('cmsDeleteUpdate')[0])).toEqual({ id: 'published' });
+    expect(bodyOf(callsTo('cmsDeleteUpdate')[0])).toEqual({
+      id: 'published', expected: { edit: '["draft",null,null]', live: 1 },
+    });
     await waitFor(() => expect(currentPath).toBe('/admin/updates'));
   });
 

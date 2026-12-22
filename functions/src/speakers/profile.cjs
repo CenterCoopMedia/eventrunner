@@ -479,7 +479,7 @@ async function applyUpdateSpeaker({
     }
   }
 
-  return { ok: true, speakerId, docPath: `${SPEAKERS}/${speakerId}` };
+  return { ok: true, speakerId, docPath: `${SPEAKERS}/${speakerId}`, savedAt: at.getTime() };
 }
 
 /**
@@ -1081,7 +1081,7 @@ function createUpdateSpeakerHandler({ db, bucket = null, auth, getConfig, now = 
         : sendError(res, result.status, result.code, result.message, result.details);
     }
     await logAdminAction({ db, action: 'updateSpeaker', docPath: result.docPath, actor, now, log });
-    res.status(200).json({ speakerId: result.speakerId, docPath: result.docPath });
+    res.status(200).json({ speakerId: result.speakerId, docPath: result.docPath, savedAt: result.savedAt });
   };
 }
 

@@ -25,6 +25,7 @@ import { expect } from '@playwright/test';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import { pageEditRevision } from 'shared/pageEditing';
 import emulatorRun from '../scripts/dev/emulators.cjs';
 
 export const PROJECT_ID = process.env.EVENT_FIREBASE_PROJECT_ID || 'demo-run-of-show';
@@ -63,6 +64,14 @@ export async function dirtyDraftStamps() {
     }
   }
   return stamps;
+}
+
+/** The `expected` a screen that shows this record sends with a delete (#2265), as the database holds it now. */
+export async function shownRecord(collection, docId) {
+  const [draft, live] = (await adminDb().getAll(
+    adminDb().doc(`${collection}_drafts/${docId}`), adminDb().doc(`${collection}/${docId}`),
+  )).map((snap) => (snap.exists ? snap.data() : null));
+  return { edit: pageEditRevision(draft, live), live: live?.revision ?? null };
 }
 
 export async function callFunction(name, body, idToken = null) {

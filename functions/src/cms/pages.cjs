@@ -35,7 +35,7 @@ const { ConfirmationConflict, mergeOpenedFields } = require('../core/confirmatio
  */
 
 const { isKnownBlockType } = require('shared/blockTypes');
-const { isAlreadyExistsError } = require('./store.cjs');
+const { isAlreadyExistsError, requireSeenRecord } = require('./store.cjs');
 const { pageChangeHolds, sectionTokenRef, ensureSectionToken } = require('./sectionVisibility.cjs');
 const { PAGE_TEMPLATE_IDS, isKnownPageTemplate } = require('shared/pageTemplates');
 const { requireAdmin } = require('../core/auth.cjs');
@@ -557,12 +557,16 @@ function createDeletePageHandler({ db, auth, getConfig, store, now = Date.now, l
         const { holds, offSections } = live.exists
           ? await pageChangeHolds(db, new Map([[id, null]]), token, tx)
           : { holds: [], offSections: null };
-        const result = await store.deleteBoth({ db, tx, collection: PAGES_COLLECTION, docId: id });
+        const result = await store.deleteBoth({
+          db, tx, collection: PAGES_COLLECTION, docId: id,
+          verify: (stored) => requireSeenRecord({ seen: req.body.expected, ...stored }),
+        });
         for (const { doc, fields } of holds) tx.update(doc.ref, fields);
         tx.update(token.ref, { updatedAt: new Date(now()), ...(offSections ? { offSections } : {}) });
         return result;
       });
     } catch (err) {
+      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('cmsDeletePage failed', err);
       return internal(res, 'The page could not be deleted. Keep this page open and contact support for help.');
     }

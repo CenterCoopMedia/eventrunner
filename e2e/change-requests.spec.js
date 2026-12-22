@@ -340,7 +340,8 @@ test.describe.serial('change requests', () => {
   test('a deleted account’s open session cannot send a request', async () => {
     await setFlag(true);
     const staffToken = await idTokenFor(await ensureUser(STAFF_EMAIL));
-    const deleted = await callFunction('deleteAttendee', { uid: visitorUid }, staffToken);
+    const { registrationStatus = null, approvalSource = null } = (await adminDb().doc(`users/${visitorUid}`).get()).data();
+    const deleted = await callFunction('deleteAttendee', { uid: visitorUid, expected: { registrationStatus, approvalSource } }, staffToken);
     expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
 
     const refused = await callFunction('submitChangeRequest', { message: 'After the delete.', submissionKey: `gone${stamp}` }, visitorToken);

@@ -254,7 +254,9 @@ describe('blocks not on any page', () => {
     fireEvent.click(submit);
     expect(await screen.findByRole('link', { name: 'Open Scholarships · Intro' })).toHaveAttribute('href', target);
     expect(urlOf(1)).toMatch(/\/cmsMoveContent$/);
-    expect(bodyOf(1)).toEqual({ docId: orphan.id, pageId: 'scholarships', section: 'intro' });
+    expect(bodyOf(1)).toEqual({
+      docId: orphan.id, pageId: 'scholarships', section: 'intro', expected: { edit: '["draft","ignored",null]', live: 2 },
+    });
     await waitForListener(adminSubscriptions, 'cmsContent', 'cmsContent_drafts');
     act(() => {
       adminSubscriptions.get('cmsContent')([owned, hero, { ...orphan, id: 'intro__body', section: 'intro' }]);
@@ -299,7 +301,9 @@ describe('blocks not on any page', () => {
       expect(open.closest('[role="status"]')).toHaveTextContent('Se movió «Scholarships open in spring.» como borrador.');
       expect(recovery.getByRole('option', { name: 'Scholarships · Intro' })).toHaveAttribute('lang', '');
       expect(urlOf(0)).toMatch(/\/cmsMoveContentAsDraft$/);
-      expect(bodyOf(0)).toEqual({ docId: orphan.id, pageId: 'scholarships', section: 'intro' });
+      expect(bodyOf(0)).toEqual({
+        docId: orphan.id, pageId: 'scholarships', section: 'intro', expected: { edit: 'live:2', live: 2 },
+      });
 
       sources.cmsContent = [];
       sources.cmsContent_drafts = [moved];
@@ -823,7 +827,7 @@ describe('creating and editing a block', () => {
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(urlOf(1)).toMatch(/\/cmsDeleteContent$/);
-    expect(bodyOf(1)).toEqual({ section: 'intro', field: 'body' });
+    expect(bodyOf(1)).toEqual({ section: 'intro', field: 'body', expected: { edit: '["draft","ignored",null]', live: null } });
   });
 });
 

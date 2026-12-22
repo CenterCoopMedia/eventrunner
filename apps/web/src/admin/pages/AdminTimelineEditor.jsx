@@ -43,6 +43,7 @@ import {
   AdminLoadingState,
 } from '../components/adminChrome.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
+import { useOpenedVersion } from '../openedVersion.js';
 
 const COLLECTION = 'cmsTimeline';
 const TIMELINE_LIST = '/admin/timeline';
@@ -118,6 +119,8 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
   const creating = mode === 'create' && !createdId;
   const docId = mode === 'edit' ? entryId : (createdId ?? newId);
   const row = mode === 'edit' || createdId ? findRow(docId) : null;
+  const version = useOpenedVersion(row);
+  const { open: openVersion } = version;
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline, isCurrentRecord } = useAdminSaveState(null, docId);
   const saving = action !== null || unconfirmedSave;
 
@@ -154,13 +157,14 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
     }
     adoptedRef.current = docId;
     adopt(row.current);
+    openVersion(row);
     setEditor({ form: incoming, savedForm: incoming });
     setTouched(new Set());
     setAttempted(false);
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
-  }, [mode, docId, ready, row, saving, adopt, merge]);
+  }, [mode, docId, ready, row, saving, adopt, merge, openVersion]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -236,6 +240,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
           merge(fields);
           editConflict.clear();
         }
+        version.saved(saved?.savedAt);
         setEditor((current) => ({ ...current, savedForm: form }));
       }
       let message = 'Draft saved. It is not live until you publish it.';
@@ -244,6 +249,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
         const response = await call('cmsPublish', { collection: COLLECTION, docIds: [docId], reviewedAt: savedStamp(COLLECTION, docId, saved) });
         const verdict = summarizePublish(response, COLLECTION, [docId], 'timeline entries');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
+        if (isCurrentRecord()) version.published();
         message = 'Published.';
       }
       if (!isCurrentRecord()) return;
@@ -263,16 +269,17 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
     }
   }
 
-  async function remove() {
+  async function remove(expected) {
     setAction('delete');
     setError(null);
     setErrorTitle(undefined);
     try {
-      const deleted = await call('cmsDeleteContent', { collection: COLLECTION, docId });
+      const deleted = await call('cmsDeleteContent', { collection: COLLECTION, docId, expected });
       if (!isCurrentRecord()) return;
       reportDeleted({ ...deleted, collection: COLLECTION, docId, editorPath: `${TIMELINE_LIST}/${encodeURIComponent(docId)}` }, TIMELINE_LIST);
     } catch (err) {
       if (!isCurrentRecord()) return;
+      if (err?.code === 'stale-confirmation') version.refused();
       setErrorTitle('Could not delete. Try again.');
       setError(contentError(err, { fallback: 'This item could not be deleted. Try again.', labels: FIELD_LABELS }));
     } finally {
@@ -340,6 +347,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
             observedRef.current = latest;
             setEditor({ form: latest, savedForm: latest });
             adopt(row?.current);
+            openVersion(row);
           }}
         />
         {creating ? <p className="text-admin-sm text-admin-ink-secondary">An entry describes one past edition.</p> : null}
@@ -432,6 +440,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
               disabled={saving}
               consequence="The live entry and its draft are removed together. Its version history stays."
               permanence={<RecordRecovery collection="cmsTimeline" docId={docId} />}
+              seen={version.seen}
               onConfirm={remove}
             />
           </section>

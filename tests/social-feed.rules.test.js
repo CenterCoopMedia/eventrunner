@@ -113,7 +113,7 @@ async function call(create, token, body, deps = {}) {
 
 const report = (token, postId = 'root-bo', deps) => call(createReportSocialPostHandler, token, { postId }, deps);
 const remove = (token, postId = 'root-bo', deps) => call(createRemoveSocialPostHandler, token, { postId }, deps);
-const deleteAccount = (uid, deps) => call(createDeleteAttendeeHandler, 'operator', { uid }, deps);
+const deleteAccount = (uid, deps) => call(createDeleteAttendeeHandler, 'operator', { uid, expected: { registrationStatus: 'approved', approvalSource: null } }, deps);
 
 const features = (data) => (data === null
   ? db.collection('config').doc('features').delete()

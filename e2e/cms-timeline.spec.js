@@ -16,7 +16,7 @@
 // listener result or a chunk, can satisfy the check.
 import { test, expect } from './fixtures.mjs';
 import seed from '../scripts/lib/seed.cjs';
-import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn, shownRecord } from './helpers.mjs';
 
 const { defaultPages } = seed;
 
@@ -62,7 +62,7 @@ test.describe.serial('timeline: admin editor -> publish -> the home page History
   test.afterAll(async () => {
     if (entryId) {
       const idToken = await adminIdToken();
-      await callFunction('cmsDeleteContent', { collection: 'cmsTimeline', docId: entryId }, idToken);
+      await callFunction('cmsDeleteContent', { collection: 'cmsTimeline', docId: entryId, expected: await shownRecord('cmsTimeline', entryId) }, idToken);
     }
     if (originalHome) await adminDb().doc('cmsPages/home').set(originalHome);
   });

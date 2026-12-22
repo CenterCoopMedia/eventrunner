@@ -59,8 +59,10 @@ const { requireAdmin, listedAdminTier } = require('../core/auth.cjs');
 const {
   sendError, badRequest, notFound, methodNotAllowed, internal,
 } = require('../core/errors.cjs');
+const { ConfirmationConflict } = require('../core/confirmation.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const {
+  requireSeenStatus,
   internals: { readUid },
 } = require('./approval.cjs');
 const {
@@ -423,7 +425,7 @@ function holdsAdminAccess(bootstrap, emails) {
  *                   { outcome: 'absent' } |
  *                   { outcome: 'refused', refusal: { status: number, code: string, message: string } }>}
  */
-async function removeFromDirectory({ db, uid, signInEmail, actor, now }) {
+async function removeFromDirectory({ db, uid, signInEmail, seen, actor, now }) {
   const userRef = db.collection(USERS).doc(uid);
   const bootstrapRef = db.collection('config').doc('bootstrap');
 
@@ -431,9 +433,9 @@ async function removeFromDirectory({ db, uid, signInEmail, actor, now }) {
     // Every read first, as Firestore requires.
     const userSnap = await tx.get(userRef);
     if (!userSnap.exists) return { outcome: 'absent' };
-    // No confirmation version (#1790): the admin list reads live, and what a
-    // stale view could get wrong (admin access, a speaker link, the claims)
-    // is read again here, inside the transaction, and refused below.
+    // What a stale view could get wrong is read again here, inside the
+    // transaction, and refused below: admin access, a speaker link, the
+    // claims, and the registration status the screen showed (#2265).
     const bootstrapSnap = await tx.get(bootstrapRef);
     const claims = [];
     for (const store of DIRECTORY_STORES) {
@@ -450,6 +452,7 @@ async function removeFromDirectory({ db, uid, signInEmail, actor, now }) {
     if (typeof user.speakerId === 'string' ? user.speakerId.length > 0 : user.speakerId != null) {
       return { outcome: 'refused', refusal: REFUSALS.speaker };
     }
+    requireSeenStatus(seen, user);
     const claimCount = claims.reduce((sum, { docs }) => sum + docs.length, 0);
     if (claimCount > MAX_RELEASED_CLAIMS) {
       return {
@@ -768,9 +771,9 @@ function createDeleteAttendeeHandler({
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return badRequest(res, 'body: must be a JSON object with uid.');
     }
-    const extra = Object.keys(body).filter((key) => key !== 'uid');
+    const extra = Object.keys(body).filter((key) => key !== 'uid' && key !== 'expected');
     if (extra.length > 0) {
-      return badRequest(res, extra.map((key) => `${String(key).slice(0, 60)}: is not accepted. Send uid only.`).join('; '));
+      return badRequest(res, extra.map((key) => `${String(key).slice(0, 60)}: is not accepted. Send uid and expected only.`).join('; '));
     }
     const uid = readUid(body.uid);
     if (!uid) return badRequest(res, 'uid: is required.');
@@ -789,8 +792,9 @@ function createDeleteAttendeeHandler({
 
     let phase1;
     try {
-      phase1 = await removeFromDirectory({ db, uid, signInEmail: signIn.email, actor: verdict, now });
+      phase1 = await removeFromDirectory({ db, uid, signInEmail: signIn.email, seen: body.expected, actor: verdict, now });
     } catch (err) {
+      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('deleteAttendee: the account could not be removed', err);
       return internal(res, 'The account could not be deleted. Nothing was removed. Try again.');
     }

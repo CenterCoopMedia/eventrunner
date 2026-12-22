@@ -35,6 +35,7 @@ const { captionPlacementErrors } = require('shared/imageCaption');
 const {
   writeDraft,
   deleteBoth,
+  requireSeenRecord,
   logAdminAction,
   contentFieldsOf,
   isValidDocId,
@@ -904,6 +905,8 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
           throw new RequestError(409, 'conflict', 'This block already belongs to a page. Refresh Content and try again.');
         }
 
+        requireSeenRecord({ seen: req.body.expected, draft: draft ?? null, live: live ?? null });
+
         const keepDraft = !asDraft && live && pendingDraft;
         const blockTypes = keepDraft ? [live.blockType, draft.blockType] : [source.blockType];
         const sectionRule = await checkContentCreateSection({
@@ -1036,7 +1039,12 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, now = Date.now, lo
     // organization at the same address must not inherit either. A small
     // event takes its meeting link with it for the same reason, and one
     // that people signed up for is not deletable.
-    const deletion = { db, collection: target.collection, docId: target.docId };
+    const deletion = {
+      db,
+      collection: target.collection,
+      docId: target.docId,
+      verify: (stored) => requireSeenRecord({ seen: req.body.expected, ...stored }),
+    };
     let paths;
     try {
       if (target.collection === 'cmsSchedule') {
@@ -1086,6 +1094,7 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, now = Date.now, lo
         paths = await deleteBoth(deletion);
       }
     } catch (err) {
+      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       if (err?.httpError) {
         const { status, code, message } = err.httpError;
         return sendError(res, status, code, message);

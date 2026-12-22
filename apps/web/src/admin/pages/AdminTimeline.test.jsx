@@ -630,7 +630,7 @@ describe('the timeline entry editor', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(endpointOf(0)).toBe('cmsGetVersionHistory');
     expect(endpointOf(1)).toBe('cmsDeleteContent');
-    expect(bodyOf(1)).toEqual({ collection: 'cmsTimeline', docId: 'edition-2024' });
+    expect(bodyOf(1)).toEqual({ collection: 'cmsTimeline', docId: 'edition-2024', expected: { edit: '["draft",null,null]', live: null } });
     await waitFor(() => expect(currentPath).toBe('/admin/timeline'));
   });
 });

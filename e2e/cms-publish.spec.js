@@ -16,7 +16,7 @@
 import { createRequire } from 'node:module';
 import { test, expect } from './fixtures.mjs';
 import seed from '../scripts/lib/seed.cjs';
-import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, ensureUser, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, ensureUser, signIn, shownRecord } from './helpers.mjs';
 import { editorialId } from '../apps/web/src/admin/editorialId.js';
 import { RETRY_DELAY_MS } from '../apps/web/src/lib/retrySubscription.js';
 
@@ -214,6 +214,7 @@ test.describe.serial('rich text editor -> publish -> public formatting', () => {
     await callFunction('cmsDeleteContent', {
       collection: 'cmsContent',
       docId,
+      expected: await shownRecord('cmsContent', docId),
     }, idToken);
   });
 
@@ -361,7 +362,7 @@ test('moves a Google Maps paste from Paragraphs to a Map block and publishes it 
   } finally {
     await mapPage?.close();
     await visitor.close();
-    await callFunction('cmsDeleteContent', { section, field }, idToken);
+    await callFunction('cmsDeleteContent', { section, field, expected: await shownRecord('cmsContent', `${section}__${field}`) }, idToken);
   }
 });
 
@@ -382,7 +383,7 @@ test.describe.serial('organizations: admin editor -> publish -> sponsor pages', 
   });
 
   test.afterAll(async () => {
-    await callFunction('cmsDeleteContent', { collection: 'cmsOrganizations', docId: slug }, idToken);
+    await callFunction('cmsDeleteContent', { collection: 'cmsOrganizations', docId: slug, expected: await shownRecord('cmsOrganizations', slug) }, idToken);
   });
 
   test('an organization published from the editor appears in its tier group (issue 192)', async ({ page, browser }) => {

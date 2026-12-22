@@ -20,6 +20,7 @@ import SidePanel from '../components/SidePanel.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import { CheckboxField, DestructiveConfirm, Notice, SelectField, TextField, primaryButtonClass } from '../components/formControls.jsx';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
+import { recordSeen } from '../recordSeen.js';
 
 const PAGES_PATH = '/admin/pages';
 // The list under the panel keeps its place.
@@ -40,7 +41,10 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
   const editConflict = useEditConflict();
   const { adopt } = editConflict;
   useEffect(() => adopt(openedLink(baseline)), [adopt, baseline]);
-  const latest = rows.find((row) => row.id === initial.id)?.current ?? null;
+  const stored = rows.find((row) => row.id === initial.id) ?? null;
+  const latest = stored?.current ?? null;
+  // The form keeps the link it opened, so a delete names that version.
+  const [opened, setOpened] = useState(() => recordSeen(stored));
   const { action: busy, set: setBusy, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(null);
   const [error, setError] = useState('');
   const saved = useRef(false);
@@ -102,7 +106,7 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
     setError('');
     setBusy('delete');
     try {
-      const deleted = await call('cmsDeletePage', { id: draft.id });
+      const deleted = await call('cmsDeletePage', { id: draft.id, expected: opened });
       saved.current = true;
       reportDeleted({
         ...deleted,
@@ -112,6 +116,8 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
         message: 'Navigation link deleted.',
       }, PAGES_PATH);
     } catch (failure) {
+      // The refusal says what is stored now, so the next press is for that version.
+      if (failure?.code === 'stale-confirmation') setOpened(recordSeen(stored));
       setError(contentError(failure, { fallback: 'The navigation link could not be deleted.' }).message);
       setBusy(null);
     }

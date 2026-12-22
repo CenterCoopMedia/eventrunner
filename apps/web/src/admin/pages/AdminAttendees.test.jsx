@@ -669,7 +669,7 @@ describe('AdminAttendees record and delete', () => {
     await pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
 
     await deleteFromPanel();
-    expect(callMock).toHaveBeenCalledWith('deleteAttendee', { uid: 'uid-ada' });
+    expect(callMock).toHaveBeenCalledWith('deleteAttendee', { uid: 'uid-ada', expected: { registrationStatus: 'pending', approvalSource: null } });
 
     // The listener drops the row.
     await pushRows([row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
@@ -698,7 +698,7 @@ describe('AdminAttendees record and delete', () => {
     callMock.mockRejectedValueOnce(incompleteError());
     fireEvent.click(retry);
     await act(async () => { await Promise.resolve(); });
-    expect(callMock).toHaveBeenLastCalledWith('deleteAttendee', { uid: 'uid-ada' });
+    expect(callMock).toHaveBeenLastCalledWith('deleteAttendee', { uid: 'uid-ada', expected: { registrationStatus: 'pending', approvalSource: null } });
     expect(screen.getByRole('button', { name: 'Try the delete again' })).toBeInTheDocument();
 
     // A retry that succeeds replaces it with the stated result.
@@ -748,11 +748,33 @@ describe('AdminAttendees record and delete', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Try the delete again' }));
       await act(async () => { await Promise.resolve(); });
 
-      expect(callMock).toHaveBeenLastCalledWith('deleteAttendee', { uid: 'uid-ada' });
+      expect(callMock).toHaveBeenLastCalledWith('deleteAttendee', { uid: 'uid-ada', expected: { registrationStatus: 'pending', approvalSource: null } });
       expect(screen.getByText('Deleted the account for Ada Lovelace.')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Try the delete again' })).toBeNull();
     });
   }
+
+  it('returns a retry refused for a newer status to the record, whose next press names that status', async () => {
+    callMock.mockReset();
+    callMock.mockRejectedValueOnce(Object.assign(new Error('We could not reach the server.'), { code: 'network', status: 0 }));
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row()]);
+    await deleteFromPanel();
+    await pushRows([row({ registrationStatus: 'approved', approvalSource: 'ticket' })]);
+
+    const message = 'Someone changed this since you opened it, so nothing was changed. This person is approved through a ticket now.';
+    callMock.mockRejectedValueOnce(Object.assign(new Error(message), { code: 'stale-confirmation', status: 409 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try the delete again' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try the delete again' })).toBeNull();
+
+    callMock.mockResolvedValueOnce({ ok: true, uid: 'uid-ada', removed: {} });
+    if (screen.queryByRole('button', { name: 'Delete account' })) fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this account' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(callMock).toHaveBeenLastCalledWith('deleteAttendee', { uid: 'uid-ada', expected: { registrationStatus: 'approved', approvalSource: 'ticket' } });
+  });
 
   it('states a refusal made before anything was deleted in the row’s own panel, with focus', async () => {
     callMock.mockReset();

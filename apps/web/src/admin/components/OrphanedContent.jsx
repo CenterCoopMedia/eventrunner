@@ -8,6 +8,7 @@ import { pageSectionPath } from '../../lib/adminPaths.js';
 import { contentBlockTitle } from '../contentDoc.js';
 import { RECORD_STATE_WORDS } from '../recordState.js';
 import { useAdminContent } from '../useAdminContent.js';
+import { recordSeen } from '../recordSeen.js';
 import { RecordState, StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, SelectField, primaryButtonClass, secondaryButtonClass } from './formControls.jsx';
 
@@ -92,7 +93,7 @@ function RecoveryRow({ row, destinations, copy, onMoved }) {
     setError('');
     try {
       await call(asDraft ? 'cmsMoveContentAsDraft' : 'cmsMoveContent', {
-        docId: row.id, pageId: target.pageId, section: target.sectionId,
+        docId: row.id, pageId: target.pageId, section: target.sectionId, expected: recordSeen(row),
       });
       onMoved({ title: contentBlockTitle(contentToMove(row, asDraft)), target, asDraft });
       // The authoritative content listener removes this row once it sees the move.

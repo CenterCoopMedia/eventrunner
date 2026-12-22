@@ -3,7 +3,7 @@ import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
 import { FieldValue } from 'firebase-admin/firestore';
 import sharp from 'sharp';
-import { ADMIN_EMAIL, PORTS, adminAuth, adminDb, adminIdToken, callFunction, ensureUser } from './helpers.mjs';
+import { ADMIN_EMAIL, PORTS, adminAuth, adminDb, adminIdToken, callFunction, ensureUser, shownRecord } from './helpers.mjs';
 
 const pageId = 'caption-photo-guide';
 const section = 'caption-photo-guide-main';
@@ -78,7 +78,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   if (!asset) return;
-  const deleted = await callFunction('cmsDeleteContent', { section, field }, idToken);
+  const deleted = await callFunction('cmsDeleteContent', { section, field, expected: await shownRecord('cmsContent', `${section}__${field}`) }, idToken);
   expect(deleted.status).toBe(200);
   await pageRef().delete();
   const removed = await callFunction('mediaDelete', { assetId: asset.id }, idToken);

@@ -62,6 +62,7 @@ import {
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
+import { useOpenedVersion } from '../openedVersion.js';
 
 const EMPTY = {
   id: '',
@@ -252,6 +253,8 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const creating = mode === 'create' && !createdId;
   const currentId = mode === 'edit' ? sessionId : createdId;
   const row = !creating ? findRow(currentId) : null;
+  const version = useOpenedVersion(row);
+  const { open: openVersion } = version;
   const [form, setForm] = useState(EMPTY);
   const [savedForm, setSavedForm] = useState(mode === 'create' ? EMPTY : null);
   const [speakerToAdd, setSpeakerToAdd] = useState('');
@@ -289,7 +292,8 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     setError(null);
     setErrorTitle(undefined);
     adopt(row.current);
-  }, [mode, currentId, ready, row, adopt]);
+    openVersion(row);
+  }, [mode, currentId, ready, row, adopt, openVersion]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -533,6 +537,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
           onCreated?.(docId);
         }
         setSavedForm(nextForm);
+        version.saved(saved?.savedAt);
       }
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
@@ -552,6 +557,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
         const response = await call('cmsPublish', { collection: 'cmsSchedule', docIds: ids, reviewedAt: stamps });
         const verdict = summarizePublish(response, 'cmsSchedule', ids, 'sessions');
         if (!verdict.ok) throw new Error(verdict.message);
+        if (isCurrentRecord()) version.published();
         message = verdict.message;
       }
       if (!isCurrentRecord()) return;
@@ -577,6 +583,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     setSavedForm(latest);
     setSpeakerToAdd('');
     adopt(row?.current);
+    openVersion(row);
   }
 
   // Their version in the words the form uses: a day, room or session by name.
@@ -593,16 +600,17 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     return typeof value === 'string' && value.trim() ? value : 'Empty';
   }
 
-  async function remove() {
+  async function remove(expected) {
     setAction('delete');
     setError(null);
     setErrorTitle(undefined);
     try {
-      const deleted = await call('cmsDeleteContent', { collection: 'cmsSchedule', docId: currentId });
+      const deleted = await call('cmsDeleteContent', { collection: 'cmsSchedule', docId: currentId, expected });
       if (!isCurrentRecord()) return;
       reportDeleted({ ...deleted, collection: 'cmsSchedule', docId: currentId, editorPath: sessionPath(currentId) }, SESSIONS_LIST);
     } catch (err) {
       if (!isCurrentRecord()) return;
+      if (err?.code === 'stale-confirmation') version.refused();
       setErrorTitle('The session was not deleted');
       setError(plannerError(err));
     } finally {
@@ -885,6 +893,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
               disabled={saving}
               consequence="The live session and its draft are removed. A session that others are part of cannot be deleted until they are moved."
               permanence={<RecordRecovery collection="cmsSchedule" docId={currentId} />}
+              seen={version.seen}
               onConfirm={remove}
             />
           </section>

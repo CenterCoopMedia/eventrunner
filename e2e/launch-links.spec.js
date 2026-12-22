@@ -18,7 +18,7 @@
 // config/features is restored and the new block deleted when the file is
 // done, because later specs read the flags and the home page.
 import { test, expect } from './fixtures.mjs';
-import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn, shownRecord } from './helpers.mjs';
 
 const LABEL = 'Explore the program';
 const NO_PAGE_LABEL = 'Read the speaker notes';
@@ -51,7 +51,7 @@ test.describe.serial('links to a switched-off section, page visibility, and the 
 
   test.afterAll(async () => {
     for (const field of [ctaField, noPageField].filter(Boolean)) {
-      await callFunction('cmsDeleteContent', { section: 'hero', field }, await adminIdToken());
+      await callFunction('cmsDeleteContent', { section: 'hero', field, expected: await shownRecord('cmsContent', `hero__${field}`) }, await adminIdToken());
     }
     await adminDb().collection('config').doc('features').set(seededFeatures);
   });
@@ -103,7 +103,7 @@ test.describe.serial('links to a switched-off section, page visibility, and the 
     // The hero section holds four blocks at most; free the one the test
     // above added.
     if (ctaField) {
-      await callFunction('cmsDeleteContent', { section: 'hero', field: ctaField }, await adminIdToken());
+      await callFunction('cmsDeleteContent', { section: 'hero', field: ctaField, expected: await shownRecord('cmsContent', `hero__${ctaField}`) }, await adminIdToken());
       ctaField = null;
     }
     await page.setViewportSize({ width: 1280, height: 900 });

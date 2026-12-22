@@ -6,15 +6,20 @@ const assert = require('node:assert/strict');
 const {
   createCmsCreateContentHandler,
   createCmsUpdateContentHandler,
-  createCmsDeleteContentHandler,
-  createCmsMoveContentHandler,
+  createCmsDeleteContentHandler: createDeleteContent,
+  createCmsMoveContentHandler: createMoveContent,
   DELETE_FIELD_SENTINEL,
   internals,
 } = require('./content.cjs');
 const { makeFakeDb: makeBareFakeDb } = require('./firestoreFake.cjs');
 const { createStampedPublishHandler } = require('./publishStampsFake.cjs');
+const { withShownRecord } = require('./shownRecordFake.cjs');
 const { publishDocs } = require('./store.cjs');
 const { BLOCK_TYPES } = require('shared/blockTypes');
+
+const createCmsDeleteContentHandler = withShownRecord(createDeleteContent, (body) => (
+  body.collection ? [body.collection, body.docId] : ['cmsContent', body.section && `${body.section}__${body.field}`]));
+const createCmsMoveContentHandler = withShownRecord(createMoveContent, (body) => ['cmsContent', body.docId]);
 
 // requireAdmin reads config/bootstrap LIVE from the db it is handed (issue
 // #186 review: it fails closed on an absent document), so every fake this

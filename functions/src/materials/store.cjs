@@ -70,6 +70,7 @@ const {
   internal,
 } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
+const { requireSeenMaterial } = require('./review.cjs');
 
 const SESSIONS = 'cmsSchedule';
 const MATERIALS = 'session_materials';
@@ -549,14 +550,16 @@ async function updateSessionMaterial({ db, materialId, patch, expected, actor, n
 
 /**
  * Delete a material and decrement `cmsSchedule/{sessionId}.materialCount`
- * in the same transaction.
+ * in the same transaction. `seen` is the material as the person's screen
+ * showed it (review.cjs).
  *
  * @param {{ db: object, materialId: string,
+ *           seen?: { filename: string, url: string|null, reviewStatus: string|null },
  *           actor: { uid: string, email?: string|null, isAdmin: boolean, speakerId: string|null },
  *           now?: () => number }} args
  * @returns {Promise<{ sessionId: string|null }>} null when it was already gone
  */
-async function deleteSessionMaterial({ db, materialId, actor, now = Date.now }) {
+async function deleteSessionMaterial({ db, materialId, seen, actor, now = Date.now }) {
   const materialRef = db.collection(MATERIALS).doc(materialId);
   const result = await db.runTransaction(async (tx) => {
     const snap = await tx.get(materialRef);
@@ -567,6 +570,7 @@ async function deleteSessionMaterial({ db, materialId, actor, now = Date.now }) 
 
     const isOwner = !actor.isAdmin && actor.speakerId != null && actor.speakerId === current.submittedBySpeakerId;
     if (!actor.isAdmin && !isOwner) throw new NotAuthorizedError();
+    requireSeenMaterial(seen, current);
 
     const sessionRef = db.collection(SESSIONS).doc(current.sessionId);
     const sessionSnap = await tx.get(sessionRef);
@@ -719,12 +723,12 @@ function buildHandlers() {
       { region },
       withEventCors(
         withActor(async (req, res, { db }, actor) => {
-          const { materialId } = req.body || {};
+          const { materialId, expected } = req.body || {};
           if (typeof materialId !== 'string' || !materialId) {
             return badRequest(res, 'materialId: must be a non-empty string');
           }
           try {
-            const result = await deleteSessionMaterial({ db, materialId, actor });
+            const result = await deleteSessionMaterial({ db, materialId, seen: expected, actor });
             res.status(200).json(result);
           } catch (err) {
             sendStoreError(res, err, console);

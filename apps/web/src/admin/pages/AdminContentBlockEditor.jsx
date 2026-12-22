@@ -93,6 +93,7 @@ import { blockEditorPath, pageSectionPath } from '../../lib/adminPaths.js';
 import { useEditHoldCanSave, useShownWhenHeld } from '../editHoldContext.js';
 import { EditHold } from '../editHold.jsx';
 import { savedStamp } from '../publishStamps.js';
+import { useOpenedVersion } from '../openedVersion.js';
 
 // Quill stays outside both the public entry and the general content-editor
 // route. It loads only when the registry says this particular field is rich
@@ -468,6 +469,9 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         )
       : null;
 
+  const version = useOpenedVersion(existingRow);
+  const { open: openVersion } = version;
+
   const [fieldId, setFieldId] = useState(mode === 'edit' ? fieldParam ?? '' : '');
   const [content, setContent] = useState(() => blankContent());
   const [error, setError] = useState(null);
@@ -528,7 +532,8 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     if (!existingRow) return;
     loadedKeyRef.current = key;
     fillFrom(existingRow.draft ?? existingRow.live);
-  }, [mode, sectionId, fieldParam, existingRow, contentReady, fillFrom]);
+    openVersion(existingRow);
+  }, [mode, sectionId, fieldParam, existingRow, contentReady, fillFrom, openVersion]);
 
   useEffect(() => {
     if (existingRow && existingRow.id === savedDocId) setSavedDocId(null);
@@ -839,6 +844,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         if (textDraftKey(drafts[type]) === textDraftKey(draftAtSave)) drafts[type] = null;
       }
       setSavedEdit(nextEdit);
+      version.saved(response.savedAt);
       editConflict.merge(fields);
       editConflict.clear();
       if (!isExisting) {
@@ -874,6 +880,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   function reportPublish(response, requestedIds) {
     const verdict = summarizePublish(response, 'cmsContent', requestedIds, 'content blocks');
     if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
+    version.published();
     setStatus('Published.');
   }
 
@@ -894,14 +901,15 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     }
   }
 
-  async function remove() {
+  async function remove(expected) {
     setBusy('delete');
     setError(null);
     setErrorTitle(undefined);
     try {
-      const deleted = await call('cmsDeleteContent', { section: sectionId, field: currentFieldId });
+      const deleted = await call('cmsDeleteContent', { section: sectionId, field: currentFieldId, expected });
       reportDeleted({ ...deleted, collection: 'cmsContent', docId: `${sectionId}__${currentFieldId}`, pageId, editorPath: blockEditorPath(pageId, sectionId, currentFieldId) }, pageSectionPath(pageId, sectionId));
     } catch (err) {
+      if (err?.code === 'stale-confirmation') version.refused();
       setErrorTitle('Could not delete. Try again.');
       setError(contentError(err, { fallback: 'This item could not be deleted. Try again.', labels: Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)])) }));
       setBusy(null);
@@ -1030,6 +1038,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
             disabled={busy !== null}
             consequence="This block and its saved draft will be deleted."
             permanence={<RecordRecovery collection="cmsContent" docId={`${sectionId}__${currentFieldId}`} />}
+            seen={version.seen}
             onConfirm={remove}
           />
         ) : null}
@@ -1103,7 +1112,11 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
           editConflict.overrule(currentRow.current);
           save({ publish: lastPublishRef.current });
         }}
-        onDiscardMine={() => { if (currentRow) fillFrom(currentRow.current); }}
+        onDiscardMine={() => {
+          if (!currentRow) return;
+          fillFrom(currentRow.current);
+          openVersion(currentRow);
+        }}
       />
       {leaveGuard.pending ? createPortal(
         <UnsavedChangesDialog

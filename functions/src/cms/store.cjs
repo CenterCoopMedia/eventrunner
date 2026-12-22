@@ -23,7 +23,8 @@
  */
 
 const { draftCollectionFor } = require('./blockTypes.cjs');
-const { ConfirmationConflict } = require('../core/confirmation.cjs');
+const { ConfirmationConflict, requireSeen } = require('../core/confirmation.cjs');
+const { pageEditRevision } = require('shared/pageEditing');
 const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
 const { eventNews } = require('../events/eventEmail.cjs');
 const { publishChangesNews } = require('../events/noticeChoice.cjs');
@@ -245,6 +246,29 @@ function isAlreadyExistsError(err) {
   return err?.code === 6 || /ALREADY[-_ ]?EXISTS/i.test(String(err?.message || ''));
 }
 
+/** A content record as it is stored now, in words for the person at a stale screen. */
+function recordNow(draft, live) {
+  const stored = live ?? draft;
+  const title = [stored.title, stored.label, stored.name].find((value) => typeof value === 'string' && value.trim());
+  const state = live ? (live.visible === false ? 'published but hidden' : 'published') : 'an unpublished draft';
+  const changes = live && draft?.status === 'dirty' ? ' and has changes that are not published yet' : '';
+  const by = typeof draft?.updatedBy === 'string' && draft.updatedBy.includes('@') ? `, last saved by ${draft.updatedBy}` : '';
+  return `${title ? `“${title.trim()}”` : 'It'} is ${state} now${changes}${by}. Check it, then try again.`;
+}
+
+/**
+ * Refuse a delete or a move made from a screen that showed another version
+ * of the record (#2265). `seen` holds `edit`, the stored edit the screen
+ * showed (pageEditRevision), and `live`, the published revision or null.
+ */
+function requireSeenRecord({ seen, draft, live }) {
+  requireSeen({
+    seen,
+    current: { edit: pageEditRevision(draft, live), live: live?.revision ?? null },
+    now: () => recordNow(draft, live),
+  });
+}
+
 /**
  * Delete the live doc and its draft ATOMICALLY (ADR 0001, decision 4) — never
  * one without the other. cmsVersionHistory rows are deliberately kept
@@ -258,15 +282,21 @@ function isAlreadyExistsError(err) {
  * the parent, or a child created a heartbeat later is orphaned by a check
  * that had already passed. Without `tx` this commits its own transaction.
  *
+ * `verify` gets the stored draft and live version before anything is written
+ * and may throw: an admin's delete passes requireSeenRecord, a script that
+ * decided in this transaction passes nothing. A record that is already gone
+ * is not checked: the delete is done.
+ *
  * @param {{ db: FirebaseFirestore.Firestore, tx?: FirebaseFirestore.Transaction,
- *           collection: string, docId: string, now?: () => number }} args
+ *           collection: string, docId: string, verify?: (stored: { draft: object|null, live: object|null }) => void,
+ *           now?: () => number }} args
  * @returns {Promise<{ livePath: string, draftPath: string, publishedRevision: number|null }>}
  */
-async function deleteBoth({ db, tx = null, collection, docId, now = Date.now }) {
+async function deleteBoth({ db, tx = null, collection, docId, verify, now = Date.now }) {
   const draftCol = draftCollectionFor(collection);
   if (!tx) {
     return db.runTransaction((ownedTx) => deleteBoth({
-      db, tx: ownedTx, collection, docId, now,
+      db, tx: ownedTx, collection, docId, verify, now,
     }));
   }
   const liveRef = db.collection(collection).doc(docId);
@@ -277,6 +307,12 @@ async function deleteBoth({ db, tx = null, collection, docId, now = Date.now }) 
   const revision = liveSnap.exists ? liveSnap.data()?.revision : null;
   const publishedRevision = Number.isSafeInteger(revision) && revision > 0 ? revision : null;
   const draftSnap = await tx.get(draftRef);
+  if (liveSnap.exists || draftSnap.exists) {
+    verify?.({
+      draft: draftSnap.exists ? draftSnap.data() : null,
+      live: liveSnap.exists ? liveSnap.data() : null,
+    });
+  }
   const wasDirty = draftSnap.exists && draftSnap.data()?.status === 'dirty';
   await writePendingDelta({ db, tx, collection, delta: wasDirty ? -1 : 0, now });
   tx.delete(liveRef);
@@ -669,6 +705,7 @@ async function logAdminAction({ db, action, docPath, actor, now = Date.now, deta
 module.exports = {
   writeDraft,
   deleteBoth,
+  requireSeenRecord,
   listDirty,
   publishDocs,
   remainingPublishIds,

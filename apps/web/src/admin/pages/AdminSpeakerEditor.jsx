@@ -51,6 +51,7 @@ import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedCha
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import SpeakerOffConfirmation from '../components/SpeakerOffConfirmation.jsx';
+import { useOpenedVersion } from '../openedVersion.js';
 
 const STATUS_OPTIONS = [
   { value: 'draft', label: 'Draft' },
@@ -187,6 +188,12 @@ function WhereThisShows({ speaker, sessions, features }) {
   );
 }
 
+/** The server compares a speaker by its last save (lifecycle.cjs). */
+function speakerVersion(speaker) {
+  const updatedAt = toMillis(speaker.updatedAt);
+  return { seen: { updatedAt }, stamp: updatedAt, live: null };
+}
+
 export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, sessions }) {
   const navigate = useNavigate();
   const { state: arrival } = useLocation();
@@ -228,6 +235,8 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
   const observedRef = useRef(null);
   const conflict = useEditConflict();
   const { adopt, merge } = conflict;
+  const version = useOpenedVersion(speaker, speakerVersion);
+  const { open: openVersion } = version;
   const unsaved = savedForm !== null && (
     Object.keys(EMPTY).some((field) => form[field] !== savedForm[field]) || photoBusy
   );
@@ -240,6 +249,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
     observedRef.current = incoming;
     if (!observed) {
       adopt(speaker);
+      openVersion(speaker);
       setEditor({ form: incoming, savedForm: incoming });
       return;
     }
@@ -260,7 +270,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       }
       return { form: next, savedForm: baseline };
     });
-  }, [mode, speaker, saving, adopt, merge]);
+  }, [mode, speaker, saving, adopt, merge, openVersion]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -308,8 +318,9 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
         const body = editPayload(form, baseline);
         if (Object.keys(body.speaker).length > 0) {
           conflict.refuseReverts(body.speaker, speaker);
-          await call('updateSpeaker', { speakerId, ...body, expected: conflict.expected(Object.keys(body.speaker)) });
+          const saved = await call('updateSpeaker', { speakerId, ...body, expected: conflict.expected(Object.keys(body.speaker)) });
           merge(body.speaker);
+          version.saved(saved.savedAt);
         }
         conflict.clear();
         // Only what was sent becomes the baseline. A listener value that
@@ -335,16 +346,17 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
     const latest = toForm(speaker);
     observedRef.current = latest;
     adopt(speaker);
+    openVersion(speaker);
     setEditor({ form: latest, savedForm: latest });
   }
 
-  async function remove(soft) {
+  async function remove(soft, expected) {
     setAction('delete');
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
     try {
-      const response = await call('deleteSpeaker', { speakerId, soft });
+      const response = await call('deleteSpeaker', { speakerId, soft, expected });
       showToast(
         soft
           ? 'Speaker marked removed and hidden everywhere. They keep their attendee account.'
@@ -355,6 +367,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       navigate(SPEAKERS_LIST);
     } catch (err) {
       setError(plannerError(err));
+      if (err?.code === 'stale-confirmation') version.refused();
       setErrorTitle('The speaker was not deleted');
       // The server refused a full unlink and named the soft delete as the
       // way through; nothing was changed.
@@ -582,7 +595,8 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
               disabled={saving}
               consequence="The speaker record goes, and every session that references them is unlinked. Their profile disappears from the public directory. Their invitation records are also deleted."
               permanence="This cannot be undone. To keep the record and only hide it, mark the speaker removed instead."
-              onConfirm={() => remove(false)}
+              seen={version.seen}
+              onConfirm={(seen) => remove(false, seen)}
             />
             {deleteBlocked ? (
               <div className="flex flex-col items-start gap-sm">
@@ -599,7 +613,8 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
                   busy={action === 'delete'}
                   disabled={saving}
                   consequence="The record stays and keeps every field. The speaker listing disappears from the public directory and from every public surface, and the sessions that reference them are left alone. The person keeps their attendee account. Setting the speaker back to Draft gives their speaker access back without a new invitation."
-                  onConfirm={() => remove(true)}
+                  seen={version.seen}
+                  onConfirm={(seen) => remove(true, seen)}
                 />
               </div>
             ) : null}
