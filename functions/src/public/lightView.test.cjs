@@ -110,6 +110,19 @@ test('the page has the schedule, location, speakers and chosen page, and asks fo
   assert.doesNotMatch(res.body, /Newest change/, 'an unknown publish time is not stated');
 });
 
+test('the page and its unavailable form carry their own strict policy ahead of the style', async () => {
+  // Hosting replaces the function's policy header with the one for the whole site.
+  const failing = makeFakeDb(seed());
+  failing.getAll = async () => { throw new Error('down'); };
+  for (const [db, status] of [[makeFakeDb(seed()), 200], [failing, 503]]) {
+    const res = await visit(db);
+    assert.equal(res.statusCode, status);
+    const policy = /^<!doctype html>\s*<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(res.body)?.[1];
+    assert.match(policy ?? '', /default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'/);
+    assert.equal(res.headers['content-security-policy'], `${policy}; frame-ancestors 'none'`);
+  }
+});
+
 test('only published content is read, and no private collection or config document is', async () => {
   const { db, reads } = spiedDb(seed());
   const res = await visit(db);

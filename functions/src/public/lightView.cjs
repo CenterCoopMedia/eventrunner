@@ -418,9 +418,14 @@ p{margin:.5rem 0}ul,ol{padding-left:1.25rem}li{margin:.6rem 0}
 nav ul{list-style:none;padding:0;margin:.5rem 0;display:flex;flex-wrap:wrap;gap:0 1.25rem}nav li{margin:0}nav a{display:inline-block;padding:.4rem 0}
 blockquote{margin:.5rem 0;padding-left:1rem;border-left:3px solid GrayText}pre{white-space:pre-wrap}`;
 
+// The page carries its own policy, because Hosting's header for every path
+// replaces the one this function sends. A browser enforces both.
+// `frame-ancestors` works only in a header, and Hosting's header has it.
+const PAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
+
 function documentHtml({ language, title, body, canonical = '' }) {
   return `<!doctype html>
-<html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title>${
+<html lang="${language}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title>${
   canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">` : ''}<link rel="icon" href="data:,"><style>${STYLE}</style></head>
 <body>${body}</body></html>`;
 }
@@ -526,7 +531,7 @@ function createLightViewHandler({ db, getPublicBase, now = Date.now, log = conso
     async function send(status, html, compressed) {
       res.status(status);
       res.set('Content-Type', 'text/html; charset=utf-8');
-      res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+      res.set('Content-Security-Policy', `${PAGE_POLICY}; frame-ancestors 'none'`);
       res.set('Vary', 'Accept-Encoding');
       // Hosting sends a function's body as it comes, so the page compresses itself.
       if (!acceptsGzip(req)) return res.send(html);
