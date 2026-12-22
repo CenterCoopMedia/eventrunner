@@ -679,6 +679,8 @@ describe("server-only collections stay deny-all", () => {
     "email_claims",
     // Stored first answers to a write, replayed for a repeat (#1790).
     "request_replays",
+    // The codes in private calendar addresses (#2273), one per account.
+    "calendar_addresses",
     // Announcement email (issues #202, #490): recipient lists, signing keys,
     // opt-outs, and the unsubscribe rate limit.
     "announcement_sends",

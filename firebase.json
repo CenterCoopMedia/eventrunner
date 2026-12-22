@@ -63,6 +63,13 @@
         }
       },
       {
+        "source": "/calendar/*.ics",
+        "function": {
+          "functionId": "calendarFeed",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/app-icon-*.png",
         "function": {
           "functionId": "appIcon",
@@ -187,6 +194,13 @@
       },
       {
         "source": "/tickets/cancel-signup",
+        "headers": [
+          { "key": "X-Robots-Tag", "value": "noindex" },
+          { "key": "Cache-Control", "value": "no-store" }
+        ]
+      },
+      {
+        "source": "/calendar/*.ics",
         "headers": [
           { "key": "X-Robots-Tag", "value": "noindex" },
           { "key": "Cache-Control", "value": "no-store" }

@@ -270,6 +270,7 @@ async function fullySeeded(overrides = {}) {
     'users_public/uid-ada': { displayName: 'Ada Quill', profileVisibility: 'public' },
     'ticket_access_grants/uid-ada': { policyRevision: 1, resources: { directory: true } },
     'schedule_shares/uid-ada': { sessionIds: ['s1', 's2'], scheduleVisibility: 'public' },
+    'calendar_addresses/uid-ada': { code: 'fixture' },
     'sessionBookmarks/s1': { count: 3 },
     'sessionBookmarks/s2': { count: 0 },
     'tickets/tkt-1': { email: 'ada@example.com', status: 'valid', claimedByUid: 'uid-ada', claimedAt: T0 },
@@ -410,7 +411,7 @@ test('the per-account store list is one named constant the delete reads', () => 
   assert.deepEqual(
     PER_ACCOUNT_STORES.map((store) => store.collection ?? store.subcollection ?? store.prefix),
     [
-      'users_public', 'schedule_shares', 'organization_representatives', 'tickets', 'bookmarks',
+      'users_public', 'schedule_shares', 'calendar_addresses', 'organization_representatives', 'tickets', 'bookmarks',
       'sessionNotes', 'notifications', 'profile-photos', 'profile_photo_uploads', 'ticket_access_grants', 'change_requests', 'request_screenshots', 'change_request_rate_limits',
       'organization_edit_requests', 'ticket_answers', 'session_pitch_rate_limits', 'session_pitches',
       'social_posts', 'social_reports', 'social_post_rate_limits', 'custom_badge_blocks', 'custom_badge_decisions',
@@ -418,8 +419,8 @@ test('the per-account store list is one named constant the delete reads', () => 
     ],
   );
   assert.ok(Object.isFrozen(PER_ACCOUNT_STORES));
-  // The account itself, the audit row, and the three directory documents.
-  assert.equal(MAX_RELEASED_CLAIMS, 495);
+  // The account itself, the audit row, and the four directory documents.
+  assert.equal(MAX_RELEASED_CLAIMS, 494);
 });
 
 test('a delete removes every per-account store, lowers counts to no less than 0, and releases tickets', async () => {
@@ -466,6 +467,7 @@ test('a delete removes every per-account store, lowers counts to no less than 0,
   assert.equal(db.read('organization_edit_requests', 'beacon-fund'), undefined);
   assert.equal(db.read('users_public', 'uid-ada'), undefined);
   assert.equal(db.read('schedule_shares', 'uid-ada'), undefined);
+  assert.equal(db.read('calendar_addresses', 'uid-ada'), undefined);
   // The sweep.
   assert.ok(!auth.users.has('uid-ada'));
   assert.deepEqual(db.ids('users/uid-ada/bookmarks'), []);
@@ -633,19 +635,19 @@ test('refuses more claimed tickets than one transaction can release, naming the 
   for (let i = 0; i < MAX_RELEASED_CLAIMS; i += 1) {
     await db.collection('tickets').doc(`bulk-${i}`).set({ claimedByUid: 'uid-ada', claimedAt: T0 });
   }
-  // 1 seeded + 495 = 496 claims.
+  // 1 seeded + 494 = 495 claims.
   const d = deps(db);
   const res = await remove(d);
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.error.code, 'too-many-claims');
-  assert.equal(res.body.error.message, 'This account holds 496 claimed tickets. One delete can release at most 495.');
+  assert.equal(res.body.error.message, 'This account holds 495 claimed tickets. One delete can release at most 494.');
   assertUntouched(d);
 
   // At the limit, it goes through.
   await db.collection('tickets').doc('bulk-0').delete();
   const ok = await remove(d);
   assert.equal(ok.statusCode, 200, JSON.stringify(ok.body));
-  assert.equal(ok.body.removed.tickets, 495);
+  assert.equal(ok.body.removed.tickets, 494);
 });
 
 test('a sign-in that is already gone counts as removed', async () => {
@@ -795,7 +797,7 @@ test('a delete with nothing left succeeds and records nothing; any account data 
 
 // #2136: another writer may remove users/{uid} alone.
 test('a directory document that outlived the account is found and removed by the next delete', async () => {
-  for (const collection of ['users_public', 'schedule_shares', 'organization_representatives']) {
+  for (const collection of ['users_public', 'schedule_shares', 'calendar_addresses', 'organization_representatives']) {
     const d = deps(makeFakeDb({ [`${collection}/uid-left`]: { displayName: 'Left' } }), { auth: makeAuth({}), bucket: makeBucket([]) });
     const res = await remove(d, 'uid-left');
     assert.equal(res.statusCode, 200, collection);

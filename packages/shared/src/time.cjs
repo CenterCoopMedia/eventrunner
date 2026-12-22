@@ -18,7 +18,7 @@
 
 // The public site's first paint needs only nowInZone (config/lifecycle.cjs),
 // so it lives in its own module and the rest of this one stays out of it.
-const { nowInZone } = require('./zoneClock.cjs');
+const { nowInZone, zonedDateTime } = require('./zoneClock.cjs');
 
 // Clock shapes parseSessionDatetime accepts without failing: 12-hour clock,
 // hour 1-12, optional minutes 00-59, AM/PM. Out-of-range values ("12:99 AM",
@@ -164,7 +164,66 @@ function sessionClockMinutes(value) {
   return hour * 60 + minute;
 }
 
+/** "YYYY-MM-DD" one calendar day later, UTC-safe (no local-timezone DST). */
+function rollDateForward(dateStr) {
+  const [y, mo, d] = dateStr.split('-').map(Number);
+  const next = new Date(Date.UTC(y, mo - 1, d + 1));
+  return next.toISOString().slice(0, 10);
+}
+
+/**
+ * A stored session time as "HH:MM". Older sessions hold "3:15 PM" or a full
+ * datetime, which the save checks still accept (issue #2205); a datetime's
+ * own date is not used, because `dayId` names the day. Anything else comes
+ * back as it was. Compare and group sessions by this, never by the raw text.
+ */
+function clock24(value) {
+  const minutes = sessionClockMinutes(value);
+  if (minutes === null) return value;
+  return [Math.floor(minutes / 60), minutes % 60].map((part) => String(part).padStart(2, '0')).join(':');
+}
+
+/**
+ * Resolve a session's start/end to real Date instants on the event's wall
+ * clock: `{ start, end, startDate, endDate }` (the last two are the
+ * event-local "YYYY-MM-DD" the instant falls on — `endDate` rolls forward a
+ * calendar day for a midnight-crossing session). `start`/`startDate` are
+ * null when the day or start time cannot be resolved; `end`/`endDate` are
+ * null when only the end is missing or malformed. This is the one place
+ * that resolves a session's wall clock to instants — display formatting
+ * (apps/web lib/sessionTime.js) and calendar entries (ics.cjs) both build on it, so a
+ * DST or midnight-rollover fix here reaches both.
+ */
+function resolveSessionInstants(eventConfig, session) {
+  const timeZone = eventConfig?.timezone;
+  const day = getDay(eventConfig, session?.dayId);
+  if (!day || typeof timeZone !== 'string') {
+    return { start: null, end: null, startDate: null, endDate: null };
+  }
+
+  const startTime = clock24(session.startTime);
+  const endTime = clock24(session.endTime);
+  const start = zonedDateTime(day.date, startTime, timeZone);
+  if (!start) return { start: null, end: null, startDate: null, endDate: null };
+  let end = zonedDateTime(day.date, endTime, timeZone);
+  // A session ending after midnight ("23:30"–"00:15") resolves its wall
+  // clock on the *next* calendar day — roll both the instant and the ISO
+  // date forward one day so callers never see the session end before it
+  // starts.
+  let endDate = day.date;
+  if (end && end <= start) {
+    const rolled = zonedDateTime(rollDateForward(day.date), endTime, timeZone);
+    if (rolled) {
+      end = rolled;
+      endDate = rollDateForward(day.date);
+    }
+  }
+  return { start, end, startDate: day.date, endDate: end ? endDate : null };
+}
+
 module.exports = {
+  clock24,
+  resolveSessionInstants,
   nowInZone,
   getDay,
   parseSessionDatetime,

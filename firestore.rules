@@ -995,6 +995,10 @@ service cloud.firestore {
     match /email_claims/{docId} { allow read, write: if false; }
     // Claims on keyed writes, so a repeat runs once; no answers are kept (#1790).
     match /request_replays/{docId} { allow read, write: if false; }
+    // The code in each attendee's private calendar address (#2273). Whoever
+    // holds it reads that person's saved sessions, so not even the owner or
+    // staff read it here; the calendarAddress function shows it to its owner.
+    match /calendar_addresses/{userId} { allow read, write: if false; }
     // Announcement email (issues #202, #490): the send records hold the
     // recipient list and the unsubscribe signing key; the suppression
     // records and the unsubscribe rate limit are server bookkeeping.

@@ -38,6 +38,7 @@ const COLLECTIONS = Object.freeze({
   'users/*/notifications': covered('attendee', 'Reply notices.'),
   users_public: covered('attendee', 'Directory profiles.'),
   schedule_shares: covered('attendee', 'Shared schedules, with a name.'),
+  calendar_addresses: covered('attendee', 'Private calendar addresses, by account.'),
   'sessionReactions/*/users': covered('attendee', 'Each account\'s reaction to a session.'),
   social_posts: covered('attendee', 'Attendee feed posts.'),
   social_reports: covered('attendee', 'Reports of feed posts.'),

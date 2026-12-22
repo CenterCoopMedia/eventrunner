@@ -2,8 +2,12 @@
 
 /**
  * iCalendar text (RFC 5545), shared by the browser's schedule export
- * (apps/web/src/utils/calendar.js) and the calendar file in event email.
+ * (apps/web/src/utils/calendar.js), the private calendar address
+ * (functions/src/schedule/calendarAddress.cjs) and the calendar file in
+ * event email.
  */
+
+const { resolveSessionInstants } = require('./time.cjs');
 
 /**
  * Escape one TEXT value (§3.3.11). The backslash goes first, or the escapes
@@ -62,19 +66,60 @@ function toIcsUtc(date) {
  * A whole calendar file around VEVENT lines that the caller has built.
  *
  * @param {string} productName @param {string[]} eventLines unfolded
+ * @param {string[]} [calendarLines] unfolded properties of the calendar itself
  * @returns {string}
  */
-function icsDocument(productName, eventLines) {
+function icsDocument(productName, eventLines, calendarLines = []) {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     `PRODID:-//Event Runner//${escapeIcsText(productName)}//EN`,
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
+    ...calendarLines,
     ...eventLines,
     'END:VCALENDAR',
   ];
   return `${lines.map(foldIcsLine).join('\r\n')}\r\n`;
 }
 
-module.exports = { escapeIcsText, foldIcsLine, toIcsUtc, icsDocument };
+/**
+ * One session's VEVENT lines (unfolded: icsDocument folds the whole
+ * document). Null when the session's start cannot be resolved to an instant,
+ * so a session with no time gets no entry instead of a wrong one.
+ *
+ * @param {object} eventConfig
+ * @param {object} session
+ * @param {{ now: Date, uid: string, url?: string }} entry `uid` identifies
+ *   the entry to a calendar app; `url` is the session's own page
+ * @returns {string[] | null}
+ */
+function sessionIcsLines(eventConfig, session, { now, uid, url }) {
+  const { start, end } = resolveSessionInstants(eventConfig, session);
+  if (!start) return null;
+
+  const venue = eventConfig?.venue;
+  const location = [session.location, venue?.name, venue?.city].filter(Boolean).join(', ');
+  const lines = [
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${toIcsUtc(now)}`,
+    `DTSTART:${toIcsUtc(start)}`,
+  ];
+  // An unresolvable end time is dropped rather than defaulted: a fabricated
+  // end would misrepresent a session the CMS never gave a real duration.
+  if (end) lines.push(`DTEND:${toIcsUtc(end)}`);
+  // The language the caller resolved the session's text in, if it did.
+  const language = session.publicLanguage === 'es' || session.publicLanguage === 'en'
+    ? `;LANGUAGE=${session.publicLanguage}` : '';
+  lines.push(`SUMMARY${language}:${escapeIcsText(session.title)}`);
+  // Google Calendar does not show URL, so the link is in the text as well.
+  const description = [session.description, url].filter(Boolean).join('\n\n');
+  if (description) lines.push(`DESCRIPTION${language}:${escapeIcsText(description)}`);
+  if (location) lines.push(`LOCATION:${escapeIcsText(location)}`);
+  if (url) lines.push(`URL:${url}`);
+  lines.push('END:VEVENT');
+  return lines;
+}
+
+module.exports = { escapeIcsText, foldIcsLine, toIcsUtc, icsDocument, sessionIcsLines };

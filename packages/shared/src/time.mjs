@@ -1,4 +1,6 @@
 export {
+  clock24,
+  resolveSessionInstants,
   nowInZone,
   getDay,
   parseSessionDatetime,

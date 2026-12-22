@@ -8,6 +8,8 @@
   "bookmarkSession": "./src/schedule/bookmarks.cjs",
   "buildMySchedulePdf": "./src/schedule/pdf.cjs",
   "buildSchedulePdf": "./src/schedule/pdf.cjs",
+  "calendarAddress": "./src/schedule/calendarAddress.cjs",
+  "calendarFeed": "./src/schedule/calendarAddress.cjs",
   "cancelEventSignup": "./src/events/signup.cjs",
   "cancelSpeakerInvite": "./src/speakers/invites.cjs",
   "checkSessionAccess": "./src/schedule/bookmarks.cjs",

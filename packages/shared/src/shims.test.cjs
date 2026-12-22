@@ -17,7 +17,7 @@ const PACKAGE_ROOT = path.join(SRC, '..');
 // theme.cjs requires the catalog and only themeAppearance.cjs its first-paint
 // subset. zoneClock.cjs is the first-paint part of time.cjs, which
 // config/lifecycle.cjs requires without the rest.
-const NO_SHIM = new Set(['presetAppearance.cjs', 'presetCatalog.cjs', 'zoneClock.cjs']);
+const NO_SHIM = new Set(['presetAppearance.cjs', 'presetCatalog.cjs']);
 
 function listModules(dir) {
   const out = [];

@@ -144,6 +144,7 @@ test('deleting the auth account deletes the account document', async () => {
     { type: 'delete', path: 'users/u1' },
     { type: 'delete', path: 'users_public/u1' },
     { type: 'delete', path: 'schedule_shares/u1' },
+    { type: 'delete', path: 'calendar_addresses/u1' },
   ]);
 });
 
@@ -153,11 +154,13 @@ test('a deleted account with no document still has its projection and public sch
   const db = fakeDb({
     'users_public/u1': { uid: 'u1', displayName: 'Rae' },
     'schedule_shares/u1': { sessionIds: ['s1'], scheduleVisibility: 'public', displayName: 'Rae' },
+    'calendar_addresses/u1': { code: 'fixture' },
   });
   const result = await createOnUserDeleted({ db, clearStores: noStores })({ uid: 'u1' });
   assert.equal(result.deleted, false);
   assert.equal(db.docs.has('users_public/u1'), false);
   assert.equal(db.docs.has('schedule_shares/u1'), false);
+  assert.equal(db.docs.has('calendar_addresses/u1'), false);
 });
 
 // Issue #334 (Codex review on #540): an account deleted straight from

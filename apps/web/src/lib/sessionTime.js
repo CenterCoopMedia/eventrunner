@@ -1,10 +1,12 @@
 // A session's own times on the event's wall clock: its instants, its range
 // and its start. Only schedule and session surfaces load this module, so it
 // stays out of the public first paint. The zone and date rules it builds on
-// are in lib/eventTime.js. The stored clock grammar is the shared package's,
-// which the save checks use too.
-import { getDay, sessionClockMinutes } from 'shared/time';
-import { DISPLAY_LOCALE, dateTimeFields, formatDayHours, formatterForZone, zoneLabel, zonedDateTime } from './eventTime.js';
+// are in lib/eventTime.js. The stored clock grammar and the instants are the
+// shared package's, which the save checks and the calendar address use too.
+import { clock24, resolveSessionInstants } from 'shared/time';
+import { DISPLAY_LOCALE, dateTimeFields, formatDayHours, formatterForZone, zoneLabel } from './eventTime.js';
+
+export { clock24, resolveSessionInstants };
 
 const clockFormatter = formatterForZone(DISPLAY_LOCALE, {
   hour: 'numeric',
@@ -28,56 +30,6 @@ function otherDay(instant, timeZone, known, language) {
 function clockParts(instant, timeZone) {
   const p = dateTimeFields(clockFormatter(timeZone), instant);
   return { clock: `${p.hour}:${p.minute}`, period: p.dayPeriod ?? '' };
-}
-
-/**
- * A stored session time as "HH:MM". Older sessions hold "3:15 PM" or a full
- * datetime, which the save checks still accept (issue #2205); a datetime's
- * own date is not used, because `dayId` names the day. Anything else comes
- * back as it was. Compare and group sessions by this, never by the raw text.
- */
-export function clock24(value) {
-  const minutes = sessionClockMinutes(value);
-  if (minutes === null) return value;
-  return [Math.floor(minutes / 60), minutes % 60].map((part) => String(part).padStart(2, '0')).join(':');
-}
-
-/**
- * Resolve a session's start/end to real Date instants on the event's wall
- * clock: `{ start, end, startDate, endDate }` (the last two are the
- * event-local "YYYY-MM-DD" the instant falls on — `endDate` rolls forward a
- * calendar day for a midnight-crossing session). `start`/`startDate` are
- * null when the day or start time cannot be resolved; `end`/`endDate` are
- * null when only the end is missing or malformed. This is the one place
- * that resolves a session's wall clock to instants — display formatting
- * (below) and calendar export (utils/calendar.js) both build on it, so a
- * DST or midnight-rollover fix here reaches both.
- */
-export function resolveSessionInstants(eventConfig, session) {
-  const timeZone = eventConfig?.timezone;
-  const day = getDay(eventConfig, session?.dayId);
-  if (!day || typeof timeZone !== 'string') {
-    return { start: null, end: null, startDate: null, endDate: null };
-  }
-
-  const startTime = clock24(session.startTime);
-  const endTime = clock24(session.endTime);
-  const start = zonedDateTime(day.date, startTime, timeZone);
-  if (!start) return { start: null, end: null, startDate: null, endDate: null };
-  let end = zonedDateTime(day.date, endTime, timeZone);
-  // A session ending after midnight ("23:30"–"00:15") resolves its wall
-  // clock on the *next* calendar day — roll both the instant and the ISO
-  // date forward one day so callers never see the session end before it
-  // starts.
-  let endDate = day.date;
-  if (end && end <= start) {
-    const rolled = zonedDateTime(rollDateForward(day.date), endTime, timeZone);
-    if (rolled) {
-      end = rolled;
-      endDate = rollDateForward(day.date);
-    }
-  }
-  return { start, end, startDate: day.date, endDate: end ? endDate : null };
 }
 
 /**
@@ -175,13 +127,6 @@ function rangeInZone(timeZone, { start, end, startDate }, language) {
 export function formatSessionStart(eventConfig, session, language) {
   const range = formatSessionTimeRange(eventConfig, { ...session, endTime: null }, language);
   return range ? { startIso: range.startIso, startLabel: range.startLabel, ...(range.startDay ? { startDay: range.startDay } : null) } : null;
-}
-
-/** "YYYY-MM-DD" one calendar day later, UTC-safe (no local-timezone DST). */
-function rollDateForward(dateStr) {
-  const [y, mo, d] = dateStr.split('-').map(Number);
-  const next = new Date(Date.UTC(y, mo - 1, d + 1));
-  return next.toISOString().slice(0, 10);
 }
 
 /**
