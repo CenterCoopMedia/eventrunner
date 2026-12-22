@@ -10,6 +10,7 @@ import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { subscribeSmallEvent } from '../../lib/organizerEvents.js';
 import { eventDays, eventHours, eventPlace } from '../../lib/smallEventText.js';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js';
+import EventSignup from './EventSignup.jsx';
 
 function Person({ person }) {
   const role = [person.role, person.organization].filter(Boolean).join(', ');
@@ -77,6 +78,7 @@ export default function SmallEvent({ id }) {
         </div>
         {shown.eventType ? <div><dt>{text('Type', 'Tipo')}</dt><dd>{shown.eventType}</dd></div> : null}
       </dl>
+      {shown.signup === true && !shown.cancelled && !over ? <EventSignup id={id} event={shown} /> : null}
       {shown.image ? <AssetImage path={shown.image} alt={shown.alt ?? ''} decorative={!shown.alt} className="organizer-event__picture" sizes="(min-width: 76rem) 76rem, 92vw" priority /> : null}
       <PublicRichText value={shown.description} liftHeadings className="rich-text organizer-section" />
       {people.length ? (

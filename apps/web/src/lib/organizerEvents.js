@@ -23,6 +23,13 @@ export async function fetchEventList(query = {}, signal, team = null) {
   return response.json();
 }
 
+/** Whether people can sign up for an event now: 'open', 'full' or 'closed'. */
+export async function fetchSignupState(eventId, signal) {
+  const response = await fetch(`${resolveFunctionsOrigin()}/getEventSignupStatus?${new URLSearchParams({ eventId })}`, { signal });
+  if (!response.ok) throw new Error(`getEventSignupStatus answered ${response.status}`);
+  return (await response.json()).state;
+}
+
 /**
  * Follow one published event. `onNext(null)` means there is no such page:
  * the rules refuse a hidden event and a missing one alike.
