@@ -178,7 +178,7 @@ test('saveLiveUpdate creates a new entry, stamping postedAt', async () => {
   const res = fakeRes();
   await createSaveLiveUpdateHandler(d)(adminReq({ id: 'u1', update: { message: 'Hello', pinned: true } }), res);
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body, { id: 'u1' });
+  assert.deepEqual(res.body, { id: 'u1', saved: { message: 'Hello', pinned: true, category: null, audience: 'everyone' } });
   const stored = d.db.docs.get('live_updates/u1');
   assert.equal(stored.message, 'Hello');
   assert.equal(stored.pinned, true);
@@ -502,4 +502,22 @@ test('an Undo is refused whole after a later change, so it never widens the audi
   db.docs.set('live_updates/u1', saved);
   assert.deepEqual([await undo(), await undo()], [200, 200]);
   assert.equal(db.docs.get('live_updates/u1').audience, 'everyone');
+});
+
+test('a save answers with the values stored before and after it, another editor\'s included, for its Undo', async () => {
+  const opened = { message: 'Before', pinned: false, category: null, audience: 'everyone' };
+  const db = fakeDb({ 'live_updates/u1': { ...opened, pinned: true } });
+  const save = async (body) => {
+    const res = fakeRes();
+    await createSaveLiveUpdateHandler(deps({ db }))(adminReq({ id: 'u1', ...body }), res);
+    return res;
+  };
+  const { body } = await save({ update: { ...opened, message: 'After' }, expected: opened });
+  assert.deepEqual(body, { id: 'u1', saved: { ...opened, message: 'After', pinned: true }, replaced: { ...opened, pinned: true } });
+  assert.equal((await save({ update: body.replaced, expected: body.saved, undo: true })).statusCode, 200);
+  assert.deepEqual([db.docs.get('live_updates/u1').message, db.docs.get('live_updates/u1').pinned], ['Before', true]);
+
+  // No save can make a row admins-only again, so its first audience has no Undo.
+  db.docs.set('live_updates/u1', { message: 'Old row' });
+  assert.equal((await save({ update: opened })).body.replaced, undefined);
 });

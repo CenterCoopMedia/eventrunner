@@ -71,16 +71,6 @@ function formOf(row) {
   };
 }
 
-/** The form's values as saveLiveUpdate reads them. */
-function updateOf(form) {
-  return {
-    message: form.message,
-    pinned: form.pinned,
-    category: form.category.trim() ? form.category.trim() : null,
-    audience: form.audience,
-  };
-}
-
 function shownField(field, value) {
   if (field === 'audience') return AUDIENCE_OPTIONS.find((option) => option.value === value)?.label ?? 'Everyone, signed in or not';
   if (field === 'pinned') return value === true ? 'Yes' : 'No';
@@ -172,10 +162,15 @@ export default function AdminLiveUpdates() {
     setError(null);
     setOutcome(null);
     try {
-      const update = updateOf(form);
-      const opened = saveId ? edit.expected(SAVED_KEYS) : null;
-      const { id } = await call('saveLiveUpdate', {
-        ...(saveId ? { id: saveId, update, expected: opened } : { update }),
+      const { id, saved, replaced } = await call('saveLiveUpdate', {
+        ...(saveId ? { id: saveId } : {}),
+        update: {
+          message: form.message,
+          pinned: form.pinned,
+          category: form.category.trim() ? form.category.trim() : null,
+          audience: form.audience,
+        },
+        ...(saveId ? { expected: edit.expected(SAVED_KEYS) } : {}),
       });
       const message = saveId ? 'Live update saved.' : 'Live update posted.';
       saveCount.current += 1;
@@ -184,14 +179,12 @@ export default function AdminLiveUpdates() {
         message,
         ...(saveId ? {
           undone: 'Undone. The live update is back to how it was before your change.',
-          // A row with no audience is for admins only, and no save can put
-          // that back: it would show the row to visitors instead.
-          undo: audienceBadge(opened?.audience)
-            ? () => call('saveLiveUpdate', { id: saveId, update: updateOf(formOf(opened)), expected: update, undo: true })
+          undo: replaced
+            ? () => call('saveLiveUpdate', { id, update: replaced, expected: saved, undo: true })
             : undefined,
         } : {
           undone: 'Undone. The live update is off the site.',
-          undo: () => call('deleteLiveUpdate', { id, expected: update }),
+          undo: () => call('deleteLiveUpdate', { id, expected: saved }),
         }),
       });
       showToast(message, { announce: false });

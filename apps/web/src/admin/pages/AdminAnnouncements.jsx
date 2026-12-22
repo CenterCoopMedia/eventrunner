@@ -222,16 +222,16 @@ export default function AdminAnnouncements() {
     setOutcome(null);
     try {
       const hasLink = form.linkUrl.trim() !== '' || form.linkLabel.trim() !== '';
-      const announcement = {
-        message: form.message,
-        level: form.level,
-        startsAt: form.startsAt,
-        endsAt: form.endsAt,
-        link: hasLink ? { url: form.linkUrl, label: form.linkLabel } : null,
-      };
-      const opened = saveId ? edit.expected(SAVED_KEYS) : null;
-      const { id } = await call('saveAnnouncement', {
-        ...(saveId ? { id: saveId, announcement, expected: opened } : { announcement }),
+      const { id, saved, replaced } = await call('saveAnnouncement', {
+        ...(saveId ? { id: saveId } : {}),
+        announcement: {
+          message: form.message,
+          level: form.level,
+          startsAt: form.startsAt,
+          endsAt: form.endsAt,
+          link: hasLink ? { url: form.linkUrl, label: form.linkLabel } : null,
+        },
+        ...(saveId ? { expected: edit.expected(SAVED_KEYS) } : {}),
       });
       const message = saveId ? 'Announcement saved.' : 'Announcement created.';
       saveCount.current += 1;
@@ -240,10 +240,12 @@ export default function AdminAnnouncements() {
         message,
         ...(saveId ? {
           undone: 'Undone. The announcement is back to how it was before your change.',
-          undo: () => call('saveAnnouncement', { id: saveId, announcement: opened, expected: announcement, undo: true }),
+          undo: replaced
+            ? () => call('saveAnnouncement', { id, announcement: replaced, expected: saved, undo: true })
+            : undefined,
         } : {
           undone: 'Undone. The announcement is off the site.',
-          undo: () => call('deleteAnnouncement', { id, expected: announcement }),
+          undo: () => call('deleteAnnouncement', { id, expected: saved }),
         }),
       });
       showToast(message, { announce: false });

@@ -345,3 +345,19 @@ test('an Undo of a banner edit is refused whole when another field changed later
   assert.deepEqual([await undo(), await undo()], [200, 200]);
   assert.equal(db.docs.get('announcements/a1').message, 'The entrance has moved.');
 });
+
+test('a banner save answers with the values stored before and after it, for its Undo', async () => {
+  const db = fakeDb();
+  const save = async (body) => {
+    const response = res();
+    await createSaveAnnouncementHandler(deps(db))(req({ id: 'a1', ...body }), response);
+    return response;
+  };
+  assert.deepEqual((await save({ announcement: input() })).body, { id: 'a1', saved: input() });
+  await save({ announcement: input({ level: 'urgent' }) });
+  const { body } = await save({ announcement: input({ message: 'Moved.' }), expected: input() });
+  assert.deepEqual(body.saved, input({ message: 'Moved.', level: 'urgent' }));
+  assert.deepEqual(body.replaced, input({ level: 'urgent' }));
+  assert.equal((await save({ announcement: body.replaced, expected: body.saved, undo: true })).statusCode, 200);
+  assert.equal(db.docs.get('announcements/a1').message, input().message);
+});

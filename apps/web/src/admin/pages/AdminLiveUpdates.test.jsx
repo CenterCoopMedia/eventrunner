@@ -245,7 +245,8 @@ describe('live update action feedback', () => {
   });
 
   it('undoes a post once however often Undo is pressed, and keeps it while the next one is typed', async () => {
-    callMock.mockResolvedValueOnce({ id: 'new-id' }).mockResolvedValueOnce({ id: 'new-id', deleted: true });
+    const saved = { message: 'Posted by mistake', pinned: false, category: null, audience: 'everyone' };
+    callMock.mockResolvedValueOnce({ id: 'new-id', saved }).mockResolvedValueOnce({ id: 'new-id', deleted: true });
     render(<AdminLiveUpdates />);
     pushRows([]);
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Posted by mistake' } });
@@ -256,27 +257,23 @@ describe('live update action feedback', () => {
     fireEvent.click(undo);
     fireEvent.click(undo);
     expect(await screen.findByText('Undone. The live update is off the site.')).toBeInTheDocument();
-    expect(callMock.mock.calls.slice(before)).toEqual([['deleteLiveUpdate', {
-      id: 'new-id', expected: { message: 'Posted by mistake', pinned: false, category: null, audience: 'everyone' },
-    }]]);
+    expect(callMock.mock.calls.slice(before)).toEqual([['deleteLiveUpdate', { id: 'new-id', expected: saved }]]);
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(screen.getByLabelText('Message')).toHaveValue('The next one');
   });
 
-  it('undoes an edit to the opened values, and says so when someone changed it since', async () => {
-    callMock.mockResolvedValueOnce({ id: 'a' }).mockRejectedValueOnce(Object.assign(new Error('raw'), { status: 409, code: 'edit-conflict' }));
+  it('undoes an edit with the values the server stored, and says so when someone changed it since', async () => {
+    // Another editor pinned the row before this save, so the server kept that.
+    const saved = { message: 'After', pinned: true, category: 'Venue', audience: 'speakers' };
+    const replaced = { ...saved, message: 'Before' };
+    callMock.mockResolvedValueOnce({ id: 'a', saved, replaced }).mockRejectedValueOnce(Object.assign(new Error('raw'), { status: 409, code: 'edit-conflict' }));
     render(<AdminLiveUpdates />);
-    pushRows([{ id: 'a', message: 'Before', pinned: true, category: 'Venue', audience: 'speakers' }]);
+    pushRows([{ id: 'a', message: 'Before', pinned: false, category: 'Venue', audience: 'speakers' }]);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'After' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
-    expect(callMock).toHaveBeenLastCalledWith('saveLiveUpdate', {
-      id: 'a',
-      update: { message: 'Before', pinned: true, category: 'Venue', audience: 'speakers' },
-      expected: { message: 'After', pinned: true, category: 'Venue', audience: 'speakers' },
-      undo: true,
-    });
+    expect(callMock).toHaveBeenLastCalledWith('saveLiveUpdate', { id: 'a', update: replaced, expected: saved, undo: true });
     expect(await screen.findByText('Someone else changed this after your save, so Undo changed nothing.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });

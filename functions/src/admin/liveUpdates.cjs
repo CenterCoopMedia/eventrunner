@@ -14,6 +14,10 @@
  *                    to the top of a time-ordered feed.
  *                    With `undo: true`, the save applies only while the
  *                    whole row still holds `expected`.
+ *                    The answer holds `saved`, the values stored, and
+ *                    `replaced`, the values before them: what an Undo sends.
+ *                    A row that had no audience has no `replaced`, because
+ *                    no save can make a row admins-only again.
  *   deleteLiveUpdate POST { id, expected? } — remove one entry. With
  *                    `expected`, only while it still holds those values.
  *
@@ -155,6 +159,7 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
 
     const at = new Date(now());
     const ref = db.collection(LIVE_UPDATES_COLLECTION).doc(id);
+    let result;
     try {
       // One transaction for the read, the write and the audit row. An edit
       // that omits the audience keeps the row's, so the value it keeps and
@@ -164,7 +169,7 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
       // everyone. On contention Firestore runs the callback again on the
       // newer row. The audit row is created in the same commit (the shape
       // logAdminAction writes), so it can never name a stale audience.
-      await db.runTransaction(async (tx) => {
+      result = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         const prior = snap.exists ? snap.data() : null;
         // postedAt is stamped once and never moved: an edit fixing a typo
@@ -198,13 +203,17 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
           at,
           details: { audience, previousAudience },
         });
+        return {
+          saved: { message, pinned, category, audience },
+          ...(AUDIENCES.includes(previousAudience) ? { replaced: view(prior) } : {}),
+        };
       });
     } catch (err) {
       if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error('saveLiveUpdate write failed', err);
       return internal(res, 'The live update could not be saved. Keep this page open and contact support for help.');
     }
-    res.status(200).json({ id });
+    res.status(200).json({ id, ...result });
   };
 }
 
