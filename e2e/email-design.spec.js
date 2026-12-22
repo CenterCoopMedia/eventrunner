@@ -36,7 +36,7 @@ test.describe.serial('Email design', () => {
     expect(mail.html).toContain('Thank you for your order');
     expect((await choice().get()).exists).toBe(false);
 
-    await page.getByRole('button', { name: 'Save design' }).click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByText('Your emails use this design: Detail card.')).toBeVisible();
     expect((await choice().get()).data().design).toBe('ticket');
     expect(taggedMailSince(since, ADMIN_EMAIL, 'email.design_test')).toHaveLength(1);
@@ -63,14 +63,34 @@ test.describe.serial('Email design', () => {
     const email = page.frameLocator('iframe[title="Email preview"]');
     await expect(email.getByRole('img', { name: 'A full room' })).toHaveAttribute('src', /email\.jpg/);
     await expect(email.locator(`[bgcolor="${PLUM}"]`).first()).toBeVisible();
-    await page.getByRole('button', { name: 'Save design' }).click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByText('Your emails use this design: Picture header.')).toBeVisible();
     expect((await choice().get()).data()).toMatchObject({ design: 'picture', headerImage: path, alt: 'A full room', buttonColor: PLUM });
 
     await page.getByRole('button', { name: 'Use the look of your site' }).click();
     await expect(email.getByRole('img', { name: 'A full room' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Save design' }).click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
     await expect.poll(async () => (await choice().get()).data().headerImage).toBe(undefined);
     expect((await choice().get()).data().design).toBe('picture');
+  });
+
+  test('words for the ticket order email show in the preview, and a sent test has them', async ({ page }) => {
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/email-design');
+    const opening = page.getByLabel('Opening words').first();
+    await expect(opening).toHaveAttribute('placeholder', /is confirmed/);
+    await opening.fill('Hello from the team of {{event_name}}.');
+    const email = page.frameLocator('iframe[title="Email preview"]');
+    await expect(email.getByText(/^Hello from the team of (?!\{)/)).toBeVisible();
+    await expect(email.getByText('SAMPLE')).toBeVisible();
+    const since = mailFileSize();
+    await page.getByRole('button', { name: 'Send a test to yourself' }).click();
+    const mail = await waitForTaggedMail(since, ADMIN_EMAIL, 'email.design_test', 30_000);
+    expect(mail.text).toContain('Hello from the team of');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect.poll(async () => (await choice().get()).data()?.order_en_opening).toBe('Hello from the team of {{event_name}}.');
+    await opening.fill('');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect.poll(async () => (await choice().get()).data()?.order_en_opening).toBe(undefined);
   });
 });

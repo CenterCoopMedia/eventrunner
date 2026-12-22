@@ -4,7 +4,7 @@
 // the design on this screen, saved or not.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { EMAIL_OVERRIDE_KEYS, validateEmailDesign } from 'shared/emailDesign';
+import { EMAIL_OVERRIDE_KEYS, EMAIL_WORD_KEYS, validateEmailDesign } from 'shared/emailDesign';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -19,6 +19,7 @@ import { buildPreviewDoc } from '../emailPreview.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import EmailLookFields from '../components/EmailLookFields.jsx';
+import EmailWordsFields from '../components/EmailWordsFields.jsx';
 import PictureChoice from '../components/PictureChoice.jsx';
 import { ControlGroup, PreviewLanguageControl, usePreviewLanguage } from '../components/ThemeProof.jsx';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
@@ -39,20 +40,22 @@ const WIDTHS = { phone: 390, laptop: 680 };
 const LABELS = {
   design: 'Design', headerImage: 'Header picture', alt: 'Picture description', brandColor: 'Main color',
   buttonColor: 'Button color', headingFont: 'Title font', bodyFont: 'Text font', logo: 'Logo',
+  ...Object.fromEntries(EMAIL_WORD_KEYS.map((key) => {
+    const [, language, field] = key.split('_');
+    return [key, `${{ subject: 'Subject', opening: 'Opening words', closing: 'Closing words' }[field]}${language === 'es' ? ' in Spanish' : ''}`];
+  })),
 };
 // A drag in a color picker changes the draft many times a second.
 const PREVIEW_DELAY_MS = 250;
 
-/** config/email without its stamps and without blank fields, in one key order, or null when no design is chosen. */
+/** config/email without its stamps and without blank fields, in one key order. Empty when nothing is chosen. */
 function emailChoice(doc) {
-  if (!doc?.design) return null;
-  return Object.fromEntries(['design', ...EMAIL_OVERRIDE_KEYS].filter((key) => doc[key]).map((key) => [key, doc[key]]));
+  return Object.fromEntries(['design', ...EMAIL_OVERRIDE_KEYS, ...EMAIL_WORD_KEYS].filter((key) => doc?.[key]).map((key) => [key, doc[key]]));
 }
 const sameChoice = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The message for each field that cannot be saved. */
 function choiceErrors(email) {
-  if (!email) return {};
   return Object.fromEntries(validateEmailDesign(email).errors.map((line) => {
     const at = line.indexOf(': ');
     const message = line.slice(at + 2);
@@ -165,10 +168,14 @@ export default function AdminEmailDesign() {
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState(null);
   const [chosenSample, setSample] = useState(null);
-  const sample = chosenSample ?? (hasEvents ? 'signup' : 'order');
+  // The one email of this site whose words an organizer writes here.
+  const written = hasEvents ? 'signup' : 'order';
+  const sample = chosenSample ?? written;
   const [width, setWidth] = useState('phone');
   const [language, setLanguage] = usePreviewLanguage();
   const [preview, setPreview] = useState({ key: null, email: null, error: null });
+  // What a blank words field sends. An answer about another sample has none, so the last ones stay.
+  const [blankWords, setBlankWords] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [test, setTest] = useState({ busy: false, note: null, error: null });
   const testKey = useRef(null);
@@ -198,18 +205,22 @@ export default function AdminEmailDesign() {
   // The screen follows the saved choice until the organizer changes it. No
   // saved choice is an answer too: a first save must not replace one that
   // somebody else saved meanwhile.
-  useEffect(() => { if (loaded && !unsaved) adopt(saved ?? {}); }, [loaded, saved, unsaved, adopt]);
+  useEffect(() => { if (loaded && !unsaved) adopt(saved); }, [loaded, saved, unsaved, adopt]);
 
   // A picture shows before its description is written. Any other field that
   // is wrong, such as half a color, keeps the last preview.
-  const previewed = email?.headerImage && !email.alt?.trim() ? { ...email, alt: 'Picture' } : email;
+  const previewed = email.headerImage && !email.alt?.trim() ? { ...email, alt: 'Picture' } : email;
   const previewKey = loaded && Object.keys(choiceErrors(previewed)).length === 0 ? JSON.stringify([previewed, sample, language, attempt]) : null;
   const firstPreview = useRef(true);
   useEffect(() => {
     if (!previewKey) return undefined;
     let current = true;
     const ask = () => call('emailDesignSample', { action: 'preview', email: previewed, sample, language }).then(
-      (answer) => { if (current) setPreview({ key: previewKey, email: answer, error: null }); },
+      (answer) => {
+        if (!current) return;
+        setPreview({ key: previewKey, email: answer, error: null });
+        if (answer.words) setBlankWords(answer.words);
+      },
       (err) => { if (current) setPreview((last) => ({ ...last, key: previewKey, error: err.message })); },
     );
     if (firstPreview.current) ask();
@@ -228,7 +239,7 @@ export default function AdminEmailDesign() {
       const answer = await call('updateEmailDesign', { email: sent, expected: edit.expectedWhole(sent) });
       if (isNewer(answer.updatedAt)) setStored(answer.saved);
       setDraft((now) => (sameChoice(now, sent) ? null : now));
-      showToast('Email design saved. Every email uses it within five minutes.');
+      showToast('Changes saved. Every email uses them within five minutes.');
     } catch (err) {
       if (edit.capture(err) || capture(err)) return;
       setError(err.message);
@@ -258,12 +269,12 @@ export default function AdminEmailDesign() {
   const nameOf = (value) => DESIGNS.find((item) => item.value === value)?.name;
   const status = failed ? 'The saved design did not load. Check your connection and try again.'
     : !loaded ? 'Loading the saved design…'
-      : saved ? `Your emails use this design: ${nameOf(saved.design)}.`
+      : saved.design ? `Your emails use this design: ${nameOf(saved.design)}.`
         : 'Your emails keep their present look until you save a design.';
   const found = preview.email?.found;
   const missing = preview.key !== previewKey || !found || sample === 'code' ? null
-    : email?.logo && !found.logo ? 'The logo is not ready for email yet. A new upload takes about a minute.'
-      : email?.design !== 'picture' || found.picture ? null
+    : email.logo && !found.logo ? 'The logo is not ready for email yet. A new upload takes about a minute.'
+      : email.design !== 'picture' || found.picture ? null
         : email.headerImage ? 'The header picture is not ready for email yet. A new upload takes about a minute.'
           : 'Your home page has no picture that an email can show, so this email uses the color header. You can choose a header picture.';
   const samples = Object.keys(SAMPLES).filter((id) => id !== (hasEvents ? 'order' : 'signup'));
@@ -279,22 +290,24 @@ export default function AdminEmailDesign() {
           <EditHold holdKey="config/email">
             <form className="flex flex-col gap-md" onSubmit={save} aria-label="Email design">
               <p role="status" className="min-h-[3em] text-admin-sm text-admin-ink sm:min-h-0">{status}</p>
-              <PictureChoice legend="Choose a design" value={email?.design ?? null} onChange={(design) => change({ design })} choices={DESIGNS.map((item) => ({ ...item, picture: <DesignPicture design={item.value} look={preview.email?.look} /> }))} disabled={!loaded || saving} />
+              <PictureChoice legend="Choose a design" value={email.design ?? null} onChange={(design) => change({ design })} choices={DESIGNS.map((item) => ({ ...item, picture: <DesignPicture design={item.value} look={preview.email?.look} /> }))} disabled={!loaded || saving} />
               <p className="text-admin-sm text-admin-ink-secondary">A sign-in code email stays short. It takes only your logo and colors.</p>
-              <EmailLookFields email={email ?? {}} look={preview.email?.look} errors={errors} disabled={!email || saving} onChange={change}
-                onReset={() => change(Object.fromEntries(EMAIL_OVERRIDE_KEYS.map((key) => [key, ''])))} changed={Boolean(email) && Object.keys(email).length > 1} />
+              <EmailLookFields email={email} look={preview.email?.look} errors={errors} disabled={!email.design || saving} onChange={change}
+                onReset={() => change(Object.fromEntries(EMAIL_OVERRIDE_KEYS.map((key) => [key, ''])))} changed={EMAIL_OVERRIDE_KEYS.some((key) => email[key])} />
+              <EmailWordsFields kind={written} email={email} blank={blankWords} errors={errors} disabled={!loaded || saving}
+                onChange={(fields, inLanguage) => { change(fields); setSample(written); setLanguage(inLanguage); }} />
               <p className="text-admin-sm text-admin-ink-secondary">
-                You write the words of an email where you send it: <Link className="underline" to="/admin/announcements">Announcements</Link>
+                You write the words of other emails where you send them: <Link className="underline" to="/admin/announcements">Announcements</Link>
                 {hasEvents ? null : <> and <Link className="underline" to="/admin/reminders">Scheduled reminders</Link></>}.
               </p>
               <AdminPendingSave busy={action !== null} to="." unconfirmed={unconfirmed} offline={offline} />
               {error ? <Notice tone="error" message={error} /> : null}
               <EditConflictNotice conflict={edit.conflict} latest={stored} labels={LABELS} busy={saving}
                 onSaveMine={() => { edit.overrule(stored); save(); }}
-                onDiscardMine={() => { adopt(saved ?? {}); setDraft(null); }} />
+                onDiscardMine={() => { adopt(saved); setDraft(null); }} />
               <div>
                 <button type="submit" className={primaryButtonClass} disabled={saving || !unsaved || !valid} aria-busy={action !== null || undefined}>
-                  <BusyLabel busy={action !== null} pending="Saving design…">Save design</BusyLabel>
+                  <BusyLabel busy={action !== null} pending="Saving changes…">Save changes</BusyLabel>
                 </button>
               </div>
             </form>

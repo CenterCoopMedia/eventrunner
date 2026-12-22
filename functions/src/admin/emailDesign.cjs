@@ -5,14 +5,16 @@
  * not. Endpoint `emailDesignSample`, staff tier, like the
  * announcements and the wording of the emails:
  *
- *   preview  the subject and the html, the colors of each design, and
- *            whether a logo and a header picture were found
+ *   preview  the subject and the html, the colors of each design, whether a
+ *            logo and a header picture were found, and the shipped words of an
+ *            email that the organizer can write
  *   test     the same email, sent to the signed-in organizer and nobody else
  *
  * A sample is built with the templates and helpers the real sends use, so
  * words that an organizer saved show here too. Only its people, order and
  * event are made up. updateEmailDesign (config.cjs) saves the choice, which
- * the request carries whole, as `email`.
+ * the request carries whole, as `email`; an empty one is a site that has not
+ * chosen a design.
  */
 
 const { requireAdmin } = require('../core/auth.cjs');
@@ -20,7 +22,8 @@ const { eventPageUrl } = require('../core/config.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
-const { renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
+const { renderAttendeeTemplate, spanishTemplateVariant } = require('../email/attendeeTemplates.cjs');
+const { shippedWords } = require('../email/words.cjs');
 const { requestLanguage } = require('../email/attendeeLanguage.cjs');
 const { loadEmailImages } = require('../email/images.cjs');
 const { emailLook } = require('../email/look.cjs');
@@ -46,6 +49,19 @@ const WORDS = Object.freeze({
     test: 'Prueba',
   },
 });
+
+/** The samples whose words the organizer can write (shared/emailDesign EMAIL_WORDS). */
+const WRITABLE = Object.freeze({ signup: 'event.signup_confirmation', order: 'ticket.order_confirmation' });
+
+/**
+ * What a blank field sends in each language. `earlier` says that the site
+ * saved wording for the whole email before it could write these fields.
+ */
+async function blankWords(db, sample) {
+  if (!Object.hasOwn(WRITABLE, sample)) return null;
+  const { template, override } = await loadTemplate({ db, id: WRITABLE[sample] });
+  return { en: shippedWords(template), es: shippedWords(spanishTemplateVariant(template.id)), earlier: sample === 'order' && Boolean(override) };
+}
 
 /** One rendering function per sample. */
 const SAMPLES = Object.freeze({
@@ -96,11 +112,8 @@ function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, getBuc
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     const { action, email, sample, submissionKey } = req.body ?? {};
     if (!['preview', 'test'].includes(action)) return badRequest(res, 'action: must be preview or test');
-    // null is the look of a site that has not chosen a design.
-    if (email !== null) {
-      const verdict = email && typeof email === 'object' && !Array.isArray(email) ? validateEmailDesign(email) : { errors: ['email: must be null or an email design'] };
-      if (!verdict.ok) return badRequest(res, verdict.errors.join('; '));
-    }
+    const verdict = email && typeof email === 'object' && !Array.isArray(email) ? validateEmailDesign(email) : { errors: ['email: must be an email design'] };
+    if (!verdict.ok) return badRequest(res, verdict.errors.join('; '));
     if (!Object.hasOwn(SAMPLES, sample)) return badRequest(res, `sample: must be one of ${Object.keys(SAMPLES).join(', ')}`);
     if (action === 'test' && !(typeof submissionKey === 'string' && SUBMISSION_KEY_RE.test(submissionKey))) {
       return badRequest(res, 'submissionKey: must be 8 to 64 letters, digits, - or _');
@@ -118,6 +131,7 @@ function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, getBuc
         const { html } = withLegalFooter(rendered, config);
         return res.status(200).json({
           subject: rendered.subject, html, look: emailLook(config.theme, email),
+          words: await blankWords(db, sample),
           found: { logo: Boolean(config.emailLogo), picture: Boolean(config.emailPicture) },
         });
       }
