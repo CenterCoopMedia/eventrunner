@@ -431,7 +431,7 @@ describe('the organizer profile', () => {
     organizer = { name: 'Press Club', summary: null, updatedBy: 'x' };
     await renderAt('/admin/events/organizer/profile');
     const panel = await screen.findByRole('dialog', { name: 'Organizer profile' });
-    fireEvent.change(await within(panel).findByLabelText('Name'), { target: { value: '' } });
+    fireEvent.change(within(panel).getByLabelText('Name'), { target: { value: '' } });
     fireEvent.click(within(panel).getByRole('button', { name: 'Save and publish' }));
     expect(await within(panel).findByText('Enter a name.')).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
