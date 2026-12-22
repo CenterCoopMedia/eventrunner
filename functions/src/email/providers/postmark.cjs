@@ -264,9 +264,9 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
    * complaint is never taken off: the list is read first, and Postmark's
    * answer to the delete does not name the reason.
    * `askedAt` is when the person asked for the emails. An opt-out after that
-   * is their latest word, so it stays and the answer is `newer`.
+   * is their latest word, so it stays, and `at` is its time.
    * @param {string} streamId @param {string} email @param {{ askedAt?: number }} [options]
-   * @returns {Promise<'removed'|'none'|'refused'|'newer'>} throws when the answer is unclear
+   * @returns {Promise<{ outcome: 'removed'|'none'|'refused'|'newer', at?: number }>} throws when the answer is unclear
    */
   async function removeSuppression(streamId, email, { askedAt = Infinity } = {}) {
     const list = `${API_BASE}/message-streams/${encodeURIComponent(streamId)}/suppressions`;
@@ -279,16 +279,16 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
       return rows.filter((row) => String(row?.EmailAddress).toLowerCase() === email.toLowerCase());
     };
     const found = await ask(`${list}/dump?${new URLSearchParams({ EmailAddress: email })}`, { method: 'GET' });
-    if (found.length === 0) return 'none';
-    if (found.some((row) => row.SuppressionReason === 'SpamComplaint')) return 'refused';
+    if (found.length === 0) return { outcome: 'none' };
+    if (found.some((row) => row.SuppressionReason === 'SpamComplaint')) return { outcome: 'refused' };
     if (askedAt !== Infinity) {
-      const times = found.map((row) => Date.parse(row.CreatedAt));
-      if (times.some(Number.isNaN)) throw new Error('postmark suppressions gave no time');
-      if (times.some((time) => time > askedAt)) return 'newer';
+      const at = Math.max(...found.map((row) => Date.parse(row.CreatedAt)));
+      if (Number.isNaN(at)) throw new Error('postmark suppressions gave no time');
+      if (at > askedAt) return { outcome: 'newer', at };
     }
     const [result] = await ask(`${list}/delete`, { method: 'POST', body: JSON.stringify({ Suppressions: [{ EmailAddress: email }] }) });
     if (!result) throw new Error('postmark suppressions gave no result for the address');
-    return result.Status === 'Deleted' ? 'removed' : 'refused';
+    return { outcome: result.Status === 'Deleted' ? 'removed' : 'refused' };
   }
 
   /**

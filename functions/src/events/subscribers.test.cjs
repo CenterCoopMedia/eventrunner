@@ -23,7 +23,7 @@ const siteConfig = (event = {}) => ({
   providers: { email: { provider: 'postmark', messageStream: 'outbound', announcementStream: 'news' } },
 });
 
-function setup({ lift = async () => 'none', features = { events: true, eventEmails: true }, event = {}, docs = {}, sendResult = { status: 'sent', providerMessageId: 'm' } } = {}) {
+function setup({ lift = async () => ({ outcome: 'none' }), features = { events: true, eventEmails: true }, event = {}, docs = {}, sendResult = { status: 'sent', providerMessageId: 'm' } } = {}) {
   const db = makeFakeDb({
     'config/event': { name: 'Example Press Club' },
     'config/bootstrap': { staffEmails: ['staff@example.test'] },
@@ -306,7 +306,7 @@ test('the sweep deletes old requests and limits, and nobody on the list', async 
 });
 
 test('the block that Postmark keeps goes only after the person confirms again', async () => {
-  const site = setup({ lift: async () => 'removed' });
+  const site = setup({ lift: async () => ({ outcome: 'removed' }) });
   await site.db.collection(SUPPRESSIONS).doc(suppressionIdFor(ADA)).set({ via: 'provider' });
   await site.ask();
   await site.open('GET', site.link());
@@ -322,7 +322,7 @@ test('the block that Postmark keeps goes only after the person confirms again', 
 });
 
 test('a block that stays is said to the person, in their language, and to staff', async () => {
-  const site = setup({ lift: async () => 'refused', event: { contentLanguages: { default: 'en', available: ['en', 'es'] } } });
+  const site = setup({ lift: async () => ({ outcome: 'refused' }), event: { contentLanguages: { default: 'en', available: ['en', 'es'] } } });
   await site.ask({ language: 'es' });
   const waiting = (await site.open('GET', site.link())).body;
   assert.ok(waiting.includes('<html lang="es">') && waiting.includes('Confirma tu dirección de correo') && waiting.includes('Quiero recibir correos'));
@@ -344,7 +344,7 @@ test('without an answer from Postmark the person is on the list and can try agai
   assert.equal(site.person().emailBlock, 'unknown');
   await site.open('GET', site.link());
   assert.equal(site.lifted.length, 1);
-  answer = () => 'removed';
+  answer = () => ({ outcome: 'removed' });
   assert.match((await site.open('POST', site.link())).body, /<h1>You are on the list<\/h1>/);
   assert.equal(site.person().emailBlock, null);
 });
@@ -369,15 +369,27 @@ test('an opt-out that Postmark reports takes the person off the list and out of 
 });
 
 test('trying again never undoes an unsubscribe made after the confirmation', async () => {
-  let answer = 'unknown';
-  const site = setup({ lift: async () => { if (answer === 'unknown') throw new Error('offline'); return answer; } });
+  let answer;
+  const site = setup({ lift: async () => { if (!answer) throw new Error('offline'); return answer; } });
   await site.join();
-  answer = 'newer';
+  const retry = async () => (await site.open('POST', site.link(site.sent[0]))).body;
   site.at(NOW + 5000);
   await site.ask({ submissionKey: 'key-00000002' });
-  assert.match((await site.open('POST', site.link(site.sent[0]))).body, /You are not on the list/);
+  answer = { outcome: 'newer', at: NOW + 6000 };
+  // Nothing says that the person is off the list while they are still on it.
+  const { runTransaction } = site.db;
+  site.db.runTransaction = async () => { throw new Error('busy'); };
+  assert.match(await retry(), /Try again/);
+  site.db.runTransaction = runTransaction;
+  assert.ok(site.person());
+
+  assert.match(await retry(), /You are not on the list/);
   assert.deepEqual(site.lifted.at(-1)[2], { askedAt: NOW }, 'measured from the confirmation, not from this press');
   assert.deepEqual([site.person(), site.suppressed()], [undefined, true]);
-  answer = 'removed';
+  assert.equal((await site.open('POST', site.link())).statusCode, 400, 'a request from before the unsubscribe is void');
+
+  site.at(NOW + 7000);
+  await site.ask({ submissionKey: 'key-00000003' });
+  answer = { outcome: 'removed' };
   assert.match((await site.open('POST', site.link())).body, /<h1>You are on the list<\/h1>/, 'a new confirmation still works');
 });

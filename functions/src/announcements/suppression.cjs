@@ -161,23 +161,23 @@ async function recordSuppression({ db, id, via, sendId = null, now = Date.now, a
 /**
  * Take an address off the email provider's own block list for announcements
  * (#2323). `refused`: the provider keeps the block, as it does after a spam
- * complaint. `newer`: the person opted out there after `askedAt`, so the block
- * stays. `unknown`: no clear answer, so a block may remain.
+ * complaint. `newer`: the person opted out there after `askedAt`, at `at`, so the
+ * block stays. `unknown`: no clear answer, so a block may remain.
  * @param {{ getProvider: () => object, config: object, email: string, askedAt?: number, log?: Pick<Console, 'error'> }} args
- * @returns {Promise<'removed'|'none'|'refused'|'newer'|'unknown'>}
+ * @returns {Promise<{ outcome: 'removed'|'none'|'refused'|'newer'|'unknown', at?: number }>}
  */
 async function liftProviderBlock({ getProvider, config, email, askedAt, log = console }) {
   try {
     const provider = getProvider();
     const stream = String(config?.providers?.email?.announcementStream ?? '').trim();
     // Only Postmark keeps such a list, and without a stream nothing is sent.
-    if (typeof provider.removeSuppression !== 'function' || !stream) return 'none';
+    if (typeof provider.removeSuppression !== 'function' || !stream) return { outcome: 'none' };
     // Never the stream that carries sign-in codes.
-    if (!transactionalStream(config).ok) return 'unknown';
+    if (!transactionalStream(config).ok) return { outcome: 'unknown' };
     return await provider.removeSuppression(stream, email, { askedAt });
   } catch (err) {
     log.error('the email provider block could not be checked', { error: String(err?.message || err) });
-    return 'unknown';
+    return { outcome: 'unknown' };
   }
 }
 
@@ -380,7 +380,7 @@ function createRemoveEmailSuppressionHandler({ db, auth, getConfig, getProvider,
     let removed = false;
     let provider;
     try {
-      provider = await liftProviderBlock({ getProvider, config: await getConfig(), email, log });
+      ({ outcome: provider } = await liftProviderBlock({ getProvider, config: await getConfig(), email, log }));
       await saveEmailBlock({ db, id, outcome: provider });
       if (provider === 'refused' || provider === 'unknown') return res.status(200).json({ removed, provider });
       removed = provider === 'removed';

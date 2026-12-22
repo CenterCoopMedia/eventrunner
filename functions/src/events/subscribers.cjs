@@ -244,18 +244,19 @@ const pageText = (name, language) => {
  * keep the outcome. A failure to keep it leaves `unknown`, which is safe.
  */
 async function openDelivery({ db, config, getProvider, id, now, log }) {
-  let outcome = 'unknown';
+  let shown = 'unknown';
   try {
     // A person who left meanwhile keeps the provider's block.
     const person = (await db.collection(SUBSCRIBERS).doc(id).get()).data();
     if (!person) return 'none';
-    const askedAt = millisOf(person.confirmedAt);
-    outcome = await liftProviderBlock({ getProvider, config, email: person.email, askedAt, log });
+    const { outcome, at } = await liftProviderBlock({ getProvider, config, email: person.email, askedAt: millisOf(person.confirmedAt), log });
+    // The provider's own report of a newer opt-out has not arrived yet. The page
+    // says that the person is off the list only after they are.
     if (outcome === 'newer') {
-      // The provider's own report of this opt-out has not arrived yet.
-      await recordSuppression({ db, id, via: 'provider', at: askedAt, now });
+      await recordSuppression({ db, id, via: 'provider', at, now });
       return outcome;
     }
+    shown = outcome;
     await saveEmailBlock({ db, id, outcome });
     if (outcome === 'removed') {
       await db.collection(ADMIN_LOGS).doc().set({
@@ -265,7 +266,7 @@ async function openDelivery({ db, config, getProvider, id, now, log }) {
   } catch (err) {
     log.error('event email delivery state was not saved', { error: String(err?.message || err) });
   }
-  return outcome;
+  return shown;
 }
 
 /** @param {{ db, getConfig, getProvider: () => object, now?: () => number, log?: Console }} deps */

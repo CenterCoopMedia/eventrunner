@@ -932,7 +932,7 @@ for (const backend of backends) {
     await person.set({ email: 'ben@example.org', emailBlock: null });
     const asked = [];
     for (const [answer, removed, block] of [['refused', false, 'refused'], [new Error('offline'), false, 'unknown'], ['removed', true, null]]) {
-      h.provider.removeSuppression = async (...args) => { asked.push(args); if (answer instanceof Error) throw answer; return answer; };
+      h.provider.removeSuppression = async (...args) => { asked.push(args); if (answer instanceof Error) throw answer; return { outcome: answer }; };
       const { body } = await call(h.restore, { body: { email: 'Ben@Example.org' } });
       assert.deepEqual(body, { removed, provider: block ?? 'removed' });
       assert.equal((await record.get()).exists, !removed);
