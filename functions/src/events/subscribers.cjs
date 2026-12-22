@@ -39,7 +39,7 @@
  */
 
 const crypto = require('node:crypto');
-const { eventEmailConsent } = require('shared/organizer');
+const { eventEmailConsent, organizerName } = require('shared/organizer');
 const { requireAdmin } = require('../core/auth.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
@@ -52,6 +52,7 @@ const {
 } = require('../announcements/suppression.cjs');
 const { internals: { csvFile, isoOf } } = require('./signupList.cjs');
 const { internals: { readWindow } } = require('./signup.cjs');
+const { frameTokens } = require('./eventEmail.cjs');
 
 // Below a reserved address, so no page that a client made can be there.
 const CONFIRM_PATH = '/tickets/confirm-emails';
@@ -118,10 +119,11 @@ async function sendConfirmation({ sendEmail, config, log }, { id, token, email, 
     }
     const rendered = renderAttendeeTemplate({
       template: getDefaultTemplate(TEMPLATE_ID), override: null, config, language, now: () => new Date(nowMs),
-      tokenValues: { confirm_url: `${url}?${new URLSearchParams({ r: id, t: token })}` },
+      tokenValues: { ...await frameTokens(config, { title: organizerName(config) }), confirm_url: `${url}?${new URLSearchParams({ r: id, t: token })}` },
     });
     const sent = await sendEmail({
       to: email,
+      from: { email: config.event.sender?.email, name: organizerName(config) },
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,
@@ -163,7 +165,7 @@ function createRequestEventEmailsHandler({ db, getConfig, sendEmail, now = Date.
       config = await getConfig();
       language = requestLanguage(config.event, request.language);
       result = await storeRequest({
-        db, email, language, consent: eventEmailConsent(config.event.name, language), ipHash: hashIp(extractClientIp(req)), nowMs,
+        db, email, language, consent: eventEmailConsent(organizerName(config), language), ipHash: hashIp(extractClientIp(req)), nowMs,
       });
     } catch (err) {
       log.error('event email request failed', { error: String(err?.message || err) });
@@ -296,7 +298,7 @@ function createConfirmEventEmailsHandler({ db, getConfig, getProvider, now = Dat
       if (state === 'waiting' && !isOn(features.data())) state = 'off';
       const config = await getConfig();
       const { language } = (subscriber.exists && state === 'joined' ? subscriber : request).data();
-      const words = pageText(config.event.name, language);
+      const words = pageText(organizerName(config), language);
       // A query-only action posts back to the path this page came from.
       const action = `?${new URLSearchParams({ r: id, t: token })}`;
       const show = (status, { label, ...content }) => sendPage(res, status, page({ ...content, language, form: label ? { action, label } : null }));

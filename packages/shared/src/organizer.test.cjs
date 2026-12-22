@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { eventEmailConsent, validateOrganizer } = require('./organizer.cjs');
+const { eventEmailConsent, organizerName, validateOrganizer } = require('./organizer.cjs');
 
 const errorsOf = (fields) => validateOrganizer({ name: 'Example Press Club', ...fields }).errors;
 
@@ -30,4 +30,10 @@ test('links, logo and email are checked', () => {
 test('the words a person agrees to name the sender and the way out, in both languages', () => {
   assert.equal(eventEmailConsent('Example Press Club'), 'Send me emails from Example Press Club about its events. I can unsubscribe at any time.');
   assert.match(eventEmailConsent('Example Press Club', 'es'), /^Quiero recibir correos de Example Press Club .*dejar de recibirlos/);
+});
+
+test('the profile names the organizer, and the site does where there is no profile', () => {
+  const event = { name: 'Example Summit', legal: { operatorName: 'Example Summit LLC' } };
+  assert.equal(organizerName({ organizer: { name: 'Example Press Club' }, event }), 'Example Press Club');
+  assert.equal(organizerName({ organizer: null, event }), 'Example Summit');
 });

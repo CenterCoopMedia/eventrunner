@@ -15,6 +15,7 @@ const crypto = require('node:crypto');
 const { eventPageUrl } = require('../core/config.cjs');
 const { contentLanguages } = require('shared/contentLanguages');
 const { escapeIcsText, toIcsUtc, icsDocument } = require('shared/ics');
+const { organizerName } = require('shared/organizer');
 
 // Below a reserved address, so no page that a client made can be there.
 const CANCEL_PATH = '/tickets/cancel-signup';
@@ -167,14 +168,6 @@ function icsAttachment(options) {
 }
 
 /**
- * Who sends the emails about a small event: the organizer, by the name that
- * the event pages show. The site's own name can be that of a conference.
- */
-function organizationName(config) {
-  return config?.organizer?.name || config?.event?.legal?.operatorName || config?.event?.name || '';
-}
-
-/**
  * The values of the email's head and foot. They name this event and its
  * organizer, never the site's conference, whose dates and hall would read as
  * a second date and place. The site's logo and picture stay only where the
@@ -187,7 +180,7 @@ function organizationName(config) {
  */
 async function frameTokens(config, event, getBucket = () => require('../core/storage.cjs').getBucket()) {
   const { loadEventPicture, pictureTokens } = require('../email/images.cjs');
-  const organization = organizationName(config);
+  const organization = organizerName(config);
   const ownSite = organization === config?.event?.name;
   const picture = await loadEventPicture({ config, event, getBucket })
     ?? (ownSite || config?.email?.headerImage ? config?.emailPicture : null);
@@ -247,7 +240,7 @@ async function sendEventEmail({ sendEmail, canAttach, config, log, getBucket }, 
   });
   return sendEmail({
     to: signup.email,
-    from: { email: config.event?.sender?.email, name: organizationName(config) },
+    from: { email: config.event?.sender?.email, name: organizerName(config) },
     subject: rendered.subject,
     html: rendered.html,
     text: rendered.text,

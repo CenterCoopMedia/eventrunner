@@ -63,7 +63,7 @@ export default function OrganizerHome({ organizer, list }) {
           {list.nextUpcoming ? <PublicLink to="/events" className={`${secondaryActionClass} organizer-more`}>{text('See all upcoming events', 'Ver todos los próximos eventos')}</PublicLink> : null}
         </section>
       ) : null}
-      <EventEmails className="stage organizer-band" />
+      <EventEmails className="stage organizer-band" organizer={organizer} />
       {past.length ? (
         <section className="bg-surface-alt" aria-labelledby="past-title">
           <div className="stage organizer-band">

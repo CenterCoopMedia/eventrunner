@@ -51,7 +51,7 @@ function EventPages({ fetchPage, side, first, moved = [], next, title, id, none,
   );
 }
 
-export default function OrganizerEvents({ list, fetchPage }) {
+export default function OrganizerEvents({ organizer, list, fetchPage }) {
   const { text } = usePublicLanguage();
   const title = text('Events', 'Eventos');
   useDocumentTitle(title);
@@ -61,7 +61,7 @@ export default function OrganizerEvents({ list, fetchPage }) {
       <EventPages fetchPage={fetchPage} side="upcoming" id="upcoming-title" first={list.upcoming} moved={list.past} next={list.nextUpcoming}
         title={text('Upcoming events', 'Próximos eventos')} more={text('Show more upcoming events', 'Mostrar más próximos eventos')}
         none={text('No events are scheduled right now.', 'No hay eventos programados en este momento.')} />
-      <EventEmails className="organizer-section" />
+      <EventEmails className="organizer-section" organizer={organizer} />
       {list.past.length ? (
         <EventPages fetchPage={fetchPage} side="past" id="past-title" first={list.past} next={list.nextPast}
           title={text('Past events', 'Eventos anteriores')} more={text('Show older events', 'Mostrar eventos más antiguos')} />

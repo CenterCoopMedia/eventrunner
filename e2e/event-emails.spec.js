@@ -66,7 +66,7 @@ test.describe.serial('the event email list', () => {
         await page.goto(path, { timeout: 150_000 });
         const email = page.getByLabel('Email', { exact: true });
         await expect(email).toBeVisible({ timeout: 150_000 });
-        await expect(page.getByText(/^Send me emails from .+ about its events\. I can unsubscribe at any time\.$/)).toBeVisible();
+        await expect(page.getByText('Send me emails from Example Press Club about its events. I can unsubscribe at any time.')).toBeVisible();
         await settled('open');
         for (const colorScheme of ['light', 'dark']) {
           await page.emulateMedia({ colorScheme });

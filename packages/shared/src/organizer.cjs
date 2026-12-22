@@ -64,6 +64,16 @@ function organizerSiteSettings({ name, summary, website }) {
 }
 
 /**
+ * The name visitors know the organizer by, on the pages and in the emails of
+ * small events. The site's own name can be that of a conference.
+ *
+ * @param {{ organizer?: { name?: string }|null, event?: { name?: string }|null }} config
+ */
+function organizerName({ organizer, event }) {
+  return organizer?.name || event?.name || '';
+}
+
+/**
  * The words a person agrees to when they ask for event emails (#2212). The
  * form shows this sentence and the server stores it with the confirmation.
  */
@@ -73,4 +83,4 @@ function eventEmailConsent(name, language = 'en') {
     : `Send me emails from ${name} about its events. I can unsubscribe at any time.`;
 }
 
-module.exports = { ORGANIZER_FIELDS, ORGANIZER_LIMITS, eventEmailConsent, organizerSiteSettings, validateOrganizer };
+module.exports = { ORGANIZER_FIELDS, ORGANIZER_LIMITS, eventEmailConsent, organizerName, organizerSiteSettings, validateOrganizer };
