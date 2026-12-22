@@ -10,77 +10,11 @@
 // Timezone resolution reuses lib/eventTime.js's `resolveSessionInstants`,
 // so the DST/midnight-rollover handling pinned there (fail-soft on an
 // unresolvable wall clock) is not re-implemented here.
+import { escapeIcsText, icsDocument, toIcsUtc } from 'shared/ics';
 import { resolveSessionInstants } from '../lib/sessionTime.js';
 
 /**
- * Escape one ICS TEXT value per RFC 5545 §3.3.11: backslash, semicolon, and
- * comma are backslash-escaped; newlines become the literal two-character
- * sequence "\n" (a real CRLF inside a value would corrupt the content
- * line). Order matters — backslash must be escaped first, or the escaping
- * of the other characters would double-escape.
- *
- * @param {unknown} value
- * @returns {string}
- */
-export function escapeIcsText(value) {
-  if (value == null) return '';
-  return String(value)
-    .replace(/\\/g, '\\\\')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,')
-    .replace(/\r\n|\r|\n/g, '\\n');
-}
-
-const textEncoder = new TextEncoder();
-
-/**
- * Fold one unfolded ICS content line to RFC 5545 §3.1's 75-OCTET limit:
- * continuation lines start with a single space. Counts UTF-8 bytes, not
- * UTF-16 code units or characters — a code-unit count silently undercounts
- * non-ASCII text (e.g. 40 CJK characters is 40 code units, comfortably
- * under 75, but 120 UTF-8 bytes, comfortably over the actual limit), which
- * would emit spec-non-conformant lines a strict calendar client could
- * reject or mis-render. Splits on Unicode code points (`Array.from`, not
- * `.slice()`) so a fold point never lands inside a multi-byte character or
- * a surrogate pair.
- *
- * @param {string} line
- * @returns {string}
- */
-export function foldIcsLine(line) {
-  if (textEncoder.encode(line).length <= 75) return line;
-
-  const codePoints = Array.from(line);
-  const chunks = [];
-  let chunk = '';
-  let chunkBytes = 0;
-  // First line budgets 75 octets; each continuation line's leading space
-  // (itself 1 octet) leaves 74 for content.
-  let budget = 75;
-
-  for (const char of codePoints) {
-    const charBytes = textEncoder.encode(char).length;
-    if (chunkBytes + charBytes > budget && chunk.length > 0) {
-      chunks.push(chunk);
-      chunk = '';
-      chunkBytes = 0;
-      budget = 74;
-    }
-    chunk += char;
-    chunkBytes += charBytes;
-  }
-  if (chunk.length > 0) chunks.push(chunk);
-
-  return chunks.join('\r\n ');
-}
-
-/** UTC ICS/URL timestamp: "YYYYMMDDTHHMMSSZ". @param {Date} date */
-function toIcsUtc(date) {
-  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-}
-
-/**
- * One VEVENT block's lines (unfolded — foldIcsCalendar folds the whole
+ * One VEVENT block's lines (unfolded: icsDocument folds the whole
  * document). Null when the session's start time cannot be resolved to a
  * real instant (fail soft, matches eventTime.js — no VEVENT for a "time to
  * be announced" session rather than a bogus one).
@@ -129,18 +63,8 @@ function buildIcsEventLines(eventConfig, session, now = new Date()) {
  * @returns {string}
  */
 export function buildIcsCalendar(eventConfig, sessions, { now = new Date() } = {}) {
-  const prodIdName = escapeIcsText(eventConfig?.shortName || eventConfig?.name || 'Event schedule');
-  const unfolded = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    `PRODID:-//Event Runner//${prodIdName}//EN`,
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
-    ...(Array.isArray(sessions) ? sessions : [])
-      .flatMap((session) => buildIcsEventLines(eventConfig, session, now) ?? []),
-    'END:VCALENDAR',
-  ];
-  return unfolded.map(foldIcsLine).join('\r\n') + '\r\n';
+  return icsDocument(eventConfig?.shortName || eventConfig?.name || 'Event schedule', (Array.isArray(sessions) ? sessions : [])
+    .flatMap((session) => buildIcsEventLines(eventConfig, session, now) ?? []));
 }
 
 /**

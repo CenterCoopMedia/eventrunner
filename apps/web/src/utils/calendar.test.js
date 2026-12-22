@@ -5,10 +5,9 @@ import {
   buildGoogleCalendarUrl,
   buildIcsCalendar,
   buildOutlookCalendarUrl,
-  escapeIcsText,
-  foldIcsLine,
   icsFileName,
 } from './calendar.js';
+import { escapeIcsText, foldIcsLine } from 'shared/ics';
 
 // Non-UTC zone on purpose, same as Schedule.test.jsx — America/Chicago is
 // UTC−5 (CDT) on the fixture dates.

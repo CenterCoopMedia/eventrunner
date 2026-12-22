@@ -22,6 +22,7 @@ const MODULES = [
   './src/cms/updates.cjs',
   './src/cms/organizationRepresentatives.cjs',
   './src/events/meeting.cjs',
+  './src/events/signup.cjs',
   './src/media/profilePhoto.cjs',
   './src/media/upload.cjs',
   './src/media/metadata.cjs',

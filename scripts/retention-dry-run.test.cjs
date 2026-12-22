@@ -44,9 +44,9 @@ test('the dry run prints the project, the window and the counts', async () => {
 });
 
 test('a collection the list does not name fails the run', async () => {
-  const { code, err } = await run(['--days', '180'], ['config', 'event_signups']);
+  const { code, err } = await run(['--days', '180'], ['config', 'not_a_collection']);
   assert.equal(code, 1);
-  assert.match(err, /event_signups/);
+  assert.match(err, /not_a_collection/);
 });
 
 test('a wrong flag is a usage error', async () => {

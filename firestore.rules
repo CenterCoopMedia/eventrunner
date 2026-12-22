@@ -1013,6 +1013,11 @@ service cloud.firestore {
     match /feedback_rate_limits/{docId} { allow read, write: if false; }
     match /contact_rate_limits/{docId} { allow read, write: if false; }
     match /contact_messages/{docId} { allow read, write: if false; }
+    // A sign-up holds its cancel token, so staff read the list through a
+    // function that leaves the token out.
+    match /event_signups/{docId} { allow read, write: if false; }
+    match /event_signup_totals/{docId} { allow read, write: if false; }
+    match /event_signup_rate_limits/{docId} { allow read, write: if false; }
     match /custom_badge_report_rate_limits/{docId} { allow read, write: if false; }
     match /social_post_rate_limits/{docId} { allow read, write: if false; }
     match /change_request_rate_limits/{docId} { allow read, write: if false; }

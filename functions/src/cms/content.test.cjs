@@ -2325,3 +2325,13 @@ test('deleting a small event deletes its meeting link in the same transaction', 
   assert.ok(db.read('event_private', 'other'));
   assert.equal(db.commitCount, 0, 'one transaction, not a write batch');
 });
+
+test('an event that people signed up for is not deletable', async () => {
+  const db = makeFakeDb({
+    'cmsEvents/records-requests': { ...WEBINAR, visible: true },
+    'event_signups/s1': { eventId: 'records-requests', status: 'cancelled' },
+  });
+  const res = await saveEvent(createCmsDeleteContentHandler, db, 'records-requests');
+  assert.deepEqual([res.statusCode, res.body.error.code], [409, 'has-signups']);
+  assert.ok(db.read('cmsEvents', 'records-requests'));
+});

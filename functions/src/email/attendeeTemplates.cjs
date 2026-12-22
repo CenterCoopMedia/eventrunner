@@ -204,6 +204,22 @@ const SPANISH = {
       'Consulta tus entradas: {{cta_url}}',
     ],
   }),
+  'event.signup_confirmation': spanish({
+    subject: 'Tienes tu lugar: {{event_title}}',
+    html: [
+      '<p>Tienes tu lugar en <a href="{{event_url}}">{{event_title}}</a>.</p>',
+      '<p><strong>Cuándo:</strong> {{event_when}}{{#if event_where}}<br><strong>Dónde:</strong> {{event_where}}{{/if}}</p>',
+      '{{#if join_url}}<p><a href="{{join_url}}">Participa en línea</a></p><p>Si el enlace no funciona, copia esta dirección en tu navegador:<br>{{join_url}}</p>{{/if}}',
+      '{{#if join_notes}}<p style="white-space:pre-line;">{{join_notes}}</p>{{/if}}',
+      '<p>Si no puedes asistir, o si no te inscribiste, <a href="{{cancel_url}}">cancela esta inscripción</a>.</p>',
+    ],
+    text: [
+      'Tienes tu lugar en {{event_title}}.', '',
+      'Cuándo: {{event_when}}{{#if event_where}}\nDónde: {{event_where}}{{/if}}',
+      'Página del evento: {{event_url}}', '',
+      '{{#if join_url}}Participa en línea: {{join_url}}\n\n{{/if}}{{#if join_notes}}{{join_notes}}\n\n{{/if}}Si no puedes asistir, o si no te inscribiste, cancela esta inscripción: {{cancel_url}}',
+    ],
+  }),
   'changeRequest.received': changeNotice('Recibimos tu solicitud de cambio para {{event_name}}', 'Recibimos tu solicitud de cambio. El equipo del evento la revisará.'),
   'changeRequest.done': changeNotice('Se completó tu solicitud de cambio para {{event_name}}', 'El equipo del evento marcó tu solicitud de cambio como completada.'),
   'changeRequest.declined': changeNotice('Novedades sobre tu solicitud de cambio para {{event_name}}', 'El equipo del evento leyó tu solicitud de cambio y no tiene previsto hacer este cambio.'),

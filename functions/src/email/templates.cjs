@@ -30,6 +30,8 @@ const DEFAULTS = {
   'changeRequest.received': require('./templates/changeRequest.received.cjs'),
   'changeRequest.done': require('./templates/changeRequest.done.cjs'),
   'changeRequest.declined': require('./templates/changeRequest.declined.cjs'),
+  // A visitor signed up for a small event (events/signup.cjs). Fixed wording.
+  'event.signup_confirmation': require('./templates/event.signup_confirmation.cjs'),
   'invoice.send': require('./templates/invoice.send.cjs'),
   'speaker.invite': require('./templates/speaker.invite.cjs'),
   'speaker.accepted': require('./templates/speaker.accepted.cjs'),
