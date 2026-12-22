@@ -15,9 +15,11 @@ import { SpeakerNames, useSessionSpeakerNames } from '../components/SessionCard.
 import SessionActions from '../components/session/SessionActions.jsx';
 import ShareLink from '../components/ShareLink.jsx';
 import SessionFormat from '../components/session/SessionFormat.jsx';
+import SessionState from '../components/session/SessionState.jsx';
 import ZoneSwitch from '../components/schedule/ZoneSwitch.jsx';
 import SessionMaterialsList from '../components/SessionMaterialsList.jsx';
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
+import { sessionCancelled, sessionPlainTitle } from 'shared/sessionCancelled';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import { useScheduleZone } from '../lib/scheduleZone.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
@@ -69,7 +71,7 @@ export default function SessionDetail() {
   // switched off this route renders "not available", and a tab naming a
   // session over that page would advertise what the event has turned off.
   // The server refuses the same route for the same reason.
-  useDocumentTitle(features.schedule ? session?.title : null);
+  useDocumentTitle(features.schedule ? sessionPlainTitle(session, { language }) : null);
   useDocumentDescription(eventConfig, features.schedule ? session?.description : null);
 
   useRouteResult(features.schedule && Boolean(session));
@@ -92,6 +94,7 @@ export default function SessionDetail() {
   if (!session && waiting) return waiting;
   if (!session) return <NotFoundState search={search} />;
 
+  const cancelled = sessionCancelled(session);
   const range = formatSessionTimeRange(timeConfig, session, language);
   const day = Array.isArray(eventConfig.days)
     ? eventConfig.days.find((d) => d?.id === session.dayId)
@@ -114,7 +117,13 @@ export default function SessionDetail() {
         <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
           <h1 lang={session.publicLanguage} className="wrap-anywhere font-heading text-h1 font-semibold text-text-primary">{session.title}</h1>
           <SessionFormat format={session.type} />
+          <SessionState state={cancelled ? 'cancelled' : null} />
         </div>
+        {cancelled ? (
+          <p className="mt-xs text-body text-text-primary">
+            {text('This session is cancelled. It will not take place.', 'Esta sesión está cancelada. No se realizará.')}
+          </p>
+        ) : null}
         <p className="mt-2xs font-data text-caption text-text-secondary">
           {day ? <span>{day.label}</span> : null}
           {day && range ? ' · ' : null}

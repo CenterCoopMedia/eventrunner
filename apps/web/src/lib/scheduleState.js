@@ -10,20 +10,23 @@
 // them for a sighted reader. Reduced motion changes nothing here — there is
 // no motion to reduce; the marks are static text that arrives with the
 // render.
+import { sessionCancelled } from 'shared/sessionCancelled';
 import { resolveSessionInstants } from './sessionTime.js';
 
 /**
- * Whether a session is running or finished at `now`.
+ * Whether a session is running or finished at `now`. A cancelled session
+ * (#2274) is cancelled at any time, so it never reads as running.
  *
  * @param {object} eventConfig
  * @param {object} session
  * @param {Date} now
- * @returns {'running' | 'finished' | null}
+ * @returns {'cancelled' | 'running' | 'finished' | null}
  *   null where the session's window cannot be resolved (no day, malformed
  *   times) or where it has not started — a session that is not yet running
  *   is not marked.
  */
 export function sessionStateOf(eventConfig, session, now) {
+  if (sessionCancelled(session)) return 'cancelled';
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) return null;
   const { start, end } = resolveSessionInstants(eventConfig, session);
   if (!start || !end) return null;

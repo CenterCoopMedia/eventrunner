@@ -15,6 +15,8 @@ import { usePublicContent as useContent } from '../../contexts/PublicLanguagePro
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useMyBookmarks } from '../../hooks/useMyBookmarks.js';
+import CancelledWord from '../session/CancelledWord.jsx';
+import SessionTitle from '../session/SessionTitle.jsx';
 import { clock24, formatSessionTimeRange } from '../../lib/sessionTime.js';
 
 const SHOWN = 5;
@@ -91,8 +93,9 @@ export default function MySessionsCard() {
                     lang={session.publicLanguage}
                     className="font-medium text-text-primary hover:underline"
                   >
-                    {session.title}
-                  </Link>{' '}
+                    <SessionTitle session={session} />
+                  </Link>
+                  <CancelledWord session={session} />{' '}
                   <span className="font-mono text-caption text-text-secondary">
                     {[dayLabel.get(session.dayId), range ? [range.startLabel, range.endLabel].filter(Boolean).join('–') : null]
                       .filter(Boolean)

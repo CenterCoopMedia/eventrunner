@@ -8,6 +8,7 @@
  */
 
 const { resolveSessionInstants } = require('./time.cjs');
+const { sessionCancelled, sessionPlainTitle } = require('./sessionCancelled.cjs');
 
 /**
  * Escape one TEXT value (§3.3.11). The backslash goes first, or the escapes
@@ -112,7 +113,10 @@ function sessionIcsLines(eventConfig, session, { now, uid, url }) {
   // The language the caller resolved the session's text in, if it did.
   const language = session.publicLanguage === 'es' || session.publicLanguage === 'en'
     ? `;LANGUAGE=${session.publicLanguage}` : '';
-  lines.push(`SUMMARY${language}:${escapeIcsText(session.title)}`);
+  lines.push(`SUMMARY${language}:${escapeIcsText(sessionPlainTitle(session))}`);
+  // A cancelled session keeps its entry (#2274). Some calendar apps ignore
+  // STATUS, so the title says it as well. TRANSP frees the time.
+  if (sessionCancelled(session)) lines.push('STATUS:CANCELLED', 'TRANSP:TRANSPARENT');
   // Google Calendar does not show URL, so the link is in the text as well.
   const description = [session.description, url].filter(Boolean).join('\n\n');
   if (description) lines.push(`DESCRIPTION${language}:${escapeIcsText(description)}`);

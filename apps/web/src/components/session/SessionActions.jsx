@@ -28,6 +28,7 @@
 // recording link — both surfaces get that one, on a live day and on a back
 // issue, whenever the session record carries a link.
 import { useLocation } from 'react-router';
+import { sessionCancelled } from 'shared/sessionCancelled';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import BookmarkAction from './BookmarkAction.jsx';
@@ -81,10 +82,13 @@ export default function SessionActions({
 }) {
   const onRow = surface === 'row';
   const live = !backIssue;
+  // A cancelled session (#2274) takes nothing new, and the server refuses it.
+  // The bookmark stays, because a reader who saved it can still remove it.
+  const open = live && !sessionCancelled(session);
   const showBookmark = withBookmark && live && features.sessionBookmarks;
-  const showCalendar = live && features.icsExport;
+  const showCalendar = open && features.icsExport;
   const showMaterials = onRow && features.sessionMaterials;
-  const showReactions = !onRow && live && features.sessionReactions;
+  const showReactions = !onRow && open && features.sessionReactions;
   // A recording survives the back issue and needs no feature flag: it is a
   // link an operator typed onto this session, on both surfaces or on
   // neither. `live` deliberately does not gate it — see RecordingLink.

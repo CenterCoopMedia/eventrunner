@@ -8,6 +8,7 @@ import SectionHead from '../editorial/SectionHead.jsx';
 import { SelectField } from '../forms/publicForm.jsx';
 import { Tab, TabList, TabPanel, Tabs } from '../forms/Tabs.jsx';
 import { useSessionSpeakerNames } from '../SessionCard.jsx';
+import { sessionCancelled, sessionPlainTitle } from 'shared/sessionCancelled';
 import { formatSessionTimeRange } from '../../lib/sessionTime.js';
 import { selectOwnSpeakerSessions } from '../../lib/speakerSessions.js';
 import SpeakerSessionMaterials from './SpeakerSessionMaterials.jsx';
@@ -32,6 +33,7 @@ function SessionDetails({ eventConfig, session }) {
 
   return (
     <dl className="grid gap-md sm:grid-cols-2">
+      {sessionCancelled(session) ? <Detail term="Status" className="sm:col-span-2">Cancelled. This session will not take place.</Detail> : null}
       <Detail term="Time">
         {day?.label ? <span>{day.label}</span> : null}
         {day?.label ? ' · ' : null}
@@ -127,7 +129,7 @@ function SpeakerSessionHubContent({
             label="Session"
             value={selectedSession.id}
             onChange={setSelectedId}
-            options={sessions.map((session) => ({ value: session.id, label: session.title }))}
+            options={sessions.map((session) => ({ value: session.id, label: sessionPlainTitle(session) }))}
           />
         ) : (
           <p className="text-body text-text-secondary">No sessions are assigned to you.</p>

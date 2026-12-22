@@ -110,6 +110,12 @@ test('the page has the schedule, location, speakers and chosen page, and asks fo
   assert.doesNotMatch(res.body, /Newest change/, 'an unknown publish time is not stated');
 });
 
+test('a cancelled session stays on the page and says so in words', async () => {
+  const html = await htmlOf(seed({ 'cmsSchedule/late': session({ title: 'Late show', dayId: 'day-2', startTime: '23:30', endTime: '00:15', cancelled: true }) }));
+  assert.ok(html.includes('<b><s>Late show</s></b> <b>Cancelled</b><br>11:30 PM'), html);
+  assert.equal(html.match(/<s>/g).length, 1);
+});
+
 test('the page and its unavailable form carry their own strict policy ahead of the style', async () => {
   // Hosting replaces the function's policy header with the one for the whole site.
   const failing = makeFakeDb(seed());

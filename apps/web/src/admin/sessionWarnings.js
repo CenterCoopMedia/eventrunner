@@ -4,6 +4,7 @@
 // organizer decide.
 
 import { getDay, sessionClockMinutes } from 'shared/time';
+import { sessionCancelled } from 'shared/sessionCancelled';
 
 const DAY = 24 * 60;
 
@@ -189,10 +190,11 @@ export function clashWord(list, word) {
 
 function clashes(form, rows, eventConfig, matches, extra = () => ({})) {
   const formSpan = sessionSpan(form);
-  if (!form.dayId || !formSpan) return [];
+  if (!form.dayId || !formSpan || sessionCancelled(form)) return [];
   const formDated = datedSpan(formSpan, form.dayId, eventConfig);
   const clashesWith = (revision, id) => {
-    if (!revision || !matches(revision)) return false;
+    // A cancelled session (#2274) uses no room and no speaker.
+    if (!revision || sessionCancelled(revision) || !matches(revision)) return false;
     const other = sessionSpan(revision);
     if (!other || nested(form, { id, ...revision })) return false;
     if (revision.dayId === form.dayId) return overlaps(formSpan, other);

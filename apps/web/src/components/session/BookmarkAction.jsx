@@ -2,6 +2,7 @@
 // browser. SessionActions owns the feature flag. Storage refusal preserves
 // the signed-out reader's sign-in path.
 import { useCallback, useEffect, useState } from 'react';
+import { sessionCancelled } from 'shared/sessionCancelled';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -65,8 +66,12 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
     setOptimistic((previous) => previous && previous.deviceSaved !== deviceSaved ? null : previous);
   }, [deviceSaved]);
 
+  // A cancelled session takes no new save (#2274); the server refuses one.
+  // The control keeps its place, so a removal never moves the row.
+  const closed = sessionCancelled(session) && !isBookmarked && !profileLoading;
+
   const onClick = useCallback(async () => {
-    if (pending || importing || profileLoading) return;
+    if (pending || importing || profileLoading || closed) return;
     const next = !isBookmarked;
     if (deviceOnly) {
       if (!setDeviceBookmarked(session.id, next)) {
@@ -98,8 +103,9 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
     } finally {
       setPending(false);
     }
-  }, [user, isBookmarked, session.id, showToast, pending, importing, profileLoading, deviceOnly, deviceSaved, setTicketDenial, text]);
+  }, [user, isBookmarked, session.id, showToast, pending, importing, profileLoading, deviceOnly, deviceSaved, setTicketDenial, text, closed]);
 
+  if (closed && !user && !device.available) return null;
   const signInLabel = text('Sign in to save sessions', 'Inicia sesión para guardar sesiones');
   if (!profileLoading && deviceOnly && !device.available && !user) {
     return (
@@ -113,16 +119,16 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
 
   // Keep focus while an account write or browser import is in flight.
   // The click guard prevents another request, and aria-busy states the wait.
-  const label = profileLoading ? text('Checking your saved sessions…', 'Consultando tus sesiones guardadas…') : isBookmarked ? text('Bookmarked', 'Guardada') : text('Bookmark', 'Guardar');
+  const label = profileLoading ? text('Checking your saved sessions…', 'Consultando tus sesiones guardadas…') : closed ? text('Saving is closed', 'Ya no se puede guardar') : isBookmarked ? text('Bookmarked', 'Guardada') : text('Bookmark', 'Guardar');
   const button = (
     <button
       type="button"
       className={iconOnly ? iconActionClass : rowActionClass}
       data-held-slot=""
       onClick={onClick}
-      aria-disabled={pending || importing || profileLoading || undefined}
+      aria-disabled={pending || importing || profileLoading || closed || undefined}
       aria-busy={pending || importing || profileLoading || undefined}
-      aria-pressed={profileLoading ? undefined : isBookmarked}
+      aria-pressed={profileLoading || closed ? undefined : isBookmarked}
       title={iconOnly ? label : undefined}
     >
       {/* A text control has no padding for the busy figure, so while this

@@ -10,6 +10,7 @@
 // naming its room, so nothing scrolls sideways.
 import { useState } from 'react';
 import { sessionClockMinutes } from 'shared/time';
+import { sessionCancelled } from 'shared/sessionCancelled';
 import { formatSessionTimeRange } from '../../lib/sessionTime.js';
 import { hiddenFromSite, sessionTimeText } from '../sessionDoc.js';
 import { clashWord, sessionSpan, shownRoomKey } from '../sessionWarnings.js';
@@ -147,6 +148,7 @@ export default function SessionScheduleGrid({ groups, eventConfig, clashesOf, on
     return (
       <>
         {row.state.id !== 'live' ? <RecordState state={row.state} /> : null}
+        {sessionCancelled(row.current) ? <StatusBadge tone="neutral">Cancelled</StatusBadge> : null}
         {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
         {clashes.room.length ? <StatusBadge tone="caution">{clashWord(clashes.room, 'Room clash')}</StatusBadge> : null}
         {clashes.speaker.length ? <StatusBadge tone="caution">{clashWord(clashes.speaker, 'Speaker clash')}</StatusBadge> : null}

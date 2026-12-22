@@ -109,6 +109,7 @@ function publicSchedule(state) {
     title: text(session.title),
     location: text(session.location),
     type: text(session.type, 40),
+    ...(session.cancelled === true ? { cancelled: true } : {}),
   }));
   const issues = [];
   for (const session of published) {

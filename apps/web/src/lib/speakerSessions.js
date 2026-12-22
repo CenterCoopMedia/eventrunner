@@ -4,6 +4,7 @@
 // carries the account's canonical `speakerId`. Names are display text and are
 // never identity. The public schedule projection is the source: this helper
 // neither reads nor accepts another speaker's private profile.
+import { sessionCancelled } from 'shared/sessionCancelled';
 import { resolveSessionInstants } from './sessionTime.js';
 
 function resolvedStart(eventConfig, session) {
@@ -45,7 +46,7 @@ export function selectOwnSpeakerSessions(scheduleData, speakerId, eventConfig) {
 }
 
 /**
- * The first assigned session that is still ahead or in progress. A session
+ * The first assigned session that is still ahead or in progress, and not cancelled. A session
  * with no end may be selected before it starts, but never after it starts:
  * without an end the page cannot claim that it is still current.
  */
@@ -56,6 +57,7 @@ export function nextSpeakerSession(sessions, eventConfig, now) {
     .sort((a, b) => compareSessions(eventConfig, a, b));
 
   for (const session of ordered) {
+    if (sessionCancelled(session)) continue;
     const { start, end } = resolveSessionInstants(eventConfig, session);
     if (!start) continue;
     if (end ? now < end : now <= start) return session;

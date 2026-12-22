@@ -22,6 +22,7 @@
 
 const { requireAttendeeAccess } = require('../core/auth.cjs');
 const { assertSessionGrant, decideSessionGrant, readGrantContext, SessionGrantError } = require('../ticketing/resourceAccess.cjs');
+const { sessionCancelled } = require('shared/sessionCancelled');
 const {
   sendError,
   badRequest,
@@ -46,6 +47,9 @@ class AccountGoneError extends Error {
 }
 
 class ScheduleVisibilityChangedError extends Error {}
+
+/** A new save on a cancelled session (#2274). Earlier saves stay, and can be removed. */
+class SessionCancelledError extends Error {}
 
 /**
  * @param {{ db: FirebaseFirestore.Firestore, uid: string, sessionId: string,
@@ -94,6 +98,7 @@ async function toggleSessionBookmark({ db, uid, sessionId, bookmarked, expectedS
     if (bookmarked === alreadyBookmarked) {
       return { bookmarked: alreadyBookmarked, count: storedCount };
     }
+    if (bookmarked && sessionCancelled(sessionSnap.data())) throw new SessionCancelledError(sessionId);
 
     const at = new Date(now());
     const nextCount = bookmarked ? storedCount + 1 : Math.max(0, storedCount - 1);
@@ -144,6 +149,7 @@ function createBookmarkSessionHandler({ db, auth, getConfig, now = Date.now, log
       });
     } catch (err) {
       if (err instanceof SessionNotFoundError) return sendError(res, 404, 'session-unavailable', 'Session not found.');
+      if (err instanceof SessionCancelledError) return sendError(res, 409, 'session-cancelled', 'This session is cancelled, so it cannot be saved.');
       if (err instanceof SessionGrantError) return sendError(res, err.decision.status, err.decision.code, err.decision.message);
       if (err instanceof AccountGoneError) return sendError(res, 403, 'forbidden', 'Attendee access required.');
       if (err instanceof ScheduleVisibilityChangedError) return sendError(res, 409, 'visibility-changed', 'Your schedule visibility changed. Review it before adding browser saves.');
@@ -225,5 +231,5 @@ module.exports = {
   get handlers() {
     return buildHandlers();
   },
-  internals: { toggleSessionBookmark, SessionNotFoundError, AccountGoneError, ScheduleVisibilityChangedError },
+  internals: { toggleSessionBookmark, SessionNotFoundError, AccountGoneError, ScheduleVisibilityChangedError, SessionCancelledError },
 };

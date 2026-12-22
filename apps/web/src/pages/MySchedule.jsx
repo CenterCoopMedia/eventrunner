@@ -32,6 +32,7 @@ import { sortSessions } from '../lib/scheduleView.js';
 import { useScheduleZone } from '../lib/scheduleZone.js';
 import { buildIcsCalendar, downloadIcs, icsFileName } from '../utils/calendar.js';
 import { downloadMySchedulePdf, SchedulePdfError } from '../lib/schedulePdf.js';
+import { sessionCancelled } from 'shared/sessionCancelled';
 import { sessionMovement } from 'shared/venue';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
@@ -305,8 +306,10 @@ export default function MySchedule() {
                   // arriving is not transferring — and null wherever the
                   // pair has no recorded route, which is most pairs in most
                   // venues and renders as nothing at all.
+                  // Nobody walks to or from a cancelled session (#2274).
+                  const before = list.slice(0, index).reverse().find((earlier) => !sessionCancelled(earlier));
                   const movement =
-                    index > 0 ? sessionMovement(eventConfig, list[index - 1], session) : null;
+                    before && !sessionCancelled(session) ? sessionMovement(eventConfig, before, session) : null;
                   return (
                     <Fragment key={session.id}>
                       {/* Its own item in the itinerary, because that is

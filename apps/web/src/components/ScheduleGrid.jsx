@@ -45,6 +45,7 @@ import CallingPoints from './CallingPoints.jsx';
 import TransferLine from './TransferLine.jsx';
 import SavedCount from './session/SavedCount.jsx';
 import SessionFormat from './session/SessionFormat.jsx';
+import SessionTitle from './session/SessionTitle.jsx';
 import SessionState from './session/SessionState.jsx';
 import RecordingLink, { sessionRecordingUrl } from './session/RecordingLink.jsx';
 import { buildGridRows, roomColumns, roomEntries, trackColumns } from '../lib/scheduleGrid.js';
@@ -91,7 +92,7 @@ function GridEntry({ entry, room = null, eventConfig, countsById, now }) {
             to={{ pathname: `/schedule/${entry.session.id}`, search }}
             className="hover:underline"
           >
-            {entry.session.title}
+            <SessionTitle session={entry.session} />
           </Link>
         </h3>
         <SessionFormat format={entry.session.type} />

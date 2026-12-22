@@ -33,6 +33,7 @@ const { isStarterContent, isStarterText, publicContentDoc } = require('shared/se
 const { RICH_TEXT_ALLOWED_TAGS, RICH_TEXT_DROP_WITH_CONTENT_TAGS } = require('shared/richText');
 const { partsIn, isCalendarDate, isKnownTimeZone, resolveEventDateTime } = require('shared/eventDateTime');
 const { sessionClockMinutes } = require('shared/time');
+const { sessionCancelled } = require('shared/sessionCancelled');
 const { resolveMovement, resolveVenuePlaces, venuePlace } = require('shared/venue');
 const { venueAddress } = require('shared/venueFields');
 const { safeUrlHref } = require('shared/urlSafety');
@@ -61,7 +62,7 @@ const FEATURE_FIELDS = ['lightView', ...Object.values(SYSTEM_PAGE_ROUTES).map(({
 // translation from a partial one.
 const SESSION_FIELDS = [
   'title', 'description', 'dayId', 'startTime', 'endTime', 'order', 'location', 'placeId', 'track', 'parentId', 'speakerIds',
-  'translations', 'publishedAt',
+  'translations', 'publishedAt', 'cancelled',
 ];
 const SPEAKER_FIELDS = ['displayName', 'jobTitle', 'organization'];
 const PAGE_FIELDS = ['label', 'title', 'path', 'url', 'systemPage', 'visible', 'sections', 'translations', 'publishedAt'];
@@ -316,6 +317,8 @@ function scheduleHtml({ event, sessions, speakers, language, locale, t }) {
   function item(day, session, children) {
     const variant = resolveContentVariant(session, 'session', language, event);
     const title = text(variant.value.title);
+    const cancelled = sessionCancelled(session);
+    const struck = (html) => (cancelled ? `<s>${html}</s>` : html);
     const letter = text(session.track).toUpperCase();
     const place = venuePlace(event, session.placeId);
     const details = [
@@ -325,7 +328,8 @@ function scheduleHtml({ event, sessions, speakers, language, locale, t }) {
     ].filter(Boolean).join(', ');
     const people = (Array.isArray(session.speakerIds) ? session.speakerIds : []).map((id) => names.get(id)).filter(Boolean).join(', ');
     return `<li><b${title ? langAttr(variant.language, language) : ''}>${
-      escapeHtml(title || t('Untitled session', 'Sesión sin título'))}</b><br>${escapeHtml(sessionHours(day, session, event.timezone, t))}${
+      struck(escapeHtml(title || t('Untitled session', 'Sesión sin título')))}</b>${
+      cancelled ? ` <b>${escapeHtml(t('Cancelled', 'Cancelada'))}</b>` : ''}<br>${escapeHtml(sessionHours(day, session, event.timezone, t))}${
       details ? `<br>${escapeHtml(details)}` : ''}${
       people ? `<br>${escapeHtml(`${t('Speakers', 'Ponentes')}: ${people}`)}` : ''}${
       children.length ? `<ul>${children.map((child) => item(day, child, [])).join('')}</ul>` : ''}</li>`;

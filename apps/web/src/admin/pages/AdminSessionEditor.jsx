@@ -15,6 +15,7 @@ import Switch from '../components/Switch.jsx';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { sessionCancelled } from 'shared/sessionCancelled';
 import { isSafeUrl } from 'shared/urlSafety';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -63,6 +64,7 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
 import { useOpenedVersion } from '../openedVersion.js';
+import { EMAIL_DRAFT_STATE, cancelledSessionEmail } from '../cancelledSessionEmail.js';
 
 const EMPTY = {
   id: '',
@@ -78,6 +80,7 @@ const EMPTY = {
   speakerIds: [],
   recordingUrl: '',
   materialsNotNeeded: false,
+  cancelled: false,
   visible: true,
 };
 
@@ -97,6 +100,7 @@ function toForm(row) {
     speakerIds: Array.isArray(session.speakerIds) ? session.speakerIds : EMPTY.speakerIds,
     recordingUrl: session.recordingUrl ?? '',
     materialsNotNeeded: session.materialsNotNeeded === true,
+    cancelled: session.cancelled === true,
     visible: session.visible !== false,
     ...(session.translations ? { translations: session.translations } : {}),
   };
@@ -115,6 +119,7 @@ const CONFLICT_LABELS = Object.freeze({
   speakerIds: 'Speakers',
   recordingUrl: 'Recording link',
   materialsNotNeeded: 'Request speaker materials',
+  cancelled: 'This session is cancelled',
 });
 
 function editorSnapshot(form) {
@@ -222,6 +227,21 @@ function WhereThisShows({ row, form, speakers }) {
         </p>
       )}
       <p className="text-admin-sm text-admin-ink-secondary">A change shows in each of these places once you publish it.</p>
+    </section>
+  );
+}
+
+/** Offers a written, unsent email about a published cancellation (#2274). */
+function TellPeople({ row }) {
+  const { eventConfig } = useEventConfig();
+  const url = new URL(`${import.meta.env.BASE_URL}schedule/${encodeURIComponent(row.id)}`, window.location.origin).href;
+  return (
+    <section aria-labelledby="session-tell" className="flex flex-col items-start gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
+      <h3 id="session-tell" className={sectionTitleClass}>Tell people</h3>
+      <p className="text-admin-base">No email goes out by itself. You can open a draft about this cancellation, change it, choose who gets it and send it.</p>
+      <Link to="/admin/announcements" state={{ [EMAIL_DRAFT_STATE]: cancelledSessionEmail(row, eventConfig, url) }} className={secondaryButtonClass}>
+        Open a draft email
+      </Link>
     </section>
   );
 }
@@ -597,6 +617,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
       return Array.isArray(value) && value.length > 0 ? value.map((id) => findSpeaker(id)?.displayName ?? 'A speaker').join(', ') : 'Empty';
     }
     if (field === 'materialsNotNeeded') return value === true ? 'No' : 'Yes';
+    if (field === 'cancelled') return value === true ? 'Yes' : 'No';
     return typeof value === 'string' && value.trim() ? value : 'Empty';
   }
 
@@ -644,6 +665,9 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     );
   }
 
+  const talksStillOn = rows
+    .filter((other) => !creating && other.current.parentId === currentId && !sessionCancelled(other.current))
+    .map((other) => `“${other.current.title || 'Untitled session'}”`);
   const selectedSpeakers = form.speakerIds.map((id) => findSpeaker(id)).filter(Boolean);
 
   return (
@@ -871,6 +895,15 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
           onChange={(value) => set({ materialsNotNeeded: !value })}
         />
         <Switch
+          hint="The session stays on the schedule and says that it is cancelled. Nobody can newly save it, and its speakers get no reminders about it. Turn this off to bring the session back. Takes effect when you publish."
+          label="This session is cancelled"
+          checked={form.cancelled}
+          onChange={(value) => set({ cancelled: value })}
+        />
+        {form.cancelled && talksStillOn.length > 0 ? (
+          <Notice tone="caution" message={`These sessions are part of this one and are not cancelled: ${talksStillOn.join(', ')}. Cancel each one that will not take place.`} />
+        ) : null}
+        <Switch
           hint="Takes effect when you publish."
           label="Show on the schedule"
           checked={form.visible}
@@ -880,6 +913,8 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
 
       {mode === 'edit' ? (
         <div className="mt-md flex flex-col gap-md">
+          {/* A cancellation the site shows now. Nothing is sent from here. */}
+          {sessionCancelled(row?.live) && row.live.visible === true ? <TellPeople row={row} /> : null}
           <WhereThisShows row={row} form={form} speakers={selectedSpeakers} />
           <section aria-labelledby="session-remove" className="flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">
             <h3 id="session-remove" className={sectionTitleClass}>Delete</h3>

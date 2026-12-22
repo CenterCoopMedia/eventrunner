@@ -15,7 +15,7 @@ const FIELD_LABELS = {
   focalX: 'Image focus', focalY: 'Image focus', group: 'Group', limit: 'Limit', note: 'Note',
   price: 'Price', source: 'Source', takeaway: 'Takeaway', tier: 'Tier', category: 'Category',
   date: 'Date', dayId: 'Day', track: 'Track', slug: 'Page address', recordingUrl: 'Recording link',
-  materialsNotNeeded: 'No materials needed', parentId: 'Parent page', placeId: 'Place',
+  materialsNotNeeded: 'No materials needed', cancelled: 'Cancelled', parentId: 'Parent page', placeId: 'Place',
   size: 'Size', corners: 'Corners', color: 'Color', textColor: 'Text color',
 };
 

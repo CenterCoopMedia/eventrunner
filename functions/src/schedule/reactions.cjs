@@ -39,6 +39,7 @@
 
 const { requireAttendeeAccess } = require('../core/auth.cjs');
 const { assertSessionGrant, SessionGrantError } = require('../ticketing/resourceAccess.cjs');
+const { sessionCancelled } = require('shared/sessionCancelled');
 const {
   sendError,
   badRequest,
@@ -61,6 +62,9 @@ class SessionNotFoundError extends Error {
     this.name = 'SessionNotFoundError';
   }
 }
+
+/** A new reaction to a cancelled session (#2274). An earlier one stays, and can be cleared. */
+class SessionCancelledError extends Error {}
 
 class InvalidReactionError extends Error {
   constructor(emoji) {
@@ -113,6 +117,7 @@ async function toggleSessionReaction({ db, uid, sessionId, emoji, checkGrant = f
     if (emoji === previousEmoji) {
       return { emoji: previousEmoji, counts: storedCounts };
     }
+    if (emoji !== null && sessionCancelled(sessionSnap.data())) throw new SessionCancelledError(sessionId);
 
     const at = new Date(now());
     const nextCounts = { ...storedCounts };
@@ -165,6 +170,7 @@ function createReactToSessionHandler({ db, auth, getConfig, now = Date.now, log 
         bootstrapEmail: gate.viaAccount === true ? null : gate.email, now });
     } catch (err) {
       if (err instanceof SessionNotFoundError) return notFound(res, 'Session not found.');
+      if (err instanceof SessionCancelledError) return sendError(res, 409, 'session-cancelled', 'This session is cancelled, so it takes no reactions.');
       if (err instanceof SessionGrantError) return sendError(res, err.decision.status, err.decision.code, err.decision.message);
       log.error('reactToSession failed', err);
       return internal(res, 'The reaction could not be saved. Try again.');
@@ -207,5 +213,5 @@ module.exports = {
   get handlers() {
     return buildHandlers();
   },
-  internals: { toggleSessionReaction, SessionNotFoundError, InvalidReactionError, emptyCounts },
+  internals: { toggleSessionReaction, SessionNotFoundError, SessionCancelledError, InvalidReactionError, emptyCounts },
 };

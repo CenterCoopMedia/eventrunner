@@ -46,6 +46,7 @@ export default function DeviceScheduleMerge() {
         setDeviceMergePending(ids);
         const completed = [];
         const uncovered = [];
+        const cancelled = [];
         try {
           for (const sessionId of ids) {
             if (!current) break;
@@ -59,12 +60,19 @@ export default function DeviceScheduleMerge() {
               // The ticket does not include this session: keep it here and
               // continue with the sessions the ticket does include.
               else if (err.code === 'ticket-resource') uncovered.push(sessionId);
+              // A cancelled session takes no new save (#2274). It stays here, so
+              // it can be added if the organizer brings the session back.
+              else if (err.code === 'session-cancelled') cancelled.push(sessionId);
               else throw err;
             }
           }
-          if (uncovered.length && current) {
+          if ((uncovered.length || cancelled.length) && current) {
             failedForUid.current = uid;
-            setError('Your ticket does not include some sessions saved in this browser. They are still here.');
+            setError([
+              uncovered.length ? 'Your ticket does not include some sessions saved in this browser.' : '',
+              cancelled.length ? 'Some sessions saved in this browser are cancelled, so they were not added to your account.' : '',
+              'They are still here.',
+            ].filter(Boolean).join(' '));
           }
         } catch (err) {
           if (current) {

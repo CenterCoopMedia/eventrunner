@@ -258,6 +258,15 @@ describe('syncBookmarksToCalendar', () => {
 });
 
 describe('calendarEventBody', () => {
+  it('keeps a cancelled session as an event that says so and leaves the time free', () => {
+    const body = calendarEventBody({ ...SESSION, cancelled: true }, { eventConfig: EVENT });
+    expect(body.summary).toBe(`Cancelled: ${SESSION.title}`);
+    expect(body.transparency).toBe('transparent');
+    // Google removes an event with this status from the calendar.
+    expect(body).not.toHaveProperty('status');
+    expect(calendarEventBody(SESSION, { eventConfig: EVENT })).not.toHaveProperty('transparency');
+  });
+
   it('resolves the session on the event wall clock', () => {
     const body = calendarEventBody(SESSION, { calendarId: 'cal-1', eventConfig: EVENT });
     // 09:05 CDT (UTC−5) on 2026-10-15.

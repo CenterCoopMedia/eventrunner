@@ -13,15 +13,17 @@ import StateMarker from '../editorial/StateMarker.jsx';
 const STATE_WORD = {
   running: ['Running now', 'En curso'],
   finished: ['Finished', 'Finalizada'],
+  cancelled: ['Cancelled', 'Cancelada'],
 };
 
 const STATE_TONE = {
   running: 'live',
   finished: 'past',
+  cancelled: 'next',
 };
 
 /**
- * @param {{ state?: 'running' | 'finished' | null, className?: string }} props
+ * @param {{ state?: 'running' | 'finished' | 'cancelled' | null, className?: string }} props
  */
 export default function SessionState({ state, className = '' }) {
   const { text } = usePublicLanguage();

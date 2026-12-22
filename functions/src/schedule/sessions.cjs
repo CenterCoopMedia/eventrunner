@@ -58,6 +58,13 @@
  *             true, false or absent; nothing else, so a typed "yes" or a 1
  *             never reads as a mark the readiness rule ignores.
  *
+ *   cancelled  true when the session is cancelled (issue #2274). It stays
+ *             on every schedule, marked in words. The bookmark, reaction
+ *             and speaker confirmation endpoints refuse new ones, and
+ *             speaker reminders leave it out. Earlier saves stay, so
+ *             clearing the mark restores the session as it was. true,
+ *             false or absent, like materialsNotNeeded.
+ *
  * WALKING MINUTES ARE STILL NOT HERE, and now there is somewhere they are.
  * "Transfer to Line B · Hall 2 · 6 min walk" (brief §4.6) is a fact about a
  * PAIR of rooms in a building, not about a session, and a per-session
@@ -203,6 +210,11 @@ function validateSessionShape(fields, docId) {
   const materialsNotNeeded = fields?.materialsNotNeeded;
   if (materialsNotNeeded !== undefined && materialsNotNeeded !== null && typeof materialsNotNeeded !== 'boolean') {
     errors.push(`materialsNotNeeded: must be true or false, got ${JSON.stringify(materialsNotNeeded)}`);
+  }
+
+  const cancelled = fields?.cancelled;
+  if (cancelled !== undefined && cancelled !== null && typeof cancelled !== 'boolean') {
+    errors.push(`cancelled: must be true or false, got ${JSON.stringify(cancelled)}`);
   }
 
   const parentId = fields?.parentId;

@@ -152,6 +152,7 @@ function sessionRecord(id, data) {
   // Stated on every session, so a reader of the file need not know that a
   // missing key means "materials are needed" (issue #332).
   record.materialsNotNeeded = data?.materialsNotNeeded === true;
+  record.cancelled = data?.cancelled === true;
   return record;
 }
 
