@@ -25,14 +25,40 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { downloadSessionMaterialFile, fetchSessionMaterialUrl } from '../lib/materialsSource.js';
 import { useSessionMaterials } from '../hooks/useSessionMaterials.js';
 import { isSafeUrl } from 'shared/urlSafety';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { NewTabNote } from './ExternalLink.jsx';
 
 const TYPE_LABEL = { link: 'Link', file: 'File' };
 
+/**
+ * Open `url` in a new tab after a wait. False when the browser blocks the
+ * tab, which Safari can do because the address arrives after the tap. A
+ * `noopener` open returns null either way, so the tab opens blank and
+ * follows a `noreferrer` link: the target gets no opener and no referrer.
+ */
+function openNewTab(url) {
+  const tab = window.open('', '_blank');
+  if (!tab) return false;
+  tab.opener = null;
+  const link = tab.document.createElement('a');
+  link.href = url;
+  link.rel = 'noreferrer';
+  tab.document.body.append(link);
+  link.click();
+  return true;
+}
+
 function MaterialRow({ material }) {
   const { user } = useAuth();
-  const [state, setState] = useState({ status: 'idle' }); // idle | loading | error
+  const { text } = usePublicLanguage();
+  const [state, setState] = useState({ status: 'idle' }); // idle | loading | blocked | error
+  const blockedUrl = state.status === 'blocked' ? state.url : null;
   const onOpen = useCallback(async () => {
+    if (blockedUrl) {
+      // This tap already has the address, so the browser allows the tab.
+      window.open(blockedUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
     setState({ status: 'loading' });
     try {
       if (material.type === 'file') {
@@ -51,12 +77,11 @@ function MaterialRow({ material }) {
         setState({ status: 'error', message: 'This material has an unsafe link and cannot be opened.' });
         return;
       }
-      setState({ status: 'idle' });
-      window.open(url, '_blank', 'noopener,noreferrer');
+      setState(openNewTab(url) ? { status: 'idle' } : { status: 'blocked', url });
     } catch (err) {
       setState({ status: 'error', message: err.message || 'The material could not be opened. Try again.' });
     }
-  }, [user, material.id, material.type, material.filename]);
+  }, [user, material.id, material.type, material.filename, blockedUrl]);
 
   return (
     <li className="flex flex-col gap-2xs rounded-brand border-hairline border-rule-hairline bg-surface-alt p-sm">
@@ -80,9 +105,11 @@ function MaterialRow({ material }) {
           {TYPE_LABEL[material.type] ?? material.type}
         </span>
       </div>
-      {state.status === 'error' ? (
+      {state.status === 'error' || blockedUrl ? (
         <p role="status" className="text-caption text-text-secondary">
-          {state.message}
+          {blockedUrl
+            ? text('Your browser did not open the link. Select it again to open it.', 'Tu navegador no abrió el enlace. Selecciónalo de nuevo para abrirlo.')
+            : state.message}
         </p>
       ) : null}
     </li>
