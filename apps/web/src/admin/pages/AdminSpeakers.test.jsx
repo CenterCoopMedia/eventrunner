@@ -605,6 +605,19 @@ describe('speaker editor', () => {
     expect(bodyOf(0).speaker.bio).toBe('Updated bio.');
   });
 
+  it('asks before a save takes a published speaker off the site, and Go back saves nothing', async () => {
+    speakerDocs = [RAE];
+    api.mockResolvedValue(okResponse({ speakerId: 'rae-okonkwo' }));
+    await renderAt('/admin/speakers/rae-okonkwo');
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const dialog = screen.getByRole('dialog', { name: 'Take Rae Okonkwo off the site?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Go back' }));
+    expect(screen.queryByRole('dialog', { name: /off the site/ })).toBeNull();
+    expect(screen.getByLabelText('Status')).toHaveValue('draft');
+    expect(api).not.toHaveBeenCalled();
+  });
+
   it('sends status only once the admin picks one', async () => {
     speakerDocs = [RAE];
     api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
@@ -614,6 +627,7 @@ describe('speaker editor', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take off the site' })); });
 
     await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).speaker).toEqual({ status: 'removed' });
@@ -630,6 +644,7 @@ describe('speaker editor', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take off the site' })); });
     await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0)).toMatchObject({ speaker: { status: 'removed' }, expectedStatus: 'approved' });
 
@@ -693,6 +708,7 @@ describe('speaker editor', () => {
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'removed' } });
     await act(async () => { pushSpeakers([{ ...RAE, status: 'draft' }]); });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take off the site' })); });
     expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
     expect(bodyOf(0)).toMatchObject({ speaker: { status: 'removed' }, expectedStatus: 'approved' });
     const details = screen.getByText('See their version').closest('details');

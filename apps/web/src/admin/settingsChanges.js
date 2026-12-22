@@ -26,6 +26,23 @@ export function settingsChanges(before, after, stored) {
   return { changes, expected };
 }
 
+/** The change that puts back what one settings save replaced: its sent and expected values, swapped. */
+export function undoneSettings({ changes, expected }) {
+  const back = { changes: {}, expected: {} };
+  for (const [key, value] of Object.entries(changes)) {
+    const previous = expected[key] ?? null;
+    if (isMap(value) && isMap(previous)) {
+      const nested = undoneSettings({ changes: value, expected: previous });
+      back.changes[key] = nested.changes;
+      back.expected[key] = { ...nested.expected, $present: true };
+    } else {
+      back.changes[key] = previous;
+      back.expected[key] = value;
+    }
+  }
+  return back;
+}
+
 /** Advance only the baseline for fields in a successful save. */
 export function applySettingsChanges(stored, changes) {
   const next = { ...stored };

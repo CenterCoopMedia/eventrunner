@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import AdminPendingSave, { useAdminSaveState } from './AdminPendingSave.jsx';
 import { DEFAULT_TICKET_BUTTON_LABEL, MAX_TICKET_BUTTON_LABEL_LENGTH } from 'shared/registration';
 import { resolveTicketButtonStyle } from 'shared/buttonStyle';
@@ -8,7 +8,8 @@ import { RegistrationLink } from '../../components/RegistrationAction.jsx';
 import { TICKET_ROW_ALIGN_CLASSES } from '../../components/controlClasses.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { plannerMessage } from '../plannerErrors.js';
-import { settingsConflict } from '../settingsChanges.js';
+import { settingsConflict, undoneSettings } from '../settingsChanges.js';
+import SavedUndo from '../savedUndo.jsx';
 import { usePublicThemeScope } from '../usePublicThemeScope.js';
 import { secondaryFallbackWarning } from '../secondaryButtonColor.js';
 import { Notice, Panel, SelectField, TextField, primaryButtonClass } from './formControls.jsx';
@@ -79,7 +80,10 @@ export default function TicketButtonSettings({ call, provider }) {
   const [draft, setDraft] = useState({});
   const [expected, setExpected] = useState({});
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed, offline } = useAdminSaveState(false);
-  const [saved, setSaved] = useState(false);
+  const [outcome, setOutcome] = useState(null);
+  const [undoing, setUndoing] = useState(false);
+  const saveCount = useRef(0);
+  const locked = Boolean(saving) || undoing;
   const [error, setError] = useState(null);
   const native = provider === 'stripe';
   const value = (field) => draft[field] ?? registration?.[field] ?? '';
@@ -95,22 +99,32 @@ export default function TicketButtonSettings({ call, provider }) {
     setDraft((current) => ({ ...current, [field]: next }));
     const stored = (liveEventConfig ?? eventConfig)?.registration?.[field] ?? null;
     setExpected((current) => Object.hasOwn(current, field) ? current : { ...current, [field]: stored });
-    setSaved(false);
+    setOutcome(null);
     setError(null);
   }
 
   async function save(event) {
     event.preventDefault();
-    if (saving || Object.keys(draft).length === 0) return;
+    if (locked || Object.keys(draft).length === 0) return;
     if (!beginSave(true)) return;
     setError(null);
     // An emptied field is stored as null, which draws the button as before.
     const patch = Object.fromEntries(Object.entries(draft).map(([field, next]) => [field, next.trim() || null]));
     try {
-      await call('updateEventConfig', {
-        event: { changes: { registration: patch }, expected: { registration: expected } },
+      const sent = { changes: { registration: patch }, expected: { registration: expected } };
+      await call('updateEventConfig', { event: sent });
+      saveCount.current += 1;
+      setOutcome({
+        key: saveCount.current,
+        undo: async () => {
+          setUndoing(true);
+          try {
+            await call('updateEventConfig', { event: undoneSettings(sent) });
+          } finally {
+            setUndoing(false);
+          }
+        },
       });
-      setSaved(true);
       setDraft({});
       setExpected({});
     } catch (err) {
@@ -127,23 +141,23 @@ export default function TicketButtonSettings({ call, provider }) {
       <form className="flex flex-col gap-sm" onSubmit={save}>
         {native ? (
           <TextField label="Button label" value={label} placeholder={DEFAULT_TICKET_BUTTON_LABEL}
-            maxLength={MAX_TICKET_BUTTON_LABEL_LENGTH} disabled={saving}
+            maxLength={MAX_TICKET_BUTTON_LABEL_LENGTH} disabled={locked}
             hint="Leave blank to use Get tickets."
             help={`Enter up to ${MAX_TICKET_BUTTON_LABEL_LENGTH} characters for the ticket button.`}
             onChange={(next) => edit('ticketButtonLabel', next)} />
         ) : null}
         <div className="grid gap-sm sm:grid-cols-2">
-          <SelectField label="Color" value={value('ticketButtonStyle')} options={styleOptions(contrast)} disabled={saving}
+          <SelectField label="Color" value={value('ticketButtonStyle')} options={styleOptions(contrast)} disabled={locked}
             warning={secondaryFallbackWarning(contrast.secondary, value('ticketButtonStyle') === 'secondary')}
             help="Colors come from the site's theme. A color whose text would be hard to read cannot be chosen."
             onChange={(next) => edit('ticketButtonStyle', next)} />
-          <SelectField label="Size" value={value('ticketButtonSize')} options={SIZE_OPTIONS} disabled={saving}
+          <SelectField label="Size" value={value('ticketButtonSize')} options={SIZE_OPTIONS} disabled={locked}
             help="Every size stays large enough to tap."
             onChange={(next) => edit('ticketButtonSize', next)} />
-          <SelectField label="Corners" value={value('ticketButtonCorners')} options={CORNER_OPTIONS} disabled={saving}
+          <SelectField label="Corners" value={value('ticketButtonCorners')} options={CORNER_OPTIONS} disabled={locked}
             help="The site's corners follow the corner setting in Branding."
             onChange={(next) => edit('ticketButtonCorners', next)} />
-          <SelectField label="Placement" value={value('ticketButtonAlign')} options={ALIGN_OPTIONS} disabled={saving}
+          <SelectField label="Placement" value={value('ticketButtonAlign')} options={ALIGN_OPTIONS} disabled={locked}
             help="Left, center or right of the home page and coming-soon page, where the ticket button sits with any other buttons."
             onChange={(next) => edit('ticketButtonAlign', next)} />
         </div>
@@ -152,12 +166,12 @@ export default function TicketButtonSettings({ call, provider }) {
         </p>
         <TicketButtonPreview action={action} />
         <div>
-          <button type="submit" className={primaryButtonClass} disabled={saving || unconfirmed || Object.keys(draft).length === 0}>
+          <button type="submit" className={primaryButtonClass} disabled={locked || unconfirmed || Object.keys(draft).length === 0}>
             <BusyLabel busy={saving} pending="Saving ticket button…">Save ticket button</BusyLabel>
           </button>
         </div>
         <AdminPendingSave busy={saving} unconfirmed={unconfirmed} offline={offline} />
-        {saved ? <Notice tone="ok" message="Ticket button saved." /> : null}
+        {outcome ? <SavedUndo key={outcome.key} message="Ticket button saved." undo={outcome.undo} undone="Undone. The ticket button is back to how it was before your change." /> : null}
         {error ? <Notice tone="error" message={error} /> : null}
       </form>
     </Panel>

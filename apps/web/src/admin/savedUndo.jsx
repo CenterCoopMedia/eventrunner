@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import BusyLabel from '../components/BusyLabel.jsx';
-import { Notice, secondaryButtonClass } from './components/formControls.jsx';
+import { Notice, linkButtonClass, secondaryButtonClass } from './components/formControls.jsx';
 
 const CONFLICT_CODES = ['edit-conflict', 'settings-conflict'];
 const CHANGED_SINCE = 'Someone else changed this after your save, so Undo changed nothing.';
@@ -14,10 +14,11 @@ const CHANGED_SINCE = 'Someone else changed this after your save, so Undo change
  * Put it after the save button: the button must not move under the pointer,
  * or a second press would land on Undo.
  *
- * @param {{ message: string, undo?: () => Promise<unknown>, undone: string }} props
+ * @param {{ message: string, undo?: () => Promise<unknown>, undone: string, inline?: boolean }} props
  *   undo: absent when the earlier values cannot be put back
+ *   inline: draw inside the page's own status line instead of a notice
  */
-export default function SavedUndo({ message, undo, undone }) {
+export default function SavedUndo({ message, undo, undone, inline = false }) {
   const [phase, setPhase] = useState('saved');
   const [problem, setProblem] = useState('');
   const running = useRef(false);
@@ -43,18 +44,19 @@ export default function SavedUndo({ message, undo, undone }) {
   }
 
   const busy = phase === 'undoing';
+  const words = phase === 'undone' ? undone : problem || message;
+  const button = undo && phase !== 'undone' && phase !== 'refused' ? (
+    <>
+      {' '}
+      <button type="button" className={inline ? linkButtonClass : secondaryButtonClass} onClick={run} aria-disabled={busy || undefined} aria-busy={busy || undefined}>
+        <BusyLabel busy={busy} pending="Undoing your change…">Undo</BusyLabel>
+      </button>
+    </>
+  ) : null;
+  if (inline) return <><span ref={resultRef} tabIndex={-1}>{words}</span>{button}</>;
   return (
     <div ref={resultRef} tabIndex={-1}>
-      <Notice tone={problem ? 'caution' : 'ok'} message={phase === 'undone' ? undone : problem || message}>
-        {undo && phase !== 'undone' && phase !== 'refused' ? (
-          <>
-            {' '}
-            <button type="button" className={secondaryButtonClass} onClick={run} aria-disabled={busy || undefined} aria-busy={busy || undefined}>
-              <BusyLabel busy={busy} pending="Undoing your change…">Undo</BusyLabel>
-            </button>
-          </>
-        ) : null}
-      </Notice>
+      <Notice tone={problem ? 'caution' : 'ok'} message={words}>{button}</Notice>
     </div>
   );
 }

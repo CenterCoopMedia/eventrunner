@@ -1429,6 +1429,21 @@ describe('badges: the save bar', () => {
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
   });
 
+  it('puts the earlier set back with Undo, checked against the saved one', async () => {
+    await renderAt('/admin/badges');
+    await pushConfig('badges', { categories: [{ id: 'role', label: 'A', maxPicks: 1, badges: [] }], customBadgeBlockList: ['x'] });
+    fetch.mockResolvedValue(okResponse({ docPath: 'config/badges' }));
+    fireEvent.change(getByLabelText('Category 1 label'), { target: { value: 'B' } });
+    saveEventSettings();
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await screen.findByText('Undone. Attendees see the earlier set again.');
+    const [saved, undone] = [0, 1].map((index) => JSON.parse(fetch.mock.calls[index][1].body));
+    expect(undone.expected).toEqual(saved.badges);
+    expect(undone.badges).toEqual({ ...saved.badges, categories: [{ id: 'role', label: 'A', maxPicks: 1, badges: [] }] });
+    expect(getByLabelText('Category 1 label')).toHaveValue('A');
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+  });
+
   it('moves focus to the remove control now in the removed category\'s place', async () => {
     await renderAt('/admin/badges');
     await pushConfig('badges', { categories: [

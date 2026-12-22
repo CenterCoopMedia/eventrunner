@@ -18,7 +18,7 @@ import '../plannerFields.css';
 // the soft delete as the way through — so this form surfaces that second
 // button only after the refusal, rather than offering two delete buttons
 // nobody can tell apart.
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { ADMIN_SETTABLE_STATUSES } from 'shared/speaker';
@@ -50,6 +50,7 @@ import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import SpeakerOffConfirmation from '../components/SpeakerOffConfirmation.jsx';
 
 const STATUS_OPTIONS = [
   { value: 'draft', label: 'Draft' },
@@ -211,6 +212,9 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
   // A create lands here on the new record's own address, so its result
   // arrives with the navigation.
   const [status, setStatus] = useState(arrival?.created ? 'Speaker added. Add a headshot now that the record exists.' : '');
+  // The baseline of a save that waits for its confirmation.
+  const [takingOff, setTakingOff] = useState(null);
+  const closeTakingOff = useCallback(() => setTakingOff(null), []);
   const [deleteBlocked, setDeleteBlocked] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const errorRef = useRef(null);
@@ -283,8 +287,13 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
 
   // `baseline` replaces savedForm for a save over a conflict, made before
   // the state update lands.
-  async function submit(event, baseline = savedForm) {
+  async function submit(event, baseline = savedForm, confirmed = false) {
     event?.preventDefault();
+    // Any move from Published takes the speaker off the site at once (#1815).
+    if (mode === 'edit' && !confirmed && baseline.status === 'approved' && form.status !== 'approved') {
+      setTakingOff(baseline);
+      return;
+    }
     if (!beginSave('draft')) return;
     setError(null);
     setErrorTitle(undefined);
@@ -395,6 +404,10 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
         </>
       )}
     >
+      {takingOff ? (
+        <SpeakerOffConfirmation name={name} onClose={closeTakingOff}
+          onConfirm={() => { setTakingOff(null); submit(undefined, takingOff, true); }} />
+      ) : null}
       <form id={formId} ref={formRef} className="flex flex-col gap-md" onSubmit={submit}>
         <AdminPendingSave busy={action === 'draft'} to={mode === 'create' ? '/admin/speakers' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
