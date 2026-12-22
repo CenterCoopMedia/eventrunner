@@ -108,6 +108,52 @@ describe('PhotoCrop', () => {
     }
   });
 
+  describe('a second photo', () => {
+    const pictures = [];
+    const props = { label: 'your profile photo', onApply: vi.fn(), onCancel: vi.fn() };
+    beforeEach(() => {
+      pictures.length = 0;
+      vi.stubGlobal('Image', class extends FakeImage {
+        set src(value) { this.srcValue = value; pictures.push(this); }
+        get src() { return this.srcValue; }
+      });
+    });
+    const saveButton = () => screen.getByRole('button', { name: 'Use this crop' });
+
+    it('picked while the first still loads is not stopped by the first', () => {
+      const { rerender } = render(<PhotoCrop file={aFile('first.jpg')} {...props} />);
+      rerender(<PhotoCrop file={aFile('second.jpg')} {...props} />);
+      act(() => pictures[0].onerror?.());
+      expect(screen.queryByRole('alert')).toBeNull();
+      act(() => pictures[1].onload());
+      expect(saveButton()).toBeEnabled();
+    });
+
+    it('picked after a photo that could not be opened gets its own try', () => {
+      const { rerender } = render(<PhotoCrop file={aFile('first.jpg')} {...props} />);
+      act(() => pictures[0].onerror());
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      rerender(<PhotoCrop file={aFile('second.jpg')} {...props} />);
+      expect(screen.queryByRole('alert')).toBeNull();
+      act(() => pictures[1].onload());
+      expect(saveButton()).toBeEnabled();
+    });
+
+    it('starts centered, and the first cannot be saved in its place', () => {
+      const { rerender } = render(<PhotoCrop file={aFile('first.jpg')} {...props} />);
+      act(() => pictures[0].onload());
+      const box = screen.getByRole('application');
+      fireEvent.keyDown(box, { key: 'ArrowRight' });
+      fireEvent.change(screen.getByLabelText('Zoom'), { target: { value: '2.05' } });
+      rerender(<PhotoCrop file={aFile('second.jpg')} {...props} />);
+      expect(saveButton()).toBeDisabled();
+      expect(box.querySelector('img')).toBeNull();
+      act(() => pictures[1].onload());
+      expect(box.querySelector('img')).toHaveAttribute('data-offset-x', '0');
+      expect(screen.getByLabelText('Zoom')).toHaveValue('1');
+    });
+  });
+
   it('the arrow keys move the crop, and Shift moves it faster', async () => {
     renderCrop();
     const box = await screen.findByRole('application');
