@@ -163,30 +163,30 @@ function readImageSizeManifest(path, manifest) {
     && positiveInteger(email.width) && positiveInteger(email.height)
     ? { path: emailPath, width: email.width, height: email.height, ...(isTones(email.tones) ? { tones: email.tones } : {}) }
     : null;
+  const picture = manifest.emailPicture;
+  const picturePath = imageEmailPicturePath(path, generation);
+  const pictureCopy = picturePath && picture && picture.path === picturePath
+    && positiveInteger(picture.width) && positiveInteger(picture.height)
+    ? { path: picturePath, width: picture.width, height: picture.height }
+    : null;
   return {
     generation,
     width: manifest.width,
     ...(positiveInteger(manifest.height) ? { height: manifest.height } : {}),
     sizes,
     ...(emailCopy ? { email: emailCopy } : {}),
+    ...(pictureCopy ? { emailPicture: pictureCopy } : {}),
   };
 }
 
 /**
- * Whether a path is inside a sizes folder, which is to say something the
- * function wrote.
- *
- * @param {unknown} path
- * @returns {boolean}
- */
-/**
  * The email header logo copy (#2091): twice its 56px display height, as a
- * PNG because mail apps do not all show WebP. Only branding uploads get one,
- * since only the theme's logo appears in email.
+ * PNG because mail apps do not all show WebP. A logo comes from branding, or
+ * from the media library when an organizer picks one for email only (#2343).
  */
 const IMAGE_EMAIL_HEIGHT = 112;
 const IMAGE_EMAIL_TYPE = 'image/png';
-const IMAGE_EMAIL_FOLDERS = Object.freeze(['branding']);
+const IMAGE_EMAIL_FOLDERS = Object.freeze(['branding', 'cms-images']);
 
 /**
  * Where the email copy of one generation of an upload goes, or null when
@@ -203,6 +203,36 @@ function imageEmailCopyPath(path, generation) {
   return `${imageSizePaths(path).prefix}${generation}/email.png`;
 }
 
+/**
+ * The header picture of an email (#2343): twice the 600px width of the
+ * message, and at most half as high as it is wide, the shape that the event
+ * page shows. A JPEG, which every mail app draws. Only a media library
+ * picture gets one.
+ */
+const IMAGE_EMAIL_PICTURE_WIDTH = 1200;
+const IMAGE_EMAIL_PICTURE_TYPE = 'image/jpeg';
+
+/**
+ * Where the header picture copy of one generation goes, or null when the
+ * upload gets none.
+ *
+ * @param {string} path the original's object path
+ * @param {string} generation the original's generation
+ * @returns {string|null}
+ */
+function imageEmailPicturePath(path, generation) {
+  if (imageSizeSource(path)?.folder !== 'cms-images') return null;
+  if (typeof generation !== 'string' || !GENERATION.test(generation)) return null;
+  return `${imageSizePaths(path).prefix}${generation}/email.jpg`;
+}
+
+/**
+ * Whether a path is inside a sizes folder, which is to say something the
+ * function wrote.
+ *
+ * @param {unknown} path
+ * @returns {boolean}
+ */
 function isImageSizePath(path) {
   return typeof path === 'string' && path.split('/').includes(IMAGE_SIZE_SEGMENT);
 }
@@ -217,6 +247,9 @@ module.exports = {
   IMAGE_EMAIL_HEIGHT,
   IMAGE_EMAIL_TYPE,
   imageEmailCopyPath,
+  IMAGE_EMAIL_PICTURE_WIDTH,
+  IMAGE_EMAIL_PICTURE_TYPE,
+  imageEmailPicturePath,
   isImageSizePath,
   readImageSizeManifest,
 };

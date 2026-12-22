@@ -8,6 +8,9 @@ export {
   IMAGE_EMAIL_HEIGHT,
   IMAGE_EMAIL_TYPE,
   imageEmailCopyPath,
+  IMAGE_EMAIL_PICTURE_WIDTH,
+  IMAGE_EMAIL_PICTURE_TYPE,
+  imageEmailPicturePath,
   isImageSizePath,
   readImageSizeManifest,
 } from './imageSizes.cjs';

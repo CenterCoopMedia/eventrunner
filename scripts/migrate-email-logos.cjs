@@ -1,25 +1,31 @@
 'use strict';
 
 /**
- * One-time step (#2091): give every branding upload already in Storage its
- * email copy, with its tones (#2343). Uploads from now on get one from the mediaImageSizes trigger.
- * An upload from before has a ready size manifest and no email copy, and the
- * Branding page can still pick it as the logo, so each one gets its copy.
+ * One-time step (#2091, #2343): give every branding and media library upload
+ * already in Storage its email copies: the logo with its tones, and for a
+ * library picture the header picture. Uploads from now on get them from the
+ * mediaImageSizes trigger. An upload from before has a ready size manifest
+ * and no email copies, and an organizer can still pick it for email.
  *
- * Additive only: it writes the email copy beside the existing sizes and adds
- * its entry to the manifest. The original and the other sizes are not
- * touched. A manifest that already lists both is left alone, so a later
+ * Additive only: it writes the email copies beside the existing sizes and
+ * adds their entries to the manifest. The original and the other sizes are
+ * not touched. A manifest that already lists them is left alone, so a later
  * deploy only reads the manifests.
  *
  * Delete this script, its test and its deploy-client.yml step once it has
  * run on every live client (rehearsal-nov4, ncsummit, localnewsday).
  */
 
-const { IMAGE_EMAIL_TYPE, imageEmailCopyPath, imageSizePaths } = require('shared/imageSizes');
-const { emailLogoSource } = require('../functions/src/email/logo.cjs');
 const {
+  IMAGE_EMAIL_PICTURE_TYPE, IMAGE_EMAIL_TYPE, imageEmailCopyPath, imageEmailPicturePath, imageSizePaths,
+} = require('shared/imageSizes');
+const { emailLogoSource } = require('../functions/src/email/images.cjs');
+const {
+  ImageSizeRefusal,
   renderEmailCopy,
-  internals: { SIZE_CACHE_CONTROL, MANIFEST_CACHE_CONTROL },
+  renderEmailPicture,
+  saveEmailCopy,
+  internals: { MANIFEST_CACHE_CONTROL },
 } = require('../functions/src/media/imageSizes.cjs');
 
 async function readManifest(bucket, path) {
@@ -31,15 +37,15 @@ async function readManifest(bucket, path) {
   }
 }
 
-/** One branding upload: add its email copy, or say why not. */
-async function addEmailCopy(bucket, manifestPath, render) {
+/** One upload: add the email copies it lacks, or say why not. */
+async function addEmailCopies(bucket, manifestPath, { renderLogo, renderPicture }) {
   const manifest = await readManifest(bucket, manifestPath);
   const source = manifest?.source;
   if (manifest?.status !== 'ready' || imageSizePaths(source)?.manifest !== manifestPath) return 'not-ready';
-  if (manifest.email?.tones) return 'present';
   const generation = manifest.sourceGeneration;
-  const emailPath = imageEmailCopyPath(source, generation);
-  if (!emailPath) return 'not-ready';
+  const logoPath = manifest.email?.tones ? null : imageEmailCopyPath(source, generation);
+  const picturePath = manifest.emailPicture ? null : imageEmailPicturePath(source, generation);
+  if (!logoPath && !picturePath) return 'present';
   let original;
   try {
     [original] = await bucket.file(source, { generation }).download();
@@ -47,14 +53,19 @@ async function addEmailCopy(bucket, manifestPath, render) {
     // The original moved on; its new upload's trigger run writes the copy.
     return 'source-changed';
   }
-  const copy = await render(original);
-  await bucket.file(emailPath).save(copy.buffer, {
-    resumable: false,
-    contentType: IMAGE_EMAIL_TYPE,
-    metadata: { contentType: IMAGE_EMAIL_TYPE, cacheControl: SIZE_CACHE_CONTROL, metadata: { imageSizeOf: source } },
-  });
-  const email = { path: emailPath, width: copy.width, height: copy.height, bytes: copy.buffer.length, tones: copy.tones };
-  await bucket.file(manifestPath).save(Buffer.from(`${JSON.stringify({ ...manifest, email }, null, 2)}\n`), {
+  let logo;
+  let picture;
+  try {
+    logo = logoPath && await renderLogo(original);
+    picture = picturePath && await renderPicture(original);
+  } catch (err) {
+    if (err instanceof ImageSizeRefusal) return 'not-ready';
+    throw err;
+  }
+  const added = {};
+  if (logo) added.email = await saveEmailCopy(bucket, { source, path: logoPath, type: IMAGE_EMAIL_TYPE, copy: logo });
+  if (picture) added.emailPicture = await saveEmailCopy(bucket, { source, path: picturePath, type: IMAGE_EMAIL_PICTURE_TYPE, copy: picture });
+  await bucket.file(manifestPath).save(Buffer.from(`${JSON.stringify({ ...manifest, ...added }, null, 2)}\n`), {
     resumable: false,
     contentType: 'application/json',
     metadata: { contentType: 'application/json', cacheControl: MANIFEST_CACHE_CONTROL, metadata: { imageSizeOf: source } },
@@ -62,11 +73,11 @@ async function addEmailCopy(bucket, manifestPath, render) {
   return 'written';
 }
 
-async function migrateEmailLogos({ db, bucket, render = renderEmailCopy }) {
-  const [files] = await bucket.getFiles({ prefix: 'branding/' });
+async function migrateEmailLogos({ db, bucket, renderLogo = renderEmailCopy, renderPicture = renderEmailPicture }) {
+  const files = (await Promise.all(['branding/', 'cms-images/'].map((prefix) => bucket.getFiles({ prefix })))).flatMap(([found]) => found);
   const totals = { written: 0, present: 0, 'not-ready': 0, 'source-changed': 0 };
   for (const file of files.filter((f) => f.name.endsWith('/_sizes/manifest.json'))) {
-    totals[await addEmailCopy(bucket, file.name, render)] += 1;
+    totals[await addEmailCopies(bucket, file.name, { renderLogo, renderPicture })] += 1;
   }
   // The copy the email header uses now, by size, for the deploy log.
   const theme = (await db.collection('config').doc('theme').get()).data();

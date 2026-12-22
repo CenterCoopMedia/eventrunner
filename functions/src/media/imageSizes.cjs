@@ -69,6 +69,9 @@ const {
   IMAGE_EMAIL_HEIGHT,
   IMAGE_EMAIL_TYPE,
   imageEmailCopyPath,
+  IMAGE_EMAIL_PICTURE_WIDTH,
+  IMAGE_EMAIL_PICTURE_TYPE,
+  imageEmailPicturePath,
   isImageSizePath,
 } = require('shared/imageSizes');
 const { relativeLuminance } = require('shared/theme');
@@ -83,6 +86,7 @@ const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
 const MAX_INPUT_PIXELS = 40_000_000;
 
 const WEBP_QUALITY = 80;
+const JPEG_QUALITY = 80;
 
 /** The same caching the originals get (upload.cjs CACHE_CONTROL). */
 const SIZE_CACHE_CONTROL = 'public, max-age=3600';
@@ -174,6 +178,32 @@ async function renderEmailCopy(buffer, { sharp = require('sharp') } = {}) {
   return { width: output.info.width, height: output.info.height, buffer: output.data, tones: await logoTones(output.data, sharp) };
 }
 
+/**
+ * The header picture of an email, from an image renderImageSizes has already
+ * checked: never enlarged, upright, and cut around its middle to at most half
+ * as high as it is wide. Clear parts become white, because a JPEG has none.
+ *
+ * @param {Buffer} buffer
+ * @returns {Promise<{ width: number, height: number, buffer: Buffer }>}
+ */
+async function renderEmailPicture(buffer, { sharp = require('sharp') } = {}) {
+  let output;
+  try {
+    const upright = (await sharp(buffer, inputOptions()).metadata()).autoOrient;
+    const width = Math.min(IMAGE_EMAIL_PICTURE_WIDTH, upright.width);
+    const height = Math.max(1, Math.min(Math.round(width / 2), Math.round((upright.height * width) / upright.width)));
+    output = await sharp(buffer, inputOptions())
+      .rotate()
+      .resize({ width, height, fit: 'cover' })
+      .flatten({ background: 'white' })
+      .jpeg({ quality: JPEG_QUALITY, mozjpeg: true })
+      .toBuffer({ resolveWithObject: true });
+  } catch (err) {
+    throw new ImageSizeRefusal(isPixelLimitError(err) ? 'too-many-pixels' : 'unreadable');
+  }
+  return { width: output.info.width, height: output.info.height, buffer: output.data };
+}
+
 /** The `tones` of shared/imageSizes, without the few stray pixels at each end. */
 async function logoTones(png, sharp) {
   const pixels = await sharp(png).ensureAlpha().raw().toBuffer();
@@ -197,7 +227,7 @@ async function logoTones(png, sharp) {
  *   sizes: Array<{ target: number, width: number, height: number, buffer: Buffer }> }>}
  * @throws {ImageSizeRefusal}
  */
-async function renderImageSizes(buffer, { sharp = require('sharp'), email = false } = {}) {
+async function renderImageSizes(buffer, { sharp = require('sharp'), email = false, emailPicture = false } = {}) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) throw new ImageSizeRefusal('not-an-image');
   if (buffer.length > MAX_SOURCE_BYTES) throw new ImageSizeRefusal('too-large');
   const type = sniffImageType(buffer);
@@ -243,7 +273,27 @@ async function renderImageSizes(buffer, { sharp = require('sharp'), email = fals
     }
     sizes.push({ target, width: output.info.width, height: output.info.height, buffer: output.data });
   }
-  return { type, width, height, sizes, email: email ? await renderEmailCopy(buffer, { sharp }) : null };
+  return {
+    type, width, height, sizes,
+    email: email ? await renderEmailCopy(buffer, { sharp }) : null,
+    emailPicture: emailPicture ? await renderEmailPicture(buffer, { sharp }) : null,
+  };
+}
+
+/** Write one copy beside its original. */
+async function saveCopy(bucket, { source, path, type, buffer }) {
+  await bucket.file(path).save(buffer, {
+    resumable: false,
+    contentType: type,
+    metadata: { contentType: type, cacheControl: SIZE_CACHE_CONTROL, metadata: { imageSizeOf: source } },
+  });
+}
+
+/** Write one email copy, and give its manifest entry. */
+async function saveEmailCopy(bucket, { source, path, type, copy }) {
+  const { buffer, ...entry } = copy;
+  await saveCopy(bucket, { source, path, type, buffer });
+  return { path, ...entry, bytes: buffer.length };
 }
 
 function isNotFound(err) {
@@ -354,6 +404,7 @@ function createImageSizesHandler({ bucket, log = console, now = Date.now, render
     const generation = eventGeneration(object);
     if (!generation) return { status: 'skipped', reason: 'no-generation' };
     const emailPath = imageEmailCopyPath(name, generation);
+    const picturePath = imageEmailPicturePath(name, generation);
 
     const initial = await sourceState(name, generation);
     if (initial !== 'current') return outcome(initial);
@@ -378,7 +429,7 @@ function createImageSizesHandler({ bucket, log = console, now = Date.now, render
 
     let rendered;
     try {
-      rendered = await render(buffer, { email: Boolean(emailPath) });
+      rendered = await render(buffer, { email: Boolean(emailPath), emailPicture: Boolean(picturePath) });
     } catch (err) {
       if (err instanceof ImageSizeRefusal) return refuse(err.reason);
       log.error(`mediaImageSizes failed for ${name}`, err);
@@ -392,29 +443,16 @@ function createImageSizesHandler({ bucket, log = console, now = Date.now, render
     const written = [];
     for (const size of rendered.sizes) {
       const path = imageSizeCopyPath(name, generation, size.target);
-      await bucket.file(path).save(size.buffer, {
-        resumable: false,
-        contentType: IMAGE_SIZE_TYPE,
-        metadata: {
-          contentType: IMAGE_SIZE_TYPE,
-          cacheControl: SIZE_CACHE_CONTROL,
-          metadata: { imageSizeOf: name },
-        },
-      });
+      await saveCopy(bucket, { source: name, path, type: IMAGE_SIZE_TYPE, buffer: size.buffer });
       written.push({ target: size.target, width: size.width, height: size.height, path, bytes: size.buffer.length });
     }
     let email = null;
     if (emailPath && rendered.email) {
-      await bucket.file(emailPath).save(rendered.email.buffer, {
-        resumable: false,
-        contentType: IMAGE_EMAIL_TYPE,
-        metadata: {
-          contentType: IMAGE_EMAIL_TYPE,
-          cacheControl: SIZE_CACHE_CONTROL,
-          metadata: { imageSizeOf: name },
-        },
-      });
-      email = { path: emailPath, width: rendered.email.width, height: rendered.email.height, bytes: rendered.email.buffer.length, tones: rendered.email.tones };
+      email = await saveEmailCopy(bucket, { source: name, path: emailPath, type: IMAGE_EMAIL_TYPE, copy: rendered.email });
+    }
+    let emailPicture = null;
+    if (picturePath && rendered.emailPicture) {
+      emailPicture = await saveEmailCopy(bucket, { source: name, path: picturePath, type: IMAGE_EMAIL_PICTURE_TYPE, copy: rendered.emailPicture });
     }
     const state = await publish(name, paths, generation, {
       status: 'ready',
@@ -423,6 +461,7 @@ function createImageSizesHandler({ bucket, log = console, now = Date.now, render
       height: rendered.height,
       sizes: written,
       ...(email ? { email } : {}),
+      ...(emailPicture ? { emailPicture } : {}),
     });
     if (state !== 'current') return outcome(state);
 
@@ -490,8 +529,8 @@ function buildHandlers(env = process.env) {
       timeoutSeconds: 120,
       // One image at a time per instance: decoding is the memory cost,
       // and two at once could pass the limit. Each upload also fires up to
-      // six short runs for its own writes (a branding upload adds its email
-      // copy), so the cap leaves room for those; it still bounds the bill
+      // seven short runs for its own writes (a library upload adds its two
+      // email copies), so the cap leaves room for those; it still bounds the bill
       // when many files land together.
       concurrency: 1,
       maxInstances: 10,
@@ -516,6 +555,8 @@ module.exports = {
   createImageSizesCleanupHandler,
   renderImageSizes,
   renderEmailCopy,
+  renderEmailPicture,
+  saveEmailCopy,
   sniffImageType,
   ImageSizeRefusal,
   get handlers() {

@@ -813,7 +813,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
           ]);
         }
       }
-      if (['theme', 'event', 'organizer'].includes(docId)) await requireAvailableMediaReferences({ db, tx, fields: written });
+      if (['theme', 'event', 'organizer', 'email'].includes(docId)) await requireAvailableMediaReferences({ db, tx, fields: written });
       // A repeated or concurrent save of the same values changes nothing the
       // build reads, so it asks for no second rebuild.
       rebuilt = false;
@@ -921,10 +921,10 @@ function createConfigWriteHandler({ docId, action }, {
       ? await requestSitePublish({ db, queueId: rebuild.id, env, fetchImpl, notifyOperator, now, log }) : undefined;
     res.status(200).json({
       docPath: result.docPath,
-      ...(docId === 'event' ? { updatedAt: result.updatedAt } : {}),
-      // A checked theme save can keep another editor's fields, so the editor
-      // is told what is stored (#1815).
-      ...(docId === 'theme' && expected !== undefined ? { saved: result.saved } : {}),
+      ...(['event', 'email'].includes(docId) ? { updatedAt: result.updatedAt } : {}),
+      // A checked save of the whole doc can keep another editor's fields, so
+      // the editor is told what is stored (#1815).
+      ...(['theme', 'email'].includes(docId) && expected !== undefined ? { saved: result.saved } : {}),
       ...(result.rebuilt ? { queueId: rebuild.id, publisher } : {}),
     });
   };

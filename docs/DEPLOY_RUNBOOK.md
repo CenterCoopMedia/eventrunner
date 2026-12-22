@@ -2181,12 +2181,12 @@ The step writes each one as a timestamp for the same moment and changes nothing
 else. Add `--dry-run` to count without writing. The marker is
 `data_migrations/ticket-dates-2026-11-09`, and the log shows only counts.
 
-Then it runs `scripts/migrate-email-logos.cjs`. Email headers show a small PNG
-copy of the theme logo, and the upload trigger makes that copy for every new
-branding upload. A logo uploaded earlier has none, so this step writes the copy
-beside the logo's other sizes and adds it to the size manifest. It changes
-nothing else, and a manifest that already lists the copy stops it. The log
-shows the status and the copy's size in bytes.
+Then it runs `scripts/migrate-email-logos.cjs`. Emails show small copies of the
+logo (PNG) and of the header picture (JPEG), and the upload trigger makes them
+for every new branding and media library upload. An earlier upload has none, so
+this step writes the copies beside its other sizes and adds them to its size
+manifest. It changes nothing else and skips a manifest that already lists them.
+The log shows how many uploads got copies and the size of the logo copy in bytes.
 
 New client builds and retries dispatch both provisioning and deployment from `main`.
 A previous successful deployment is reusable only when GitHub proves that its commit

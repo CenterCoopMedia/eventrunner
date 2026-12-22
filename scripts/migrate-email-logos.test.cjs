@@ -64,13 +64,33 @@ test('adds an email copy to every ready branding upload, and touches nothing els
   assert.equal(saves.length, 4);
 });
 
+test('adds both email copies to a library picture, and keeps a logo copy that is there', async () => {
+  const PHOTO = 'cms-images/ccc333/room.png';
+  const png = await sharp({ create: { width: 724, height: 724, channels: 3, background: { r: 47, g: 90, b: 67 } } }).png().toBuffer();
+  const logo = { path: 'cms-images/ccc333/_sizes/5/email.png', width: 112, height: 112, bytes: 9, tones: [] };
+  const { db, bucket, saves, objects } = fakes({
+    theme: {}, manifests: { [PHOTO]: { ...ready(PHOTO, '5'), email: logo } }, originals: { [`${PHOTO}#5`]: png },
+  });
+  assert.equal((await migrateEmailLogos({ db, bucket })).written, 1);
+  assert.deepEqual(saves.map((save) => save.name), ['cms-images/ccc333/_sizes/5/email.jpg', manifestPath(PHOTO)]);
+  const manifest = JSON.parse(objects.get(manifestPath(PHOTO)).toString('utf8'));
+  assert.deepEqual(manifest.email, logo);
+  assert.deepEqual([manifest.emailPicture.width, manifest.emailPicture.height], [724, 362]);
+  assert.equal((await migrateEmailLogos({ db, bucket })).present, 1);
+});
+
+test('one picture that cannot be read does not stop the others', async () => {
+  const { db, bucket } = fakes({ theme: {}, manifests: { [MARK]: ready(MARK, '9') }, originals: { [`${MARK}#9`]: Buffer.from('broken') } });
+  assert.equal((await migrateEmailLogos({ db, bucket }))['not-ready'], 1);
+});
+
 test('writes nothing for a manifest that is not ready or whose original moved on', async () => {
-  const render = () => { throw new Error('no render expected'); };
+  const renderLogo = () => { throw new Error('no render expected'); };
   const { db, bucket, saves } = fakes({
     theme: {},
     manifests: { [MARK]: { ...ready(MARK, '9'), status: 'refused' }, [OLD]: ready(OLD, '4') },
   });
-  const result = await migrateEmailLogos({ db, bucket, render });
+  const result = await migrateEmailLogos({ db, bucket, renderLogo });
   assert.equal(result['not-ready'], 1);
   assert.equal(result['source-changed'], 1);
   assert.equal(result.logoBytes, null);
