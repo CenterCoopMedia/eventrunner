@@ -123,7 +123,7 @@ export function StepList({ steps, current, hrefFor, wide, label = 'Steps', tier 
   return (
     <details className={`stepper-fold${tierClass(tier)}`}>
       <summary className="stepper-fold-summary">
-        {`Step ${current + 1} of ${steps.length}: show all steps`}
+        {`Step ${current + 1} of ${steps.length}: Show all steps`}
       </summary>
       {list}
     </details>
