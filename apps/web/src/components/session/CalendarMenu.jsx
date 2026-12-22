@@ -38,8 +38,6 @@ import ActionIcon, { iconActionClass } from './ActionIcon.jsx';
  * @param {{ eventConfig: object, session: object, iconOnly?: boolean }} props
  */
 export default function CalendarMenu({ eventConfig, session, iconOnly = false }) {
-  const { text } = usePublicLanguage();
-  const { open, setOpen, triggerRef, close, onKeyDown } = useMenu();
   const googleUrl = buildGoogleCalendarUrl(eventConfig, session);
   const outlookUrl = buildOutlookCalendarUrl(eventConfig, session);
 
@@ -47,10 +45,25 @@ export default function CalendarMenu({ eventConfig, session, iconOnly = false })
   // add to a calendar, so there is no control either.
   if (!googleUrl && !outlookUrl) return null;
 
-  const listId = `calendar-choices-${session.id}`;
+  return (
+    <CalendarChoices id={session.id} title={session.title} googleUrl={googleUrl} outlookUrl={outlookUrl}
+      ics={() => buildIcsCalendar(eventConfig, [session])} iconOnly={iconOnly} />
+  );
+}
+
+/**
+ * The disclosure and its choices, for a session or a small event.
+ *
+ * @param {{ id: string, title: string, googleUrl: string|null, outlookUrl: string|null,
+ *           ics: () => string, iconOnly?: boolean, buttonClass?: string }} props
+ */
+export function CalendarChoices({ id, title, googleUrl, outlookUrl, ics, iconOnly = false, buttonClass = rowActionClass }) {
+  const { text } = usePublicLanguage();
+  const { open, setOpen, triggerRef, close, onKeyDown } = useMenu();
+  const listId = `calendar-choices-${id}`;
 
   const onDownload = () => {
-    downloadIcs(icsFileName(session.title), buildIcsCalendar(eventConfig, [session]));
+    downloadIcs(icsFileName(title), ics());
     close();
   };
 
@@ -65,7 +78,7 @@ export default function CalendarMenu({ eventConfig, session, iconOnly = false })
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((was) => !was)}
-        className={iconOnly ? iconActionClass : rowActionClass}
+        className={iconOnly ? iconActionClass : buttonClass}
         title={iconOnly ? text('Add to calendar', 'Agregar al calendario') : undefined}
       >
         {iconOnly ? (
@@ -78,7 +91,7 @@ export default function CalendarMenu({ eventConfig, session, iconOnly = false })
       {open ? (
         <ul
           id={listId}
-          aria-label={text(`Add ${session.title} to a calendar`, `Agregar ${session.title} al calendario`)}
+          aria-label={text(`Add ${title} to a calendar`, `Agregar ${title} al calendario`)}
           className="motion-enter mt-2xs flex flex-col items-start gap-2xs ps-sm"
         >
           <li>

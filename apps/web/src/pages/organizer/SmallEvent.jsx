@@ -5,11 +5,16 @@ import EmptyState from '../../components/EmptyState.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import { PublicLink } from '../../components/PublicLink.jsx';
 import PublicRichText from '../../components/PublicRichText.jsx';
-import { primaryActionClass } from '../../components/controlClasses.js';
+import ShareLink from '../../components/ShareLink.jsx';
+import { CalendarChoices } from '../../components/session/CalendarMenu.jsx';
+import { primaryActionClass, quietActionClass } from '../../components/controlClasses.js';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
+import { readerZone } from '../../lib/eventTime.js';
 import { subscribeSmallEvent } from '../../lib/organizerEvents.js';
-import { eventDays, eventHours, eventPlace } from '../../lib/smallEventText.js';
+import { publicUrl } from '../../lib/publicUrl.js';
+import { eventDays, eventHours, eventPlace, eventReaderTime } from '../../lib/smallEventText.js';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js';
+import { smallEventCalendar } from '../../utils/calendar.js';
 import EventSignup from './EventSignup.jsx';
 
 function Person({ person }) {
@@ -30,7 +35,7 @@ function Person({ person }) {
 }
 
 export default function SmallEvent({ id }) {
-  const { language, text } = usePublicLanguage();
+  const { text } = usePublicLanguage();
   const [event, setEvent] = useState();
   const [failed, setFailed] = useState(false);
   useEffect(() => subscribeSmallEvent(id, (next) => { setEvent(next); setFailed(false); }, () => setFailed(true)), [id]);
@@ -57,30 +62,48 @@ export default function SmallEvent({ id }) {
       </div>
     );
   }
-  const people = shown.people ?? [];
-  const over = Date.parse(shown.endsAt) <= Date.now();
+  return <SmallEventPage id={id} event={shown} />;
+}
+
+/** The page of one loaded event. The admin's draft preview draws it too. */
+export function SmallEventPage({ id, event }) {
+  const { language, text, urlLanguage } = usePublicLanguage();
+  const people = event.people ?? [];
+  const over = Date.parse(event.endsAt) <= Date.now();
+  const place = [eventPlace(event, text), event.format === 'online' ? null : event.venueAddress].filter(Boolean).join('\n');
+  const readerTime = eventReaderTime(event, language, readerZone());
+  const path = `/events/${encodeURIComponent(id)}`;
   return (
     <article className="stage organizer-band organizer-event">
       <header>
-        <h1>{shown.title}</h1>
-        {shown.subtitle ? <p className="organizer-event__lead">{shown.subtitle}</p> : null}
-        {shown.cancelled ? <p className="organizer-event__notice">{text('This event is cancelled.', 'Este evento está cancelado.')}</p>
+        <h1>{event.title}</h1>
+        {event.subtitle ? <p className="organizer-event__lead">{event.subtitle}</p> : null}
+        {event.cancelled ? <p className="organizer-event__notice">{text('This event is cancelled.', 'Este evento está cancelado.')}</p>
           : over ? <p className="organizer-event__notice">{text('This event is over.', 'Este evento ya terminó.')}</p> : null}
       </header>
       <dl className="organizer-facts">
         <div>
           <dt>{text('When', 'Cuándo')}</dt>
-          <dd><time dateTime={shown.startsAt}>{eventDays(shown, language)}</time><br />{eventHours(shown, language)}</dd>
+          <dd><time dateTime={event.startsAt}>{eventDays(event, language)}</time><br />{eventHours(event, language)}
+            {readerTime ? <p className="organizer-quiet">{text('Your time: ', 'Tu hora: ')}{readerTime}</p> : null}</dd>
         </div>
         <div>
           <dt>{text('Where', 'Dónde')}</dt>
-          <dd className="whitespace-pre-line">{[eventPlace(shown, text), shown.format === 'online' ? null : shown.venueAddress].filter(Boolean).join('\n')}</dd>
+          <dd className="whitespace-pre-line">{place}</dd>
         </div>
-        {shown.eventType ? <div><dt>{text('Type', 'Tipo')}</dt><dd>{shown.eventType}</dd></div> : null}
+        {event.eventType ? <div><dt>{text('Type', 'Tipo')}</dt><dd>{event.eventType}</dd></div> : null}
       </dl>
-      {shown.image ? <AssetImage path={shown.image} alt={shown.alt ?? ''} decorative={!shown.alt} className="organizer-event__picture" sizes="(min-width: 76rem) 76rem, 92vw" priority /> : null}
-      <PublicRichText value={shown.description} liftHeadings className="rich-text organizer-section" />
-      {shown.signup === true && !shown.cancelled && !over ? <EventSignup id={id} event={shown} /> : null}
+      <div className="organizer-event__actions">
+        {event.cancelled || over ? null : (
+          <CalendarChoices id={id} title={event.title} buttonClass={quietActionClass}
+            {...smallEventCalendar(event, { url: publicUrl(path, { language: urlLanguage }), location: place.replaceAll('\n', ', ') })} />
+        )}
+        <ShareLink path={path} title={event.title}
+          shareLabel={text('Share this event', 'Compartir este evento')} copyLabel={text('Copy event link', 'Copiar enlace del evento')} />
+      </div>
+      {event.image ? <AssetImage path={event.image} alt={event.alt ?? ''} decorative={!event.alt} className="organizer-event__picture" sizes="(min-width: 76rem) 76rem, 92vw" priority /> : null}
+      <PublicRichText value={event.description} liftHeadings className="rich-text organizer-section" />
+      {event.signup === true && !event.cancelled && !over ? <EventSignup id={id} event={event} /> : null}
       {people.length ? (
         <section className="organizer-section" aria-labelledby="people-title">
           <h2 id="people-title">{text('Who leads it', 'Quién lo dirige')}</h2>
