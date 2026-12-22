@@ -659,7 +659,9 @@ const UNMATCHED_RETRY_MS = 15 * 60 * 1000;
  * falls back to accepting unauthenticated deliveries. A recent event whose
  * message has no row yet gets 503 with Retry-After (UNMATCHED_RETRY_MS);
  * the events that matched are applied first, and applying one again on the
- * retry changes nothing.
+ * retry changes nothing. An opt-out that could not be saved gets the same
+ * answer, however old it is: a 200 would lose it, because the provider does
+ * not send it again.
  *
  * @param {{ db: FirebaseFirestore.Firestore, provider: object,
  *           now?: () => number, log?: Pick<Console, 'warn'|'error'> }} deps
@@ -693,6 +695,7 @@ function createDeliveryWebhookHandler({ db, provider, now = Date.now, log = cons
 
     let patched = 0;
     let waiting = 0;
+    let optOutsNotSaved = 0;
     for (const event of events) {
       if (!event?.providerMessageId) continue;
       const snap = await db
@@ -715,12 +718,20 @@ function createDeliveryWebhookHandler({ db, provider, now = Date.now, log = cons
       // stream with Postmark unsubscribe handling, issue #490) becomes the
       // application's suppression record too, so the next audience leaves
       // the address out. Transactional rows never write one.
-      if (event.type === 'suppressed' && row.source === 'announcement') {
+      // A repeat of a saved opt-out is skipped: staff may have restored the
+      // address since. The delivery status cannot tell, because rows from
+      // before `optOutSavedAt` have it for an opt-out that was never saved.
+      const isOptOut = event.type === 'suppressed' && row.source === 'announcement';
+      const repeated = Date.parse(row.optOutSavedAt) === Date.parse(event.occurredAt);
+      if (isOptOut && !repeated) {
         const { recordSuppression, suppressionIdFor } = require('../announcements/suppression.cjs');
         try {
           await recordSuppression({ db, id: suppressionIdFor(event.recipient), via: 'provider', at: Date.parse(event.occurredAt) || undefined });
         } catch (err) {
-          log.warn('announcement suppression mirror failed', err);
+          log.error('announcement opt-out was not saved; asking for a retry', err);
+          // The row stays as it is, so the retry is not taken for a repeat.
+          optOutsNotSaved += 1;
+          continue;
         }
       }
       const occurredAt = event.occurredAt || new Date().toISOString();
@@ -737,6 +748,8 @@ function createDeliveryWebhookHandler({ db, provider, now = Date.now, log = cons
         const incomingMs = Date.parse(occurredAt);
         const existingMs = typeof existing === 'string' ? Date.parse(existing) : NaN;
         if (Number.isNaN(incomingMs)) return false;
+        // Also on a row whose delivery status is not older than this event.
+        if (isOptOut && !repeated) tx.update(ref, { optOutSavedAt: occurredAt });
         if (!Number.isNaN(existingMs) && existingMs >= incomingMs) return false;
         tx.update(ref, {
           deliveryStatus: event.type,
@@ -746,6 +759,15 @@ function createDeliveryWebhookHandler({ db, provider, now = Date.now, log = cons
         return true;
       });
       if (applied) patched += 1;
+    }
+    if (optOutsNotSaved > 0) {
+      res.set('Retry-After', '60');
+      res.status(503).json({
+        error: { code: 'opt-out-not-saved', message: 'The opt-out was not saved. Retry later.' },
+        processed: events.length,
+        patched,
+      });
+      return;
     }
     if (waiting > 0) {
       log.warn('delivery event for a message with no sent_emails row yet; asking for a retry', { waiting });
