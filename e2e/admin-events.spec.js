@@ -144,9 +144,23 @@ test.describe.serial('the events admin', () => {
     await editor.getByRole('button', { name: 'Publish', exact: true }).press('Enter');
     await expect(editor.getByText('Published.')).toBeVisible();
     const meeting = editor.getByRole('region', { name: 'Meeting link' });
+    // Sign-up is open and no link is stored: the panel and the list say so.
+    const lacking = meeting.getByText('No meeting link is stored. People who sign up get an email without one.');
+    await expect(lacking).toBeVisible();
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await lacking.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${EVIDENCE}/events-no-link-panel-${width}.png` });
+      await editor.getByRole('button', { name: 'Close' }).click();
+      await expect(page.getByText('No meeting link', { exact: true }).filter({ visible: true })).toHaveCount(1);
+      await page.screenshot({ path: `${EVIDENCE}/events-no-link-list-${width}.png` });
+      await page.goto(`/admin/events/${ID}`);
+      await expect(lacking).toBeVisible();
+    }
     await meeting.getByLabel('Link', { exact: true }).fill('https://meet.example.org/clinic');
     await page.keyboard.press('Enter');
     await expect(meeting.getByText('Meeting details saved.')).toBeVisible();
+    await expect(lacking).toHaveCount(0);
     await meeting.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${EVIDENCE}/events-meeting-1440.png` });
     expect((await doc(`event_private/${ID}`).get()).data()).toMatchObject({ joinUrl: 'https://meet.example.org/clinic' });

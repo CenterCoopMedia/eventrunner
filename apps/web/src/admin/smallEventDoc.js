@@ -1,7 +1,7 @@
 // cmsEvents helpers for the event list and editor (#685): the rows, the form
 // and its checks. The rules are the server's own (shared/smallEvent), so a
 // field names its problem before the save does.
-import { smallEventPublishErrors, smallEventSlugError, validateSmallEventFields } from 'shared/smallEvent';
+import { joinLines, smallEventPublishErrors, smallEventSlugError, validateSmallEventFields } from 'shared/smallEvent';
 import { generateSlug } from 'shared/slug';
 import { recordStateOf } from './recordState.js';
 
@@ -75,6 +75,7 @@ export function smallEventFields(form) {
   const blank = (value) => (value === '' ? null : value);
   return {
     ...Object.fromEntries(FIELDS.map((key) => [key, blank(form[key])])),
+    venueAddress: blank(joinLines(form.venueAddress)),
     alt: form.image ? blank(form.alt) : null,
     // Text that is no whole number goes as it is, and the check names it.
     capacity: /^\d+$/.test(form.capacity.trim()) ? Number(form.capacity) : blank(form.capacity.trim()),

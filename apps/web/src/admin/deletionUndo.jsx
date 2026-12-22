@@ -6,6 +6,7 @@ import BusyLabel from '../components/BusyLabel.jsx';
 import { useAdminApi } from './adminApi.js';
 import { COLLECTION_CHOICES } from './collectionWords.js';
 import AdminIconControl from './components/AdminIconControl.jsx';
+import { afterRestoreFor } from './components/RecordRecovery.jsx';
 import { Notice, linkButtonClass, secondaryButtonClass } from './components/formControls.jsx';
 import { plannerMessage } from './plannerErrors.js';
 import './components/toast.css';
@@ -172,7 +173,7 @@ function DeletionResult({ record, owningPageId, fallback }) {
   }
 
   let message = record.message ?? `${name} deleted.`;
-  if (state.phase === 'restored') message = `The ${noun} is back as a draft. Publish it to show it on the site.`;
+  if (state.phase === 'restored') message = `The ${noun} is back as a draft. Publish it to show it on the site.${afterRestoreFor(record.collection)}`;
   else if (state.error) message += ` Undo did not finish. ${state.error}`;
   else if (record.collection === 'cmsSchedule' && record.removedMaterials > 0) message += ' Its materials were deleted too. Undo is not available.';
   else if (record.collection === 'cmsOrganizations' && (record.removedRepresentatives > 0 || record.removedQueuedEdit)) {

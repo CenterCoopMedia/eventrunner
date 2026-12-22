@@ -48,7 +48,7 @@ import { versionListPath, versionRecordName } from './versionDisplay.js';
 import VersionEntry, { plural } from '../components/VersionEntry.jsx';
 import { deadMatter } from '../recordState.js';
 import { useAdminRecords } from '../useAdminRecords.js';
-import { restoreLimitFor } from '../components/RecordRecovery.jsx';
+import { afterRestoreFor, restoreLimitFor } from '../components/RecordRecovery.jsx';
 import {
   collectionChoice,
   formatClock,
@@ -319,7 +319,7 @@ export default function AdminVersionHistory() {
       if (!isCurrent()) return;
       const verdict = summarizePublish(response, choice.id, [docId], choice.plural);
       if (verdict.ok) {
-        setNotice({ docPath, kind: 'published', message: 'Published.' });
+        setNotice({ docPath, kind: 'published', message: `Published.${notice.liveRevision === null ? afterRestoreFor(choice.id) : ''}` });
         load('refresh');
       } else {
         setNotice((current) => ({ ...current, publishError: verdict.message }));
@@ -403,7 +403,7 @@ export default function AdminVersionHistory() {
         : `The site still shows version ${notice.liveRevision} until you publish.`;
     noticeBody = (
       <div className="flex flex-col items-start gap-xs">
-        <Notice tone="info" message={`Version ${notice.revision} is now the draft. ${site}`} />
+        <Notice tone="info" message={`Version ${notice.revision} is now the draft. ${site}${notice.liveRevision === null ? afterRestoreFor(choice.id) : ''}`} />
         <button
           type="button"
           className={primaryButtonClass}

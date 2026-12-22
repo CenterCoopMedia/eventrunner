@@ -3,6 +3,7 @@
 // over the list, and so does the organizer's profile.
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { takesOnlineSignups } from 'shared/smallEvent';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { eventDays, eventStartTime } from '../../lib/smallEventText.js';
 import { useAdminApi } from '../adminApi.js';
@@ -12,7 +13,7 @@ import { summarizePublish } from '../publishResult.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
 import { hiddenFromSite } from '../siteVisibility.js';
 import { isOver } from '../smallEventDoc.js';
-import { useAdminEvents } from '../useAdminEvents.js';
+import { useAdminEvents, useMeetingLinks } from '../useAdminEvents.js';
 import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { ActionFeedback } from '../components/ActionFeedback.jsx';
 import RecordList from '../components/RecordList.jsx';
@@ -31,7 +32,10 @@ function whenOf({ current }) {
 }
 
 export default function AdminEventsList({ creating = false, profile = false }) {
-  const events = useAdminEvents();
+  const stored = useAdminEvents();
+  const links = useMeetingLinks();
+  // Both arrive before the first row shows, so no mark moves the list later.
+  const events = { ...stored, ready: stored.ready && links.ready, lacksLink: links.lacksLink };
   const { rows, ready, error, lastServerRead, stale } = events;
   const listFailed = useListenerFailureReport('events-listener', { error, hasRows: ready, lastServerRead, stale });
   const { eventId: openId = null } = useParams();
@@ -78,6 +82,7 @@ export default function AdminEventsList({ creating = false, profile = false }) {
       {row.current.cancelled ? <StatusBadge tone="neutral">Cancelled</StatusBadge> : null}
       {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
       {isOver(row.current) ? <StatusBadge tone="neutral">Past</StatusBadge> : null}
+      {!isOver(row.current) && takesOnlineSignups(row.current) && links.lacksLink(row.id) ? <StatusBadge tone="caution">No meeting link</StatusBadge> : null}
     </span>
   );
   const flagshipButton = (row) => {
