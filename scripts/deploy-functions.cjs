@@ -14,13 +14,24 @@
  * with --force and explicit selectors. Existing functions qualify only
  * when their platform, codebase and trigger identity are unchanged. The
  * selectors must reach only intended creates or retry upgrades, without
- * deletions or trigger recreation. The full deploy runs without --force.
- * So a function whose export left the code stops this deploy until an
+ * deletions or trigger recreation. The rest deploys without --force.
+ * A function whose export left the code stops this deploy until an
  * operator deletes it on that project (#1863 tracks retiring it here).
  *
+ * An ordinary deploy updates UPDATE_BATCH_FUNCTIONS functions at a time
+ * (#2294): every updated function starts a new copy of at least one CPU, and
+ * starting all of them at once used up the project's Cloud Run CPU quota, so
+ * visitors got 503s. Each batch is one CLI child, which returns only when its
+ * functions' new revisions are ready, and the next batch starts then.
+ * Background functions go first, then scheduled and queued work, then the
+ * functions people call, so a document a new caller writes is read by new
+ * code. Each first-attempt batch keeps the CLI's skip of unchanged functions
+ * (lib/firebase-skip-unchanged.cjs), so a function that is
+ * already current is skipped, and a rerun after a failed batch moves on to
+ * the functions not yet done.
+ *
  * Every CLI child paces actual Functions and Cloud Run writes, including
- * invoker policies and HTTP retries. Ordinary deploys keep the CLI's hash
- * comparison instead of forcing unchanged functions with explicit selectors.
+ * invoker policies and HTTP retries.
  *
  * After each deploy, the script reads the complete inventory again. Two
  * outcomes start a fresh guarded deploy of only the unfinished functions,
@@ -55,6 +66,8 @@ const {
 const {
   firebaseDeployArgs, runFirebase, describeFailure, printFailure,
 } = require('./firebase-deploy.cjs');
+const { WRITE_INTERVAL_MS } = require('./lib/google-fetch.cjs');
+const { SKIP_UNCHANGED_ENV } = require('./lib/firebase-skip-unchanged.cjs');
 
 const PROJECT_DIR = path.resolve(__dirname, '..');
 // The v1 write quota uses a 100-second window; v2 uses a 60-second window.
@@ -78,18 +91,29 @@ const RECOVERY_DEADLINE_MS = 30 * 60_000;
 // pacing (#956). No deploy since then has logged a 429, so the size stays.
 const INITIAL_BATCH_WRITES = 50;
 const INITIAL_BATCH_WAIT_MS = 105_000;
+// Joe's ruling on #2294: 5 to 10 functions at a time, not all at once.
+const UPDATE_BATCH_FUNCTIONS = 10;
 
 function createDeployRunner({ spawn = spawnSync, now = () => performance.now(), wait = defaultWait } = {}) {
   let finishedAt = null;
+  let lastFailed = false;
   return async (args, options) => {
-    // A child owns its request clock. A completed child's quota window must
-    // expire before another child starts, including targeted retry-policy work.
+    // A child owns its request clock and starts its writes WRITE_INTERVAL_MS
+    // apart. After a successful child, the same gap before the next one keeps
+    // every write that far apart: 40 a minute, under both write quotas (60 per
+    // 60 s on v2, 80 per 100 s on v1). A failed child may have stopped on a
+    // quota refusal, so its window must expire first.
     if (finishedAt !== null) {
-      const remaining = QUOTA_RECOVERY_WAIT_MS - (now() - finishedAt);
+      const gap = lastFailed ? QUOTA_RECOVERY_WAIT_MS : WRITE_INTERVAL_MS;
+      const remaining = gap - (now() - finishedAt);
       if (remaining > 0) await wait(remaining);
     }
-    const result = runFirebase(args, { spawn, stdio: options?.stdio });
+    // An unforced batch keeps the CLI's skip of unchanged functions
+    // (lib/firebase-skip-unchanged.cjs); a forced deploy never asks for it.
+    const env = options?.skipUnchanged ? { ...process.env, [SKIP_UNCHANGED_ENV]: '1' } : undefined;
+    const result = runFirebase(args, { spawn, stdio: options?.stdio, env });
     finishedAt = now();
+    lastFailed = failed(result);
     return result;
   };
 }
@@ -333,8 +357,21 @@ async function discoverLocalFunctions(projectId, {
     return {
       id, retry, regions, platform: endpoint.platform,
       eventTrigger: functionsBuild.isEventTriggered(endpoint) ? endpoint.eventTrigger : null,
+      deployOrder: deployOrder(endpoint),
     };
   }).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * Batch order: 0 for background functions (document, storage and other event
+ * triggers, and blocking auth triggers), 1 for scheduled and queued work, 2
+ * for HTTP and callable functions, which people and pages call. Readers of
+ * stored documents get new code before the callers that write them.
+ */
+function deployOrder(endpoint) {
+  if (functionsBuild.isEventTriggered(endpoint) || endpoint.blockingTrigger) return 0;
+  if (endpoint.scheduleTrigger || endpoint.taskQueueTrigger) return 1;
+  return 2;
 }
 
 const label = ({ id, region }) => `${id}(${region})`;
@@ -499,7 +536,7 @@ async function deployRetryPolicies({
 }
 
 /**
- * One guarded deploy. `targets` is null for the first attempt (a full deploy)
+ * One guarded deploy. `targets` is null for the first attempt (every local function, in batches)
  * and a set of function ids for a recovery attempt, which deploys only those.
  */
 async function deployAttempt({
@@ -547,29 +584,49 @@ async function deployAttempt({
     });
     if (retryResult) return retryResult;
 
-    if (targets) {
-      const planned = new Set(plan.functions.map((fn) => fn.id));
-      const remaining = localFunctions.filter((fn) => targets.has(fn.id) && !planned.has(fn.id));
-      let batches;
-      try {
-        batches = planFunctionBatches(remaining, config, localFunctions);
-      } catch (error) {
-        log.error(diagnosticFailure('deploy-functions: could not plan the recovery groups', 'recovery-plan', error));
+    if (!targets) {
+      // A full `--only functions` deploy refused to delete a function whose
+      // export left the code. Selectors never reach it, so refuse here.
+      const localIds = new Set(localFunctions.map((fn) => fn.id));
+      const removed = inventory.filter((fn) => (fn.codebase || functionsProjectConfig.DEFAULT_CODEBASE) === functionsProjectConfig.DEFAULT_CODEBASE
+        && !localIds.has(fn.id)).map(label);
+      if (removed.length > 0) {
+        log.error(`deploy-functions: ${removed.length} deployed function(s) are no longer in the code: ${removed.join(', ')}. `
+          + 'Delete them on this project first (issue 1863); nothing else was deployed.');
         return { code: 1 };
       }
-      for (let index = 0; index < batches.length; index += 1) {
-        const batch = batches[index];
-        log.log(`deploy-functions: recovery group ${index + 1}/${batches.length}, at most ${batch.writes} function writes`);
-        const deployment = await run(firebaseDeployArgs({ projectId, only: batch.selectors.join(',') }), { stdio: 'inherit' });
-        if (failed(deployment)) {
-          const owed = batches.slice(index + 1).flatMap((later) => later.selectors.map((selector) => selector.slice('functions:'.length)));
-          return cliFailure('deploy-functions: recovery group failed', deployment, { inventory, localFunctions, log, owed });
-        }
-      }
-    } else {
-      const deployment = await run(firebaseDeployArgs({ projectId, only: 'functions' }), { stdio: 'inherit' });
+    }
+    const planned = new Set(plan.functions.map((fn) => fn.id));
+    const remaining = localFunctions.filter((fn) => (!targets || targets.has(fn.id)) && !planned.has(fn.id));
+    const kind = targets ? 'recovery group' : 'batch';
+    const kinds = targets ? 'recovery groups' : 'batches';
+    let batches;
+    try {
+      batches = planFunctionBatches(remaining, config, localFunctions, { maxFunctions: UPDATE_BATCH_FUNCTIONS, ordered: true });
+    } catch (error) {
+      log.error(diagnosticFailure(`deploy-functions: could not plan the ${kinds}`, targets ? 'recovery-plan' : 'batch-plan', error));
+      return { code: 1 };
+    }
+    for (let index = 0; index < batches.length; index += 1) {
+      const batch = batches[index];
+      log.log(`deploy-functions: ${kind} ${index + 1}/${batches.length}: ${batch.ids.join(', ')}`);
+      // A recovery target can carry the new hash with its setup unfinished:
+      // the CLI labels a create before it sets the invoker policy or the
+      // schedule. So only the first attempt skips unchanged functions, and a
+      // recovery group updates every function it names, as the CLI does.
+      const deployment = await run(firebaseDeployArgs({ projectId, only: batch.selectors.join(',') }), {
+        stdio: 'inherit', skipUnchanged: !targets,
+      });
       if (failed(deployment)) {
-        return cliFailure('deploy-functions: Firebase deploy failed', deployment, { inventory, localFunctions, log, owed: [] });
+        // Recovery retries the failures this batch's log names and every
+        // function in the batches that never started.
+        const done = batches.slice(0, index).flatMap((earlier) => earlier.ids);
+        const owed = batches.slice(index + 1).flatMap((later) => later.ids);
+        log.error(`deploy-functions: ${kind} ${index + 1}/${batches.length} failed; later ${kinds} did not start.`);
+        log.error(`deploy-functions: done (${done.length}): ${done.join(', ') || 'none'}`);
+        log.error(`deploy-functions: in the failed ${kind} (${batch.ids.length}): ${batch.ids.join(', ')}`);
+        log.error(`deploy-functions: not started (${owed.length}): ${owed.join(', ') || 'none'}`);
+        return cliFailure(`deploy-functions: ${kind} failed`, deployment, { inventory, localFunctions, log, owed });
       }
     }
   }
@@ -586,13 +643,15 @@ async function deployAttempt({
 
 /**
  * Group functions into deploys of at most INITIAL_BATCH_WRITES regional
- * writes, and reject a selector that would also reach another function in
- * `allFunctions` and so exceed its group's write budget.
+ * writes, and at most `maxFunctions` functions when given, and reject a
+ * selector that would also reach another function in `allFunctions` and so
+ * exceed its group's budget. `ordered` sorts by deployOrder before id.
  */
-function planFunctionBatches(localFunctions, config, allFunctions = localFunctions) {
+function planFunctionBatches(localFunctions, config, allFunctions = localFunctions, { maxFunctions = Infinity, ordered = false } = {}) {
   const batches = [];
-  let batch = { selectors: [], filters: [], writes: 0 };
-  for (const fn of [...localFunctions].sort((a, b) => a.id.localeCompare(b.id))) {
+  let batch = { selectors: [], filters: [], writes: 0, ids: [] };
+  const sorted = [...localFunctions].sort((a, b) => (ordered ? (a.deployOrder ?? 2) - (b.deployOrder ?? 2) : 0) || a.id.localeCompare(b.id));
+  for (const fn of sorted) {
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,62}$/.test(fn.id) || !fn.regions?.length) {
       throw Object.assign(new Error('every initial function must have a valid id and literal regions'), {
         code: 'FUNCTIONS_INITIAL_REGIONS', functionId: fn.id,
@@ -609,13 +668,14 @@ function planFunctionBatches(localFunctions, config, allFunctions = localFunctio
         code: 'FUNCTIONS_INITIAL_SELECTORS', functionId: fn.id,
       });
     }
-    if (batch.writes + fn.regions.length > INITIAL_BATCH_WRITES) {
+    if (batch.writes + fn.regions.length > INITIAL_BATCH_WRITES || batch.ids.length >= maxFunctions) {
       batches.push(batch);
-      batch = { selectors: [], filters: [], writes: 0 };
+      batch = { selectors: [], filters: [], writes: 0, ids: [] };
     }
     batch.selectors.push(`functions:${fn.id}`);
     batch.filters.push(...filters);
     batch.writes += fn.regions.length;
+    batch.ids.push(fn.id);
   }
   if (batch.selectors.length) batches.push(batch);
   return batches;
@@ -767,7 +827,7 @@ async function main({
       return 1;
     }
     // The next scope is what this attempt still owes, its failures, and every unfinished function.
-    // A full deploy that never ran stays owed as a full deploy.
+    // A first attempt whose batches never ran stays owed as a whole.
     const extra = [...retryIds, ...unfinishedIds(inventory, result.localFunctions || [], result.pendingRetry)];
     if (result.owed === null) {
       if (targets) targets = new Set([...targets, ...extra]);

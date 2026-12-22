@@ -80,10 +80,13 @@ function runFirebase(args, {
   spawn = spawnSync,
   cwd = process.cwd(),
   stdio = 'inherit',
+  env,
 } = {}) {
   const debugLogFile = path.join(cwd, DEBUG_LOG);
   const offset = debugLogSize(debugLogFile);
-  const result = spawn(process.execPath, [path.join(__dirname, 'firebase-functions-cli.cjs'), ...args], { cwd, stdio });
+  const result = spawn(process.execPath, [path.join(__dirname, 'firebase-functions-cli.cjs'), ...args], {
+    cwd, stdio, ...(env ? { env } : {}),
+  });
   if (!result.error && result.status === 0) return result;
   return { ...result, debugLog: readDebugLogSince(debugLogFile, offset) };
 }
