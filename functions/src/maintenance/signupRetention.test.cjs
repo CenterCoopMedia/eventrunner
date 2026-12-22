@@ -69,7 +69,7 @@ test('the Owners get two emails, then the sign-ups go and the count stays', asyn
   assert.deepEqual([site.sent.length, site.people()], [2, []]);
   assert.ok(site.db.read('event_signups', 'other'));
   assert.deepEqual(site.db.read('event_signup_totals', 'clinic'), { registered: 1 });
-  assert.deepEqual([site.record().deleted, site.record().deletedAt], [2, new Date(due(0)).toISOString()]);
+  assert.equal(site.record().deletedAt, new Date(due(0)).toISOString());
   const rows = (await site.db.collection('admin_logs').get()).docs.map((doc) => doc.data());
   assert.deepEqual(rows.map(({ action, details }) => [action, details]), [['delete-old-event-signups', { deleted: 2 }]]);
 });
@@ -138,6 +138,7 @@ test('turning it off stops a delete between two batches', async () => {
   await site.run(due(-30));
   await site.run(due(-7));
   const left = async () => (await site.db.collection('event_signups').where('eventId', '==', 'clinic').get()).size;
+  const logged = async () => (await site.db.collection('admin_logs').get()).docs.map((doc) => doc.data().details.deleted).sort((a, b) => b - a);
   const { runTransaction } = site.db;
   let batches = 0;
   site.db.runTransaction = async (...args) => {
@@ -147,10 +148,10 @@ test('turning it off stops a delete between two batches', async () => {
     return result;
   };
   await site.run(due(0));
-  assert.deepEqual([await left(), site.record().deleted, site.record().deletedAt], [252, 200, undefined]);
+  assert.deepEqual([await left(), site.record().deletedAt, await logged()], [252, undefined, [200]]);
   await site.db.collection('config').doc('retention').set({ days: 180, since: '2027-01-01T00:00:00.000Z' });
   await site.run(due(1));
-  assert.deepEqual([await left(), site.record().deleted], [0, 452]);
+  assert.deepEqual([await left(), await logged()], [0, [200, 200, 52]]);
 });
 
 test('an event nobody signed up for sends nothing', async () => {
@@ -170,4 +171,23 @@ test('records left by a delete and old request limits go too', async () => {
   await site.run(at);
   const has = (path) => Boolean(site.db.read(...path.split('/')));
   assert.deepEqual(['event_signups/gone', 'event_signups/recent', 'event_signup_rate_limits/old', 'event_signup_rate_limits/now'].map(has), [false, true, false, true]);
+});
+
+test('a person who signs up again while the old records go is kept', async () => {
+  const at = due(0);
+  const site = setup({ docs: { 'event_signups/gone': { status: 'deleted', submissions: ['k'], deletedAt: new Date(at - 181 * DAY) } } });
+  const { runTransaction } = site.db;
+  site.db.runTransaction = (fn) => runTransaction.call(site.db, async (tx) => fn({
+    ...tx,
+    get: async (target) => {
+      const found = await tx.get(target);
+      // The new sign-up lands after the sweep read the old record.
+      if (found.docs?.some(({ id }) => id === 'gone') && site.db.read('event_signups', 'gone').status === 'deleted') {
+        await site.db.collection('event_signups').doc('gone').set(signup('later'));
+      }
+      return found;
+    },
+  }));
+  await site.run(at);
+  assert.equal(site.db.read('event_signups', 'gone')?.status, 'registered');
 });

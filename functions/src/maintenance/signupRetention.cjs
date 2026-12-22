@@ -127,8 +127,8 @@ async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, s
   return accepted;
 }
 
-/** Delete every sign-up of one event, and record it. True when it finished. */
-async function deleteSignups({ db, now, deadlineMs, log }, eventId) {
+/** Delete every sign-up of one event, and record it. */
+async function deleteSignups({ db, now, deadlineMs }, eventId) {
   const eventRef = db.collection(SMALL_EVENTS_COLLECTION).doc(eventId);
   const recordRef = db.collection(NOTICES).doc(eventId);
   const signups = db.collection(SIGNUPS).where('eventId', '==', eventId).limit(BATCH);
@@ -137,33 +137,33 @@ async function deleteSignups({ db, now, deadlineMs, log }, eventId) {
       const [setting, event, record, batch] = await Promise.all([tx.get(retentionRef(db)), tx.get(eventRef), tx.get(recordRef), tx.get(signups)]);
       const next = nextStep({ setting: readSetting(setting.data()), event: event.data(), record: record.data(), nowMs: now() });
       if (next?.step !== 'delete') return false;
-      const deleted = (record.data().deleted ?? 0) + batch.size;
       for (const { ref } of batch.docs) tx.delete(ref);
-      if (batch.size === BATCH) {
-        tx.update(recordRef, { deleted });
-        return true;
+      // A row for each batch: the event can move before the next one.
+      if (!batch.empty) {
+        tx.set(db.collection('admin_logs').doc(), {
+          action: 'delete-old-event-signups', docPath: `${SMALL_EVENTS_COLLECTION}/${eventId}`, uid: null, email: null, at: new Date(now()), details: { deleted: batch.size },
+        });
       }
-      const at = new Date(now());
-      tx.update(recordRef, { deleted, deletedAt: at.toISOString() });
-      tx.set(db.collection('admin_logs').doc(), {
-        action: 'delete-old-event-signups', docPath: `${SMALL_EVENTS_COLLECTION}/${eventId}`, uid: null, email: null, at, details: { deleted },
-      });
-      log.info('old sign-ups deleted', { eventId, deleted });
-      return false;
+      if (batch.size < BATCH) tx.update(recordRef, { deletedAt: new Date(now()).toISOString() });
+      return batch.size === BATCH;
     });
     if (!more) return;
   }
 }
 
-/** Delete what a query finds, a batch at a time. */
+/**
+ * Delete what a query finds, a batch at a time. The transaction keeps a
+ * record that changed meanwhile: a person can sign up again on the record
+ * that a delete by staff left, and a request can start a new limit.
+ */
 async function deleteAll({ db, now, deadlineMs }, query) {
-  while (now() < deadlineMs) {
-    const found = await query.limit(BATCH).get();
-    if (found.empty) return;
-    const batch = db.batch();
-    for (const { ref } of found.docs) batch.delete(ref);
-    await batch.commit();
-    if (found.size < BATCH) return;
+  let size = BATCH;
+  while (size === BATCH && now() < deadlineMs) {
+    size = await db.runTransaction(async (tx) => {
+      const found = await tx.get(query.limit(BATCH));
+      for (const { ref } of found.docs) tx.delete(ref);
+      return found.size;
+    });
   }
 }
 
@@ -178,7 +178,7 @@ async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = 
   const policy = await checkDemoWrites({ db });
   throwIfDemoPolicyUnavailable(policy);
   if (!policy.ok) return { outcome: 'off' };
-  const deps = { db, now, deadlineMs, log };
+  const deps = { db, now, deadlineMs };
   const nowMs = now();
   const ended = await db.collection(SMALL_EVENTS_COLLECTION)
     .where('endsAt', '>=', new Date(setting.sinceMs).toISOString())
