@@ -75,7 +75,7 @@ const MAX_PACKAGE_DOCS = 50000;
 const MAX_PACKAGE_BYTES = 9 * 1024 * 1024;
 
 /** The config documents a package carries. Every one is world-readable already. */
-const CONFIG_DOCS = Object.freeze(['event', 'theme', 'features', 'badges', 'pitch_call', 'organizer']);
+const CONFIG_DOCS = Object.freeze(['event', 'theme', 'features', 'badges', 'pitch_call', 'organizer', 'email']);
 
 /** The body keys this endpoint accepts. */
 const BODY_KEYS = Object.freeze(['sections', 'includeStaffNotes']);

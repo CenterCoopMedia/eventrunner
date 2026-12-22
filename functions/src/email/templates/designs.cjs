@@ -21,8 +21,6 @@
  * app that recolors mail for dark mode changes text and ground together.
  */
 
-const EMAIL_DESIGNS = Object.freeze(['color', 'picture', 'ticket']);
-
 // The body cell of every frame wrap() has ever written. Saved wording can hold an old one.
 const BODY_RE = /<tr><td style="padding:(?:28px 32px 32px 32px|32px);font-family:Helvetica,Arial,sans-serif;[^"]*">\n([\s\S]*)\n<\/td><\/tr>\n<tr><td [^>]*border-top:1px solid/;
 const PREHEADER_RE = /<div style="display:none;[^"]*">([\s\S]*?)<\/div>/;
@@ -217,4 +215,4 @@ function designedSource({ choice, plain, html, values, ...email }) {
   return build({ ...email, source, values, design: plain ? 'plain' : chosen });
 }
 
-module.exports = { EMAIL_DESIGNS, designedSource, readFrame };
+module.exports = { designedSource, readFrame };

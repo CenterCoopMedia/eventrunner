@@ -18,7 +18,8 @@ const { joinEventPath } = require('shared/config/publicPath');
 const { eventPublicAddress } = require('../core/config.cjs');
 const { emailLook, logoStandsOut } = require('./look.cjs');
 const { EMAIL_INK_FALLBACK, EMAIL_CANVAS_FALLBACK } = require('./templates/layout.cjs');
-const { EMAIL_DESIGNS, designedSource, readFrame } = require('./templates/designs.cjs');
+const { EMAIL_DESIGNS } = require('shared/emailDesign');
+const { designedSource, readFrame } = require('./templates/designs.cjs');
 
 /**
  * Template renderer (ADR 0001, decision 9).

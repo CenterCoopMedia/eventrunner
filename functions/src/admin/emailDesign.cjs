@@ -1,0 +1,169 @@
+'use strict';
+
+/**
+ * One sample email in a design the organizer is looking at (#2343), saved or
+ * not. Endpoint `emailDesignSample`, operator tier like Branding:
+ *
+ *   preview  the subject and the html
+ *   test     the same email, sent to the signed-in organizer and nobody else
+ *
+ * A sample is built with the templates and helpers the real sends use, so
+ * words that an organizer saved show here too. Only its people, order and
+ * event are made up. updateEmailDesign (config.cjs) saves the choice.
+ */
+
+const { requireAdmin } = require('../core/auth.cjs');
+const { eventPageUrl } = require('../core/config.cjs');
+const { checkDemoWrites } = require('../core/demoWrites.cjs');
+const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { logAdminAction } = require('../cms/store.cjs');
+const { renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
+const { requestLanguage } = require('../email/attendeeLanguage.cjs');
+const { transactionalStream } = require('../email/stream.cjs');
+const { loadTemplate } = require('../email/templates.cjs');
+const { renderAnnouncement, personalize } = require('../announcements/compose.cjs');
+const { testUnsubscribeUrl } = require('../announcements/suppression.cjs');
+const { cancelUrl, eventTokens, frameTokens } = require('../events/eventEmail.cjs');
+const { EMAIL_DESIGNS } = require('shared/emailDesign');
+
+const SUBMISSION_KEY_RE = /^[A-Za-z0-9_-]{8,64}$/;
+const HOUR_MS = 60 * 60 * 1000;
+
+const WORDS = Object.freeze({
+  en: {
+    title: 'How to read a city budget',
+    news: { subject: 'The program is ready', message: 'You can now read about every event and choose the ones you want.\n\nSeats are limited, so choose yours soon.', label: 'See the program' },
+    test: 'Test',
+  },
+  es: {
+    title: 'Cómo leer el presupuesto de una ciudad',
+    news: { subject: 'El programa está listo', message: 'Ya puedes leer sobre cada evento y elegir los que quieras.\n\nLos lugares son limitados, así que elige pronto.', label: 'Ver el programa' },
+    test: 'Prueba',
+  },
+});
+
+/** One rendering function per sample. */
+const SAMPLES = Object.freeze({
+  async signup({ db, config, language, nowMs }) {
+    const { template } = await loadTemplate({ db, id: 'event.signup_confirmation' });
+    const start = Math.ceil(nowMs / HOUR_MS) * HOUR_MS + 14 * 24 * HOUR_MS;
+    const event = {
+      title: WORDS[language].title, startsAt: new Date(start).toISOString(), endsAt: new Date(start + HOUR_MS).toISOString(),
+      timezone: config?.event?.timezone || 'UTC', format: 'online',
+    };
+    const meeting = { joinUrl: eventPageUrl(config, '/events'), joinNotes: null };
+    return renderAttendeeTemplate({
+      template, override: null, config, language, now: () => new Date(nowMs),
+      tokenValues: {
+        ...frameTokens(config, event),
+        ...eventTokens({ config, eventId: 'sample', event, meeting, language, nowMs }),
+        cancel_url: cancelUrl(config, 'sample', 'sample', language) ?? '',
+      },
+    });
+  },
+  order: (context) => savedOrShipped(context, 'ticket.order_confirmation', {
+    order_reference: 'SAMPLE', ticket_count: '2', add_ons: '', total_amount: '$90.00',
+    cta_url: eventPageUrl(context.config, '/tickets') ?? '', profile_url: eventPageUrl(context.config, '/profile') ?? '',
+  }),
+  code: (context) => savedOrShipped(context, 'auth.otp', { code: '123456', expiry_minutes: '10' }),
+  async announcement({ config, language }) {
+    const { subject, message, label } = WORDS[language].news;
+    const url = eventPageUrl(config, '/');
+    const rendered = renderAnnouncement({ config, language, mode: 'app', draft: { subject, message, link: url ? { url, label } : null } });
+    return { ...rendered, ...personalize(rendered, testUnsubscribeUrl(config)) };
+  },
+});
+
+async function savedOrShipped({ db, config, language, nowMs }, id, tokenValues) {
+  const { template, override } = await loadTemplate({ db, id });
+  return renderAttendeeTemplate({ template, override, config, language, now: () => new Date(nowMs), tokenValues });
+}
+
+/**
+ * @param {{ db, auth, getConfig: () => Promise<object>, sendEmail: Function,
+ *           now?: () => number, log?: Console }} deps `getConfig` reads fresh,
+ *   so a theme published a moment ago shows
+ */
+function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, now = Date.now, log = console }) {
+  return async function emailDesignSample(req, res) {
+    if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'operator' });
+    if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
+    const { action, design, sample, submissionKey } = req.body ?? {};
+    if (!['preview', 'test'].includes(action)) return badRequest(res, 'action: must be preview or test');
+    // null is the look of a site that has not chosen a design.
+    if (design !== null && !EMAIL_DESIGNS.includes(design)) return badRequest(res, `design: must be null or one of ${EMAIL_DESIGNS.join(', ')}`);
+    if (!Object.hasOwn(SAMPLES, sample)) return badRequest(res, `sample: must be one of ${Object.keys(SAMPLES).join(', ')}`);
+    if (action === 'test' && !(typeof submissionKey === 'string' && SUBMISSION_KEY_RE.test(submissionKey))) {
+      return badRequest(res, 'submissionKey: must be 8 to 64 letters, digits, - or _');
+    }
+
+    let result;
+    try {
+      const config = { ...(await getConfig()), email: { design } };
+      const language = requestLanguage(config.event, req.body.language);
+      const rendered = await SAMPLES[sample]({ db, config, language, nowMs: now() });
+      if (action === 'preview') return res.status(200).json({ subject: rendered.subject, html: rendered.html });
+
+      const policy = await checkDemoWrites({ db });
+      if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
+      const channel = transactionalStream(config);
+      if (!channel.ok) return sendError(res, 409, 'transactional-stream', 'Email is not set up to send this test. Contact support for help.');
+      result = await sendEmail({
+        to: gate.email,
+        subject: `${WORDS[language].test}: ${rendered.subject}`,
+        html: rendered.html,
+        text: rendered.text,
+        hasLegalFooterHtml: rendered.hasLegalFooterHtml,
+        hasLegalFooterText: rendered.hasLegalFooterText,
+        tag: 'email.design_test',
+        source: 'email-design-test',
+        // A repeated or concurrent request with this key sends nothing more.
+        onceKey: `email-design-test:${gate.uid}:${submissionKey}`,
+        ...(channel.stream ? { messageStream: channel.stream } : {}),
+      }, { reportPreviousFailure: true });
+    } catch (err) {
+      log.error(`emailDesignSample ${action} failed`, err);
+      return internal(res, action === 'test' ? 'The test email could not be sent. Try again.' : 'The preview could not be made. Try again.');
+    }
+    if (result.accepted === false) return sendError(res, 409, 'send-pending', 'The test email is still on its way out. Look in your inbox in a minute.');
+    if (result.status !== 'sent') return sendError(res, 502, 'send-failed', 'The test email was not sent. Try again in a minute.');
+    if (!result.skipped) {
+      await logAdminAction({
+        db, action: 'emailDesignTest', docPath: 'config/email', actor: { uid: gate.uid, email: gate.email }, now, log,
+      });
+    }
+    return res.status(200).json({ sentTo: gate.email });
+  };
+}
+
+/** Deployable export: emailDesignSample. */
+function buildHandlers() {
+  const { onRequest } = require('../core/onRequest.cjs');
+  const { withEventCors } = require('../core/http.cjs');
+  const { defineSecret } = require('firebase-functions/params');
+  const { SEND_SECRETS_BY_PROVIDER } = require('../email/send.cjs').internals;
+  const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
+  const secrets = (SEND_SECRETS_BY_PROVIDER[(process.env.EVENT_EMAIL_PROVIDER || '').trim()] || []).map(defineSecret);
+  return {
+    emailDesignSample: onRequest({ region, secrets }, withEventCors(async (req, res) => {
+      const { getDb } = require('../core/firestore.cjs');
+      const { getAuth } = require('firebase-admin/auth');
+      const { getEventConfig } = require('../core/config.cjs');
+      const db = getDb();
+      const getConfig = () => getEventConfig({ db, forceRefresh: true });
+      const sendEmail = (...args) => {
+        const { createEmailCore } = require('../email/send.cjs');
+        const { getEmailProvider } = require('../email/providers/index.cjs');
+        return createEmailCore({ db, provider: getEmailProvider(), getConfig }).send(...args);
+      };
+      await createEmailDesignSampleHandler({ db, auth: getAuth(), getConfig, sendEmail })(req, res);
+    })),
+  };
+}
+
+module.exports = {
+  createEmailDesignSampleHandler,
+  get handlers() { return buildHandlers(); },
+  internals: { SAMPLES },
+};

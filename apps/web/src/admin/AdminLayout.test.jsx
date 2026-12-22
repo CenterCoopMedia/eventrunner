@@ -544,7 +544,7 @@ describe('the admin shell', () => {
       }
     }
     // Every docket destination has a text label and its own link.
-    expect(nav.querySelectorAll('a')).toHaveLength(34);
+    expect(nav.querySelectorAll('a')).toHaveLength(35);
     expect(screen.getByRole('link', { name: 'Scheduled reminders' })).toHaveAttribute('href', '/admin/reminders');
     expect(screen.getByRole('link', { name: 'Updates' })).toHaveAttribute('href', '/admin/updates');
     expect(screen.getByRole('link', { name: 'Unpublished changes' })).toHaveAttribute(
@@ -615,11 +615,11 @@ describe('the admin shell', () => {
       'Attendees', 'Ticketing', 'Registration form', 'Invoices', 'Badges',
     ]);
     expect(DOCKET.find((group) => group.id === 'settings').items.map((item) => item.label)).toEqual([
-      'Event', 'Features', 'Branding', 'Web address', 'Access',
+      'Event', 'Features', 'Branding', 'Email design', 'Web address', 'Access',
     ]);
     const byTier = (tier) =>
       DOCKET.flatMap((group) => group.items).filter((item) => item.tier === tier && !item.feature).map((item) => item.to);
-    expect(byTier('operator')).toEqual(['registration-form', 'features', 'branding', 'web-address', 'access']);
+    expect(byTier('operator')).toEqual(['registration-form', 'features', 'branding', 'email-design', 'web-address', 'access']);
     expect(byTier('staff')).toEqual([
       'overview', 'setup', 'whats-new',
       'pages', 'coming-soon', 'updates', 'timeline', 'media', 'materials', 'versions', 'unpublished',
@@ -699,8 +699,8 @@ describe('the admin shell', () => {
       `${staffLabels.slice(0, -1).join(', ')} and ${staffLabels.at(-1)}`,
     );
     expect(tierScope().staff).toContain('Event');
-    expect(tierScope().operatorOnly).toBe('Registration form, Features, Branding, Web address and Access');
-    expect(operatorLabels).toEqual(['Registration form', 'Features', 'Branding', 'Web address', 'Access']);
+    expect(tierScope().operatorOnly).toBe('Registration form, Features, Branding, Email design, Web address and Access');
+    expect(operatorLabels).toEqual(['Registration form', 'Features', 'Branding', 'Email design', 'Web address', 'Access']);
   });
 
   it('lets an operator reach everything, staff reach staff only, and an undeclared tier reach nothing but operators', () => {
@@ -743,7 +743,7 @@ describe('the admin shell', () => {
       ['Payments', ['Invoices']],
       ['Communications', ['Announcements', 'Event email list', 'Email log']],
       ['Operations', ['Feedback', 'Change requests', 'Data export']],
-      ['Settings', ['Site', 'Features', 'Branding', 'Web address', 'Access']],
+      ['Settings', ['Site', 'Features', 'Branding', 'Email design', 'Web address', 'Access']],
     ]);
     expect(tierScope({ events: true }).staff).toMatch(/Events, Invoices, .* and Site$/);
   });

@@ -75,6 +75,7 @@ const AdminMedia = lazy(() => import('./pages/AdminMedia.jsx'), 'AdminMedia');
 // Branding is the largest page left in the entry chunk (the style picker,
 // the option groups and the preview frame), and only an operator opens it.
 const AdminBranding = lazy(() => import('./pages/AdminBranding.jsx'), 'AdminBranding');
+const AdminEmailDesign = lazy(() => import('./pages/AdminEmailDesign.jsx'), 'AdminEmailDesign');
 // Data export (issue #329) is one link in the System group.
 const AdminDataExport = lazy(() => import('./pages/AdminDataExport.jsx'), 'AdminDataExport');
 // The email log carries the preview frame and its document builder; it is
@@ -384,6 +385,7 @@ export default function AdminApp() {
           <Route path="badges" element={<DeferredAdminPage label="badges"><AdminBadgeSettings /></DeferredAdminPage>} />
           <Route path="registration-form" element={<DeferredAdminPage label="registration form"><AdminRegistrationForm /></DeferredAdminPage>} />
           <Route path="branding" element={<DeferredAdminPage label="branding"><AdminBranding /></DeferredAdminPage>} />
+          <Route path="email-design" element={<DeferredAdminPage label="the email design"><AdminEmailDesign /></DeferredAdminPage>} />
           <Route path="media" element={<DeferredAdminPage label="the media library"><AdminMedia /></DeferredAdminPage>} />
           <Route
             path="materials"

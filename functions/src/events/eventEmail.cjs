@@ -253,4 +253,4 @@ async function sendEventEmail({ sendEmail, canAttach, config, log }, email, send
   }, sendOptions);
 }
 
-module.exports = { CANCEL_PATH, eventNews, newsKey, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, eventTokens, sendEventEmail };
+module.exports = { CANCEL_PATH, eventNews, newsKey, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, frameTokens, eventTokens, sendEventEmail };

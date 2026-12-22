@@ -154,6 +154,22 @@ The square icon also sets the app icon. A phone or a desktop browser shows the a
 
 Fonts come from the bundled open-licence sets, so no page asks an external font service for anything.
 
+## Settings → Email design
+
+Choose how the emails from your site look. Pick one of three designs by its picture:
+
+- **Color header** puts the title on a band of your brand color.
+- **Picture header** puts a picture above the title. An email with no picture uses the color header.
+- **Ticket card** puts the details on a white card, on a page tinted with your color.
+
+The colors, the fonts and the logo come from **Branding**. When you publish a change there, your emails change too. The words stay the same, including any wording you saved before. A sign-in code email stays short and takes only the logo and the colors.
+
+**Preview.** Choose an email, then **Phone** or **Laptop**. On a site in English and Spanish, choose the language too. The people, the order and the event in the preview are made up.
+
+**Send a test to yourself.** The email in the preview goes to the address you signed in with, and to nobody else. You can test a design before you save it.
+
+**Save design.** Every email uses the design within five minutes. Until you save a design for the first time, your emails keep their present look.
+
 ## Overview
 
 The admin opens here, for staff and operators alike. The page states how the event is going in short sentences. The server counts every number in them when you open the page or refresh it, so a figure is never a guess made in your browser.
