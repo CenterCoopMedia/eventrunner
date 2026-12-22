@@ -765,7 +765,7 @@ describe('compact program controls', () => {
     expect(onScreen().getByText('[Fixture] Afternoon editing lab')).toBeVisible();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText('1 sessions match the selected filters')).toBeVisible();
+    expect(screen.getByText('1 session matches the selected filters')).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
     expect(toggle).toHaveAccessibleName('Filters 1 active');
@@ -890,13 +890,19 @@ describe('schedule search', () => {
     fireEvent.change(screen.getByLabelText('Search this day'), { target: { value: query } });
   }
 
+  it('counts one match in the singular in Spanish', () => {
+    renderSchedule({ language: spanish, speakers: fixtureSpeakers });
+    fireEvent.change(screen.getByLabelText('Buscar en este día'), { target: { value: 'editing' } });
+    expect(screen.getByText('1 sesión coincide con «editing»')).toBeInTheDocument();
+  });
+
   it('narrows the day to the sessions that match, and says what was searched', () => {
     renderSchedule({ speakers: fixtureSpeakers });
 
     type('editing');
     expect(onScreen().getByText('[Fixture] Afternoon editing lab')).toBeInTheDocument();
     expect(onScreen().queryByText('[Fixture] Morning kickoff')).toBeNull();
-    expect(screen.getByText('1 sessions match “editing”')).toBeInTheDocument();
+    expect(screen.getByText('1 session matches “editing”')).toBeInTheDocument();
     // The empty state names the query (done when).
     type('nothing names this');
     expect(
@@ -995,7 +1001,7 @@ describe('schedule search', () => {
       const input = shown?.querySelector('input[type="search"]');
       if (!input) return;
       const line = statusLine();
-      const [, count = null, q = ''] = line.match(/^(\d+) sessions match “(.*)”$/) ?? [];
+      const [, count = null, q = ''] = line.match(/^(\d+) sessions? match(?:es)? “(.*)”$/) ?? [];
       const results = shown.querySelector('[data-schedule-results]');
       const ids = [...results.querySelectorAll('h3[id]')].map((node) => node.id).sort().join();
       const state = `field “${input.value}”, status “${line}”, ${ids ? ids.split(',').length : 0} rows`;
