@@ -41,7 +41,7 @@ const { eventNews, newsKey, sendEventEmail } = require('./eventEmail.cjs');
 
 const MAX_TRIES = 3;
 const PARALLEL_SENDS = 10;
-/** People read for one event in one pass. The next hourly pass takes the rest. */
+/** People read at once for one event. */
 const BATCH = 2000;
 /** The 540-second function timeout, less a minute for the sends in flight. */
 const RUN_BUDGET_MS = 480_000;
@@ -61,11 +61,18 @@ function templateFor(told, news, event, meeting) {
 }
 
 /** Email one person, and store what they know now. False when this site cannot send. */
-async function tellPerson(deps, { ref, event, meeting, news }) {
+async function tellPerson(deps, { ref, eventRef, meetingRef }) {
   const { db, log, now } = deps;
-  const snap = await ref.get();
+  // The event again for each person: a pass that started before a change must
+  // not send the old details after the pass that sent the new ones. One read
+  // of all three, so an email never mixes an old time with a new link.
+  const [snap, eventSnap, meetingSnap] = await db.getAll(ref, eventRef, meetingRef);
   const signup = snap.exists ? snap.data() : null;
-  if (signup?.status !== 'registered' || signup.told === news) return true;
+  if (signup?.status !== 'registered' || !eventSnap.exists) return true;
+  const event = eventSnap.data();
+  const meeting = meetingSnap.exists ? meetingSnap.data() : null;
+  const news = newsKey(event, meeting, now());
+  if (signup.told === news) return true;
   const templateId = templateFor(signup.told, news, event, meeting);
   // Stored as told with no email, so this person does not take a place in the
   // batch of every later pass: no news to send, or a reminder after the start.
@@ -76,10 +83,10 @@ async function tellPerson(deps, { ref, event, meeting, news }) {
     templateId, onceKey: `event-notice:${ref.id}:${signup.noticeKey}:${about}`, signupId: ref.id, signup, event, meeting, nowMs: now(),
   }, { reportPreviousFailure: true });
   if (!sent) return false;
-  // Another pass claimed this email, and it stores the result.
-  if (sent.skipped && sent.accepted !== true) return true;
+  // Another pass claimed this email and still waits for the provider.
+  if (sent.skipped && sent.status === 'sent' && sent.accepted !== true) return true;
   const tries = signup.noticeTries + 1;
-  const refused = sent.status !== 'sent' && !sent.ambiguous;
+  const refused = sent.status !== 'sent' && !sent.ambiguous && !sent.uncertain;
   if (refused) log.warn('event notice refused', { signupId: ref.id, templateId, tries });
   await db.runTransaction(async (tx) => {
     const latest = await tx.get(ref);
@@ -94,9 +101,9 @@ async function tellPerson(deps, { ref, event, meeting, news }) {
  * One pass over every event ahead, or over one event.
  *
  * @param {{ db, getConfig, sendEmail: Function, canAttach?: boolean, eventId?: string,
- *           deadlineMs?: number, now?: () => number, log?: Console }} options
+ *           deadlineMs?: number, batchSize?: number, now?: () => number, log?: Console }} options
  */
-async function runEventNotices({ db, getConfig, sendEmail, canAttach = false, eventId: only = null, now = Date.now, log = console, deadlineMs = now() + RUN_BUDGET_MS }) {
+async function runEventNotices({ db, getConfig, sendEmail, canAttach = false, eventId: only = null, now = Date.now, log = console, deadlineMs = now() + RUN_BUDGET_MS, batchSize = BATCH }) {
   const features = await db.collection('config').doc('features').get();
   if (features.data()?.events !== true) return { outcome: 'off' };
   const policy = await checkDemoWrites({ db });
@@ -111,29 +118,32 @@ async function runEventNotices({ db, getConfig, sendEmail, canAttach = false, ev
   for (const { id: eventId, ref: eventRef } of ahead) {
     const total = await db.collection(TOTALS).doc(eventId).get();
     if (!total.data()?.registered) continue;
-    // Both read together, so an email never mixes an old time with a new link.
-    const [eventSnap, meetingSnap] = await db.runTransaction((tx) => Promise.all([
-      tx.get(eventRef), tx.get(db.collection(EVENT_PRIVATE).doc(eventId)),
-    ]));
+    const meetingRef = db.collection(EVENT_PRIVATE).doc(eventId);
+    const [eventSnap, meetingSnap] = await db.getAll(eventRef, meetingRef);
     if (!eventSnap.exists) continue;
-    const event = eventSnap.data();
-    const meeting = meetingSnap.exists ? meetingSnap.data() : null;
-    const news = newsKey(event, meeting, now());
-    const behind = await db.collection(SIGNUPS)
-      .where('eventId', '==', eventId).where('status', '==', 'registered').where('told', '!=', news).limit(BATCH).get();
-    if (behind.docs.length === 0) continue;
-    deps ??= { db, sendEmail, canAttach, now, log, config: await getConfig() };
-    const queue = [...behind.docs];
-    await Promise.all(Array.from({ length: PARALLEL_SENDS }, async () => {
-      while (queue.length > 0 && now() < deadlineMs) {
-        const { ref } = queue.shift();
-        try {
-          if (!await tellPerson(deps, { ref, event, meeting, news })) queue.length = 0;
-        } catch (err) {
-          log.error('event notice failed', { signupId: ref.id, error: String(err?.message || err) });
+    const news = newsKey(eventSnap.data(), meetingSnap.exists ? meetingSnap.data() : null, now());
+    // Somebody whose email was refused stays behind until the next pass.
+    const seen = new Set();
+    while (now() < deadlineMs) {
+      const behind = await db.collection(SIGNUPS)
+        .where('eventId', '==', eventId).where('status', '==', 'registered').where('told', '!=', news).limit(batchSize).get();
+      const queue = behind.docs.filter(({ id }) => !seen.has(id));
+      if (queue.length === 0) break;
+      for (const { id } of queue) seen.add(id);
+      deps ??= { db, sendEmail, canAttach, now, log, config: await getConfig() };
+      let canSend = true;
+      await Promise.all(Array.from({ length: PARALLEL_SENDS }, async () => {
+        while (canSend && queue.length > 0 && now() < deadlineMs) {
+          const { ref } = queue.shift();
+          try {
+            canSend = await tellPerson(deps, { ref, eventRef, meetingRef }) && canSend;
+          } catch (err) {
+            log.error('event notice failed', { signupId: ref.id, error: String(err?.message || err) });
+          }
         }
-      }
-    }));
+      }));
+      if (!canSend) break;
+    }
   }
   return { outcome: 'done' };
 }

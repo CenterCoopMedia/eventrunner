@@ -98,7 +98,7 @@ function buildHandlers() {
       const getConfig = () => getEventConfig({ db });
       const provider = getEmailProvider({ env: process.env });
       const emailCore = createEmailCore({ db, provider, getConfig });
-      const sendEmail = (message) => emailCore.send(message);
+      const sendEmail = (message, options) => emailCore.send(message, options);
       const notifier = createOperatorNotifier({ env: process.env, getConfig, sendEmail });
       await runScheduledReminders({ db, getConfig, sendEmail, provider, emailCore, notifyOperator: notifier.notify });
     }),

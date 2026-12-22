@@ -138,7 +138,7 @@ test('a changed time, place or meeting link reaches everybody once, and the cale
     const [mail] = site.sent;
     assert.ok(sequenceOf(mail) > sequence);
     sequence = sequenceOf(mail);
-    assert.match(icsOf(mail), /UID:event-clinic@events\.example\.org\r\n[\s\S]*STATUS:CONFIRMED/);
+    assert.match(icsOf(mail), /UID:event-[0-9a-f]{32}@events\.example\.org\r\n[\s\S]*STATUS:CONFIRMED/);
     assert.deepEqual(await site.run(), []);
   }
 });
@@ -227,9 +227,50 @@ test('when the result of a sent email is not stored, that email is not repeated 
   assert.equal((await site.run()).length, 1);
   await site.db.collection('event_signups').doc(signupIdFor('clinic', 'ada@example.org')).set(before);
   assert.deepEqual(await site.run(), []);
+  assert.match(site.signup().told, /^day:/, 'the accepted email counts as told');
   await site.db.collection('event_signups').doc(signupIdFor('clinic', 'ada@example.org')).set(before);
   site.at(START - HOUR);
   assert.deepEqual(await site.run(), ['Reminder: Records clinic']);
+});
+
+test('a refused email whose result was not stored is still tried again', async () => {
+  const site = await setup();
+  const before = site.signup();
+  site.at(START - DAY);
+  site.provider({ status: 'failed', providerStatus: 422, error: 'refused', providerMessageId: null });
+  await site.run();
+  await site.db.collection('event_signups').doc(signupIdFor('clinic', 'ada@example.org')).set(before);
+  site.provider({ status: 'sent', providerMessageId: 'm' });
+  assert.deepEqual([...await site.run(), ...await site.run()], ['Reminder: Records clinic']);
+});
+
+test('one pass reaches everybody, however many batches that takes', async () => {
+  const site = await setup();
+  for (let i = 2; i <= 7; i += 1) await site.signUp(`p${i}@example.org`, `key-0000000${i}`);
+  site.at(START - DAY);
+  assert.equal((await site.run({ batchSize: 2 })).length, 7);
+  assert.deepEqual(await site.run({ batchSize: 2 }), []);
+  site.at(START - HOUR);
+  site.provider({ status: 'failed', providerStatus: 422, error: 'refused', providerMessageId: null });
+  assert.equal((await site.run({ batchSize: 20 })).length, 7, 'a refused email is tried once in a pass');
+});
+
+test('a pass that started before a cancellation does not undo it', async () => {
+  const site = await setup();
+  for (let i = 2; i <= 12; i += 1) await site.signUp(`p${i}@example.org`, `key-000000${10 + i}`);
+  let left;
+  const leaving = new Promise((resolve) => { left = resolve; });
+  await site.meeting({ joinUrl: 'https://meet.example.org/two' });
+  site.provider(leaving);
+  const older = site.run();
+  while (site.sent.length < 10) await new Promise((resolve) => { setImmediate(resolve); });
+  await site.edit({ cancelled: true });
+  left({ status: 'sent', providerMessageId: 'm' });
+  await older;
+  await site.pass();
+  const last = new Map(site.sent.map((mail) => [mail.to, mail.subject]));
+  assert.equal(last.size, 12);
+  assert.deepEqual([...new Set(last.values())], ['Cancelled: Records clinic']);
 });
 
 test('an email with an unknown result is not sent again', async () => {
