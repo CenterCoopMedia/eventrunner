@@ -269,7 +269,7 @@ function createSendSessionConfirmationHandler({ db, auth, getConfig, sendEmail, 
     if (request.preview) {
       try {
         const [sessionSnap, speakerSnap, recordSnap, config] = await Promise.all([
-          sessionRef.get(), speakerRef.get(), ref.get(), getConfig(),
+          sessionRef.get(), speakerRef.get(), ref.get(), getConfig({ forceRefresh: true }),
         ]);
         const speaker = dataOf(speakerSnap);
         const target = evaluate({
@@ -300,7 +300,9 @@ function createSendSessionConfirmationHandler({ db, auth, getConfig, sendEmail, 
     let claimed;
     let rendered;
     try {
-      const config = await getConfig();
+      // The settings are read again for each preview and send: an email that
+      // names an old day cannot be corrected after it is sent (#2310).
+      const config = await getConfig({ forceRefresh: true });
       // Render the email this send would carry. The claim compares it with
       // the preview after the data checks, and the send uses this render.
       const speakerNow = dataOf(await speakerRef.get());
@@ -387,7 +389,7 @@ function buildHandlers() {
     const { getAuth } = require('firebase-admin/auth');
     const { getEventConfig } = require('../core/config.cjs');
     const db = getDb();
-    const getConfig = () => getEventConfig({ db });
+    const getConfig = (options = {}) => getEventConfig({ db, forceRefresh: options.forceRefresh === true });
     const sendEmail = (message) => {
       const { createEmailCore } = require('../email/send.cjs');
       const { getEmailProvider } = require('../email/providers/index.cjs');
