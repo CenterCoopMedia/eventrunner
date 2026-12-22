@@ -79,8 +79,11 @@ service cloud.firestore {
     // config/bootstrap holds the admin allowlist (the token check happens
     // server-side), and config/providers holds the operator's notice address
     // and provider ids. No client reads either, not even admins.
+    // config/email holds words written for people who signed up or bought a
+    // ticket, so only the event team reads it.
     match /config/{docId} {
-      allow read: if docId != 'bootstrap' && docId != 'providers';
+      allow read: if docId != 'bootstrap' && docId != 'providers'
+        && (docId != 'email' || isAdmin());
       allow write: if false;
     }
 
