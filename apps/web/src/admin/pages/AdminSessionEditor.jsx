@@ -665,8 +665,11 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     );
   }
 
+  // A talk is still on if its live version or its draft says so: publishing
+  // this session does not publish a cancellation saved on a talk.
   const talksStillOn = rows
-    .filter((other) => !creating && other.current.parentId === currentId && !sessionCancelled(other.current))
+    .filter((other) => !creating && [other.live, other.current]
+      .some((version) => version?.parentId === currentId && !sessionCancelled(version)))
     .map((other) => `“${other.current.title || 'Untitled session'}”`);
   const selectedSpeakers = form.speakerIds.map((id) => findSpeaker(id)).filter(Boolean);
 
@@ -901,7 +904,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
           onChange={(value) => set({ cancelled: value })}
         />
         {form.cancelled && talksStillOn.length > 0 ? (
-          <Notice tone="caution" message={`These sessions are part of this one and are not cancelled: ${talksStillOn.join(', ')}. Cancel each one that will not take place.`} />
+          <Notice tone="caution" message={`These sessions are part of this one and are not cancelled yet: ${talksStillOn.join(', ')}. Cancel and publish each one that will not take place.`} />
         ) : null}
         <Switch
           hint="Takes effect when you publish."

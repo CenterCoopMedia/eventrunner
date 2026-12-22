@@ -681,11 +681,17 @@ describe('admin Sessions workspace', () => {
     expect(mark).not.toBeChecked();
     expect(screen.queryByRole('link', { name: 'Open a draft email' })).toBeNull();
     fireEvent.click(mark);
-    expect(screen.getByText(/not cancelled: “Talk on”\./)).toBeInTheDocument();
+    expect(screen.getByText(/not cancelled yet: “Talk on”\./)).toBeInTheDocument();
     fetch.mockResolvedValueOnce(response({ docId: 'block', status: 'dirty' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).fields.cancelled).toBe(true);
+    // A cancellation or a move saved on a talk is not on the site either.
+    const talkOn = talks.find((talk) => talk.title === 'Talk on');
+    await pushSessions([block, ...talks], [{ ...talkOn, cancelled: true, status: 'dirty' }]);
+    expect(screen.getByText(/not cancelled yet: “Talk on”\./)).toBeInTheDocument();
+    await pushSessions([block, ...talks], [{ ...talkOn, parentId: null, status: 'dirty' }]);
+    expect(screen.getByText(/not cancelled yet: “Talk on”\./)).toBeInTheDocument();
     // A saved draft is not on the site yet, so there is nothing to tell people.
     await pushSessions([block, ...talks], [{ ...block, cancelled: true, status: 'dirty' }]);
     expect(screen.queryByRole('link', { name: 'Open a draft email' })).toBeNull();

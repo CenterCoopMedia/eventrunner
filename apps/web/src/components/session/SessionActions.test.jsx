@@ -875,6 +875,16 @@ describe('ticket access states', () => {
       expect(setSessionBookmarkedMock).not.toHaveBeenCalled();
     });
 
+    it('lets a reader who reacted earlier take the reaction back, and offers no other', async () => {
+      useSessionReactionsMock.mockReturnValue({ counts: { ...EMPTY_COUNTS, '👍': 2, '🎉': 4 }, myReaction: '👍', loading: false });
+      setSessionReactionMock.mockResolvedValue({ emoji: null, counts: EMPTY_COUNTS });
+      draw({ surface: 'detail' });
+      expect(screen.queryByRole('button', { name: /react with/i })).toBeNull();
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remove your reaction' })); });
+      expect(setSessionReactionMock).toHaveBeenCalledTimes(1);
+      expect(setSessionReactionMock).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'fx-1', emoji: null }));
+    });
+
     it('lets a reader who saved it earlier remove it, and keeps the control in place', async () => {
       setSessionBookmarkedMock.mockReset().mockResolvedValue({ bookmarked: false, count: 0 });
       draw({ bookmarked: true });

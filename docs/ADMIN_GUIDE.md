@@ -1282,7 +1282,7 @@ While the switch is on, visitors reach the light version in two ways. The page l
 **Calendar export.** This switch gives visitors calendar files and links for sessions. While **Public schedule** and **Session bookmarks** are also on, each attendee also gets **Keep my calendar up to date** on My schedule. It makes a private address that an attendee adds once to Apple Calendar, Google Calendar, Outlook or another calendar app. It needs no Google sign-in.
 
 - The calendar holds the title, time, room, venue, description and link of each session that the attendee saved. It holds no name, email, ticket or note.
-- When you publish a new time or room, the same calendar entry moves. A session that you hide or delete leaves the calendar without a notice, so tell attendees about a cancelled session yourself.
+- When you publish a new time or room, the same calendar entry moves. A session that you hide or delete leaves the calendar without a notice. To show attendees that a session will not take place, cancel it instead.
 - The calendar app decides when it looks for changes, and that can take a day. For a last-minute change, use an announcement or a live update.
 - Anyone who has the address can read that attendee's saved sessions. The attendee can get a new address or turn it off at any time, and the old address then stops. It also stops when the attendee loses access, when the account is deleted, or when you turn one of the three switches off.
 
