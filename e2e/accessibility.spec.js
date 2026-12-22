@@ -8,7 +8,7 @@ import { ADMIN_EMAIL, adminDb, endTourAt, signIn } from './helpers.mjs';
 
 const WIDTHS = [390, 1440];
 const PUBLIC_ROUTES = ['/', '/schedule', '/speakers', '/sponsors', '/updates', '/attendees', '/signin', '/tickets', '/ticket/claim', '/tickets/status'];
-const SIGNED_IN_ROUTES = ['/dashboard', '/profile', '/schedule/mine', '/tickets/mine', '/admin/overview', '/admin/pages', '/admin/speakers', '/admin/sessions'];
+const SIGNED_IN_ROUTES = ['/dashboard', '/profile', '/schedule/mine', '/tickets/mine', '/admin/overview', '/admin/whats-new', '/admin/pages', '/admin/speakers', '/admin/sessions'];
 
 /** Serious and critical findings on the page as it stands, one line each. */
 async function blockingFindings(page) {

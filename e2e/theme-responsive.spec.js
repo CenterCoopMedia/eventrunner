@@ -353,7 +353,7 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
   await openAdminGroups(page);
   const links = docket.getByRole('navigation', { name: 'Admin sections' }).getByRole('link');
   // AdminLayout.test.jsx pins the same number of visible destinations.
-  await expect(links).toHaveCount(33);
+  await expect(links).toHaveCount(34);
   await expect(docket.getByRole('link', { name: 'Session pitches', exact: true })).toBeVisible();
   await expect(docket.getByText(ADMIN_EMAIL)).toBeVisible();
   await expect(docket.getByRole('button', { name: 'Sign out' })).toBeVisible();
@@ -401,8 +401,9 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
     contentType: 'application/json',
   });
 
+  // The page's own name, without the "New" mark beside What's new.
   const destinations = await links.evaluateAll((elements) => elements.map((link) => ({
-    label: link.textContent.trim(),
+    label: link.textContent.replace(link.querySelector('.admin-unread-mark')?.textContent ?? '', '').trim(),
     href: link.getAttribute('href'),
   })));
   await docket.getByRole('button', { name: 'Take the tour' }).click();
