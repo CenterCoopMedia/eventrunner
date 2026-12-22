@@ -90,7 +90,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const [errorTitle, setErrorTitle] = useState(undefined);
   const [status, setStatus] = useState('');
   // The meeting link saves apart from the event. Each opened event starts it afresh.
-  const [meetingUnsaved, setMeetingUnsaved] = useState(false);
+  const [meeting, setMeeting] = useState({ unsaved: false, saving: false });
   const [opening, setOpening] = useState(0);
   const errorRef = useRef(null);
   const formRef = useRef(null);
@@ -162,7 +162,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   // While a new address is saved, the list can lose the old one first.
   const missing = mode === 'edit' && !givenId && ready && !row && !saving;
   const unsaved = !missing && (editedFields.size > 0 || moving || (creating && typedSlug !== null));
-  const leaveGuard = useUnsavedNavigation(unsaved || meetingUnsaved, { blocked: action !== null });
+  const leaveGuard = useUnsavedNavigation(unsaved || meeting.unsaved, { blocked: action !== null || meeting.saving });
   const close = () => leaveGuard.leave(LIST, { state: { keepScroll: true } });
   useCommandRecent(row?.current?.title);
   const patch = (field, update) => {
@@ -301,7 +301,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       holdKey={creating ? null : `${COLLECTION}/${docId}`}
       title={creating ? 'New event' : form.title.trim() || 'Untitled event'}
       state={row ? row.state : null}
-      formId={formId} unsaved={unsaved || meetingUnsaved} action={action} saving={saving} status={status} error={error} errorTitle={errorTitle}
+      formId={formId} unsaved={unsaved || meeting.unsaved} action={action} saving={saving} status={status} error={error} errorTitle={errorTitle}
       leaveGuard={leaveGuard} onPublish={() => save({ publish: true })} onClose={close}
     >
       <form id={formId} ref={formRef} className="flex flex-col gap-md" noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
@@ -361,8 +361,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         {form.signup ? <TextField {...field('capacity')} width="sm" inputMode="numeric" autoComplete="off" hint="How many people can sign up. Leave it blank for no limit." /> : null}
       </form>
 
-      {!creating && (meetingUnsaved || (form.format !== 'in_person' && !form.linkUrl)) ? (
-        <EventMeetingSection key={opening} eventId={docId} disabled={saving} onUnsavedChange={setMeetingUnsaved} />
+      {!creating && (meeting.unsaved || (form.format !== 'in_person' && !form.linkUrl)) ? (
+        <EventMeetingSection key={opening} eventId={docId} disabled={saving} onState={setMeeting} />
       ) : null}
       {!creating && row?.live ? (
         <section aria-labelledby={`${formId}-signups`} className="mt-md flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">

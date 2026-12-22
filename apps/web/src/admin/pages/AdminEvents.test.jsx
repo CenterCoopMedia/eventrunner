@@ -328,12 +328,21 @@ describe('sign-ups in the admin', () => {
     // Someone else saves: the typed link stays, and the server decides.
     act(() => meeting.push({ joinUrl: 'https://meet.example.org/c', joinNotes: null, revision: 'cccccccccccccccc' }));
     expect(link).toHaveValue('https://meet.example.org/b');
-    fetch.mockResolvedValueOnce(askAboutEmail(2)).mockResolvedValueOnce(response({ joinUrl: 'https://meet.example.org/b', joinNotes: null, revision: 'bbbbbbbbbbbbbbbb' }));
+    let answer;
+    fetch.mockResolvedValueOnce(askAboutEmail(2)).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
     fireEvent.click(save);
     fireEvent.click(save);
     const dialog = await screen.findByRole('alertdialog', { name: 'People have signed up' });
     expect(fetch).toHaveBeenCalledTimes(1);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save meeting details' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    // Nobody can discard what the server is already saving.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    const hold = screen.getByRole('alertdialog');
+    expect(within(hold).queryByRole('button', { name: /^Discard/ })).toBeNull();
+    fireEvent.click(within(hold).getByRole('button'));
+    expect(currentPath).toBe('/admin/events/Clinic');
+    await act(async () => answer(response({ joinUrl: 'https://meet.example.org/b', joinNotes: null, revision: 'bbbbbbbbbbbbbbbb' })));
     expect(await within(section).findByText('Meeting details saved.')).toBeInTheDocument();
     expect(endpointOf(1)).toBe('saveEventMeeting');
     expect(bodyOf(1)).toEqual({ eventId: 'Clinic', joinUrl: 'https://meet.example.org/b', joinNotes: '', expectedRevision: 'aaaaaaaaaaaaaaaa', emailSignups: true });
@@ -373,7 +382,7 @@ describe('sign-ups in the admin', () => {
     const person = (id, name, status = 'registered') => ({ id, name, email: `${id}@example.org`, status, registeredAt: '2026-12-01T15:00:00.000Z', cancelledAt: null });
     fetch.mockResolvedValueOnce(response({ signups: [person('a', 'Ada Lin'), person('b', 'Bo Reyes'), person('c', 'Cy Park', 'cancelled')] }));
     await renderAt('/admin/events/Clinic/signups');
-    await pushEvents([event('Clinic', { capacity: 30 })], []);
+    await pushEvents([event('Clinic', { capacity: 30 })], [event('Clinic', { capacity: 1, status: 'dirty' })]);
     expect(await screen.findByRole('heading', { name: 'Clinic: 2 of 30 places taken' })).toBeInTheDocument();
     expect([endpointOf(0), bodyOf(0)]).toEqual(['getEventSignups', { eventId: 'Clinic' }]);
     fireEvent.click(screen.getAllByRole('button', { name: 'Delete Ada Lin' })[0]);

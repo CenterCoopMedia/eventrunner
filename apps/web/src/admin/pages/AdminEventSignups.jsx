@@ -26,7 +26,9 @@ function EventSignups({ eventId }) {
   const call = useAdminApi();
   const { eventConfig } = useEventConfig();
   const { ready, error: listenerError, findRow } = useAdminEvents();
-  const event = findRow(eventId)?.current ?? null;
+  // People sign up against the live event, whatever its draft says.
+  const row = findRow(eventId);
+  const event = row?.live ?? row?.current ?? null;
   const [signups, setSignups] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [notice, setNotice] = useState(null);

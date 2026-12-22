@@ -15,8 +15,8 @@ import { useSignupEmailChoice } from './signupEmailChoice.jsx';
 const textOf = (stored) => ({ joinUrl: stored?.joinUrl ?? '', joinNotes: stored?.joinNotes ?? '' });
 const same = (a, b) => a.joinUrl === b.joinUrl && a.joinNotes === b.joinNotes;
 
-/** `disabled` while the event itself is being saved. */
-export default function EventMeetingSection({ eventId, disabled, onUnsavedChange }) {
+/** `disabled` while the event itself is being saved. `onState` tells the editor when to hold a person who leaves. */
+export default function EventMeetingSection({ eventId, disabled, onState }) {
   const { call, dialog } = useSignupEmailChoice(useAdminApi(), { confirmLabel: 'Save meeting details', cancelledMessage: 'The meeting details were not saved.' });
   const headingId = useId();
   const [{ form, saved, revision, ready }, setEditor] = useState({ form: textOf(null), saved: textOf(null), revision: null, ready: false });
@@ -36,9 +36,9 @@ export default function EventMeetingSection({ eventId, disabled, onUnsavedChange
       : { form: textOf(stored), saved: textOf(stored), revision: stored?.revision ?? null, ready: true }));
   }, () => setFailed(true)), [eventId]);
   useEffect(() => {
-    onUnsavedChange(unsaved);
-    return () => onUnsavedChange(false);
-  }, [unsaved, onUnsavedChange]);
+    onState({ unsaved, saving });
+    return () => onState({ unsaved: false, saving: false });
+  }, [unsaved, saving, onState]);
 
   const set = (key) => (value) => {
     setResult(null);
