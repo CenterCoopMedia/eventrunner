@@ -41,6 +41,10 @@ const H1 = 'font-heading text-h1 font-semibold text-text-primary';
 export const Label = ({ text }) => <span aria-hidden="true" className="page-shape__label" data-label={text} />;
 export const Bar = ({ wide }) => <span aria-hidden="true" className={wide ? 'page-shape__bar' : 'page-shape__bar page-shape__bar--short'} />;
 const hasHeadshot = (speaker) => typeof speaker.headshotPath === 'string' && speaker.headshotPath.length > 0;
+/** The speaker shelf's shape, for the page and its loading frame. */
+export const shelfClass = (framed, arrangement) => (arrangement === 'grid'
+  ? `portrait-shelf mt-lg grid gap-x-lg sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4${framed ? ' portrait-shelf--over' : ''}`
+  : `portrait-shelf mt-lg${framed ? ' portrait-shelf--beside' : ''}`);
 const words = (value) => (typeof value === 'string' ? value : '');
 // A drawn face stands in for a missing headshot when the site picks one.
 const useDrawsFaces = () => resolveAvatarStyle(useOptionalTheme()) !== 'none';
@@ -253,34 +257,28 @@ function SpeakersShape({ status }) {
   const frame = drawsFaces || (loaded ? loaded.some(hasHeadshot) : speakerShelf.photos > 0);
   return (
     <SystemPage pageId="speakers" aboveOnly>
-      {({ arrangement }) => {
-        const grid = arrangement === 'grid';
-        return (
-          <>
-            <h1 lang={page?.publicLanguage} className={H1}>{speakersTitle(page, text)}</h1>
-            {plates === 0 ? <div className="mt-lg">{status}</div> : (
-              <div className={grid ? 'portrait-shelf mt-lg grid gap-x-lg sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'portrait-shelf mt-lg'}>
-                {Array.from({ length: plates }, (_, index) => {
-                  const beside = !grid && frame;
-                  return (
-                    <div key={index} className={beside ? 'portrait-shelf__plate sm:grid sm:grid-cols-[14rem,1fr] sm:gap-lg' : 'portrait-shelf__plate'}>
-                      {frame ? <div className="portrait-shelf__frame" /> : null}
-                      <div className={beside ? 'mt-xs sm:mt-0' : 'mt-xs'}>
-                        {index ? (
-                          <>
-                            <div className="font-heading text-h3 font-semibold"><Bar wide /></div>
-                            <p className="mt-2xs font-data text-caption"><Bar /></p>
-                          </>
-                        ) : status}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </>
-        );
-      }}
+      {({ arrangement }) => (
+        <>
+          <h1 lang={page?.publicLanguage} className={H1}>{speakersTitle(page, text)}</h1>
+          {plates === 0 ? <div className="mt-lg">{status}</div> : (
+            <div className={shelfClass(frame, arrangement)}>
+              {Array.from({ length: plates }, (_, index) => (
+                <div key={index} className="portrait-shelf__plate">
+                  {frame ? <div className="portrait-shelf__frame" /> : null}
+                  <div className={frame ? '' : 'mt-xs'}>
+                    {index ? (
+                      <>
+                        <div className="font-heading text-h3 font-semibold"><Bar wide /></div>
+                        <p className="mt-2xs font-data text-caption"><Bar /></p>
+                      </>
+                    ) : status}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
     </SystemPage>
   );
 }

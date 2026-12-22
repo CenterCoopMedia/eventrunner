@@ -110,7 +110,7 @@ describe('Speakers', () => {
   it('sets the reading list on the stage', () => {
     speakers = [PROJECTED];
     const { container } = renderSpeakers();
-    expect(container.querySelector('ul').className).toBe('portrait-shelf mt-lg');
+    expect(container.querySelector('ul').className).toBe('portrait-shelf mt-lg portrait-shelf--beside');
   });
 
   it('draws initials in the frame of a speaker with no headshot beside one who has a photo (issue 1737)', () => {
@@ -128,14 +128,14 @@ describe('Speakers', () => {
     expect(missing.className).toBe(present.className);
     expect(screen.getByRole('link', { name: 'Rae Okonkwo' })).toHaveAttribute('href', '/speakers/rae-okonkwo');
     expect(present.querySelector('.portrait-shelf__frame')).not.toBeNull();
-    expect(present.className).toContain('sm:grid-cols-[14rem,1fr]');
+    expect(container.querySelector('.portrait-shelf')).toHaveClass('portrait-shelf--beside');
   });
 
   it('draws no frame on a shelf where nobody has a photo (issue 449)', () => {
     speakers = [{ ...PROJECTED, headshotPath: null }];
     const { container } = renderSpeakers();
     expect(container.querySelector('.portrait-shelf__frame')).toBeNull();
-    expect(container.querySelector('li').className).not.toContain('sm:grid-cols-');
+    expect(container.querySelector('.portrait-shelf').className).toBe('portrait-shelf mt-lg');
   });
 
   it('loads the first photo at once and leaves the rest lazy (issue 1938)', () => {
@@ -178,7 +178,7 @@ describe('Speakers', () => {
       const { container } = renderSpeakers();
       const img = container.querySelector('.portrait-shelf__frame img');
       await waitFor(() => expect(img).toHaveAttribute('srcset'));
-      expect(img).toHaveAttribute('sizes', '(min-width: 40rem) 14rem, 100vw');
+      expect(img).toHaveAttribute('sizes', '(min-width: 40rem) 14rem, 6rem');
       expect(img.getAttribute('srcset')).toContain(
         `${encodeURIComponent(`speaker-photos/rae-okonkwo/a1b2c3/_sizes/${TEST_GENERATION}/320.webp`)}?alt=media 320w`,
       );
@@ -196,7 +196,7 @@ describe('Speakers', () => {
       await waitFor(() => expect(img).toHaveAttribute('srcset'));
       expect(img).toHaveAttribute(
         'sizes',
-        '(min-width: 80rem) 17rem, (min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw',
+        '(min-width: 80rem) 17rem, (min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 6rem',
       );
     });
   });
