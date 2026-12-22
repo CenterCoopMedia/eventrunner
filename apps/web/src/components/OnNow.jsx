@@ -12,16 +12,15 @@
 //
 // The clock is the event's. Only the printed times follow the time zone the
 // reader picked on the schedule page.
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { listedSessions, nowAndNext } from 'shared/nowNext';
 import { sessionRoom } from 'shared/venue';
-import { useContent } from '../contexts/ContentContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { useEventClock } from '../hooks/useEventClock.js';
 import { useScheduleZone } from '../lib/scheduleZone.js';
-import { clock24, formatSessionTimeRange } from '../lib/sessionTime.js';
+import { formatSessionTimeRange, resolveSessionInstants } from '../lib/sessionTime.js';
 import { PublicLink as Link } from './PublicLink.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
 
@@ -40,14 +39,10 @@ const Blank = () => (
  * highest when a session starts, so each start is the moment to count. A
  * schedule with no session yet holds all the rows.
  */
-export function rowsFor(sessions) {
-  const spans = listedSessions(sessions).map(({ dayId, startTime, endTime }) => {
-    const start = clock24(startTime);
-    const end = clock24(endTime);
-    return { dayId, start, end: end > start ? end : '24:00' };
-  });
-  const counts = spans.map(({ dayId, start }) => spans.filter((other) => other.dayId === dayId
-    && other.start <= start && (other.end > start || other.start === start)).length);
+export function rowsFor(eventConfig, sessions) {
+  const spans = listedSessions(sessions).map((session) => resolveSessionInstants(eventConfig, session)).filter(({ start }) => start);
+  const counts = spans.map(({ start }) => spans
+    .filter((other) => +other.start === +start || (other.start < start && other.end > start)).length);
   return counts.length ? Math.min(MAX_ROWS, Math.max(...counts)) : MAX_ROWS;
 }
 
@@ -91,15 +86,13 @@ function Cell({ title, none, sessions, rows, text, ...row }) {
 
 export default function OnNow() {
   const { eventConfig, features } = useEventConfig();
-  const { wantSchedule } = useContent();
   const { scheduleData, getPublicPage } = usePublicContent();
   const { language, text } = usePublicLanguage();
   const { timeConfig } = useScheduleZone(eventConfig);
   const at = useEventClock();
-  const needed = useMemo(() => rowsFor(scheduleData), [scheduleData]);
+  const needed = useMemo(() => rowsFor(eventConfig, scheduleData), [eventConfig, scheduleData]);
   const [rows, setRows] = useState(needed);
   if (needed > rows) setRows(needed);
-  useEffect(wantSchedule, [wantSchedule]);
   const sessions = getPublicPage('schedule', features) ? nowAndNext(eventConfig, scheduleData, at) : null;
   if (!sessions) return null;
   const shared = { rows, timeConfig, language, text };

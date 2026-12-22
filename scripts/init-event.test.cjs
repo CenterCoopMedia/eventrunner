@@ -158,6 +158,19 @@ test('a re-run keeps the visibility an earlier release seeded on an untouched pa
   assert.equal(db.read('cmsPages', 'recap').visible, false);
 });
 
+test('a re-run does not turn on what is on now for a site from before that switch (issue 2379)', async () => {
+  const db = makeFakeDb();
+  const init = (args) => quietly(() => runInit({ db, store, bucket: noBucket, args: initArgs(args), tierA: TIER_A, env: ENV, now: () => 0 }));
+  await init();
+  assert.equal(db.read('cmsPages', 'home').showNow, true, 'a new site has it on');
+  for (const collection of ['cmsPages', 'cmsPages_drafts']) {
+    const { showNow: _on, ...older } = db.read(collection, 'home');
+    await db.collection(collection).doc('home').set(older);
+  }
+  await init({ force: true });
+  assert.equal('showNow' in db.read('cmsPages', 'home'), false);
+});
+
 test('a fresh Stripe deployment seeds its processor disclosure and prints its exact setup path', async () => {
   const db = makeFakeDb();
   const env = { ...ENV, EVENT_TICKETING_PROVIDER: 'stripe', EVENT_TICKETING_EVENT_ID: 'conference-1',

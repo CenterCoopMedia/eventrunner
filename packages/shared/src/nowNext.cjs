@@ -9,11 +9,21 @@
 const { sessionCancelled } = require('./sessionCancelled.cjs');
 const { compareStartTimes, nowInZone, resolveSessionInstants } = require('./time.cjs');
 
-/** The sessions either list can hold: no cancelled one, and no talk inside a block. */
+/**
+ * The sessions either list can hold: no cancelled one, and no talk inside a
+ * block. As on the schedule (apps/web scheduleGrid.js), a block is on the
+ * talk's own day and is not itself inside another one.
+ */
 function listedSessions(sessions) {
-  const ids = new Set(sessions.map((session) => session.id));
-  return sessions.filter((session) => !sessionCancelled(session)
-    && !(session.parentId !== session.id && ids.has(session.parentId)));
+  const byId = new Map(sessions.map((session) => [session.id, session]));
+  const blockOf = (session) => {
+    const block = session.parentId === session.id ? null : byId.get(session.parentId);
+    return block?.dayId === session.dayId ? block : null;
+  };
+  return sessions.filter((session) => {
+    const block = blockOf(session);
+    return !sessionCancelled(session) && !(block && !blockOf(block));
+  });
 }
 
 /**

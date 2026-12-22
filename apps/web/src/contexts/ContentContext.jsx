@@ -39,7 +39,6 @@
 // not-found state first (useContentWait.jsx, #1958).
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -157,17 +156,13 @@ export function prepareTimelineDocs(docs) {
     );
 }
 
-export function ContentProvider({ readSource = 'published', pathname, search = '', publicTools = IS_DEMO, languageNeedsSchedule = false, children }) {
+export function ContentProvider({ readSource = 'published', pathname, search = '', publicTools = IS_DEMO, languageNeedsSchedule = false, eventRunning = false, children }) {
   // One overlay slot per collection; null = no runtime result yet, so the
   // committed snapshot stands (fail-soft first paint).
   const [storedOverlay, setOverlay] = useState({ readSource, ...EMPTY_OVERLAY });
   const overlay = storedOverlay.readSource === readSource ? storedOverlay : EMPTY_OVERLAY;
   const [publicPagesConfirmed, setPublicPagesConfirmed] = useState(false);
   const [latestUpdatesPending, setLatestUpdatesPending] = useState(false);
-  // The home page asks for the live schedule only while it shows what is on
-  // now (#2379). Its other readers never open that stream.
-  const [scheduleWanted, setScheduleWanted] = useState(false);
-  const wantSchedule = useCallback(() => setScheduleWanted(true), []);
   const snapshotSpeakers = useSyncExternalStore(subscribeSpeakerSnapshot, readSpeakerSnapshot, readSpeakerSnapshot);
   const sessionRef = useRef(null);
   const requestedRef = useRef(new Set());
@@ -318,14 +313,17 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
   // Subscribe as soon as the page has a Timeline block, even while it has
   // no entries to render. The placement comes from raw content, independently
   // of the filtering in getSectionBlocks.
-  const pageNeedsTimeline = value.pageHasTimelineBlock(value.getPage(pathname?.replace(/\/+$/, '') || '/'));
+  const page = value.getPage(pathname?.replace(/\/+$/, '') || '/');
+  const pageNeedsTimeline = value.pageHasTimelineBlock(page);
+  // The home page lists what is on now only while the event runs (#2379).
+  const homeNeedsSchedule = eventRunning && page?.id === 'home' && page.showNow === true;
   const neededCollections = useMemo(() => {
     const streams = publicSubscriptionsForRoute(pathname, search, publicTools);
     // The session's requested set keeps each stream once.
-    if (languageNeedsSchedule || scheduleWanted) streams.push('cmsSchedule');
+    if (languageNeedsSchedule || homeNeedsSchedule) streams.push('cmsSchedule');
     if (pageNeedsTimeline) streams.push('cmsTimeline');
     return streams.filter((name) => RUNTIME_COLLECTIONS.includes(name));
-  }, [pathname, search, publicTools, languageNeedsSchedule, scheduleWanted, pageNeedsTimeline]);
+  }, [pathname, search, publicTools, languageNeedsSchedule, homeNeedsSchedule, pageNeedsTimeline]);
 
   useEffect(() => {
     const session = sessionRef.current;
@@ -373,11 +371,10 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
     liveDataReady: !latestUpdatesPending
       && neededCollections.every((name) => !streamAnswers(name) || overlay.settled.includes(name)),
     setLatestUpdatesPending,
-    wantSchedule,
     isPending: (name) => neededCollections.includes(name) && streamAnswers(name)
       && overlay[overlayKey(name)] == null,
     retry: (name) => sessionRef.current.retry(name),
-  }), [value, neededCollections, overlay, latestUpdatesPending, wantSchedule]);
+  }), [value, neededCollections, overlay, latestUpdatesPending]);
 
   return <ContentContext.Provider value={contextValue}>{children}</ContentContext.Provider>;
 }

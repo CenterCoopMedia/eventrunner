@@ -107,7 +107,8 @@ function addedAccounts(existing, merged) {
  * page hidden (recap, guidelines, city guide) must not take that page off a
  * site an earlier release seeded it visible on. A refresh rewrites an
  * untouched document, and an untouched page's visibility is still the
- * site's own state. A created document takes the seed's value.
+ * site's own state. It also passes `showNow`: a stored page without that key
+ * has it off, and stays off. A created document takes the seed's value.
  *
  * @param {{ db: object, store: object, collection: string, docs: object[],
  *           dryRun?: boolean, now?: () => number, force?: boolean,
@@ -148,6 +149,7 @@ async function seedCollection({
     if (decision.action !== 'create' && stored) {
       for (const key of keepStored) {
         if (Object.prototype.hasOwnProperty.call(stored, key)) fields[key] = stored[key];
+        else delete fields[key];
       }
     }
     await store.writeDraft({

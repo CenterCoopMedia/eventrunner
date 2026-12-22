@@ -4,13 +4,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
-const state = vi.hoisted(() => ({ content: null, language: 'en', wantSchedule: vi.fn() }));
+const state = vi.hoisted(() => ({ content: null, language: 'en' }));
 const eventConfig = {
   timezone: 'America/New_York', days: [{ id: 'one', date: '2026-10-15', startTime: '09:00', endTime: '17:00' }],
   venue: { places: [{ id: 'hall', name: 'Main hall' }] },
 };
 vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig, features: { schedule: true } }) }));
-vi.mock('../contexts/ContentContext.jsx', () => ({ useContent: () => ({ wantSchedule: state.wantSchedule }) }));
 vi.mock('../contexts/PublicLanguageProvider.jsx', () => ({ usePublicContent: () => state.content }));
 vi.mock('../lib/eventTime.js', async (original) => ({ ...await original(), readerZone: () => 'America/Los_Angeles' }));
 
@@ -41,7 +40,6 @@ it('lists the running session with its time and room, and the first three that s
   expect(cell('On now').getByText(/Main hall/)).toHaveTextContent('10:00–11:00 AM EDT · Main hall');
   expect(cell('Next').getAllByRole('listitem')).toHaveLength(3);
   expect(cell('Next').getByText('3 of 4')).toBeInTheDocument();
-  expect(state.wantSchedule).toHaveBeenCalled();
 });
 
 it('moves on with the clock and leaves when the day has no session left', () => {
@@ -83,10 +81,12 @@ it('shows every running session when the live schedule has more at one time than
 });
 
 it('holds one to three rows, for the most sessions that run at one time', () => {
-  expect(rowsFor([])).toBe(3);
-  expect(rowsFor([session('a', '09:00', '10:00'), session('b', '10:00', '11:00')])).toBe(1);
-  expect(rowsFor([session('a', '09:00', '11:00'), session('b', '09:30', '10:30')])).toBe(2);
-  expect(rowsFor([session('a', '09:00', '11:00'), session('b', '09:30', '10:30', { cancelled: true })])).toBe(1);
-  expect(rowsFor([session('a', '9:00 AM', ''), session('b', '09:00', '')])).toBe(2);
-  expect(rowsFor(SESSIONS)).toBe(3);
+  expect(rowsFor(eventConfig, [])).toBe(3);
+  expect(rowsFor(eventConfig, [session('a', '09:00', '10:00'), session('b', '10:00', '11:00')])).toBe(1);
+  expect(rowsFor(eventConfig, [session('a', '09:00', '11:00'), session('b', '09:30', '10:30')])).toBe(2);
+  expect(rowsFor(eventConfig, [session('a', '09:00', '11:00'), session('b', '09:30', '10:30', { cancelled: true })])).toBe(1);
+  expect(rowsFor(eventConfig, [session('a', '9:00 AM', ''), session('b', '09:00', '')])).toBe(2);
+  expect(rowsFor(eventConfig, SESSIONS)).toBe(3);
+  const twoDays = { ...eventConfig, days: [...eventConfig.days, { id: 'two', date: '2026-10-16' }] };
+  expect(rowsFor(twoDays, [session('a', '23:30', '00:30'), session('b', '00:00', '01:00', { dayId: 'two' })])).toBe(2);
 });

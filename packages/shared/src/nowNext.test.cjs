@@ -36,6 +36,16 @@ test('lists what runs and what starts together next, without cancelled sessions 
   assert.deepEqual(at('15T08:00'), ['', 'a,b']);
 });
 
+test('lists a session on its own when its stored parent is on another day or inside a block', () => {
+  assert.deepEqual(at('15T10:20', [
+    session('block', '10:00', '11:00'),
+    session('talk', '10:00', '11:00', { parentId: 'block' }),
+    session('deep', '10:00', '11:00', { parentId: 'talk' }),
+    session('far', '10:00', '11:00', { parentId: 'tomorrow' }),
+    session('tomorrow', '09:00', '10:00', { dayId: 'two' }),
+  ]), ['block,deep,far', '']);
+});
+
 test('keeps to the event day, and to a session that passes midnight', () => {
   assert.deepEqual(at('15T23:45'), ['night', '']);
   assert.deepEqual(at('16T00:05'), ['night', 'tomorrow']);

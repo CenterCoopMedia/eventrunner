@@ -138,6 +138,22 @@ describe('ContentProvider', () => {
     expect(screen.getByTestId('updates')).toHaveTextContent('false');
   });
 
+  it('reads the live schedule for a home page that lists what is on, while the event runs (issue 2379)', () => {
+    render(<ContentProvider pathname="/" publicTools={false} eventRunning><Probe /></ContentProvider>);
+    act(() => subscriptions.get('cmsPages').onNext([{ id: 'home', path: '/', visible: true, sections: [], showNow: true }]));
+    expect(subscriptions.has('cmsSchedule')).toBe(true);
+  });
+
+  it('does not read the live schedule for a home page with the switch off or before the event', () => {
+    const view = (eventRunning) => <ContentProvider pathname="/" publicTools={false} eventRunning={eventRunning}><Probe /></ContentProvider>;
+    const { rerender } = render(view(false));
+    act(() => subscriptions.get('cmsPages').onNext([{ id: 'home', path: '/', visible: true, sections: [], showNow: true }]));
+    expect(subscriptions.has('cmsSchedule')).toBe(false);
+    act(() => subscriptions.get('cmsPages').onNext([{ id: 'home', path: '/', visible: true, sections: [] }]));
+    rerender(view(true));
+    expect(subscriptions.has('cmsSchedule')).toBe(false);
+  });
+
   it('adds new route streams once, keeps them on return, and receives a publish without a reload', () => {
     const view = (pathname) => <ContentProvider pathname={pathname} publicTools={false}><Probe /></ContentProvider>;
     const { rerender, unmount } = render(view('/'));
