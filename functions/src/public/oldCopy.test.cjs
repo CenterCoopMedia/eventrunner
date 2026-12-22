@@ -14,11 +14,11 @@ const shell = (stamp = `<meta name="eventrunner-copy" content="${BUILT}">`) =>
   `<!doctype html><html lang="en"><head><title>Event site</title>${stamp}</head><body></body></html>`;
 
 /** `settingsAt` gives every settings document that server write time. */
-function site({ settingsAt = BEFORE, publish = { finishedAt: BEFORE }, speakerAt = BEFORE, failing = false } = {}) {
+function site({ settingsAt = BEFORE, publishAt = BEFORE, resumedAt = BEFORE, speakerAt = BEFORE, failing = false } = {}) {
   const db = makeFakeDb({
     'config/event': { name: 'Example Summit' },
-    'cmsPublishQueue/older': { status: 'done', requestedAt: new Date('2026-12-01T00:00:00Z'), finishedAt: BEFORE },
-    'cmsPublishQueue/newest': { status: 'done', requestedAt: BEFORE, ...publish },
+    'cmsPublishQueue/older': { status: 'done', requestedAt: new Date('2026-12-01T00:00:00Z'), updatedAt: resumedAt },
+    'cmsPublishQueue/newest': { status: 'done', requestedAt: BEFORE, updatedAt: publishAt },
     'speakers_public/rae': { displayName: 'Rae Okonkwo', updatedAt: speakerAt },
   });
   const getAll = db.getAll.bind(db);
@@ -37,14 +37,14 @@ test('a copy newer than every public change has no mark', async () => {
   assert.equal(await read(), null);
 });
 
-test('a later publish, publish in progress or speaker change marks the content', async () => {
-  assert.equal(await read({ publish: { finishedAt: AFTER } }), 'content');
-  assert.equal(await read({ publish: { finishedAt: undefined, status: 'running', updatedAt: AFTER } }), 'content');
+test('a later publish, resumed older publish or speaker change marks the content', async () => {
+  assert.equal(await read({ publishAt: AFTER }), 'content');
+  assert.equal(await read({ resumedAt: AFTER }), 'content');
   assert.equal(await read({ speakerAt: AFTER }), 'content');
 });
 
 test('a later settings change marks the settings, whatever else changed', async () => {
-  assert.equal(await read({ settingsAt: AFTER, publish: { finishedAt: AFTER } }), 'settings');
+  assert.equal(await read({ settingsAt: AFTER, publishAt: AFTER }), 'settings');
 });
 
 test('no stamp, or a failed read, leaves the page without a mark', async () => {

@@ -31,16 +31,15 @@ async function readOldCopy({ db, template, log = console }) {
   const copiedAt = Date.parse(template.match(COPY_STAMP_RE)?.[1] ?? '');
   if (!Number.isFinite(copiedAt)) return null;
   try {
-    const newest = (name, field) => db.collection(name).orderBy(field, 'desc').limit(1).get();
+    // By last write, not by request: a resumed publish finishes after newer ones.
+    const newest = (name) => db.collection(name).orderBy('updatedAt', 'desc').limit(1).get();
     const [settings, publishes, speakers] = await Promise.all([
       db.getAll(...COPIED_SETTINGS.map((id) => db.collection('config').doc(id))),
-      newest('cmsPublishQueue', 'requestedAt'),
-      newest('speakers_public', 'updatedAt'),
+      newest('cmsPublishQueue'),
+      newest('speakers_public'),
     ]);
     if (settings.some((snap) => snap.exists && toMillis(snap.updateTime) > copiedAt)) return 'settings';
-    const publish = publishes.docs[0]?.data();
-    const changes = [publish?.finishedAt ?? publish?.updatedAt, speakers.docs[0]?.data().updatedAt];
-    return changes.some((at) => toMillis(at) > copiedAt) ? 'content' : null;
+    return [publishes, speakers].some(({ docs }) => toMillis(docs[0]?.data().updatedAt) > copiedAt) ? 'content' : null;
   } catch (err) {
     log.error('could not compare the built-in copy with the site', err);
     return null;
