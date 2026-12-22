@@ -1,7 +1,7 @@
 // Undo after a settings save that is live at once, and the question before a
 // published speaker leaves the site (#1815), against the real functions and
 // Firestore. Takes the review pictures at desktop and phone width.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
 
 const EVIDENCE = 'test-results/admin-visual-evidence';

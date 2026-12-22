@@ -3,7 +3,7 @@
 // spec checks what a visitor receives from the emulators.
 import http from 'node:http';
 import { gunzipSync } from 'node:zlib';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { FUNCTIONS_ORIGIN, adminAuth, adminDb, adminIdToken, ensureUser, idTokenFor } from './helpers.mjs';
 
 const LIGHT_VIEW = `${FUNCTIONS_ORIGIN}/lightView`;

@@ -3,7 +3,7 @@
 // holds the price's place, so the live catalog answer must not move the page.
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { APP_BASE_URL, adminDb } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });

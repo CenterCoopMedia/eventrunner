@@ -2,8 +2,11 @@
 // real functions and Firestore: repeated, simultaneous and outdated presses
 // each leave one correct result. Also measures layout shift and takes the
 // review pictures at desktop and phone width.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
+
+// Slow-network checks run on the built bundle, as visitors get the app.
+test.use({ bundled: true });
 
 const EVIDENCE = 'test-results/admin-visual-evidence';
 const stamp = `undo-${Date.now()}`;
