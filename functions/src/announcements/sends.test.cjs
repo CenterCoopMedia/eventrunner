@@ -794,6 +794,26 @@ for (const backend of backends) {
     ]));
   });
 
+  t('every unsubscribe page carries its own strict policy and refuses to be framed', async () => {
+    const h = await harness({ backend });
+    await previewAndSend(h);
+    const link = new URL(h.mail.find((mail) => mail.to === 'ben@example.org').headers['List-Unsubscribe'].slice(1, -1));
+    const query = Object.fromEntries(link.searchParams);
+    const answers = [
+      [200, { method: 'GET', query }], [200, { method: 'POST', query }],
+      [400, { method: 'GET' }], [405, { method: 'PUT' }],
+    ];
+    for (const [status, options] of answers) {
+      const res = await call(h.unsubscribe, { ...options, token: null });
+      assert.equal(res.status, status);
+      // Hosting replaces the header on a 200 answer, so the page holds the policy too.
+      const policy = /<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(res.body)?.[1];
+      assert.equal(policy, "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'");
+      assert.equal(res.headers['content-security-policy'], `${policy}; frame-ancestors 'none'`);
+      assert.equal(res.headers['x-frame-options'], 'DENY');
+    }
+  });
+
   t('a one-click unsubscribe is recorded and every later send leaves the address out', async () => {
     const h = await harness({ backend });
     await previewAndSend(h);
