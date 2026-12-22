@@ -24,7 +24,7 @@ import { Notice, Panel, SelectField, primaryButtonClass, secondaryButtonClass } 
 const DESIGNS = [
   { value: 'color', name: 'Color header', summary: 'The title on a band of your brand color.' },
   { value: 'picture', name: 'Picture header', summary: 'A picture above the title. An email with no picture uses the color header.' },
-  { value: 'ticket', name: 'Ticket card', summary: 'The details on a white card, on a page tinted with your color.' },
+  { value: 'ticket', name: 'Detail card', summary: 'The details on a white card, on a page tinted with your color.' },
 ];
 const SAMPLES = {
   signup: 'Event sign-up', order: 'Ticket order', announcement: 'Announcement', code: 'Sign-in code',

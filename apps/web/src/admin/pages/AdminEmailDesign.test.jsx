@@ -44,12 +44,12 @@ describe('Email design', () => {
     expect(previews()).toEqual([{ action: 'preview', design: null, sample: 'signup', language: 'en' }]);
     expect(screen.getByRole('button', { name: 'Save design' })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Ticket card' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Detail card' }));
     expect(await screen.findByText('signup ticket')).toBeInTheDocument();
     expect(saves()).toEqual([]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Save design' }));
-    expect(await screen.findByText('Your emails use this design: Ticket card.')).toBeInTheDocument();
+    expect(await screen.findByText('Your emails use this design: Detail card.')).toBeInTheDocument();
     // Empty: the server refuses this save when somebody saved a design meanwhile.
     expect(saves()).toEqual([{ email: { design: 'ticket' }, expected: {} }]);
     expect(screen.getByRole('button', { name: 'Save design' })).toBeDisabled();
@@ -103,7 +103,7 @@ describe('Email design', () => {
     call.mockRejectedValueOnce(new AdminApiError({ code: 'unconfirmed', status: 0, message: 'No answer.' }));
     fireEvent.click(button);
     await screen.findByText('No answer.');
-    fireEvent.click(screen.getByRole('radio', { name: 'Ticket card' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Detail card' }));
     await screen.findByText('signup ticket');
     fireEvent.click(button);
     await waitFor(() => expect(tests()).toHaveLength(2));

@@ -21,7 +21,7 @@ test.describe.serial('Email design', () => {
     const email = page.frameLocator('iframe[title="Email preview"]');
     await expect(email.getByRole('heading', { level: 1 })).toHaveCount(0);
 
-    await page.getByRole('radio', { name: 'Ticket card' }).check();
+    await page.getByRole('radio', { name: 'Detail card' }).check();
     await expect(email.getByRole('heading', { level: 1, name: 'Thank you for your order' })).toBeVisible();
 
     const since = mailFileSize();
@@ -33,11 +33,11 @@ test.describe.serial('Email design', () => {
     expect((await choice().get()).exists).toBe(false);
 
     await page.getByRole('button', { name: 'Save design' }).click();
-    await expect(page.getByText('Your emails use this design: Ticket card.')).toBeVisible();
+    await expect(page.getByText('Your emails use this design: Detail card.')).toBeVisible();
     expect((await choice().get()).data().design).toBe('ticket');
     expect(taggedMailSince(since, ADMIN_EMAIL, 'email.design_test')).toHaveLength(1);
 
     await page.reload();
-    await expect(page.getByRole('radio', { name: 'Ticket card' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Detail card' })).toBeChecked();
   });
 });

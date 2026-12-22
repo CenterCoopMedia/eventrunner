@@ -160,7 +160,7 @@ Choose how the emails from your site look. Pick one of three designs by its pict
 
 - **Color header** puts the title on a band of your brand color.
 - **Picture header** puts a picture above the title. An email with no picture uses the color header.
-- **Ticket card** puts the details on a white card, on a page tinted with your color.
+- **Detail card** puts the details on a white card, on a page tinted with your color.
 
 Everyone on the event team can use this screen. **Announcements** has a link to it. The emails take the colors, the fonts and the logo of your site, and change when the site changes. The words stay the same, including any wording you saved before. A sign-in code email stays short and takes only the logo and the colors.
 
