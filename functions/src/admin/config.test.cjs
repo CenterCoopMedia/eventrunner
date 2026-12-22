@@ -1742,6 +1742,18 @@ test('a preset theme save after another editor changed the preset is no colors c
   assert.deepEqual(written.colors, resolveLegacyColors({ preset: 'atlas' }));
 });
 
+test('a theme Undo keeps a field another editor changed since, and answers with what is stored', async () => {
+  const before = { preset: 'zine', colors: {}, texture: 'flat', logoAlt: 'Before' };
+  const published = { ...before, texture: 'paper' };
+  const deps = makeDeps({ 'config/theme': { ...published, colors: resolveLegacyColors({ preset: 'zine' }), logoAlt: 'Theirs', updatedBy: 'other@x.org' } });
+  const res = makeRes();
+  await createUpdateThemeHandler(deps)(makeReq({ theme: before, expected: published }), res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.saved, { ...before, logoAlt: 'Theirs', colors: resolveLegacyColors({ preset: 'zine' }) });
+  const { updatedAt: _at, updatedBy: _by, ...stored } = deps.db.docs.get('config/theme');
+  assert.deepEqual(stored, res.body.saved);
+});
+
 // ------------------------------------------- the coming-soon page (#1825)
 
 test('a staff caller saves the coming-soon page, and its message is stored sanitized', async () => {

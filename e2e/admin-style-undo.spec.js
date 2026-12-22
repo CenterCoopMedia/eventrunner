@@ -39,7 +39,9 @@ test('the server applies a style Undo once and never over a later change to the 
 
   // A later change to another field stays when the Undo goes through.
   expect((await save(style({ logoAlt: 'Later', headlineAccentWords: 'Theirs' }), later)).status).toBe(200);
-  expect((await save(opened, later)).status).toBe(200);
+  const undo = await save(opened, later);
+  expect(undo.status).toBe(200);
+  expect(undo.body.saved).toMatchObject({ logoAlt: 'Before', headlineAccentWords: 'Theirs' });
   expect(await stored()).toMatchObject({ logoAlt: 'Before', headlineAccentWords: 'Theirs' });
 });
 

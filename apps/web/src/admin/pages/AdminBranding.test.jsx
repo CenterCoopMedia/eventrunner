@@ -1360,7 +1360,9 @@ describe('publishing the theme', () => {
 
   it('puts the earlier theme back with Undo, checked against the published one', async () => {
     await renderBranding(PRESET_THEME);
-    fetch.mockResolvedValue(okResponse({ docPath: 'config/theme' }));
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    // Someone else changed the logo description after the publish.
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme', saved: { ...PRESET_THEME, logoAlt: 'Theirs' } }));
     fireEvent.change(getByLabelText('Main brand color'), { target: { value: hex('00aa55') } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
     const undo = await screen.findByRole('button', { name: 'Undo publish' });
@@ -1371,6 +1373,7 @@ describe('publishing the theme', () => {
     const [publish, back] = fetch.mock.calls.map(([, init]) => JSON.parse(init.body));
     expect(back).toEqual({ theme: PRESET_THEME, expected: publish.theme });
     expect(getByLabelText('Main brand color')).toHaveValue(hex('1a3a6e'));
+    expect(getByLabelText('Logo description')).toHaveValue('Theirs');
     expect(screen.getByText('Live')).toBeInTheDocument();
   });
 

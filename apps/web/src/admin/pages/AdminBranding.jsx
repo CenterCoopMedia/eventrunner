@@ -875,17 +875,19 @@ export default function AdminBranding() {
   // after the publish, and keeps their changes to other fields.
   async function undoPublish({ sent, sentForm, prior }) {
     const previous = latest.current.storedTheme;
+    let saved;
     setUndoing(true);
     setOutcome((current) => (current ? { ...current, pressed: true } : current));
     try {
-      await call('updateTheme', { theme: prior, expected: sent });
+      ({ saved } = await call('updateTheme', { theme: prior, expected: sent }));
     } finally {
       setUndoing(false);
     }
-    adoptTheme(prior);
+    // The stored theme: the earlier one, with any field someone else changed since.
+    adoptTheme(saved);
     // An edit typed while the Undo ran stays on screen.
     if (latest.current.form !== sentForm) return;
-    setPublished({ previous, doc: toThemeDoc(reseedFromTheme(prior)) });
+    setPublished({ previous, doc: toThemeDoc(reseedFromTheme(saved)) });
   }
 
   // Theme fields only: the homepage image editor on this page keeps its own
