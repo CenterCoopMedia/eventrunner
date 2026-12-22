@@ -54,10 +54,10 @@ const { rateBucketHash } = require('../auth/challenges.cjs');
 const { internals: { page, sendPage } } = require('../announcements/suppression.cjs');
 const { SMALL_EVENTS_COLLECTION, smallEventSlugError, smallEventSignupState } = require('shared/smallEvent');
 const { EVENT_PRIVATE } = require('./meeting.cjs');
-const { CANCEL_PATH, cancelUrl, eventTokens, icsAttachment } = require('./eventEmail.cjs');
+const { CANCEL_PATH, newsKey, sendEventEmail } = require('./eventEmail.cjs');
+const { TOTALS } = require('./noticeChoice.cjs');
 
 const SIGNUPS = 'event_signups';
-const TOTALS = 'event_signup_totals';
 const RATE_LIMITS = 'event_signup_rate_limits';
 const MAX_NAME_LENGTH = 120;
 // A newsroom or a class can sign up from one network, so that limit is
@@ -101,6 +101,15 @@ function readSignupRequest(body) {
   return { ok: true, eventId: source.eventId, name, email, submissionKey: source.submissionKey };
 }
 
+/**
+ * What the person was last told, and the key of the next email about the
+ * event. The key is random and changes with each result, so news that goes
+ * back and forth is sent each time, and one piece of news is sent once.
+ */
+function freshNews(told, noticeTries = 0) {
+  return { told, noticeKey: crypto.randomBytes(16).toString('hex'), noticeTries };
+}
+
 /** Take a place, or find the one this address already holds. */
 async function storeSignup({ db, request, ipHash, nowMs }) {
   const { eventId, name, email, submissionKey } = request;
@@ -108,16 +117,20 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
   const refs = {
     features: db.collection('config').doc('features'),
     event: db.collection(SMALL_EVENTS_COLLECTION).doc(eventId),
+    // In the transaction, so a new link either is in `told` or finds the
+    // sign-up already there (events/notices.cjs).
+    meeting: db.collection(EVENT_PRIVATE).doc(eventId),
     signup: db.collection(SIGNUPS).doc(signupId),
     total: db.collection(TOTALS).doc(eventId),
     network: db.collection(RATE_LIMITS).doc(`network-${ipHash}`),
     address: db.collection(RATE_LIMITS).doc(`address-${sha256(`${eventId}\n${rateBucketHash(email)}`)}`),
   };
   return db.runTransaction(async (tx) => {
-    const [features, event, signup, total, network, address] = await Promise.all(Object.values(refs).map((ref) => tx.get(ref)));
+    const [features, event, meetingSnap, signup, total, network, address] = await Promise.all(Object.values(refs).map((ref) => tx.get(ref)));
     const stored = signup.exists ? signup.data() : null;
     const registered = stored?.status === 'registered';
-    const found = (record) => ({ outcome: 'registered', signupId, signup: record, event: event.data() });
+    const meeting = meetingSnap.exists ? meetingSnap.data() : null;
+    const found = (record) => ({ outcome: 'registered', signupId, signup: record, event: event.data(), meeting });
     const submissions = stored?.submissions ?? [];
 
     const windows = [[refs.network, readWindow(network, NETWORK_LIMIT, nowMs)], [refs.address, readWindow(address, ADDRESS_LIMIT, nowMs)]];
@@ -147,6 +160,7 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
       cancelToken: crypto.randomBytes(32).toString('hex'),
       registeredAt: at,
       cancelledAt: null,
+      ...freshNews(newsKey(event.data(), meeting, nowMs)),
     };
     tx.set(refs.signup, record);
     if (!registered) tx.set(refs.total, { registered: count + 1 });
@@ -175,45 +189,15 @@ function tokenMatches(signup, token) {
 }
 
 /** @returns {Promise<boolean>} whether the provider accepted the email */
-async function sendConfirmation({ db, sendEmail, canAttach, getConfig, result, request, nowMs, log }) {
-  const { outcome, signupId, signup, event } = result;
+async function sendConfirmation({ sendEmail, canAttach, getConfig, result, request, nowMs, log }) {
+  const { outcome, signupId, signup, event, meeting } = result;
   try {
-    const { renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
-    const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
-    const { getDefaultTemplate } = require('../email/templates.cjs');
-    const { transactionalStream } = require('../email/stream.cjs');
-    const config = await getConfig();
-    const channel = transactionalStream(config);
-    const cancel = cancelUrl(config, signupId, signup.cancelToken);
-    if (!channel.ok || !cancel) {
-      log.error('event sign-up email cannot be sent', { reason: channel.ok ? 'no-site-url' : 'transactional-stream' });
-      return false;
-    }
-    const meetingSnap = await db.collection(EVENT_PRIVATE).doc(signup.eventId).get();
-    const about = {
-      config, eventId: signup.eventId, event, language: attendeeLanguage(null, config?.event),
-      meeting: meetingSnap.exists ? meetingSnap.data() : null,
-    };
-    const template = getDefaultTemplate('event.signup_confirmation');
-    const rendered = renderAttendeeTemplate({
-      template, override: null, config, language: about.language, now: () => new Date(nowMs),
-      tokenValues: { ...eventTokens(about), cancel_url: cancel },
-    });
-    const sent = await sendEmail({
-      to: signup.email,
-      subject: rendered.subject,
-      html: rendered.html,
-      text: rendered.text,
-      tag: template.id,
-      source: 'event-signup',
+    const sent = await sendEventEmail({ sendEmail, canAttach, config: await getConfig(), log }, {
+      templateId: 'event.signup_confirmation',
       // "Full" has a key of its own, so its email cannot stand in for the
       // confirmation when the same request is accepted later.
       onceKey: `event-signup:${signupId}:${outcome === 'full' ? 'full:' : ''}${request.submissionKey}`,
-      storeRendered: rendered.storeRendered,
-      hasLegalFooterHtml: rendered.hasLegalFooterHtml,
-      hasLegalFooterText: rendered.hasLegalFooterText,
-      ...(canAttach ? { attachments: [icsAttachment({ ...about, now: new Date(nowMs) })] } : {}),
-      ...(channel.stream ? { messageStream: channel.stream } : {}),
+      signupId, signup, event, meeting, nowMs,
     }, { reportPreviousFailure: true });
     // `accepted` is false while an earlier call with this key still waits for
     // the provider, which can refuse the message.
@@ -252,7 +236,7 @@ function createSubmitEventSignupHandler({
       return sendError(res, 500, 'internal', 'You are not signed up yet. Try again.');
     }
     const sending = result.signup
-      ? sendConfirmation({ db, sendEmail, canAttach, getConfig, result, request, nowMs, log }) : false;
+      ? sendConfirmation({ sendEmail, canAttach, getConfig, result, request, nowMs, log }) : false;
     if (result.outcome !== 'registered') {
       if (result.outcome === 'full') await wait(FULL_ANSWER_MS);
       sendError(res, ...REFUSALS[result.outcome]);
@@ -366,6 +350,7 @@ module.exports = {
   get handlers() { return buildHandlers(); },
   SIGNUPS,
   TOTALS,
+  freshNews,
   createSubmitEventSignupHandler,
   createGetEventSignupStatusHandler,
   createCancelEventSignupHandler,

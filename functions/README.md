@@ -152,6 +152,15 @@ ADR 0006 and issue #518. `src/reminders/` holds two exports. The rules every sch
   `approve` needs both, and refuses when either changed since the preview. `disable` turns the
   schedule off. Every write checks the historical-demo policy first and writes an
   `admin_logs` row. A settings change while the schedule is on pauses it.
+- `onEventPublished` and `onEventMeetingSaved`: Firestore triggers on `cmsEvents/{eventId}` and
+  `event_private/{eventId}`. When the time, the place or the meeting link changed, or the event was
+  cancelled, they email the people signed up. The `events` branch of `runScheduledReminders` runs the
+  same pass (`src/events/notices.cjs`) for every event ahead: a reminder one day before, one more
+  one to two hours before, and any change that a trigger did not finish. Each sign-up stores the
+  last news its holder got (`event_signups.told`), so a pass finds only the people who are behind.
+  It does nothing while the `events` feature is off or on a historical demo. `cmsPublish` and
+  `saveEventMeeting` need `emailSignups` (true or false) for such a change while people are signed
+  up, and answer 409 `signup-email-choice` with the count without it.
 - `runScheduledReminders`: `onSchedule` every 60 minutes, no retry. It reads
   `reminder_schedules/speakers`, works out the due window with `shared/reminderSchedule`, and
   sends through `src/speakers/reminderCore.cjs`, the staff send path. The batch id is fixed per

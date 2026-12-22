@@ -77,3 +77,30 @@ test('a save needs staff, an event that exists and a safe link', async () => {
   ]) assert.equal((await save(db, body)).statusCode, 400, JSON.stringify(body));
   assert.equal(db.read('event_private', 'webinar'), undefined);
 });
+
+test('a new link asks about the email when people are signed up, and stores the answer', async () => {
+  const live = { title: 'Webinar', format: 'online', endsAt: '2028-01-01T00:00:00.000Z' };
+  const db = eventDb({ 'cmsEvents/webinar': live, 'event_signup_totals/webinar': { registered: 24 } });
+  const asked = await save(db, { joinUrl: LINK });
+  assert.deepEqual([asked.statusCode, asked.body.error.code, asked.body.error.signups], [409, 'signup-email-choice', [{ eventId: 'webinar', count: 24 }]]);
+  assert.match(asked.body.error.message, /^24 people signed up for Webinar\./);
+  assert.equal(db.read('event_private', 'webinar'), undefined);
+  assert.equal((await save(db, { joinUrl: LINK, emailSignups: 'no' })).statusCode, 400);
+
+  const { revision } = (await save(db, { joinUrl: LINK, emailSignups: false })).body;
+  assert.equal(db.read('event_private', 'webinar').quietLink, true);
+  await db.collection('event_private').doc('webinar').update({ quietEvent: 'cancelled' });
+  const notes = await save(db, { joinUrl: LINK, joinNotes: 'Passcode 9', expectedRevision: revision });
+  assert.equal(notes.statusCode, 200, 'notes are text, so they send nothing and ask nothing');
+  assert.deepEqual([db.read('event_private', 'webinar').quietLink, db.read('event_private', 'webinar').quietEvent], [true, 'cancelled']);
+  await save(db, { joinUrl: `${LINK}2`, expectedRevision: notes.body.revision, emailSignups: true });
+  assert.equal(db.read('event_private', 'webinar').quietLink, false);
+});
+
+test('a link that nobody gets an email about needs no answer', async () => {
+  const live = { title: 'Webinar', format: 'online', endsAt: '2028-01-01T00:00:00.000Z' };
+  for (const [event, registered] of [[live, 0], [{ ...live, cancelled: true }, 3], [{ ...live, format: 'in_person' }, 3], [{ ...live, endsAt: '2020-01-01T00:00:00.000Z' }, 3]]) {
+    const db = eventDb({ 'cmsEvents/webinar': event, 'event_signup_totals/webinar': { registered } });
+    assert.equal((await save(db, { joinUrl: LINK })).statusCode, 200);
+  }
+});

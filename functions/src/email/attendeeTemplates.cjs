@@ -24,6 +24,26 @@ function changeNotice(subject, lead) {
   });
 }
 
+/** The Spanish form of ./templates/eventNotice.cjs. */
+function eventNotice(subject, lead, cancel) {
+  return spanish({
+    subject,
+    html: [
+      `<p>${lead.replace('{{event_title}}', '<a href="{{event_url}}">{{event_title}}</a>')}</p>`,
+      '<p><strong>Cuándo:</strong> {{event_when}}{{#if event_where}}<br><strong>Dónde:</strong> {{event_where}}{{/if}}</p>',
+      '{{#if join_url}}<p><a href="{{join_url}}">Participa en línea</a></p><p>Si el enlace no funciona, copia esta dirección en tu navegador:<br>{{join_url}}</p>{{/if}}',
+      '{{#if join_notes}}<p style="white-space:pre-line;">{{join_notes}}</p>{{/if}}',
+      `<p>${cancel} <a href="{{cancel_url}}">cancela esta inscripción</a>.</p>`,
+    ],
+    text: [
+      lead, '',
+      'Cuándo: {{event_when}}{{#if event_where}}\nDónde: {{event_where}}{{/if}}',
+      'Página del evento: {{event_url}}', '',
+      `{{#if join_url}}Participa en línea: {{join_url}}\n\n{{/if}}{{#if join_notes}}{{join_notes}}\n\n{{/if}}${cancel} cancela esta inscripción: {{cancel_url}}`,
+    ],
+  });
+}
+
 const SPANISH = {
   'announcement.email': spanish({
     subject: '{{announcement_subject}}',
@@ -204,20 +224,18 @@ const SPANISH = {
       'Consulta tus entradas: {{cta_url}}',
     ],
   }),
-  'event.signup_confirmation': spanish({
-    subject: 'Tienes tu lugar: {{event_title}}',
+  'event.signup_confirmation': eventNotice('Tienes tu lugar: {{event_title}}', 'Tienes tu lugar en {{event_title}}.', 'Si no puedes asistir, o si no te inscribiste,'),
+  'event.reminder': eventNotice('Recordatorio: {{event_title}}', '{{event_title}} empieza {{event_start}}.', 'Si no puedes asistir,'),
+  'event.changed': eventNotice('Cambios: {{event_title}}', 'Cambiaron los datos de {{event_title}}. Este correo tiene los actuales, y el archivo de calendario reemplaza al anterior.', 'Si ya no puedes asistir,'),
+  'event.cancelled': spanish({
+    subject: 'Cancelado: {{event_title}}',
     html: [
-      '<p>Tienes tu lugar en <a href="{{event_url}}">{{event_title}}</a>.</p>',
-      '<p><strong>Cuándo:</strong> {{event_when}}{{#if event_where}}<br><strong>Dónde:</strong> {{event_where}}{{/if}}</p>',
-      '{{#if join_url}}<p><a href="{{join_url}}">Participa en línea</a></p><p>Si el enlace no funciona, copia esta dirección en tu navegador:<br>{{join_url}}</p>{{/if}}',
-      '{{#if join_notes}}<p style="white-space:pre-line;">{{join_notes}}</p>{{/if}}',
-      '<p>Si no puedes asistir, o si no te inscribiste, <a href="{{cancel_url}}">cancela esta inscripción</a>.</p>',
+      '<p>Se canceló {{event_title}}. Estaba previsto para el {{event_when}}.</p>',
+      '<p>No tienes que hacer nada. Responde a este correo si tienes alguna pregunta.</p>',
     ],
     text: [
-      'Tienes tu lugar en {{event_title}}.', '',
-      'Cuándo: {{event_when}}{{#if event_where}}\nDónde: {{event_where}}{{/if}}',
-      'Página del evento: {{event_url}}', '',
-      '{{#if join_url}}Participa en línea: {{join_url}}\n\n{{/if}}{{#if join_notes}}{{join_notes}}\n\n{{/if}}Si no puedes asistir, o si no te inscribiste, cancela esta inscripción: {{cancel_url}}',
+      'Se canceló {{event_title}}. Estaba previsto para el {{event_when}}.', '',
+      'No tienes que hacer nada. Responde a este correo si tienes alguna pregunta.',
     ],
   }),
   'changeRequest.received': changeNotice('Recibimos tu solicitud de cambio para {{event_name}}', 'Recibimos tu solicitud de cambio. El equipo del evento la revisará.'),
