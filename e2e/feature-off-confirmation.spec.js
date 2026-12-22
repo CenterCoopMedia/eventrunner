@@ -4,8 +4,11 @@
 // follow the system color scheme, so there is no dark run. Each run closes the dialog with
 // Go back, so no feature changes for other specs. The public schedule is on
 // in every new site (init-event), and no spec turns it off.
-import { test, expect } from './fixtures.mjs';
+import { editAsAgent, test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, signIn } from './helpers.mjs';
+
+// Slow-network checks run on the built bundle, as visitors get the app.
+test.use({ bundled: true });
 
 function watchShift() {
   globalThis.__shift = { load: 0, input: 0 };
@@ -34,6 +37,7 @@ const EVIDENCE = 'test-results/admin-visual-evidence';
 
 for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]]) {
   test(`turning a feature off asks first without moving the page at ${name} width`, async ({ page, context }) => {
+    await editAsAgent(context);
     test.setTimeout(200_000);
     await page.setViewportSize(viewport);
     await signIn(page, ADMIN_EMAIL);

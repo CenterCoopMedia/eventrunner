@@ -22,6 +22,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isPubliclyVisibleSpeaker } from 'shared/speaker';
+import { serveBundle } from './bundle.mjs';
 import { adminDb } from './helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -58,6 +59,14 @@ function run(script, args) {
 }
 
 export default async function globalSetup() {
+  await seed();
+  // The text-settings and console-only runs have no bundled spec.
+  if (process.env.PLAYWRIGHT_TEXT_SETTINGS === 'true' || process.env.PLAYWRIGHT_CONSOLE_ONLY === 'true') return undefined;
+  return serveBundle();
+}
+
+/** Seeds the emulators and writes the first-paint snapshot; e2e/build-bundle.mjs runs it too. */
+export async function seed() {
   if (!process.env.FIRESTORE_EMULATOR_HOST) {
     throw new Error(
       'FIRESTORE_EMULATOR_HOST is not set — the e2e suite must run inside ' +

@@ -1,6 +1,8 @@
 // Shared test fixtures for every e2e spec (#2118). Specs import `test` and
 // `expect` from here instead of '@playwright/test'.
 //
+// Cleaning up what a spec file leaves behind:
+//
 // Specs in one shard share one emulator suite, so a document one spec file
 // leaves behind is there for every later file. When the first test of a new
 // file starts, this removes what the previous file left in two kinds of
@@ -49,6 +51,13 @@ async function removeLeftovers(file, atEnd) {
   if (counters) console.log(`[e2e-state] ${file} left ${counters} rate-limit documents; removed`);
 }
 
+// On the built bundle, an automated browser opens editors read-only, as
+// production does for agents (#1974). A spec that edits takes the hold the
+// way production lets an agent: the session flag (apps/web/src/admin/agentBrowser.js).
+export async function editAsAgent(context) {
+  await context.addInitScript(() => sessionStorage.setItem('eventrunner:agent-edit', '1'));
+}
+
 // The fragment-landing run uses no emulator.
 const emulated = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 
@@ -67,6 +76,10 @@ function readState(testInfo) {
 }
 
 export const test = base.extend({
+  // `test.use({ bundled: true })` runs a spec against the built bundle,
+  // served by global setup (e2e/bundle.mjs), instead of the dev server.
+  bundled: [false, { option: true }],
+  baseURL: async ({ baseURL, bundled }, use) => use(bundled ? process.env.E2E_BUNDLE_URL : baseURL),
   // Playwright reads a fixture's dependencies from its first parameter.
   // eslint-disable-next-line no-empty-pattern
   leftoverState: [async ({}, use, testInfo) => {

@@ -501,10 +501,59 @@ jobs:
       - name: Run rules tests
         run: npm run test:rules
 
+  e2e-bundle:
+    name: E2E bundle
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true' && needs.changes.outputs.e2eConsoleOnly != 'true'
+    runs-on: ubuntu-latest
+    # The slow-network specs run on the built app (e2e/bundle.mjs). It is
+    # built once here, from the same seed as every shard, with the emulator
+    # ports the shards pin (the same values as the e2e job's env below).
+    env:
+      AUTH_EMULATOR_PORT: "9099"
+      FIRESTORE_EMULATOR_PORT: "8080"
+      STORAGE_EMULATOR_PORT: "9199"
+      FUNCTIONS_EMULATOR_PORT: "5001"
+      APP_PORT: "5173"
+      BUNDLE_PORT: "4173"
+      E2E_BUNDLE_DIR: ${{ runner.temp }}/e2e-bundle
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.23.5"
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Pack shared into functions vendor
+        run: npm run prepare:functions
+      - name: Install dependencies
+        timeout-minutes: 5
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: npm ci
+      - name: Cache Firebase emulators
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: firebase-emulators-${{ runner.os }}-
+      - name: Seed the emulators and build the bundle
+        run: bash scripts/dev/build-e2e-bundle.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: e2e-bundle
+          path: ${{ runner.temp }}/e2e-bundle
+          if-no-files-found: error
+          retention-days: 1
+
   e2e:
     name: ${{ needs.changes.outputs.e2eConsoleOnly == 'true' && 'Console E2E on emulators' || format('E2E on emulators (shard {0} of 4)', matrix.shard) }}
-    needs: changes
-    if: needs.changes.outputs.e2e == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
+    needs: [changes, e2e-bundle]
+    # A failed bundle skips the shards, and the gate then fails the selected e2e tier.
+    if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true' && (needs.changes.outputs.e2eConsoleOnly == 'true' || needs.e2e-bundle.result == 'success') }}
     # The pinned Playwright WebKit build supports Ubuntu 24.04.
     runs-on: ${{ matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     # Full e2e uses four runners, each with its own emulator suite and its
@@ -520,6 +569,15 @@ jobs:
       CHROME_DEVEL_SANDBOX: /opt/eventrunner-chromium-sandbox
       PLAYWRIGHT_CONSOLE_ONLY: ${{ needs.changes.outputs.e2eConsoleOnly }}
       PLAYWRIGHT_SHARD: ${{ needs.changes.outputs.e2eConsoleOnly != 'true' && format('{0}/4', matrix.shard) || '' }}
+      # The e2e-bundle job's ports and bundle; global setup checks that the
+      # bundle was built from this shard's seed before it serves it.
+      AUTH_EMULATOR_PORT: "9099"
+      FIRESTORE_EMULATOR_PORT: "8080"
+      STORAGE_EMULATOR_PORT: "9199"
+      FUNCTIONS_EMULATOR_PORT: "5001"
+      APP_PORT: "5173"
+      BUNDLE_PORT: "4173"
+      E2E_BUNDLE_DIR: ${{ runner.temp }}/e2e-bundle
     # Credential-free (issue #38): Playwright drives the real app
     # against the full emulator suite (auth, firestore, storage, functions)
     # with the console email provider and manual ticketing — no secrets, no
@@ -565,6 +623,12 @@ jobs:
           path: ~/.cache/firebase/emulators
           key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: firebase-emulators-${{ runner.os }}-
+      - name: Download the e2e bundle
+        if: needs.changes.outputs.e2eConsoleOnly != 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: e2e-bundle
+          path: ${{ runner.temp }}/e2e-bundle
       - name: Install the pinned Chromium sandbox helper
         timeout-minutes: 2
         id: chromium_sandbox
