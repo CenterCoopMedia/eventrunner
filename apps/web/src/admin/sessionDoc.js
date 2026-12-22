@@ -1,10 +1,11 @@
+import { compareStartTimes } from 'shared/time';
 import { formatDayDate, formatDayHours } from '../lib/eventTime.js';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import { lockEditorialId } from './editorialId.js';
 import { recordStateOf } from './recordState.js';
 
 const byTimeAndTitle = (a, b) =>
-  String(a.current.startTime ?? '').localeCompare(String(b.current.startTime ?? ''))
+  compareStartTimes(a.current, b.current)
   || String(a.current.title ?? '').localeCompare(String(b.current.title ?? ''))
   || a.id.localeCompare(b.id);
 

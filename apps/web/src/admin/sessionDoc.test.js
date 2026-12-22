@@ -31,6 +31,16 @@ describe('session document helpers', () => {
     expect(groups[0].rows[0].state.id).toBe('dirty');
   });
 
+  it('orders older clock shapes by the time, not the text', () => {
+    const live = [
+      { id: 'one', dayId: 'day-1', startTime: '1:00 PM', title: 'One' },
+      { id: 'ten', dayId: 'day-1', startTime: '10:00', title: 'Ten' },
+      { id: 'nine', dayId: 'day-1', startTime: '9:00 AM', title: 'Nine' },
+      { id: 'unset', dayId: 'day-1', title: 'Unset' },
+    ];
+    expect(mergeSessionRevisions(live, [], [{ id: 'day-1' }])[0].rows.map((row) => row.id)).toEqual(['unset', 'nine', 'ten', 'one']);
+  });
+
   it('never renders a day id as its heading: date, then position, before the id', () => {
     // #248: "Day one" came from a real label, but day-2 and day-3 fell back
     // to their raw document ids the moment a day carried no label. A

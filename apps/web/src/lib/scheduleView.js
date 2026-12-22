@@ -20,7 +20,7 @@
 // with indexOf and nothing else.
 import { sessionRoom } from 'shared/venue';
 import { parentFinder } from './scheduleGrid.js';
-import { clock24 } from './sessionTime.js';
+import { clock24, compareStartTimes } from './sessionTime.js';
 
 /** Lower-case, or ''. */
 function fold(value) {
@@ -275,7 +275,7 @@ export function sortEntries(entries, sort, countsById = null) {
   return list.sort(
     (a, b) =>
       countOf(b) - countOf(a) ||
-      String(clock24(a.session?.startTime) ?? '').localeCompare(String(clock24(b.session?.startTime) ?? '')) ||
+      compareStartTimes(a.session, b.session) ||
       (a.session?.order ?? 0) - (b.session?.order ?? 0) ||
       String(a.session?.title ?? '').localeCompare(String(b.session?.title ?? '')),
   );

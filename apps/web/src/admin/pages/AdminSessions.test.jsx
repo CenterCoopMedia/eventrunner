@@ -296,6 +296,16 @@ describe('admin Sessions workspace', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   });
 
+  it('opens a session that holds older 12-hour times with both times shown and no error', async () => {
+    await renderAt('/admin/sessions/panel');
+    await pushSessions([], [{
+      id: 'panel', title: 'Panel', description: 'Panel description.', dayId: 'day-1', startTime: '9:00 AM', endTime: '1:00 PM', visible: true, status: 'dirty',
+    }]);
+    expect(await screen.findByLabelText('Start time')).toHaveValue('09:00');
+    expect(screen.getByLabelText('End time')).toHaveValue('13:00');
+    expect(screen.queryByText('End time must be after start time.')).not.toBeInTheDocument();
+  });
+
   it('names the room clash of a draft parent that publishing this session also publishes', async () => {
     await renderAt('/admin/sessions/talk');
     await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));

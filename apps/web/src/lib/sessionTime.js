@@ -3,10 +3,10 @@
 // stays out of the public first paint. The zone and date rules it builds on
 // are in lib/eventTime.js. The stored clock grammar and the instants are the
 // shared package's, which the save checks and the calendar address use too.
-import { clock24, resolveSessionInstants } from 'shared/time';
+import { clock24, compareStartTimes, resolveSessionInstants } from 'shared/time';
 import { DISPLAY_LOCALE, dateTimeFields, formatDayHours, formatterForZone, zoneLabel } from './eventTime.js';
 
-export { clock24, resolveSessionInstants };
+export { clock24, compareStartTimes, resolveSessionInstants };
 
 const clockFormatter = formatterForZone(DISPLAY_LOCALE, {
   hour: 'numeric',
