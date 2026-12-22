@@ -8,12 +8,17 @@ import OrganizerSite from './OrganizerSite.jsx';
 
 const fetchEventList = vi.fn();
 vi.mock('../../lib/organizerEvents.js', () => ({ fetchEventList: (...args) => fetchEventList(...args), subscribeSmallEvent: vi.fn() }));
-vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { name: 'Club site' }, features: { events: true, schedule: true, speakers: true, attendeeDirectory: true } }) }));
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { name: 'Club site', contentLanguages: language.available ? { available: language.available } : undefined }, features: { events: true, schedule: true, speakers: true, attendeeDirectory: true } }) }));
+const language = vi.hoisted(() => ({ available: null, select: null }));
+vi.mock('../../contexts/PublicLanguageContext.jsx', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, usePublicLanguage: () => ({ ...actual.englishLanguage, ...(language.available ? language : {}) }) };
+});
 const launch = vi.hoisted(() => ({ comingSoon: false }));
 const user = { getIdToken: async () => 'token' };
 vi.mock('../../lib/launchSource.js', () => ({ useComingSoon: () => launch.comingSoon }));
 vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ user }) }));
-vi.mock('../../contexts/PublicLanguageProvider.jsx', () => ({ usePublicContent: () => ({ pages: [
+vi.mock('../../contexts/PublicLanguageProvider.jsx', () => ({ mayHaveSpanish: (config) => config.contentLanguages?.available.includes('es') === true, usePublicContent: () => ({ pages: [
   { id: 'schedule', path: '/schedule', label: 'Program', order: 1, visible: true, systemPage: true },
   { id: 'speakers', path: '/speakers', label: 'Speakers', order: 2, visible: true, systemPage: true },
   { id: 'attendees', path: '/attendees', label: 'Attendees', order: 3, visible: true, systemPage: true },
@@ -46,6 +51,19 @@ it('lists the organization’s own pages in the footer, and no conference page',
   open('/');
   const footer = await screen.findByRole('navigation', { name: 'Site pages' });
   expect(within(footer).getAllByRole('link').map((link) => link.textContent)).toEqual(['About us', 'Join us']);
+});
+
+it('offers the languages of a bilingual site, and none elsewhere', async () => {
+  fetchEventList.mockResolvedValue(answer());
+  const plain = open('/');
+  await screen.findByRole('heading', { level: 1 });
+  expect(screen.queryByRole('group', { name: 'Site language' })).toBeNull();
+  plain.unmount();
+  Object.assign(language, { available: ['en', 'es'], select: vi.fn() });
+  open('/events');
+  fireEvent.click(await screen.findByRole('button', { name: 'Español' }));
+  expect(language.select).toHaveBeenCalledWith('es');
+  language.available = null;
 });
 
 it('reads the list as the team only while visitors see the coming-soon page', async () => {
@@ -110,6 +128,21 @@ it('starts a list again when its new first page holds none of the events shown',
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Show older events' })); });
     expect(fetchEventList).toHaveBeenLastCalledWith({ past: 'newer' }, undefined, null);
     expect(shown()).toEqual(['Event clinic', 'Event gala', 'Event a']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('empties a list whose new first page is empty', async () => {
+  vi.useFakeTimers({ now: Date.parse('2027-05-13T17:30:00.000Z') });
+  try {
+    fetchEventList.mockResolvedValueOnce(answer({ upcoming: [item('clinic'), item('hidden', { endsAt: '2027-05-14T18:00:00.000Z' })] }))
+      .mockResolvedValueOnce(answer({ past: [item('clinic')] }));
+    open('/events');
+    await act(async () => {});
+    await act(async () => { vi.advanceTimersByTime(30 * 60_000); });
+    expect(screen.queryByRole('link', { name: 'Event hidden' })).not.toBeInTheDocument();
+    expect(screen.getByText('No events are scheduled right now.')).toBeInTheDocument();
   } finally {
     vi.useRealTimers();
   }

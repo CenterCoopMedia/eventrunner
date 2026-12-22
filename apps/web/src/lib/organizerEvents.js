@@ -35,8 +35,11 @@ export async function fetchSignupState(eventId, signal) {
  * the rules refuse a hidden event and a missing one alike.
  */
 export function subscribeSmallEvent(id, onNext, onError) {
-  return subscribeToFirebase(({ db, doc, onSnapshot }) => subscribeWithRetry(
-    (failed) => onSnapshot(doc(db, SMALL_EVENTS_COLLECTION, id), (snapshot) => onNext(snapshot.exists() ? snapshot.data() : null), failed),
+  // The retry is outside, so it also covers an SDK that did not load.
+  return subscribeWithRetry(
+    (failed) => subscribeToFirebase(({ db, doc, onSnapshot }) => (
+      onSnapshot(doc(db, SMALL_EVENTS_COLLECTION, id), (snapshot) => onNext(snapshot.exists() ? snapshot.data() : null), failed)
+    ), failed),
     (error) => (error?.code === 'permission-denied' ? onNext(null) : onError(error)),
-  ), onError);
+  );
 }
