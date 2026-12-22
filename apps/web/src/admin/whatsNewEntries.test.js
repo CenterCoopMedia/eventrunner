@@ -11,12 +11,22 @@ import { WHATS_NEW } from './whatsNewEntries.js';
 
 const FIELDS = ['id', 'date', 'title', 'summary', 'setup', 'needs', 'feature', 'to'];
 
+// Switches that organizers cannot use yet, each with its reason. The pull
+// request that makes one usable removes its line here and adds its entry.
+const NOT_READY = {
+  events: 'Small events have no public page yet.',
+};
+
 describe('What’s new entries', () => {
-  it.each(KNOWN_FEATURE_KEYS)('tells organizers about the feature "%s"', (key) => {
+  it.each(KNOWN_FEATURE_KEYS.filter((key) => !NOT_READY[key]))('tells organizers about the feature "%s"', (key) => {
     const count = WHATS_NEW.filter((entry) => entry.feature === key).length;
     expect(count, `The feature "${key}" needs one What's new entry and has ${count}. Add `
       + `apps/web/src/admin/whatsNew/<short-name>.json with "feature": "${key}". `
       + 'CONTRIBUTING.md, "Tell organizers about a feature", has the format.').toBe(1);
+  });
+
+  it('announces no feature that is not ready', () => {
+    expect(WHATS_NEW.filter((entry) => NOT_READY[entry.feature]).map((entry) => entry.id)).toEqual([]);
   });
 
   it.each(WHATS_NEW.map((entry) => [entry.id, entry]))('%s is complete', (_id, entry) => {
