@@ -85,6 +85,7 @@ import {
 // Mocked for every file in src/test/setup.js; steered here for the banner.
 import { subscribePendingCounts } from './pendingCountsSource.js';
 import { markTourDone, readTourDone } from './tourState.js';
+import { markWhatsNewSeen, whatsNewStorageKey } from './whatsNewSeen.js';
 import { readCommandRecents, rememberCommandRecord } from './commandMenuRecents.js';
 
 async function renderAdmin(path = '/admin/pages') {
@@ -147,6 +148,7 @@ beforeEach(() => {
   commandEditorSubscriptions.clear();
   window.localStorage.removeItem(RAIL_COLLAPSED_KEY);
   window.localStorage.removeItem(DOCKET_GROUPS_KEY);
+  window.localStorage.removeItem(whatsNewStorageKey('admin-1'));
   forgetLayoutMemory();
   globalThis.fetch = vi.fn();
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -500,6 +502,16 @@ describe('the admin shell', () => {
     expect(html).toMatch(/font-admin-(ui|data)/);
   });
 
+  it('marks What’s new until this person has opened it', async () => {
+    const link = () => screen.getByRole('link', { name: 'What’s new' });
+    const { unmount } = await renderAdmin();
+    expect(link()).toHaveAccessibleDescription('New features to read');
+    unmount();
+    markWhatsNewSeen('admin-1');
+    await renderAdmin();
+    expect(link()).not.toHaveAccessibleDescription();
+  });
+
   it('sets the docket as the Overview and six named groups of words, not a tab row', async () => {
     await renderAdmin();
     const nav = screen.getByRole('navigation', { name: 'Admin sections' });
@@ -532,7 +544,7 @@ describe('the admin shell', () => {
       }
     }
     // Every docket destination has a text label and its own link.
-    expect(nav.querySelectorAll('a')).toHaveLength(33);
+    expect(nav.querySelectorAll('a')).toHaveLength(34);
     expect(screen.getByRole('link', { name: 'Scheduled reminders' })).toHaveAttribute('href', '/admin/reminders');
     expect(screen.getByRole('link', { name: 'Updates' })).toHaveAttribute('href', '/admin/updates');
     expect(screen.getByRole('link', { name: 'Unpublished changes' })).toHaveAttribute(
@@ -609,7 +621,7 @@ describe('the admin shell', () => {
       DOCKET.flatMap((group) => group.items).filter((item) => item.tier === tier).map((item) => item.to);
     expect(byTier('operator')).toEqual(['registration-form', 'features', 'branding', 'web-address', 'access']);
     expect(byTier('staff')).toEqual([
-      'overview', 'setup',
+      'overview', 'setup', 'whats-new',
       'pages', 'coming-soon', 'updates', 'timeline', 'media', 'materials', 'versions', 'unpublished',
       'sessions', 'pitches', 'speakers', 'organizations',
       'attendees', 'ticketing', 'invoices', 'badges',
@@ -714,7 +726,7 @@ describe('the admin shell', () => {
       'operations',
       'settings',
     ]);
-    expect(staffDocket[0].items.map((item) => item.to)).toEqual(['overview', 'setup']);
+    expect(staffDocket[0].items.map((item) => item.to)).toEqual(['overview', 'setup', 'whats-new']);
     expect(staffDocket.at(-1).items.map((item) => item.to)).toEqual(['settings']);
     expect(docketForTier('operator')).toEqual(DOCKET);
     expect(docketForTier(null)).toEqual([]);

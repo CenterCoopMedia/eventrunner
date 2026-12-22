@@ -8,7 +8,7 @@
 // nor a support email, the page warns staff, because attendee profiles then
 // show no address for badge reports.
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { KNOWN_FEATURE_KEYS, validateFeatures } from 'shared/config';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -80,7 +80,8 @@ const FORM_ID = 'admin-feature-settings';
 const sectionId = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 function FeatureChoice({ featureKey, checked, onChange, error }) {
-  const id = useId();
+  // A stable id: What's new links to one switch as /admin/features#feature-<key>.
+  const id = `feature-${featureKey}`;
   const choice = FEATURE_CHOICES[featureKey] ?? {
     label: 'Additional feature',
     hint: 'Make this feature available on your event site.',
@@ -97,6 +98,8 @@ function FeatureChoice({ featureKey, checked, onChange, error }) {
           type="checkbox"
           role="switch"
           className="admin-switch mt-3xs"
+          // An explicit tabindex asks ScrollReset to focus the switch a link names.
+          tabIndex={0}
           checked={checked}
           onChange={(event) => onChange(event.target.checked)}
           aria-labelledby={titleId}

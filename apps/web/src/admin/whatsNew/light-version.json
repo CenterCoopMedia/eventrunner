@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "title": "Light version",
+  "summary": "Visitors on weak Wi-Fi can open a text-only page with your schedule, location and speakers. It loads much faster than the full site, and you choose which other pages it includes.",
+  "setup": "After you turn it on, choose the other pages in Pages, under Edit footer.",
+  "feature": "lightView"
+}
