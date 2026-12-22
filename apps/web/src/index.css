@@ -2522,6 +2522,7 @@
   }
 }
 
+/* Its print rules load with the schedule page (components/schedulePrint.css). */
 .schedule-print {
   display: none;
 }
@@ -2556,66 +2557,6 @@
   }
   .event-hero__copy { inline-size: 100%; margin: 0; padding: 0; border: 0; }
   .event-hero__title { font-size: var(--text-h1); line-height: var(--text-h1-leading); }
-
-  .schedule-screen {
-    display: none;
-  }
-  .schedule-print {
-    display: block;
-    color: rgb(var(--color-text-primary-rgb));
-  }
-  .schedule-print p,
-  .schedule-print li {
-    color: rgb(var(--color-text-primary-rgb));
-  }
-
-  /* A day opens on a rule, the way a standing head does on screen. */
-  .schedule-print__day {
-    margin-block-start: var(--space-lg);
-    break-inside: auto;
-  }
-  .schedule-print__day-head {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-    align-items: baseline;
-    border-block-end: var(--rule-strong-width) solid rgb(var(--rule-strong-rgb));
-    padding-block-end: var(--space-2xs);
-    font-family: var(--font-heading);
-    font-size: var(--text-h2);
-  }
-  .schedule-print__date {
-    font-family: var(--font-data);
-    font-size: var(--text-caption);
-  }
-
-  /* A ruled entry, and it never breaks across two sheets. */
-  .schedule-print__row {
-    display: grid;
-    grid-template-columns: var(--schedule-time-width) 1fr;
-    gap: var(--space-md);
-    border-block-start: var(--rule-hairline-width) solid rgb(var(--rule-hairline-rgb));
-    padding-block: var(--space-2xs);
-    break-inside: avoid;
-    font-size: var(--text-caption);
-  }
-  .schedule-print__time {
-    font-variant-numeric: tabular-nums;
-  }
-  .schedule-print__title {
-    font-size: var(--text-lead);
-  }
-  /* Calling points are listed, indented under the service they belong to,
-     and each one still says what it is part of. */
-  .schedule-print__calls {
-    margin-block-start: var(--space-3xs);
-    padding-inline-start: var(--space-md);
-  }
-  .schedule-print__calls li {
-    display: grid;
-    grid-template-columns: var(--schedule-time-width) 1fr;
-    gap: var(--space-md);
-  }
 }
 
 @media (forced-colors: active) {

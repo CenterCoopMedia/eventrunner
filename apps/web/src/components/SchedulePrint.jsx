@@ -23,6 +23,7 @@ import { memo } from 'react';
 import { formatDayDate } from '../lib/eventTime.js';
 import { formatSessionStart, formatSessionTimeRange } from '../lib/sessionTime.js';
 import { withCallingPoints } from '../lib/scheduleGrid.js';
+import './schedulePrint.css';
 
 /** "A · Practice", or nothing where the session runs on no line. */
 function lineLabel(session, columns) {
