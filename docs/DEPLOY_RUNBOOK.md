@@ -1414,6 +1414,26 @@ The alternative — putting the snapshot refresh on a nightly schedule — is wh
 and costs a build a day whether or not anything changed. Nothing in this repo
 implements it: the refresh went straight from "next deploy" to this on-demand job.
 
+### 9.5 What a site costs with no visitors
+
+About **$3 a month**, and about **$4** with the publisher images that a site in regular use keeps.
+Read on December 22, 2026 from a test site with no release and almost no visitors since December 3,
+and priced at Google's list prices for `us-central1`. It is measured use at list price, not an invoice.
+
+| Part | Use in 30 days | Cost |
+|---|---|---|
+| Functions, mostly the scheduled jobs | 82,000 vCPU-seconds, 11,000 GiB-seconds, 114,000 requests | $2.05 |
+| Cloud Scheduler | 7 jobs | $0.70 |
+| Secret Manager | 4 secret versions | $0.24 |
+| Cloud Storage | 0.4 GiB | $0.01 |
+| Firestore, Hosting and logs | Below the free amount of each project | $0 |
+| Publisher images (section 9.4) | About 10 GiB on a site in regular use | $0.94 |
+
+The table leaves out the free amounts that all projects of one billing account share, because more
+sites use them up. It does not include Postmark, a domain, visitors, or the work of a release. The
+function use is that of a normal day, times 30. On December 17 to 20, Google billed the hourly
+reminder job for up to 50 times its normal time, about $1 in all. The cause is not known.
+
 ## 10. Project site on GitHub Pages
 
 This section is not per client. It covers the project's own site: the homepage, the support,

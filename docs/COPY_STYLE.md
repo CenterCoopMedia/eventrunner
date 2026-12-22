@@ -35,6 +35,8 @@ Use the same term in the interface, documentation, email, and support text.
 - Use **display mode** for light or dark mode.
 - Use **admin panel** for the staff editing interface.
 - Use **client deployment** for one client's Firebase project and event site.
+- Use **organizer** for whoever runs the events. On an organization site, "the organizer" is the organization that the public profile describes. "An organizer" is one person on its team.
+- Use **organization** only for a sponsor or partner on an event site, and for the client's account in the console.
 
 Do not switch between near-synonyms to make the text sound varied.
 
