@@ -39,6 +39,7 @@ test.describe.serial('attendee forms in Spanish', () => {
   let originalFeatures;
   const tickets = [];
   const sessions = [];
+  const readers = [];
 
   test.beforeAll(async () => {
     originalEvent = (await eventRef().get()).data();
@@ -55,6 +56,11 @@ test.describe.serial('attendee forms in Spanish', () => {
     await Promise.all(tickets.flatMap((id) => [adminDb().doc(`tickets/${id}`).delete(), adminDb().doc(`ticket_answers/${id}`).delete()]));
     await Promise.all(sessions.flatMap(({ id, uid }) => ['cmsSchedule', 'sessionBookmarks', 'session_materials', 'session_materials_public'].map((name) => adminDb().doc(`${name}/${id}`).delete())
       .concat(adminDb().doc(`users/${uid}/bookmarks/${id}`).delete(), adminDb().doc(`schedule_shares/${uid}`).delete())));
+    for (const uid of readers) {
+      const sent = await adminDb().collection('change_requests').where('uid', '==', uid).get();
+      await Promise.all(sent.docs.map(({ ref }) => ref.delete()));
+      await adminDb().doc(`change_request_rate_limits/${uid}`).delete();
+    }
     await adminDb().doc('config/features').set(originalFeatures);
   });
 
@@ -77,6 +83,7 @@ test.describe.serial('attendee forms in Spanish', () => {
     const stamp = `${width}-${Date.now()}`;
     const email = `es-forms-${stamp}@example.test`;
     const uid = await ensureUser(email);
+    readers.push(uid);
     const ticketId = `e2e-es-${stamp}`;
     tickets.push(ticketId);
     await adminDb().doc(`tickets/${ticketId}`).set({
