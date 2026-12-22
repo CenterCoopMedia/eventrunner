@@ -85,7 +85,8 @@ const { publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig
 // The config docs the site build bakes into its snapshot for first paint
 // (scripts/publish-site.cjs readSiteDocs). A save of one asks the site
 // publisher for a rebuild, so first paint never shows the previous settings.
-const SNAPSHOT_CONFIG_DOCS = new Set(['event', 'features', 'theme']);
+// The profile is here for its logo and for the site's name, which it sets.
+const SNAPSHOT_CONFIG_DOCS = new Set(['event', 'features', 'theme', 'organizer']);
 
 /** The shared event checks, plus the lifecycle stamps this endpoint saves. */
 function validateEventWithStamps(event) {
@@ -815,7 +816,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
       rebuilt = false;
       if (rebuild) {
         const before = await tx.get(ref);
-        rebuilt = !isDeepStrictEqual(stripStamps(before.exists ? before.data() : {}), stripStamps(written));
+        rebuilt = siteSettings !== null || !isDeepStrictEqual(stripStamps(before.exists ? before.data() : {}), stripStamps(written));
       }
       const at = new Date(now());
       writeConfigVersion({ tx, ref, historyRef, docPath, fields: written, at, actor });

@@ -535,12 +535,13 @@ test('a valid theme write lands with stamps, audit row, and admin log', async ()
   });
 });
 
-test('a saved theme, event or features doc asks the site publisher for one rebuild', async () => {
+test('a saved theme, event, features or organizer doc asks the site publisher for one rebuild', async () => {
   for (const [create, body, docId, seed] of [
     [createUpdateThemeHandler, { theme: validTheme() }, 'theme', {}],
     [eventHandler, { event: { changes: { tagline: 'New tagline' }, expected: { tagline: null } } }, 'event', {}],
     [featuresHandler, { features: { changes: { schedule: false }, expected: { schedule: true } } }, 'features',
       { 'config/features': { schedule: true } }],
+    [createUpdateOrganizerHandler, { organizer: { name: 'Example Press Club' } }, 'organizer', {}],
   ]) {
     const deps = withPublisher(makeDeps(seed));
     const res = makeRes();
