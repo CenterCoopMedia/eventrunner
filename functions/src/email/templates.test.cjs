@@ -14,6 +14,7 @@ const {
   resetTemplateCacheForTest,
   internals,
 } = require('./templates.cjs');
+const { renderAttendeeTemplate } = require('./attendeeTemplates.cjs');
 const { wrap, LAYOUT_TOKENS } = require('./templates/layout.cjs');
 
 const CONFIG = {
@@ -606,4 +607,17 @@ test('a valid override merges over defaults through render', () => {
   const out = render({ template, override, tokenValues: { code: '9', expiry_minutes: '5' }, config: CONFIG });
   assert.equal(out.subject, 'Custom: 9');
   assert.equal(out.usedFallback, false);
+});
+
+test('the welcome email has no schedule link in either language when the site has no schedule', () => {
+  const config = {
+    tierA: { publicUrl: 'https://club.example.org/' }, features: { schedule: false }, event: { name: 'Example Press Club', days: [] },
+  };
+  const template = getDefaultTemplate('account.welcome');
+  const tokenValues = { first_name: 'Ada', profile_url: 'https://club.example.org/profile' };
+  const mails = [render({ template, tokenValues, config }), renderAttendeeTemplate({ template, tokenValues, config, language: 'es' })];
+  for (const mail of mails) {
+    assert.ok(!/schedule|programa/i.test(`${mail.html}${mail.text}`), mail.text);
+    assert.match(mail.html, /Example Press Club/);
+  }
 });

@@ -1824,6 +1824,32 @@ test('staff save the organizer profile, which is live at once and versioned', as
   assert.equal(bad.body.error.message, 'phone: unknown field');
 });
 
+test('on an organization site the profile names the site, and a conference keeps its own name', async () => {
+  const saveProfile = async (event) => {
+    const deps = tieredDeps();
+    deps.db.docs.set('config/features', { events: true });
+    deps.db.docs.set('config/event', event);
+    const res = makeRes();
+    await createUpdateOrganizerHandler(deps)(
+      makeReq({ organizer: { name: 'New Club', summary: 'We train reporters.' } }, { token: 'staff-token' }), res);
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    return deps.db;
+  };
+  const settings = { ...validEvent(), name: 'Old Club', shortName: 'Old Club', days: [], seo: { defaultOgImagePath: 'branding/og.png' } };
+  const site = await saveProfile(settings);
+  const stored = site.docs.get('config/event');
+  assert.equal(stored.name, 'New Club');
+  assert.equal(stored.shortName, 'New Club');
+  assert.deepEqual(stored.seo, {
+    defaultOgImagePath: 'branding/og.png', description: 'We train reporters.', organizerName: 'New Club', organizerUrl: null,
+  });
+  assert.deepEqual(stored.sender, settings.sender);
+  assert.deepEqual(site.rows('cmsVersionHistory').map((row) => row.docPath).sort(), ['config/event', 'config/organizer']);
+
+  assert.equal((await saveProfile({ ...settings, shortName: 'OC' })).docs.get('config/event').shortName, 'OC');
+  assert.equal((await saveProfile(validEvent())).docs.get('config/event').name, validEvent().name);
+});
+
 function eventsDeps(pages) {
   const db = makeFakeDb({
     'config/bootstrap': { adminEmails: [ADMIN_EMAIL], staffEmails: [] },

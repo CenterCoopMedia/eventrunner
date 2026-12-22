@@ -77,7 +77,7 @@ const {
 } = require('shared/config');
 const { findThemeContrastFailures, resolveLegacyColors, themePresetId } = require('shared/theme');
 const { lifecycleStampErrors } = require('./lifecycleStamps.cjs');
-const { validateOrganizer } = require('shared/organizer');
+const { organizerSiteSettings, validateOrganizer } = require('shared/organizer');
 const { EVENTS_PATH, isEventsPath } = require('shared/smallEvent');
 const { VENUE_MAP_RESETTABLE_KEYS } = require('shared/venue');
 const { publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier } = require('../cms/publisher.cjs');
@@ -563,6 +563,30 @@ async function pagesUnderEvents({ db, tx }) {
 }
 
 /**
+ * On an organization site the profile names the site (ADR 0012), so a save
+ * of it changes `config/event` in the same transaction. A site with event
+ * days is a conference and keeps its own name.
+ *
+ * @returns {Promise<{ ref: object, fields: object }|null>} null when nothing changes
+ */
+async function organizationSiteSettings({ db, tx, organizer }) {
+  const ref = db.collection('config').doc('event');
+  const features = await tx.get(db.collection('config').doc('features'));
+  const snap = await tx.get(ref);
+  if (features.data()?.events !== true || !snap.exists || snap.data().days?.length > 0) return null;
+  const stored = stripStamps(snap.data());
+  const settings = organizerSiteSettings(organizer);
+  const fields = {
+    ...stored,
+    name: settings.name,
+    // A short name of its own stays; one that only repeated the name follows it.
+    shortName: stored.shortName === stored.name ? settings.name : stored.shortName,
+    seo: { ...stored.seo, ...settings.seo },
+  };
+  return isDeepStrictEqual(fields, stored) ? null : { ref, fields };
+}
+
+/**
  * Validate and apply one config write. Returns a verdict instead of
  * touching `res`, so the handlers share it and tests can drive the
  * allowlist directly (e.g. prove `bootstrap` is rejected).
@@ -635,6 +659,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
 
   const ref = db.collection('config').doc(docId);
   const historyRef = db.collection('cmsVersionHistory').doc();
+  const siteHistoryRef = db.collection('cmsVersionHistory').doc();
   // One transaction, not a batch: config/event's merge base and
   // carry-forward read must be serialized against verify-sender-domain.cjs
   // (the only writer of the verification pair) — a plain get() followed by
@@ -672,7 +697,11 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
       }
       let written = opened;
       if (docId === 'theme') written = materializeThemeColors(opened);
-      if (docId === 'organizer') written = validate(opened).organizer;
+      let siteSettings = null;
+      if (docId === 'organizer') {
+        written = validate(opened).organizer;
+        siteSettings = await organizationSiteSettings({ db, tx, organizer: written });
+      }
       let stored = {};
       if (isSettingsEdit) {
         const snap = await tx.get(ref);
@@ -790,6 +819,11 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
       }
       const at = new Date(now());
       writeConfigVersion({ tx, ref, historyRef, docPath, fields: written, at, actor });
+      if (siteSettings) {
+        writeConfigVersion({
+          tx, ref: siteSettings.ref, historyRef: siteHistoryRef, docPath: 'config/event', fields: siteSettings.fields, at, actor,
+        });
+      }
       // The publish-queue row that carries the site rebuild's status, written
       // with the save as cmsSetSiteLaunch writes one (functions/src/cms/launch.cjs).
       if (rebuilt) {

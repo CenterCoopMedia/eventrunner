@@ -71,9 +71,10 @@ const path = require('node:path');
 const { parseArgv, unknownFlags } = require('./lib/args.cjs');
 const { PROMPTS, parseAnswersFile, buildConfigDocs } = require('./lib/answers.cjs');
 const {
-  defaultPages, buildSeedContent, buildLegalContentDocs, buildEmailTemplateSeeds, OBSOLETE_CONTENT_IDS,
+  defaultPages, organizationPages, buildSeedContent, buildLegalContentDocs, buildEmailTemplateSeeds, OBSOLETE_CONTENT_IDS,
   REPLACED_CONTENT_IDS,
 } = require('./lib/seed.cjs');
+const { ORGANIZER_FIELDS } = require('shared/organizer');
 const { validatePageDoc } = require('../functions/src/cms/pages.cjs');
 const { getTierA } = require('../functions/src/core/config.cjs');
 const { evaluateReadiness, allReady, formatReadinessTable, DEFAULT_SEEDED_THRESHOLD } =
@@ -490,6 +491,14 @@ async function runInit({
     }
   }
 
+  // On a run after the first, the stored profile is the one staff edit, so the
+  // site's settings follow it and not the name typed at signup.
+  const organizationSite = answers.organizer !== undefined;
+  if (organizationSite) {
+    const stored = (await db.collection('config').doc('organizer').get()).data();
+    if (stored) answers.organizer = Object.fromEntries(ORGANIZER_FIELDS.map((key) => [key, stored[key] ?? null]));
+  }
+
   const built = buildConfigDocs({ answers, tierA, now });
   for (const warning of built.warnings) console.warn(`warning: ${warning}`);
   if (!built.ok) {
@@ -503,7 +512,7 @@ async function runInit({
   const seededAt = new Date(now()).toISOString();
   const basePages = template
     ? mergeTemplatePages({ templatePages: template.pages, defaults: defaultPages() })
-    : defaultPages();
+    : organizationSite ? organizationPages() : defaultPages();
   const pages = basePages.map((page) => ({ ...page, seeded: true }));
   const pageErrors = template ? pageSetErrors(basePages) : [];
   for (const page of pages) {
@@ -714,7 +723,8 @@ async function runInit({
   // (f) email_templates overrides for the two client-visible templates
   // (§5.1 step f, §6.3). Same idempotency rule as every other seed: a
   // still-seeded doc refreshes, a client-edited one is left alone.
-  const emailTemplateDocs = buildEmailTemplateSeeds({ seededAt });
+  // Both are ticket emails, and an organization site sells no tickets.
+  const emailTemplateDocs = organizationSite ? [] : buildEmailTemplateSeeds({ seededAt });
   const emailTemplateResult = await seedEmailTemplateOverrides({
     db, docs: emailTemplateDocs, dryRun, now, force,
   });

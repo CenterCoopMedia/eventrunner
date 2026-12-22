@@ -51,4 +51,16 @@ function validateOrganizer(organizer) {
   return errors.length > 0 ? { ok: false, errors } : { ok: true, errors, organizer: out };
 }
 
-module.exports = { ORGANIZER_LIMITS, validateOrganizer };
+/**
+ * What `config/event` takes from the profile on an organization site, where
+ * it holds only the site's settings (ADR 0012). Emails, page titles and the
+ * web manifest read the site's name there.
+ */
+function organizerSiteSettings({ name, summary, website }) {
+  return {
+    name,
+    seo: { description: summary || `Events from ${name}.`, organizerName: name, organizerUrl: website ?? null },
+  };
+}
+
+module.exports = { ORGANIZER_FIELDS, ORGANIZER_LIMITS, organizerSiteSettings, validateOrganizer };
