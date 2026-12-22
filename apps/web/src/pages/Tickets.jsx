@@ -566,6 +566,9 @@ export default function Tickets() {
   else if (stripeCatalog && catalog.salesEnabled && authLoading) waitLabel = 'Checking your sign-in…';
   else if (canShowPurchase && form === undefined) waitLabel = 'Loading registration questions…';
   else if (canShowPurchase && formStale) waitLabel = 'Loading the updated questions…';
+  // The catalog answers before the sign-in and the questions do. What it brings
+  // is drawn only with the form, so nothing moves in between.
+  const stripeReady = stripeCatalog && !waitLabel;
 
   function renderRegistrationDetails() {
     const registrationAction = resolveRegistrationAction(eventConfig);
@@ -893,16 +896,16 @@ export default function Tickets() {
           <button type="button" className={secondaryActionClass} onClick={() => signOut()}>Sign out to verify your email</button>
         </section>
       ) : !attempt ? renderPurchase() : null}
-      <p className="no-print"><Link to="/tickets/mine" className="underline">View tickets assigned to you</Link> · <Link to="/ticket/claim" className="underline">Claim an existing ticket</Link></p>
+      {waitLabel ? null : <p className="no-print"><Link to="/tickets/mine" className="underline">View tickets assigned to you</Link> · <Link to="/ticket/claim" className="underline">Claim an existing ticket</Link></p>}
     </>;
   }
 
   return (
-    <article className={stripeCatalog ? 'min-w-0 space-y-lg text-body text-text-primary' : 'space-y-md'}>
+    <article className={stripeReady ? 'min-w-0 space-y-lg text-body text-text-primary' : 'space-y-md'}>
       <div className="space-y-xs">
         {heading}
-        {stripeCatalog ? <p className="text-lead">{catalog.eventName || eventConfig.name}</p> : null}
-        {stripeCatalog && catalog.mode === 'test' ? <p className="border-hairline border-rule-hairline bg-surface-alt p-sm">Test mode. These tickets do not represent a live purchase.</p> : null}
+        {stripeReady ? <p className="text-lead">{catalog.eventName || eventConfig.name}</p> : null}
+        {stripeReady && catalog.mode === 'test' ? <p className="border-hairline border-rule-hairline bg-surface-alt p-sm">Test mode. These tickets do not represent a live purchase.</p> : null}
       </div>
       <LoadingState
         pageLoad

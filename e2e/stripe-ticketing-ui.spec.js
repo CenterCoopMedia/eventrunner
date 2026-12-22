@@ -95,6 +95,26 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await expect(page.getByText('Ticket sales are paused.')).toBeVisible();
   });
 
+  // Refs #2296: the catalog answers before the registration questions do, and
+  // the ticket form then pushed the lines drawn in between down the page.
+  for (const signedIn of [true, false]) for (const width of [390, 1440]) test(`the ticket page stays still while it loads, signed ${signedIn ? 'in' : 'out'} at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await mockEndpoint(page, 'ticketingCatalog', async () => ({ ...PUBLIC, showBeforeSignIn: true }));
+    if (signedIn) await signIn(page, ADMIN_EMAIL);
+    await page.addInitScript(() => {
+      window.shifts = [];
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.shifts.push({ value: entry.value, moved: entry.sources.map(({ node }) => node?.outerHTML?.slice(0, 80)) });
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    await page.goto('/tickets');
+    await expect(signedIn ? page.getByLabel('Quantity — General admission') : page.getByRole('heading', { name: 'Sign in to buy tickets' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Claim an existing ticket' })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const shifts = await page.evaluate(() => new Promise((done) => { window.requestAnimationFrame(() => window.requestAnimationFrame(() => done(window.shifts))); }));
+    expect(shifts.reduce((sum, { value }) => sum + value, 0), JSON.stringify(shifts)).toBeLessThan(0.01);
+  });
+
   test('selection, lost handoff recovery, authoritative status, and printable ticket reflow', async ({ page }) => {
     test.setTimeout(180_000);
     let status = 'pending';
