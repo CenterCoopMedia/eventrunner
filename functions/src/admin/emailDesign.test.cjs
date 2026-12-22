@@ -16,7 +16,7 @@ const QUIET = { error() {}, warn() {}, info() {} };
 const KEY = 'click-0001';
 const PLUM = rgbToHex([122, 31, 92]);
 
-function setup({ languages, seed = {}, provider, files = {} } = {}) {
+function setup({ languages, seed = {}, provider, files = {}, site = {} } = {}) {
   resetTemplateCacheForTest();
   const event = {
     name: 'Example Press Club', timezone: 'America/New_York', historicalDemo: false,
@@ -29,6 +29,7 @@ function setup({ languages, seed = {}, provider, files = {} } = {}) {
   const getConfig = async () => ({
     event, features: {}, theme: null, email: { design: 'ticket' }, bootstrap: { adminEmails: [OPERATOR], staffEmails: [STAFF] },
     providers: {}, tierA: { publicUrl: 'https://club.example.org', storageBucket: 'club.appspot.com' },
+    ...site,
   });
   const sent = [];
   const send = provider ?? (async (message) => { sent.push(message); return { providerMessageId: `m${sent.length}`, status: 'sent' }; });
@@ -180,6 +181,18 @@ test('a test goes once to the signed-in organizer, whatever address the request 
   assert.equal((await db.collection('admin_logs').get()).docs.length, 1);
   await call({ ...body, submissionKey: 'click-0002' });
   assert.equal(sent.length, 2);
+});
+
+test('a test comes from the sender of the real email', async () => {
+  const { call, sent } = setup({ site: { organizer: { name: 'Night Desk' }, features: { events: true } } });
+  const names = {};
+  for (const sample of Object.keys(internals.SAMPLES)) {
+    const { code } = await call({ action: 'test', sample, email: {}, submissionKey: `sender-${sample}` });
+    assert.equal(code, 200, sample);
+    assert.equal(sent.at(-1).from.email, 'club@example.org');
+    names[sample] = sent.at(-1).from.name;
+  }
+  assert.deepEqual(names, { signup: 'Night Desk', order: 'Example Press Club', code: 'Example Press Club', announcement: 'Night Desk' });
 });
 
 test('a send that may have arrived is not called a failure, also when the same request comes again', async () => {

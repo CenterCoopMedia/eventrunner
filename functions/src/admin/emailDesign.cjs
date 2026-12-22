@@ -30,9 +30,9 @@ const { loadEmailImages } = require('../email/images.cjs');
 const { emailLook } = require('../email/look.cjs');
 const { transactionalStream } = require('../email/stream.cjs');
 const { loadTemplate } = require('../email/templates.cjs');
-const { renderAnnouncement, personalize } = require('../announcements/compose.cjs');
+const { announcementFrom, renderAnnouncement, personalize } = require('../announcements/compose.cjs');
 const { testUnsubscribeUrl } = require('../announcements/suppression.cjs');
-const { cancelUrl, eventTokens, frameTokens } = require('../events/eventEmail.cjs');
+const { cancelUrl, eventEmailFrom, eventTokens, frameTokens } = require('../events/eventEmail.cjs');
 const { validateEmailDesign } = require('shared/emailDesign');
 
 const SUBMISSION_KEY_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -74,7 +74,7 @@ async function blankWords(db, sample, email) {
   return { en: inLanguage('en', shippedWords(template)), es: inLanguage('es', shippedWords(spanishTemplateVariant(template.id))), earlier };
 }
 
-/** One rendering function per sample. */
+/** One rendering function per sample. `from` is there where the real email names a sender of its own. */
 const SAMPLES = Object.freeze({
   async signup({ db, config, language, nowMs }) {
     const { template } = await loadTemplate({ db, id: 'event.signup_confirmation' });
@@ -84,7 +84,7 @@ const SAMPLES = Object.freeze({
       timezone: config?.event?.timezone || 'UTC', format: 'online',
     };
     const meeting = { joinUrl: eventPageUrl(config, '/events'), joinNotes: null };
-    return renderAttendeeTemplate({
+    const rendered = renderAttendeeTemplate({
       template, override: null, config, language, now: () => new Date(nowMs),
       tokenValues: {
         ...await frameTokens(config, event),
@@ -92,6 +92,7 @@ const SAMPLES = Object.freeze({
         cancel_url: cancelUrl(config, 'sample', 'sample', language) ?? '',
       },
     });
+    return { ...rendered, from: eventEmailFrom(config) };
   },
   order: (context) => savedOrShipped(context, 'ticket.order_confirmation', {
     order_reference: 'SAMPLE', ticket_count: '2', add_ons: '', total_amount: '$90.00',
@@ -102,7 +103,7 @@ const SAMPLES = Object.freeze({
     const { subject, message, label } = WORDS[language].news;
     const url = eventPageUrl(config, '/');
     const rendered = renderAnnouncement({ config, language, mode: 'app', draft: { subject, message, link: url ? { url, label } : null } });
-    return { ...rendered, ...personalize(rendered, testUnsubscribeUrl(config)) };
+    return { ...rendered, ...personalize(rendered, testUnsubscribeUrl(config)), from: announcementFrom(config) };
   },
 });
 
@@ -153,6 +154,7 @@ function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, getBuc
       if (!channel.ok) return sendError(res, 409, 'transactional-stream', 'Email is not set up to send this test. Contact support for help.');
       result = await sendEmail({
         to: gate.email,
+        ...(rendered.from ? { from: rendered.from } : {}),
         subject: `${WORDS[language].test}: ${rendered.subject}`,
         html: rendered.html,
         text: rendered.text,
