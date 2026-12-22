@@ -41,12 +41,22 @@ export default function PhotoCrop({ file, label, onApply, onCancel }) {
   const dragRef = useRef(null);
 
   useEffect(() => {
+    // A second photo starts over: nothing of the first can be saved for it.
+    setImage(null);
+    setFailed(false);
+    setZoom(ZOOM_MIN);
+    setOffset({ x: 0, y: 0 });
     const url = URL.createObjectURL(file);
     const element = new Image();
     element.onload = () => setImage(element);
     element.onerror = () => setFailed(true);
     element.src = url;
-    return () => URL.revokeObjectURL(url);
+    return () => {
+      // The address is gone, so a picture still loading from it would fail.
+      element.onload = null;
+      element.onerror = null;
+      URL.revokeObjectURL(url);
+    };
   }, [file]);
 
   const layout = useMemo(
