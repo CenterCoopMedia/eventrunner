@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { onSnapshot } from 'firebase/firestore';
 import EventConfigContext from '../contexts/EventConfigContext.jsx';
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import ContentContext, { ContentProvider } from '../contexts/ContentContext.jsx';
 import AuthContext from '../contexts/AuthContext.jsx';
 import ProfileContext from '../contexts/ProfileContext.jsx';
@@ -134,8 +135,10 @@ function renderSchedule({
   runtimeContent = false,
   onCommit = null,
   theme = {},
+  language = englishLanguage,
 } = {}) {
   const page = (
+    <LanguageContext.Provider value={language}>
     <MemoryRouter initialEntries={initialEntries}>
       {historyControls ? <HistoryControls /> : null}
       <EventConfigContext.Provider
@@ -168,11 +171,14 @@ function renderSchedule({
         </AuthContext.Provider>
       </EventConfigContext.Provider>
     </MemoryRouter>
+    </LanguageContext.Provider>
   );
   // A Profiler's onRender runs in the commit, after the DOM is updated, so
   // a test can read every state a reader could have seen.
   return render(onCommit ? <Profiler id="schedule" onRender={onCommit}>{page}</Profiler> : page);
 }
+
+const spanish = { ...englishLanguage, language: 'es', available: ['en', 'es'], text: (english, spanishText) => spanishText ?? english };
 
 function HistoryControls() {
   const navigate = useNavigate();
@@ -1710,5 +1716,46 @@ describe('the session-card layout', () => {
     expect(head).toHaveTextContent('Day two');
     expect(within(section).getAllByText(head.textContent)).toHaveLength(1);
     expect(section.querySelector(`time[datetime="${tracked.days[1].date}"]`)).not.toBeNull();
+  });
+});
+
+describe('the schedule in Spanish (issue 554)', () => {
+  const everyFeature = { schedule: true, sessionBookmarks: true, sessionReactions: true, sessionMaterials: true, icsExport: true, schedulePdf: true };
+  const sessions = [
+    ...fixtureSessions,
+    { id: 'fx-call', dayId: 'fx-day-1', parentId: 'fx-early', title: '[Fixture] Clinic', location: 'Main hall', speakerIds: [], visible: true },
+    { id: 'fx-later', dayId: 'fx-day-1', title: '[Fixture] Untimed talk', location: 'Main hall', speakerIds: [], visible: true, publicLanguage: 'en' },
+  ];
+  /** Every word the page itself says: text, labels and tooltips, without the event's own records. */
+  function words(container) {
+    const names = [...container.querySelectorAll('[aria-label], [title], [placeholder]')]
+      .flatMap((node) => ['aria-label', 'title', 'placeholder'].map((name) => node.getAttribute(name)));
+    return [container.textContent, ...names].filter(Boolean).join('\n');
+  }
+  const ENGLISH = /\b(saved|bookmark|attendees|sessions?|calling|part of|announced|schedule|running|finished|copy|copied|every|speakers|details|time|programme|time to be)\b/i;
+
+  it.each(['list', 'cards'])('leaves no English label on the page, its text copy or its print version (%s)', (scheduleLayout) => {
+    countsHolder.countsById = new Map([['fx-early', 4]]);
+    clockHolder.now = zonedDateTime('2026-10-15', '09:15', 'America/Chicago');
+    const { container } = renderSchedule({ language: spanish, features: everyFeature, scheduleData: sessions, theme: { scheduleLayout } });
+    const said = words(container).replaceAll(/\[Fixture\] (Morning kickoff|Untimed talk|Afternoon editing lab|Day-two roundtable|What the day covers\.|Lakeshore Docs Camp|Clinic)/g, '');
+    expect(said.match(new RegExp(ENGLISH, 'gi'))).toBeNull();
+    const copy = container.querySelector('details pre');
+    expect(copy).toHaveTextContent('Programa completo');
+    expect(copy).toHaveTextContent('jueves, 15 de octubre');
+    expect(copy).toHaveTextContent('(parte de [Fixture] Morning kickoff)');
+    expect(copy).toHaveTextContent('Hora por confirmar [Fixture] Untimed talk');
+    const print = container.querySelector('.schedule-print');
+    expect(print).toHaveTextContent('jueves, 15 de octubre');
+    expect(print).toHaveTextContent('Hora por confirmar');
+    expect(within(print).getByText('[Fixture] Untimed talk')).toHaveAttribute('lang', 'en');
+    countsHolder.countsById = new Map();
+    clockHolder.now = null;
+  });
+
+  it('says in Spanish that the event has no public schedule', () => {
+    renderSchedule({ language: spanish, features: { schedule: false } });
+    expect(screen.getByText('Este evento no tiene un programa público')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ir a la página de inicio' })).toBeInTheDocument();
   });
 });

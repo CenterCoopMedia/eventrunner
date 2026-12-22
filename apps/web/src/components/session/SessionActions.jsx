@@ -28,6 +28,7 @@
 // recording link — both surfaces get that one, on a live day and on a back
 // issue, whenever the session record carries a link.
 import { useLocation } from 'react-router';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import BookmarkAction from './BookmarkAction.jsx';
 import CalendarMenu from './CalendarMenu.jsx';
@@ -44,14 +45,16 @@ import ActionIcon, { iconActionClass } from './ActionIcon.jsx';
  * actions rather than the headings.
  */
 function DetailsLink({ session, iconOnly }) {
+  const { text } = usePublicLanguage();
   const { search } = useLocation();
+  const label = text('Session details', 'Detalles de la sesión');
   return (
     <Link
       to={{ pathname: `/schedule/${session.id}`, search }}
       className={iconOnly ? iconActionClass : rowActionClass}
-      title={iconOnly ? 'Session details' : undefined}
+      title={iconOnly ? label : undefined}
     >
-      {iconOnly ? <><ActionIcon name="details" /><span className="sr-only">Session details</span></> : 'Session details'}
+      {iconOnly ? <><ActionIcon name="details" /><span className="sr-only">{label}</span></> : label}
     </Link>
   );
 }

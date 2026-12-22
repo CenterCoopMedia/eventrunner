@@ -44,7 +44,9 @@ shipped wording.
 
 | Surface | Source text | Spanish variant | Approval path | Language source | Fallback | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| Site frame, navigation, sign-in, schedule page labels, contact form | Paired English and Spanish strings in components, read through `usePublicLanguage().text` | Yes | PR review | Public page order above | English when Spanish is not selected or not offered | `apps/web/src/contexts/PublicLanguageRuntime.jsx`, `apps/web/src/components/Layout.jsx`, `apps/web/src/components/SignInPanel.jsx`, `apps/web/src/components/ContactForm.jsx`, `apps/web/src/pages/Schedule.jsx`; tests `apps/web/src/contexts/ContentLanguages.test.jsx`, `apps/web/src/components/Layout.test.jsx`, `apps/web/src/components/ContactForm.test.jsx` |
+| Site frame, navigation, sign-in, contact form | Paired English and Spanish strings in components, read through `usePublicLanguage().text` | Yes | PR review | Public page order above | English when Spanish is not selected or not offered | `apps/web/src/contexts/PublicLanguageRuntime.jsx`, `apps/web/src/components/Layout.jsx`, `apps/web/src/components/SignInPanel.jsx`, `apps/web/src/components/ContactForm.jsx`; tests `apps/web/src/contexts/ContentLanguages.test.jsx`, `apps/web/src/components/Layout.test.jsx`, `apps/web/src/components/ContactForm.test.jsx` |
+| Schedule page: labels, session controls, plain text copy, print version and the messages for a failed PDF download | Paired English and Spanish strings in components, read through `usePublicLanguage().text` | Yes | PR review | Public page order above | English when Spanish is not selected or not offered. Event records such as formats, tracks and rooms keep the text staff entered | `apps/web/src/pages/Schedule.jsx`, `apps/web/src/lib/scheduleText.js`, `apps/web/src/components/SchedulePrint.jsx`, `apps/web/src/components/session/`; tests `apps/web/src/pages/Schedule.test.jsx`, `apps/web/src/lib/schedulePdf.test.js` |
+| **OPEN:** My schedule, private session notes and the session materials list | Some labels are paired strings; empty states, notes and materials are English strings | Partly | PR review | Public page order above for the paired strings | English | `apps/web/src/pages/MySchedule.jsx`, `apps/web/src/components/session/SessionNote.jsx`, `apps/web/src/components/SessionMaterialsList.jsx` |
 | **OPEN:** Speakers, speaker detail, updates and sponsors page labels | Some headings and loading labels are paired strings read through `usePublicLanguage().text`; other labels are English strings in the components | Partly | PR review | Public page order above for the paired strings | English | `apps/web/src/pages/Speakers.jsx`, `apps/web/src/pages/SpeakerDetail.jsx`, `apps/web/src/pages/Updates.jsx`, `apps/web/src/pages/Sponsors.jsx`, `apps/web/src/pages/SponsorDetail.jsx` |
 | Organizer pages, page sections, content blocks and sessions | CMS records; Spanish in `translations.es` on each record | Yes, for the fields in `variantFields` | CMS publish | Public page order above | Each page name, section heading, block or session falls back to English as a whole unit until every nonempty English field has Spanish text | `packages/shared/src/contentLanguages.cjs`, `apps/web/src/admin/components/ContentTranslations.jsx`, `functions/src/cms/publish.cjs`; tests `packages/shared/src/contentLanguages.test.cjs`, `functions/src/cms/contentLanguages.test.cjs` |
 | **OPEN:** Update posts | CMS update records | No | CMS publish (English only) | Not used for the post text | English | `packages/shared/src/updateContent.cjs` has no translation fields |
@@ -98,6 +100,9 @@ shipped wording.
 - Mail scope (Joe, Dec. 17, 2026): every attendee email has a Spanish
   version on a bilingual site. Staff and organizer email stays English.
   Speaker and pitch mail is not attendee mail and stays OPEN.
+- Welcome email: `account.welcome` uses the event's default language, because a
+  new account has saved no language yet. This is the accepted behavior, not an
+  open row.
 - Spanish attendee mail also shows the event dates in Spanish, and its sign-in
   and schedule links add `lang=es`.
 - Staff announcements (Joe, Dec. 17, 2026): the Spanish version is optional.
@@ -108,8 +113,8 @@ shipped wording.
 - The attendee forms for tickets, registration, ticket claims and profiles
   record the reader's language but show English text. The session pitch form
   is English only.
-- The speakers, speaker detail, updates and sponsors pages translate only some
-  labels.
+- My schedule, private session notes, session materials and the speakers,
+  speaker detail, updates and sponsors pages translate only some labels.
 - Crawler cards for the updates list and the update, speaker and sponsor
   detail routes are marked Spanish under `lang=es` but carry English text.
 - Update posts, speaker profiles and registration questions have no Spanish

@@ -24,6 +24,7 @@
 // functions/src/schedule/reactions.cjs): clicking the emoji you already
 // left clears it, clicking a different one switches to it.
 import { useCallback, useEffect, useState } from 'react';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useProfile } from '../../contexts/ProfileContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -40,6 +41,7 @@ import TicketAccessNote from './TicketAccessNote.jsx';
 export default function ReactionGroup({ session }) {
   const { user } = useAuth();
   const { attendeeAccess } = useProfile();
+  const { text } = usePublicLanguage();
   const { showToast } = useToast();
   const { counts, myReaction } = useSessionReactions(session.id);
   const [pending, setPending] = useState(false);
@@ -80,12 +82,12 @@ export default function ReactionGroup({ session }) {
         setOptimistic(undefined);
         const ticket = ticketAccessState(err.code);
         if (ticket) setTicketDenial({ state: ticket, uid: user.uid, sessionId: session.id });
-        else showToast(err.message || 'The reaction could not be saved. Try again.', { tone: 'error' });
+        else showToast(err.message || text('The reaction could not be saved. Try again.', 'No se pudo guardar la reacción. Vuelve a intentarlo.'), { tone: 'error' });
       } finally {
         setPending(false);
       }
     },
-    [user, myActiveReaction, session.id, showToast, setTicketDenial],
+    [user, myActiveReaction, session.id, showToast, setTicketDenial, text],
   );
 
   // Optimistically nudge the displayed counts so a click feels immediate
@@ -106,7 +108,7 @@ export default function ReactionGroup({ session }) {
     <span
       className="inline-flex flex-wrap items-center gap-2xs"
       role="group"
-      aria-label="Session reactions"
+      aria-label={text('Session reactions', 'Reacciones a la sesión')}
     >
       {REACTION_KINDS.map((emoji) => {
         const count = displayCounts[emoji] || 0;
@@ -130,7 +132,7 @@ export default function ReactionGroup({ session }) {
             disabled={pending}
             aria-busy={pending || undefined}
             aria-pressed={mine}
-            aria-label={`React with ${emoji}${count ? `, ${count}` : ''}`}
+            aria-label={`${text('React with', 'Reaccionar con')} ${emoji}${count ? `, ${count}` : ''}`}
           >
             <span aria-hidden="true">{emoji}</span>
             {count > 0 ? ` ${count}` : ''}
@@ -139,5 +141,5 @@ export default function ReactionGroup({ session }) {
       })}
     </span>
   );
-  return <TicketAccessNote text={ticketState ? ticketAccessText(ticketState, 'session') : null}>{group}</TicketAccessNote>;
+  return <TicketAccessNote text={ticketState ? ticketAccessText(ticketState, 'session', text) : null}>{group}</TicketAccessNote>;
 }

@@ -10,6 +10,7 @@
 // materials section. The query string rides along so an admin previewing
 // drafts (?preview=1) does not fall out of the preview by following it.
 import { useLocation } from 'react-router';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import { useSessionMaterialsCount } from '../../hooks/useSessionMaterials.js';
 import { rowActionClass } from './sessionActionClass.js';
@@ -18,6 +19,7 @@ import { rowActionClass } from './sessionActionClass.js';
  * @param {{ session: { id: string } }} props
  */
 export default function MaterialsLink({ session }) {
+  const { text } = usePublicLanguage();
   const count = useSessionMaterialsCount(session);
   const { search } = useLocation();
   if (!count) return null;
@@ -26,7 +28,7 @@ export default function MaterialsLink({ session }) {
       to={{ pathname: `/schedule/${session.id}`, search, hash: '#session-materials' }}
       className={rowActionClass}
     >
-      Materials ({count})
+      {text('Materials', 'Materiales')} ({count})
     </Link>
   );
 }

@@ -20,6 +20,7 @@
 // print media keeps it out of the layout AND out of the accessibility
 // tree, so a screen reader never meets a session twice (index.css).
 import { memo } from 'react';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { formatDayDate } from '../lib/eventTime.js';
 import { formatSessionStart, formatSessionTimeRange } from '../lib/sessionTime.js';
 import { withCallingPoints } from '../lib/scheduleGrid.js';
@@ -46,12 +47,13 @@ function metaLine(session, columns) {
  * }} props
  */
 export default memo(function SchedulePrint({ days, sessionsByDay, columns, eventConfig, zoneNote = null }) {
+  const { language, text } = usePublicLanguage();
   return (
     <div className="schedule-print">
       {zoneNote ? <p className="font-data">{zoneNote}</p> : null}
       {days.map((day) => {
         const entries = withCallingPoints(sessionsByDay.get(day.id) ?? []);
-        const date = formatDayDate(day, eventConfig.timezone);
+        const date = formatDayDate(day, eventConfig.timezone, language);
         return (
           <section key={day.id} className="schedule-print__day">
             <h2 className="schedule-print__day-head">
@@ -65,12 +67,12 @@ export default memo(function SchedulePrint({ days, sessionsByDay, columns, event
               // the time column and wrapping over three lines.
               <p className="schedule-print__row">
                 <span />
-                <span>No sessions are announced for this day.</span>
+                <span>{text('No sessions are announced for this day.', 'No hay sesiones anunciadas para este día.')}</span>
               </p>
             ) : (
               <ul>
                 {entries.map((entry) => {
-                  const range = formatSessionTimeRange(eventConfig, entry.session);
+                  const range = formatSessionTimeRange(eventConfig, entry.session, language);
                   const meta = metaLine(entry.session, columns);
                   return (
                     <li key={entry.session.id} className="schedule-print__row">
@@ -81,28 +83,28 @@ export default memo(function SchedulePrint({ days, sessionsByDay, columns, event
                             {range.endLabel ? `–${range.endLabel}` : null}
                           </>
                         ) : (
-                          'Time to be announced'
+                          text('Time to be announced', 'Hora por confirmar')
                         )}
                       </p>
                       <div>
-                        <p className="schedule-print__title font-heading">{entry.session.title}</p>
+                        <p className="schedule-print__title font-heading" lang={entry.session.publicLanguage}>{entry.session.title}</p>
                         {meta ? <p className="font-data">{meta}</p> : null}
                         {entry.children.length > 0 ? (
                           <ul className="schedule-print__calls">
                             {entry.children.map((child) => {
-                              const start = formatSessionStart(eventConfig, child);
+                              const start = formatSessionStart(eventConfig, child, language);
                               return (
                                 <li key={child.id}>
                                   <span className="schedule-print__time font-mono">
                                     {start ? start.startLabel : '—'}
                                   </span>
                                   <span>
-                                    {child.title}
+                                    <span lang={child.publicLanguage}>{child.title}</span>
                                     {/* The relationship in words, on paper
                                         as on screen: an indent alone does
                                         not survive a photocopier either. */}
                                     <span className="font-data">
-                                      {` (part of ${entry.session.title})`}
+                                      {` (${text('part of', 'parte de')} `}<span lang={entry.session.publicLanguage}>{entry.session.title}</span>)
                                     </span>
                                   </span>
                                 </li>

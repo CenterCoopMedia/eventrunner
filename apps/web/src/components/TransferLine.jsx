@@ -32,6 +32,7 @@
 // a FACT, and a fact that five presets hide is a fact withheld from the
 // reader who needed it most. Presets may style this line. None may suppress
 // it.
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import WayfindingIcon from './editorial/WayfindingIcon.jsx';
 
 /**
@@ -44,9 +45,9 @@ import WayfindingIcon from './editorial/WayfindingIcon.jsx';
  *
  * @param {number} minutes
  */
-function walkLabel(minutes) {
-  if (minutes === 0) return 'under a minute’s walk';
-  return `${minutes} min walk`;
+function walkLabel(minutes, text) {
+  if (minutes === 0) return text('under a minute’s walk', 'menos de un minuto a pie');
+  return text(`${minutes} min walk`, `${minutes} min a pie`);
 }
 
 /**
@@ -61,6 +62,7 @@ function walkLabel(minutes) {
  * }} props
  */
 export default function TransferLine({ movement, className = '' }) {
+  const { text } = usePublicLanguage();
   if (!movement) return null;
   const { from, to, walkingMinutes, accessibleRoute } = movement;
 
@@ -71,8 +73,8 @@ export default function TransferLine({ movement, className = '' }) {
           is the rule the whole sign set follows. */}
       <p className="transfer-line__move font-data text-caption text-text-secondary">
         <WayfindingIcon name="walk" className="me-2xs" />
-        Transfer from {from.name} to {to.name}
-        {to.floor ? `, ${to.floor}` : ''} — {walkLabel(walkingMinutes)}
+        {text('Transfer from', 'Traslado de')} {from.name} {text('to', 'a')} {to.name}
+        {to.floor ? `, ${to.floor}` : ''} — {walkLabel(walkingMinutes, text)}
       </p>
       {/* The step-free way, in the operator's own words. Absent means the
           venue has not surveyed one and the site says nothing — never
@@ -80,7 +82,7 @@ export default function TransferLine({ movement, className = '' }) {
       {accessibleRoute ? (
         <p className="transfer-line__route mt-3xs font-data text-caption text-text-secondary">
           <WayfindingIcon name="step-free" className="me-2xs" />
-          Step-free route: {accessibleRoute}
+          {text('Step-free route', 'Ruta sin escalones')}: {accessibleRoute}
         </p>
       ) : null}
     </div>

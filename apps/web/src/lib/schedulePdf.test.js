@@ -37,6 +37,13 @@ describe('downloadSchedulePdf', () => {
     expect(createObjectURL).toHaveBeenCalledWith(blob);
   });
 
+  it('states its failures in the language of the page', async () => {
+    const spanish = { text: (english, spanishText) => spanishText, documentRef: fakeDocument(), origin: 'https://functions.example' };
+    await expect(downloadSchedulePdf({ ...spanish, fetchImpl: async () => ({ ok: false }) })).rejects.toThrow('El PDF del programa no está disponible para este evento.');
+    await expect(downloadSchedulePdf({ ...spanish, fetchImpl: async () => { throw new TypeError('x'); } })).rejects.toThrow('No pudimos conectar con el servidor.');
+    await expect(downloadMySchedulePdf({ ...spanish, user: null, fetchImpl: vi.fn() })).rejects.toThrow('Inicia sesión para descargar tu programa.');
+  });
+
   it('a refusal from the server reads as an error the page can state', async () => {
     const fetchImpl = vi.fn(async () => ({ ok: false }));
     await expect(
