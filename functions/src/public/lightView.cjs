@@ -321,9 +321,10 @@ function scheduleHtml({ event, sessions, speakers, language, locale, t }) {
     const struck = (html) => (cancelled ? `<s>${html}</s>` : html);
     const letter = text(session.track).toUpperCase();
     const place = venuePlace(event, session.placeId);
+    const room = sessionRoom(event, session);
     const details = [
-      sessionRoom(event, session),
-      place?.floor,
+      room,
+      place?.floor && !room.includes(place.floor) ? place.floor : '',
       tracks.has(letter) ? `${letter} · ${tracks.get(letter)}` : '',
     ].filter(Boolean).join(', ');
     const people = (Array.isArray(session.speakerIds) ? session.speakerIds : []).map((id) => names.get(id)).filter(Boolean).join(', ');

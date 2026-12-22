@@ -102,6 +102,12 @@ test('sessionRoom is the location text, or the name of the place without it', ()
   assert.equal(sessionRoom(event, { placeId: 'room-a' }), 'Room A');
   assert.equal(sessionRoom(event, { placeId: 'removed' }), '');
   assert.equal(sessionRoom(null, null), '');
+  const studios = { venue: { places: [
+    { id: 'east', name: 'Studio', floor: 'First floor' }, { id: 'west', name: 'Studio', floor: 'Second floor' },
+    { id: 'hall', name: 'Hall', floor: 'First floor' },
+  ] } };
+  assert.equal(sessionRoom(studios, { placeId: 'west' }), 'Studio, Second floor');
+  assert.equal(sessionRoom(studios, { placeId: 'hall' }), 'Hall');
 });
 
 test('resolveMovement returns the recorded move, resolved to both places', () => {

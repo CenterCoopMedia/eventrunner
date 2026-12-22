@@ -237,8 +237,8 @@ function sessionPlaceId(session) {
 
 /**
  * The room a reader is told a session is in: the organizer's own location
- * text, or the name of the session's place where that text is empty. `''`
- * for a session with neither. Every page, file, email and calendar entry
+ * text, or the name of the session's place where that text is empty, with
+ * its floor when two places share the name. `''` for a session with neither. Every page, file, email and calendar entry
  * that names a session's room calls this, so no two can differ.
  *
  * @param {object|null} eventConfig
@@ -247,7 +247,12 @@ function sessionPlaceId(session) {
  */
 function sessionRoom(eventConfig, session) {
   const location = typeof session?.location === 'string' ? session.location.trim() : '';
-  return location || (venuePlace(eventConfig, session?.placeId)?.name.trim() ?? '');
+  if (location) return location;
+  const place = venuePlace(eventConfig, session?.placeId);
+  if (!place) return '';
+  const name = place.name.trim();
+  const shared = resolveVenuePlaces(eventConfig).some((other) => other.id !== place.id && other.name.trim() === name);
+  return shared && place.floor ? `${name}, ${place.floor.trim()}` : name;
 }
 
 /** True when `movement` states its two ends and a usable number of minutes. */
