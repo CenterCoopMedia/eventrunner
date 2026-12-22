@@ -22,7 +22,7 @@ function TicketType({ type, catalog, timezone, eventYear, heading: Heading, cont
   const soldOut = type.remaining === 0;
   return (
     <li className="min-w-0 space-y-xs border-b-hairline border-rule-hairline py-md">
-      <div className="flex min-w-0 items-start justify-between gap-md">
+      <div className="ticket-type-head flex min-w-0 items-start justify-between gap-md">
         <div className="min-w-0 space-y-2xs">
           <Heading className="wrap-anywhere font-heading text-lead font-semibold">{type.name}</Heading>
           <p className="flex flex-wrap gap-x-xs">

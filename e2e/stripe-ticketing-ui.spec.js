@@ -228,6 +228,10 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
       const [tall, footer] = [await bar.boundingBox(), await page.getByRole('contentinfo').boundingBox()];
       return tall.height > 100 && footer.y + footer.height <= tall.y + 1;
     }).toBe(true);
+    // At 320 px with large text, the counter still fits beside or under the name.
+    await page.setViewportSize({ width: 320, height: 844 });
+    await expect.poll(async () => { const box = await page.getByRole('button', { name: 'Add 1 General admission ticket' }).boundingBox(); return box.x + box.width; }).toBeLessThanOrEqual(320);
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     for (const end of [0, 1e6]) {
       await page.evaluate((top) => window.scrollTo(0, top), end);

@@ -16,6 +16,21 @@
   border: 0;
 }
 
+/* Large text on a small screen: the counter moves under the name, and its
+   buttons keep their 44 px while the text grows. */
+.ticket-type-head {
+  flex-wrap: wrap;
+}
+
+.ticket-type-head > :first-child {
+  flex: 1 1 5rem;
+}
+
+.ticket-counter > button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
 @media screen and (width < 40rem) and (height >= 24rem) {
   .ticket-buy-bar {
     position: fixed;
