@@ -84,8 +84,10 @@
 }
 
 /* ---- Offset buttons at rest. lib/siteMotion.css grows and shrinks the
-   offset on hover and press through --offset-shadow-x/-y. */
-[data-buttons='offset'] .public-action {
+   offset on hover and press through --offset-shadow-x/-y. A segmented
+   control's options sit inside one ruled row (index.css), so none of them
+   draws a shadow of its own or lifts out of the row. */
+[data-buttons='offset'] .public-action:not(:where(.segmented__option)) {
   --offset-shadow-x: 3px;
   --offset-shadow-y: 3px;
   box-shadow: var(--offset-shadow-x) var(--offset-shadow-y) 0 var(--offset-shadow-color);
