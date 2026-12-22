@@ -158,6 +158,11 @@ function escapeHtml(s) {
     .replace(/'/g, '&#39;');
 }
 
+// The page carries its own policy, because Hosting's header for every path
+// replaces the one this function sends with a 200 answer. A browser enforces
+// both. `frame-ancestors` works only in a header.
+const PAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'";
+
 /**
  * A small standalone page. System colours only, so no brand or hex value
  * appears here, and no script.
@@ -171,6 +176,7 @@ function page({ title, body, form = null }) {
     '<html lang="en">',
     '<head>',
     '<meta charset="utf-8">',
+    `<meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}">`,
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="robots" content="noindex">',
     `<title>${escapeHtml(title)}</title>`,
@@ -192,7 +198,9 @@ function sendPage(res, status, content) {
   res.set('Cache-Control', 'no-store');
   res.set('X-Robots-Tag', 'noindex');
   res.set('Referrer-Policy', 'no-referrer');
-  res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'");
+  // Hosting adds its framing rules only to a 200 answer, so an error brings its own.
+  res.set('Content-Security-Policy', `${PAGE_POLICY}; frame-ancestors 'none'`);
+  res.set('X-Frame-Options', 'DENY');
   res.status(status).send(content);
 }
 
