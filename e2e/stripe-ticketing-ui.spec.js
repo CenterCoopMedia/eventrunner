@@ -249,6 +249,14 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
       const box = await page.getByRole('button', { name }).boundingBox();
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     }
+    // A wide window that is shorter than the list also keeps the total in view.
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect.poll(async () => { const box = await bar.boundingBox(); return Math.round(box.y + box.height); }).toBe(560);
+    // At the end of the page the bar rests under the list, above the footer.
+    await page.evaluate(() => window.scrollTo(0, 1e6));
+    await expect.poll(async () => { const [rest, foot] = [await bar.boundingBox(), await page.getByRole('contentinfo').boundingBox()]; return rest.y + rest.height <= foot.y; }).toBe(true);
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'Next: Attendees' }).click();
     await page.getByLabel('First name', { exact: true }).fill(TICKET.firstName);
     await page.getByLabel('Last name', { exact: true }).fill(TICKET.lastName);

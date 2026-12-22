@@ -16,10 +16,11 @@
   padding-top: var(--space-sm);
 }
 
-/* The buy bar: the total and the next step in one row. It ends the
-   ticket step on a wide screen and stays at the bottom of a phone screen. A
-   very short viewport (a phone on its side, or deep zoom) keeps it in the
-   page, where it cannot cover the tickets. */
+/* The buy bar: the total and the next step in one row, at the bottom of the
+   window while the list is longer than the window. A phone fixes it to the
+   screen; a wide screen holds it inside the ticket column, and it rests under
+   the list at the end. A very short viewport (a phone on its side, or deep
+   zoom) keeps it in the page, where it cannot cover the tickets. */
 .ticket-buy-bar {
   display: flex;
   flex-wrap: wrap;
@@ -74,36 +75,48 @@
   min-height: 44px;
 }
 
-@media screen and (width < 40rem) and (height >= 24rem) {
+@media screen and (height >= 24rem) {
   .ticket-buy-bar {
-    position: fixed;
+    position: sticky;
     z-index: 20;
-    inset: auto 0 0;
-    min-height: var(--ticket-buy-bar-least);
-    /* The stage's own gutter: half of its 5% margin, then --space-lg. */
-    padding: var(--space-sm) calc(2.5% + var(--space-lg)) var(--ticket-buy-bar-end);
+    bottom: 0;
+    padding-block: var(--space-sm) var(--ticket-buy-bar-end);
     border-top: 1px solid rgb(var(--rule-strong-rgb));
     background: rgb(var(--color-surface-rgb));
+    /* Covers the counter buttons' offset shadow, which leaves the column. */
+    margin-right: calc(-1 * var(--space-2xs));
+    padding-right: var(--space-2xs);
   }
 
-  /* The page keeps the bar's height free: under the footer, and under a
-     control that the browser scrolls into view on focus. */
+  /* A control that the browser scrolls into view on focus stays clear of the
+     bar. The page sets the measured height, which grows with large text or a
+     narrow screen (TicketBuyBar.jsx). */
   :root:has(.ticket-buy-bar) {
     --ticket-buy-bar-end: max(var(--space-md), env(safe-area-inset-bottom));
     --ticket-buy-bar-least: calc(3.75rem + var(--ticket-buy-bar-end));
-    /* The page then sets the measured height, which grows with large text
-       or a narrow screen (TicketBuyBar.jsx). */
     --ticket-buy-bar-height: var(--ticket-buy-bar-least);
     scroll-padding-block-end: calc(var(--ticket-buy-bar-height) + var(--space-md));
-  }
-
-  body:has(.ticket-buy-bar) {
-    padding-block-end: var(--ticket-buy-bar-height);
   }
 
   /* Back to top, notices and page alerts also sit at the bottom. They move
      above the bar, so they never cover the total or its button. */
   :root:has(.ticket-buy-bar) :is(.fixed.bottom-md, .focus-within\:bottom-md:focus-within) {
     bottom: calc(var(--ticket-buy-bar-height) + var(--space-xs));
+  }
+}
+
+@media screen and (width < 40rem) and (height >= 24rem) {
+  .ticket-buy-bar {
+    position: fixed;
+    inset: auto 0 0;
+    margin-right: 0;
+    min-height: var(--ticket-buy-bar-least);
+    /* The stage's own gutter: half of its 5% margin, then --space-lg. */
+    padding: var(--space-sm) calc(2.5% + var(--space-lg)) var(--ticket-buy-bar-end);
+  }
+
+  /* The page keeps the bar's height free under the footer. */
+  body:has(.ticket-buy-bar) {
+    padding-block-end: var(--ticket-buy-bar-height);
   }
 }
