@@ -2,6 +2,7 @@
 // reads it, picks the audience and sends it on the Announcements page.
 // Nothing here sends, and nothing is stored until they do.
 import { contentLanguages, resolveContentVariant } from 'shared/contentLanguages';
+import { sessionRoom } from 'shared/venue';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import { resolveDayLabel } from './sessionDoc.js';
 
@@ -21,7 +22,7 @@ export function cancelledSessionEmail(row, eventConfig, url) {
   const when = (language) => {
     const range = formatSessionTimeRange(eventConfig, session, language);
     const time = range ? [range.startLabel, range.endLabel].filter(Boolean).join('–') : null;
-    return [day, time && [time, range.zone].filter(Boolean).join(' '), session.location].filter(Boolean).join(', ');
+    return [day, time && [time, range.zone].filter(Boolean).join(' '), sessionRoom(eventConfig, session)].filter(Boolean).join(', ');
   };
   const facts = when('en');
   const draft = {

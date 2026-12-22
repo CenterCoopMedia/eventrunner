@@ -9,6 +9,7 @@
 
 const { resolveSessionInstants } = require('./time.cjs');
 const { sessionCancelled, sessionPlainTitle } = require('./sessionCancelled.cjs');
+const { sessionRoom } = require('./venue.cjs');
 
 /**
  * Escape one TEXT value (§3.3.11). The backslash goes first, or the escapes
@@ -100,7 +101,7 @@ function sessionIcsLines(eventConfig, session, { now, uid, url }) {
   if (!start) return null;
 
   const venue = eventConfig?.venue;
-  const location = [session.location, venue?.name, venue?.city].filter(Boolean).join(', ');
+  const location = [sessionRoom(eventConfig, session), venue?.name, venue?.city].filter(Boolean).join(', ');
   const lines = [
     'BEGIN:VEVENT',
     `UID:${uid}`,

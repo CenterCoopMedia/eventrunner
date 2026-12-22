@@ -110,6 +110,17 @@ test('the page has the schedule, location, speakers and chosen page, and asks fo
   assert.doesNotMatch(res.body, /Newest change/, 'an unknown publish time is not stated');
 });
 
+test('two rooms with one name each give their floor once', async () => {
+  const data = seed({ 'cmsSchedule/keynote': session({ title: 'Opening', location: '', placeId: 'loft' }) });
+  data['config/event'].venue.places = [{ id: 'hall', name: 'Studio', floor: 'Floor 1' }, { id: 'loft', name: 'Studio', floor: 'Floor 3' }];
+  const html = await htmlOf(data);
+  assert.ok(html.includes('EDT<br>Studio, Floor 3<'), html);
+  assert.doesNotMatch(html, /Floor 3, Floor 3/);
+  data['cmsSchedule/keynote'].location = 'Room 101';
+  data['config/event'].venue.places[1].floor = '1';
+  assert.ok((await htmlOf(data)).includes('EDT<br>Room 101, 1<'));
+});
+
 test('a cancelled session stays on the page and says so in words', async () => {
   const html = await htmlOf(seed({ 'cmsSchedule/late': session({ title: 'Late show', dayId: 'day-2', startTime: '23:30', endTime: '00:15', cancelled: true }) }));
   assert.ok(html.includes('<b><s>Late show</s></b> <b>Cancelled</b><br>11:30 PM'), html);

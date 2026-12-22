@@ -338,6 +338,23 @@ test('buildSchedulePdf: a 3-day synthetic event produces a correctly grouped, br
   assert.ok(loaded.getPageCount() >= THREE_DAYS.length);
 });
 
+test('buildSchedulePdf: a session with only a Room prints the room name', async () => {
+  const { PDFDocument, PDFRawStream, decodePDFRawStream } = require('pdf-lib');
+  const event = { ...EVENT, venue: { ...EVENT.venue, places: [{ id: 'river-room', name: 'River room' }] } };
+  const printed = async (location) => {
+    const bytes = await buildSchedulePdf({ event, theme: THEME, sessions: [session({ location, placeId: 'river-room' })] });
+    const { context } = await PDFDocument.load(bytes);
+    return context.enumerateIndirectObjects()
+      .filter(([, object]) => object instanceof PDFRawStream)
+      .map(([, stream]) => Buffer.from(decodePDFRawStream(stream).decode()).toString('latin1'))
+      .join('\n').replace(/<([0-9A-F]+)> Tj/g, (_, hexText) => Buffer.from(hexText, 'hex').toString('latin1'));
+  };
+  assert.match(await printed(''), /River room/);
+  const own = await printed('Courtyard tent');
+  assert.match(own, /Courtyard tent/);
+  assert.doesNotMatch(own, /River room/);
+});
+
 test('buildSchedulePdf: empty days[] still produces a single valid page (no crash)', async () => {
   const { PDFDocument } = require('pdf-lib');
   const bytes = await buildSchedulePdf({

@@ -44,6 +44,11 @@ test('buildConfirmationTokenValues assembles the four §6.2 per-template tokens'
   });
 });
 
+test('a session with only a Room gives the confirmation the room name', () => {
+  const event = { ...CONFIG.event, venue: { places: [{ id: 'river-room', name: 'River room' }] } };
+  assert.equal(namedSlotOf(event, { ...SESSION, location: '', placeId: 'river-room' }).room, 'River room');
+});
+
 test('namedSlotOf and sameNamedSlot describe the slot a confirmation names', () => {
   const named = namedSlotOf(CONFIG.event, SESSION);
   assert.deepEqual(named, { title: 'Reporting on Deadline', time: '2027-05-13 · 10:00 AM–10:45 AM', room: 'Room B' });

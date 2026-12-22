@@ -34,7 +34,7 @@ const { RICH_TEXT_ALLOWED_TAGS, RICH_TEXT_DROP_WITH_CONTENT_TAGS } = require('sh
 const { partsIn, isCalendarDate, isKnownTimeZone, resolveEventDateTime } = require('shared/eventDateTime');
 const { sessionClockMinutes } = require('shared/time');
 const { sessionCancelled } = require('shared/sessionCancelled');
-const { resolveMovement, resolveVenuePlaces, venuePlace } = require('shared/venue');
+const { resolveMovement, resolveVenuePlaces, sessionRoom, venuePlace } = require('shared/venue');
 const { venueAddress } = require('shared/venueFields');
 const { safeUrlHref } = require('shared/urlSafety');
 const { joinEventPath } = require('shared/config/publicPath');
@@ -321,9 +321,10 @@ function scheduleHtml({ event, sessions, speakers, language, locale, t }) {
     const struck = (html) => (cancelled ? `<s>${html}</s>` : html);
     const letter = text(session.track).toUpperCase();
     const place = venuePlace(event, session.placeId);
+    const room = sessionRoom(event, session);
     const details = [
-      text(session.location) || place?.name,
-      place?.floor,
+      room,
+      place?.floor && !room.endsWith(`, ${place.floor.trim()}`) ? place.floor : '',
       tracks.has(letter) ? `${letter} · ${tracks.get(letter)}` : '',
     ].filter(Boolean).join(', ');
     const people = (Array.isArray(session.speakerIds) ? session.speakerIds : []).map((id) => names.get(id)).filter(Boolean).join(', ');

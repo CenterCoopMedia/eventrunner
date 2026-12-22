@@ -110,6 +110,20 @@ test('the default code has 256 random bits and the feed accepts its shape', asyn
   assert.equal((await s.get(res.body.address)).code, 200);
 });
 
+test('a session with only a Room gives the calendar the room name', async () => {
+  const s = site();
+  const config = await s.deps.getConfig();
+  s.deps.getConfig = async () => ({
+    ...config, event: { ...EVENT, venue: { ...EVENT.venue, places: [{ id: 'river-room', name: 'River room' }] } },
+  });
+  await s.edit('cmsSchedule/s1', { location: '', placeId: 'river-room' });
+  const { address } = (await s.post({ action: 'create' })).body;
+  const feed = createCalendarFeedHandler(s.deps);
+  const res = response();
+  await feed({ method: 'GET', headers: {}, path: new URL(address).pathname }, res);
+  assert.match(unfold(res.body), /LOCATION:River room\\, Lakeshore Hall\\, Fixtureville\r\n/);
+});
+
 test('the calendar holds each saved session and nothing about the person', async () => {
   const s = site();
   const { address } = (await s.post({ action: 'create' })).body;

@@ -828,6 +828,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
           label="Location shown to attendees"
           optional
           width="lg"
+          hint="Leave this empty to show the name of the room."
           placeholder="Main hall, second floor"
           value={form.location}
           onChange={(value) => set({ location: value })}

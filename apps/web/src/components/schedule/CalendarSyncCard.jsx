@@ -51,7 +51,7 @@ export default function CalendarSyncCard({ sessions, eventConfig }) {
   const leavingRef = useRef(null);
   const statusRef = useRef(null);
   const disconnectButtonRef = useRef(null);
-  const inputKey = JSON.stringify({ sessions, days: eventConfig.days, timezone: eventConfig.timezone });
+  const inputKey = JSON.stringify({ sessions, days: eventConfig.days, timezone: eventConfig.timezone, places: eventConfig.venue?.places });
   const inputRef = useRef(null);
   inputRef.current = { sessions, eventConfig, key: inputKey };
   const syncRef = useRef(null);

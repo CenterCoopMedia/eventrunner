@@ -27,9 +27,9 @@ beforeEach(() => {
   saveCalendarId(calendarUser, 'c1');
 });
 afterEach(() => vi.unstubAllGlobals());
-function card(sessions = [calendarSession], user = calendarUser) {
+function card(sessions = [calendarSession], user = calendarUser, eventConfig = calendarEvent) {
   return <AuthContext.Provider value={{ user }}>
-    <CalendarSyncCard key={user.uid} sessions={sessions} eventConfig={calendarEvent} />
+    <CalendarSyncCard key={user.uid} sessions={sessions} eventConfig={eventConfig} />
   </AuthContext.Provider>;
 }
 function start() { fireEvent.click(screen.getByRole('button', { name: /sync my sessions/i })); }
@@ -150,6 +150,17 @@ it('clears a missing calendar before a failed replacement and reuses the next su
   await screen.findByText(/Your calendar is up to date/);
   expect(readCalendarId(calendarUser)).toBe('c1');
   expect(provider.calls.filter((call) => call.url.endsWith('/calendars'))).toHaveLength(1);
+});
+
+it('syncs again when the event renames the room of a saved session', async () => {
+  const named = (name) => ({ ...calendarEvent, venue: { places: [{ id: 'river-room', name }] } });
+  const inRoom = [{ ...calendarSession, location: '', placeId: 'river-room' }];
+  const { rerender } = render(card(inRoom, calendarUser, named('River room')));
+  start();
+  await screen.findByText(/Your calendar is up to date/);
+  expect(provider.live()[0].location).toBe('River room');
+  rerender(card(inRoom, calendarUser, named('Lake room')));
+  await waitFor(() => expect(provider.live()[0].location).toBe('Lake room'));
 });
 
 it('aborts pending work on account change and obtains a separate grant and calendar', async () => {

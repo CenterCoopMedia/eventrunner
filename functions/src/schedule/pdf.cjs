@@ -35,6 +35,7 @@
 const { speakerDisplayName, isPubliclyVisibleSpeaker } = require('shared/speaker');
 const { contentLanguages, resolveContentVariant, selectContentLanguage } = require('shared/contentLanguages');
 const { sessionPlainTitle } = require('shared/sessionCancelled');
+const { sessionRoom } = require('shared/venue');
 const { requestedContentLanguage } = require('../core/http.cjs');
 const { decideSessionGrant, readGrantContext } = require('../ticketing/resourceAccess.cjs');
 // The theme, branding, fitText and font-safety helpers are shared with the
@@ -309,9 +310,7 @@ async function buildSchedulePdf({
 
     for (const session of daySessions) {
       const timeText = formatSessionTime(session); // digits/AM/PM/en-dash only — always WinAnsi-safe
-      const locationText = safeBody(
-        isNonEmptyString(session?.location) ? session.location : '',
-      );
+      const locationText = safeBody(sessionRoom(event, session));
       const { value: localized } = resolveContentVariant(session, 'session', language, event);
       const titleText = safeBold(
         sessionPlainTitle(session, {

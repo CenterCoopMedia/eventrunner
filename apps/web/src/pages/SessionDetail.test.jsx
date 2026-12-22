@@ -141,6 +141,14 @@ it('shares the session title and public route without the current query', async 
 });
 
 describe('SessionDetail', () => {
+  it('names the room of a session with no location text', () => {
+    renderDetail('fx-recorded', {
+      eventConfig: { ...fixtureConfig, venue: { places: [{ id: 'river-room', name: 'River room' }] } },
+      scheduleData: [{ ...fixtureSessions[1], placeId: 'river-room' }],
+    });
+    expect(screen.getByText('River room')).toBeInTheDocument();
+  });
+
   it('offers the reader’s own time beside the event’s (issue 1733)', () => {
     const zone = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'Asia/Tokyo' });
     const { container, unmount } = renderDetail('fx-early');

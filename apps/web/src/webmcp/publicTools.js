@@ -1,3 +1,5 @@
+import { sessionRoom } from 'shared/venue';
+
 const EMPTY_INPUT_SCHEMA = Object.freeze({
   type: 'object',
   properties: Object.freeze({}),
@@ -107,7 +109,7 @@ function publicSchedule(state) {
     startTime: text(session.startTime, 8),
     endTime: text(session.endTime, 8),
     title: text(session.title),
-    location: text(session.location),
+    location: text(sessionRoom(state.eventConfig, session) || null),
     type: text(session.type, 40),
     ...(session.cancelled === true ? { cancelled: true } : {}),
   }));

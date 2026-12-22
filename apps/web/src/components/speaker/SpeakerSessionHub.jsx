@@ -9,6 +9,7 @@ import { SelectField } from '../forms/publicForm.jsx';
 import { Tab, TabList, TabPanel, Tabs } from '../forms/Tabs.jsx';
 import { useSessionSpeakerNames } from '../SessionCard.jsx';
 import { sessionCancelled, sessionPlainTitle } from 'shared/sessionCancelled';
+import { sessionRoom } from 'shared/venue';
 import { formatSessionTimeRange } from '../../lib/sessionTime.js';
 import { selectOwnSpeakerSessions } from '../../lib/speakerSessions.js';
 import SpeakerSessionMaterials from './SpeakerSessionMaterials.jsx';
@@ -51,7 +52,7 @@ function SessionDetails({ eventConfig, session }) {
           'To be announced'
         )}
       </Detail>
-      <Detail term="Room">{session.location || 'To be announced'}</Detail>
+      <Detail term="Room">{sessionRoom(eventConfig, session) || 'To be announced'}</Detail>
       <Detail term="Format">{session.type || 'Not specified'}</Detail>
       <Detail term="Description" className="sm:col-span-2">
         <span className="whitespace-pre-line text-pretty">
