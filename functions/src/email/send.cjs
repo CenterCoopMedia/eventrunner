@@ -216,9 +216,12 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
   /**
    * @param {object} message EmailMessage (ADR 0001, decision 6): { to, from?, replyTo?,
    *   subject, text?, html?, headers?, tag?, onceKey?, idempotencyKey?,
-   *   source?, storeRendered?, auditRedact?, cc?, attachments?, sendId? }.
+   *   source?, storeRendered?, logSubject?, auditRedact?, cc?, attachments?,
+   *   sendId? }.
    *   Private mail omits provider failure details from the audit;
-   *   core validation errors remain visible. `auditRedact` is a list of
+   *   core validation errors remain visible. `logSubject` is what the audit
+   *   row of private mail shows as its subject: words with no secret and
+   *   nothing that a visitor typed. `auditRedact` is a list of
    *   { find, replace } pairs applied to the bodies the audit row stores,
    *   never to the mail sent: a per-recipient secret such as a signed
    *   unsubscribe link stays out of the admin-readable log. `cc` is one
@@ -247,7 +250,7 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
         // The bearer-secret rule covers the subject too: a valid auth.otp
         // override may reference {{code}} there, and sent_emails is
         // admin-readable. templateId still identifies the mail.
-        subject: bodyStored ? (message.subject || null) : null,
+        subject: (bodyStored ? message.subject : message.logSubject) || null,
         templateId: message.tag || null,
         providerMessageId: outcome.providerMessageId,
         status: outcome.status,

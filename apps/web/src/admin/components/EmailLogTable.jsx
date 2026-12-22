@@ -26,6 +26,7 @@ export const SOURCE_LABELS = Object.freeze({
   'change-requests': 'Change request notice',
   'attendee-approval': 'Attendee approval',
   'session-pitches': 'Pitch notice',
+  'event-signup': 'Small event',
   'ticketing-confirmation': 'Ticket confirmation',
   'account-welcome': 'Welcome email',
 });

@@ -315,6 +315,7 @@ function buildGlobalTokens(config, { now = () => new Date() } = {}) {
     brand_canvas: brand.canvas,
     brand_heading_font: brand.headingFont,
     logo_url: emailLogoUrl(config),
+    logo_alt: event.name || '',
     ...emailLogoSize(config?.emailLogo),
     // UTC, not the local clock: a laptop and a CI runner in different
     // timezones must render the same token for the same instant.

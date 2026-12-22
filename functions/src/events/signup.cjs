@@ -4,8 +4,8 @@
  * Sign-up for a small event, with no account.
  *
  *   getEventSignupStatus  GET ?eventId= → { state }: open, full or closed.
- *   submitEventSignup     POST { eventId, name, email, submissionKey,
- *                         honeypot } → { ok, emailed }.
+ *   submitEventSignup     POST { eventId, name, email, language,
+ *                         submissionKey, honeypot } → { ok, emailed }.
  *   cancelEventSignup     GET and POST at the link in the email. GET shows a
  *                         button and POST cancels, because mail scanners
  *                         fetch every link.
@@ -98,7 +98,9 @@ function readSignupRequest(body) {
   if (typeof source.submissionKey !== 'string' || !SUBMISSION_KEY_RE.test(source.submissionKey)) {
     return { ok: false, message: 'submissionKey: must be 8-128 characters of [A-Za-z0-9_-].' };
   }
-  return { ok: true, eventId: source.eventId, name, email, submissionKey: source.submissionKey };
+  return { ok: true, eventId: source.eventId, name, email, submissionKey: source.submissionKey,
+    // The language of the page. Every email about this sign-up uses it.
+    language: ['en', 'es'].includes(source.language) ? source.language : null };
 }
 
 /**
@@ -112,7 +114,7 @@ function freshNews(told, noticeTries = 0) {
 
 /** Take a place, or find the one this address already holds. */
 async function storeSignup({ db, request, ipHash, nowMs }) {
-  const { eventId, name, email, submissionKey } = request;
+  const { eventId, name, email, language, submissionKey } = request;
   const signupId = signupIdFor(eventId, email);
   const refs = {
     features: db.collection('config').doc('features'),
@@ -151,11 +153,14 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
     // a delete no email goes out, not even one that failed the first time.
     if (submissions.includes(submissionKey)) return registered ? found(stored) : { outcome: 'registered' };
 
+    // A repeat changes no field that the emails use: anyone can type an
+    // address that is not theirs.
     const kept = [...submissions, submissionKey];
     const record = registered ? { ...stored, submissions: kept } : {
       eventId,
       name,
       email,
+      language,
       status: 'registered',
       submissions: kept,
       cancelToken: crypto.randomBytes(32).toString('hex'),
@@ -271,6 +276,32 @@ function createGetEventSignupStatusHandler({ db, now = Date.now }) {
   };
 }
 
+/** The words of the cancel page, in the language that the link names. */
+const CANCEL_WORDS = Object.freeze({
+  en: {
+    open: ['Cancel a sign-up', 'Open the link from your email.'],
+    invalid: ['This link is not valid', 'Copy the whole link from your email, or reply to the email to ask the organizers.'],
+    thisEvent: 'this event',
+    done: (title) => ['Your sign-up is cancelled', `You are no longer signed up for ${title}. You will get no more email about it.`],
+    ask: (title) => ['Cancel your sign-up', `Give up your place at ${title}?`],
+    button: 'Cancel my sign-up',
+    unchanged: 'Nothing changed',
+    refused: ({ message }) => message,
+    failed: 'The server could not cancel this sign-up. Try the link again later.',
+  },
+  es: {
+    open: ['Cancelar una inscripción', 'Abre el enlace de tu correo.'],
+    invalid: ['Este enlace no es válido', 'Copia el enlace completo de tu correo, o responde al correo para preguntar a los organizadores.'],
+    thisEvent: 'este evento',
+    done: (title) => ['Tu inscripción está cancelada', `Ya no tienes un lugar en ${title}. No recibirás más correos sobre este evento.`],
+    ask: (title) => ['Cancela tu inscripción', `¿Quieres dejar tu lugar en ${title}?`],
+    button: 'Cancelar mi inscripción',
+    unchanged: 'No hubo cambios',
+    refused: ({ code }) => (code === 'read-only-demo' ? 'Esta demostración es de solo lectura.' : 'No pudimos cancelar tu inscripción. Prueba el enlace más tarde.'),
+    failed: 'No pudimos cancelar tu inscripción. Prueba el enlace más tarde.',
+  },
+});
+
 /** @param {{ db, now?: () => number, log?: Console }} deps */
 function createCancelEventSignupHandler({ db, now = Date.now, log = console }) {
   return async function cancelEventSignup(req, res) {
@@ -279,37 +310,34 @@ function createCancelEventSignupHandler({ db, now = Date.now, log = console }) {
       res.set('Allow', 'GET, POST');
       return res.status(204).send('');
     }
+    const { s: signupId, t: token, lang } = req.query ?? {};
+    const language = lang === 'es' ? 'es' : 'en';
+    const words = CANCEL_WORDS[language];
+    const answer = (status, [title, body], form) => sendPage(res, status, page({ title, body, form, language }));
     if (req.method !== 'GET' && req.method !== 'POST') {
       res.set('Allow', 'GET, POST');
-      return sendPage(res, 405, page({ title: 'Cancel a sign-up', body: 'Open the link from your email.' }));
+      return answer(405, words.open);
     }
-    const { s: signupId, t: token } = req.query ?? {};
-    const invalid = () => sendPage(res, 400, page({
-      title: 'This link is not valid', body: 'Copy the whole link from your email, or reply to the email to ask the organizers.',
-    }));
+    const invalid = () => answer(400, words.invalid);
     if (![signupId, token].every((value) => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value))) return invalid();
     try {
       const snap = await db.collection(SIGNUPS).doc(signupId).get();
       if (!snap.exists || !tokenMatches(snap.data(), token)) return invalid();
       const event = await db.collection(SMALL_EVENTS_COLLECTION).doc(snap.data().eventId).get();
-      const title = event.exists ? event.data().title : 'this event';
-      const done = () => sendPage(res, 200, page({
-        title: 'Your sign-up is cancelled', body: `You are no longer signed up for ${title}. You will get no more email about it.`,
-      }));
+      const title = event.exists ? event.data().title : words.thisEvent;
+      const done = () => answer(200, words.done(title));
       if (snap.data().status !== 'registered') return done();
       if (req.method === 'GET') {
-        return sendPage(res, 200, page({
-          title: 'Cancel your sign-up', body: `Give up your place at ${title}?`,
-          // A query-only action posts back to the path this page came from.
-          form: { action: `?${new URLSearchParams({ s: signupId, t: token })}`, label: 'Cancel my sign-up' },
-        }));
+        // A query-only action posts back to the path this page came from.
+        const query = new URLSearchParams({ s: signupId, t: token, ...(language === 'es' ? { lang } : {}) });
+        return answer(200, words.ask(title), { action: `?${query}`, label: words.button });
       }
       const policy = await checkDemoWrites({ db });
-      if (!policy.ok) return sendPage(res, policy.status || 503, page({ title: 'Nothing changed', body: policy.message }));
+      if (!policy.ok) return answer(policy.status || 503, [words.unchanged, words.refused(policy)]);
       return await cancelSignup({ db, signupId, token, nowMs: now() }) ? done() : invalid();
     } catch (err) {
       log.error('cancelEventSignup failed', err);
-      return sendPage(res, 500, page({ title: 'Nothing changed', body: 'The server could not cancel this sign-up. Try the link again later.' }));
+      return answer(500, [words.unchanged, words.failed]);
     }
   };
 }

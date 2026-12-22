@@ -13,6 +13,7 @@
 
 const crypto = require('node:crypto');
 const { eventPageUrl } = require('../core/config.cjs');
+const { contentLanguages } = require('shared/contentLanguages');
 const { escapeIcsText, toIcsUtc, icsDocument } = require('shared/ics');
 
 // Below a reserved address, so no page that a client made can be there.
@@ -20,6 +21,14 @@ const CANCEL_PATH = '/tickets/cancel-signup';
 const WORDS = Object.freeze({
   en: { online: 'Online', to: 'to', join: 'Join online' },
   es: { online: 'En línea', to: 'a', join: 'Participar en línea' },
+});
+
+/** What the email log calls each email. The event's title is public; the rest of the email is private. */
+const LOG_NAMES = Object.freeze({
+  'event.signup_confirmation': 'Event sign-up',
+  'event.reminder': 'Event reminder',
+  'event.changed': 'Event change',
+  'event.cancelled': 'Event cancelled',
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -78,10 +87,13 @@ function eventWhere(event, language = 'en') {
   return event.format === 'hybrid' ? `${venue}. ${online}` : venue;
 }
 
-/** The link that cancels one sign-up, or null when the site has no address. */
-function cancelUrl(config, signupId, cancelToken) {
+/**
+ * The link that cancels one sign-up, or null when the site has no address.
+ * Its page opens in the language of the email.
+ */
+function cancelUrl(config, signupId, cancelToken, language = 'en') {
   const url = eventPageUrl(config, CANCEL_PATH);
-  return url && `${url}?${new URLSearchParams({ s: signupId, t: cancelToken })}`;
+  return url && `${url}?${new URLSearchParams({ s: signupId, t: cancelToken, ...(language === 'es' ? { lang: 'es' } : {}) })}`;
 }
 
 /**
@@ -119,14 +131,40 @@ function icsAttachment(options) {
   };
 }
 
+/**
+ * Who sends the emails about a small event: the organizer, by the name that
+ * the event pages show. The site's own name can be that of a conference.
+ */
+function organizationName(config) {
+  return config?.organizer?.name || config?.event?.legal?.operatorName || config?.event?.name || '';
+}
+
+/**
+ * The values of the email's head and foot. They name this event and its
+ * organizer, never the site's conference, whose dates and hall would read as
+ * a second date and place. The site's logo stays only where it is the
+ * organizer's own.
+ */
+function frameTokens(config, event) {
+  const organization = organizationName(config);
+  return {
+    event_name: event.title,
+    event_details: '',
+    operator_name: organization,
+    ...(organization === config?.event?.name ? {} : { logo_url: '' }),
+  };
+}
+
 /** The template values that describe the event. */
 function eventTokens({ config, eventId, event, meeting, language = 'en', nowMs }) {
+  const url = eventPageUrl(config, `/events/${eventId}`);
   return {
     event_title: event.title,
     event_when: eventWhen(event, language),
     event_start: eventStart(event, language, nowMs),
     event_where: eventWhere(event, language),
-    event_url: eventPageUrl(config, `/events/${eventId}`),
+    // With no language in the link, the browser's saved choice decides.
+    event_url: contentLanguages(config?.event).available.length > 1 ? `${url}?lang=${language}` : url,
     join_url: (event.format !== 'in_person' && meeting?.joinUrl) || '',
     join_notes: meeting?.joinNotes || '',
   };
@@ -144,23 +182,25 @@ function eventTokens({ config, eventId, event, meeting, language = 'en', nowMs }
  */
 async function sendEventEmail({ sendEmail, canAttach, config, log }, email, sendOptions) {
   const { renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
-  const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
+  const { requestLanguage } = require('../email/attendeeLanguage.cjs');
   const { getDefaultTemplate } = require('../email/templates.cjs');
   const { transactionalStream } = require('../email/stream.cjs');
   const { templateId, onceKey, signupId, signup, event, meeting, nowMs } = email;
   const channel = transactionalStream(config);
-  const cancel = cancelUrl(config, signupId, signup.cancelToken);
+  const language = requestLanguage(config?.event, signup.language);
+  const cancel = cancelUrl(config, signupId, signup.cancelToken, language);
   if (!channel.ok || !cancel) {
     log.error('event email cannot be sent', { reason: channel.ok ? 'no-site-url' : 'transactional-stream' });
     return null;
   }
-  const about = { config, eventId: signup.eventId, event, language: attendeeLanguage(null, config?.event), meeting, nowMs };
+  const about = { config, eventId: signup.eventId, event, language, meeting, nowMs };
   const rendered = renderAttendeeTemplate({
-    template: getDefaultTemplate(templateId), override: null, config, language: about.language, now: () => new Date(nowMs),
-    tokenValues: { ...eventTokens(about), cancel_url: cancel },
+    template: getDefaultTemplate(templateId), override: null, config, language, now: () => new Date(nowMs),
+    tokenValues: { ...frameTokens(config, event), ...eventTokens(about), cancel_url: cancel },
   });
   return sendEmail({
     to: signup.email,
+    from: { email: config.event?.sender?.email, name: organizationName(config) },
     subject: rendered.subject,
     html: rendered.html,
     text: rendered.text,
@@ -168,6 +208,7 @@ async function sendEventEmail({ sendEmail, canAttach, config, log }, email, send
     source: 'event-signup',
     onceKey,
     storeRendered: rendered.storeRendered,
+    logSubject: `${LOG_NAMES[templateId]}: ${event.title}`,
     hasLegalFooterHtml: rendered.hasLegalFooterHtml,
     hasLegalFooterText: rendered.hasLegalFooterText,
     ...(canAttach ? { attachments: [icsAttachment({ ...about, now: new Date(nowMs) })] } : {}),

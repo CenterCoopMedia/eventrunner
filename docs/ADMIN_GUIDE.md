@@ -1018,6 +1018,7 @@ Every message the site sent, newest first: Sign-in codes, welcome emails to new 
 - **The filters stay in the page address**, so a reload or a shared link keeps them. The search text does not: An address you search for never enters the page address, the browser history, or an error report.
 - **Preview** opens the stored message under its row, with the plain text version under it. The preview runs no script and loads no remote image. A link shows as its words only. So opening a message, or clicking in it, sends nothing to any other site. If the HTML of a message cannot be shown safely, the preview shows the plain text version instead. A stored body stops at 100 KB, and the preview says so when a body was cut.
 - **Sign-in codes and speaker invitations never store their body or their subject**, because each one holds a code or a link that signs a person in. Their rows show "Not stored", and their preview says why.
+- **Emails about a small event** show the kind of email and the event as their subject, such as "Event sign-up: Records clinic", "Event reminder", "Event change" or "Event cancelled". Their body is not stored, because it holds the meeting link and the person's own cancel link.
 - **Every preview you open is recorded** in the admin log with your account and the message's record. The record never holds the address or the subject.
 
 Sent messages are closed to every browser, admins included. The page reads them through two admin-gated endpoints.

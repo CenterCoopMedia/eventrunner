@@ -350,6 +350,20 @@ test('a Spanish site sends each notice in Spanish', async () => {
   assert.deepEqual(subjects, ['Cambios: Records clinic', 'Recordatorio: Records clinic', 'Cancelado: Records clinic']);
 });
 
+test('each notice uses the language of the sign-up, and the email log names the notice and the event', async () => {
+  const site = await setup({ siteConfig: { event: { name: 'Example site', sender: { email: 'hello@example.org' }, contentLanguages: { default: 'en', available: ['en', 'es'] } } } });
+  await site.db.collection('event_signups').doc(signupIdFor('clinic', 'ada@example.org')).update({ language: 'es' });
+  await site.meeting({ joinUrl: 'https://meet.example.org/two' });
+  const subjects = await site.run();
+  site.at(START - DAY);
+  subjects.push(...await site.run());
+  await site.edit({ cancelled: true });
+  subjects.push(...await site.run());
+  assert.deepEqual(subjects, ['Cambios: Records clinic', 'Recordatorio: Records clinic', 'Cancelado: Records clinic']);
+  const logged = (await site.db.collection('sent_emails').get()).docs.map((doc) => doc.data().subject).sort();
+  assert.deepEqual(logged, ['Event cancelled: Records clinic', 'Event change: Records clinic', 'Event reminder: Records clinic', 'Event sign-up: Records clinic']);
+});
+
 test('a change the organizer keeps quiet sends nothing, and the reminders still come with the new details', async () => {
   const site = await setup();
   const moved = { startsAt: '2027-01-14T21:00:00.000Z', endsAt: '2027-01-14T22:00:00.000Z' };

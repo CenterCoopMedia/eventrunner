@@ -35,7 +35,7 @@ it('signs a person up once however often the button is pressed, and says where t
   fireEvent.submit(screen.getByRole('button', { name: 'Signing you up…' }).closest('form'));
   expect(post).toHaveBeenCalledTimes(1);
   expect(post).toHaveBeenCalledWith('submitEventSignup', {
-    eventId: 'clinic', name: 'Ada Lin', email: 'ada@example.org', honeypot: '', submissionKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,128}$/),
+    eventId: 'clinic', name: 'Ada Lin', email: 'ada@example.org', language: 'en', honeypot: '', submissionKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,128}$/),
   }, expect.anything(), { attest: true });
   answer({ ok: true, emailed: true });
   const message = await screen.findByText('You are signed up. We sent the details to ada@example.org.');
@@ -108,11 +108,11 @@ it('works when the state cannot be read', async () => {
 
 it('says what the site stores and why, and links the privacy policy only while visitors can open it', () => {
   const { unmount } = open();
-  expect(screen.getByText(/we store your name and email address to hold your place and to email you about this event\./)).toBeInTheDocument();
+  expect(screen.getByText(/we store your name, email address and language to hold your place and to email you about this event\./)).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy');
   unmount();
   site.privacyPage = null;
   open();
-  expect(screen.getByText(/we store your name and email address/)).toBeInTheDocument();
+  expect(screen.getByText(/we store your name, email address and language/)).toBeInTheDocument();
   expect(screen.queryByRole('link')).toBeNull();
 });

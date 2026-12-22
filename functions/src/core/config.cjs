@@ -17,7 +17,7 @@ const { loadEmailLogo } = require('../email/logo.cjs');
  * only so the admin UI can display it read-only.
  */
 
-const CONFIG_DOC_IDS = ['event', 'features', 'theme', 'badges', 'providers', 'bootstrap'];
+const CONFIG_DOC_IDS = ['event', 'features', 'theme', 'badges', 'providers', 'bootstrap', 'organizer'];
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 /** Local emulator mail links can use the existing HTTP loopback address. */
@@ -71,7 +71,7 @@ let cache = null; // { loadedAt, value }
  *           now?: () => number, forceRefresh?: boolean, getBucket?: () => object }} deps
  * @returns {Promise<{ event: object|null, features: object, theme: object|null,
  *   badges: object|null, providers: object|null, bootstrap: object|null,
- *   tierA: ReturnType<typeof getTierA>,
+ *   organizer: object|null, tierA: ReturnType<typeof getTierA>,
  *   emailLogo: { path: string, width: number, height: number }|null }>}
  *   Missing docs load as null (features as {}) — a handler that requires a
  *   seeded doc checks and fails itself; a half-seeded deployment must not
@@ -100,6 +100,7 @@ async function getEventConfig({
     badges: docs.badges,
     providers: docs.providers,
     bootstrap: docs.bootstrap,
+    organizer: docs.organizer,
     tierA: getTierA(env),
     // Where the email copy of the theme's logo is, read once per cache load.
     emailLogo: await loadEmailLogo(docs.theme, getBucket),

@@ -51,6 +51,7 @@ const ROWS = [
   message({ id: 'plain', to: 'plain@example.test', subject: 'Welcome' }),
   message({ id: 'code', to: 'code@example.test', subject: null, source: 'auth-otp', templateId: 'auth.otp', bodyStored: false }),
   message({ id: 'bounced', to: 'bounced@example.test', deliveryStatus: 'bounced', bounceReason: 'Mailbox <full>' }),
+  message({ id: 'event', to: 'event@example.test', subject: 'Event sign-up: Records clinic', source: 'event-signup', templateId: 'event.signup_confirmation', bodyStored: false }),
   message({ id: 'failed', to: null, status: 'failed', error: 'no recipient', source: 'future-sender' }),
   message({ id: 'delivered', to: 'delivered@example.test', deliveryStatus: 'delivered', source: 'feedback' }),
 ];
@@ -140,7 +141,7 @@ describe('AdminEmailLog', () => {
     ]);
 
     expect(screen.getByRole('status').textContent).toMatch(
-      /^5 messages shown, newest first, read at \d{1,2}:\d{2} (AM|PM) UTC\.$/,
+      /^6 messages shown, newest first, read at \d{1,2}:\d{2} (AM|PM) UTC\.$/,
     );
 
     // The event clock and its zone, in the data face.
@@ -152,6 +153,11 @@ describe('AdminEmailLog', () => {
     const code = rowOf('code@example.test');
     expect(within(code).getByText('Sign-in code')).toBeInTheDocument();
     expect(within(code).getByText('Not stored')).toBeInTheDocument();
+
+    // An email about a small event names the event; its body is private.
+    const event = rowOf('event@example.test');
+    expect(within(event).getByText('Event sign-up: Records clinic')).toBeInTheDocument();
+    expect(within(event).getByText('Small event')).toBeInTheDocument();
 
     // States are words: the quiet "Sent", and badges that carry a word.
     expect(within(rowOf('plain@example.test')).getByText('Sent')).toBeInTheDocument();
@@ -382,11 +388,11 @@ describe('AdminEmailLog', () => {
     await waitFor(() => expect(listCalls()).toHaveLength(2));
     expect(listCalls()[1]).toEqual({ limit: 25, cursor });
     const newPreview = await waitFor(() => within(rowOf('older@example.test')).getByRole('button', { name: 'Preview' }));
-    // All six rows are on screen, and the pager left: focus did not.
-    expect(screen.getAllByRole('button', { name: 'Preview' })).toHaveLength(6);
+    // All seven rows are on screen, and the pager left: focus did not.
+    expect(screen.getAllByRole('button', { name: 'Preview' })).toHaveLength(7);
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(newPreview));
-    expect(screen.getByText(/^6 messages shown/)).toBeInTheDocument();
+    expect(screen.getByText(/^7 messages shown/)).toBeInTheDocument();
   });
 
   describe('while a search is running', () => {

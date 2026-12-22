@@ -183,13 +183,13 @@ const PAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; form-action 
  * A small standalone page. System colours only, so no brand or hex value
  * appears here, and no script.
  */
-function page({ title, body, form = null }) {
+function page({ title, body, form = null, language = 'en' }) {
   const formHtml = form
     ? `<form method="post" action="${escapeHtml(form.action)}"><button type="submit">${escapeHtml(form.label)}</button></form>`
     : '';
   return [
     '<!doctype html>',
-    '<html lang="en">',
+    `<html lang="${language}">`,
     '<head>',
     '<meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}">`,

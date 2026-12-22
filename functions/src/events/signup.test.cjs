@@ -98,6 +98,7 @@ test('the email log holds no meeting link, cancel token or address in its key', 
   assert.equal(rows.length, 1);
   const { to, ...rest } = rows[0];
   assert.equal(to, 'ada@example.org');
+  assert.deepEqual([rest.subject, rest.bodyStored], ['Event sign-up: Records, requests & replies', false]);
   const stored = JSON.stringify(rest);
   for (const secret of ['pwd=secret', '1234', site.signup().cancelToken, 'ada@']) assert.ok(!stored.includes(secret), secret);
 });
@@ -342,6 +343,22 @@ test('two sites on one host have their own calendar entries', () => {
   assert.notEqual(uid('https://example.org/one/'), uid('https://example.org/two/'));
 });
 
+test('the cancel link of a Spanish email opens its page in Spanish, up to the answer', async () => {
+  const site = setup({ siteConfig: config({ contentLanguages: { default: 'en', available: ['en', 'es'] } }) });
+  await site.signUp({ language: 'es' });
+  const link = new URL(/https:\S+cancel-signup\S+/.exec(site.sent[0].text)[0]);
+  const query = Object.fromEntries(link.searchParams);
+  assert.deepEqual(query, { ...site.link(), lang: 'es' });
+  const shown = await site.cancel('GET', query);
+  assert.match(shown.body, /<html lang="es">/);
+  assert.match(shown.body, /Cancelar mi inscripción/);
+  assert.match(shown.body, /action="\?s=[0-9a-f]{64}&amp;t=[0-9a-f]{64}&amp;lang=es"/);
+  assert.match((await site.cancel('POST', query)).body, /Tu inscripción está cancelada/);
+  assert.equal(site.registered(), 0);
+  const wrong = await site.cancel('GET', { ...query, t: 'b'.repeat(64) });
+  assert.deepEqual([wrong.statusCode, /Este enlace no es válido/.test(wrong.body)], [400, true]);
+});
+
 test('a wrong or missing cancel token changes nothing', async () => {
   const site = setup();
   await site.signUp();
@@ -367,6 +384,52 @@ test('a site whose default language is Spanish sends the Spanish email', async (
   await site.signUp();
   assert.match(site.sent[0].subject, /^Tienes tu lugar: /);
   assert.match(site.sent[0].text, /Cuándo: jueves, 14 de enero de 2027/);
+});
+
+test('every email uses the language of the first sign-up page, and a repeat by anybody does not change it', async () => {
+  for (const [first, other, subject] of [['es', 'en', /^Tienes tu lugar: /], ['en', 'es', /^You are signed up: /]]) {
+    const site = setup({ event: { capacity: 2 }, siteConfig: config({ contentLanguages: { default: other, available: ['en', 'es'] } }) });
+    await site.signUp({ language: first });
+    await site.signUp({ language: other, submissionKey: 'key-00000002' });
+    await site.signUp({ email: 'bo@example.org', submissionKey: 'key-00000003', language: other });
+    await site.signUp({ language: other, submissionKey: 'key-00000004' }); // full now
+    assert.equal(site.signup().language, first);
+    const mails = site.sent.filter(({ to }) => to === 'ada@example.org');
+    assert.equal(mails.length, 3);
+    for (const mail of mails) {
+      assert.match(mail.subject, subject);
+      assert.ok(mail.text.includes(`https://events.example.org/events/webinar?lang=${first}`));
+    }
+  }
+});
+
+test('a language that the site does not offer, or that is no language, gives the default', async () => {
+  const site = setup();
+  await site.signUp({ language: 'es' });
+  await site.signUp({ email: 'bo@example.org', submissionKey: 'key-00000002', language: { es: true } });
+  for (const mail of site.sent) {
+    assert.match(mail.subject, /^You are signed up: /);
+    assert.doesNotMatch(mail.text, /lang=/);
+  }
+  assert.equal(site.signup('bo@example.org').language, null);
+});
+
+test('the email names the event and the organizer, and never the conference of the site', async () => {
+  const conference = {
+    name: 'Example Summit 2027', days: [{ date: '2027-03-15' }, { date: '2027-03-16' }], venue: { name: 'Riverside Hall' },
+    contentLanguages: { default: 'en', available: ['en', 'es'] },
+  };
+  const site = setup({ siteConfig: {
+    ...config(conference), organizer: { name: 'Example newsroom' },
+    emailLogo: { path: 'theme/logo.png', width: 400, height: 100 },
+  } });
+  await site.signUp();
+  await site.signUp({ email: 'bo@example.org', submissionKey: 'key-00000002', language: 'es' });
+  for (const mail of site.sent) {
+    assert.deepEqual(mail.from, { email: 'hello@example.org', name: 'Example newsroom' });
+    assert.doesNotMatch(mail.subject + mail.text + mail.html, /Summit|March|marzo|Riverside|<img/);
+    assert.match(mail.text, /\n--\nRecords, requests & replies\n(Hosted by|Organiza) Example newsroom\n/);
+  }
 });
 
 test('an email that is still on its way is not reported as sent', async () => {
