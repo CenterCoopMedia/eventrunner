@@ -99,14 +99,20 @@ export function answerRefusal(reason, text) {
 // as written. Photo consent and the directory listing are consents, stored
 // with the words the person saw, so their Spanish waits for approval (#2216).
 const DEFAULT_WORDS = Object.freeze({
-  Organization: 'Organización',
-  'Job title': 'Cargo',
-  'Phone number': 'Número de teléfono',
-  'Private to event staff. Include the country code for an international number.': 'Solo lo ve el equipo del evento. Incluye el código de país si el número es internacional.',
-  'Dietary needs': 'Necesidades alimentarias',
-  'Choose any that apply. Choose Other to describe something else.': 'Elige todas las que correspondan. Elige Otra para describir algo más.',
-  'Access needs': 'Necesidades de accesibilidad',
-  'Anything the organizers should arrange so you can take part.': 'Lo que los organizadores deban preparar para que puedas participar.',
+  organization: { Organization: 'Organización' },
+  jobTitle: { 'Job title': 'Cargo' },
+  phone: {
+    'Phone number': 'Número de teléfono',
+    'Private to event staff. Include the country code for an international number.': 'Solo lo ve el equipo del evento. Incluye el código de país si el número es internacional.',
+  },
+  dietary: {
+    'Dietary needs': 'Necesidades alimentarias',
+    'Choose any that apply. Choose Other to describe something else.': 'Elige todas las que correspondan. Elige Otra para describir algo más.',
+  },
+  accessNeeds: {
+    'Access needs': 'Necesidades de accesibilidad',
+    'Anything the organizers should arrange so you can take part.': 'Lo que los organizadores deban preparar para que puedas participar.',
+  },
 });
 const DIETARY = Object.freeze({
   Vegetarian: 'Vegetariana', Vegan: 'Vegana', Halal: 'Halal', Kosher: 'Kosher', 'Gluten-free': 'Sin gluten',
@@ -114,8 +120,10 @@ const DIETARY = Object.freeze({
 });
 const translated = (words, english, text) => text(english, Object.hasOwn(words, english) ? words[english] : english);
 
-/** A question's label or help in the page's language, when it is a standard question's default. */
-export const questionWords = (question, words, text) => (question.standard ? translated(DEFAULT_WORDS, words, text) : words);
+/** A question's label or help in the page's language, when it is that standard question's own default. */
+export const questionWords = (question, words, text) => (
+  question.standard && Object.hasOwn(DEFAULT_WORDS, question.id) ? translated(DEFAULT_WORDS[question.id], words, text) : words
+);
 
 /** A dietary choice in the page's language. The stored value stays English. */
 export const dietaryWords = (choice, text) => translated(DIETARY, choice, text);

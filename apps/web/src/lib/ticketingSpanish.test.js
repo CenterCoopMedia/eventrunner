@@ -52,6 +52,10 @@ describe('Spanish for messages the server and shared checks give in English', ()
     }
     const [own] = activeQuestions(form({ label: 'Your newsroom' }));
     expect(questionWords(own, own.label, spanish)).toBe('Your newsroom');
+    // Staff wording that matches another question's default is still staff wording.
+    for (const question of activeQuestions(form({ label: 'Job title' })).filter(({ id }) => id !== 'jobTitle')) {
+      expect(questionWords(question, question.label, spanish), question.id).toBe('Job title');
+    }
     expect(questionWords({ standard: false }, 'Organization', spanish)).toBe('Organization');
     expect(answerWords({ kind: 'dietary' }, { choices: ['Vegan', 'Other'], other: 'Sin sal' }, spanish)).toBe('Vegana; Otra: Sin sal');
   });
