@@ -1408,15 +1408,18 @@ describe('the take-it-with-you controls', () => {
     }
   });
 
-  it('the PDF control asks the server and states a refusal', async () => {
-    const fetchMock = vi.fn(async (url) => ({ ok: false, url }));
+  it.each([
+    [404, 'The schedule PDF is not available for this event.'],
+    [503, 'The PDF is not ready. Try again in a few minutes.'],
+  ])('the PDF control asks the server and states a refusal: %i', async (status, message) => {
+    const fetchMock = vi.fn(async (url) => ({ ok: false, status, url }));
     const originalFetch = window.fetch;
     window.fetch = fetchMock;
     try {
       renderSchedule({ features: { schedule: true, schedulePdf: true } });
 
       fireEvent.click(screen.getByRole('button', { name: 'Download schedule (PDF)' }));
-      expect(await screen.findByText('The schedule PDF is not available for this event.')).toBeInTheDocument();
+      expect(await screen.findByText(message)).toBeInTheDocument();
     } finally {
       window.fetch = originalFetch;
     }

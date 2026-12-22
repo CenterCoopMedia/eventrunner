@@ -39,7 +39,7 @@ describe('downloadSchedulePdf', () => {
 
   it('states its failures in the language of the page', async () => {
     const spanish = { text: (english, spanishText) => spanishText, documentRef: fakeDocument(), origin: 'https://functions.example' };
-    await expect(downloadSchedulePdf({ ...spanish, fetchImpl: async () => ({ ok: false }) })).rejects.toThrow('El PDF del programa no está disponible para este evento.');
+    await expect(downloadSchedulePdf({ ...spanish, fetchImpl: async () => ({ ok: false, status: 404 }) })).rejects.toThrow('El PDF del programa no está disponible para este evento.');
     await expect(downloadSchedulePdf({ ...spanish, fetchImpl: async () => { throw new TypeError('x'); } })).rejects.toThrow('No pudimos conectar con el servidor.');
     await expect(downloadMySchedulePdf({ ...spanish, user: null, fetchImpl: vi.fn() })).rejects.toThrow('Inicia sesión para descargar tu programa.');
   });
@@ -56,6 +56,31 @@ describe('downloadSchedulePdf', () => {
     expect(doc.anchor.click).not.toHaveBeenCalled();
   });
 
+  describe.each([
+    ['the event schedule', downloadSchedulePdf],
+    ['my schedule', downloadMySchedulePdf],
+  ])('a refused request for %s', (_name, download) => {
+    const OFF = ['The schedule PDF is not available for this event.', 'El PDF del programa no está disponible para este evento.'];
+    const NOT_READY = ['The PDF is not ready. Try again in a few minutes.', 'El PDF no está listo. Vuelve a intentarlo en unos minutos.'];
+    const UNREACHABLE = [
+      'We could not reach the server. Try again in a few minutes, and check your connection if it keeps failing.',
+      'No pudimos conectar con el servidor. Vuelve a intentarlo en unos minutos y revisa tu conexión si sigue fallando.',
+    ];
+    const answer = (status) => async () => ({ ok: false, status });
+    it.each([
+      ['404', answer(404), OFF],
+      ['429', answer(429), NOT_READY],
+      ['500 with CORS headers', answer(500), NOT_READY],
+      ['503 with CORS headers', answer(503), NOT_READY],
+      // The browser hides an answer that has no CORS headers.
+      ['500 or 503 without CORS headers', async () => { throw new TypeError('Failed to fetch'); }, UNREACHABLE],
+    ])('%s', async (_answer, fetchImpl, messages) => {
+      const options = { origin: 'https://functions.example', user: { getIdToken: async () => 'token' }, fetchImpl, documentRef: fakeDocument() };
+      await expect(download(options)).rejects.toMatchObject({ name: 'SchedulePdfError', message: messages[0] });
+      await expect(download({ ...options, text: (_english, spanish) => spanish })).rejects.toMatchObject({ message: messages[1] });
+    });
+  });
+
   it('a refusal from the server reads as an error the page can state', async () => {
     const fetchImpl = vi.fn(async () => ({ ok: false }));
     await expect(
@@ -69,7 +94,7 @@ describe('downloadSchedulePdf', () => {
     });
     await expect(
       downloadSchedulePdf({ origin: 'https://functions.example', fetchImpl, documentRef: fakeDocument() }),
-    ).rejects.toMatchObject({ name: 'SchedulePdfError', message: expect.stringMatching(/^We could not reach the server\. Try again in a minute/) });
+    ).rejects.toMatchObject({ name: 'SchedulePdfError', message: expect.stringMatching(/^We could not reach the server\. Try again in a few minutes/) });
   });
 
   it('never hands a superseded download to the browser when its bytes arrive late', async () => {
