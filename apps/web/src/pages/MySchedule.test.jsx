@@ -3,7 +3,7 @@
 // tests drive the bookmarked-id set without a Firestore listener.
 import { lazy } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, useLocation } from 'react-router';
 import EventConfigContext from '../contexts/EventConfigContext.jsx';
 import ContentContext from '../contexts/ContentContext.jsx';
@@ -283,6 +283,9 @@ describe('MySchedule', () => {
         'No se pudo descargar tu programa en PDF. Vuelve a intentarlo.',
       );
       expect(pdf).toBeEnabled();
+      download.mockRejectedValueOnce(new schedulePdf.SchedulePdfError('La descarga se detuvo.'));
+      fireEvent.click(pdf);
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('La descarga se detuvo.'));
     } finally {
       download.mockRestore();
     }

@@ -57,6 +57,7 @@ function MaterialRow({ material }) {
     if (blockedUrl) {
       // This tap already has the address, so the browser allows the tab.
       window.open(blockedUrl, '_blank', 'noopener,noreferrer');
+      setState({ status: 'idle' });
       return;
     }
     setState({ status: 'loading' });

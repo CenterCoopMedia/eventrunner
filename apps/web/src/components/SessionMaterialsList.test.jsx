@@ -97,6 +97,7 @@ describe('SessionMaterialsList', () => {
     fireEvent.click(control);
     expect(openSpy).toHaveBeenLastCalledWith('https://example.org/deck', '_blank', 'noopener,noreferrer');
     expect(fetchSessionMaterialUrlMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('status')).toBeNull();
     openSpy.mockRestore();
   });
 
