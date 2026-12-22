@@ -4,15 +4,20 @@
 // visitor acts on — signing in, pitching a session, tickets and
 // registration, a speaker's invitation, an account — stay open, because a
 // link the organizers sent must work before the site is announced.
+import { Suspense } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { useContent } from '../contexts/ContentContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { CONTACT_PATH, contactInbox } from '../lib/contactRoute.js';
-import { snapshotComingSoon, useComingSoon } from '../lib/launchSource.js';
+import { snapshotComingSoon, useLaunch } from '../lib/launchSource.js';
 import { routePage } from '../lib/routePage.jsx';
 import DeferredPage from './DeferredPage.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
+import LoadingState from './LoadingState.jsx';
+import { endOldCopyWait, OldCopyWait, WHOLE_SITE } from '../lib/oldCopy.js';
 
 // An open site's first paint never shows the coming-soon page, so its code
 // is a separate chunk (#1870). A site built while coming soon starts that
@@ -38,8 +43,26 @@ function staysOpen(pathname, hasContactForm) {
   return OPEN_PREFIXES.includes(first);
 }
 
+/**
+ * After a settings change that the built-in copy does not have, the header,
+ * the colors and the launch state may all be wrong, so the whole site waits
+ * for them (lib/oldCopy.js).
+ */
 export default function LaunchGate() {
-  const comingSoon = useComingSoon();
+  const { comingSoon, answered } = useLaunch();
+  const { liveDataReady: configReady } = useEventConfig();
+  const { liveDataReady: contentReady } = useContent();
+  const { text } = usePublicLanguage();
+  if (answered && configReady && contentReady) endOldCopyWait(WHOLE_SITE);
+  return (
+    <Suspense fallback={<main className="stage py-xl"><LoadingState pageLoad rows={0} label={text('Loading the site…', 'Cargando…')} /></main>}>
+      <OldCopyWait page={WHOLE_SITE} />
+      <LaunchedSite comingSoon={comingSoon} />
+    </Suspense>
+  );
+}
+
+function LaunchedSite({ comingSoon }) {
   const { isAdmin } = useAuth();
   const { pathname } = useLocation();
   const { eventConfig } = useEventConfig();

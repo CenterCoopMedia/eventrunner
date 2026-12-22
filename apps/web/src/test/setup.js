@@ -63,6 +63,7 @@ vi.mock('@/lib/firebaseLoader.js', async () => {
     appCheckHeaders: (...args) => sdk.appCheckHeaders(...args),
     prepareAppCheck: vi.fn(),
     isFirebaseLoading: () => false,
+    startFirebaseNow: vi.fn(),
   };
 });
 

@@ -51,9 +51,11 @@ vi.mock('./components/Layout.jsx', async (importOriginal) => {
 // capture each docId's callback so a test can fire a live config/features
 // write and drive the feature-gated route tests below.
 const configSubscriptions = new Map();
+const configSettled = new Map();
 vi.mock('./lib/configSource.js', () => ({
-  subscribeConfigDoc: (docId, onNext) => {
+  subscribeConfigDoc: (docId, onNext, onStatus, onSettled) => {
     configSubscriptions.set(docId, onNext);
+    configSettled.set(docId, onSettled);
     return () => configSubscriptions.delete(docId);
   },
 }));
@@ -137,6 +139,7 @@ vi.mock('./lib/profileSource.js', () => ({
 import App from './App.jsx';
 import { collection, doc, where } from 'firebase/firestore';
 import { reloadPage } from './lib/pageReload.js';
+import { resetOldCopyForTest } from './lib/oldCopy.js';
 import { eventConfig, theme as snapshotTheme } from '@generated/eventConfig.js';
 import siteContent from '@generated/siteContent.js';
 import pagesData from '@generated/pagesData.js';
@@ -205,6 +208,27 @@ describe('app shell', () => {
       expect(screen.getByRole('button', { name: 'Reload the page' })).toBeInTheDocument();
     } finally {
       quiet.mockRestore();
+    }
+  });
+
+  it.each(['content', 'settings'])('holds a page with an old copy (%s) until the live documents answer (issue 2253)', async (value) => {
+    const meta = Object.assign(document.createElement('meta'), { name: 'eventrunner-old-copy', content: value });
+    document.head.append(meta);
+    try {
+      renderAt('/');
+      const title = () => screen.queryByRole('heading', { level: 1, name: siteContent.hero__title.value });
+      expect(title()).toBeNull();
+      // After a settings change the header waits too.
+      expect(screen.queryByRole('banner') === null).toBe(value === 'settings');
+      await act(async () => { for (const id of ['event', 'features', 'theme']) configSettled.get(id)(); });
+      if (value === 'settings') {
+        expect(title()).toBeNull();
+        await act(async () => { configSettled.get('launch')(); });
+      }
+      await waitFor(() => expect(title()).toBeInTheDocument());
+    } finally {
+      meta.remove();
+      resetOldCopyForTest();
     }
   });
 

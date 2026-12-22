@@ -83,6 +83,10 @@ export function runSummary(row) {
   if (CONFIG_SAVED[row.config]) {
     return { id: row.id, word: known.word, tone: known.tone, sentence: CONFIG_SAVED[row.config] };
   }
+  // A speaker the public can see changed (functions/src/speakers/projection.cjs).
+  if (row.speakers === true) {
+    return { id: row.id, word: known.word, tone: known.tone, sentence: 'Updated the public speakers.' };
+  }
   let sentence;
   const action = replacing ? 'image placements updated' : 'published';
   if (row.status === 'done') {

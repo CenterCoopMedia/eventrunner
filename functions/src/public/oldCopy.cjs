@@ -1,0 +1,53 @@
+'use strict';
+
+/**
+ * Whether the built-in copy in the served HTML is older than the site (#2253).
+ *
+ * The app paints the copy its build carries, then the live documents replace
+ * it. When something was published after that build, the first paint is wrong
+ * and the page jumps. The served HTML names that case, and the app keeps its
+ * loading frame until the live documents answer (apps/web/src/lib/oldCopy.js).
+ * A current copy gets no mark, so it paints as fast as before.
+ */
+
+const COPY_STAMP_RE = /<meta name="eventrunner-copy" content="([^"]+)">/;
+// The settings documents the build carries (scripts/generate-content.cjs).
+const COPIED_SETTINGS = ['event', 'features', 'theme', 'launch'];
+
+function toMillis(value) {
+  if (value instanceof Date) return value.getTime();
+  return typeof value?.toMillis === 'function' ? value.toMillis() : 0;
+}
+
+/**
+ * 'settings' when the header, colors or page set may be wrong, 'content' when
+ * only a page's own records may be, null when the copy is current, carries no
+ * stamp, or the reads fail: the old copy is better than no page.
+ *
+ * @param {{ db: object, template: string, log?: { error: Function } }} deps
+ * @returns {Promise<'settings'|'content'|null>}
+ */
+async function readOldCopy({ db, template, log = console }) {
+  const copiedAt = Date.parse(template.match(COPY_STAMP_RE)?.[1] ?? '');
+  if (!Number.isFinite(copiedAt)) return null;
+  try {
+    const newest = (name, field) => db.collection(name).orderBy(field, 'desc').limit(1).get();
+    const [settings, publishes, speakers] = await Promise.all([
+      db.getAll(...COPIED_SETTINGS.map((id) => db.collection('config').doc(id))),
+      newest('cmsPublishQueue', 'requestedAt'),
+      newest('speakers_public', 'updatedAt'),
+    ]);
+    if (settings.some((snap) => snap.exists && toMillis(snap.updateTime) > copiedAt)) return 'settings';
+    const publish = publishes.docs[0]?.data();
+    const changes = [publish?.finishedAt ?? publish?.updatedAt, speakers.docs[0]?.data().updatedAt];
+    return changes.some((at) => toMillis(at) > copiedAt) ? 'content' : null;
+  } catch (err) {
+    log.error('could not compare the built-in copy with the site', err);
+    return null;
+  }
+}
+
+/** The mark for the served head, or '' for none. */
+const oldCopyTag = (oldCopy) => (oldCopy ? `<meta name="eventrunner-old-copy" content="${oldCopy}">` : '');
+
+module.exports = { readOldCopy, oldCopyTag };

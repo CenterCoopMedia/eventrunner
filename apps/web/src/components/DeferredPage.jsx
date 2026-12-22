@@ -7,6 +7,7 @@ import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { createLoadingClock } from '../lib/useLoadingStage.js';
 import { useRouteName } from '../lib/useDocumentTitle.js';
 import { reloadPage } from '../lib/pageReload.js';
+import { OldCopyWait, oldCopyWait } from '../lib/oldCopy.js';
 import { RouteLoadingContext, RouteLoadingSettle, RouteWaitContext, createRouteAttempt } from '../lib/routeLoading.jsx';
 
 // Each navigation is one attempt. The chunk's fallback and the page's own
@@ -49,7 +50,10 @@ export default function DeferredPage({ component: Component, label, name, shape 
   // status its page's own rows and padding.
   // With no words, the wait is the route's own: its words and figure, as a
   // page whose data has not answered draws it (useContentWait.jsx).
-  const shaped = PAGE_SHAPES.has(shape);
+  // A page shape draws boxes from the content, so on a page held for its live
+  // documents (lib/oldCopy.js) the boxes would move as those arrive.
+  const held = useMemo(() => Boolean(routeKey && oldCopyWait(routeKey)), [routeKey]);
+  const shaped = !held && PAGE_SHAPES.has(shape);
   const wait = (words, more) => {
     const status = <LoadingState pageLoad label={words || text(`Loading ${label}…`, 'Cargando…')} figure={words ? undefined : figure} shape={shape} {...more} inline={shaped || frame?.inline} rows={shaped ? 0 : frame?.rows} />;
     return shaped ? <PageShape shape={shape} status={status} /> : <InFrame frame={frame}>{status}</InFrame>;
@@ -62,6 +66,7 @@ export default function DeferredPage({ component: Component, label, name, shape 
           key={attempt ? 'route' : undefined}
           fallback={wait(null, { phase: Component, recover, onRetry: recover ? reloadPage : undefined })}
         >
+          {routeKey ? <OldCopyWait page={routeKey} /> : null}
           <Component />
           <RouteLoadingSettle />
         </Suspense>

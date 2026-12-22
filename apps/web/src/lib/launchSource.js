@@ -22,11 +22,16 @@ export function snapshotComingSoon() {
 
 /** @returns {boolean} true while visitors should see the coming-soon page */
 export function useComingSoon() {
+  return useLaunch().comingSoon;
+}
+
+/** The same state, with whether the live document has answered or failed. */
+export function useLaunch() {
   const [live, setLive] = useState(null);
+  const [answered, setAnswered] = useState(false);
   useEffect(() => {
     if (IS_DEMO) return undefined;
-    return subscribeConfigDoc('launch', (data) => setLive(data?.comingSoon === true));
+    return subscribeConfigDoc('launch', (data) => setLive(data?.comingSoon === true), undefined, () => setAnswered(true));
   }, []);
-  if (IS_DEMO) return false;
-  return live ?? snapshotComingSoon();
+  return { comingSoon: IS_DEMO ? false : live ?? snapshotComingSoon(), answered };
 }

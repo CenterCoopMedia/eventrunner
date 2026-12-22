@@ -1,6 +1,6 @@
 // The Router wraps the providers in main.jsx (tests use MemoryRouter).
 // ProfileProvider subscribes to the signed-in account inside AuthProvider.
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { useLocation, useRoutes, useSearchParams } from 'react-router';
 import { EventConfigProvider, useEventConfig } from './contexts/EventConfigContext.jsx';
 import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
@@ -25,6 +25,19 @@ import FieldVitals from './components/FieldVitals.jsx';
 import { primaryActionClass } from './components/controlClasses.js';
 import { needsNetworkDocument } from './lib/offlineRoutes.js';
 import { readSavedPublicBuild } from './lib/savedPublicBuild.js';
+import { endOldCopyWait, OldCopyWait } from './lib/oldCopy.js';
+import LoadingState from './components/LoadingState.jsx';
+import { usePublicLanguage } from './contexts/PublicLanguageContext.jsx';
+
+function HomePage() {
+  const { text } = usePublicLanguage();
+  return (
+    <Suspense fallback={<LoadingState pageLoad label={text('Loading the home page…', 'Cargando…')} />}>
+      <OldCopyWait page="/" />
+      <Home />
+    </Suspense>
+  );
+}
 
 export function AppRoutes() {
   const { pathname } = useLocation();
@@ -43,7 +56,7 @@ export function AppRoutes() {
       children: [{
         element: <BlockRecoveryContext.Provider value><Layout /></BlockRecoveryContext.Provider>,
         children: [
-          { index: true, element: <Home /> },
+          { index: true, element: <HomePage /> },
           ...publicRoutes.map(({ path, Component, label, name, shape, frame }) => {
             const Page = path === 'tickets/mine' ? MyTicketsRoute : DeferredPage;
             // A key per route gives each its own Suspense boundary, so a link
@@ -89,6 +102,9 @@ function LiveDataSignal() {
   const { pathname, search } = useLocation();
   const { liveDataReady: configReady } = useEventConfig();
   const { liveDataReady: contentReady } = useContent();
+  // While rendering, so a page that is drawn after this one, from documents
+  // that already answered, never shows its loading frame.
+  if (configReady && contentReady) endOldCopyWait(pathname);
   useEffect(() => {
     if (!configReady || !contentReady) return undefined;
     const root = document.documentElement;
