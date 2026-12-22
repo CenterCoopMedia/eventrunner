@@ -24,16 +24,20 @@
  * transaction, so a sign-up cannot land on an event being deleted
  * (cms/content.cjs refuses to delete one that has sign-ups).
  *
- * WHAT A STRANGER CAN LEARN. An address that is already signed up gets the
- * same answer as a new one, and a fresh email. A full event answers "full"
- * to everybody, and emails the person who already holds a place again. So
- * the endpoint never says who is coming.
+ * WHAT A STRANGER CAN LEARN. Every request takes one path: the limits, then
+ * whether the event is open, full or closed. The answer comes from those
+ * alone, so it never says who signed up or who cancelled. A full event says
+ * "full" to everybody, after the same wait, and emails the person who holds
+ * a place their link again. The address limit can stop that email; it does
+ * not change the answer. Two things can still hint at a past sign-up: its
+ * own requests count against the address limit for a day, and with exactly
+ * one place left, a repeat leaves the event open where a new person fills it.
  *
  * REPEATS. The form keeps one submissionKey until it gets an answer. The
- * same key again changes nothing and sends nothing, even when the first
- * request took the last place. A later sign-up has a new key and sends the
- * email again, for a person who lost it. `submissions` keeps the handled
- * keys, so a late copy of an old request cannot undo a cancellation.
+ * same key again takes no second place and gets no second confirmation, and
+ * `submissions` keeps the accepted keys, so a late copy of an old request
+ * cannot undo a cancellation. A later sign-up has a new key and sends the
+ * email again, for a person who lost it.
  *
  * The cancel token is stored as it is. Only server code reads this
  * collection, the token cancels this one sign-up and nothing else, and the
@@ -60,6 +64,8 @@ const MAX_NAME_LENGTH = 120;
 // generous. The address limit is what protects a stranger's inbox.
 const NETWORK_LIMIT = Object.freeze({ max: 30, windowMs: 15 * 60 * 1000 });
 const ADDRESS_LIMIT = Object.freeze({ max: 5, windowMs: 24 * 60 * 60 * 1000 });
+/** How long everybody waits for "full", so the time does not show that an email left. */
+const FULL_ANSWER_MS = 2000;
 
 const REFUSALS = Object.freeze({
   limited: [429, 'rate-limited', 'Too many sign-ups from this address or network. Try again later.'],
@@ -113,28 +119,25 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
     const registered = stored?.status === 'registered';
     const found = (record) => ({ outcome: 'registered', signupId, signup: record, event: event.data() });
     const submissions = stored?.submissions ?? [];
-    const handled = submissions.find(({ key }) => key === submissionKey);
-    // Cancelled since or not: a late copy of a handled request must not undo
-    // the cancellation. The email's own key keeps it from sending again. A
-    // request that a full event refused is judged again, limits included, so
-    // a repeat gives a person with a place the answer a stranger gets.
-    if (handled && !handled.full && event.exists) return found(stored);
 
     const windows = [[refs.network, readWindow(network, NETWORK_LIMIT, nowMs)], [refs.address, readWindow(address, ADDRESS_LIMIT, nowMs)]];
-    if (windows.some(([, window]) => window.limited)) return { outcome: 'limited' };
-    const at = new Date(nowMs);
-    for (const [ref, { requests }] of windows) tx.set(ref, { requests: [...requests, nowMs], updatedAt: at });
-
+    const [networkLimited, addressLimited] = windows.map(([, window]) => window.limited);
     const count = total.exists ? total.data().registered : 0;
     const state = features.data()?.events === true && event.exists
       ? smallEventSignupState(event.data(), count, nowMs) : null;
-    if (state !== 'open' && !(state === 'full' && registered)) return { outcome: state ?? 'missing' };
+    if (networkLimited || (state === 'open' && addressLimited)) return { outcome: 'limited' };
+    const at = new Date(nowMs);
+    for (const [ref, { requests, limited }] of windows) {
+      if (!limited) tx.set(ref, { requests: [...requests, nowMs], updatedAt: at });
+    }
 
-    if (handled && !registered) return found(stored);
+    if (state !== 'open') {
+      return { ...(state === 'full' && registered && !addressLimited ? found(stored) : {}), outcome: state ?? 'missing' };
+    }
+    // Cancelled since or not: the email's own key keeps it from sending again.
+    if (submissions.includes(submissionKey)) return found(stored);
 
-    // Every key is kept: the address limit lets five in a day. A repeat that
-    // succeeds after the event had room again counts as handled from then on.
-    const kept = [...submissions.filter(({ key }) => key !== submissionKey), { key: submissionKey, full: state === 'full' }];
+    const kept = [...submissions, submissionKey];
     const record = registered ? { ...stored, submissions: kept } : {
       eventId,
       name,
@@ -147,7 +150,7 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
     };
     tx.set(refs.signup, record);
     if (!registered) tx.set(refs.total, { registered: count + 1 });
-    return state === 'full' ? { ...found(record), outcome: 'full' } : found(record);
+    return found(record);
   });
 }
 
@@ -173,7 +176,7 @@ function tokenMatches(signup, token) {
 
 /** @returns {Promise<boolean>} whether the provider accepted the email */
 async function sendConfirmation({ db, sendEmail, canAttach, getConfig, result, request, nowMs, log }) {
-  const { signupId, signup, event } = result;
+  const { outcome, signupId, signup, event } = result;
   try {
     const { renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
     const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
@@ -203,7 +206,9 @@ async function sendConfirmation({ db, sendEmail, canAttach, getConfig, result, r
       text: rendered.text,
       tag: template.id,
       source: 'event-signup',
-      onceKey: `event-signup:${signupId}:${request.submissionKey}`,
+      // "Full" has a key of its own, so its email cannot stand in for the
+      // confirmation when the same request is accepted later.
+      onceKey: `event-signup:${signupId}:${outcome === 'full' ? 'full:' : ''}${request.submissionKey}`,
       storeRendered: rendered.storeRendered,
       hasLegalFooterHtml: rendered.hasLegalFooterHtml,
       hasLegalFooterText: rendered.hasLegalFooterText,
@@ -221,9 +226,11 @@ async function sendConfirmation({ db, sendEmail, canAttach, getConfig, result, r
 
 /**
  * @param {{ db, getConfig, sendEmail: Function, canAttach?: boolean,
- *           now?: () => number, log?: Console }} deps
+ *           now?: () => number, wait?: (ms: number) => Promise<void>, log?: Console }} deps
  */
-function createSubmitEventSignupHandler({ db, getConfig, sendEmail, canAttach = false, now = Date.now, log = console }) {
+function createSubmitEventSignupHandler({
+  db, getConfig, sendEmail, canAttach = false, now = Date.now, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }), log = console,
+}) {
   return async function submitEventSignup(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     if (req.rawBody?.length > MAX_BODY_BYTES) return sendError(res, 413, 'payload-too-large', 'The request is too large.');
@@ -244,12 +251,17 @@ function createSubmitEventSignupHandler({ db, getConfig, sendEmail, canAttach = 
       log.error('event sign-up write failed', err);
       return sendError(res, 500, 'internal', 'You are not signed up yet. Try again.');
     }
+    const sending = result.signup
+      ? sendConfirmation({ db, sendEmail, canAttach, getConfig, result, request, nowMs, log }) : false;
+    if (result.outcome !== 'registered') {
+      if (result.outcome === 'full') await wait(FULL_ANSWER_MS);
+      sendError(res, ...REFUSALS[result.outcome]);
+      await sending;
+      return undefined;
+    }
     // The place is taken whether or not the email leaves. `emailed: false`
     // tells the form to say so and to offer another try under a new key.
-    const emailed = result.signup
-      ? await sendConfirmation({ db, sendEmail, canAttach, getConfig, result, request, nowMs, log }) : false;
-    if (result.outcome !== 'registered') return sendError(res, ...REFUSALS[result.outcome]);
-    return res.status(200).json({ ok: true, emailed });
+    return res.status(200).json({ ok: true, emailed: await sending });
   };
 }
 
@@ -357,5 +369,5 @@ module.exports = {
   createSubmitEventSignupHandler,
   createGetEventSignupStatusHandler,
   createCancelEventSignupHandler,
-  internals: { signupIdFor, CANCEL_PATH, NETWORK_LIMIT, ADDRESS_LIMIT },
+  internals: { signupIdFor, CANCEL_PATH, NETWORK_LIMIT, ADDRESS_LIMIT, FULL_ANSWER_MS },
 };

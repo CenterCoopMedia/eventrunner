@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   createSubmitEventSignupHandler, createGetEventSignupStatusHandler, createCancelEventSignupHandler,
-  internals: { signupIdFor, NETWORK_LIMIT, ADDRESS_LIMIT },
+  internals: { signupIdFor, NETWORK_LIMIT, ADDRESS_LIMIT, FULL_ANSWER_MS },
 } = require('./signup.cjs');
 const { eventIcs } = require('./eventEmail.cjs');
 const { createEmailCore } = require('../email/send.cjs');
@@ -21,7 +21,7 @@ const config = (event = {}) => ({
   event: { name: 'Example site', sender: { email: 'hello@example.org', name: 'Example' }, ...event },
 });
 
-function setup({ event = {}, docs = {}, siteConfig = config(), sendResult = { status: 'sent', providerMessageId: 'm' } } = {}) {
+function setup({ event = {}, docs = {}, siteConfig = config(), sendResult = { status: 'sent', providerMessageId: 'm' }, wait = async () => {} } = {}) {
   const db = makeFakeDb({
     'config/event': { name: 'Example site' },
     'config/features': { events: true },
@@ -30,12 +30,12 @@ function setup({ event = {}, docs = {}, siteConfig = config(), sendResult = { st
     ...docs,
   });
   const sent = [];
-  const provider = { capabilities: { attachments: true }, async send(message) { sent.push(message); return sendResult; } };
+  const provider = { capabilities: { attachments: true }, async send(message) { sent.push(message); return typeof sendResult === 'function' ? sendResult() : sendResult; } };
   const getConfig = async () => siteConfig;
   const log = { error() {}, warn() {}, info() {} };
   const { send } = createEmailCore({ db, provider, getConfig, sleep: async () => {}, log });
   let clock = NOW;
-  const deps = { db, getConfig, sendEmail: send, canAttach: true, now: () => clock, log };
+  const deps = { db, getConfig, sendEmail: send, canAttach: true, now: () => clock, wait, log };
   const call = async (create, req) => {
     const res = { statusCode: null, body: null, headers: {},
       set(name, value) { this.headers[name] = value; return this; },
@@ -96,7 +96,7 @@ test('the email log holds no meeting link, cancel token or address in its key', 
 });
 
 test('the same submission twice, at once or later, takes one place and sends one email', async () => {
-  const site = setup({ event: { capacity: 1 } });
+  const site = setup({ event: { capacity: 2 } });
   const both = await Promise.all([site.signUp(), site.signUp()]);
   const later = await site.signUp();
   for (const res of [...both, later]) assert.deepEqual([res.statusCode, res.body.ok], [200, true], JSON.stringify(res.body));
@@ -127,14 +127,82 @@ test('two people cannot take the last place', async () => {
   const refused = await site.signUp({ submissionKey: 'key-00000004', email: other });
   assert.deepEqual([again.statusCode, again.body], [refused.statusCode, refused.body]);
   assert.equal(again.body.error.code, 'event-full');
-  // The same two requests again, until the address limit: still one answer.
-  for (let i = 0; i < ADDRESS_LIMIT.max; i += 1) {
-    const [repeat, repeatRefused] = [await site.signUp({ submissionKey: 'key-00000003', email: holder }), await site.signUp({ submissionKey: 'key-00000004', email: other })];
-    if (i < ADDRESS_LIMIT.max - 2) assert.deepEqual([repeat.statusCode, repeat.body], [repeatRefused.statusCode, repeatRefused.body]);
-    assert.notEqual(repeat.statusCode, 200);
-  }
   assert.deepEqual(site.sent.map((mail) => mail.to), [holder, holder]);
   assert.equal(site.registered(), 1);
+});
+
+test('a person who took the last place and asks again reads "full" and gets the link again, once for each request', async () => {
+  const site = setup({ event: { capacity: 1 } });
+  await site.signUp();
+  for (let i = 0; i < 3; i += 1) assert.equal((await site.signUp()).body.error.code, 'event-full');
+  assert.deepEqual([site.sent.length, site.registered()], [2, 1]);
+  assert.ok(site.sent[1].text.includes(JOIN));
+  await site.signUp({ submissionKey: 'key-00000002' });
+  assert.equal(site.sent.length, 3);
+  const last = await site.signUp({ submissionKey: 'key-00000003' });
+  assert.deepEqual([last.body.error.code, site.sent.length], ['event-full', 3], 'the address limit stops the email and not the answer');
+});
+
+test('the same requests get the same answers for a stranger and for every kind of past sign-up', async () => {
+  const DAY = ADDRESS_LIMIT.windowMs;
+  const victim = 'ada@example.org';
+  const other = (site, n) => site.signUp({ email: `other${n}@example.org`, submissionKey: `other-00000${n}` });
+  const run = async (history) => {
+    let accepts = true;
+    const waits = [];
+    const site = setup({ event: { capacity: 3 }, wait: async (ms) => { waits.push(ms); },
+      sendResult: () => (accepts ? { status: 'sent', providerMessageId: 'm' } : { status: 'failed', providerStatus: 422, error: 'refused', providerMessageId: null }) });
+    // The past sign-up is days old, so its own request is outside the limits.
+    site.at(NOW - 2 * DAY);
+    accepts = history !== 'unconfirmed';
+    if (history !== 'stranger') await site.signUp({ submissionKey: 'past-0000001' });
+    accepts = true;
+    if (history === 'cancelled') await site.cancel('POST', site.link());
+    // The public event is the same in every run: full, whoever is in it.
+    for (let n = 0; site.registered() < 3; n += 1) await other(site, n);
+    const answers = [];
+    const ask = async (submissionKey, times) => {
+      for (let i = 0; i < times; i += 1) {
+        waits.length = 0;
+        const res = await site.signUp({ email: victim, submissionKey });
+        answers.push([res.statusCode, JSON.stringify(res.body), [...waits]]);
+      }
+    };
+    const capacity = (value) => site.db.collection('cmsEvents').doc('webinar').update({ capacity: value });
+    site.at(NOW);
+    await ask('probe-000001', 3);
+    await ask('probe-000002', ADDRESS_LIMIT.max);
+    if (history === 'cancels') {
+      await site.cancel('POST', site.link());
+      site.at(NOW + 1);
+      await other(site, 9);
+    }
+    await capacity(20);
+    await ask('probe-000001', 1);
+    site.at(NOW + DAY + 1);
+    await ask('probe-000001', 2);
+    await ask('probe-000002', 1);
+    if (history === 'cancels') await site.cancel('POST', site.link());
+    await ask('probe-000001', 2);
+    await ask('probe-000003', 1);
+    return answers;
+  };
+  const stranger = await run('stranger');
+  assert.deepEqual(stranger.map(([status]) => status), [...Array(3 + ADDRESS_LIMIT.max).fill(409), 429, 200, 200, 200, 200, 200, 429]);
+  assert.deepEqual(stranger[0][2], [FULL_ANSWER_MS]);
+  for (const history of ['signed up', 'cancelled', 'unconfirmed', 'cancels']) assert.deepEqual(await run(history), stranger, history);
+});
+
+test('"full" does not wait for the email', async () => {
+  const site = setup({ event: { capacity: 1 }, sendResult: new Promise(() => {}) });
+  site.signUp();
+  while (site.sent.length === 0) await new Promise((resolve) => { setImmediate(resolve); });
+  const res = { json(body) { this.body = body; }, status() { return this; }, set() { return this; } };
+  createSubmitEventSignupHandler({ db: site.db, getConfig: async () => config(), sendEmail: () => new Promise(() => {}), now: () => NOW, wait: async () => {}, log: { error() {} } })(
+    { method: 'POST', headers: {}, body: { eventId: 'webinar', name: 'Ada', email: 'ada@example.org', submissionKey: 'key-00000002' } }, res,
+  );
+  for (let i = 0; i < 200 && !res.body; i += 1) await new Promise((resolve) => { setImmediate(resolve); });
+  assert.equal(res.body.error.code, 'event-full');
 });
 
 test('sign-up follows the published event', async () => {
@@ -223,22 +291,7 @@ test('cancel needs a press, gives the place back once and frees it for another p
   assert.equal(site.registered(), 1);
 });
 
-test('a refused request that is repeated after the event has room answers like a first sign-up from then on', async () => {
-  const site = setup({ event: { capacity: 1 } });
-  await site.signUp();
-  const [holder, stranger] = [{ submissionKey: 'key-00000002' }, { submissionKey: 'key-00000003', email: 'bo@example.org' }];
-  for (const body of [holder, stranger]) assert.equal((await site.signUp(body)).statusCode, 409);
-  await site.db.collection('cmsEvents').doc('webinar').update({ capacity: 5 });
-  site.at(NOW + ADDRESS_LIMIT.windowMs);
-  for (let i = 0; i < ADDRESS_LIMIT.max + 2; i += 1) {
-    const [a, b] = [await site.signUp(holder), await site.signUp(stranger)];
-    assert.deepEqual([a.statusCode, a.body], [b.statusCode, b.body], `repeat ${i}`);
-    assert.equal(a.statusCode, 200);
-  }
-  assert.equal(site.registered(), 2);
-});
-
-test('a late copy of any handled request does not undo a cancellation', async () => {
+test('a late copy of any accepted request does not undo a cancellation', async () => {
   const site = setup();
   await site.signUp();
   await site.signUp({ submissionKey: 'key-00000002' });
