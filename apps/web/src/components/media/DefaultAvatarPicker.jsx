@@ -19,9 +19,10 @@ import { Radio } from '../forms/Choice.jsx';
  *   onChange: (path: string) => void,
  *   namePrefix: string,        // unique per field: 'profile' | 'speaker'
  *   tone?: 'public' | 'admin',
+ *   text?: (english: string, spanish: string) => string, // English by default
  * }} props
  */
-export default function DefaultAvatarPicker({ value, onChange, namePrefix, tone = 'public' }) {
+export default function DefaultAvatarPicker({ value, onChange, namePrefix, tone = 'public', text = (english) => english }) {
   const selected = DEFAULT_AVATARS.some((avatar) => avatar.path === value) ? value : 'none';
   const legendClass = tone === 'admin'
     ? 'font-admin-ui text-admin-sm font-semibold text-admin-ink'
@@ -29,13 +30,13 @@ export default function DefaultAvatarPicker({ value, onChange, namePrefix, tone 
   return (
     <fieldset className="mt-sm">
       <legend className={legendClass}>
-        Or pick a neutral avatar
+        {text('Or pick a neutral avatar', 'O elige un avatar neutro')}
       </legend>
       <div className="mt-xs grid grid-cols-2 gap-xs sm:grid-cols-4">
         <Radio
           name={`${namePrefix}-default-avatar`}
           value="none"
-          label="None"
+          label={text('None', 'Ninguno')}
           tone={tone}
           checked={selected === 'none'}
           onChange={() => onChange('')}
@@ -45,7 +46,7 @@ export default function DefaultAvatarPicker({ value, onChange, namePrefix, tone 
             key={avatar.path}
             name={`${namePrefix}-default-avatar`}
             value={avatar.path}
-            label={avatar.label}
+            label={text(avatar.label, `Avatar ${avatar.label.slice(-2)}`)}
             tone={tone}
             checked={selected === avatar.path}
             onChange={() => onChange(avatar.path)}

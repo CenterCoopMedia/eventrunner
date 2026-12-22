@@ -25,6 +25,7 @@
 // — a strong-rule border stands in for the elevation a shadow would have
 // given it ("shadow decorates nothing", design brief §2.1).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { usePublicLanguage } from './PublicLanguageContext.jsx';
 
 const ToastContext = createContext(null);
 
@@ -59,8 +60,8 @@ export const TOAST_EXIT_MS = 120;
  * guaranteed way for the book to fall behind the bar it documents.
  */
 export const TOAST_TONES = Object.freeze({
-  info: Object.freeze({ word: 'Note', frame: 'border-hairline' }),
-  error: Object.freeze({ word: 'Problem', frame: 'border-strong' }),
+  info: Object.freeze({ word: 'Note', spanish: 'Aviso', frame: 'border-hairline' }),
+  error: Object.freeze({ word: 'Problem', spanish: 'Problema', frame: 'border-strong' }),
 });
 
 const TONES = TOAST_TONES;
@@ -89,6 +90,7 @@ function inAdminRoom() {
 }
 
 export function ToastProvider({ children }) {
+  const { text } = usePublicLanguage();
   const [toasts, setToasts] = useState([]);
   // Every timer this provider started, so none of them fires into an
   // unmounted tree.
@@ -153,13 +155,13 @@ export function ToastProvider({ children }) {
               className={`${TOAST_BAR_CLASS} pointer-events-auto ${tone.frame} ${move}`}
             >
               <span className="font-data text-folio font-semibold uppercase">
-                {tone.word}
+                {text(tone.word, tone.spanish)}
               </span>
               <span className="flex-1">{toast.message}</span>
               <button
                 type="button"
                 onClick={() => dismiss(toast.id)}
-                aria-label="Dismiss notification"
+                aria-label={text('Dismiss notification', 'Cerrar el aviso')}
                 className="touch-target -my-xs flex items-center justify-center rounded-brand px-xs text-surface"
               >
                 <span aria-hidden="true">×</span>

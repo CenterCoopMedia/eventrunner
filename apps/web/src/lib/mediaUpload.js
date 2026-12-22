@@ -52,18 +52,24 @@ export function formatBytes(size) {
  *
  * @param {File} file
  * @param {{ types: readonly string[], maxBytes: number, exclusive?: boolean }} limits
+ * @param {(english: string, spanish: string) => string} [limits.text] English by default
  * @returns {string|null} an error message, or null when the file is fine
  */
-export function checkFile(file, { types, maxBytes, exclusive = false }) {
-  if (!file) return 'Choose a file to upload.';
+export function checkFile(file, { types, maxBytes, exclusive = false, text = (english) => english }) {
+  if (!file) return text('Choose a file to upload.', 'Elige un archivo para subir.');
   if (!types.includes(file.type)) {
-    return `That file is a ${file.type || 'unknown type'}. Use ${types.map(typeLabel).join(', ')}.`;
+    const accepted = types.map(typeLabel).join(', ');
+    return text(
+      `That file is a ${file.type || 'unknown type'}. Use ${accepted}.`,
+      `Ese archivo es de tipo ${file.type || 'desconocido'}. Usa ${accepted}.`,
+    );
   }
   const tooBig = exclusive ? file.size >= maxBytes : file.size > maxBytes;
   if (tooBig) {
-    return `That file is ${formatBytes(file.size)}. The limit is ${
-      exclusive ? 'under ' : ''
-    }${formatBytes(maxBytes)}.`;
+    return text(
+      `That file is ${formatBytes(file.size)}. The limit is ${exclusive ? 'under ' : ''}${formatBytes(maxBytes)}.`,
+      `Ese archivo pesa ${formatBytes(file.size)}. ${exclusive ? 'Debe pesar menos de' : 'El límite es de'} ${formatBytes(maxBytes)}.`,
+    );
   }
   return null;
 }
