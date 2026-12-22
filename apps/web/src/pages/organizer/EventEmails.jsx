@@ -84,10 +84,12 @@ function EventEmailsForm({ className }) {
     if (result.ok || result.code) submissionKey.reset();
     if (result.ok) {
       setHeldHeight(formRef.current?.offsetHeight ?? null);
-      setDone({ email: payload.email, emailed: result.emailed !== false });
+      setDone({ email: payload.email, emailed: result.emailed === true });
       return;
     }
-    setFailure(result.code ? failures[result.code] ?? failures.unconfirmed : result.error);
+    // The server's check of an address is stricter than this form's.
+    if (result.code === 'bad-request') setError(emailError);
+    else setFailure(result.code ? failures[result.code] ?? failures.unconfirmed : result.error);
   }
 
   function reopen() {

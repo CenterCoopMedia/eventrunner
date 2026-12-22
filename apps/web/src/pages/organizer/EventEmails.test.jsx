@@ -64,6 +64,10 @@ it('marks an address that cannot work and sends nothing', async () => {
   await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus());
   expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(/name@example\.org/);
   expect(post).not.toHaveBeenCalled();
+  post.mockResolvedValueOnce({ ok: false, error: 'x', code: 'bad-request' });
+  type('ada@-example.org');
+  press();
+  await waitFor(() => expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true'));
 });
 
 it('keeps the request key after a lost answer and takes a new one after an answer', async () => {
