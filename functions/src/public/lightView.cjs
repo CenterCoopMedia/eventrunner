@@ -186,11 +186,20 @@ function linkResolver({ pages, features, urlOf }) {
 
 // ------------------------------------------------------------------ markup
 
-const paragraph = (value) => (text(value) ? `<p>${escapeHtml(text(value)).replace(/\r?\n/g, '<br>')}</p>` : '');
+/** Escaped text that keeps its line breaks. */
+const lines = (value) => escapeHtml(value).replace(/\r?\n/g, '<br>');
+
+const paragraph = (value) => (text(value) ? `<p>${lines(text(value))}</p>` : '');
 
 function anchor(href, label) {
   return href ? `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>` : escapeHtml(label);
 }
+
+/** The attribute for words that are not in the page's language, so a screen reader says them right. */
+const langAttr = (language, pageLanguage) => (language === pageLanguage ? '' : ` lang="${language}"`);
+
+/** Escaped words, marked when they are in another language than the text around them. */
+const words = (value, lang) => (lang ? `<span${lang}>${lines(value)}</span>` : lines(value));
 
 /** Sanitized rich text with its headings set below the page's own. */
 function richText(value, resolveLink) {
@@ -213,12 +222,10 @@ function richText(value, resolveLink) {
 }
 
 /** One block as text, or '' for a block that is only a picture or a feed. */
-function blockHtml(block, { resolveLink, venue, t }) {
+function blockHtml(block, { resolveLink, venue }) {
   switch (block.blockType) {
     case 'text': return paragraph(block.value);
     case 'richtext': return richText(block.value, resolveLink);
-    // A picture often is the parking map or the floor plan, so its words stay.
-    case 'image': return paragraph([t('Picture:', 'Imagen:'), text(block.alt), text(block.caption)].filter(Boolean).join(' '));
     case 'map': return paragraph([text(block.label), text(block.address) || (block.useEventVenue === true ? venueAddress(venue) : '')]
       .filter(Boolean).join(': '));
     case 'cta':
@@ -239,17 +246,25 @@ function blockHtml(block, { resolveLink, venue, t }) {
   }
 }
 
-function blocksHtml(blocks, context) {
+/** `variants` are resolveContentVariant results: each block with the language it is in. */
+function blocksHtml(variants, { language: pageLanguage, ...context }) {
   let html = '';
   let list = '';
   const flush = () => { if (list) html += `<ul>${list}</ul>`; list = ''; };
-  for (const block of blocks) {
+  for (const { value: block, language } of variants) {
+    const lang = langAttr(language, pageLanguage);
     if (block.blockType === 'list_item') {
-      if (text(block.text)) list += `<li>${escapeHtml(text(block.text))}</li>`;
+      if (text(block.text)) list += `<li${lang}>${escapeHtml(text(block.text))}</li>`;
       continue;
     }
     flush();
-    html += blockHtml(block, context);
+    if (block.blockType === 'image') {
+      // A picture often is the parking map or the floor plan, so its words stay.
+      html += `<p>${context.t('Picture:', 'Imagen:')} ${words([text(block.alt), text(block.caption)].filter(Boolean).join(' '), lang)}</p>`;
+      continue;
+    }
+    const inner = blockHtml(block, context);
+    html += lang && inner ? `<div${lang}>${inner}</div>` : inner;
   }
   flush();
   return html;
@@ -293,7 +308,8 @@ function scheduleHtml({ event, sessions, speakers, language, locale, t }) {
     .map((track) => [text(track?.letter).toUpperCase(), text(track?.name)]).filter(([letter, name]) => letter && name));
 
   function item(day, session, children) {
-    const title = text(resolveContentVariant(session, 'session', language, event).value.title) || t('Untitled session', 'Sesión sin título');
+    const variant = resolveContentVariant(session, 'session', language, event);
+    const title = text(variant.value.title);
     const letter = text(session.track).toUpperCase();
     const place = venuePlace(event, session.placeId);
     const details = [
@@ -302,7 +318,8 @@ function scheduleHtml({ event, sessions, speakers, language, locale, t }) {
       tracks.has(letter) ? `${letter} · ${tracks.get(letter)}` : '',
     ].filter(Boolean).join(', ');
     const people = (Array.isArray(session.speakerIds) ? session.speakerIds : []).map((id) => names.get(id)).filter(Boolean).join(', ');
-    return `<li><b>${escapeHtml(title)}</b><br>${escapeHtml(sessionHours(day, session, event.timezone, t))}${
+    return `<li><b${title ? langAttr(variant.language, language) : ''}>${
+      escapeHtml(title || t('Untitled session', 'Sesión sin título'))}</b><br>${escapeHtml(sessionHours(day, session, event.timezone, t))}${
       details ? `<br>${escapeHtml(details)}` : ''}${
       people ? `<br>${escapeHtml(`${t('Speakers', 'Ponentes')}: ${people}`)}` : ''}${
       children.length ? `<ul>${children.map((child) => item(day, child, [])).join('')}</ul>` : ''}</li>`;
@@ -367,10 +384,11 @@ function pageHtml(page, { blocks, event, language, ...context }) {
   return page.sections.map((section) => {
     const body = blocksHtml(blocks.filter((block) => block.section === section.id)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-      .map((block) => resolveContentVariant(block, 'block', language, event).value), context);
+      .map((block) => resolveContentVariant(block, 'block', language, event)), { ...context, language });
     if (!body) return '';
-    const label = text(resolveContentVariant(section, 'section', language, event).value.label);
-    return `${label && !isStarterText(label) && !hasHiddenHeading(section, page) ? `<h3>${escapeHtml(label)}</h3>` : ''}${body}`;
+    const variant = resolveContentVariant(section, 'section', language, event);
+    const label = text(variant.value.label);
+    return `${label && !isStarterText(label) && !hasHiddenHeading(section, page) ? `<h3${langAttr(variant.language, language)}>${escapeHtml(label)}</h3>` : ''}${body}`;
   }).join('');
 }
 
@@ -420,7 +438,12 @@ function renderLightView({ event, features, content, publicBase, language, readA
   const url = (path) => joinEventPath(publicBase, inLanguage(path));
   const resolveLink = linkResolver({ pages: content.pages, features, urlOf: url });
   const context = { resolveLink, venue: event.venue ?? {}, t };
-  const nameOf = (page) => pageHeading(resolveContentVariant(page, 'page', language, event).value) || page.id;
+  /** A page's name as HTML. */
+  const nameOf = (page) => {
+    const variant = resolveContentVariant(page, 'page', language, event);
+    const heading = pageHeading(variant.value);
+    return heading ? words(heading, langAttr(variant.language, language)) : escapeHtml(page.id);
+  };
   const onFullSite = (path, label) => `<p>${anchor(url(path), label)}</p>`;
 
   const legalNotice = t(
@@ -428,6 +451,7 @@ function renderLightView({ event, features, content, publicBase, language, readA
     'Esta página es una plantilla sin revisar. El equipo legal de la organización no la ha revisado y todavía no expresa su política.',
   );
 
+  // Each title is HTML.
   const sections = [];
   const add = (id, title, html) => { if (html) sections.push({ id, title, html }); };
   if (content.showSchedule) {
@@ -444,7 +468,7 @@ function renderLightView({ event, features, content, publicBase, language, readA
     if (!path) return;
     const label = nameOf(page);
     add(`page-${index + 1}`, label, (omitPages ? '' : (needsLegalReview(page, event) ? paragraph(legalNotice) : '') + pageHtml(page, { ...context, blocks: content.blocks, event, language }))
-      + onFullSite(path, t(`${label} on the full site`, `${label} en el sitio completo`)));
+      + `<p><a href="${escapeHtml(url(path))}">${label} ${t('on the full site', 'en el sitio completo')}</a></p>`);
   });
 
   const eventName = text(event.name) || t('Event', 'Evento');
@@ -457,11 +481,11 @@ function renderLightView({ event, features, content, publicBase, language, readA
     published ? paragraph(t(`Newest change shown here: ${clockLabel(published, event.timezone, locale)}.`,
       `Cambio más reciente que aparece aquí: ${clockLabel(published, event.timezone, locale)}.`)) : ''}${refresh}
 <nav aria-label="${t('On this page', 'En esta página')}"><ul>${
-    sections.map(({ id, title }) => `<li><a href="#${id}">${escapeHtml(title)}</a></li>`).join('')}<li>${
+    sections.map(({ id, title }) => `<li><a href="#${id}">${title}</a></li>`).join('')}<li>${
     anchor(url('/'), t('Full site', 'Sitio completo'))}</li>${
     other ? `<li><a lang="${other}" href="${escapeHtml(joinEventPath(publicBase, `${LIGHT_VIEW_PATH}?lang=${other}`))}">${
       other === 'es' ? 'Español' : 'English'}</a></li>` : ''}</ul></nav></header>
-<main>${sections.map(({ id, title, html }) => `<section aria-labelledby="${id}"><h2 id="${id}">${escapeHtml(title)}</h2>${html}</section>`).join('\n')}</main>
+<main>${sections.map(({ id, title, html }) => `<section aria-labelledby="${id}"><h2 id="${id}">${title}</h2>${html}</section>`).join('\n')}</main>
 <footer>${refresh}</footer>`;
   return documentHtml({
     language,
