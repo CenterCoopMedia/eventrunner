@@ -50,4 +50,13 @@ describe('sessionStateOf', () => {
     expect(sessionStateOf(eventConfig, late, at('2026-10-16T05:14:00Z'))).toBe('running');
     expect(sessionStateOf(eventConfig, late, at('2026-10-16T05:15:00Z'))).toBe('finished');
   });
+
+  it('a cancelled session is cancelled at any time, a session with no time included', () => {
+    const cancelled = { ...session, cancelled: true };
+    for (const now of ['2026-10-15T13:00:00Z', '2026-10-15T14:30:00Z', '2026-10-15T18:00:00Z']) {
+      expect(sessionStateOf(eventConfig, cancelled, at(now))).toBe('cancelled');
+    }
+    expect(sessionStateOf(eventConfig, { id: 's2', cancelled: true }, null)).toBe('cancelled');
+    expect(sessionStateOf(eventConfig, { ...session, cancelled: null }, at('2026-10-15T14:30:00Z'))).toBe('running');
+  });
 });

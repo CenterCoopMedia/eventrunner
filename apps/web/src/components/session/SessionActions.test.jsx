@@ -849,4 +849,50 @@ describe('ticket access states', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('button', { name: /react with 👍/i })).toHaveAttribute('aria-pressed', 'false');
   });
+
+  describe('a cancelled session', () => {
+    const cancelled = { ...fixtureSession, cancelled: true };
+    const draw = (props) => render(
+      <MemoryRouter>
+        <ToastProvider>
+          <AuthContext.Provider value={{ user: { uid: 'u1' }, loading: false }}>
+            <ProfileContext.Provider value={{ attendeeAccess: true, profileReady: true }}>
+              <SessionActions session={cancelled} eventConfig={fixtureConfig} features={EVERY_FEATURE} {...props} />
+            </ProfileContext.Provider>
+          </AuthContext.Provider>
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+
+    it('takes no new save, reaction or calendar entry, and still opens', () => {
+      setSessionBookmarkedMock.mockClear();
+      draw({ surface: 'detail' });
+      expect(screen.queryByRole('group', { name: 'Session reactions' })).toBeNull();
+      expect(screen.queryByText('Add to calendar')).toBeNull();
+      const save = screen.getByRole('button', { name: 'Saving is closed' });
+      expect(save).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(save);
+      expect(setSessionBookmarkedMock).not.toHaveBeenCalled();
+    });
+
+    it('lets a reader who reacted earlier take the reaction back, and offers no other', async () => {
+      useSessionReactionsMock.mockReturnValue({ counts: { ...EMPTY_COUNTS, '👍': 2, '🎉': 4 }, myReaction: '👍', loading: false });
+      setSessionReactionMock.mockResolvedValue({ emoji: null, counts: EMPTY_COUNTS });
+      draw({ surface: 'detail' });
+      expect(screen.queryByRole('button', { name: /react with/i })).toBeNull();
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remove your reaction' })); });
+      expect(setSessionReactionMock).toHaveBeenCalledTimes(1);
+      expect(setSessionReactionMock).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'fx-1', emoji: null }));
+    });
+
+    it('lets a reader who saved it earlier remove it, and keeps the control in place', async () => {
+      setSessionBookmarkedMock.mockReset().mockResolvedValue({ bookmarked: false, count: 0 });
+      draw({ bookmarked: true });
+      const save = screen.getByRole('button', { name: 'Bookmarked' });
+      await act(async () => { fireEvent.click(save); });
+      expect(setSessionBookmarkedMock).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'fx-1', bookmarked: false }));
+      expect(save).toBeInTheDocument();
+      expect(save).toHaveAccessibleName('Saving is closed');
+    });
+  });
 });

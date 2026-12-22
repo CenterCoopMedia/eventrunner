@@ -22,6 +22,7 @@ import { useAdminSessions } from '../useAdminSessions.js';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
 import usePublishRun from '../usePublishRun.js';
 import PublishRunProgress from '../components/PublishRunProgress.jsx';
+import { sessionCancelled } from 'shared/sessionCancelled';
 import { formatSessionStart, formatSessionTimeRange } from '../../lib/sessionTime.js';
 import {
   Notice,
@@ -202,6 +203,7 @@ export default function AdminSessionsList({ creating = false }) {
     const clashes = facts.get(row.id)?.clashes ?? { room: [], speaker: [] };
     const words = [];
     if (row.state.id !== 'live') words.push(<RecordState key="state" state={row.state} />);
+    if (sessionCancelled(row.current)) words.push(<StatusBadge key="cancelled" tone="neutral">Cancelled</StatusBadge>);
     if (hiddenFromSite(row)) words.push(<StatusBadge key="hidden" tone="neutral">Hidden from site</StatusBadge>);
     if (clashes.room.length) words.push(<StatusBadge key="room" tone="caution">{clashWord(clashes.room, 'Room clash')}</StatusBadge>);
     if (clashes.speaker.length) words.push(<StatusBadge key="speaker" tone="caution">{clashWord(clashes.speaker, 'Speaker clash')}</StatusBadge>);
@@ -336,6 +338,7 @@ export default function AdminSessionsList({ creating = false }) {
             filters={[
               { id: 'unpublished', label: 'Not published', match: (row) => row.state.id !== 'live' },
               { id: 'clashes', label: 'Clashes', match: (row) => clashCount(row) > 0 },
+              { id: 'cancelled', label: 'Cancelled', match: (row) => sessionCancelled(row.current) },
               { id: 'hidden', label: 'Hidden', match: (row) => hiddenFromSite(row) },
             ]}
             describe={({ shown, total, filter }) => {

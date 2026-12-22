@@ -99,7 +99,7 @@ describe('session document helpers', () => {
     })).toEqual({
       title: 'Session', description: '', dayId: 'day-1', startTime: '09:00', endTime: '10:00',
       track: null, placeId: null, location: null, parentId: null, recordingUrl: null,
-      materialsNotNeeded: null,
+      materialsNotNeeded: null, cancelled: null,
     });
   });
 
@@ -117,6 +117,11 @@ describe('session document helpers', () => {
     expect(sessionFields({ ...base, materialsNotNeeded: 'yes' }).materialsNotNeeded).toBeNull();
     expect(sessionFields({ ...base, materialsNotNeeded: false }).materialsNotNeeded).toBeNull();
     expect(sessionFields(base).materialsNotNeeded).toBeNull();
+  });
+
+  it('sends the cancelled mark as true, or null to undo it', () => {
+    expect(sessionFields({ cancelled: true }).cancelled).toBe(true);
+    for (const value of [false, 'yes', undefined]) expect(sessionFields({ cancelled: value }).cancelled).toBeNull();
   });
 
   it('trims a recording link and sends it as it was typed', () => {

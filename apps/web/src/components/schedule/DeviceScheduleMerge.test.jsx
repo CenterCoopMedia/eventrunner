@@ -105,6 +105,16 @@ describe('browser save import consent', () => {
     expect(state.write.mock.calls[1][0].sessionId).toBe('friday');
   });
 
+  it('keeps a cancelled session in the browser, imports the rest and does not try again by itself', async () => {
+    for (const id of ['cancelled', 'friday']) setDeviceBookmarked(id, true);
+    state.write.mockRejectedValueOnce({ code: 'session-cancelled', status: 409, message: 'This session is cancelled, so it cannot be saved.' })
+      .mockResolvedValueOnce({ bookmarked: true });
+    render(view());
+    await waitFor(() => expect(saved()).toEqual(['cancelled']));
+    expect(await screen.findByRole('alert')).toHaveTextContent('are cancelled');
+    expect(state.write).toHaveBeenCalledTimes(2);
+  });
+
   it('asks again if private visibility changed, retaining the browser copy until the new choice', async () => {
     setDeviceBookmarked('one', true);
     state.read.mockResolvedValueOnce('private').mockResolvedValue('public');

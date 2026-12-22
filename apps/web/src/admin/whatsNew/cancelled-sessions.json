@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-22",
+  "title": "Cancel a session without hiding it",
+  "summary": "Turn on This session is cancelled in the session editor and publish. The schedule and people's calendars show it as cancelled, and new saves stop. You can open a draft email about it, and nothing is sent until you send it.",
+  "to": "sessions"
+}

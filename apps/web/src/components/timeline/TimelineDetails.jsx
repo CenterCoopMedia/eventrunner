@@ -8,6 +8,7 @@ import { subscribeContentCollection } from '../../lib/contentSource.js';
 import { switchedOffSectionFor } from '../../lib/linkTargets.js';
 import { publicSubscriptionsForRoute } from '../../lib/publicSubscriptions.js';
 import { timelineHref, timelineImagePath, timelineRouteMatch } from '../../lib/timelineEntry.js';
+import CancelledWord from '../session/CancelledWord.jsx';
 import ExternalLink from '../ExternalLink.jsx';
 import { PublicLink } from '../PublicLink.jsx';
 import AssetImage from '../media/AssetImage.jsx';
@@ -28,7 +29,8 @@ function renderTitle(entry, features, { readSource, scheduleData, getPublicPage 
   }
   if (match.route.path === 'schedule/mine' && !features.sessionBookmarks) return entry.title;
   const { sessionId } = match.params;
-  if (sessionId && !scheduleData.some((session) => session.id === sessionId && session.visible)) return entry.title;
+  const session = sessionId ? scheduleData.find((candidate) => candidate.id === sessionId && candidate.visible) : null;
+  if (sessionId && !session) return entry.title;
 
   let to = href;
   if (readSource === 'draft') {
@@ -38,7 +40,7 @@ function renderTitle(entry, features, { readSource, scheduleData, getPublicPage 
     search.set('preview', '1');
     to = { ...path, search: `?${search}` };
   }
-  return <PublicLink to={to} className="underline">{entry.title}</PublicLink>;
+  return <><PublicLink to={to} className="underline">{entry.title}</PublicLink><CancelledWord session={session} /></>;
 }
 
 function renderMedia(entry) {

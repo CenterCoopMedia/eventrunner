@@ -383,7 +383,8 @@ function SendProgress({ send }) {
   );
 }
 
-export default function AnnouncementEmailComposer() {
+/** @param {{ openedDraft?: object | null }} props content another page wrote, as an unsent draft */
+export default function AnnouncementEmailComposer({ openedDraft = null }) {
   const call = useAdminApi();
   const { showToast } = useToast();
   const { eventConfig } = useEventConfig();
@@ -391,7 +392,7 @@ export default function AnnouncementEmailComposer() {
 
   const [history, setHistory] = useState(null); // { sends, nextCursor, audiences, channel }
   const [historyError, setHistoryError] = useState(null);
-  const [draft, setDraft] = useState(EMPTY_DRAFT);
+  const [draft, setDraft] = useState(() => ({ ...EMPTY_DRAFT, ...openedDraft }));
   const [preview, setPreview] = useState(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(null); // 'preview' | 'test' | 'send' | null

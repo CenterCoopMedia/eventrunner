@@ -67,6 +67,16 @@ describe('schedulePlainText', () => {
     expect(text).toContain('Speakers: Dana Reporter');
   });
 
+  it('says that a session or a calling point is cancelled', () => {
+    const cancelled = schedulePlainText({
+      days: eventConfig.days, columns, eventConfig,
+      sessionsByDay: new Map([['d1', [sessions[0], { ...sessions[1], cancelled: true }]], ['d2', [{ ...sessions[0], id: 's3', dayId: 'd2', cancelled: true }]]]),
+    });
+    expect(cancelled).toContain('9:05–9:45 AM  Morning kickoff');
+    expect(cancelled).toContain('Cancelled: Breakout clinic (part of Morning kickoff)');
+    expect(cancelled).toContain('9:05–9:45 AM  Cancelled: Morning kickoff');
+  });
+
   it('draws a calling point under its parent, never as a row of its own', () => {
     expect(text).toMatch(/9:20 AM {2}Breakout clinic \(part of Morning kickoff\)/);
     expect(text.match(/^9:20 AM/m)).toBeNull();

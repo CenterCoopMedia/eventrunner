@@ -2,7 +2,7 @@ import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingS
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { isServerDelivery, readStamp } from '../adminWriteClock.js';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { flushSync } from 'react-dom';
 import { ANNOUNCEMENT_LEVELS, announcementTimeMs } from 'shared/announcement';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -28,6 +28,7 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import AnnouncementEmailComposer from '../components/AnnouncementEmailComposer.jsx';
 import '../communicationsWorkspace.css';
+import { EMAIL_DRAFT_STATE } from '../cancelledSessionEmail.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { DELETED_EDIT_NOTICE, EditConflictNotice, openedValues, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
@@ -127,7 +128,15 @@ export default function AdminAnnouncements() {
   const [deletingId, setDeletingId] = useState(null);
   const [outcome, setOutcome] = useState(null);
   const saveCount = useRef(0);
-  const [channel, setChannel] = useState('banners');
+  // A session editor can open this page with an email already written (#2274).
+  // The draft is taken once: a reload or a later visit starts empty.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [openedDraft] = useState(() => location.state?.[EMAIL_DRAFT_STATE] ?? null);
+  useEffect(() => {
+    if (location.state?.[EMAIL_DRAFT_STATE]) navigate('.', { replace: true, state: null });
+  }, [location.state, navigate]);
+  const [channel, setChannel] = useState(openedDraft ? 'email' : 'banners');
   const channelRefs = useRef({});
   const formRef = useRef(null);
   const edit = useEditConflict();
@@ -460,7 +469,7 @@ export default function AdminAnnouncements() {
         className="admin-communications__panel"
         hidden={channel !== 'email'}
       >
-        <AnnouncementEmailComposer />
+        <AnnouncementEmailComposer openedDraft={openedDraft} />
       </div>}
     </div>
   );

@@ -175,3 +175,13 @@ test('materials waiting for review are told apart from approved ones', () => {
   ]);
   assert.deepEqual(result.missing, ['materials']);
 });
+
+test('a cancelled session asks its speakers for nothing, and undo asks again', () => {
+  const ask = (cancelled) => speakerReadiness({
+    speaker: complete,
+    sessions: [{ id: 'c', title: 'Cancelled', description: '', cancelled }],
+    materialsBySession: {},
+  }).missing;
+  assert.deepEqual(ask(true), []);
+  assert.deepEqual(ask(null), ['description', 'materials']);
+});

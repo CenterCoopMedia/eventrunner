@@ -28,6 +28,7 @@
 // recording link — both surfaces get that one, on a live day and on a back
 // issue, whenever the session record carries a link.
 import { useLocation } from 'react-router';
+import { sessionCancelled } from 'shared/sessionCancelled';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import BookmarkAction from './BookmarkAction.jsx';
@@ -81,8 +82,13 @@ export default function SessionActions({
 }) {
   const onRow = surface === 'row';
   const live = !backIssue;
+  // A cancelled session (#2274) takes nothing new, and the server refuses it.
+  // The bookmark stays, because a reader who saved it can still remove it.
+  // Their own reaction stays for the same reason.
+  const cancelled = sessionCancelled(session);
+  const open = live && !cancelled;
   const showBookmark = withBookmark && live && features.sessionBookmarks;
-  const showCalendar = live && features.icsExport;
+  const showCalendar = open && features.icsExport;
   const showMaterials = onRow && features.sessionMaterials;
   const showReactions = !onRow && live && features.sessionReactions;
   // A recording survives the back issue and needs no feature flag: it is a
@@ -102,7 +108,7 @@ export default function SessionActions({
       {showMaterials ? <MaterialsLink session={session} /> : null}
       {showRecording ? <RecordingLink session={session} /> : null}
       {showCalendar ? <CalendarMenu eventConfig={eventConfig} session={session} iconOnly={iconOnly} /> : null}
-      {showReactions ? <ReactionGroup session={session} /> : null}
+      {showReactions ? <ReactionGroup session={session} removeOnly={cancelled} /> : null}
       {onRow ? <DetailsLink session={session} iconOnly={iconOnly} /> : null}
     </div>
   );

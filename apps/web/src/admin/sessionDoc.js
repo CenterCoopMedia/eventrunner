@@ -184,6 +184,7 @@ export function sessionFields(form) {
     // so a cleared box and a session that never had the mark read the same,
     // and a re-import with an empty cell finds nothing to change (#332).
     materialsNotNeeded: form.materialsNotNeeded === true ? true : null,
+    cancelled: form.cancelled === true ? true : null,
   };
 }
 

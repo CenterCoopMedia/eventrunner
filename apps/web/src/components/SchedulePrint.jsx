@@ -24,6 +24,7 @@ import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { formatDayDate } from '../lib/eventTime.js';
 import { formatSessionStart, formatSessionTimeRange } from '../lib/sessionTime.js';
 import { withCallingPoints } from '../lib/scheduleGrid.js';
+import { sessionPlainTitle } from 'shared/sessionCancelled';
 import './schedulePrint.css';
 
 /** "A · Practice", or nothing where the session runs on no line. */
@@ -87,7 +88,7 @@ export default memo(function SchedulePrint({ days, sessionsByDay, columns, event
                         )}
                       </p>
                       <div>
-                        <p className="schedule-print__title font-heading" lang={entry.session.publicLanguage}>{entry.session.title}</p>
+                        <p className="schedule-print__title font-heading" lang={entry.session.publicLanguage}>{sessionPlainTitle(entry.session)}</p>
                         {meta ? <p className="font-data">{meta}</p> : null}
                         {entry.children.length > 0 ? (
                           <ul className="schedule-print__calls">
@@ -99,7 +100,7 @@ export default memo(function SchedulePrint({ days, sessionsByDay, columns, event
                                     {start ? start.startLabel : '—'}
                                   </span>
                                   <span>
-                                    <span lang={child.publicLanguage}>{child.title}</span>
+                                    <span lang={child.publicLanguage}>{sessionPlainTitle(child)}</span>
                                     {/* The relationship in words, on paper
                                         as on screen: an indent alone does
                                         not survive a photocopier either. */}

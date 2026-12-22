@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const {
   createBookmarkSessionHandler,
   createCheckSessionAccessHandler,
-  internals: { toggleSessionBookmark, SessionNotFoundError, ScheduleVisibilityChangedError },
+  internals: { toggleSessionBookmark, SessionNotFoundError, ScheduleVisibilityChangedError, SessionCancelledError },
 } = require('./bookmarks.cjs');
 
 // ---------------------------------------------------------------- fixtures
@@ -414,4 +414,20 @@ test('handler: a bootstrap exemption is confirmed live, not from the cached copy
   const removed = await run({ adminEmails: [] });
   assert.equal(removed.statusCode, 403);
   assert.equal(removed.body.error.code, 'ticket-resource');
+});
+
+test('a cancelled session refuses a new save, keeps and releases an earlier one, and takes saves again after undo', async () => {
+  const db = fakeDb(seedSession('s1'));
+  const save = (uid, bookmarked) => toggleSessionBookmark({ db, uid, sessionId: 's1', bookmarked, now });
+  await save('early', true);
+  await save('leaver', true);
+  db.docs.set('cmsSchedule/s1', { ...db.docs.get('cmsSchedule/s1'), cancelled: true });
+  await assert.rejects(() => save('late', true), SessionCancelledError);
+  assert.equal(db.docs.has('users/late/bookmarks/s1'), false);
+  // A repeat of an earlier save is not a new one.
+  assert.deepEqual(await save('early', true), { bookmarked: true, count: 2 });
+  assert.deepEqual(await save('leaver', false), { bookmarked: false, count: 1 });
+  await assert.rejects(() => save('leaver', true), SessionCancelledError);
+  db.docs.set('cmsSchedule/s1', { ...db.docs.get('cmsSchedule/s1'), cancelled: null });
+  assert.deepEqual(await save('late', true), { bookmarked: true, count: 2 });
 });

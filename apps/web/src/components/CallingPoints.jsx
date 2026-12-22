@@ -31,6 +31,8 @@ import { useLocation } from 'react-router';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { sessionMovement } from 'shared/venue';
+import SessionTitle from './session/SessionTitle.jsx';
+import CancelledWord from './session/CancelledWord.jsx';
 import TransferLine from './TransferLine.jsx';
 import { formatSessionStart } from '../lib/sessionTime.js';
 
@@ -105,8 +107,9 @@ export default function CallingPoints({ parent, points, eventConfig, className =
                   className="hover:underline"
                   lang={child.publicLanguage}
                 >
-                  {child.title}
+                  <SessionTitle session={child} />
                 </Link>
+                <CancelledWord session={child} />
                 {/* The relationship, in words. The indent says it to a
                     reader who can see it; this says it to everyone
                     else. */}

@@ -35,6 +35,7 @@ const { isValidDocId } = require('../cms/store.cjs');
 const { noticeRetryState, toMillis } = require('../email/noticeRetry.cjs');
 const { deliveryStateOf } = require('shared/delivery');
 const { getDay } = require('shared/time');
+const { sessionCancelled } = require('shared/sessionCancelled');
 const {
   namedSlotOf, sameNamedSlot, renderConfirmation, sendSessionConfirmationEmail,
 } = require('./confirmation.cjs');
@@ -126,6 +127,9 @@ function evaluate({ session, speaker, previous, eventConfig, request, nowMs }) {
   if (!speaker) return refuse(404, 'not-found', 'No such speaker.');
   if (session.visible === false) {
     return refuse(409, 'session-hidden', 'This session is not published. Publish it before you send a confirmation.');
+  }
+  if (sessionCancelled(session)) {
+    return refuse(409, 'session-cancelled', 'This session is cancelled. Nothing was sent.');
   }
   if (typeof session.title !== 'string' || !session.title.trim()) {
     return refuse(409, 'session-incomplete', 'This session has no title. Add one and publish it first.');

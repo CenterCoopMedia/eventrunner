@@ -29,7 +29,7 @@ export const COUNTED_REVIEW_STATUSES = COUNTED_MATERIAL_STATUSES;
  * @param {Array<{ id: string, label?: string, date?: string }>} [days] config/event days
  * @param {string} [timeZone]
  * @returns {Array<{ id: string, title: string, dayLabel: string, speakerIds: string[],
- *   materialsNotNeeded: boolean }>}
+ *   materialsNotNeeded: boolean, cancelled: boolean }>}
  */
 export function liveSessions(rows, days = [], timeZone) {
   const dayLabels = new Map(days.map((day, index) => [day.id, resolveDayLabel(day, index, timeZone)]));
@@ -44,6 +44,7 @@ export function liveSessions(rows, days = [], timeZone) {
         dayLabel: !dayId ? 'Unscheduled' : (dayLabels.get(dayId) ?? UNKNOWN_DAY_LABEL),
         speakerIds: Array.isArray(row.live.speakerIds) ? row.live.speakerIds : [],
         materialsNotNeeded: row.live.materialsNotNeeded === true,
+        cancelled: row.live.cancelled === true,
       };
     });
 }

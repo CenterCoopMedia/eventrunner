@@ -153,7 +153,7 @@ describe('admin Sessions workspace', () => {
       'Public title', 'Public description', 'Spanish public title', 'Spanish public description',
       'Day', 'Start time', 'End time', 'Room', 'Track',
       'Location shown to attendees optional', 'Part of optional', 'Speaker to add',
-      'Recording link optional', 'Request speaker materials', 'Show on the schedule',
+      'Recording link optional', 'Request speaker materials', 'This session is cancelled', 'Show on the schedule',
     ]);
     expect(within(panel).getByRole('button', { name: 'Save draft' })).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Publish' })).toBeInTheDocument();
@@ -174,6 +174,7 @@ describe('admin Sessions workspace', () => {
       location: 'Main hall, level 1', parentId: 'opening',
       recordingUrl: 'https://example.org/recording',
       materialsNotNeeded: true,
+      cancelled: true,
     };
     await pushSessions([], [
       { id: 'opening', dayId: 'day-1', title: 'Opening', status: 'dirty' },
@@ -664,6 +665,43 @@ describe('admin Sessions workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).fields.materialsNotNeeded).toBe(true);
+  });
+
+  it('marks a session as cancelled and back, names its talks that are still on, and offers a draft email once the site shows it', async () => {
+    await renderAt('/admin/sessions/block');
+    await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
+    act(() => configSubscriptions.get('event')({ days: [{ id: 'day-1', label: 'Day one', date: '2026-03-27' }] }));
+    const block = { id: 'block', title: 'Lightning block', description: 'Talks.', dayId: 'day-1', startTime: '09:00', endTime: '10:00', visible: true };
+    const talks = [
+      { ...block, id: 'talk-on', title: 'Talk on', parentId: 'block' },
+      { ...block, id: 'talk-off', title: 'Talk off', parentId: 'block', cancelled: true },
+    ];
+    await pushSessions([block, ...talks], []);
+    const mark = await screen.findByLabelText('This session is cancelled');
+    expect(mark).not.toBeChecked();
+    expect(screen.queryByRole('link', { name: 'Open a draft email' })).toBeNull();
+    fireEvent.click(mark);
+    expect(screen.getByText(/not cancelled yet: “Talk on”\./)).toBeInTheDocument();
+    fetch.mockResolvedValueOnce(response({ docId: 'block', status: 'dirty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).fields.cancelled).toBe(true);
+    // A cancellation or a move saved on a talk is not on the site either.
+    const talkOn = talks.find((talk) => talk.title === 'Talk on');
+    await pushSessions([block, ...talks], [{ ...talkOn, cancelled: true, status: 'dirty' }]);
+    expect(screen.getByText(/not cancelled yet: “Talk on”\./)).toBeInTheDocument();
+    await pushSessions([block, ...talks], [{ ...talkOn, parentId: null, status: 'dirty' }]);
+    expect(screen.getByText(/not cancelled yet: “Talk on”\./)).toBeInTheDocument();
+    // A saved draft is not on the site yet, so there is nothing to tell people.
+    await pushSessions([block, ...talks], [{ ...block, cancelled: true, status: 'dirty' }]);
+    expect(screen.queryByRole('link', { name: 'Open a draft email' })).toBeNull();
+    await pushSessions([{ ...block, cancelled: true }, ...talks], []);
+    expect(await screen.findByRole('link', { name: 'Open a draft email' })).toHaveAttribute('href', '/admin/announcements');
+    fetch.mockResolvedValueOnce(response({ docId: 'block', status: 'dirty' }));
+    fireEvent.click(screen.getByLabelText('This session is cancelled'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(bodyOf(1).fields.cancelled).toBeNull();
   });
 
   it('sends the recording link, and refuses an unsafe one before it reaches the server', async () => {

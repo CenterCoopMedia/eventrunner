@@ -145,6 +145,22 @@ test('a changed time, room, title and event name keep the identity of each entry
   assert.match(res.body, /LOCATION:Room 4/);
 });
 
+test('a cancelled session keeps its entry, marked as cancelled, until undo', async () => {
+  const s = site();
+  const { address } = (await s.post({ action: 'create' })).body;
+  const before = (await s.get(address)).body;
+  assert.doesNotMatch(before, /STATUS:|TRANSP:/);
+  await s.edit('cmsSchedule/s1', { cancelled: true });
+  s.clock.at += PROGRAM_TTL_MS;
+  const text = unfold((await s.get(address)).body);
+  assert.deepEqual(uids(text), uids(before));
+  assert.match(text, /SUMMARY;LANGUAGE=en:Cancelled: Morning kickoff\r\nSTATUS:CANCELLED\r\nTRANSP:TRANSPARENT\r\n/);
+  assert.equal(text.match(/STATUS:CANCELLED/g).length, 1);
+  await s.edit('cmsSchedule/s1', { cancelled: null });
+  s.clock.at += PROGRAM_TTL_MS;
+  assert.doesNotMatch((await s.get(address)).body, /Cancelled|STATUS:|TRANSP:/);
+});
+
 test('an un-saved session leaves at once; a hidden or deleted one leaves when the program is read again', async () => {
   const s = site();
   const { address } = (await s.post({ action: 'create' })).body;

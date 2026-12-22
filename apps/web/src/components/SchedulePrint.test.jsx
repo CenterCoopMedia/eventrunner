@@ -100,6 +100,20 @@ describe('the printed programme', () => {
     expect(calls).toHaveTextContent('(part of [Fixture] Audience workshop)');
   });
 
+  it('says on paper that a session or a calling point is cancelled', () => {
+    const [workshop, clinic] = SESSIONS.get('day-1');
+    const { container } = render(
+      <SchedulePrint
+        days={[EVENT.days[0]]}
+        sessionsByDay={new Map([['day-1', [{ ...workshop, cancelled: true }, { ...clinic, cancelled: true }]]])}
+        columns={COLUMNS}
+        eventConfig={EVENT}
+      />,
+    );
+    expect(container.querySelector('.schedule-print__title')).toHaveTextContent('Cancelled: [Fixture] Audience workshop');
+    expect(container.querySelector('.schedule-print__calls')).toHaveTextContent('Cancelled: [Fixture] Survey clinic');
+  });
+
   it('carries the times a reader needs, and no control at all', () => {
     const { container } = renderPrint();
     expect(container.querySelector('.schedule-print__time').textContent).toBe('10:30 AM–12:00 PM');

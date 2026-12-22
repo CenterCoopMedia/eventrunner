@@ -156,6 +156,7 @@ const DATASETS = Object.freeze({
       { header: 'Title', value: (row) => row.title },
       { header: 'State', value: (row) => row.state },
       { header: 'Hidden', value: (row) => (row.hidden ? 'yes' : 'no') },
+      { header: 'Cancelled', value: (row) => (row.cancelled ? 'yes' : 'no') },
       { header: 'Day', value: (row) => row.day.label },
       { header: 'Date', value: (row) => row.day.date },
       { header: 'Start time', value: (row) => row.startTime },

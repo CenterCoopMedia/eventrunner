@@ -348,3 +348,14 @@ test('handler: a published policy requires session coverage and the interactions
     'sessionReactions/s1': { counts: countsWith({ [THUMBS_UP]: 1 }) } }, { sessionId: 's1', emoji: null });
   assert.equal(cleared.res.statusCode, 200);
 });
+
+test('a cancelled session refuses a new or changed reaction, and an earlier one can be cleared', async () => {
+  const { toggleSessionReaction: react, SessionCancelledError } = require('./reactions.cjs').internals;
+  const db = fakeDb(seedSession('s1'));
+  await react({ db, uid: 'u1', sessionId: 's1', emoji: HEART, now });
+  db.docs.set('cmsSchedule/s1', { ...db.docs.get('cmsSchedule/s1'), cancelled: true });
+  await assert.rejects(() => react({ db, uid: 'u2', sessionId: 's1', emoji: HEART, now }), SessionCancelledError);
+  await assert.rejects(() => react({ db, uid: 'u1', sessionId: 's1', emoji: THUMBS_UP, now }), SessionCancelledError);
+  assert.equal(db.docs.get('sessionReactions/s1').counts[HEART], 1);
+  assert.deepEqual(await react({ db, uid: 'u1', sessionId: 's1', emoji: null, now }), { emoji: null, counts: countsWith({}) });
+});

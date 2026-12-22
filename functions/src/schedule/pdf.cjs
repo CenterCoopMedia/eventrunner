@@ -34,6 +34,7 @@
 
 const { speakerDisplayName, isPubliclyVisibleSpeaker } = require('shared/speaker');
 const { contentLanguages, resolveContentVariant, selectContentLanguage } = require('shared/contentLanguages');
+const { sessionPlainTitle } = require('shared/sessionCancelled');
 const { requestedContentLanguage } = require('../core/http.cjs');
 const { decideSessionGrant, readGrantContext } = require('../ticketing/resourceAccess.cjs');
 // The theme, branding, fitText and font-safety helpers are shared with the
@@ -313,7 +314,10 @@ async function buildSchedulePdf({
       );
       const { value: localized } = resolveContentVariant(session, 'session', language, event);
       const titleText = safeBold(
-        isNonEmptyString(localized?.title) ? localized.title : (spanish ? 'Sesión sin título' : 'Untitled session'),
+        sessionPlainTitle(session, {
+          title: isNonEmptyString(localized?.title) ? localized.title : (spanish ? 'Sesión sin título' : 'Untitled session'),
+          language,
+        }),
       );
       const speakerText = safeBody(resolveSpeakerLine(session?.speakerIds, speakerNamesById));
       const excluded = Array.isArray(onlySessionIds) && excludedSessionIds.has(session.id);

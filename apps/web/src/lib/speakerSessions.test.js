@@ -66,4 +66,12 @@ describe('speaker session selection', () => {
     expect(nextSpeakerSession([missingStart, openEndedPast], EVENT, now)).toBeNull();
     expect(nextSpeakerSession([], EVENT, now)).toBeNull();
   });
+
+  it('passes over a cancelled session', () => {
+    const off = session('off', { startTime: '11:00', endTime: '11:30', cancelled: true });
+    const on = session('on', { startTime: '12:00', endTime: '12:30' });
+    const now = new Date('2026-10-15T15:00:00.000Z');
+    expect(nextSpeakerSession([off, on], EVENT, now)?.id).toBe('on');
+    expect(nextSpeakerSession([off], EVENT, now)).toBeNull();
+  });
 });

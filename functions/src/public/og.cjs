@@ -4,6 +4,7 @@ const { getEventPhase, httpsUrlHref, isValidCalendarDate } = require('shared/con
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
 const { safeUrlHref } = require('shared/urlSafety');
+const { sessionPlainTitle } = require('shared/sessionCancelled');
 const { CURRENCY_EXPONENTS, publishedTicketCatalog } = require('shared/ticketCommerce');
 
 /**
@@ -1327,7 +1328,7 @@ function resolveRouteMeta({
     const { value: session } = resolveContentVariant(subject.doc, 'session', language, event);
     return {
       ...described,
-      title: titled(session.title),
+      title: titled(sessionPlainTitle(subject.doc, { title: session.title, language })),
       description: excerpt(session.description) || eventDescription,
       ogType: 'article',
     };

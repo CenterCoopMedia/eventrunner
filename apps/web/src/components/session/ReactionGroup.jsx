@@ -36,9 +36,12 @@ import { chipActionClass } from './sessionActionClass.js';
 import TicketAccessNote from './TicketAccessNote.jsx';
 
 /**
- * @param {{ session: { id: string } }} props
+ * `removeOnly` is a cancelled session (#2274): the server refuses a new
+ * reaction, so only the reader's own one shows, with a way to take it back.
+ *
+ * @param {{ session: { id: string }, removeOnly?: boolean }} props
  */
-export default function ReactionGroup({ session }) {
+export default function ReactionGroup({ session, removeOnly = false }) {
   const { user } = useAuth();
   const { attendeeAccess } = useProfile();
   const { text } = usePublicLanguage();
@@ -101,6 +104,24 @@ export default function ReactionGroup({ session }) {
   }
 
   const interactive = Boolean(user) && attendeeAccess;
+  if (removeOnly) {
+    // The live value, not the optimistic one: the control stays until the
+    // server has removed the reaction.
+    if (!interactive || !myReaction) return null;
+    return (
+      <TicketAccessNote text={ticketState ? ticketAccessText(ticketState, 'session', text) : null}>
+        <button
+          type="button"
+          className={chipActionClass}
+          onClick={() => onPick(myReaction)}
+          disabled={pending}
+          aria-busy={pending || undefined}
+        >
+          {text('Remove your reaction', 'Quitar tu reacción')} <span aria-hidden="true">{myReaction}</span>
+        </button>
+      </TicketAccessNote>
+    );
+  }
   const hasAnyCount = REACTION_KINDS.some((emoji) => (displayCounts[emoji] || 0) > 0);
   if (!interactive && !hasAnyCount) return null;
 

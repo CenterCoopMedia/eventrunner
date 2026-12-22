@@ -888,3 +888,12 @@ test('one save reports everything wrong with it: track AND parent', async () => 
   assert.match(verdict.message, /track: "Z" is not one of this event's tracks/);
   assert.match(verdict.message, /no session exists with id "session-ghost"/);
 });
+
+test('cancelled is true, false or absent, and anything else is refused by name', () => {
+  for (const cancelled of [undefined, null, true, false]) {
+    assert.equal(validateSessionShape(session({ cancelled }), 'session-1').ok, true, String(cancelled));
+  }
+  for (const cancelled of ['yes', 1, {}]) {
+    assert.match(validateSessionShape(session({ cancelled }), 'session-1').errors[0], /^cancelled: /);
+  }
+});

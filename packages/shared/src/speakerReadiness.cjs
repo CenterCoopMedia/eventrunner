@@ -33,6 +33,7 @@
  */
 
 const { hasRichTextContent } = require('./richTextContent.cjs');
+const { sessionCancelled } = require('./sessionCancelled.cjs');
 
 /** Material review states that count as sent. */
 const COUNTED_MATERIAL_STATUSES = Object.freeze(['pending', 'approved']);
@@ -91,10 +92,11 @@ function materialCounts(material) {
 
 /**
  * Whether a session asks its speakers for materials. Only the stored value
- * `true` turns it off, so a missing or malformed mark keeps the request.
+ * `true` turns it off, so a missing or malformed mark keeps the request. A
+ * cancelled session (#2274) asks for nothing.
  */
 function sessionNeedsMaterials(session) {
-  return session?.materialsNotNeeded !== true;
+  return session?.materialsNotNeeded !== true && !sessionCancelled(session);
 }
 
 function sessionHasDescription(session) {
@@ -151,6 +153,7 @@ function speakerReadiness({ speaker, sessions, materialsBySession }) {
   for (const session of Array.isArray(sessions) ? sessions : []) {
     if (!session || seen.has(session.id)) continue;
     seen.add(session.id);
+    if (sessionCancelled(session)) continue;
     const ref = { id: session.id, title: sessionTitle(session) };
     if (!sessionHasDescription(session)) descriptionSessions.push(ref);
     const materials = materialsBySession?.[session.id] ?? [];

@@ -23,6 +23,8 @@ import SessionActions from '../session/SessionActions.jsx';
 import BookmarkAction from '../session/BookmarkAction.jsx';
 import ActionIcon from '../session/ActionIcon.jsx';
 import SessionState from '../session/SessionState.jsx';
+import SessionTitle from '../session/SessionTitle.jsx';
+import CancelledWord from '../session/CancelledWord.jsx';
 import { SpeakerNames, useSessionSpeakerNames } from '../SessionCard.jsx';
 import SessionTypeChip from './SessionTypeChip.jsx';
 
@@ -72,8 +74,9 @@ function Talk({ talk, parent, eventConfig, features, search, language, text }) {
       </p>
       <p>
         <Link to={{ pathname: `/schedule/${talk.id}`, search }} lang={talk.publicLanguage} className="font-semibold text-text-primary hover:underline">
-          {talk.title}
+          <SessionTitle session={talk} />
         </Link>
+        <CancelledWord session={talk} />
         <span className="sr-only">{text(` — part of ${parent.title}`, ` — parte de ${parent.title}`)}</span>
       </p>
       <SpeakerNames speakers={speakers} features={features} className="text-caption text-text-secondary" />
@@ -85,7 +88,7 @@ function Talk({ talk, parent, eventConfig, features, search, language, text }) {
 /**
  * @param {{ session: object, eventConfig: object, features?: object,
  *           bookmarked?: boolean, backIssue?: boolean, talks?: object[],
- *           savedCount?: number, state?: 'running' | 'finished' | null,
+ *           savedCount?: number, state?: 'running' | 'finished' | 'cancelled' | null,
  *           typeSlot?: number }} props
  */
 export default function SessionTile({
@@ -132,7 +135,7 @@ export default function SessionTile({
         </div>
         <h3 id={session.id} lang={session.publicLanguage} className="session-tile__title wrap-anywhere font-heading font-semibold text-text-primary">
           <Link to={{ pathname: `/schedule/${session.id}`, search }} className="hover:underline">
-            {session.title}
+            <SessionTitle session={session} />
           </Link>
         </h3>
         {speakers.length > 0 ? (

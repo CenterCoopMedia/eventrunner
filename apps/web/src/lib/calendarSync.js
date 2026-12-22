@@ -2,6 +2,7 @@
 // calendar id is saved locally, scoped to the Firebase account and project.
 import { GoogleAuthProvider, linkWithPopup, reauthenticateWithPopup } from 'firebase/auth';
 import { responseOutcome, UNCONFIRMED } from './authedWrite.js';
+import { sessionCancelled, sessionPlainTitle } from 'shared/sessionCancelled';
 import { resolveSessionInstants } from './sessionTime.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
@@ -129,7 +130,10 @@ export function calendarEventBody(session, { eventConfig }) {
   const { start, end } = resolveSessionInstants(eventConfig, session);
   if (!start || !end || end <= start) return null;
   return {
-    summary: session.title ?? 'Untitled session',
+    // Google hides an event whose status is cancelled, so a cancelled session
+    // (#2274) keeps its event, says so in the title and leaves the time free.
+    summary: sessionPlainTitle(session, { title: session.title ?? 'Untitled session' }),
+    ...(sessionCancelled(session) ? { transparency: 'transparent' } : {}),
     description: session.description ?? '',
     location: session.location ?? '',
     start: { dateTime: start.toISOString(), timeZone: eventConfig.timezone },

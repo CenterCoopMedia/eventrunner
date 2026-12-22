@@ -265,6 +265,7 @@ test('a legacy `unknown` state reads as uncertain', async () => {
 
 const refusals = [
   ['an unpublished session', { 'cmsSchedule/sess-1': { ...SESSION, visible: false } }, 409, 'session-hidden'],
+  ['a cancelled session', { 'cmsSchedule/sess-1': { ...SESSION, cancelled: true } }, 409, 'session-cancelled'],
   ['a session with no start time', { 'cmsSchedule/sess-1': { ...SESSION, startTime: '' } }, 409, 'session-incomplete'],
   ['a session with no day', { 'cmsSchedule/sess-1': { ...SESSION, dayId: null } }, 409, 'session-incomplete'],
   ['a speaker not on the session', { 'cmsSchedule/sess-1': { ...SESSION, speakerIds: ['someone-else'] } }, 409, 'not-on-session'],

@@ -13,12 +13,14 @@ import { useLocation } from 'react-router';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useContent } from '../contexts/ContentContext.jsx';
+import { sessionCancelled } from 'shared/sessionCancelled';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import SpecimenLabel from './editorial/SpecimenLabel.jsx';
 import SavedCount from './session/SavedCount.jsx';
 import SessionActions from './session/SessionActions.jsx';
 import SessionFormat from './session/SessionFormat.jsx';
 import SessionState from './session/SessionState.jsx';
+import SessionTitle from './session/SessionTitle.jsx';
 import CallingPoints from './CallingPoints.jsx';
 
 /**
@@ -121,7 +123,7 @@ export function SpeakerNames({
  *           bookmarked?: boolean, linkToDetail?: boolean, scheduleAnchor?: boolean,
  *           callingPoints?: object[], backIssue?: boolean,
  *           position?: number | null, lead?: boolean,
- *           savedCount?: number, state?: 'running' | 'finished' | null,
+ *           savedCount?: number, state?: 'running' | 'finished' | 'cancelled' | null,
  *           noteSlot?: import('react').ReactNode }} props
  *
  * `position` is the session's real place in its day, counted from one. It
@@ -193,14 +195,15 @@ export default function SessionCard({
           <h3 id={scheduleAnchor ? session.id : undefined} lang={session.publicLanguage} className="session-block__title wrap-anywhere font-heading font-semibold text-text-primary">
             {linkToDetail ? (
               <Link to={{ pathname: `/schedule/${session.id}`, search }} className="hover:underline">
-                {session.title}
+                <SessionTitle session={session} />
               </Link>
             ) : (
-              session.title
+              <SessionTitle session={session} />
             )}
           </h3>
           <SessionFormat format={session.type} />
-          <SessionState state={state} />
+          {/* A personal schedule passes no clock state; it still says cancelled. */}
+          <SessionState state={sessionCancelled(session) ? 'cancelled' : state} />
           <SavedCount count={savedCount} />
         </div>
         <p className="session-block__data mt-2xs font-mono text-text-secondary sm:col-start-1 sm:row-start-1 sm:row-span-2 sm:mt-0">

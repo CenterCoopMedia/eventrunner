@@ -183,3 +183,16 @@ describe('draftParentRoomClashes', () => {
     expect(draftParentRoomClashes(form, [block, keynote])).toBeNull();
   });
 });
+
+describe('a cancelled session', () => {
+  it('holds no room and no speaker, in either direction', () => {
+    const mine = { ...form, speakerIds: ['rae'] };
+    const other = { speakerIds: ['rae'], cancelled: true };
+    expect(roomClashes(mine, [row('off', other)])).toEqual([]);
+    expect(speakerClashes(mine, [row('off', other)])).toEqual([]);
+    const on = [row('on', { speakerIds: ['rae'] })];
+    expect(roomClashes(mine, on)).toHaveLength(1);
+    expect(roomClashes({ ...mine, cancelled: true }, on)).toEqual([]);
+    expect(speakerClashes({ ...mine, cancelled: true }, on)).toEqual([]);
+  });
+});

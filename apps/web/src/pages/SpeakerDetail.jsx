@@ -33,6 +33,8 @@ import AssetImage from '../components/media/AssetImage.jsx';
 import Rule from '../components/editorial/Rule.jsx';
 import { PersonArt, useAvatarStyle } from '../components/editorial/Avatar.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
+import CancelledWord from '../components/session/CancelledWord.jsx';
+import SessionTitle from '../components/session/SessionTitle.jsx';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { sortSessions } from '../lib/scheduleView.js';
@@ -210,8 +212,9 @@ export default function SpeakerDetail() {
                   <div className="grid py-sm sm:grid-cols-[9.5rem,1fr] sm:gap-x-md">
                     <h3 className="font-heading text-h3 font-semibold text-text-primary sm:col-start-2 sm:row-start-1">
                       <Link to={`/schedule/${session.id}`} lang={session.publicLanguage} className="hover:underline">
-                        {session.title}
+                        <SessionTitle session={session} />
                       </Link>
+                      <CancelledWord session={session} />
                     </h3>
                     <p className="mt-2xs font-mono text-caption text-text-secondary sm:col-start-1 sm:row-start-1 sm:mt-0">
                       {range ? (
