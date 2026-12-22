@@ -262,7 +262,7 @@ test('any successful console deploy step counts as a production write, and none 
   });
   const rulesOnly = await attempt([
     { name: 'Deploy Firestore rules and indexes', conclusion: 'success' },
-    { name: 'Deploy functions', conclusion: 'failure' },
+    { name: 'Deploy', conclusion: 'failure' },
   ]);
   assert.equal(rulesOnly.code, 1);
   const nothing = await attempt([
@@ -275,7 +275,7 @@ test('a console rollout failure after its Deploy step still protects the deploye
   const result = await guard({
     environment: 'console',
     runs: [
-      run(2, NEWER, [{ conclusion: 'failure', steps: [{ name: 'Deploy functions', conclusion: 'success' }] }], { environment: 'console' }),
+      run(2, NEWER, [{ conclusion: 'failure', steps: [{ name: 'Deploy', conclusion: 'success' }] }], { environment: 'console' }),
       run(1, RUN, [{}], { environment: 'console' }),
     ],
     ancestry: [0],
