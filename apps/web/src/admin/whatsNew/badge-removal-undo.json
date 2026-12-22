@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-21",
+  "title": "Undo a custom badge removal",
+  "summary": "An attendee’s record lists the custom badges that staff removed, and an operator can reverse a removal there.",
+  "to": "attendees"
+}

@@ -75,8 +75,6 @@ const AdminMedia = lazy(() => import('./pages/AdminMedia.jsx'), 'AdminMedia');
 // Branding is the largest page left in the entry chunk (the style picker,
 // the option groups and the preview frame), and only an operator opens it.
 const AdminBranding = lazy(() => import('./pages/AdminBranding.jsx'), 'AdminBranding');
-// Access is operator work behind one link.
-const AdminAccess = lazy(() => import('./pages/AdminAccess.jsx'), 'AdminAccess');
 // Data export (issue #329) is one link in the System group.
 const AdminDataExport = lazy(() => import('./pages/AdminDataExport.jsx'), 'AdminDataExport');
 // The email log carries the preview frame and its document builder; it is
