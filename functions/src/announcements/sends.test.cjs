@@ -1209,6 +1209,42 @@ for (const backend of backends) {
     assert.equal(retry.body.error.code, 'nothing-to-retry');
   });
 
+  t('an opt-out that cannot be saved is asked for again, and a repeat changes nothing', async () => {
+    const h = await harness({ backend });
+    const row = h.db.collection('sent_emails').doc('row-a');
+    const record = h.db.collection('email_suppressions').doc(suppressionIdFor('ada@example.org'));
+    const person = h.db.collection('event_email_subscribers').doc(record.id);
+    await row.set({ providerMessageId: 'pm-a', source: 'announcement', to: 'ada@example.org' });
+    await person.set({ email: 'ada@example.org', confirmedAt: new Date('2026-09-01T00:00:00Z') });
+    const provider = createPostmarkProvider({ env: { EMAIL_PROVIDER_API_KEY: 'k', EMAIL_WEBHOOK_BASIC_AUTH: 'u:p' } });
+    const body = { RecordType: 'SubscriptionChange', MessageID: 'pm-a', Recipient: 'ada@example.org', SuppressSending: true, ChangedAt: '2026-10-01T00:00:00Z', SuppressionReason: 'ManualSuppression' };
+    const report = async (db = h.db) => {
+      const answer = { headers: {} };
+      const res = { set(name, value) { answer.headers[name] = value; return this; }, status(code) { answer.status = code; return this; }, json(value) { answer.body = value; } };
+      await createDeliveryWebhookHandler({ db, provider, log: QUIET })({
+        method: 'POST', headers: { authorization: `Basic ${Buffer.from('u:p').toString('base64')}` }, body, rawBody: Buffer.from(JSON.stringify(body)),
+      }, res);
+      return answer;
+    };
+
+    // The opt-out's own transaction fails; every read and the row still work.
+    const busy = { collection: (name) => h.db.collection(name), runTransaction: async () => { throw new Error('busy'); } };
+    const failed = await report(busy);
+    assert.deepEqual([failed.status, failed.headers['Retry-After'], failed.body.error.code], [503, '60', 'opt-out-not-saved']);
+    assert.equal((await row.get()).data().deliveryStatus, undefined, 'the retry is not taken for a repeat');
+    assert.equal((await person.get()).exists, true);
+
+    assert.equal((await report()).status, 200);
+    assert.deepEqual([(await person.get()).exists, (await record.get()).exists], [false, true]);
+    const saved = (await record.get()).data();
+    assert.deepEqual([(await report()).status, (await record.get()).data()], [200, saved]);
+
+    // Staff restore the address, and the same report comes once more.
+    await record.delete();
+    assert.equal((await report()).status, 200);
+    assert.equal((await record.get()).exists, false);
+  });
+
   t('a Postmark opt-out on an announcement row becomes the suppression record; a transactional one does not', async () => {
     const h = await harness({ backend });
     await h.db.collection('sent_emails').doc('row-a').set({ providerMessageId: 'pm-a', source: 'announcement', to: 'ada@example.org' });

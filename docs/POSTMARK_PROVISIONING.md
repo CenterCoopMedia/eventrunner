@@ -314,6 +314,7 @@ so the function must be deployed first. That applies to these manual steps too.
    An older event for an unknown message gets `200` and is dropped. Mail that another
    application sends through the same Server is such an unknown message; give that
    application its own Server so its events do not reach this webhook.
+   An opt-out that the site cannot save gets `503` too, however old it is, so Postmark sends it again.
 4. This webhook registration is scoped to the Server (and, within it, the stream you attached it
    to) — it does not need repeating for other deployments' Servers, and other deployments' webhooks
    do not need repeating here.
