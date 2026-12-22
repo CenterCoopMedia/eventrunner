@@ -716,6 +716,8 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
         setRestoreEmail('');
       } else if (response.provider === 'refused') {
         showToast('This address was not restored. The email service blocks it, for example because an email was reported as spam. Nobody can remove this block here.', { tone: 'error' });
+      } else if (response.provider === 'newer') {
+        showToast('This address was not restored, because the person unsubscribed again just now.', { tone: 'error' });
       } else if (response.provider === 'unknown') {
         showToast('This address was not restored, because the email service gave no clear answer. Try again in a few minutes.', { tone: 'error' });
       } else {

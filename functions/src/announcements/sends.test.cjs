@@ -931,16 +931,18 @@ for (const backend of backends) {
     await record.set({ scope: 'announcements', via: 'provider' });
     await person.set({ email: 'ben@example.org', emailBlock: null });
     const asked = [];
-    for (const [answer, removed, block] of [['refused', false, 'refused'], [new Error('offline'), false, 'unknown'], ['removed', true, null]]) {
+    for (const [answer, removed, block] of [['newer', false, null], ['refused', false, 'refused'], [new Error('offline'), false, 'unknown'], ['removed', true, null]]) {
       h.provider.removeSuppression = async (...args) => { asked.push(args); if (answer instanceof Error) throw answer; return { outcome: answer }; };
       const { body } = await call(h.restore, { body: { email: 'Ben@Example.org' } });
-      assert.deepEqual(body, { removed, provider: block ?? 'removed' });
+      assert.deepEqual(body, { removed, provider: answer instanceof Error ? 'unknown' : answer });
       assert.equal((await record.get()).exists, !removed);
       assert.equal((await person.get()).data().emailBlock, block);
     }
-    assert.deepEqual(asked, Array(3).fill(['announcements', 'ben@example.org', { askedAt: undefined }]));
+    assert.deepEqual(asked.map(([stream, email, { askedAt }]) => [stream, email, Number.isFinite(askedAt)]), Array(4).fill(['announcements', 'ben@example.org', true]));
     await call(h.restore, { token: 'attendee', body: { email: 'ben@example.org' } });
-    assert.equal(asked.length, 3, 'only staff reach the provider');
+    await h.db.collection('config').doc('event').set({ historicalDemo: true }, { merge: true });
+    assert.equal((await call(h.restore, { body: { email: 'ben@example.org' } })).status, 403);
+    assert.equal(asked.length, 4, 'only staff reach the provider, and a read-only demo never does');
   });
 
   t('a preview whose audience all opted out says so instead of asking for approvals', async () => {

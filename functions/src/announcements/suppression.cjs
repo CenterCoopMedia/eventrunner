@@ -377,10 +377,14 @@ function createRemoveEmailSuppressionHandler({ db, auth, getConfig, getProvider,
       return badRequest(res, 'email: must be an email address');
     }
     const id = suppressionIdFor(email);
+    const askedAt = now();
     let removed = false;
     let provider;
     try {
-      ({ outcome: provider } = await liftProviderBlock({ getProvider, config: await getConfig(), email, log }));
+      const policy = await checkDemoWrites({ db });
+      if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
+      ({ outcome: provider } = await liftProviderBlock({ getProvider, config: await getConfig(), email, askedAt, log }));
+      if (provider === 'newer') return res.status(200).json({ removed, provider });
       await saveEmailBlock({ db, id, outcome: provider });
       if (provider === 'refused' || provider === 'unknown') return res.status(200).json({ removed, provider });
       removed = provider === 'removed';

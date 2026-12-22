@@ -628,6 +628,7 @@ describe('AnnouncementEmailComposer', () => {
     [{ removed: true, provider: 'removed' }, /^This address gets announcement email again\.$/, ''],
     [{ removed: false, provider: 'none' }, /^This address was not unsubscribed\. Nothing changed\.$/, 'back@example.org'],
     [{ removed: false, provider: 'refused' }, /^This address was not restored\. The email service blocks it/, 'back@example.org'],
+    [{ removed: false, provider: 'newer' }, /the person unsubscribed again just now\.$/, 'back@example.org'],
     [{ removed: false, provider: 'unknown' }, /^This address was not restored, because the email service gave no clear answer/, 'back@example.org'],
   ])('restores an unsubscribed address only after a second press: %j', async (answer, words, left) => {
     respond({ listAnnouncementSends: listResponse([]), removeEmailSuppression: answer });
