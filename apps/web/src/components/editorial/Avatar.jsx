@@ -52,6 +52,12 @@ export function initialOf(displayName) {
   return name ? Array.from(name)[0].toUpperCase() : '?';
 }
 
+/** A speaker's initials, for the large frame on the Speakers page (#1737). */
+export function initialsOf({ firstName, lastName, displayName }) {
+  const names = [firstName, lastName].filter((name) => typeof name === 'string' && name.trim());
+  return names.length > 0 ? names.map(initialOf).join('') : initialOf(displayName);
+}
+
 const SIZE_CLASS = Object.freeze({
   sm: 'avatar--sm',
   md: 'avatar--md',

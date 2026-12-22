@@ -22,7 +22,7 @@ vi.mock('../lib/speakerSnapshot.js', async (importOriginal) => ({
   subscribeSpeakerSnapshot: () => () => {},
   loadSpeakerSnapshot: () => Promise.resolve(),
 }));
-let shelf = { count: 0, photos: 0, headshots: [] };
+let shelf = { count: 0, photos: 0 };
 vi.mock('@generated/scheduleData.js', () => ({
   get speakerShelf() { return shelf; },
   scheduleData: [],
@@ -58,7 +58,7 @@ afterEach(() => {
   scheduleData = [];
   speakers = [];
   snapshotLoaded = false;
-  shelf = { count: 0, photos: 0, headshots: [] };
+  shelf = { count: 0, photos: 0 };
   eventConfig = {};
   features = { ...ALL_ON };
   blocks = {};
@@ -148,7 +148,7 @@ describe('PageShape', () => {
   });
 
   it('draws an unknown speaker name as a bar, not a heading', () => {
-    shelf = { count: 2, photos: 1, headshots: [true, false] };
+    shelf = { count: 2, photos: 1 };
     const { container, unmount } = draw('speaker');
     expect(screen.queryByRole('heading')).toBeNull();
     expect(screen.getByTestId('status')).toBeInTheDocument();
@@ -156,12 +156,12 @@ describe('PageShape', () => {
     expect(container.querySelector('.h-14')).not.toBeNull();
     unmount();
     // No speaker has a photo, and the site draws no faces: no photo box.
-    shelf = { count: 2, photos: 0, headshots: [false, false] };
+    shelf = { count: 2, photos: 0 };
     expect(draw('speaker').container.querySelector('.h-14')).toBeNull();
   });
 
   it('draws an unknown speaker\u2019s lines as most speakers\u2019 pages do (issue 1907)', () => {
-    shelf = { count: 2, photos: 0, headshots: [false, false], pronouns: false, credit: true, links: false };
+    shelf = { count: 2, photos: 0, pronouns: false, credit: true, links: false };
     const { container, unmount } = draw('speaker');
     expect(container.querySelectorAll('p.text-body')).toHaveLength(0);
     expect(container.querySelectorAll('p.font-data.text-caption')).toHaveLength(1);
@@ -174,21 +174,21 @@ describe('PageShape', () => {
     expect(other.querySelector('.mt-xs.flex')).not.toBeNull();
   });
 
-  it('draws as many speaker plates as the shelf counts, up to four, with a frame where a headshot shows', () => {
-    shelf = { count: 2, headshots: [true, false] };
+  it('draws as many speaker plates as the shelf counts, up to four, each framed once one speaker has a photo', () => {
+    shelf = { count: 2, photos: 1 };
     const { container, unmount } = draw('speakers');
     expect(container.querySelectorAll('.portrait-shelf__plate')).toHaveLength(2);
-    expect(container.querySelectorAll('.portrait-shelf__frame')).toHaveLength(1);
+    expect(container.querySelectorAll('.portrait-shelf__frame')).toHaveLength(2);
     expect(container.querySelector('.portrait-shelf__plate')).toContainElement(screen.getByTestId('status'));
     unmount();
-    shelf = { count: 0, photos: 0, headshots: [] };
+    shelf = { count: 0, photos: 0 };
     const empty = draw('speakers');
     expect(empty.container.querySelector('.portrait-shelf')).toBeNull();
     expect(screen.getByTestId('status')).toBeInTheDocument();
   });
 
   it('counts the loaded speakers once they are there', () => {
-    shelf = { count: 9, headshots: [true, true, true, true] };
+    shelf = { count: 9, photos: 9 };
     snapshotLoaded = true;
     speakers = [{ id: 'a', slug: 'ann', displayName: 'Ann', headshotPath: 'speakers/ann.jpg' }];
     const { container } = draw('speakers');

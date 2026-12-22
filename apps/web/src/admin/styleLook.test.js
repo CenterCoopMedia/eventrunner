@@ -33,6 +33,7 @@ const OLD_LOOK = {
   motifMotion: true,
   setDividers: true,
   avatarMotion: false,
+  grayscalePortraits: false,
   avatarStyle: 'none',
   texture: 'flat',
 };
@@ -57,6 +58,7 @@ describe('styleLook', () => {
       imageTreatment: 'none',
       avatarStyle: 'none',
       avatarMotion: false,
+      grayscalePortraits: false,
     });
     expect(doc).not.toHaveProperty('motifSet');
     expect(doc).not.toHaveProperty('texture');

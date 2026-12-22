@@ -248,7 +248,9 @@ function SpeakersShape({ status }) {
   const page = getPage?.('speakers');
   // As many plates as the page draws, up to four, from the speakers when
   // they are loaded and otherwise from the count in the initial snapshot.
-  const headshots = loaded ? loaded.slice(0, 4).map(hasHeadshot) : speakerShelf.headshots;
+  const plates = Math.min((loaded ?? { length: speakerShelf.count }).length, 4);
+  // One photo anywhere on the shelf frames every plate, as on the page.
+  const frame = drawsFaces || (loaded ? loaded.some(hasHeadshot) : speakerShelf.photos > 0);
   return (
     <SystemPage pageId="speakers" aboveOnly>
       {({ arrangement }) => {
@@ -256,10 +258,9 @@ function SpeakersShape({ status }) {
         return (
           <>
             <h1 lang={page?.publicLanguage} className={H1}>{speakersTitle(page, text)}</h1>
-            {headshots.length === 0 ? <div className="mt-lg">{status}</div> : (
+            {plates === 0 ? <div className="mt-lg">{status}</div> : (
               <div className={grid ? 'portrait-shelf mt-lg grid gap-x-lg sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'portrait-shelf mt-lg'}>
-                {headshots.map((headshot, index) => {
-                  const frame = headshot || drawsFaces;
+                {Array.from({ length: plates }, (_, index) => {
                   const beside = !grid && frame;
                   return (
                     <div key={index} className={beside ? 'portrait-shelf__plate sm:grid sm:grid-cols-[14rem,1fr] sm:gap-lg' : 'portrait-shelf__plate'}>

@@ -19,7 +19,7 @@ import EmptyState from '../components/EmptyState.jsx';
 import SystemPage from '../components/SystemPage.jsx';
 import SpecimenLabel from '../components/editorial/SpecimenLabel.jsx';
 import AssetImage from '../components/media/AssetImage.jsx';
-import { PersonArt, useAvatarStyle } from '../components/editorial/Avatar.jsx';
+import { PersonArt, initialsOf, useAvatarStyle } from '../components/editorial/Avatar.jsx';
 
 // The portrait's slot width, for the display sizes (issue #333). The shelf
 // runs one, two, three and four across at its breakpoints; the reading list
@@ -45,6 +45,9 @@ export default function Speakers() {
   const { pending: waiting, onRetry } = useContentPending('speakers_public');
   // The first photo on the shelf is usually the page's largest paint (#1938).
   const firstPhotoId = speakers.find((speaker) => typeof speaker.headshotPath === 'string' && speaker.headshotPath.length > 0)?.id;
+  // Once one speaker has a photo, every plate draws the frame, so the rows
+  // stay even (#1737). With no photos at all, the shelf is names and credits.
+  const framesAll = drawsFaces || firstPhotoId !== undefined;
 
   if (!features.speakers) {
     return (
@@ -87,8 +90,9 @@ export default function Speakers() {
             // for someone they half remember, or working out who is worth
             // an hour of their day. So a real headshot leads, at a size a
             // face survives, in a frame on the alternate ground. A speaker
-            // with no headshot is the name and the credit only. The frame
-            // is not drawn, so the row does not reserve a blank square.
+            // with no headshot has their initials in the same frame, or a
+            // drawn face when the site picks one. On a shelf with no
+            // headshots at all, no frame is drawn.
             //
             // Still not a card. The frame holds the picture and nothing
             // else: no border boxes the entry, the name and the credit sit
@@ -121,7 +125,7 @@ export default function Speakers() {
                   .join(', ');
                 const href = `/speakers/${typeof speaker.slug === 'string' && speaker.slug ? speaker.slug : speaker.id}`;
                 const hasHeadshot = typeof speaker.headshotPath === 'string' && speaker.headshotPath.length > 0;
-                const besidePortrait = arrangement !== 'grid' && (hasHeadshot || drawsFaces);
+                const besidePortrait = arrangement !== 'grid' && framesAll;
                 return (
                   <li
                     key={speaker.id}
@@ -139,7 +143,7 @@ export default function Speakers() {
                         <AssetImage
                           path={speaker.headshotPath}
                           alt=""
-                          className=""
+                          className="speaker-photo h-full w-full object-cover"
                           sizes={arrangement === 'grid' ? SHELF_PORTRAIT_SIZES : LIST_PORTRAIT_SIZES}
                           priority={speaker.id === firstPhotoId}
                         />
@@ -147,6 +151,13 @@ export default function Speakers() {
                     ) : drawsFaces ? (
                       <div className="portrait-shelf__frame">
                         <PersonArt name={speaker.displayName} />
+                      </div>
+                    ) : framesAll ? (
+                      <div aria-hidden="true" className="portrait-shelf__frame">
+                        {/* SVG text scales with the frame, so the initials fit every column width. */}
+                        <svg viewBox="0 0 100 100" className="block h-full w-full font-heading font-semibold text-text-secondary">
+                          <text x="50" y="50" fontSize="30" textAnchor="middle" dominantBaseline="central" fill="currentColor">{initialsOf(speaker)}</text>
+                        </svg>
                       </div>
                     ) : null}
                     <div className={besidePortrait ? 'mt-xs sm:mt-0' : 'mt-xs'}>
