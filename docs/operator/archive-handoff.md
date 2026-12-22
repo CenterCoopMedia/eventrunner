@@ -154,7 +154,7 @@ EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/set-data-retention.cjs --act
 
 - It covers events that end after you turn it on. Older events stay as they are.
 - The site's Owners get an email 30 days before the date and again 7 days before it. Each one links to the page that downloads the list. When no Owner can be emailed, nothing is deleted.
-- On the date, the names, addresses and request records go. The number of people who signed up stays, and so does the event page.
+- On the date, the names, addresses and request records go. The event page stays, and the sign-ups page still says how many people had a place. An event that gets a new date later starts with every place free.
 - `--off` stops it at once. The admin log records each change and each deletion.
 - Attendee, ticket and order data are not covered. No setting deletes those.
 

@@ -30,10 +30,13 @@
  * batch of deletes reads the setting, the event and this record in its own
  * transaction, so a change to any of them stops the rest.
  *
- * WHAT STAYS. `event_signup_totals`, a number. What staff deleted by hand
- * left request keys with a date (events/signupList.cjs), and those go after
- * the same number of days. The limits on requests hold hashed addresses for
- * one day (events/signup.cjs) and go after two.
+ * WHAT STAYS. The number of people who held a place, as `people` in this
+ * record. It leaves `event_signup_totals` with the people, because that number
+ * holds places: an event that staff give a new date must not start full.
+ * What staff deleted by hand left request keys with a date
+ * (events/signupList.cjs), and those go after the same number of days. The
+ * limits on requests hold hashed addresses for one day (events/signup.cjs)
+ * and go after two.
  */
 
 const crypto = require('node:crypto');
@@ -41,6 +44,7 @@ const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
 const { SIGNUPS, RATE_LIMITS } = require('../events/signup.cjs');
+const { TOTALS } = require('../events/noticeChoice.cjs');
 const { transactionalStream } = require('../email/stream.cjs');
 const { render } = require('../email/render.cjs');
 const { getDefaultTemplate } = require('../email/templates.cjs');
@@ -131,20 +135,28 @@ async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, s
 async function deleteSignups({ db, now, deadlineMs }, eventId) {
   const eventRef = db.collection(SMALL_EVENTS_COLLECTION).doc(eventId);
   const recordRef = db.collection(NOTICES).doc(eventId);
+  const totalRef = db.collection(TOTALS).doc(eventId);
   const signups = db.collection(SIGNUPS).where('eventId', '==', eventId).limit(BATCH);
   while (now() < deadlineMs) {
     const more = await db.runTransaction(async (tx) => {
-      const [setting, event, record, batch] = await Promise.all([tx.get(retentionRef(db)), tx.get(eventRef), tx.get(recordRef), tx.get(signups)]);
+      const [setting, event, record, total, batch] = await Promise.all([
+        tx.get(retentionRef(db)), tx.get(eventRef), tx.get(recordRef), tx.get(totalRef), tx.get(signups),
+      ]);
       const next = nextStep({ setting: readSetting(setting.data()), event: event.data(), record: record.data(), nowMs: now() });
       if (next?.step !== 'delete') return false;
       for (const { ref } of batch.docs) tx.delete(ref);
+      const people = batch.docs.filter((doc) => doc.data().status === 'registered').length;
+      if (people > 0) tx.set(totalRef, { registered: Math.max(0, (total.data()?.registered ?? 0) - people) });
       // A row for each batch: the event can move before the next one.
       if (!batch.empty) {
         tx.set(db.collection('admin_logs').doc(), {
-          action: 'delete-old-event-signups', docPath: `${SMALL_EVENTS_COLLECTION}/${eventId}`, uid: null, email: null, at: new Date(now()), details: { deleted: batch.size },
+          action: 'delete-old-event-signups', docPath: `${SMALL_EVENTS_COLLECTION}/${eventId}`, uid: null, email: null, at: new Date(now()), details: { deleted: batch.size, people },
         });
       }
-      if (batch.size < BATCH) tx.update(recordRef, { deletedAt: new Date(now()).toISOString() });
+      tx.update(recordRef, {
+        people: (record.data().people ?? 0) + people,
+        ...(batch.size < BATCH ? { deletedAt: new Date(now()).toISOString() } : {}),
+      });
       return batch.size === BATCH;
     });
     if (!more) return;

@@ -47,7 +47,7 @@ test('staff read one event’s sign-ups, oldest first, with no token or request 
   const res = await site.call(createGetEventSignupsHandler);
   assert.equal(res.statusCode, 200);
   assert.equal(res.headers['Cache-Control'], 'no-store');
-  assert.deepEqual(res.body, { deletedAt: null, signups: [
+  assert.deepEqual(res.body, { deletedAt: null, deletedPeople: null, signups: [
     { id: BO, name: '=HYPERLINK("x")', email: 'bo@example.org', status: 'cancelled', registeredAt: '2027-01-01T10:00:00.000Z', cancelledAt: '2027-01-03T10:00:00.000Z' },
     { id: ADA, name: 'Ada', email: 'ada@example.org', status: 'registered', registeredAt: '2027-01-02T10:00:00.000Z', cancelledAt: null },
   ] });

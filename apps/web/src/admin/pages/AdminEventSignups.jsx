@@ -30,7 +30,7 @@ function EventSignups({ eventId }) {
   const row = findRow(eventId);
   const event = row?.live ?? row?.current ?? null;
   const [signups, setSignups] = useState(null);
-  const [deletedAt, setDeletedAt] = useState(null);
+  const [deleted, setDeleted] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -41,7 +41,7 @@ function EventSignups({ eventId }) {
     try {
       const answer = await call('getEventSignups', { eventId });
       setSignups(answer.signups);
-      setDeletedAt(answer.deletedAt);
+      setDeleted(answer.deletedAt ? { at: answer.deletedAt, people: answer.deletedPeople } : null);
       setLoadError(null);
     } catch (err) {
       setLoadError(describeError(err).message);
@@ -101,8 +101,8 @@ function EventSignups({ eventId }) {
         <Notice tone="caution" message={`${loadError} `}>
           <button type="button" className={secondaryButtonClass} onClick={load}>Try again</button>
         </Notice>
-      ) : !loaded ? <AdminLoadingState recover label="Loading sign-ups…" rows={4} /> : deletedAt && signups.length === 0 ? (
-        <AdminEmptyState title="These sign-ups were deleted" description={`The site deletes the names and email addresses some time after an event ends. It deleted these on ${day.format(new Date(deletedAt))}.`} />
+      ) : !loaded ? <AdminLoadingState recover label="Loading sign-ups…" rows={4} /> : deleted && signups.length === 0 ? (
+        <AdminEmptyState title="These sign-ups were deleted" description={`The site deletes the names and email addresses some time after an event ends. It deleted these on ${day.format(new Date(deleted.at))}. ${deleted.people === 1 ? '1 person' : `${deleted.people} people`} had a place.`} />
       ) : (
         <>
           <h2 className="font-admin-ui text-admin-lg font-bold text-admin-ink wrap-anywhere">

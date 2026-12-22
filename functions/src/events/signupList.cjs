@@ -3,10 +3,12 @@
 /**
  * The people signed up for one small event, for staff.
  *
- *   getEventSignups     POST { eventId } → { signups, deletedAt }, oldest
- *                       first, with the ones who cancelled. `deletedAt` is
- *                       when the site deleted the sign-ups of an old event
- *                       (maintenance/signupRetention.cjs), or null.
+ *   getEventSignups     POST { eventId } → { signups, deletedAt,
+ *                       deletedPeople }, oldest first, with the ones who
+ *                       cancelled. The last two say when the site deleted
+ *                       the sign-ups of an old event, and how many people
+ *                       held a place (maintenance/signupRetention.cjs), or
+ *                       null.
  *   exportEventSignups  POST { eventId } → { filename, csv, rowCount }.
  *   deleteEventSignup   POST { eventId, signupId } → { ok }: remove one
  *                       person's name and address, for a person who asks.
@@ -82,7 +84,8 @@ function staffHandler({ db, auth, getConfig, log = console }, failed, run) {
 function createGetEventSignupsHandler(deps) {
   return staffHandler(deps, 'The sign-ups could not be read. Try again.', async ({ res, eventId }) => {
     const [signups, record] = await Promise.all([readSignups(deps.db, eventId), deps.db.collection(NOTICES).doc(eventId).get()]);
-    return res.status(200).json({ signups, deletedAt: record.data()?.deletedAt ?? null });
+    const { deletedAt = null, people = null } = record.data() ?? {};
+    return res.status(200).json({ signups, deletedAt, deletedPeople: deletedAt ? people : null });
   });
 }
 

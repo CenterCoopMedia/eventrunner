@@ -211,10 +211,11 @@ async function countCollection(db, path) {
 
 /** Each small event that ended and still has sign-ups, with its own date. */
 async function endedEvents({ db, days, now }) {
-  const ended = await db.collection('cmsEvents').where('endsAt', '<=', now.toISOString()).orderBy('endsAt').select('endsAt').get();
+  const ended = await db.collection('cmsEvents').where('endsAt', '<=', now.toISOString()).orderBy('endsAt').select('endsAt', 'timezone').get();
   const events = await Promise.all(ended.docs.map(async (doc) => ({
     id: doc.id,
-    reachedOn: new Date(Date.parse(doc.data().endsAt) + days * 86_400_000).toISOString().slice(0, 10),
+    // The date the Owners read in their email (signupRetention.cjs).
+    reachedOn: splitEventDateTime(new Date(Date.parse(doc.data().endsAt) + days * 86_400_000).toISOString(), doc.data().timezone).date,
     count: await countOf(db.collection('event_signups').where('eventId', '==', doc.id)),
   })));
   return events.filter(({ count }) => count > 0);

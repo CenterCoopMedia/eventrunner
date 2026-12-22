@@ -68,10 +68,10 @@ test('the Owners get two emails, then the sign-ups go and the count stays', asyn
   await site.run(due(1));
   assert.deepEqual([site.sent.length, site.people()], [2, []]);
   assert.ok(site.db.read('event_signups', 'other'));
-  assert.deepEqual(site.db.read('event_signup_totals', 'clinic'), { registered: 1 });
-  assert.equal(site.record().deletedAt, new Date(due(0)).toISOString());
+  assert.deepEqual([site.record().people, site.record().deletedAt], [1, new Date(due(0)).toISOString()]);
+  assert.deepEqual(site.db.read('event_signup_totals', 'clinic'), { registered: 0 }, 'an event with a new date starts with every place free');
   const rows = (await site.db.collection('admin_logs').get()).docs.map((doc) => doc.data());
-  assert.deepEqual(rows.map(({ action, details }) => [action, details]), [['delete-old-event-signups', { deleted: 2 }]]);
+  assert.deepEqual(rows.map(({ action, details }) => [action, details]), [['delete-old-event-signups', { deleted: 2, people: 1 }]]);
 });
 
 test('an event that is late still gets both emails, each a week ahead', async () => {
@@ -134,7 +134,7 @@ test('an event that ended before the setting is left alone, and one whose end mo
 
 test('turning it off stops a delete between two batches', async () => {
   const docs = Object.fromEntries(Array.from({ length: 450 }, (_, n) => [`event_signups/p${n}`, signup('clinic')]));
-  const site = setup({ docs });
+  const site = setup({ docs: { ...docs, 'event_signup_totals/clinic': { registered: 451 } } });
   await site.run(due(-30));
   await site.run(due(-7));
   const left = async () => (await site.db.collection('event_signups').where('eventId', '==', 'clinic').get()).size;
@@ -149,9 +149,12 @@ test('turning it off stops a delete between two batches', async () => {
   };
   await site.run(due(0));
   assert.deepEqual([await left(), site.record().deletedAt, await logged()], [252, undefined, [200]]);
+  const total = () => site.db.read('event_signup_totals', 'clinic').registered;
+  assert.equal(total() + site.record().people, 451);
   await site.db.collection('config').doc('retention').set({ days: 180, since: '2027-01-01T00:00:00.000Z' });
   await site.run(due(1));
   assert.deepEqual([await left(), await logged()], [0, [200, 200, 52]]);
+  assert.deepEqual([total(), site.record().people], [0, 451]);
 });
 
 test('an event nobody signed up for sends nothing', async () => {

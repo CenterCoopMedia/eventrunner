@@ -147,7 +147,7 @@ function countingDb(counts, { event = EVENT, ended = {}, signups = {} } = {}) {
       where: (field, op, value) => {
         if (name === 'event_signups' && field === 'eventId') return query(signups[value] ?? 0);
         assert.deepEqual([name, field, op], ['cmsEvents', 'endsAt', '<=']);
-        const docs = Object.entries(ended).filter(([, endsAt]) => endsAt <= value).map(([id, endsAt]) => ({ id, data: () => ({ endsAt }) }));
+        const docs = Object.entries(ended).filter(([, endsAt]) => endsAt <= value).map(([id, endsAt]) => ({ id, data: () => ({ endsAt, timezone: 'America/New_York' }) }));
         return { orderBy: () => ({ select: () => ({ get: async () => ({ docs }) }) }) };
       },
       doc: (id) => {
@@ -191,11 +191,11 @@ test('each small event with sign-ups has its own date, on a site with no event d
   const plan = await planRetention({
     db: countingDb({ config: 5, cmsEvents: 3, event_signups: 24 }, {
       event: { ...EVENT, days: [] },
-      ended: { clinic: '2026-12-01T20:00:00.000Z', empty: '2026-12-02T20:00:00.000Z', ahead: '2027-02-01T20:00:00.000Z' },
+      ended: { clinic: '2026-12-02T01:00:00.000Z', empty: '2026-12-02T20:00:00.000Z', ahead: '2027-02-01T20:00:00.000Z' },
       signups: { clinic: 24, ahead: 3 },
     }),
     days: 180, now: new Date('2026-12-21T12:00:00Z'),
   });
-  assert.deepEqual([plan.window, plan.events], [null, [{ id: 'clinic', reachedOn: '2027-05-30', count: 24 }]]);
+  assert.deepEqual([plan.window, plan.events], [null, [{ id: 'clinic', reachedOn: '2027-05-30', count: 24 }]], 'an evening event keeps its own date');
   assert.ok(formatPlan(plan).includes('The small event clinic has 24 sign-up records. 180 days after its end is 2027-05-30.'));
 });
