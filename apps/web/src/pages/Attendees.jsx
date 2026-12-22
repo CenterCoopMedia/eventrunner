@@ -556,9 +556,7 @@ export default function Attendees() {
           </>
         )}
       </SystemPage>
-      {/* Below the list on a narrow screen, so it waits for the list: the
-          loading rows are shorter, and the card would show and then move. */}
-      <div className={loading ? 'max-lg:invisible' : undefined}><ProfileSidebar /></div>
+      <div className={loading ? 'attendee-card-wait' : undefined}><ProfileSidebar /></div>
     </div>
   );
 }

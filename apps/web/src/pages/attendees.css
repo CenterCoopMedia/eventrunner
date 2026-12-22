@@ -16,3 +16,16 @@
     content-visibility: visible;
   }
 }
+
+/* On a narrow screen the profile card sits below the list. The loading rows
+   are shorter than most lists, so the card would show and then move. It keeps
+   its space unseen while the list loads, for ten seconds at most: on a stalled
+   connection a reader still gets their card. */
+@media screen and (max-width: 63.99rem) {
+  .attendee-card-wait {
+    animation: attendee-card-wait 10s;
+  }
+}
+@keyframes attendee-card-wait {
+  from, to { visibility: hidden; }
+}

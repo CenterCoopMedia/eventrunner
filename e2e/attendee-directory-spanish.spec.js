@@ -95,3 +95,18 @@ for (const width of [390, 1440]) test(`the attendee directory has Spanish labels
 
   for (const [name, { moved, shifts }] of Object.entries(results)) expect.soft(moved, `${name}: ${JSON.stringify(shifts)}`).toBeLessThan(0.005);
 });
+
+test('a directory that never answers still shows the profile card on a phone', async ({ page }) => {
+  await page.route(/google\.firestore\.v1\.Firestore/, () => {});
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/src/generated/eventConfig.js*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${await response.text()}\nObject.assign(features, ${JSON.stringify(FEATURES)});` });
+  });
+  await page.goto('/attendees');
+  const card = page.getByRole('complementary', { name: 'Your profile' });
+  await expect(page.locator('.attendee-card-wait')).toBeAttached();
+  await expect(card).toBeHidden();
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.attendee-card-wait')).toBeAttached();
+});
