@@ -471,7 +471,7 @@ test('deleteLiveUpdate with the values as posted removes only an unchanged entry
   const refused = await press(changed, posted);
   assert.equal(refused.statusCode, 409);
   assert.equal(refused.body.error.code, 'edit-conflict');
-  assert.match(refused.body.error.message, /was not removed/);
+  assert.match(refused.body.error.message, /nothing was changed/);
   assert.equal(changed.docs.get('live_updates/u1').message, 'Doors open at noon.');
 
   // An edit that lands between the read and the commit is not deleted either.
@@ -485,4 +485,21 @@ test('deleteLiveUpdate with the values as posted removes only an unchanged entry
   assert.deepEqual([a.statusCode, b.statusCode], [200, 200]);
   assert.equal(same.docs.has('live_updates/u1'), false);
   assert.equal((await press(same, 'x')).statusCode, 400);
+});
+
+test('an Undo is refused whole after a later change, so it never widens the audience of newer text', async () => {
+  const opened = { message: 'Lunch is ready.', pinned: false, category: null, audience: 'everyone' };
+  const saved = { ...opened, audience: 'speakers' };
+  const db = fakeDb({ 'live_updates/u1': { ...saved, message: 'Speakers: the green room moved.' } });
+  const undo = async () => {
+    const res = fakeRes();
+    await createSaveLiveUpdateHandler(deps({ db }))(adminReq({ id: 'u1', update: opened, expected: saved, undo: true }), res);
+    return res.statusCode;
+  };
+  assert.equal(await undo(), 409);
+  assert.equal(db.docs.get('live_updates/u1').audience, 'speakers');
+
+  db.docs.set('live_updates/u1', saved);
+  assert.deepEqual([await undo(), await undo()], [200, 200]);
+  assert.equal(db.docs.get('live_updates/u1').audience, 'everyone');
 });

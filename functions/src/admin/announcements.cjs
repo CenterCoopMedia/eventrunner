@@ -191,6 +191,9 @@ function createSaveAnnouncementHandler({ db, auth, getConfig, now = Date.now, lo
       // projection leaves nothing, so a retry cannot create a second row.
       await db.runTransaction(async (tx) => {
         const existing = await tx.get(ref);
+        if (req.body?.undo === true) {
+          requireOpened({ expected: expected && prepareAnnouncement(expected).value, stored: existing.data(), sent: verdict.value });
+        }
         const value = expected === undefined ? verdict.value : mergeOpenedFields({
           sent: verdict.value, expected: prepareAnnouncement(expected).value ?? {}, stored: existing.data(),
         });

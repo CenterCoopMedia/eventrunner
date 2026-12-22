@@ -343,6 +343,6 @@ describe('AdminAnnouncements', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('Undone. The announcement is back to how it was before your change.')).toBeInTheDocument();
     const { id, ...opened } = row;
-    expect(call).toHaveBeenLastCalledWith('saveAnnouncement', { id, announcement: opened, expected: { ...opened, message: 'After' } });
+    expect(call).toHaveBeenLastCalledWith('saveAnnouncement', { id, announcement: opened, expected: { ...opened, message: 'After' }, undo: true });
   });
 });

@@ -131,18 +131,22 @@ function mergeOpenedFields({
 }
 
 /**
- * Refuse a delete when the record no longer holds the values the caller saw.
- * `expected` undefined deletes whatever is stored. `view` is as in
- * mergeOpenedFields.
+ * Refuse a delete or an Undo when any field of the record no longer holds
+ * the value the caller saw. An Undo is all or nothing: a field-by-field merge
+ * could widen the audience of text someone else wrote later (#1815).
+ * `expected` undefined skips the check. `sent` is what an Undo writes; a
+ * record that holds it already was undone by an earlier press. `view` is as
+ * in mergeOpenedFields.
  */
-function requireOpened({ expected, stored, view = (record) => record }) {
-  if (expected === undefined) return;
+function requireOpened({ expected, stored, sent, view = (record) => record }) {
+  if (expected === undefined || stored == null) return;
+  if (sent && Object.keys(sent).every((key) => sameValue(sent[key], view(stored)[key]))) return;
   const opened = view(expected);
   const current = view(stored);
   const fields = Object.keys(opened).filter((key) => !sameValue(opened[key], current[key]));
   if (fields.length === 0) return;
   const conflict = new EditConflict(fields, stored);
-  conflict.message = 'Someone else changed this after you opened it, so it was not removed. Look at their version, then try again.';
+  conflict.message = 'Someone else changed this after you opened it, so nothing was changed. Look at their version, then try again.';
   throw conflict;
 }
 

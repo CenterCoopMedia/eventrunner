@@ -275,6 +275,7 @@ describe('live update action feedback', () => {
       id: 'a',
       update: { message: 'Before', pinned: true, category: 'Venue', audience: 'speakers' },
       expected: { message: 'After', pinned: true, category: 'Venue', audience: 'speakers' },
+      undo: true,
     });
     expect(await screen.findByText('Someone else changed this after your save, so Undo changed nothing.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();

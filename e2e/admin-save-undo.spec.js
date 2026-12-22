@@ -47,9 +47,16 @@ for (const [kind, collection, save, remove, field, value] of [
 
     // An Undo of an edit, pressed twice at once, puts the earlier values back.
     expect((await callFunction(save, { id, [field]: second }, token)).status).toBe(200);
-    const undo = () => callFunction(save, { id, [field]: first, expected: second }, token);
+    const undo = () => callFunction(save, { id, [field]: first, expected: second, undo: true }, token);
     expect((await Promise.all([undo(), undo()])).map(({ status }) => status)).toEqual([200, 200]);
     expect((await stored(id)).message).toBe(first.message);
+
+    // A later change to any other field stops the whole Undo.
+    const later = { ...second, ...(collection === 'live_updates' ? { pinned: true } : { level: 'urgent' }) };
+    expect((await callFunction(save, { id, [field]: later }, token)).status).toBe(200);
+    expect((await undo()).status).toBe(409);
+    expect((await stored(id)).message).toBe(second.message);
+    expect((await callFunction(save, { id, [field]: first }, token)).status).toBe(200);
 
     // An Undo of the post, pressed twice at once, removes it once.
     const gone = () => callFunction(remove, { id, expected: first }, token);

@@ -240,7 +240,7 @@ export default function AdminAnnouncements() {
         message,
         ...(saveId ? {
           undone: 'Undone. The announcement is back to how it was before your change.',
-          undo: () => call('saveAnnouncement', { id: saveId, announcement: opened, expected: announcement }),
+          undo: () => call('saveAnnouncement', { id: saveId, announcement: opened, expected: announcement, undo: true }),
         } : {
           undone: 'Undone. The announcement is off the site.',
           undo: () => call('deleteAnnouncement', { id, expected: announcement }),

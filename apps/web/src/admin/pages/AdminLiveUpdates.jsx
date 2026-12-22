@@ -187,7 +187,7 @@ export default function AdminLiveUpdates() {
           // A row with no audience is for admins only, and no save can put
           // that back: it would show the row to visitors instead.
           undo: audienceBadge(opened?.audience)
-            ? () => call('saveLiveUpdate', { id: saveId, update: updateOf(formOf(opened)), expected: update })
+            ? () => call('saveLiveUpdate', { id: saveId, update: updateOf(formOf(opened)), expected: update, undo: true })
             : undefined,
         } : {
           undone: 'Undone. The live update is off the site.',

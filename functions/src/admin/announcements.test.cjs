@@ -328,3 +328,20 @@ test('deleteAnnouncement with the values as saved removes only an unchanged bann
   assert.equal(db.docs.has(`announcements/${id}`), false);
   assert.deepEqual(db.docs.get('announcements_public/current'), { announcements: [] });
 });
+
+test('an Undo of a banner edit is refused whole when another field changed later', async () => {
+  const db = fakeDb();
+  const save = async (announcement, more = {}) => {
+    const response = res();
+    await createSaveAnnouncementHandler(deps(db))(req({ id: 'a1', announcement, ...more }), response);
+    return response.statusCode;
+  };
+  const saved = input({ message: 'Use the side door.' });
+  const undo = () => save(input(), { expected: saved, undo: true });
+  await save({ ...saved, level: 'urgent' });
+  assert.equal(await undo(), 409);
+  assert.equal(db.docs.get('announcements/a1').message, 'Use the side door.');
+  await save(saved);
+  assert.deepEqual([await undo(), await undo()], [200, 200]);
+  assert.equal(db.docs.get('announcements/a1').message, 'The entrance has moved.');
+});

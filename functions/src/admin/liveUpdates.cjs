@@ -12,6 +12,8 @@
  *                    stamped once, on first create, and preserved on every
  *                    later edit — editing a typo must not bump an entry back
  *                    to the top of a time-ordered feed.
+ *                    With `undo: true`, the save applies only while the
+ *                    whole row still holds `expected`.
  *   deleteLiveUpdate POST { id, expected? } — remove one entry. With
  *                    `expected`, only while it still holds those values.
  *
@@ -172,8 +174,10 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
         const sent = liveUpdateFields(update, prior);
         // Each row is read on its own defaults: a legacy row with no audience
         // was opened as everyone, whatever the row holds now.
+        const view = (row) => liveUpdateFields(row, null);
+        if (req.body?.undo === true) requireOpened({ expected, stored: prior, sent, view });
         const { message, pinned, category, audience } = mergeOpenedFields({
-          sent, expected, stored: prior, view: (row) => liveUpdateFields(row, null),
+          sent, expected, stored: prior, view,
         });
         // No updatedBy/actor field here — see the module doc comment: this
         // doc can be anonymously readable, and admin_logs is where actor
