@@ -36,7 +36,7 @@
 // (--schedule-trace-width): the column's cells connect down the sheet.
 import { useState } from 'react';
 import { useLocation } from 'react-router';
-import { sessionMovement } from 'shared/venue';
+import { sessionMovement, sessionRoom } from 'shared/venue';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { PublicLink as Link } from './PublicLink.jsx';
 import RouteMark from './editorial/RouteMark.jsx';
@@ -74,14 +74,15 @@ function GridEntry({ entry, room = null, eventConfig, countsById, now }) {
   const range = formatSessionTimeRange(eventConfig, entry.session, language);
   // Under a room head the cell names the track, and the organizer's own
   // location text wherever it says more than the head does.
-  const place = { key: text('Place', 'Lugar'), value: entry.session.location };
+  const place = { key: text('Place', 'Lugar'), value: sessionRoom(eventConfig, entry.session) };
   let fields = [place];
   if (room !== null) {
     const letter = String(entry.session.track ?? '').trim().toUpperCase();
     const track = resolveTracks(eventConfig).find((one) => one.letter === letter);
+    const ownText = entry.session.location?.trim();
     fields = [
       { key: text('Track', 'Tema'), value: track ? `${track.letter} · ${track.name}` : null },
-      ...(entry.session.location?.trim() !== room ? [place] : []),
+      ...(ownText && ownText !== room ? [place] : []),
     ];
   }
   return (

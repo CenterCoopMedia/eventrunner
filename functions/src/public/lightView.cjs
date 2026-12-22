@@ -34,7 +34,7 @@ const { RICH_TEXT_ALLOWED_TAGS, RICH_TEXT_DROP_WITH_CONTENT_TAGS } = require('sh
 const { partsIn, isCalendarDate, isKnownTimeZone, resolveEventDateTime } = require('shared/eventDateTime');
 const { sessionClockMinutes } = require('shared/time');
 const { sessionCancelled } = require('shared/sessionCancelled');
-const { resolveMovement, resolveVenuePlaces, venuePlace } = require('shared/venue');
+const { resolveMovement, resolveVenuePlaces, sessionRoom, venuePlace } = require('shared/venue');
 const { venueAddress } = require('shared/venueFields');
 const { safeUrlHref } = require('shared/urlSafety');
 const { joinEventPath } = require('shared/config/publicPath');
@@ -322,7 +322,7 @@ function scheduleHtml({ event, sessions, speakers, language, locale, t }) {
     const letter = text(session.track).toUpperCase();
     const place = venuePlace(event, session.placeId);
     const details = [
-      text(session.location) || place?.name,
+      sessionRoom(event, session),
       place?.floor,
       tracks.has(letter) ? `${letter} · ${tracks.get(letter)}` : '',
     ].filter(Boolean).join(', ');

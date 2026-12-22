@@ -16,6 +16,7 @@ const {
   resolveVenuePlaces,
   venuePlace,
   sessionPlaceId,
+  sessionRoom,
   resolveMovement,
   sessionMovement,
   resolveVenueMap,
@@ -92,6 +93,15 @@ test('sessionPlaceId reads the stated reference and never the location string', 
   assert.equal(sessionPlaceId({ location: 'Main hall' }), null);
   assert.equal(sessionPlaceId({ placeId: 'Main Hall' }), null);
   assert.equal(sessionPlaceId(null), null);
+});
+
+test('sessionRoom is the location text, or the name of the place without it', () => {
+  const event = { venue: { places: [{ id: 'room-a', name: 'Room A' }] } };
+  assert.equal(sessionRoom(event, { placeId: 'room-a', location: ' Courtyard ' }), 'Courtyard');
+  assert.equal(sessionRoom(event, { placeId: 'room-a', location: '  ' }), 'Room A');
+  assert.equal(sessionRoom(event, { placeId: 'room-a' }), 'Room A');
+  assert.equal(sessionRoom(event, { placeId: 'removed' }), '');
+  assert.equal(sessionRoom(null, null), '');
 });
 
 test('resolveMovement returns the recorded move, resolved to both places', () => {

@@ -13,7 +13,7 @@ import { useLocation } from 'react-router';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { formatSessionStart, formatSessionTimeRange } from '../../lib/sessionTime.js';
-import { sessionMovement } from 'shared/venue';
+import { sessionMovement, sessionRoom } from 'shared/venue';
 import TransferLine from '../TransferLine.jsx';
 import { resolveTracks } from '../../lib/scheduleTracks.js';
 import AssetImage from '../media/AssetImage.jsx';
@@ -105,6 +105,7 @@ export default function SessionTile({
   const { language, text } = usePublicLanguage();
   const speakers = useSessionSpeakerNames(session.speakerIds);
   const range = formatSessionTimeRange(eventConfig, session, language);
+  const room = sessionRoom(eventConfig, session);
   const { search } = useLocation();
   const [expanded, setExpanded] = useState(false);
   const textId = useId();
@@ -193,8 +194,8 @@ export default function SessionTile({
                 <span>{text('Time to be announced', 'Hora por confirmar')}</span>
               </span>
             )}
-            {session.location ? (
-              <span className="session-tile__fact"><ActionIcon name="pin" /><span>{session.location}</span></span>
+            {room ? (
+              <span className="session-tile__fact"><ActionIcon name="pin" /><span>{room}</span></span>
             ) : null}
             {track ? (
               <span className="session-tile__fact"><ActionIcon name="track" /><span>{text('Track', 'Tema')} {track.letter} · {track.name}</span></span>

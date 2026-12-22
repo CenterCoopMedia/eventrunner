@@ -2,6 +2,7 @@
 // countdown beside the next session assigned to this signed-in speaker.
 // Session identity comes only from the canonical speaker id on cmsSchedule.
 import { getEventPhase } from 'shared/config/lifecycle';
+import { sessionRoom } from 'shared/venue';
 import EventCountdown from '../EventCountdown.jsx';
 import SectionHead from '../editorial/SectionHead.jsx';
 import { useEventClock } from '../../hooks/useEventClock.js';
@@ -20,6 +21,7 @@ export default function SpeakerStatusHeader({ eventConfig, scheduleData, speaker
   const sessions = selectOwnSpeakerSessions(scheduleData, speakerId, eventConfig);
   const nextSession = finished ? null : nextSpeakerSession(sessions, eventConfig, now);
   const range = nextSession ? formatSessionTimeRange(eventConfig, nextSession) : null;
+  const room = sessionRoom(eventConfig, nextSession);
   const day = nextSession && Array.isArray(eventConfig?.days)
     ? eventConfig.days.find((candidate) => candidate?.id === nextSession.dayId)
     : null;
@@ -52,9 +54,9 @@ export default function SpeakerStatusHeader({ eventConfig, scheduleData, speaker
                   'Time to be announced'
                 )}
               </p>
-              {nextSession.location ? (
+              {room ? (
                 <p className="mt-2xs font-data text-caption text-text-secondary">
-                  {nextSession.location}
+                  {room}
                 </p>
               ) : null}
             </>

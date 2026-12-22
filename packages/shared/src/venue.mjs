@@ -12,6 +12,7 @@ export {
   resolveVenuePlaces,
   venuePlace,
   sessionPlaceId,
+  sessionRoom,
   resolveMovement,
   sessionMovement,
   storageObjectPath,

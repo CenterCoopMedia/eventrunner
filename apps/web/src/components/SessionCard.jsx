@@ -14,6 +14,7 @@ import { PublicLink as Link } from './PublicLink.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useContent } from '../contexts/ContentContext.jsx';
 import { sessionCancelled } from 'shared/sessionCancelled';
+import { sessionRoom } from 'shared/venue';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import SpecimenLabel from './editorial/SpecimenLabel.jsx';
 import SavedCount from './session/SavedCount.jsx';
@@ -229,7 +230,7 @@ export default function SessionCard({
               markup is the collection tag the story asks for. */}
           <SpecimenLabel
             className="mt-2xs"
-            fields={[{ key: text('Place', 'Lugar'), value: session.location }]}
+            fields={[{ key: text('Place', 'Lugar'), value: sessionRoom(eventConfig, session) }]}
           />
           {session.description ? (
             <p lang={session.publicLanguage} className="session-block__text mt-xs line-clamp-3 text-text-secondary text-pretty">

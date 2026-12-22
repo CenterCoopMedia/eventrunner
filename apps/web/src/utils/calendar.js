@@ -11,6 +11,7 @@
 // so the DST/midnight-rollover handling pinned there (fail-soft on an
 // unresolvable wall clock) is not re-implemented here.
 import { escapeIcsText, icsDocument, sessionIcsLines, toIcsUtc } from 'shared/ics';
+import { sessionRoom } from 'shared/venue';
 import { resolveSessionInstants } from '../lib/sessionTime.js';
 
 /**
@@ -82,7 +83,7 @@ export function buildGoogleCalendarUrl(eventConfig, session) {
   const { start, end } = resolveSessionInstants(eventConfig, session);
   if (!start) return null;
   const venue = eventConfig?.venue;
-  const location = [session?.location, venue?.name, venue?.city].filter(Boolean).join(', ');
+  const location = [sessionRoom(eventConfig, session), venue?.name, venue?.city].filter(Boolean).join(', ');
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: session.title || '',
@@ -105,7 +106,7 @@ export function buildOutlookCalendarUrl(eventConfig, session) {
   const { start, end } = resolveSessionInstants(eventConfig, session);
   if (!start) return null;
   const venue = eventConfig?.venue;
-  const location = [session?.location, venue?.name, venue?.city].filter(Boolean).join(', ');
+  const location = [sessionRoom(eventConfig, session), venue?.name, venue?.city].filter(Boolean).join(', ');
   const params = new URLSearchParams({
     path: '/calendar/action/compose',
     rru: 'addevent',

@@ -20,6 +20,7 @@ import ZoneSwitch from '../components/schedule/ZoneSwitch.jsx';
 import SessionMaterialsList from '../components/SessionMaterialsList.jsx';
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
 import { sessionCancelled, sessionPlainTitle } from 'shared/sessionCancelled';
+import { sessionRoom } from 'shared/venue';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import { useScheduleZone } from '../lib/scheduleZone.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
@@ -95,6 +96,7 @@ export default function SessionDetail() {
   if (!session) return <NotFoundState search={search} />;
 
   const cancelled = sessionCancelled(session);
+  const room = sessionRoom(eventConfig, session);
   const range = formatSessionTimeRange(timeConfig, session, language);
   const day = Array.isArray(eventConfig.days)
     ? eventConfig.days.find((d) => d?.id === session.dayId)
@@ -141,8 +143,8 @@ export default function SessionDetail() {
             text('Time to be announced', 'Hora por confirmar')
           ) : null}
         </p>
-        {session.location ? (
-          <p className="mt-2xs font-data text-caption text-text-secondary">{session.location}</p>
+        {room ? (
+          <p className="mt-2xs font-data text-caption text-text-secondary">{room}</p>
         ) : null}
         {range ? <ZoneSwitch zoneSwitch={zoneSwitch} /> : null}
         <SpeakerNames speakers={speakerNames} features={features} />

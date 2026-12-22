@@ -18,6 +18,7 @@
 
 const { getDay } = require('shared/time');
 const { speakerDisplayName } = require('shared/speaker');
+const { sessionRoom } = require('shared/venue');
 
 /**
  * `{{session_time}}` as plain copy: the day's date plus the session's
@@ -52,7 +53,7 @@ function buildConfirmationTokenValues({ eventConfig, speaker, session }) {
     speaker_name: speakerDisplayName(speaker),
     session_title: typeof session?.title === 'string' ? session.title : '',
     session_time: formatSessionTime(eventConfig, session),
-    session_room: typeof session?.location === 'string' ? session.location : '',
+    session_room: sessionRoom(eventConfig, session),
   };
 }
 

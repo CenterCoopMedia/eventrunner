@@ -282,7 +282,7 @@ export default function Schedule() {
 
   // The folded search text of every visible session, once per data change.
   const searchIndex = useMemo(
-    () => buildSearchIndex(scheduleData, speakerNamesById, resolveTracks(eventConfig)),
+    () => buildSearchIndex(scheduleData, speakerNamesById, resolveTracks(eventConfig), eventConfig),
     [scheduleData, speakerNamesById, eventConfig],
   );
 

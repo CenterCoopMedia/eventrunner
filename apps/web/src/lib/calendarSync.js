@@ -3,6 +3,7 @@
 import { GoogleAuthProvider, linkWithPopup, reauthenticateWithPopup } from 'firebase/auth';
 import { responseOutcome, UNCONFIRMED } from './authedWrite.js';
 import { sessionCancelled, sessionPlainTitle } from 'shared/sessionCancelled';
+import { sessionRoom } from 'shared/venue';
 import { resolveSessionInstants } from './sessionTime.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
@@ -135,7 +136,7 @@ export function calendarEventBody(session, { eventConfig }) {
     summary: sessionPlainTitle(session, { title: session.title ?? 'Untitled session' }),
     ...(sessionCancelled(session) ? { transparency: 'transparent' } : {}),
     description: session.description ?? '',
-    location: session.location ?? '',
+    location: sessionRoom(eventConfig, session),
     start: { dateTime: start.toISOString(), timeZone: eventConfig.timezone },
     end: { dateTime: end.toISOString(), timeZone: eventConfig.timezone },
     extendedProperties: { private: { [OWNER_PROPERTY]: OWNER, [SESSION_PROPERTY]: session.id } },

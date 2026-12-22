@@ -25,6 +25,7 @@ import { formatDayDate } from '../lib/eventTime.js';
 import { formatSessionStart, formatSessionTimeRange } from '../lib/sessionTime.js';
 import { withCallingPoints } from '../lib/scheduleGrid.js';
 import { sessionPlainTitle } from 'shared/sessionCancelled';
+import { sessionRoom } from 'shared/venue';
 import './schedulePrint.css';
 
 /** "A · Practice", or nothing where the session runs on no line. */
@@ -35,8 +36,8 @@ function lineLabel(session, columns) {
 }
 
 /** One session's line, room, and speakers, in a fixed order. */
-function metaLine(session, columns) {
-  return [lineLabel(session, columns), session?.location].filter(Boolean).join(' · ');
+function metaLine(session, columns, eventConfig) {
+  return [lineLabel(session, columns), sessionRoom(eventConfig, session)].filter(Boolean).join(' · ');
 }
 
 /**
@@ -74,7 +75,7 @@ export default memo(function SchedulePrint({ days, sessionsByDay, columns, event
               <ul>
                 {entries.map((entry) => {
                   const range = formatSessionTimeRange(eventConfig, entry.session, language);
-                  const meta = metaLine(entry.session, columns);
+                  const meta = metaLine(entry.session, columns, eventConfig);
                   return (
                     <li key={entry.session.id} className="schedule-print__row">
                       <p className="schedule-print__time font-mono">

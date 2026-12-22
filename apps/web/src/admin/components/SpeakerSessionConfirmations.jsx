@@ -12,6 +12,7 @@
 // The panel sits inside the speaker form, so every control is a plain
 // button (type="button") and nothing here submits that form.
 import { deliveryStateOf } from 'shared/delivery';
+import { sessionRoom } from 'shared/venue';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { subscribeAdminCollection } from '../adminSource.js';
@@ -34,7 +35,8 @@ const stateLabels = {
 const stateTones = { none: 'neutral', queued: 'info', sent: 'ok', failed: 'caution', uncertain: 'caution' };
 
 /** The published sessions whose live document names this speaker. */
-export function speakerSessions(rows, speakerId, days = [], timeZone) {
+export function speakerSessions(rows, speakerId, eventConfig) {
+  const { days = [], timezone: timeZone } = eventConfig ?? {};
   const dayLabels = new Map(days.map((day, index) => [day.id, resolveDayLabel(day, index, timeZone)]));
   return (rows ?? [])
     .filter((row) => row?.live && row.live.visible !== false)
@@ -50,7 +52,7 @@ export function speakerSessions(rows, speakerId, days = [], timeZone) {
         id: row.id,
         title,
         when: [dayLabel, clock].filter(Boolean).join(' · '),
-        room: typeof live.location === 'string' && live.location.trim() ? live.location : 'No room',
+        room: sessionRoom(eventConfig, live) || 'No room',
       };
     });
 }
@@ -162,8 +164,8 @@ export default function SpeakerSessionConfirmations({ speakerId, call, disabled 
   ), []);
 
   const sessions = useMemo(
-    () => speakerSessions(rows, speakerId, eventConfig?.days ?? [], eventConfig?.timezone),
-    [rows, speakerId, eventConfig?.days, eventConfig?.timezone],
+    () => speakerSessions(rows, speakerId, eventConfig),
+    [rows, speakerId, eventConfig],
   );
   const recordFor = useMemo(() => {
     const map = new Map();

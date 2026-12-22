@@ -18,6 +18,7 @@
 // display name, and the track's name has to meet the letter the session
 // stores. Everything folds to lower case once, here, so the page compares
 // with indexOf and nothing else.
+import { sessionRoom } from 'shared/venue';
 import { parentFinder } from './scheduleGrid.js';
 import { clock24 } from './sessionTime.js';
 
@@ -43,9 +44,10 @@ function trackName(session, columns) {
  * @param {object[]} sessions
  * @param {Map<string, string>} speakerNamesById resolved display names
  * @param {Array<{ letter: string, name: string }>} columns
+ * @param {object|null} eventConfig names the room of a session with no location text
  * @returns {Map<string, string>} sessionId -> searchable text
  */
-export function buildSearchIndex(sessions, speakerNamesById, columns) {
+export function buildSearchIndex(sessions, speakerNamesById, columns, eventConfig) {
   const index = new Map();
   for (const session of Array.isArray(sessions) ? sessions : []) {
     if (!session || typeof session.id !== 'string') continue;
@@ -58,7 +60,7 @@ export function buildSearchIndex(sessions, speakerNamesById, columns) {
     const text = [
       session.title,
       session.description,
-      session.location,
+      sessionRoom(eventConfig, session),
       trackName(session, Array.isArray(columns) ? columns : []),
       speakers,
     ]

@@ -9,6 +9,7 @@ import { formatDayDate } from './eventTime.js';
 import { formatSessionStart, formatSessionTimeRange } from './sessionTime.js';
 import { withCallingPoints } from './scheduleGrid.js';
 import { sessionPlainTitle } from 'shared/sessionCancelled';
+import { sessionRoom } from 'shared/venue';
 
 /** "A · Practice", or null where the session runs on no line. */
 function lineLabel(session, columns) {
@@ -73,7 +74,7 @@ export function schedulePlainText({
         : text('Time to be announced', 'Hora por confirmar');
       out.push('');
       out.push(`${time}  ${sessionPlainTitle(session)}`);
-      const meta = [lineLabel(session, safeColumns), session.location].filter(Boolean).join(' · ');
+      const meta = [lineLabel(session, safeColumns), sessionRoom(eventConfig, session)].filter(Boolean).join(' · ');
       if (meta) out.push(`  ${meta}`);
       if (speakerNamesById instanceof Map && Array.isArray(session.speakerIds)) {
         const names = session.speakerIds

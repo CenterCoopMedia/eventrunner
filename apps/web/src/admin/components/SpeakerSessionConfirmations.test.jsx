@@ -60,7 +60,7 @@ describe('speakerSessions', () => {
       { id: 'c', live: { ...LIVE, visible: false } },
       { id: 'd', live: { ...LIVE, location: '', speakerIds: ['rae'], dayId: null, startTime: '' } },
     ];
-    expect(speakerSessions(rows, 'rae', [{ id: 'day-1', label: 'Thursday' }])).toEqual([
+    expect(speakerSessions(rows, 'rae', { days: [{ id: 'day-1', label: 'Thursday' }] })).toEqual([
       { id: 'a', title: 'Reporting on Deadline', when: 'Thursday · 10:00 AM–10:45 AM', room: 'Room B' },
       { id: 'd', title: 'Reporting on Deadline', when: 'Unscheduled', room: 'No room' },
     ]);

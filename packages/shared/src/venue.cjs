@@ -235,6 +235,21 @@ function sessionPlaceId(session) {
   return typeof placeId === 'string' && PLACE_ID_RE.test(placeId) ? placeId : null;
 }
 
+/**
+ * The room a reader is told a session is in: the organizer's own location
+ * text, or the name of the session's place where that text is empty. `''`
+ * for a session with neither. Every page, file, email and calendar entry
+ * that names a session's room calls this, so no two can differ.
+ *
+ * @param {object|null} eventConfig
+ * @param {object|null} session
+ * @returns {string}
+ */
+function sessionRoom(eventConfig, session) {
+  const location = typeof session?.location === 'string' ? session.location.trim() : '';
+  return location || (venuePlace(eventConfig, session?.placeId)?.name.trim() ?? '');
+}
+
 /** True when `movement` states its two ends and a usable number of minutes. */
 function isWellFormedMovement(movement) {
   return (
@@ -413,6 +428,7 @@ module.exports = {
   resolveVenuePlaces,
   venuePlace,
   sessionPlaceId,
+  sessionRoom,
   resolveMovement,
   sessionMovement,
   storageObjectPath,
