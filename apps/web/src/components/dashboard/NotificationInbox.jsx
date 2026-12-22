@@ -201,7 +201,7 @@ function OwnerInbox({ user }) {
                       {!read ? (
                         <button type="button" className={quietActionClass} aria-disabled={pending} aria-busy={pending}
                           onClick={() => markRead(item.id)}>
-                          {pending ? text('Saving read state…', 'Guardando…') : text('Mark as read', 'Marcar como leída')}
+                          {pending ? text('Saving read state…', 'Marcando como leída…') : text('Mark as read', 'Marcar como leída')}
                         </button>
                       ) : null}
                     </div>
