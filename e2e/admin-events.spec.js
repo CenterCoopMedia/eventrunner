@@ -129,7 +129,7 @@ test.describe.serial('the events admin', () => {
     for (const [index, name] of ['Ada Lin', 'Bo Reyes', 'Cy Park', 'Dee Osei'].entries()) {
       const at = new Date(Date.UTC(2026, 11, 1 + index, 15));
       await doc(`event_signups/${String(index).repeat(64)}`).set({
-        eventId: ID, name, email: `person${index}@example.org`, registeredAt: at,
+        eventId: ID, name, email: `person${index}@example.org`, registeredAt: at, submissions: [`e2e-key-${index}`],
         ...(index === 3 ? { status: 'cancelled', cancelledAt: at } : { status: 'registered', cancelledAt: null }),
       });
     }

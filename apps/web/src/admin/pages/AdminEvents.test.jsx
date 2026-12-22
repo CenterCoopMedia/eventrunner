@@ -2,7 +2,7 @@
 // whole app at their real admin routes, with the endpoints behind fetch.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 
 const adminSubscriptions = new Map();
 const adminErrors = new Map();
@@ -65,8 +65,10 @@ import { markTourDone } from '../tourState.js';
 import { waitForListener } from '../testListeners.js';
 
 let currentPath = '';
+let go = null;
 function PathProbe() {
   currentPath = useLocation().pathname;
+  go = useNavigate();
   return null;
 }
 
@@ -345,6 +347,23 @@ describe('sign-ups in the admin', () => {
     expect(bodyOf(1)).toEqual({ eventId: 'Clinic', signupId: 'a' });
     expect(screen.getByRole('heading', { name: 'Clinic: 1 of 30 places taken' })).toBeInTheDocument();
     expect(document.activeElement).toContainElement(screen.getByText('Ada Lin was deleted from the list.'));
+  });
+});
+
+describe('two sign-up lists', () => {
+  it('shows nobody from the event before, however late its answer comes', async () => {
+    let first;
+    const signups = (name) => response({ signups: [{ id: name, name, email: 'x@example.org', status: 'registered', registeredAt: '2026-12-01T15:00:00.000Z', cancelledAt: null }] });
+    fetch.mockReturnValueOnce(new Promise((resolve) => { first = resolve; })).mockResolvedValueOnce(signups('Bo Reyes'));
+    await renderAt('/admin/events/Clinic/signups');
+    await pushEvents([event('Clinic'), event('Other')], []);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    act(() => go('/admin/events/Other/signups'));
+    await pushEvents([event('Clinic'), event('Other')], []);
+    expect((await screen.findAllByText('Bo Reyes')).length).toBeGreaterThan(0);
+    await act(async () => first(signups('Ada Lin')));
+    expect(screen.queryByText('Ada Lin')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Other: 1 signed up' })).toBeInTheDocument();
   });
 });
 

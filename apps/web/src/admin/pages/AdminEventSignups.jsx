@@ -16,8 +16,13 @@ import { DestructiveConfirm, Notice, secondaryButtonClass } from '../components/
 
 const holdsPlace = (signup) => signup.status === 'registered';
 
+/** Each event has its own page state, so a row never acts under another event's address. */
 export default function AdminEventSignups() {
   const { eventId } = useParams();
+  return <EventSignups key={eventId} eventId={eventId} />;
+}
+
+function EventSignups({ eventId }) {
   const call = useAdminApi();
   const { eventConfig } = useEventConfig();
   const { ready, error: listenerError, findRow } = useAdminEvents();
