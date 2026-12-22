@@ -144,12 +144,16 @@ test('wording saved earlier for the whole email stays until the same part is wri
   const show = async (email) => (await call({ action: 'preview', sample: 'order', email })).body;
   const before = await show({});
   assert.equal(before.words.earlier, true);
+  // Each blank field shows what it sends, also in Spanish, which this wording is sent to as well.
+  for (const language of ['en', 'es']) assert.deepEqual(before.words[language], { subject: 'Saved subject', opening: '', closing: '' });
   assert.equal(before.subject, 'Saved subject');
   const subject = await show({ order_en_subject: 'New subject' });
   assert.equal(subject.subject, 'New subject');
   assert.match(subject.html, /Saved body/);
   const opening = await show({ order_en_opening: 'New opening.' });
   assert.equal(opening.subject, 'Saved subject');
+  assert.equal(opening.words.en.subject, 'Saved subject');
+  assert.match(opening.words.en.closing, /^Each attendee needs/);
   assert.match(opening.html, /New opening\./);
   assert.match(opening.html, /Each attendee needs/);
   assert.doesNotMatch(opening.html, /Saved body/);

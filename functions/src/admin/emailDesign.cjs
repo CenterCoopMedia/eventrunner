@@ -23,7 +23,8 @@ const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { renderAttendeeTemplate, spanishTemplateVariant } = require('../email/attendeeTemplates.cjs');
-const { shippedWords } = require('../email/words.cjs');
+const { resolveTemplateSource } = require('../email/render.cjs');
+const { shippedWords, writtenWords } = require('../email/words.cjs');
 const { requestLanguage } = require('../email/attendeeLanguage.cjs');
 const { loadEmailImages } = require('../email/images.cjs');
 const { emailLook } = require('../email/look.cjs');
@@ -54,13 +55,23 @@ const WORDS = Object.freeze({
 const WRITABLE = Object.freeze({ signup: 'event.signup_confirmation', order: 'ticket.order_confirmation' });
 
 /**
- * What a blank field sends in each language. `earlier` says that the site
- * saved wording for the whole email before it could write these fields.
+ * What a blank field sends in each language. A site can have wording saved
+ * earlier for the whole order email. Its subject is then what a blank subject
+ * sends. Its text has no opening or closing part to show, and it is sent
+ * while both of those are blank (email/words.cjs withoutReplaced); `earlier`
+ * says so.
  */
-async function blankWords(db, sample) {
+async function blankWords(db, sample, email) {
   if (!Object.hasOwn(WRITABLE, sample)) return null;
   const { template, override } = await loadTemplate({ db, id: WRITABLE[sample] });
-  return { en: shippedWords(template), es: shippedWords(spanishTemplateVariant(template.id)), earlier: sample === 'order' && Boolean(override) };
+  const saved = sample === 'order' && override && !resolveTemplateSource(template, override).usedFallback ? override : {};
+  const earlier = saved.html !== undefined || saved.text !== undefined;
+  const inLanguage = (language, shipped) => {
+    const written = writtenWords(template.id, email, language);
+    const subject = saved.subject ?? shipped.subject;
+    return earlier && !written?.opening && !written?.closing ? { subject, opening: '', closing: '' } : { ...shipped, subject };
+  };
+  return { en: inLanguage('en', shippedWords(template)), es: inLanguage('es', shippedWords(spanishTemplateVariant(template.id))), earlier };
 }
 
 /** One rendering function per sample. */
@@ -131,7 +142,7 @@ function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, getBuc
         const { html } = withLegalFooter(rendered, config);
         return res.status(200).json({
           subject: rendered.subject, html, look: emailLook(config.theme, email),
-          words: await blankWords(db, sample),
+          words: await blankWords(db, sample, email),
           found: { logo: Boolean(config.emailLogo), picture: Boolean(config.emailPicture) },
         });
       }

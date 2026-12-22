@@ -29,7 +29,7 @@ export default function EmailWordsFields({ kind, email, blank, errors, disabled,
           {`A blank field sends the words you see in it. ${facts} are always in the email. Write {{${EMAIL_WORDS[kind]}}} to show ${names}.`}
         </p>
         {blank?.earlier ? (
-          <p className={fieldHintClass}>This email has its own text, saved earlier. Opening or closing words that you write here replace that text.</p>
+          <p className={fieldHintClass}>This email has its own text, saved earlier. It sends that text while the opening and closing words are blank. Words that you write there replace it.</p>
         ) : null}
       </div>
       {available.map((language) => {
