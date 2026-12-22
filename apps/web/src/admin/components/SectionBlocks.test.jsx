@@ -9,10 +9,15 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router';
 
 let footerPageGroup;
+let lightFeature;
 vi.mock('../../lib/configSource.js', () => ({
   subscribeConfigDoc: (id, next, status) => {
     if (id === 'event' && footerPageGroup !== undefined) {
       next({ footerPageGroup });
+      status('confirmed');
+    }
+    if (id === 'features' && lightFeature !== undefined) {
+      next({ lightView: lightFeature });
       status('confirmed');
     }
     return () => {};
@@ -169,6 +174,7 @@ function urlOf(callIndex) {
 beforeEach(() => {
   sources = { cmsPages: [], cmsPages_drafts: [], cmsContent: [], cmsContent_drafts: [] };
   footerPageGroup = undefined;
+  lightFeature = undefined;
   listenerError = null;
   silentCollections = [];
   adminSubscriptions.clear();
@@ -222,6 +228,31 @@ it('opens footer editing from Pages and saves a page selection beside existing c
     changes: { footerPageGroup: { heading: 'Explore', pageIds: ['faq', 'scholarships'] } },
     expected: { footerPageGroup: { heading: null, pageIds: null } },
   } });
+});
+
+it('chooses the pages of the light version, only while that feature is on', async () => {
+  footerPageGroup = null;
+  lightFeature = true;
+  sources.cmsPages = [
+    { ...HOME_PAGE, systemPage: true, visible: true, sections: [{ id: 'footer', label: 'Footer links' }] },
+    { ...SCHOLARSHIPS_PAGE, order: 2 },
+    { ...SCHOLARSHIPS_PAGE, id: 'faq', path: '/faq', label: 'FAQ', order: 8 },
+    { ...SCHOLARSHIPS_PAGE, id: 'hidden', path: '/hidden', label: 'Hidden page', visible: false },
+  ];
+  sources.cmsContent = [];
+  fetch.mockResolvedValue(okResponse());
+  await renderAt(pageSectionPath('home', 'footer'));
+  const group = within(await screen.findByRole('group', { name: 'Pages in the light version' }));
+  expect(group.getAllByRole('checkbox').map((box) => box.labels[0].textContent)).toEqual(['Scholarships', 'FAQ']);
+  fireEvent.click(group.getByRole('checkbox', { name: 'FAQ' }));
+  fireEvent.click(group.getByRole('checkbox', { name: 'Scholarships' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save footer pages' }));
+  await screen.findByText('Footer pages saved.');
+  expect(bodyOf(0)).toEqual({ event: {
+    changes: { lightViewPageIds: ['scholarships', 'faq'] },
+    expected: { lightViewPageIds: null },
+  } });
+  expect(group.getByRole('checkbox', { name: 'FAQ' })).toBeChecked();
 });
 
 function heroUnloadBlocked() {

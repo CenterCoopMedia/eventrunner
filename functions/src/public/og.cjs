@@ -283,6 +283,7 @@ function requestedUpdateId(req) {
 const { methodNotAllowed, notFound, internal } = require('../core/errors.cjs');
 const { requestedContentLanguage } = require('../core/http.cjs');
 const {
+  LIGHT_VIEW_PATH,
   SYSTEM_PAGE_ROUTES,
   isCanonicalPagePath,
   systemPageIdForPath,
@@ -293,6 +294,7 @@ const { homepageMetadata } = require('shared/homepageMetadata');
 const {
   contentLanguages, resolveContentVariant, selectContentLanguage, publicRouteUrls, publishedSpanishSections,
 } = require('shared/contentLanguages');
+const { withContentLanguage } = require('shared/languageUrls');
 const { isValidDocId } = require('../cms/store.cjs');
 const { readComingSoon } = require('../cms/launch.cjs');
 
@@ -1137,6 +1139,12 @@ function resolveRouteMeta({
     noindex: !degraded,
     jsonLd: null,
   };
+  // A page that is slow to open offers the light event view from its boot
+  // shell (apps/web/index.html), before any script file has arrived.
+  if (!comingSoon && publicBase && config?.features?.lightView === true) {
+    shell.lightView = joinEventPath(publicBase, selectedLanguage === contentLanguages(event).default
+      ? LIGHT_VIEW_PATH : withContentLanguage(LIGHT_VIEW_PATH, selectedLanguage));
+  }
   // The coming-soon home page is the one page the site has: indexable, with
   // the event's own name and description. Every other route is the shell.
   if (comingSoon) {
@@ -1242,6 +1250,7 @@ function buildRouteHtml({ template, meta }) {
   for (const { locale, href } of meta.alternates ?? []) {
     tags.push(`<link rel="alternate" hreflang="${escapeHtml(locale)}" href="${escapeHtml(href)}">`);
   }
+  if (meta.lightView) tags.push(`<meta name="light-view" content="${escapeHtml(meta.lightView)}">`);
   tags.push(`<meta property="og:title" content="${title}">`);
   if (description) tags.push(`<meta property="og:description" content="${description}">`);
   if (url) tags.push(`<meta property="og:url" content="${url}">`);

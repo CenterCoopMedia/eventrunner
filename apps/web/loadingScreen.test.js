@@ -158,6 +158,30 @@ describe('loadingScreenHtml', () => {
     }
   });
 
+  it('leaves after its entrance once the boot screen offers the light version', async () => {
+    const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
+    const { scripts, markup } = parts(html);
+    document.body.innerHTML = `${markup}<div id="root"><div id="app-boot"><p aria-hidden="true"></p><p hidden><a href="/low-bandwidth">Open the light version</a></p><button hidden>Reload this page</button></div></div>`;
+    sessionStorage.clear();
+    const savedMatchMedia = globalThis.matchMedia;
+    globalThis.matchMedia = () => ({ matches: true });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const intro = document.getElementById('site-intro');
+    let entered;
+    intro.getAnimations = (options) => (options?.subtree ? [{ finished: new Promise((resolve) => { entered = resolve; }) }] : []);
+    try {
+      scripts.forEach((script) => new Function(script)());
+      document.querySelector('#app-boot a').parentElement.hidden = false;
+      await settle();
+      expect(document.getElementById('site-intro')).not.toBeNull();
+      entered();
+      await settle();
+      expect(document.getElementById('site-intro')).toBeNull();
+    } finally {
+      globalThis.matchMedia = savedMatchMedia;
+    }
+  });
+
   it('gives way at once when the boot screen offers its reload button', async () => {
     const html = loadingScreenHtml({ theme: { loadingScreen: 'logo' }, eventName: 'Summit' });
     const { scripts, markup } = parts(html);

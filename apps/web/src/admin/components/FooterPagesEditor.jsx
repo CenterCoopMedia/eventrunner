@@ -9,13 +9,14 @@ import { ActionFeedback } from './ActionFeedback.jsx';
 import { OrderAnnouncement, ReorderControls, bindReorderDrop } from './ReorderControls.jsx';
 import AdminIconControl from './AdminIconControl.jsx';
 import {
-  CheckboxField, Panel, SelectField, TextField, linkButtonClass, primaryButtonClass,
+  CheckboxField, Panel, SelectField, TextField, fieldHintClass, fieldLabelClass, linkButtonClass, primaryButtonClass,
 } from './formControls.jsx';
 
 export default function FooterPagesEditor({ pageRows, ready, disabled, onEditStateChange }) {
   const { eventConfig, liveEventConfig, features, available } = useEventConfig();
   const call = useAdminApi();
   const stored = eventConfig?.footerPageGroup;
+  const storedLight = eventConfig?.lightViewPageIds;
   const [draft, setDraft] = useState(null);
   const [saved, setSaved] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -24,13 +25,18 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
   const saving = useRef(false);
   const baseline = useRef(null);
   const current = saved && saved.base === stored ? saved.group : stored;
-  const group = draft ?? current ?? { heading: '', pageIds: null };
+  const currentLight = saved && saved.lightBase === storedLight ? saved.lightPageIds : storedLight;
+  const { lightPageIds, ...group } = draft
+    ?? { ...(current ?? { heading: '', pageIds: null }), lightPageIds: Array.isArray(currentLight) ? currentLight : [] };
   const picks = pageRows
-    .map(({ id, live }) => ({ id, order: live?.order ?? 0, item: navItemFor(live, features) }))
+    .map(({ id, live }) => ({ id, order: live?.order ?? 0, system: live?.systemPage === true, item: navItemFor(live, features) }))
     .filter(({ item }) => item && !item.custom)
     .sort((a, b) => a.order - b.order || a.item.label.localeCompare(b.item.label));
   const selected = Array.isArray(group.pageIds) ? group.pageIds : null;
   const names = new Map(picks.map(({ id, item }) => [id, item.label]));
+  const lightPicks = picks.filter(({ system }) => !system).map(({ id }) => id);
+  // A chosen page that is hidden now stays listed, so it can be cleared.
+  const lightRows = [...lightPicks, ...lightPageIds.filter((id) => !lightPicks.includes(id))];
   const dirty = draft !== null;
   const locked = !ready || !available?.event || disabled || busy;
 
@@ -42,10 +48,13 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
   function change(fields) {
     setFeedback(null);
     if (!dirty) baseline.current = {
-      form: { heading: group.heading || null, pageIds: selected },
-      stored: current !== stored ? current : (liveEventConfig ?? eventConfig)?.footerPageGroup,
+      form: { footerPageGroup: { heading: group.heading || null, pageIds: selected }, lightViewPageIds: lightPageIds },
+      stored: {
+        footerPageGroup: current !== stored ? current : (liveEventConfig ?? eventConfig)?.footerPageGroup,
+        lightViewPageIds: currentLight !== storedLight ? currentLight : (liveEventConfig ?? eventConfig)?.lightViewPageIds,
+      },
     };
-    setDraft({ ...group, ...fields });
+    setDraft({ ...group, lightPageIds, ...fields });
   }
 
   function move(from, to) {
@@ -66,10 +75,9 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
     try {
       const loaded = baseline.current;
       await call('updateEventConfig', { event: settingsChanges(
-        { footerPageGroup: loaded.form }, { footerPageGroup: next },
-        { footerPageGroup: loaded.stored },
+        loaded.form, { footerPageGroup: next, lightViewPageIds: lightPageIds }, loaded.stored,
       ) });
-      setSaved({ base: stored, group: next });
+      setSaved({ base: stored, group: next, lightBase: storedLight, lightPageIds });
       setDraft(null);
       setFeedback({ tone: 'ok', message: 'Footer pages saved.' });
     } catch (error) {
@@ -118,6 +126,21 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
               </ol>
             ) : null}
           </>
+        ) : null}
+        {features?.lightView === true && lightRows.length ? (
+          <fieldset disabled={locked} className="flex min-w-0 flex-col gap-xs">
+            <legend className={fieldLabelClass}>Pages in the light version</legend>
+            <p className={fieldHintClass}>
+              The text of these pages also appears on the light version, under the schedule and speakers.
+            </p>
+            {lightRows.map((id) => (
+              <CheckboxField key={id} label={`${names.get(id) ?? id}${names.has(id) ? '' : ' (unavailable)'}`}
+                checked={lightPageIds.includes(id)}
+                onChange={(checked) => change({
+                  lightPageIds: lightRows.filter((row) => (row === id ? checked : lightPageIds.includes(row))),
+                })} />
+            ))}
+          </fieldset>
         ) : null}
         <div className="flex flex-wrap items-center gap-xs">
           <button type="button" className={primaryButtonClass} disabled={(locked && !busy) || !dirty}

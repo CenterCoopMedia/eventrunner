@@ -1202,6 +1202,10 @@ Saving changes only the switches you edited. A save that turns any feature off f
 
 **Light version.** This switch turns on a text-only page at `/low-bandwidth` for visitors on a weak connection. It is off until you turn it on. The page has the public schedule with its rooms and speakers, the venue address, the rooms and routes from Event settings, and the speaker list. It leaves out a part whose page is hidden or whose feature is off. It loads no pictures, fonts or scripts. The server reads the published site for every visit, so a published change shows the next time the page is opened. A page that is already open keeps its text until the visitor reloads it, and the page states when it was read. If the event is too large for the page's size limit, the speaker list becomes a link to the full site.
 
+To add the text of other pages, such as travel or safety, open **Pages → ⋯ → Edit footer**, select them under **Pages in the light version**, and select **Save footer pages**. A selected page that you later hide leaves the light version.
+
+While the switch is on, visitors reach the light version in two ways. The page links in the site footer end with **Light version**. A page that is slow to open shows **Open the light version** under its opening message. After you turn the switch off, that second link can remain for up to 5 minutes, and it then opens a page that links to the full site.
+
 Google Calendar sync requires Public schedule, Session bookmarks and Calendar export (.ics); keep it off until the operator signs the [Calendar onboarding checklist](CLIENT_ONBOARDING.md#6-optional-google-calendar-sync-configfeaturescalendarsync).
 
 New sites start with attendee badges, live updates, and change requests on. These features need no provider setup. Custom badges start off; see [Settings → Badges](#settings-badges). Explicit setup choices and stored settings on existing sites stay unchanged. Written updates keep their existing default.

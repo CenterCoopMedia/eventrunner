@@ -514,6 +514,7 @@ export default function Layout() {
   // form's inbox leads to the form.
   const contact = { inbox: contactInbox(eventConfig), route: contactFormRoute({ eventConfig, pages, features }) };
   const footerPages = footerPageItems({ pages, defaultItems: navItems, footerPageGroup: eventConfig?.footerPageGroup, features });
+  if (features.lightView && !readOnlyDemo) footerPages.push({ to: '/low-bandwidth', label: text('Light version', 'Versión ligera') });
   const footerTaken = new Set(footerPages.map((item) => footerHrefKey(item.to)));
   const footerGroups = footerLinkGroups({ homePage, blocks: footerBlocks, features, pages, contact, taken: footerTaken });
   const supportUrl = supportEmail ? contactLinkUrl(`mailto:${supportEmail}`, contact) : null;

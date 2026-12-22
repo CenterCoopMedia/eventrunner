@@ -1,6 +1,7 @@
 import { internalRoutePath } from 'shared/languageUrls';
 import { joinEventPath } from 'shared/config/publicPath';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
+import { isLightView } from './PublicLink.jsx';
 import { sanitizeHtml } from '../lib/sanitizeHtml.js';
 
 export default function PublicRichText({ value, liftHeadings = false, ...props }) {
@@ -19,7 +20,7 @@ export default function PublicRichText({ value, liftHeadings = false, ...props }
   function followRoute(event) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest('a[data-public-route]');
-    if (!link) return;
+    if (!link || isLightView(link.dataset.publicRoute)) return;
     event.preventDefault();
     navigate(link.dataset.publicRoute);
   }

@@ -209,7 +209,11 @@ function systemPageIdForPath(path) {
   return SYSTEM_PAGE_ROUTES[id].children ? id : null;
 }
 
+/** The light event view, drawn by the lightView function and not by the app. */
+const LIGHT_VIEW_PATH = '/low-bandwidth';
+
 module.exports = {
+  LIGHT_VIEW_PATH,
   RESERVED_PATH_SEGMENTS,
   PAGE_PATH_SEGMENT_RE,
   SYSTEM_PAGE_ROUTES,

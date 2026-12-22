@@ -2022,6 +2022,14 @@ test('resolveRouteMeta: the shell falls back to the event, never to an empty tit
   assert.equal(meta.url, null);
 });
 
+test('routeMeta: the shell names the light version while its switch is on and the site is open', async () => {
+  const tag = (html) => html.match(/<meta name="light-view" content="([^"]*)">/)?.[1] ?? null;
+  const features = { schedule: true, lightView: true };
+  assert.match(tag((await getRoute(routeHandler({ features }), '/schedule')).sent), /^https:\/\/[^/]+\/low-bandwidth$/);
+  assert.equal(tag((await getRoute(routeHandler(), '/schedule')).sent), null);
+  assert.equal(tag((await getRoute(routeHandler({ features }, { ...SITE_DOCS, 'config/launch': { comingSoon: true } }), '/')).sent), null);
+});
+
 // ------------------------------------------------------- the fetch deadline
 
 test('fetchTemplate: a stalled hosting connection aborts and serves the held copy', async () => {

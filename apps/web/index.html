@@ -25,6 +25,7 @@
         <style>
           #app-boot { position: fixed; inset: 0; box-sizing: border-box; padding: 24px; color-scheme: light dark; color: CanvasText; background: Canvas; font: 16px/1.5 system-ui, sans-serif; }
           #app-boot p { max-width: 36em; margin: 0 0 16px; }
+          #app-boot a { color: LinkText; }
           #app-boot button { color: inherit; background: transparent; border: 1px solid; padding: 6px 12px; font: inherit; cursor: pointer; }
           #app-boot[data-snapshot] { inset: auto auto 16px 16px; z-index: 1000; width: calc(100% - 32px); max-width: 36em; padding: 16px; border: 1px solid CanvasText; }
           #app-boot[data-snapshot]:has(button[hidden]) { visibility: hidden; }
@@ -32,6 +33,7 @@
         </style>
         <p aria-hidden="true"></p>
         <span role="status" aria-live="polite" aria-atomic="true"></span>
+        <p hidden><a>Open the light version</a></p>
         <button type="button" hidden>Reload this page</button>
         <script>
           (() => {
@@ -39,6 +41,10 @@
             const copy = boot.querySelector('p');
             const status = boot.querySelector('[role="status"]');
             const reload = boot.querySelector('button');
+            // routeMeta names the light event view only where the event offers one.
+            const light = boot.querySelector('a');
+            const lightUrl = document.querySelector('meta[name="light-view"]')?.content;
+            if (lightUrl) light.href = lightUrl;
             let frame;
             const wordsAt = (elapsed) => elapsed >= 10000
               ? boot.dataset.snapshot
@@ -62,6 +68,7 @@
                   });
                 });
               }
+              light.parentElement.hidden = !lightUrl || !message;
               reload.hidden = !late;
               if (late) window.__eventHeldUpBoot = true;
             };
