@@ -132,7 +132,7 @@ export default function OrganizerSite() {
       <a href="#main-content" className="skip-link">{text('Skip to main content', 'Saltar al contenido principal')}</a>
       <Header organizer={organizer} home={home} />
       {/* The row holds its height before the language code has loaded. */}
-      {mayHaveSpanish(eventConfig) ? <div className="stage no-print touch-target"><LanguageChoice /></div> : null}
+      {mayHaveSpanish(eventConfig) ? <div className="stage no-print pb-md"><div className="touch-target"><LanguageChoice /></div></div> : null}
       <AnnouncementBanners />
       <main id="main-content" tabIndex={-1} className="organizer flex-1">
         {home ? <OrganizerHome organizer={organizer} list={answer} />
