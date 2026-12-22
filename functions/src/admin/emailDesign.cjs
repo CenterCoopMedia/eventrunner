@@ -127,6 +127,10 @@ function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, now = 
       return internal(res, action === 'test' ? 'The test email could not be sent. Try again.' : 'The preview could not be made. Try again.');
     }
     if (result.accepted === false) return sendError(res, 409, 'send-pending', 'The test email is still on its way out. Look in your inbox in a minute.');
+    // The provider may have accepted it before the connection failed.
+    if (result.ambiguous || result.uncertain) {
+      return sendError(res, 409, 'send-uncertain', 'We could not tell if the test email was sent. Look in your inbox before you send another.');
+    }
     if (result.status !== 'sent') return sendError(res, 502, 'send-failed', 'The test email was not sent. Try again in a minute.');
     if (!result.skipped) {
       await logAdminAction({

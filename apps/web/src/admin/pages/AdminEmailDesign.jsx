@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
+import { isUnconfirmedError } from '../../lib/authedWrite.js';
 import { observeSize } from '../../lib/observeSize.js';
 import { useAdminApi } from '../adminApi.js';
 import { subscribeAdminDoc } from '../adminSource.js';
@@ -139,15 +140,18 @@ export default function AdminEmailDesign() {
 
   async function sendTest() {
     if (test.busy) return;
-    // A lost reply keeps its key, so a second press cannot send a second email.
-    testKey.current ??= crypto.randomUUID();
+    // A lost reply keeps its key, so a second press for the same email cannot
+    // send it twice. Another email gets a key of its own.
+    const email = { design, sample, language };
+    const about = JSON.stringify(email);
+    if (testKey.current?.about !== about) testKey.current = { about, key: crypto.randomUUID() };
     setTest({ busy: true, note: null, error: null });
     try {
-      const { sentTo } = await call('emailDesignSample', { action: 'test', design, sample, language, submissionKey: testKey.current });
+      const { sentTo } = await call('emailDesignSample', { action: 'test', ...email, submissionKey: testKey.current.key });
       testKey.current = null;
       setTest({ busy: false, note: `Test sent to ${sentTo}.`, error: null });
     } catch (err) {
-      if (err.status && err.code !== 'send-pending') testKey.current = null;
+      if (!isUnconfirmedError(err) && err.code !== 'send-pending') testKey.current = null;
       setTest({ busy: false, note: null, error: err.message });
     }
   }

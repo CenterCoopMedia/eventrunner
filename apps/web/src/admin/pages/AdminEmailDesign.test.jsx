@@ -81,9 +81,9 @@ describe('Email design', () => {
     expect(await screen.findByText('Test sent to me@example.org.')).toBeInTheDocument();
     expect(tests()).toHaveLength(1);
 
-    call.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    call.mockRejectedValueOnce(new AdminApiError({ code: 'unconfirmed', status: 504, message: 'No answer.' }));
     fireEvent.click(button);
-    await screen.findByText('Failed to fetch');
+    await screen.findByText('No answer.');
     call.mockRejectedValueOnce(new AdminApiError({ code: 'send-failed', status: 502, message: 'Not sent.' }));
     fireEvent.click(button);
     await screen.findByText('Not sent.');
@@ -93,6 +93,19 @@ describe('Email design', () => {
     expect(keys[1]).not.toBe(keys[0]);
     expect(keys[2]).toBe(keys[1]);
     expect(keys[3]).not.toBe(keys[2]);
+  });
+
+  it('gives another email its own key after a lost reply', async () => {
+    await open({ design: 'color' });
+    const button = screen.getByRole('button', { name: 'Send a test to yourself' });
+    call.mockRejectedValueOnce(new AdminApiError({ code: 'unconfirmed', status: 0, message: 'No answer.' }));
+    fireEvent.click(button);
+    await screen.findByText('No answer.');
+    fireEvent.click(screen.getByRole('radio', { name: 'Ticket card' }));
+    await screen.findByText('signup ticket');
+    fireEvent.click(button);
+    await waitFor(() => expect(tests()).toHaveLength(2));
+    expect(tests()[1].submissionKey).not.toBe(tests()[0].submissionKey);
   });
 
   it('shows the other design when somebody saved one meanwhile', async () => {

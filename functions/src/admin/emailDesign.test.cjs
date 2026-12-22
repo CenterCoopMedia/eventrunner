@@ -87,6 +87,15 @@ test('a test goes once to the signed-in organizer, whatever address the request 
   assert.equal(sent.length, 2);
 });
 
+test('a send that may have arrived is not called a failure, also when the same request comes again', async () => {
+  const { call } = setup({ provider: async () => { throw new Error('connection lost'); } });
+  const body = { action: 'test', sample: 'code', design: 'color', submissionKey: KEY };
+  for (const { code, body: answer } of [await call(body), await call(body)]) {
+    assert.equal(code, 409);
+    assert.equal(answer.error.code, 'send-uncertain');
+  }
+});
+
 test('a refused test says so, also when the same request comes again', async () => {
   const { call } = setup({ provider: async () => ({ providerMessageId: null, status: 'failed', error: 'refused' }) });
   const body = { action: 'test', sample: 'code', design: 'color', submissionKey: KEY };
