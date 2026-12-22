@@ -728,6 +728,9 @@ jobs:
           --generated "${{ runner.temp }}/generated"
           --public-url "${{ vars.EVENT_PUBLIC_URL }}"
           --storage-bucket "${{ vars.EVENT_STORAGE_BUCKET }}"
+      - name: Refuse the e2e emulator bundle
+        # The e2e suite's build reaches the local emulators; it never ships.
+        run: node scripts/check-web-bundle.cjs apps/web/dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-dist-${{ inputs.client }}

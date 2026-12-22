@@ -5,9 +5,12 @@
 // whole and on screen, and neither the load nor the edit moves the page
 // (layout shift 0; closing the first-visit tour is left out). Nothing is
 // saved: the edit is discarded.
-import { test, expect } from './fixtures.mjs';
+import { editAsAgent, test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 import { expectTextFits } from './reflow.mjs';
+
+// Slow-network checks run on the built bundle, as visitors get the app.
+test.use({ bundled: true });
 
 test.use({ trace: 'off', screenshot: 'off' });
 
@@ -33,6 +36,7 @@ for (const { name, width, height } of [
   test(`the coming-soon save bar says saving updates the live site, and nothing moves (${name})`, async ({ browser }) => {
     test.setTimeout(240_000);
     const context = await browser.newContext({ viewport: { width, height } });
+    await editAsAgent(context);
     try {
       const page = await context.newPage();
       await signIn(page, ADMIN_EMAIL);

@@ -36,8 +36,8 @@
  * REPEATS. The form keeps one submissionKey until it gets an answer. The
  * same key again takes no second place and gets no second confirmation, and
  * `submissions` keeps the accepted keys, so a late copy of an old request
- * cannot undo a cancellation or a delete by staff. A later sign-up has a new key and sends the
- * email again, for a person who lost it.
+ * cannot undo a cancellation or a delete by staff. A later sign-up has a new
+ * key and sends the email again, for a person who lost it.
  *
  * The cancel token is stored as it is. Only server code reads this
  * collection, the token cancels this one sign-up and nothing else, and the
@@ -147,9 +147,9 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
     if (state !== 'open') {
       return { ...(state === 'full' && registered && !addressLimited ? found(stored) : {}), outcome: state ?? 'missing' };
     }
-    // Cancelled since or not: the email's own key keeps it from sending again.
-    // A deleted record has nobody to email (signupList.cjs).
-    if (submissions.includes(submissionKey)) return stored.status === 'deleted' ? { outcome: 'registered' } : found(stored);
+    // The email's own key keeps it from sending twice. After a cancellation or
+    // a delete no email goes out, not even one that failed the first time.
+    if (submissions.includes(submissionKey)) return registered ? found(stored) : { outcome: 'registered' };
 
     const kept = [...submissions, submissionKey];
     const record = registered ? { ...stored, submissions: kept } : {
@@ -237,8 +237,10 @@ function createSubmitEventSignupHandler({
       log.error('event sign-up write failed', err);
       return sendError(res, 500, 'internal', 'You are not signed up yet. Try again.');
     }
+    // A repeat after a cancellation or a delete sends nothing and gets the
+    // usual answer, which does not tell the sender that the sign-up ended.
     const sending = result.signup
-      ? sendConfirmation({ sendEmail, canAttach, getConfig, result, request, nowMs, log }) : false;
+      ? sendConfirmation({ sendEmail, canAttach, getConfig, result, request, nowMs, log }) : true;
     if (result.outcome !== 'registered') {
       if (result.outcome === 'full') await wait(FULL_ANSWER_MS);
       sendError(res, ...REFUSALS[result.outcome]);

@@ -7,6 +7,7 @@ import { recordStateOf } from './recordState.js';
 const FIELDS = [
   'title', 'subtitle', 'image', 'alt', 'startsAt', 'endsAt', 'timezone', 'format', 'venueName', 'venueAddress',
   'description', 'people', 'cancelled', 'linkUrl', 'eventType', 'color',
+  'signup', 'capacity',
 ];
 const HOUR = 3_600_000;
 
@@ -44,6 +45,8 @@ export function smallEventForm(event, timezone = '') {
       photo: person.photo ?? '', links: (person.links ?? []).map(({ label, url }) => ({ label: label ?? '', url: url ?? '' })),
     })),
     cancelled: event?.cancelled === true,
+    signup: event?.signup === true,
+    capacity: String(event?.capacity ?? ''),
     visible: event?.visible !== false,
   };
 }
@@ -54,6 +57,8 @@ export function smallEventFields(form) {
   return {
     ...Object.fromEntries(FIELDS.map((key) => [key, blank(form[key])])),
     alt: form.image ? blank(form.alt) : null,
+    // Text that is no whole number goes as it is, and the check names it.
+    capacity: /^\d+$/.test(form.capacity.trim()) ? Number(form.capacity) : blank(form.capacity.trim()),
     people: form.people.map((person) => ({
       ...Object.fromEntries(Object.entries(person).map(([key, value]) => [key, blank(value)])),
       links: person.links,

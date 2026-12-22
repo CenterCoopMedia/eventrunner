@@ -12,10 +12,12 @@ export const AGENT_EDIT_FLAG = 'eventrunner:agent-edit';
 /** Whether an editor takes its hold as soon as it opens. */
 export function claimsOnOpen({
   automated = typeof navigator !== 'undefined' && navigator.webdriver === true,
-  emulators = useEmulators,
+  // The built bundle the e2e suite also runs behaves as production here.
+  emulators = import.meta.env.DEV && useEmulators,
   storage,
 } = {}) {
-  // The emulator e2e suite runs in an automated browser and edits on open.
+  // The emulator e2e suite on the dev server runs in an automated browser
+  // and edits on open.
   if (!automated || emulators) return true;
   // Reading sessionStorage itself throws where site storage is blocked.
   try {

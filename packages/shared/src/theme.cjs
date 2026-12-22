@@ -190,7 +190,7 @@ const THEME_DOC_KEYS = Object.freeze([
   'brandColor', 'navPlacement', 'adminScheme', 'headerLogo', 'footerLogo', 'logoAlt', 'heroLogo',
   'heroLayout', 'heroFade',
   'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers',
-  'avatarStyle', 'avatarMotion',
+  'avatarStyle', 'avatarMotion', 'grayscalePortraits',
   // The public-site style of #2055 (shared/themeAppearance THEME_SITE_STYLE_FIELDS).
   ...Object.keys(THEME_SITE_STYLE_FIELDS), 'headlineAccentWords', 'headlineAccentOwnLine',
 ]);

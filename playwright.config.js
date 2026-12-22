@@ -1,13 +1,8 @@
 // Playwright config for the e2e suite (issue #38).
 //
-// Dev server vs. preview (judgment call): `apps/web/src/firebase.js` only
-// connects to the Auth/Firestore/Storage emulators when
-// `import.meta.env.DEV && VITE_USE_EMULATORS === 'true'` — `import.meta.env.DEV`
-// is `false` in a production build (`vite build` + `vite preview`), so a
-// preview server would silently talk to production Firebase endpoints that
-// do not exist in this credential-free CI run. The dev server is therefore
-// the only server this app's own emulator wiring supports; see
-// apps/web/README.md "Dev loop" for the same env vars used interactively.
+// Specs run against the Vite dev server (apps/web/README.md "Dev loop").
+// The slow-network specs run against the built bundle instead, as visitors
+// get it: `test.use({ bundled: true })`, served by e2e/bundle.mjs.
 //
 // This config never runs `playwright install` (spec: pre-installed Chromium
 // only, PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers locally; the CI workflow
@@ -17,13 +12,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import emulatorRun from './scripts/dev/emulators.cjs';
+import webEnv from './scripts/dev/e2e-web-env.cjs';
 import e2eShards from './scripts/ci/e2e-shards.cjs';
 
-const { runAppUrl, runPorts } = emulatorRun;
+const { runAppUrl } = emulatorRun;
+const { e2eWebEnv } = webEnv;
 const APP_URL = runAppUrl();
-const PORTS = runPorts();
-const PROJECT_ID = process.env.EVENT_FIREBASE_PROJECT_ID || 'demo-run-of-show';
-const REGION = process.env.EVENT_FIREBASE_REGION || 'us-central1';
 const textSettings = process.env.PLAYWRIGHT_TEXT_SETTINGS === 'true';
 const consoleOnly = process.env.PLAYWRIGHT_CONSOLE_ONLY === 'true';
 // e2e/fragment-landing.spec.js in Chrome and WebKit, on a fixture page that
@@ -145,20 +139,8 @@ export default defineConfig({
     timeout: 120_000,
     stdout: 'pipe',
     stderr: 'pipe',
-    env: {
-      // Non-secret client config pointed at the emulators (apps/web/README.md
-      // "Dev loop"). VITE_USE_EMULATORS + import.meta.env.DEV (true under
-      // `vite`) is what src/firebase.js gates the emulator connection on.
-      VITE_FIREBASE_API_KEY: 'demo-api-key',
-      VITE_FIREBASE_AUTH_DOMAIN: `${PROJECT_ID}.firebaseapp.com`,
-      VITE_FIREBASE_PROJECT_ID: PROJECT_ID,
-      VITE_FIREBASE_STORAGE_BUCKET: `${PROJECT_ID}.appspot.com`,
-      VITE_FIREBASE_MESSAGING_SENDER_ID: '000000000000',
-      VITE_FIREBASE_APP_ID: '1:000000000000:web:0000000000000000000000',
-      VITE_FIREBASE_REGION: REGION,
-      VITE_USE_EMULATORS: 'true',
-      VITE_FUNCTIONS_ORIGIN: `http://127.0.0.1:${PORTS.functions}/${PROJECT_ID}/${REGION}`,
-      ...(process.env.E2E_GENERATED_DIR ? { GENERATED_DIR: process.env.E2E_GENERATED_DIR } : {}),
-    },
+    // VITE_USE_EMULATORS + import.meta.env.DEV (true under `vite`) is what
+    // src/lib/firebaseSettings.js gates the emulator connection on.
+    env: e2eWebEnv(),
   },
 });

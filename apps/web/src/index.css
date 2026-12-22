@@ -781,7 +781,8 @@
      SPEAKERS — a shelf of portraits. The headshot was a 40px thumbnail
      beside a name, which is not a picture of anyone; at that size it is a
      bullet. A real headshot leads at a size a face survives, framed on
-     the alternate ground. A missing headshot does not draw this frame. */
+     the alternate ground. A speaker with no headshot has their initials in
+     the frame, unless nobody on the shelf has one (#1737). */
   .portrait-shelf__plate {
     padding-block: var(--page-row-pad-block);
     /* The rule between entries is the directory contract (2026-09-10
@@ -799,10 +800,9 @@
     border-radius: var(--directory-portrait-radius);
     background-color: var(--directory-portrait-ground);
   }
-  .portrait-shelf__frame > img {
-    inline-size: 100%;
-    block-size: 100%;
-    object-fit: cover;
+  /* Black and white speaker photos (theme.grayscalePortraits, #1737). */
+  [data-theme-options~='grayscale-portraits'] .speaker-photo {
+    filter: grayscale(1);
   }
 
   /* ------------------------------------------------------------------

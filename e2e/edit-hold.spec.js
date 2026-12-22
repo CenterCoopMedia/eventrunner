@@ -13,9 +13,12 @@
 // Closing the editor ends the hold.
 //
 // config/bootstrap is restored when the file is done.
-import { test, expect } from './fixtures.mjs';
+import { editAsAgent, test, expect } from './fixtures.mjs';
 import { Timestamp } from 'firebase-admin/firestore';
 import { ADMIN_EMAIL, adminAuth, adminDb, ensureUser, signIn } from './helpers.mjs';
+
+// Slow-network checks run on the built bundle, as visitors get the app.
+test.use({ bundled: true });
 
 const STAFF_EMAIL = 'e2e-hold-staff@example.test';
 const STAFF_NAME = 'Quinn Ash';
@@ -105,6 +108,8 @@ test.describe.serial('one editor at a time', () => {
 
     operator = await browser.newContext();
     staff = await browser.newContext();
+    await editAsAgent(operator);
+    await editAsAgent(staff);
     await signIn(await operator.newPage(), ADMIN_EMAIL);
     await signIn(await staff.newPage(), STAFF_EMAIL);
   });

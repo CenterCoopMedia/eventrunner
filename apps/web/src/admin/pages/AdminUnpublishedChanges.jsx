@@ -26,6 +26,7 @@ import { useAdminApi } from '../adminApi.js';
 import { useDirtyDrafts } from '../useDirtyDrafts.js';
 import { usePendingChanges, useRecountWhenDrifted } from '../PendingChangesContext.jsx';
 import { pendingCountWords } from '../components/PendingChangesCount.jsx';
+import { useSignupEmailChoice } from '../components/signupEmailChoice.jsx';
 import usePublishRun from '../usePublishRun.js';
 import { subscribeFailedPublishRuns, subscribeRecentPublishRuns } from '../publishRunsSource.js';
 import { countWords } from '../collectionWords.js';
@@ -86,6 +87,7 @@ const STILL_RUNNING =
 
 /** Give a recovery action without exposing server diagnostics. */
 function errorText(err) {
+  if (err?.contentPublishResult) return err.message;
   if (err?.queueId) return PART_WAY;
   if (err?.code === 'request-id-in-use') return 'Check Recent publishes for the status of this publish.';
   if (err?.code === 'stale-confirmation') return DRAFT_CHANGED;
@@ -273,7 +275,7 @@ export default function AdminUnpublishedChanges() {
   // A result line to say in the page's region once the launch dialog closes.
   const sayAfterClose = useRef(null);
   const [launchError, setLaunchError] = useState(null);
-  const call = useAdminApi();
+  const { call, dialog: emailDialog } = useSignupEmailChoice(useAdminApi());
   const { ready: pendingReady, total: pendingTotal, error: pendingError } = usePendingChanges();
   // Set while "Published." waits for the run's end (#1866).
   const awaitingRef = useRef(false);
@@ -655,6 +657,7 @@ export default function AdminUnpublishedChanges() {
           </ol>
         )}
       </Panel>
+      {emailDialog}
     </div>
   );
 }

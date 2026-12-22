@@ -170,7 +170,7 @@ test('--dry-run also names the sitemap/robots/manifest write, in its real place 
 
 test('the plan is generate, build, then hosting deploy — in that order', () => {
   const plan = buildPlan({ env: ENV, generatedDir: '/scratch/generated' });
-  assert.deepEqual(plan.map((s) => s.stage), ['generate', 'build', 'deploy', 'deploy']);
+  assert.deepEqual(plan.map((s) => s.stage), ['generate', 'build', 'deploy', 'deploy', 'deploy']);
 });
 
 test('generation writes out of tree and reads this project only', () => {
@@ -216,7 +216,10 @@ test('the publisher build passes the client specimen boundary in a development i
 });
 
 test('the deploy stage targets this client site and never prompts', () => {
-  const [, , target, deploy] = buildPlan({ env: ENV, generatedDir: '/scratch/generated' });
+  const [, , refuse, target, deploy] = buildPlan({ env: ENV, generatedDir: '/scratch/generated' });
+  // The e2e suite's emulator bundle never ships (scripts/check-web-bundle.cjs).
+  assert.match(refuse.args[0], /scripts[\\/]check-web-bundle\.cjs$/);
+  assert.match(refuse.args[1], /apps[\\/]web[\\/]dist$/);
   assert.deepEqual(target.args.slice(1), [
     'target:apply', 'hosting', 'site', 'demo-site', '--project', 'demo-project',
   ]);
@@ -253,7 +256,7 @@ test('a step that cannot be spawned is a stage failure, not an unexpected error'
 test('a full run exits 0', async () => {
   const { code, ran } = await run();
   assert.equal(code, EXIT.OK);
-  assert.equal(ran.length, 4);
+  assert.equal(ran.length, 5);
 });
 
 // --- site files (sitemap.xml, robots.txt, manifest) ---------------------------
@@ -262,7 +265,7 @@ test('the site files are written after the build stage and before the hosting de
   const order = [];
   const { code } = await run({ order });
   assert.equal(code, EXIT.OK);
-  assert.deepEqual(order, ['generate', 'build', 'sitemap', 'deploy', 'deploy']);
+  assert.deepEqual(order, ['generate', 'build', 'sitemap', 'deploy', 'deploy', 'deploy']);
 });
 
 test('generateSiteFiles is called with this project\'s db, its public URL, and the hosting dist directory', async () => {

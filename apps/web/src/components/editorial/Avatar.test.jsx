@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import Avatar, { initialOf } from './Avatar.jsx';
+import Avatar, { initialOf, initialsOf } from './Avatar.jsx';
 import { renderInEveryStyle } from '../../test/everyStyle.jsx';
 import EventConfigContext from '../../contexts/EventConfigContext.jsx';
 import { pickArt } from './AvatarArt.jsx';
@@ -46,6 +46,12 @@ describe('Avatar', () => {
     expect(initialOf('  Émile')).toBe('É');
     expect(initialOf('')).toBe('?');
     expect(initialOf(undefined)).toBe('?');
+  });
+
+  it('spells a speaker\'s initials from the first and last names, or the display name', () => {
+    expect(initialsOf({ firstName: 'Mary Ann', lastName: 'de la Cruz', displayName: 'Mary Ann de la Cruz' })).toBe('MD');
+    expect(initialsOf({ firstName: 'Émile', lastName: '', displayName: 'Émile' })).toBe('É');
+    expect(initialsOf({ displayName: 'rae okonkwo' })).toBe('R');
   });
 
   it('renders in every style and both modes', () => {

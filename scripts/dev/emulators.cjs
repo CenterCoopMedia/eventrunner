@@ -26,7 +26,9 @@
  * VITE_AUTH_EMULATOR_PORT, VITE_FIRESTORE_EMULATOR_PORT and
  * VITE_STORAGE_EMULATOR_PORT for a Vite dev server the command starts.
  * --app-url-env sets the named variables to that URL for the emulators too
- * (the Functions emulator reads EVENT_PUBLIC_URL). Each run also gets its own
+ * (the Functions emulator reads EVENT_PUBLIC_URL). E2E_BUNDLE_URL is the
+ * address the built app is served on, and --origins-env sets the named
+ * variables to both origins, app first (EVENT_ALLOWED_ORIGINS). Each run also gets its own
  * TMPDIR: the Storage emulator keeps its files in os.tmpdir()/firebase/storage
  * and deletes them when it stops, under another run that may still use them.
  *
@@ -49,7 +51,8 @@ const BASE_CONFIG = path.join(ROOT, 'firebase.json');
 const DEFAULT_APP_PORT = 5173;
 
 // Every port of a run: [name, key under emulators.<name>, pin variable].
-// The app port is the Vite dev server; it has no firebase.json entry.
+// The app port is the Vite dev server and the bundle port serves the built
+// app (e2e/bundle.mjs); neither has a firebase.json entry.
 const PORT_SLOTS = [
   ['auth', 'port', 'AUTH_EMULATOR_PORT'],
   ['firestore', 'port', 'FIRESTORE_EMULATOR_PORT'],
@@ -62,6 +65,7 @@ const PORT_SLOTS = [
   ['eventarc', 'port', 'EVENTARC_EMULATOR_PORT'],
   ['tasks', 'port', 'TASKS_EMULATOR_PORT'],
   ['app', null, 'APP_PORT'],
+  ['bundle', null, 'BUNDLE_PORT'],
 ];
 const PIN_VARIABLES = PORT_SLOTS.map(([, , variable]) => variable);
 
@@ -163,10 +167,12 @@ function runTmpdir() {
 }
 
 /** The variables the run adds for the emulators and the command. */
-function runEnv(ports, env, appUrlEnv, tmpdir) {
+function runEnv(ports, env, appUrlEnv, tmpdir, originsEnv = []) {
   const appUrl = env.E2E_APP_URL || `http://127.0.0.1:${ports.app}`;
+  const bundleUrl = `http://127.0.0.1:${ports.bundle}`;
   const added = {
     E2E_APP_URL: appUrl,
+    E2E_BUNDLE_URL: bundleUrl,
     FUNCTIONS_EMULATOR_HOST: `127.0.0.1:${ports.functions}`,
     TMPDIR: tmpdir,
     VITE_AUTH_EMULATOR_PORT: String(ports.auth),
@@ -174,12 +180,13 @@ function runEnv(ports, env, appUrlEnv, tmpdir) {
     VITE_STORAGE_EMULATOR_PORT: String(ports.storage),
   };
   for (const name of appUrlEnv) added[name] = appUrl;
+  for (const name of originsEnv) added[name] = `${appUrl},${bundleUrl}`;
   return added;
 }
 
 function parseArgs(argv) {
   const [mode, ...rest] = argv;
-  const options = { appUrlEnv: [], config: BASE_CONFIG };
+  const options = { appUrlEnv: [], originsEnv: [], config: BASE_CONFIG };
   while (rest.length > 1 && rest[0].startsWith('--')) {
     const flag = rest.shift();
     const value = rest.shift();
@@ -187,16 +194,17 @@ function parseArgs(argv) {
     else if (flag === '--project') options.project = value;
     else if (flag === '--config') options.config = path.resolve(ROOT, value);
     else if (flag === '--app-url-env') options.appUrlEnv = value.split(',').filter(Boolean);
+    else if (flag === '--origins-env') options.originsEnv = value.split(',').filter(Boolean);
     else throw new Error(`Unknown option ${flag}.`);
   }
   if (mode !== 'exec' || !options.only || !options.project || rest.length !== 1 || !rest[0]) {
-    throw new Error('usage: emulators.cjs exec --only <emulators> --project <id> [--config <firebase.json>] [--app-url-env NAME,NAME] "<command>"');
+    throw new Error('usage: emulators.cjs exec --only <emulators> --project <id> [--config <firebase.json>] [--app-url-env NAME,NAME] [--origins-env NAME,NAME] "<command>"');
   }
   return { ...options, command: rest[0] };
 }
 
 async function exec(argv) {
-  const { only, project, config: baseConfig, appUrlEnv, command } = parseArgs(argv);
+  const { only, project, config: baseConfig, appUrlEnv, originsEnv, command } = parseArgs(argv);
   // Known race (coordinator ruling, Dec. 14, 2026): a port is free when
   // probed, and a run starting at the same moment can take it before
   // firebase-tools binds it. That run fails with "port taken".
@@ -208,7 +216,7 @@ async function exec(argv) {
     const firebase = require.resolve('firebase-tools/lib/bin/firebase.js', { paths: [ROOT] });
     const child = spawn(process.execPath, [firebase, '--config', configFile, 'emulators:exec', '--only', only, '--project', project, command], {
       cwd: ROOT,
-      env: { ...process.env, ...runEnv(ports, process.env, appUrlEnv, tmpdir) },
+      env: { ...process.env, ...runEnv(ports, process.env, appUrlEnv, tmpdir, originsEnv) },
       stdio: 'inherit',
     });
     const forward = (signal) => () => { if (child.exitCode === null) child.kill(signal); };

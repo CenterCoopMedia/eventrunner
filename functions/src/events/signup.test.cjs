@@ -33,7 +33,7 @@ function setup({ event = {}, docs = {}, siteConfig = config(), sendResult = { st
   });
   const sent = [];
   const provider = { capabilities: { attachments: true }, async send(message) { sent.push(message); return typeof sendResult === 'function' ? sendResult() : sendResult; } };
-  const getConfig = async () => siteConfig;
+  const getConfig = async () => (typeof siteConfig === 'function' ? siteConfig() : siteConfig);
   const log = { error() {}, warn() {}, info() {} };
   const { send } = createEmailCore({ db, provider, getConfig, sleep: async () => {}, log });
   let clock = NOW;
@@ -165,6 +165,7 @@ test('the same requests get the same answers for a stranger and for every kind o
     if (history !== 'stranger') await site.signUp({ submissionKey: 'past-0000001' });
     accepts = true;
     if (history === 'cancelled') await site.cancel('POST', site.link());
+    if (history === 'deleted') await site.deleteByStaff();
     // The public event is the same in every run: full, whoever is in it.
     for (let n = 0; site.registered() < 3; n += 1) await other(site, n);
     const answers = [];
@@ -179,8 +180,8 @@ test('the same requests get the same answers for a stranger and for every kind o
     site.at(NOW);
     await ask('probe-000001', 3);
     await ask('probe-000002', ADDRESS_LIMIT.max);
-    if (history === 'cancels') {
-      await site.cancel('POST', site.link());
+    if (history === 'cancels' || history === 'deletes') {
+      await (history === 'cancels' ? site.cancel('POST', site.link()) : site.deleteByStaff());
       site.at(NOW + 1);
       await other(site, 9);
     }
@@ -190,6 +191,7 @@ test('the same requests get the same answers for a stranger and for every kind o
     await ask('probe-000001', 2);
     await ask('probe-000002', 1);
     if (history === 'cancels') await site.cancel('POST', site.link());
+    if (history === 'deletes') await site.deleteByStaff();
     await ask('probe-000001', 2);
     await ask('probe-000003', 1);
     return answers;
@@ -197,7 +199,7 @@ test('the same requests get the same answers for a stranger and for every kind o
   const stranger = await run('stranger');
   assert.deepEqual(stranger.map(([status]) => status), [...Array(3 + ADDRESS_LIMIT.max).fill(409), 429, 200, 200, 200, 200, 200, 429]);
   assert.deepEqual(stranger[0][2], [FULL_ANSWER_MS]);
-  for (const history of ['signed up', 'cancelled', 'unconfirmed', 'cancels']) assert.deepEqual(await run(history), stranger, history);
+  for (const history of ['signed up', 'cancelled', 'deleted', 'unconfirmed', 'cancels', 'deletes']) assert.deepEqual(await run(history), stranger, history);
 });
 
 test('"full" does not wait for the email', async () => {
@@ -313,7 +315,7 @@ test('a late copy of an old request does not bring back a person that staff dele
   const link = site.link();
   assert.equal((await site.deleteByStaff()).statusCode, 200);
   const late = await site.signUp();
-  assert.deepEqual([late.statusCode, late.body], [200, { ok: true, emailed: false }]);
+  assert.deepEqual([late.statusCode, late.body], [200, { ok: true, emailed: true }], 'the usual answer');
   assert.deepEqual([site.registered(), site.signup().email, site.sent.length], [0, undefined, 1]);
   assert.equal((await site.cancel('POST', link)).statusCode, 400);
   assert.equal((await site.cancel('GET', link)).statusCode, 400);
@@ -323,6 +325,16 @@ test('a late copy of an old request does not bring back a person that staff dele
   await site.cancel('POST', site.link());
   await site.signUp();
   assert.equal(site.registered(), 0, 'the old key stays used');
+});
+
+test('a late copy after a cancellation does not send a confirmation that failed the first time', async () => {
+  let ready = false;
+  const site = setup({ siteConfig: () => { if (!ready) throw new Error('the settings did not load'); return config(); } });
+  assert.deepEqual((await site.signUp()).body, { ok: true, emailed: false });
+  ready = true;
+  await site.cancel('POST', site.link());
+  assert.deepEqual((await site.signUp()).body, { ok: true, emailed: true });
+  assert.deepEqual([site.registered(), site.signup().status, site.sent.length], [0, 'cancelled', 0]);
 });
 
 test('two sites on one host have their own calendar entries', () => {

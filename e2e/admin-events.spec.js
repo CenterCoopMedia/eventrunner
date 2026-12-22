@@ -18,6 +18,15 @@ function watchShift() {
   }).observe({ type: 'layout-shift', buffered: true });
 }
 
+async function slowNetwork(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await cdp.send('Network.emulateNetworkConditions', {
+    offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8,
+  });
+}
+
 test.describe.serial('the events admin', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -28,7 +37,8 @@ test.describe.serial('the events admin', () => {
 
   test.afterAll(async () => {
     for (const [path, data] of Object.entries(saved)) await (data ? doc(path).set(data) : doc(path).delete());
-    for (const name of ['cmsEvents', 'cmsEvents_drafts']) await doc(`${name}/${ID}`).delete();
+    for (const name of ['cmsEvents', 'cmsEvents_drafts', 'event_private', 'event_signup_totals']) await doc(`${name}/${ID}`).delete();
+    for (const { ref } of (await adminDb().collection('event_signups').where('eventId', '==', ID).get()).docs) await ref.delete();
   });
 
   test('staff add an event with the keyboard, publish it, and make it the flagship', async ({ page, browser }) => {
@@ -98,20 +108,99 @@ test.describe.serial('the events admin', () => {
     expect((await doc('config/organizer').get()).data()).toMatchObject({ name: 'E2E Press Club', links: [{ label: 'Newsletter', url: 'https://club.example.org/news' }] });
   });
 
+  test('sign-up, the meeting link and the email question work with the keyboard', async ({ page }) => {
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto(`/admin/events/${ID}`);
+    const editor = page.getByRole('dialog', { name: 'E2E records clinic' });
+    const box = editor.getByLabel('People can sign up on the event’s page');
+    await box.press('Space');
+    await editor.getByLabel('Places').fill('30');
+    await editor.getByRole('button', { name: 'Publish', exact: true }).press('Enter');
+    await expect(editor.getByText('Published.')).toBeVisible();
+    const meeting = editor.getByRole('region', { name: 'Meeting link' });
+    await meeting.getByLabel('Link', { exact: true }).fill('https://meet.example.org/clinic');
+    await page.keyboard.press('Enter');
+    await expect(meeting.getByText('Meeting details saved.')).toBeVisible();
+    await meeting.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${EVIDENCE}/events-meeting-1440.png` });
+    expect((await doc(`event_private/${ID}`).get()).data()).toMatchObject({ joinUrl: 'https://meet.example.org/clinic' });
+
+    // Three people hold a place, and one cancelled.
+    for (const [index, name] of ['Ada Lin', 'Bo Reyes', 'Cy Park', 'Dee Osei'].entries()) {
+      const at = new Date(Date.UTC(2026, 11, 1 + index, 15));
+      await doc(`event_signups/${String(index).repeat(64)}`).set({
+        eventId: ID, name, email: `person${index}@example.org`, registeredAt: at, submissions: [`e2e-key-${index}`],
+        ...(index === 3 ? { status: 'cancelled', cancelledAt: at } : { status: 'registered', cancelledAt: null }),
+      });
+    }
+    await doc(`event_signup_totals/${ID}`).set({ registered: 3 });
+    await editor.getByRole('group', { name: 'Start' }).getByLabel('Time').fill('16:00');
+    const publish = editor.getByRole('button', { name: 'Publish', exact: true });
+    await publish.press('Enter');
+    const question = page.getByRole('alertdialog', { name: 'People have signed up' });
+    const email = question.getByLabel('Email the 3 people who signed up about this change');
+    await expect(email).toBeChecked();
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await page.screenshot({ path: `${EVIDENCE}/events-email-question-${width}.png` });
+    }
+    await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
+    await expect(editor.getByText('Nothing was published.')).toBeVisible();
+    await publish.press('Enter');
+    await expect(question).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(email).toBeFocused();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(editor.getByText('Published.')).toBeVisible();
+    expect((await doc(`event_private/${ID}`).get()).data().quietEvent).toBeTruthy();
+    await editor.getByRole('link', { name: 'See who signed up' }).press('Enter');
+    await expect(page.getByRole('heading', { name: 'E2E records clinic: 3 of 30 places taken' })).toBeVisible();
+  });
+
   for (const [width, height] of [[390, 844], [1440, 900]]) {
-    test(`the list loads with no layout shift at ${width} pixels`, async ({ page }) => {
-      test.slow();
+    test(`the sign-up list loads with no layout shift at ${width} pixels`, async ({ page }) => {
+      // The dev server sends every module by itself, about 80 s of loading on Slow 4G.
+      test.setTimeout(240_000);
       await page.setViewportSize({ width, height });
       await signIn(page, ADMIN_EMAIL);
       await page.addInitScript(watchShift);
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send('Network.enable');
-      await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
-      await cdp.send('Network.emulateNetworkConditions', {
-        offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8,
-      });
-      await page.goto('/admin/events', { timeout: 90_000 });
-      await expect(page.getByRole('button', { name: 'Flagship: E2E records clinic' })).toBeVisible({ timeout: 90_000 });
+      await slowNetwork(page);
+      await page.goto(`/admin/events/${ID}/signups`, { timeout: 150_000 });
+      await expect(page.getByRole('heading', { name: /^E2E records clinic: \d of 30 places taken$/ })).toBeVisible({ timeout: 150_000 });
+      expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
+      const shift = await page.evaluate(() => globalThis.__shift);
+      console.log(`sign-up list layout shift at ${width}: ${shift.toFixed(4)}`);
+      expect(shift).toBeLessThan(0.005);
+      const endTour = page.getByRole('button', { name: 'End tour' });
+      if (await endTour.isVisible()) await endTour.click();
+      await page.screenshot({ path: `${EVIDENCE}/events-signups-${width}.png` });
+      if (width === 390) {
+        await page.getByRole('button', { name: 'Delete Ada Lin' }).press('Enter');
+        await page.screenshot({ path: `${EVIDENCE}/events-signup-delete-${width}.png` });
+        await page.getByRole('button', { name: 'Delete this person' }).press('Enter');
+        await expect(page.getByText('Ada Lin was deleted from the list.')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'E2E records clinic: 2 of 30 places taken' })).toBeVisible();
+      } else {
+        const waiting = page.waitForEvent('download');
+        await page.getByRole('button', { name: 'Download the list' }).press('Enter');
+        expect((await waiting).suggestedFilename()).toMatch(new RegExp(`^signups-${ID}-`));
+      }
+    });
+  }
+
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    test(`the list loads with no layout shift at ${width} pixels`, async ({ page }) => {
+      // The dev server sends every module by itself, about 80 s of loading on Slow 4G.
+      test.setTimeout(240_000);
+      await page.setViewportSize({ width, height });
+      await signIn(page, ADMIN_EMAIL);
+      await page.addInitScript(watchShift);
+      await slowNetwork(page);
+      await page.goto('/admin/events', { timeout: 150_000 });
+      await expect(page.getByRole('button', { name: 'Flagship: E2E records clinic' })).toBeVisible({ timeout: 150_000 });
       expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
       const shift = await page.evaluate(() => globalThis.__shift);
       console.log(`events list layout shift at ${width}: ${shift.toFixed(4)}`);
@@ -120,7 +209,7 @@ test.describe.serial('the events admin', () => {
       if (await endTour.isVisible()) await endTour.click();
       await page.screenshot({ path: `${EVIDENCE}/events-list-${width}.png` });
       await page.getByRole('button', { name: 'E2E records clinic' }).and(page.locator(':not([aria-pressed])')).first().click();
-      await expect(page.getByLabel('Title', { exact: true })).toBeVisible({ timeout: 90_000 });
+      await expect(page.getByLabel('Title', { exact: true })).toBeVisible({ timeout: 150_000 });
       await page.screenshot({ path: `${EVIDENCE}/events-edit-${width}.png` });
     });
   }
