@@ -684,6 +684,11 @@ jobs:
           PLAYWRIGHT_FRAGMENT_LANDING: "true"
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-webkit
         run: npx playwright test
+      - name: Walk a site that runs only small events
+        if: ${{ !cancelled() && matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true' && steps.chromium_sandbox.outcome == 'success' }}
+        env:
+          PLAYWRIGHT_ORGANIZATION_SITE: "true"
+        run: bash scripts/dev/run-e2e.sh
       - name: Run e2e tests
         id: e2e_journeys
         if: ${{ !cancelled() && steps.chromium_sandbox.outcome == 'success' }}

@@ -12,6 +12,7 @@
 //   reports as failed, the key is replaced, because the server answers that
 //   failure again for the same key.
 // - `website` is a honeypot, out of sight and out of the tab order.
+import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useId, useRef, useState } from 'react';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { postPublicForm } from '../lib/feedbackApi.js';
@@ -34,12 +35,16 @@ const TOPICS = Object.freeze([
   ['press', 'Press', 'Prensa'],
   ['other', 'Something else', 'Otro tema'],
 ]);
+/** The topics about a conference, which an organization site does not have. */
+const CONFERENCE_TOPICS = Object.freeze(['registration', 'program', 'sponsors']);
 
 const ALERT_CLASS = 'rounded-brand border-hairline border-danger/40 bg-danger/10 px-sm py-xs text-body text-danger';
 
 /** @param {{ inbox: string }} props the configured contact inbox */
 export default function ContactForm({ inbox }) {
   const { text } = usePublicLanguage();
+  const { features } = useEventConfig();
+  const topics = features.events === true ? TOPICS.filter(([value]) => !CONFERENCE_TOPICS.includes(value)) : TOPICS;
   const id = useId();
   const formRef = useRef(null);
   const pendingRef = useRef(false);
@@ -174,7 +179,7 @@ export default function ContactForm({ inbox }) {
         value={topic}
         onChange={setTopic}
         disabled={sending}
-        options={TOPICS.map(([value, en, es]) => ({ value, label: text(en, es) }))}
+        options={topics.map(([value, en, es]) => ({ value, label: text(en, es) }))}
       />
       <TextAreaField
         label={text('Message', 'Mensaje')}

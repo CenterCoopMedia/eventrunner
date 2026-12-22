@@ -18,6 +18,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx';
 import DeferredPage from './components/DeferredPage.jsx';
 import MyTicketsRoute from './components/MyTicketsRoute.jsx';
 import { BlockRecoveryContext } from './components/blocks/registry.jsx';
+import { siteHasRoute } from './lib/conferenceRoutes.js';
 import { adminRoute, organizerSite, publicRoutes, prefetchRoutes } from './routes.jsx';
 import { installDeferredRoutePrefetch } from './lib/deferredRoutePrefetch.js';
 import { IS_DEMO } from './lib/demoMode.js';
@@ -69,7 +70,7 @@ export function AppRoutes() {
         element: <BlockRecoveryContext.Provider value><Layout /></BlockRecoveryContext.Provider>,
         children: [
           ...(features.events === true ? [] : [{ index: true, element: <HomePage /> }]),
-          ...publicRoutes.map(({ path, Component, label, name, shape, frame }) => {
+          ...publicRoutes.filter(({ path }) => siteHasRoute(path, features)).map(({ path, Component, label, name, shape, frame }) => {
             const Page = path === 'tickets/mine' ? MyTicketsRoute : DeferredPage;
             // A key per route gives each its own Suspense boundary, so a link
             // to another route shows its loading state at the click. With

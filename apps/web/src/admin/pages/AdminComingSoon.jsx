@@ -8,7 +8,7 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { COMING_SOON_DEFAULT_LABEL, COMING_SOON_DEFAULT_MESSAGE, COMING_SOON_CHOICES } from 'shared/comingSoonPage';
+import { COMING_SOON_DEFAULT_LABEL, comingSoonDefaultMessage, COMING_SOON_CHOICES } from 'shared/comingSoonPage';
 import { COMING_SOON_TEXT_LIMITS, comingSoonPageErrors } from 'shared/comingSoonPageSchema';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -180,7 +180,7 @@ function fieldErrorList(page) {
 }
 
 export default function AdminComingSoon() {
-  const { eventConfig, liveEventConfig, sources } = useEventConfig();
+  const { eventConfig, features, liveEventConfig, sources } = useEventConfig();
   const call = useAdminApi();
   const { showToast } = useToast();
   const stored = liveEventConfig ?? eventConfig;
@@ -362,7 +362,7 @@ export default function AdminComingSoon() {
                 />
                 <RichTextEditor
                   label="Message"
-                  help={`Blank shows: “${COMING_SOON_DEFAULT_MESSAGE}”`}
+                  help={`Blank shows: “${comingSoonDefaultMessage(features)}”`}
                   value={form.message}
                   onChange={(value) => set('message', value)}
                   onNormalize={normalizeMessage}

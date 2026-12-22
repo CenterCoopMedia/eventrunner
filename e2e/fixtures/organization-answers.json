@@ -1,0 +1,13 @@
+{
+  "site": { "kind": "smallEvents" },
+  "organization": { "name": "Example Press Club", "website": "club.example.org", "address": "1 Example Street\nExample City, NJ 07000" },
+  "organizer": {
+    "summary": "We train local reporters and bring them together.",
+    "description": "The club is a nonprofit membership group.",
+    "contactEmail": "hello@club.example.org",
+    "timezone": "America/New_York"
+  },
+  "webAddress": { "name": "press-club" },
+  "tickets": { "choice": null },
+  "email": { "senderName": "Example Press Club", "replyTo": "hello@club.example.org" }
+}

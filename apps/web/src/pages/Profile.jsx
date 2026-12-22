@@ -433,7 +433,7 @@ export default function Profile() {
         {needsProfileSetup ? 'Complete your profile' : 'Your profile'}
       </h1>
       <p className="mt-xs text-body text-text-secondary">
-        This is what other attendees see about you. Everything except your name is optional.
+        {features.events === true ? '' : 'This is what other attendees see about you. '}Everything except your name is optional.
       </p>
 
       <form className="mt-xl space-y-lg" onSubmit={handleSubmit} noValidate>
@@ -522,7 +522,7 @@ export default function Profile() {
           />
         </div>
 
-        <fieldset>
+        {features.events === true ? null : <fieldset>
           <legend className="font-semibold text-text-primary">Who can see your profile</legend>
           <div className="mt-xs space-y-xs">
             {visibilityOptions.map((value) => (
@@ -537,7 +537,7 @@ export default function Profile() {
               />
             ))}
           </div>
-        </fieldset>
+        </fieldset>}
 
         {badgeCategories.length > 0 ? (
           <section className="mt-xl">
