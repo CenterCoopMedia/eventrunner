@@ -113,6 +113,6 @@ test.describe.serial('Ticket claim -> approved -> bookmark', () => {
     // It shows up under "my schedule" too — the other surface that reads
     // the same bookmark.
     await page.goto('/schedule/mine');
-    await expect(page.getByText(/NC’s AI Crossroads/)).toBeVisible();
+    await expect(page.getByRole('link', { name: /NC’s AI Crossroads/ })).toBeVisible();
   });
 });

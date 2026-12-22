@@ -869,7 +869,7 @@ export default function Schedule() {
               itself (SessionTile), so the head stays short there. */}
           {features.sessionBookmarks ? (
             <Legend
-              className={cardLayout ? 'mt-2xs schedule-saved-legend--cards' : 'mt-2xs'}
+              className={`no-print mt-2xs${cardLayout ? ' schedule-saved-legend--cards' : ''}`}
               items={[{ term: text('Saved', 'Guardados'), meaning: text('how many attendees bookmarked a session', 'cuántas personas guardaron la sesión') }]}
               verb={text('is', 'indica')}
             />

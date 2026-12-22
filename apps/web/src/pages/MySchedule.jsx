@@ -24,12 +24,14 @@ import SessionNote from '../components/session/SessionNote.jsx';
 import ShareSchedule from '../components/schedule/ShareSchedule.jsx';
 import CalendarAddressCard from '../components/schedule/CalendarAddressCard.jsx';
 import CalendarSyncCard from '../components/schedule/CalendarSyncCard.jsx';
+import SchedulePrint from '../components/SchedulePrint.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import TransferLine from '../components/TransferLine.jsx';
 import { isBackIssue } from '../lib/backIssue.js';
 import { formatDayDate } from '../lib/eventTime.js';
+import { resolveTracks } from '../lib/scheduleTracks.js';
 import { sortSessions } from '../lib/scheduleView.js';
-import { useScheduleZone } from '../lib/scheduleZone.js';
+import { eventZoneName, useScheduleZone } from '../lib/scheduleZone.js';
 import { buildIcsCalendar, downloadIcs, icsFileName } from '../utils/calendar.js';
 import { downloadMySchedulePdf, SchedulePdfError } from '../lib/schedulePdf.js';
 import { sessionCancelled } from 'shared/sessionCancelled';
@@ -146,6 +148,10 @@ export default function MySchedule() {
   // churn without needing its own memo).
   const mySessions = useMemo(() => Array.from(myByDay.values()).flat(), [myByDay]);
   const accountSessions = useMemo(() => mySessions.filter((session) => accountBookmarkedIds.has(session.id)), [mySessions, accountBookmarkedIds]);
+  // The handout is in event time, as the program's is, and says so.
+  const myDays = useMemo(() => days.filter((day) => myByDay.has(day.id)), [days, myByDay]);
+  const columns = useMemo(() => resolveTracks(eventConfig), [eventConfig]);
+  const eventZone = useMemo(() => eventZoneName(eventConfig), [eventConfig]);
   const { pending: schedulePending, onRetry: retrySchedule } = useContentPending('cmsSchedule');
 
   if (!available) {
@@ -222,7 +228,7 @@ export default function MySchedule() {
             </p>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-xs">
+        <div className="no-print flex flex-wrap items-center gap-xs">
           <Link to="/schedule" className={quietActionClass}>
             {text('Full schedule', 'Programa completo')}
           </Link>
@@ -277,9 +283,8 @@ export default function MySchedule() {
       ) : (
         <>
         <ZoneSwitch zoneSwitch={zoneSwitch} />
-        {days
-          .filter((day) => (myByDay.get(day.id) ?? []).length > 0)
-          .map((day) => (
+        <div className="no-print">
+        {myDays.map((day) => (
             // The Atlas sheet, on the one surface that holds a programme
             // (owner review, 2026-08-27). See Schedule.jsx for the rule.
             <section key={day.id} aria-labelledby={`my-day-${day.id}`} className="map-grid mt-xl">
@@ -341,8 +346,12 @@ export default function MySchedule() {
               </ul>
             </section>
           ))}
+        </div>
+        <SchedulePrint days={myDays} sessionsByDay={myByDay} columns={columns} eventConfig={eventConfig}
+          zoneNote={eventZone ? text(`All times are event time (${eventZone}).`, `Todas las horas son del evento (${eventZone}).`) : null} />
         </>
       )}
+      <div className="no-print">
 
       {/* The private calendar address (issue #2273): any calendar app, no
           Google sign-in. The .ics switch gates it, on the server as well. */}
@@ -360,6 +369,7 @@ export default function MySchedule() {
       {features.calendarSync === true && features.icsExport === true && !deviceOnly && !bookmarksLoading ? (
         <CalendarSyncCard key={user.uid} sessions={accountSessions} eventConfig={eventConfig} />
       ) : null}
+      </div>
     </article>
   );
 }

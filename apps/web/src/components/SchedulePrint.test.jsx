@@ -100,6 +100,22 @@ describe('the printed programme', () => {
     expect(calls).toHaveTextContent('(part of [Fixture] Audience workshop)');
   });
 
+  it('prints the room of a calling point that is not in the room of its service', () => {
+    const [workshop, clinic] = SESSIONS.get('day-1');
+    const calls = (child) => {
+      const { container, unmount } = render(
+        <SchedulePrint days={[EVENT.days[0]]} sessionsByDay={new Map([['day-1', [workshop, child]]])}
+          columns={COLUMNS} eventConfig={EVENT} />,
+      );
+      const words = container.querySelector('.schedule-print__calls').textContent;
+      unmount();
+      return words;
+    };
+    expect(calls({ ...clinic, location: 'Room D' })).toContain('(part of [Fixture] Audience workshop) · Room D');
+    // The same room is on the line above it already.
+    expect(calls(clinic)).not.toContain('Room B');
+  });
+
   it('says on paper that a session or a calling point is cancelled', () => {
     const [workshop, clinic] = SESSIONS.get('day-1');
     const { container } = render(

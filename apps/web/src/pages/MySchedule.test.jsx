@@ -18,6 +18,9 @@ import { removeDeviceBookmarks, setDeviceBookmarked } from '../lib/deviceBookmar
 import { createRouteAttempt, RouteLoadingContext } from '../lib/routeLoading.jsx';
 import * as schedulePdf from '../lib/schedulePdf.js';
 
+// As index.css: the handout is out of the page and of the reading order.
+document.head.append(Object.assign(document.createElement('style'), { textContent: '.schedule-print { display: none; }' }));
+
 const useMyBookmarksMock = vi.fn();
 vi.mock('../hooks/useMyBookmarks.js', () => ({
   useMyBookmarks: () => useMyBookmarksMock(),
@@ -326,6 +329,22 @@ describe('MySchedule', () => {
     // Both day headings render since each has a bookmarked session.
     expect(screen.getByRole('heading', { level: 2, name: /Day one/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /Day two/ })).toBeInTheDocument();
+  });
+
+  it('prints the saved sessions by day in event time, and no control', () => {
+    const { container } = renderMySchedule({
+      bookmarkedIds: new Set(['fx-late', 'fx-d2']), features: { schedule: true, sessionBookmarks: true, icsExport: true },
+    });
+    const paper = container.querySelector('.schedule-print');
+    expect([...paper.querySelectorAll('.schedule-print__title')].map((title) => title.textContent))
+      .toEqual(['[Fixture] Afternoon editing lab', '[Fixture] Day-two roundtable']);
+    expect(paper).toHaveTextContent(/All times are event time \(CT\)\./);
+    expect(paper).toHaveTextContent('[Fixture] Editing lab');
+    expect(paper.querySelector('button, a, input, textarea')).toBeNull();
+    // Everything else a reader can press or type in stays on the screen.
+    const controls = [...container.querySelectorAll('button, a, input, textarea')];
+    expect(controls.length).toBeGreaterThan(0);
+    for (const control of controls) expect(control.closest('.no-print')).not.toBeNull();
   });
 
   it('keeps a past day on the page and takes off its live controls', () => {

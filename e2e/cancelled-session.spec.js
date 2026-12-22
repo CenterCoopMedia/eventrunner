@@ -79,6 +79,19 @@ test('staff cancel a session, every reader is told, new saves stop, and undo res
   const row = visitor.getByRole('listitem').filter({ has: visitor.getByRole('heading', { name: title }) });
   await expect(row.getByText('Cancelled', { exact: true })).toBeVisible();
 
+  // On paper: the word goes before the title, and no control or menu prints.
+  for (const path of ['/schedule', '/schedule/mine']) {
+    await visitor.goto(path);
+    await expect(visitor.getByText('Cancelled', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await visitor.emulateMedia({ media: 'print' });
+    await expect(visitor.locator('.schedule-print').getByText(`Cancelled: ${title}`)).toBeVisible();
+    for (const role of ['button', 'textbox', 'radio', 'navigation']) await expect(visitor.getByRole(role)).toHaveCount(0);
+    await expect(visitor.getByText('bookmarked a session')).toBeHidden();
+    await fs.mkdir(SHOTS, { recursive: true });
+    await visitor.screenshot({ path: `${SHOTS}/print${path.replaceAll('/', '-')}.png`, fullPage: true });
+    await visitor.emulateMedia({ media: 'screen' });
+  }
+
   // Removing the save works; saving again is refused by the server.
   await row.getByRole('button', { name: 'Bookmarked' }).click();
   await expect.poll(async () => (await db.doc(`users/${uid}/bookmarks/${id}`).get()).exists).toBe(false);

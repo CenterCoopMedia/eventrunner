@@ -162,7 +162,7 @@ describe('an online event with no meeting link', () => {
   it('is marked in the list and in its panel until a link is saved', async () => {
     await renderAt('/admin/events');
     await pushEvents([
-      event('Clinic', { signup: true }), event('Linked', { signup: true }), event('No sign-up'),
+      event('Clinic', { signup: true }), event('Linked', { signup: true }), event('No sign-up'), event('Hidden', { signup: true, visible: false }),
       event('Room', { signup: true, format: 'in_person' }),
       event('Old', { signup: true, startsAt: '2020-03-01T18:00:00.000Z', endsAt: '2020-03-01T19:00:00.000Z' }),
     ], []);
