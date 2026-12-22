@@ -137,7 +137,8 @@ export function smallEventCalendar(event, { url, location }) {
     outlookUrl: outlookCalendarUrl(entry),
     ics: (now = new Date()) => icsDocument(event.title, [
       'BEGIN:VEVENT',
-      `UID:page-${encodeURIComponent(url)}`,
+      // Without ?lang=, so the event is one entry in every page language.
+      `UID:page-${encodeURIComponent(url.split('?')[0])}`,
       `DTSTAMP:${toIcsUtc(now)}`,
       `DTSTART:${toIcsUtc(entry.start)}`,
       `DTEND:${toIcsUtc(entry.end)}`,

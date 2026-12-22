@@ -208,4 +208,11 @@ describe('smallEventCalendar', () => {
       `DESCRIPTION:Bring one.\\n\\n${url}`, 'LOCATION:Library Hall\\, 1 Main St', `URL:${url}`,
     ]));
   });
+
+  it('keeps one calendar entry for an event in every page language', () => {
+    const uid = (url) => smallEventCalendar({ title: 'Clinic', startsAt: '2027-01-14T19:00:00.000Z', endsAt: '2027-01-14T20:00:00.000Z' }, { url, location: '' })
+      .ics().replaceAll('\r\n ', '').split('\r\n').find((line) => line.startsWith('UID:'));
+    expect(uid('https://club.example.org/events/clinic?lang=es')).toBe(uid('https://club.example.org/events/clinic'));
+    expect(uid('https://club.example.org/events/other')).not.toBe(uid('https://club.example.org/events/clinic'));
+  });
 });
