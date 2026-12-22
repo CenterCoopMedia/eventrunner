@@ -285,8 +285,6 @@
     border-block-start: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
   }
   .segmented__option + .segmented__option {
-    /* A choice alone on a wrapped row also covers the step it starts back by. */
-    max-inline-size: calc(100% + var(--rule-hairline-width));
     margin-inline-start: calc(-1 * var(--rule-hairline-width));
     border-inline-start: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
   }
