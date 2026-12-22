@@ -10,9 +10,14 @@
 // Both PDF functions cap their instances. A request over the cap is refused
 // before CORS headers are added, so the browser reports it as a failed fetch.
 const UNREACHABLE_MESSAGE = [
-  'We could not reach the server. Try again in a minute, and check your connection if it keeps failing.',
-  'No pudimos conectar con el servidor. Vuelve a intentarlo en un minuto y revisa tu conexión si sigue fallando.',
+  'We could not reach the server. Try again in a few minutes, and check your connection if it keeps failing.',
+  'No pudimos conectar con el servidor. Vuelve a intentarlo en unos minutos y revisa tu conexión si sigue fallando.',
 ];
+const NOT_READY_MESSAGE = [
+  'The PDF is not ready. Try again in a few minutes.',
+  'El PDF no está listo. Vuelve a intentarlo en unos minutos.',
+];
+const OFF_MESSAGE = ['The schedule PDF is not available for this event.', 'El PDF del programa no está disponible para este evento.'];
 const FAILED_MESSAGE = ['The schedule PDF could not be generated.', 'No se pudo generar el PDF del programa.'];
 const INCOMPLETE_MESSAGE = [
   'The download stopped before the file finished. Try again.',
@@ -26,6 +31,15 @@ export class SchedulePdfError extends Error {
     super(message);
     this.name = 'SchedulePdfError';
   }
+}
+
+/**
+ * What a refused request means to a reader. Only 404 says the event has no
+ * PDF. 429 (the PDF is being made again) and any 5xx pass with time.
+ */
+function refusalMessage(status, otherwise) {
+  if (status === 404) return OFF_MESSAGE;
+  return status === 429 || status >= 500 ? NOT_READY_MESSAGE : otherwise;
 }
 
 /** Read the PDF and hand it to the browser through a download anchor. */
@@ -76,7 +90,7 @@ export async function downloadSchedulePdf({ origin, language, text = english, fe
     throw new SchedulePdfError(text(...UNREACHABLE_MESSAGE));
   }
   if (!response.ok) {
-    throw new SchedulePdfError(text('The schedule PDF is not available for this event.', 'El PDF del programa no está disponible para este evento.'));
+    throw new SchedulePdfError(text(...refusalMessage(response.status, FAILED_MESSAGE)));
   }
   await savePdf(response, 'schedule.pdf', { doc, text, signal });
 }
@@ -123,7 +137,9 @@ export async function downloadMySchedulePdf({ origin, user, language, text = eng
     throw new SchedulePdfError(text(...UNREACHABLE_MESSAGE));
   }
   if (!response.ok) {
-    throw new SchedulePdfError(text('Your schedule PDF is not available right now.', 'El PDF de tu programa no está disponible en este momento.'));
+    throw new SchedulePdfError(text(...refusalMessage(response.status, [
+      'Your schedule PDF is not available right now.', 'El PDF de tu programa no está disponible en este momento.',
+    ])));
   }
   await savePdf(response, 'my-schedule.pdf', { doc, text });
 }
