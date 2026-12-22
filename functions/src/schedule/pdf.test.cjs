@@ -338,17 +338,44 @@ test('buildSchedulePdf: a 3-day synthetic event produces a correctly grouped, br
   assert.ok(loaded.getPageCount() >= THREE_DAYS.length);
 });
 
+/** The text drawn on each page, in page order. */
+async function pageTexts(bytes) {
+  const { PDFDocument, PDFArray, decodePDFRawStream } = require('pdf-lib');
+  const loaded = await PDFDocument.load(bytes);
+  return loaded.getPages().map((page) => {
+    const contents = page.node.Contents();
+    const streams = contents instanceof PDFArray ? contents.asArray().map((ref) => loaded.context.lookup(ref)) : [contents];
+    return streams.map((stream) => Buffer.from(decodePDFRawStream(stream).decode()).toString('latin1')).join('\n')
+      .replace(/<([0-9A-F]+)> Tj/g, (_, hexText) => Buffer.from(hexText, 'hex').toString('latin1'));
+  });
+}
+
+test('both PDFs name the event time zone once, at the top, in the language of the file', async () => {
+  const build = (extra = {}, zone = 'America/New_York') => buildSchedulePdf({
+    event: { ...EVENT, timezone: zone }, theme: THEME, sessions: [session({ id: 's1' }), session({ id: 's2', dayId: 'day-2' })], ...extra,
+  }).then(pageTexts);
+  const mine = { ownerName: 'Alex Placeholder', onlySessionIds: ['s1'] };
+  for (const [extra, line] of [
+    [{}, 'All times are Eastern Time.'],
+    [mine, 'All times are Eastern Time.'],
+    [{ language: 'es' }, 'Las horas corresponden a la zona horaria del evento: hora oriental.'],
+    [{ ...mine, language: 'es' }, 'Las horas corresponden a la zona horaria del evento: hora oriental.'],
+  ]) {
+    const [first, ...rest] = await build(extra);
+    assert.equal(first.split(line).length, 2, first);
+    assert.ok(first.indexOf(line) < first.indexOf('Fixture session'));
+    for (const page of rest) assert.ok(!page.includes(line));
+  }
+  assert.match((await build({}, 'UTC'))[0], /All times are Coordinated Universal Time\./);
+  assert.doesNotMatch((await build({}, 'Not/AZone')).join(''), /All times/);
+  assert.doesNotMatch((await build({}, '')).join(''), /All times/);
+});
+
 test('buildSchedulePdf: a session with only a Room prints the room name', async () => {
-  const { PDFDocument, PDFRawStream, decodePDFRawStream } = require('pdf-lib');
   const event = { ...EVENT, venue: { ...EVENT.venue, places: [{ id: 'river-room', name: 'River room' }] } };
-  const printed = async (location) => {
-    const bytes = await buildSchedulePdf({ event, theme: THEME, sessions: [session({ location, placeId: 'river-room' })] });
-    const { context } = await PDFDocument.load(bytes);
-    return context.enumerateIndirectObjects()
-      .filter(([, object]) => object instanceof PDFRawStream)
-      .map(([, stream]) => Buffer.from(decodePDFRawStream(stream).decode()).toString('latin1'))
-      .join('\n').replace(/<([0-9A-F]+)> Tj/g, (_, hexText) => Buffer.from(hexText, 'hex').toString('latin1'));
-  };
+  const printed = async (location) => (await pageTexts(await buildSchedulePdf({
+    event, theme: THEME, sessions: [session({ location, placeId: 'river-room' })],
+  }))).join('\n');
   assert.match(await printed(''), /River room/);
   const own = await printed('Courtyard tent');
   assert.match(own, /Courtyard tent/);

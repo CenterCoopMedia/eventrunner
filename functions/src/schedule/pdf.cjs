@@ -142,6 +142,25 @@ function deriveApprovedSpeakerName(record) {
   return speakerDisplayName(record);
 }
 
+/**
+ * "All times are Eastern Time." for a reader in another zone (#2224), or
+ * null for an event with no usable zone. The long generic name holds on both
+ * sides of a clock change. A zone without one, such as UTC, gives its full name.
+ */
+function eventZoneNote(event, spanish) {
+  const day = (Array.isArray(event?.days) ? event.days : []).find((one) => /^\d{4}-\d{2}-\d{2}$/.test(one?.date));
+  if (!day || !isNonEmptyString(event.timezone)) return null;
+  const nameOf = (timeZoneName) => new Intl.DateTimeFormat(spanish ? 'es-US' : 'en-US', { timeZone: event.timezone, timeZoneName })
+    .formatToParts(new Date(`${day.date}T12:00:00Z`)).find((part) => part.type === 'timeZoneName')?.value;
+  try {
+    const generic = nameOf('longGeneric');
+    const zone = !generic || generic.startsWith('GMT') ? nameOf('long') : generic;
+    return spanish ? `Las horas corresponden a la zona horaria del evento: ${zone}.` : `All times are ${zone}.`;
+  } catch {
+    return null; // an unknown zone id, or a date that does not exist
+  }
+}
+
 /** "09:30" -> "9:30 AM" display, 24h wall-clock in, 12h out. Malformed input passes through unchanged. */
 function formatClock(hhmm) {
   if (typeof hhmm !== 'string' || !/^\d{2}:\d{2}$/.test(hhmm)) return hhmm || '';
@@ -281,9 +300,15 @@ async function buildSchedulePdf({
     return height - HEADER_HEIGHT - 24;
   }
 
+  const zoneNote = eventZoneNote(event, spanish);
+
   function newPage(dayLabel) {
     const page = doc.addPage(PAGE_SIZE);
-    return { page, y: drawHeader(page, dayLabel) };
+    const y = drawHeader(page, dayLabel);
+    // Once, at the top of the first page, over the first times.
+    if (!zoneNote || doc.getPageCount() > 1) return { page, y };
+    page.drawText(safeBody(zoneNote), { x: MARGIN, y: y - 2, size: 10, font: bodyFont, color: toColor(colors.inkMuted) });
+    return { page, y: y - 28 };
   }
 
   const dayLabelOf = (day) => (isNonEmptyString(day?.label) ? day.label : day?.date || day?.id || '');
@@ -325,7 +350,7 @@ async function buildSchedulePdf({
         ({ page, y } = newPage(`${dayLabelOf(day)} (${spanish ? 'continuación' : 'cont.'})`));
       }
 
-      const timeColWidth = 90;
+      const timeColWidth = 104; // holds "10:00 AM–10:45 AM" and a gap
       const locationColWidth = 110;
       const titleColX = MARGIN + timeColWidth + locationColWidth;
       const titleColWidth = contentWidth - timeColWidth - locationColWidth;
