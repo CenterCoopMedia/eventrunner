@@ -53,9 +53,6 @@ const DEFAULT_COLLECTION = 'cmsContent';
 
 const SORTS = Object.freeze({ published: 'Most recently published', name: 'Name, A to Z' });
 
-// Small events join the picker with their editor.
-const RECORD_TYPES = COLLECTION_CHOICES.filter(({ id }) => id !== 'cmsEvents');
-
 const count = (n) => n.toLocaleString('en-US');
 const nounFor = (choice, n) => (n === 1 ? choice.singular : choice.plural);
 
@@ -82,7 +79,7 @@ export function figureSentence({ choice, shown, total, query, sort }) {
 }
 
 export default function AdminVersionRecords() {
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
   const timeZone = typeof eventConfig?.timezone === 'string' && eventConfig.timezone ? eventConfig.timezone : undefined;
   const [searchParams, setSearchParams] = useSearchParams();
   const choice = collectionChoice(searchParams.get('collection')) ?? collectionChoice(DEFAULT_COLLECTION);
@@ -194,7 +191,7 @@ export default function AdminVersionRecords() {
       <AdminEmptyState
         title={`No current ${choice.plural}`}
         description="Removed records with published versions appear below."
-        action={<Link to={choice.id === 'cmsContent' ? '/admin/pages' : ({ cmsPages: '/admin/pages', cmsSchedule: '/admin/sessions', cmsOrganizations: '/admin/organizations', cmsUpdates: '/admin/updates', cmsTimeline: '/admin/timeline' })[choice.id]} className={secondaryButtonClass}>Manage {choice.plural}</Link>}
+        action={<Link to={choice.id === 'cmsContent' ? '/admin/pages' : ({ cmsPages: '/admin/pages', cmsSchedule: '/admin/sessions', cmsOrganizations: '/admin/organizations', cmsUpdates: '/admin/updates', cmsTimeline: '/admin/timeline', cmsEvents: '/admin/events' })[choice.id]} className={secondaryButtonClass}>Manage {choice.plural}</Link>}
       />
     );
   } else if (shown.length === 0) {
@@ -260,7 +257,7 @@ export default function AdminVersionRecords() {
             label="Content type"
             value={collection}
             onChange={(id) => writeParam('collection', id === DEFAULT_COLLECTION ? '' : id)}
-            options={RECORD_TYPES.map((option) => ({ value: option.id, label: option.label }))}
+            options={COLLECTION_CHOICES.filter(({ id }) => id !== 'cmsEvents' || features?.events === true).map((option) => ({ value: option.id, label: option.label }))}
           />
         </div>
         <div className="min-w-0 grow basis-64">

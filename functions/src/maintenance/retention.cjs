@@ -141,10 +141,13 @@ const COLLECTIONS = Object.freeze({
   session_pitch_settings: stays(STAFF_ONLY),
   reminder_schedules: stays(STAFF_ONLY),
   event_private: stays('Meeting links and joining notes for small events. Staff only.'),
+  event_signups: stays('Names and addresses of people signed up for small events. Each event has a date of its own, so these need their own decision.'),
+  event_signup_rate_limits: stays('Limits, by hashed network address or email address. They need the same decision.'),
   ticket_catalog: stays(STAFF_ONLY),
   ticket_promo_codes: stays(STAFF_ONLY),
 
   // No personal data.
+  event_signup_totals: none('Counts by event.'),
   auth_send_ceiling: none('One count for the site.'),
   sessionBookmarks: none('Counts by session.'),
   sessionReactions: none('Counts by session.'),

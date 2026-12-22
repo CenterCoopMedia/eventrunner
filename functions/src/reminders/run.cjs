@@ -14,15 +14,20 @@
  * The speaker branch (speakerSchedule.cjs) sends through the staff
  * speaker reminder path. The attendee branch (attendeeSchedule.cjs) sends
  * through the announcement send path (announcements/sendRunner.cjs).
+ *
+ * The small event branch (events/notices.cjs) has no schedule and no lease:
+ * the claim on each email keeps two passes from sending it twice.
  */
 
 const { runSpeakerSchedule } = require('./speakerSchedule.cjs');
 const { runAttendeeSchedule } = require('./attendeeSchedule.cjs');
+const { runEventNotices } = require('../events/notices.cjs');
 
 /** Each schedule the runner serves, in run order. */
 const BRANCHES = Object.freeze([
   { id: 'speakers', run: runSpeakerSchedule },
   { id: 'attendees', run: runAttendeeSchedule },
+  { id: 'events', run: ({ provider, ...deps }) => runEventNotices({ ...deps, canAttach: provider?.capabilities?.attachments === true }) },
 ]);
 
 /**
@@ -93,7 +98,7 @@ function buildHandlers() {
       const getConfig = () => getEventConfig({ db });
       const provider = getEmailProvider({ env: process.env });
       const emailCore = createEmailCore({ db, provider, getConfig });
-      const sendEmail = (message) => emailCore.send(message);
+      const sendEmail = (message, options) => emailCore.send(message, options);
       const notifier = createOperatorNotifier({ env: process.env, getConfig, sendEmail });
       await runScheduledReminders({ db, getConfig, sendEmail, provider, emailCore, notifyOperator: notifier.notify });
     }),

@@ -710,6 +710,17 @@ test('site artifacts refuse legacy pitch page collisions before deployment', () 
   assert.doesNotThrow(() => buildSiteArtifacts({ publicUrl: PUBLIC_URL, pages: [...PAGES, page({ path: '/pitching' })], features: FEATURES }));
 });
 
+test('an organization site lists its front page, whatever the conference home page record says', () => {
+  const features = { ...FEATURES, events: true };
+  const hidden = PAGES.map((entry) => entry.id === 'home' ? { ...entry, visible: false } : entry);
+  for (const pages of [PAGES, hidden, PAGES.filter((entry) => entry.id !== 'home')]) {
+    const { sitemapXml, robotsTxt } = buildSiteArtifacts({ publicUrl: PUBLIC_URL, pages, features });
+    assert.equal(sitemapXml.split(`<loc>${PUBLIC_URL}/</loc>`).length, 2);
+    assert.doesNotMatch(robotsTxt, /Disallow: \/\$/);
+  }
+  assert.match(buildSiteArtifacts({ publicUrl: PUBLIC_URL, pages: hidden, features: FEATURES }).robotsTxt, /Disallow: \/\$/);
+});
+
 test('small event pages join the sitemap only with the events feature on', () => {
   const events = [
     { id: 'webinar', visible: true, cancelled: false, linkUrl: null },

@@ -56,6 +56,13 @@
         }
       },
       {
+        "source": "/tickets/cancel-signup",
+        "function": {
+          "functionId": "cancelEventSignup",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/app-icon-*.png",
         "function": {
           "functionId": "appIcon",
@@ -176,6 +183,13 @@
         "source": "/fonts/**",
         "headers": [
           { "key": "Cache-Control", "value": "public, max-age=2592000" }
+        ]
+      },
+      {
+        "source": "/tickets/cancel-signup",
+        "headers": [
+          { "key": "X-Robots-Tag", "value": "noindex" },
+          { "key": "Cache-Control", "value": "no-store" }
         ]
       },
       {

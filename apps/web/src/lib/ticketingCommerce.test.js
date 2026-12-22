@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ticketingRequest } from './ticketingCommerce.js';
 import {
-  formatTicketMoney, readCheckoutAttempt, rememberCheckoutAttempt, safeCheckoutUrl,
-  safeStripeDashboardUrl,
-  disputeStatusLabel, orderStatusLabel, paymentStatusLabel, refundLabel, refundStateLabel, ticketStatusLabel,
+  readCheckoutAttempt, rememberCheckoutAttempt, safeCheckoutUrl, safeStripeDashboardUrl, disputeStatusLabel, orderStatusLabel, paymentStatusLabel, refundLabel, refundStateLabel, ticketStatusLabel,
 } from './ticketingDetails.js';
+import { formatTicketMoney } from './ticketMoney.js';
 import {
   ORDER_STATUSES, PAYMENT_STATUSES, REFUND_STATUSES, TICKET_STATUSES,
 } from 'shared/ticketCommerce';

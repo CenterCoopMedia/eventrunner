@@ -156,6 +156,30 @@ describe('AdminTicketing', () => {
     });
   });
 
+  it('puts the earlier ticket button back with Undo, checked against the saved one', async () => {
+    callMock.mockImplementation((name, body) => {
+      if (name === 'getTicketingStatus') return Promise.resolve({ ...STATUS, provider: 'stripe' });
+      if (name === 'updateEventConfig') return Promise.resolve({ docPath: 'config/event' });
+      if (body.action === 'catalog') return Promise.resolve({ mode: 'test', catalog: { published: false, currency: 'usd', ticketTypes: [] } });
+      if (body.action === 'orders') return Promise.resolve({ orders: [], nextCursor: null });
+      if (body.action === 'tickets') return Promise.resolve({ tickets: [], nextCursor: null });
+      return Promise.reject(new Error(`unexpected call: ${name}`));
+    });
+    renderTicketing();
+    fireEvent.change(await screen.findByLabelText('Size'), { target: { value: 'large' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save ticket button' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    fireEvent.click(undo);
+    fireEvent.click(undo);
+    expect(await screen.findByText('Undone. The ticket button is back to how it was before your change.')).toBeInTheDocument();
+    const saves = callMock.mock.calls.filter(([name]) => name === 'updateEventConfig');
+    expect(saves).toHaveLength(2);
+    expect(saves[1][1]).toEqual({ event: {
+      changes: { registration: { ticketButtonSize: null } },
+      expected: { registration: { ticketButtonSize: 'large', $present: true } },
+    } });
+  });
+
   it('styles the external registration link for a confirmed Eventbrite provider, without a label field', async () => {
     callMock.mockImplementation((name) => {
       if (name === 'getTicketingStatus') return Promise.resolve({ ...STATUS, provider: 'eventbrite' });

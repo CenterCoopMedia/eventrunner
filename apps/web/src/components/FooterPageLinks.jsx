@@ -37,8 +37,10 @@ export default function FooterPageLinks({ items, linkClass }) {
       <p className="break-words font-semibold text-text-primary">{label}</p>
       <ul className="footer-links">
         {items.map((item) => (
-          <li key={item.to}>
-            <PublicLink to={item.to} className={linkClass} lang={item.language}>{item.label}</PublicLink>
+          <li key={item.key ?? item.to}>
+            {item.external
+              ? <a href={item.to} rel="noreferrer" className={linkClass} lang={item.language}>{item.label}</a>
+              : <PublicLink to={item.to} className={linkClass} lang={item.language}>{item.label}</PublicLink>}
           </li>
         ))}
       </ul>

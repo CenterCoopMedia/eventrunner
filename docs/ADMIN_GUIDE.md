@@ -196,6 +196,8 @@ Every page document (About, Travel, Conduct, and anything else seeded or added) 
 
 **Edit the footer from Pages.** Open the **⋯** menu and select **Edit footer**. It opens the home page at its Footer links section. The **Footer pages** panel lets you name the page group or keep **Site pages**. By default the footer follows your published pages in page order. Turn on **Choose which pages appear** to select and reorder them. Use **Add a page** for a newly published page you want in a custom selection. Hidden pages and pages with their feature switched off stay out of the footer. Select **Save footer pages** to show your changes on the site.
 
+**Undo a footer save.** Saving footer pages changes the live site at once. Select **Undo** beside the result to put the earlier footer back. **Undo** stays until you change something else in the panel or leave the page. It puts back only what your save changed. If someone else changed the same setting after your save, Undo changes nothing and says so.
+
 Use **Add a link, text or image** in the same section. A link needs a destination and a group heading. Text is formatted text, such as a short note or a funder credit. An image needs alt text. Edit, order and publish them here. Text and images appear under the event name, and links appear in their groups, in the footer on every page. Formatting and links in footer text follow the same safety rules as other formatted text. Settings → Event settings controls the operator name, support address and social accounts that appear below the links.
 
 **Pick what kind of page this is.** Six named tasks, and picking one shapes the page:
@@ -349,6 +351,20 @@ An entry describes one past edition of the event. Saving writes a draft. Publish
 
 **Delete** removes the live entry and its draft together. Published versions stay in **Version history → Removed records** and can be restored as a draft. Unpublished edits are lost. An entry that was never published cannot be restored.
 
+## Events
+
+Events is on the rail only while **Small events** is on in Features, which is for the site of an organization. The list holds the webinars, workshops and trainings on this site, and conferences that have a site of their own. The events ahead come first, then those with no date, then the past ones.
+
+**Add an event.** Only the title is required for a draft. The page address comes from the title. You can change it until the event is first published, and then it stays, so links to the page keep working. To publish, an event also needs a start, an end, a time zone and a format, a venue if people attend in person, and a description for its picture. Enter an **Event site** only for an event that has its own site, such as a conference: the list then links there, and the event has no page here.
+
+**The flagship event.** Press **Flagship** on an event's row to put it at the top of the home page, in the **Color** you set on the event. If several events are marked, the one that ends first is shown, and the next one follows it. After its last day it moves to the past events by itself. If the event has unpublished changes, the mark waits with them until you publish.
+
+**Cancel or hide.** **This event is cancelled** takes an event off the list. Its page stays and says that it is cancelled. Clear **Show this event when it is published** and publish to take the page off the site too.
+
+**Edit organizer profile** changes the name, logo, summary, text and links on the home page. It has no draft: **Save and publish** changes the site at once.
+
+**Delete** removes the live event and its draft together. Published versions stay in **Version history → Removed records** and can be restored as a draft.
+
 ## Unpublished changes
 
 Everything that is saved and not yet on the site, in one place, under Content on the rail. Staff and operators both open it. The page lists pages, content blocks, sessions, organizations, updates, and timeline entries. Speaker edits are not listed here: You review them on each speaker's page.
@@ -400,6 +416,8 @@ The canonical speaker list, with each record's pipeline status and the entry poi
 | Accepted / published | Speaker signed in and (optionally) edited their own profile | — |
 
 **Status changes.** On the edit form you can set **Draft**, **Published** or **Removed**. You can publish a draft speaker who never accepted an invite. Their page goes live, and their account joins as described under **Speaker accounts**. Removing a speaker takes only their speaker listing and speaker access away. The person keeps their attendee account. The form then offers only **Draft** and **Removed**. Draft gives a speaker with an account their speaker access back without a new invitation, and you can publish them again. A removed speaker with no account goes back to Draft, and you then publish them or invite them again.
+
+**Taking a speaker off the site.** Changing a **Published** speaker to **Draft** or **Removed** hides them from visitors as soon as you save, so the save asks first.
 
 **Speaker accounts.** A published or accepted speaker does not need an invitation link to reach the speaker dashboard. When they sign in with the email address on their speaker record, with Google or with an emailed code, the site joins the record to their account. If they already have an account with that address, publishing the speaker joins it at once. A draft or invited speaker is not joined: An invited speaker accepts first, and a draft joins when you publish it. Two cases never join on their own. An account whose access was revoked stays out until you approve it again. An address on two current speaker records stays out until you change or remove one of them. The list says **No account yet** and what to do for each published or accepted speaker without an account, and the **No account** filter shows only those speakers. Select **Remind** to email the sign-in step without unpublishing the speaker.
 
@@ -623,9 +641,13 @@ A run can stop before it reaches every ticket: at its time limit, at its page li
 
 Use the **Ticket button** panel to style the button in the header and on the home page. For Stripe tickets, set the label; leave it blank to use **Get tickets**. For other providers the label comes from Event settings. Choose a **Color** from the site's theme, a **Size** (small, medium or large), **Corners** (square, rounded or the site's corners from Branding) and a **Placement** (left, center or right). Placement moves the button row on the home page and the coming-soon page; the header button stays at the right of the header. A color whose text would be hard to read in light or dark mode is listed but cannot be chosen. Every choice starts at **As now**, which keeps the button the site already draws. The preview shows the button in the site's theme while you edit. Select **Save ticket button** to apply your changes.
 
+**Undo a ticket button save.** Saving changes the live site at once. Select **Undo** beside the result to put the earlier button back. **Undo** stays until you change something else in the panel or leave the page. It puts back only what your save changed. If someone else changed the same setting after your save, Undo changes nothing and says so.
+
 The **Stripe sales** panel identifies **Test mode** or **Live payments**, the publication/pause state, and held/issued seats. An operator opens **Ticket settings** to set currency, capacity, prices, quantity limits, UTC sale windows, tax treatment, refund policy, and the Stripe description that names each ticket payment in the organizer's Stripe account (empty uses the event name). Currency becomes fixed after the first save. Every type grants full-event access; an early-bird type changes its offer and sale window, not its access rights. Hidden types stay out of public purchase selection.
 
 Keep **Ticket sales** off while configuring. Check **Commercial terms are approved for this event** only after the organizer approves the merchant, refund/support policy, tax treatment, and absorbed processing fees. Turn on **Publish tickets** and select **Save** after readiness is complete. **Reopen sales** and **Pause sales** show a confirmation and require a reason. Pausing stops new purchases while existing payments and tickets continue to reconcile. **Show public tickets before sign-in** is off by default. When it is on, visitors who are not signed in see each public, active ticket type's name, price, eligibility and availability on `/tickets`, and still sign in to buy. Hidden and inactive types are never sent to the page.
+
+**Show the price on the home page** is off by default. When it is on, the home page shows the name and price of one ticket beside the ticket button: the cheapest paid public ticket on sale that has no email-ending rule. When an early-bird sale ends, the next price on sale takes its place. A ticket type can also have a **Regular price**. The home page shows it struck out beside the price. It must be higher than the price, and it never changes what a buyer pays. Enter a price that you really charge outside the offer, and leave the field empty for no struck-out price.
 
 ### Orders, admission, and support
 
@@ -1092,9 +1114,11 @@ The **Stripe** ticket button stays hidden until an operator publishes the catalo
 
 **Past days become back issues.** When a day ends, its page keeps every word and quietens: The colour drops out, the day head says "Back issue", and the controls that act on a live event — bookmarking, reactions, adding to a calendar — go away. Nothing is hidden, and every link still works. Setting an **archive date** for the whole event does the same thing to every day at once.
 
-**The home page counts down on its own.** Before the first day starts, the home page shows a live countdown to that moment, reading the dates and timezone set here. Once the first day begins, the countdown stops and the page states that the event is running, checking about once a minute so it moves on to stating the event has ended on its own once the last day is over — a reader does not have to reload the page for that. Setting the **archive date** states the same "event has ended" line; nothing looks different to a reader. Nothing to configure: the page always reads the same dates, timezone, and archive date this section sets.
+**The home page counts down on its own.** Before the first day starts, the home page shows a live countdown to that moment, reading the dates and timezone set here. Once the first day begins, the countdown stops and the page states that the event is running, checking about once a minute so it moves on to stating the event has ended on its own once the last day is over — a reader does not have to reload the page for that. Setting the **archive date** states the same "event has ended" line; nothing looks different to a reader. The page always reads the same dates, timezone, and archive date this section sets.
 
-**The home page during and after the event.** The **During and after** panel adds to the top of the home page, and each part appears by itself from the event dates. Every field starts empty, and an empty field changes nothing.
+**Point the countdown at a deadline.** Under **Home page**, give **Countdown deadline** a name, such as "Early-bird price ends", and a date and time. Until then the home page counts down to it under that name. Once it passes, the page counts down to the event's start again by itself. Use a real deadline: the countdown does not change ticket sales, so set the same moment as the sales end in [Ticketing](#ticketing) or the registration close it names, and change both together. Leave both fields empty to count down to the event only.
+
+**The home page during and after the event.** The **During and after the event** panel, also under **Home page**, adds to the top of the home page, and each part appears by itself from the event dates. Every field starts empty, and an empty field changes nothing.
 
 - **Watch live link.** From the start of the first day to the end of the last day, the page says "Happening now" and shows a **Watch live** button.
 - **Recap or recordings link.** After the last day, the page says "Thank you for joining us" and shows this link where the register button was. **Recap button text** changes its words from "See the recap".
@@ -1230,7 +1254,7 @@ Google Calendar sync requires Public schedule, Session bookmarks and Calendar ex
 
 New sites start with attendee badges, live updates, and change requests on. These features need no provider setup. Custom badges start off; see [Settings → Badges](#settings-badges). Explicit setup choices and stored settings on existing sites stay unchanged. Written updates keep their existing default.
 
-**Small events** is off on every site. Keep it off for now, because the public event pages are not ready. While it is off, `/events` is an ordinary page address. The switch does not turn on while the site has a page, live or draft, at `/events` or below it: change that page's address and publish it first.
+**Small events** is off on every site. Turn it on only for the site of an organization, and keep it off on a conference site. While it is on, the home page shows the organizer, the events ahead and the past events in place of the conference home page, `/events` lists every event, and each event has its own page below it. One event that you mark as the flagship fills the top of the home page in its own color until its last day ends. With no flagship event, the page starts with the events ahead. While the switch is off, the home page is the conference home page and `/events` is an ordinary page address. The switch does not turn on while the site has a page, live or draft, at `/events` or below it: change that page's address and publish it first.
 
 While **Custom badges** is on and Event settings holds neither a code of conduct email nor a support email, the Features page shows a warning: attendee profiles then show no address for badge reports. Add either address in Event settings. The in-app **Report** control works without one.
 
@@ -1245,6 +1269,8 @@ Operators can also switch a feature on or off where they use it: Badges, Live up
 ## Settings → Badges
 
 The badge catalog: Categories, each with a max-picks cap and its list of badges, which attendees self-select from on their profile. Also a whole-document replace: editing one badge sends the complete set of categories back and preserves the configured custom-badge block list.
+
+**Undo.** Attendees see a saved set at once. Select **Undo** at the top of the page to put the earlier set back. It stays until you edit the set again or leave the page. If someone else saved the badges after you, Undo changes nothing and says so.
 
 **Custom badges.** New sites start with this feature off ([ADR 0011](adr/0011-custom-badge-moderation.md)). An operator switches it on, on the Badges page, after the event owner accepts a policy version for the site. When it is on, attendees can enter up to three badges of 24 characters each, using letters, numbers, spaces, apostrophes, hyphens and periods.
 

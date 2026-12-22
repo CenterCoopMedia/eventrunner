@@ -891,6 +891,20 @@ test('validateEventConfig accepts home page links and text, and names each bad f
   );
 });
 
+test('validateEventConfig takes a countdown deadline with both a name and a time, or none', () => {
+  const errorsFor = (deadline) => validateEventConfig({ ...VALID_EVENT, homePage: { deadline } }).errors;
+  const label = 'Early-bird price ends';
+  const at = '2027-03-01T23:59:00Z';
+  const NAME = 'homePage.deadline.label: name the deadline in a single line of 1 to 80 characters';
+  const TIME = 'homePage.deadline.at: give the deadline a date and a time';
+  for (const deadline of [undefined, null, { label, at }]) assert.deepEqual(errorsFor(deadline), []);
+  assert.deepEqual(errorsFor({ at }), [NAME]);
+  assert.deepEqual(errorsFor({ label: 'x'.repeat(81), at }), [NAME]);
+  for (const bad of [undefined, '2027-03-01', '2027-02-30T10:00:00Z', '2027-03-01T23:59']) assert.deepEqual(errorsFor({ label, at: bad }), [TIME]);
+  assert.deepEqual(errorsFor({ label, at, url: '/' }), ['homePage.deadline.url: unknown deadline field']);
+  assert.deepEqual(errorsFor([]), ['homePage.deadline: must be an object or null']);
+});
+
 // THE MILESTONES AND THE GOAL (issue #180).
 test('validateEventConfig accepts dated milestones, none, and a cleared list', () => {
   const milestones = [

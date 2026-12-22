@@ -23,11 +23,11 @@ const BACKOFF_MS = [500, 2000];
 const BODY_STORE_LIMIT = 100 * 1024; // 100 KB, per body (ADR 0001, decision 6)
 
 /**
- * Attachments (issue #208, part 4: the invoice PDF). An attachment is
+ * Attachments (the invoice PDF and an event's calendar file). An attachment is
  * `{ filename, contentType, content }` with `content` in base64. Only these
  * types are sent; the list grows with a caller that needs another.
  */
-const ATTACHMENT_TYPES = new Set(['application/pdf']);
+const ATTACHMENT_TYPES = new Set(['application/pdf', 'text/calendar']);
 const ATTACHMENT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 

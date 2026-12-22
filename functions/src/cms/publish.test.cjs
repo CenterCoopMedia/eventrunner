@@ -1,5 +1,6 @@
 'use strict';
 
+const { eventNews } = require('../events/eventEmail.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -991,4 +992,40 @@ test('a small event publishes only when a visitor could use its page', async () 
   });
   assert.equal((await publish()).statusCode, 200);
   assert.equal(db.read('cmsEvents', 'records-requests').venueName, 'Library');
+});
+
+test('a publish asks about the email when it changes an event that people signed up for, and stores the answer', async () => {
+  const live = {
+    title: 'Clinic', timezone: 'America/New_York', format: 'in_person', venueName: 'Library', cancelled: false, visible: true, revision: 1,
+    startsAt: '2099-01-12T18:00:00.000Z', endsAt: '2099-01-12T19:00:00.000Z',
+  };
+  const publish = async (change, body = {}, docs = { 'event_signup_totals/clinic': { registered: 24 } }) => {
+    const { revision, ...fields } = live;
+    const db = makeFakeDb({
+      'cmsEvents/clinic': live, 'cmsEvents_drafts/clinic': { ...fields, ...change, status: 'dirty', basedOnRevision: revision },
+      'event_private/clinic': { joinUrl: 'https://meet.example.org/a', quietEvent: 'older' }, ...docs,
+    });
+    const res = fakeRes();
+    await createStampedPublishHandler(deps(db))(req({ body: { collection: 'cmsEvents', docIds: ['clinic'], ...body } }), res);
+    return { res, db, stored: db.read('event_private', 'clinic') };
+  };
+  for (const change of [{ venueName: 'Town hall' }, { startsAt: '2099-01-12T17:00:00.000Z' }, { cancelled: true }]) {
+    const asked = await publish(change);
+    assert.deepEqual([asked.res.statusCode, asked.res.body.error.code, asked.res.body.error.signups], [409, 'signup-email-choice', [{ eventId: 'clinic', count: 24 }]]);
+    assert.match(asked.res.body.error.message, /^24 people signed up for Clinic\./);
+    assert.equal(asked.db.read('cmsEvents', 'clinic').revision, 1);
+    assert.equal(asked.db.ids('cmsPublishQueue').length, 0);
+
+    const loud = await publish(change, { emailSignups: true });
+    assert.deepEqual([loud.res.statusCode, loud.stored.quietEvent, loud.stored.joinUrl], [200, null, 'https://meet.example.org/a']);
+    const quiet = await publish(change, { emailSignups: false });
+    assert.equal(quiet.res.statusCode, 200);
+    assert.equal(quiet.stored.quietEvent, eventNews({ ...live, ...change }));
+    const [row] = quiet.db.ids('cmsPublishQueue');
+    assert.equal(quiet.db.read('cmsPublishQueue', row).emailSignups, false, 'a resumed publish keeps the answer');
+  }
+  const text = await publish({ title: 'Records clinic', description: '<p>New</p>' });
+  assert.deepEqual([text.res.statusCode, text.stored.quietEvent], [200, 'older'], 'a text edit asks nothing and changes no choice');
+  assert.equal((await publish({ venueName: 'Town hall' }, {}, {})).res.statusCode, 200, 'nobody signed up');
+  assert.equal((await publish({ venueName: 'Town hall' }, { emailSignups: 'yes' })).res.statusCode, 400);
 });

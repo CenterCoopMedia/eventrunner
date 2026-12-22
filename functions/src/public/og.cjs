@@ -520,12 +520,12 @@ async function resolveRouteSubject({ db, config, path }) {
     if (gate !== null && features[gate] !== true) return null;
   }
 
-  // Small events. With the feature off, /events is an ordinary
-  // page address and falls through to the page lookup below.
-  if (features.events === true && isEventsPath(path)) {
+  // An organizer site: its front page and its events. With the feature off,
+  // / is the conference home page and /events an ordinary page address.
+  if (features.events === true && (path === '/' || isEventsPath(path))) {
     const organizerSnap = await db.collection('config').doc('organizer').get();
     const organizer = organizerSnap.exists ? organizerSnap.data() : null;
-    if (path === EVENTS_PATH) return { kind: 'events', doc: {}, organizer };
+    if (path === '/' || path === EVENTS_PATH) return { kind: 'events', doc: {}, organizer };
     if (segments.length !== 2 || smallEventSlugError(second)) return null;
     const snap = await db.collection(SMALL_EVENTS_COLLECTION).doc(second).get();
     const data = snap.exists ? snap.data() : null;
@@ -1273,13 +1273,13 @@ function resolveRouteMeta({
     const urlOf = (route) => joinEventPath(publicBase, publicRouteUrls(route, subject.doc, subject.kind, event).en);
     const url = urlOf(path);
     const organizer = buildOrganizerJsonLd({
-      organizer: subject.organizer, url: urlOf(EVENTS_PATH), publicBase, bucket: config?.tierA?.storageBucket || null,
+      organizer: subject.organizer, url: urlOf('/'), publicBase, bucket: config?.tierA?.storageBucket || null,
     });
     const route = { ...shell, url, noindex: false };
     if (subject.kind === 'events') {
       return {
         ...route,
-        title: titled(organizer ? `${organizer.name} events` : 'Events'),
+        title: path === '/' ? siteName : titled(organizer ? `${organizer.name} events` : 'Events'),
         description: organizer?.description ? excerpt(organizer.description) : eventDescription,
         jsonLd: organizer && { '@context': 'https://schema.org', ...organizer },
       };
@@ -1538,7 +1538,7 @@ function createRouteMetaHandler({
           // content (#1817). An unread state is a degraded response, not an open site.
           comingSoon = await readComingSoon(db);
           if (!comingSoon) subject = await resolveRouteSubject({ db, config, path });
-          if (subject && path === '/') {
+          if (subject?.kind === 'page' && path === '/') {
             const blocks = db.collection('cmsContent');
             const snapshots = await db.getAll(blocks.doc('hero__title'), blocks.doc('hero__subtitle'));
             homeBlocks = snapshots.filter((snap) => snap.exists).map((snap) => snap.data());

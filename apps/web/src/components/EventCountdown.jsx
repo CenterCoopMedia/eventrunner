@@ -14,7 +14,8 @@
 // Three renderings, driven by the same phase every other lifecycle surface
 // reads:
 //
-//   before in_progress   count down to the event's own start instant.
+//   before in_progress   count down to the deadline the organizer set, and
+//                        once it passes to the event's own start instant.
 //   in_progress           stop counting; state that the event is running.
 //   ended or archived     state the stated post event line.
 //
@@ -48,7 +49,7 @@
 import { useEffect, useId, useState } from 'react';
 import { getEventPhase } from 'shared/config/lifecycle';
 import SectionHead from './editorial/SectionHead.jsx';
-import { countdownParts, resolveEventStart } from '../lib/eventTime.js';
+import { countdownParts, openDeadline, resolveEventStart } from '../lib/eventTime.js';
 
 // The same "YYYY-MM-DDTHH:MM" shape getEventPhase's own toMinuteIso
 // requires of announcedAt, so this agrees with the lifecycle clock about
@@ -109,7 +110,7 @@ const STATED_PHASES = new Set(['in_progress', 'ended', 'archived']);
 export function countdownDraws(eventConfig, now = new Date()) {
   const phase = getEventPhase(eventConfig, now);
   if (STATED_PHASES.has(phase)) return true;
-  return COUNTING_PHASES.has(phase) && Boolean(resolveEventStart(eventConfig));
+  return COUNTING_PHASES.has(phase) && Boolean(openDeadline(eventConfig, now) || resolveEventStart(eventConfig));
 }
 
 /**
@@ -135,7 +136,8 @@ export default function EventCountdown({ eventConfig }) {
   const labelId = useId();
   const [now, setNow] = useState(() => new Date());
   const phase = getEventPhase(eventConfig, now);
-  const target = resolveEventStart(eventConfig);
+  const deadline = openDeadline(eventConfig, now);
+  const target = deadline ? deadline.at : resolveEventStart(eventConfig);
   const counting = COUNTING_PHASES.has(phase) && Boolean(target);
   const watchingRunning = phase === 'in_progress';
   // Waiting on the announcement is its own gate, distinct from `counting`:
@@ -179,7 +181,7 @@ export default function EventCountdown({ eventConfig }) {
   const parts = countdownParts(target.getTime() - now.getTime());
 
   return (
-    <Cell labelId={labelId} title={COUNTDOWN_LABEL}>
+    <Cell labelId={labelId} title={deadline ? deadline.label : COUNTDOWN_LABEL}>
       {/* Not a live region: a screen reader is not interrupted once a
           second for a figure nobody asked to be read aloud. The cell's own
           head states what the group is; a reader who tabs to it hears that

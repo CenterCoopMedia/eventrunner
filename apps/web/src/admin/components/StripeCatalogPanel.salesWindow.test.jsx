@@ -106,7 +106,7 @@ describe('catalog sales windows', () => {
     await screen.findByText('Catalog saved. Existing orders keep the prices they were issued with.');
     expect(call).toHaveBeenLastCalledWith('ticketingCommerceAdmin', {
       action: 'saveCatalog', expectedRevision: 2,
-      catalog: { ...CATALOG, addOns: [], revision: 2, ticketTypes: CATALOG.ticketTypes.map((type) => ({ ...type, emailEndings: [] })) },
+      catalog: { ...CATALOG, addOns: [], revision: 2, ticketTypes: CATALOG.ticketTypes.map((type) => ({ ...type, regularAmount: null, emailEndings: [] })) },
     });
   });
 

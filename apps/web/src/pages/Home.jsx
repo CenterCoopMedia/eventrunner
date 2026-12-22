@@ -23,6 +23,7 @@ import LiveUpdatesCard from '../components/LiveUpdatesCard.jsx';
 import {
   RegistrationLink, useRegistrationLink,
 } from '../components/RegistrationAction.jsx';
+import TicketPrice from '../components/TicketPrice.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import { sectionNaming } from '../components/sectionNaming.jsx';
 import SectionEditLink from '../components/SectionEditLink.jsx';
@@ -362,6 +363,7 @@ export default function Home() {
             <div className={`no-print mt-lg flex flex-wrap gap-sm ${TICKET_ROW_ALIGN_CLASSES[registrationAction?.button?.align] ?? ''}`.trimEnd()}>
               {phaseCta ? <CtaBlock block={phaseCta} /> : null}
               <RegistrationLink action={registrationAction} placement="lead" />
+              <TicketPrice action={registrationAction} />
               {heroCtas.map((block) => <CtaBlock key={`${block.section}__${block.field}`} block={block} />)}
               {pitchOpen ? <Link to="/pitch" className={secondaryActionClass}>{text('Pitch a session', 'Proponer una sesión')}</Link> : null}
             </div>

@@ -14,9 +14,9 @@ import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
 import {
-  forgetCheckoutAttempt, formatTicketMoney, formatTicketTime, readCheckoutAttempt, rememberCheckoutAttempt,
-  safeCheckoutUrl, paymentStatusLabel, refundStateLabel,
+  forgetCheckoutAttempt, formatTicketTime, readCheckoutAttempt, rememberCheckoutAttempt, safeCheckoutUrl, paymentStatusLabel, refundStateLabel,
 } from '../lib/ticketingDetails.js';
+import { formatTicketMoney } from '../lib/ticketMoney.js';
 import { useRouteWait } from '../lib/routeLoading.jsx';
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 

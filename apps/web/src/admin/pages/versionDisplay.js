@@ -44,7 +44,7 @@ export function versionRecordName(collection, doc, { full = false } = {}) {
     // An untitled block is named by its type (issue #2022).
     return blockTypeFor(doc?.blockType) ? blockTypeLabel(doc.blockType) : 'Content block';
   }
-  return ({ cmsPages: 'Untitled page', cmsSchedule: 'Untitled session', cmsOrganizations: 'Unnamed organization', cmsUpdates: 'Untitled update', cmsTimeline: 'Timeline entry' })[collection] ?? 'Untitled item';
+  return ({ cmsPages: 'Untitled page', cmsSchedule: 'Untitled session', cmsOrganizations: 'Unnamed organization', cmsUpdates: 'Untitled update', cmsTimeline: 'Timeline entry', cmsEvents: 'Untitled event' })[collection] ?? 'Untitled item';
 }
 
 export function versionAuthor(value) {

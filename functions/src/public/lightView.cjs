@@ -270,6 +270,9 @@ function blocksHtml(variants, { language: pageLanguage, ...context }) {
   return html;
 }
 
+/** The zone's short name, such as EDT. It is the same in both languages, as on the full site. */
+const zoneName = (timeZone, instant) => partsIn(timeZone, instant, { timeZoneName: 'short' }).timeZoneName;
+
 /**
  * A session's hours with the zone they are in. A time the event's zone does
  * not have (an unknown zone, a skipped hour when clocks change) is "to be
@@ -282,18 +285,21 @@ function sessionHours(day, session, timeZone, t) {
   };
   const start = instantOf(day.date, session.startTime);
   if (!start) return t('Time to be announced', 'Hora por anunciar');
-  const zoneOf = (instant) => partsIn(timeZone, instant, { timeZoneName: 'short' }).timeZoneName;
+  const zoneOf = (instant) => zoneName(timeZone, instant);
+  // Spanish uses the 24-hour clock, as the full schedule does.
+  const clock = (...times) => t(formatSessionTime({ startTime: times[0], endTime: times[1] }),
+    times.map((time) => time.replace(/^0/, '')).join('–'));
   let end = instantOf(day.date, session.endTime);
   if (end && end <= start) {
     const next = new Date(`${day.date}T00:00:00Z`);
     next.setUTCDate(next.getUTCDate() + 1);
     end = instantOf(next.toISOString().slice(0, 10), session.endTime);
   }
-  if (!end) return `${formatSessionTime({ startTime: session.startTime })} ${zoneOf(start)}`;
+  if (!end) return `${clock(session.startTime)} ${zoneOf(start)}`;
   const [from, to] = [zoneOf(start), zoneOf(end)];
   return from === to
-    ? `${formatSessionTime(session)} ${to}`
-    : `${formatSessionTime({ startTime: session.startTime })} ${from}–${formatSessionTime({ startTime: session.endTime })} ${to}`;
+    ? `${clock(session.startTime, session.endTime)} ${to}`
+    : `${clock(session.startTime)} ${from}–${clock(session.endTime)} ${to}`;
 }
 
 function dayDate(day, locale) {
@@ -394,10 +400,10 @@ function pageHtml(page, { blocks, event, language, ...context }) {
 
 /** An instant on the event's clock, or in UTC when the event has no valid zone. */
 function clockLabel(instant, timeZone, locale) {
-  return new Intl.DateTimeFormat(locale, {
-    timeZone: isKnownTimeZone(timeZone) ? timeZone : 'UTC',
-    year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
-  }).format(instant);
+  const zone = isKnownTimeZone(timeZone) ? timeZone : 'UTC';
+  return `${new Intl.DateTimeFormat(locale, {
+    timeZone: zone, year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  }).format(instant)} ${zoneName(zone, instant)}`;
 }
 
 /** The newest publish time the content states, or null when none does. */

@@ -26,5 +26,7 @@ function HomeTitle({ search }) {
 
 export default function HostedRouteTitle() {
   const { pathname, search } = useLocation();
-  return pathname === '/' ? <HomeTitle search={search} /> : <RouteTitle />;
+  const { features } = useEventConfig();
+  // The front page of an organization site is named by the site alone.
+  return pathname === '/' && features.events !== true ? <HomeTitle search={search} /> : <RouteTitle />;
 }

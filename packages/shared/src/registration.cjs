@@ -135,6 +135,21 @@ function resolveRegistrationAction(eventConfig) {
   };
 }
 
+/**
+ * The ticket price the home page shows beside the ticket button (#1739): the
+ * cheapest paid type among the types on sale now that anyone can buy, or null.
+ * `regularAmount` is display text for a struck-out price; no charge reads it.
+ *
+ * @param {Array<object>} onSale public ticket types on sale now
+ * @returns {{ name: string, unitAmount: number, regularAmount: number|null } | null}
+ */
+function homeTicketPrice(onSale) {
+  const [type] = onSale
+    .filter((entry) => entry.unitAmount > 0 && !entry.emailEndings?.length)
+    .sort((a, b) => a.unitAmount - b.unitAmount);
+  return type ? { name: type.name, unitAmount: type.unitAmount, regularAmount: type.regularAmount ?? null } : null;
+}
+
 module.exports = {
   REGISTRATION_STATUSES,
   DEFAULT_TICKET_BUTTON_LABEL,
@@ -143,4 +158,5 @@ module.exports = {
   computeEntitlement,
   hasAttendeeAccess,
   resolveRegistrationAction,
+  homeTicketPrice,
 };

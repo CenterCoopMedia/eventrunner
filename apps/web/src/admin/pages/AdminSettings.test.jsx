@@ -241,7 +241,7 @@ describe('event settings', () => {
     const index = screen.getByRole('navigation', { name: 'Event settings sections' });
     expect(within(index).getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Basics', 'Days and tracks', 'Venue and rooms', 'Registration', 'Going public',
-      'During and after', 'Email and contacts', 'Search and sharing', 'Speaker resources',
+      'Home page', 'Email and contacts', 'Search and sharing', 'Speaker resources',
     ]);
     const form = getByLabelText('Event name').form;
     for (const input of document.querySelectorAll('input, select, textarea')) {
@@ -1429,6 +1429,21 @@ describe('badges: the save bar', () => {
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
   });
 
+  it('puts the earlier set back with Undo, checked against the saved one', async () => {
+    await renderAt('/admin/badges');
+    await pushConfig('badges', { categories: [{ id: 'role', label: 'A', maxPicks: 1, badges: [] }], customBadgeBlockList: ['x'] });
+    fetch.mockResolvedValue(okResponse({ docPath: 'config/badges' }));
+    fireEvent.change(getByLabelText('Category 1 label'), { target: { value: 'B' } });
+    saveEventSettings();
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await screen.findByText('Undone. Attendees see the earlier set again.');
+    const [saved, undone] = [0, 1].map((index) => JSON.parse(fetch.mock.calls[index][1].body));
+    expect(undone.expected).toEqual(saved.badges);
+    expect(undone.badges).toEqual({ ...saved.badges, categories: [{ id: 'role', label: 'A', maxPicks: 1, badges: [] }] });
+    expect(getByLabelText('Category 1 label')).toHaveValue('A');
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+  });
+
   it('moves focus to the remove control now in the removed category\'s place', async () => {
     await renderAt('/admin/badges');
     await pushConfig('badges', { categories: [
@@ -1464,6 +1479,33 @@ describe('badges: the save bar', () => {
 // THE MILESTONES AND THE REGISTRATION GOAL (issue #180): stored on
 // config/event, listed on the overview.
 describe('during and after the event', () => {
+  it('lets staff name a countdown deadline, holds half a date, and clears both parts', async () => {
+    operatorProbeShouldSucceed = false;
+    await renderAt('/admin/settings');
+    await pushConfig('event', LIVE_EVENT);
+    const deadline = within(screen.getByRole('group', { name: 'Deadline' }));
+    fireEvent.change(getByLabelText('Deadline name'), { target: { value: 'Early-bird price ends' } });
+    fireEvent.change(deadline.getByLabelText('Date'), { target: { value: '2026-09-01' } });
+    saveEventSettings();
+    expect(await deadline.findByText('Enter a time.')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.change(deadline.getByLabelText('Time'), { target: { value: '23:59' } });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
+    saveEventSettings();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).event.changes).toEqual({
+      homePage: { deadline: { label: 'Early-bird price ends', at: '2026-09-02T03:59:00.000Z' } },
+    });
+
+    fireEvent.change(getByLabelText('Deadline name'), { target: { value: '' } });
+    fireEvent.change(deadline.getByLabelText('Date'), { target: { value: '' } });
+    fireEvent.change(deadline.getByLabelText('Time'), { target: { value: '' } });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
+    saveEventSettings();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(bodyOf(1).event.changes).toEqual({ homePage: { deadline: null } });
+  }, 20000);
+
   it('sends only the changed field and clears it with null', async () => {
     await renderAt('/admin/settings');
     await pushConfig('event', LIVE_EVENT);

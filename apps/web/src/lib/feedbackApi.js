@@ -7,6 +7,7 @@
 import { resolveFunctionsOrigin } from './errorReporting.js';
 import { IS_DEMO } from './demoMode.js';
 import { DEPLOYMENT_ENV } from './deploymentEnv.js';
+import { appCheckHeaders } from './firebaseLoader.js';
 
 /** Bound the entire request, including reading the response body. */
 export const FEEDBACK_REQUEST_TIMEOUT_MS = 20_000;
@@ -36,18 +37,20 @@ export function submitFeedback(payload, deps = {}) {
 /**
  * POST one public form to a functions endpoint. Never throws: a network
  * failure or a non-2xx answer comes back as `{ ok: false, error, code? }`,
- * where `code` is the server's error code when it sent one.
+ * where `code` is the server's error code when it sent one. `attest` adds the
+ * App Check header, for an endpoint that asks for it.
  *
  * @param {string} endpoint the function name, e.g. 'submitFeedback'
  * @param {object} payload
  * @param {{ demo: string, noFetch: string, noOrigin: string, unconfirmed: string }} messages
- * @param {{ env?: object, fetchImpl?: typeof fetch, signal?: AbortSignal }} [deps]
+ * @param {{ env?: object, fetchImpl?: typeof fetch, signal?: AbortSignal, attest?: boolean }} [deps]
  */
 export async function postPublicForm(endpoint, payload, messages, deps = {}) {
   const {
     env = DEPLOYMENT_ENV,
     fetchImpl = typeof fetch === 'function' ? fetch : null,
     signal,
+    attest = false,
   } = deps;
   // Static demo build (lib/demoMode.js): public forms are unauthenticated by
   // design, so nothing else gates this. Compile-time `false` in a normal
@@ -78,7 +81,7 @@ export async function postPublicForm(endpoint, payload, messages, deps = {}) {
     try {
       const response = await fetchImpl(`${origin}/${endpoint}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(attest ? await appCheckHeaders() : {}) },
         body: JSON.stringify(payload),
         ...(controller || signal ? { signal: controller?.signal ?? signal } : {}),
       });
@@ -93,7 +96,11 @@ export async function postPublicForm(endpoint, payload, messages, deps = {}) {
         const code = typeof body?.error?.code === 'string' ? { code: body.error.code } : {};
         return { ok: false, error: message || messages.unconfirmed, ...code };
       }
-      return { ok: true, id: typeof body?.id === 'string' ? body.id : undefined };
+      return {
+        ok: true,
+        id: typeof body?.id === 'string' ? body.id : undefined,
+        ...(typeof body?.emailed === 'boolean' ? { emailed: body.emailed } : {}),
+      };
     } catch {
       // A lost response does not tell us whether the server committed the
       // submission. The form keeps the draft and its idempotency key.

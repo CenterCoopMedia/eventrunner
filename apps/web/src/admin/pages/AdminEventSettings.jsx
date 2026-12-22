@@ -89,7 +89,7 @@ const SECTIONS = [
   { id: 'venue', label: 'Venue and rooms' },
   { id: 'registration', label: 'Registration' },
   { id: 'going-public', label: 'Going public' },
-  { id: 'home-page', label: 'During and after' },
+  { id: 'home-page', label: 'Home page' },
   { id: 'contacts', label: 'Email and contacts' },
   { id: 'sharing', label: 'Search and sharing' },
   { id: 'speaker-resources', label: 'Speaker resources' },
@@ -109,6 +109,7 @@ const SECTION_OF_KEY = {
   archivedAt: 'going-public',
   milestones: 'going-public',
   homePage: 'home-page',
+  deadlineAt: 'home-page',
   sender: 'contacts',
   legal: 'contacts',
   seo: 'sharing',
@@ -234,6 +235,10 @@ const PHASE_WORDS = {
   archived: 'Archived.',
 };
 
+/** The date fields that stop a save. Staff see only the deadline's. */
+const heldStamps = (problems, canEditLifecycle) => Object.keys(problems)
+  .filter((key) => problems[key] && (canEditLifecycle || key === 'deadlineAt'));
+
 /** The zone the date fields use: the event's, or UTC as the field itself falls back. */
 const stampZone = (timeZone) => (isKnownTimeZone(timeZone) ? timeZone : 'UTC');
 
@@ -305,7 +310,10 @@ function toForm(eventConfig) {
       recapUrl: homePage.recapUrl ?? '',
       recapLabel: homePage.recapLabel ?? '',
       nextDates: homePage.nextDates ?? '',
+      deadlineLabel: homePage.deadline?.label ?? '',
     },
+    // Beside the other date fields' stamps, which are top-level form keys.
+    deadlineAt: homePage.deadline?.at ?? '',
     legal: {
       operatorName: legal.operatorName ?? '',
       supportEmail: legal.supportEmail ?? '',
@@ -419,6 +427,9 @@ function toPayload(form, { includeSender = true, includeLifecycle = true } = {})
       recapUrl: orNull(form.homePage.recapUrl),
       recapLabel: orNull(form.homePage.recapLabel),
       nextDates: orNull(form.homePage.nextDates),
+      deadline: orNull(form.homePage.deadlineLabel) === null && orNull(form.deadlineAt) === null
+        ? null
+        : { label: orNull(form.homePage.deadlineLabel), at: orNull(form.deadlineAt) },
     },
     legal: {
       operatorName: orNull(form.legal.operatorName),
@@ -498,7 +509,7 @@ export default function AdminEventSettings() {
   useLayoutEffect(() => {
     if (sources.event !== 'live') return;
     const liveStored = liveEventConfig ?? eventConfig;
-    const partial = canEditLifecycle ? Object.keys(stampProblems).filter((key) => stampProblems[key]) : [];
+    const partial = heldStamps(stampProblems, canEditLifecycle);
     if (liveStored === mergedLive.current.document
       && !mergedLive.current.partial.some((key) => !partial.includes(key))) return;
     if (!acceptSnapshot(liveStored?.updatedAt)) return;
@@ -507,7 +518,7 @@ export default function AdminEventSettings() {
     const loaded = baseline.current;
     // A field counts as edited when its saved value or its typed value
     // differs ("A " for "A"), so its conflict expectation always stays.
-    const edited = unionChanges(
+    let edited = unionChanges(
       settingsChanges(toPayload(loaded.form, payloadOptions), toPayload(current, payloadOptions), {}).changes,
       editedFields(current, loaded.form) ?? {},
     );
@@ -519,7 +530,8 @@ export default function AdminEventSettings() {
     for (const key of partial.length ? [...partial, 'timezone'] : []) {
       merged.form[key] = current[key];
       merged.base[key] = loaded.form[key];
-      edited[key] = current[key];
+      // The deadline is stored inside homePage; the other dates are not.
+      edited = unionChanges(edited, key === 'deadlineAt' ? { homePage: { deadline: { at: '' } } } : { [key]: current[key] });
     }
     baseline.current = { form: merged.base, stored: keepEditedStored(liveStored, loaded.stored, edited) };
     discardTarget.current = { form: liveForm, stored: liveStored };
@@ -660,9 +672,9 @@ export default function AdminEventSettings() {
   // missing.
   const unsaved = useMemo(() => {
     const { changes } = settingsChanges(toPayload(baseline.current.form, payloadOptions), toPayload(form, payloadOptions), {});
-    const partial = canEditLifecycle
-      ? Object.keys(stampProblems).filter((key) => stampProblems[key] && !(key in changes))
-      : [];
+    const partial = heldStamps(stampProblems, canEditLifecycle).filter((key) => (
+      key === 'deadlineAt' ? changes.homePage?.deadline === undefined : !(key in changes)
+    ));
     for (const key of partial) changes[key] = form[key];
     return { changes, count: countChanges(changes) };
     // baseline.current moves only together with a new form value.
@@ -697,7 +709,7 @@ export default function AdminEventSettings() {
     setMapChecked(true);
     setSocialChecked(true);
     setMilestonesChecked(true);
-    const stampsHeld = canEditLifecycle && Object.values(stampProblems).some(Boolean);
+    const stampsHeld = heldStamps(stampProblems, canEditLifecycle).length > 0;
     setShowStampErrors(stampsHeld);
     if (
       localVenueErrors.size > 0
@@ -1114,7 +1126,33 @@ export default function AdminEventSettings() {
           />
         </SettingsSection>
 
-        <SettingsSection id="home-page" label="During and after">
+        <SettingsSection id="home-page" label="Home page">
+          <Panel title="Countdown deadline" description="Before the event, the home page counts down to its start. Point the countdown at a real deadline instead, such as the end of an early-bird price. Once it passes, the page counts down to the event again.">
+            <div className="admin-settings-fields">
+              <TextField
+                label="Deadline name"
+                hint="The heading over the countdown. For example: Early-bird price ends."
+                value={form.homePage.deadlineLabel}
+                onChange={(value) => setGroup('homePage', { deadlineLabel: value })}
+                error={errorFor('homePage.deadline.label')}
+              />
+              <div className="admin-settings-field--wide">
+                <EventDateTimeField
+                  label="Deadline"
+                  value={form.deadlineAt}
+                  timeZone={form.timezone}
+                  onChange={(instant) => setForm((current) => ({ ...current, deadlineAt: instant ?? '' }))}
+                  onProblemChange={stampProblem('deadlineAt')}
+                  showError={showStampErrors || Boolean(errorFor('homePage.deadline.at'))}
+                  hint="Use the same moment as the ticket sales end or registration close it names."
+                  summaryPrefix="Counts down to"
+                  emptySummary="Not set. The page counts down to the event."
+                  clearable
+                />
+                <FieldError message={errorFor('homePage.deadline.at')} />
+              </div>
+            </div>
+          </Panel>
           <Panel title="During and after the event" description="What the top of the home page adds once the event starts and once it ends. It follows your event dates. Leave a field empty and it adds nothing.">
             <div className="admin-settings-fields">
               <TextField
