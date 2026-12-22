@@ -317,7 +317,8 @@ describe('sign-ups in the admin', () => {
     await pushEvents([event('Clinic')], []);
     const section = await screen.findByRole('region', { name: 'Meeting link' });
     const link = within(section).getByLabelText('Link');
-    expect(link).toHaveValue('https://meet.example.org/a');
+    // The field is there before the stored link arrives.
+    await waitFor(() => expect(link).toHaveValue('https://meet.example.org/a'));
     const save = within(section).getByRole('button', { name: 'Save meeting details' });
     fireEvent.change(link, { target: { value: 'meet' } });
     fireEvent.click(save);
@@ -422,7 +423,8 @@ describe('the organizer profile', () => {
     organizer = { name: 'Press Club', summary: null, updatedBy: 'x' };
     await renderAt('/admin/events/organizer/profile');
     const panel = await screen.findByRole('dialog', { name: 'Organizer profile' });
-    fireEvent.change(within(panel).getByLabelText('Name'), { target: { value: '' } });
+    // The panel opens before its form: the profile arrives after the first render.
+    fireEvent.change(await within(panel).findByLabelText('Name'), { target: { value: '' } });
     fireEvent.click(within(panel).getByRole('button', { name: 'Save and publish' }));
     expect(await within(panel).findByText('Enter a name.')).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
