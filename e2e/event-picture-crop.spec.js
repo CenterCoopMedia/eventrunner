@@ -39,10 +39,10 @@ const middle = (page, source) => page.evaluate(async (src) => {
 
 const shot = async (locator) => `data:image/png;base64,${(await locator.screenshot()).toString('base64')}`;
 
-function watchShift() {
+function watchShift(from = 0) {
   globalThis.__shift = 0;
   new PerformanceObserver((list) => {
-    for (const entry of list.getEntries()) if (!entry.hadRecentInput) globalThis.__shift += entry.value;
+    for (const entry of list.getEntries()) if (!entry.hadRecentInput && entry.startTime >= from) globalThis.__shift += entry.value;
   }).observe({ type: 'layout-shift', buffered: true });
 }
 
@@ -92,8 +92,10 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.goto(`/admin/events/${id}`);
     const editor = page.getByRole('dialog', { name: `Crop check ${width}` });
     const open = editor.getByRole('button', { name: 'Crop to a wide picture' });
-    await page.evaluate(watchShift);
+    // The text editor above the picture loads late and moves the form, crop or no crop.
+    await expect(editor.locator('[contenteditable=true]')).toBeVisible();
     await open.focus();
+    await page.evaluate(watchShift, await page.evaluate(() => performance.now()));
     await page.keyboard.press('Enter');
     const frame = editor.getByRole('application', { name: 'Position the crop for the event picture' });
     await expect(editor.getByRole('button', { name: 'Use this crop' })).toBeEnabled();
