@@ -201,7 +201,7 @@ function replaceImageFields({ collection, id, doc, expected, source, target, buc
   if (changed.includes('image') && collection === SMALL_EVENTS_COLLECTION && next.alt.length > SMALL_EVENT_LIMITS.alt) {
     failed.push({ field: 'image', reason: `Use a replacement with at most ${SMALL_EVENT_LIMITS.alt} characters of alt text, or keep the current description.` });
   }
-  if (collection === 'config' && id === 'email') {
+  if (changed.length > 0 && collection === 'config' && id === 'email') {
     // An email shows a copy that only some image types get.
     const refused = validateEmailDesign(next).errors.map((error) => error.split(': '));
     for (const field of changed) {
