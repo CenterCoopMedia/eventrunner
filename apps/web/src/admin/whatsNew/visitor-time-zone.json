@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-21",
+  "title": "Schedule in the visitor’s time zone",
+  "summary": "Visitors in another time zone can switch the schedule between event time and their own time. Event time stays the default.",
+  "to": "sessions"
+}

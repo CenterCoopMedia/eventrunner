@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "title": "Ticket price on the home page",
+  "summary": "With Stripe ticket sales, the home page can show your current ticket price beside the ticket button. You can add a regular price, which appears struck out and never changes what people pay.",
+  "setup": "Turn on “Show the price on the home page” in the ticket settings.",
+  "to": "ticketing"
+}
