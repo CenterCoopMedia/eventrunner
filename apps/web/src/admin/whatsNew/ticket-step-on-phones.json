@@ -1,6 +1,6 @@
 {
   "date": "2026-12-21",
   "title": "Easier ticket choice on a phone",
-  "summary": "With Stripe ticket sales, buyers set quantities with minus and plus buttons, and the total stays at the bottom of a phone screen. To list ticket types under headings, give them the same “Ticket group” in the ticket settings.",
+  "summary": "With Stripe ticket sales, buyers set quantities with minus and plus buttons, and the total stays in view at the bottom of the screen. To list ticket types under headings, give them the same “Ticket group” in the ticket settings.",
   "to": "ticketing"
 }

@@ -658,7 +658,7 @@ Keep **Ticket sales** off while configuring. Check **Commercial terms are approv
 
 **Ticket group** puts ticket types under a heading on the ticket page, for example by kind of attendee. Every ticket type admits a person to the whole event: a group or a name such as “Friday” does not limit the days that a person can attend. Give each type in the group the same text; the field suggests the groups you already use. Types without a group come first, with no heading. When no type has a group, the page shows one plain list. Groups follow the order of the ticket types, and they never change a price or a limit.
 
-On the ticket page a buyer chooses a quantity with minus and plus buttons. The buttons stop at the type's limit, the limit per order and the tickets left. A type with no tickets left says **Sold out**. On a phone, the total and the button for the next step stay at the bottom of the screen.
+On the ticket page a buyer chooses a quantity with minus and plus buttons. The buttons stop at the type's limit, the limit per order and the tickets left. A type with no tickets left says **Sold out**. The total and the button for the next step stay at the bottom of the screen while the list is longer than the screen.
 
 ### Orders, admission, and support
 
