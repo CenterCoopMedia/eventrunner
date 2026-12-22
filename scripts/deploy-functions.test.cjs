@@ -1586,6 +1586,19 @@ test('the Console codebase deploys in the same batches with its own selectors an
   assert.match(removed.messages.join('\n'), /retiredConsole\(us-central1\) still runs its old code/);
 });
 
+test('new retry policies are accepted ten at a time too', async () => {
+  const retry = Array.from({ length: 12 }, (_, index) => local(`onRetry${String(index).padStart(2, '0')}`, true));
+  const { calls, code } = await runDeploy({
+    bootstrap: false,
+    completeInventory: [deployed('existingHttp')],
+    localFunctions: [local('existingHttp', false), ...retry],
+  });
+  assert.equal(code, 0);
+  const forced = calls.filter((call) => call.args.includes('--force'));
+  assert.deepEqual(forced.map((call) => call.args[call.args.indexOf('--only') + 1].split(',').length), [10, 2]);
+  assertNoBareForce(calls);
+});
+
 test('the Console firebase.json is a single codebase this script accepts', () => {
   const { readFunctionsConfig } = require('./deploy-functions.cjs');
   const [codebase] = readFunctionsConfig(path.join(__dirname, '..', 'console'));

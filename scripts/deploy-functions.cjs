@@ -539,9 +539,13 @@ async function deployRetryPolicies({
 
   log.log('deploy-functions: accepting new retry policies with a targeted --force deploy: '
     + plan.functions.map(label).join(', '));
-  const targeted = await run(firebaseDeployArgs({ projectId, only: plan.selectors.join(','), force: true }), { stdio: 'inherit' });
-  if (failed(targeted)) {
-    return cliFailure('deploy-functions: targeted deploy of retry policies failed', targeted, { inventory, localFunctions, log, owed: null });
+  // The same BATCH_FUNCTIONS at a time as every other deploy (#2294).
+  for (let start = 0; start < plan.selectors.length; start += BATCH_FUNCTIONS) {
+    const selectors = plan.selectors.slice(start, start + BATCH_FUNCTIONS);
+    const targeted = await run(firebaseDeployArgs({ projectId, only: selectors.join(','), force: true }), { stdio: 'inherit' });
+    if (failed(targeted)) {
+      return cliFailure('deploy-functions: targeted deploy of retry policies failed', targeted, { inventory, localFunctions, log, owed: null });
+    }
   }
 
   let targetedInventory;
