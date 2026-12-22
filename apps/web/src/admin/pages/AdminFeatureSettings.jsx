@@ -133,7 +133,11 @@ export default function AdminFeatureSettings() {
   const call = useAdminApi();
   const { showToast } = useToast();
   const organization = features.events === true;
-  const shownKeys = organization ? KNOWN_FEATURE_KEYS.filter((key) => ORGANIZATION_KEYS.has(key)) : KNOWN_FEATURE_KEYS;
+  // A site with event days is a conference that turned small events on by
+  // mistake. It keeps the switch, because nothing else brings its admin back.
+  const shownKeys = organization
+    ? KNOWN_FEATURE_KEYS.filter((key) => ORGANIZATION_KEYS.has(key) || (key === 'events' && eventConfig?.days?.length > 0))
+    : KNOWN_FEATURE_KEYS;
   const groups = featureGroupsFor(shownKeys);
 
   const [form, setForm] = useState(() => toForm(features));

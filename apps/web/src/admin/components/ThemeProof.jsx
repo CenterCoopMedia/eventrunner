@@ -115,6 +115,7 @@ export const PROOF_PAGES = Object.freeze([
 const ORGANIZATION_PROOF_PAGES = Object.freeze([
   { id: 'home', path: '/', label: 'Home' },
   { id: 'events', path: '/events', label: 'Events' },
+  { id: 'updates', path: '/updates', label: 'Updates', feature: 'updates' },
   { id: 'contact', path: '/contact', label: 'Contact' },
 ]);
 
@@ -726,7 +727,7 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
   // detail needs a session to open. The frame follows the same content, so
   // the list and the picture always agree.
   const shownSessions = stress ? stressContent.scheduleData : realContent.scheduleData;
-  const offeredPages = (realConfig.features?.events === true ? ORGANIZATION_PROOF_PAGES : PROOF_PAGES).filter((page) => proofPath(page, shownSessions));
+  const offeredPages = (realConfig.features?.events === true ? ORGANIZATION_PROOF_PAGES : PROOF_PAGES).filter((page) => proofPath(page, shownSessions) && (!page.feature || realConfig.features[page.feature] === true));
   const page = offeredPages.find((entry) => entry.id === pageId) ?? offeredPages[0];
   const path = proofPath(page, shownSessions);
 
