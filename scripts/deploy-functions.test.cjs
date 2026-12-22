@@ -1279,6 +1279,9 @@ test('a write-quota failure waits one quota window and retries only the failed f
   });
   assert.equal(code, 0);
   assert.deepEqual(calls.map((call) => call.args), [SCOPED_DEPLOY('downloadEventPackage', 'existingHttp'), SCOPED_DEPLOY('downloadEventPackage')]);
+  // A recovery target may already carry the new hash with its invoker policy
+  // or schedule unset, so recovery never skips it as unchanged.
+  assert.deepEqual(calls.map((call) => call.options.skipUnchanged), [true, false]);
   assert.deepEqual(waits, [105_000]);
 });
 

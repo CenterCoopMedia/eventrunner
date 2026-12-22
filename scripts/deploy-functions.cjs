@@ -25,7 +25,7 @@
  * functions' new revisions are ready, and the next batch starts then.
  * Background functions go first, then scheduled and queued work, then the
  * functions people call, so a document a new caller writes is read by new
- * code. Each unforced child keeps the CLI's skip of unchanged functions
+ * code. Each first-attempt batch keeps the CLI's skip of unchanged functions
  * (lib/firebase-skip-unchanged.cjs), so a function that is
  * already current is skipped, and a rerun after a failed batch moves on to
  * the functions not yet done.
@@ -610,7 +610,13 @@ async function deployAttempt({
     for (let index = 0; index < batches.length; index += 1) {
       const batch = batches[index];
       log.log(`deploy-functions: ${kind} ${index + 1}/${batches.length}: ${batch.ids.join(', ')}`);
-      const deployment = await run(firebaseDeployArgs({ projectId, only: batch.selectors.join(',') }), { stdio: 'inherit', skipUnchanged: true });
+      // A recovery target can carry the new hash with its setup unfinished:
+      // the CLI labels a create before it sets the invoker policy or the
+      // schedule. So only the first attempt skips unchanged functions, and a
+      // recovery group updates every function it names, as the CLI does.
+      const deployment = await run(firebaseDeployArgs({ projectId, only: batch.selectors.join(',') }), {
+        stdio: 'inherit', skipUnchanged: !targets,
+      });
       if (failed(deployment)) {
         // Recovery retries the failures this batch's log names and every
         // function in the batches that never started.

@@ -425,7 +425,8 @@ returns when its Functions' new revisions are ready, and the next batch starts t
 blocking triggers go first, then scheduled and task-queue Functions, then HTTP and callable
 Functions, each group by id. Each batch skips its unchanged Functions as a full deploy does:
 the pinned CLI never skips a Function that an `--only` selector names, so
-`scripts/lib/firebase-skip-unchanged.cjs` clears that mark in unforced batch children. A failed
+`scripts/lib/firebase-skip-unchanged.cjs` clears that mark in the first attempt's batches. Recovery groups update every Function they
+name, because a create can carry the new hash before its invoker policy or schedule is set. A failed
 batch stops the later ones and the log lists the Functions done, in the failed batch, and not
 started. A rerun skips the batches that finished, because their Functions are unchanged.
 A deployed Function in the default codebase whose export left the code stops an ordinary deploy

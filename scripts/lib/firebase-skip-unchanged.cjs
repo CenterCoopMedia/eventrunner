@@ -5,7 +5,8 @@
 // so a batch deploy would update every function in it. With this environment
 // variable set, the paced entrypoint clears that mark once the CLI has hashed
 // the wanted functions, and a batch skips an unchanged function exactly as a
-// full `--only functions` deploy does. Forced deploys never set it.
+// full `--only functions` deploy does. Only the first
+// attempt's batches set it; forced deploys and recovery groups never do.
 const SKIP_UNCHANGED_ENV = 'DEPLOY_FUNCTIONS_SKIP_UNCHANGED';
 
 function clearTargetedByOnly(wantBackends, allEndpoints) {
