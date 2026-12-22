@@ -55,10 +55,10 @@ export default function SessionNote({ uid, sessionId, noteId }) {
         onChange={(event) => edit(event.target.value)}
         onBlur={onBlur}
       />
-      {/* The answer is stated, and an error is announced, not painted. */}
+      {/* The answer is stated, and an error is announced, not painted. The empty line holds its height, so the note's read moves no row below. */}
       <p
         role={state === 'error' || state === 'denied' || state === 'unconfirmed' ? 'alert' : 'status'}
-        className="mt-3xs font-data text-caption text-text-secondary"
+        className="mt-3xs min-h-[1lh] font-data text-caption text-text-secondary"
       >
         {STATE_TEXT[state] ?? ''}
       </p>

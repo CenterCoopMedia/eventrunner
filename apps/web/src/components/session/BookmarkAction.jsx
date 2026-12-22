@@ -147,7 +147,8 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
       ) : (
         <>
           <span aria-hidden="true" className="inline-block w-[1em] text-center" data-held-glyph="">{profileLoading ? '\u00a0' : isBookmarked ? '★' : '☆'}</span>
-          {label}
+          {/* The wait is wider than the answer and wrapped the row on a phone, so it is said and "Bookmark" holds the width. */}
+          {profileLoading ? <><span aria-hidden="true">{text('Bookmark', 'Guardar')}</span><span className="sr-only">{label}</span></> : label}
         </>
       )}
     </button>
