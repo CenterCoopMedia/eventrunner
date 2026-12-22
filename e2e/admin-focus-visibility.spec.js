@@ -1,7 +1,7 @@
 /* global document, getComputedStyle, innerHeight */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, APP_BASE_URL, adminDb, endTourAt, ensureUser, signIn } from './helpers.mjs';
 
 const VIEWPORTS = [

@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-11",
+  "title": "Automatic approval for free tickets",
+  "summary": "People with a free or complimentary Stripe ticket also get attendee access as soon as they claim it.",
+  "setup": "Automatic ticket approval must also be on. Anyone who claims a free ticket can then see the attendee list.",
+  "needs": "stripe",
+  "feature": "autoApproveFreeTickets"
+}

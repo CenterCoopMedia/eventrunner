@@ -2,13 +2,13 @@
 // main signed-in pages, at phone and desktop width. A serious or critical
 // finding fails the run. This is the standing check, so a real screen-reader
 // run stays occasional and optional (#1953).
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import { ADMIN_EMAIL, adminDb, endTourAt, signIn } from './helpers.mjs';
 
 const WIDTHS = [390, 1440];
 const PUBLIC_ROUTES = ['/', '/schedule', '/speakers', '/sponsors', '/updates', '/attendees', '/signin', '/tickets', '/ticket/claim', '/tickets/status'];
-const SIGNED_IN_ROUTES = ['/dashboard', '/profile', '/schedule/mine', '/tickets/mine', '/admin/overview', '/admin/pages', '/admin/speakers', '/admin/sessions'];
+const SIGNED_IN_ROUTES = ['/dashboard', '/profile', '/schedule/mine', '/tickets/mine', '/admin/overview', '/admin/whats-new', '/admin/pages', '/admin/speakers', '/admin/sessions'];
 
 /** Serious and critical findings on the page as it stands, one line each. */
 async function blockingFindings(page) {

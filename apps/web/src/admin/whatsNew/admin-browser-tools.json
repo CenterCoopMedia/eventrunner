@@ -1,0 +1,6 @@
+{
+  "date": "2026-08-28",
+  "title": "Admin browser tools",
+  "summary": "Assistant tools in a supported browser can check your event setup while an admin is signed in. They cannot change anything.",
+  "feature": "webmcpAdmin"
+}

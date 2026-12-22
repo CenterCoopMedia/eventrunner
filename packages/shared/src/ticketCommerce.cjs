@@ -132,6 +132,8 @@ function validateTicketCatalog(input) {
     // Lets signed-out visitors see the public ticket types (#2016). Off
     // unless an organizer turns it on.
     showBeforeSignIn: input.showBeforeSignIn ?? false,
+    // Puts the price on sale beside the home page's ticket button (#1739).
+    showHomePrice: input.showHomePrice ?? false,
     currency: typeof input.currency === 'string' ? input.currency.toLowerCase().trim() : '',
     capacity: input.capacity,
     maxPerOrder: input.maxPerOrder ?? MAX_ORDER_SEATS,
@@ -146,7 +148,7 @@ function validateTicketCatalog(input) {
   };
   if (input.schemaVersion !== undefined && input.schemaVersion !== 1) problem('schemaVersion', 'Unsupported catalog version.');
   if (!integer(value.revision, 0, Number.MAX_SAFE_INTEGER)) problem('revision', 'Revision must be a nonnegative integer.');
-  for (const field of ['published', 'salesPaused', 'commercialTermsConfirmed', 'showBeforeSignIn']) {
+  for (const field of ['published', 'salesPaused', 'commercialTermsConfirmed', 'showBeforeSignIn', 'showHomePrice']) {
     if (typeof value[field] !== 'boolean') problem(field, 'Use true or false.');
   }
   if (!Object.hasOwn(CURRENCY_EXPONENTS, value.currency)) problem('currency', 'Choose USD, CAD, EUR, GBP, AUD, or NZD.');
@@ -181,6 +183,8 @@ function validateTicketCatalog(input) {
         name: text(source.name, 120, true),
         description: text(source.description, 1000),
         unitAmount: source.unitAmount,
+        // Shown struck out beside the price. Nothing that charges reads it.
+        regularAmount: source.regularAmount ?? null,
         capacity: source.capacity,
         active: source.active ?? true,
         visibility: source.visibility ?? 'public',
@@ -195,6 +199,7 @@ function validateTicketCatalog(input) {
       if (!type.name) problem(`${path}name`, 'A ticket name of at most 120 characters is required.');
       if (type.description === null) problem(`${path}description`, 'Use text of at most 1,000 characters.');
       if (!integer(type.unitAmount, 0, MAX_AMOUNT)) problem(`${path}unitAmount`, 'Use an integer price in minor currency units. Zero is free.');
+      if (type.regularAmount !== null && !integer(type.regularAmount, type.unitAmount + 1, MAX_AMOUNT)) problem(`${path}regularAmount`, 'The regular price must be higher than the price. Leave it empty for none.');
       if (!integer(type.capacity, 1, MAX_CAPACITY)) problem(`${path}capacity`, 'Use a positive ticket capacity.');
       if (typeof type.active !== 'boolean') problem(`${path}active`, 'Use true or false.');
       if (!['public', 'hidden'].includes(type.visibility)) problem(`${path}visibility`, 'Choose public or hidden.');

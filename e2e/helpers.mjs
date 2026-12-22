@@ -46,14 +46,6 @@ export function adminDb() {
   return getFirestore(adminApp());
 }
 
-// A page that closes may not release its edit hold before the next spec opens
-// the record, and holds do not expire, so a spec removes the holds it opened
-// or needs free. Keys are hold keys, for example 'reminder_schedules/speakers'.
-export async function clearEditHolds(keys) {
-  const holds = adminDb().collection('edit_holds');
-  await Promise.all(keys.map((key) => holds.doc(key.replace('/', '__')).delete()));
-}
-
 export function adminAuth() {
   return getAuth(adminApp());
 }

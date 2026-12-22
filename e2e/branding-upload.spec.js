@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import path from 'node:path';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, FUNCTIONS_ORIGIN, signIn } from './helpers.mjs';
 

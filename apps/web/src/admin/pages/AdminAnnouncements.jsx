@@ -29,8 +29,9 @@ import AdminPageHeader, {
 import AnnouncementEmailComposer from '../components/AnnouncementEmailComposer.jsx';
 import '../communicationsWorkspace.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
-import { DELETED_EDIT_NOTICE, EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { DELETED_EDIT_NOTICE, EditConflictNotice, openedValues, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
+import SavedUndo from '../savedUndo.jsx';
 import { timeRangeError } from '../timeRangeError.js';
 import AdminIconControl from '../components/AdminIconControl.jsx';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
@@ -121,6 +122,8 @@ export default function AdminAnnouncements() {
   const endRef = useRef(null);
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [outcome, setOutcome] = useState(null);
+  const saveCount = useRef(0);
   const [channel, setChannel] = useState('banners');
   const channelRefs = useRef({});
   const formRef = useRef(null);
@@ -181,6 +184,7 @@ export default function AdminAnnouncements() {
   }
 
   function startEdit(row) {
+    setOutcome(null);
     setEditingId(row.id);
     loadForm(formOf(row));
     edit.adopt(announcementOf(row));
@@ -215,9 +219,10 @@ export default function AdminAnnouncements() {
     }
     if (!beginSave(true)) return;
     setError(null);
+    setOutcome(null);
     try {
       const hasLink = form.linkUrl.trim() !== '' || form.linkLabel.trim() !== '';
-      await call('saveAnnouncement', {
+      const { id, saved, replaced } = await call('saveAnnouncement', {
         ...(saveId ? { id: saveId } : {}),
         announcement: {
           message: form.message,
@@ -228,7 +233,22 @@ export default function AdminAnnouncements() {
         },
         ...(saveId ? { expected: edit.expected(SAVED_KEYS) } : {}),
       });
-      showToast(saveId ? 'Announcement saved.' : 'Announcement created.');
+      const message = saveId ? 'Announcement saved.' : 'Announcement created.';
+      saveCount.current += 1;
+      setOutcome({
+        key: saveCount.current,
+        message,
+        ...(saveId ? {
+          undone: 'Undone. The announcement is back to how it was before your change.',
+          undo: replaced
+            ? () => call('saveAnnouncement', { id, announcement: replaced, expected: saved, undo: true })
+            : undefined,
+        } : {
+          undone: 'Undone. The announcement is off the site.',
+          undo: () => call('deleteAnnouncement', { id, expected: saved }),
+        }),
+      });
+      showToast(message, { announce: false });
       cancelEdit();
     } catch (err) {
       if (edit.capture(err)) return;
@@ -239,10 +259,12 @@ export default function AdminAnnouncements() {
     }
   }
 
-  async function remove(id) {
+  async function remove(row) {
+    const { id } = row;
     setDeletingId(id);
+    setOutcome(null);
     try {
-      await call('deleteAnnouncement', { id });
+      await call('deleteAnnouncement', { id, expected: openedValues(announcementOf(row), SAVED_KEYS) });
       showToast('Announcement removed.');
       if (editingId === id) cancelEdit();
     } catch (err) {
@@ -378,6 +400,7 @@ export default function AdminAnnouncements() {
                 <button type="button" data-hold-exit className={secondaryButtonClass} disabled={saving} onClick={cancelEdit}>Cancel</button>
               ) : null}
             </div>
+            {outcome ? <SavedUndo key={outcome.key} message={outcome.message} undo={outcome.undo} undone={outcome.undone} /> : null}
           </form>
           </EditHold>
         </Panel>
@@ -418,7 +441,7 @@ export default function AdminAnnouncements() {
                         disabled={saving || deletingId === row.id}
                         consequence="The announcement disappears from the public site."
                         permanence="This cannot be undone."
-                        onConfirm={() => remove(row.id)}
+                        onConfirm={() => remove(row)}
                       />
                     </div>
                   </div>

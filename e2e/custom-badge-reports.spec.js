@@ -8,7 +8,7 @@
 // (issue #1080) names the badge and keeps the other edits. All
 // identities and labels here are fictional emulator data; no email is sent.
 import fs from 'node:fs/promises';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   ADMIN_EMAIL, APP_BASE_URL, PROJECT_ID, adminAuth, adminDb, callFunction, endTourAt, ensureUser, idTokenFor, signIn,
 } from './helpers.mjs';

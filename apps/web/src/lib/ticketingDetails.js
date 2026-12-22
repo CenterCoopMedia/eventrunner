@@ -1,21 +1,6 @@
 import { eventStorageKey } from './eventBrowserState.js';
 import { TICKETING_ID_RE } from './ticketingCommerce.js';
 
-/** Currency units follow the currency, including zero- and three-decimal currencies. */
-export function currencyDigits(currency) {
-  try {
-    return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits;
-  } catch { return 2; }
-}
-
-export function formatTicketMoney(amount, currency) {
-  if (!Number.isSafeInteger(amount) || !currency) return 'Not available';
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() })
-      .format(amount / (10 ** currencyDigits(currency)));
-  } catch { return `${amount} ${currency}`; }
-}
-
 export function formatTicketTime(value, timezone = 'UTC') {
   if (!value) return 'No deadline';
   const parsed = new Date(typeof value === 'object' && value.seconds ? value.seconds * 1000 : value);

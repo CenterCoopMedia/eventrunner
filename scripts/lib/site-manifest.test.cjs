@@ -709,3 +709,17 @@ test('site artifacts refuse legacy pitch page collisions before deployment', () 
   }
   assert.doesNotThrow(() => buildSiteArtifacts({ publicUrl: PUBLIC_URL, pages: [...PAGES, page({ path: '/pitching' })], features: FEATURES }));
 });
+
+test('small event pages join the sitemap only with the events feature on', () => {
+  const events = [
+    { id: 'webinar', visible: true, cancelled: false, linkUrl: null },
+    { id: 'cancelled', visible: true, cancelled: true, linkUrl: null },
+    { id: 'elsewhere', visible: true, cancelled: false, linkUrl: 'https://example.com/e/1' },
+    { id: 'hidden', visible: false, cancelled: false, linkUrl: null },
+  ];
+  const sitemap = (features, extra) => buildSitemapXml({ publicUrl: PUBLIC_URL, pages: PAGES, features, ...extra });
+  assert.equal(sitemap(FEATURES, { events }), sitemap(FEATURES, {}));
+  const on = sitemap({ ...FEATURES, events: true }, { events });
+  assert.deepEqual([...on.matchAll(/<loc>[^<]*(\/events[^<]*)<\/loc>/g)].map(([, path]) => path), ['/events', '/events/webinar']);
+  assert.ok(!sitemap({ ...FEATURES, events: true }, { events, comingSoon: true }).includes('/events'));
+});

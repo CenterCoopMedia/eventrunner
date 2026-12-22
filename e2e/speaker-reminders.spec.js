@@ -12,7 +12,7 @@
 // the session, its draft, the reminder record and the staff grant are
 // removed at the end.
 import fs from 'node:fs';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { MAIL_FILE, adminDb, mailFileSize, signIn } from './helpers.mjs';
 
 const STAFF_EMAIL = 'e2e-reminders-staff@example.test';

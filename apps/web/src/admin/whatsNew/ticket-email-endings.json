@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-11",
+  "title": "Limit a ticket type by email address",
+  "summary": "With Stripe ticket sales, a ticket type can accept only certain email endings, such as .edu for a student ticket.",
+  "to": "ticketing"
+}

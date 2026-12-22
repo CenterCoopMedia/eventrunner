@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-21",
+  "title": "Speaker accounts without an invitation link",
+  "summary": "A published or accepted speaker signs in with the email address on their speaker record and reaches their dashboard. The Speakers list shows who has no account yet.",
+  "to": "speakers"
+}

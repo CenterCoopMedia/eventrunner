@@ -356,7 +356,7 @@ body:has(dialog:modal) .admin-tour {
 }
 .admin-feature-card[data-enabled='true'] { background: rgb(var(--admin-action-soft-rgb)); border-inline-start: 4px solid rgb(var(--admin-action-rgb)); }
 .admin-feature-card__label { display: flex; align-items: flex-start; gap: var(--space-sm); min-height: var(--admin-control-height); padding: var(--space-md); cursor: pointer; }
-.admin-feature-card__label > input { flex-shrink: 0; margin-top: var(--space-3xs); }
+.admin-feature-card__label > input { flex-shrink: 0; margin-top: var(--space-3xs); scroll-margin-top: 8rem; }
 .admin-feature-card__content { min-width: 0; flex: 1; }
 .admin-feature-card__heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs); }
 .admin-feature-card__title { font-size: var(--admin-text-base); font-weight: 700; }
@@ -438,6 +438,21 @@ body:has(dialog:modal) .admin-tour {
   border-inline-start-color: rgb(var(--admin-nav-active-marker-rgb));
   background: rgb(var(--admin-rail-current-rgb)); color: rgb(var(--admin-rail-ink-rgb));
 }
+/* The word "New" beside What's new. In a corner it lies over its control and
+   takes no room, so it moves nothing when it comes or goes. */
+.admin-unread-mark {
+  flex: none; margin-inline-start: auto; padding-inline: 0.3rem;
+  border-radius: var(--admin-radius-small);
+  background: rgb(var(--admin-ground-proof-rgb)); color: rgb(var(--admin-ink-rgb));
+  font-size: var(--admin-text-xs); font-weight: 700; line-height: 1.3;
+}
+.admin-unread-mark[data-corner] {
+  position: absolute; inset-block-start: 0.125rem; inset-inline-end: 0.125rem; pointer-events: none;
+}
+/* The narrow rail has no free corner, so the word stands in the icon's place. */
+.admin-collapsed-docket .admin-unread-mark { inset: 0; margin: auto; block-size: fit-content; inline-size: fit-content; }
+.admin-collapsed-docket span:has(> .admin-unread-mark) svg { visibility: hidden; }
+@media (forced-colors: active) { .admin-unread-mark { border: 1px solid CanvasText; } }
 .admin-docket-flyout {
   position: fixed; z-index: 50; width: 18rem; max-width: calc(100% - 6rem);
   max-height: calc(100dvh - 1rem); overflow-y: auto; overscroll-behavior: contain;

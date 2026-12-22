@@ -77,7 +77,7 @@ const FLAGS = ['dist', 'generated', 'public-url', 'storage-bucket', 'help'];
  * server, never in a client production build, and it is not a page anybody
  * should reach from a search result.
  *
- * A sitemap is built from cmsPages, sessions, speakers, sponsors, and updates, so no
+ * A sitemap is built from cmsPages, sessions, speakers, sponsors, updates, and small events, so no
  * ordinary change can put this path in one. That is exactly why the check
  * belongs here: the day a route table starts feeding the sitemap, this
  * fails instead of quietly publishing a review surface.
@@ -193,7 +193,7 @@ async function importGenerated(dir, file) {
  * @param {{ generatedDir: string, importModule?: typeof importGenerated }} args
  * @returns {Promise<{ event: object, features: object, theme: object,
  *                     pages: object[], sessions: object[], speakers: object[], organizations: object[],
- *                     updates: object[], blocks: object[], snapshotGeneratedAt: string|null }>}
+ *                     updates: object[], events: object[], blocks: object[], snapshotGeneratedAt: string|null }>}
  */
 async function readGeneratedSnapshot({ generatedDir, importModule = importGenerated }) {
   const [eventConfigMod, pagesMod, scheduleMod, speakersMod, organizationsMod, updatesMod] = await Promise.all([
@@ -205,6 +205,9 @@ async function readGeneratedSnapshot({ generatedDir, importModule = importGenera
     importModule(generatedDir, 'updatesData.js'),
   ]);
   const event = eventConfigMod.eventConfig || {};
+  // The generator writes this file only for a site that has small events on.
+  const events = eventConfigMod.features?.events === true
+    ? (await importModule(generatedDir, 'eventsData.js')).eventsData : [];
   const siteContent = contentLanguages(event).available.includes('es')
     ? (await importModule(generatedDir, 'siteContent.js')).siteContent : null;
   return {
@@ -217,6 +220,7 @@ async function readGeneratedSnapshot({ generatedDir, importModule = importGenera
     organizations: organizationsMod.organizationsData || [],
     blocks: Object.values(siteContent ?? {}),
     updates: updatesMod.updatesData,
+    events,
     snapshotGeneratedAt: updatesMod.snapshotGeneratedAt,
     comingSoon: eventConfigMod.launch?.comingSoon === true,
   };

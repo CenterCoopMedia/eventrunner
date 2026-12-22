@@ -9,6 +9,7 @@ import EmptyState from '../components/EmptyState.jsx';
 import SystemPage from '../components/SystemPage.jsx';
 import CtaBlock from '../components/blocks/CtaBlock.jsx';
 import { TICKET_ROW_ALIGN_CLASSES, secondaryActionClass } from '../components/controlClasses.js';
+import { useHomePhase } from '../lib/useHomePhase.js';
 import { usePitchCallOpen } from '../lib/usePitchCallOpen.js';
 import EventCountdown, { countdownDraws } from '../components/EventCountdown.jsx';
 import InfoCards, { groupIntoCards } from '../components/InfoCards.jsx';
@@ -22,6 +23,7 @@ import LiveUpdatesCard from '../components/LiveUpdatesCard.jsx';
 import {
   RegistrationLink, useRegistrationLink,
 } from '../components/RegistrationAction.jsx';
+import TicketPrice from '../components/TicketPrice.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import { sectionNaming } from '../components/sectionNaming.jsx';
 import SectionEditLink from '../components/SectionEditLink.jsx';
@@ -151,6 +153,7 @@ export default function Home() {
   const { pages, getPage, getSectionBlocks, getBlock, source, contentSource, pageHasTimelineBlock } = useContent();
   const registrationAction = useRegistrationLink();
   const pitchOpen = usePitchCallOpen();
+  const homePhase = useHomePhase();
 
   const page = getPage('home') ?? getPage('/');
   const title = getBlock('hero', 'title');
@@ -184,6 +187,7 @@ export default function Home() {
   // public, is not drawn, and is not counted either, so a lead whose only
   // action leads there draws no empty action row (lib/linkTargets.js).
   const heroCtas = withoutSwitchedOffLinks(heroBlocks, features, pages).filter((block) => block.blockType === 'cta');
+  const [phaseCta] = withoutSwitchedOffLinks(homePhase?.cta ? [homePhase.cta] : [], features, pages);
   // Every hero text block the editor accepts is drawn (#1571): the title as
   // the heading, then the subtitle, then any other text in the editor's order.
   const heroTexts = [
@@ -351,12 +355,15 @@ export default function Home() {
           accentOwnLine={theme?.headlineAccentOwnLine}
           scrollCueTarget="home-content"
         >
+          {homePhase ? <p className="mt-md text-body font-semibold text-text-primary text-pretty">{homePhase.line}</p> : null}
           {heroTexts.map((block) => (
             <p key={`${block.section}__${block.field}`} lang={block.publicLanguage} className="mt-sm text-body text-text-secondary text-pretty">{block.value}</p>
           ))}
-          {registrationAction || heroCtas.length || pitchOpen ? (
+          {phaseCta || registrationAction || heroCtas.length || pitchOpen ? (
             <div className={`no-print mt-lg flex flex-wrap gap-sm ${TICKET_ROW_ALIGN_CLASSES[registrationAction?.button?.align] ?? ''}`.trimEnd()}>
+              {phaseCta ? <CtaBlock block={phaseCta} /> : null}
               <RegistrationLink action={registrationAction} placement="lead" />
+              <TicketPrice action={registrationAction} />
               {heroCtas.map((block) => <CtaBlock key={`${block.section}__${block.field}`} block={block} />)}
               {pitchOpen ? <Link to="/pitch" className={secondaryActionClass}>{text('Pitch a session', 'Proponer una sesión')}</Link> : null}
             </div>

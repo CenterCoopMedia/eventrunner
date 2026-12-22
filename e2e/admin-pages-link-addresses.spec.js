@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, signIn } from './helpers.mjs';
 import { expectPageFits, expectTextFits, setReflowProfile } from './reflow.mjs';
 

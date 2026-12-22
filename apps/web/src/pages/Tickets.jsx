@@ -44,9 +44,9 @@ import { subscribeRegistrationForm } from '../lib/registrationFormSource.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
 import {
-  forgetCheckoutAttempt, formatTicketMoney, formatTicketTime, newTicketingRequestId, readCheckoutAttempt,
-  rememberCheckoutAttempt, safeCheckoutUrl,
+  forgetCheckoutAttempt, formatTicketTime, newTicketingRequestId, readCheckoutAttempt, rememberCheckoutAttempt, safeCheckoutUrl,
 } from '../lib/ticketingDetails.js';
+import { formatTicketMoney } from '../lib/ticketMoney.js';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
 import { emailEndingsText, emailMatchesEndings } from 'shared/ticketCommerce';
 

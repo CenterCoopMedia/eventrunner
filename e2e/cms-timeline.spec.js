@@ -14,7 +14,7 @@
 // (`data-content-source="snapshot"`). A mutation observer installed before
 // the page loads records that commit, so nothing that arrives later, a
 // listener result or a chunk, can satisfy the check.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import seed from '../scripts/lib/seed.cjs';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
 

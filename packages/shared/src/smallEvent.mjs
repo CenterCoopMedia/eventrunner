@@ -1,9 +1,16 @@
 export {
   SMALL_EVENTS_COLLECTION,
+  EVENTS_PATH,
   SMALL_EVENT_FIELDS,
   SMALL_EVENT_LIMITS,
   EVENT_FORMATS,
   smallEventSlugError,
   validateSmallEventFields,
   smallEventPublishErrors,
+  isEventsPath,
+  hasEventPage,
+  readText,
+  readImage,
+  readUrl,
+  readLinks,
 } from './smallEvent.cjs';

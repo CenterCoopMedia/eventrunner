@@ -1,0 +1,32 @@
+/* AdminWhatsNew.jsx: one ruled list. The state and the action stand in one
+   column at the end of each row, and under the text on a phone. */
+.admin-whats-new {
+  border: 1px solid rgb(var(--admin-rule-hairline-rgb));
+  border-radius: var(--admin-radius);
+  background: rgb(var(--admin-ground-raised-rgb));
+}
+.admin-whats-new > li {
+  display: grid; gap: var(--space-xs) var(--space-lg);
+  padding: var(--space-md);
+}
+.admin-whats-new > li + li { border-block-start: 1px solid rgb(var(--admin-rule-hairline-rgb)); }
+.admin-whats-new__text { display: grid; gap: var(--space-2xs); min-width: 0; }
+.admin-whats-new__text h2 { font-size: var(--admin-text-base); font-weight: 700; }
+.admin-whats-new__text p { font-size: var(--admin-text-sm); }
+.admin-whats-new__text time, .admin-whats-new__act p {
+  color: rgb(var(--admin-ink-secondary-rgb)); font-size: var(--admin-text-sm);
+}
+/* The row keeps one control's height, whatever stands in it. */
+.admin-whats-new__act {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm);
+  min-height: var(--admin-control-height);
+}
+/* A link's own padding must not set it in from the text above it. */
+.admin-whats-new__act > a:first-child { margin-inline-start: calc(-1 * var(--space-2xs)); }
+/* Wide enough for either word, so the live answer moves nothing. */
+.admin-whats-new__state { min-inline-size: 2.75rem; justify-content: center; }
+@media (min-width: 960px) {
+  .admin-whats-new > li { grid-template-columns: minmax(0, 1fr) 17rem; }
+  /* The control's height is centred on the title's line. */
+  .admin-whats-new__act { align-self: start; margin-block-start: -0.375rem; }
+}

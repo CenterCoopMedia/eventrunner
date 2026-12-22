@@ -2,7 +2,7 @@
 // captured-mail file the console email provider appends to (see
 // e2e/helpers.mjs) → verify → signed-in state, driven through the real
 // Login page end to end.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { mailFileSize, waitForOtpCode } from './helpers.mjs';
 
 test.describe.serial('OTP sign-in', () => {

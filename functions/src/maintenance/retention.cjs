@@ -140,6 +140,7 @@ const COLLECTIONS = Object.freeze({
   change_request_settings: stays(STAFF_ONLY),
   session_pitch_settings: stays(STAFF_ONLY),
   reminder_schedules: stays(STAFF_ONLY),
+  event_private: stays('Meeting links and joining notes for small events. Staff only.'),
   ticket_catalog: stays(STAFF_ONLY),
   ticket_promo_codes: stays(STAFF_ONLY),
 

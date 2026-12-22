@@ -26,6 +26,12 @@ The first time you open the admin panel, a short tour opens above the page. It h
 
 To take the tour again, select **Take the tour** at the foot of the rail. The browser remembers that you ended the tour, for your account only. A different browser, or another account in the same browser, shows the tour once more.
 
+## What's new: Features you can turn on
+
+Open **What's new**, under **Set up your event** in the menu. It lists the features and changes in your site's version of Event Runner, newest first. A **New** mark shows in the menu when the list has entries that you have not opened. The mark goes away when you open the page. It is kept for your account in the browser that you use, so you can see it once more on another device.
+
+Each feature says **On** or **Off** for this site. **Open the switch** goes to that switch in **Features**. Staff cannot change features, so they see **Ask an operator to turn this on**. An entry with no switch links to the page where you use it. Select **Off on this site** to see each feature that is off and that you can turn on, older ones included. That view leaves out Google Calendar sync, which our team sets up with you, and the free ticket setting on a site that does not sell tickets through Stripe.
+
 ## Who can do what: Operator and staff
 
 An admin account holds one of two tiers. The rail shows the tier under your address, and it shows only the sections your tier can open. A link you type or follow to a section outside your tier meets a refusal, not the page. The server and the database rules refuse the same requests, so the tier is not only a matter of what the rail shows.
@@ -621,6 +627,8 @@ The **Stripe sales** panel identifies **Test mode** or **Live payments**, the pu
 
 Keep **Ticket sales** off while configuring. Check **Commercial terms are approved for this event** only after the organizer approves the merchant, refund/support policy, tax treatment, and absorbed processing fees. Turn on **Publish tickets** and select **Save** after readiness is complete. **Reopen sales** and **Pause sales** show a confirmation and require a reason. Pausing stops new purchases while existing payments and tickets continue to reconcile. **Show public tickets before sign-in** is off by default. When it is on, visitors who are not signed in see each public, active ticket type's name, price, eligibility and availability on `/tickets`, and still sign in to buy. Hidden and inactive types are never sent to the page.
 
+**Show the price on the home page** is off by default. When it is on, the home page shows the name and price of one ticket beside the ticket button: the cheapest paid public ticket on sale that has no email-ending rule. When an early-bird sale ends, the next price on sale takes its place. A ticket type can also have a **Regular price**. The home page shows it struck out beside the price. It must be higher than the price, and it never changes what a buyer pays. Enter a price that you really charge outside the offer, and leave the field empty for no struck-out price.
+
 ### Orders, admission, and support
 
 **Orders** searches purchaser email or order reference and filters by **Payment state** and **Refund state**. Open the order reference for **Order details**. **Admission tickets** searches attendee email or ticket code and filters by ticket type, admission, claim, and check-in state. **Load more orders** and **Load more tickets** continue the current submitted search.
@@ -864,6 +872,8 @@ The page has two parts: site banners and announcement email.
 
 Create, edit, and remove the ruled message bands shown across the public site. Choose **Notice** or **Urgent**, then set the start and end time. You can add one absolute `http` or `https` link and its visible label. A save is live immediately. The site shows the announcement only during that window, and a visitor who dismisses it does not see that same record again in that browser.
 
+**Undo.** After a save, select **Undo** under the form. A new banner leaves the site, and an edited banner goes back to its earlier text, times and link. If someone else changed the banner after your save, Undo changes nothing and says so. **Undo** stays until you save, edit or remove another banner, or leave the page.
+
 ### Announcement email
 
 Staff and operators can email one announcement to an audience. A banner and an email are separate: Sending an email does not change the site, and saving a banner sends no email.
@@ -924,7 +934,9 @@ Each entry has these fields:
 
 The list shows each entry's audience and category beside its time. Every save writes an `admin_logs` row with your address, the audience, and the audience the entry had before, so a change that shows an entry to more people can be traced. A delete writes a row too.
 
-**Entries from before audiences.** An entry saved before the audience field existed has no audience. The database shows it to admins only, so it is gone from the public card. The list marks it **Admins only, no audience set**, and a notice above the form counts these entries. Select **Edit**: the form opens on **Everyone, signed in or not**, which is what the entry meant when you wrote it. Choose the audience and save.
+**Entries from before audiences.** An entry saved before the audience field existed has no audience. The database shows it to admins only, so it is gone from the public card. The list marks it **Admins only, no audience set**, and a notice above the form counts these entries. Select **Edit**: the form opens on **Everyone, signed in or not**, which is what the entry meant when you wrote it. Choose the audience and save. That first save has no **Undo**, because an entry cannot go back to having no audience.
+
+**Undo.** After a post or a save, select **Undo** under the form. A new entry leaves the site, and an edited entry goes back to how it was. If someone else changed the entry after your save, Undo changes nothing and says so. **Undo** stays until you save, edit or remove another entry, or leave the page.
 
 **Key dates.** The card also lists the event's key dates: the milestones under Settings → Event settings, in **Milestones and the registration goal**. They are in date order, and two milestones on the same date are in name order. Each shows its name and its date, with the year. The key dates show when the feed is empty too. With no entries and no milestones, the card is not shown. The card shows only while **Live updates** is on under Features.
 
@@ -1082,7 +1094,17 @@ The **Stripe** ticket button stays hidden until an operator publishes the catalo
 
 **Past days become back issues.** When a day ends, its page keeps every word and quietens: The colour drops out, the day head says "Back issue", and the controls that act on a live event — bookmarking, reactions, adding to a calendar — go away. Nothing is hidden, and every link still works. Setting an **archive date** for the whole event does the same thing to every day at once.
 
-**The home page counts down on its own.** Before the first day starts, the home page shows a live countdown to that moment, reading the dates and timezone set here. Once the first day begins, the countdown stops and the page states that the event is running, checking about once a minute so it moves on to stating the event has ended on its own once the last day is over — a reader does not have to reload the page for that. Setting the **archive date** states the same "event has ended" line; nothing looks different to a reader. Nothing to configure: the page always reads the same dates, timezone, and archive date this section sets.
+**The home page counts down on its own.** Before the first day starts, the home page shows a live countdown to that moment, reading the dates and timezone set here. Once the first day begins, the countdown stops and the page states that the event is running, checking about once a minute so it moves on to stating the event has ended on its own once the last day is over — a reader does not have to reload the page for that. Setting the **archive date** states the same "event has ended" line; nothing looks different to a reader. The page always reads the same dates, timezone, and archive date this section sets.
+
+**Point the countdown at a deadline.** Under **Home page**, give **Countdown deadline** a name, such as "Early-bird price ends", and a date and time. Until then the home page counts down to it under that name. Once it passes, the page counts down to the event's start again by itself. Use a real deadline: the countdown does not change ticket sales, so set the same moment as the sales end in [Ticketing](#ticketing) or the registration close it names, and change both together. Leave both fields empty to count down to the event only.
+
+**The home page during and after the event.** The **During and after the event** panel, also under **Home page**, adds to the top of the home page, and each part appears by itself from the event dates. Every field starts empty, and an empty field changes nothing.
+
+- **Watch live link.** From the start of the first day to the end of the last day, the page says "Happening now" and shows a **Watch live** button.
+- **Recap or recordings link.** After the last day, the page says "Thank you for joining us" and shows this link where the register button was. **Recap button text** changes its words from "See the recap".
+- **Next event dates.** After the last day, these dates follow the thank-you, exactly as you write them.
+
+Both links take a page on this site, such as `/recap`, or an `https://` address. A link to a page on this site shows only while that page is public.
 
 **Printing.** Print any schedule page and you get the handout: Every day of the event, every session and every stop under it, tracks named by letter and name, no buttons. You do not have to prepare anything for it, and you get the light edition even if you print from a dark screen.
 
@@ -1211,6 +1233,8 @@ While the switch is on, visitors reach the light version in two ways. The page l
 Google Calendar sync requires Public schedule, Session bookmarks and Calendar export (.ics); keep it off until the operator signs the [Calendar onboarding checklist](CLIENT_ONBOARDING.md#6-optional-google-calendar-sync-configfeaturescalendarsync).
 
 New sites start with attendee badges, live updates, and change requests on. These features need no provider setup. Custom badges start off; see [Settings → Badges](#settings-badges). Explicit setup choices and stored settings on existing sites stay unchanged. Written updates keep their existing default.
+
+**Small events** is off on every site. Keep it off for now, because the public event pages are not ready. While it is off, `/events` is an ordinary page address. The switch does not turn on while the site has a page, live or draft, at `/events` or below it: change that page's address and publish it first.
 
 While **Custom badges** is on and Event settings holds neither a code of conduct email nor a support email, the Features page shows a warning: attendee profiles then show no address for badge reports. Add either address in Event settings. The in-app **Report** control works without one.
 

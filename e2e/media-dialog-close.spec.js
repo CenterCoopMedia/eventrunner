@@ -1,6 +1,6 @@
 // Issue #452. The shared media dialog close control stays an X with a
 // stable hit area when the heading is long and the viewport is narrow.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ADMIN_EMAIL, adminDb, signIn } from './helpers.mjs';

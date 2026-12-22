@@ -5,7 +5,7 @@
 // signed-in reader must get 0 such frames; a signed-out reader still gets
 // the sign-in prompt once auth answers.
 /* global window, document, requestAnimationFrame */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { signIn } from './helpers.mjs';
 
 const EMAIL = 'e2e-auth-restore@example.test';

@@ -17,7 +17,7 @@
 //
 // config/features is restored and the new block deleted when the file is
 // done, because later specs read the flags and the home page.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
 
 const LABEL = 'Explore the program';

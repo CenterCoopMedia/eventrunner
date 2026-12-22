@@ -329,6 +329,21 @@ describe('AdminAnnouncements', () => {
     expect(call).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Remove this announcement' }));
     await act(async () => Promise.resolve());
-    expect(call).toHaveBeenCalledWith('deleteAnnouncement', { id: 'a1' });
+    expect(call).toHaveBeenCalledWith('deleteAnnouncement', { id: 'a1', expected: expect.objectContaining({ message: 'Remove me' }) });
+  });
+
+  it('undoes an edited banner with the values the server stored', async () => {
+    renderPage();
+    const row = { id: 'a1', message: 'Before', level: 'info', startsAt: '2026-10-02T13:00:00.000Z', endsAt: '2026-10-02T15:00:00.000Z', link: null };
+    const { id, ...replaced } = row;
+    const saved = { ...replaced, message: 'After' };
+    call.mockResolvedValue({ id, saved, replaced });
+    act(() => report([row]));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText(/^Message/), { target: { value: 'After' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Undone. The announcement is back to how it was before your change.')).toBeInTheDocument();
+    expect(call).toHaveBeenLastCalledWith('saveAnnouncement', { id, announcement: replaced, expected: saved, undo: true });
   });
 });

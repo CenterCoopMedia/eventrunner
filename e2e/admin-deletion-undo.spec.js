@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, endTourAt, signIn } from './helpers.mjs';
 
 const store = createRequire(import.meta.url)('../functions/src/cms/store.cjs');

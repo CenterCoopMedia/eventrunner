@@ -2,7 +2,7 @@
 // delayed HTTP outcomes. All external requests are blocked by the fixture.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { expect } from '@playwright/test';
+import { expect } from './fixtures.mjs';
 import { settingsTag, test } from './browser-text-settings.mjs';
 import { expectControlFits, expectPageFits, expectTextFits } from './reflow.mjs';
 

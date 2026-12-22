@@ -6,4 +6,5 @@ export {
   computeEntitlement,
   hasAttendeeAccess,
   resolveRegistrationAction,
+  homeTicketPrice,
 } from './registration.cjs';

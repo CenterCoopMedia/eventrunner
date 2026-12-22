@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "title": "Attendee feed",
+  "summary": "Approved attendees and speakers post and reply in a private feed on the Attendees page. Staff can remove a post at any time.",
+  "setup": "Attendee directory must also be on. Choose the staff who will check Feed moderation during the event.",
+  "feature": "socialFeed"
+}

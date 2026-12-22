@@ -275,6 +275,22 @@ export function resolveEventStart(eventConfig) {
 }
 
 /**
+ * The deadline an organizer pointed the countdown at (config/event
+ * homePage.deadline, issue #1739), or null once it has passed, so the
+ * countdown goes back to the event's own start.
+ *
+ * @param {object} eventConfig
+ * @param {Date} now
+ * @returns {{ label: string, at: Date } | null}
+ */
+export function openDeadline(eventConfig, now) {
+  const { label, at } = eventConfig?.homePage?.deadline ?? {};
+  if (typeof label !== 'string' || !label.trim() || typeof at !== 'string') return null;
+  const instant = new Date(at);
+  return instant > now ? { label, at: instant } : null;
+}
+
+/**
  * Split a duration in milliseconds into days/hours/minutes/seconds for a
  * countdown display. Negative input clamps to zero throughout rather than
  * counting down past the target — a caller ticking on a timer can render

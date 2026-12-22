@@ -1,6 +1,6 @@
 // Issues #543 and #207: the private reply inbox against the real Auth,
 // Firestore and Functions emulators. All people and content are synthetic.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { mkdir } from 'node:fs/promises';
 import {
   PROJECT_ID, adminDb, callFunction, ensureUser, idTokenFor, signIn,

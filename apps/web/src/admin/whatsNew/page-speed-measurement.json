@@ -1,0 +1,6 @@
+{
+  "date": "2026-11-12",
+  "title": "Page speed measurement",
+  "summary": "Event Runner measures how fast your pages load for a small sample of visits, without recording who the visitors are.",
+  "feature": "coreWebVitals"
+}

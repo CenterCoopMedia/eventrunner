@@ -93,6 +93,7 @@ import {
   writeRailCollapsed,
 } from './layoutPreference.js';
 import { markTourDone, readTourDone } from './tourState.js';
+import { hasUnreadWhatsNew } from './whatsNewSeen.js';
 import { DeletionUndoProvider } from './deletionUndo.jsx';
 import { observeSize } from '../lib/observeSize.js';
 import { warmAdminSection } from './adminWarmup.js';
@@ -153,6 +154,7 @@ export const DOCKET = Object.freeze([
       // The launch checklist (ADR 0007). Staff read it; the steps that
       // need an operator say so on the page.
       { to: 'setup', label: 'Set up your event', tier: 'staff' },
+      { to: 'whats-new', label: 'What’s new', tier: 'staff' },
     ],
   },
   {
@@ -400,8 +402,24 @@ const railButtonClass =
   'border-admin-rail-rule px-sm py-2xs text-admin-sm font-semibold text-admin-rail-ink ' +
   'hover:bg-admin-rail-ground-hover';
 
+const UNREAD_ID = 'admin-whats-new-unread';
+
+/**
+ * The word beside What's new while this account has entries it has not
+ * opened. In a corner it lies over the control, so it moves nothing. Its
+ * control names UNREAD_ID as its description, so the control's name stays.
+ */
+function UnreadMark({ corner = false }) {
+  return (
+    <span className="admin-unread-mark" data-corner={corner || undefined}>
+      <span aria-hidden="true">New</span>
+      <span id={UNREAD_ID} hidden>New features to read</span>
+    </span>
+  );
+}
+
 /** Desktop disclosures keep their links next to the trigger in Tab order. */
-function CollapsedDocket({ docket, activeGroup, pathname }) {
+function CollapsedDocket({ docket, activeGroup, pathname, unreadNews }) {
   const [openId, setOpenId] = useState(null);
   const buttonRefs = useRef({});
   const flyoutRef = useRef(null);
@@ -461,6 +479,11 @@ function CollapsedDocket({ docket, activeGroup, pathname }) {
     <nav aria-label="Admin sections" className="admin-collapsed-docket">
       <AdminIconControl as={NavLink} to={`${ROOT}/overview`} label="Overview" icon="overview"
         className="admin-rail-section-icon" onClick={() => setOpenId(null)} />
+      <span className="relative">
+        <AdminIconControl as={NavLink} to={`${ROOT}/whats-new`} label="What’s new" icon="new"
+          className="admin-rail-section-icon" aria-describedby={unreadNews ? UNREAD_ID : undefined} onClick={() => setOpenId(null)} />
+        {unreadNews ? <UnreadMark corner /> : null}
+      </span>
       {docket.filter((group) => group.label).map((group) => {
         const open = openId === group.id;
         const buttonId = `admin-rail-group-${group.id}`;
@@ -528,6 +551,7 @@ export default function AdminLayout() {
 function AdminDesk() {
   const { eventConfig, theme } = useEventConfig();
   const { user, adminTier, refreshAdminStatus, signOut } = useAuth();
+  const uid = user?.uid;
   const { pathname } = useLocation();
   const accountViews = useAccountViews({ refreshOnNavigation: false });
   // A branding slot can point at an object that has since been deleted from
@@ -559,6 +583,11 @@ function AdminDesk() {
   useEffect(() => {
     if (!refused) warmAdminSection(section);
   }, [pathname, section, refused]);
+  // Read again on each navigation: the page itself marks the entries read.
+  const unreadNews = useMemo(
+    () => section !== 'whats-new' && hasUnreadWhatsNew(uid),
+    [section, uid],
+  );
   const activeSection = docket
     .flatMap((group) => group.items)
     .find((item) => item.to === section);
@@ -609,7 +638,6 @@ function AdminDesk() {
   // Run 0 is the first visit and takes no focus; each "Take the tour" is a
   // new run, so it starts again at step 1 with the focus on its heading.
   // Ending it stores the mark and gives the focus back to the rail button.
-  const uid = user?.uid;
   const onSetup = /^\/admin\/setup(\/|$)/.test(pathname);
   // Decided in the first render, so the tour and the page paint together.
   const [tour, setTour] = useState(() => (readTourDone(uid) || onSetup ? null : 0));
@@ -753,7 +781,7 @@ function AdminDesk() {
           ) : null}
         </div>
 
-        {railHidden ? <CollapsedDocket docket={docket} activeGroup={activeGroup} pathname={pathname} /> : null}
+        {railHidden ? <CollapsedDocket docket={docket} activeGroup={activeGroup} pathname={pathname} unreadNews={unreadNews} /> : null}
 
         {/* On a phone the count sits beside Menu, out of the event name's
             row. While the menu sheet is open it steps aside: the sheet covers
@@ -763,7 +791,7 @@ function AdminDesk() {
 
         {/* A closed <details> kept VoiceOver on its hidden list after Escape
             (#1932), so the phone sheet is a button and renders only while open. */}
-        <div className="admin-mobile-docket max-w-[65%] shrink-0 self-center lg:flex lg:min-h-0 lg:max-w-none lg:flex-1 lg:flex-col lg:self-auto">
+        <div className="admin-mobile-docket relative max-w-[65%] shrink-0 self-center lg:static lg:flex lg:min-h-0 lg:max-w-none lg:flex-1 lg:flex-col lg:self-auto">
           <button
             ref={mobileMenuRef}
             type="button"
@@ -771,6 +799,7 @@ function AdminDesk() {
             aria-label={`${activeSection?.label ?? 'Admin sections'}, ${mobileDocketOpen ? 'close' : 'open'} menu`}
             aria-expanded={mobileDocketOpen}
             aria-controls="admin-docket"
+            aria-describedby={unreadNews && !mobileDocketOpen ? UNREAD_ID : undefined}
             onClick={() => setMobileDocketOpen((was) => !was)}
           >
             <span
@@ -781,6 +810,8 @@ function AdminDesk() {
             </span>
             <AdminIcon name={mobileDocketOpen ? 'close' : 'menu'} className="shrink-0" />
           </button>
+          {/* Beside the button: text inside it would have to be in its name. */}
+          {unreadNews && !wide && !mobileDocketOpen ? <UnreadMark corner /> : null}
           {wide || mobileDocketOpen ? <div
             id="admin-docket"
             hidden={railHidden}
@@ -836,10 +867,12 @@ function AdminDesk() {
                           <NavLink
                             to={`${ROOT}/${item.to}`}
                             className={docketItemClass}
+                            aria-describedby={item.to === 'whats-new' && unreadNews ? UNREAD_ID : undefined}
                             onClick={closeDocket}
                           >
                             {wide && item.to === 'overview' ? <AdminIcon name="overview" className="me-xs shrink-0" /> : null}
                             {item.label}
+                            {item.to === 'whats-new' && unreadNews ? <UnreadMark /> : null}
                           </NavLink>
                         </li>
                       ))}

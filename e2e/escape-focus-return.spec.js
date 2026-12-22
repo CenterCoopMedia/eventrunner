@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, endTourAt, signIn } from './helpers.mjs';
 
 // #1928: Escape on an open public menu puts focus on the button that opened

@@ -1,7 +1,7 @@
 // Browser integration tests for #114. The host API is injected; Firebase,
 // authentication, application registration, and diagnostic endpoints are real
 // emulator paths. This suite does not claim native browser-host acceptance.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   ADMIN_EMAIL, PROJECT_ID, adminDb, adminIdToken, callFunction,
   ensureUser, idTokenFor, signIn,

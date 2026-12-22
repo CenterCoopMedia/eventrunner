@@ -3,7 +3,7 @@
 /* global document, window */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, APP_BASE_URL, adminDb, signIn } from './helpers.mjs';
 
 const TYPE = { id: 'general', name: 'General admission', description: 'Full-event admission.', unitAmount: 2500, capacity: 20, active: true, available: true, visibility: 'public', remaining: 20, minPerOrder: 1, maxPerOrder: 4, salesStartAt: null, salesEndAt: null };

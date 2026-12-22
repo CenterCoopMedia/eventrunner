@@ -9,7 +9,7 @@
 // attendee directory is on. Firestore listeners are held, so the snapshot's
 // event name stays.
 /* global window, document, MutationObserver */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 
 const HOLD_MS = 3000;
 const EVENT = 'E2E Test Summit';

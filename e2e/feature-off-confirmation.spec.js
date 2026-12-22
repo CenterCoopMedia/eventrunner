@@ -4,7 +4,7 @@
 // follow the system color scheme, so there is no dark run. Each run closes the dialog with
 // Go back, so no feature changes for other specs. The public schedule is on
 // in every new site (init-event), and no spec turns it off.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, signIn } from './helpers.mjs';
 
 function watchShift() {

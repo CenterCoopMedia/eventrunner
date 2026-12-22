@@ -13,7 +13,7 @@
 // Closing the editor ends the hold.
 //
 // config/bootstrap is restored when the file is done.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { Timestamp } from 'firebase-admin/firestore';
 import { ADMIN_EMAIL, adminAuth, adminDb, ensureUser, signIn } from './helpers.mjs';
 

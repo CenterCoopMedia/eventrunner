@@ -13,7 +13,7 @@
 // demo build is not used: its Newsroom style is the NC Local historical
 // composition, and the shared Newsroom hero is the one #345 is about.
 /* global document, Node, NodeFilter */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import sharp from 'sharp';
 import { adminDb } from './helpers.mjs';
 

@@ -1,7 +1,7 @@
 // Registration answers (ADR 0008 §4) on the emulators: a ticket holder
 // saves answers through saveTicketAnswers, someone else cannot, and staff
 // see the counts and the attendee's own answers on the Attendees page.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, callFunction, ensureUser, idTokenFor, openAttendeeRecord, signIn } from './helpers.mjs';
 
 test('a ticket holder saves registration answers, and staff see them on the Attendees page', async ({ page }) => {

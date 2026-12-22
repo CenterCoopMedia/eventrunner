@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminDb, adminAuth, ensureUser, signIn } from './helpers.mjs';
 
 async function seed({ status = 'approved', visibility = 'private' } = {}) {

@@ -28,6 +28,7 @@ import { offlineBundle } from './offlineBundle.js';
 import shellTitle from './shellTitle.js';
 import loadingScreen from './loadingScreen.js';
 import { signInDomain } from './signInDomain.js';
+import { whatsNewId } from './whatsNewId.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // react-router's package exports name only its development build, whose
@@ -114,6 +115,7 @@ function nonBlockingEntry() {
 
 export default defineConfig(({ command, isSsrBuild, mode }) => ({
   base: eventAssetBase(mode),
+  define: { __WHATS_NEW_ID__: JSON.stringify(whatsNewId()) },
   plugins: [treeShaking(), react(), {
     name: 'snapshot-font-preloads',
     transformIndexHtml: {

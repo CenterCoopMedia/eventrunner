@@ -1,7 +1,7 @@
 // Speaker materials (issue #213): the real speaker dashboard lists, submits,
 // and locks materials through the emulator Functions and Storage services.
 // The only file is a small synthetic buffer made in this test.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { getStorage } from 'firebase-admin/storage';
 import {
   PROJECT_ID,

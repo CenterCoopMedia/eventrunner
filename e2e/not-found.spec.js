@@ -1,6 +1,6 @@
 // Exercise the actual missing-page recovery UI against synthetic event data.
 /* global document, window */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 
 const missingPath = '/missing-ticket-review-489';
 const controlName = 'Swing the decorative ticket';

@@ -25,6 +25,17 @@ test('catalog normalizes one server currency and explicit commercial terms', () 
   assert.equal(validateTicketCatalog(catalog({ published: true, commercialTermsConfirmed: true, refundPolicy: 'Refunds until sales close.' })).ok, true);
 });
 
+test('a regular price is optional and must be higher than the price', () => {
+  const check = (patch) => validateTicketCatalog(catalog({ ticketTypes: [{ ...catalog().ticketTypes[0], ...patch }] }));
+  assert.equal(check({}).value.ticketTypes[0].regularAmount, null);
+  assert.equal(check({ regularAmount: 3000 }).value.ticketTypes[0].regularAmount, 3000);
+  for (const regularAmount of [2500, 2000, 0, -1, 30.5, '3000', Number.MAX_SAFE_INTEGER]) {
+    assert.equal(check({ regularAmount }).ok, false, String(regularAmount));
+  }
+  assert.equal(validateTicketCatalog(catalog()).value.showHomePrice, false);
+  assert.equal(validateTicketCatalog(catalog({ showHomePrice: 'yes' })).ok, false);
+});
+
 test('prices, capacities, supported minor units, and quantity bounds fail closed', () => {
   for (const patch of [
     { currency: 'jpy' }, { currency: 'constructor' }, { capacity: 1.5 }, { capacity: 0 },

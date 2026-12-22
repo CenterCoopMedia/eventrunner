@@ -18,7 +18,7 @@
 // config/bootstrap and config/features are restored when the file is done,
 // because later specs sign in as the seeded operator and read the flags.
 import fs from 'node:fs';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { getStorage } from 'firebase-admin/storage';
 import {
   PROJECT_ID, adminApp, adminAuth, adminDb, ensureUser, openAttendeeRecord, signIn,

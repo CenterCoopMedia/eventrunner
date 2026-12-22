@@ -152,6 +152,26 @@ describe('catalog email endings', () => {
     expect(call.mock.calls.at(-1)[1].catalog.showBeforeSignIn).toBe(true);
   });
 
+  it('saves the home page price switch and a regular price, and refuses one that is not higher', async () => {
+    const call = vi.fn(async (_name, body) => ({ catalog: { ...body.catalog, revision: body.expectedRevision + 1 }, mode: 'test' }));
+    render(<CatalogSurface call={call} />);
+    const toggle = screen.getByRole('switch', { name: 'Show the price on the home page' });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    const regular = screen.getAllByLabelText(/^Regular price/)[0];
+    expect(regular).toHaveValue('');
+    fireEvent.change(regular, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
+    expect(await screen.findAllByText(/The regular price must be higher than the price/)).not.toHaveLength(0);
+    expect(call).not.toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' }));
+    fireEvent.change(regular, { target: { value: '9000.50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' })));
+    const saved = call.mock.calls.at(-1)[1].catalog;
+    expect(saved.showHomePrice).toBe(true);
+    expect(saved.ticketTypes[0].regularAmount).toBe(900050);
+  });
+
   it('holds the save when an ending is not a domain ending', async () => {
     const call = vi.fn();
     render(<CatalogSurface call={call} />);

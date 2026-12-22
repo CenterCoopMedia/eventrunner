@@ -241,7 +241,7 @@ describe('event settings', () => {
     const index = screen.getByRole('navigation', { name: 'Event settings sections' });
     expect(within(index).getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Basics', 'Days and tracks', 'Venue and rooms', 'Registration', 'Going public',
-      'Email and contacts', 'Search and sharing', 'Speaker resources',
+      'Home page', 'Email and contacts', 'Search and sharing', 'Speaker resources',
     ]);
     const form = getByLabelText('Event name').form;
     for (const input of document.querySelectorAll('input, select, textarea')) {
@@ -1211,7 +1211,7 @@ describe('feature flags', () => {
       expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
     }
     expect(screen.getByRole('switch', { name: 'Field performance monitoring' })).toBeChecked();
-    expect(screen.getByText('2 of 24 features on. Changes take effect after you save.')).toBeInTheDocument();
+    expect(screen.getByText('2 of 25 features on. Changes take effect after you save.')).toBeInTheDocument();
 
     const schedule = screen.getByRole('switch', { name: 'Public schedule' });
     fireEvent.click(screen.getByText('Show the public schedule.'));
@@ -1463,6 +1463,51 @@ describe('badges: the save bar', () => {
 
 // THE MILESTONES AND THE REGISTRATION GOAL (issue #180): stored on
 // config/event, listed on the overview.
+describe('during and after the event', () => {
+  it('lets staff name a countdown deadline, holds half a date, and clears both parts', async () => {
+    operatorProbeShouldSucceed = false;
+    await renderAt('/admin/settings');
+    await pushConfig('event', LIVE_EVENT);
+    const deadline = within(screen.getByRole('group', { name: 'Deadline' }));
+    fireEvent.change(getByLabelText('Deadline name'), { target: { value: 'Early-bird price ends' } });
+    fireEvent.change(deadline.getByLabelText('Date'), { target: { value: '2026-09-01' } });
+    saveEventSettings();
+    expect(await deadline.findByText('Enter a time.')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.change(deadline.getByLabelText('Time'), { target: { value: '23:59' } });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
+    saveEventSettings();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).event.changes).toEqual({
+      homePage: { deadline: { label: 'Early-bird price ends', at: '2026-09-02T03:59:00.000Z' } },
+    });
+
+    fireEvent.change(getByLabelText('Deadline name'), { target: { value: '' } });
+    fireEvent.change(deadline.getByLabelText('Date'), { target: { value: '' } });
+    fireEvent.change(deadline.getByLabelText('Time'), { target: { value: '' } });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
+    saveEventSettings();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(bodyOf(1).event.changes).toEqual({ homePage: { deadline: null } });
+  }, 20000);
+
+  it('sends only the changed field and clears it with null', async () => {
+    await renderAt('/admin/settings');
+    await pushConfig('event', LIVE_EVENT);
+    fireEvent.change(getByLabelText('Recap or recordings link'), { target: { value: ' /recap ' } });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
+    saveEventSettings();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).event.changes).toEqual({ homePage: { recapUrl: '/recap' } });
+
+    fireEvent.change(getByLabelText('Recap or recordings link'), { target: { value: '' } });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
+    saveEventSettings();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(bodyOf(1).event.changes).toEqual({ homePage: { recapUrl: null } });
+  }, 20000);
+});
+
 describe('milestones and the registration goal', () => {
   const SAVED = [
     { label: 'Proposals close', date: '2026-08-01' },

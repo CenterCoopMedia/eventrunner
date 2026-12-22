@@ -3,7 +3,7 @@
 /* global document, getComputedStyle, window */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, APP_BASE_URL, signIn } from './helpers.mjs';
 import { eventConfig } from '../apps/web/src/generated/eventConfig.js';
 import generatorTokens from '../scripts/lib/tokens.cjs';

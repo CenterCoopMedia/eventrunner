@@ -1,7 +1,7 @@
 // Complete your registration (ADR 0008 §5) on the emulators: a signed-in
 // ticket holder sees the dashboard reminder, answers the questions in the
 // steps, sees them on Review, and the reminder goes away.
-import { expect } from '@playwright/test';
+import { expect } from './fixtures.mjs';
 import { settingsTag, test } from './browser-text-settings.mjs';
 import { adminDb, ensureUser, signIn } from './helpers.mjs';
 import { expectControlFits, expectNoOverlap, expectPageFits, expectTextFits, setReflowProfile } from './reflow.mjs';

@@ -130,6 +130,7 @@ export const features = {
   changeRequests: false,
   socialFeed: false,
   lightView: false,
+  events: false,
   coreWebVitals: false,
 };
 
@@ -195,6 +196,7 @@ export const launch = {
 export const ticketing = {
   provider: null,
   catalogPublished: null,
+  homePrice: null,
 };
 
 export const pitchCall = null;

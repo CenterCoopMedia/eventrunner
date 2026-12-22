@@ -23,6 +23,7 @@ import { RouteLoadingReady, useRouteLoadingAttempt } from '../lib/routeLoadingRe
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { AdminEmptyState, AdminErrorState, AdminLoadingState } from './components/adminChrome.jsx';
 import AdminLayout from './AdminLayout.jsx';
+import WhatsNewHeader from './components/WhatsNewHeader.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import AdminSpeakersList from './pages/AdminSpeakersList.jsx';
 import AdminLiveUpdates from './pages/AdminLiveUpdates.jsx';
@@ -51,6 +52,7 @@ const AdminSpeakerReminders = lazy(() => import('./pages/AdminSpeakerReminders.j
 const AdminReminderSchedules = lazy(() => import('./pages/AdminReminderSchedules.jsx'), 'AdminReminderSchedules');
 const AdminSpeakerMail = lazy(() => import('./pages/AdminSpeakerMail.jsx'), 'AdminSpeakerMail');
 const AdminOverview = lazy(() => import('./pages/AdminOverview.jsx'), 'AdminOverview');
+const AdminWhatsNew = lazy(() => import('./pages/AdminWhatsNew.jsx'), 'AdminWhatsNew');
 const AdminSetup = lazy(() => import('./pages/AdminSetup.jsx'), 'AdminSetup');
 const AdminSessionsList = lazy(() => import('./pages/AdminSessionsList.jsx'), 'AdminSessionsList');
 // Event settings is the largest page in this area — the whole config/event
@@ -116,10 +118,11 @@ const AdminAccess = lazy(() => import('./pages/AdminAccess.jsx'), 'AdminAccess')
 // its saved messages and its send history load when somebody opens them.
 const AdminAnnouncements = lazy(() => import('./pages/AdminAnnouncements.jsx'), 'AdminAnnouncements');
 
-function DeferredAdminPage({ children, label }) {
+/** `frame` is the part of the page that needs no data, so it stays still when the page arrives. */
+function DeferredAdminPage({ children, label, frame = null }) {
   const routeAttempt = useRouteLoadingAttempt();
   return (
-    <Suspense fallback={<AdminLoadingState recover label={`Loading ${label}…`} routeAttempt={routeAttempt} />}>
+    <Suspense fallback={<>{frame}<AdminLoadingState recover label={`Loading ${label}…`} routeAttempt={routeAttempt} /></>}>
       <RouteLoadingReady>{children}</RouteLoadingReady>
     </Suspense>
   );
@@ -236,6 +239,10 @@ export default function AdminApp() {
           <Route
             path="overview"
             element={<DeferredAdminPage label="overview"><AdminOverview /></DeferredAdminPage>}
+          />
+          <Route
+            path="whats-new"
+            element={<DeferredAdminPage label="what’s new" frame={<WhatsNewHeader />}><AdminWhatsNew /></DeferredAdminPage>}
           />
           <Route
             path="setup"

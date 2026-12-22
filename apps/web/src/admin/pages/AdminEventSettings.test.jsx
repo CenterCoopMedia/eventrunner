@@ -51,7 +51,7 @@ function panel() {
 }
 
 function dateTimeInputs(legend) {
-  const group = within(panel()).getByRole('group', { name: legend });
+  const group = screen.getByRole('group', { name: legend });
   return {
     group,
     date: within(group).getByLabelText(/Date/),
@@ -460,6 +460,37 @@ describe('AdminEventSettings: live changes while editing', () => {
     expect(announced.date.value).toBe('2026-11-01');
     expect(announced.time.value).toBe('');
     expect(saveBar()).not.toBeNull();
+  });
+
+  it('keeps the deadline date staff typed without its time, and the deadline it will be checked against', async () => {
+    tier = 'staff';
+    eventConfig = storedEvent({ homePage: { deadline: { label: 'Early-bird price ends', at: '2026-12-01T17:00:00.000Z' } } });
+    const view = render(page());
+    fireEvent.change(dateTimeInputs('Deadline').date, { target: { value: '2026-12-05' } });
+    fireEvent.change(dateTimeInputs('Deadline').time, { target: { value: '' } });
+    const theirs = { label: 'Early-bird price ends', at: '2026-12-20T17:00:00.000Z' };
+    eventConfig = storedEvent({ shortName: 'THEIRS', homePage: { deadline: theirs } });
+    view.rerender(page());
+    expect(screen.getByLabelText(/^Short name/).value).toBe('THEIRS');
+    expect(dateTimeInputs('Deadline').date.value).toBe('2026-12-05');
+    expect(dateTimeInputs('Deadline').time.value).toBe('');
+    fireEvent.change(dateTimeInputs('Deadline').time, { target: { value: '12:00' } });
+    save();
+    await waitFor(() => expect(callMock).toHaveBeenCalled());
+    const sent = JSON.stringify(callMock.mock.calls[0]);
+    expect(sent).toContain('2026-12-01T17:00:00.000Z');
+    expect(sent).not.toContain('2026-12-20T17:00:00.000Z');
+  });
+
+  it('saves the occurrence staff choose for a deadline in the hour the clocks repeat', async () => {
+    tier = 'staff';
+    eventConfig = storedEvent({ homePage: { deadline: { label: 'Sales close', at: '2027-11-06T05:30:00.000Z' } } });
+    render(page());
+    fireEvent.change(dateTimeInputs('Deadline').date, { target: { value: '2027-11-07' } });
+    fireEvent.click(within(dateTimeInputs('Deadline').group).getAllByRole('radio')[1]);
+    save();
+    await waitFor(() => expect(callMock).toHaveBeenCalled());
+    expect(JSON.stringify(callMock.mock.calls[0])).toMatch(/2027-11-07T06:30:00/);
   });
 
   it('applies a held live time zone once the partial date is complete', () => {

@@ -13,6 +13,9 @@
 .admin-rail-utilities {
   display: grid; grid-template-columns: repeat(3, minmax(var(--admin-control-height), 1fr));
   gap: var(--space-xs);
+  /* Room for a control's name above it, clear of the account's address and
+     tier: one tooltip line, its padding and border, and its gap. */
+  margin-top: calc(var(--admin-text-sm, 0.875rem) * 1.4 + 2 * var(--space-2xs) + 2px + 0.5rem);
 }
 .admin-rail-utilities > .admin-icon-control {
   width: 100%;

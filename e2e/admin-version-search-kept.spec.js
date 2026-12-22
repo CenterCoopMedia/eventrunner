@@ -3,7 +3,7 @@
 // the search, the order and the collection come back each time, focus is on
 // the row they opened, and nothing moves (layout shift 0, the first load on
 // a slow network with no cache, at desktop and phone width).
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });

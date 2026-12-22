@@ -1,7 +1,7 @@
 // Issue #1737. Beside a speaker with a photo, a speaker without one draws
 // their initials in a frame of the same size. jsdom does not lay the frame
 // out, so this check uses a real browser.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { adminDb } from './helpers.mjs';
 
 test.describe('speaker directory fallback', () => {

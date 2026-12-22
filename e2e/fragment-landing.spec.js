@@ -4,7 +4,7 @@
 // dispatches a layout scroll, so this runs in Chromium and WebKit
 // (PLAYWRIGHT_FRAGMENT_LANDING; WebKit dispatches a clamp before its
 // observers run).
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.mjs';
 
 const nextFrames = (page) => page.evaluate(() => new Promise((resolve) => {
   globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve));

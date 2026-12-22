@@ -11,7 +11,7 @@
 // Every grant, edit, apply and revocation leaves its admin_logs row.
 //
 // config/bootstrap is restored when the file is done.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import {
   adminDb, callFunction, ensureUser, idTokenFor, signIn,
 } from './helpers.mjs';
