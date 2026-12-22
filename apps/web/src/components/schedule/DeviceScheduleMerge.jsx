@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useProfile } from '../../contexts/ProfileContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useDeviceBookmarks } from '../../hooks/useDeviceBookmarks.js';
@@ -20,11 +21,12 @@ function enqueueImport(run) {
 
 export default function DeviceScheduleMerge() {
   const { user } = useAuth();
+  const { text } = usePublicLanguage();
   const { attendeeAccess, profileConfirmed, status } = useProfile();
   const { features } = useEventConfig();
   const device = useDeviceBookmarks();
   const [plan, setPlan] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null); // [English, Spanish]
   const [refresh, setRefresh] = useState(0);
   const keepForUid = useRef(null);
   const failedForUid = useRef(null);
@@ -37,12 +39,12 @@ export default function DeviceScheduleMerge() {
     let current = true;
     const ids = device.ids;
     setPlan(null);
-    if (failedForUid.current !== uid) setError('');
+    if (failedForUid.current !== uid) setError(null);
 
     async function run(visibility) {
       await enqueueImport(async () => {
         if (!current) return;
-        setError('');
+        setError(null);
         setDeviceMergePending(ids);
         const completed = [];
         const uncovered = [];
@@ -68,16 +70,20 @@ export default function DeviceScheduleMerge() {
           }
           if ((uncovered.length || cancelled.length) && current) {
             failedForUid.current = uid;
-            setError([
-              uncovered.length ? 'Your ticket does not include some sessions saved in this browser.' : '',
-              cancelled.length ? 'Some sessions saved in this browser are cancelled, so they were not added to your account.' : '',
-              'They are still here.',
-            ].filter(Boolean).join(' '));
+            const why = [
+              ...(uncovered.length ? [['Your ticket does not include some sessions saved in this browser.', 'Tu entrada no incluye algunas sesiones guardadas en este navegador.']] : []),
+              ...(cancelled.length ? [['Some sessions saved in this browser are cancelled, so they were not added to your account.', 'Algunas sesiones guardadas en este navegador están canceladas, así que no se agregaron a tu cuenta.']] : []),
+              ['They are still here.', 'Siguen aquí.'],
+            ];
+            setError([0, 1].map((each) => why.map((words) => words[each]).join(' ')));
           }
         } catch (err) {
           if (current) {
             failedForUid.current = uid;
-            setError(err.message || 'Your browser saves could not be added. They are still here. Try again.');
+            setError([
+              err.message || 'Your browser saves could not be added. They are still here. Try again.',
+              'No se pudieron agregar las sesiones guardadas en este navegador. Siguen aquí. Inténtalo de nuevo.',
+            ]);
             if (err.status === 409) setRefresh((value) => value + 1);
           }
         } finally {
@@ -96,7 +102,10 @@ export default function DeviceScheduleMerge() {
         void run(visibility);
       }
     }).catch(() => {
-      if (current) setError('Your schedule visibility could not be checked. Your browser saves are still here. Check your connection and try again.');
+      if (current) setError([
+        'Your schedule visibility could not be checked. Your browser saves are still here. Check your connection and try again.',
+        'No se pudo comprobar quién puede ver tu programa. Las sesiones guardadas en este navegador siguen aquí. Comprueba tu conexión e inténtalo de nuevo.',
+      ]);
     });
     return () => { current = false; };
   }, [eligible, uid, user, device.ids, refresh]);
@@ -106,23 +115,31 @@ export default function DeviceScheduleMerge() {
   const saving = device.merging.length > 0;
   const count = device.ids.length;
   const sessions = `${count} ${count === 1 ? 'session' : 'sessions'}`;
+  const one = count === 1;
+  const sesiones = `${count} ${one ? 'sesión' : 'sesiones'}`;
   return (
-    <section aria-label="Browser-saved sessions" className="mb-md border-b-hairline border-rule-hairline pb-md">
+    <section aria-label={text('Browser-saved sessions', 'Sesiones guardadas en el navegador')} className="mb-md border-b-hairline border-rule-hairline pb-md">
       <p className="text-body text-text-primary">
-        {sessions} {count === 1 ? 'is' : 'are'} saved in this browser.
-        {ready && plan.visibility === 'public' ? ` Adding ${sessions} to your account makes ${count === 1 ? 'it' : 'them'} visible to anyone with your schedule link.`
-          : ready && plan.visibility === 'attendees_only' ? ` Adding ${sessions} to your account makes ${count === 1 ? 'it' : 'them'} visible to signed-in attendees with access.`
-            : ready ? ' Your account schedule is private.'
-              : keepForUid.current === uid ? ' They have not been added to your account.'
-                : ' Checking your account schedule’s visibility…'}
+        {text(`${sessions} ${one ? 'is' : 'are'} saved in this browser.`, `Tienes ${sesiones} en este navegador.`)}
+        {ready && plan.visibility === 'public' ? text(
+          ` Adding ${sessions} to your account makes ${one ? 'it' : 'them'} visible to anyone with your schedule link.`,
+          ` Si agregas ${sesiones} a tu cuenta, cualquier persona con el enlace de tu programa podrá ${one ? 'verla' : 'verlas'}.`,
+        )
+          : ready && plan.visibility === 'attendees_only' ? text(
+            ` Adding ${sessions} to your account makes ${one ? 'it' : 'them'} visible to signed-in attendees with access.`,
+            ` Si agregas ${sesiones} a tu cuenta, quienes asisten al evento y tienen acceso podrán ${one ? 'verla' : 'verlas'} después de iniciar sesión.`,
+          )
+            : ready ? text(' Your account schedule is private.', ' El programa de tu cuenta es privado.')
+              : keepForUid.current === uid ? text(' They have not been added to your account.', one ? ' No se agregó a tu cuenta.' : ' No se agregaron a tu cuenta.')
+                : text(' Checking your account schedule’s visibility…', ' Comprobando quién puede ver el programa de tu cuenta…')}
       </p>
-      <Link to="/schedule/mine" className={`${quietActionClass} mt-xs`}>Review browser saves</Link>
+      <Link to="/schedule/mine" className={`${quietActionClass} mt-xs`}>{text('Review browser saves', 'Revisar las sesiones de este navegador')}</Link>
       {ready ? (
         <div className="mt-xs flex flex-wrap gap-xs">
           <button type="button" className={quietActionClass} aria-disabled={saving || undefined}
             aria-busy={saving || undefined} onClick={() => { if (!saving) void plan.run(); }}>
-            {saving ? 'Adding your browser saves…' : plan.visibility === 'private'
-              ? 'Add to my account' : 'Add and share these sessions'}
+            {saving ? text('Adding your browser saves…', 'Agregando las sesiones de este navegador…') : plan.visibility === 'private'
+              ? text('Add to my account', 'Agregar a mi cuenta') : text('Add and share these sessions', 'Agregar y compartir estas sesiones')}
           </button>
           <button type="button" className={quietActionClass} aria-disabled={saving || undefined}
             onClick={() => {
@@ -130,20 +147,20 @@ export default function DeviceScheduleMerge() {
               keepForUid.current = uid;
               setPlan(null);
             }}>
-            Keep in this browser
+            {text('Keep in this browser', 'Dejar en este navegador')}
           </button>
         </div>
       ) : keepForUid.current === uid ? (
         <button type="button" className={`${quietActionClass} mt-xs`} onClick={() => setRefresh((value) => value + 1)}>
-          Review adding to my account
+          {text('Review adding to my account', 'Revisar si agregarlas a mi cuenta')}
         </button>
       ) : null}
       {error ? (
-        <p role="alert" className="mt-xs text-body text-danger">{error}</p>
+        <p role="alert" className="mt-xs text-body text-danger">{text(...error)}</p>
       ) : null}
       {!ready && error ? (
         <button type="button" className={`${quietActionClass} mt-xs`} onClick={() => setRefresh((value) => value + 1)}>
-          Check schedule visibility again
+          {text('Check schedule visibility again', 'Comprobar de nuevo quién puede ver el programa')}
         </button>
       ) : null}
     </section>

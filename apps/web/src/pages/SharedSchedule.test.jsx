@@ -9,6 +9,7 @@ import ContentContext from '../contexts/ContentContext.jsx';
 import EventConfigContext from '../contexts/EventConfigContext.jsx';
 import ProfileContext from '../contexts/ProfileContext.jsx';
 import ToastContext from '../contexts/ToastContext.jsx';
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import SharedSchedule from './SharedSchedule.jsx';
 
 const holder = { share: undefined, error: false };
@@ -49,7 +50,7 @@ const SESSIONS = [
   },
 ];
 
-function sharedTree({ share, error = false, auth = { user: null, isAdmin: false, loading: false }, profile = { attendeeAccess: false }, features = { schedule: true, sessionBookmarks: true }, eventConfig = EVENT } = {}) {
+function sharedTree({ share, error = false, auth = { user: null, isAdmin: false, loading: false }, profile = { attendeeAccess: false }, features = { schedule: true, sessionBookmarks: true }, eventConfig = EVENT, language = englishLanguage } = {}) {
   holder.share = share;
   holder.error = error;
   return (
@@ -72,7 +73,7 @@ function sharedTree({ share, error = false, auth = { user: null, isAdmin: false,
                       getSectionBlocks: () => [],
                     }}
                   >
-                    <SharedSchedule />
+                    <LanguageContext.Provider value={language}><SharedSchedule /></LanguageContext.Provider>
                   </ContentContext.Provider>
                 </ToastContext.Provider>
               </ProfileContext.Provider>
@@ -185,4 +186,25 @@ it('retries a denied subscription when the viewer signs in with attendee access'
     profile: { attendeeAccess: true },
   }));
   expect(screen.getByRole('heading', { level: 3, name: '[Fixture] Morning kickoff' })).toBeInTheDocument();
+});
+
+const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
+
+describe('the shared schedule in Spanish', () => {
+  const alex = { displayName: '[Fixture] Alex Rivera', sessionIds: ['fx-s1'] };
+  const viewer = { user: { uid: 'viewer-1' }, isAdmin: false, loading: false };
+  it.each([
+    ['a public schedule', { share: { ...alex, scheduleVisibility: 'public' } }, 'Programa de [Fixture] Alex Rivera', 'Las sesiones que esta persona guardó y decidió compartir.'],
+    ['an owner with no name', { share: { sessionIds: ['fx-s1'], scheduleVisibility: 'public' } }, 'Programa de una persona que asiste', 'Las sesiones que esta persona guardó y decidió compartir.'],
+    ['no saved sessions', { share: { ...alex, sessionIds: [], scheduleVisibility: 'public' } }, 'No hay sesiones guardadas para mostrar', 'Esta persona todavía no guardó ninguna sesión publicada.'],
+    ['a private schedule', { share: { ...alex, scheduleVisibility: 'private' } }, 'Este programa es privado', 'La persona que compartió este enlace mantiene su programa en privado.'],
+    ['a refused read', { error: true }, 'Este programa es privado', 'La persona que compartió este enlace mantiene su programa en privado.'],
+    ['a signed-out reader', { share: { ...alex, scheduleVisibility: 'attendees_only' } }, 'Este programa se comparte con asistentes', 'Inicia sesión con tu cuenta de asistente para verlo.'],
+    ['a reader with no access', { share: { ...alex, scheduleVisibility: 'attendees_only' }, auth: viewer }, 'Este programa se comparte con asistentes', 'Tu inscripción no tiene acceso de asistente, así que este programa no se comparte contigo.'],
+    ['an event with no schedule', { features: { schedule: false } }, 'Este evento no tiene un programa público', 'Encontrarás todo lo demás del evento en la página de inicio.'],
+  ])('reads in Spanish for %s', (_name, options, heading, words) => {
+    renderShared({ ...options, language: SPANISH });
+    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(screen.getByText(words)).toBeInTheDocument();
+  });
 });

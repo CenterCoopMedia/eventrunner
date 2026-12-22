@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import AuthContext from '../../contexts/AuthContext.jsx';
+import { englishLanguage, LanguageContext } from '../../contexts/PublicLanguageContext.jsx';
 import CalendarSyncCard from './CalendarSyncCard.jsx';
 import { readCalendarId, saveCalendarId } from '../../lib/calendarSync.js';
 import { calendarEvent, calendarSession, calendarUser, calendarProvider, calendarResponse } from '../../test/calendarProvider.mjs';
@@ -365,4 +366,23 @@ describe('disconnect', () => {
     expect(revoked).toHaveLength(1);
     expect(provider.calls.filter((call) => call.method === 'DELETE')).toHaveLength(1);
   });
+});
+
+const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
+
+it('syncs, counts and disconnects in Spanish', async () => {
+  render(<LanguageContext.Provider value={SPANISH}>{card()}</LanguageContext.Provider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Sincronizar mis sesiones con Google Calendar' }));
+  expect(await screen.findByText(/Tu calendario está al día\./)).toHaveTextContent('Eventos escritos: 1. Eventos quitados: 0.');
+  fireEvent.click(screen.getByRole('button', { name: 'Desconectar Google Calendar' }));
+  expect(await screen.findByRole('button', { name: 'Quitar 1 sesión de tu Google Calendar y desconectar' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Seguir con la conexión' }));
+  expect(screen.getByRole('button', { name: 'Desconectar Google Calendar' })).toBeInTheDocument();
+});
+
+it('says in Spanish that calendar access was not granted', async () => {
+  auth.grant.mockRejectedValueOnce(Object.assign(new Error('closed'), { code: 'auth/popup-closed-by-user' }));
+  render(<LanguageContext.Provider value={SPANISH}>{card()}</LanguageContext.Provider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Sincronizar mis sesiones con Google Calendar' }));
+  expect(await screen.findByText(/No se dio acceso al calendario\./)).toBeInTheDocument();
 });

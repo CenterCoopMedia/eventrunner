@@ -26,9 +26,10 @@ import { downloadSessionMaterialFile, fetchSessionMaterialUrl } from '../lib/mat
 import { useSessionMaterials } from '../hooks/useSessionMaterials.js';
 import { isSafeUrl } from 'shared/urlSafety';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
+import { materialRefusalWords } from '../lib/materialsSpanish.js';
 import { NewTabNote } from './ExternalLink.jsx';
 
-const TYPE_LABEL = { link: 'Link', file: 'File' };
+const TYPE_LABEL = { link: ['Link', 'Enlace'], file: ['File', 'Archivo'] };
 
 /**
  * Open `url` in a new tab after a wait. False when the browser blocks the
@@ -75,12 +76,12 @@ function MaterialRow({ material }) {
       // backup, must not silently open a javascript:/data:/file: target
       // just because it made it into Firestore.
       if (!isSafeUrl(url)) {
-        setState({ status: 'error', message: 'This material has an unsafe link and cannot be opened.' });
+        setState({ status: 'error', words: ['This material has an unsafe link and cannot be opened.', 'Este material tiene un enlace que no es seguro y no se puede abrir.'] });
         return;
       }
       setState(openNewTab(url) ? { status: 'idle' } : { status: 'blocked', url });
     } catch (err) {
-      setState({ status: 'error', message: err.message || 'The material could not be opened. Try again.' });
+      setState({ status: 'error', words: materialRefusalWords(err) });
     }
   }, [user, material.id, material.type, material.filename, blockedUrl]);
 
@@ -103,14 +104,14 @@ function MaterialRow({ material }) {
           {material.type === 'link' ? <NewTabNote /> : null}
         </button>
         <span className="font-data text-caption text-text-secondary">
-          {TYPE_LABEL[material.type] ?? material.type}
+          {TYPE_LABEL[material.type] ? text(...TYPE_LABEL[material.type]) : material.type}
         </span>
       </div>
       {state.status === 'error' || blockedUrl ? (
         <p role="status" className="text-caption text-text-secondary">
           {blockedUrl
             ? text('Your browser did not open the link. Select it again to open it.', 'Tu navegador no abrió el enlace. Selecciónalo de nuevo para abrirlo.')
-            : state.message}
+            : text(...state.words)}
         </p>
       ) : null}
     </li>
@@ -121,12 +122,13 @@ function MaterialRow({ material }) {
  * @param {{ session: object, features?: { sessionMaterials?: boolean } }} props
  */
 export default function SessionMaterialsList({ session, features = {} }) {
+  const { text } = usePublicLanguage();
   const { materials } = useSessionMaterials(features.sessionMaterials ? session?.id : undefined);
   if (!features.sessionMaterials || materials.length === 0) return null;
 
   return (
     <section id="session-materials" className="mt-xl">
-      <h2 className="font-heading text-h3 font-semibold text-text-primary">Materials</h2>
+      <h2 className="font-heading text-h3 font-semibold text-text-primary">{text('Materials', 'Materiales')}</h2>
       <ul className="mt-sm flex flex-col gap-xs">
         {materials.map((material) => (
           <MaterialRow key={material.id} material={material} />

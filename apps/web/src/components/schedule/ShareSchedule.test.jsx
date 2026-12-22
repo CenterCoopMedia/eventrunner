@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AuthContext from '../../contexts/AuthContext.jsx';
+import { englishLanguage, LanguageContext } from '../../contexts/PublicLanguageContext.jsx';
 import ShareSchedule from './ShareSchedule.jsx';
 
 const subscribeMock = vi.fn(() => () => {});
@@ -23,14 +24,14 @@ vi.mock('../../lib/clipboard.js', () => ({
 }));
 const copyMock = { lastText: '' };
 
-function renderPanel({ user = { uid: 'u1' }, share = null } = {}) {
+function renderPanel({ user = { uid: 'u1' }, share = null, language = englishLanguage } = {}) {
   subscribeMock.mockImplementation((_uid, onNext) => {
     onNext(share);
     return () => {};
   });
   return render(
     <AuthContext.Provider value={{ user }}>
-      <ShareSchedule uid={user.uid} />
+      <LanguageContext.Provider value={language}><ShareSchedule uid={user.uid} /></LanguageContext.Provider>
     </AuthContext.Provider>,
   );
 }
@@ -125,5 +126,34 @@ describe('ShareSchedule', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The schedule visibility could not be saved.',
     );
+  });
+});
+
+const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
+
+describe('ShareSchedule in Spanish', () => {
+  it('asks in Spanish before more people can see the sessions', async () => {
+    renderPanel({ share: { scheduleVisibility: 'private', sessionIds: ['s1'] }, language: SPANISH });
+    expect(screen.getByRole('heading', { name: 'Comparte tu programa' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copiar el enlace de tu programa' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /Asistentes/ }));
+    expect(screen.getByText('Quienes asisten al evento podrán ver tus sesiones guardadas después de iniciar sesión.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dejarlo como está' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Cualquier persona/ }));
+    expect(screen.getByRole('group', { name: 'Confirma que más personas podrán ver tu programa' })).toHaveTextContent('Cualquier persona con tu enlace podrá ver tus sesiones guardadas.');
+    expect(setVisibilityMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Compartir con cualquier persona' }));
+    await waitFor(() => expect(setVisibilityMock.mock.calls[0][0].visibility).toBe('public'));
+  });
+
+  it.each([
+    ['unconfirmed', 'Es posible que el cambio esté guardado.'],
+    ['forbidden', 'No se pudo guardar quién puede ver tu programa.'],
+  ])('never shows the English of a %s answer', async (code, words) => {
+    setVisibilityMock.mockRejectedValueOnce(Object.assign(new Error('English from the server.'), { code }));
+    renderPanel({ share: { scheduleVisibility: 'public', sessionIds: ['s1'] }, language: SPANISH });
+    fireEvent.click(screen.getByRole('radio', { name: /Nadie/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('English');
   });
 });

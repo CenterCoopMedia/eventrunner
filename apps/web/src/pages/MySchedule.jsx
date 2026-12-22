@@ -82,7 +82,7 @@ export default function MySchedule() {
   // A signed-out reader whose browser keeps no bookmarks sees a sign-in
   // prompt instead, which says so.
   useRouteResult(available && (Boolean(user) || device.available));
-  useRouteSignIn(available && !checkingAccount && !user && !device.available, 'Sign in to see your schedule.');
+  useRouteSignIn(available && !checkingAccount && !user && !device.available, text('Sign in to see your schedule.', 'Inicia sesión para ver tu programa.'));
   const bookmarkedIds = useMemo(() => new Set([
     ...(deviceOnly ? [] : accountBookmarkedIds), ...device.ids,
   ]), [deviceOnly, accountBookmarkedIds, device.ids]);
@@ -151,11 +151,11 @@ export default function MySchedule() {
   if (!available) {
     return (
       <EmptyState
-        title="This event doesn’t have a personal schedule"
-        description="Everything else about the event is on the schedule page."
+        title={text('This event doesn’t have a personal schedule', 'Este evento no tiene un programa personal')}
+        description={text('Everything else about the event is on the schedule page.', 'Encontrarás todo lo demás del evento en la página del programa.')}
         action={
           <Link to="/schedule" className={primaryActionClass}>
-            Go to the schedule
+            {text('Go to the schedule', 'Ir al programa')}
           </Link>
         }
       />
@@ -167,11 +167,11 @@ export default function MySchedule() {
   if (checkingAccount && offline) {
     return (
       <EmptyState
-        title="Your schedule needs a connection"
-        description="Your account’s saved sessions load when this device is back online."
+        title={text('Your schedule needs a connection', 'Tu programa necesita conexión')}
+        description={text('Your account’s saved sessions load when this device is back online.', 'Las sesiones guardadas en tu cuenta se cargarán cuando este dispositivo vuelva a tener conexión.')}
         action={
           <Link to="/schedule" className={primaryActionClass}>
-            Go to the schedule
+            {text('Go to the schedule', 'Ir al programa')}
           </Link>
         }
       />
@@ -180,18 +180,18 @@ export default function MySchedule() {
 
   if (checkingAccount) {
     return (
-      <PageWait label="Loading your schedule…" />
+      <PageWait label={text('Loading your schedule…', 'Cargando tu programa…')} />
     );
   }
 
   if (!user && !device.available) {
     return (
       <EmptyState
-        title="Sign in to see your schedule"
-        description="Bookmark sessions from the schedule page and they’ll show up here."
+        title={text('Sign in to see your schedule', 'Inicia sesión para ver tu programa')}
+        description={text('Bookmark sessions from the schedule page and they’ll show up here.', 'Guarda sesiones en la página del programa y aparecerán aquí.')}
         action={
           <Link to="/signin" className={primaryActionClass}>
-            Sign in
+            {text('Sign in', 'Iniciar sesión')}
           </Link>
         }
       />
@@ -207,18 +207,29 @@ export default function MySchedule() {
         <div>
           <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('My schedule', 'Mi programa')}</h1>
           <p className="mt-2xs font-data text-caption text-text-secondary">
-            {deviceOnly ? 'These sessions are saved only in this browser. Browser settings may clear them.'
-              : 'Sessions you’ve bookmarked, across every day.'}
+            {deviceOnly ? text('These sessions are saved only in this browser. Browser settings may clear them.', 'Estas sesiones están guardadas solo en este navegador. La configuración del navegador puede borrarlas.')
+              : text('Sessions you’ve bookmarked, across every day.', 'Las sesiones que guardaste, de todos los días.')}
           </p>
           {user && !attendeeAccess ? (
             <p className="mt-2xs text-body text-text-secondary">
-              This account does not have attendee access. Your browser saves stay on this device.
+              {text(
+                'This account does not have attendee access. Your browser saves stay on this device.',
+                'Esta cuenta no tiene acceso de asistente. Las sesiones guardadas en el navegador se quedan en este dispositivo.',
+              )}
             </p>
           ) : null}
           {!deviceOnly && device.ids.length > 0 ? (
             <p className="mt-2xs text-body text-text-secondary">
-              {device.ids.length} browser {device.ids.length === 1 ? 'save has' : 'saves have'} not been added to your account.
-              The PDF, sharing and calendar sync use sessions already saved to your account.
+              {text(
+                `${device.ids.length} browser ${device.ids.length === 1 ? 'save has' : 'saves have'} not been added to your account.`,
+                device.ids.length === 1
+                  ? 'Hay 1 sesión guardada en este navegador que no está en tu cuenta.'
+                  : `Hay ${device.ids.length} sesiones guardadas en este navegador que no están en tu cuenta.`,
+              )}{' '}
+              {text(
+                'The PDF, sharing and calendar sync use sessions already saved to your account.',
+                'El PDF, el enlace para compartir y la sincronización del calendario usan las sesiones guardadas en tu cuenta.',
+              )}
             </p>
           ) : null}
         </div>
@@ -259,17 +270,17 @@ export default function MySchedule() {
 
       {loadingSchedule || waitingSchedule ? (
         <div className="mt-lg">
-          <LoadingState pageLoad shape="schedule" label="Loading your schedule…"
+          <LoadingState pageLoad shape="schedule" label={text('Loading your schedule…', 'Cargando tu programa…')}
             recover={waitingSchedule} onRetry={waitingSchedule ? retrySchedule : undefined} />
         </div>
       ) : mySessions.length === 0 ? (
         <div className="mt-lg">
           <EmptyState
-            title="No bookmarked sessions yet"
-            description="Browse the schedule and bookmark the sessions you don’t want to miss."
+            title={text('No bookmarked sessions yet', 'Todavía no guardaste sesiones')}
+            description={text('Browse the schedule and bookmark the sessions you don’t want to miss.', 'Mira el programa y guarda las sesiones que no te quieres perder.')}
             action={
               <Link to="/schedule" className={primaryActionClass}>
-                Browse the schedule
+                {text('Browse the schedule', 'Ver el programa')}
               </Link>
             }
           />
@@ -333,7 +344,7 @@ export default function MySchedule() {
                         noteSlot={!deviceOnly && accountBookmarkedIds.has(session.id)
                           ? <SessionNote uid={user.uid} sessionId={session.id} />
                           : !deviceOnly && device.ids.includes(session.id)
-                            ? <p className="mt-xs font-data text-caption text-text-secondary">Saved in this browser; not yet in your account.</p> : null}
+                            ? <p className="mt-xs font-data text-caption text-text-secondary">{text('Saved in this browser; not yet in your account.', 'Guardada en este navegador, pero todavía no en tu cuenta.')}</p> : null}
                       />
                     </Fragment>
                   );

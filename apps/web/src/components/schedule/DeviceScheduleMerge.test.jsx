@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { englishLanguage, LanguageContext } from '../../contexts/PublicLanguageContext.jsx';
 import DeviceScheduleMerge from './DeviceScheduleMerge.jsx';
 import { DEVICE_BOOKMARK_KEY, getDeviceBookmarks } from '../../lib/deviceBookmarks.js';
 import { removeDeviceBookmarks, setDeviceBookmarked, setDeviceMergePending } from '../../lib/deviceBookmarkChanges.js';
@@ -20,7 +21,7 @@ vi.mock('../../lib/bookmarksSource.js', () => ({
   setSessionBookmarked: (...args) => state.write(...args),
 }));
 
-function view() { return <MemoryRouter><DeviceScheduleMerge /></MemoryRouter>; }
+function view(language = englishLanguage) { return <LanguageContext.Provider value={language}><MemoryRouter><DeviceScheduleMerge /></MemoryRouter></LanguageContext.Provider>; }
 function saved() { return JSON.parse(localStorage.getItem(DEVICE_BOOKMARK_KEY)); }
 
 beforeEach(() => {
@@ -156,5 +157,36 @@ describe('browser save import consent', () => {
     await waitFor(() => expect(saved()).toEqual(['two']));
     expect(state.write).toHaveBeenCalledTimes(1);
     expect(getDeviceBookmarks().merging).toEqual([]);
+  });
+});
+
+const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
+
+describe('browser save import in Spanish', () => {
+  it.each([
+    ['public', ['one'], 'Si agregas 1 sesión a tu cuenta, cualquier persona con el enlace de tu programa podrá verla.'],
+    ['attendees_only', ['one', 'two'], 'Si agregas 2 sesiones a tu cuenta, quienes asisten al evento y tienen acceso podrán verlas después de iniciar sesión.'],
+  ])('says who can see the sessions before a %s import', async (visibility, ids, words) => {
+    state.read.mockResolvedValue(visibility);
+    for (const id of ids) setDeviceBookmarked(id, true);
+    render(view(SPANISH));
+    await screen.findByRole('button', { name: 'Agregar y compartir estas sesiones' });
+    expect(screen.getByRole('region', { name: 'Sesiones guardadas en el navegador' })).toHaveTextContent(words);
+    fireEvent.click(screen.getByRole('button', { name: 'Dejar en este navegador' }));
+    expect(screen.getByRole('button', { name: 'Revisar si agregarlas a mi cuenta' })).toBeInTheDocument();
+    expect(state.write).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ code: 'ticket-resource', status: 403 }, 'Tu entrada no incluye algunas sesiones guardadas en este navegador. Siguen aquí.'],
+    [{ code: 'session-cancelled', status: 409 }, 'están canceladas, así que no se agregaron a tu cuenta. Siguen aquí.'],
+    [{ code: 'not-found', status: 404 }, 'No se pudieron agregar las sesiones guardadas en este navegador. Siguen aquí. Inténtalo de nuevo.'],
+  ])('keeps the sessions and says why in Spanish: %o', async (refusal, words) => {
+    setDeviceBookmarked('one', true);
+    state.write.mockRejectedValue({ ...refusal, message: 'English from the server.' });
+    render(view(SPANISH));
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('English');
+    expect(saved()).toEqual(['one']);
   });
 });

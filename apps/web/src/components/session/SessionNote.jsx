@@ -12,23 +12,25 @@
 // document until the reader edits, so a slow snapshot can never overwrite
 // a keystroke.
 import { useRef } from 'react';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useSessionNote } from '../../hooks/useSessionNote.js';
 import { inputClass, quietActionClass } from '../controlClasses.js';
 
+// [English, Spanish]. A state with no words here says nothing.
 const STATE_TEXT = {
-  editing: '',
-  saving: 'Saving your note…',
-  saved: 'Saved.',
-  error: 'The note could not be saved. Try again.',
-  unconfirmed: 'The server did not confirm your note. It may be saved. Your text is still here: save it now to be sure.',
-  denied: 'Access updating, or your ticket does not include this session. Your note is still here. Try again later.',
-  restored: 'Unsaved text from your last visit. Save it now or discard it.',
+  saving: ['Saving your note…', 'Guardando tu nota…'],
+  saved: ['Saved.', 'Guardada.'],
+  error: ['The note could not be saved. Try again.', 'No se pudo guardar la nota. Inténtalo de nuevo.'],
+  unconfirmed: ['The server did not confirm your note. It may be saved. Your text is still here: save it now to be sure.', 'El servidor no confirmó tu nota. Es posible que esté guardada. Tu texto sigue aquí: guárdalo ahora para no perderlo.'],
+  denied: ['Access updating, or your ticket does not include this session. Your note is still here. Try again later.', 'Tu acceso se está actualizando o tu entrada no incluye esta sesión. Tu nota sigue aquí. Inténtalo más tarde.'],
+  restored: ['Unsaved text from your last visit. Save it now or discard it.', 'Texto sin guardar de tu última visita. Guárdalo ahora o descártalo.'],
 };
 
 /**
  * @param {{ uid: string, sessionId: string, noteId?: string }} props
  */
 export default function SessionNote({ uid, sessionId, noteId }) {
+  const { text } = usePublicLanguage();
   const { draft, state, maxLength, edit, flush, saveNow, discard, unsaved } = useSessionNote(uid, sessionId);
   const labelId = `note-${noteId ?? sessionId}`;
   const actionsRef = useRef(null);
@@ -43,7 +45,7 @@ export default function SessionNote({ uid, sessionId, noteId }) {
       {/* The visible label rides above its own control — the eyebrow ban's
           one named exception (design brief §2.4). */}
       <label htmlFor={labelId} className="block font-data text-caption font-semibold text-text-primary">
-        Private note
+        {text('Private note', 'Nota privada')}
       </label>
       <textarea
         id={labelId}
@@ -51,7 +53,7 @@ export default function SessionNote({ uid, sessionId, noteId }) {
         className={`mt-3xs ${inputClass}`}
         value={draft}
         maxLength={maxLength}
-        placeholder="Only you can see this."
+        placeholder={text('Only you can see this.', 'Solo tú puedes ver esto.')}
         onChange={(event) => edit(event.target.value)}
         onBlur={onBlur}
       />
@@ -60,14 +62,14 @@ export default function SessionNote({ uid, sessionId, noteId }) {
         role={state === 'error' || state === 'denied' || state === 'unconfirmed' ? 'alert' : 'status'}
         className="mt-3xs font-data text-caption text-text-secondary"
       >
-        {STATE_TEXT[state] ?? ''}
+        {STATE_TEXT[state] ? text(...STATE_TEXT[state]) : ''}
       </p>
       {/* Unsaved text is kept in this browser until it saves or the reader drops it (#1007). */}
       {unsaved ? (
         <div ref={actionsRef} className="mt-3xs flex flex-wrap gap-x-md">
           {/* While a save is in flight both wait for its answer; focus stays. */}
           <button type="button" className={quietActionClass} onClick={saveNow} aria-disabled={busy || undefined}>
-            Save now
+            {text('Save now', 'Guardar ahora')}
           </button>
           <button
             type="button"
@@ -77,7 +79,7 @@ export default function SessionNote({ uid, sessionId, noteId }) {
             onClick={discard}
             aria-disabled={busy || undefined}
           >
-            Discard unsaved text
+            {text('Discard unsaved text', 'Descartar el texto sin guardar')}
           </button>
         </div>
       ) : null}

@@ -41,7 +41,7 @@ import { useContentPending } from '../components/useContentWait.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 
 export default function SharedSchedule() {
-  const { language } = usePublicLanguage();
+  const { language, text } = usePublicLanguage();
   const { uid } = useParams();
   const { user } = useAuth();
   const { eventConfig, features } = useEventConfig();
@@ -99,17 +99,17 @@ export default function SharedSchedule() {
   useRouteResult(features.schedule && Boolean(share) && !denied
     && (share.scheduleVisibility === 'public' || (share.scheduleVisibility === 'attendees_only' && Boolean(user) && Boolean(attendeeAccess))));
   useRouteSignIn(features.schedule && Boolean(share) && !denied && share.scheduleVisibility === 'attendees_only' && !user,
-    'This schedule is shared with attendees. Sign in with your attendee account to see it.');
+    text('This schedule is shared with attendees. Sign in with your attendee account to see it.', 'Este programa se comparte con asistentes. Inicia sesión con tu cuenta de asistente para verlo.'));
   const { pending: schedulePending, onRetry: retrySchedule } = useContentPending('cmsSchedule');
 
   if (!features.schedule) {
     return (
       <EmptyState
-        title="This event doesn’t have a public schedule"
-        description="Everything else about the event is on the home page."
+        title={text('This event doesn’t have a public schedule', 'Este evento no tiene un programa público')}
+        description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={
           <Link to="/" className={primaryActionClass}>
-            Go to the home page
+            {text('Go to the home page', 'Ir a la página de inicio')}
           </Link>
         }
       />
@@ -118,7 +118,7 @@ export default function SharedSchedule() {
 
   if (share === undefined && !denied) {
     return (
-      <PageWait label="Loading the shared schedule…" phase={uid} recover onRetry={reloadPage} />
+      <PageWait label={text('Loading the shared schedule…', 'Cargando el programa compartido…')} phase={uid} recover onRetry={reloadPage} />
     );
   }
 
@@ -134,8 +134,8 @@ export default function SharedSchedule() {
   if (denied || share === undefined) {
     return (
       <EmptyState
-        title="This schedule is private"
-        description="The person who shared this link has kept their schedule private."
+        title={text('This schedule is private', 'Este programa es privado')}
+        description={text('The person who shared this link has kept their schedule private.', 'La persona que compartió este enlace mantiene su programa en privado.')}
       />
     );
   }
@@ -149,18 +149,18 @@ export default function SharedSchedule() {
   if (!permitted) {
     return (
       <EmptyState
-        title={visibility === 'attendees_only' ? 'This schedule is shared with attendees' : 'This schedule is private'}
+        title={visibility === 'attendees_only' ? text('This schedule is shared with attendees', 'Este programa se comparte con asistentes') : text('This schedule is private', 'Este programa es privado')}
         description={
           visibility === 'attendees_only'
             ? user
-              ? 'Your registration does not have attendee access, so this schedule is not shared with you.'
-              : 'Sign in with your attendee account to see it.'
-            : 'The person who shared this link has kept their schedule private.'
+              ? text('Your registration does not have attendee access, so this schedule is not shared with you.', 'Tu inscripción no tiene acceso de asistente, así que este programa no se comparte contigo.')
+              : text('Sign in with your attendee account to see it.', 'Inicia sesión con tu cuenta de asistente para verlo.')
+            : text('The person who shared this link has kept their schedule private.', 'La persona que compartió este enlace mantiene su programa en privado.')
         }
         action={
           visibility === 'attendees_only' && !user ? (
             <Link to="/signin" className={primaryActionClass}>
-              Sign in
+              {text('Sign in', 'Iniciar sesión')}
             </Link>
           ) : null
         }
@@ -168,7 +168,7 @@ export default function SharedSchedule() {
     );
   }
 
-  const ownerName = typeof share.displayName === 'string' && share.displayName ? share.displayName : 'This attendee';
+  const ownerName = typeof share.displayName === 'string' && share.displayName ? share.displayName : null;
   const sharedDays = days.filter((day) => (byDay.get(day.id) ?? []).length > 0);
 
   // Saved sessions that the schedule has not answered for yet wait for it.
@@ -178,22 +178,22 @@ export default function SharedSchedule() {
     <article>
       <header>
         <h1 className="font-heading text-h1 font-semibold text-text-primary">
-          {ownerName === 'This attendee' ? ownerName : `${ownerName}’s schedule`}
+          {ownerName ? text(`${ownerName}’s schedule`, `Programa de ${ownerName}`) : text('This attendee', 'Programa de una persona que asiste')}
         </h1>
         <p className="mt-2xs font-data text-caption text-text-secondary">
-          The sessions this attendee saved, shared by them.
+          {text('The sessions this attendee saved, shared by them.', 'Las sesiones que esta persona guardó y decidió compartir.')}
         </p>
       </header>
 
       {waitingSchedule ? (
         <div className="mt-lg">
-          <LoadingState pageLoad shape="schedule" label="Loading the schedule…" recover onRetry={retrySchedule} />
+          <LoadingState pageLoad shape="schedule" label={text('Loading the schedule…', 'Cargando el programa…')} recover onRetry={retrySchedule} />
         </div>
       ) : sharedDays.length === 0 ? (
         <div className="mt-lg">
           <EmptyState
-            title="No saved sessions to show"
-            description="This attendee hasn’t saved any published sessions yet."
+            title={text('No saved sessions to show', 'No hay sesiones guardadas para mostrar')}
+            description={text('This attendee hasn’t saved any published sessions yet.', 'Esta persona todavía no guardó ninguna sesión publicada.')}
           />
         </div>
       ) : (

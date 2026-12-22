@@ -552,3 +552,31 @@ it.each([800, 10_000])('carries a %i ms code wait through account and bookmark l
     vi.useRealTimers();
   }
 });
+
+const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
+
+describe('my schedule in Spanish', () => {
+  const words = () => document.body.textContent;
+  it.each([
+    ['no saved sessions', {}, 'Todavía no guardaste sesiones', 'Mira el programa y guarda las sesiones que no te quieres perder.'],
+    ['an event with no personal schedule', { features: { schedule: true } }, 'Este evento no tiene un programa personal', 'Encontrarás todo lo demás del evento en la página del programa.'],
+  ])('reads in Spanish for %s', (_name, options, heading, description) => {
+    renderMySchedule({ ...options, language: SPANISH });
+    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(words()).toContain(description);
+  });
+
+  it('says where the browser saves are, for one and for two sessions', () => {
+    setDeviceBookmarked('fx-late', true);
+    const signedOut = renderMySchedule({ auth: { user: null, loading: false }, profile: { attendeeAccess: false }, language: SPANISH });
+    expect(words()).toContain('Estas sesiones están guardadas solo en este navegador. La configuración del navegador puede borrarlas.');
+    signedOut.unmount();
+    const one = renderMySchedule({ language: SPANISH });
+    expect(words()).toContain('Hay 1 sesión guardada en este navegador que no está en tu cuenta.');
+    expect(words()).toContain('Guardada en este navegador, pero todavía no en tu cuenta.');
+    one.unmount();
+    setDeviceBookmarked('fx-early', true);
+    renderMySchedule({ language: SPANISH });
+    expect(words()).toContain('Hay 2 sesiones guardadas en este navegador que no están en tu cuenta.');
+  });
+});
