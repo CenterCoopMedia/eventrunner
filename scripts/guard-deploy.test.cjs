@@ -251,6 +251,26 @@ test('successful functions deploy counts even if its later migration failed', as
   assert.equal(result.code, 1);
 });
 
+test('any successful console deploy step counts as a production write, and none does not', async () => {
+  const attempt = (steps) => guard({
+    environment: 'console',
+    runs: [
+      run(2, NEWER, [{ conclusion: 'failure', steps }], { environment: 'console' }),
+      run(1, RUN, [{}], { environment: 'console' }),
+    ],
+    ancestry: [0],
+  });
+  const rulesOnly = await attempt([
+    { name: 'Deploy Firestore rules and indexes', conclusion: 'success' },
+    { name: 'Deploy', conclusion: 'failure' },
+  ]);
+  assert.equal(rulesOnly.code, 1);
+  const nothing = await attempt([
+    { name: 'Deploy Firestore rules and indexes', conclusion: 'failure' },
+  ]);
+  assert.equal(nothing.code, 0, nothing.messages);
+});
+
 test('a console rollout failure after its Deploy step still protects the deployed SHA', async () => {
   const result = await guard({
     environment: 'console',

@@ -7,8 +7,9 @@
  * firebase-tools requires --force to accept a new retry policy in
  * non-interactive mode. The same flag also accepts deletions and unsafe
  * migrations, so a full `--only functions` deploy must never receive it.
- * A verified-empty bootstrap creates functions in paced, explicit groups.
- * Every forced group must select only functions that do not exist yet.
+ * A verified-empty bootstrap creates every function in one forced deploy
+ * with explicit selectors, which must reach only functions that do not
+ * exist yet.
  *
  * On any other run, functions that newly enable retry are deployed first
  * with --force and explicit selectors. Existing functions qualify only
@@ -18,17 +19,14 @@
  * A function whose export left the code stops this deploy until an
  * operator deletes it on that project (#1863 tracks retiring it here).
  *
- * An ordinary deploy updates UPDATE_BATCH_FUNCTIONS functions at a time
- * (#2294): every updated function starts a new copy of at least one CPU, and
- * starting all of them at once used up the project's Cloud Run CPU quota, so
- * visitors got 503s. Each batch is one CLI child, which returns only when its
- * functions' new revisions are ready, and the next batch starts then.
- * Background functions go first, then scheduled and queued work, then the
- * functions people call, so a document a new caller writes is read by new
- * code. Each first-attempt batch keeps the CLI's skip of unchanged functions
- * (lib/firebase-skip-unchanged.cjs), so a function that is
- * already current is skipped, and a rerun after a failed batch moves on to
- * the functions not yet done.
+ * Every functions deploy runs with the CLI's release concurrency capped at
+ * FUNCTIONS_CONCURRENCY (#2294; lib/firebase-concurrency-cap.cjs): every
+ * created or updated function starts a copy of at least one CPU, and the
+ * CLI's 40 at a time used up the project's Cloud Run CPU quota, so visitors
+ * got 503s. A function holds its slot until its new revision is ready, so
+ * the next one starts as soon as one is done. A child that cannot apply the
+ * cap deploys nothing. An ordinary deploy is one plain `--only functions`
+ * deploy, with the CLI's own skip of unchanged functions.
  *
  * Every CLI child paces actual Functions and Cloud Run writes, including
  * invoker policies and HTTP retries.
@@ -67,9 +65,11 @@ const {
   firebaseDeployArgs, runFirebase, describeFailure, printFailure,
 } = require('./firebase-deploy.cjs');
 const { WRITE_INTERVAL_MS } = require('./lib/google-fetch.cjs');
-const { SKIP_UNCHANGED_ENV } = require('./lib/firebase-skip-unchanged.cjs');
+const { CONCURRENCY_ENV } = require('./lib/firebase-concurrency-cap.cjs');
 
-const PROJECT_DIR = path.resolve(__dirname, '..');
+// The directory of firebase.json, which is also each CLI child's working
+// directory: the repository root for a client site, console/ for the Console.
+const PROJECT_DIR = process.cwd();
 // The v1 write quota uses a 100-second window; v2 uses a 60-second window.
 // Google sends no Retry-After that reaches this process (the CLI exits), so a
 // quota failure waits one full window.
@@ -86,13 +86,13 @@ const PROPAGATION_MAX_WAIT_MS = 480_000;
 //   minutes later.
 // 30 minutes is more than three times the longest recovery seen.
 const RECOVERY_DEADLINE_MS = 30 * 60_000;
-// V2 permits 60 writes/60 seconds per region; v1 permits 80/100 seconds per project.
-// All four 429 bootstraps above ran before this grouping (#846) and per-write
-// pacing (#956). No deploy since then has logged a 429, so the size stays.
-const INITIAL_BATCH_WRITES = 50;
-const INITIAL_BATCH_WAIT_MS = 105_000;
-// Joe's ruling on #2294: 5 to 10 functions at a time, not all at once.
-const UPDATE_BATCH_FUNCTIONS = 10;
+// Joe's ruling on #2294: 5 to 10 functions at a time, not all at once. One
+// cap for new sites, recovery, updates and the Console. Writes need no group
+// budget or wait of their own: every write starts WRITE_INTERVAL_MS after the
+// one before, in a child and across children (createDeployRunner), so at most
+// 40 land in any 60 s and 67 in any 100 s, under v2's 60/60 s per region and
+// v1's 80/100 s per project.
+const FUNCTIONS_CONCURRENCY = 10;
 
 function createDeployRunner({ spawn = spawnSync, now = () => performance.now(), wait = defaultWait } = {}) {
   let finishedAt = null;
@@ -108,9 +108,7 @@ function createDeployRunner({ spawn = spawnSync, now = () => performance.now(), 
       const remaining = gap - (now() - finishedAt);
       if (remaining > 0) await wait(remaining);
     }
-    // An unforced batch keeps the CLI's skip of unchanged functions
-    // (lib/firebase-skip-unchanged.cjs); a forced deploy never asks for it.
-    const env = options?.skipUnchanged ? { ...process.env, [SKIP_UNCHANGED_ENV]: '1' } : undefined;
+    const env = { ...process.env, [CONCURRENCY_ENV]: String(FUNCTIONS_CONCURRENCY) };
     const result = runFirebase(args, { spawn, stdio: options?.stdio, env });
     finishedAt = now();
     lastFailed = failed(result);
@@ -282,8 +280,8 @@ function inventoryMetadata(endpoint) {
 function readFunctionsConfig(projectDir) {
   const firebaseJson = JSON.parse(fs.readFileSync(path.join(projectDir, 'firebase.json'), 'utf8'));
   const config = functionsProjectConfig.normalizeAndValidate(firebaseJson.functions);
-  if (config.length !== 1 || config[0].codebase !== functionsProjectConfig.DEFAULT_CODEBASE) {
-    throw Object.assign(new Error('firebase.json must define exactly one functions codebase named "default"'), { code: 'FUNCTIONS_CONFIG_CODEBASE' });
+  if (config.length !== 1) {
+    throw Object.assign(new Error('firebase.json must define exactly one functions codebase'), { code: 'FUNCTIONS_CONFIG_CODEBASE' });
   }
   return config;
 }
@@ -357,24 +355,24 @@ async function discoverLocalFunctions(projectId, {
     return {
       id, retry, regions, platform: endpoint.platform,
       eventTrigger: functionsBuild.isEventTriggered(endpoint) ? endpoint.eventTrigger : null,
-      deployOrder: deployOrder(endpoint),
     };
   }).sort((a, b) => a.id.localeCompare(b.id));
 }
 
+const label = ({ id, region }) => `${id}(${region})`;
+
 /**
- * Batch order: 0 for background functions (document, storage and other event
- * triggers, and blocking auth triggers), 1 for scheduled and queued work, 2
- * for HTTP and callable functions, which people and pages call. Readers of
- * stored documents get new code before the callers that write them.
+ * The --only selector of one function, as the pinned CLI parses it: a bare
+ * id means the default codebase, so another codebase (the Console's
+ * "console") must name itself or the selector matches nothing.
  */
-function deployOrder(endpoint) {
-  if (functionsBuild.isEventTriggered(endpoint) || endpoint.blockingTrigger) return 0;
-  if (endpoint.scheduleTrigger || endpoint.taskQueueTrigger) return 1;
-  return 2;
+function functionSelector(id, config) {
+  const { codebase } = config[0];
+  return codebase === functionsProjectConfig.DEFAULT_CODEBASE ? id : `${codebase}:${id}`;
 }
 
-const label = ({ id, region }) => `${id}(${region})`;
+// Local functions carry no codebase of their own; they are in the configured one.
+const inCodebase = (fn, config) => ({ codebase: config[0].codebase, ...fn });
 
 function triggerIdentity(trigger, inheritedRegion) {
   const identity = { ...trigger };
@@ -387,12 +385,12 @@ function triggerIdentity(trigger, inheritedRegion) {
   return identity;
 }
 
-function needsRetryAcceptance(existing, localFunction) {
+function needsRetryAcceptance(existing, localFunction, codebase) {
   if (!existing) return true;
   if (functionsBackend.isEventTriggered(existing) && existing.eventTrigger.retry === true) return false;
   const sameDeployment = ['gcfv1', 'gcfv2'].includes(localFunction.platform)
     && existing.platform === localFunction.platform
-    && (existing.codebase || functionsProjectConfig.DEFAULT_CODEBASE) === functionsProjectConfig.DEFAULT_CODEBASE;
+    && (existing.codebase || functionsProjectConfig.DEFAULT_CODEBASE) === codebase;
   const sameTrigger = functionsBackend.isEventTriggered(existing)
     && existing.eventTrigger.retry === false
     && typeof localFunction.eventTrigger?.eventType === 'string'
@@ -417,14 +415,14 @@ function planNewRetryFunctions(inventory, localFunctions, config, targets = null
   const newRetry = localFunctions
     .filter((fn) => fn.retry && (!targets || targets.has(fn.id)))
     .flatMap((fn) => fn.regions.map((region) => ({ ...fn, region })))
-    .filter((fn) => needsRetryAcceptance(deployedByKey.get(label(fn)), fn))
+    .filter((fn) => needsRetryAcceptance(deployedByKey.get(label(fn)), fn, config[0].codebase))
     .map(({ id, region }) => ({ id, region }));
   const targetKeys = new Set(newRetry.map(label));
   const ids = [...new Set(newRetry.map((fn) => fn.id))].sort();
   if (ids.length === 0) return { functions: [], selectors: [] };
 
-  const selectors = ids.map((id) => `functions:${id}`);
-  const filters = ids.flatMap((id) => parseFunctionSelector(id, config));
+  const selectors = ids.map((id) => `functions:${functionSelector(id, config)}`);
+  const filters = ids.flatMap((id) => parseFunctionSelector(functionSelector(id, config), config));
   const matches = (endpoint) => filters.some((filter) => endpointMatchesFilter(endpoint, filter));
 
   const deployedHits = inventory.filter((fn) => matches(fn) && !targetKeys.has(label(fn)));
@@ -432,7 +430,7 @@ function planNewRetryFunctions(inventory, localFunctions, config, targets = null
     throw new Error(`a forced deploy of ${selectors.join(',')} would also change deployed `
       + `function(s): ${deployedHits.map(label).join(', ')}`);
   }
-  const localHits = localFunctions.filter((fn) => matches(fn) && !ids.includes(fn.id));
+  const localHits = localFunctions.filter((fn) => matches(inCodebase(fn, config)) && !ids.includes(fn.id));
   if (localHits.length > 0) {
     throw new Error(`a forced deploy of ${selectors.join(',')} would also deploy `
       + `function(s): ${localHits.map((fn) => fn.id).join(', ')}`);
@@ -536,7 +534,7 @@ async function deployRetryPolicies({
 }
 
 /**
- * One guarded deploy. `targets` is null for the first attempt (every local function, in batches)
+ * One guarded deploy. `targets` is null for the first attempt (every local function)
  * and a set of function ids for a recovery attempt, which deploys only those.
  */
 async function deployAttempt({
@@ -548,16 +546,13 @@ async function deployAttempt({
   verifyCompleteInventory,
   discoverFunctions,
   readConfig,
-  wait,
   log,
 }) {
   const forceInitialDeploy = bootstrap === 'true' && inventory.length === 0;
   let localFunctions;
   if (forceInitialDeploy) {
-    log.log('deploy-functions: bootstrap inventory is empty; creating paced groups with initial retry and cleanup policies');
-    const initial = await deployInitialFunctions({
-      projectId, discoverFunctions, readConfig, verifyCompleteInventory, run, wait, log,
-    });
+    log.log('deploy-functions: bootstrap inventory is empty; creating every function with initial retry and cleanup policies');
+    const initial = await deployInitialFunctions({ projectId, discoverFunctions, readConfig, run, log });
     if (initial.code !== undefined) return initial;
     localFunctions = initial.localFunctions;
   } else {
@@ -579,16 +574,12 @@ async function deployAttempt({
       log.error(reportFailure('deploy-functions: refusing a forced deploy of retry policies', {}, error));
       return { code: 1 };
     }
-    const retryResult = await deployRetryPolicies({
-      projectId, plan, inventory, localFunctions, run, verifyCompleteInventory, log,
-    });
-    if (retryResult) return retryResult;
-
     if (!targets) {
-      // A full `--only functions` deploy refused to delete a function whose
-      // export left the code. Selectors never reach it, so refuse here.
+      // The full deploy would refuse to delete a function whose export left
+      // the code, but only after the forced retry-policy deploy. Refuse
+      // before either writes anything.
       const localIds = new Set(localFunctions.map((fn) => fn.id));
-      const removed = inventory.filter((fn) => (fn.codebase || functionsProjectConfig.DEFAULT_CODEBASE) === functionsProjectConfig.DEFAULT_CODEBASE
+      const removed = inventory.filter((fn) => (fn.codebase || functionsProjectConfig.DEFAULT_CODEBASE) === config[0].codebase
         && !localIds.has(fn.id)).map(label);
       if (removed.length > 0) {
         log.error(`deploy-functions: ${removed.length} deployed function(s) are no longer in the code: ${removed.join(', ')}. `
@@ -596,37 +587,33 @@ async function deployAttempt({
         return { code: 1 };
       }
     }
-    const planned = new Set(plan.functions.map((fn) => fn.id));
-    const remaining = localFunctions.filter((fn) => (!targets || targets.has(fn.id)) && !planned.has(fn.id));
-    const kind = targets ? 'recovery group' : 'batch';
-    const kinds = targets ? 'recovery groups' : 'batches';
-    let batches;
-    try {
-      batches = planFunctionBatches(remaining, config, localFunctions, { maxFunctions: UPDATE_BATCH_FUNCTIONS, ordered: true });
-    } catch (error) {
-      log.error(diagnosticFailure(`deploy-functions: could not plan the ${kinds}`, targets ? 'recovery-plan' : 'batch-plan', error));
-      return { code: 1 };
+    const retryResult = await deployRetryPolicies({
+      projectId, plan, inventory, localFunctions, run, verifyCompleteInventory, log,
+    });
+    if (retryResult) return retryResult;
+
+    let only = 'functions';
+    if (targets) {
+      const planned = new Set(plan.functions.map((fn) => fn.id));
+      const remaining = localFunctions.filter((fn) => targets.has(fn.id) && !planned.has(fn.id));
+      let group;
+      try {
+        group = planFunctionGroup(remaining, config, localFunctions);
+      } catch (error) {
+        log.error(diagnosticFailure('deploy-functions: could not plan the recovery deploy', 'recovery-plan', error));
+        return { code: 1 };
+      }
+      only = group.selectors.length ? group.selectors.join(',') : null;
+      if (only) log.log(`deploy-functions: recovery deploy of ${group.ids.length} function(s): ${group.ids.join(', ')}`);
     }
-    for (let index = 0; index < batches.length; index += 1) {
-      const batch = batches[index];
-      log.log(`deploy-functions: ${kind} ${index + 1}/${batches.length}: ${batch.ids.join(', ')}`);
-      // A recovery target can carry the new hash with its setup unfinished:
-      // the CLI labels a create before it sets the invoker policy or the
-      // schedule. So only the first attempt skips unchanged functions, and a
-      // recovery group updates every function it names, as the CLI does.
-      const deployment = await run(firebaseDeployArgs({ projectId, only: batch.selectors.join(',') }), {
-        stdio: 'inherit', skipUnchanged: !targets,
-      });
+    if (only) {
+      log.log(`deploy-functions: deploying with at most ${FUNCTIONS_CONCURRENCY} functions in flight`);
+      const deployment = await run(firebaseDeployArgs({ projectId, only }), { stdio: 'inherit' });
       if (failed(deployment)) {
-        // Recovery retries the failures this batch's log names and every
-        // function in the batches that never started.
-        const done = batches.slice(0, index).flatMap((earlier) => earlier.ids);
-        const owed = batches.slice(index + 1).flatMap((later) => later.ids);
-        log.error(`deploy-functions: ${kind} ${index + 1}/${batches.length} failed; later ${kinds} did not start.`);
-        log.error(`deploy-functions: done (${done.length}): ${done.join(', ') || 'none'}`);
-        log.error(`deploy-functions: in the failed ${kind} (${batch.ids.length}): ${batch.ids.join(', ')}`);
-        log.error(`deploy-functions: not started (${owed.length}): ${owed.join(', ') || 'none'}`);
-        return cliFailure(`deploy-functions: ${kind} failed`, deployment, { inventory, localFunctions, log, owed });
+        // Every function in the deploy started; the CLI's summary names the
+        // failed ones, and recovery deploys them and any that are absent.
+        const message = targets ? 'deploy-functions: recovery deploy failed' : 'deploy-functions: Firebase deploy failed';
+        return cliFailure(message, deployment, { inventory, localFunctions, log, owed: [] });
       }
     }
   }
@@ -642,80 +629,52 @@ async function deployAttempt({
 }
 
 /**
- * Group functions into deploys of at most INITIAL_BATCH_WRITES regional
- * writes, and at most `maxFunctions` functions when given, and reject a
- * selector that would also reach another function in `allFunctions` and so
- * exceed its group's budget. `ordered` sorts by deployOrder before id.
+ * Explicit selectors for `localFunctions`. Rejects a function without a valid
+ * id or literal regions, and a selector that would also reach another
+ * function in `allFunctions`.
  */
-function planFunctionBatches(localFunctions, config, allFunctions = localFunctions, { maxFunctions = Infinity, ordered = false } = {}) {
-  const batches = [];
-  let batch = { selectors: [], filters: [], writes: 0, ids: [] };
-  const sorted = [...localFunctions].sort((a, b) => (ordered ? (a.deployOrder ?? 2) - (b.deployOrder ?? 2) : 0) || a.id.localeCompare(b.id));
-  for (const fn of sorted) {
+function planFunctionGroup(localFunctions, config, allFunctions = localFunctions) {
+  const group = { selectors: [], filters: [], ids: [] };
+  for (const fn of [...localFunctions].sort((a, b) => a.id.localeCompare(b.id))) {
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,62}$/.test(fn.id) || !fn.regions?.length) {
       throw Object.assign(new Error('every initial function must have a valid id and literal regions'), {
         code: 'FUNCTIONS_INITIAL_REGIONS', functionId: fn.id,
       });
     }
-    if (fn.regions.length > INITIAL_BATCH_WRITES) {
-      throw Object.assign(new Error('one function exceeds the initial regional write budget'), {
-        code: 'FUNCTIONS_INITIAL_BUDGET', functionId: fn.id,
-      });
-    }
-    const filters = parseFunctionSelector(fn.id, config);
-    if (allFunctions.some((other) => other.id !== fn.id && filters.some((filter) => endpointMatchesFilter(other, filter)))) {
+    const filters = parseFunctionSelector(functionSelector(fn.id, config), config);
+    if (allFunctions.some((other) => other.id !== fn.id
+      && filters.some((filter) => endpointMatchesFilter(inCodebase(other, config), filter)))) {
       throw Object.assign(new Error('an initial selector also selects another function'), {
         code: 'FUNCTIONS_INITIAL_SELECTORS', functionId: fn.id,
       });
     }
-    if (batch.writes + fn.regions.length > INITIAL_BATCH_WRITES || batch.ids.length >= maxFunctions) {
-      batches.push(batch);
-      batch = { selectors: [], filters: [], writes: 0, ids: [] };
-    }
-    batch.selectors.push(`functions:${fn.id}`);
-    batch.filters.push(...filters);
-    batch.writes += fn.regions.length;
-    batch.ids.push(fn.id);
+    group.selectors.push(`functions:${functionSelector(fn.id, config)}`);
+    group.filters.push(...filters);
+    group.ids.push(fn.id);
   }
-  if (batch.selectors.length) batches.push(batch);
-  return batches;
+  return group;
 }
 
-/** A completed group precedes the quota wait, so slow creates cannot overlap the next window. */
-async function deployInitialFunctions({ projectId, discoverFunctions, readConfig, verifyCompleteInventory, run, wait, log }) {
+/**
+ * A new site creates every function in one deploy, with --force for their
+ * new retry and cleanup policies and explicit selectors that reach only
+ * functions that do not exist yet (the inventory was verified empty).
+ */
+async function deployInitialFunctions({ projectId, discoverFunctions, readConfig, run, log }) {
   let localFunctions;
-  let batches;
+  let group;
   try {
     localFunctions = await discoverFunctions(projectId);
-    batches = planFunctionBatches(localFunctions, readConfig());
+    group = planFunctionGroup(localFunctions, readConfig());
   } catch (error) {
     log.error(diagnosticFailure('deploy-functions: could not plan the initial functions', 'pre-deploy-discovery', error));
     return { code: 1 };
   }
-  let inventory = [];
-  for (let index = 0; index < batches.length; index += 1) {
-    const batch = batches[index];
-    if (index > 0) {
-      try {
-        await wait(INITIAL_BATCH_WAIT_MS);
-        inventory = await verifyCompleteInventory(projectId);
-        const existing = inventory.find((fn) => batch.filters.some((filter) => endpointMatchesFilter(fn, filter)));
-        if (existing) {
-          throw Object.assign(new Error('an initial forced group would change a function that already exists'), {
-            code: 'FUNCTIONS_INITIAL_EXISTS', functionId: existing.id,
-          });
-        }
-      } catch (error) {
-        log.error(diagnosticFailure('deploy-functions: could not verify a safe initial group', 'initial-group-inventory', error));
-        return { code: 1 };
-      }
-    }
-    log.log(`deploy-functions: initial group ${index + 1}/${batches.length}, at most ${batch.writes} function writes`);
-    const deployment = await run(firebaseDeployArgs({ projectId, only: batch.selectors.join(','), force: true }), { stdio: 'inherit' });
-    if (failed(deployment)) {
-      // Later groups are creates, so the absent-function check in recovery covers them.
-      return cliFailure('deploy-functions: initial function group failed', deployment, { inventory, localFunctions, log, owed: [] });
-    }
+  log.log(`deploy-functions: creating ${group.ids.length} function(s), at most ${FUNCTIONS_CONCURRENCY} in flight`);
+  const deployment = await run(firebaseDeployArgs({ projectId, only: group.selectors.join(','), force: true }), { stdio: 'inherit' });
+  if (failed(deployment)) {
+    // The absent-function check in recovery covers every create that did not finish.
+    return cliFailure('deploy-functions: initial deploy failed', deployment, { inventory: [], localFunctions, log, owed: [] });
   }
   return { localFunctions };
 }
@@ -770,7 +729,7 @@ async function main({
   let waited = 0;
   for (let attempt = 1; ; attempt += 1) {
     const result = await deployAttempt({
-      projectId, bootstrap, inventory, targets, run, verifyCompleteInventory, discoverFunctions, readConfig, wait, log,
+      projectId, bootstrap, inventory, targets, run, verifyCompleteInventory, discoverFunctions, readConfig, log,
     });
     let waitMs;
     let retryIds;
@@ -855,4 +814,5 @@ module.exports = {
   discoverLocalFunctions,
   planNewRetryFunctions,
   createDeployRunner,
+  readFunctionsConfig,
 };

@@ -10,13 +10,20 @@ const RUN_PAGES = 3;
 const JOB_PAGES = 10;
 
 // The deploy workflow's own jobs for one environment. Each maps to the deploy
-// step whose success is a production write, or '' when the job writes none.
+// step (or steps) whose success is a production write, or '' when the job
+// writes none.
 // guard-deploy.test.cjs checks these names against every job in the deploy
 // workflows that uses the environment. A job that only reads an environment's
 // settings (email-reconcile.yml) never appears in these runs (issue #1766).
 function deployJobs(environment) {
   if (environment === 'console') {
-    return { workflow: 'deploy-console.yml', jobs: new Map([['Deploy the console', 'Deploy'], ['Check the report emails end to end', '']]) };
+    return {
+      workflow: 'deploy-console.yml',
+      jobs: new Map([
+        ['Deploy the console', ['Deploy Firestore rules and indexes', 'Deploy', 'Deploy hosting']],
+        ['Check the report emails end to end', ''],
+      ]),
+    };
   }
   return {
     workflow: 'deploy.yml',
@@ -33,9 +40,20 @@ function deployJobs(environment) {
 const CONCLUSIONS = ['success', 'failure', 'cancelled', 'timed_out', 'action_required', 'neutral', 'stale', 'startup_failure'];
 const LIVE_DEPLOY_STEPS = new Set(['Deploy', 'Deploy functions', 'Deploy hosting']);
 
+// The deploy steps of a job that wrote production: all of them in a successful job.
+function writtenSteps(job) {
+  const names = job.deployStep ? [].concat(job.deployStep) : [];
+  if (job.conclusion === 'success') return names;
+  return names.filter((name) => Array.isArray(job.steps)
+    && job.steps.some((step) => step.name === name && step.conclusion === 'success'));
+}
+
 function wroteProduction(job) {
-  return job.deployStep && (job.conclusion === 'success' ||
-    (Array.isArray(job.steps) && job.steps.some((step) => step.name === job.deployStep && step.conclusion === 'success')));
+  return writtenSteps(job).length > 0;
+}
+
+function deployedLiveCode(job) {
+  return writtenSteps(job).some((name) => LIVE_DEPLOY_STEPS.has(name));
 }
 
 // Read the deploy workflow's runs on main and yield this environment's jobs,
@@ -157,7 +175,7 @@ async function readLiveState({ repository, environment, read }) {
     // A console rollout or a functions migration can fail after firebase deploy.
     if (wroteProduction(job)) {
       wrote = true;
-      if (LIVE_DEPLOY_STEPS.has(job.deployStep)) wroteLive = true;
+      if (deployedLiveCode(job)) wroteLive = true;
     }
   }
   const liveSHA = finishGroup() ? sha : '';
@@ -173,7 +191,7 @@ async function readLiveSiteSHA({ repository, environment, read, run }) {
   for await (const job of environmentJobs({ repository, environment, read, candidateRunId: run.id })) {
     if (wroteProduction(job)) {
       if (job.head_sha !== run.head_sha) return '';
-      if (LIVE_DEPLOY_STEPS.has(job.deployStep)) liveWrite = true;
+      if (deployedLiveCode(job)) liveWrite = true;
     }
     if (job.run_id === run.id && job.name === smokeName && job.conclusion === 'success'
         && (job.run_attempt === undefined || job.run_attempt === run.run_attempt)) siteChecked = true;

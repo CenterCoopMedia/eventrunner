@@ -29,9 +29,16 @@ test('every workflow firebase deploy goes through the shared builder without --f
     const text = fs.readFileSync(path.join(workflows, name), 'utf8');
     const code = text.split('\n').filter((line) => !line.trim().startsWith('#')).join('\n');
     assert.doesNotMatch(code, /firebase(?:\.cmd)?\s+deploy\b/, `${name} runs firebase deploy directly`);
-    callers += (code.match(/scripts\/firebase-deploy\.cjs/g) || []).length;
+    // Functions deploy only through deploy-functions.cjs, in batches (#2294),
+    // so every call here names its targets and none of them is functions.
+    for (const [call] of code.matchAll(/scripts\/firebase-deploy\.cjs[^\n]*(?:\n\s+--[^\n]*)*/g)) {
+      callers += 1;
+      const only = call.match(/--only\s+(\S+)/);
+      assert.ok(only, `${name}: ${call} deploys every target`);
+      assert.ok(only[1].split(',').every((target) => !/^functions\b/.test(target)), `${name}: ${call} deploys functions`);
+    }
   }
-  assert.equal(callers, 3);
+  assert.equal(callers, 4);
 });
 
 test('a failed child returns only the debug log text it appended', async () => {
