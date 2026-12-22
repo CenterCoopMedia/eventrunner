@@ -1,6 +1,6 @@
 // An organization site (#684): with Small events on, the front page shows the
 // organizer, the flagship event, the events ahead and the past ones, /events
-// pages through them all, and each event has a page. Layout shift is measured
+// pages through them all, and each event has a page with a sign-up form. Layout shift is measured
 // on Slow 4G with the cache off. The features and the organizer profile are
 // restored and the events deleted at the end, because later specs read them.
 import { test, expect } from '@playwright/test';
@@ -13,6 +13,7 @@ const ORGANIZER = {
   links: [{ label: 'Newsletter', url: 'https://club.example.org/news' }], contactEmail: 'hello@club.example.org',
 };
 const ids = [];
+let savedEvent;
 let savedFeatures;
 let savedOrganizer;
 
@@ -57,6 +58,7 @@ async function slowNetwork(page) {
 
 test.describe.serial('an organization site', () => {
   test.beforeAll(async () => {
+    savedEvent = (await doc('config/event').get()).data();
     savedFeatures = (await doc('config/features').get()).data();
     savedOrganizer = (await doc('config/organizer').get()).data();
     await doc('config/features').set({ events: true }, { merge: true });
@@ -70,35 +72,46 @@ test.describe.serial('an organization site', () => {
   });
 
   test.afterAll(async () => {
+    await restore('config/event', savedEvent);
     await restore('config/features', savedFeatures);
     await restore('config/organizer', savedOrganizer);
-    for (const id of ids) await doc(`cmsEvents/${id}`).delete();
+    for (const id of ids) {
+      await doc(`cmsEvents/${id}`).delete();
+      await doc(`event_signup_totals/${id}`).delete();
+    }
+    for (const name of ['event_signups', 'event_signup_rate_limits']) {
+      for (const { ref } of (await adminDb().collection(name).get()).docs) await ref.delete();
+    }
   });
 
-  for (const [width, height] of [[390, 844], [1440, 900]]) {
-    test(`the front page loads with no layout shift at ${width} pixels`, async ({ page }) => {
-      test.slow();
+  for (const [width, height, languages] of [[390, 844, ['en']], [1440, 900, ['en']], [390, 844, ['en', 'es']], [1440, 900, ['en', 'es']]]) {
+    test(`the front page in ${languages.join(' and ')} loads with no layout shift at ${width} pixels`, async ({ page }) => {
+      // The dev server sends every module by itself, about 80 s of loading on Slow 4G.
+      test.setTimeout(240_000);
+      await doc('config/event').set({ contentLanguages: { default: 'en', available: languages } }, { merge: true });
       await page.setViewportSize({ width, height });
       await page.addInitScript(watchShift);
       await slowNetwork(page);
-      await page.goto('/', { timeout: 90_000 });
+      await page.goto('/', { timeout: 150_000 });
       const row = page.getByRole('link', { name: 'Records clinic' });
-      await expect(row).toBeVisible({ timeout: 90_000 });
+      await expect(row).toBeVisible({ timeout: 150_000 });
       await expect(page.getByRole('heading', { level: 1, name: ORGANIZER.name })).toBeVisible();
       await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Example Summit', 'Upcoming events', 'Past events', `About ${ORGANIZER.name}`]);
       await expect(page.getByRole('link', { name: 'Go to the event site' })).toHaveAttribute('href', SUMMIT.linkUrl);
+      await expect(page.getByRole('button', { name: 'Español' })).toHaveCount(languages.length - 1);
       if (width === 1440) await expect(row).toBeInViewport({ ratio: 1 });
       expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
       // Late fonts and pictures get time to land. The page never goes idle: it listens for changes.
       await page.waitForTimeout(4000);
       const shift = await page.evaluate(() => globalThis.__shift);
-      await page.screenshot({ path: `test-results/admin-visual-evidence/organizer-site-${width}.png`, fullPage: true });
-      console.log(`organizer front page layout shift at ${width}: ${shift.toFixed(4)}`);
+      await page.screenshot({ path: `test-results/admin-visual-evidence/organizer-site-${languages.join('-')}-${width}.png`, fullPage: true });
+      console.log(`organizer front page (${languages.join(' and ')}) layout shift at ${width}: ${shift.toFixed(4)}`);
       expect(shift).toBeLessThan(0.005);
     });
   }
 
   test('the keyboard reaches an event, the list and its older events', async ({ page }) => {
+    await restore('config/event', savedEvent);
     await page.goto('/');
     await expect(page.getByRole('link', { name: 'Records clinic' })).toBeVisible();
     await page.keyboard.press('Tab');
@@ -125,6 +138,60 @@ test.describe.serial('an organization site', () => {
     await expect(page.getByRole('button', { name: 'All events are shown' })).toBeFocused();
   });
 
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    for (const state of ['open', 'full']) {
+      test(`the sign-up form of an event that is ${state} has no layout shift at ${width} pixels`, async ({ page }) => {
+        // The dev server sends every module by itself, about 80 s of loading on Slow 4G.
+        test.setTimeout(240_000);
+        const id = `e2e-signup-${state}-${width}`;
+        const evidence = (name) => page.screenshot({ path: `test-results/admin-visual-evidence/organizer-signup-${name}-${width}.png`, fullPage: true });
+        const settled = async (name) => {
+          await page.waitForTimeout(3000);
+          const shift = await page.evaluate(() => globalThis.__shift);
+          console.log(`sign-up ${name} layout shift at ${width}: ${shift.toFixed(4)}`);
+          expect(shift).toBeLessThan(0.005);
+        };
+        await put(id, event(12, { title: 'Budget clinic', description: '<p>Read a city budget.</p>', signup: true, capacity: 1 }));
+        if (state === 'full') await doc(`event_signup_totals/${id}`).set({ registered: 1 });
+        await page.setViewportSize({ width, height });
+        await page.addInitScript(watchShift);
+        await slowNetwork(page);
+        await page.goto(`/events/${id}`, { timeout: 150_000 });
+        const name = page.getByLabel('Name');
+        await expect(name).toBeVisible({ timeout: 150_000 });
+
+        if (state === 'full') {
+          await expect(page.getByText(/^This event is full\. If you already have a place, enter/)).toBeVisible();
+          await settled('full');
+          await name.fill('Bo');
+          await page.getByLabel('Email').fill('bo@example.org');
+          await page.getByRole('button', { name: 'Email me again' }).press('Enter');
+          await expect(page.getByRole('main').getByRole('status')).toHaveText('This event is full. If you already have a place, look for the link in your email.', { timeout: 30_000 });
+          await evidence('full');
+          expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
+          return;
+        }
+        await settled('open');
+        await evidence('open');
+        await name.focus();
+        await page.keyboard.type('Ada Lin');
+        await page.keyboard.press('Tab');
+        await page.keyboard.type('not an address');
+        await page.keyboard.press('Enter');
+        await expect(page.getByLabel('Email')).toHaveAttribute('aria-invalid', 'true');
+        await expect(page.getByLabel('Email')).toBeFocused();
+        await page.getByLabel('Email').fill('ada@example.org');
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('button', { name: 'Sign up' })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.getByText(/^You are signed up/)).toBeFocused({ timeout: 30_000 });
+        await settled('done');
+        await evidence('done');
+        expect((await doc(`event_signup_totals/${id}`).get()).data()).toEqual({ registered: 1 });
+      });
+    }
+  }
+
   test('a hidden event and an unknown address have no page', async ({ page }) => {
     await put('e2e-hidden', event(20, { title: 'Hidden event', visible: false }));
     for (const id of ['e2e-hidden', 'e2e-nothing']) {
@@ -139,7 +206,7 @@ test.describe.serial('an organization site', () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Upcoming events');
     await expect(page.getByRole('link', { name: 'Example Summit' })).toBeVisible();
-    for (const id of ['e2e-summit', 'e2e-records']) await doc(`cmsEvents/${id}`).update({ visible: false });
+    for (const id of ids.filter((name) => !name.startsWith('e2e-past-'))) await doc(`cmsEvents/${id}`).update({ visible: false });
     // A new visitor: this one may reuse the list for a minute.
     const visitor = await browser.newPage();
     await visitor.goto('/');

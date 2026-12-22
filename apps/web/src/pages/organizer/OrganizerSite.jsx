@@ -8,13 +8,14 @@ import AnnouncementBanners from '../../components/AnnouncementBanners.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import FooterPageLinks, { footerPageItems } from '../../components/FooterPageLinks.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
+import LanguageChoice from '../../components/LanguageChoice.jsx';
 import { PublicLink } from '../../components/PublicLink.jsx';
 import { primaryActionClass, secondaryActionClass } from '../../components/controlClasses.js';
 import AssetImage from '../../components/media/AssetImage.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
-import { usePublicContent } from '../../contexts/PublicLanguageProvider.jsx';
+import { mayHaveSpanish, usePublicContent } from '../../contexts/PublicLanguageProvider.jsx';
 import { useComingSoon } from '../../lib/launchSource.js';
 import { fetchEventList } from '../../lib/organizerEvents.js';
 import { useRouteResult } from '../../lib/routeResult.js';
@@ -77,6 +78,7 @@ function Footer({ organizer }) {
 
 export default function OrganizerSite() {
   const { text } = usePublicLanguage();
+  const { eventConfig } = useEventConfig();
   const { pathname } = useLocation();
   const [answer, setAnswer] = useState(null);
   // The error itself, so each failed read is a new value and arms the next one.
@@ -129,6 +131,8 @@ export default function OrganizerSite() {
     <>
       <a href="#main-content" className="skip-link">{text('Skip to main content', 'Saltar al contenido principal')}</a>
       <Header organizer={organizer} home={home} />
+      {/* The row holds its height before the language code has loaded. */}
+      {mayHaveSpanish(eventConfig) ? <div className="stage no-print pb-md"><div className="touch-target"><LanguageChoice /></div></div> : null}
       <AnnouncementBanners />
       <main id="main-content" tabIndex={-1} className="organizer flex-1">
         {home ? <OrganizerHome organizer={organizer} list={answer} />

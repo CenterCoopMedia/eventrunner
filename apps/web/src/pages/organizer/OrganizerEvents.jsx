@@ -12,7 +12,8 @@ function EventPages({ fetchPage, side, first, moved = [], next, title, id, none,
   // loaded since follow, and an event that moved to the other list leaves.
   const placed = new Set([...first, ...moved].map(({ id: eventId }) => eventId));
   // When none of the old rows are on it, events are missing between the two.
-  if (first.length && state.events.length && !state.events.some(({ id: eventId }) => placed.has(eventId))) {
+  // An empty first page is the whole list: nothing is left to keep.
+  if (state.events.length && (!first.length || !state.events.some(({ id: eventId }) => placed.has(eventId)))) {
     setState({ events: first, next, status: 'ready' });
   }
   // The other list's first page can be too short to name every event that ended.

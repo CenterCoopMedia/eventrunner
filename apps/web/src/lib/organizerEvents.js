@@ -23,13 +23,23 @@ export async function fetchEventList(query = {}, signal, team = null) {
   return response.json();
 }
 
+/** Whether people can sign up for an event now: 'open', 'full' or 'closed'. */
+export async function fetchSignupState(eventId, signal) {
+  const response = await fetch(`${resolveFunctionsOrigin()}/getEventSignupStatus?${new URLSearchParams({ eventId })}`, { signal });
+  if (!response.ok) throw new Error(`getEventSignupStatus answered ${response.status}`);
+  return (await response.json()).state;
+}
+
 /**
  * Follow one published event. `onNext(null)` means there is no such page:
  * the rules refuse a hidden event and a missing one alike.
  */
 export function subscribeSmallEvent(id, onNext, onError) {
-  return subscribeToFirebase(({ db, doc, onSnapshot }) => subscribeWithRetry(
-    (failed) => onSnapshot(doc(db, SMALL_EVENTS_COLLECTION, id), (snapshot) => onNext(snapshot.exists() ? snapshot.data() : null), failed),
+  // The retry is outside, so it also covers an SDK that did not load.
+  return subscribeWithRetry(
+    (failed) => subscribeToFirebase(({ db, doc, onSnapshot }) => (
+      onSnapshot(doc(db, SMALL_EVENTS_COLLECTION, id), (snapshot) => onNext(snapshot.exists() ? snapshot.data() : null), failed)
+    ), failed),
     (error) => (error?.code === 'permission-denied' ? onNext(null) : onError(error)),
-  ), onError);
+  );
 }

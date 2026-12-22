@@ -241,7 +241,7 @@ the normal main push can start client deployments. Do not print the value or put
 | `EVENT_TICKETING_EVENT_ID` | Eventbrite event ID or stable internal event ID for Stripe; required for either provider |
 | `EVENT_STRIPE_MODE` | explicit `test` or `live` when using Stripe; begin onboarding in `test` |
 | `EVENT_OPERATOR_NOTIFIER` | `webhook` \| `email` \| `none` |
-| `EVENT_APP_CHECK_ENFORCED` | `false` by default. Set and verify the App Check site key before enabling enforcement for email-code sign-in and ticket checkout. |
+| `EVENT_APP_CHECK_ENFORCED` | `false` by default. Set and verify the App Check site key before enabling enforcement for email-code sign-in, ticket checkout and event sign-up. |
 | `EVENT_OTP_SEND_CEILING_PER_HOUR` | positive integer; defaults to `500` |
 | `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID` | from Firebase Console → Project settings → your web app's SDK config |
 | `VITE_FIREBASE_MEASUREMENT_ID` | optional; Firebase omits it when Google Analytics is disabled, and Eventrunner does not use it |
