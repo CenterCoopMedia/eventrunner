@@ -1,9 +1,8 @@
-import { lazy, Suspense } from 'react';
 import { resolveContentVariant, richVariantFields, variantFields } from 'shared/contentLanguages';
 import EditorDisclosure from './EditorDisclosure.jsx';
 import { TextAreaField, TextField, secondaryButtonClass } from './formControls.jsx';
+import RichTextField from './RichTextField.jsx';
 
-const RichTextEditor = lazy(() => import('./RichTextEditor.jsx'));
 const BILINGUAL = { contentLanguages: { default: 'en', available: ['en', 'es'] } };
 const LABELS = { label: 'Label', title: 'Heading', description: 'Description', value: 'Text',
   alt: 'Alternative text', caption: 'Caption', takeaway: 'Finding', note: 'Note', text: 'Text',
@@ -32,10 +31,8 @@ export default function ContentTranslations({ kind, record, onChange, onNormaliz
             error: errorFor?.(`translations.es.${field}`),
           };
           if (rich.includes(field)) return (
-            <Suspense key={field} fallback={<p role="status">Loading formatted text editor…</p>}>
-              <RichTextEditor {...props} onNormalize={(stored, normalized) => onNormalize?.(field, stored, normalized, 'es')}
-                help="Enter the reviewed Spanish wording. Leave unfinished text in the draft until it is ready to publish." />
-            </Suspense>
+            <RichTextField key={field} {...props} onNormalize={(stored, normalized) => onNormalize?.(field, stored, normalized, 'es')}
+              help="Enter the reviewed Spanish wording. Leave unfinished text in the draft until it is ready to publish." />
           );
           return field === 'description' || field === 'text'
             ? <TextAreaField key={field} {...props} rows={4} help="Enter the reviewed Spanish wording. Leave unfinished text in the draft until it is ready to publish." />
