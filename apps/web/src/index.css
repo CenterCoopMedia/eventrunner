@@ -265,8 +265,8 @@
   /* THE SEGMENTED CONTROL (expansion record §3.3): one choice from a short
      set, set as ONE RULED ROW of words. The chosen word sits on the filled
      ground and takes the bold weight, so the state is never colour alone.
-     The row is a rectangle on the theme radius. Options keep an xs gap
-     between their touch targets; the outer rule groups wrapped rows too.
+     The row is a rectangle on the theme radius. Options meet at one rule,
+     within a row and between wrapped rows; each is a full touch target.
      A segmented control is never a pill.
 
      The inner radius is the outer radius less the boundary it sits inside,
@@ -274,11 +274,18 @@
   .segmented {
     display: inline-flex;
     flex-wrap: wrap;
-    gap: var(--space-xs);
     border: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
     border-radius: var(--radius-base);
   }
+  /* The rule above a wrapped row; on the first row it lies on the boundary,
+     as the rule beside an option does at the start of a wrapped row. */
+  .segmented__option {
+    flex-grow: 1;
+    margin-block-start: calc(-1 * var(--rule-hairline-width));
+    border-block-start: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
+  }
   .segmented__option + .segmented__option {
+    margin-inline-start: calc(-1 * var(--rule-hairline-width));
     border-inline-start: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
   }
   .segmented__option:first-child {
