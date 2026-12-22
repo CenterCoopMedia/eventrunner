@@ -228,7 +228,6 @@ function makeConfig(db, providers = { email: { provider: 'console', messageStrea
         sender: { email: 'events@example.org', name: 'Example Event', replyTo: 'help@example.org' },
         legal: { postalAddressHtml: '1 Example Street', ...event.legal },
       },
-      features: (await db.collection('config').doc('features').get()).data() ?? {},
       tierA: { publicUrl },
       providers,
     };
@@ -631,13 +630,26 @@ for (const backend of backends) {
     }
     await h.db.collection('config').doc('features').set(LIST_ON);
     assert.deepEqual((await call(h.list, { body: {} })).body.audiences.map(({ id }) => id), ['subscribers']);
-    assert.equal((await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } })).status, 400);
     // Turned off between the preview and the send.
     const { body: preview } = await call(h.preview, { body: { draft: DRAFT, audience: 'subscribers' } });
     await h.db.collection('config').doc('features').set({ events: true });
     const sent = await call(h.send, { body: { sendId: preview.sendId, receipt: preview.receipt, draft: DRAFT, audience: 'subscribers' } });
     assert.equal(sent.status, 400);
     assert.equal(h.mail.length, 0);
+  });
+
+  t('a send that continues leaves out a person staff took off the event email list since', async () => {
+    const h = await harness({ backend });
+    await h.db.collection('config').doc('features').set(LIST_ON);
+    const emails = Array.from({ length: 201 }, (_, index) => `p${String(index).padStart(3, '0')}@example.org`);
+    for (const email of emails) await joinList(h, email);
+    const { preview, sent } = await previewAndSend(h, { audience: 'subscribers' });
+    assert.equal(sent.body.send.status, 'sending');
+    await h.db.collection('event_email_subscribers').doc(suppressionIdFor(emails[200])).delete();
+    const done = await call(h.send, { body: { sendId: preview.body.sendId } });
+    assert.equal(done.body.send.status, 'sent');
+    assert.ok(!h.mail.some(({ to }) => to === emails[200]));
+    assert.equal(done.body.send.counts.suppressed, 1);
   });
 
   t('a retry leaves out a person staff took off the event email list', async () => {

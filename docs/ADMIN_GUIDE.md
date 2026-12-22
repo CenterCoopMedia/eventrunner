@@ -397,7 +397,7 @@ The list is on the rail while **Small events** is on. An operator turns on **Eve
 
 **The page** shows how many people are on the list, each address, and when the person confirmed. **Download the list** gives you a CSV file. **Delete** takes off a person who asks you to. An address that unsubscribes through Postmark's own link stays on this page, and Postmark sends it nothing more.
 
-If an operator turns **Event emails** off, nobody can join and you cannot email the list. The list stays on this page, so you can still download it or delete a person.
+If an operator turns **Event emails** off, nobody can join and you cannot start an email to the list. A send that already started can finish. The list stays on this page, so you can still download it or delete a person.
 
 ## Unpublished changes
 

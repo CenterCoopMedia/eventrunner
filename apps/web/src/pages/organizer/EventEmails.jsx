@@ -133,7 +133,7 @@ function EventEmailsForm({ className }) {
             {/* Both labels share a cell, so the button keeps its width. */}
             <span className="grid">
               <span aria-hidden={sending ? 'true' : undefined} className={`col-start-1 row-start-1 ${sending ? 'invisible' : ''}`}>{button}</span>
-              {sending ? <span className="col-start-1 row-start-1">{text('Sending…', 'Enviando…')}</span> : null}
+              {sending ? <span className="col-start-1 row-start-1">{text('Sending the email…', 'Enviando el correo…')}</span> : null}
             </span>
           </button>
           {failure ? <p role="alert" className={ALERT_CLASS}>{failure}</p> : null}

@@ -89,8 +89,20 @@ const AUDIENCES = Object.freeze({
 /** A site with small events has the event email list, while its switch is on, and no attendees or speakers. */
 const isOffered = (rule, features) => (features?.events === true ? Boolean(rule.subscribers) && features.eventEmails === true : !rule.subscribers);
 
+/** The live switches, not the copy that getEventConfig keeps for some minutes, so turning the list off stops it at once. */
+const readFeatures = async (db) => (await db.collection('config').doc('features').get()).data();
+
+/** Refuse the event email list on a site where it is off. */
+async function requireListOn({ db, audience }) {
+  const rule = AUDIENCES[audience];
+  if (rule.subscribers && !isOffered(rule, await readFeatures(db))) {
+    throw new AudienceError('audience-off', 'audience: Event emails is off in Features on this site');
+  }
+}
+
 /** The audiences as the composer lists them. */
-function listAudiences(features) {
+async function listAudiences(db) {
+  const features = await readFeatures(db);
   return Object.entries(AUDIENCES).filter(([, rule]) => isOffered(rule, features)).map(([id, { label, description }]) => ({ id, label, description }));
 }
 
@@ -128,15 +140,15 @@ async function orderLanguages(db, orderIds) {
 /**
  * Resolve an audience to its recipients.
  *
- * @param {{ db: FirebaseFirestore.Firestore, audience: string, event?: object, features?: object, withLanguage?: boolean }} args
+ * @param {{ db: FirebaseFirestore.Firestore, audience: string, event?: object, withLanguage?: boolean }} args
  * @returns {Promise<{ recipients: Array<{ uid: string|null, email: string, language?: 'es' }>,
  *   suppressed: number, unusable: number }>} recipients sorted by address
- * @throws {AudienceError} unknown audience, one this site does not offer, or more than MAX_AUDIENCE
+ * @throws {AudienceError} unknown audience, an event email list that is off, or more than MAX_AUDIENCE
  */
-async function resolveAudience({ db, audience, event, features, withLanguage = false }) {
+async function resolveAudience({ db, audience, event, withLanguage = false }) {
   if (!isAudience(audience)) throw new AudienceError('unknown-audience', 'audience: must be one of the listed audiences');
   const rule = AUDIENCES[audience];
-  if (!isOffered(rule, features)) throw new AudienceError('audience-off', rule.subscribers ? 'audience: Event emails is off in Features on this site' : 'audience: a site with small events has no attendees or speakers');
+  await requireListOn({ db, audience });
   const fields = ['email', 'registrationStatus', 'speakerId', 'role'];
   if (withLanguage) fields.push('registrationLanguage');
   const [userSnap, ticketSnap, speakerSnap, subscriberSnap] = await Promise.all([
@@ -240,6 +252,7 @@ module.exports = {
   MAX_AUDIENCE,
   AudienceError,
   listAudiences,
+  requireListOn,
   isAudience,
   resolveAudience,
 };

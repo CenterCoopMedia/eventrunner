@@ -45,7 +45,7 @@ it('asks once however often the button is pressed, and says to confirm by email'
   open();
   type(' Ada@Example.org ');
   press();
-  fireEvent.submit(screen.getByRole('button', { name: 'Sending…' }).closest('form'));
+  fireEvent.submit(screen.getByRole('button', { name: 'Sending the email…' }).closest('form'));
   expect(post).toHaveBeenCalledTimes(1);
   expect(post).toHaveBeenCalledWith('requestEventEmails', {
     email: 'ada@example.org', language: 'en', honeypot: '', submissionKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,128}$/),
