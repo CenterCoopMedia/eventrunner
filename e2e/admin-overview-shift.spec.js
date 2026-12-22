@@ -1,8 +1,8 @@
 // The admin Overview does not move when the event figures arrive (#2094).
 // The figures request is held until the page draws its "Reading the event
 // figures" line, then let through, so every run sees the same handover that
-// a slow network gives. One case also holds the admin's text font until the
-// page has drawn in the local stand-in, which must take the same room (#2282).
+// a slow network gives. One case also slows the admin's text font: the admin
+// must wait for it and not draw first in another font (#2282).
 // The layout-shift score must stay 0, and a failure names what moved.
 import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
@@ -24,7 +24,7 @@ function watchShift() {
   }).observe({ type: 'layout-shift', buffered: true });
 }
 
-async function expectNoShift(browser, { width, colorScheme, lateFont = false }) {
+async function expectNoShift(browser, { width, colorScheme, slowFont = false }) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme });
   try {
     const page = await context.newPage();
@@ -36,21 +36,17 @@ async function expectNoShift(browser, { width, colorScheme, lateFont = false }) 
       await held;
       await route.continue();
     });
-    let releaseFont;
-    const heldFont = new Promise((resolve) => { releaseFont = resolve; });
-    if (lateFont) {
+    // Less than the admin's own wait (lib/adminFont.js), so the font is in
+    // time only when it is asked for together with the code.
+    if (slowFont) {
       await page.route('**/fonts/source-sans-3*', async (route) => {
-        await heldFont;
+        await new Promise((resolve) => { setTimeout(resolve, 800); });
         await route.continue();
       });
     }
     await page.goto('/admin/overview');
     await expect(page.locator('.admin-overview-reading')).toBeVisible();
-    if (lateFont) {
-      expect(await page.evaluate(() => globalThis.document.fonts.status)).toBe('loading');
-      releaseFont();
-      await page.evaluate(() => globalThis.document.fonts.ready);
-    }
+    await page.evaluate(() => globalThis.document.fonts.ready);
     release();
     await expect(page.getByText(/^Figures read at /).first()).toBeVisible();
     // Two frames, so a shift from the last render is recorded.
@@ -72,7 +68,7 @@ for (const colorScheme of ['light', 'dark']) {
 }
 
 for (const width of [390, 1440]) {
-  test(`the Overview holds still when its font arrives late at ${width} px`, async ({ browser }) => {
-    await expectNoShift(browser, { width, colorScheme: 'light', lateFont: true });
+  test(`the Overview holds still when its font is slow at ${width} px`, async ({ browser }) => {
+    await expectNoShift(browser, { width, colorScheme: 'light', slowFont: true });
   });
 }
