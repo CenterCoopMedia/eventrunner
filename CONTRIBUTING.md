@@ -254,7 +254,7 @@ Use theme tokens for colors. Hex color literals (`#336699`) are allowed in `func
 
 ## Tell organizers about a feature
 
-In the same pull request, add `apps/web/src/admin/whatsNew/<short-name>.json` with `date`, `title`, `summary` and either `feature` (its key in `config/features`) or `to` (the admin page, such as `ticketing`); add `setup` when it needs something outside the switch, and `needs` (`team` or `stripe`) when an organizer cannot use the switch without the Event Runner team or Stripe tickets.
+In the same pull request, add `apps/web/src/admin/whatsNew/<short-name>.json` with `date`, `title`, `summary` and either `feature` (its key in `config/features`) or `to` (the admin page, such as `ticketing`); add `setup` when it needs something outside the switch, and `needs` (`team` or `stripe`) when an organizer cannot use the switch without the Event Runner team or Stripe tickets. A site that runs small events hides the entries for conference pages and switches by itself; add `"conference": true` to an entry for another page that only helps a conference.
 Write for an event organizer: one or two plain sentences, no code terms and no issue numbers. Every feature key needs one entry, and `whatsNewEntries.test.js` names a key that has none.
 
 ## Security

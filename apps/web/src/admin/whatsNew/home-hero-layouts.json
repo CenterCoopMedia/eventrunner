@@ -2,5 +2,6 @@
   "date": "2026-12-15",
   "title": "Four layouts for the home page photo",
   "summary": "Place the main photo on your home page beside the text, behind it, in a banner above the title, or below the text.",
-  "to": "branding"
+  "to": "branding",
+  "conference": true
 }

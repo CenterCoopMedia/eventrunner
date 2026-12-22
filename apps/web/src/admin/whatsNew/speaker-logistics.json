@@ -2,5 +2,6 @@
   "date": "2026-11-03",
   "title": "Travel and access needs from speakers",
   "summary": "Speakers tell you their travel, access, audio and video needs in their profile. Only staff see the answers, and you can download them.",
-  "to": "data-export"
+  "to": "data-export",
+  "conference": true
 }

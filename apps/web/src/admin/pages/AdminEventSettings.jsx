@@ -1158,70 +1158,72 @@ export default function AdminEventSettings() {
           </>
         )}
 
-        <SettingsSection id="home-page" label="Home page">
-          <Panel title="Countdown deadline" description="Before the event, the home page counts down to its start. Point the countdown at a real deadline instead, such as the end of an early-bird price. Once it passes, the page counts down to the event again.">
-            {form.announcedAt ? null : <DraftNote canEdit={canEditLifecycle} />}
-            <div className="admin-settings-fields">
-              <TextField
-                label="Deadline name"
-                hint="The heading over the countdown. For example: Early-bird price ends."
-                value={form.homePage.deadlineLabel}
-                onChange={(value) => setGroup('homePage', { deadlineLabel: value })}
-                error={errorFor('homePage.deadline.label')}
-              />
-              <div className="admin-settings-field--wide">
-                <EventDateTimeField
-                  label="Deadline"
-                  value={form.deadlineAt}
-                  timeZone={form.timezone}
-                  onChange={(instant) => setForm((current) => ({ ...current, deadlineAt: instant ?? '' }))}
-                  onProblemChange={stampProblem('deadlineAt')}
-                  showError={showStampErrors || Boolean(errorFor('homePage.deadline.at'))}
-                  hint="Use the same moment as the ticket sales end or registration close it names."
-                  summaryPrefix={form.announcedAt ? 'Counts down to' : 'Set for'}
-                  emptySummary={form.announcedAt ? 'Not set. The page counts down to the event.' : 'Not set.'}
-                  clearable
+        {organization ? null : (
+          <SettingsSection id="home-page" label="Home page">
+            <Panel title="Countdown deadline" description="Before the event, the home page counts down to its start. Point the countdown at a real deadline instead, such as the end of an early-bird price. Once it passes, the page counts down to the event again.">
+              {form.announcedAt ? null : <DraftNote canEdit={canEditLifecycle} />}
+              <div className="admin-settings-fields">
+                <TextField
+                  label="Deadline name"
+                  hint="The heading over the countdown. For example: Early-bird price ends."
+                  value={form.homePage.deadlineLabel}
+                  onChange={(value) => setGroup('homePage', { deadlineLabel: value })}
+                  error={errorFor('homePage.deadline.label')}
                 />
-                <FieldError message={errorFor('homePage.deadline.at')} />
+                <div className="admin-settings-field--wide">
+                  <EventDateTimeField
+                    label="Deadline"
+                    value={form.deadlineAt}
+                    timeZone={form.timezone}
+                    onChange={(instant) => setForm((current) => ({ ...current, deadlineAt: instant ?? '' }))}
+                    onProblemChange={stampProblem('deadlineAt')}
+                    showError={showStampErrors || Boolean(errorFor('homePage.deadline.at'))}
+                    hint="Use the same moment as the ticket sales end or registration close it names."
+                    summaryPrefix={form.announcedAt ? 'Counts down to' : 'Set for'}
+                    emptySummary={form.announcedAt ? 'Not set. The page counts down to the event.' : 'Not set.'}
+                    clearable
+                  />
+                  <FieldError message={errorFor('homePage.deadline.at')} />
+                </div>
               </div>
-            </div>
-          </Panel>
-          <Panel title="During and after the event" description="What the top of the home page adds once the event starts and once it ends. It follows your event dates. Leave a field empty and it adds nothing.">
-            {form.announcedAt ? null : <DraftNote canEdit={canEditLifecycle} />}
-            <div className="admin-settings-fields">
-              <TextField
-                label="Watch live link"
-                hint="From the first day’s start to the last day’s end, the home page says “Happening now” and shows a Watch live button. Use a page on this site, such as /live, or an https:// link."
-                inputMode="url"
-                value={form.homePage.liveUrl}
-                onChange={(value) => setGroup('homePage', { liveUrl: value })}
-                error={errorFor('homePage.liveUrl')}
-              />
-              <TextField
-                label="Recap or recordings link"
-                hint="After the event, a thank-you and this link take the place of the register button. Use a page on this site, such as /recap, or an https:// link."
-                inputMode="url"
-                value={form.homePage.recapUrl}
-                onChange={(value) => setGroup('homePage', { recapUrl: value })}
-                error={errorFor('homePage.recapUrl')}
-              />
-              <TextField
-                label="Recap button text"
-                hint="Leave it empty for “See the recap”."
-                value={form.homePage.recapLabel}
-                onChange={(value) => setGroup('homePage', { recapLabel: value })}
-                error={errorFor('homePage.recapLabel')}
-              />
-              <TextField
-                label="Next event dates"
-                hint="Shown with the thank-you after the event, as you write it. For example: October 14–16, 2027."
-                value={form.homePage.nextDates}
-                onChange={(value) => setGroup('homePage', { nextDates: value })}
-                error={errorFor('homePage.nextDates')}
-              />
-            </div>
-          </Panel>
-        </SettingsSection>
+            </Panel>
+            <Panel title="During and after the event" description="What the top of the home page adds once the event starts and once it ends. It follows your event dates. Leave a field empty and it adds nothing.">
+              {form.announcedAt ? null : <DraftNote canEdit={canEditLifecycle} />}
+              <div className="admin-settings-fields">
+                <TextField
+                  label="Watch live link"
+                  hint="From the first day’s start to the last day’s end, the home page says “Happening now” and shows a Watch live button. Use a page on this site, such as /live, or an https:// link."
+                  inputMode="url"
+                  value={form.homePage.liveUrl}
+                  onChange={(value) => setGroup('homePage', { liveUrl: value })}
+                  error={errorFor('homePage.liveUrl')}
+                />
+                <TextField
+                  label="Recap or recordings link"
+                  hint="After the event, a thank-you and this link take the place of the register button. Use a page on this site, such as /recap, or an https:// link."
+                  inputMode="url"
+                  value={form.homePage.recapUrl}
+                  onChange={(value) => setGroup('homePage', { recapUrl: value })}
+                  error={errorFor('homePage.recapUrl')}
+                />
+                <TextField
+                  label="Recap button text"
+                  hint="Leave it empty for “See the recap”."
+                  value={form.homePage.recapLabel}
+                  onChange={(value) => setGroup('homePage', { recapLabel: value })}
+                  error={errorFor('homePage.recapLabel')}
+                />
+                <TextField
+                  label="Next event dates"
+                  hint="Shown with the thank-you after the event, as you write it. For example: October 14–16, 2027."
+                  value={form.homePage.nextDates}
+                  onChange={(value) => setGroup('homePage', { nextDates: value })}
+                  error={errorFor('homePage.nextDates')}
+                />
+              </div>
+            </Panel>
+          </SettingsSection>
+        )}
 
         <SettingsSection id="contacts" label="Email and contacts">
           <Panel title="Email" description={organization ? 'How your emails are signed and where replies go.' : 'How your event emails are signed and where replies go.'}>

@@ -737,7 +737,7 @@ describe('the admin shell', () => {
   it('draws no conference section on a site that runs only small events, and names the site there', () => {
     const docket = docketForTier('operator', { events: true });
     expect(docket.map((group) => [group.label, group.items.map((item) => item.label)])).toEqual([
-      [null, ['Overview', 'Set up your site']],
+      [null, ['Overview', 'Set up your site', 'What’s new']],
       ['Content', ['Pages', 'Coming-soon page', 'Updates', 'Timeline', 'Media', 'Version history', 'Unpublished changes']],
       ['Program', ['Events']],
       ['Payments', ['Invoices']],

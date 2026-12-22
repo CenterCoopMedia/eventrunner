@@ -1,6 +1,6 @@
 {
   "date": "2026-08-28",
   "title": "Public browser tools",
-  "summary": "Assistant tools in supported browsers can read your public event information, such as the schedule, and answer questions about it.",
+  "summary": "Assistant tools in supported browsers can read your public event information and answer questions about it.",
   "feature": "webmcpPublic"
 }

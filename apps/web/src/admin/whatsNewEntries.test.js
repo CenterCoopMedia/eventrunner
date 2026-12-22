@@ -9,7 +9,7 @@ import { KNOWN_FEATURE_KEYS } from 'shared/config';
 import { DOCKET } from './AdminLayout.jsx';
 import { WHATS_NEW } from './whatsNewEntries.js';
 
-const FIELDS = ['id', 'date', 'title', 'summary', 'setup', 'needs', 'feature', 'to'];
+const FIELDS = ['id', 'date', 'title', 'summary', 'setup', 'needs', 'feature', 'to', 'conference'];
 
 // Switches that organizers cannot use yet, each with its reason. The pull
 // request that makes one usable removes its line here and adds its entry.

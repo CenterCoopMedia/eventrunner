@@ -11,6 +11,7 @@ import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingS
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { KNOWN_FEATURE_KEYS, validateFeatures } from 'shared/config';
+import { ORGANIZATION_KEYS } from '../organizationFeatures.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -57,11 +58,6 @@ const FEATURE_GROUPS = [
     keys: ['feedbackInbox', 'changeRequests', 'coreWebVitals', 'webmcpPublic', 'webmcpAdmin'],
   },
 ];
-
-/** The switches that do something on a site that runs only small events (ADR
- * 0012). Small events itself is not one of them: it decides the kind of site,
- * and a conference gets a site of its own. */
-const ORGANIZATION_KEYS = new Set(['updates', 'feedbackInbox', 'changeRequests', 'coreWebVitals', 'webmcpPublic', 'webmcpAdmin']);
 
 /** Keep every schema key visible, including features added before their UI copy. */
 export function featureGroupsFor(featureKeys) {
