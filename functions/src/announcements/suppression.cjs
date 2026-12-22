@@ -21,6 +21,10 @@
  * skip a suppressed address. Sign-in codes, receipts and speaker mail are
  * transactional and do not read it.
  *
+ * An opt-out also takes the address off the event email list
+ * (events/subscribers.cjs), and a later confirmation by that person is what
+ * removes the record there.
+ *
  * THE SIGNED LINK. The link names the send and the recipient's suppression
  * id, plus an HMAC-SHA256 of the two under a random key that lives only on
  * the server-only send record (`announcement_sends/{sendId}.unsubscribeKey`).
@@ -47,6 +51,10 @@ const { extractClientIp, hashIp } = clientErrorInternals;
 
 const SUPPRESSIONS = 'email_suppressions';
 const SENDS = 'announcement_sends';
+// The event email list and the requests to join it (events/subscribers.cjs).
+// Both use the suppression id, so an opt-out finds the person's records.
+const SUBSCRIBERS = 'event_email_subscribers';
+const SUBSCRIBER_REQUESTS = 'event_email_requests';
 const RATE_LIMIT_COLLECTION = 'unsubscribe_rate_limits';
 const RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -285,6 +293,7 @@ function createEmailUnsubscribeHandler({ db, getConfig, now = Date.now, log = co
       const oneClick = req.body && typeof req.body === 'object' && req.body['List-Unsubscribe'] === 'One-Click';
       const via = oneClick ? 'one-click' : 'link';
       const recorded = await recordSuppression({ db, id: rid, via, sendId, now });
+      await Promise.all([SUBSCRIBERS, SUBSCRIBER_REQUESTS].map((name) => db.collection(name).doc(rid).delete()));
       if (recorded.created) {
         await logAdminAction({
           db,
@@ -374,6 +383,8 @@ function buildHandlers() {
 module.exports = {
   get handlers() { return buildHandlers(); },
   SUPPRESSIONS,
+  SUBSCRIBERS,
+  SUBSCRIBER_REQUESTS,
   normalizeEmail,
   suppressionIdFor,
   signUnsubscribe,
@@ -391,5 +402,6 @@ module.exports = {
     EMAIL_RE,
     page,
     sendPage,
+    signaturesMatch,
   },
 };

@@ -93,6 +93,7 @@ test('listTemplateIds includes account, speaker, claim, and native ticket confir
     // Issue #683: sign-up for a small event, fixed wording.
     'event.cancelled',
     'event.changed',
+    'event.email_confirmation',
     'event.reminder',
     'event.signup_confirmation',
     'feedback.confirmation',

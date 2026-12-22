@@ -1,0 +1,278 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  createRequestEventEmailsHandler, createConfirmEventEmailsHandler, createGetEventEmailListHandler,
+  createExportEventEmailListHandler, createDeleteEventEmailPersonHandler, sweepEventEmailRequests,
+  internals: { REQUEST_TTL_MS, NETWORK_LIMIT, ADDRESS_LIMIT },
+} = require('./subscribers.cjs');
+const {
+  SUBSCRIBERS, SUBSCRIBER_REQUESTS, SUPPRESSIONS, createEmailUnsubscribeHandler, recordSuppression, signUnsubscribe, suppressionIdFor,
+} = require('../announcements/suppression.cjs');
+const { createEmailCore } = require('../email/send.cjs');
+const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+
+const NOW = Date.parse('2027-01-10T12:00:00.000Z');
+const ADA = 'ada@example.org';
+const CONSENT = 'Send me emails from Example Press Club about its events. I can unsubscribe at any time.';
+const siteConfig = (event = {}) => ({
+  tierA: { publicUrl: 'https://events.example.org' },
+  event: { name: 'Example Press Club', sender: { email: 'hello@example.org', name: 'Example' }, ...event },
+  bootstrap: { staffEmails: ['staff@example.test'] },
+});
+
+function setup({ features = { events: true, eventEmails: true }, event = {}, docs = {}, sendResult = { status: 'sent', providerMessageId: 'm' } } = {}) {
+  const db = makeFakeDb({
+    'config/event': { name: 'Example Press Club' },
+    'config/bootstrap': { staffEmails: ['staff@example.test'] },
+    'config/features': features,
+    ...docs,
+  });
+  const sent = [];
+  const provider = { capabilities: {}, async send(message) { sent.push(message); return typeof sendResult === 'function' ? sendResult() : sendResult; } };
+  const getConfig = async () => siteConfig(event);
+  const logged = [];
+  const log = { error: (...args) => logged.push(args), warn() {}, info() {} };
+  const { send } = createEmailCore({ db, provider, getConfig, sleep: async () => {}, log });
+  let clock = NOW;
+  const auth = { async verifyIdToken(token) { return { uid: token, email: `${token}@example.test`, email_verified: true }; } };
+  const deps = { db, auth, getConfig, sendEmail: send, now: () => clock, log };
+  const call = async (create, req) => {
+    const res = { statusCode: null, body: null, headers: {},
+      set(name, value) { this.headers[name] = value; return this; },
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.body = value; return this; },
+      send(value) { this.body = value; return this; },
+    };
+    await create(deps)({ headers: { 'x-forwarded-for': '203.0.113.5' }, ...req }, res);
+    return res;
+  };
+  const site = {
+    db, sent, logged,
+    at(ms) { clock = ms; },
+    ask: (body = {}, ip = '203.0.113.5') => call(createRequestEventEmailsHandler, {
+      method: 'POST', headers: { 'x-forwarded-for': ip }, body: { email: ADA, language: 'en', submissionKey: 'key-00000001', ...body },
+    }),
+    open: (method, query) => call(createConfirmEventEmailsHandler, { method, query }),
+    /** The link as the person finds it in an email. */
+    link: (mail = sent.at(-1)) => Object.fromEntries(new URL(mail.text.match(/https:\S+confirm-emails\S+/)[0]).searchParams),
+    async join(email = ADA, key = 'key-00000001') { await site.ask({ email, submissionKey: key }); return site.open('POST', site.link()); },
+    async unsubscribe(email = ADA) {
+      const key = 'ab'.repeat(32);
+      const rid = suppressionIdFor(email);
+      await db.collection('announcement_sends').doc('send-00000001').set({ unsubscribeKey: key });
+      return call(createEmailUnsubscribeHandler, { method: 'POST', query: { s: 'send-00000001', r: rid, t: signUnsubscribe(key, 'send-00000001', rid) } });
+    },
+    staff: (create, body = {}, who = 'staff') => call(create, { method: 'POST', headers: { authorization: `Bearer ${who}` }, body }),
+    person: (email = ADA) => db.read(SUBSCRIBERS, suppressionIdFor(email)),
+    request: (email = ADA) => db.read(SUBSCRIBER_REQUESTS, suppressionIdFor(email)),
+    suppressed: (email = ADA) => Boolean(db.read(SUPPRESSIONS, suppressionIdFor(email))),
+  };
+  return site;
+}
+
+test('an address joins only after a press on the page behind the link, with the words and the time', async () => {
+  const site = setup();
+  const asked = await site.ask({ email: ' Ada@Example.org ' });
+  assert.deepEqual([asked.statusCode, asked.body], [200, { ok: true, emailed: true }]);
+  assert.equal(site.person(), undefined);
+  const [mail] = site.sent;
+  assert.deepEqual([mail.to, mail.subject], [ADA, 'Confirm your email: events from Example Press Club']);
+  assert.ok(mail.text.includes('https://events.example.org/tickets/confirm-emails?r='));
+
+  const page = await site.open('GET', site.link());
+  assert.equal(page.statusCode, 200);
+  assert.ok(page.body.includes(CONSENT) && page.body.includes('<button type="submit">Get event emails</button>'));
+  assert.equal(site.person(), undefined, 'a mail scanner that opens the link adds nobody');
+
+  site.at(NOW + 60_000);
+  const joined = await site.open('POST', site.link());
+  assert.match(joined.body, /You are on the list/);
+  const person = site.person();
+  assert.deepEqual([person.email, person.consent, person.language, new Date(person.confirmedAt).getTime()], [ADA, CONSENT, 'en', NOW + 60_000]);
+  assert.equal(site.request(), undefined);
+  assert.match((await site.open('POST', site.link())).body, /You are on the list/, 'a second press is not an error');
+});
+
+test('a person who unsubscribed leaves the list, and comes back only by a new confirmation', async () => {
+  const site = setup();
+  await site.join();
+  const oldLink = site.link();
+  await site.ask({ submissionKey: 'key-00000002' });
+  const waitingLink = site.link();
+  await site.unsubscribe();
+  assert.deepEqual([site.person(), site.request(), site.suppressed()], [undefined, undefined, true]);
+  for (const link of [oldLink, waitingLink]) assert.equal((await site.open('POST', link)).statusCode, 400);
+  assert.deepEqual([site.person(), site.suppressed()], [undefined, true]);
+
+  await site.ask({ submissionKey: 'key-00000003' });
+  assert.equal(site.suppressed(), true, 'a request alone lifts nothing');
+  await site.open('POST', site.link());
+  assert.deepEqual([site.person().email, site.suppressed()], [ADA, false]);
+  const rows = (await site.db.collection('admin_logs').get()).docs.map((doc) => doc.data());
+  assert.equal(rows.filter(({ action }) => action === 'confirmEventEmails').length, 1);
+  assert.ok(!JSON.stringify(rows).includes(ADA));
+});
+
+test('an unsubscribe removes a person whose opt-out was already recorded', async () => {
+  const site = setup();
+  await site.join();
+  await recordSuppression({ db: site.db, id: suppressionIdFor(ADA), via: 'link' });
+  await site.unsubscribe();
+  assert.equal(site.person(), undefined);
+});
+
+test('a new address, a person on the list and a person who unsubscribed get the same answer and the same email', async () => {
+  const site = setup();
+  await site.join('on@example.org', 'key-00000001');
+  await site.join('off@example.org', 'key-00000002');
+  await site.unsubscribe('off@example.org');
+  site.sent.length = 0;
+  const answers = [];
+  for (const [n, email] of ['new@example.org', 'on@example.org', 'off@example.org'].entries()) {
+    answers.push(await site.ask({ email, submissionKey: `key-1000000${n}` }));
+  }
+  for (const { statusCode, body } of answers) assert.deepEqual([statusCode, body], [200, { ok: true, emailed: true }]);
+  assert.deepEqual(site.sent.map(({ to, text, html, ...mail }) => mail.subject), Array(3).fill('Confirm your email: events from Example Press Club'));
+});
+
+test('one address gets few emails in a week, whoever asks and whatever +tag they add', async () => {
+  const site = setup();
+  await site.join();
+  await site.unsubscribe();
+  site.sent.length = 0;
+  // The join above used one of the week's requests.
+  for (let n = 1; n < ADDRESS_LIMIT.max; n += 1) assert.equal((await site.ask({ submissionKey: `key-2000000${n}` }, `203.0.113.${n}`)).statusCode, 200);
+  assert.equal((await site.ask({ email: 'ada+x@example.org', submissionKey: 'key-30000001' }, '198.51.100.1')).statusCode, 429);
+  assert.equal((await site.ask({ submissionKey: 'key-30000002' }, '198.51.100.2')).body.error.code, 'rate-limited');
+  assert.equal(site.sent.length, ADDRESS_LIMIT.max - 1);
+  site.at(NOW + ADDRESS_LIMIT.windowMs);
+  assert.equal((await site.ask({ submissionKey: 'key-30000003' }, '198.51.100.3')).statusCode, 200);
+});
+
+test('one network has a limit', async () => {
+  const site = setup();
+  for (let n = 0; n < NETWORK_LIMIT.max; n += 1) await site.ask({ email: `p${n}@example.org`, submissionKey: `key-000000${n + 10}` });
+  assert.equal((await site.ask({ email: 'last@example.org', submissionKey: 'key-99999999' })).statusCode, 429);
+});
+
+test('every link sent for one request works, and a link stops after 7 days', async () => {
+  const site = setup();
+  await site.ask();
+  const first = site.link();
+  await site.ask({ submissionKey: 'key-00000002' });
+  assert.deepEqual(site.link(), first);
+  site.at(NOW + REQUEST_TTL_MS);
+  assert.equal((await site.open('POST', first)).statusCode, 400);
+  assert.equal(site.person(), undefined);
+});
+
+test('the same submission again sends one email', async () => {
+  const site = setup();
+  await Promise.all([site.ask(), site.ask()]);
+  assert.equal(site.sent.length, 1);
+});
+
+test('either switch off stops requests and confirmations, and unsubscribing still works', async () => {
+  for (const features of [{ events: true }, { eventEmails: true }]) {
+    const site = setup();
+    await site.join('on@example.org');
+    await site.ask({ submissionKey: 'key-00000002' });
+    await site.db.collection('config').doc('features').set(features);
+    assert.equal((await site.ask({ submissionKey: 'key-00000003' })).statusCode, 404);
+    assert.equal((await site.open('GET', site.link())).statusCode, 409);
+    assert.equal((await site.open('POST', site.link())).statusCode, 409);
+    assert.equal(site.person(), undefined);
+    await site.unsubscribe('on@example.org');
+    assert.equal(site.person('on@example.org'), undefined);
+  }
+});
+
+test('a historical demo stores nothing', async () => {
+  const site = setup({ docs: { 'config/event': { name: 'Example Press Club', historicalDemo: true } } });
+  assert.notEqual((await site.ask()).statusCode, 200);
+  assert.deepEqual([site.request(), site.sent.length], [undefined, 0]);
+});
+
+test('bad input is refused, and a filled honeypot gets the normal answer and stores nothing', async () => {
+  const site = setup();
+  for (const body of [{ email: 'no' }, { email: 7 }, { submissionKey: 'short' }]) assert.equal((await site.ask(body)).statusCode, 400);
+  assert.deepEqual((await site.ask({ honeypot: 'x' })).body, { ok: true, emailed: true });
+  assert.deepEqual([site.request(), site.sent.length], [undefined, 0]);
+  const r = suppressionIdFor(ADA);
+  for (const query of [{}, { r, t: 'x' }, { r, t: 'f'.repeat(64) }, { r: [r], t: 'f'.repeat(64) }]) {
+    assert.equal((await site.open('POST', query)).statusCode, 400);
+  }
+});
+
+test('an email that the provider refuses is reported, and a new try sends it', async () => {
+  let refuse = true;
+  const site = setup({ sendResult: () => (refuse ? { status: 'failed', error: 'refused' } : { status: 'sent', providerMessageId: 'm' }) });
+  assert.deepEqual((await site.ask()).body, { ok: true, emailed: false });
+  refuse = false;
+  assert.deepEqual((await site.ask({ submissionKey: 'key-00000002' })).body, { ok: true, emailed: true });
+});
+
+test('neither the email log nor the error log holds the link', async () => {
+  const site = setup();
+  await site.ask();
+  const { t } = site.link();
+  const rows = (await site.db.collection('sent_emails').get()).docs.map((doc) => doc.data());
+  assert.equal(rows.length, 1);
+  assert.ok(!JSON.stringify([rows, site.logged]).includes(t));
+});
+
+test('the email follows the language of the form when the site offers it', async () => {
+  const site = setup({ event: { contentLanguages: { default: 'en', available: ['en', 'es'] } } });
+  await site.ask({ language: 'es' });
+  assert.equal(site.sent[0].subject, 'Confirma tu correo: eventos de Example Press Club');
+  await site.open('POST', site.link());
+  assert.deepEqual([site.person().language, site.person().consent], ['es', 'Quiero recibir correos de Example Press Club sobre sus eventos. Puedo dejar de recibirlos en cualquier momento.']);
+  const english = setup();
+  await english.ask({ language: 'es' });
+  assert.equal(english.request().language, 'en');
+});
+
+test('staff read, export and delete, with no token in any answer', async () => {
+  const site = setup();
+  await site.join('zoe@example.org', 'key-00000001');
+  site.at(NOW + 1000);
+  await site.join(ADA, 'key-00000002');
+  await site.ask({ email: 'waiting@example.org', submissionKey: 'key-00000003' });
+  const list = await site.staff(createGetEventEmailListHandler);
+  assert.deepEqual(list.body.subscribers.map(({ email, ...rest }) => [email, Object.keys(rest)]), [
+    ['zoe@example.org', ['id', 'confirmedAt']], [ADA, ['id', 'confirmedAt']],
+  ]);
+  const file = await site.staff(createExportEventEmailListHandler);
+  assert.equal(file.body.csv, '\uFEFF"Email","Confirmed at (UTC)"\r\n"zoe@example.org","2027-01-10T12:00:00.000Z"\r\n"ada@example.org","2027-01-10T12:00:01.000Z"\r\n');
+  assert.deepEqual([file.body.filename, file.body.rowCount], ['event-email-list-2027-01-10.csv', 2]);
+
+  const subscriberId = suppressionIdFor(ADA);
+  for (let n = 0; n < 2; n += 1) assert.equal((await site.staff(createDeleteEventEmailPersonHandler, { subscriberId })).statusCode, 200);
+  assert.deepEqual([site.person(), site.suppressed()], [undefined, false]);
+  assert.equal((await site.open('POST', site.link(site.sent[1]))).statusCode, 400, 'the old link does not put the person back');
+  const rows = (await site.db.collection('admin_logs').get()).docs.map((doc) => doc.data());
+  assert.deepEqual(rows.map(({ action }) => action).sort(), ['delete-event-email-person', 'export-event-email-list']);
+  assert.ok(!JSON.stringify(rows).includes(ADA));
+});
+
+test('nobody below staff can read, export or delete, and a bad id is refused', async () => {
+  const site = setup();
+  await site.join();
+  for (const create of [createGetEventEmailListHandler, createExportEventEmailListHandler, createDeleteEventEmailPersonHandler]) {
+    assert.equal((await site.staff(create, { subscriberId: suppressionIdFor(ADA) }, 'attendee')).statusCode, 403);
+  }
+  assert.ok(site.person());
+  assert.equal((await site.staff(createDeleteEventEmailPersonHandler, { subscriberId: '../x' })).statusCode, 400);
+});
+
+test('the sweep deletes old requests and limits, and nobody on the list', async () => {
+  const site = setup();
+  await site.join('on@example.org');
+  await site.ask({ submissionKey: 'key-00000002' });
+  const limits = async () => (await site.db.collection('event_email_rate_limits').get()).docs.length;
+  await sweepEventEmailRequests({ db: site.db, now: () => NOW + REQUEST_TTL_MS });
+  assert.ok(site.request() && await limits() > 0);
+  await sweepEventEmailRequests({ db: site.db, now: () => NOW + REQUEST_TTL_MS + 1 });
+  assert.deepEqual([site.request(), await limits(), site.person('on@example.org').email], [undefined, 0, 'on@example.org']);
+});

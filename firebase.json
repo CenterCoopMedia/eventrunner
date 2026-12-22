@@ -63,6 +63,13 @@
         }
       },
       {
+        "source": "/tickets/confirm-emails",
+        "function": {
+          "functionId": "confirmEventEmails",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/calendar/*.ics",
         "function": {
           "functionId": "calendarFeed",
@@ -194,6 +201,13 @@
       },
       {
         "source": "/tickets/cancel-signup",
+        "headers": [
+          { "key": "X-Robots-Tag", "value": "noindex" },
+          { "key": "Cache-Control", "value": "no-store" }
+        ]
+      },
+      {
+        "source": "/tickets/confirm-emails",
         "headers": [
           { "key": "X-Robots-Tag", "value": "noindex" },
           { "key": "Cache-Control", "value": "no-store" }

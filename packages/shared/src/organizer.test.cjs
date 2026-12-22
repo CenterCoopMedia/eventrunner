@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateOrganizer } = require('./organizer.cjs');
+const { eventEmailConsent, validateOrganizer } = require('./organizer.cjs');
 
 const errorsOf = (fields) => validateOrganizer({ name: 'Example Press Club', ...fields }).errors;
 
@@ -25,4 +25,9 @@ test('links, logo and email are checked', () => {
   assert.deepEqual(errorsOf({ links: [{ label: 'Site', url: '' }] }), ['links[0].url: must start with http:// or https://']);
   assert.deepEqual(errorsOf({ logo: 'profile-photos/u1/a.png' }), ['logo: choose an image from the media library']);
   assert.deepEqual(errorsOf({ contactEmail: 'a@example.org, b@example.org' }), ['contactEmail: enter one email address']);
+});
+
+test('the words a person agrees to name the sender and the way out, in both languages', () => {
+  assert.equal(eventEmailConsent('Example Press Club'), 'Send me emails from Example Press Club about its events. I can unsubscribe at any time.');
+  assert.match(eventEmailConsent('Example Press Club', 'es'), /^Quiero recibir correos de Example Press Club .*dejar de recibirlos/);
 });

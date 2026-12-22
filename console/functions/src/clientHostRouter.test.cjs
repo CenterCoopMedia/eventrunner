@@ -113,10 +113,12 @@ test('unsubscribe preserves opaque query, body and content type, with POST allow
     assert.equal(calls.at(-1).headers.has('cookie'), false);
     assert.equal(calls.at(-1).headers.has('x-forwarded-host'), false);
   }
-  assert.equal((await request(`/conference/tickets/cancel-signup${query}`, {
-    method: 'POST', headers, body: 'List-Unsubscribe=One-Click',
-  })).status, 200);
-  assert.equal(calls.pop().url, `${conference}/tickets/cancel-signup${query}`);
+  for (const path of ['/tickets/cancel-signup', '/tickets/confirm-emails']) {
+    assert.equal((await request(`/conference${path}${query}`, {
+      method: 'POST', headers, body: 'List-Unsubscribe=One-Click',
+    })).status, 200);
+    assert.equal(calls.pop().url, `${conference}${path}${query}`);
+  }
   for (const [method, path] of [['PUT', '/unsubscribe'], ['OPTIONS', '/'], ['POST', '/unsubscribe/'],
     ['POST', '/nested/unsubscribe'], ['POST', '/tickets'], ['POST', '/admin'], ['POST', '/webhook']]) {
     const result = await request(`/conference${path}`, { method });

@@ -386,6 +386,7 @@ function buildHandlers() {
         const { createOperatorNotifier } = require('../notify/operator.cjs');
         const { getEmailProvider } = require('../email/providers/index.cjs');
         const { createEmailCore } = require('../email/send.cjs');
+        const { sweepEventEmailRequests } = require('../events/subscribers.cjs');
         const db = getDb();
         const getConfig = () => getEventConfig({ db });
         const notifier = createOperatorNotifier({
@@ -400,6 +401,7 @@ function buildHandlers() {
           sweepExpiredSentEmails({ db }),
           sweepExpiredAnnouncementSends({ db }),
           sweepExpiredWebVitals({ db }),
+          sweepEventEmailRequests({ db }),
         ]);
       },
     ),

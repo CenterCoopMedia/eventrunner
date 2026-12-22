@@ -96,10 +96,13 @@ const COLLECTIONS = Object.freeze({
   sent_emails: covered('mail', 'Sent mail, with addresses. A sweep removes each row 90 days after sending.'),
   email_claims: covered('mail', 'Send-once claims, which can name an account.'),
   announcement_sends: partly('mail', 'Recipient addresses. A sweep removes them 90 days after sending.', 'the key that makes old unsubscribe links work'),
+  event_email_requests: covered('mail', 'Requests to join the event email list, with an address. A sweep removes each one after 7 days.'),
+  event_email_rate_limits: covered('mail', 'Limits, by hashed network address or email address. A sweep removes old ones.'),
   unsubscribe_rate_limits: covered('mail', 'Limits, by hashed network address.'),
 
   // Personal data the window leaves alone.
   email_suppressions: stays('Unsubscribe choices, by hashed address. Without them the site could mail someone who opted out.'),
+  event_email_subscribers: stays('The event email list. Each person confirmed their address, and stays until they unsubscribe or staff delete them.'),
   admin_logs: stays('The audit log. It names staff, and an entry can name an attendee or purchaser.'),
   invoices: stays('Billing records for sponsors and partners, with a billing contact.'),
   invoice_settings: stays('The organizer\'s own billing details.'),

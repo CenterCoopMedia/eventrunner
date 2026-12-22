@@ -36,6 +36,8 @@ const DEFAULTS = {
   'event.reminder': require('./templates/event.reminder.cjs'),
   'event.changed': require('./templates/event.changed.cjs'),
   'event.cancelled': require('./templates/event.cancelled.cjs'),
+  // The event email list (events/subscribers.cjs). Fixed wording.
+  'event.email_confirmation': require('./templates/event.email_confirmation.cjs'),
   'invoice.send': require('./templates/invoice.send.cjs'),
   'speaker.invite': require('./templates/speaker.invite.cjs'),
   'speaker.accepted': require('./templates/speaker.accepted.cjs'),

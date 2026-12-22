@@ -57,8 +57,10 @@ const COLUMNS = Object.freeze([
   ['Cancelled at (UTC)', ({ cancelledAt }) => cancelledAt ?? ''],
 ]);
 
-function csvOf(signups) {
-  const lines = [COLUMNS.map(([header]) => header), ...signups.map((signup) => COLUMNS.map(([, value]) => value(signup)))];
+const csvOf = (signups) => csvFile([COLUMNS.map(([header]) => header), ...signups.map((signup) => COLUMNS.map(([, value]) => value(signup)))]);
+
+/** @param {string[][]} lines the header row and one row for each person */
+function csvFile(lines) {
   return `\uFEFF${lines.map((cells) => cells.map(escapeCell).join(',')).join('\r\n')}\r\n`;
 }
 
@@ -150,4 +152,5 @@ module.exports = {
   createGetEventSignupsHandler,
   createExportEventSignupsHandler,
   createDeleteEventSignupHandler,
+  internals: { csvFile, isoOf },
 };

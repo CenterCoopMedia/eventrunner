@@ -63,4 +63,14 @@ function organizerSiteSettings({ name, summary, website }) {
   };
 }
 
-module.exports = { ORGANIZER_FIELDS, ORGANIZER_LIMITS, organizerSiteSettings, validateOrganizer };
+/**
+ * The words a person agrees to when they ask for event emails (#2212). The
+ * form shows this sentence and the server stores it with the confirmation.
+ */
+function eventEmailConsent(name, language = 'en') {
+  return language === 'es'
+    ? `Quiero recibir correos de ${name} sobre sus eventos. Puedo dejar de recibirlos en cualquier momento.`
+    : `Send me emails from ${name} about its events. I can unsubscribe at any time.`;
+}
+
+module.exports = { ORGANIZER_FIELDS, ORGANIZER_LIMITS, eventEmailConsent, organizerSiteSettings, validateOrganizer };
