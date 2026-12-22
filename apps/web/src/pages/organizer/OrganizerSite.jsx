@@ -79,18 +79,19 @@ export default function OrganizerSite() {
   const { text } = usePublicLanguage();
   const { pathname } = useLocation();
   const [answer, setAnswer] = useState(null);
-  const [failed, setFailed] = useState(false);
+  // The error itself, so each failed read is a new value and arms the next one.
+  const [failed, setFailed] = useState(null);
   // LaunchGate opens this page early for the team only.
   const comingSoon = useComingSoon();
   const { user } = useAuth();
   const team = comingSoon ? user : null;
   const fetchPage = useCallback((query, signal) => fetchEventList(query, signal, team), [team]);
   const load = useCallback((signal) => {
-    setFailed(false);
+    setFailed(null);
     fetchPage({}, signal).then(setAnswer, (error) => {
       if (!signal?.aborted) {
         console.warn('The events could not be loaded.', error);
-        setFailed(true);
+        setFailed(error);
       }
     });
   }, [fetchPage]);
@@ -100,13 +101,14 @@ export default function OrganizerSite() {
     return () => controller.abort();
   }, [load]);
   // The server moves an event to the past ones at its end, so a page left
-  // open reads the list again then. A failed read keeps the list it has.
+  // open reads the list again then. A failed read keeps the list it has and
+  // is tried again.
   useEffect(() => {
     const next = Math.min(...[answer?.flagship, answer?.upcoming[0]].filter(Boolean).map((event) => Date.parse(event.endsAt)));
     if (!Number.isFinite(next)) return undefined;
     const timer = setTimeout(load, Math.min(REREAD_MAX_MS, Math.max(REREAD_MIN_MS, next - Date.now())));
     return () => clearTimeout(timer);
-  }, [answer, load]);
+  }, [answer, failed, load]);
   const slug = matchPath('/events/:slug', pathname)?.params.slug;
   const home = pathname === '/';
   useRouteResult(Boolean(answer));

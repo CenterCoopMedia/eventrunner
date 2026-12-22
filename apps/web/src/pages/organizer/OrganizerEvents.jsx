@@ -11,14 +11,21 @@ function EventPages({ fetchPage, side, first, moved = [], next, title, id, none,
   // The first page is read again when an event ends. It leads, the pages
   // loaded since follow, and an event that moved to the other list leaves.
   const placed = new Set([...first, ...moved].map(({ id: eventId }) => eventId));
-  const events = [...first, ...state.events.filter(({ id: eventId }) => !placed.has(eventId))];
+  // When none of the old rows are on it, events are missing between the two.
+  if (first.length && state.events.length && !state.events.some(({ id: eventId }) => placed.has(eventId))) {
+    setState({ events: first, next, status: 'ready' });
+  }
+  // The other list's first page can be too short to name every event that ended.
+  const ended = (event) => side === 'upcoming' && Date.parse(event.endsAt) <= Date.now();
+  const events = [...first, ...state.events.filter((event) => !placed.has(event.id) && !ended(event))];
   const load = async () => {
     if (state.status === 'busy' || !state.next) return;
     setState((was) => ({ ...was, status: 'busy' }));
     try {
       const answer = await fetchPage({ [side]: state.next });
       const key = side === 'past' ? 'nextPast' : 'nextUpcoming';
-      setState((was) => ({ events: [...was.events, ...answer[side]], next: answer[key], status: 'ready' }));
+      // A list that started again since the click has another next page.
+      setState((was) => (was.next === state.next ? { events: [...was.events, ...answer[side]], next: answer[key], status: 'ready' } : was));
     } catch {
       setState((was) => ({ ...was, status: 'failed' }));
     }

@@ -83,7 +83,7 @@ it('moves an ended event between the lists and keeps the older events already lo
   try {
     fetchEventList.mockResolvedValueOnce(answer({ upcoming: [item('clinic'), item('later')], past: [item('a')], nextPast: 'cursor' }))
       .mockResolvedValueOnce({ past: [item('b')], nextPast: null })
-      .mockResolvedValueOnce(answer({ upcoming: [item('later')], past: [item('clinic')], nextPast: 'cursor' }));
+      .mockResolvedValueOnce(answer({ upcoming: [item('later')], past: [item('clinic'), item('a')], nextPast: 'cursor' }));
     open('/events');
     await act(async () => {});
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Show older events' })); });
@@ -91,6 +91,59 @@ it('moves an ended event between the lists and keeps the older events already lo
     const shown = (name) => within(screen.getByRole('region', { name })).getAllByRole('link').map((link) => link.textContent);
     expect(shown('Upcoming events')).toEqual(['Event later']);
     expect(shown('Past events')).toEqual(['Event clinic', 'Event a', 'Event b']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('starts a list again when its new first page holds none of the events shown', async () => {
+  vi.useFakeTimers({ now: Date.parse('2027-05-13T17:30:00.000Z') });
+  try {
+    fetchEventList.mockResolvedValueOnce(answer({ upcoming: [item('clinic')], past: [item('a')], nextPast: 'cursor' }))
+      .mockResolvedValueOnce(answer({ past: [item('clinic'), item('gala')], nextPast: 'newer' }))
+      .mockResolvedValueOnce({ past: [item('a')], nextPast: null });
+    open('/events');
+    await act(async () => {});
+    await act(async () => { vi.advanceTimersByTime(30 * 60_000); });
+    const shown = () => within(screen.getByRole('region', { name: 'Past events' })).getAllByRole('link').map((link) => link.textContent);
+    expect(shown()).toEqual(['Event clinic', 'Event gala']);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Show older events' })); });
+    expect(fetchEventList).toHaveBeenLastCalledWith({ past: 'newer' }, undefined, null);
+    expect(shown()).toEqual(['Event clinic', 'Event gala', 'Event a']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('drops an ended event that the first page of past events does not name', async () => {
+  vi.useFakeTimers({ now: Date.parse('2027-05-13T17:30:00.000Z') });
+  try {
+    const later = item('later', { endsAt: '2027-05-14T18:00:00.000Z' });
+    fetchEventList.mockResolvedValueOnce(answer({ upcoming: [item('clinic'), item('talk'), later] }))
+      .mockResolvedValueOnce(answer({ upcoming: [later], past: [item('clinic')], nextPast: 'cursor' }));
+    open('/events');
+    await act(async () => {});
+    await act(async () => { vi.advanceTimersByTime(30 * 60_000); });
+    expect(screen.queryByRole('link', { name: 'Event talk' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Event later' })).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps the list when a later read fails, and reads it again', async () => {
+  vi.useFakeTimers({ now: Date.parse('2027-05-13T17:30:00.000Z') });
+  try {
+    fetchEventList.mockResolvedValueOnce(answer({ upcoming: [item('clinic')] })).mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(answer({ past: [item('clinic')] }));
+    open('/');
+    await act(async () => {});
+    await act(async () => { vi.advanceTimersByTime(30 * 60_000); });
+    expect(screen.getByRole('link', { name: 'Event clinic' })).toBeInTheDocument();
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(fetchEventList).toHaveBeenCalledTimes(3);
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(within(screen.getByRole('region', { name: 'Past events' })).getByRole('link', { name: 'Event clinic' })).toBeInTheDocument();
   } finally {
     vi.useRealTimers();
   }
