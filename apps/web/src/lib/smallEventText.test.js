@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventDays, eventHours, eventPlace, eventReaderTime, eventStartTime } from './smallEventText.js';
+import { eventDays, eventHours, eventPlace, eventReaderTime, eventStartTime, isWideCrop } from './smallEventText.js';
 
 const event = (startsAt, endsAt, more) => ({ startsAt, endsAt, timezone: 'America/New_York', ...more });
 const plain = (value) => value.replace(/\s/gu, ' ');
@@ -50,4 +50,9 @@ describe('a small event in words', () => {
     expect(eventPlace({ format: 'in_person', venueName: 'Library' }, english)).toBe('Library');
     expect(eventPlace({ format: 'hybrid', venueName: 'Library' }, english)).toBe('Library and online');
   });
+});
+
+it('knows a crop for the event page by its file name', () => {
+  expect(isWideCrop('cms-images/a1/hall-wide-crop.jpg')).toBe(true);
+  for (const path of ['cms-images/a1/hall.jpg', 'cms-images/a1/hall-wide.jpg', 'cms-images/hall-wide-crop/hall.jpg', null]) expect(isWideCrop(path)).toBe(false);
 });

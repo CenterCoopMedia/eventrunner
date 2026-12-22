@@ -10,6 +10,8 @@
  * A current copy gets no mark, so it paints as fast as before.
  */
 
+const { publicPitchCall } = require('shared/pitch');
+
 const COPY_STAMP_RE = /<meta name="eventrunner-copy" content="([^"]+)">/;
 // The settings documents the build carries (scripts/generate-content.cjs).
 const COPIED_SETTINGS = ['event', 'features', 'theme', 'launch'];
@@ -46,7 +48,31 @@ async function readOldCopy({ db, template, log = console }) {
   }
 }
 
+/**
+ * The call for sessions as it is now, when it changed after the copy was
+ * built, or null (#2320). No page waits for it: the page draws its pitch
+ * button from this value instead of the built-in one
+ * (apps/web/src/lib/pitchCallCopy.js).
+ *
+ * @param {{ db: object, template: string, log?: { error: Function } }} deps
+ */
+async function readNewerPitchCall({ db, template, log = console }) {
+  const copiedAt = Date.parse(template.match(COPY_STAMP_RE)?.[1] ?? '');
+  if (!Number.isFinite(copiedAt)) return null;
+  try {
+    const [snap] = await db.getAll(db.collection('config').doc('pitch_call'));
+    return snap.exists && toMillis(snap.updateTime) > copiedAt ? publicPitchCall(snap.data()) : null;
+  } catch (err) {
+    log.error('could not compare the built-in call for sessions with the site', err);
+    return null;
+  }
+}
+
 /** The mark for the served head, or '' for none. */
 const oldCopyTag = (oldCopy) => (oldCopy ? `<meta name="eventrunner-old-copy" content="${oldCopy}">` : '');
 
-module.exports = { readOldCopy, oldCopyTag };
+/** The current call for the served head, or '' for none. `escape` makes an attribute value. */
+const pitchCallTag = (call, escape) => (call
+  ? `<meta name="eventrunner-pitch-call" content="${escape(JSON.stringify(call))}">` : '');
+
+module.exports = { readOldCopy, oldCopyTag, readNewerPitchCall, pitchCallTag };
