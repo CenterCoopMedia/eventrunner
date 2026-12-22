@@ -23,7 +23,7 @@ export const ROUTE_NAMES = {
   profile: ['Your profile', 'Tu perfil'],
   'profile/change-requests': ['Your change requests'],
   'profile/organization': ['Your organization'],
-  dashboard: ['Dashboard'],
+  dashboard: ['Dashboard', 'Panel personal'],
   // The directory's page document names these once it loads; until then the
   // tab would read the bare event name.
   attendees: ['Attendees'],

@@ -14,23 +14,25 @@ import { PublicLink as Link } from './PublicLink.jsx';
 import { validateCustomBadges } from 'shared/badges';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { primaryActionClass, secondaryActionClass } from './controlClasses.js';
 import LoadingState from './LoadingState.jsx';
 
+// [English, Spanish].
 const VISIBILITY_LABELS = {
-  public: 'Visible to anyone',
-  attendees_only: 'Visible to attendees',
-  private: 'Hidden from the directory',
+  public: ['Visible to anyone', 'Visible para cualquier persona'],
+  attendees_only: ['Visible to attendees', 'Visible para asistentes'],
+  private: ['Hidden from the directory', 'Fuera del directorio'],
 };
 
 // Owner-facing copy for the four §3.4 statuses. Neutral about the reason:
 // the account owner is told what is true and what happens next, never why a
 // decision went the way it did.
 const STATUS_LABELS = {
-  pending: 'Registration under review',
-  ticketed: 'Ticket confirmed',
-  approved: 'Registration approved',
-  revoked: 'Registration not active',
+  pending: ['Registration under review', 'Inscripción en revisión'],
+  ticketed: ['Ticket confirmed', 'Entrada confirmada'],
+  approved: ['Registration approved', 'Inscripción aprobada'],
+  revoked: ['Registration not active', 'Inscripción no activa'],
 };
 
 const cardClass =
@@ -43,18 +45,19 @@ const headingClass = 'font-heading text-h3 font-semibold text-text-primary';
 export default function ProfileSidebar() {
   const { features, badges: badgesConfig } = useEventConfig();
   const { profile, status, needsProfileSetup } = useProfile();
+  const { text } = usePublicLanguage();
 
   if (status === 'signed-out') {
     return (
       <aside aria-labelledby="profile-sidebar-heading" className={cardClass}>
         <h2 id="profile-sidebar-heading" className={headingClass}>
-          Your profile
+          {text('Your profile', 'Tu perfil')}
         </h2>
         <p className="mt-xs text-body text-text-secondary">
-          {features.events === true ? 'Sign in to edit your profile.' : 'Sign in to add your profile to the attendee directory.'}
+          {features.events === true ? text('Sign in to edit your profile.', 'Inicia sesión para editar tu perfil.') : text('Sign in to add your profile to the attendee directory.', 'Inicia sesión para agregar tu perfil al directorio de asistentes.')}
         </p>
         <Link to="/signin" className={`${primaryActionClass} mt-md`}>
-          Sign in
+          {text('Sign in', 'Iniciar sesión')}
         </Link>
       </aside>
     );
@@ -64,9 +67,9 @@ export default function ProfileSidebar() {
     return (
       <aside aria-labelledby="profile-sidebar-heading" className={cardClass}>
         <h2 id="profile-sidebar-heading" className={headingClass}>
-          Your profile
+          {text('Your profile', 'Tu perfil')}
         </h2>
-        <LoadingState label="Setting up your account…" rows={0} />
+        <LoadingState label={text('Setting up your account…', 'Preparando tu cuenta…')} rows={0} />
       </aside>
     );
   }
@@ -84,10 +87,10 @@ export default function ProfileSidebar() {
   return (
     <aside aria-labelledby="profile-sidebar-heading" className={cardClass}>
       <h2 id="profile-sidebar-heading" className={headingClass}>
-        Your profile
+        {text('Your profile', 'Tu perfil')}
       </h2>
       <p className="mt-xs text-body font-semibold text-text-primary">
-        {profile?.displayName || 'No name yet'}
+        {profile?.displayName || text('No name yet', 'Sin nombre todavía')}
       </p>
       {profile?.jobTitle || profile?.organization ? (
         <p className="mt-3xs font-data text-caption text-text-secondary">
@@ -97,30 +100,30 @@ export default function ProfileSidebar() {
       <dl className="mt-md space-y-xs font-data text-caption">
         {visibilityLabel ? (
           <div>
-            <dt className="text-text-secondary">Directory visibility</dt>
-            <dd className="text-text-primary">{visibilityLabel}</dd>
+            <dt className="text-text-secondary">{text('Directory visibility', 'Visibilidad en el directorio')}</dt>
+            <dd className="text-text-primary">{text(...visibilityLabel)}</dd>
           </div>
         ) : null}
         {registrationLabel ? (
           <div>
-            <dt className="text-text-secondary">Registration</dt>
-            <dd className="text-text-primary">{registrationLabel}</dd>
+            <dt className="text-text-secondary">{text('Registration', 'Inscripción')}</dt>
+            <dd className="text-text-primary">{text(...registrationLabel)}</dd>
           </div>
         ) : null}
         {badgeCount > 0 ? (
           <div>
-            <dt className="text-text-secondary">Badges</dt>
-            <dd className="text-text-primary">{badgeCount} selected</dd>
+            <dt className="text-text-secondary">{text('Badges', 'Insignias')}</dt>
+            <dd className="text-text-primary">{text(`${badgeCount} selected`, `Elegidas: ${badgeCount}`)}</dd>
           </div>
         ) : null}
       </dl>
       {needsProfileSetup ? (
         <p className="mt-md text-body text-text-secondary">
-          {features.events === true ? 'Your profile is not complete yet.' : 'Your profile is not complete yet, so it does not appear in the directory.'}
+          {features.events === true ? text('Your profile is not complete yet.', 'Tu perfil todavía no está completo.') : text('Your profile is not complete yet, so it does not appear in the directory.', 'Tu perfil todavía no está completo, así que no aparece en el directorio.')}
         </p>
       ) : null}
       <Link to="/profile" className={`${secondaryActionClass} mt-md`}>
-        {needsProfileSetup ? 'Complete your profile' : 'Edit your profile'}
+        {needsProfileSetup ? text('Complete your profile', 'Completa tu perfil') : text('Edit your profile', 'Editar tu perfil')}
       </Link>
     </aside>
   );

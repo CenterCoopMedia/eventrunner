@@ -3,10 +3,11 @@
 import SectionHead from './editorial/SectionHead.jsx';
 import Marginalia from './editorial/Marginalia.jsx';
 import Tag from './editorial/Tag.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { validUpdateCategory } from 'shared/update';
 
 /** The audience tag's words; `everyone` draws no tag. */
-const AUDIENCE_TAG = { attendees: 'For attendees', speakers: 'For speakers' };
+const AUDIENCE_TAG = { attendees: ['For attendees', 'Para asistentes'], speakers: ['For speakers', 'Para ponentes'] };
 
 /** Firestore Timestamp, Date, or epoch millis — whatever the doc carries. */
 function toDate(value) {
@@ -17,10 +18,10 @@ function toDate(value) {
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
-function formatPostedAt(value) {
+function formatPostedAt(value, language) {
   const date = toDate(value);
   if (!date) return null;
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString(language === 'es' ? 'es-US' : undefined, {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
@@ -28,6 +29,7 @@ function formatPostedAt(value) {
 
 /** @param {{ updates: Array<object> }} props */
 export default function LiveUpdatesFeed({ updates }) {
+  const { text, language } = usePublicLanguage();
   // Pinned entries lead, newest first within each group — the query itself
   // orders by postedAt desc, so only the pinned/unpinned partition happens
   // client-side.
@@ -37,10 +39,10 @@ export default function LiveUpdatesFeed({ updates }) {
 
   return (
     <section aria-labelledby="live-updates-title">
-      <SectionHead level={2} id="live-updates-title" title="Live updates" />
+      <SectionHead level={2} id="live-updates-title" title={text('Live updates', 'Novedades en vivo')} />
       <ul className="mt-sm">
         {ordered.map((update) => {
-          const posted = formatPostedAt(update.postedAt);
+          const posted = formatPostedAt(update.postedAt, language);
           // A stored value that fails the shared rule draws nothing, the
           // way the Updates page treats its own category.
           const category = validUpdateCategory(update.category) ? update.category.trim() : null;
@@ -55,7 +57,7 @@ export default function LiveUpdatesFeed({ updates }) {
                   // word inside a headline, and it is off until a client
                   // turns marginalia on.
                   <span className="marginalia-ring">
-                    <Tag>Pinned</Tag>
+                    <Tag>{text('Pinned', 'Fijada')}</Tag>
                     {update.id === ordered[0]?.id ? <Marginalia mark="circle" /> : null}
                   </span>
                 ) : null}
@@ -68,7 +70,7 @@ export default function LiveUpdatesFeed({ updates }) {
                   </time>
                 ) : null}
                 {category ? <Tag>{category}</Tag> : null}
-                {audienceTag ? <Tag>{audienceTag}</Tag> : null}
+                {audienceTag ? <Tag>{text(...audienceTag)}</Tag> : null}
               </div>
               <p className="mt-2xs whitespace-pre-wrap text-body text-text-secondary">
                 {update.message}

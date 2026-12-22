@@ -26,6 +26,7 @@ import SectionHead from './editorial/SectionHead.jsx';
 import Timeline from './editorial/Timeline.jsx';
 import { useLiveUpdates } from '../hooks/useLiveUpdates.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { sortMilestones } from '../lib/milestones.js';
 import { isCalendarDate } from '../lib/eventTime.js';
 
@@ -37,25 +38,25 @@ const LiveUpdatesFeed = lazy(() => import('./LiveUpdatesFeed.jsx'));
 // wall date it is, in UTC, where no zone can move it to the day before. The
 // year is always stated: key dates can run into the next year, and
 // "Saturday, February 1" alone does not say which one.
-const KEY_DATE_FORMAT = new Intl.DateTimeFormat('en-US', {
-  weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
-});
+const KEY_DATE_PARTS = { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' };
 
-function keyDateLabel(date) {
-  return isCalendarDate(date) ? KEY_DATE_FORMAT.format(new Date(`${date}T00:00:00Z`)) : date;
+function keyDateLabel(date, language) {
+  return isCalendarDate(date)
+    ? new Intl.DateTimeFormat(language === 'es' ? 'es-US' : 'en-US', KEY_DATE_PARTS).format(new Date(`${date}T00:00:00Z`)) : date;
 }
 
 function KeyDates({ milestones }) {
+  const { text, language } = usePublicLanguage();
   // Two milestones may share a date and a name, so the index keeps keys apart.
   const entries = milestones.map((milestone, index) => ({
     id: `${index}-${milestone.date}`,
     title: milestone.label,
     date: milestone.date,
-    dateLabel: keyDateLabel(milestone.date),
+    dateLabel: keyDateLabel(milestone.date, language),
   }));
   return (
     <section aria-labelledby="key-dates-title">
-      <SectionHead level={2} id="key-dates-title" title="Key dates" />
+      <SectionHead level={2} id="key-dates-title" title={text('Key dates', 'Fechas clave')} />
       <Timeline entries={entries} level={3} className="mt-sm" />
     </section>
   );
