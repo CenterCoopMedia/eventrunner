@@ -1800,10 +1800,12 @@ test('staff save the organizer profile, which is live at once and versioned', as
   assert.equal(stored.website, 'https://example.org/');
   assert.equal(deps.db.rows('cmsVersionHistory')[0].docPath, 'config/organizer');
 
-  const stale = makeRes();
-  await createUpdateOrganizerHandler(deps)(
-    makeReq({ organizer: { name: 'New name' }, expected: { name: 'Another name' } }), stale);
-  assert.equal(stale.statusCode, 409);
+  // `{}` is an editor that opened before there was a profile.
+  for (const expected of [{ name: 'Another name' }, {}]) {
+    const stale = makeRes();
+    await createUpdateOrganizerHandler(deps)(makeReq({ organizer: { name: 'New name' }, expected }), stale);
+    assert.equal(stale.statusCode, 409);
+  }
   const bad = makeRes();
   await createUpdateOrganizerHandler(deps)(makeReq({ organizer: { name: 'Club', phone: '1' } }), bad);
   assert.equal(bad.statusCode, 400);

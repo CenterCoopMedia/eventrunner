@@ -1,0 +1,266 @@
+// The event list, editor and organizer profile (#685), rendered through the
+// whole app at their real admin routes, with the endpoints behind fetch.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router';
+
+const adminSubscriptions = new Map();
+const adminErrors = new Map();
+// When true, the admin listeners attach but deliver nothing yet: the window
+// in which a page is still loading.
+let holdAdminCollections = false;
+let organizer = null;
+vi.mock('../adminSource.js', () => ({
+  subscribeAdminCollection: (name, onNext, onError) => {
+    adminSubscriptions.set(name, onNext);
+    adminErrors.set(name, onError);
+    if (!holdAdminCollections) onNext([]);
+    return () => adminSubscriptions.delete(name);
+  },
+  subscribeAdminDoc: (path, onNext) => {
+    onNext(organizer);
+    return () => {};
+  },
+}));
+vi.mock('../../lib/configSource.js', () => ({
+  subscribeConfigDoc: (id, onNext) => {
+    if (id === 'features') onNext({ events: true });
+    return () => {};
+  },
+}));
+const contentSubscriptions = new Map();
+vi.mock('../../lib/contentSource.js', () => ({
+  streamAnswers: () => false,
+  subscribeContentCollection: (name, _readSource, onNext, onConfirmed) => {
+    contentSubscriptions.set(name, { onNext, onConfirmed });
+    return () => contentSubscriptions.delete(name);
+  },
+  subscribeSpeakersPublic: () => () => {},
+}));
+vi.mock('../../lib/profileSource.js', () => ({ subscribeOwnProfile: () => () => {} }));
+vi.mock('firebase/auth', () => ({
+  GoogleAuthProvider: class {},
+  onAuthStateChanged: (_auth, next) => {
+    next({ uid: 'admin-1', email: 'admin@example.org', getIdToken: async () => 'id-token' });
+    return () => {};
+  },
+  signInWithCustomToken: vi.fn(),
+  signInWithPopup: vi.fn(),
+  signOut: vi.fn(),
+}));
+vi.mock('firebase/firestore', () => ({
+  collection: vi.fn(() => ({})),
+  doc: vi.fn(() => ({})),
+  onSnapshot: vi.fn(() => () => {}),
+  query: vi.fn(() => ({})),
+  limit: vi.fn(() => ({})),
+  getDocs: vi.fn(() => Promise.resolve({ docs: [], metadata: { fromCache: false } })),
+}));
+
+import App from '../../App.jsx';
+import { markTourDone } from '../tourState.js';
+import { waitForListener } from '../testListeners.js';
+
+let currentPath = '';
+function PathProbe() {
+  currentPath = useLocation().pathname;
+  return null;
+}
+
+function response(body) {
+  return { ok: true, status: 200, json: async () => body };
+}
+
+function published(ids) {
+  return response({ results: { cmsEvents: { published: ids, skipped: [] } } });
+}
+
+async function renderAt(path) {
+  render(
+    <MemoryRouter
+      initialEntries={[path]}
+    >
+      <App />
+      <PathProbe />
+    </MemoryRouter>,
+  );
+  await waitFor(() => {
+    expect(screen.queryByText('Loading admin…', { selector: '.loading-status__label' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Checking your access…', { selector: '.loading-status__label' })).not.toBeInTheDocument();
+  }, { timeout: 10_000 });
+}
+
+async function pushEvents(live, drafts) {
+  await waitForListener(adminSubscriptions, 'cmsEvents', 'cmsEvents_drafts');
+  act(() => {
+    adminSubscriptions.get('cmsEvents')(live);
+    adminSubscriptions.get('cmsEvents_drafts')(drafts);
+  });
+}
+
+const endpointOf = (index) => String(fetch.mock.calls[index][0]).split('/').at(-1);
+const bodyOf = (index) => JSON.parse(fetch.mock.calls[index][1].body);
+
+const NEXT_YEAR = new Date().getUTCFullYear() + 1;
+const event = (id, more) => ({
+  id, title: id, startsAt: `${NEXT_YEAR}-03-01T18:00:00.000Z`, endsAt: `${NEXT_YEAR}-03-01T19:00:00.000Z`, timezone: 'America/New_York',
+  format: 'online', people: [], cancelled: false, flagship: false, visible: true, ...more,
+});
+
+beforeEach(() => {
+  markTourDone('admin-1');
+  adminSubscriptions.clear();
+  adminErrors.clear();
+  contentSubscriptions.clear();
+  holdAdminCollections = false;
+  organizer = null;
+  currentPath = '';
+  globalThis.fetch = vi.fn();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+describe('the event list', () => {
+  it('marks a live event as the flagship and publishes it, in one press', async () => {
+    await renderAt('/admin/events');
+    await pushEvents([event('Clinic'), event('Old', { startsAt: '2020-03-01T18:00:00.000Z', endsAt: '2020-03-01T19:00:00.000Z' })], []);
+    expect(await screen.findByRole('link', { name: 'Events' })).toHaveAttribute('aria-current', 'page');
+    // A past event cannot be the flagship.
+    expect(screen.queryAllByRole('button', { name: 'Flagship: Old' })).toHaveLength(0);
+    fetch.mockResolvedValueOnce(response({ status: 'dirty' })).mockResolvedValueOnce(published(['Clinic']));
+    const button = screen.getAllByRole('button', { name: 'Flagship: Clinic' })[0];
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(await screen.findByText('Clinic is a flagship event.', { selector: '.admin-action-feedback' })).toBeInTheDocument();
+    expect([endpointOf(0), endpointOf(1), fetch.mock.calls.length]).toEqual(['cmsUpdateContent', 'cmsPublish', 2]);
+    expect(bodyOf(0)).toEqual({ collection: 'cmsEvents', docId: 'Clinic', fields: { flagship: true }, expected: { flagship: false }, reviewedAt: null });
+  });
+
+  it('keeps the mark in the draft of an event with unpublished edits', async () => {
+    await renderAt('/admin/events');
+    await pushEvents([event('Clinic')], [event('Clinic', { title: 'Clinic, edited', status: 'dirty' })]);
+    fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Flagship: Clinic, edited' }))[0]);
+    expect(await screen.findByText('Saved to the draft. Publish the event to change the site.', { selector: '.admin-action-feedback' })).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the event editor', () => {
+  it('creates a draft at the address from its title, once', async () => {
+    await renderAt('/admin/events/new/event');
+    await screen.findByRole('heading', { level: 2, name: 'New event' });
+    await pushEvents([], []);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Records Clinic: Ask Us' } });
+    expect(screen.getByLabelText('Page address')).toHaveValue('records-clinic-ask-us');
+    fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
+    const save = screen.getByRole('button', { name: 'Save', exact: true });
+    fireEvent.click(save);
+    fireEvent.click(save);
+    await waitFor(() => expect(currentPath).toBe('/admin/events/records-clinic-ask-us'));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(endpointOf(0)).toBe('cmsCreateContent');
+    expect(bodyOf(0)).toMatchObject({ collection: 'cmsEvents', docId: 'records-clinic-ask-us', visible: true, fields: { title: 'Records Clinic: Ask Us', format: 'online', startsAt: null } });
+    expect(screen.queryByText('No such event')).toBeNull();
+  });
+
+  it('moves an unpublished event to a new address, and keeps a published one where it is', async () => {
+    const draft = event('clinic', { title: 'Clinic', eventType: 'Brown bag', status: 'dirty', updatedAt: { toMillis: () => 1_800_000_000_000 } });
+    await renderAt('/admin/events/clinic');
+    await pushEvents([], [draft, event('taken', { status: 'dirty' })]);
+    const address = await screen.findByLabelText('Page address');
+    expect(address).toHaveValue('clinic');
+    const types = [...document.getElementById(screen.getByLabelText('Type').getAttribute('list')).children].map((option) => option.value);
+    expect(types).toEqual(['Webinar', 'Workshop', 'Press briefing', 'Conference', 'Brown bag']);
+    const save = screen.getByRole('button', { name: 'Save', exact: true });
+    fireEvent.change(address, { target: { value: 'taken' } });
+    fireEvent.click(save);
+    expect(await screen.findByText('Another event already uses this address.')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.change(address, { target: { value: 'clinic-day' } });
+    let answer;
+    fetch.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    fireEvent.click(save);
+    fireEvent.click(save);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0)).toEqual({ collection: 'cmsEvents', docId: 'clinic', fields: { title: 'Clinic' }, expected: { title: 'Clinic' }, moveTo: 'clinic-day' });
+    // The list hears about the move before the save answers.
+    await pushEvents([], [{ ...draft, id: 'clinic-day' }]);
+    expect(screen.queryByText('No such event')).toBeNull();
+    await act(async () => answer(response({ docId: 'clinic-day', savedAt: 1_800_000_000_500 })));
+    await waitFor(() => expect(currentPath).toBe('/admin/events/clinic-day'));
+    expect(screen.getByLabelText('Page address')).toHaveValue('clinic-day');
+    expect(screen.getByText('Draft saved. It is not live until you publish it.')).toBeInTheDocument();
+    await pushEvents([event('clinic-day')], []);
+    expect(screen.queryByLabelText('Page address')).toBeNull();
+  });
+
+  it('refuses to publish without a date, and still saves the draft', async () => {
+    await renderAt('/admin/events/new/event');
+    await screen.findByRole('heading', { level: 2, name: 'New event' });
+    await pushEvents([], []);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Clinic' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
+    expect(await screen.findByText('Enter when the event starts.')).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('type', 'date'));
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(endpointOf(0)).toBe('cmsCreateContent');
+  });
+
+  it('names the draft it shows when a publish follows the save', async () => {
+    const draft = event('Clinic', { status: 'dirty', updatedAt: { toMillis: () => 1_800_000_000_000 } });
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic')], [draft]);
+    fetch.mockResolvedValueOnce(response({ savedAt: 1_800_000_000_500 })).mockResolvedValueOnce(published(['Clinic']));
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish', exact: true }));
+    expect(await screen.findByText('Published.')).toBeInTheDocument();
+    expect(bodyOf(0).reviewedAt).toBe(1_800_000_000_000);
+    expect(bodyOf(1).reviewedAt).toEqual({ cmsEvents: { Clinic: 1_800_000_000_500 } });
+  });
+
+  it('sends only the edited field, and adds a person with the focus on the name', async () => {
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic')], []);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a person' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Name')));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Ada Lin' } });
+    fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).fields).toEqual({ people: [{ name: 'Ada Lin', role: null, organization: null, bio: null, photo: null, links: [] }] });
+    expect(bodyOf(0).expected).toEqual({ people: [] });
+  });
+});
+
+describe('the organizer profile', () => {
+  it('saves the whole profile against the one it opened', async () => {
+    organizer = { name: 'Press Club', summary: null, updatedBy: 'x' };
+    await renderAt('/admin/events/organizer/profile');
+    const panel = await screen.findByRole('dialog', { name: 'Organizer profile' });
+    fireEvent.change(within(panel).getByLabelText('Name'), { target: { value: '' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save and publish' }));
+    expect(await within(panel).findByText('Enter a name.')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.change(within(panel).getByLabelText('Name'), { target: { value: 'Example Press Club' } });
+    fetch.mockResolvedValueOnce(response({ docPath: 'config/organizer' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save and publish' }));
+    expect(await within(panel).findByText('Published. The site shows it within a minute.')).toBeInTheDocument();
+    expect(endpointOf(0)).toBe('updateOrganizer');
+    expect(bodyOf(0).organizer).toEqual({ name: 'Example Press Club', logo: null, summary: null, description: null, website: null, links: [], contactEmail: null });
+    expect(bodyOf(0).expected.name).toBe('Press Club');
+  });
+
+  it('says that it opened no profile, so a first save cannot replace another one', async () => {
+    await renderAt('/admin/events/organizer/profile');
+    const panel = await screen.findByRole('dialog', { name: 'Organizer profile' });
+    fireEvent.change(await within(panel).findByLabelText('Name'), { target: { value: 'Press Club' } });
+    fetch.mockResolvedValueOnce(response({ docPath: 'config/organizer' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save and publish' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    // Empty: the server compares every stored field with nothing.
+    expect(bodyOf(0).expected).toEqual({});
+  });
+});

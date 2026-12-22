@@ -25,7 +25,7 @@ const COLLECTIONS = Object.freeze([
   ['cmsOrganizations', 'Organizations', '/admin/organizations'],
   ['cmsTimeline', 'Timeline', '/admin/timeline'],
   ['cmsUpdates', 'Updates', '/admin/updates'],
-  ['cmsEvents', 'Small events'],
+  ['cmsEvents', 'Small events', '/admin/events'],
 ]);
 
 // Most sites have no small events, so the row appears only with a figure to show.
