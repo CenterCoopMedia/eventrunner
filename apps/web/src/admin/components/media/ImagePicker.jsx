@@ -152,7 +152,8 @@ export default function ImagePicker({
 
       <div className="flex min-w-0 flex-wrap items-start gap-sm">
         {value ? (
-          <span className={frameClass}>
+          <span className={`${frameClass} relative`}>
+            {shownPhase === 'loading' ? <span className="admin-busy-mark absolute text-admin-ink-secondary" aria-hidden="true" /> : null}
             {src ? (
               <img
                 key={`${src}:${reload}`}

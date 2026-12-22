@@ -1,5 +1,7 @@
 // Status for one image slot. The sentence lives here, never inside the
-// thumbnail: a 4rem frame wraps it into a one-word column.
+// thumbnail: a 4rem frame wraps it into a one-word column. The first load has
+// a mark in the thumbnail and its sentence takes no room, because a line that
+// goes away when the picture is there moves the form under it (#2327).
 import { secondaryButtonClass } from '../formControls.jsx';
 
 export const ASSET_SLOT_STATUS = Object.freeze({
@@ -25,6 +27,7 @@ export default function AssetSlotStatus({ phase, id, onRetry, retrying = false }
   const busy = Boolean(retrying && phase === 'loading');
   const showRetry = busy || retrying || phase === 'missing' || phase === 'denied' || phase === 'failed';
   if (!message && !showRetry) return null;
+  if (phase === 'loading' && !showRetry) return <p id={id} aria-live="polite" aria-atomic="true" className="sr-only">{message}</p>;
   return (
     <div className="flex w-full min-w-0 flex-col items-start gap-2xs">
       {message ? (
