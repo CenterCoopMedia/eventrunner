@@ -247,6 +247,9 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
         // A banner's picture settings belong only to the picture background.
         .filter((field) => blockTypeId !== 'banner' || !BANNER_PICTURE_FIELDS.includes(field.id)
           || (values.background || 'picture') === 'picture')
+        // A site that runs only small events has no venue to use. A block that
+        // already uses one keeps the choice, so it can be turned off.
+        .filter((field) => field.id !== 'useEventVenue' || features?.events !== true || values.useEventVenue)
         .map((field) => {
         const name = editorialFieldLabel(blockTypeId, field.id);
         // A banner shown only with a picture background needs both picture fields.
@@ -255,7 +258,8 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
         const label = shownRequired ? name : `${name} (optional)`;
         const value = values[field.id];
         const error = errorFor(field.id);
-        const hint = contentFieldHelp(blockTypeId, field.id);
+        const hint = blockTypeId === 'map' && field.id === 'address' && features?.events === true
+          ? 'Show a street address below the map.' : contentFieldHelp(blockTypeId, field.id);
         if (field.choices) {
           // The home hero sizes its own picture.
           if (fixedHero && blockTypeId === 'image') return null;

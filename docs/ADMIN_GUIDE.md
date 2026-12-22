@@ -297,7 +297,7 @@ A page's blocks live in the page editor, beside the page's structure. Open a pag
 
 **Add a Google map to a page.** Open the page in **Pages**, open the section, then add a **Map** block. In Google Maps, choose **Share → Embed a map**. Paste the copied HTML or its embed link in **Google Maps embed**. Enter a label that names the place, such as “Map of the convention center”. Add a street address if you want it to appear below the map and be used by the **Open in Google Maps** link. Check the preview, then publish the block.
 
-**Use the event’s venue.** Select **Use the event’s venue** in a **Map** block to show the place saved in **Settings → Event settings → Venue**. The block uses the venue name and street address for the interactive map and the saved **Map URL** for its outside link. The uploaded **Venue map** image shows the building and its rooms.
+**Use the event’s venue.** Select **Use the event’s venue** in a **Map** block to show the place saved in **Settings → Event settings → Venue**. The block uses the venue name and street address for the interactive map and the saved **Map URL** for its outside link. The uploaded **Venue map** image shows the building and its rooms. On the site of an organization, which has no venue settings, paste a Google Maps embed instead.
 
 **A fact is a term and a description.** The **fact** block carries three parts: The term ("Where", "Who", "Format"), the fact itself (the hall's name, the audience), and one optional line under it (the address, a way to get there). It asks for no source and no finding, because a venue counts nothing. A run of facts renders as one ruled list of term and description pairs. Use it for anything that is true and is not a number.
 
