@@ -6,6 +6,7 @@ const { GLOBAL_TOKEN_NAMES } = require('../render.cjs');
 module.exports = {
   id: 'ticket.order_confirmation',
   subject: 'Your ticket order for {{event_name}}',
+  title: 'Thank you for your order',
   tokens: [...GLOBAL_TOKEN_NAMES, 'order_reference', 'ticket_count', 'add_ons', 'total_amount', 'cta_url', 'profile_url'],
   requiredTokens: ['order_reference', 'ticket_count', 'total_amount', 'cta_url'],
   storeRendered: false,

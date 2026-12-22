@@ -18,33 +18,45 @@ const { GLOBAL_TOKEN_NAMES } = require('../render.cjs');
 const TITLE = '{{event_title}}';
 const TITLE_LINK = `<a href="{{event_url}}">${TITLE}</a>`;
 
-/** `lead` holds TITLE once. `cancel` is the words before the cancel link. */
+/**
+ * `lead` holds TITLE once. `cancel` is the words before the cancel link.
+ * `notice` is the words of a designed email (designs.cjs), which shows the
+ * title, the time and the place on their own.
+ */
 const WORDING = Object.freeze({
   'event.signup_confirmation': {
     subject: `You are signed up: ${TITLE}`,
     lead: `You are signed up for ${TITLE}.`,
     cancel: 'If you cannot come, or if you did not sign up,',
+    notice: { kicker: 'You have a place at', lead: 'You have a place.' },
   },
   'event.reminder': {
     subject: `Reminder: ${TITLE}`,
     lead: `${TITLE} starts {{event_start}}.`,
     cancel: 'If you cannot come,',
+    notice: { kicker: 'Starts {{event_start}}', lead: 'Starts {{event_start}}.' },
   },
   'event.changed': {
     subject: `Changed: ${TITLE}`,
     lead: `The details of ${TITLE} changed. This email has the current ones, and the calendar file replaces the earlier one.`,
     cancel: 'If you can no longer come,',
+    notice: {
+      kicker: 'The details changed',
+      lead: 'The details changed. This email has the current ones, and the calendar file replaces the earlier one.',
+      leadInTicket: true,
+    },
   },
 });
 
 function eventNoticeTemplate(id) {
-  const { subject, lead, cancel } = WORDING[id];
+  const { subject, lead, cancel, notice } = WORDING[id];
   return {
     id,
     subject,
-    tokens: [...GLOBAL_TOKEN_NAMES, 'event_title', 'event_when', 'event_start', 'event_where', 'event_url', 'join_url', 'join_notes', 'cancel_url'],
+    tokens: [...GLOBAL_TOKEN_NAMES, 'event_title', 'event_when', 'event_start', 'event_where', 'event_url', 'event_month', 'event_day', 'event_line', 'event_date', 'event_hours', 'join_url', 'join_notes', 'cancel_url'],
     requiredTokens: ['event_title', 'event_when', 'cancel_url'],
     storeRendered: false,
+    notice: { join: 'Join online', page: 'Event page', cancel: 'Cancel my sign-up', ...notice },
     html: wrap([
       `<p>${lead.replace(TITLE, TITLE_LINK)}</p>`,
       '<p><strong>When:</strong> {{event_when}}{{#if event_where}}<br><strong>Where:</strong> {{event_where}}{{/if}}</p>',

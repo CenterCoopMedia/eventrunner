@@ -16,7 +16,9 @@ const { listSocialAccounts } = require('shared/config');
 const { isCalendarDate } = require('shared/eventDateTime');
 const { joinEventPath } = require('shared/config/publicPath');
 const { eventPublicAddress } = require('../core/config.cjs');
+const { emailLook, logoStandsOut } = require('./look.cjs');
 const { EMAIL_INK_FALLBACK, EMAIL_CANVAS_FALLBACK } = require('./templates/layout.cjs');
+const { EMAIL_DESIGNS, designedSource, readFrame } = require('./templates/designs.cjs');
 
 /**
  * Template renderer (ADR 0001, decision 9).
@@ -182,6 +184,47 @@ function formatEventDates(event, language = 'en') {
   if (first === last || !isCalendarDate(last)) return start;
   const end = formatter.format(new Date(`${last}T00:00:00Z`));
   return spanish ? `del ${start} al ${end}` : `${start} to ${end}`;
+}
+
+// AP style: March to July are never cut short.
+const ENGLISH_MONTHS = Object.freeze(['Jan.', 'Feb.', 'March', 'April', 'May', 'June', 'July', 'Aug.', 'Sept.', 'Oct.', 'Nov.', 'Dec.']);
+
+/** The month and the day of a date block. */
+function monthAndDay(date, timeZone, language = 'en') {
+  const part = (options, locale = 'en-US') => new Intl.DateTimeFormat(locale, { timeZone, ...options }).format(date);
+  const month = language === 'es'
+    ? `${part({ month: 'short' }, 'es-US').replace(/\.$/, '')}.`
+    : ENGLISH_MONTHS[Number(part({ month: 'numeric' })) - 1];
+  return { month, day: part({ day: 'numeric' }) };
+}
+
+/**
+ * The html source in the design config/email names, or the source as it is
+ * when the site has not chosen one.
+ */
+function chosenSource({ template, source, values, config }) {
+  const choice = config?.email?.design;
+  if (!EMAIL_DESIGNS.includes(choice)) return source.html;
+  const firstDay = config?.event?.days?.[0]?.date;
+  const look = emailLook(config?.theme);
+  return designedSource({
+    choice,
+    plain: template.id === 'auth.otp',
+    look,
+    html: source.html,
+    title: (source.subject === template.subject && template.title) || source.subject,
+    // Its words replace the shipped body, never one that was saved.
+    notice: source.html === template.html ? template.notice ?? null : null,
+    values: {
+      ...values,
+      framed_logo: !logoStandsOut(look.color.head.ground, config?.emailLogo?.tones),
+      social_accounts: socialAccounts(config?.event?.social),
+      site_date: values.event_details && isCalendarDate(firstDay)
+        ? monthAndDay(new Date(`${firstDay}T00:00:00Z`), 'UTC', readFrame(source.html)?.language)
+        : null,
+    },
+    escapeHtml,
+  }) ?? source.html;
 }
 
 /** @param {object} venue config/event.venue */
@@ -517,10 +560,12 @@ function render({ template, override = null, tokenValues = {}, config, now }) {
     values[key.toLowerCase()] = value;
   }
   values.host_label = values.operator_name ? `Hosted by ${values.operator_name}` : '';
+  values.brand_name ??= values.event_name;
+  const html = chosenSource({ template, source: effective, values, config });
 
   return {
     subject: substitute(effective.subject, 'text', values, config, warnings),
-    html: substitute(effective.html, 'html', values, config, warnings),
+    html: substitute(html, 'html', values, config, warnings),
     text: substitute(effective.text, 'text', values, config, warnings),
     // The template's storage policy travels with the rendered result so
     // spreading it into send() suppresses body storage without every call
@@ -531,7 +576,7 @@ function render({ template, override = null, tokenValues = {}, config, now }) {
     // overridden) source, never assumed: a valid override that drops
     // {{postal_address_html}} must not tell the send core the footer is
     // already there (footer resolution is a core duty).
-    hasLegalFooterHtml: referencedTokens(effective.html).has('postal_address_html'),
+    hasLegalFooterHtml: referencedTokens(html).has('postal_address_html'),
     hasLegalFooterText: referencedTokens(effective.text).has('postal_address_html'),
     usedFallback,
     overrideErrors,
@@ -557,6 +602,7 @@ module.exports = {
   resolveTemplateSource,
   buildGlobalTokens,
   formatEventDates,
+  monthAndDay,
   GLOBAL_TOKEN_NAMES,
   internals: {
     escapeHtml,

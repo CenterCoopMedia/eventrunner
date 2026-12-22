@@ -67,6 +67,41 @@ function eventWhen(event, language = 'en') {
     .replace(/\s/g, ' ');
 }
 
+/**
+ * The same time in the parts a designed email sets apart: the date block, one
+ * line beside it, and the date and the hours of a ticket. An event that ends
+ * on another day keeps its whole time in one line.
+ */
+function eventDateParts(event, language) {
+  const { monthAndDay } = require('../email/render.cjs');
+  const locale = language === 'es' ? 'es-US' : 'en-US';
+  const format = (options) => new Intl.DateTimeFormat(locale, { timeZone: event.timezone, ...options });
+  const [start, end] = [new Date(event.startsAt), new Date(event.endsAt)];
+  const { month, day } = monthAndDay(start, event.timezone, language);
+  const date = format({ weekday: 'long', month: 'long', day: 'numeric' });
+  // Spanish weekdays are lowercase, and these lines start with one.
+  const capital = (words) => words[0].toLocaleUpperCase(locale) + words.slice(1);
+  if (date.format(start) !== date.format(end)) {
+    const when = capital(eventWhen(event, language));
+    return { event_month: month, event_day: day, event_line: when, event_date: when, event_hours: '' };
+  }
+  const clock = format({ hour: 'numeric', minute: '2-digit' });
+  const half = (at) => clock.formatToParts(at).find((part) => part.type === 'dayPeriod')?.value;
+  const from = half(start) === half(end)
+    ? clock.formatToParts(start).filter((part) => part.type !== 'dayPeriod').map((part) => part.value).join('').trim()
+    : clock.format(start);
+  const to = format({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(end);
+  const hours = `${from} ${WORDS[language].to} ${to}`.replace(/\s/g, ' ');
+  const weekday = format({ weekday: 'long' }).format(start);
+  return {
+    event_month: month,
+    event_day: day,
+    event_line: `${capital(weekday)}, ${hours}`,
+    event_date: capital(date.format(start)),
+    event_hours: hours,
+  };
+}
+
 /** The start of an event at most a day away: "today at 2:00 PM EST". */
 function eventStart(event, language, nowMs) {
   const locale = language === 'es' ? 'es-US' : 'en-US';
@@ -149,6 +184,7 @@ function frameTokens(config, event) {
   const organization = organizationName(config);
   return {
     event_name: event.title,
+    brand_name: organization,
     event_details: '',
     operator_name: organization,
     ...(organization === config?.event?.name ? {} : { logo_url: '' }),
@@ -163,6 +199,7 @@ function eventTokens({ config, eventId, event, meeting, language = 'en', nowMs }
     event_when: eventWhen(event, language),
     event_start: eventStart(event, language, nowMs),
     event_where: eventWhere(event, language),
+    ...eventDateParts(event, language),
     // With no language in the link, the browser's saved choice decides.
     event_url: contentLanguages(config?.event).available.length > 1 ? `${url}?lang=${language}` : url,
     join_url: (event.format !== 'in_person' && meeting?.joinUrl) || '',

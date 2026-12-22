@@ -186,6 +186,9 @@ test('only a branding upload has an email copy, read back from a ready manifest'
   };
   assert.deepEqual(readImageSizeManifest(logo, manifest).email,
     { path: 'branding/abc123/_sizes/7/email.png', width: 224, height: 112 });
+  const withTones = (tones) => readImageSizeManifest(logo, { ...manifest, email: { ...manifest.email, tones } }).email.tones;
+  assert.deepEqual([[], [0.1, 0.9]].map(withTones), [[], [0.1, 0.9]]);
+  assert.deepEqual([[0.1], [0, 2], 'x'].map(withTones), [undefined, undefined, undefined]);
   // A copy from another generation is not this one's.
   const stale = { ...manifest, email: { ...manifest.email, path: 'branding/abc123/_sizes/6/email.png' } };
   assert.equal(readImageSizeManifest(logo, stale).email, undefined);

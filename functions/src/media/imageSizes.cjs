@@ -71,6 +71,7 @@ const {
   imageEmailCopyPath,
   isImageSizePath,
 } = require('shared/imageSizes');
+const { relativeLuminance } = require('shared/theme');
 
 /** The media library's own upload cap (upload.cjs MAX_UPLOAD_BYTES). */
 const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
@@ -157,7 +158,7 @@ function isPixelLimitError(err) {
  * keeps a logo's transparency at a small byte count.
  *
  * @param {Buffer} buffer
- * @returns {Promise<{ width: number, height: number, buffer: Buffer }>}
+ * @returns {Promise<{ width: number, height: number, buffer: Buffer, tones: number[] }>}
  */
 async function renderEmailCopy(buffer, { sharp = require('sharp') } = {}) {
   let output;
@@ -170,7 +171,21 @@ async function renderEmailCopy(buffer, { sharp = require('sharp') } = {}) {
   } catch (err) {
     throw new ImageSizeRefusal(isPixelLimitError(err) ? 'too-many-pixels' : 'unreadable');
   }
-  return { width: output.info.width, height: output.info.height, buffer: output.data };
+  return { width: output.info.width, height: output.info.height, buffer: output.data, tones: await logoTones(output.data, sharp) };
+}
+
+/** The `tones` of shared/imageSizes, without the few stray pixels at each end. */
+async function logoTones(png, sharp) {
+  const pixels = await sharp(png).ensureAlpha().raw().toBuffer();
+  const seen = [];
+  let clear = false;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i + 3] < 250) clear = true;
+    if (pixels[i + 3] >= 128) seen.push(relativeLuminance([pixels[i], pixels[i + 1], pixels[i + 2]]));
+  }
+  if (!clear || seen.length === 0) return [];
+  seen.sort((a, b) => a - b);
+  return [0.05, 0.95].map((share) => Number(seen[Math.floor(share * (seen.length - 1))].toFixed(3)));
 }
 
 /**
@@ -399,7 +414,7 @@ function createImageSizesHandler({ bucket, log = console, now = Date.now, render
           metadata: { imageSizeOf: name },
         },
       });
-      email = { path: emailPath, width: rendered.email.width, height: rendered.email.height, bytes: rendered.email.buffer.length };
+      email = { path: emailPath, width: rendered.email.width, height: rendered.email.height, bytes: rendered.email.buffer.length, tones: rendered.email.tones };
     }
     const state = await publish(name, paths, generation, {
       status: 'ready',
