@@ -235,9 +235,35 @@ test('a session with an untranslated description stays in one language', async (
   const clinic = (es) => seed({ 'config/event': event,
     'cmsSchedule/clinic': session({ title: 'Clinic', description: 'About records.', translations: { es } }) });
   const partial = await htmlOf(clinic({ title: 'Clínica' }), { url: '/low-bandwidth?lang=es' });
-  assert.match(partial, /<b>Clinic<\/b>|Clinic<br>/);
+  assert.match(partial, /<b lang="en">Clinic<\/b>/);
   assert.doesNotMatch(partial, /Clínica|About records/);
   assert.match(await htmlOf(clinic({ title: 'Clínica', description: 'Sobre archivos.' }), { url: '/low-bandwidth?lang=es' }), /Clínica/);
+});
+
+test('words with no translation are marked with the language they are in', async () => {
+  const event = { ...seed()['config/event'], contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  const data = seed({
+    'config/event': event,
+    'cmsPages/safety': page({ label: 'Safety & care', path: '/safety', sections: [
+      { id: 'exits', label: 'Exits' }, { id: 'doors', label: 'Doors', translations: { es: { label: 'Puertas' } } },
+    ] }),
+    'cmsSchedule/clinic': session({ title: 'Clinic', translations: { es: { title: 'Clínica' } } }),
+    'cmsSchedule/blank': session({ title: '' }),
+    'cmsContent/item': block({ section: 'exits', blockType: 'list_item', order: 1, text: 'Bring a badge.' }),
+    'cmsContent/map': block({ section: 'exits', blockType: 'image', order: 2, alt: 'Floor plan' }),
+    'cmsContent/door': block({ section: 'doors', value: 'East door.', translations: { es: { value: 'Puerta este.' } } }),
+  });
+  const spanish = await htmlOf(data, { url: '/low-bandwidth?lang=es' });
+  const name = '<span lang="en">Safety &amp; care</span>';
+  for (const expected of [
+    '<b lang="en">Opening &lt;keynote&gt;</b>', '<b>Clínica</b>', '<b>Sesión sin título</b>',
+    `<a href="#page-1">${name}</a>`, `<h2 id="page-1">${name}</h2>`, `${name} en el sitio completo</a>`,
+    '<h3 lang="en">Exits</h3><div lang="en"><p>Use the east doors.</p></div>',
+    '<li lang="en">Bring a badge.</li>', '<p>Imagen: <span lang="en">Floor plan</span></p>',
+    '<h3>Puertas</h3><p>Puerta este.</p>',
+  ]) assert.ok(spanish.includes(expected), expected);
+  // Only the page itself and the link to the other language say what language they are in.
+  assert.deepEqual((await htmlOf(data)).match(/ lang="[a-z]+"/g), [' lang="en"', ' lang="es"']);
 });
 
 test('an organizer link to the site keeps the chosen language, its query and its fragment', async () => {
