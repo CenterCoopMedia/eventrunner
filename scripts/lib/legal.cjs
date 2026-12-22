@@ -131,7 +131,7 @@ function buildPrivacyBlocks(ctx) {
       blockType: 'richtext',
       value: clause(
         `We share personal information with the service providers that run this site: ${processors.join(', ')}. ` +
-        'If the Center for Cooperative Media (CCM) hosts this site, authorized CCM staff and its support account have full operator access to site content, attendee records and settings to provide support and diagnose problems. ' +
+        `If the Center for Cooperative Media (CCM) hosts this site, authorized CCM staff and its support account have full operator access to site content, ${ctx.organizationSite ? 'sign-up' : 'attendee'} records and settings to provide support and diagnose problems. ` +
         'For CCM-hosted sites, CCM support also keeps permanent Editor access to the Google Cloud/Firebase project and signing access through the runtime service account. This permits resource changes, project data access, sign-in as any site user and use of the runtime service identity. Removing site access removes neither IAM grant, and removing Editor alone leaves signing access. Contact CCM to review and remove each grant separately when support ends. ' +
         'We do not sell personal information.',
       ),
@@ -141,7 +141,7 @@ function buildPrivacyBlocks(ctx) {
       field: 'period',
       blockType: 'richtext',
       value: clause(
-        `[Replace] State how long attendee records are kept after ${ctx.organizationSite ? 'an' : 'the'} event ends and what is deleted.`,
+        `[Replace] State how long ${ctx.organizationSite ? 'sign-up records are kept after an' : 'attendee records are kept after the'} event ends and what is deleted.`,
       ),
     },
     {
@@ -221,7 +221,7 @@ function buildTermsBlocks(ctx) {
       field: 'expectations',
       blockType: 'richtext',
       value: clause(
-        `Attendees agree to the ${ctx.organizationSite ? '' : 'event '}code of conduct. Reports go to ${conduct}, and accounts may be ` +
+        `${ctx.organizationSite ? 'Everyone who comes to an event agrees to the' : 'Attendees agree to the event'} code of conduct. Reports go to ${conduct}, and accounts may be ` +
         'suspended for conduct violations.',
         { marked: false },
       ),

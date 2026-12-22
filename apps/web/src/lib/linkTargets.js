@@ -31,6 +31,7 @@ import {
   systemPageIdForPath,
 } from 'shared/routing';
 import { isPublicPage } from 'shared/page';
+import { siteHasRoute } from './conferenceRoutes.js';
 
 /** The block types whose `url` is a link a reader follows. */
 // Where each block type keeps a link, and what goes when the link leads
@@ -99,7 +100,9 @@ function inSitePath(url) {
 export function leadsToNoPublicPage(url, pages, features) {
   if (!Array.isArray(pages)) return false;
   const path = inSitePath(url);
-  if (path === null || path === '/' || !isCanonicalPagePath(path)) return false;
+  if (path === null || path === '/') return false;
+  if (!siteHasRoute(path, features)) return true;
+  if (!isCanonicalPagePath(path)) return false;
   if (systemPageIdForPath(path) || isReservedPathSegment(firstPathSegment(path))) return false;
   // On an organization site the event list and each event have a route. The
   // event page itself says when an event is hidden or gone.

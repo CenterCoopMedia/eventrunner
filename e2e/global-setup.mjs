@@ -19,15 +19,27 @@
 // FIREBASE_STORAGE_EMULATOR_HOST are already exported — the two scripts
 // need nothing else to connect.
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isPubliclyVisibleSpeaker } from 'shared/speaker';
 import { serveBundle } from './bundle.mjs';
+import consoleChecks from '../console/functions/src/checks.cjs';
 import { adminDb } from './helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..');
-const answersFile = path.join(here, 'fixtures', 'answers.json');
+// PLAYWRIGHT_ORGANIZATION_SITE seeds a site that runs only small events, from
+// the answers an applicant gives in the console, and leaves it closed.
+const organizationSite = process.env.PLAYWRIGHT_ORGANIZATION_SITE === 'true';
+
+function answersPath() {
+  if (!organizationSite) return path.join(here, 'fixtures', 'answers.json');
+  const given = JSON.parse(fs.readFileSync(path.join(here, 'fixtures', 'organization-answers.json'), 'utf8'));
+  const file = path.join(here, '.tmp', 'organization-init-answers.json');
+  fs.writeFileSync(file, JSON.stringify(consoleChecks.toInitAnswers(given)));
+  return file;
+}
 
 // onSpeakerWritten fills speakers_public after the seed returns. Wait until
 // it holds exactly the published speakers, so the snapshot is not partial.
@@ -60,8 +72,8 @@ function run(script, args) {
 
 export default async function globalSetup() {
   await seed();
-  // The text-settings and console-only runs have no bundled spec.
-  if (process.env.PLAYWRIGHT_TEXT_SETTINGS === 'true' || process.env.PLAYWRIGHT_CONSOLE_ONLY === 'true') return undefined;
+  // The text-settings, console-only and organization runs have no bundled spec.
+  if (organizationSite || process.env.PLAYWRIGHT_TEXT_SETTINGS === 'true' || process.env.PLAYWRIGHT_CONSOLE_ONLY === 'true') return undefined;
   return serveBundle();
 }
 
@@ -75,10 +87,12 @@ export async function seed() {
   }
 
   console.log('[e2e global-setup] init-event.cjs');
-  run('init-event.cjs', ['--answers', answersFile, '--admin', 'e2e-admin@example.test', '--skip-branding']);
+  run('init-event.cjs', ['--answers', answersPath(), '--admin', 'e2e-admin@example.test', '--skip-branding']);
 
-  console.log('[e2e global-setup] seed-demo-event.cjs');
-  run('seed-demo-event.cjs', []);
+  if (!organizationSite) {
+    console.log('[e2e global-setup] seed-demo-event.cjs');
+    run('seed-demo-event.cjs', []);
+  }
 
   // Sanity-check the seed actually landed before any spec starts — a failed
   // or partial seed should fail loudly here, not as a mysterious 404 three
@@ -100,7 +114,7 @@ export async function seed() {
   if ((await launchRef.get()).data()?.comingSoon !== true) {
     throw new Error('[e2e global-setup] init-event did not write config/launch { comingSoon: true }.');
   }
-  await launchRef.set({ comingSoon: false }, { merge: true });
+  if (!organizationSite) await launchRef.set({ comingSoon: false }, { merge: true });
   // The first-paint snapshot, from the seeded data as a deploy builds it
   // (playwright.config.js, #2053).
   if (process.env.E2E_GENERATED_DIR) {

@@ -69,6 +69,17 @@ const VISIBILITY_COPY = {
   },
 };
 
+// An organization site has no attendee directory, but other approved accounts
+// can still read a profile there, so it asks the same question in its own words.
+const ORGANIZATION_VISIBILITY_COPY = {
+  public: { label: 'Anyone', description: 'Anyone can read your profile, signed in or not.' },
+  attendees_only: {
+    label: 'People with an approved account',
+    description: 'Only people whose account on this site is approved can read your profile.',
+  },
+  private: { label: 'Nobody', description: 'Only you and the people who run this site can read your profile.' },
+};
+
 /**
  * config/badges as the form needs it: one group per category, carrying the
  * category's maxPicks. The cap is enforced here as well as in the
@@ -209,6 +220,7 @@ export default function Profile() {
     (value) =>
       value !== 'public' || features.publicAttendeeProfiles || form.profileVisibility === 'public',
   );
+  const visibilityCopy = features.events === true ? ORGANIZATION_VISIBILITY_COPY : VISIBILITY_COPY;
   const badgeCategories = features.badges ? readBadgeCategories(badgesConfig) : [];
   const nearBadgeLimit =
     MAX_TOTAL_BADGES - totalSelectable(badgeCategories) <= APPROACHING_LIMIT_MARGIN;
@@ -433,7 +445,7 @@ export default function Profile() {
         {needsProfileSetup ? 'Complete your profile' : 'Your profile'}
       </h1>
       <p className="mt-xs text-body text-text-secondary">
-        This is what other attendees see about you. Everything except your name is optional.
+        {features.events === true ? '' : 'This is what other attendees see about you. '}Everything except your name is optional.
       </p>
 
       <form className="mt-xl space-y-lg" onSubmit={handleSubmit} noValidate>
@@ -530,8 +542,8 @@ export default function Profile() {
                 key={value}
                 name="profileVisibility"
                 value={value}
-                label={VISIBILITY_COPY[value].label}
-                description={VISIBILITY_COPY[value].description}
+                label={visibilityCopy[value].label}
+                description={visibilityCopy[value].description}
                 checked={form.profileVisibility === value}
                 onChange={() => setField('profileVisibility', value)}
               />

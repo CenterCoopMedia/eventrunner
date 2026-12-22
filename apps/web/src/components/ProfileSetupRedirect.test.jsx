@@ -6,6 +6,10 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 
 let profileValue;
 let authValue;
+let features;
+vi.mock('../contexts/EventConfigContext.jsx', () => ({
+  useEventConfig: () => ({ features }),
+}));
 vi.mock('../contexts/AuthContext.jsx', () => ({
   useAuth: () => authValue,
 }));
@@ -32,6 +36,7 @@ function renderAt(path) {
 }
 
 beforeEach(() => {
+  features = {};
   authValue = { adminStatus: 'denied' };
   profileValue = { status: 'ready', needsProfileSetup: true };
 });
@@ -40,6 +45,12 @@ describe('ProfileSetupRedirect', () => {
   it('sends a new account from the post-sign-in landing to the setup flow', () => {
     renderAt('/');
     expect(screen.getByText('path:/profile')).toBeInTheDocument();
+  });
+
+  it('leaves a new account on an organization site where it landed', () => {
+    features = { events: true };
+    renderAt('/');
+    expect(screen.getByText('path:/')).toBeInTheDocument();
   });
 
   it('leaves an admin on the site they opened', () => {

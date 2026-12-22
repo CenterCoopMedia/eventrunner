@@ -51,7 +51,7 @@ export default function ProfileSidebar() {
           Your profile
         </h2>
         <p className="mt-xs text-body text-text-secondary">
-          Sign in to add your profile to the attendee directory.
+          {features.events === true ? 'Sign in to edit your profile.' : 'Sign in to add your profile to the attendee directory.'}
         </p>
         <Link to="/signin" className={`${primaryActionClass} mt-md`}>
           Sign in
@@ -71,8 +71,8 @@ export default function ProfileSidebar() {
     );
   }
 
-  const registrationLabel = STATUS_LABELS[profile?.registrationStatus] ?? null;
-  const visibilityLabel = VISIBILITY_LABELS[profile?.profileVisibility] ?? null;
+  const registrationLabel = features.events === true ? null : STATUS_LABELS[profile?.registrationStatus] ?? null;
+  const visibilityLabel = features.events === true ? null : VISIBILITY_LABELS[profile?.profileVisibility] ?? null;
   const predefinedBadgeCount = Array.isArray(profile?.badges) ? profile.badges.length : 0;
   const customBadgeCount = features.customBadges === true
     ? validateCustomBadges(profile?.customBadges, {
@@ -116,7 +116,7 @@ export default function ProfileSidebar() {
       </dl>
       {needsProfileSetup ? (
         <p className="mt-md text-body text-text-secondary">
-          Your profile is not complete yet, so it does not appear in the directory.
+          {features.events === true ? 'Your profile is not complete yet.' : 'Your profile is not complete yet, so it does not appear in the directory.'}
         </p>
       ) : null}
       <Link to="/profile" className={`${secondaryActionClass} mt-md`}>

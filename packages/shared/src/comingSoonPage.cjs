@@ -33,8 +33,13 @@ const COMING_SOON_PERCENT_KEYS = Object.freeze(['imageFade', 'imageFocusX', 'ima
 const COMING_SOON_DEFAULT_FADE = 50;
 const COMING_SOON_DEFAULT_FOCUS = 50;
 const COMING_SOON_DEFAULT_LABEL = 'Coming soon';
-const COMING_SOON_DEFAULT_MESSAGE =
-  'The full event site is on its way. Check back here for the schedule, speakers and travel details.';
+
+/** The message a site shows until staff write their own. An organization site (ADR 0012) has no schedule or speakers. */
+function comingSoonDefaultMessage(features) {
+  return features?.events === true
+    ? 'Our events page is on its way. Check back here for our next events.'
+    : 'The full event site is on its way. Check back here for the schedule, speakers and travel details.';
+}
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -100,7 +105,7 @@ function resolveComingSoonPage(page, eventName) {
 
 module.exports = {
   COMING_SOON_DEFAULT_LABEL,
-  COMING_SOON_DEFAULT_MESSAGE,
+  comingSoonDefaultMessage,
   COMING_SOON_IMAGE_LAYOUTS,
   COMING_SOON_CHOICES,
   COMING_SOON_PERCENT_KEYS,

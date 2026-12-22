@@ -85,6 +85,16 @@ describe('Profile', () => {
     ).toBeInTheDocument();
   });
 
+  it('lets a person on an organization site keep their profile private, in words without a directory', () => {
+    features = { ...features, events: true };
+    renderPage();
+    const group = screen.getByRole('group', { name: 'Who can see your profile' });
+    expect(group).not.toHaveTextContent(/attendee|speaker|directory/i);
+    fireEvent.click(screen.getByRole('radio', { name: /^Nobody/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    expect(saveProfileMock.mock.calls[0][0].profileVisibility).toBe('private');
+  });
+
   it('waits, without an error, while the auth trigger seeds the account document', () => {
     profileValue = { profile: null, status: 'pending-account', needsProfileSetup: false };
     renderPage();

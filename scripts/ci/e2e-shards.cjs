@@ -8,8 +8,9 @@
 // e2e-durations.json holds each file's median wall seconds from three CI runs
 // on December 22, 2026, with the slow-network specs on the built bundle (list
 // reporter timestamps), and the seconds shard 1 spends on its extra steps
-// (WebKit, browser text settings, demo evidence). A file with no measurement
-// counts as the median file. Refresh the table when the shards drift apart.
+// (the small-events site, WebKit, browser text settings, demo evidence). A file
+// with no measurement counts as the median file. Refresh the table when the
+// shards drift apart.
 
 const fs = require('node:fs');
 const path = require('node:path');

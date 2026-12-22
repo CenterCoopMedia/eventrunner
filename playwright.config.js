@@ -23,6 +23,8 @@ const consoleOnly = process.env.PLAYWRIGHT_CONSOLE_ONLY === 'true';
 // e2e/fragment-landing.spec.js in Chrome and WebKit, on a fixture page that
 // needs no emulator.
 const fragmentLanding = process.env.PLAYWRIGHT_FRAGMENT_LANDING === 'true';
+// A second seed: a site with no conference, walked by its own file.
+const organizationSite = process.env.PLAYWRIGHT_ORGANIZATION_SITE === 'true';
 // PLAYWRIGHT_SHARD=2/4 runs that shard's files, split by measured duration
 // (scripts/ci/e2e-shards.cjs). Each pattern names one file under e2e/.
 const shard = process.env.PLAYWRIGHT_SHARD;
@@ -83,7 +85,7 @@ function shellQuote(value) {
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: fragmentLanding ? '**/fragment-landing.spec.js' : textSettings ? [
+  testMatch: organizationSite ? '**/organization-walk.js' : fragmentLanding ? '**/fragment-landing.spec.js' : textSettings ? [
     '**/public-language.spec.js', '**/complete-registration.spec.js',
     '**/admin-nav-layout.spec.js', '**/console-action-feedback.spec.js',
     '**/error-recovery.spec.js',

@@ -38,7 +38,9 @@ export default function Dashboard() {
     return (
       <EmptyState
         title="Sign in to see your dashboard"
-        description="Your dashboard gathers your registration status, your sessions, and the event’s updates in one place."
+        description={features.events === true
+          ? 'Your dashboard holds your account details.'
+          : 'Your dashboard gathers your registration status, your sessions, and the event’s updates in one place.'}
         action={
           <Link to="/signin" className={primaryActionClass}>
             Sign in
@@ -57,8 +59,8 @@ export default function Dashboard() {
             greeting, because the dashboard is where they are sent to fix
             that. */}
         <p className="mt-xs text-body text-text-secondary">
-          Welcome back{profile?.displayName ? `, ${profile.displayName}` : ''}. This is your
-          place at the event.
+          Welcome back{profile?.displayName ? `, ${profile.displayName}` : ''}.
+          {features.events === true ? null : ' This is your place at the event.'}
         </p>
         <AdminEntryLink account={accountViews} />
       </header>

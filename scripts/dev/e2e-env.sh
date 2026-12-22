@@ -6,6 +6,8 @@ export EVENT_FIREBASE_REGION="${EVENT_FIREBASE_REGION:-us-central1}"
 export EVENT_SLUG="e2e-suite"
 export EVENT_EMAIL_PROVIDER=console
 export EVENT_TICKETING_PROVIDER=manual
+# A site that runs only small events sells no tickets, as the provisioner sets it.
+if [[ "${PLAYWRIGHT_ORGANIZATION_SITE:-}" == true ]]; then export EVENT_TICKETING_PROVIDER=none; fi
 export EVENT_OPERATOR_NOTIFIER=none
 export EVENT_STORAGE_BUCKET="${EVENT_FIREBASE_PROJECT_ID}.appspot.com"
 export FUNCTIONS_EMULATOR=true

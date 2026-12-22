@@ -12,7 +12,7 @@ import { usePitchCallOpen } from '../lib/usePitchCallOpen.js';
 import { useRegistrationLink } from '../lib/useRegistrationLink.js';
 import { assetUrl, brandingSrc } from '../lib/mediaSource.js';
 import { storedImageSize } from '../lib/storedImageSize.js';
-import { COMING_SOON_DEFAULT_MESSAGE, resolveComingSoonPage } from 'shared/comingSoonPage';
+import { comingSoonDefaultMessage, resolveComingSoonPage } from 'shared/comingSoonPage';
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react';
 import { resolveSiteStyle, siteLookInUse } from 'shared/themeAppearance';
 import { watchSiteMotion } from '../lib/siteMotionWatch.js';
@@ -55,7 +55,7 @@ const LABEL_TILTS = { left: '-2deg', right: '2deg' };
 const DATE_SIZES = { medium: 'text-lead', large: 'text-h3', xlarge: 'text-h2' };
 
 export default function ComingSoon() {
-  const { eventConfig, theme } = useEventConfig();
+  const { eventConfig, features, theme } = useEventConfig();
   // The site's movement (#2055) plays here too: the headline's words and
   // the page's entrance.
   const headlineRef = useRef(null);
@@ -122,7 +122,7 @@ export default function ComingSoon() {
       {page.message ? (
         <PublicRichText value={page.message} className="rich-text mt-lg text-body text-text-secondary text-pretty" />
       ) : (
-        <p className="mt-lg text-body text-text-secondary text-pretty">{COMING_SOON_DEFAULT_MESSAGE}</p>
+        <p className="mt-lg text-body text-text-secondary text-pretty">{comingSoonDefaultMessage(features)}</p>
       )}
       {page.actionsFirst ? null : actions}
     </>

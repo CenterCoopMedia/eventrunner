@@ -5,6 +5,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LanguageContext, englishLanguage } from '../contexts/PublicLanguageContext.jsx';
 
 const postMock = vi.fn();
+let features;
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features }) }));
 vi.mock('../lib/feedbackApi.js', () => ({ postPublicForm: (...args) => postMock(...args) }));
 
 import ContactForm from './ContactForm.jsx';
@@ -17,9 +19,18 @@ function fill({ email = 'visitor@example.org', message = 'Where is parking?' } =
   fireEvent.change(screen.getByLabelText('Message'), { target: { value: message } });
 }
 
-beforeEach(() => postMock.mockReset());
+beforeEach(() => {
+  features = {};
+  postMock.mockReset();
+});
 
 describe('ContactForm', () => {
+  it('offers no conference topics on an organization site', () => {
+    features = { events: true };
+    render(<ContactForm inbox={INBOX} />);
+    expect([...screen.getByLabelText('Topic').options].map((option) => option.value)).toEqual(['general', 'press', 'other']);
+  });
+
   it('shows the inbox as selectable text and sends email, topic and message to the contact endpoint', async () => {
     postMock.mockResolvedValueOnce({ ok: true });
     render(<ContactForm inbox={INBOX} />);

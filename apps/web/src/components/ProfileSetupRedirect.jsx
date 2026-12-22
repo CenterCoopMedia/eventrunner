@@ -12,6 +12,7 @@
 //     navigates away from /profile without finishing is not dragged back.
 //   • It waits for status 'ready': during 'pending-account' there is
 //     nothing to complete yet.
+//   • It skips an organization site (ADR 0012), which has no attendees.
 //   • It skips an admin, who opens the site to see it, not to attend, and
 //     waits for that answer, because a redirect can't be taken back.
 //
@@ -19,24 +20,26 @@
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 
 const LANDING_PATHS = ['/', '/signin'];
 
 export default function ProfileSetupRedirect() {
   const { adminStatus } = useAuth();
+  const { features } = useEventConfig();
   const { status, needsProfileSetup } = useProfile();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const redirected = useRef(false);
 
   useEffect(() => {
-    if (redirected.current) return;
+    if (redirected.current || features.events === true) return;
     if (adminStatus !== 'denied' || status !== 'ready' || !needsProfileSetup) return;
     if (!LANDING_PATHS.includes(pathname)) return;
     redirected.current = true;
     navigate('/profile', { replace: true });
-  }, [adminStatus, status, needsProfileSetup, pathname, navigate]);
+  }, [adminStatus, features.events, status, needsProfileSetup, pathname, navigate]);
 
   return null;
 }
