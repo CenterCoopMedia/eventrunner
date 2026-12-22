@@ -18,8 +18,11 @@ vi.mock('../editHold.jsx', () => ({ EditHold: ({ children }) => children }));
 vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => site }));
 
-vi.mock('../components/media/ImagePicker.jsx', () => ({ default: ({ label, value, onSelectionChange }) => (
-  <button type="button" onClick={() => onSelectionChange('cms-images/abc/room.jpg', '')}>{`${label}: ${value || 'none'}`}</button>
+vi.mock('../components/media/ImagePicker.jsx', () => ({ default: ({ label, value, onChange, onSelectionChange }) => (
+  <>
+    <button type="button" onClick={() => onSelectionChange('cms-images/abc/room.jpg', '')}>{`${label}: ${value || 'none'}`}</button>
+    <button type="button" onClick={() => onChange('')}>{`Erase ${label}`}</button>
+  </>
 ) }));
 
 import AdminEmailDesign from './AdminEmailDesign.jsx';
@@ -153,6 +156,14 @@ describe('Email design', () => {
     await waitFor(() => expect(saves()).toHaveLength(2));
     expect(saves()[1].email).toEqual({ design: 'picture' });
     expect(saves()[1].expected).toEqual(own);
+  });
+
+  it('drops the description when the path of the picture is erased', async () => {
+    await open({ design: 'picture', headerImage: 'cms-images/abc/room.jpg', alt: 'A full room' });
+    fireEvent.click(screen.getByRole('button', { name: 'Erase Header picture' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save design' }));
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0].email).toEqual({ design: 'picture' });
   });
 
   it('says why an email shows no picture', async () => {

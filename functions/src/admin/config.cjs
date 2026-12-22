@@ -813,7 +813,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
           ]);
         }
       }
-      if (['theme', 'event', 'organizer'].includes(docId)) await requireAvailableMediaReferences({ db, tx, fields: written });
+      if (['theme', 'event', 'organizer', 'email'].includes(docId)) await requireAvailableMediaReferences({ db, tx, fields: written });
       // A repeated or concurrent save of the same values changes nothing the
       // build reads, so it asks for no second rebuild.
       rebuilt = false;

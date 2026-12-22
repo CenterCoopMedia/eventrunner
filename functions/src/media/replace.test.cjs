@@ -195,6 +195,20 @@ test('a banner picture takes the new description and drops the translated one fo
   assert.deepEqual(replace(true).next.translations, doc.translations);
 });
 
+test('the header picture and logo of the emails take only an image that an email can show', () => {
+  const doc = { design: 'picture', headerImage: source, alt: 'The hall', logo: source };
+  const replace = (path) => replaceImageFields({
+    collection: 'config', id: 'email', doc, expected: ['headerImage', 'logo'], bucket: bucketName, keepDescription: false,
+    source: { id: 'old', path: source, alt: 'Old' }, target: { id: 'new', path, alt: 'New' },
+  });
+  const good = replace('cms-images/new1/hall.jpg');
+  assert.deepEqual(good.failed, []);
+  assert.deepEqual(good.next, { design: 'picture', headerImage: 'cms-images/new1/hall.jpg', alt: 'New', logo: 'cms-images/new1/hall.jpg' });
+  const refused = replace('cms-images/new1/hall.gif').failed;
+  assert.deepEqual(refused.map(({ field }) => field), ['headerImage', 'logo']);
+  assert.match(refused[0].reason, /PNG, JPEG or WebP/);
+});
+
 test('a picture for dark mode is replaced and leaves the day picture\'s description alone (issue 2055)', () => {
   const day = 'cms-images/day/hall.jpg';
   const block = { blockType: 'image', url: day, darkUrl: source, alt: 'The hall', caption: 'Doors at nine' };

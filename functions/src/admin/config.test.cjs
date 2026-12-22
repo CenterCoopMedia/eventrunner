@@ -861,6 +861,18 @@ test('a venue map cannot add an image whose replacement has reserved deletion', 
   assert.deepEqual(deps.db.docs.get('config/event'), event);
 });
 
+test('the email design cannot take an image that was removed from the library', async () => {
+  const headerImage = 'cms-images/a/room.png';
+  const deps = makeDeps({
+    'cmsPublishQueue/replacement': { mediaReplacement: { assetId: 'a', source: { path: headerImage }, deletion: { status: 'deleted' } } },
+  });
+  const res = makeRes();
+  await createUpdateEmailDesignHandler(deps)(makeReq({ email: { design: 'picture', headerImage, alt: 'A full room' } }), res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.code, 'media-unavailable');
+  assert.equal(deps.db.docs.get('config/email'), undefined);
+});
+
 test('the shared validator runs on the MERGED result, not the partial payload', async () => {
   // A partial payload that would corrupt the doc must be rejected even
   // though it is "valid as far as it goes" — validation sees the result.

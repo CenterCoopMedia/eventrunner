@@ -184,7 +184,8 @@ export default function AdminEmailDesign() {
   const errors = choiceErrors(email);
   const valid = Object.keys(errors).length === 0;
   const change = (fields) => {
-    const next = emailChoice({ ...email, ...fields });
+    // A description goes away with its picture.
+    const next = emailChoice({ ...email, ...fields, ...(fields.headerImage === '' ? { alt: '' } : {}) });
     setDraft(sameChoice(next, saved) ? null : next);
   };
   const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
