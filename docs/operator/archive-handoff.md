@@ -137,12 +137,26 @@ This dry run shows, for one site, what a window of some days after the last even
 EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/retention-dry-run.cjs --days 180
 ```
 
-- It prints counts by collection and no names or addresses. It deletes nothing and writes nothing, so read access to Firestore is enough. Event Runner has no automatic deletion of this data.
-- Each count is every record the site holds now. The first lines give the last event day and the date the window is reached.
+- It prints counts by collection and no names or addresses. It deletes nothing and writes nothing, so read access to Firestore is enough.
+- Each count is every record the site holds now. The first lines give the last event day and the date the window is reached, then each small event with sign-ups and its own date.
 - Order records name what must stay: payment amounts, refunds, disputes and Stripe ids.
 - A second list names the collections that hold personal data and that the window would leave, with the reason for each.
 - The command exits 1 when the site holds a collection that the list in `functions/src/maintenance/retention.cjs` does not name. Add it there before you use the counts.
 - Sign-in accounts, Storage files, backups, downloaded exports, and records at Stripe or Eventbrite are not counted.
+
+### Delete old sign-ups automatically
+
+Event Runner can delete the sign-ups of a small event some days after the event ended. This is off on every site. It cannot be undone, so turn it on only after the client agreed to it in writing:
+
+```sh
+EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/set-data-retention.cjs --actor <your email> --days 180
+```
+
+- It covers events that end after you turn it on. Older events stay as they are.
+- The site's Owners get an email 30 days before the date and again 7 days before it. Each one links to the page that downloads the list. When no Owner can be emailed, nothing is deleted.
+- On the date, the names, addresses and request records go. The number of people who signed up stays, and so does the event page.
+- `--off` stops it at once. The admin log records each change and each deletion.
+- Attendee, ticket and order data are not covered. No setting deletes those.
 
 ## Handoff record
 

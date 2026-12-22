@@ -1,0 +1,173 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { runSignupRetention } = require('./signupRetention.cjs');
+const { createEmailCore } = require('../email/send.cjs');
+const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+
+const DAY = 86_400_000;
+const ENDED = '2027-01-14T20:00:00.000Z';
+const END = Date.parse(ENDED);
+const due = (days) => END + (180 + days) * DAY;
+const signup = (eventId, over = {}) => ({ eventId, name: 'Ada', email: 'ada@example.org', status: 'registered', submissions: ['k'], ...over });
+
+function setup({ setting = { days: 180, since: '2027-01-01T00:00:00.000Z' }, docs = {}, bootstrap = { adminEmails: ['Owner@example.org', 'help@example.net'], supportAdminEmails: ['help@example.net'] }, accept = () => true } = {}) {
+  const db = makeFakeDb({
+    ...(setting ? { 'config/retention': setting } : {}),
+    'config/event': { name: 'Example site' },
+    'cmsEvents/clinic': { title: 'Records clinic', endsAt: ENDED, timezone: 'America/New_York' },
+    'event_signups/a': signup('clinic'),
+    'event_signups/b': signup('clinic', { status: 'cancelled' }),
+    'event_signups/other': signup('later'),
+    'event_signup_totals/clinic': { registered: 1 },
+    ...docs,
+  });
+  const sent = [];
+  const config = {
+    tierA: { publicUrl: 'https://events.example.org' }, bootstrap,
+    event: { name: 'Example site', sender: { email: 'hello@example.org', name: 'Example' } },
+  };
+  const provider = { capabilities: {}, async send(message) {
+    sent.push(message);
+    return accept(message) ? { status: 'sent', providerMessageId: 'm' } : { status: 'failed', providerStatus: 422, error: 'refused', providerMessageId: null };
+  } };
+  const log = { error() {}, warn() {}, info() {} };
+  const { send } = createEmailCore({ db, provider, getConfig: async () => config, sleep: async () => {}, log });
+  return {
+    db, sent,
+    run: (ms, over = {}) => runSignupRetention({ db, getConfig: async () => config, sendEmail: send, now: () => ms, deadlineMs: Infinity, log, ...over }),
+    people: () => ['a', 'b'].filter((id) => db.read('event_signups', id)),
+    record: () => db.read('retention_notices', 'clinic'),
+  };
+}
+
+test('nothing happens on a site without the setting, or with one that is not whole', async () => {
+  for (const setting of [null, {}, { days: 180 }, { days: 5, since: '2020-01-01T00:00:00.000Z' }, { days: '180', since: '2020-01-01T00:00:00.000Z' }]) {
+    const site = setup({ setting });
+    assert.deepEqual(await site.run(due(400)), { outcome: 'off' });
+    assert.deepEqual([site.people(), site.sent.length, site.record()], [['a', 'b'], 0, undefined]);
+  }
+});
+
+test('the Owners get two emails, then the sign-ups go and the count stays', async () => {
+  const site = setup();
+  await site.run(due(-31));
+  assert.equal(site.sent.length, 0);
+  await site.run(due(-30));
+  await site.run(due(-30) + 3_600_000);
+  assert.deepEqual(site.sent.map((message) => message.to?.email ?? message.to), ['owner@example.org'], 'an Owner and not the support address, once');
+  assert.match(site.sent[0].subject, /^Sign-ups for Records clinic will be deleted on July 13, 2027$/);
+  assert.match(site.sent[0].text, /https:\/\/events\.example\.org\/admin\/events\/clinic\/signups/);
+  await site.run(due(-8));
+  assert.equal(site.sent.length, 1);
+  await site.run(due(-7));
+  await site.run(due(0) - 1);
+  assert.deepEqual([site.sent.length, site.people()], [2, ['a', 'b']]);
+  await Promise.all([site.run(due(0)), site.run(due(0))]);
+  await site.run(due(1));
+  assert.deepEqual([site.sent.length, site.people()], [2, []]);
+  assert.ok(site.db.read('event_signups', 'other'));
+  assert.deepEqual(site.db.read('event_signup_totals', 'clinic'), { registered: 1 });
+  assert.deepEqual([site.record().deleted, site.record().deletedAt], [2, new Date(due(0)).toISOString()]);
+  const rows = (await site.db.collection('admin_logs').get()).docs.map((doc) => doc.data());
+  assert.deepEqual(rows.map(({ action, details }) => [action, details]), [['delete-old-event-signups', { deleted: 2 }]]);
+});
+
+test('an event that is late still gets both emails, each a week ahead', async () => {
+  const site = setup();
+  await site.run(due(50));
+  assert.match(site.sent[0].subject, /September 15, 2027$/);
+  await site.run(due(56));
+  assert.equal(site.sent.length, 1);
+  await site.run(due(57));
+  assert.equal(site.sent.length, 2);
+  await site.run(due(63));
+  assert.equal(site.people().length, 2);
+  await site.run(due(64));
+  assert.equal(site.people().length, 0);
+});
+
+test('no accepted email, no delete', async () => {
+  let works = false;
+  const refused = setup({ accept: () => works });
+  await refused.run(due(0));
+  await refused.run(due(0));
+  assert.deepEqual([refused.sent.length, refused.record()], [1, undefined], 'one try a day');
+  works = true;
+  await refused.run(due(1));
+  assert.ok(refused.record().firstNoticeAt);
+  assert.equal(refused.people().length, 2);
+
+  const nobody = setup({ bootstrap: { adminEmails: ['help@example.net'], supportAdminEmails: ['help@example.net'] } });
+  for (const day of [0, 10, 20, 400]) await nobody.run(due(day));
+  assert.deepEqual([nobody.sent.length, nobody.people()], [0, ['a', 'b']]);
+});
+
+test('a shorter window does not bring the date closer than the Owners were told', async () => {
+  const site = setup();
+  await site.run(due(-30));
+  await site.db.collection('config').doc('retention').update({ days: 60 });
+  await site.run(due(-20));
+  assert.equal(site.sent.length, 1);
+  await site.run(due(-7));
+  await site.run(due(-1));
+  assert.equal(site.people().length, 2);
+  await site.run(due(0));
+  assert.equal(site.people().length, 0);
+});
+
+test('an event that ended before the setting is left alone, and one whose end moved starts again', async () => {
+  const old = setup({ setting: { days: 180, since: '2027-01-15T00:00:00.000Z' } });
+  await old.run(due(400));
+  assert.deepEqual([old.sent.length, old.people().length], [0, 2]);
+
+  const moved = setup();
+  await moved.run(due(-30));
+  await moved.run(due(-7));
+  await moved.db.collection('cmsEvents').doc('clinic').update({ endsAt: new Date(END + 90 * DAY).toISOString() });
+  await moved.run(due(0));
+  assert.deepEqual([moved.sent.length, moved.people().length], [2, 2]);
+  await moved.run(due(60));
+  assert.equal(moved.sent.length, 3);
+});
+
+test('turning it off stops a delete between two batches', async () => {
+  const docs = Object.fromEntries(Array.from({ length: 450 }, (_, n) => [`event_signups/p${n}`, signup('clinic')]));
+  const site = setup({ docs });
+  await site.run(due(-30));
+  await site.run(due(-7));
+  const left = async () => (await site.db.collection('event_signups').where('eventId', '==', 'clinic').get()).size;
+  const { runTransaction } = site.db;
+  let batches = 0;
+  site.db.runTransaction = async (...args) => {
+    const result = await runTransaction.apply(site.db, args);
+    batches += 1;
+    if (batches === 1) await site.db.collection('config').doc('retention').delete();
+    return result;
+  };
+  await site.run(due(0));
+  assert.deepEqual([await left(), site.record().deleted, site.record().deletedAt], [252, 200, undefined]);
+  await site.db.collection('config').doc('retention').set({ days: 180, since: '2027-01-01T00:00:00.000Z' });
+  await site.run(due(1));
+  assert.deepEqual([await left(), site.record().deleted], [0, 452]);
+});
+
+test('an event nobody signed up for sends nothing', async () => {
+  const site = setup({ docs: { 'cmsEvents/quiet': { title: 'Quiet', endsAt: ENDED, timezone: 'America/New_York' }, 'cmsEvents/clinic': { title: 'Ahead', endsAt: '2030-01-01T00:00:00.000Z' } } });
+  await site.run(due(0));
+  assert.deepEqual([site.sent.length, site.db.read('retention_notices', 'quiet')], [0, undefined]);
+});
+
+test('records left by a delete and old request limits go too', async () => {
+  const at = due(0);
+  const site = setup({ docs: {
+    'event_signups/gone': { status: 'deleted', submissions: ['k'], deletedAt: new Date(at - 181 * DAY) },
+    'event_signups/recent': { status: 'deleted', submissions: ['k'], deletedAt: new Date(at - 179 * DAY) },
+    'event_signup_rate_limits/old': { requests: [1], updatedAt: new Date(at - 3 * DAY) },
+    'event_signup_rate_limits/now': { requests: [1], updatedAt: new Date(at - DAY) },
+  } });
+  await site.run(at);
+  const has = (path) => Boolean(site.db.read(...path.split('/')));
+  assert.deepEqual(['event_signups/gone', 'event_signups/recent', 'event_signup_rate_limits/old', 'event_signup_rate_limits/now'].map(has), [false, true, false, true]);
+});

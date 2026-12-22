@@ -3,8 +3,10 @@
 /**
  * The people signed up for one small event, for staff.
  *
- *   getEventSignups     POST { eventId } → { signups }, oldest first, with
- *                       the ones who cancelled.
+ *   getEventSignups     POST { eventId } → { signups, deletedAt }, oldest
+ *                       first, with the ones who cancelled. `deletedAt` is
+ *                       when the site deleted the sign-ups of an old event
+ *                       (maintenance/signupRetention.cjs), or null.
  *   exportEventSignups  POST { eventId } → { filename, csv, rowCount }.
  *   deleteEventSignup   POST { eventId, signupId } → { ok }: remove one
  *                       person's name and address, for a person who asks.
@@ -30,6 +32,7 @@ const { sendError, badRequest, methodNotAllowed, internal } = require('../core/e
 const { internals: { escapeCell } } = require('../users/export.cjs');
 const { SMALL_EVENTS_COLLECTION, smallEventSlugError } = require('shared/smallEvent');
 const { SIGNUPS, TOTALS } = require('./signup.cjs');
+const { NOTICES } = require('../maintenance/signupRetention.cjs');
 
 const ADMIN_LOGS = 'admin_logs';
 const FIELDS = ['name', 'email', 'status', 'registeredAt', 'cancelledAt'];
@@ -77,9 +80,10 @@ function staffHandler({ db, auth, getConfig, log = console }, failed, run) {
 
 /** @param {{ db, auth, getConfig, log?: Console }} deps */
 function createGetEventSignupsHandler(deps) {
-  return staffHandler(deps, 'The sign-ups could not be read. Try again.', async ({ res, eventId }) => (
-    res.status(200).json({ signups: await readSignups(deps.db, eventId) })
-  ));
+  return staffHandler(deps, 'The sign-ups could not be read. Try again.', async ({ res, eventId }) => {
+    const [signups, record] = await Promise.all([readSignups(deps.db, eventId), deps.db.collection(NOTICES).doc(eventId).get()]);
+    return res.status(200).json({ signups, deletedAt: record.data()?.deletedAt ?? null });
+  });
 }
 
 /** @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps */

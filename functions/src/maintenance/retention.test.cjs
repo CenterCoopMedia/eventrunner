@@ -130,19 +130,26 @@ test('the window counts whole days after the last event day, on the event calend
 test('a site without a usable last event day is refused', () => {
   const now = new Date('2027-01-01T00:00:00Z');
   for (const event of [
-    null, { days: EVENT.days }, { ...EVENT, days: [] },
+    null, { days: EVENT.days }, { ...EVENT, days: undefined },
     { ...EVENT, days: [...EVENT.days, { date: '2026-02-30' }] }, { ...EVENT, days: [...EVENT.days, {}] },
   ]) assert.throws(() => retentionWindow(event, 180, now), /config\/event/);
   assert.throws(() => retentionWindow(EVENT, 0, now), /days/);
+  assert.equal(retentionWindow({ ...EVENT, days: [] }, 180, now), null, 'an organization site has no event days');
 });
 
-/** A database that can only count, list names and read config/event. */
-function countingDb(counts, { event = EVENT } = {}) {
+/** A database that can only count, list names, and read config/event and when small events ended. */
+function countingDb(counts, { event = EVENT, ended = {}, signups = {} } = {}) {
   const query = (count) => ({ count: () => ({ get: async () => ({ data: () => ({ count }) }) }) });
   return {
     listCollections: async () => Object.keys(counts).filter((name) => !name.includes('/')).map((id) => ({ id })),
     collection: (name) => ({
       ...query(counts[name] ?? 0),
+      where: (field, op, value) => {
+        if (name === 'event_signups' && field === 'eventId') return query(signups[value] ?? 0);
+        assert.deepEqual([name, field, op], ['cmsEvents', 'endsAt', '<=']);
+        const docs = Object.entries(ended).filter(([, endsAt]) => endsAt <= value).map(([id, endsAt]) => ({ id, data: () => ({ endsAt }) }));
+        return { orderBy: () => ({ select: () => ({ get: async () => ({ docs }) }) }) };
+      },
       doc: (id) => {
         assert.equal(`${name}/${id}`, 'config/event', 'the dry run reads no other document');
         return { get: async () => ({ data: () => event }) };
@@ -178,4 +185,17 @@ test('the plan names a collection the site holds and the list does not', async (
     db: countingDb({ config: 5, not_a_collection: 3 }), days: 30, now: new Date('2026-12-21T12:00:00Z'),
   });
   assert.deepEqual(plan.unlisted, ['not_a_collection']);
+});
+
+test('each small event with sign-ups has its own date, on a site with no event days too', async () => {
+  const plan = await planRetention({
+    db: countingDb({ config: 5, cmsEvents: 3, event_signups: 24 }, {
+      event: { ...EVENT, days: [] },
+      ended: { clinic: '2026-12-01T20:00:00.000Z', empty: '2026-12-02T20:00:00.000Z', ahead: '2027-02-01T20:00:00.000Z' },
+      signups: { clinic: 24, ahead: 3 },
+    }),
+    days: 180, now: new Date('2026-12-21T12:00:00Z'),
+  });
+  assert.deepEqual([plan.window, plan.events], [null, [{ id: 'clinic', reachedOn: '2027-05-30', count: 24 }]]);
+  assert.ok(formatPlan(plan).includes('The small event clinic has 24 sign-up records. 180 days after its end is 2027-05-30.'));
 });
