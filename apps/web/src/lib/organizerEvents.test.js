@@ -41,3 +41,26 @@ it('previews the saved draft, and the live event when no draft waits, once both 
   stop();
   expect(listeners).toEqual({});
 });
+
+it('ends both listeners of a preview when one fails, so the retry shows no old draft', () => {
+  vi.useFakeTimers();
+  try {
+    const running = [];
+    const sdk = { db: {}, doc: (_db, name) => name, onSnapshot: (name, next, error) => {
+      const listener = { name, next, error };
+      running.push(listener);
+      return () => running.splice(running.indexOf(listener), 1);
+    } };
+    attach.mockImplementation((run) => run(sdk));
+    const stop = subscribeSmallEventDraft('clinic', vi.fn(), vi.fn());
+    expect(running).toHaveLength(2);
+    running[0].error(new Error('offline'));
+    expect(running).toHaveLength(0);
+    vi.advanceTimersByTime(RETRY_DELAY_MS);
+    expect(running.map(({ name }) => name)).toEqual(['cmsEvents_drafts', 'cmsEvents']);
+    stop();
+    expect(running).toHaveLength(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
