@@ -1432,7 +1432,7 @@ and priced at Google's list prices for `us-central1`. It is measured use at list
 The table leaves out the free amounts that all projects of one billing account share, because more
 sites use them up. It does not include Postmark, a domain, visitors, or the work of a release. The
 function use is that of a normal day, times 30. On December 17 to 20, Google billed the hourly
-reminder job for up to 45 times its normal time, about $1 in all. The cause is not known.
+reminder job for up to 50 times its normal time, about $1 in all. The cause is not known.
 
 ## 10. Project site on GitHub Pages
 
