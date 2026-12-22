@@ -12,6 +12,18 @@ export function formatTicketTime(value, timezone = 'UTC') {
   } catch { return parsed.toISOString(); }
 }
 
+/** When a sale opens or closes: "Jan 15, 11:59 PM EST", with the year only when it is not the event's year. */
+export function formatSaleTime(value, timezone = 'UTC', eventYear) {
+  const parsed = new Date(value);
+  try {
+    const year = new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: timezone }).format(parsed);
+    return new Intl.DateTimeFormat(undefined, {
+      month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone: timezone,
+      ...(year === String(eventYear) ? {} : { year: 'numeric' }),
+    }).format(parsed);
+  } catch { return parsed.toISOString(); }
+}
+
 /**
  * This value comes only from the verified server Checkout response. Stripe
  * may return the merchant's custom domain; the browser validates transport,

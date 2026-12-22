@@ -1,0 +1,109 @@
+/* The ticket step (#1738). Its rules live here and not in utility classes, so
+   they load with the ticket page and add nothing to the first download. */
+.ticket-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+}
+
+@media (width >= 40rem) {
+  .ticket-step {
+    gap: var(--space-md);
+  }
+}
+
+.ticket-types > li:first-child {
+  padding-top: var(--space-sm);
+}
+
+/* The buy bar: the total and the next step in one row. It ends the
+   ticket step on a wide screen and stays at the bottom of a phone screen. A
+   very short viewport (a phone on its side, or deep zoom) keeps it in the
+   page, where it cannot cover the tickets. */
+.ticket-buy-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+}
+
+/* The total takes the free width, and the button moves under it only when
+   enlarged text leaves less than this for it. */
+.ticket-buy-bar > p {
+  flex: 1 1 7rem;
+}
+
+.ticket-buy-bar .stepper-pager {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Large text on a small screen: the counter moves under the name, and its
+   buttons keep their 44 px while the text grows. */
+.ticket-type-head {
+  flex-wrap: wrap;
+}
+
+.ticket-type-head > :first-child {
+  flex: 1 1 5rem;
+}
+
+.ticket-type-head > :last-child {
+  flex: none;
+}
+
+.ticket-quantity > p {
+  max-width: 10rem;
+  text-align: end;
+}
+
+.ticket-counter > span {
+  min-width: 2rem;
+}
+
+.ticket-counter > button {
+  flex: none;
+  padding-inline: 0;
+  font-size: var(--text-h3);
+  line-height: 1;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+@media screen and (width < 40rem) and (height >= 24rem) {
+  .ticket-buy-bar {
+    position: fixed;
+    z-index: 20;
+    inset: auto 0 0;
+    min-height: var(--ticket-buy-bar-least);
+    /* The stage's own gutter: half of its 5% margin, then --space-lg. */
+    padding: var(--space-sm) calc(2.5% + var(--space-lg)) var(--ticket-buy-bar-end);
+    border-top: 1px solid rgb(var(--rule-strong-rgb));
+    background: rgb(var(--color-surface-rgb));
+  }
+
+  /* The page keeps the bar's height free: under the footer, and under a
+     control that the browser scrolls into view on focus. */
+  :root:has(.ticket-buy-bar) {
+    --ticket-buy-bar-end: max(var(--space-md), env(safe-area-inset-bottom));
+    --ticket-buy-bar-least: calc(3.75rem + var(--ticket-buy-bar-end));
+    /* The page then sets the measured height, which grows with large text
+       or a narrow screen (TicketBuyBar.jsx). */
+    --ticket-buy-bar-height: var(--ticket-buy-bar-least);
+    scroll-padding-block-end: calc(var(--ticket-buy-bar-height) + var(--space-md));
+  }
+
+  body:has(.ticket-buy-bar) {
+    padding-block-end: var(--ticket-buy-bar-height);
+  }
+
+  /* Back to top, notices and page alerts also sit at the bottom. They move
+     above the bar, so they never cover the total or its button. */
+  :root:has(.ticket-buy-bar) :is(.fixed.bottom-md, .focus-within\:bottom-md:focus-within) {
+    bottom: calc(var(--ticket-buy-bar-height) + var(--space-xs));
+  }
+}

@@ -3,7 +3,7 @@ import { plannerMessage } from '../plannerErrors.js';
 import '../plannerFields.css';
 import { RemoveItemButton } from './listItemControls.jsx';
 import Switch from './Switch.jsx';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Checkbox } from '../../components/forms/Choice.jsx';
 import { currencyDigits, formatTicketMoney } from '../../lib/ticketMoney.js';
 import EventDateTimeField from './EventDateTimeField.jsx';
@@ -32,7 +32,7 @@ const FIELD_NAMES = {
     ticketTypes: 'Ticket types', addOns: 'Add-ons',
   },
   ticketTypes: {
-    id: 'Ticket name', name: 'Ticket name', description: 'Ticket description', unitAmount: 'Price', regularAmount: 'Regular price', capacity: 'Ticket-type capacity',
+    id: 'Ticket name', name: 'Ticket name', group: 'Ticket group', description: 'Ticket description', unitAmount: 'Price', regularAmount: 'Regular price', capacity: 'Ticket-type capacity',
     active: 'Ticket type is active', visibility: 'Availability', minPerOrder: 'Minimum per order', maxPerOrder: 'Maximum per order',
     salesStartAt: 'Ticket sales start', salesEndAt: 'Ticket sales end', emailEndings: 'Only these email endings',
   },
@@ -88,6 +88,7 @@ function sameEditorState(left, right) {
 }
 
 export default function StripeCatalogPanel({ call, data, isOperator, timezone, onSaved }) {
+  const groupListId = useId();
   const [baseline, setBaseline] = useState(() => editorState(data.catalog));
   const [draft, setDraft] = useState(() => structuredClone(baseline.draft));
   const [priceInputs, setPriceInputs] = useState(() => ({ ...baseline.priceInputs }));
@@ -256,12 +257,15 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
         <FieldError message={issue('showHomePrice')} />
         <div className="space-y-md">
           <h3 className="text-admin-lg font-bold">Ticket types</h3>
+          <datalist id={groupListId}>
+            {[...new Set(draft.ticketTypes.map((type) => type.group?.trim()).filter(Boolean))].map((group) => <option key={group} value={group} />)}
+          </datalist>
           {draft.ticketTypes.map((type, index) => <fieldset key={type.id} className="min-w-0 space-y-sm rounded-admin-panel border-admin-hairline border-admin-rule-hairline p-md">
             <legend className="px-xs text-admin-base font-bold">{type.name || `Ticket type ${index + 1}`}</legend>
             <div className="planner-fields grid gap-md sm:grid-cols-2">
               <TextField label="Ticket name" error={issue(`ticketTypes.${index}.name`) || issue(`ticketTypes.${index}.id`)} value={type.name} maxLength={120} onChange={(value) => updateType(index, 'name', value)} />
               <TextField label={`Price (${draft.currency.toUpperCase()})`} type="text" inputMode="decimal" value={priceInputs[type.id] ?? '0'} error={priceErrors[type.id] || issue(`ticketTypes.${index}.unitAmount`)} hint={`0 for free admission. Current preview: ${formatTicketMoney(Math.round(Number(priceInputs[type.id]) * (10 ** currencyDigits(draft.currency))), draft.currency)}`} onChange={(value) => setPriceInputs((previous) => ({ ...previous, [type.id]: value }))} />
-              <TextField label={`Regular price (${draft.currency.toUpperCase()})`} type="text" inputMode="decimal" value={priceInputs[regularKey(type.id)] ?? ''} error={priceErrors[regularKey(type.id)] || issue(`ticketTypes.${index}.regularAmount`)} hint="Optional. The home page shows it struck out beside the price. It never changes what a buyer pays. Use the price you charge outside this offer." onChange={(value) => setPriceInputs((previous) => ({ ...previous, [regularKey(type.id)]: value }))} />
+              <TextField label={`Regular price (${draft.currency.toUpperCase()})`} type="text" inputMode="decimal" value={priceInputs[regularKey(type.id)] ?? ''} error={priceErrors[regularKey(type.id)] || issue(`ticketTypes.${index}.regularAmount`)} hint="Optional. The home page and the ticket page show it struck out beside the price. It never changes what a buyer pays. Use the price you charge outside this offer." onChange={(value) => setPriceInputs((previous) => ({ ...previous, [regularKey(type.id)]: value }))} />
               <TextField label="Ticket-type capacity" error={issue(`ticketTypes.${index}.capacity`)} type="number" inputMode="numeric" min="1" max="1000000" step="1" value={type.capacity} onChange={(value) => updateType(index, 'capacity', quantity(value))} />
               <SelectField label="Availability" error={issue(`ticketTypes.${index}.visibility`)} value={type.visibility} onChange={(value) => updateType(index, 'visibility', value)} options={[{ value: 'public', label: 'Public ticket selection' }, { value: 'hidden', label: 'Staff only' }]} />
               <TextField label="Minimum per order" error={issue(`ticketTypes.${index}.minPerOrder`)} type="number" inputMode="numeric" min="1" max="20" step="1" value={type.minPerOrder} onChange={(value) => updateType(index, 'minPerOrder', quantity(value))} />
@@ -271,6 +275,7 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
               <EventDateTimeField key={`salesEndAt-${loads}`} label="Ticket sales end" value={type.salesEndAt} timeZone={timezone} clearable showError={showTimeErrors} summaryPrefix="Sales end" emptySummary="Uses the event’s end restriction." onProblemChange={timeProblem(`${type.id}.salesEndAt`)} onChange={(value) => updateType(index, 'salesEndAt', value)} />
               <FieldError message={issue(`ticketTypes.${index}.salesEndAt`)} />
             </div>
+            <TextField label="Ticket group" list={groupListId} autoComplete="off" error={issue(`ticketTypes.${index}.group`)} value={type.group ?? ''} maxLength={80} hint="Optional. The ticket page lists types with the same group under one heading, such as a day or a kind of attendee. Types without a group come first, with no heading." onChange={(value) => updateType(index, 'group', value)} />
             <TextField label="Only these email endings" error={issue(`ticketTypes.${index}.emailEndings`)} value={(type.emailEndings || []).join(', ')} maxLength={600} hint="Leave empty to allow any email. Each attendee's email must end in one of these, such as .edu. Separate endings with commas. Comp tickets you issue are not checked." onChange={(value) => updateType(index, 'emailEndings', value.split(/,\s*/))} />
             <TextAreaField label="Ticket description" error={issue(`ticketTypes.${index}.description`)} value={type.description} maxLength={1000} onChange={(value) => updateType(index, 'description', value)} />
             <Switch label="Ticket type is active" checked={type.active} onChange={(value) => updateType(index, 'active', value)} />

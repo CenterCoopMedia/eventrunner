@@ -109,7 +109,7 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/tickets');
     await expect(page.getByLabel('Quantity — General admission')).toBeVisible();
-    await page.getByLabel('Quantity — General admission').selectOption('1');
+    await page.getByRole('button', { name: 'Add 1 General admission ticket' }).click();
     await page.getByRole('button', { name: 'Next: Attendees' }).click();
     await expect(page).toHaveURL(/\/tickets\?step=attendees$/);
     // Next stays usable. Its validation gives keyboard focus to the first
@@ -135,7 +135,7 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
       await assertPageFits(page, `Purchase at ${viewport.width}px`);
       await screenshot(page, `stripe-purchase-${name}`);
     }
-    await page.getByRole('button', { name: 'Continue to Stripe — $25.00' }).click();
+    await page.getByRole('button', { name: 'Continue to Stripe — $25' }).click();
     await expect(page.getByRole('button', { name: 'Resume existing checkout' })).toBeVisible();
     await expect(page.getByText(/We could not reach ticketing/)).toBeVisible();
     await page.reload();
@@ -206,17 +206,49 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/tickets');
     await expect(page.getByLabel('Quantity — General admission')).toBeVisible();
-    await expect(page.getByText('Choose at least one ticket to continue.')).toBeVisible();
+    await expect(page.getByText('Choose a ticket to continue')).toBeVisible();
     await expect(page.getByText(/No payment is required/)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Reserve tickets|Continue to Stripe/ })).toHaveCount(0);
     await screenshot(page, 'stripe-empty-cart-mobile', page.locator('section').filter({ hasText: 'Choose your tickets' }));
     await page.getByRole('button', { name: 'Next: Attendees' }).click();
     await expect(page.getByRole('alert')).toHaveText('Choose at least one ticket.');
     await expect(page.getByRole('alert')).toBeFocused();
-    await page.getByLabel('Quantity — General admission').selectOption('1');
-    await expect(page.getByText('Choose at least one ticket to continue.')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Add 1 General admission ticket' }).click();
+    await expect(page.getByText('Choose a ticket to continue')).toHaveCount(0);
     await expect(page.getByText('Choose at least one ticket.', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('Total for 1 ticket: $25.00')).toBeVisible();
+    await expect(page.getByText('Total for 1 ticket', { exact: true })).toBeVisible();
+    // The buy bar holds the total and the button at the bottom of a phone
+    // screen, over no part of the footer at the end of the page.
+    const bar = page.locator('.ticket-buy-bar');
+    await expect(bar).toContainText('$25');
+    // Large text wraps the bar. The page then keeps the taller bar's height free.
+    await page.evaluate(() => { document.documentElement.style.fontSize = '32px'; });
+    await expect.poll(async () => {
+      await page.evaluate(() => window.scrollTo(0, 1e6));
+      const [tall, footer] = [await bar.boundingBox(), await page.getByRole('contentinfo').boundingBox()];
+      return tall.height > 100 && footer.y + footer.height <= tall.y + 1;
+    }).toBe(true);
+    // At 320 px with large text, the counter still fits beside or under the name.
+    await page.setViewportSize({ width: 320, height: 844 });
+    await expect.poll(async () => { const box = await page.getByRole('button', { name: 'Add 1 General admission ticket' }).boundingBox(); return box.x + box.width; }).toBeLessThanOrEqual(320);
+    for (const name of ['Next: Attendees', 'Remove 1 General admission ticket']) {
+      const box = await page.getByRole('button', { name }).boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(320);
+    }
+    expect(await page.locator('.ticket-buy-bar').evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+    for (const end of [0, 1e6]) {
+      await page.evaluate((top) => window.scrollTo(0, top), end);
+      await expect.poll(async () => { const box = await bar.boundingBox(); return Math.round(box.y + box.height); }).toBe(844);
+    }
+    const [barBox, footerBox] = [await bar.boundingBox(), await page.getByRole('contentinfo').boundingBox()];
+    expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(barBox.y + 1);
+    for (const name of ['Add 1 General admission ticket', 'Remove 1 General admission ticket']) {
+      const box = await page.getByRole('button', { name }).boundingBox();
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
     await page.getByRole('button', { name: 'Next: Attendees' }).click();
     await page.getByLabel('First name', { exact: true }).fill(TICKET.firstName);
     await page.getByLabel('Last name', { exact: true }).fill(TICKET.lastName);
@@ -224,7 +256,7 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await page.getByRole('button', { name: 'Next: Questions' }).click();
     await page.getByLabel('Organization (required)').fill(ORGANIZATION);
     await page.getByRole('button', { name: 'Next: Review' }).click();
-    await expect(page.getByRole('button', { name: 'Continue to Stripe — $25.00' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue to Stripe — $25' })).toBeVisible();
   });
 
   test('promo codes: staff add a code, and a buyer sees the lower total on Review', async ({ page }) => {
@@ -269,7 +301,7 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     });
     await mockEndpoint(page, 'ticketingOrderStatus', async () => ({ ...ORDER, status: 'pending', paymentStatus: 'pending', tickets: [] }));
     await page.goto('/tickets');
-    await page.getByLabel('Quantity — General admission').selectOption('2');
+    await page.getByRole('button', { name: 'Add 1 General admission ticket' }).click({ clickCount: 2 });
     await page.getByRole('button', { name: 'Next: Attendees' }).click();
     for (const [index, field] of ['First name', 'Last name', 'Attendee email'].entries()) {
       const inputs = page.getByLabel(field, { exact: true });
@@ -291,7 +323,7 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
       await assertPageFits(page, `Review with a code at ${viewport.width}px`);
       await screenshot(page, `stripe-promo-review-${name}`, page.locator('dl').filter({ hasText: 'Promo code EARLY' }).locator('xpath=ancestor::div[1]'));
     }
-    await page.getByRole('button', { name: 'Continue to Stripe — $40.00' }).click();
+    await page.getByRole('button', { name: 'Continue to Stripe — $40' }).click();
     await expect(page).toHaveURL(/\/tickets\/status/);
     expect(checkoutBodies[0].promoCode).toBe('EARLY');
   });

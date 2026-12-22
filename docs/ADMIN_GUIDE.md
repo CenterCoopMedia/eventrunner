@@ -49,7 +49,7 @@ Staff access can end at a set time, for example for a demo account. Until that t
 
 ## Set up your event: The launch checklist
 
-Open **Set up your event**, under **Overview** on the rail. It is a stepper: one client task at a time, with the list of tasks beside it (on a phone, select **Show all 6 steps**). It opens on the first step that is not done. **Back** and **Next** move between steps, and each step has its own address, for example `/admin/setup/logos`. The progress count includes only your tasks and tasks you share with the Event Runner team:
+Open **Set up your event**, under **Overview** on the rail. It is a stepper: one client task at a time, with the list of tasks beside it (on a phone, select the line that ends with **Show all steps**). It opens on the first step that is not done. **Back** and **Next** move between steps, and each step has its own address, for example `/admin/setup/logos`. The progress count includes only your tasks and tasks you share with the Event Runner team:
 
 | Step | Who does it | Where |
 | --- | --- | --- |
@@ -649,7 +649,11 @@ The **Stripe sales** panel identifies **Test mode** or **Live payments**, the pu
 
 Keep **Ticket sales** off while configuring. Check **Commercial terms are approved for this event** only after the organizer approves the merchant, refund/support policy, tax treatment, and absorbed processing fees. Turn on **Publish tickets** and select **Save** after readiness is complete. **Reopen sales** and **Pause sales** show a confirmation and require a reason. Pausing stops new purchases while existing payments and tickets continue to reconcile. **Show public tickets before sign-in** is off by default. When it is on, visitors who are not signed in see each public, active ticket type's name, price, eligibility and availability on `/tickets`, and still sign in to buy. Hidden and inactive types are never sent to the page.
 
-**Show the price on the home page** is off by default. When it is on, the home page shows the name and price of one ticket beside the ticket button: the cheapest paid public ticket on sale that has no email-ending rule. When an early-bird sale ends, the next price on sale takes its place. A ticket type can also have a **Regular price**. The home page shows it struck out beside the price. It must be higher than the price, and it never changes what a buyer pays. Enter a price that you really charge outside the offer, and leave the field empty for no struck-out price.
+**Show the price on the home page** is off by default. When it is on, the home page shows the name and price of one ticket beside the ticket button: the cheapest paid public ticket on sale that has no email-ending rule. When an early-bird sale ends, the next price on sale takes its place. A ticket type can also have a **Regular price**. The home page and the ticket page show it struck out beside the price. It must be higher than the price, and it never changes what a buyer pays. Enter a price that you really charge outside the offer, and leave the field empty for no struck-out price.
+
+**Ticket group** puts ticket types under a heading on the ticket page, for example by day or by kind of attendee. Give each type in the group the same text; the field suggests the groups you already use. Types without a group come first, with no heading. When no type has a group, the page shows one plain list. Groups follow the order of the ticket types, and they never change a price or a limit.
+
+On the ticket page a buyer chooses a quantity with minus and plus buttons. The buttons stop at the type's limit, the limit per order and the tickets left. A type with no tickets left says **Sold out**. On a phone, the total and the button for the next step stay at the bottom of the screen.
 
 ### Orders, admission, and support
 
