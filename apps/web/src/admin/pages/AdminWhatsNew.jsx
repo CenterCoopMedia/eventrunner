@@ -92,7 +92,7 @@ export default function AdminWhatsNew() {
                 <div className="admin-whats-new__text">
                   <h2>{entry.title}</h2>
                   <p>{entry.summary}</p>
-                  {entry.setup ? <p><strong>Before you turn it on:</strong> {entry.setup}</p> : null}
+                  {entry.setup ? <p><strong>Setup:</strong> {entry.setup}</p> : null}
                   <time dateTime={entry.date}>{dateWords.format(new Date(entry.date))}</time>
                 </div>
                 <div className="admin-whats-new__act">
