@@ -7,7 +7,7 @@ import Switch from './Switch.jsx';
 import { useState } from 'react';
 import { validatePromoCode } from 'shared/promoCodes';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
-import { currencyDigits } from '../../lib/ticketingDetails.js';
+import { currencyDigits } from '../../lib/ticketMoney.js';
 import EventDateTimeField from './EventDateTimeField.jsx';
 import { CheckboxField, FieldError, primaryButtonClass, secondaryButtonClass, SelectField, TextField } from './formControls.jsx';
 

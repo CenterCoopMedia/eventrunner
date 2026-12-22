@@ -196,6 +196,7 @@ export const launch = {
 export const ticketing = {
   provider: null,
   catalogPublished: null,
+  homePrice: null,
 };
 
 export const pitchCall = null;

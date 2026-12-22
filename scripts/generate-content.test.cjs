@@ -112,7 +112,32 @@ test('the snapshot names the deployed ticketing provider, or null when unset', a
     const source = emitAll(snapshot)['eventConfig.js'];
     const { ticketing } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
     // A Stripe site with no catalog document has none published.
-    assert.deepEqual(ticketing, { provider, catalogPublished: provider === 'stripe' ? false : null });
+    assert.deepEqual(ticketing, { provider, catalogPublished: provider === 'stripe' ? false : null, homePrice: null });
+  }
+});
+
+test('the snapshot holds the home page ticket price only while the organizer shows it and it is on sale (issue 1739)', async () => {
+  const catalog = {
+    currency: 'usd', capacity: 100, taxTreatment: 'not_collected', published: true, commercialTermsConfirmed: true,
+    refundPolicy: 'Refunds until sales close.', showHomePrice: true,
+    ticketTypes: [
+      { id: 'early', name: 'Early bird', unitAmount: 2000, regularAmount: 2500, capacity: 50 },
+      { id: 'general', name: 'General', unitAmount: 2500, capacity: 50 },
+      { id: 'staff', name: 'Staff', unitAmount: 100, capacity: 50, visibility: 'hidden' },
+    ],
+  };
+  const read = async (patch) => {
+    const db = readFake({ config: CONFIG, collections: {} });
+    const collection = db.collection.bind(db);
+    db.collection = (name) => (name === 'ticket_catalog'
+      ? { doc: () => ({ get: async () => ({ exists: true, data: () => ({ ...catalog, ...patch }) }) }) } : collection(name));
+    const snapshot = await readDeployment({ db, ticketingProvider: 'stripe' });
+    assert.equal(snapshot.catalogPublished, true);
+    return snapshot.homePrice;
+  };
+  assert.deepEqual(await read({}), { name: 'Early bird', unitAmount: 2000, regularAmount: 2500, currency: 'usd' });
+  for (const patch of [{ showHomePrice: false }, { salesPaused: true }, { salesEndAt: '2020-01-01T00:00:00.000Z' }]) {
+    assert.equal(await read(patch), null, JSON.stringify(patch));
   }
 });
 
