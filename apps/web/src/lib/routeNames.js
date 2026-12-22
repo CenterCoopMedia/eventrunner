@@ -22,7 +22,7 @@ export const ROUTE_NAMES = {
   'registration/:stepSlug?': ['Complete your registration', 'Completa tu inscripción'],
   profile: ['Your profile', 'Tu perfil'],
   'profile/change-requests': ['Your change requests', 'Tus solicitudes de cambio'],
-  'profile/organization': ['Your organization'],
+  'profile/organization': ['Your organization', 'Tu organización'],
   dashboard: ['Dashboard', 'Panel personal'],
   // The directory's page document names these once it loads; until then the
   // tab would read the bare event name.
