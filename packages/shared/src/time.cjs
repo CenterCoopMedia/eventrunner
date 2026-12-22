@@ -8,19 +8,15 @@
  * config-driven implementation. Every function takes the event config as
  * input; nothing here knows any event's dates or timezone.
  *
- * The comparison model is unchanged from the reference: naive wall-clock
- * ISO strings in the event's timezone, compared lexicographically. That is
- * only valid when both sides carry the full "YYYY-MM-DDTHH:MM" shape, which
- * is why {@link isSessionPast} fails closed on anything less — a date-only
- * string sorts before every same-day datetime and would release an embargo
- * for the whole day.
+ * A session's clock is always read on its assigned day (`dayId`), the day staff
+ * see and edit. A date inside a stored datetime is never used.
  */
 
 // The public site's first paint needs only nowInZone (config/lifecycle.cjs),
 // so it lives in its own module and the rest of this one stays out of it.
 const { nowInZone, zonedDateTime } = require('./zoneClock.cjs');
 
-// Clock shapes parseSessionDatetime accepts without failing: 12-hour clock,
+// The 12-hour clock shape older sessions hold:
 // hour 1-12, optional minutes 00-59, AM/PM. Out-of-range values ("12:99 AM",
 // "25:00 PM") are rejected rather than best-effort coerced.
 const CLOCK_TIME_RE = /^(?:1[0-2]|[1-9])(?::[0-5]\d)?\s*(AM|PM)$/i;
@@ -41,75 +37,6 @@ const ISO_DATETIME_RE =
 function getDay(eventConfig, dayId) {
   if (!eventConfig || !Array.isArray(eventConfig.days)) return null;
   return eventConfig.days.find((d) => d && d.id === dayId) || null;
-}
-
-/**
- * Resolve a session's day + time into a naive event-local ISO datetime
- * string, or null when the inputs cannot be resolved unambiguously.
- *
- * Unlike the reference implementation this never silently defaults to a
- * fallback day or 9 AM — callers that can tolerate missing data handle the
- * null; callers that gate security on the result fail closed on it.
- *
- * @param {{ days?: Array<{id: string, date: string}> }} eventConfig
- * @param {string} dayId - id of an entry in eventConfig.days
- * @param {string} timeStr - "3:15 PM" / "4 PM" clock time, or a full ISO
- *   datetime which is passed through
- * @returns {string | null}
- */
-function parseSessionDatetime(eventConfig, dayId, timeStr) {
-  if (typeof timeStr !== 'string' || !timeStr) return null;
-  if (ISO_DATETIME_RE.test(timeStr)) return timeStr;
-
-  const day = getDay(eventConfig, dayId);
-  if (!day || typeof day.date !== 'string') return null;
-
-  if (!CLOCK_TIME_RE.test(timeStr)) return null;
-  const match = timeStr.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/i);
-  if (!match) return null;
-
-  let h = parseInt(match[1], 10);
-  const m = match[2] ? parseInt(match[2], 10) : 0;
-  const period = match[3].toUpperCase();
-  if (period === 'PM' && h !== 12) h += 12;
-  if (period === 'AM' && h === 12) h = 0;
-
-  return `${day.date}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`;
-}
-
-/**
- * True when the session's end time is strictly before the supplied instant,
- * evaluated on the event's wall clock. Fails closed (returns false) when the
- * session lacks an explicit endTime, names an unconfigured dayId (even when
- * the endTime is a full ISO datetime that would not need the day for
- * resolution — an unconfigured day is a data problem, not a release signal),
- * or carries an endTime shape outside the accepted grammar.
- *
- * The comparison runs at minute precision: both sides are truncated to
- * "YYYY-MM-DDTHH:MM" (matching config/lifecycle.cjs), so a seconds-bearing
- * clock cannot read a minute-precision endTime as past during its final
- * minute. A session ending 17:00 is past starting 17:01.
- *
- * This gate fronts the materials embargo, so every fallback path here is a
- * security regression — the reference implementation's strict-ISO discipline
- * is preserved in behavior.
- *
- * @param {{ timezone?: string, days?: Array<object> }} eventConfig
- * @param {{ dayId?: string, endTime?: string }} session
- * @param {Date} [now]
- * @returns {boolean}
- */
-function isSessionPast(eventConfig, session, now = new Date()) {
-  if (!eventConfig || typeof eventConfig.timezone !== 'string' || !session) return false;
-  if (typeof session.endTime !== 'string' || !session.endTime) return false;
-  const isIso = ISO_DATETIME_RE.test(session.endTime);
-  if (!isIso && !CLOCK_TIME_RE.test(session.endTime)) return false;
-  if (!getDay(eventConfig, session.dayId)) return false;
-  const endLocal = parseSessionDatetime(eventConfig, session.dayId, session.endTime);
-  if (!endLocal) return false;
-  // Minute-truncate both sides so mixed second/no-second precision cannot
-  // skew the boundary (same discipline as config/lifecycle.cjs).
-  return nowInZone(eventConfig.timezone, now).slice(0, 16) > endLocal.slice(0, 16);
 }
 
 /**
@@ -147,8 +74,7 @@ function sessionClockMinutes(value) {
     const [hour, minute] = clock.split(':').map(Number);
     return hour * 60 + minute;
   }
-  // The same naive datetime isSessionPast already accepts. The date is not
-  // part of the clock comparison; seconds, when present, are ignored.
+  // The date is not part of the clock; seconds, when present, are ignored.
   if (ISO_DATETIME_RE.test(clock)) {
     const [hour, minute] = clock.slice(11, 16).split(':').map(Number);
     return hour * 60 + minute;
@@ -221,12 +147,30 @@ function resolveSessionInstants(eventConfig, session) {
   return { start, end, startDate: day.date, endDate: end ? endDate : null };
 }
 
+/**
+ * True when the session's end is before `now`, by the same day and clock the
+ * schedule shows. This opens session materials to attendees, so it returns
+ * false when the day is not configured or either time cannot be read. The
+ * start is needed because it shows whether the end is after midnight.
+ *
+ * Whole minutes are compared: a session ending 17:00 is past from 17:01.
+ *
+ * @param {{ timezone?: string, days?: Array<object> }} eventConfig
+ * @param {{ dayId?: string, startTime?: string, endTime?: string }} session
+ * @param {Date} [now]
+ * @returns {boolean}
+ */
+function isSessionPast(eventConfig, session, now = new Date()) {
+  const { end } = resolveSessionInstants(eventConfig, session);
+  if (!end) return false;
+  return Math.floor(now.getTime() / 60_000) > Math.floor(end.getTime() / 60_000);
+}
+
 module.exports = {
   clock24,
   resolveSessionInstants,
   nowInZone,
   getDay,
-  parseSessionDatetime,
   isSessionPast,
   isDayPast,
   CLOCK_TIME_RE,

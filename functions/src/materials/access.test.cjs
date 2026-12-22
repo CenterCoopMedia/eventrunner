@@ -50,7 +50,7 @@ const DURING_NOW = () => new Date('2026-10-15T12:00:00Z');
 
 function seed() {
   return {
-    'cmsSchedule/s1': { dayId: 'day-1', endTime: '11:00 AM', speakerIds: ['spk-1'] },
+    'cmsSchedule/s1': { dayId: 'day-1', startTime: '10:00', endTime: '11:00', speakerIds: ['spk-1'] },
     'session_materials/m-approved': {
       sessionId: 's1', type: 'link', url: 'https://example.org/deck',
       filename: 'Deck', reviewStatus: 'approved', submittedBySpeakerId: 'spk-1',

@@ -3,7 +3,6 @@ export {
   resolveSessionInstants,
   nowInZone,
   getDay,
-  parseSessionDatetime,
   isSessionPast,
   isDayPast,
   CLOCK_TIME_RE,
