@@ -13,11 +13,11 @@ export function formatTicketTime(value, timezone = 'UTC') {
 }
 
 /** When a sale opens or closes: "Jan 15, 11:59 PM EST", with the year only when it is not the event's year. */
-export function formatSaleTime(value, timezone = 'UTC', eventYear) {
+export function formatSaleTime(value, timezone = 'UTC', eventYear, language = 'en') {
   const parsed = new Date(value);
   try {
     const year = new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: timezone }).format(parsed);
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(language === 'es' ? 'es-US' : undefined, {
       month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone: timezone,
       ...(year === String(eventYear) ? {} : { year: 'numeric' }),
     }).format(parsed);

@@ -45,7 +45,8 @@ import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { subscribeRegistrationForm } from '../lib/registrationFormSource.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
-import { ticketingRequest } from '../lib/ticketingCommerce.js';
+import { TicketingRequestError, ticketingRequest } from '../lib/ticketingCommerce.js';
+import { closedReasonWords, refusalWords } from '../lib/ticketingSpanish.js';
 import {
   forgetCheckoutAttempt, newTicketingRequestId, readCheckoutAttempt, rememberCheckoutAttempt, safeCheckoutUrl,
 } from '../lib/ticketingDetails.js';
@@ -54,16 +55,20 @@ import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
 import { orderLimit, pressedQuantity } from '../lib/ticketQuantity.js';
 import { emailEndingsText, emailMatchesEndings } from 'shared/ticketCommerce';
 
-const EMPTY_CART = 'Choose at least one ticket.';
-const FORM_CHANGED_NOTE = 'The registration questions changed while you were buying. Check the questions below, then continue. Answers to questions that are still asked are kept.';
+// Kept as [English, Spanish] so a message on screen follows the language choice.
+const EMPTY_CART = ['Choose at least one ticket.', 'Elige al menos una entrada.'];
+const FORM_CHANGED_NOTE = [
+  'The registration questions changed while you were buying. Check the questions below, then continue. Answers to questions that are still asked are kept.',
+  'Las preguntas de inscripción cambiaron durante tu compra. Revisa las preguntas de abajo y continúa. Conservamos tus respuestas a las preguntas que siguen en el formulario.',
+];
 const noteClass = 'border-hairline border-rule-hairline bg-surface-alt px-sm py-xs text-caption text-text-primary';
 const savedCheckoutClass = 'border-hairline border-rule-hairline bg-surface-alt p-md';
 
 const STEPS = Object.freeze([
-  { slug: 'tickets', title: 'Tickets', heading: 'Choose your tickets' },
-  { slug: 'attendees', title: 'Attendees', heading: 'Name each attendee' },
-  { slug: 'questions', title: 'Questions', heading: 'Answer the registration questions' },
-  { slug: 'review', title: 'Review', heading: 'Review your total' },
+  { slug: 'tickets', title: ['Tickets', 'Entradas'], heading: ['Choose your tickets', 'Elige tus entradas'] },
+  { slug: 'attendees', title: ['Attendees', 'Asistentes'], heading: ['Name each attendee', 'Escribe el nombre de cada asistente'] },
+  { slug: 'questions', title: ['Questions', 'Preguntas'], heading: ['Answer the registration questions', 'Responde las preguntas de inscripción'] },
+  { slug: 'review', title: ['Review', 'Resumen'], heading: ['Review your total', 'Revisa el total'] },
 ]);
 const QUESTIONS_STEP = STEPS[2];
 const REVIEW_STEP = STEPS[3];
@@ -119,8 +124,10 @@ export default function Tickets() {
   const now = useEventClock();
   const demo = isReadOnlyDemo(eventConfig);
   const ended = !demo && registrationEnded(eventConfig, now);
-  useDocumentTitle(ended ? 'Tickets' : 'Get tickets');
-  const { language } = usePublicLanguage();
+  const { language, text } = usePublicLanguage();
+  // Messages wait in state as [English, Spanish].
+  const say = (words) => (words ? text(...words) : undefined);
+  useDocumentTitle(ended ? text('Tickets', 'Entradas') : text('Get tickets', 'Obtén entradas'));
   const { user, loading: authLoading, signOut } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -130,7 +137,7 @@ export default function Tickets() {
   // error, not on the heading of the step it lands on.
   const headingRef = useStepHeadingFocus(stepSlug);
   const [catalog, setCatalog] = useState(null);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState(null);
   const [loadVersion, setLoadVersion] = useState(0);
   const [formRead, setFormRead] = useState(0);
   const [quantities, setQuantities] = useState({});
@@ -144,15 +151,15 @@ export default function Tickets() {
   const missingCheckout = requestFailure?.missingCheckout;
   const requestError = missingCheckout
     ? (ended
-      ? 'The saved checkout is no longer available. Registration has ended. Select View your tickets to see tickets you already have.'
-      : 'The saved checkout is not available to this account. Choose your tickets again.')
-    : requestFailure?.message;
+      ? text('The saved checkout is no longer available. Registration has ended. Select View your tickets to see tickets you already have.', 'La compra guardada ya no está disponible. La inscripción terminó. Selecciona Ver tus entradas para consultar las que ya tienes.')
+      : text('The saved checkout is not available to this account. Choose your tickets again.', 'La compra guardada no está disponible en esta cuenta. Elige tus entradas de nuevo.'))
+    : say(requestFailure?.words);
   // An applied code holds the preview for the cart it priced.
   const [promo, setPromo] = useState(null);
-  const [promoRefusal, setPromoRefusal] = useState('');
+  const [promoRefusal, setPromoRefusal] = useState(null);
   // Pay waits for a running code check, so a discount shown later is the one sent.
   const [promoCode, setPromoCode] = useState('');
-  const [promoError, setPromoError] = useState('');
+  const [promoError, setPromoError] = useState(null);
   const [promoCheck, setPromoCheck] = useState(null);
   const [promoUnconfirmed, setPromoUnconfirmed] = useState(false);
   const [checkoutCheck, setCheckoutCheck] = useState(null);
@@ -163,7 +170,7 @@ export default function Tickets() {
   const [liveForm, setLiveForm] = useState(undefined);
   const [pinnedForm, setPinnedForm] = useState(undefined);
   const [formStale, setFormStale] = useState(false);
-  const [formNotice, setFormNotice] = useState('');
+  const [formNotice, setFormNotice] = useState(null);
   const requestRef = useRef(null);
   const formRef = useRef(null);
   const errorRef = useRef(null);
@@ -196,11 +203,11 @@ export default function Tickets() {
   useEffect(() => {
     if (demo || ended) return undefined;
     const controller = new AbortController();
-    setLoadError('');
+    setLoadError(null);
     ticketingRequest('ticketingCatalog', { signal: controller.signal }).then((nextCatalog) => {
       if (!controller.signal.aborted) setCatalog(nextCatalog);
     }).catch((err) => {
-      if (!controller.signal.aborted && err?.name !== 'AbortError') setLoadError(err.message);
+      if (!controller.signal.aborted && err?.name !== 'AbortError') setLoadError(refusalWords(err));
     });
     return () => controller.abort();
   }, [demo, ended, loadVersion]);
@@ -235,11 +242,11 @@ export default function Tickets() {
     setErrors({});
     setRequestFailure(null);
     setPassed([]);
-    setFormNotice('');
+    setFormNotice(null);
     setPromo(null);
-    setPromoRefusal('');
+    setPromoRefusal(null);
     setPromoCode('');
-    setPromoError('');
+    setPromoError(null);
     setPromoCheck(null);
     setPromoUnconfirmed(false);
     return () => {
@@ -260,8 +267,8 @@ export default function Tickets() {
     if (Object.keys(errors).length) {
       if (formRef.current?.querySelector('[aria-invalid="true"]')) focusFirstError(formRef.current);
       else errorRef.current?.focus();
-    } else if (requestError) errorRef.current?.focus();
-  }, [errors, requestError, catalog, stepSlug]);
+    } else if (requestFailure) errorRef.current?.focus();
+  }, [errors, requestFailure, catalog, stepSlug]);
 
   // Consent belongs to the displayed offer and purchaser in this render.
   // A passive reset would briefly commit new terms with the old box checked.
@@ -302,7 +309,7 @@ export default function Tickets() {
     type: types.find((candidate) => candidate.id === line.ticketTypeId), index, attendee,
   }))).map((seat, position) => {
     const name = fullName(seat.attendee);
-    return { ...seat, key: `${seat.type.id}.${seat.index}`, label: `Ticket ${position + 1}: ${seat.type.name}${name ? ` for ${name}` : ''}` };
+    return { ...seat, key: `${seat.type.id}.${seat.index}`, label: `${text('Ticket', 'Entrada')} ${position + 1}: ${seat.type.name}${name ? text(` for ${name}`, ` para ${name}`) : ''}` };
   });
 
   function moveWithError(step) {
@@ -357,34 +364,37 @@ export default function Tickets() {
     });
   }
 
-  /** One step's problems, with the keys its fields show them under. */
+  /**
+   * One step's problems as [English, Spanish], with the keys its fields show
+   * them under. An answer's problem stays the reason the shared check gives.
+   */
   function stepErrors(slug) {
     const found = {};
     if (slug === 'tickets') {
       // An empty cart has one thing to fix. Its message takes focus alone.
       if (!count) return { cart: EMPTY_CART };
       const maximum = orderLimit(catalog);
-      if (count > maximum) found.cart = `Choose no more than ${maximum} tickets per order.`;
+      if (count > maximum) found.cart = [`Choose no more than ${maximum} tickets per order.`, `Elige como máximo ${maximum} entradas por pedido.`];
       for (const line of lines) {
         const type = types.find((candidate) => candidate.id === line.ticketTypeId);
         if (!type.available || line.quantity < (type.minPerOrder || 1) || line.quantity > type.maxPerOrder || (Number.isInteger(type.remaining) && line.quantity > type.remaining)) {
-          found[`${type.id}.quantity`] = 'Choose an available quantity for this ticket type.';
+          found[`${type.id}.quantity`] = ['Choose an available quantity for this ticket type.', 'Elige una cantidad disponible para este tipo de entrada.'];
         }
       }
     } else if (slug === 'attendees') {
       for (const { key, type, attendee } of seats) {
-        if (!attendee.firstName?.trim()) found[`${key}.firstName`] = 'Enter the attendee’s first name.';
-        if (!attendee.lastName?.trim()) found[`${key}.lastName`] = 'Enter the attendee’s last name.';
-        if (!EMAIL_RE.test(attendee.email?.trim() || '')) found[`${key}.email`] = 'Enter the attendee’s email address.';
-        else if (!emailMatchesEndings(attendee.email, type.emailEndings)) found[`${key}.email`] = `${type.name} tickets are only for email addresses ending in ${emailEndingsText(type.emailEndings)}.`;
+        if (!attendee.firstName?.trim()) found[`${key}.firstName`] = ['Enter the attendee’s first name.', 'Escribe el nombre de la persona.'];
+        if (!attendee.lastName?.trim()) found[`${key}.lastName`] = ['Enter the attendee’s last name.', 'Escribe el apellido de la persona.'];
+        if (!EMAIL_RE.test(attendee.email?.trim() || '')) found[`${key}.email`] = ['Enter the attendee’s email address.', 'Escribe el correo electrónico de la persona.'];
+        else if (!emailMatchesEndings(attendee.email, type.emailEndings)) found[`${key}.email`] = [`${type.name} tickets are only for email addresses ending in ${emailEndingsText(type.emailEndings)}.`, `Las entradas de ${type.name} son solo para correos electrónicos que terminen en ${emailEndingsText(type.emailEndings, 'o')}.`];
       }
       const taken = {};
       for (const { key, type, attendee } of seats) {
         for (const { addOn, acknowledged } of chosenAddOns(attendee, type.id, offeredAddOns)) {
           taken[addOn.id] = (taken[addOn.id] || 0) + 1;
-          if (!addOn.available) found[`${key}.addOns.${addOn.id}`] = `${addOn.name} is no longer available. Clear it to continue.`;
-          else if (Number.isInteger(addOn.remaining) && taken[addOn.id] > addOn.remaining) found[`${key}.addOns.${addOn.id}`] = `Only ${addOn.remaining} ${addOn.name} ${addOn.remaining === 1 ? 'place remains' : 'places remain'}.`;
-          else if (addOn.acknowledgement && !acknowledged) found[`${key}.addOns.${addOn.id}.acknowledged`] = `Confirm this statement to add ${addOn.name}.`;
+          if (!addOn.available) found[`${key}.addOns.${addOn.id}`] = [`${addOn.name} is no longer available. Clear it to continue.`, `${addOn.name} ya no está disponible. Desmarca esta opción para continuar.`];
+          else if (Number.isInteger(addOn.remaining) && taken[addOn.id] > addOn.remaining) found[`${key}.addOns.${addOn.id}`] = [`Only ${addOn.remaining} ${addOn.name} ${addOn.remaining === 1 ? 'place remains' : 'places remain'}.`, `Lugares que quedan para ${addOn.name}: ${addOn.remaining}.`];
+          else if (addOn.acknowledgement && !acknowledged) found[`${key}.addOns.${addOn.id}.acknowledged`] = [`Confirm this statement to add ${addOn.name}.`, `Confirma esta declaración para agregar ${addOn.name}.`];
         }
       }
     } else if (slug === 'questions' && asksQuestions) {
@@ -398,23 +408,23 @@ export default function Tickets() {
 
   async function checkPromo() {
     if (promoCheckRef.current || promoUnconfirmed || submittingRef.current) return;
-    if (!promoCode.trim()) { setPromoError('Enter a promo code.'); return; }
+    if (!promoCode.trim()) { setPromoError(['Enter a promo code.', 'Escribe un código promocional.']); return; }
     const controller = new AbortController();
     promoCheckRef.current = controller;
     setPromoCheck(controller);
-    setPromoError('');
+    setPromoError(null);
     try {
       const preview = await ticketingRequest('ticketingPromoPreview', {
         user, body: { code: promoCode.trim(), catalogRevision: catalog.catalogRevision, lines: cart }, signal: controller.signal,
       });
       if (controller.signal.aborted || promoOwnerRef.current !== promoOwner) return;
-      setPromoRefusal('');
+      setPromoRefusal(null);
       setPromo({ owner: promoOwner, cartKey, preview });
       setPromoCode('');
     } catch (err) {
       if (controller.signal.aborted || promoOwnerRef.current !== promoOwner) return;
       if (err.code === 'network' || err.code === 'unknown' || err.status >= 500) setPromoUnconfirmed(true);
-      else setPromoError(err.message);
+      else setPromoError(refusalWords(err));
     } finally {
       if (promoCheckRef.current === controller) {
         promoCheckRef.current = null;
@@ -429,7 +439,7 @@ export default function Tickets() {
     setPromoCheck(null);
     setPromoUnconfirmed(false);
     setPromoCode('');
-    setPromoRefusal('');
+    setPromoRefusal(null);
   }
 
   async function sendCheckout(body, retryStalled = false) {
@@ -453,7 +463,7 @@ export default function Tickets() {
       setSaved({ uid, attempt: { requestId: body.requestId, orderId: result.orderId } });
       if (result.checkoutUrl) {
         const url = safeCheckoutUrl(result.checkoutUrl);
-        if (!url) throw new Error('The payment link could not be verified. View your order status or contact the organizers.');
+        if (!url) throw new TicketingRequestError('payment-link', 'The payment link could not be verified. View your order status or contact the organizers.');
         window.location.assign(url);
       } else {
         navigate(`/tickets/status?orderId=${encodeURIComponent(result.orderId)}`);
@@ -501,7 +511,7 @@ export default function Tickets() {
         }
         if (PROMO_CODES_REFUSED.includes(err.code)) {
           setPromo(null);
-          setPromoRefusal(err.message);
+          setPromoRefusal(refusalWords(err));
         }
         if (missingSavedCheckout) {
           if (!currentEnded.current) moveWithError(STEPS[0]);
@@ -512,7 +522,7 @@ export default function Tickets() {
         if (!profileRejectedBeforeCreation && (err.code === 'network' || err.code === 'unknown' || err.status >= 500)) {
           setCheckoutUnconfirmed(true);
         }
-        setRequestFailure({ message: err.message || 'Checkout could not be opened. Retry the saved request.' });
+        setRequestFailure({ words: refusalWords(err) });
       }
     } finally {
       if (submittingRef.current === controller) {
@@ -522,23 +532,23 @@ export default function Tickets() {
     }
   }
 
-  const heading = <h1 className="font-heading text-h1 font-semibold text-text-primary">Get tickets</h1>;
+  const heading = <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Get tickets', 'Obtén entradas')}</h1>;
   const retryCatalog = () => setLoadVersion((value) => value + 1);
   const retryForm = () => setFormRead((value) => value + 1);
   if (demo) return (
     <article className="space-y-md">
       {heading}
       {banded(<>
-        <p>This is an event demo. Ticket sales and payments are unavailable.</p>
-        <Link to="/schedule" className={secondaryActionClass}>Read the schedule</Link>
+        <p>{text('This is an event demo. Ticket sales and payments are unavailable.', 'Esta es una demostración del evento. La venta de entradas y los pagos no están disponibles.')}</p>
+        <Link to="/schedule" className={secondaryActionClass}>{text('Read the schedule', 'Ver el programa')}</Link>
       </>)}
     </article>
   );
   if (ended) return (
     <article className="space-y-md">
-      <h1 className="font-heading text-h1 font-semibold text-text-primary">Tickets</h1>
+      <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Tickets', 'Entradas')}</h1>
       {banded(<>
-        {missingCheckout && !attempt ? null : <p>Registration has ended.</p>}
+        {missingCheckout && !attempt ? null : <p>{text('Registration has ended.', 'La inscripción terminó.')}</p>}
         {!attempt && requestError ? (
           <p ref={errorRef} tabIndex={-1} role="alert"
             className={missingCheckout ? `${savedCheckoutClass} text-danger` : 'text-danger'}>
@@ -547,9 +557,9 @@ export default function Tickets() {
         ) : null}
         {renderSavedCheckout()}
         <p>
-          <Link to="/tickets/mine" className="underline">View your tickets</Link>
+          <Link to="/tickets/mine" className="underline">{text('View your tickets', 'Ver tus entradas')}</Link>
           {' · '}
-          <Link to="/ticket/claim" className="underline">Claim an existing ticket</Link>
+          <Link to="/ticket/claim" className="underline">{text('Claim an existing ticket', 'Reclamar una entrada que ya tienes')}</Link>
         </p>
       </>)}
     </article>
@@ -559,13 +569,14 @@ export default function Tickets() {
   const catalogPending = !loadError && !catalog;
   const canShowPurchase = stripeCatalog && catalog.salesEnabled && !authLoading && user?.emailVerified && !attempt;
   const formPending = canShowPurchase && (form === undefined || formStale);
-  const visible = STEPS.filter((step) => step.slug !== 'questions' || asksQuestions);
+  const visible = STEPS.filter((step) => step.slug !== 'questions' || asksQuestions)
+    .map((step) => ({ ...step, title: say(step.title), heading: say(step.heading) }));
   const { index: current, unknown } = resolveStep(visible, stepSlug, 0);
   let waitLabel;
-  if (catalogPending) waitLabel = 'Loading ticket information…';
-  else if (stripeCatalog && catalog.salesEnabled && authLoading) waitLabel = 'Checking your sign-in…';
-  else if (canShowPurchase && form === undefined) waitLabel = 'Loading registration questions…';
-  else if (canShowPurchase && formStale) waitLabel = 'Loading the updated questions…';
+  if (catalogPending) waitLabel = text('Loading ticket information…', 'Cargando la información de las entradas…');
+  else if (stripeCatalog && catalog.salesEnabled && authLoading) waitLabel = text('Checking your sign-in…', 'Comprobando tu sesión…');
+  else if (canShowPurchase && form === undefined) waitLabel = text('Loading registration questions…', 'Cargando las preguntas de inscripción…');
+  else if (canShowPurchase && formStale) waitLabel = text('Loading the updated questions…', 'Cargando las preguntas actualizadas…');
   // The catalog answers before the sign-in and the questions do. What it brings
   // is drawn only with the form, so nothing moves in between.
   const stripeReady = stripeCatalog && !waitLabel;
@@ -580,12 +591,12 @@ export default function Tickets() {
             could have bought. */}
         <p>
           {registrationAction
-            ? 'Registration for this event is handled on another site.'
-            : 'Tickets are not sold on this site. Check this page again for registration details.'}
+            ? text('Registration for this event is handled on another site.', 'La inscripción a este evento se hace en otro sitio.')
+            : text('Tickets are not sold on this site. Check this page again for registration details.', 'Este sitio no vende entradas. Vuelve a esta página más adelante para ver cómo inscribirte.')}
         </p>
-        {registrationAction ? <a href={registrationAction.url} className={primaryActionClass}>{registrationAction.label || DEFAULT_REGISTRATION_LABEL}</a> : null}
+        {registrationAction ? <a href={registrationAction.url} className={primaryActionClass}>{registrationAction.label || text(DEFAULT_REGISTRATION_LABEL, 'Inscribirse')}</a> : null}
         {catalog.provider && catalog.provider !== 'none' ? (
-          <p><Link to="/ticket/claim" className="underline">Claim a ticket you already have</Link></p>
+          <p><Link to="/ticket/claim" className="underline">{text('Claim a ticket you already have', 'Reclamar una entrada que ya tienes')}</Link></p>
         ) : null}
       </>
     );
@@ -610,7 +621,7 @@ export default function Tickets() {
       setErrors(found);
       if (hasErrors(found)) return;
       setRequestFailure(null);
-      if (step.slug === 'questions') setFormNotice('');
+      if (step.slug === 'questions') setFormNotice(null);
       setPassed((previous) => (previous.includes(step.slug) ? previous : [...previous, step.slug]));
       navigate(hrefFor(steps[current + 1]));
     }
@@ -625,7 +636,7 @@ export default function Tickets() {
           return;
         }
       }
-      if (!termsAccepted) { setErrors({ terms: 'Read and accept the refund policy before continuing.' }); return; }
+      if (!termsAccepted) { setErrors({ terms: ['Read and accept the refund policy before continuing.', 'Lee y acepta la política de reembolsos antes de continuar.'] }); return; }
       setErrors({});
       const answersOf = (attendee) => {
         const checked = asksQuestions ? checkAnswers(pickAsked(attendee.answers, form), form) : null;
@@ -655,11 +666,12 @@ export default function Tickets() {
 
     const questions = asksQuestions ? activeQuestions(form) : [];
     const payControl = (
-      <button type="submit" className={primaryActionClass} aria-busy={busy} aria-disabled={busy || promoBusy || promoUnknown}>{busy ? 'Preparing your order…' : !count ? 'Continue' : payable > 0 ? `Continue to Stripe — ${money(payable)}` : 'Reserve tickets'}</button>
+      <button type="submit" className={primaryActionClass} aria-busy={busy} aria-disabled={busy || promoBusy || promoUnknown}>{busy ? text('Preparing your order…', 'Preparando tu pedido…') : !count ? text('Continue', 'Continuar') : payable > 0 ? `${text('Continue to Stripe', 'Continuar a Stripe')} — ${money(payable)}` : text('Reserve tickets', 'Reservar entradas')}</button>
     );
 
     const pager = (
       <StepPager
+        text={text}
         previous={steps[current - 1]}
         next={review ? null : steps[current + 1]}
         hrefFor={hrefFor}
@@ -669,62 +681,62 @@ export default function Tickets() {
         last={review ? payControl : null}
       />
     );
-    const buyer = <p>You are buying as <span className="wrap-anywhere font-semibold">{user.email}</span>.</p>;
+    const buyer = <p>{text('You are buying as', 'Compras con la cuenta')} <span className="wrap-anywhere font-semibold">{user.email}</span>.</p>;
     const limit = orderLimit(catalog);
-    const countText = `${count} ${count === 1 ? 'ticket' : 'tickets'}`;
+    const countText = count === 1 ? text('1 ticket', '1 entrada') : text(`${count} tickets`, `${count} entradas`);
     const pressedType = types.find((type) => type.id === pressedTypeId);
 
     return (
       <div className="space-y-md">
         {step.slug === 'tickets' ? null : buyer}
         <div className="grid items-start gap-sm sm:gap-lg lg:grid-cols-[minmax(14rem,18rem)_minmax(0,1fr)]">
-          <StepList steps={steps} current={current} hrefFor={hrefFor} wide={wide} label="Ticket purchase steps" />
+          <StepList steps={steps} current={current} hrefFor={hrefFor} wide={wide} text={text} label={text('Ticket purchase steps', 'Pasos para comprar entradas')} />
           <section className="ticket-step min-w-0" aria-labelledby="ticket-step-heading">
-            <StepHeading index={current} total={steps.length} title={step.heading} headingRef={headingRef} headingId="ticket-step-heading" />
-            {formNotice ? <p role="status" className={noteClass}>{formNotice}</p> : null}
+            <StepHeading index={current} total={steps.length} title={step.heading} headingRef={headingRef} headingId="ticket-step-heading" text={text} />
+            {formNotice ? <p role="status" className={noteClass}>{say(formNotice)}</p> : null}
             <form ref={formRef} className="space-y-lg" noValidate onSubmit={(event) => { event.preventDefault(); if (review) pay(); else goNext(); }}>
               {step.slug === 'tickets' ? (
                 <div className="space-y-md">
-                  {types.length === 0 ? <p>No ticket types are currently available.</p> : null}
+                  {types.length === 0 ? <p>{text('No ticket types are currently available.', 'No hay entradas disponibles en este momento.')}</p> : null}
                   <TicketTypeList catalog={catalog} timezone={eventConfig.timezone} eventYear={eventYear} renderControl={(type) => {
                     const quantity = quantities[type.id] || 0;
                     // A type that sold out after it was chosen keeps its counter, so the buyer can remove it.
                     if (!type.available && !quantity) return null;
                     return <TicketQuantity name={type.name} quantity={quantity}
                       add={pressedQuantity(type, quantities, catalog, 1) - quantity} remove={quantity - pressedQuantity(type, quantities, catalog, -1)}
-                      error={errors[`${type.id}.quantity`]} onStep={(change) => pressQuantity(type, change)} />;
+                      error={say(errors[`${type.id}.quantity`])} onStep={(change) => pressQuantity(type, change)} />;
                   }} />
                   {/* The list comes first, so a phone shows a ticket and its counter without a scroll. */}
-                  <p>All ticket types include full-event admission. One order can hold up to {limit} {limit === 1 ? 'ticket' : 'tickets'}.</p>
+                  <p>{text('All ticket types include full-event admission.', 'Todas las entradas dan acceso al evento completo.')} {limit === 1 ? text('One order can hold up to 1 ticket.', 'Cada pedido puede incluir 1 entrada.') : text(`One order can hold up to ${limit} tickets.`, `Cada pedido puede incluir hasta ${limit} entradas.`)}</p>
                   {buyer}
-                  {errors.cart ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{errors.cart}</p> : null}
-                  <p role="status" className="sr-only">{pressedType ? `${pressedType.name}: ${quantities[pressedType.id] || 0}. ${count ? `Total for ${countText}: ${money(payable)}` : EMPTY_CART}` : ''}</p>
+                  {errors.cart ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{say(errors.cart)}</p> : null}
+                  <p role="status" className="sr-only">{pressedType ? `${pressedType.name}: ${quantities[pressedType.id] || 0}. ${count ? `${text('Total for', 'Total de')} ${countText}: ${money(payable)}` : say(EMPTY_CART)}` : ''}</p>
                 </div>
               ) : null}
 
               {step.slug === 'attendees' ? (
                 <div className="space-y-md">
-                  <p>Each attendee receives one ticket. They must sign in with their verified email to claim admission. Buying for someone does not give you their event access.</p>
+                  <p>{text('Each attendee receives one ticket. They must sign in with their verified email to claim admission. Buying for someone does not give you their event access.', 'Cada asistente recibe una entrada y debe iniciar sesión con su correo verificado para reclamarla. Comprar para otra persona no te da su acceso al evento.')}</p>
                   {seats.map(({ type, index, attendee, key }) => (
                     <fieldset key={key} className="min-w-0 space-y-sm border-hairline border-rule-hairline p-md">
-                      <legend className="px-xs font-semibold">{type.name} — attendee {index + 1}</legend>
+                      <legend className="px-xs font-semibold">{type.name} — {text('attendee', 'asistente')} {index + 1}</legend>
                       <div className="grid gap-md sm:grid-cols-2">
-                        <TextField label="First name" value={attendee.firstName || ''} autoComplete="given-name" maxLength={100} required error={errors[`${key}.firstName`]} onChange={(value) => updateAttendee(type.id, index, 'firstName', value)} />
-                        <TextField label="Last name" value={attendee.lastName || ''} autoComplete="family-name" maxLength={100} required error={errors[`${key}.lastName`]} onChange={(value) => updateAttendee(type.id, index, 'lastName', value)} />
+                        <TextField label={text('First name', 'Nombre')} value={attendee.firstName || ''} autoComplete="given-name" maxLength={100} required error={say(errors[`${key}.firstName`])} onChange={(value) => updateAttendee(type.id, index, 'firstName', value)} />
+                        <TextField label={text('Last name', 'Apellido')} value={attendee.lastName || ''} autoComplete="family-name" maxLength={100} required error={say(errors[`${key}.lastName`])} onChange={(value) => updateAttendee(type.id, index, 'lastName', value)} />
                       </div>
-                      <TextField label="Attendee email" type="email" inputMode="email" autoComplete="email" maxLength={254} required value={attendee.email || ''} error={errors[`${key}.email`]} onChange={(value) => updateAttendee(type.id, index, 'email', value)} />
+                      <TextField label={text('Attendee email', 'Correo electrónico de la persona')} type="email" inputMode="email" autoComplete="email" maxLength={254} required value={attendee.email || ''} error={say(errors[`${key}.email`])} onChange={(value) => updateAttendee(type.id, index, 'email', value)} />
                       {offeredAddOns.filter((addOn) => addOn.ticketTypeIds.includes(type.id)).map((addOn) => {
                         const choice = attendee.addOns?.[addOn.id] || {};
                         const soldOut = !addOn.available && !choice.selected;
                         return (
                           <div key={addOn.id} className="min-w-0 space-y-xs border-t-hairline border-rule-hairline pt-sm">
-                            <Checkbox label={`Add ${addOn.name} — ${money(addOn.unitAmount)}`} checked={choice.selected === true} disabled={soldOut}
-                              error={choice.selected ? errors[`${key}.addOns.${addOn.id}`] : undefined}
+                            <Checkbox label={`${text('Add', 'Agregar')} ${addOn.name} — ${money(addOn.unitAmount)}`} checked={choice.selected === true} disabled={soldOut}
+                              error={choice.selected ? say(errors[`${key}.addOns.${addOn.id}`]) : undefined}
                               onChange={(event) => updateAddOn(type.id, index, addOn.id, { selected: event.target.checked, ...(event.target.checked ? {} : { acknowledged: false }) })} />
                             {addOn.description ? <p className="wrap-anywhere text-caption text-text-secondary">{addOn.description}</p> : null}
-                            {soldOut ? <p className="text-caption">Sold out</p> : Number.isInteger(addOn.remaining) ? <p className="text-caption">{addOn.remaining} {addOn.remaining === 1 ? 'place' : 'places'} left</p> : null}
+                            {soldOut ? <p className="text-caption">{text('Sold out', 'Agotado')}</p> : Number.isInteger(addOn.remaining) ? <p className="text-caption">{addOn.remaining === 1 ? text('1 place left', 'Queda 1 lugar') : text(`${addOn.remaining} places left`, `Quedan ${addOn.remaining} lugares`)}</p> : null}
                             {choice.selected && addOn.acknowledgement ? (
-                              <Checkbox label={addOn.acknowledgement} checked={Boolean(addOn.acknowledgement) && choice.acknowledged === addOn.acknowledgement} error={errors[`${key}.addOns.${addOn.id}.acknowledged`]}
+                              <Checkbox label={addOn.acknowledgement} checked={Boolean(addOn.acknowledgement) && choice.acknowledged === addOn.acknowledgement} error={say(errors[`${key}.addOns.${addOn.id}.acknowledged`])}
                                 onChange={(event) => updateAddOn(type.id, index, addOn.id, { acknowledged: event.target.checked ? addOn.acknowledgement : false })} />
                             ) : null}
                           </div>
@@ -737,7 +749,7 @@ export default function Tickets() {
 
               {step.slug === 'questions' ? (
                 <div className="space-y-md">
-                  <p>The organizers ask each attendee these questions. Answer them for the person who will use each ticket.</p>
+                  <p>{text('The organizers ask each attendee these questions. Answer them for the person who will use each ticket.', 'Los organizadores hacen estas preguntas a cada asistente. Responde por la persona que usará cada entrada.')}</p>
                   {seats.map(({ type, index, attendee, key, label }) => {
                     const prefix = `${key}.answers.`;
                     const fieldErrors = Object.fromEntries(Object.entries(errors).filter(([errorKey]) => errorKey.startsWith(prefix)).map(([errorKey, reason]) => [errorKey.slice(prefix.length), reason]));
@@ -763,33 +775,33 @@ export default function Tickets() {
                       <dd className="font-data tabular-nums">{money(addOn.unitAmount * quantity)}</dd>
                     </div>)}
                     {applied ? <div className="flex flex-wrap justify-between gap-sm">
-                      <dt>Promo code {applied.code}</dt><dd className="font-data tabular-nums">−{money(applied.discountAmount)}</dd>
+                      <dt>{text('Promo code', 'Código promocional')} {applied.code}</dt><dd className="font-data tabular-nums">−{money(applied.discountAmount)}</dd>
                     </div> : null}
                     <div className="flex flex-wrap justify-between gap-sm border-t-hairline border-rule-hairline pt-sm font-semibold">
-                      <dt>Total for {countText}</dt><dd className="font-data tabular-nums">{money(payable)}</dd>
+                      <dt>{text('Total for', 'Total de')} {countText}</dt><dd className="font-data tabular-nums">{money(payable)}</dd>
                     </div>
                   </dl>
                   {count ? <PromoCodeField
-                    code={promoCode} applied={applied} error={promoError || (promoCode ? '' : promoRefusal)}
+                    code={promoCode} applied={applied} error={say(promoError || (promoCode ? null : promoRefusal))}
                     busy={promoBusy} unknown={promoUnknown}
-                    onChange={(code) => { setPromoCode(code); setPromoError(''); }}
-                    onApply={checkPromo} onRemove={() => { setPromo(null); setPromoRefusal(''); }}
+                    onChange={(code) => { setPromoCode(code); setPromoError(null); }}
+                    onApply={checkPromo} onRemove={() => { setPromo(null); setPromoRefusal(null); }}
                     onContinueWithoutPromo={continueWithoutPromo}
                   /> : null}
-                  <p className="text-caption text-text-secondary">{catalog.taxTreatment === 'inclusive' ? 'Any applicable tax is included in these prices.' : 'The organizer has configured this event not to collect tax.'} The organizer pays processing fees; no additional fees are added to your total.</p>
-                  <h3 className="font-heading text-h3 font-semibold">Attendees</h3>
+                  <p className="text-caption text-text-secondary">{catalog.taxTreatment === 'inclusive' ? text('Any applicable tax is included in these prices.', 'Estos precios incluyen los impuestos que correspondan.') : text('The organizer has configured this event not to collect tax.', 'La organización configuró este evento para no cobrar impuestos.')} {text('The organizer pays processing fees; no additional fees are added to your total.', 'La organización paga las comisiones de procesamiento; no se agregan otros cargos a tu total.')}</p>
+                  <h3 className="font-heading text-h3 font-semibold">{text('Attendees', 'Asistentes')}</h3>
                   <ul className="space-y-sm">
                     {seats.map(({ key, label, attendee, type }) => (
                       <li key={key} className="min-w-0 space-y-2xs border-hairline border-rule-hairline p-sm">
                         <p className="font-medium">{label}</p>
                         <p className="wrap-anywhere text-caption text-text-secondary">{(attendee.email || '').trim()}</p>
-                        {chosenAddOns(attendee, type.id, offeredAddOns).length ? <p className="text-caption">Add-ons: {chosenAddOns(attendee, type.id, offeredAddOns).map(({ addOn }) => addOn.name).join(', ')}</p> : null}
+                        {chosenAddOns(attendee, type.id, offeredAddOns).length ? <p className="text-caption">{text('Add-ons', 'Extras')}: {chosenAddOns(attendee, type.id, offeredAddOns).map(({ addOn }) => addOn.name).join(', ')}</p> : null}
                         {questions.length ? (
                           <dl className="space-y-2xs">
                             {questions.map((question) => (
                               <div key={question.id}>
                                 <dt className="text-caption font-semibold text-text-secondary">{question.label}</dt>
-                                <dd className="wrap-anywhere">{answerText(question, attendee.answers?.[question.id]).trim() || 'Not answered'}</dd>
+                                <dd className="wrap-anywhere">{question.kind === 'yes_no' && attendee.answers?.[question.id] === true ? text('Yes', 'Sí') : answerText(question, attendee.answers?.[question.id]).trim() || text('Not answered', 'Sin respuesta')}</dd>
                               </div>
                             ))}
                           </dl>
@@ -797,20 +809,20 @@ export default function Tickets() {
                       </li>
                     ))}
                   </ul>
-                  <h3 className="font-heading text-h3 font-semibold">Refund policy</h3>
+                  <h3 className="font-heading text-h3 font-semibold">{text('Refund policy', 'Política de reembolsos')}</h3>
                   <p className="whitespace-pre-wrap wrap-anywhere">{catalog.refundPolicy}</p>
-                  <Checkbox label="I have read and accept the refund policy" checked={termsAccepted} onChange={(event) => {
+                  <Checkbox label={text('I have read and accept the refund policy', 'He leído y acepto la política de reembolsos')} checked={termsAccepted} onChange={(event) => {
                     setAcceptedCatalogRevision(event.target.checked && validCatalogRevision ? catalog.catalogRevision : null);
                     setAcceptedByUid(event.target.checked ? user.uid : null);
-                  }} error={errors.terms} />
-                  {!count ? <p>Choose at least one ticket to continue.</p> : payable > 0 ? <p>Stripe securely collects your payment on the next page. Your tickets are issued only after payment is confirmed. Returning to this site does not confirm a purchase.</p> : <p>No payment is required. The server will confirm available seats before issuing your tickets.</p>}
+                  }} error={say(errors.terms)} />
+                  {!count ? <p>{text('Choose at least one ticket to continue.', 'Elige al menos una entrada para continuar.')}</p> : payable > 0 ? <p>{text('Stripe securely collects your payment on the next page. Your tickets are issued only after payment is confirmed. Returning to this site does not confirm a purchase.', 'Stripe cobra tu pago de forma segura en la página siguiente. Tus entradas se emiten solo cuando se confirma el pago. Volver a este sitio no confirma la compra.')}</p> : <p>{text('No payment is required. The server will confirm available seats before issuing your tickets.', 'No tienes que pagar. Confirmaremos que hay lugares disponibles antes de emitir tus entradas.')}</p>}
                 </div>
               ) : null}
 
               {step.slug === 'tickets' ? (
                 <TicketBuyBar>
                   <p className="min-w-0">
-                    <span className="block text-caption">{count ? `Total for ${countText}` : 'Choose a ticket to continue'}</span>
+                    <span className="block text-caption">{count ? `${text('Total for', 'Total de')} ${countText}` : text('Choose a ticket to continue', 'Elige una entrada para continuar')}</span>
                     <span className="block font-data text-lead font-semibold tabular-nums">{money(payable)}</span>
                   </p>
                   {pager}
@@ -835,21 +847,21 @@ export default function Tickets() {
     const resume = attempt.orderId ? { orderId: attempt.orderId, resume: true } : { requestId: attempt.requestId, resume: true };
     return (
         <section className={`space-y-sm ${savedCheckoutClass}`} aria-labelledby="saved-checkout-heading">
-          <h2 id="saved-checkout-heading" className="font-heading text-h2">Continue your existing order</h2>
-          <p>A checkout request is already saved for this account. Check or resume that order. Going back from Stripe does not cancel a payment or release its seats.</p>
+          <h2 id="saved-checkout-heading" className="font-heading text-h2">{text('Continue your existing order', 'Continúa con tu pedido')}</h2>
+          <p>{text('A checkout request is already saved for this account. Check or resume that order. Going back from Stripe does not cancel a payment or release its seats.', 'Esta cuenta ya tiene una compra guardada. Consulta o reanuda ese pedido. Volver desde Stripe no cancela un pago ni libera sus lugares.')}</p>
           {requestError ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{requestError}</p> : null}
-          {checkoutUnknown ? <p role="status">We don’t know whether checkout was completed. Your ticket details are still here.</p> : null}
+          {checkoutUnknown ? <p role="status">{text('We don’t know whether checkout was completed. Your ticket details are still here.', 'No sabemos si la compra se completó. Los datos de tus entradas siguen aquí.')}</p> : null}
           <div className="flex flex-wrap gap-sm">
             {!checkOrderOnly ? (
               <button type="button" className={primaryActionClass} aria-busy={showCheckoutBusy} aria-disabled={showCheckoutBusy}
                 onClick={() => sendCheckout(ended ? resume : requestRef.current || resume, checkoutStalled)}>
-                {showCheckoutBusy ? 'Opening your order…' : 'Resume existing checkout'}
+                {showCheckoutBusy ? text('Opening your order…', 'Abriendo tu pedido…') : text('Resume existing checkout', 'Reanudar la compra')}
               </button>
             ) : null}
             <Link to={`/tickets/status?${attempt.orderId ? `orderId=${encodeURIComponent(attempt.orderId)}` : `requestId=${encodeURIComponent(attempt.requestId)}`}`}
               state={checkOrderOnly ? { checkoutRequestId: attempt.requestId, checkoutUid: user.uid } : undefined}
               target={openStatusInNewTab ? '_blank' : undefined} rel={openStatusInNewTab ? 'noopener' : undefined} className={secondaryActionClass}>
-              {openStatusInNewTab ? 'Check my order (opens in a new tab)' : checkOrderOnly ? 'Check my order' : 'View order status'}
+              {openStatusInNewTab ? text('Check my order (opens in a new tab)', 'Consultar mi pedido (se abre en una pestaña nueva)') : checkOrderOnly ? text('Check my order', 'Consultar mi pedido') : text('View order status', 'Ver el estado del pedido')}
             </Link>
           </div>
         </section>
@@ -862,8 +874,8 @@ export default function Tickets() {
     // visitor sees them, whether or not sales are open now.
     const publicTypes = !authLoading && !user && catalog.showBeforeSignIn && types.length ? (
       <section aria-labelledby="ticket-types-heading" className="space-y-md">
-        <SectionHead title="Ticket types" id="ticket-types-heading" />
-        <p>All ticket types include full-event admission.</p>
+        <SectionHead title={text('Ticket types', 'Tipos de entrada')} id="ticket-types-heading" />
+        <p>{text('All ticket types include full-event admission.', 'Todas las entradas dan acceso al evento completo.')}</p>
         <TicketTypeList catalog={catalog} timezone={eventConfig.timezone} eventYear={eventYear} />
       </section>
     ) : null;
@@ -874,9 +886,9 @@ export default function Tickets() {
       {!catalog.salesEnabled ? (
         <>
           <section className="space-y-xs">
-            <SectionHead title="Ticket sales are closed" />
-            <p>{catalog.closedReason || 'The organizers are not accepting new ticket orders right now.'}</p>
-            <Link to="/tickets/mine" className={secondaryActionClass}>View your tickets</Link>
+            <SectionHead title={text('Ticket sales are closed', 'La venta de entradas está cerrada')} />
+            <p>{say(closedReasonWords(catalog.closedReason))}</p>
+            <Link to="/tickets/mine" className={secondaryActionClass}>{text('View your tickets', 'Ver tus entradas')}</Link>
           </section>
           {publicTypes}
         </>
@@ -884,19 +896,19 @@ export default function Tickets() {
         <>
           {publicTypes}
           <section aria-labelledby="ticket-signin-heading" className="space-y-sm">
-            <SectionHead title="Sign in to buy tickets" id="ticket-signin-heading" />
-            <p>{catalog.showBeforeSignIn ? 'You sign in to buy or manage tickets, not to see what they cost. ' : ''}Your verified account keeps your order private. You can assign each ticket to a different attendee after signing in.</p>
+            <SectionHead title={text('Sign in to buy tickets', 'Inicia sesión para comprar entradas')} id="ticket-signin-heading" />
+            <p>{catalog.showBeforeSignIn ? text('You sign in to buy or manage tickets, not to see what they cost. ', 'Inicias sesión para comprar o administrar entradas, no para ver los precios. ') : ''}{text('Your verified account keeps your order private. You can assign each ticket to a different attendee after signing in.', 'Tu cuenta verificada mantiene tu pedido privado. Después de iniciar sesión puedes asignar cada entrada a una persona distinta.')}</p>
             <SignInPanel />
           </section>
         </>
       ) : !user.emailVerified ? (
         <section className="space-y-sm">
-          <SectionHead title="Verify your email before buying tickets" />
-          <p>Sign in with an emailed code for the address that will own this order.</p>
-          <button type="button" className={secondaryActionClass} onClick={() => signOut()}>Sign out to verify your email</button>
+          <SectionHead title={text('Verify your email before buying tickets', 'Verifica tu correo antes de comprar entradas')} />
+          <p>{text('Sign in with an emailed code for the address that will own this order.', 'Inicia sesión con un código enviado al correo que será titular de este pedido.')}</p>
+          <button type="button" className={secondaryActionClass} onClick={() => signOut()}>{text('Sign out to verify your email', 'Cerrar sesión para verificar tu correo')}</button>
         </section>
       ) : !attempt ? renderPurchase() : null}
-      {waitLabel ? null : <p className="no-print"><Link to="/tickets/mine" className="underline">View tickets assigned to you</Link> · <Link to="/ticket/claim" className="underline">Claim an existing ticket</Link></p>}
+      {waitLabel ? null : <p className="no-print"><Link to="/tickets/mine" className="underline">{text('View tickets assigned to you', 'Ver las entradas asignadas a ti')}</Link> · <Link to="/ticket/claim" className="underline">{text('Claim an existing ticket', 'Reclamar una entrada que ya tienes')}</Link></p>}
     </>;
   }
 
@@ -905,23 +917,23 @@ export default function Tickets() {
       <div className="space-y-xs">
         {heading}
         {stripeReady ? <p className="text-lead">{catalog.eventName || eventConfig.name}</p> : null}
-        {stripeReady && catalog.mode === 'test' ? <p className="border-hairline border-rule-hairline bg-surface-alt p-sm">Test mode. These tickets do not represent a live purchase.</p> : null}
+        {stripeReady && catalog.mode === 'test' ? <p className="border-hairline border-rule-hairline bg-surface-alt p-sm">{text('Test mode. These tickets do not represent a live purchase.', 'Modo de prueba. Estas entradas no representan una compra real.')}</p> : null}
       </div>
       <LoadingState
         pageLoad
         active={Boolean(waitLabel)}
         phase={waitLabel}
         label={waitLabel}
-        completion={loadError ? '' : canShowPurchase ? 'The ticket registration form is ready.' : 'Ticket information is ready.'}
+        completion={loadError ? '' : canShowPurchase ? text('The ticket registration form is ready.', 'El formulario de entradas está listo.') : text('Ticket information is ready.', 'La información de las entradas está lista.')}
         rows={0}
         recover
         onRetry={catalogPending ? retryCatalog : formPending ? retryForm : undefined}
       />
-      <div role="region" aria-label="Ticket information" aria-busy={Boolean(waitLabel)} className={`${stripeCatalog ? 'space-y-lg' : 'space-y-md'}${waitLabel ? '' : ticketBand}`}>
+      <div role="region" aria-label={text('Ticket information', 'Información de las entradas')} aria-busy={Boolean(waitLabel)} className={`${stripeCatalog ? 'space-y-lg' : 'space-y-md'}${waitLabel ? '' : ticketBand}`}>
         {loadError ? (
           <>
-            <p role="alert" className="text-danger">{loadError}</p>
-            <button type="button" className={secondaryActionClass} onClick={retryCatalog}>Retry ticket information</button>
+            <p role="alert" className="text-danger">{say(loadError)}</p>
+            <button type="button" className={secondaryActionClass} onClick={retryCatalog}>{text('Retry ticket information', 'Cargar de nuevo la información de las entradas')}</button>
           </>
         ) : stripeCatalog ? renderStripeTickets() : catalog ? renderRegistrationDetails() : null}
       </div>

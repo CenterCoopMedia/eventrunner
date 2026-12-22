@@ -26,11 +26,15 @@ import { PublicLink as Link } from '../PublicLink.jsx';
 import { controlStateClass } from '../controlClasses.js';
 import './stepper.css';
 
-const STEP_STATE_WORDS = Object.freeze({
-  done: 'Done',
-  todo: 'To do',
-  locked: 'Not started',
+const stepStateWords = (text) => ({
+  done: text('Done', 'Listo'),
+  todo: text('To do', 'Pendiente'),
+  locked: text('Not started', 'Sin empezar'),
 });
+
+// A page that has its Spanish passes `text` from usePublicLanguage. A page
+// that is still English passes nothing, so its steps do not mix languages.
+const inEnglish = (english) => english;
 
 /**
  * Which step an address names. An unknown address falls back to `fallback`
@@ -116,14 +120,15 @@ function StepItems({ steps, current, hrefFor, label, tier, words }) {
  * @param {string} [props.label] the list's accessible name
  * @param {'public'|'admin'} [props.tier]
  * @param {Record<string, string>} [props.words] state words
+ * @param {(en: string, es: string) => string} [props.text]
  */
-export function StepList({ steps, current, hrefFor, wide, label = 'Steps', tier = 'public', words = STEP_STATE_WORDS }) {
+export function StepList({ steps, current, hrefFor, wide, text = inEnglish, label = text('Steps', 'Pasos'), tier = 'public', words = stepStateWords(text) }) {
   const list = <StepItems steps={steps} current={current} hrefFor={hrefFor} label={label} tier={tier} words={words} />;
   if (wide) return list;
   return (
     <details className={`stepper-fold${tierClass(tier)}`}>
       <summary className="stepper-fold-summary">
-        {`Step ${current + 1} of ${steps.length}: Show all steps`}
+        {text(`Step ${current + 1} of ${steps.length}: Show all steps`, `Paso ${current + 1} de ${steps.length}: Ver todos los pasos`)}
       </summary>
       {list}
     </details>
@@ -135,10 +140,10 @@ export function StepList({ steps, current, hrefFor, wide, label = 'Steps', tier 
  *
  * @param {{ index: number, total: number, title: string, headingRef: object, headingId?: string, tier?: string }} props
  */
-export function StepHeading({ index, total, title, headingRef, headingId = 'stepper-step-heading', tier = 'public' }) {
+export function StepHeading({ index, total, title, headingRef, headingId = 'stepper-step-heading', tier = 'public', text = inEnglish }) {
   return (
     <div className={`stepper-heading${tierClass(tier)}`}>
-      <p className="stepper-place">Step {index + 1} of {total}</p>
+      <p className="stepper-place">{text(`Step ${index + 1} of ${total}`, `Paso ${index + 1} de ${total}`)}</p>
       <h2 id={headingId} ref={headingRef} tabIndex={-1} className="stepper-heading-title">{title}</h2>
     </div>
   );
@@ -159,18 +164,18 @@ export function StepHeading({ index, total, title, headingRef, headingId = 'step
  * @param {React.ReactNode} [props.last] what the last step shows in Next's place (a submit)
  * @param {'public'|'admin'} [props.tier]
  */
-export function StepPager({ previous, next, hrefFor, backClass, nextClass, onNext, last = null, tier = 'public' }) {
+export function StepPager({ previous, next, hrefFor, backClass, nextClass, onNext, last = null, tier = 'public', text = inEnglish }) {
   let forward = last;
   if (next) {
     forward = onNext ? (
-      <button type="button" className={nextClass} onClick={onNext}>Next: {next.title}</button>
+      <button type="button" className={nextClass} onClick={onNext}>{text('Next', 'Siguiente')}: {next.title}</button>
     ) : (
-      <Link to={hrefFor(next)} className={nextClass}>Next: {next.title}</Link>
+      <Link to={hrefFor(next)} className={nextClass}>{text('Next', 'Siguiente')}: {next.title}</Link>
     );
   }
   return (
-    <nav className={`stepper-pager${tierClass(tier)}`} aria-label="Step navigation">
-      {previous ? <Link to={hrefFor(previous)} className={backClass}>Back</Link> : <span />}
+    <nav className={`stepper-pager${tierClass(tier)}`} aria-label={text('Step navigation', 'Navegación por pasos')}>
+      {previous ? <Link to={hrefFor(previous)} className={backClass}>{text('Back', 'Atrás')}</Link> : <span />}
       {forward}
     </nav>
   );

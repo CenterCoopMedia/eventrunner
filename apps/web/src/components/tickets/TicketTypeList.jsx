@@ -2,6 +2,7 @@
 // then what the ticket includes. Types the organizer put in a group sit under
 // its heading, after the types without one.
 import { emailEndingsText } from 'shared/ticketCommerce';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { formatSaleTime } from '../../lib/ticketingDetails.js';
 import { PriceWithRegular } from '../TicketPrice.jsx';
 
@@ -16,6 +17,7 @@ function groupTypes(types) {
 }
 
 function TicketType({ type, catalog, timezone, eventYear, heading: Heading, control }) {
+  const { text, language } = usePublicLanguage();
   const salesStartAt = [catalog.salesStartAt, type.salesStartAt].filter(Boolean).sort((left, right) => Date.parse(right) - Date.parse(left))[0];
   const salesEndAt = [catalog.salesEndAt, type.salesEndAt].filter(Boolean).sort((left, right) => Date.parse(left) - Date.parse(right))[0];
   const least = type.minPerOrder || 1;
@@ -29,16 +31,16 @@ function TicketType({ type, catalog, timezone, eventYear, heading: Heading, cont
             <PriceWithRegular unitAmount={type.unitAmount} regularAmount={type.regularAmount} currency={catalog.currency} />
           </p>
         </div>
-        {control ?? (type.available ? null : <p className="font-semibold">{soldOut ? 'Sold out' : 'Unavailable'}</p>)}
+        {control ?? (type.available ? null : <p className="font-semibold">{soldOut ? text('Sold out', 'Agotadas') : text('Unavailable', 'No disponible')}</p>)}
       </div>
       {type.description ? <p className="wrap-anywhere whitespace-pre-line">{type.description}</p> : null}
-      {type.emailEndings?.length ? <p>Only for attendee email addresses ending in {emailEndingsText(type.emailEndings)}.</p> : null}
+      {type.emailEndings?.length ? <p>{text(`Only for attendee email addresses ending in ${emailEndingsText(type.emailEndings)}.`, `Solo para asistentes cuyo correo electrónico termine en ${emailEndingsText(type.emailEndings, 'o')}.`)}</p> : null}
       <div className="flex flex-wrap gap-x-md gap-y-2xs text-caption text-text-secondary">
-        {type.available && Number.isInteger(type.remaining) ? <p>{type.remaining} {type.remaining === 1 ? 'seat' : 'seats'} available</p> : null}
-        {type.available && least > 1 ? <p>At least {least} per order</p> : null}
-        {type.available && type.maxPerOrder < catalog.maxPerOrder ? <p>Up to {type.maxPerOrder} per order</p> : null}
-        {!soldOut && salesStartAt ? <p>Sales open {formatSaleTime(salesStartAt, timezone, eventYear)}</p> : null}
-        {!soldOut && salesEndAt ? <p>Sales close {formatSaleTime(salesEndAt, timezone, eventYear)}</p> : null}
+        {type.available && Number.isInteger(type.remaining) ? <p>{type.remaining === 1 ? text('1 seat available', '1 lugar disponible') : text(`${type.remaining} seats available`, `${type.remaining} lugares disponibles`)}</p> : null}
+        {type.available && least > 1 ? <p>{text(`At least ${least} per order`, `Mínimo ${least} por pedido`)}</p> : null}
+        {type.available && type.maxPerOrder < catalog.maxPerOrder ? <p>{text(`Up to ${type.maxPerOrder} per order`, `Máximo ${type.maxPerOrder} por pedido`)}</p> : null}
+        {!soldOut && salesStartAt ? <p>{text('Sales open', 'La venta abre:')} {formatSaleTime(salesStartAt, timezone, eventYear, language)}</p> : null}
+        {!soldOut && salesEndAt ? <p>{text('Sales close', 'La venta cierra:')} {formatSaleTime(salesEndAt, timezone, eventYear, language)}</p> : null}
       </div>
     </li>
   );

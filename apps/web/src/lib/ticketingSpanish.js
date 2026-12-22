@@ -1,0 +1,92 @@
+// The Spanish for ticketing messages that arrive in English: the server's
+// refusals, the public catalog's closed reasons and the shared answer checks.
+// The server answers English only, so a message with no Spanish here reads as
+// a general sentence, never as English on a Spanish page.
+
+const REVIEW = 'Los organizadores tienen que revisar este pedido. Comunícate con ellos.';
+const NOT_CONFIGURED = 'La venta de entradas no está configurada. Inténtalo más tarde.';
+const GENERAL = 'No pudimos completar la solicitud. Inténtalo de nuevo o comunícate con los organizadores.';
+
+// By error code. A code that covers more than one refusal has words that fit each.
+const REFUSALS = Object.freeze({
+  network: 'No pudimos conectar con la venta de entradas. Comprueba tu conexión e inténtalo de nuevo.',
+  unauthenticated: 'Tu sesión venció. Inicia sesión de nuevo.',
+  unauthorized: 'Inicia sesión para comprar o ver tus entradas.',
+  'email-unverified': 'Verifica tu correo antes de comprar o ver entradas.',
+  'not-found': 'Este pedido no está disponible en esta cuenta. Inicia sesión con el correo verificado de quien hizo la compra o comunícate con los organizadores.',
+  'payment-link': 'No se pudo verificar el enlace de pago. Consulta el estado de tu pedido o comunícate con los organizadores.',
+  'rate-limited': 'Hiciste demasiados intentos. Espera un momento e inténtalo de nuevo.',
+  'read-only-demo': 'La compra de entradas está desactivada en esta demostración.',
+  'config-unavailable': 'La configuración del evento no está disponible. Inténtalo más tarde.',
+  'ticketing-unavailable': 'La venta de entradas no está disponible en este momento. Inténtalo más tarde.',
+  'account-not-ready': 'Tu cuenta todavía se está preparando. Espera un momento e inténtalo de nuevo.',
+  'catalog-changed': 'Los precios o las condiciones de las entradas cambiaron. Revísalos antes de continuar.',
+  'invalid-checkout': 'Revisa las entradas y los datos de cada asistente e inténtalo de nuevo.',
+  'idempotency-conflict': 'Esta solicitud ya pertenece a otro pedido. Reanuda el pedido original.',
+  'sales-closed': 'La venta de entradas está cerrada en este momento.',
+  'sold-out': 'No quedan suficientes entradas o extras para este pedido.',
+  'ticket-unavailable': 'Un tipo de entrada que elegiste no está disponible.',
+  'quantity-out-of-range': 'La cantidad de entradas no está dentro de los límites del pedido.',
+  'amount-out-of-range': 'Este pedido supera el importe máximo de pago.',
+  'amount-too-small': 'Este pedido no alcanza el importe mínimo para pagar con tarjeta.',
+  'add-on-unavailable': 'Un extra que elegiste no está disponible para su entrada.',
+  'add-on-acknowledgement-required': 'Confirma las condiciones de cada extra para cada asistente que lo agrega.',
+  'email-ending-required': 'Una entrada que elegiste es solo para ciertos correos electrónicos. Revisa el correo de cada asistente.',
+  'duplicate-free-recipient': 'Cada entrada gratuita necesita un correo distinto, y un correo de este pedido está repetido o ya tiene una entrada gratuita.',
+  'free-seat-limit': 'Llegaste al límite de entradas gratuitas para este evento. Comunícate con los organizadores.',
+  'promo-invalid': 'Este código no es válido.',
+  'promo-not-applicable': 'Este código no se aplica a las entradas que elegiste.',
+  'promo-order-limit': 'Este código no se puede usar para tantas entradas o extras en un mismo pedido.',
+  'promo-exhausted': 'Este código ya no tiene usos disponibles.',
+  'inventory-invalid': REVIEW,
+  'inventory-event-mismatch': REVIEW,
+  'inventory-released': REVIEW,
+  'order-scope-mismatch': REVIEW,
+  'attempt-unavailable': REVIEW,
+});
+
+/** A failed ticketing request as [English, Spanish]. */
+export function refusalWords(error) {
+  return [
+    error?.message || 'Checkout could not be opened. Retry the saved request.',
+    (error?.code && Object.hasOwn(REFUSALS, error.code) && REFUSALS[error.code]) || GENERAL,
+  ];
+}
+
+const CLOSED = Object.freeze({
+  'Ticket sales are not configured.': NOT_CONFIGURED,
+  'Ticket sales are paused.': 'La venta de entradas está en pausa.',
+  'This event is sold out.': 'Las entradas para este evento están agotadas.',
+  'Ticket purchases are disabled in this historical demo.': REFUSALS['read-only-demo'],
+});
+
+/** Why the catalog sells nothing now, as [English, Spanish]. */
+export function closedReasonWords(reason) {
+  return [
+    reason || 'The organizers are not accepting new ticket orders right now.',
+    (reason && Object.hasOwn(CLOSED, reason) && CLOSED[reason]) || 'Los organizadores no aceptan pedidos nuevos en este momento.',
+  ];
+}
+
+// The reasons checkAnswers gives (shared/registrationForm), in its own words.
+const ANSWERS = Object.freeze({
+  'Answer this question.': 'Responde esta pregunta.',
+  'Enter text.': 'Escribe tu respuesta.',
+  'Choose yes or no.': 'Elige sí o no.',
+  'Choose one of the listed answers.': 'Elige una de las respuestas de la lista.',
+  'Choose from the listed answers.': 'Elige entre las respuestas de la lista.',
+  'Choose how you appear in the directory.': 'Elige cómo apareces en el directorio.',
+  'Choose your dietary needs.': 'Elige tus necesidades alimentarias.',
+  'Describe your other dietary need.': 'Describe tu otra necesidad alimentaria.',
+  'This question is no longer asked.': 'Esta pregunta ya no está en el formulario.',
+  'This question cannot be answered.': 'Esta pregunta no se puede responder.',
+  'Enter a phone number with 7 to 15 digits. You can use +, spaces, parentheses, dots and hyphens, and an extension such as x123.':
+    'Escribe un número de teléfono de 7 a 15 dígitos. Puedes usar +, espacios, paréntesis, puntos y guiones, y una extensión como x123.',
+});
+
+/** Why an answer was refused, in the page's language. */
+export function answerRefusal(reason, text) {
+  const longest = /^Use at most (\d+) characters\.$/.exec(reason);
+  if (longest) return text(reason, `Usa como máximo ${longest[1]} caracteres.`);
+  return text(reason, (Object.hasOwn(ANSWERS, reason) && ANSWERS[reason]) || 'Revisa esta respuesta.');
+}
