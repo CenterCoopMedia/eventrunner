@@ -39,6 +39,7 @@
 // not-found state first (useContentWait.jsx, #1958).
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -163,6 +164,10 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
   const overlay = storedOverlay.readSource === readSource ? storedOverlay : EMPTY_OVERLAY;
   const [publicPagesConfirmed, setPublicPagesConfirmed] = useState(false);
   const [latestUpdatesPending, setLatestUpdatesPending] = useState(false);
+  // The home page asks for the live schedule only while it shows what is on
+  // now (#2379). Its other readers never open that stream.
+  const [scheduleWanted, setScheduleWanted] = useState(false);
+  const wantSchedule = useCallback(() => setScheduleWanted(true), []);
   const snapshotSpeakers = useSyncExternalStore(subscribeSpeakerSnapshot, readSpeakerSnapshot, readSpeakerSnapshot);
   const sessionRef = useRef(null);
   const requestedRef = useRef(new Set());
@@ -317,10 +322,10 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
   const neededCollections = useMemo(() => {
     const streams = publicSubscriptionsForRoute(pathname, search, publicTools);
     // The session's requested set keeps each stream once.
-    if (languageNeedsSchedule) streams.push('cmsSchedule');
+    if (languageNeedsSchedule || scheduleWanted) streams.push('cmsSchedule');
     if (pageNeedsTimeline) streams.push('cmsTimeline');
     return streams.filter((name) => RUNTIME_COLLECTIONS.includes(name));
-  }, [pathname, search, publicTools, languageNeedsSchedule, pageNeedsTimeline]);
+  }, [pathname, search, publicTools, languageNeedsSchedule, scheduleWanted, pageNeedsTimeline]);
 
   useEffect(() => {
     const session = sessionRef.current;
@@ -368,10 +373,11 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
     liveDataReady: !latestUpdatesPending
       && neededCollections.every((name) => !streamAnswers(name) || overlay.settled.includes(name)),
     setLatestUpdatesPending,
+    wantSchedule,
     isPending: (name) => neededCollections.includes(name) && streamAnswers(name)
       && overlay[overlayKey(name)] == null,
     retry: (name) => sessionRef.current.retry(name),
-  }), [value, neededCollections, overlay, latestUpdatesPending]);
+  }), [value, neededCollections, overlay, latestUpdatesPending, wantSchedule]);
 
   return <ContentContext.Provider value={contextValue}>{children}</ContentContext.Provider>;
 }

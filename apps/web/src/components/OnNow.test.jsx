@@ -1,0 +1,81 @@
+// On now and next on the home page (issue #2379). The clock, the time zone
+// choice and the schedule rules are real; only the providers are stubbed.
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+
+const state = vi.hoisted(() => ({ content: null, language: 'en', wantSchedule: vi.fn() }));
+const eventConfig = {
+  timezone: 'America/New_York', days: [{ id: 'one', date: '2026-10-15', startTime: '09:00', endTime: '17:00' }],
+  venue: { places: [{ id: 'hall', name: 'Main hall' }] },
+};
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig, features: { schedule: true } }) }));
+vi.mock('../contexts/ContentContext.jsx', () => ({ useContent: () => ({ wantSchedule: state.wantSchedule }) }));
+vi.mock('../contexts/PublicLanguageProvider.jsx', () => ({ usePublicContent: () => state.content }));
+vi.mock('../lib/eventTime.js', async (original) => ({ ...await original(), readerZone: () => 'America/Los_Angeles' }));
+
+import OnNow, { rowsFor } from './OnNow.jsx';
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
+import { choiceKey } from '../lib/eventBrowserState.js';
+
+const session = (id, startTime, endTime, more) => ({ id, title: `Session ${id}`, dayId: 'one', startTime, endTime, ...more });
+const SESSIONS = [
+  session('a', '10:00', '11:00', { placeId: 'hall' }),
+  ...['b', 'c', 'd', 'e'].map((id) => session(id, '11:15', '12:00')),
+];
+const language = () => (state.language === 'es' ? { ...englishLanguage, language: 'es', text: (_en, es) => es } : englishLanguage);
+const draw = () => render(<LanguageContext.Provider value={language()}><MemoryRouter><OnNow /></MemoryRouter></LanguageContext.Provider>);
+const cell = (name) => within(screen.getByRole('region', { name }));
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-10-15T14:30:00Z') });
+  localStorage.clear();
+  state.language = 'en';
+  state.content = { scheduleData: SESSIONS, getPublicPage: () => ({ id: 'schedule' }) };
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+it('lists the running session with its time and room, and the first three that start next', () => {
+  draw();
+  expect(cell('On now').getByRole('link', { name: 'Session a' })).toHaveAttribute('href', '/schedule/a');
+  expect(cell('On now').getByText(/Main hall/)).toHaveTextContent('10:00–11:00 AM EDT · Main hall');
+  expect(cell('Next').getAllByRole('listitem')).toHaveLength(3);
+  expect(cell('Next').getByText('3 of 4')).toBeInTheDocument();
+  expect(state.wantSchedule).toHaveBeenCalled();
+});
+
+it('moves on with the clock and leaves when the day has no session left', () => {
+  draw();
+  act(() => { vi.advanceTimersByTime(31 * 60_000); });
+  expect(cell('On now').getByText('No session is on right now.')).toBeInTheDocument();
+  act(() => { vi.advanceTimersByTime(15 * 60_000); });
+  expect(cell('On now').getAllByRole('listitem')).toHaveLength(3);
+  expect(cell('Next').getByText('No more sessions start today.')).toBeInTheDocument();
+  act(() => { vi.advanceTimersByTime(45 * 60_000); });
+  expect(screen.queryByRole('region')).toBeNull();
+});
+
+it('prints the times in the zone the reader chose on the schedule page', () => {
+  localStorage.setItem(choiceKey('schedule-time'), 'yours');
+  draw();
+  expect(cell('On now').getByText(/Main hall/)).toHaveTextContent('7:00–8:00 AM PDT · Main hall');
+});
+
+it('speaks Spanish on a Spanish page', () => {
+  state.language = 'es';
+  draw();
+  expect(cell('En curso').getByText(/Main hall/)).toHaveTextContent('10:00–11:00');
+  expect(cell('A continuación').getByText('3 de 4')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Ver el programa completo' })).toBeInTheDocument();
+});
+
+it('draws nothing while the schedule page is not public', () => {
+  state.content.getPublicPage = () => null;
+  expect(draw().container).toBeEmptyDOMElement();
+});
+
+it('holds one to three rows, for the most sessions that start together', () => {
+  expect(rowsFor([])).toBe(1);
+  expect(rowsFor([session('a', '9:00 AM', ''), session('b', '09:00', '')])).toBe(2);
+  expect(rowsFor(SESSIONS)).toBe(3);
+});

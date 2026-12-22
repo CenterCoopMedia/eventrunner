@@ -121,6 +121,24 @@ test('two rooms with one name each give their floor once', async () => {
   assert.ok((await htmlOf(data)).includes('EDT<br>Room 101, 1<'));
 });
 
+test('what is on now and next shows while the event runs, with the home page switch on (issue 2379)', async () => {
+  const data = (home, event = {}) => {
+    const all = seed({
+      'cmsPages/home': page({ systemPage: true, label: 'Home', path: '/', ...home }),
+      'cmsSchedule/off': session({ title: 'Called off', cancelled: true }),
+      'cmsSchedule/second': session({ title: 'Second session', startTime: '10:00', endTime: '10:45' }),
+    });
+    Object.assign(all['config/event'], { announcedAt: '2026-01-01T00:00' }, event);
+    return all;
+  };
+  const part = async (...args) => /<section aria-labelledby="now">.*?<\/section>/s.exec(await htmlOf(data(...args)))?.[0] ?? '';
+  const shown = await part({ showNow: true });
+  assert.match(shown, /<h3>On now<\/h3><ul><li><b>Opening &lt;keynote&gt;<\/b><br>9:00 AM–9:45 AM EDT.*<h3>Next<\/h3><ul><li><b>Second session<\/b>/s);
+  assert.doesNotMatch(shown, /Called off|Records clinic|Late show/);
+  assert.equal(await part({}), '', 'the switch is off');
+  assert.equal(await part({ showNow: true }, { archivedAt: '2026-10-01T00:00' }), '', 'the event is over');
+});
+
 test('a cancelled session stays on the page and says so in words', async () => {
   const html = await htmlOf(seed({ 'cmsSchedule/late': session({ title: 'Late show', dayId: 'day-2', startTime: '23:30', endTime: '00:15', cancelled: true }) }));
   assert.ok(html.includes('<b><s>Late show</s></b> <b>Cancelled</b><br>11:30 PM'), html);

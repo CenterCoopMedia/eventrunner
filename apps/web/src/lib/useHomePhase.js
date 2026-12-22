@@ -2,7 +2,8 @@
 // one line and at most one link, chosen by the event's own dates from the
 // fields the organizer filled in (config/event.homePage). There is no line when
 // there is nothing to add, so a site that set none of them stays as it was.
-// `started` is true from the first day on, archived events included.
+// `running` is true while the event runs, and `started` from the first day on,
+// archived events included.
 import { getEventPhase } from 'shared/config/lifecycle';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -18,7 +19,7 @@ export function useHomePhase() {
   const phase = getEventPhase(eventConfig, useEventClock());
   const { liveUrl, recapUrl, recapLabel, nextDates } = eventConfig?.homePage ?? {};
   if (phase === 'in_progress' && liveUrl) {
-    return { started: true, line: text('Happening now', 'En curso ahora'), cta: cta(liveUrl, text('Watch live', 'Ver en vivo')) };
+    return { started: true, running: true, line: text('Happening now', 'En curso ahora'), cta: cta(liveUrl, text('Watch live', 'Ver en vivo')) };
   }
   if ((phase === 'ended' || phase === 'archived') && (recapUrl || nextDates)) {
     const thanks = text('Thank you for joining us.', 'Gracias por acompañarnos.');
@@ -28,5 +29,5 @@ export function useHomePhase() {
       cta: cta(recapUrl, recapLabel || text('See the recap', 'Ver el resumen')),
     };
   }
-  return { started: ['in_progress', 'ended', 'archived'].includes(phase) };
+  return { started: ['in_progress', 'ended', 'archived'].includes(phase), running: phase === 'in_progress' };
 }

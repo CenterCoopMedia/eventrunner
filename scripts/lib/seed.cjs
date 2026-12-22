@@ -116,6 +116,8 @@ function defaultPages() {
       // wrong for the page that has to show the dates, the facts, the
       // figures and the supporters at a glance.
       layout: { arrangement: 'grid' },
+      // A new site shows what is on now and next while its event runs (#2379).
+      showNow: true,
       sections: [
         // No registration action seeds here any more (M7 issue 8). The
         // event's own registration action is configuration, not content:

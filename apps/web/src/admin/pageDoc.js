@@ -28,6 +28,7 @@ export const PAGE_KEYS = Object.freeze([
   'template',
   'translations',
   'hideDates',
+  'showNow',
 ]);
 
 export const SECTION_KEYS = Object.freeze([
@@ -105,6 +106,7 @@ export function toEditablePage(doc) {
     template: templateOf(base),
     translations: base.translations ?? {},
     hideDates: base.hideDates === true,
+    showNow: base.showNow === true,
     sections: Array.isArray(base.sections)
       ? base.sections.map((section) => {
           const s = pick(section ?? {}, SECTION_KEYS);
@@ -202,6 +204,8 @@ export function toPagePayload(page) {
     // Absent means the home page shows its dates, so a page that never
     // turned them off stores nothing new on save.
     ...(page.hideDates === true ? { hideDates: true } : {}),
+    // Absent means off, so an older site changes only when its staff say so.
+    ...(page.showNow === true ? { showNow: true } : {}),
     sections: (page.sections ?? []).map((section) => {
       const maxBlocks = Number(section.maxBlocks);
       return {

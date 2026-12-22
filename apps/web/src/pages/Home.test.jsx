@@ -47,6 +47,7 @@ let pitchCall;
 vi.mock('../lib/pitchSource.js', () => ({
   subscribePitchCall: (onNext) => { if (pitchCall) onNext(pitchCall); return () => {}; },
 }));
+vi.mock('../components/OnNow.jsx', () => ({ default: () => <p>What is on now</p> }));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig, theme, features }),
 }));
@@ -715,6 +716,20 @@ describe('Home summary row', () => {
     ]);
     expect(screen.queryByRole('heading', { level: 2, name: 'Dates' })).toBeNull();
     expect(row(container).textContent).not.toContain('October 14');
+  });
+
+  it('shows what is on now only with the switch on and while the event runs (issue 2379)', async () => {
+    vi.useRealTimers();
+    const day = new Date().toISOString().slice(0, 10);
+    eventConfig = { name: 'Demo Event', timezone: 'UTC', announcedAt: '2020-01-01T00:00', days: [{ id: 'one', date: day, startTime: '00:00', endTime: '23:59' }] };
+    const { rerender } = render(<Home />);
+    expect(screen.queryByText('What is on now')).toBeNull();
+    pageDoc = { ...pageDoc, showNow: true };
+    rerender(<MemoryRouter><Home /></MemoryRouter>);
+    expect(await screen.findByText('What is on now')).toBeInTheDocument();
+    eventConfig = { ...eventConfig, archivedAt: '2021-01-01T00:00' };
+    rerender(<MemoryRouter><Home /></MemoryRouter>);
+    expect(screen.queryByText('What is on now')).toBeNull();
   });
 
   it('draws no row at all when nothing in it has anything to say', () => {

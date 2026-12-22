@@ -477,6 +477,10 @@ test('the hero seeds no registration action of its own (M7 issue 8)', () => {
 // and the list items after it are that card's lines. The seed opens three
 // cards on FACTS — a term and a description, no evidence fields — and keeps
 // the stat in the allowed list for a figure that is evidence.
+test('a new site shows what is on now and next (issue 2379)', () => {
+  assert.equal(defaultPages().find((page) => page.id === 'home').showNow, true);
+});
+
 test('the home page seeds a key facts section built from fact blocks', () => {
   const home = defaultPages().find((page) => page.id === 'home');
   const info = home.sections.find((section) => section.id === 'info');

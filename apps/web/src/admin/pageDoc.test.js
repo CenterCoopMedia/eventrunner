@@ -61,6 +61,11 @@ describe('toEditablePage', () => {
     expect(toPagePayload(toEditablePage({ ...STORED, hideDates: true })).hideDates).toBe(true);
   });
 
+  it('stores showNow only when staff turned it on, so an older site stays as it is (issue 2379)', () => {
+    expect(toPagePayload(toEditablePage(STORED))).not.toHaveProperty('showNow');
+    expect(toPagePayload(toEditablePage({ ...STORED, showNow: true })).showNow).toBe(true);
+  });
+
   it('strips unknown keys from sections and blocks too', () => {
     const page = toEditablePage({
       ...STORED,

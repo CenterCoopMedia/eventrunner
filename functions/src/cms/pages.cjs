@@ -60,7 +60,7 @@ const DOC_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 // straight into Firestore around it.
 
 /** Keys a cmsPages doc may carry — anything else is rejected by name. */
-const PAGE_KEYS = Object.freeze(['id', 'label', 'title', 'path', 'icon', 'order', 'visible', 'systemPage', 'sections', 'layout', 'template', 'translations', 'hideDates']);
+const PAGE_KEYS = Object.freeze(['id', 'label', 'title', 'path', 'icon', 'order', 'visible', 'systemPage', 'sections', 'layout', 'template', 'translations', 'hideDates', 'showNow']);
 const NAVIGATION_EDIT_KEYS = Object.freeze(['id', 'label', 'url', 'visible']);
 const NAVIGATION_LINK_KEYS = Object.freeze([...NAVIGATION_EDIT_KEYS, 'order', 'systemPage']);
 const SECTION_KEYS = Object.freeze(['id', 'label', 'description', 'allowedBlocks', 'maxBlocks', 'reorderable', 'hideLabel', 'visible', 'defaultBlocks', 'slot', 'layout', 'translations']);
@@ -182,6 +182,11 @@ function validatePageDoc(doc) {
   // summary row (issue #1574). Absent means shown.
   if (doc.hideDates !== undefined && typeof doc.hideDates !== 'boolean') {
     errors.push('hideDates: must be a boolean');
+  }
+  // Home only reads it: true shows what is on now and next while the event
+  // runs (issue #2379). Absent means off.
+  if (doc.showNow !== undefined && typeof doc.showNow !== 'boolean') {
+    errors.push('showNow: must be a boolean');
   }
   if (!isNonEmptyString(doc.path) || !doc.path.startsWith('/')) {
     errors.push("path: must be a string starting with '/'");
