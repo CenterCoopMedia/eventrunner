@@ -205,6 +205,8 @@ export default function Profile() {
   // an event with the flag off can still hold profiles stored as `public`
   // from a previous setting, so the current value is never hidden from the
   // person who chose it.
+  // An organization site has no attendee directory, so it asks only a person
+  // whose stored profile is public, who can then take it back.
   const visibilityOptions = PROFILE_VISIBILITIES.filter(
     (value) =>
       value !== 'public' || features.publicAttendeeProfiles || form.profileVisibility === 'public',
@@ -522,7 +524,7 @@ export default function Profile() {
           />
         </div>
 
-        {features.events === true ? null : <fieldset>
+        {features.events === true && profile?.profileVisibility !== 'public' ? null : <fieldset>
           <legend className="font-semibold text-text-primary">Who can see your profile</legend>
           <div className="mt-xs space-y-xs">
             {visibilityOptions.map((value) => (

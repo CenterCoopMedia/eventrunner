@@ -85,6 +85,19 @@ describe('Profile', () => {
     ).toBeInTheDocument();
   });
 
+  it('asks for no visibility on an organization site, except to take back a public profile', () => {
+    features = { ...features, events: true };
+    const { unmount } = renderPage();
+    expect(screen.queryByRole('group', { name: 'Who can see your profile' })).toBeNull();
+    unmount();
+    profileValue = { ...profileValue, profile: { ...SEEDED_PROFILE, profileVisibility: 'public' } };
+    renderPage();
+    expect(screen.getByRole('group', { name: 'Who can see your profile' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /^Nobody/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    expect(saveProfileMock.mock.calls[0][0].profileVisibility).toBe('private');
+  });
+
   it('waits, without an error, while the auth trigger seeds the account document', () => {
     profileValue = { profile: null, status: 'pending-account', needsProfileSetup: false };
     renderPage();
