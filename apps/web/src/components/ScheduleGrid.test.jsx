@@ -19,12 +19,12 @@ const { withCallingPoints } = await import('../lib/scheduleGrid.js');
 const EVENT = {
   timezone: 'America/New_York',
   days: [{ id: 'day-1', label: 'Day one', date: '2026-10-14' }],
+  tracks: [
+    { letter: 'A', name: 'Practice' },
+    { letter: 'B', name: 'Sustainability' },
+  ],
 };
 const DAY = EVENT.days[0];
-const COLUMNS = [
-  { letter: 'A', name: 'Practice' },
-  { letter: 'B', name: 'Sustainability' },
-];
 
 const SESSIONS = [
   {
@@ -69,14 +69,14 @@ const SESSIONS = [
   },
 ];
 
-function renderGrid(sessions = SESSIONS, columns = COLUMNS) {
+function renderGrid(sessions = SESSIONS, by = 'track', eventConfig = EVENT) {
   return render(
     <MemoryRouter>
       <ScheduleGrid
         day={DAY}
         entries={withCallingPoints(sessions)}
-        columns={columns}
-        eventConfig={EVENT}
+        by={by}
+        eventConfig={eventConfig}
       />
     </MemoryRouter>,
   );
@@ -93,6 +93,29 @@ describe('the schedule grid', () => {
     // The times are row headers, so a cell is announced with its time.
     const rowHeads = within(table).getAllByRole('rowheader');
     expect(rowHeads.map((th) => th.textContent)).toEqual(['9:00 AM', '10:30 AM']);
+  });
+
+  it('puts the rooms across the head, and names each session’s track in its cell', () => {
+    const { container } = renderGrid(SESSIONS, 'room');
+    const table = screen.getByRole('table', { name: /day one, sessions by room/i });
+    expect(within(table).getAllByRole('columnheader').map((th) => th.textContent))
+      .toEqual(['Time', 'Main hall', 'Room A', 'Room B']);
+    const cell = container.querySelector('td[data-track="text:room b"] h3#money').closest('td');
+    expect(cell).toHaveTextContent('B · Sustainability');
+  });
+
+  it('keeps the recorded walk on a stop that stands in its own room', () => {
+    const venue = {
+      places: [{ id: 'b', name: 'Room B' }, { id: 'c', name: 'Room C' }],
+      movements: [{ from: 'b', to: 'c', walkingMinutes: 6 }],
+    };
+    const { container } = renderGrid([
+      { ...SESSIONS[2], placeId: 'b' },
+      { ...SESSIONS[3], placeId: 'c', location: 'Room C' },
+    ], 'room', { ...EVENT, venue });
+    const cell = container.querySelector('td[data-track="place:c"] h3#clinic').closest('td');
+    expect(cell).toHaveTextContent('Part of [Fixture] Budget workshop');
+    expect(cell).toHaveTextContent(/6 min/);
   });
 
   it('runs a session with no line across the whole row', () => {

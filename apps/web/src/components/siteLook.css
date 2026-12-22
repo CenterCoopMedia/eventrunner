@@ -309,6 +309,13 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  .schedule-screen--cards .schedule-bar__sort,
+  .schedule-screen--cards .schedule-facet--sort {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
   .schedule-screen--cards .schedule-bar .schedule-facets {
     display: flex;
     flex-wrap: wrap;

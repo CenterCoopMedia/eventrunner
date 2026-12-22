@@ -10,7 +10,7 @@ import CallingPoints from '../../../components/CallingPoints.jsx';
 import ScheduleGrid from '../../../components/ScheduleGrid.jsx';
 import SessionCard from '../../../components/SessionCard.jsx';
 import TransferLine from '../../../components/TransferLine.jsx';
-import { resolveTracks, withCallingPoints } from '../../../lib/scheduleGrid.js';
+import { withCallingPoints } from '../../../lib/scheduleGrid.js';
 import Figure from '../Figure.jsx';
 import SpecimenSection from '../SpecimenSection.jsx';
 import { specimenEventConfig, specimenSchedule } from '../exampleContent.js';
@@ -34,7 +34,6 @@ const ROWS = SEEDED_ROWS.every(Boolean) ? SEEDED_ROWS : DAY_SESSIONS.slice(0, 2)
 
 export default function ScheduleSection({ folio }) {
   const entries = useMemo(() => withCallingPoints(DAY_SESSIONS), []);
-  const columns = useMemo(() => resolveTracks(CONFIG), []);
   const parentEntry = entries.find((entry) => entry.children.length > 0) ?? entries[0];
   const movement = sessionMovement(
     CONFIG,
@@ -79,7 +78,6 @@ export default function ScheduleSection({ folio }) {
           <ScheduleGrid
             day={DAY}
             entries={entries}
-            columns={columns}
             eventConfig={CONFIG}
           />
         </div>

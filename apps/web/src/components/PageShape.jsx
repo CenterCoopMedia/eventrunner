@@ -28,6 +28,8 @@ import { demoHero } from '../lib/demoHero.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { formatDayDate, zonedDateTime, zoneLabel } from '../lib/eventTime.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
+import { savedChoice } from '../lib/eventBrowserState.js';
+import { resolveTracks } from '../lib/scheduleTracks.js';
 import { scheduleTitle, speakersTitle } from '../lib/pageTitles.js';
 import { readServedSpeaker, readSpeakerSnapshot } from '../lib/speakerSnapshot.js';
 
@@ -54,6 +56,17 @@ function useLoadedSpeakers() {
 
 export const Control = ({ className, text }) => <span className={`${className} page-shape__control`}><Label text={text ?? ' '} /></span>;
 
+/** A segmented control's outline (forms/SegmentedControl.jsx). */
+const Segments = ({ labels }) => (
+  <div className="segmented page-shape__control">
+    {labels.map((label) => (
+      <span key={label} className="segmented__option touch-target inline-flex items-center justify-center px-md py-xs font-data text-caption font-medium">
+        <Label text={label} />
+      </span>
+    ))}
+  </div>
+);
+
 function ScheduleShape({ status }) {
   const { scheduleData, getSectionBlocks, getPage } = usePublicContent();
   const { eventConfig, features, theme } = useEventConfig();
@@ -69,21 +82,29 @@ function ScheduleShape({ status }) {
   const dateline = [nameplate.dates, nameplate.edition].filter(Boolean).join(' · ');
   const zone = day ? zoneLabel(eventConfig.timezone, zonedDateTime(day.date, '12:00', eventConfig.timezone) ?? undefined) : null;
   // The facets the page offers: formats from the sessions, tracks from config
-  // (lib/scheduleView.js collectFormats, lib/scheduleGrid.js resolveTracks).
-  const formats = new Map();
-  for (const session of visible) if (typeof session.type === 'string' && session.type.trim()) formats.set(session.type, (formats.get(session.type) ?? 0) + 1);
-  const letters = new Map();
-  for (const track of Array.isArray(eventConfig.tracks) ? eventConfig.tracks : []) {
-    const letter = typeof track?.letter === 'string' ? track.letter.trim().toUpperCase() : '';
-    if (letter && !letters.has(letter)) letters.set(letter, `${letter} · ${(typeof track.name === 'string' && track.name.trim()) || `Line ${letter}`}`);
-  }
+  // (lib/scheduleView.js collectFormats, lib/scheduleTracks.js resolveTracks).
+  const formats = [...new Set(visible.map((session) => words(session.type)))].filter((type) => type.trim());
+  const tracks = resolveTracks(eventConfig).map(({ letter, name }) => [letter, `${letter} · ${name}`]);
+  const counted = (label, test) => `${label} (${visible.filter(test).length})`;
   const facets = [
-    [text('Format', 'Formato'), [...formats].map(([label, count]) => `${label} (${count})`)],
-    [text('Track', 'Tema'), [...letters].map(([letter, label]) => `${label} (${visible.filter((session) => String(session?.track ?? '').trim().toUpperCase() === letter).length})`)],
+    [text('Format', 'Formato'), formats.map((type) => counted(type, (session) => session.type === type))],
+    [text('Track', 'Tema'), tracks.map(([letter, label]) => counted(label, (session) => words(session.track).trim().toUpperCase() === letter))],
   ].filter(([, options]) => options.length > 0);
   const filters = facets.length > 0;
-  // A wide time-ordered day with tracks is the grid, under its track heads.
-  const grid = wide && letters.size > 0 && !(params.get('sort') === 'saved' && features.sessionBookmarks);
+  const daySessions = visible.filter((session) => session.dayId === day?.id);
+  // The view the page will open in (#1735): the reader's own pick, or the
+  // track grid on a wide screen with tracks. "Most saved" is always the list.
+  // Rooms are only counted here; lib/scheduleGrid.js names them for the page.
+  const rooms = new Set(daySessions.map((session) => session.placeId || words(session.location).trim().toLowerCase()).filter(Boolean)).size;
+  const views = {
+    list: text('List', 'Lista'),
+    ...(tracks.length > 0 && { track: text('By track', 'Por tema') }),
+    ...(rooms > 1 && { room: text('By room', 'Por sala') }),
+  };
+  const saved = savedChoice('schedule-view');
+  const layout = views[saved] ? saved : wide && views.track ? 'track' : 'list';
+  const grid = layout !== 'list' && !(params.get('sort') === 'saved' && features.sessionBookmarks);
+  const heads = layout === 'room' ? Array(rooms).fill(' ') : tracks.map(([, label]) => label);
   const date = day ? formatDayDate(day, eventConfig.timezone, language) : null;
   const caption = 'font-data text-caption';
   return (
@@ -125,7 +146,13 @@ function ScheduleShape({ status }) {
                     <Control className={`${inputClass} sm:w-auto page-shape__select`} text={text('Most saved', 'Más guardadas')} />
                   </div>
                 ) : null}
-                {compact && filters ? (
+                {!compact && (views.track || views.room) ? (
+                  <div className="flex flex-col items-start gap-2xs">
+                    <span className={`${caption} font-semibold`}><Label text={text('Schedule view', 'Vista del programa')} /></span>
+                    <Segments labels={Object.values(views)} />
+                  </div>
+                ) : null}
+                {compact && (filters || views.track || views.room) ? (
                   <span className={`${quietActionClass} schedule-filters-toggle page-shape__control`}>
                     <Label text={text('Filters', 'Filtros')} />
                     <svg className="schedule-filters-toggle__chevron" aria-hidden="true" viewBox="0 0 16 16" />
@@ -163,16 +190,18 @@ function ScheduleShape({ status }) {
                 folio={<><PlateNumber position={days.indexOf(day) + 1} />{date ? <Label text={date} /> : null}</>} />
               <Marginalia mark="squiggle" className="mt-3xs" />
               {grid ? (
-                <table className="schedule-grid mt-sm">
+                <div className="mt-sm overflow-x-auto">
+                <table className={`schedule-grid${layout === 'room' ? ' schedule-grid--rooms' : ''}`} style={{ '--schedule-columns': heads.length }}>
                   <thead>
                     <tr>
                       <th className="schedule-grid__corner" />
-                      {[...letters.values()].map((label) => (
-                        <th key={label} className="schedule-grid__head"><span className="touch-target inline-flex w-full items-center"><Label text={label} /></span></th>
+                      {heads.map((label, index) => (
+                        <th key={index} className="schedule-grid__head"><span className="touch-target inline-flex w-full items-center"><Label text={label} /></span></th>
                       ))}
                     </tr>
                   </thead>
                 </table>
+                </div>
               ) : null}
             </div>
             <div className={grid ? 'schedule-route loading-state__placeholder' : 'schedule-route loading-state__placeholder mt-sm'} data-loading-shape="schedule">

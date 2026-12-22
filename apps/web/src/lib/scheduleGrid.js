@@ -27,45 +27,94 @@
 // The write path refuses a cycle, a second level, and a cross-day parent.
 // This module still refuses them itself, because a renderer meets what is
 // already stored, including documents written before those checks existed.
+import { resolveTracks } from './scheduleTracks.js';
 
-/**
- * The event's lines, in the order the grid draws them.
- *
- * `config/event` is runtime data a live write can replace with anything, so
- * every entry is type checked. A letter is normalized to upper case once,
- * here, and matched against `session.track` the same way — that is the one
- * place the two halves of the join have to agree. A line with no name is
- * still a line: "Line B" is the plainest name the story allows, and a mark
- * without a word beside it is a puzzle rather than a sign (§4.6).
- *
- * @param {object|null} eventConfig
- * @returns {Array<{ letter: string, name: string }>}
- */
-export function resolveTracks(eventConfig) {
-  const stored = Array.isArray(eventConfig?.tracks) ? eventConfig.tracks : [];
-  const seen = new Set();
-  const tracks = [];
-  for (const track of stored) {
-    const letter =
-      typeof track?.letter === 'string' ? track.letter.trim().toUpperCase() : '';
-    if (!letter || seen.has(letter)) continue;
-    seen.add(letter);
-    const name = typeof track?.name === 'string' && track.name.trim() ? track.name.trim() : '';
-    tracks.push({ letter, name: name || `Line ${letter}` });
-  }
-  return tracks;
+/** The event's lines as grid columns, and the column each session runs on. */
+export function trackColumns(tracks) {
+  return {
+    columns: tracks.map((track) => ({ ...track, id: track.letter })),
+    columnOf: (session) =>
+      typeof session?.track === 'string' ? session.track.trim().toUpperCase() : null,
+  };
 }
 
 /**
- * The letter a session runs on, or null where it runs across the width.
+ * The rooms one day uses as grid columns, and the column each session is in.
  *
- * @param {object} session
- * @param {Set<string>} letters the letters the event actually defines
- * @returns {string|null}
+ * A session's recorded place decides its room. The location text is the
+ * organizer's own wording and is never matched against place names
+ * (shared/venue), so a session with only that text gets the column of its
+ * text. Recorded places keep the organizer's order; the rest follow in the
+ * order the day meets them. Two places with one name carry their floors.
+ *
+ * @param {object[]} sessions one day's sessions, calling points included
+ * @param {object|null} eventConfig
+ * @returns {{ columns: Array<{ id: string, name: string }>, columnOf: (session: object) => string|null }}
  */
-function trackOf(session, letters) {
-  const letter = typeof session?.track === 'string' ? session.track.trim().toUpperCase() : '';
-  return letters.has(letter) ? letter : null;
+export function roomColumns(sessions, eventConfig) {
+  const stored = eventConfig?.venue?.places;
+  const places = (Array.isArray(stored) ? stored : []).filter(
+    (place) => typeof place?.id === 'string' && typeof place.name === 'string' && place.name.trim(),
+  );
+  const columnOf = (session) => {
+    if (places.some((place) => place.id === session?.placeId)) return `place:${session.placeId}`;
+    const text = typeof session?.location === 'string' ? session.location.trim() : '';
+    return text ? `text:${text.toLowerCase()}` : null;
+  };
+  const used = new Map();
+  for (const session of sessions) {
+    const id = columnOf(session);
+    if (id && !used.has(id)) used.set(id, session.location?.trim());
+  }
+  const rooms = places.filter((place) => used.has(`place:${place.id}`));
+  const nameOf = (place) => {
+    const name = place.name.trim();
+    const floor = typeof place.floor === 'string' ? place.floor.trim() : '';
+    const shared = rooms.some((other) => other !== place && other.name.trim() === name);
+    return shared && floor ? `${name}, ${floor}` : name;
+  };
+  return {
+    columns: [
+      ...rooms.map((place) => ({ id: `place:${place.id}`, name: nameOf(place) })),
+      ...[...used].filter(([id]) => id.startsWith('text:')).map(([id, name]) => ({ id, name })),
+    ],
+    columnOf,
+  };
+}
+
+/**
+ * The views a day can be read in (#1735). A grid needs a second axis: the
+ * event's tracks, or at least two rooms. It reads the whole day, so searching
+ * or filtering never takes the picked view away. The loading frame draws the
+ * same choices (components/PageShape.jsx), so change both.
+ */
+export function scheduleViewOptions(daySessions, eventConfig, text) {
+  return [
+    { value: 'list', label: text('List', 'Lista') },
+    ...(resolveTracks(eventConfig).length > 0 ? [{ value: 'track', label: text('By track', 'Por tema') }] : []),
+    ...(roomColumns(daySessions, eventConfig).columns.length > 1 ? [{ value: 'room', label: text('By room', 'Por sala') }] : []),
+  ];
+}
+
+/**
+ * The entries a room grid places: a calling point in another room than its
+ * parent stands in its own room at its own time, and names its parent. One
+ * in the same room, or with no room of its own, stays under its parent.
+ *
+ * @param {Array<{ session: object, children: object[] }>} entries
+ * @param {(session: object) => string|null} columnOf from roomColumns
+ * @returns {Array<{ session: object, children: object[], parent?: object }>}
+ */
+export function roomEntries(entries, columnOf) {
+  const elsewhere = (entry) => (child) =>
+    columnOf(child) !== null && columnOf(child) !== columnOf(entry.session);
+  return entries
+    .flatMap((entry) => [
+      { ...entry, children: entry.children.filter((child) => !elsewhere(entry)(child)) },
+      ...entry.children.filter(elsewhere(entry))
+        .map((child) => ({ session: child, children: [], parent: entry.session })),
+    ])
+    .sort((a, b) => String(a.session.startTime ?? '').localeCompare(String(b.session.startTime ?? '')));
 }
 
 /**
@@ -124,24 +173,30 @@ export function withCallingPoints(sessions) {
 }
 
 /**
- * The grid's rows: time down the left, tracks across the head.
+ * The grid's rows: time down the left, tracks or rooms across the head.
  *
  * A row is one start time. A time can produce two rows, and the order is
  * deliberate: anything that spans the width comes first (a plenary is the
- * thing everyone is at), then the tracked columns for that same time. Both
+ * thing everyone is at), then the columns for that same time. Both
  * rows carry the same time in the row header, the way a printed programme
  * repeats the hour beside every entry under it.
  *
  * @param {Array<{ session: object, children: object[] }>} entries
- * @param {Array<{ letter: string, name: string }>} columns
+ * @param {{ columns: Array<{ id: string }>, columnOf: (session: object) => string|null }} axis
+ *   from trackColumns or roomColumns
  * @returns {Array<{
  *   key: string, time: string,
  *   span?: Array<{ session: object, children: object[] }>,
- *   cells?: Array<{ track: string, entries: Array<{ session: object, children: object[] }> }>,
+ *   cells?: Array<{ column: string, entries: Array<{ session: object, children: object[] }> }>,
  * }>}
  */
-export function buildGridRows(entries, columns) {
-  const letters = new Set(columns.map((column) => column.letter));
+export function buildGridRows(entries, { columns, columnOf }) {
+  const ids = new Set(columns.map((column) => column.id));
+  // A session in no column the event defines runs across the width.
+  const placeOf = (entry) => {
+    const id = columnOf(entry.session);
+    return ids.has(id) ? id : null;
+  };
   const rows = [];
   const times = [];
   for (const entry of entries) {
@@ -150,16 +205,16 @@ export function buildGridRows(entries, columns) {
   }
   for (const time of times) {
     const at = entries.filter((entry) => String(entry.session?.startTime ?? '') === time);
-    const span = at.filter((entry) => trackOf(entry.session, letters) === null);
-    const tracked = at.filter((entry) => trackOf(entry.session, letters) !== null);
+    const span = at.filter((entry) => placeOf(entry) === null);
+    const placed = at.filter((entry) => placeOf(entry) !== null);
     if (span.length > 0) rows.push({ key: `${time}-span`, time, span });
-    if (tracked.length > 0) {
+    if (placed.length > 0) {
       rows.push({
-        key: `${time}-tracks`,
+        key: `${time}-columns`,
         time,
         cells: columns.map((column) => ({
-          track: column.letter,
-          entries: tracked.filter((entry) => trackOf(entry.session, letters) === column.letter),
+          column: column.id,
+          entries: placed.filter((entry) => placeOf(entry) === column.id),
         })),
       });
     }

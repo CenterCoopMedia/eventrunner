@@ -10,7 +10,7 @@
 // the accessibility tree twice. That is why the figure below draws the
 // device and states that the picture is empty on screen by design.
 import SchedulePrint from '../../../components/SchedulePrint.jsx';
-import { resolveTracks } from '../../../lib/scheduleGrid.js';
+import { resolveTracks } from '../../../lib/scheduleTracks.js';
 import { quietActionClass } from '../../../components/controlClasses.js';
 import Figure from '../Figure.jsx';
 import SpecimenSection from '../SpecimenSection.jsx';

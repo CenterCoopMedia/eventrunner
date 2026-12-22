@@ -10,3 +10,14 @@ export const mountedProjectId = !IS_DEMO && import.meta.env.BASE_URL !== '/'
 export function eventStorageKey(key) {
   return mountedProjectId ? `eventrunner:project:${mountedProjectId}:${key}` : key;
 }
+
+export const choiceKey = (name) => eventStorageKey(`eventrunner:${name}`);
+
+/** What the reader last chose under a name (lib/browserChoice.js), or null. */
+export function savedChoice(name) {
+  try {
+    return globalThis.localStorage.getItem(choiceKey(name));
+  } catch {
+    return null;
+  }
+}

@@ -1115,6 +1115,17 @@
     table-layout: fixed;
     line-height: var(--schedule-row-leading);
   }
+  /* A column wide enough to read a title in. Past that the grid scrolls
+     inside its own region. The track grid on a wide page keeps fitting its
+     columns to the page. */
+  .schedule-grid--rooms {
+    min-inline-size: calc(var(--schedule-time-width) + var(--schedule-columns) * 12rem);
+  }
+  @media (max-width: 63.99rem) {
+    .schedule-grid {
+      min-inline-size: calc(var(--schedule-time-width) + var(--schedule-columns) * 12rem);
+    }
+  }
   .schedule-grid__corner,
   .schedule-grid__time {
     inline-size: var(--schedule-time-width);
@@ -1124,6 +1135,11 @@
     vertical-align: baseline;
     color: rgb(var(--color-text-secondary-rgb));
     font-weight: var(--weight-regular);
+    /* The time stays beside its row while a wide grid scrolls sideways. */
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background-color: rgb(var(--color-surface-rgb));
   }
   .schedule-grid__head {
     padding-block: var(--schedule-cell-pad-block);
@@ -1141,6 +1157,10 @@
   }
   .schedule-grid__time {
     border-block-start: var(--rule-hairline-width) solid rgb(var(--schedule-grid-rgb));
+  }
+  .schedule-grid__entry {
+    hyphens: auto;
+    overflow-wrap: anywhere;
   }
   .schedule-grid__entry + .schedule-grid__entry {
     margin-block-start: var(--space-md);
