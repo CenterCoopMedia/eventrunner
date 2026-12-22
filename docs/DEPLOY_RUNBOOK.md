@@ -437,17 +437,18 @@ Before each Functions deploy, the script reads the complete Functions inventory 
 unreachable region. A failed or partial inventory stops the deploy.
 
 **Case 1: First deployment.** When a bootstrap inventory reports no Functions, the script discovers
-all local Functions before any deployment. It creates explicit groups of at most 50 regional
-Functions, with a 105-second wait after each completed group before the next starts. A Function in
-two regions counts as two creates. This stays below Google's write quotas: 60 per 60 seconds per
-region for second-generation Functions, and 80 per 100 seconds per project for first-generation
-Functions. See [Google's Functions quotas](https://docs.cloud.google.com/functions/quotas).
+all local Functions before any deployment. It creates them in the same batches of 10 as every
+other deploy (see **Batches** above), each after the one before is ready. The write pacing alone
+stays below Google's write quotas: 60 per 60 seconds per region for second-generation Functions,
+and 80 per 100 seconds per project for first-generation Functions. See
+[Google's Functions quotas](https://docs.cloud.google.com/functions/quotas).
 
-Each group uses `--force` with explicit selectors to accept initial retry and cleanup policies.
-The script rejects selectors that reach other local Functions. Before a later group, it reads the
-complete inventory again and stops if any target already exists. It does not repeat a full deploy
-after the groups; it verifies the complete inventory instead. A failed group enters the recovery
-below when every cause is transient. Any other failed group or inventory check stops the run.
+Each initial batch uses `--force` with explicit selectors to accept initial retry and cleanup
+policies. The script rejects selectors that reach other local Functions. Before a later batch, it
+reads the complete inventory again and stops if any target already exists. It does not repeat a
+full deploy after the batches; it verifies the complete inventory instead. A failed batch enters
+the recovery below when every cause is transient. Any other failed batch or inventory check stops
+the run.
 
 Initial `--force` also accepts Firebase CLI's default Artifact Registry cleanup policy: Container
 images older than one day are deleted. This is build-artifact retention only; it does not change
@@ -526,7 +527,7 @@ prints one line for each at the end of the step's log. It recovers only these ca
 A quota failure waits 105 seconds. A new-project failure waits 2 minutes, then 4, then 8 minutes
 for each later wait. The helper then reads a fresh complete inventory and deploys only the
 unfinished Functions: the failed ones and any that are absent. Those deploys use explicit selectors
-in groups of at most 50 writes, without `--force`; new retry handlers among them go through the
+in batches of 10, without `--force`; new retry handlers among them go through the
 Case 2 check first. Recovery stops when another wait would end more than 30 minutes after the first
 failure. In the audit for #1807, the longest recovery that Actions history shows took 8 minutes.
 See [Google's quota limits](https://docs.cloud.google.com/functions/quotas).
@@ -1528,6 +1529,8 @@ The client console ([ADR 0007](adr/0007-client-console-self-serve-onboarding.md)
 ### 11.2 Deploy
 
 Dispatch `.github/workflows/deploy-console.yml` from `main`. It runs in the GitHub Environment `console`, which is limited to `main`, and signs in with Workload Identity Federation as the console's deploy service account. The provider's condition names this workflow and that Environment, so no other workflow can use it.
+
+It deploys Firestore rules and indexes, then the functions with `scripts/deploy-functions.cjs` from `console/` in the same batches of 10 as a client site, then hosting, whose rewrites name the functions.
 
 | Environment variable | Holds |
 |---|---|

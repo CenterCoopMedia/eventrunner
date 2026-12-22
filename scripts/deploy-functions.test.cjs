@@ -23,6 +23,7 @@ const {
   planNewRetryFunctions,
   createDeployRunner,
 } = require('./deploy-functions.cjs');
+const { WRITE_INTERVAL_MS } = require('./lib/google-fetch.cjs');
 
 const PROJECT = 'demo-project';
 const REGION = 'us-central1';
@@ -88,6 +89,7 @@ async function runDeploy({
   completeInventory = [],
   localFunctions = [],
   discover,
+  readConfig,
   status = () => 0,
   debugLog = () => undefined,
   inventoryReads,
@@ -132,6 +134,7 @@ async function runDeploy({
     },
     wait: async (milliseconds) => { waits.push(milliseconds); clock += milliseconds; },
     now: () => clock,
+    ...(readConfig ? { readConfig } : {}),
   });
   return { calls, code, messages, errors, waits, discoveredAfter, inventoryRead };
 }
@@ -514,6 +517,7 @@ test('a fresh deploy stays within every rolling v1 and v2 write-quota window', a
     wait: async (milliseconds) => { clock += milliseconds; },
     run: async (args) => {
       calls.push(args);
+      assert.ok(args[args.indexOf('--only') + 1].split(',').length <= 10);
       const { regionalChangesets: plan } = await createDeploymentPlan({
         wantBackend: backendOf(desired), haveBackend: backendOf(inventory), codebase: 'default',
         filters: getEndpointFilters({ only: args[args.indexOf('--only') + 1] }, config), deleteAll: false,
@@ -521,7 +525,9 @@ test('a fresh deploy stays within every rolling v1 and v2 write-quota window', a
       for (const change of Object.values(plan)) {
         assert.deepEqual(change.endpointsToDelete, []);
         assert.deepEqual(change.endpointsToUpdate, [], 'initial batches must not redeploy previous batches');
-        for (const fn of change.endpointsToCreate) writes.push({ ...fn, at: clock });
+        // google-fetch starts each write WRITE_INTERVAL_MS after the one
+        // before, and the runner keeps that gap between children.
+        for (const fn of change.endpointsToCreate) { writes.push({ ...fn, at: clock }); clock += WRITE_INTERVAL_MS; }
         inventory = [...inventory, ...change.endpointsToCreate];
       }
       return { status: 0 };
@@ -554,7 +560,7 @@ test('the complete initial plan rejects unknown regions and selector expansion b
   }
 });
 
-test('a paced initial deploy recovers a missing create through a later unforced deploy', async () => {
+test('an initial deploy recovers a missing create through a later unforced deploy', async () => {
   const config = [{ codebase: 'default', source: 'functions' }];
   const localFunctions = Array.from({ length: 51 }, (_, index) => local(`handler${String(index).padStart(3, '0')}`, false));
   const desired = localFunctions.map((fn) => ({
@@ -591,21 +597,21 @@ test('a paced initial deploy recovers a missing create through a later unforced 
   assert.equal(code, 0);
   assert.equal(inventory.length, 51);
   assert.equal(new Set(inventory.map((fn) => fn.id)).size, 51);
-  assert.equal(calls.length, 3);
-  assert.ok(calls[0].args.includes('--force'));
-  assert.ok(calls[1].args.includes('--force'));
-  assert.deepEqual(calls[2].args, SCOPED_DEPLOY('handler000'));
+  // Six forced batches of at most 10 creates, then one recovery of the missing create.
+  assert.equal(calls.length, 7);
+  assert.ok(calls.slice(0, 6).every((call) => call.args.includes('--force')));
+  assert.deepEqual(calls[6].args, SCOPED_DEPLOY('handler000'));
   assertNoBareForce(calls);
-  assert.deepEqual(waits, [105_000, 105_000]);
+  assert.deepEqual(waits, [105_000]);
 });
 
-test('later forced initial groups stop on an unknown inventory or an already deployed target', async () => {
-  const localFunctions = Array.from({ length: 51 }, (_, index) => local(`handler${String(index).padStart(3, '0')}`, false));
-  for (const deployedInventory of [new Error('unreachable'), [deployed('handler050')]]) {
+test('later forced initial batches stop on an unknown inventory or an already deployed target', async () => {
+  const localFunctions = Array.from({ length: 11 }, (_, index) => local(`handler${String(index).padStart(3, '0')}`, false));
+  for (const deployedInventory of [new Error('unreachable'), [deployed('handler010')]]) {
     const { code, calls, waits } = await runDeploy({ bootstrap: true, localFunctions, deployedInventory });
     assert.equal(code, 1);
     assert.equal(calls.length, 1);
-    assert.deepEqual(waits, [105_000]);
+    assert.deepEqual(waits, []);
     assertNoBareForce(calls);
   }
 });
@@ -1445,4 +1451,40 @@ test('a deployed function that left the code stops an ordinary deploy before any
   assert.equal(errors.length, 1);
   assert.match(errors[0], /^deploy-functions: 1 deployed function\(s\) are no longer in the code: retiredHttp\(us-central1\)\. /);
   assert.match(errors[0], /Delete them on this project first \(issue 1863\); nothing else was deployed\.$/);
+});
+
+test('a removed export stops the deploy before the forced retry-policy deploy', async () => {
+  const { calls, code } = await runDeploy({
+    bootstrap: false,
+    completeInventory: [deployed('existingHttp'), deployed('retiredHttp')],
+    localFunctions: [local('existingHttp', false), local('newRetry', true)],
+  });
+  assert.equal(code, 1);
+  assert.deepEqual(calls, []);
+});
+
+test('the Console codebase deploys in the same batches and checks removed exports in its own codebase', async () => {
+  const readConfig = () => [{ codebase: 'console', source: 'functions' }];
+  const consoleDeployed = (id) => ({ ...deployed(id), codebase: 'console' });
+  const ok = await runDeploy({
+    bootstrap: false, readConfig,
+    completeInventory: [consoleDeployed('listOrganizations'), deployed('outsideCodebase')],
+    localFunctions: [local('listOrganizations', false)],
+  });
+  assert.equal(ok.code, 0, ok.errors.join('\n'));
+  assert.deepEqual(ok.calls.map((call) => call.args), [SCOPED_DEPLOY('listOrganizations')]);
+  const removed = await runDeploy({
+    bootstrap: false, readConfig,
+    completeInventory: [consoleDeployed('listOrganizations'), consoleDeployed('retiredConsole')],
+    localFunctions: [local('listOrganizations', false)],
+  });
+  assert.equal(removed.code, 1);
+  assert.deepEqual(removed.calls, []);
+  assert.match(removed.errors[0], /retiredConsole\(us-central1\)/);
+});
+
+test('the Console firebase.json is a single codebase this script accepts', () => {
+  const { readFunctionsConfig } = require('./deploy-functions.cjs');
+  const [codebase] = readFunctionsConfig(path.join(__dirname, '..', 'console'));
+  assert.equal(codebase.codebase, 'console');
 });
