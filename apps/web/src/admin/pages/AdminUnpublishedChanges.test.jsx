@@ -13,8 +13,8 @@ import { MemoryRouter } from 'react-router';
 // editors land one branch at a time, so the tests that need an unlinked row
 // take one editor off the docket here rather than naming one that is absent.
 const unowned = vi.hoisted(() => new Set());
-const launch = vi.hoisted(() => ({ comingSoon: false }));
-vi.mock('../../lib/launchSource.js', () => ({ snapshotComingSoon: () => false, useComingSoon: () => launch.comingSoon }));
+const launch = vi.hoisted(() => ({ comingSoon: false, updatedAt: null }));
+vi.mock('../../lib/launchSource.js', () => ({ snapshotComingSoon: () => false, useLaunchState: () => ({ ...launch }) }));
 vi.mock('../AdminLayout.jsx', async (importOriginal) => {
   const actual = await importOriginal();
   return {
@@ -230,6 +230,7 @@ beforeEach(() => {
   markTourDone('admin-1');
   unowned.clear();
   launch.comingSoon = false;
+  launch.updatedAt = null;
   adminSubscriptions.clear();
   drafts.clear();
   runs.recent = null;
@@ -694,6 +695,21 @@ describe('the Unpublished changes page', () => {
     expect(bodyOf(0)).toEqual(expect.objectContaining({ comingSoon: false }));
     expect(await within(main()).findByText('The site is open. Visitors now see the full site.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('sends the launch state the question was asked about, and shows the refusal when it changed since', async () => {
+    launch.comingSoon = true;
+    launch.updatedAt = 1000;
+    await renderAt('/admin/unpublished');
+    pushDrafts();
+    fireEvent.click(await within(main()).findByRole('button', { name: 'Open the site' }));
+    launch.updatedAt = 2000;
+    const message = 'Someone changed this since you opened it, so nothing was changed. Visitors see the coming-soon page now. Go back, then try again.';
+    fetch.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: { code: 'stale-confirmation', message } }) });
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open the site' }));
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+    expect(bodyOf(0)).toEqual(expect.objectContaining({ comingSoon: false, expectedUpdatedAt: 1000 }));
   });
 
   it('puts the coming-soon page back only after the confirmation', async () => {

@@ -10,10 +10,7 @@ const { makeFakeDb: makeBareFakeDb } = require('../cms/firestoreFake.cjs');
 // file builds carries the document the file's getConfig describes.
 const BOOTSTRAP_DOC = { adminEmails: ['admin@example.com'], staffEmails: ['staff@example.com'] };
 const makeFakeDb = (seed = {}) => makeBareFakeDb({ 'config/bootstrap': BOOTSTRAP_DOC, ...seed });
-const {
-  createApproveUserHandler,
-  createRevokeUserHandler,
-} = require('./approval.cjs');
+const approval = require('./approval.cjs');
 
 const QUIET = { warn() {}, error() {}, info() {} };
 const T0 = new Date('2026-08-20T10:00:00.000Z');
@@ -57,6 +54,14 @@ function seeded(overrides = {}) {
   });
 }
 
+/** A handler, called from an up-to-date list unless the body says what the list showed. */
+const fromCurrentList = (create) => (deps) => (request, res) => {
+  const stored = deps.db.read('users', 'uid-ada');
+  const expected = { registrationStatus: stored?.registrationStatus ?? null, approvalSource: stored?.approvalSource ?? null };
+  return create(deps)({ ...request, body: { expected, ...request.body } }, res);
+};
+const createApproveUserHandler = fromCurrentList(approval.createApproveUserHandler);
+const createRevokeUserHandler = fromCurrentList(approval.createRevokeUserHandler);
 const approve = (db) => createApproveUserHandler({ db, auth, getConfig, now: () => T0, log: QUIET });
 const revoke = (db) => createRevokeUserHandler({ db, auth, getConfig, now: () => T0, log: QUIET });
 
@@ -373,4 +378,23 @@ test('an account without an email address is approved and sent nothing', async (
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.emailed, false);
   assert.equal(sent.length, 0);
+});
+
+test('a decision made from a list that showed another status changes nothing and names the status now', async () => {
+  const db = seeded({ registrationStatus: 'revoked', approvalSource: null });
+  const old = makeRes();
+  await approve(db)(req('admin', { uid: 'uid-ada', expected: { registrationStatus: 'pending', approvalSource: null } }), old);
+  assert.equal(old.statusCode, 409);
+  assert.equal(old.body.error.message, 'Someone changed this since you opened it, so nothing was changed. This person’s access is revoked now.');
+  const unsaid = makeRes();
+  await approve(db)(req('admin', { uid: 'uid-ada', expected: undefined }), unsaid);
+  assert.equal(unsaid.statusCode, 409);
+  assert.equal(db.read('users', 'uid-ada').registrationStatus, 'revoked');
+  assert.deepEqual(adminLogs(db), []);
+
+  const bought = seeded({ registrationStatus: 'approved', approvalSource: 'ticket' });
+  const revokeOld = makeRes();
+  await revoke(bought)(req('admin', { uid: 'uid-ada', expected: { registrationStatus: 'approved', approvalSource: 'admin' } }), revokeOld);
+  assert.equal(revokeOld.statusCode, 409);
+  assert.match(revokeOld.body.error.message, /approved through a ticket now/);
 });

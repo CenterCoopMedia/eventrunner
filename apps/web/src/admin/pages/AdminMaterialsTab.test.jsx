@@ -480,7 +480,7 @@ describe('AdminMaterialsTab: coverage', () => {
     });
     fireEvent.click(within(rowOf('Handout.pdf')).getByRole('button', { name: 'Approve' }));
     expect(await screen.findByText('Every session with a speaker has at least one material.')).toBeInTheDocument();
-    expect(callsTo('setMaterialReviewStatus')[0].body).toEqual({ materialId: 'm3', reviewStatus: 'approved' });
+    expect(callsTo('setMaterialReviewStatus')[0].body).toEqual({ materialId: 'm3', reviewStatus: 'approved', expected: { filename: 'Handout.pdf', url: null, reviewStatus: 'rejected' } });
     expect(screen.queryByRole('region', { name: 'Speakers with no materials' })).toBeNull();
   });
 
@@ -671,7 +671,7 @@ describe('AdminMaterialsTab: row actions', () => {
     });
     fireEvent.click(within(rowOf('Slides.pdf')).getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(within(rowOf('Slides.pdf')).getByText('Approved')).toBeInTheDocument());
-    expect(callsTo('setMaterialReviewStatus')[0].body).toEqual({ materialId: 'm1', reviewStatus: 'approved' });
+    expect(callsTo('setMaterialReviewStatus')[0].body).toEqual({ materialId: 'm1', reviewStatus: 'approved', expected: { filename: 'Slides.pdf', url: null, reviewStatus: 'pending' } });
   });
 
   it('shows a saved review and a delete even when the list then fails to load', async () => {

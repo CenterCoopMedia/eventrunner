@@ -77,12 +77,17 @@ test('pending-only status is held while its former granular rights settle to emp
   assert.equal((await recompute(db)).action, 'held');
 });
 
+const statusOf = (db) => {
+  const { registrationStatus = null, approvalSource = null } = db.read('users', 'holder');
+  return { registrationStatus, approvalSource };
+};
+
 test('claim/refund, new matching tickets, class changes and admin revocation retry the same transaction', async () => {
   for (const [change, expected] of [
     [async (db) => db.collection('tickets').doc('day').set({ status: 'refunded' }, { merge: true }), []],
     [async (db) => db.collection('tickets').doc('day').set({ ticketClassId: 'workshop-pass' }, { merge: true }), ['workshop']],
     [async (db) => db.collection('tickets').doc('added').set(ticket('added', 'workshop-pass')), ['day', 'workshop']],
-    [async (db) => applyRevokeUser({ db, uid: 'holder' }), []],
+    [async (db) => applyRevokeUser({ db, uid: 'holder', seen: statusOf(db) }), []],
   ]) {
     const db = seed({ 'tickets/day': ticket('day', 'day-pass') });
     db.beforeCommit = () => change(db);
@@ -100,7 +105,7 @@ test('explicit approval survives refunds; explicit revocation clears the cache a
   assert.deepEqual(grant(db).classIds, []);
   await db.collection('tickets').doc('day').set({ status: 'valid' }, { merge: true });
   await recompute(db);
-  await applyRevokeUser({ db, uid: 'holder' });
+  await applyRevokeUser({ db, uid: 'holder', seen: statusOf(db) });
   assert.equal(grant(db), undefined);
   await recompute(db);
   assert.deepEqual(grant(db).classIds, []);
@@ -215,7 +220,7 @@ test('real free and comp persistence contributes only the selected Stripe classe
   ] } });
   const free = await checkout(deps);
   const comp = await createCompOrder({ ...deps, actorUid: 'organizer', ticketTypeId: 'student', attendees: [PERSON],
-    requestId: 'resource-comp-request-001', reason: 'Synthetic comp' });
+    requestId: 'resource-comp-request-001', reason: 'Synthetic comp', expectedRevision: db.read('ticket_catalog', 'current').revision });
   assert.equal(free.statusCode, 200);
   const stripePolicy = { ...policy(), provider: 'stripe', eventId: deps.provider.externalEventId };
   const env = { EVENT_TICKETING_PROVIDER: 'stripe', EVENT_TICKETING_EVENT_ID: stripePolicy.eventId };

@@ -138,7 +138,7 @@ test.describe.serial('speaker session materials', () => {
     const adminToken = await adminIdToken();
     const reviewed = await callFunction(
       'setMaterialReviewStatus',
-      { materialId: link.id, reviewStatus: 'approved' },
+      { materialId: link.id, reviewStatus: 'approved', expected: { filename: link.filename, url: link.url, reviewStatus: 'pending' } },
       adminToken,
     );
     expect(reviewed.status).toBe(200);

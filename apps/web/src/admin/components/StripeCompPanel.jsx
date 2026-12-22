@@ -58,7 +58,7 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
         setError('Upload a CSV, correct every row error, and provide a reason before reviewing.');
         return;
       }
-      setConfirmation({ action: 'issueCompCsv', rows: upload.rows, reason: reason.trim(), confirmed: true });
+      setConfirmation({ action: 'issueCompCsv', expectedRevision: catalog?.revision, rows: upload.rows, reason: reason.trim(), confirmed: true });
       return;
     }
     const assignments = attendees.map(normalizeAttendee);
@@ -66,7 +66,7 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
       setError('Choose a ticket type, enter each attendee’s name and email, and provide a reason within the per-order limit.');
       return;
     }
-    setConfirmation({ action: 'issueComp', ticketTypeId, attendees: assignments, requestId: newTicketingRequestId(), reason: reason.trim(), confirmed: true });
+    setConfirmation({ action: 'issueComp', expectedRevision: catalog?.revision, ticketTypeId, attendees: assignments, requestId: newTicketingRequestId(), reason: reason.trim(), confirmed: true });
   }
 
   async function issue() {
@@ -82,15 +82,18 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
       setReason('');
       setNotice(`${result.tickets?.length || confirmation.attendees.length} complimentary tickets issued. No money was collected.`);
       onComplete(result.order?.orderId || result.order?.id);
-    } catch (err) { setError(plannerMessage(err.message)); }
-    finally { busyRef.current = false; setBusy(false); }
+    } catch (err) {
+      setError(plannerMessage(err.message));
+      // Read the ticket types again, so the next review uses them.
+      if (err.code === 'stale-confirmation') onComplete();
+    } finally { busyRef.current = false; setBusy(false); }
   }
 
   // Batches go one at a time. A failed request stops the run, and the server
   // may have issued some rows of that batch before its response was lost.
   // Every row is safe to send again: the server reports issued rows as
   // already issued.
-  async function issueCsv({ rows, reason: batchReason }) {
+  async function issueCsv({ rows, reason: batchReason, expectedRevision }) {
     const results = [];
     let stopped = '';
     const batches = Math.ceil(rows.length / COMP_CSV_BATCH);
@@ -98,7 +101,7 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
       setProgress(`Issuing batch ${index + 1} of ${batches}…`);
       const batch = rows.slice(index * COMP_CSV_BATCH, (index + 1) * COMP_CSV_BATCH);
       try {
-        const response = await call('ticketingCommerceAdmin', { action: 'issueCompCsv', rows: batch, reason: batchReason, confirmed: true });
+        const response = await call('ticketingCommerceAdmin', { action: 'issueCompCsv', rows: batch, reason: batchReason, expectedRevision, confirmed: true });
         results.push(...(response.results || []));
       } catch (err) {
         stopped = plannerMessage(err.message);

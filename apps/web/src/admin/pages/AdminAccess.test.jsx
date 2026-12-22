@@ -183,7 +183,7 @@ describe('AdminAccess', () => {
 
     fireEvent.click(within(surface).getByRole('button', { name: 'Grant staff access' }));
     await waitFor(() => {
-      expect(callMock).toHaveBeenCalledWith('setAdminAccess', { email: 'new.desk@example.org', tier: 'staff' });
+      expect(callMock).toHaveBeenCalledWith('setAdminAccess', { email: 'new.desk@example.org', tier: 'staff', expected: { tier: null, expiresAt: null } });
     });
     // The list reloads and the result is stated in place; the toast repeats
     // it without announcing it a second time.
@@ -254,7 +254,7 @@ describe('AdminAccess', () => {
     expect(screen.getByRole('button', { name: 'Grant access' })).toBeDisabled();
     fireEvent.click(confirm);
     expect(setCalls()).toHaveLength(1);
-    expect(setCalls()[0][1]).toEqual({ email: 'first@example.org', tier: 'staff' });
+    expect(setCalls()[0][1]).toEqual({ email: 'first@example.org', tier: 'staff', expected: { tier: null, expiresAt: null } });
 
     await act(async () => { finish({ ok: true, changed: true, previousTier: null, tier: 'staff' }); });
     await screen.findByText('Staff access granted to first@example.org.');
@@ -286,7 +286,7 @@ describe('AdminAccess', () => {
     expect(document.activeElement).toBe(surface);
     fireEvent.click(within(surface).getByRole('button', { name: 'Change to operator' }));
     await waitFor(() => {
-      expect(callMock).toHaveBeenCalledWith('setAdminAccess', { email: 'desk@example.org', tier: 'operator' });
+      expect(callMock).toHaveBeenCalledWith('setAdminAccess', { email: 'desk@example.org', tier: 'operator', expected: { tier: 'staff', expiresAt: null } });
     });
     expect(await screen.findByText('desk@example.org is now operator.')).toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).toBe(trigger));
@@ -301,7 +301,7 @@ describe('AdminAccess', () => {
     // The confirm button repeats the consequence, never "Yes".
     fireEvent.click(within(surface).getByRole('button', { name: 'Remove access' }));
     await waitFor(() => {
-      expect(callMock).toHaveBeenCalledWith('setAdminAccess', { email: 'desk@example.org', tier: 'none' });
+      expect(callMock).toHaveBeenCalledWith('setAdminAccess', { email: 'desk@example.org', tier: 'none', expected: { tier: 'staff', expiresAt: null } });
     });
     expect(await screen.findByText('Access removed for desk@example.org.')).toBeInTheDocument();
   });
@@ -657,7 +657,7 @@ describe('staff access with an end time', () => {
 
     fireEvent.click(within(surface).getByRole('button', { name: 'Grant staff access' }));
     await waitFor(() => {
-      expect(callMock).toHaveBeenCalledWith('setAdminAccess', { email: 'demo@example.org', tier: 'staff', expiresAt: ends.toISOString() });
+      expect(callMock).toHaveBeenCalledWith('setAdminAccess', { email: 'demo@example.org', tier: 'staff', expected: { tier: null, expiresAt: null }, expiresAt: ends.toISOString() });
     });
   });
 
@@ -688,7 +688,7 @@ describe('staff access with an end time', () => {
       fireEvent.click(within(surface).getByRole('button', { name: 'Grant staff access' }));
       // 9:00 AM Pacific Daylight Time is 16:00 UTC, whatever zone the browser is in.
       await waitFor(() => {
-        expect(callMock).toHaveBeenCalledWith('setAdminAccess', { email: 'demo@example.org', tier: 'staff', expiresAt: '2026-10-23T16:00:00.000Z' });
+        expect(callMock).toHaveBeenCalledWith('setAdminAccess', { email: 'demo@example.org', tier: 'staff', expected: { tier: null, expiresAt: null }, expiresAt: '2026-10-23T16:00:00.000Z' });
       });
     } finally {
       vi.useRealTimers();
@@ -723,7 +723,7 @@ describe('staff access with an end time', () => {
     const surface = screen.getByRole('region', { name: 'Change when access ends for demo@example.org' });
     expect(surface.textContent).toContain('demo@example.org keeps staff access with no end time.');
     fireEvent.click(within(surface).getByRole('button', { name: 'Remove the end time' }));
-    await waitFor(() => expect(callMock).toHaveBeenCalledWith('setAdminAccess', { email: 'demo@example.org', tier: 'staff' }));
+    await waitFor(() => expect(callMock).toHaveBeenCalledWith('setAdminAccess', { email: 'demo@example.org', tier: 'staff', expected: { tier: 'staff', expiresAt: ENDS } }));
   });
 
   it('the same tier and the same end time again is said in place and asks nothing', async () => {

@@ -27,6 +27,15 @@ test.describe.serial('admin tiers and the Access page', () => {
   let operatorToken;
   let staffToken;
 
+  /** setAdminAccess as an up-to-date Access page sends it. */
+  async function setAccess(body, token) {
+    const stored = (await bootstrapRef().get()).data();
+    const email = body.email.toLowerCase();
+    const tier = stored.adminEmails.includes(email) ? 'operator' : (stored.staffEmails ?? []).includes(email) ? 'staff' : null;
+    const expiresAt = (tier === 'staff' && stored.staffExpiry?.[email]?.toDate().toISOString()) || null;
+    return callFunction('setAdminAccess', { expected: { tier, expiresAt }, ...body }, token);
+  }
+
   test.beforeAll(async () => {
     seededBootstrap = (await bootstrapRef().get()).data();
     seededEvent = (await adminDb().doc('config/event').get()).data();
@@ -50,7 +59,7 @@ test.describe.serial('admin tiers and the Access page', () => {
   test('an operator grants staff access; the address is lowercased and the change is recorded', async () => {
     const before = (await adminDb().collection('admin_logs').where('action', '==', 'setAdminAccess').get()).size;
 
-    const granted = await callFunction('setAdminAccess', { email: STAFF_ADDRESS_AS_TYPED, tier: 'staff' }, operatorToken);
+    const granted = await setAccess({ email: STAFF_ADDRESS_AS_TYPED, tier: 'staff' }, operatorToken);
     expect(granted.status, JSON.stringify(granted.body)).toBe(200);
     expect(granted.body).toMatchObject({ ok: true, email: STAFF_EMAIL, tier: 'staff', previousTier: null, changed: true });
 
@@ -167,7 +176,7 @@ test.describe.serial('admin tiers and the Access page', () => {
     // Leave the seeded operator as the only one, through the endpoint.
     const others = seededBootstrap.adminEmails.filter((email) => email !== ADMIN_EMAIL);
     for (const email of others) {
-      const removed = await callFunction('setAdminAccess', { email, tier: 'none' }, operatorToken);
+      const removed = await setAccess({ email, tier: 'none' }, operatorToken);
       expect(removed.status, JSON.stringify(removed.body)).toBe(200);
     }
     const onlyOne = await callFunction('listAdminAccess', {}, operatorToken);
@@ -176,27 +185,27 @@ test.describe.serial('admin tiers and the Access page', () => {
     ]);
 
     for (const tier of ['none', 'staff']) {
-      const refused = await callFunction('setAdminAccess', { email: ADMIN_EMAIL, tier }, operatorToken);
+      const refused = await setAccess({ email: ADMIN_EMAIL, tier }, operatorToken);
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe('last-operator');
     }
     expect((await bootstrapRef().get()).data().adminEmails).toContain(ADMIN_EMAIL);
 
     // Grant a second operator, and the first may step down.
-    const second = await callFunction('setAdminAccess', { email: STAFF_EMAIL, tier: 'operator' }, operatorToken);
+    const second = await setAccess({ email: STAFF_EMAIL, tier: 'operator' }, operatorToken);
     expect(second.status).toBe(200);
     expect(second.body.previousTier).toBe('staff');
-    const stepDown = await callFunction('setAdminAccess', { email: ADMIN_EMAIL, tier: 'staff' }, operatorToken);
+    const stepDown = await setAccess({ email: ADMIN_EMAIL, tier: 'staff' }, operatorToken);
     expect(stepDown.status).toBe(200);
     // The demoted caller is now refused the page they were just on.
     const refusedNow = await callFunction('listAdminAccess', {}, operatorToken);
     expect(refusedNow.status).toBe(403);
 
     // Restore: the promoted staff account puts the seeded operator back.
-    const restore = await callFunction('setAdminAccess', { email: ADMIN_EMAIL, tier: 'operator' }, staffToken);
+    const restore = await setAccess({ email: ADMIN_EMAIL, tier: 'operator' }, staffToken);
     expect(restore.status).toBe(200);
     for (const email of others) {
-      const back = await callFunction('setAdminAccess', { email, tier: 'operator' }, operatorToken);
+      const back = await setAccess({ email, tier: 'operator' }, operatorToken);
       expect(back.status).toBe(200);
     }
   });
@@ -214,9 +223,9 @@ test.describe.serial('admin tiers and the Access page', () => {
     const shortToken = await idTokenFor(await ensureUser(SHORT_EMAIL));
 
     // Operator access never ends, and an end time must be in the future.
-    const operatorEnd = await callFunction('setAdminAccess', { email: SHORT_EMAIL, tier: 'operator', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }, operatorToken);
+    const operatorEnd = await setAccess({ email: SHORT_EMAIL, tier: 'operator', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }, operatorToken);
     expect(operatorEnd.status).toBe(400);
-    const pastEnd = await callFunction('setAdminAccess', { email: SHORT_EMAIL, tier: 'staff', expiresAt: new Date(Date.now() - 1000).toISOString() }, operatorToken);
+    const pastEnd = await setAccess({ email: SHORT_EMAIL, tier: 'staff', expiresAt: new Date(Date.now() - 1000).toISOString() }, operatorToken);
     expect(pastEnd.status).toBe(400);
     expect((await bootstrapRef().get()).data().staffEmails ?? []).not.toContain(SHORT_EMAIL);
 
@@ -254,7 +263,7 @@ test.describe.serial('admin tiers and the Access page', () => {
 
     // The short one, through the endpoint, ends in a few seconds.
     const shortEnd = new Date(Date.now() + 25_000);
-    const granted = await callFunction('setAdminAccess', { email: SHORT_EMAIL, tier: 'staff', expiresAt: shortEnd.toISOString() }, operatorToken);
+    const granted = await setAccess({ email: SHORT_EMAIL, tier: 'staff', expiresAt: shortEnd.toISOString() }, operatorToken);
     expect(granted.status, JSON.stringify(granted.body)).toBe(200);
     expect(granted.body).toMatchObject({ tier: 'staff', previousTier: null, changed: true, expiresAt: shortEnd.toISOString(), previousExpiresAt: null });
     const row = (await adminDb().collection('admin_logs').where('action', '==', 'setAdminAccess').get())
@@ -297,11 +306,11 @@ test.describe.serial('admin tiers and the Access page', () => {
     await operatorContext.close();
 
     // Renewing the ended grant brings it back; removing both cleans up.
-    const renewed = await callFunction('setAdminAccess', { email: SHORT_EMAIL, tier: 'staff', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }, operatorToken);
+    const renewed = await setAccess({ email: SHORT_EMAIL, tier: 'staff', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }, operatorToken);
     expect(renewed.status).toBe(200);
     expect((await callFunction('cmsGetVersionHistory', { docPath: 'cmsContent/hero__title' }, shortToken)).status).toBe(200);
     for (const email of [SHORT_EMAIL, LONG_EMAIL]) {
-      const removed = await callFunction('setAdminAccess', { email, tier: 'none' }, operatorToken);
+      const removed = await setAccess({ email, tier: 'none' }, operatorToken);
       expect(removed.status).toBe(200);
     }
     expect((await callFunction('cmsGetVersionHistory', { docPath: 'cmsContent/hero__title' }, shortToken)).status).toBe(403);
@@ -309,7 +318,7 @@ test.describe.serial('admin tiers and the Access page', () => {
   });
 
   test('revoking access removes the account at once', async () => {
-    const revoked = await callFunction('setAdminAccess', { email: STAFF_EMAIL, tier: 'none' }, operatorToken);
+    const revoked = await setAccess({ email: STAFF_EMAIL, tier: 'none' }, operatorToken);
     expect(revoked.status).toBe(200);
     expect(revoked.body).toMatchObject({ tier: null, previousTier: 'operator', changed: true });
 

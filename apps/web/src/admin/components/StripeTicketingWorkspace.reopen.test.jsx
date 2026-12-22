@@ -91,3 +91,22 @@ describe('catalog editor after a sales change', () => {
     expect(screen.queryByText(CHANGED)).not.toBeInTheDocument();
   });
 });
+
+it('sends the revision the question was asked about, and shows the refusal with the page read again', async () => {
+  const message = 'Someone changed this since you opened it, so nothing was changed. Ticket sales are paused now. Go back and check the ticket settings, then try again.';
+  const answer = call.getMockImplementation();
+  call.mockImplementation(async (name, body) => {
+    if (body.action === 'pauseSales') throw Object.assign(new Error(message), { status: 409, code: 'stale-confirmation' });
+    return answer(name, body);
+  });
+  render(<StripeTicketingWorkspace call={call} />);
+  await screen.findByRole('heading', { name: 'Stripe sales' });
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen sales' }));
+  const dialog = screen.getByRole('dialog', { name: 'Reopen new ticket sales?' });
+  fireEvent.change(within(dialog).getByLabelText(/Reason for changing sales/), { target: { value: 'Launch approved.' } });
+  const reads = call.mock.calls.filter(([, body]) => body.action === 'catalog').length;
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Reopen new sales' }));
+  expect(await within(dialog).findByText(message)).toBeInTheDocument();
+  expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', { action: 'pauseSales', paused: false, expectedRevision: 1, reason: 'Launch approved.' });
+  await waitFor(() => expect(call.mock.calls.filter(([, body]) => body.action === 'catalog').length).toBeGreaterThan(reads));
+});
