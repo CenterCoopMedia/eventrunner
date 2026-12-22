@@ -180,6 +180,7 @@ describe('browser save import in Spanish', () => {
   it.each([
     [{ code: 'ticket-resource', status: 403 }, 'Tu entrada no incluye algunas sesiones guardadas en este navegador. Siguen aquí.'],
     [{ code: 'session-cancelled', status: 409 }, 'están canceladas, así que no se agregaron a tu cuenta. Siguen aquí.'],
+    [{ code: 'unconfirmed' }, 'Es posible que alguna ya esté en tu cuenta. Tu programa muestra lo que está guardado.'],
     [{ code: 'not-found', status: 404 }, 'No se pudieron agregar las sesiones guardadas en este navegador. Siguen aquí. Inténtalo de nuevo.'],
   ])('keeps the sessions and says why in Spanish: %o', async (refusal, words) => {
     setDeviceBookmarked('one', true);

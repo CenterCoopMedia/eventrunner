@@ -6,6 +6,7 @@ import { useProfile } from '../../contexts/ProfileContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useDeviceBookmarks } from '../../hooks/useDeviceBookmarks.js';
 import { readBookmarkImportVisibility, setSessionBookmarked } from '../../lib/bookmarksSource.js';
+import { isUnconfirmedError } from '../../lib/authedWrite.js';
 import { getDeviceBookmarks } from '../../lib/deviceBookmarks.js';
 import { removeDeviceBookmarks, setDeviceMergePending } from '../../lib/deviceBookmarkChanges.js';
 import { quietActionClass } from '../controlClasses.js';
@@ -82,7 +83,9 @@ export default function DeviceScheduleMerge() {
             failedForUid.current = uid;
             setError([
               err.message || 'Your browser saves could not be added. They are still here. Try again.',
-              'No se pudieron agregar las sesiones guardadas en este navegador. Siguen aquí. Inténtalo de nuevo.',
+              isUnconfirmedError(err)
+                ? 'El servidor no confirmó todas las sesiones. Es posible que alguna ya esté en tu cuenta. Tu programa muestra lo que está guardado.'
+                : 'No se pudieron agregar las sesiones guardadas en este navegador. Siguen aquí. Inténtalo de nuevo.',
             ]);
             if (err.status === 409) setRefresh((value) => value + 1);
           }

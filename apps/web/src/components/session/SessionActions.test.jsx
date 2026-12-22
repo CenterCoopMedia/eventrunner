@@ -9,6 +9,7 @@ import { MemoryRouter } from 'react-router';
 import AuthContext from '../../contexts/AuthContext.jsx';
 import ProfileContext from '../../contexts/ProfileContext.jsx';
 import { ToastProvider } from '../../contexts/ToastContext.jsx';
+import { englishLanguage, LanguageContext } from '../../contexts/PublicLanguageContext.jsx';
 import SessionActions from './SessionActions.jsx';
 import { getDeviceBookmarks } from '../../lib/deviceBookmarks.js';
 import { removeDeviceBookmarks, setDeviceBookmarked } from '../../lib/deviceBookmarkChanges.js';
@@ -82,6 +83,7 @@ function actionsTree({
   auth = { user: null },
   profile = { attendeeAccess: false },
   bookmarked = false,
+  language = englishLanguage,
   backIssue = false,
   initialEntries = ['/schedule'],
   session = fixtureSession,
@@ -92,7 +94,7 @@ function actionsTree({
     >
       <AuthContext.Provider value={auth}>
         <ProfileContext.Provider value={{ status: auth.user ? 'ready' : 'signed-out', profileConfirmed: Boolean(auth.user), profileReady: Boolean(auth.user), ...profile }}>
-          <ToastProvider>
+          <LanguageContext.Provider value={language}><ToastProvider>
             <SessionActions
               surface={surface}
               session={session}
@@ -101,7 +103,7 @@ function actionsTree({
               bookmarked={bookmarked}
               backIssue={backIssue}
             />
-          </ToastProvider>
+          </ToastProvider></LanguageContext.Provider>
         </ProfileContext.Provider>
       </AuthContext.Provider>
     </MemoryRouter>
@@ -895,4 +897,19 @@ describe('ticket access states', () => {
       expect(save).toHaveAccessibleName('Saving is closed');
     });
   });
+});
+
+it.each([
+  ['unconfirmed', false, 'El servidor no confirmó el cambio. Es posible que esté guardado.'],
+  ['forbidden', false, 'No se pudo guardar la sesión.'],
+  ['forbidden', true, 'No se pudo quitar la sesión guardada.'],
+])('answers a %s bookmark change in Spanish (saved before: %s)', async (code, bookmarked, words) => {
+  setSessionBookmarkedMock.mockRejectedValue(Object.assign(new Error('English from the server.'), { code }));
+  renderActions({
+    features: { sessionBookmarks: true }, auth: { user: { uid: 'u1' } }, profile: { attendeeAccess: true }, bookmarked,
+    language: { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish },
+  });
+  fireEvent.click(screen.getByRole('button', { name: bookmarked ? 'Guardada' : 'Guardar' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(words);
+  expect(screen.getByRole('alert')).not.toHaveTextContent('English');
 });

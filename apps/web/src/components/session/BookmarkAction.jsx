@@ -99,7 +99,12 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
       setOptimistic(null);
       const ticket = ticketAccessState(err.code);
       if (ticket) setTicketDenial({ state: ticket, uid: user.uid, sessionId: session.id });
-      else showToast(text(err.message || 'The bookmark could not be saved. Try again.', 'No se pudo guardar la sesión. Vuelve a intentarlo.'), { tone: 'error' });
+      else showToast(text(
+        err.message || 'The bookmark could not be saved. Try again.',
+        isUnconfirmedError(err) ? 'El servidor no confirmó el cambio. Es posible que esté guardado. Tu programa muestra lo que está guardado.'
+          : next ? 'No se pudo guardar la sesión. Vuelve a intentarlo.'
+            : 'No se pudo quitar la sesión guardada. Vuelve a intentarlo.',
+      ), { tone: 'error' });
     } finally {
       setPending(false);
     }
