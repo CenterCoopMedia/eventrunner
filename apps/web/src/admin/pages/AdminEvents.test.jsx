@@ -336,11 +336,13 @@ describe('sign-ups in the admin', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save meeting details' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-    // Nobody can discard what the server is already saving.
+    // Nobody can discard what the server is already saving, not even with the old link typed back.
+    fireEvent.change(link, { target: { value: 'https://meet.example.org/a' } });
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     const hold = screen.getByRole('alertdialog');
     expect(within(hold).queryByRole('button', { name: /^Discard/ })).toBeNull();
     fireEvent.click(within(hold).getByRole('button'));
+    fireEvent.change(link, { target: { value: 'https://meet.example.org/b' } });
     expect(currentPath).toBe('/admin/events/Clinic');
     await act(async () => answer(response({ joinUrl: 'https://meet.example.org/b', joinNotes: null, revision: 'bbbbbbbbbbbbbbbb' })));
     expect(await within(section).findByText('Meeting details saved.')).toBeInTheDocument();

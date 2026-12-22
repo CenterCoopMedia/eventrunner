@@ -162,7 +162,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   // While a new address is saved, the list can lose the old one first.
   const missing = mode === 'edit' && !givenId && ready && !row && !saving;
   const unsaved = !missing && (editedFields.size > 0 || moving || (creating && typedSlug !== null));
-  const leaveGuard = useUnsavedNavigation(unsaved || meeting.unsaved, { blocked: action !== null || meeting.saving });
+  const leaveGuard = useUnsavedNavigation(unsaved || meeting.unsaved || meeting.saving, { blocked: action !== null || meeting.saving });
   const close = () => leaveGuard.leave(LIST, { state: { keepScroll: true } });
   useCommandRecent(row?.current?.title);
   const patch = (field, update) => {
