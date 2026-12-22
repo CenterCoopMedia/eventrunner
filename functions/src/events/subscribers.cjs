@@ -119,7 +119,7 @@ async function sendConfirmation({ sendEmail, config, log }, { id, token, email, 
     }
     const rendered = renderAttendeeTemplate({
       template: getDefaultTemplate(TEMPLATE_ID), override: null, config, language, now: () => new Date(nowMs),
-      tokenValues: { ...frameTokens(config, { title: organizerName(config) }), confirm_url: `${url}?${new URLSearchParams({ r: id, t: token })}` },
+      tokenValues: { ...await frameTokens(config, { title: organizerName(config) }), confirm_url: `${url}?${new URLSearchParams({ r: id, t: token })}` },
     });
     const sent = await sendEmail({
       to: email,

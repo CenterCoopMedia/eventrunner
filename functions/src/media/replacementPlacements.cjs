@@ -3,6 +3,7 @@
 const { THEME_LOGO_SLOTS, THEME_LOGO_ALT_MAX, THEME_MOTIF_ART_SLOTS } = require('shared/theme');
 const { storageObjectPath } = require('shared/venue');
 const { imageCaptionAssetId } = require('shared/imageCaption');
+const { validateEmailDesign } = require('shared/emailDesign');
 const { SMALL_EVENTS_COLLECTION, SMALL_EVENT_LIMITS } = require('shared/smallEvent');
 const { galleryErrors } = require('../cms/blockTypes.cjs');
 const { TIMELINE_COLLECTION, validateTimelineFields } = require('../cms/timeline.cjs');
@@ -60,6 +61,9 @@ function imagePlacements(collection, id, doc) {
         add(['comingSoonPage', 'imageDark']);
       } else if (id === 'organizer') {
         // The organizer's name describes its logo.
+        add(['logo']);
+      } else if (id === 'email') {
+        add(['headerImage'], 'alt');
         add(['logo']);
       }
       break;
@@ -196,6 +200,14 @@ function replaceImageFields({ collection, id, doc, expected, source, target, buc
   }
   if (changed.includes('image') && collection === SMALL_EVENTS_COLLECTION && next.alt.length > SMALL_EVENT_LIMITS.alt) {
     failed.push({ field: 'image', reason: `Use a replacement with at most ${SMALL_EVENT_LIMITS.alt} characters of alt text, or keep the current description.` });
+  }
+  if (changed.length > 0 && collection === 'config' && id === 'email') {
+    // An email shows a copy that only some image types get.
+    const refused = validateEmailDesign(next).errors.map((error) => error.split(': '));
+    for (const field of changed) {
+      const [, reason] = refused.find(([key]) => key === field || (field === 'headerImage' && key === 'alt')) ?? [];
+      if (reason) failed.push({ field, reason: `This place needs another image: ${reason}.` });
+    }
   }
   if (changed.length > 0 && (collection === 'cmsContent' || collection === TIMELINE_COLLECTION)) {
     if (collection === TIMELINE_COLLECTION) {

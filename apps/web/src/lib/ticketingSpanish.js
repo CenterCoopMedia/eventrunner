@@ -4,6 +4,7 @@
 // a general sentence, never as English on a Spanish page.
 
 import { answerText } from 'shared/registrationForm';
+import { paymentStatusLabel, refundStateLabel, ticketStatusLabel } from './ticketingDetails.js';
 
 const REVIEW = 'Los organizadores tienen que revisar este pedido. Comunícate con ellos.';
 const NOT_CONFIGURED = 'La venta de entradas no está configurada. Inténtalo más tarde.';
@@ -54,6 +55,23 @@ export function refusalWords(error) {
     (error?.code && Object.hasOwn(REFUSALS, error.code) && REFUSALS[error.code]) || GENERAL,
   ];
 }
+
+// The states an attendee sees, by the stored value (shared/ticketCommerce).
+const TICKET_STATES = Object.freeze({
+  valid: 'Válida', cancelled: 'Cancelada', refunded: 'Reembolsada', pending_info: 'Faltan los datos de la persona',
+});
+const PAYMENT_STATES = Object.freeze({
+  unpaid: 'Sin pagar', pending: 'Confirmando el pago', succeeded: 'Pagado', failed: 'El pago falló', expired: 'Vencido',
+});
+const REFUND_STATES = Object.freeze({
+  none: 'Sin reembolso', pending: 'Reembolso pendiente', partial: 'Reembolso parcial', full: 'Reembolso total',
+  failed: 'El reembolso falló', requires_action: 'Los organizadores deben revisarlo',
+});
+const stateWords = (english, spanish) => (state, text) => text(english(state), (Object.hasOwn(spanish, state) && spanish[state]) || 'No disponible');
+
+export const ticketStateWords = stateWords(ticketStatusLabel, TICKET_STATES);
+export const paymentStateWords = stateWords(paymentStatusLabel, PAYMENT_STATES);
+export const refundStateWords = stateWords(refundStateLabel, REFUND_STATES);
 
 const CLOSED = Object.freeze({
   'Ticket sales are not configured.': NOT_CONFIGURED,

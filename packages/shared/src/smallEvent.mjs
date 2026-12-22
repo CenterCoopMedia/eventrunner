@@ -9,6 +9,8 @@ export {
   smallEventPublishErrors,
   isEventsPath,
   hasEventPage,
+  joinLines,
+  takesOnlineSignups,
   readText,
   readImage,
   readUrl,

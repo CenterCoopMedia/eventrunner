@@ -16,6 +16,7 @@ const { listSocialAccounts } = require('shared/config');
 const { isCalendarDate } = require('shared/eventDateTime');
 const { joinEventPath } = require('shared/config/publicPath');
 const { eventPublicAddress } = require('../core/config.cjs');
+const { emailImageUrl, pictureTokens } = require('./images.cjs');
 const { emailLook, logoStandsOut } = require('./look.cjs');
 const { EMAIL_INK_FALLBACK, EMAIL_CANVAS_FALLBACK } = require('./templates/layout.cjs');
 const { EMAIL_DESIGNS } = require('shared/emailDesign');
@@ -207,7 +208,7 @@ function chosenSource({ template, source, values, config }) {
   const choice = config?.email?.design;
   if (!EMAIL_DESIGNS.includes(choice)) return source.html;
   const firstDay = config?.event?.days?.[0]?.date;
-  const look = emailLook(config?.theme);
+  const look = emailLook(config?.theme, config?.email);
   return designedSource({
     choice,
     plain: template.id === 'auth.otp',
@@ -239,19 +240,6 @@ function formatVenueAddress(venue) {
   ]
     .filter((part) => typeof part === 'string' && part.trim().length > 0)
     .join(', ');
-}
-
-/**
- * The public address of the email copy of the client's logo, which
- * getEventConfig found (email/logo.cjs), or '' for no logo row.
- *
- * @param {object} config the loaded config
- */
-function emailLogoUrl(config) {
-  const bucket = config?.tierA?.storageBucket;
-  const path = config?.emailLogo?.path;
-  if (!bucket || typeof path !== 'string' || !path) return '';
-  return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(path)}?alt=media`;
 }
 
 const WHITE = [255, 255, 255];
@@ -358,7 +346,7 @@ function buildGlobalTokens(config, { now = () => new Date() } = {}) {
     brand_ink: brand.ink,
     brand_canvas: brand.canvas,
     brand_heading_font: brand.headingFont,
-    logo_url: emailLogoUrl(config),
+    logo_url: emailImageUrl(config, config?.emailLogo),
     logo_alt: event.name || '',
     ...emailLogoSize(config?.emailLogo),
     // UTC, not the local clock: a laptop and a CI runner in different
@@ -552,7 +540,8 @@ function render({ template, override = null, tokenValues = {}, config, now }) {
   const { source: effective, usedFallback, overrideErrors } = resolveTemplateSource(template, override);
 
   // Reject any attempt to pass an `_html` value per-send (invariant §6.1).
-  const values = { ...buildGlobalTokens(config, { now: now || (() => new Date()) }) };
+  // The header picture is not a token that saved wording can use.
+  const values = { ...buildGlobalTokens(config, { now: now || (() => new Date()) }), ...pictureTokens(config, config?.emailPicture) };
   for (const [key, value] of Object.entries(tokenValues)) {
     if (key.toLowerCase().endsWith('_html')) {
       warnings.push(`ignored per-send value for {{${key}}}: _html tokens resolve from config only`);

@@ -1,4 +1,4 @@
-// The registration questions, the ticket claim and the profile in Spanish (Refs #2216):
+// The registration questions, the ticket claim, the order pages and the profile in Spanish (Refs #2216):
 // by keyboard, at phone and desktop widths, with a slow network.
 /* global document, window */
 import fs from 'node:fs/promises';
@@ -7,6 +7,7 @@ import { test, expect } from './fixtures.mjs';
 import { adminDb, ensureUser, signIn } from './helpers.mjs';
 
 const BILINGUAL = { default: 'en', available: ['en', 'es'] };
+const ORDER_READS = /\/ticketingOrderStatus(\?|$)/;
 const EVIDENCE = path.resolve('test-results/admin-visual-evidence');
 
 async function screenshot(page, name) {
@@ -116,6 +117,38 @@ test.describe.serial('attendee forms in Spanish', () => {
     await pressKey(page.getByRole('button', { name: 'Reclamar entrada' }));
     await expect(page.getByRole('heading', { level: 1, name: 'Entrada reclamada' })).toBeVisible();
     await screenshot(page, `claim-es-${width}-2-claimed`);
+
+    await page.goto('/tickets/mine?lang=es');
+    await expect(page.getByText(ticketId, { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Tus entradas' })).toBeVisible();
+    await expect(page).toHaveTitle(/^Tus entradas/);
+    await expectStill(page, `my-tickets-es-${width}`);
+    await assertPageFits(page);
+    await screenshot(page, `my-tickets-es-${width}`);
+    await pressKey(page.getByRole('button', { name: 'Actualizar entradas' }));
+    await expect(page.getByRole('button', { name: 'Actualizando entradas…' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Actualizar entradas' })).toBeFocused();
+
+    // The card payment itself is Stripe's, so this order comes from the test.
+    await page.route(ORDER_READS, async (route) => {
+      await new Promise((done) => { setTimeout(done, 1000); });
+      const headers = { 'access-control-allow-origin': new URL(page.url()).origin, 'access-control-allow-headers': 'authorization, content-type, x-firebase-appcheck' };
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      return route.fulfill({ headers, json: {
+        orderId: `ES-${stamp}`, status: 'pending', paymentStatus: 'failed', currency: 'usd', totalAmount: 2500, refundStatus: 'none', refundedAmount: 0,
+        checkoutUrl: 'https://checkout.example.test/session', expiresAt: '2027-05-01T16:00:00.000Z', tickets: [],
+        lines: [{ ticketTypeId: 'general', name: 'General', quantity: 1, unitAmount: 2500, lineAmount: 2500 }],
+      } });
+    });
+    await page.goto(`/tickets/status?orderId=ES-${stamp}&lang=es`);
+    await expect(page.getByRole('heading', { name: 'Estamos confirmando tu pedido' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Estado del pedido' })).toBeVisible();
+    await expectStill(page, `order-es-${width}`);
+    await assertPageFits(page);
+    await screenshot(page, `order-es-${width}`);
+    await page.getByRole('link', { name: 'Continuar tu pago en Stripe' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Comprobar el estado del pago' })).toBeFocused();
 
     await page.goto('/profile?lang=es');
     const name = page.getByLabel('Nombre', { exact: true });

@@ -770,6 +770,33 @@ describe('restoring a version', () => {
     });
   });
 
+  it('says to add the meeting link again when a deleted event is back, and not when the event was never away', async () => {
+    const past = (revision) => entry(revision, { docPath: 'cmsEvents/clinic', fields: { title: `Clinic ${revision}` } });
+    const options = {
+      pages: [{ entries: [past(2), past(1)], nextCursor: null }],
+      others: { cmsCreateContent: { status: 'dirty' }, cmsUpdateContent: { status: 'dirty' }, cmsPublish: { results: { cmsEvents: { published: ['clinic'], skipped: [] } } } },
+    };
+    const report = (live) => act(() => {
+      listeners.get('cmsEvents').onNext(live);
+      listeners.get('cmsEvents_drafts').onNext([]);
+    });
+    const { unmount } = await renderPage('/admin/versions/cmsEvents/clinic', options);
+    report([]);
+    fireEvent.click(within(versionItem(2)).getByRole('button', { name: 'Restore version 2' }));
+    expect(screen.getByRole('region', { name: 'Restore version 2?' })).toHaveTextContent('restoring the event does not restore it.');
+    fireEvent.click(screen.getByRole('button', { name: 'Restore as draft' }));
+    expect(await screen.findByText('Version 2 is now the draft. Nothing is on the site until you publish. If people join online, add the meeting link again.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish now' }));
+    expect(await screen.findByText('Published. If people join online, add the meeting link again.')).toBeInTheDocument();
+    unmount();
+
+    await renderPage('/admin/versions/cmsEvents/clinic', options);
+    report([{ id: 'clinic', title: 'Clinic 2', visible: true, revision: 2 }]);
+    fireEvent.click(within(versionItem(1)).getByRole('button', { name: 'Restore version 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restore as draft' }));
+    expect(await screen.findByText('Version 1 is now the draft. The site still shows version 2 until you publish.')).toBeInTheDocument();
+  });
+
   it('names the section rule when a deleted block no longer has an owning page', async () => {
     await renderPage();
     reportRecord({ live: [], drafts: [] });

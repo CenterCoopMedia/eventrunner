@@ -17,6 +17,7 @@ import * as generatorTokens from '../../../../../scripts/lib/tokens.cjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(here, '..', '..', '..', '..', '..');
 const indexCss = fs.readFileSync(path.resolve(here, '..', '..', 'index.css'), 'utf8');
+const siteLookCss = fs.readFileSync(path.resolve(here, '..', 'siteLook.css'), 'utf8');
 const themeCss = fs.readFileSync(
   path.resolve(here, '..', '..', 'generated', 'theme.css'),
   'utf8',
@@ -136,15 +137,21 @@ describe('map grid', () => {
   });
 });
 
-describe('the paper overlay', () => {
+describe('the page texture', () => {
   it('paints only where a theme opts in, so a flat surface cannot leak', () => {
     // Owner review 2026-08-27: flat surfaces are the shared default
     // everywhere. The overlay used to paint by default and be suppressed
     // under [data-texture='flat'], so any surface reaching a reader before
     // the attribute was written — or with no attribute at all — got the dot
     // pattern nobody asked for. An opt-in gate cannot leak.
-    expect(indexCss).toContain(":root[data-texture='paper'] .page-surface::before");
-    expect(indexCss).not.toMatch(/^\s*\.page-surface::before \{/m);
-    expect(indexCss).not.toContain(":root[data-texture='flat'] .page-surface::before");
+    expect(indexCss).toContain(":root[data-texture='paper'] .page-surface {");
+    expect(indexCss).not.toMatch(/^\s*\.page-surface \{[^}]*background-image/m);
+    expect(indexCss).not.toContain(":root[data-texture='flat'] .page-surface");
+  });
+
+  it('is the background of the page, never a layer over its text', () => {
+    // An absolute ::before is drawn over all content that has no position.
+    for (const css of [indexCss, siteLookCss]) expect(css).not.toContain('.page-surface::before');
+    for (const texture of ['parchment', 'grid']) expect(siteLookCss).toContain(`:root[data-texture='${texture}'] .page-surface {`);
   });
 });

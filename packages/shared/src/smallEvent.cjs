@@ -85,6 +85,13 @@ function smallEventSlugError(slug) {
     : `slug: use lowercase letters, digits, and single hyphens, up to ${SMALL_EVENT_LIMITS.slug} characters`;
 }
 
+/** Lines of text as one line: a venue address is often pasted on two. */
+function joinLines(value) {
+  return typeof value === 'string'
+    ? value.split(/[\r\n]+/).map((part, index, parts) => (index < parts.length - 1 ? part.trim().replace(/,$/, '') : part.trim())).filter(Boolean).join(', ')
+    : value;
+}
+
 /** Optional text, trimmed, blank as null. `lines` allows line breaks. */
 function readText(value, { at, max, lines = false, errors }) {
   if (value === undefined || value === null) return null;
@@ -232,7 +239,7 @@ function validateSmallEventFields(fields) {
     timezone,
     format,
     venueName: line('venueName'),
-    venueAddress: line('venueAddress'),
+    venueAddress: readText(joinLines(source.venueAddress), { at: 'venueAddress', max: SMALL_EVENT_LIMITS.venueAddress, errors }),
     description: description || null,
     people: readPeople(source.people, errors),
     cancelled: flag('cancelled'),
@@ -264,6 +271,14 @@ function smallEventPublishErrors(event) {
   if (event?.signup && event.linkUrl) errors.push('signup: turn off sign-up, because this event links to a page elsewhere');
   if (event?.image && !event.alt) errors.push('alt: describe the image');
   return errors;
+}
+
+/**
+ * Whether people who sign up join online here, so staff must store a meeting
+ * link: it goes out by email. A cancelled event takes no sign-ups.
+ */
+function takesOnlineSignups(event) {
+  return event?.signup === true && ['online', 'hybrid'].includes(event.format) && !event.linkUrl && event.cancelled !== true;
 }
 
 /** Whether a page address is the event list or below it. */
@@ -306,6 +321,8 @@ module.exports = {
   isEventsPath,
   hasEventPage,
   // The field readers that the organizer profile shares (organizer.cjs).
+  joinLines,
+  takesOnlineSignups,
   readText,
   readImage,
   readUrl,

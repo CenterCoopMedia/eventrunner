@@ -55,6 +55,7 @@ function fixture() {
       footerLogo: true, logoAlt: 'Old footer logo', headerLogo: 'both', heroLogo: 'above',
     },
     'config/event': { venue: { map: { image: source, alt: 'The map', markers: [{ x: 44, y: 20 }] } } },
+    'config/email': { design: 'picture', headerImage: source, alt: 'The hall', logo: source },
   });
   const handler = createCmsPublishHandler({
     db, auth: { verifyIdToken: async (token) => token === 'staff' ? staff : operator },
@@ -77,7 +78,7 @@ test('replacement usage finds actual image slots across revisions and leaves ima
     'cmsContent/travel-arrival__photo:url', 'cmsContent_drafts/hero__image:url',
     'cmsOrganizations/patron:logoPath', 'cmsTimeline/first-edition:image', 'cmsTimeline_drafts/first-edition:image',
     'cmsUpdates/arrival:content.0.image.url', 'cmsUpdates/arrival:featuredImage.url',
-    'config/event:venue.map.image', 'config/theme:logos.primary',
+    'config/email:headerImage', 'config/email:logo', 'config/event:venue.map.image', 'config/theme:logos.primary',
   ]);
   assert.equal(refs.find(({ docPath }) => docPath === 'cmsContent/travel-arrival__photo').label, 'travel-arrival · photo');
   const input = { assetId: 'old', replacementId: 'new', references: refs };
@@ -155,6 +156,8 @@ test('replacement resumes committed groups through the publish receipt without p
     ['Replacement alt', 'both', 'above', true]);
   assert.ok(db.ids('cmsVersionHistory').some((id) => db.read('cmsVersionHistory', id).docPath === 'config/theme'));
   assert.deepEqual(db.read('config', 'event').venue.map.markers, [{ x: 44, y: 20 }]);
+  const { design, headerImage, alt, logo } = db.read('config', 'email');
+  assert.deepEqual([design, headerImage, alt, logo], ['picture', target, 'Replacement alt', target]);
   assert.ok(db.read('media_assets', 'old'));
 });
 
@@ -193,6 +196,20 @@ test('a banner picture takes the new description and drops the translated one fo
   assert.deepEqual([changed, failed], [['image'], []]);
   assert.deepEqual([next.image, next.alt, next.translations], [target, 'New description', { es: { heading: 'Únase' } }]);
   assert.deepEqual(replace(true).next.translations, doc.translations);
+});
+
+test('the header picture and logo of the emails take only an image that an email can show', () => {
+  const doc = { design: 'picture', headerImage: source, alt: 'The hall', logo: source };
+  const replace = (path) => replaceImageFields({
+    collection: 'config', id: 'email', doc, expected: ['headerImage', 'logo'], bucket: bucketName, keepDescription: false,
+    source: { id: 'old', path: source, alt: 'Old' }, target: { id: 'new', path, alt: 'New' },
+  });
+  const good = replace('cms-images/new1/hall.jpg');
+  assert.deepEqual(good.failed, []);
+  assert.deepEqual(good.next, { design: 'picture', headerImage: 'cms-images/new1/hall.jpg', alt: 'New', logo: 'cms-images/new1/hall.jpg' });
+  const refused = replace('cms-images/new1/hall.gif').failed;
+  assert.deepEqual(refused.map(({ field }) => field), ['headerImage', 'logo']);
+  assert.match(refused[0].reason, /PNG, JPEG or WebP/);
 });
 
 test('a picture for dark mode is replaced and leaves the day picture\'s description alone (issue 2055)', () => {

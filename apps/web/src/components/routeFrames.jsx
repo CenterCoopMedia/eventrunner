@@ -148,12 +148,15 @@ function ContentFrame({ children }) {
   return page ? <article><h1 lang={page.publicLanguage} className={`pb-lg ${H1}`}>{pageHeading(page)}</h1>{children}</article> : children;
 }
 
+const englishOnly = (words) => [words, words];
 // An account page whose fixed intro and refresh button sit above its wait.
+// Each argument is [English, Spanish].
 const AccountFrame = (heading, intro, action) => function AccountPage({ children }) {
+  const { text } = usePublicLanguage();
   return (
     <article className={ACCOUNT_PAGE}>
-      <h1 className={H1_PLAIN}>{heading}</h1>
-      {intro ? <div className="space-y-sm"><p><Label text={intro} /></p><Control className={secondaryActionClass} text={action} /></div> : null}
+      <h1 className={H1_PLAIN}>{text(...heading)}</h1>
+      {intro ? <div className="space-y-sm"><p><Label text={text(...intro)} /></p><Control className={secondaryActionClass} text={text(...action)} /></div> : null}
       {children}
     </article>
   );
@@ -211,9 +214,9 @@ export const ROUTE_FRAMES = {
   sponsor: { Frame: SponsorFrame, feature: 'sponsors' },
   content: { Frame: ContentFrame },
   tickets: { Frame: TicketsFrame, rows: 0 },
-  order: { Frame: AccountFrame('Order status'), rows: 0 },
-  myTickets: { Frame: AccountFrame('Your tickets', 'These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.', 'Refresh tickets'), rows: 0 },
-  changeRequests: { Frame: AccountFrame('Your change requests', 'Only you and the event team can see these requests.', 'Refresh'), rows: 0 },
+  order: { Frame: AccountFrame(['Order status', 'Estado del pedido']), rows: 0 },
+  myTickets: { Frame: AccountFrame(['Your tickets', 'Tus entradas'], ['These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.', 'Tu cuenta verificada reclamó estas entradas. Para agregar otra entrada asignada a ti, reclámala con su número de pedido. Los datos de pago de quien compró son privados.'], ['Refresh tickets', 'Actualizar entradas']), rows: 0 },
+  changeRequests: { Frame: AccountFrame(englishOnly('Your change requests'), englishOnly('Only you and the event team can see these requests.'), englishOnly('Refresh')), rows: 0 },
   speakerProfile: { Frame: StepsFrame('Your speaker profile', 'This is what appears on the public programme once an organizer approves it. Each step saves when you move on.') },
   registration: { Frame: StepsFrame('Complete your registration', 'The organizers ask everyone attending a few questions. Each step saves when you move on.', 'Completa tu inscripción', 'Los organizadores hacen algunas preguntas a cada asistente. Cada paso se guarda cuando avanzas.') },
   profile: { Frame: ProfileFrame },

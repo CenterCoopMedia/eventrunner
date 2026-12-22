@@ -54,11 +54,11 @@ const USAGE_COLLECTIONS = Object.freeze([
 
 /**
  * Config documents that carry asset paths: `config/theme.logos` holds the
- * five branding slots (§7.2) and `config/theme.motifArt` the owner's motif art, `config/event.seo` carries the OG image, and `config/organizer.logo` the organizer's logo.
+ * five branding slots (§7.2) and `config/theme.motifArt` the owner's motif art, `config/event.seo` carries the OG image, `config/organizer.logo` the organizer's logo, and `config/email` the logo and header picture chosen for email.
  * `config/bootstrap` and `config/providers` never hold assets and are not
  * read here.
  */
-const USAGE_CONFIG_DOCS = Object.freeze(['theme', 'event', 'organizer']);
+const USAGE_CONFIG_DOCS = Object.freeze(['theme', 'event', 'organizer', 'email']);
 
 /** Hard ceiling on paths per request, so one call cannot walk the corpus N times. */
 const MAX_PATHS_PER_SCAN = 200;

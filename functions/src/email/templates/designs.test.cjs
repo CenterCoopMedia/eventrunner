@@ -127,6 +127,24 @@ test('text holds 4.5:1 on its ground for any brand color, light or dark site', (
     } else if (part && typeof part === 'object') Object.values(part).forEach((next) => check(next, theme));
   };
   for (const theme of themes) check(emailLook(theme), theme);
+  // Also with a brand color or a button color that an organizer chose for email only.
+  for (const own of colors) {
+    for (const theme of themes.slice(0, 40)) {
+      check(emailLook(theme, { design: 'color', brandColor: own }), [theme, own]);
+      check(emailLook(theme, { design: 'color', buttonColor: own }), [theme, own]);
+    }
+  }
+});
+
+test('the colors and fonts chosen for email replace the ones of the site', () => {
+  const theme = { colors: { primary: '#1a4f8b', accent: '#8b1a4f', ink: '#111111', surface: '#ffffff' } };
+  const look = emailLook(theme, { design: 'color', brandColor: '#1b5e20', buttonColor: '#4a148c', headingFont: 'cabin', bodyFont: 'merriweather' });
+  assert.equal(look.color.head.ground, '#1b5e20');
+  assert.deepEqual([look.color, look.picture, look.ticket].map((design) => design.button.ground), Array(3).fill('#4a148c'));
+  assert.match(look.heading, /Cabin/);
+  assert.match(look.text, /Merriweather/);
+  // The rest still follows the site.
+  assert.equal(emailLook(theme, { design: 'color', buttonColor: '#4a148c' }).brand, '#1a4f8b');
 });
 
 test('the site date goes above the first button, outside a conditional that can drop it', () => {

@@ -15,6 +15,7 @@ const {
   imageSizePaths,
   imageSizeCopyPath,
   imageEmailCopyPath,
+  imageEmailPicturePath,
   isImageSizePath,
   readImageSizeManifest,
 } = require('./imageSizes.cjs');
@@ -175,10 +176,11 @@ describe('readImageSizeManifest', () => {
   });
 });
 
-test('only a branding upload has an email copy, read back from a ready manifest', () => {
+test('a branding or library upload has an email logo copy, read back from a ready manifest', () => {
   const logo = 'branding/abc123/logo.png';
   assert.equal(imageEmailCopyPath(logo, '7'), 'branding/abc123/_sizes/7/email.png');
-  assert.equal(imageEmailCopyPath('cms-images/abc123/photo.png', '7'), null);
+  assert.equal(imageEmailCopyPath('cms-images/abc123/photo.png', '7'), 'cms-images/abc123/_sizes/7/email.png');
+  assert.equal(imageEmailCopyPath('speaker-photos/s1/abc123/photo.png', '7'), null);
   assert.equal(imageEmailCopyPath(logo, 'x'), null);
   const manifest = {
     status: 'ready', source: logo, sourceGeneration: '7', width: 800, height: 400, sizes: [],
@@ -192,6 +194,19 @@ test('only a branding upload has an email copy, read back from a ready manifest'
   // A copy from another generation is not this one's.
   const stale = { ...manifest, email: { ...manifest.email, path: 'branding/abc123/_sizes/6/email.png' } };
   assert.equal(readImageSizeManifest(logo, stale).email, undefined);
+});
+
+test('only a library upload has a header picture copy, read back from its own generation', () => {
+  const photo = 'cms-images/abc123/photo.png';
+  const path = 'cms-images/abc123/_sizes/7/email.jpg';
+  assert.equal(imageEmailPicturePath(photo, '7'), path);
+  assert.equal(imageEmailPicturePath('branding/abc123/logo.png', '7'), null);
+  const manifest = {
+    status: 'ready', source: photo, sourceGeneration: '7', width: 800, height: 400, sizes: [],
+    emailPicture: { path, width: 800, height: 400, bytes: 900 },
+  };
+  assert.deepEqual(readImageSizeManifest(photo, manifest).emailPicture, { path, width: 800, height: 400 });
+  assert.equal(readImageSizeManifest(photo, { ...manifest, sourceGeneration: '8' }).emailPicture, undefined);
 });
 
 test('isImageSizePath knows the objects the function writes', () => {

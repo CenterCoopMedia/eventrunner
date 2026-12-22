@@ -162,7 +162,18 @@ Choose how the emails from your site look. Pick one of three designs by its pict
 - **Picture header** puts a picture above the title. An email with no picture uses the color header.
 - **Detail card** puts the details on a white card, on a page tinted with your color.
 
-Everyone on the event team can use this screen. **Announcements** has a link to it. The emails take the colors, the fonts and the logo of your site, and change when the site changes. The words stay the same, including any wording you saved before. A sign-in code email stays short and takes only the logo and the colors.
+Everyone on the event team can use this screen. **Announcements** has a link to it. The emails take the colors, the fonts and the logo of your site, and change when the site changes, unless you set your own here. The words stay the same, including any wording you saved before. A sign-in code email stays short and takes only the logo and the colors.
+
+**Adjust for email only.** You can change the look of your emails and leave your site as it is. A field that you leave blank follows your site.
+
+- **Header picture** shows with the picture header. Blank means the picture at the top of your home page. An email about an event with its own picture shows that one. The picture appears at most half as high as it is wide, cut around its middle. Write a description for people whose mail app does not show pictures.
+- **Main color** and **Button color**. A color that is too light for its text gets darker in the email.
+- **Title font** and **Text font**. Many mail apps cannot load a font and show a similar one.
+- **Logo**. Choose a PNG, JPEG or WebP image from the media library.
+
+**Use the look of your site** clears all of these. Save the design to use the change.
+
+You write the words of an email where you send it: in **Announcements**, or in **Scheduled reminders**.
 
 **Preview.** Choose an email, then **Phone** or **Laptop**. On a site in English and Spanish, choose the language too. The people, the order and the event in the preview are made up.
 
@@ -397,13 +408,15 @@ Events is on the rail only while **Small events** is on in Features, which is fo
 
 **The flagship event.** Press **Flagship** on an event's row to put it at the top of the home page, in the **Color** you set on the event. If several events are marked, the one that ends first is shown, and the next one follows it. After its last day it moves to the past events by itself. If the event has unpublished changes, the mark waits with them until you publish.
 
+**The meeting link.** For an event that is online, or online and in person, save the link under **Meeting link** in the event's panel. Only the people who sign up get it, by email. While such an event takes sign-ups and has no link, the list marks it **No meeting link** and the panel says so. Sign-up stays open, and those emails go out without a link. When you add the link later, the site asks if you want to email the people who signed up.
+
 **Full events.** When every place at an event is taken, the public list says **Full** within about a minute. The event's page stays open, and a person who has a place can ask for the email again.
 
 **Cancel or hide.** **This event is cancelled** takes an event off the list. Its page stays and says that it is cancelled. Clear **Show this event when it is published** and publish to take the page off the site too.
 
 **Edit organizer profile** changes the name, logo, summary, text and links on the home page. It has no draft: **Save and publish** changes the site at once.
 
-**Delete** removes the live event and its draft together. Published versions stay in **Version history → Removed records** and can be restored as a draft.
+**Delete** removes the live event and its draft together. Published versions stay in **Version history → Removed records** and can be restored as a draft. The meeting link is deleted with the event and does not come back: after a restore, add it again.
 
 ## Event email list
 
