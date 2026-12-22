@@ -422,7 +422,9 @@ describe('ImagePicker', () => {
       />,
     );
     const img = document.querySelector('img');
-    expect(await screen.findByText('Loading this file.')).toBeInTheDocument();
+    // The first load takes no room under the field; its mark is in the frame.
+    expect(await screen.findByText('Loading this file.')).toHaveClass('sr-only');
+    expect(img.closest('.asset-slot-frame').querySelector('.admin-busy-mark')).not.toBeNull();
     fireEvent.error(img);
     const status = await screen.findByText(
       'This file is missing. Choose or upload a replacement, or try again.',
