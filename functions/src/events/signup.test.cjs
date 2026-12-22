@@ -5,6 +5,7 @@ const {
   createSubmitEventSignupHandler, createGetEventSignupStatusHandler, createCancelEventSignupHandler,
   internals: { signupIdFor, NETWORK_LIMIT, ADDRESS_LIMIT, FULL_ANSWER_MS },
 } = require('./signup.cjs');
+const { createDeleteEventSignupHandler } = require('./signupList.cjs');
 const { eventIcs } = require('./eventEmail.cjs');
 const { createEmailCore } = require('../email/send.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
@@ -24,6 +25,7 @@ const config = (event = {}) => ({
 function setup({ event = {}, docs = {}, siteConfig = config(), sendResult = { status: 'sent', providerMessageId: 'm' }, wait = async () => {} } = {}) {
   const db = makeFakeDb({
     'config/event': { name: 'Example site' },
+    'config/bootstrap': { staffEmails: ['staff@example.test'] },
     'config/features': { events: true },
     'cmsEvents/webinar': { ...EVENT, ...event },
     'event_private/webinar': { joinUrl: JOIN, joinNotes: 'Passcode 1234', revision: 'a'.repeat(16) },
@@ -36,6 +38,8 @@ function setup({ event = {}, docs = {}, siteConfig = config(), sendResult = { st
   const { send } = createEmailCore({ db, provider, getConfig, sleep: async () => {}, log });
   let clock = NOW;
   const deps = { db, getConfig, sendEmail: send, canAttach: true, now: () => clock, wait, log };
+  // The staff check of the delete endpoint.
+  const auth = { async verifyIdToken() { return { uid: 'staff', email: 'staff@example.test', email_verified: true }; } };
   const call = async (create, req) => {
     const res = { statusCode: null, body: null, headers: {},
       set(name, value) { this.headers[name] = value; return this; },
@@ -55,6 +59,9 @@ function setup({ event = {}, docs = {}, siteConfig = config(), sendResult = { st
     }),
     status: (eventId = 'webinar') => call(createGetEventSignupStatusHandler, { method: 'GET', query: { eventId } }),
     cancel: (method, query) => call(createCancelEventSignupHandler, { method, query }),
+    deleteByStaff: (email = 'ada@example.org') => call((all) => createDeleteEventSignupHandler({ ...all, auth, getConfig: async () => ({ bootstrap: { staffEmails: ['staff@example.test'] } }) }), {
+      method: 'POST', headers: { authorization: 'Bearer staff' }, body: { eventId: 'webinar', signupId: signupIdFor('webinar', email) },
+    }),
     registered: () => db.read('event_signup_totals', 'webinar')?.registered ?? 0,
     signup: (email = 'ada@example.org') => db.read('event_signups', signupIdFor('webinar', email)),
     link: (email = 'ada@example.org') => ({ s: signupIdFor('webinar', email), t: db.read('event_signups', signupIdFor('webinar', email)).cancelToken }),
@@ -298,6 +305,24 @@ test('a late copy of any accepted request does not undo a cancellation', async (
   await site.cancel('POST', site.link());
   for (const submissionKey of ['key-00000001', 'key-00000002']) assert.equal((await site.signUp({ submissionKey })).statusCode, 200);
   assert.deepEqual([site.registered(), site.signup().status, site.sent.length], [0, 'cancelled', 2]);
+});
+
+test('a late copy of an old request does not bring back a person that staff deleted', async () => {
+  const site = setup();
+  await site.signUp();
+  const link = site.link();
+  assert.equal((await site.deleteByStaff()).statusCode, 200);
+  const late = await site.signUp();
+  assert.deepEqual([late.statusCode, late.body], [200, { ok: true, emailed: false }]);
+  assert.deepEqual([site.registered(), site.signup().email, site.sent.length], [0, undefined, 1]);
+  assert.equal((await site.cancel('POST', link)).statusCode, 400);
+  assert.equal((await site.cancel('GET', link)).statusCode, 400);
+
+  await site.signUp({ submissionKey: 'key-00000002' });
+  assert.deepEqual([site.registered(), site.signup().status, site.signup().deletedAt, site.sent.length], [1, 'registered', undefined, 2], 'the person can sign up again');
+  await site.cancel('POST', site.link());
+  await site.signUp();
+  assert.equal(site.registered(), 0, 'the old key stays used');
 });
 
 test('two sites on one host have their own calendar entries', () => {

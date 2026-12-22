@@ -23,6 +23,7 @@ const MODULES = [
   './src/cms/organizationRepresentatives.cjs',
   './src/events/meeting.cjs',
   './src/events/signup.cjs',
+  './src/events/signupList.cjs',
   './src/events/notices.cjs',
   './src/media/profilePhoto.cjs',
   './src/media/upload.cjs',

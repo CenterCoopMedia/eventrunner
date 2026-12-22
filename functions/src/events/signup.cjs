@@ -36,7 +36,7 @@
  * REPEATS. The form keeps one submissionKey until it gets an answer. The
  * same key again takes no second place and gets no second confirmation, and
  * `submissions` keeps the accepted keys, so a late copy of an old request
- * cannot undo a cancellation. A later sign-up has a new key and sends the
+ * cannot undo a cancellation or a delete by staff. A later sign-up has a new key and sends the
  * email again, for a person who lost it.
  *
  * The cancel token is stored as it is. Only server code reads this
@@ -148,7 +148,8 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
       return { ...(state === 'full' && registered && !addressLimited ? found(stored) : {}), outcome: state ?? 'missing' };
     }
     // Cancelled since or not: the email's own key keeps it from sending again.
-    if (submissions.includes(submissionKey)) return found(stored);
+    // A deleted record has nobody to email (signupList.cjs).
+    if (submissions.includes(submissionKey)) return stored.status === 'deleted' ? { outcome: 'registered' } : found(stored);
 
     const kept = [...submissions, submissionKey];
     const record = registered ? { ...stored, submissions: kept } : {
@@ -185,6 +186,7 @@ async function cancelSignup({ db, signupId, token, nowMs }) {
 }
 
 function tokenMatches(signup, token) {
+  if (!signup.cancelToken) return false; // deleted by staff
   return crypto.timingSafeEqual(Buffer.from(sha256(signup.cancelToken)), Buffer.from(sha256(token)));
 }
 
