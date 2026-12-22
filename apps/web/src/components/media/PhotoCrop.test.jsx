@@ -4,6 +4,7 @@
 // component does with them.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { LanguageContext, englishLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import PhotoCrop from './PhotoCrop.jsx';
 
 function aFile(name = 'photo.jpg') {
@@ -228,10 +229,38 @@ describe('PhotoCrop', () => {
     expect(onApply).not.toHaveBeenCalled();
   });
 
-  it('states what the square shows is what gets saved', () => {
-    renderCrop();
-    expect(
-      screen.getByText(/What the square shows is what gets saved/),
-    ).toBeInTheDocument();
+  it('says how to move the picture, in the language of the page', () => {
+    const { unmount } = render(<PhotoCrop file={aFile('one.jpg')} label="your profile photo" onApply={() => {}} onCancel={() => {}} />);
+    expect(screen.getByRole('application')).toHaveAccessibleDescription(
+      'Drag the picture, or use the arrow keys, to move it. Hold Shift to move faster. The slider zooms. The frame shows what is saved.',
+    );
+    unmount();
+    render(
+      <LanguageContext.Provider value={{ ...englishLanguage, language: 'es', text: (_en, es) => es }}>
+        <PhotoCrop file={aFile('one.jpg')} label="your profile photo" onApply={() => {}} onCancel={() => {}} />
+      </LanguageContext.Provider>,
+    );
+    expect(screen.getByRole('application')).toHaveAccessibleDescription(/^Arrastra la imagen/);
+  });
+
+  it('keeps the same part of the picture in a wide frame that changes size', async () => {
+    let width = 300;
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => width);
+    const drawImage = vi.fn();
+    HTMLCanvasElement.prototype.getContext = () => ({ drawImage });
+    HTMLCanvasElement.prototype.toBlob = vi.fn();
+    let resized;
+    vi.stubGlobal('ResizeObserver', class { constructor(callback) { resized = callback; } observe() {} disconnect() {} });
+    vi.stubGlobal('requestAnimationFrame', (callback) => { callback(); return 0; });
+    render(<PhotoCrop file={aFile('one.jpg')} label="the event picture" ratio={4} outputWidth={1600} onApply={() => {}} onCancel={() => {}} />);
+    const box = screen.getByRole('application');
+    await vi.waitFor(() => expect(box.querySelector('img')).not.toBeNull());
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    const save = () => { fireEvent.click(screen.getByRole('button', { name: 'Use this crop' })); return drawImage.mock.lastCall.slice(1, 5); };
+    const before = save();
+    width = 600;
+    act(() => resized());
+    expect(box.querySelector('img')).toHaveAttribute('data-offset-y', '24');
+    save().forEach((side, index) => expect(side).toBeCloseTo(before[index], 6));
   });
 });

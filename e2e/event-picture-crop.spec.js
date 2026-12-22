@@ -106,6 +106,10 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     const box = await frame.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
+    // It fills its column, 2 to 1, up to 20rem high.
+    expect(box.width / box.height).toBeCloseTo(2, 1);
+    const column = await frame.evaluate((node) => node.parentElement.clientWidth);
+    expect(box.width).toBeCloseTo(Math.min(column, 640), 0);
     expect((await middle(page, await shot(frame))).color).toBe('green');
 
     await still(page, 'crop frame');
@@ -144,6 +148,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await still(visitor, 'event page');
     const drawn = await picture.boundingBox();
     expect(drawn.width / drawn.height).toBeCloseTo(2, 1);
+    await visitor.screenshot({ path: `test-results/admin-visual-evidence/event-picture-${width}.png` });
     // The uncropped picture keeps the look that it was published with: at most 26rem high.
     const plain = await context.newPage();
     await plain.setViewportSize({ width, height });
@@ -153,7 +158,6 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       .toBeCloseTo(Math.min(416, drawn.width / 2), 0);
     if (width === 1440) expect((await plain.getByRole('img', { name: 'Three bands' }).boundingBox()).width).toBeGreaterThan(832);
     await plain.close();
-    await visitor.screenshot({ path: `test-results/admin-visual-evidence/event-picture-${width}.png` });
     await visitor.close();
   });
 }
