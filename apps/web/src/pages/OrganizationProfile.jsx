@@ -199,8 +199,10 @@ export default function OrganizationProfile() {
     }
   };
 
+  // An error that names no field still has one entry, with a null field.
+  const refusedFields = (serverError?.fieldErrors ?? []).filter((entry) => entry.field);
   const serverMessages = serverError
-    ? (serverError.fieldErrors?.length
+    ? (refusedFields.length
       ? serverError.fieldErrors.map((entry) => text(...organizationFieldWords(entry.field, entry.message)))
       : [text(...organizationRefusalWords(serverError))])
     : [];

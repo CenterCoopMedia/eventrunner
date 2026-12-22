@@ -2,9 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
+import { AdminApiError } from '../admin/adminApi.js';
 import { organizationRefusalWords } from '../lib/organizationSpanish.js';
 
 const auth = vi.hoisted(() => ({ value: null }));
@@ -20,7 +21,8 @@ const { default: OrganizationProfile } = await import('./OrganizationProfile.jsx
 
 const SPANISH = { ...englishLanguage, language: 'es', available: ['en', 'es'], text: (_english, spanish) => spanish };
 const LIVE = { organizationId: 'desk', organization: { name: 'Example Desk', description: 'Written in English.', bio: '', url: '' }, pending: null };
-const refusal = (code, fieldErrors = []) => Object.assign(new Error('An English sentence.'), { code, fieldErrors });
+// The real error class: it gives every message a field entry, named or not.
+const refusal = (code, message = 'An English sentence.') => new AdminApiError({ code, status: 400, message });
 const open = () => render(<MemoryRouter><LanguageContext.Provider value={SPANISH}><OrganizationProfile /></LanguageContext.Provider></MemoryRouter>);
 
 beforeEach(() => {
@@ -60,9 +62,14 @@ describe('the organization profile in Spanish', () => {
     expect(screen.getByText('Escribe un enlace que empiece por http:// o https://.')).toBeInTheDocument();
     fireEvent.change(description, { target: { value: 'Nuevo' } });
     fireEvent.change(site, { target: { value: 'https://example.org' } });
-    submit.mockRejectedValueOnce(refusal('unconfirmed')).mockResolvedValueOnce({ pending: { fields: { description: 'Nuevo' } } });
+    submit.mockRejectedValueOnce(refusal('unconfirmed'));
     fireEvent.click(send);
     expect(await screen.findByRole('alert')).toHaveTextContent('Es posible que se hayan enviado.');
+    submit.mockRejectedValueOnce(refusal('bad-request', 'url: must start with http:// or https://'));
+    fireEvent.click(send);
+    await waitFor(() => expect(site).toHaveAccessibleDescription(/Escribe un enlace que empiece por/));
+    fireEvent.change(site, { target: { value: 'https://example.org/2' } });
+    submit.mockResolvedValueOnce({ pending: { fields: { description: 'Nuevo' } } });
     fireEvent.click(send);
     expect(await screen.findByText(/^Tus cambios esperan revisión\./)).toBeInTheDocument();
     expect(toast).toHaveBeenCalledWith('Cambios enviados. El equipo del evento los revisa antes de que aparezcan.');
