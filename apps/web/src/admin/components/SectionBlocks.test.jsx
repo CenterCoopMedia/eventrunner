@@ -228,6 +228,13 @@ it('opens footer editing from Pages and saves a page selection beside existing c
     changes: { footerPageGroup: { heading: 'Explore', pageIds: ['faq', 'scholarships'] } },
     expected: { footerPageGroup: { heading: null, pageIds: null } },
   } });
+  // Undo swaps the two, so the server refuses it over a later change.
+  fireEvent.click(editor.getByRole('button', { name: 'Undo' }));
+  await editor.findByText('Undone. The footer pages are back to how they were before your change.');
+  expect(bodyOf(1)).toEqual({ event: {
+    changes: { footerPageGroup: { heading: null, pageIds: null } },
+    expected: { footerPageGroup: { heading: 'Explore', pageIds: ['faq', 'scholarships'], $present: true } },
+  } });
 });
 
 it('chooses the pages of the light version, only while that feature is on', async () => {
