@@ -76,7 +76,7 @@ it('keeps the request key after a lost answer and takes a new one after an answe
   press();
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Too many requests came from this address or network.'));
   press();
-  expect(await screen.findByRole('status')).toHaveTextContent('The email to ada@example.org did not leave. Send it again.');
+  expect(await screen.findByRole('status')).toHaveTextContent('We could not confirm that the email to ada@example.org was sent. If you do not find it, send it again.');
   expect(keys()[1]).toBe(keys()[0]);
   expect(keys()[2]).not.toBe(keys()[0]);
   press('Send the email again');

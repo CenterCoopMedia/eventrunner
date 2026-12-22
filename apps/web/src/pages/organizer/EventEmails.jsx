@@ -106,7 +106,7 @@ function EventEmailsForm({ className }) {
           <p ref={doneRef} tabIndex={-1} role="status" className="text-body">
             {done.emailed
               ? text(`Check your email. Open the link we sent to ${done.email} to confirm your address.`, `Revisa tu correo. Abre el enlace que enviamos a ${done.email} para confirmar tu dirección.`)
-              : text(`The email to ${done.email} did not leave. Send it again.`, `No salió el correo a ${done.email}. Envíalo otra vez.`)}
+              : text(`We could not confirm that the email to ${done.email} was sent. If you do not find it, send it again.`, `No pudimos confirmar que se envió el correo a ${done.email}. Si no lo encuentras, envíalo otra vez.`)}
           </p>
           {done.emailed ? <p className="organizer-quiet">{text('The link works for 7 days. You are not on the list until you confirm.', 'El enlace funciona durante 7 días. No estarás en la lista hasta que confirmes.')}</p> : null}
           <button type="button" className={secondaryActionClass} onClick={reopen}>
