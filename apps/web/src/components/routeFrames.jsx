@@ -172,8 +172,9 @@ function ProfileFrame({ children }) {
 // An event past registration shows its closed page under "Tickets".
 function TicketsFrame({ children }) {
   const { eventConfig } = useEventConfig();
-  if (!isReadOnlyDemo(eventConfig) && registrationEnded(eventConfig, new Date())) return <article className="space-y-md"><h1 className={H1}>Tickets</h1>{children}</article>;
-  return <article className="space-y-md"><div className="space-y-xs"><h1 className={H1}>Get tickets</h1></div>{children}</article>;
+  const { text } = usePublicLanguage();
+  if (!isReadOnlyDemo(eventConfig) && registrationEnded(eventConfig, new Date())) return <article className="space-y-md"><h1 className={H1}>{text('Tickets', 'Entradas')}</h1>{children}</article>;
+  return <article className="space-y-md"><div className="space-y-xs"><h1 className={H1}>{text('Get tickets', 'Obtén entradas')}</h1></div>{children}</article>;
 }
 
 function MyScheduleFrame({ children }) {

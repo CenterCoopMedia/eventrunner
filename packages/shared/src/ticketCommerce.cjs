@@ -99,9 +99,9 @@ function emailMatchesEndings(email, endings) {
 }
 
 /** ".edu", ".edu or .org", or ".a, .b or .c", for the buyer and the organizer. */
-function emailEndingsText(endings) {
+function emailEndingsText(endings, or = 'or') {
   const shown = endings.map((ending) => `.${ending}`);
-  return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} or ${shown[shown.length - 1]}`;
+  return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} ${or} ${shown[shown.length - 1]}`;
 }
 
 /**

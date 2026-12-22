@@ -35,6 +35,7 @@ vi.mock('../lib/registrationFormSource.js', () => ({
 vi.mock('../lib/ticketingCommerce.js', async (original) => ({ ...await original(), ticketingRequest: vi.fn() }));
 import { ticketingRequest, TicketingRequestError } from '../lib/ticketingCommerce.js';
 import { readCheckoutAttempt } from '../lib/ticketingDetails.js';
+import { LanguageContext, englishLanguage } from '../contexts/PublicLanguageContext.jsx';
 import Tickets from './Tickets.jsx';
 
 const CATALOG = {
@@ -1279,5 +1280,80 @@ describe('promo codes on the review step', () => {
     await screen.findByText('Promo code EARLY');
     expect(previewCalls()[0][1].body.lines).toEqual([{ ticketTypeId: 'general', quantity: 1, addOns: [{ id: 'reception', quantity: 1 }] }]);
     expect(screen.getByRole('button', { name: 'Continue to Stripe — $35' })).toBeInTheDocument();
+  });
+});
+
+describe('the ticket page in Spanish', () => {
+  const spanish = { ...englishLanguage, language: 'es', available: ['en', 'es'], text: (_english, words) => words };
+  const page = (language) => <LanguageContext.Provider value={language}>{ticketRoute()}</LanguageContext.Provider>;
+  const press = (name) => fireEvent.click(screen.getByRole('button', { name }));
+  // Words of the page's own English. The catalog and the form keep the organizer's words.
+  const ENGLISH = /\b(the|your|ticket|tickets|step|next|back|total for|attendee|attendees|choose|enter|answer|required|refund policy|continue|sold out|add|remove)\b/i;
+  const ownWords = (container) => {
+    const copy = container.cloneNode(true);
+    const labels = [...container.querySelectorAll('[aria-label]')].map((node) => node.getAttribute('aria-label'));
+    return [copy.textContent, ...labels].join(' ').replaceAll(CATALOG.refundPolicy, '');
+  };
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    state.form = FORM;
+    state.auth = { user: { uid: 'purchaser-a', email: 'purchaser@example.test', emailVerified: true }, loading: false };
+    state.event = { name: 'Synthetic event', timezone: 'UTC', historicalDemo: false, registration: {} };
+    ticketingRequest.mockReset();
+    ticketingRequest.mockImplementation(async (name) => {
+      if (name === 'ticketingCatalog') return { ...CATALOG, salesEndAt: '2030-06-03T20:00:00.000Z' };
+      throw new TicketingRequestError('promo-invalid', 'This code is not valid.', 400);
+    });
+  });
+
+  it('shows no English of its own on any step, in errors or in a refusal', async () => {
+    const { container } = render(page(spanish));
+    const add = await screen.findByRole('button', { name: 'Agregar 1 entrada de General admission' });
+    press('Siguiente: Asistentes');
+    expect(screen.getByRole('alert')).toHaveTextContent('Elige al menos una entrada.');
+    expect(ownWords(container)).not.toMatch(ENGLISH);
+    fireEvent.click(add);
+    expect(container).toHaveTextContent('Total de 1 entrada');
+    expect(container).toHaveTextContent(/La venta cierra: .*jun/);
+
+    press('Siguiente: Asistentes');
+    press('Siguiente: Preguntas');
+    expect(screen.getByLabelText('Nombre')).toHaveAccessibleDescription(/Escribe el nombre de la persona\./);
+    expect(ownWords(container)).not.toMatch(ENGLISH);
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana' } });
+    fireEvent.change(screen.getByLabelText('Apellido'), { target: { value: 'Prueba' } });
+    fireEvent.change(screen.getByLabelText('Correo electrónico de la persona'), { target: { value: 'ana@example.test' } });
+
+    press('Siguiente: Preguntas');
+    press('Siguiente: Resumen');
+    const organization = screen.getByLabelText('Organization (obligatoria)');
+    expect(organization).toHaveAccessibleDescription(/Responde esta pregunta\./);
+    fireEvent.click(screen.getByRole('radio', { name: 'Sí' }));
+    fireEvent.change(organization, { target: { value: 'Redacción' } });
+
+    press('Siguiente: Resumen');
+    expect(container).toHaveTextContent('Entrada 1: General admission para Ana Prueba');
+    fireEvent.change(screen.getByLabelText('Código promocional'), { target: { value: 'NADA' } });
+    press('Aplicar el código');
+    expect(await screen.findByText('Este código no es válido.')).toBeInTheDocument();
+    press(/^Continuar a Stripe/);
+    expect(screen.getByText('Lee y acepta la política de reembolsos antes de continuar.')).toBeInTheDocument();
+    expect(ownWords(container).replace('May the organizers photograph you and use the photos?', '')).not.toMatch(ENGLISH);
+  });
+
+  it('changes a message that is already on screen when the reader changes the language', async () => {
+    const { rerender } = render(page(englishLanguage));
+    await screen.findByRole('button', { name: 'Add 1 General admission ticket' });
+    press('Next: Attendees');
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose at least one ticket.');
+    rerender(page(spanish));
+    expect(screen.getByRole('alert')).toHaveTextContent('Elige al menos una entrada.');
+  });
+
+  it('gives the reason in Spanish when sales are paused', async () => {
+    ticketingRequest.mockResolvedValue({ ...CATALOG, salesEnabled: false, closedReason: 'Ticket sales are paused.' });
+    render(page(spanish));
+    expect(await screen.findByText('La venta de entradas está en pausa.')).toBeInTheDocument();
   });
 });

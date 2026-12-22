@@ -14,6 +14,7 @@ const ORDER = { id: 'browser-order-1', orderId: 'browser-order-1', purchaserEmai
 // The registration questions the purchase walks through (ADR 0008 §5).
 const REGISTRATION_FORM = { standard: { organization: { enabled: true, required: true } }, custom: [], revision: 7 };
 const ORGANIZATION = 'Synthetic Newsroom';
+const BILINGUAL = { default: 'en', available: ['en', 'es'] };
 const EVIDENCE = path.resolve('test-results/admin-visual-evidence');
 const HEADERS = { 'access-control-allow-origin': APP_BASE_URL, 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'authorization, content-type, x-firebase-appcheck' };
 
@@ -42,10 +43,12 @@ async function assertPageFits(page, label) {
 // The suite's functions run the manual provider (scripts/dev/run-e2e.sh), so
 // the seeded snapshot says so. These contracts are for a Stripe deploy, a
 // build-time fact no seeded document can set.
-async function useStripeDeploy(page) {
+async function useStripeDeploy(page, { spanish = false } = {}) {
   await page.route(/\/generated\/eventConfig\.js/, async (route) => {
     const response = await route.fetch();
-    const body = (await response.text()).replace(/(export const ticketing = \{\s*provider: )"manual"/, '$1"stripe"');
+    let body = (await response.text()).replace(/(export const ticketing = \{\s*provider: )"manual"/, '$1"stripe"');
+    // A bilingual site is built with its languages, so its header holds their row.
+    if (spanish) body = body.replace('export const eventConfig = {', `$& contentLanguages: ${JSON.stringify(BILINGUAL)},`);
     await route.fulfill({ response, body });
   });
 }
@@ -113,6 +116,63 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await page.evaluate(() => document.fonts.ready);
     const shifts = await page.evaluate(() => new Promise((done) => { window.requestAnimationFrame(() => window.requestAnimationFrame(() => done(window.shifts))); }));
     expect(shifts.reduce((sum, { value }) => sum + value, 0), JSON.stringify(shifts)).toBeLessThan(0.01);
+  });
+
+  // Refs #2216: the purchase page in Spanish, by keyboard, with a slow catalog.
+  for (const width of [390, 1440]) test(`a buyer reads the ticket steps in Spanish at ${width}px`, async ({ page }) => {
+    await adminDb().doc('config/event').set({ contentLanguages: BILINGUAL }, { merge: true });
+    try {
+      await useStripeDeploy(page, { spanish: true });
+      await page.setViewportSize({ width, height: 844 });
+      await mockEndpoint(page, 'ticketingCatalog', async () => {
+        await new Promise((done) => { setTimeout(done, 1500); });
+        return { ...PUBLIC, salesEndAt: '2030-06-03T20:00:00.000Z' };
+      });
+      await signIn(page, ADMIN_EMAIL);
+      await page.addInitScript(() => {
+        window.shifts = [];
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.shifts.push({ value: entry.value, moved: entry.sources.map(({ node }) => node?.outerHTML?.slice(0, 80)) });
+        }).observe({ type: 'layout-shift', buffered: true });
+      });
+      await page.goto('/tickets?lang=es');
+      const add = page.getByRole('button', { name: 'Agregar 1 entrada de General admission' });
+      await expect(add).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Obtén entradas', level: 1 })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const shifts = await page.evaluate(() => new Promise((done) => { window.requestAnimationFrame(() => window.requestAnimationFrame(() => done(window.shifts))); }));
+      const moved = shifts.reduce((sum, { value }) => sum + value, 0);
+      test.info().annotations.push({ type: 'layout-shift', description: String(moved) });
+      await fs.mkdir(EVIDENCE, { recursive: true });
+      await fs.writeFile(path.join(EVIDENCE, `tickets-es-${width}-shift.txt`), String(moved));
+      expect(moved, JSON.stringify(shifts)).toBeLessThan(0.005);
+
+      const pressKey = async (control) => { await control.focus(); await page.keyboard.press('Enter'); };
+      await pressKey(add);
+      await assertPageFits(page, 'Spanish ticket choice');
+      await screenshot(page, `tickets-es-${width}-1-choose`);
+      await pressKey(page.getByRole('button', { name: 'Siguiente: Asistentes' }));
+      await expect(page.getByRole('heading', { name: 'Escribe el nombre de cada asistente' })).toBeFocused();
+      await pressKey(page.getByRole('button', { name: 'Siguiente: Preguntas' }));
+      await expect(page.getByLabel('Nombre', { exact: true })).toBeFocused();
+      await assertPageFits(page, 'Spanish attendee errors');
+      await screenshot(page, `tickets-es-${width}-2-attendees`);
+      await page.keyboard.type('Ana');
+      await page.keyboard.press('Tab');
+      await page.keyboard.type('Prueba');
+      await page.keyboard.press('Tab');
+      await page.keyboard.type('ana@example.test');
+      await pressKey(page.getByRole('button', { name: 'Siguiente: Preguntas' }));
+      await page.getByLabel('Organization (obligatoria)').fill(ORGANIZATION);
+      await screenshot(page, `tickets-es-${width}-3-questions`);
+      await pressKey(page.getByRole('button', { name: 'Siguiente: Resumen' }));
+      await expect(page.getByRole('checkbox', { name: 'He leído y acepto la política de reembolsos' })).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Continuar a Stripe/ })).toBeVisible();
+      await assertPageFits(page, 'Spanish review');
+      await screenshot(page, `tickets-es-${width}-4-review`);
+    } finally {
+      await adminDb().doc('config/event').set({ ...originalEvent, historicalDemo: false });
+    }
   });
 
   test('selection, lost handoff recovery, authoritative status, and printable ticket reflow', async ({ page }) => {

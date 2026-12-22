@@ -51,7 +51,8 @@ shipped wording.
 | Organizer pages, page sections, content blocks and sessions | CMS records; Spanish in `translations.es` on each record | Yes, for the fields in `variantFields` | CMS publish | Public page order above | Each page name, section heading, block or session falls back to English as a whole unit until every nonempty English field has Spanish text | `packages/shared/src/contentLanguages.cjs`, `apps/web/src/admin/components/ContentTranslations.jsx`, `functions/src/cms/publish.cjs`; tests `packages/shared/src/contentLanguages.test.cjs`, `functions/src/cms/contentLanguages.test.cjs` |
 | **OPEN:** Update posts | CMS update records | No | CMS publish (English only) | Not used for the post text | English | `packages/shared/src/updateContent.cjs` has no translation fields |
 | **OPEN:** Speaker profiles | Speaker records | No | Staff speaker editing (English only) | Not used for the profile text | English | `apps/web/src/pages/SpeakerDetail.jsx`; no Spanish profile fields exist |
-| **OPEN:** Ticket purchase, registration completion, ticket claim and profile forms | English strings in the page components | No | PR review | The page language is sent to the server and saved as `registrationLanguage` | English | `apps/web/src/pages/Tickets.jsx`, `apps/web/src/pages/CompleteRegistration.jsx`, `apps/web/src/pages/TicketClaim.jsx`, `apps/web/src/pages/Profile.jsx`; tests `functions/src/ticketing/stripeCheckout.test.cjs`, `functions/src/ticketing/registration.test.cjs`, `functions/src/ticketing/ticketAnswers.test.cjs` |
+| Ticket purchase (`/tickets`) | Paired strings in the page and its ticket components; server refusals and closed reasons in `apps/web/src/lib/ticketingSpanish.js` | Yes. Ticket names, descriptions, add-ons, the refund policy and the questions stay in the organizer's words | PR review | Public page order above. The page language is also sent to the server and saved as `registrationLanguage` | A refusal with no Spanish shows a general Spanish sentence | `apps/web/src/pages/Tickets.jsx`, `apps/web/src/components/tickets/`; tests `apps/web/src/pages/Tickets.test.jsx`, `apps/web/src/lib/ticketingSpanish.test.js`, `e2e/stripe-ticketing-ui.spec.js`, `functions/src/ticketing/stripeCheckout.test.cjs` |
+| **OPEN:** Registration completion, ticket claim and profile forms | English strings in the page components | No | PR review | The page language is sent to the server and saved as `registrationLanguage` | English | `apps/web/src/pages/CompleteRegistration.jsx`, `apps/web/src/pages/TicketClaim.jsx`, `apps/web/src/pages/Profile.jsx`; tests `functions/src/ticketing/registration.test.cjs`, `functions/src/ticketing/ticketAnswers.test.cjs` |
 | **OPEN:** Organizer registration questions | `config/registration_form` | No | Staff form editor (English only) | Not used | English | `packages/shared/src/registrationForm.cjs` has no translation fields |
 | Page that cancels a sign-up for a small event | Paired English and Spanish strings in the function | Yes | PR review | The `lang` value that the email puts in its cancel link | English | `functions/src/events/signup.cjs`; test `functions/src/events/signup.test.cjs` |
 | **OPEN:** Feedback form | English strings in the component | No | PR review | Not used | English | `apps/web/src/components/FeedbackModal.jsx` |
@@ -117,8 +118,8 @@ shipped wording.
 - Attendee cancellation email (#1051): a Stripe ticket that admitted its
   holder and is then cancelled by staff, refunded by allocation or ended by a
   full refund sends one email to the ticket holder. There is no staff preview.
-- The attendee forms for tickets, registration, ticket claims and profiles
-  record the reader's language but show English text. The session pitch form
+- The attendee forms for registration, ticket claims and profiles record the
+  reader's language but show English text. The session pitch form
   is English only.
 - My schedule, private session notes, session materials and the speakers,
   speaker detail, updates and sponsors pages translate only some labels.
