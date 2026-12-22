@@ -49,9 +49,9 @@ import { ticketingRequest } from '../lib/ticketingCommerce.js';
 import {
   forgetCheckoutAttempt, newTicketingRequestId, readCheckoutAttempt, rememberCheckoutAttempt, safeCheckoutUrl,
 } from '../lib/ticketingDetails.js';
-import { formatTicketMoney } from '../lib/ticketMoney.js';
+import { WHOLE_WITHOUT_CENTS, formatTicketMoney } from '../lib/ticketMoney.js';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
-import { mostOfType, orderLimit, pressedQuantity } from '../lib/ticketQuantity.js';
+import { orderLimit, pressedQuantity } from '../lib/ticketQuantity.js';
 import { emailEndingsText, emailMatchesEndings } from 'shared/ticketCommerce';
 
 const EMPTY_CART = 'Choose at least one ticket.';
@@ -269,6 +269,8 @@ export default function Tickets() {
   const termsAccepted = validCatalogRevision && acceptedCatalogRevision === catalog.catalogRevision && acceptedByUid === user?.uid;
 
   const types = catalog?.ticketTypes || [];
+  const eventYear = eventConfig.days?.at(-1)?.date?.slice(0, 4);
+  const money = (amount) => formatTicketMoney(amount, catalog.currency, WHOLE_WITHOUT_CENTS);
   const lines = types.filter((type) => Number(quantities[type.id]) > 0).map((type) => ({
     ticketTypeId: type.id, quantity: Number(quantities[type.id]),
     attendees: Array.from({ length: Number(quantities[type.id]) }, (_, index) => attendees[type.id]?.[index] || {}),
@@ -650,7 +652,7 @@ export default function Tickets() {
 
     const questions = asksQuestions ? activeQuestions(form) : [];
     const payControl = (
-      <button type="submit" className={primaryActionClass} aria-busy={busy} aria-disabled={busy || promoBusy || promoUnknown}>{busy ? 'Preparing your order…' : !count ? 'Continue' : payable > 0 ? `Continue to Stripe — ${formatTicketMoney(payable, catalog.currency)}` : 'Reserve tickets'}</button>
+      <button type="submit" className={primaryActionClass} aria-busy={busy} aria-disabled={busy || promoBusy || promoUnknown}>{busy ? 'Preparing your order…' : !count ? 'Continue' : payable > 0 ? `Continue to Stripe — ${money(payable)}` : 'Reserve tickets'}</button>
     );
 
     const pager = (
@@ -664,32 +666,36 @@ export default function Tickets() {
         last={review ? payControl : null}
       />
     );
+    const buyer = <p>You are buying as <span className="wrap-anywhere font-semibold">{user.email}</span>.</p>;
     const limit = orderLimit(catalog);
     const countText = `${count} ${count === 1 ? 'ticket' : 'tickets'}`;
     const pressedType = types.find((type) => type.id === pressedTypeId);
 
     return (
       <div className="space-y-md">
-        <p>You are buying as <span className="wrap-anywhere font-semibold">{user.email}</span>.</p>
-        <div className="grid items-start gap-lg lg:grid-cols-[minmax(14rem,18rem)_minmax(0,1fr)]">
+        {step.slug === 'tickets' ? null : buyer}
+        <div className="grid items-start gap-sm sm:gap-lg lg:grid-cols-[minmax(14rem,18rem)_minmax(0,1fr)]">
           <StepList steps={steps} current={current} hrefFor={hrefFor} wide={wide} label="Ticket purchase steps" />
-          <section className="min-w-0 space-y-md" aria-labelledby="ticket-step-heading">
+          <section className="min-w-0 space-y-xs sm:space-y-md" aria-labelledby="ticket-step-heading">
             <StepHeading index={current} total={steps.length} title={step.heading} headingRef={headingRef} headingId="ticket-step-heading" />
             {formNotice ? <p role="status" className={noteClass}>{formNotice}</p> : null}
             <form ref={formRef} className="space-y-lg" noValidate onSubmit={(event) => { event.preventDefault(); if (review) pay(); else goNext(); }}>
               {step.slug === 'tickets' ? (
                 <div className="space-y-md">
-                  <p>All ticket types include full-event admission. One order can hold up to {limit} {limit === 1 ? 'ticket' : 'tickets'}.</p>
                   {types.length === 0 ? <p>No ticket types are currently available.</p> : null}
-                  <TicketTypeList catalog={catalog} timezone={eventConfig.timezone} renderControl={(type) => {
+                  <TicketTypeList catalog={catalog} timezone={eventConfig.timezone} eventYear={eventYear} renderControl={(type) => {
                     const quantity = quantities[type.id] || 0;
                     // A type that sold out after it was chosen keeps its counter, so the buyer can remove it.
                     if (!type.available && !quantity) return null;
-                    return <TicketQuantity name={type.name} quantity={quantity} canAdd={quantity < mostOfType(type, quantities, catalog)}
+                    return <TicketQuantity name={type.name} quantity={quantity}
+                      add={pressedQuantity(type, quantities, catalog, 1) - quantity} remove={quantity - pressedQuantity(type, quantities, catalog, -1)}
                       error={errors[`${type.id}.quantity`]} onStep={(change) => pressQuantity(type, change)} />;
                   }} />
+                  {/* The list comes first, so a phone shows a ticket and its counter without a scroll. */}
+                  <p>All ticket types include full-event admission. One order can hold up to {limit} {limit === 1 ? 'ticket' : 'tickets'}.</p>
+                  {buyer}
                   {errors.cart ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{errors.cart}</p> : null}
-                  <p role="status" className="sr-only">{pressedType ? `${pressedType.name}: ${quantities[pressedType.id] || 0}. ${count ? `Total for ${countText}: ${formatTicketMoney(payable, catalog.currency)}` : EMPTY_CART}` : ''}</p>
+                  <p role="status" className="sr-only">{pressedType ? `${pressedType.name}: ${quantities[pressedType.id] || 0}. ${count ? `Total for ${countText}: ${money(payable)}` : EMPTY_CART}` : ''}</p>
                 </div>
               ) : null}
 
@@ -709,7 +715,7 @@ export default function Tickets() {
                         const soldOut = !addOn.available && !choice.selected;
                         return (
                           <div key={addOn.id} className="min-w-0 space-y-xs border-t-hairline border-rule-hairline pt-sm">
-                            <Checkbox label={`Add ${addOn.name} — ${formatTicketMoney(addOn.unitAmount, catalog.currency)}`} checked={choice.selected === true} disabled={soldOut}
+                            <Checkbox label={`Add ${addOn.name} — ${money(addOn.unitAmount)}`} checked={choice.selected === true} disabled={soldOut}
                               error={choice.selected ? errors[`${key}.addOns.${addOn.id}`] : undefined}
                               onChange={(event) => updateAddOn(type.id, index, addOn.id, { selected: event.target.checked, ...(event.target.checked ? {} : { acknowledged: false }) })} />
                             {addOn.description ? <p className="wrap-anywhere text-caption text-text-secondary">{addOn.description}</p> : null}
@@ -747,17 +753,17 @@ export default function Tickets() {
                   <dl className="space-y-xs">
                     {lines.map((line) => <div key={line.ticketTypeId} className="flex flex-wrap justify-between gap-sm">
                       <dt>{types.find((type) => type.id === line.ticketTypeId).name} × {line.quantity}</dt>
-                      <dd className="font-data tabular-nums">{formatTicketMoney(types.find((type) => type.id === line.ticketTypeId).unitAmount * line.quantity, catalog.currency)}</dd>
+                      <dd className="font-data tabular-nums">{money(types.find((type) => type.id === line.ticketTypeId).unitAmount * line.quantity)}</dd>
                     </div>)}
                     {addOnLines.map(({ addOn, quantity }) => <div key={`addon-${addOn.id}`} className="flex flex-wrap justify-between gap-sm">
                       <dt>{addOn.name} × {quantity}</dt>
-                      <dd className="font-data tabular-nums">{formatTicketMoney(addOn.unitAmount * quantity, catalog.currency)}</dd>
+                      <dd className="font-data tabular-nums">{money(addOn.unitAmount * quantity)}</dd>
                     </div>)}
                     {applied ? <div className="flex flex-wrap justify-between gap-sm">
-                      <dt>Promo code {applied.code}</dt><dd className="font-data tabular-nums">−{formatTicketMoney(applied.discountAmount, catalog.currency)}</dd>
+                      <dt>Promo code {applied.code}</dt><dd className="font-data tabular-nums">−{money(applied.discountAmount)}</dd>
                     </div> : null}
                     <div className="flex flex-wrap justify-between gap-sm border-t-hairline border-rule-hairline pt-sm font-semibold">
-                      <dt>Total for {countText}</dt><dd className="font-data tabular-nums">{formatTicketMoney(payable, catalog.currency)}</dd>
+                      <dt>Total for {countText}</dt><dd className="font-data tabular-nums">{money(payable)}</dd>
                     </div>
                   </dl>
                   {count ? <PromoCodeField
@@ -802,7 +808,7 @@ export default function Tickets() {
                 <div className="ticket-buy-bar">
                   <p className="min-w-0">
                     <span className="block text-caption">{count ? `Total for ${countText}` : 'Choose a ticket to continue'}</span>
-                    <span className="block font-data text-lead font-semibold tabular-nums">{formatTicketMoney(payable, catalog.currency)}</span>
+                    <span className="block font-data text-lead font-semibold tabular-nums">{money(payable)}</span>
                   </p>
                   {pager}
                 </div>
@@ -855,7 +861,7 @@ export default function Tickets() {
       <section aria-labelledby="ticket-types-heading" className="space-y-md">
         <SectionHead title="Ticket types" id="ticket-types-heading" />
         <p>All ticket types include full-event admission.</p>
-        <TicketTypeList catalog={catalog} timezone={eventConfig.timezone} />
+        <TicketTypeList catalog={catalog} timezone={eventConfig.timezone} eventYear={eventYear} />
       </section>
     ) : null;
     return <>

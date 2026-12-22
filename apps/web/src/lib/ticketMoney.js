@@ -8,6 +8,9 @@ export function currencyDigits(currency) {
   } catch { return 2; }
 }
 
+/** "$200", but "$200.50". */
+export const WHOLE_WITHOUT_CENTS = { trailingZeroDisplay: 'stripIfInteger' };
+
 /** `options` are more Intl.NumberFormat options, for a place that shows less than the full amount. */
 export function formatTicketMoney(amount, currency, options) {
   if (!Number.isSafeInteger(amount) || !currency) return 'Not available';
