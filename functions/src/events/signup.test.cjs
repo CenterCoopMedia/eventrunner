@@ -5,6 +5,7 @@ const {
   createSubmitEventSignupHandler, createGetEventSignupStatusHandler, createCancelEventSignupHandler,
   internals: { signupIdFor, NETWORK_LIMIT, ADDRESS_LIMIT },
 } = require('./signup.cjs');
+const { eventIcs } = require('./eventEmail.cjs');
 const { createEmailCore } = require('../email/send.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
@@ -77,7 +78,7 @@ test('a sign-up takes a place and emails the link, a calendar file and a cancel 
   const [file] = mail.attachments;
   assert.deepEqual([file.filename, file.contentType], ['webinar.ics', 'text/calendar']);
   const ics = Buffer.from(file.content, 'base64').toString('utf8');
-  assert.match(ics, /UID:event-webinar@events\.example\.org\r\n/);
+  assert.match(ics, /UID:event-[0-9a-f]{32}@events\.example\.org\r\n/);
   assert.match(ics, /DTSTART:20270114T190000Z\r\nDTEND:20270114T200000Z\r\n/);
   assert.match(ics, /SUMMARY:Records\\, requests & replies\r\n/);
   assert.ok(ics.replace(/\r\n /g, '').includes(JOIN));
@@ -126,6 +127,12 @@ test('two people cannot take the last place', async () => {
   const refused = await site.signUp({ submissionKey: 'key-00000004', email: other });
   assert.deepEqual([again.statusCode, again.body], [refused.statusCode, refused.body]);
   assert.equal(again.body.error.code, 'event-full');
+  // The same two requests again, until the address limit: still one answer.
+  for (let i = 0; i < ADDRESS_LIMIT.max; i += 1) {
+    const [repeat, repeatRefused] = [await site.signUp({ submissionKey: 'key-00000003', email: holder }), await site.signUp({ submissionKey: 'key-00000004', email: other })];
+    if (i < ADDRESS_LIMIT.max - 2) assert.deepEqual([repeat.statusCode, repeat.body], [repeatRefused.statusCode, repeatRefused.body]);
+    assert.notEqual(repeat.statusCode, 200);
+  }
   assert.deepEqual(site.sent.map((mail) => mail.to), [holder, holder]);
   assert.equal(site.registered(), 1);
 });
@@ -214,6 +221,20 @@ test('cancel needs a press, gives the place back once and frees it for another p
   assert.equal(site.registered(), 1);
   assert.equal((await site.cancel('POST', link)).statusCode, 400, 'the old link does not cancel the new sign-up');
   assert.equal(site.registered(), 1);
+});
+
+test('a late copy of any handled request does not undo a cancellation', async () => {
+  const site = setup();
+  await site.signUp();
+  await site.signUp({ submissionKey: 'key-00000002' });
+  await site.cancel('POST', site.link());
+  for (const submissionKey of ['key-00000001', 'key-00000002']) assert.equal((await site.signUp({ submissionKey })).statusCode, 200);
+  assert.deepEqual([site.registered(), site.signup().status, site.sent.length], [0, 'cancelled', 2]);
+});
+
+test('two sites on one host have their own calendar entries', () => {
+  const uid = (publicUrl) => /UID:(\S+)/.exec(eventIcs({ config: { tierA: { publicUrl } }, eventId: 'webinar', event: EVENT, meeting: null, now: new Date(NOW) }))[1];
+  assert.notEqual(uid('https://example.org/one/'), uid('https://example.org/two/'));
 });
 
 test('a wrong or missing cancel token changes nothing', async () => {

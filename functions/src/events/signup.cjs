@@ -32,7 +32,8 @@
  * REPEATS. The form keeps one submissionKey until it gets an answer. The
  * same key again changes nothing and sends nothing, even when the first
  * request took the last place. A later sign-up has a new key and sends the
- * email again, for a person who lost it.
+ * email again, for a person who lost it. `submissions` keeps the handled
+ * keys, so a late copy of an old request cannot undo a cancellation.
  *
  * The cancel token is stored as it is. Only server code reads this
  * collection, the token cancels this one sign-up and nothing else, and the
@@ -55,6 +56,8 @@ const SIGNUPS = 'event_signups';
 const TOTALS = 'event_signup_totals';
 const RATE_LIMITS = 'event_signup_rate_limits';
 const MAX_NAME_LENGTH = 120;
+// Four days of requests at the address limit.
+const MAX_SUBMISSIONS = 20;
 // A newsroom or a class can sign up from one network, so that limit is
 // generous. The address limit is what protects a stranger's inbox.
 const NETWORK_LIMIT = Object.freeze({ max: 30, windowMs: 15 * 60 * 1000 });
@@ -111,9 +114,13 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
     const stored = signup.exists ? signup.data() : null;
     const registered = stored?.status === 'registered';
     const found = (record) => ({ outcome: 'registered', signupId, signup: record, event: event.data() });
+    const submissions = stored?.submissions ?? [];
+    const handled = submissions.find(({ key }) => key === submissionKey);
     // Cancelled since or not: a late copy of a handled request must not undo
-    // the cancellation. The email's own key keeps it from sending again.
-    if (stored?.submissionKey === submissionKey && event.exists) return found(stored);
+    // the cancellation. The email's own key keeps it from sending again. A
+    // request that a full event refused is judged again, limits included, so
+    // a repeat gives a person with a place the answer a stranger gets.
+    if (handled && !handled.full && event.exists) return found(stored);
 
     const windows = [[refs.network, readWindow(network, NETWORK_LIMIT, nowMs)], [refs.address, readWindow(address, ADDRESS_LIMIT, nowMs)]];
     if (windows.some(([, window]) => window.limited)) return { outcome: 'limited' };
@@ -125,12 +132,15 @@ async function storeSignup({ db, request, ipHash, nowMs }) {
       ? smallEventSignupState(event.data(), count, nowMs) : null;
     if (state !== 'open' && !(state === 'full' && registered)) return { outcome: state ?? 'missing' };
 
-    const record = registered ? { ...stored, submissionKey } : {
+    if (handled && !registered) return found(stored);
+
+    const kept = handled ? submissions : [...submissions, { key: submissionKey, full: state === 'full' }].slice(-MAX_SUBMISSIONS);
+    const record = registered ? { ...stored, submissions: kept } : {
       eventId,
       name,
       email,
       status: 'registered',
-      submissionKey,
+      submissions: kept,
       cancelToken: crypto.randomBytes(32).toString('hex'),
       registeredAt: at,
       cancelledAt: null,

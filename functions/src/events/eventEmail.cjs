@@ -5,6 +5,7 @@
  * place, its links and its calendar file.
  */
 
+const crypto = require('node:crypto');
 const { eventPageUrl } = require('../core/config.cjs');
 const { escapeIcsText, toIcsUtc, icsDocument } = require('shared/ics');
 
@@ -44,8 +45,8 @@ function cancelUrl(config, signupId, cancelToken) {
 }
 
 /**
- * One event as a calendar file. The UID is the event's address on this site,
- * so a calendar app replaces its entry when a later file arrives.
+ * One event as a calendar file. The UID comes from the event's whole address,
+ * because two sites can share a host, so a calendar app replaces its entry when a later file arrives.
  */
 function eventIcs({ config, eventId, event, meeting, language = 'en', now }) {
   const url = eventPageUrl(config, `/events/${eventId}`);
@@ -53,7 +54,7 @@ function eventIcs({ config, eventId, event, meeting, language = 'en', now }) {
   const details = [event.subtitle, joinUrl && `${WORDS[language].join}: ${joinUrl}`, meeting?.joinNotes, url].filter(Boolean);
   return icsDocument(event.title, [
     'BEGIN:VEVENT',
-    `UID:event-${eventId}@${new URL(url).host}`,
+    `UID:event-${crypto.createHash('sha256').update(url, 'utf8').digest('hex').slice(0, 32)}@${new URL(url).host}`,
     `DTSTAMP:${toIcsUtc(now)}`,
     `DTSTART:${toIcsUtc(new Date(event.startsAt))}`,
     `DTEND:${toIcsUtc(new Date(event.endsAt))}`,
