@@ -146,6 +146,8 @@ The square icon also sets the app icon. A phone or a desktop browser shows the a
 
 **Most staff never open Advanced**, and that is the intended outcome: Every value in there is normally worked out from the site style and the one brand colour. Setting a colour by hand takes it out of that derivation permanently, so it stops moving when your brand colour moves. Open **Advanced colour settings** when a brand guide names an exact value that the derived one does not reach; not to explore.
 
+**Undo a publish.** Publishing changes the live site at once. Select **Undo publish** at the top of the page to put the earlier style back. It stays until you edit the style again or leave the page. If someone else changed the same setting after your publish, Undo changes nothing and says so. Their changes to other settings stay.
+
 **A contrast failure stops a publish, not a save.** A draft may hold two colours too close together to read. Publishing that draft is refused, and the message names the pair, the mode, and the ratio it measured. Fix the pair, then publish again.
 
 Fonts come from the bundled open-licence sets, so no page asks an external font service for anything.

@@ -1444,6 +1444,24 @@ describe('badges: the save bar', () => {
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
   });
 
+  it('says a badge Undo was refused, also when the set was edited while it ran', async () => {
+    await renderAt('/admin/badges');
+    await pushConfig('badges', { categories: [{ id: 'role', label: 'A', maxPicks: 1, badges: [] }] });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/badges' }));
+    fireEvent.change(getByLabelText('Category 1 label'), { target: { value: 'B' } });
+    saveEventSettings();
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    let refuse;
+    fetch.mockReturnValueOnce(new Promise((resolve) => {
+      refuse = () => resolve({ ok: false, status: 409, json: async () => ({ error: { code: 'edit-conflict', message: 'Someone else changed this.' } }) });
+    }));
+    fireEvent.click(undo);
+    fireEvent.change(getByLabelText('Category 1 label'), { target: { value: 'C' } });
+    await act(async () => refuse());
+    expect(await screen.findByText('Someone else changed this after your save, so Undo changed nothing.')).toBeInTheDocument();
+    expect(getByLabelText('Category 1 label')).toHaveValue('C');
+  });
+
   it('moves focus to the remove control now in the removed category\'s place', async () => {
     await renderAt('/admin/badges');
     await pushConfig('badges', { categories: [

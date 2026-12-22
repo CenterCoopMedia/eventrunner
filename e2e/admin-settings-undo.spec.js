@@ -106,6 +106,12 @@ for (const [width, height] of [[1280, 800], [390, 844]]) {
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Take Dana Rivera off the site?' });
     await expect(dialog).toBeVisible();
+    // Clear of both screen edges, with the admin's own face in the heading.
+    const box = await dialog.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(16);
+    expect(box.x + box.width).toBeLessThanOrEqual(width - 16);
+    const face = (locator) => locator.evaluate((node) => node.ownerDocument.defaultView.getComputedStyle(node).fontFamily);
+    expect(await face(dialog.getByRole('heading'))).toBe(await face(dialog));
     await shot('speaker');
     // Escape answers this question only; the panel and its edit stay.
     await page.keyboard.press('Escape');
