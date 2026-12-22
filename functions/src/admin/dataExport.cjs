@@ -297,7 +297,7 @@ const DATASETS = Object.freeze({
       { header: 'Email', value: (row) => row.email },
       { header: 'Status', value: (row) => row.status },
       { header: 'Claimed by an account', value: (row) => (row.claimedByAccountId ? 'yes' : 'no') },
-      { header: 'Checked in', value: (row) => row.checkedInAt },
+      { header: 'Checked in', value: (row) => list(row.arrivals) },
       { header: 'Purchased', value: (row) => row.purchasedAt },
     ],
   },

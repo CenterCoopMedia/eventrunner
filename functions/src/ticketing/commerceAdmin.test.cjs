@@ -386,6 +386,97 @@ test('check-in correction refuses a new scan under the confirmed ticket ID', asy
   assert.equal(db.read('tickets', 'ticket-1').checkedInAt, null);
 });
 
+const EVENT_DAYS = { historicalDemo: false, timezone: 'America/New_York', days: [{ id: 'one', date: '2027-05-13' }, { id: 'two', date: '2027-05-14' }] };
+/** Check-in at a moment of its own, for an event with these days. */
+function checkInAt(db, instant) {
+  return createTicketingCheckInHandler({ db, provider, auth, getConfig, now: () => new Date(instant), log: { error() {} } });
+}
+const SCAN = { action: 'checkIn', ticketId: 'ticket-1' };
+const arrivalTimes = (db) => (db.read('tickets', 'ticket-1').arrivals || []).map(({ at }) => new Date(at).toISOString());
+
+test('a ticket is checked in once for each event day', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS });
+  const scan = async (instant) => (await call(checkInAt(db, instant), SCAN)).body;
+  assert.equal((await scan('2027-05-13T13:00:00Z')).result, 'checked_in');
+  // 11:30 PM in New York is still day one, although it is May 14 in UTC.
+  assert.equal((await scan('2027-05-14T03:30:00Z')).result, 'already_checked_in');
+  const second = await scan('2027-05-14T13:00:00Z');
+  assert.equal(second.result, 'checked_in');
+  assert.deepEqual(second.ticket.arrivals, ['2027-05-13T13:00:00.000Z', '2027-05-14T13:00:00.000Z']);
+  assert.equal(second.ticket.checkedInAt, '2027-05-14T13:00:00.000Z');
+  // After midnight on the last day the event has no new day to admit for.
+  assert.equal((await scan('2027-05-15T05:00:00Z')).result, 'already_checked_in');
+  assert.deepEqual(arrivalTimes(db), ['2027-05-13T13:00:00.000Z', '2027-05-14T13:00:00.000Z']);
+  assert.equal((await db.collection('admin_logs').get()).size, 2);
+});
+
+test('a check-in before the event counts for its first day', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS });
+  assert.equal((await call(checkInAt(db, '2027-05-12T22:00:00Z'), SCAN)).body.result, 'checked_in');
+  assert.equal((await call(checkInAt(db, '2027-05-13T13:00:00Z'), SCAN)).body.result, 'already_checked_in');
+  assert.equal((await call(checkInAt(db, '2027-05-14T13:00:00Z'), SCAN)).body.result, 'checked_in');
+});
+
+test('a main day and an evening event on one date are two event days', async () => {
+  const days = [{ id: 'main', date: '2027-05-13', startTime: '08:30', endTime: '17:00' },
+    { id: 'evening', date: '2027-05-13', startTime: '17:30', endTime: '19:30' }, { id: 'two', date: '2027-05-14', startTime: '09:00', endTime: '17:00' }];
+  const db = dbFor({ 'config/event': { ...EVENT_DAYS, days } });
+  const results = [];
+  // New York: 8 AM, 4:59 PM, 5:10 PM before the evening starts, 7 PM, and 8 AM on day two, before its start.
+  for (const instant of ['2027-05-13T12:00:00Z', '2027-05-13T20:59:00Z', '2027-05-13T21:10:00Z', '2027-05-13T23:00:00Z', '2027-05-14T12:00:00Z']) {
+    results.push((await call(checkInAt(db, instant), SCAN)).body.result);
+  }
+  assert.deepEqual(results, ['checked_in', 'already_checked_in', 'checked_in', 'already_checked_in', 'checked_in']);
+});
+
+test('a day that opens inside the repeated autumn hour admits a ticket once', async () => {
+  const days = [{ id: 'late', date: '2027-11-07', startTime: '00:00', endTime: '01:30' }, { id: 'later', date: '2027-11-07', startTime: '01:30', endTime: '04:00' }];
+  const db = dbFor({ 'config/event': { ...EVENT_DAYS, days } });
+  const results = [];
+  // New York reads 1:10, 1:40, then 1:10 and 1:40 again.
+  for (const instant of ['2027-11-07T05:10:00Z', '2027-11-07T05:40:00Z', '2027-11-07T06:10:00Z', '2027-11-07T06:40:00Z']) {
+    results.push((await call(checkInAt(db, instant), SCAN)).body.result);
+  }
+  assert.deepEqual(results, ['checked_in', 'checked_in', 'already_checked_in', 'already_checked_in']);
+});
+
+test('a ticket checked in before arrivals were listed keeps its arrival', async () => {
+  const old = { ...ticket, checkedInAt: new Date('2027-05-13T13:00:00Z'), checkedInByUid: 'staff' };
+  const db = dbFor({ 'config/event': EVENT_DAYS, 'tickets/ticket-1': old });
+  const same = (await call(checkInAt(db, '2027-05-13T14:00:00Z'), SCAN)).body;
+  assert.equal(same.result, 'already_checked_in');
+  assert.deepEqual(same.ticket.arrivals, ['2027-05-13T13:00:00.000Z']);
+  assert.equal((await call(checkInAt(db, '2027-05-14T13:00:00Z'), SCAN)).body.result, 'checked_in');
+  assert.deepEqual(arrivalTimes(db), ['2027-05-13T13:00:00.000Z', '2027-05-14T13:00:00.000Z']);
+  assert.equal(db.read('tickets', 'ticket-1').arrivals[0].byUid, 'staff');
+});
+
+test('an undo removes the latest arrival, keeps the earlier day and lets the ticket in again', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS });
+  await call(checkInAt(db, '2027-05-13T13:00:00Z'), SCAN);
+  const dayTwo = checkInAt(db, '2027-05-14T13:00:00Z');
+  const { ticket: scanned } = (await call(dayTwo, SCAN)).body;
+  const undo = { ...SCAN, action: 'undo', reason: 'Scanned the wrong ticket.', confirmed: true, expectedVersion: scanned.confirmationVersion };
+  const undone = (await call(dayTwo, undo, 'operator')).body;
+  assert.equal(undone.result, 'corrected');
+  assert.deepEqual(undone.ticket.arrivals, ['2027-05-13T13:00:00.000Z']);
+  assert.equal(undone.ticket.checkedInAt, '2027-05-13T13:00:00.000Z');
+  // A repeated undo carries the old version, so it cannot remove day one.
+  assert.equal((await call(dayTwo, undo, 'operator')).statusCode, 409);
+  const log = (await db.collection('admin_logs').get()).docs.map((doc) => doc.data()).find((row) => row.action === 'ticketing.check-in-corrected');
+  assert.equal(log.details.arrival, '2027-05-14T13:00:00.000Z');
+  assert.equal((await call(dayTwo, SCAN)).body.result, 'checked_in');
+});
+
+test('two scans at the same moment on day two record one arrival', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS });
+  await call(checkInAt(db, '2027-05-13T13:00:00Z'), SCAN);
+  const dayTwo = checkInAt(db, '2027-05-14T13:00:00Z');
+  const results = await Promise.all([call(dayTwo, SCAN), call(dayTwo, SCAN)]);
+  assert.deepEqual(results.map((result) => result.body.result).sort(), ['already_checked_in', 'checked_in']);
+  assert.equal(arrivalTimes(db).length, 2);
+});
+
 test('staff cannot cancel a used ticket and demos cannot mutate admission', async () => {
   const body = { action: 'cancelTickets', orderId: 'order-1', ticketIds: ['ticket-1'], reason: 'Requested', confirmed: true };
   const used = dbFor({ 'tickets/ticket-1': { ...ticket, checkedInAt: NOW } });

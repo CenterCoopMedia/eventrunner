@@ -122,3 +122,18 @@ describe('StripeTicketList create account from ticket', () => {
     expect(within(row).getByText('Claimed')).toBeInTheDocument();
   });
 });
+
+describe('StripeTicketList check-in column', () => {
+  it('names every day the attendee came, for new and old records', async () => {
+    const row = { orderId: 'order-1', email: 'a@example.test', ticketClass: 'General', status: 'valid', addOns: [] };
+    const call = vi.fn().mockResolvedValue({ tickets: [
+      { ...row, externalId: 'both-days', arrivals: ['2027-05-13T13:00:00Z', '2027-05-15T03:30:00Z'], checkedInAt: '2027-05-15T03:30:00Z' },
+      { ...row, externalId: 'old-record', checkedInAt: '2027-05-13T13:00:00Z' },
+      { ...row, externalId: 'never', arrivals: [], checkedInAt: null },
+    ], nextCursor: null });
+    render(<StripeTicketList call={call} kind="tickets" catalog={null} timezone="America/New_York" refreshToken={0} onOpenOrder={vi.fn()} />);
+    expect(await screen.findByText('May 13, May 14')).toBeInTheDocument();
+    expect(screen.getByText('May 13')).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Not checked in' })).toBeInTheDocument();
+  });
+});
