@@ -375,6 +375,10 @@ Events is on the rail only while **Small events** is on in Features, which is fo
 
 **Add an event.** Only the title is required for a draft. The page address comes from the title. You can change it until the event is first published, and then it stays, so links to the page keep working. To publish, an event also needs a start, an end, a time zone and a format, a venue if people attend in person, and a description for its picture. Enter an **Event site** only for an event that has its own site, such as a conference: the list then links there, and the event has no page here.
 
+**Duplicate an event.** Press **Duplicate** on an event's row to start a new event from it, such as the next session of a monthly workshop. The copy keeps the text, the picture, the people, the place and the sign-up settings. It has no date, and the meeting link and the people who signed up are not copied. Nothing is saved until you press **Save** or **Publish**.
+
+**Preview a draft.** Save the event, then select **Preview draft** at the top of its panel. The event's page opens in a new tab with your saved changes. Only your team can open it. Sign-up, calendar and share do not work in a preview. An event with a site of its own has no page here, so it has no preview.
+
 **The flagship event.** Press **Flagship** on an event's row to put it at the top of the home page, in the **Color** you set on the event. If several events are marked, the one that ends first is shown, and the next one follows it. After its last day it moves to the past events by itself. If the event has unpublished changes, the mark waits with them until you publish.
 
 **Full events.** When every place at an event is taken, the public list says **Full** within about a minute. The event's page stays open, and a person who has a place can ask for the email again.

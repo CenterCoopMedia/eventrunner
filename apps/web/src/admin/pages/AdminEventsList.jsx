@@ -132,7 +132,13 @@ export default function AdminEventsList({ creating = false, profile = false }) {
             { id: 'past', label: 'Past', match: (row) => isOver(row.current) },
             { id: 'unpublished', label: 'Unpublished changes', match: (row) => row.state.id !== 'live' },
           ]}
-          rowActions={flagshipButton}
+          rowActions={(row) => (
+            <>
+              {flagshipButton(row)}
+              <Link to={`/admin/events/new/event?from=${encodeURIComponent(row.id)}`} state={{ keepScroll: true }} className={ghostButtonClass}
+                aria-label={`Duplicate: ${titleOf(row)}`}>Duplicate</Link>
+            </>
+          )}
           onOpen={(row) => navigate(`/admin/events/${encodeURIComponent(row.id)}`, { state: { keepScroll: true } })}
           openKey={openId}
           card={(row) => (
