@@ -1753,6 +1753,8 @@ describe("speakers canonical store and speakers_public projection (ADR 0001, dec
       await assertFails(getDocs(collection(db, "event_private")));
     }
     await assertSucceeds(getDoc(doc(admin(), "event_private/webinar")));
+    // The event list marks an event that has no link.
+    await assertSucceeds(getDocs(collection(admin(), "event_private")));
     await assertFails(setDoc(doc(admin(), "event_private/webinar"), { joinUrl: "https://example.org/other" }));
   });
 

@@ -158,7 +158,65 @@ describe('the event list', () => {
   });
 });
 
+describe('an online event with no meeting link', () => {
+  it('is marked in the list and in its panel until a link is saved', async () => {
+    await renderAt('/admin/events');
+    await pushEvents([
+      event('Clinic', { signup: true }), event('Linked', { signup: true }), event('No sign-up'),
+      event('Room', { signup: true, format: 'in_person' }),
+      event('Old', { signup: true, startsAt: '2020-03-01T18:00:00.000Z', endsAt: '2020-03-01T19:00:00.000Z' }),
+    ], []);
+    act(() => adminSubscriptions.get('event_private')([{ id: 'Linked', joinUrl: 'https://meet.example.org/a' }, { id: 'Clinic', joinUrl: null, joinNotes: 'Bring a pen' }]));
+    // The list draws a row once for a table and once for a phone.
+    const marked = () => [...new Set(screen.queryAllByText('No meeting link')
+      .map((mark) => (mark.closest('tr, li') ?? mark.parentElement.parentElement).querySelector('b').textContent))];
+    await waitFor(() => expect(marked()).toEqual(['Clinic']));
+    act(() => go('/admin/events/Clinic'));
+    const section = await screen.findByRole('region', { name: 'Meeting link' });
+    expect(within(section).getByText('No meeting link is stored. People who sign up get an email without one.')).toBeInTheDocument();
+    act(() => adminSubscriptions.get('event_private')([{ id: 'Linked', joinUrl: 'https://meet.example.org/a' }, { id: 'Clinic', joinUrl: 'https://meet.example.org/b' }]));
+    expect(within(section).queryByText(/^No meeting link/)).toBeNull();
+    expect(marked()).toEqual([]);
+  });
+
+  it.each([
+    ['sign-up off', { signup: false }], ['in person', { format: 'in_person' }],
+    ['cancelled', { cancelled: true }], ['a site of its own', { linkUrl: 'https://clinic.example.org/' }],
+  ])('stays marked while the site still takes sign-ups and only the draft says %s', async (_words, draft) => {
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic', { signup: true })], [event('Clinic', { signup: true, status: 'dirty', ...draft })]);
+    const section = await screen.findByRole('region', { name: 'Meeting link' });
+    expect(within(section).getByText(/^No meeting link is stored/)).toBeInTheDocument();
+    expect(screen.getAllByText('No meeting link').length).toBeGreaterThan(0);
+    // Published, the draft's setting ends the sign-ups and the mark.
+    await pushEvents([event('Clinic', { signup: true, ...draft })], []);
+    expect(screen.queryByText(/^No meeting link/)).toBeNull();
+  });
+
+  it('is not marked when the links could not be read, and the list still opens', async () => {
+    holdAdminCollections = true;
+    await renderAt('/admin/events');
+    await waitForListener(adminSubscriptions, 'event_private');
+    await pushEvents([event('Clinic', { signup: true })], []);
+    // The rows wait for the links, so no mark moves them later.
+    expect(screen.queryByRole('button', { name: 'Flagship: Clinic' })).toBeNull();
+    act(() => adminErrors.get('event_private')(new Error('offline')));
+    expect((await screen.findAllByRole('button', { name: 'Flagship: Clinic' })).length).toBeGreaterThan(0);
+    expect(screen.queryByText('No meeting link')).toBeNull();
+  });
+});
+
 describe('the event editor', () => {
+  it('sends a venue address typed on two lines as one', async () => {
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic', { format: 'in_person', venueName: 'Library' })], []);
+    fireEvent.change(await screen.findByLabelText('Venue address'), { target: { value: '1 Normal Avenue\nMontclair, NJ' } });
+    fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).fields).toEqual({ venueAddress: '1 Normal Avenue, Montclair, NJ' });
+  });
+
   it('creates a draft at the address from its title, once', async () => {
     await renderAt('/admin/events/new/event');
     await screen.findByRole('heading', { level: 2, name: 'New event' });

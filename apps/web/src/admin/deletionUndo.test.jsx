@@ -63,6 +63,14 @@ describe('the result after a published delete', () => {
     expect(screen.getAllByRole('status')).toHaveLength(1);
   });
 
+  it('says to add the meeting link again after an event is back', async () => {
+    version = { revision: 3, fields: { title: 'Clinic' }, visible: true };
+    open({ ...base, collection: 'cmsEvents', docId: 'clinic', editorPath: '/admin/events/clinic' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await screen.findByRole('link', { name: 'Open draft' });
+    expect(screen.getByRole('status')).toHaveTextContent('is back as a draft. Publish it to show it on the site. If people join online, add the meeting link again.');
+  });
+
   it('states busy work and prevents another press while restoration is pending', async () => {
     let finish;
     call.mockImplementation(async (endpoint) => endpoint === 'cmsGetVersionHistory' ? { entries: [version] } : new Promise((resolve) => { finish = resolve; }));

@@ -9,14 +9,14 @@ import { subscribeAdminDoc } from '../adminSource.js';
 import { contentError } from '../contentError.js';
 import { ActionFeedback } from './ActionFeedback.jsx';
 import { panelSectionTitleClass } from './DraftRecordPanel.jsx';
-import { TextAreaField, TextField, fieldHintClass, secondaryButtonClass } from './formControls.jsx';
+import { Notice, TextAreaField, TextField, fieldHintClass, secondaryButtonClass } from './formControls.jsx';
 import { useSignupEmailChoice } from './signupEmailChoice.jsx';
 
 const textOf = (stored) => ({ joinUrl: stored?.joinUrl ?? '', joinNotes: stored?.joinNotes ?? '' });
 const same = (a, b) => a.joinUrl === b.joinUrl && a.joinNotes === b.joinNotes;
 
-/** `disabled` while the event itself is being saved. `onState` tells the editor when to hold a person who leaves. */
-export default function EventMeetingSection({ eventId, disabled, onState }) {
+/** `linkMissing` when people can sign up and no link is stored. `disabled` while the event itself is being saved. `onState` tells the editor when to hold a person who leaves. */
+export default function EventMeetingSection({ eventId, linkMissing, disabled, onState }) {
   const { call, dialog } = useSignupEmailChoice(useAdminApi(), { confirmLabel: 'Save meeting details', cancelledMessage: 'The meeting details were not saved.' });
   const headingId = useId();
   const [{ form, saved, revision, ready }, setEditor] = useState({ form: textOf(null), saved: textOf(null), revision: null, ready: false });
@@ -74,6 +74,7 @@ export default function EventMeetingSection({ eventId, disabled, onState }) {
       <form className="flex flex-col gap-sm" noValidate onSubmit={save}>
         <h3 id={headingId} className={panelSectionTitleClass}>Meeting link</h3>
         <p className={fieldHintClass}>Only people who sign up get these details, by email. They never show on the site. A save here takes effect at once.</p>
+        {linkMissing ? <Notice tone="caution" message="No meeting link is stored. People who sign up get an email without one." /> : null}
         <div ref={urlRef}>
           <TextField label="Link" inputMode="url" autoComplete="off" maxLength={2000} value={form.joinUrl} onChange={set('joinUrl')} error={urlError} disabled={!ready} />
         </div>

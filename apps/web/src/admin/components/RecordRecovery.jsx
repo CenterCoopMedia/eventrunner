@@ -5,7 +5,13 @@ export function restoreLimitFor(collection) {
   if (collection === 'cmsSchedule') return 'Restoring the session does not restore its materials.';
   if (collection === 'cmsOrganizations') return 'Restoring the organization does not restore representative access or an edit that was waiting for review.';
   if (collection === 'cmsContent') return 'A content block can be restored only while its section is on a page.';
+  if (collection === 'cmsEvents') return 'The meeting link is deleted with the event, and restoring the event does not restore it.';
   return '';
+}
+
+/** What staff do next after a deleted record is back, or ''. */
+export function afterRestoreFor(collection) {
+  return collection === 'cmsEvents' ? ' If people join online, add the meeting link again.' : '';
 }
 
 // Mounted only inside an open delete confirmation. A draft with no live

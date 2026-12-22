@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   SMALL_EVENT_FIELDS, hasEventPage, isEventsPath, smallEventSlugError, smallEventPublishErrors, smallEventSignupState,
+  takesOnlineSignups,
   validateSmallEventFields,
 } = require('./smallEvent.cjs');
 
@@ -78,6 +79,26 @@ test('an event color is six hex digits, or none', () => {
   for (const bad of ['red', `${hash}abc`, `${hash}1a2b3c;x`, 7]) {
     assert.deepEqual(errorsOf({ color: bad }), ['color: enter a color as # and six digits']);
   }
+});
+
+test('a venue address on several lines is stored on one', () => {
+  const stored = (venueAddress) => validateSmallEventFields({ ...EVENT, venueAddress }).fields?.venueAddress;
+  assert.equal(stored('1 Normal Avenue\r\n\n Montclair, NJ 07043 \n'), '1 Normal Avenue, Montclair, NJ 07043');
+  assert.equal(stored('1 Normal Avenue,\nMontclair'), '1 Normal Avenue, Montclair');
+  assert.equal(stored(' \n '), null);
+  assert.deepEqual(errorsOf({ venueAddress: 'a\tb' }), ['venueAddress: use plain text on one line']);
+  assert.deepEqual(errorsOf({ venueAddress: 7 }), ['venueAddress: must be text']);
+  assert.deepEqual(errorsOf({ venueName: 'Hall\nRoom 2' }), ['venueName: use plain text on one line']);
+});
+
+test('sign-up for an event that people join online needs a meeting link', () => {
+  const online = { signup: true, format: 'online', linkUrl: null, cancelled: false };
+  assert.equal(takesOnlineSignups(online), true);
+  assert.equal(takesOnlineSignups({ ...online, format: 'hybrid' }), true);
+  for (const more of [{ signup: false }, { format: 'in_person' }, { format: null }, { linkUrl: 'https://example.org/' }, { cancelled: true }]) {
+    assert.equal(takesOnlineSignups({ ...online, ...more }), false, JSON.stringify(more));
+  }
+  assert.equal(takesOnlineSignups(null), false);
 });
 
 test('publishing names what a visitor would miss', () => {

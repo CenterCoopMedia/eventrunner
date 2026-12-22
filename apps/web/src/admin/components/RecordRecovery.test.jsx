@@ -31,6 +31,7 @@ describe('record recovery words', () => {
   it.each([
     ['cmsSchedule', 'does not restore its materials'],
     ['cmsOrganizations', 'does not restore representative access or an edit'],
+    ['cmsEvents', 'meeting link is deleted with the event'],
     ['cmsContent', 'only while its section is on a page'],
   ])('names the recovery limit for %s before deletion', async (collection, words) => {
     readVersions.mockResolvedValueOnce({ entries: [{ revision: 1 }] });
