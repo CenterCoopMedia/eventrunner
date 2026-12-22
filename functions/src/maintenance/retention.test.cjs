@@ -175,7 +175,7 @@ test('the plan counts each collection, and a subcollection without its root name
 
 test('the plan names a collection the site holds and the list does not', async () => {
   const plan = await planRetention({
-    db: countingDb({ config: 5, event_signups: 3 }), days: 30, now: new Date('2026-12-21T12:00:00Z'),
+    db: countingDb({ config: 5, not_a_collection: 3 }), days: 30, now: new Date('2026-12-21T12:00:00Z'),
   });
-  assert.deepEqual(plan.unlisted, ['event_signups']);
+  assert.deepEqual(plan.unlisted, ['not_a_collection']);
 });
