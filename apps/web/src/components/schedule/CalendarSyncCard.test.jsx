@@ -129,6 +129,16 @@ it('leaves a refused popup grant unwritten', async () => {
   expect(provider.calls).toHaveLength(0);
 });
 
+it('says when the browser blocked the Google window, and syncs on the next tap', async () => {
+  auth.grant.mockRejectedValueOnce({ code: 'auth/popup-blocked' });
+  render(card());
+  start();
+  await screen.findByText(/browser blocked the Google window/);
+  expect(provider.calls).toHaveLength(0);
+  start();
+  await screen.findByText(/calendar is up to date/);
+});
+
 it('clears a missing calendar before a failed replacement and reuses the next successful creation', async () => {
   vi.stubGlobal('fetch', async (url, init) => calendarResponse(init.method === 'GET' ? 404 : 400));
   render(card());

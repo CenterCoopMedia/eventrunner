@@ -127,6 +127,8 @@ export default function CalendarSyncCard({ sessions, eventConfig }) {
       } else if (err.kind === 'scope') {
         tokenRef.current = null;
         setState('refused');
+      } else if (err.kind === 'popup') {
+        setState('popup');
       } else if (err.status === 401) {
         tokenRef.current = null;
         setState('expired');
@@ -243,6 +245,11 @@ export default function CalendarSyncCard({ sessions, eventConfig }) {
         <p role="status" className="mt-xs text-body text-text-secondary">
           Calendar access wasn’t granted. You can still download the
           .ics file from your schedule — it never needs a Google account.
+        </p>
+      ) : state === 'popup' ? (
+        <p role="status" className="mt-xs text-body text-text-secondary">
+          Your browser blocked the Google window. Allow pop-ups for this site and
+          try again, or use the .ics download from your schedule.
         </p>
       ) : state === 'error' ? (
         <p role="status" className="mt-xs text-body text-text-secondary">
