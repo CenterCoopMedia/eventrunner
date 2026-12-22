@@ -99,7 +99,7 @@ test.describe('image sizes', () => {
       // Every candidate at its real width: the two copies, then the original.
       await expect(img).toHaveAttribute('srcset', /_sizes%2F\d+%2F320\.webp\?alt=media 320w, .*_sizes%2F\d+%2F640\.webp\?alt=media 640w, .*portrait\.webp\?alt=media 1254w$/);
       // The slot width the page states for its arrangement (Speakers.jsx).
-      await expect(img).toHaveAttribute('sizes', /100vw$/);
+      await expect(img).toHaveAttribute('sizes', /6rem$/);
       await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
 
       const currentSrc = decodeURIComponent(await img.evaluate((el) => el.currentSrc));
