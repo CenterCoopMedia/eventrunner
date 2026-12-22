@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import SignInPanel from '../components/SignInPanel.jsx';
 import TicketDocuments from '../components/TicketDocuments.jsx';
 import LoadingState from '../components/LoadingState.jsx';
@@ -11,9 +12,11 @@ import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { useRouteSignIn } from '../lib/routeResult.js';
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
+import { refusalWords } from '../lib/ticketingSpanish.js';
 
 export default function MyTickets() {
-  useDocumentTitle('Your tickets');
+  const { text } = usePublicLanguage();
+  useDocumentTitle(text('Your tickets', 'Tus entradas'));
   const { user } = useAuth();
   const { eventConfig } = useEventConfig();
   const demo = isReadOnlyDemo(eventConfig);
@@ -26,7 +29,7 @@ export default function MyTickets() {
   const requestController = useRef(null);
   const paging = useRef(false);
   const tickets = loaded && user && loaded.uid === user.uid ? loaded.tickets : null;
-  const error = failure && user && failure.uid === user.uid ? failure.message : null;
+  const error = failure && user && failure.uid === user.uid ? text(...failure.words) : null;
   const loadingTickets = !tickets && !error;
 
   useEffect(() => {
@@ -40,7 +43,7 @@ export default function MyTickets() {
     result.then((page) => {
       if (!controller.signal.aborted) setLoaded({ uid: user.uid, tickets: page.tickets, nextCursor: page.nextCursor });
     }).catch((err) => {
-      if (!controller.signal.aborted) setFailure({ uid: user.uid, message: err.message });
+      if (!controller.signal.aborted) setFailure({ uid: user.uid, words: refusalWords(err) });
     }).finally(() => { if (!controller.signal.aborted) { busyRef.current = false; setBusy(false); } });
     return () => requestController.current?.abort();
   }, [user, demo, refresh, initialRead]);
@@ -60,7 +63,7 @@ export default function MyTickets() {
         uid: user.uid, tickets: [...previous.tickets, ...result.tickets], nextCursor: result.nextCursor,
       }));
     } catch (err) {
-      if (!controller.signal.aborted) setFailure({ uid: user.uid, message: err.message });
+      if (!controller.signal.aborted) setFailure({ uid: user.uid, words: refusalWords(err) });
     } finally {
       if (!controller.signal.aborted) { busyRef.current = false; setBusy(false); }
     }
@@ -73,27 +76,27 @@ export default function MyTickets() {
   }
 
   // An unverified account ends on a link to sign-in (SignInPanel says so for a signed-out reader).
-  useRouteSignIn(!demo && Boolean(user) && !user.emailVerified, 'Sign in with an emailed code to verify your ticket email.');
-  const heading = <h1 className="font-heading text-h1 font-semibold">Your tickets</h1>;
-  if (demo) return <article className="space-y-md">{heading}<p>This event demo does not issue tickets.</p></article>;
-  if (!user) return <article className="space-y-md">{heading}<p>Sign in with the verified email assigned to your ticket.</p><SignInPanel /></article>;
-  if (!user.emailVerified) return <article className="space-y-md">{heading}<p>Sign in with an emailed code to verify your ticket email.</p><Link to="/signin" className={secondaryActionClass}>Open sign-in</Link></article>;
+  useRouteSignIn(!demo && Boolean(user) && !user.emailVerified, text('Sign in with an emailed code to verify your ticket email.', 'Inicia sesión con un código enviado por correo para verificar el correo de tu entrada.'));
+  const heading = <h1 className="font-heading text-h1 font-semibold">{text('Your tickets', 'Tus entradas')}</h1>;
+  if (demo) return <article className="space-y-md">{heading}<p>{text('This event demo does not issue tickets.', 'Esta demostración no emite entradas.')}</p></article>;
+  if (!user) return <article className="space-y-md">{heading}<p>{text('Sign in with the verified email assigned to your ticket.', 'Inicia sesión con el correo verificado de tu entrada.')}</p><SignInPanel /></article>;
+  if (!user.emailVerified) return <article className="space-y-md">{heading}<p>{text('Sign in with an emailed code to verify your ticket email.', 'Inicia sesión con un código enviado por correo para verificar el correo de tu entrada.')}</p><Link to="/signin" className={secondaryActionClass}>{text('Open sign-in', 'Ir a iniciar sesión')}</Link></article>;
   return <article className="ticket-print-page min-w-0 space-y-lg text-body text-text-primary">
     {heading}
-    <div className="space-y-sm no-print"><p>These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.</p><button type="button" className={secondaryActionClass} aria-busy={busy} aria-disabled={busy} onClick={() => { if (!busy) setRefresh((value) => value + 1); }}>{busy ? 'Refreshing tickets…' : 'Refresh tickets'}</button></div>
+    <div className="space-y-sm no-print"><p>{text('These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.', 'Tu cuenta verificada reclamó estas entradas. Para agregar otra entrada asignada a ti, reclámala con su número de pedido. Los datos de pago de quien compró son privados.')}</p><button type="button" className={secondaryActionClass} aria-busy={busy} aria-disabled={busy} onClick={() => { if (!busy) setRefresh((value) => value + 1); }}>{busy ? text('Refreshing tickets…', 'Actualizando entradas…') : text('Refresh tickets', 'Actualizar entradas')}</button></div>
     {error ? <p role="alert" className="text-danger">{error}</p> : null}
     <LoadingState
       active={loadingTickets || busy}
       pageLoad={loadingTickets}
-      label={loadingTickets ? 'Loading your tickets…' : 'Updating your tickets…'}
-      completion={!error && tickets ? (tickets.length ? 'Your tickets are ready.' : 'You have no tickets for this account.') : ''}
+      label={loadingTickets ? text('Loading your tickets…', 'Cargando tus entradas…') : text('Updating your tickets…', 'Actualizando tus entradas…')}
+      completion={!error && tickets ? (tickets.length ? text('Your tickets are ready.', 'Tus entradas están listas.') : text('You have no tickets for this account.', 'No tienes entradas en esta cuenta.')) : ''}
       rows={0}
       recover
       onRetry={retryTickets}
     />
-    <section aria-label="Tickets" aria-busy={busy || loadingTickets} className="space-y-lg">
-    {tickets?.length ? <TicketDocuments tickets={tickets} eventName={eventConfig.name} timezone={eventConfig.timezone} /> : tickets ? <section className="space-y-sm"><h2 className="font-heading text-h2">No tickets found for this account</h2><p>Use the email assigned by the purchaser. If you have an order reference, you can check it through the ticket claim form.</p><Link to="/ticket/claim" className={secondaryActionClass}>Claim an existing ticket</Link></section> : null}
-    {loaded && user && loaded.uid === user.uid && loaded.nextCursor ? <button type="button" className={`${secondaryActionClass} no-print`} aria-busy={busy} aria-disabled={busy} onClick={() => loadMore()}>{busy ? 'Loading tickets…' : 'Load more tickets'}</button> : null}
+    <section aria-label={text('Tickets', 'Entradas')} aria-busy={busy || loadingTickets} className="space-y-lg">
+    {tickets?.length ? <TicketDocuments tickets={tickets} eventName={eventConfig.name} timezone={eventConfig.timezone} /> : tickets ? <section className="space-y-sm"><h2 className="font-heading text-h2">{text('No tickets found for this account', 'No encontramos entradas en esta cuenta')}</h2><p>{text('Use the email assigned by the purchaser. If you have an order reference, you can check it through the ticket claim form.', 'Usa el correo que indicó la persona que compró la entrada. Si tienes un número de pedido, puedes comprobarlo en el formulario para reclamar entradas.')}</p><Link to="/ticket/claim" className={secondaryActionClass}>{text('Claim an existing ticket', 'Reclamar una entrada')}</Link></section> : null}
+    {loaded && user && loaded.uid === user.uid && loaded.nextCursor ? <button type="button" className={`${secondaryActionClass} no-print`} aria-busy={busy} aria-disabled={busy} onClick={() => loadMore()}>{busy ? text('Loading tickets…', 'Cargando entradas…') : text('Load more tickets', 'Cargar más entradas')}</button> : null}
     </section>
   </article>;
 }

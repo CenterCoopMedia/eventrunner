@@ -1,12 +1,12 @@
 import { eventStorageKey } from './eventBrowserState.js';
 import { TICKETING_ID_RE } from './ticketingCommerce.js';
 
-export function formatTicketTime(value, timezone = 'UTC') {
+export function formatTicketTime(value, timezone = 'UTC', language = 'en') {
   if (!value) return 'No deadline';
   const parsed = new Date(typeof value === 'object' && value.seconds ? value.seconds * 1000 : value);
   if (!Number.isFinite(parsed.getTime())) return 'Not available';
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(language === 'es' ? 'es-US' : undefined, {
       dateStyle: 'medium', timeStyle: 'long', timeZone: timezone,
     }).format(parsed);
   } catch { return parsed.toISOString(); }
@@ -130,11 +130,11 @@ export const refundLabel = (status) => label(REFUND_LABELS, status);
 export const disputeStatusLabel = (status) => label(DISPUTE_LABELS, status);
 
 /** "Evening reception", or "Evening reception (Refunded)" when it is no longer usable. */
-export function addOnLabel(addOn) {
-  return addOn.status === 'valid' ? addOn.name : `${addOn.name} (${ticketStatusLabel(addOn.status)})`;
+export function addOnLabel(addOn, statusLabel = ticketStatusLabel) {
+  return addOn.status === 'valid' ? addOn.name : `${addOn.name} (${statusLabel(addOn.status)})`;
 }
 
 /** A ticket's add-ons as one line of text, or an empty string. */
-export function addOnsText(addOns) {
-  return (addOns || []).map(addOnLabel).join(', ');
+export function addOnsText(addOns, statusLabel = ticketStatusLabel) {
+  return (addOns || []).map((addOn) => addOnLabel(addOn, statusLabel)).join(', ');
 }

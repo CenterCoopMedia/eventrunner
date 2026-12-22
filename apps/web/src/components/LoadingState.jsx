@@ -59,7 +59,7 @@ export function LoadingStateView({
         {retryAvailable ? (
           <div className={stalled ? 'mt-sm' : 'loading-state__actions mt-sm'}>
             <button type="button" className={secondaryActionClass} onClick={onRetry}>
-              {retryLabel ?? (stalled ? text('Try again', 'Inténtalo de nuevo') : 'Try loading again')}
+              {retryLabel ?? (stalled ? text('Try again', 'Inténtalo de nuevo') : text('Try loading again', 'Volver a cargar'))}
             </button>
           </div>
         ) : null}

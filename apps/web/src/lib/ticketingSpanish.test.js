@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { PAYMENT_STATUSES, REFUND_STATUSES, TICKET_STATUSES } from 'shared/ticketCommerce';
 import { describe, expect, it } from 'vitest';
 import { activeQuestions, checkAnswers } from 'shared/registrationForm';
-import { answerRefusal, answerWords, closedReasonWords, dietaryWords, notSavedWords, questionWords, refusalWords } from './ticketingSpanish.js';
+import { answerRefusal, answerWords, closedReasonWords, dietaryWords, notSavedWords, paymentStateWords, questionWords, refundStateWords, refusalWords, ticketStateWords } from './ticketingSpanish.js';
 
 const spanish = (_english, words) => words;
 const GENERIC_ANSWER = 'Revisa esta respuesta.';
@@ -47,6 +48,14 @@ describe('Spanish for messages the server and shared checks give in English', ()
     const codes = [...server.matchAll(/(?:refuse\(\d+|sendError\(res, \d+), '([a-z-]+)'/g)].map(([, code]) => code).filter((code) => !handledByThePage.includes(code));
     expect(codes).toContain('answers-changed');
     for (const code of codes) expect(notSavedWords({ code })[1], code).not.toMatch(/^No se pudieron guardar/);
+  });
+
+  it('has words for each ticket, payment and refund state', () => {
+    for (const [words, states] of [[ticketStateWords, TICKET_STATUSES], [paymentStateWords, PAYMENT_STATUSES], [refundStateWords, REFUND_STATUSES]]) {
+      for (const state of states) expect(words(state, spanish), state).not.toBe('No disponible');
+      expect(words('constructor', spanish)).toBe('No disponible');
+    }
+    expect(paymentStateWords('succeeded', (english) => english)).toBe('Paid');
   });
 
   it('says why sales are closed', () => {
