@@ -39,8 +39,32 @@ const middle = (page, source) => page.evaluate(async (src) => {
 
 const shot = async (locator) => `data:image/png;base64,${(await locator.screenshot()).toString('base64')}`;
 
+function watchShift() {
+  globalThis.__shift = 0;
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) if (!entry.hadRecentInput) globalThis.__shift += entry.value;
+  }).observe({ type: 'layout-shift', buffered: true });
+}
+
+async function slowNetwork(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await cdp.send('Network.emulateNetworkConditions', {
+    offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8,
+  });
+}
+
 for (const [width, height] of [[390, 844], [1440, 900]]) {
   test(`staff crop the picture of an event with the keyboard at ${width} pixels`, async ({ page, context }) => {
+    // The visitor's page loads on Slow 4G.
+    test.setTimeout(120_000);
+    const still = async (view, name) => {
+      await view.waitForTimeout(2000);
+      const shift = await view.evaluate(() => globalThis.__shift);
+      console.log(`${name} layout shift at ${width}: ${shift.toFixed(4)}`);
+      expect(shift).toBeLessThan(0.005);
+    };
     await editAsAgent(context);
     await page.setViewportSize({ width, height });
     await signIn(page, ADMIN_EMAIL);
@@ -68,6 +92,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.goto(`/admin/events/${id}`);
     const editor = page.getByRole('dialog', { name: `Crop check ${width}` });
     const open = editor.getByRole('button', { name: 'Crop to a wide picture' });
+    await page.evaluate(watchShift);
     await open.focus();
     await page.keyboard.press('Enter');
     const frame = editor.getByRole('application', { name: 'Position the crop for the event picture' });
@@ -76,6 +101,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect((await middle(page, await shot(frame))).color).toBe('green');
+
+    await still(page, 'crop frame');
 
     // The picture goes down, so the frame shows its top.
     await frame.focus();
@@ -100,9 +127,13 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await doc(`cmsEvents/${id}`).update({ image: await field.inputValue() });
     const visitor = await context.newPage();
     await visitor.setViewportSize({ width, height });
+    await visitor.addInitScript(watchShift);
+    await slowNetwork(visitor);
     await visitor.goto(`/events/${id}`);
     const picture = visitor.getByRole('img', { name: 'Three bands' });
-    await expect(picture).toBeVisible();
+    await expect(picture).toBeVisible({ timeout: 60_000 });
+    await picture.evaluate((image) => image.decode());
+    await still(visitor, 'event page');
     const drawn = await picture.boundingBox();
     expect(drawn.width / drawn.height).toBeCloseTo(2, 1);
     await visitor.screenshot({ path: `test-results/admin-visual-evidence/event-picture-${width}.png` });
