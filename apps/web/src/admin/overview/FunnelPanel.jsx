@@ -1,13 +1,14 @@
 // The overview's Registration funnel (issue #181): the path from signing up
 // to approved, from the funnel getEventStats sums on the server.
 //
-// Three stages, and they nest: every account, then the accounts that are
+// Four stages, and they nest: every account and every unclaimed ticket whose
+// holder has no account (#1776), then the accounts, then the accounts that are
 // ticketed or approved, then the approved ones. "Ticketed or approved" is
 // the middle stage rather than "ticketed", because an admin can approve a
 // pending account directly, and an approved account that never held a
 // ticket would otherwise drop out of the middle and reappear at the end.
 //
-// Each stage is a stated fraction of all accounts beside a native
+// Each stage is a stated fraction of the first beside a native
 // <progress> that the fraction labels (design vocabulary §3.2, Progress):
 // never a ring, never a bar without its words. Revoked accounts count as
 // accounts and in no later stage, and the panel says so. With no accounts
@@ -17,6 +18,7 @@ import { Panel } from '../components/formControls.jsx';
 import { Figure, plural } from './figures.jsx';
 
 const STAGE_WORDS = Object.freeze({
+  people: 'Accounts, and tickets for people with no account',
   accounts: 'Accounts',
   'ticketed-or-approved': 'Ticketed or approved',
   approved: 'Approved',

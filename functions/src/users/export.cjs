@@ -7,7 +7,8 @@
  *
  *   1. EXACTLY the owner-approved field set leaves the deployment:
  *      name, email, organization, role, registration status, badges,
- *      past attendance, social handles, and profile visibility. The columns
+ *      past attendance, social handles, profile visibility, and whether a
+ *      ticket waits for a claim. The columns
  *      are one list (EXPORT_COLUMNS), and each column reads one named field
  *      — no spread of the account document, so a field added to `users`
  *      later is private until it is added to that list. No uid, pronouns,
@@ -21,8 +22,9 @@
  *      fails the mutation"): an export is an egress, not a mutation, and an
  *      egress with no record is the failure this audit exists to prevent.
  *
- * The client sends the uids on screen, in screen order, and the server
- * re-reads each account. The file therefore matches the screen by
+ * The client sends the uids on screen, in screen order, then the ids of the
+ * unclaimed tickets on screen whose holder has no account (#1776), and the
+ * server re-reads each one. The file therefore matches the screen by
  * construction, with no second copy of the page's filter. The search text
  * is never sent: it can hold a person's name or address, and an audit row
  * outlives the account it names. The row records the status filter and
@@ -40,7 +42,8 @@ const { sendError, badRequest, methodNotAllowed, internal } = require('../core/e
 const {
   internals: { readUid },
 } = require('./approval.cjs');
-const { readStaffRegistration } = require('./staffRegistration.cjs');
+const { isValidDocId } = require('../cms/store.cjs');
+const { readStaffRegistration, ticketClaimLabel } = require('./staffRegistration.cjs');
 
 const USERS = 'users';
 const ADMIN_LOGS = 'admin_logs';
@@ -67,10 +70,10 @@ class ExportTooLargeError extends Error {
 /** Firestore's getAll batch size. */
 const READ_CHUNK = 500;
 /** The attendees page's status filter values (AdminAttendees.jsx STATUS_FILTERS). */
-const STATUS_FILTER_VALUES = Object.freeze(['all', 'pending', 'ticketed', 'approved', 'revoked']);
+const STATUS_FILTER_VALUES = Object.freeze(['all', 'pending', 'ticketed', 'approved', 'revoked', 'unclaimed']);
 
 /** The body keys this endpoint accepts. Any other key is refused by name. */
-const BODY_KEYS = Object.freeze(['uids', 'filter']);
+const BODY_KEYS = Object.freeze(['uids', 'ticketIds', 'filter']);
 const FILTER_KEYS = Object.freeze(['status', 'searched']);
 
 /** Joins the entries of a list cell. */
@@ -160,6 +163,8 @@ const EXPORT_COLUMNS = Object.freeze([
   },
   { header: 'Profile visibility', value: ({ user }) => asText(user.profileVisibility) },
   { header: 'Name source', value: ({ user, ticketName }) => !asText(user.displayName).trim() && ticketName ? 'Ticket holder' : '' },
+  // The words of the page's own label (#1776), or blank.
+  { header: 'Ticket claim', value: ({ ticketClaim }) => ticketClaim },
 ]);
 
 /**
@@ -183,10 +188,10 @@ function escapeCell(value) {
  * @param {{ badges?: object|null, features?: object|null }} config
  * @returns {string[]}
  */
-function exportRow(user, config, ticketName = '') {
+function exportRow(user, config, ticketName = '', ticketClaim = '') {
   const source = user && typeof user === 'object' ? user : {};
   const profile = buildPublicProfile(source, config?.badges ?? null, config?.features ?? null);
-  const context = { user: source, profile, labels: labelsFor(config?.badges), ticketName };
+  const context = { user: source, profile, labels: labelsFor(config?.badges), ticketName, ticketClaim };
   return EXPORT_COLUMNS.map((column) => column.value(context));
 }
 
@@ -215,11 +220,11 @@ function csvHeader(questions = []) {
 }
 
 /** One account's line: the exported cells only, escaped and quoted. */
-function csvLine(user, config, questions = [], record = null, ticketName = '') {
+function csvLine(user, config, questions = [], record = null, ticketName = '', ticketClaim = '') {
   const answers = record?.answers ?? {};
   const answered = Array.isArray(record?.questions) ? record.questions : [];
   return [
-    ...exportRow(user, config, ticketName),
+    ...exportRow(user, config, ticketName, ticketClaim),
     // Each answer is read with the question as it was answered.
     ...questions.map((question) => answerText(question, answers[question.id], answered.find((entry) => entry.id === question.id))),
   ].map(escapeCell).join(',');
@@ -254,38 +259,38 @@ function exportFilename(at) {
  * `field: reason` messages the admin client splits with fieldErrorsOf.
  *
  * @param {unknown} body
- * @returns {{ ok: true, uids: string[], filter: { status: string, searched: boolean } } |
+ * @returns {{ ok: true, uids: string[], ticketIds: string[], filter: { status: string, searched: boolean } } |
  *           { ok: false, errors: string[] }}
  */
 function readExportRequest(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return { ok: false, errors: ['body: must be a JSON object with uids and filter.'] };
+    return { ok: false, errors: ['body: must be a JSON object with uids, ticketIds and filter.'] };
   }
   const errors = [];
   for (const key of Object.keys(body)) {
-    if (!BODY_KEYS.includes(key)) errors.push(`${key}: is not accepted. Send uids and filter only.`);
+    if (!BODY_KEYS.includes(key)) errors.push(`${key}: is not accepted. Send uids, ticketIds and filter only.`);
   }
 
-  const uids = [];
-  if (!Array.isArray(body.uids) || body.uids.length === 0) {
-    errors.push('uids: must list at least one attendee.');
-  } else if (body.uids.length > MAX_EXPORT_ROWS) {
-    errors.push('uids: at most 10,000 attendees per export. Narrow the filter.');
-  } else {
-    // Duplicates are dropped and the first position is kept. One bad id
-    // is named, not ten thousand.
-    const seen = new Set();
-    for (let index = 0; index < body.uids.length; index += 1) {
-      const uid = readUid(body.uids[index]);
-      if (!uid) {
-        errors.push(`uids[${index}]: must be an account id.`);
-        break;
-      }
-      if (seen.has(uid)) continue;
-      seen.add(uid);
-      uids.push(uid);
+  // Duplicates are dropped and the first position is kept. One bad id is
+  // named, not ten thousand.
+  const idList = (field, read, message) => {
+    const ids = new Set();
+    const sent = body[field] ?? [];
+    if (!Array.isArray(sent)) errors.push(`${field}: must be a list.`);
+    else if (sent.length <= MAX_EXPORT_ROWS) {
+      const bad = sent.findIndex((value) => {
+        const id = read(value);
+        if (id) ids.add(id);
+        return !id;
+      });
+      if (bad >= 0) errors.push(`${field}[${bad}]: ${message}`);
     }
-  }
+    return { ids: [...ids], sent: Array.isArray(sent) ? sent.length : 0 };
+  };
+  const { ids: uids, sent: sentAccounts } = idList('uids', readUid, 'must be an account id.');
+  const { ids: ticketIds, sent: sentTickets } = idList('ticketIds', (id) => (isValidDocId(id) ? id : null), 'must be a ticket id.');
+  if (sentAccounts + sentTickets === 0) errors.push('uids: must list at least one attendee.');
+  if (sentAccounts + sentTickets > MAX_EXPORT_ROWS) errors.push('uids: at most 10,000 attendees per export. Narrow the filter.');
 
   const filter = body.filter;
   if (!filter || typeof filter !== 'object' || Array.isArray(filter)) {
@@ -303,7 +308,7 @@ function readExportRequest(body) {
   }
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, uids, filter: { status: filter.status, searched: filter.searched } };
+  return { ok: true, uids, ticketIds, filter: { status: filter.status, searched: filter.searched } };
 }
 
 /**
@@ -312,33 +317,50 @@ function readExportRequest(body) {
  * its chunk. An absent account is skipped and counted. The file is refused
  * as soon as it would pass `maxBytes`.
  *
- * @param {{ db: object, uids: string[], config: object, maxBytes?: number }} args
+ * @param {{ db: object, uids: string[], ticketIds?: string[], config: object, maxBytes?: number }} args
  * @returns {Promise<{ csv: string, rowCount: number, skipped: number }>}
  * @throws {ExportTooLargeError}
  */
-async function buildExport({ db, uids, config, maxBytes = MAX_EXPORT_BYTES }) {
+async function buildExport({ db, uids, ticketIds = [], config, maxBytes = MAX_EXPORT_BYTES }) {
   const formSnap = await db.collection('config').doc('registration_form').get();
   const questions = activeQuestions(formSnap.exists ? formSnap.data() : null);
   const lines = [csvHeader(questions)];
   // The byte-order mark, the header and its line end.
   let bytes = Buffer.byteLength(joinCsv(lines));
   let skipped = 0;
+  const add = (line) => {
+    bytes += Buffer.byteLength(line) + 2;
+    if (bytes > maxBytes) throw new ExportTooLargeError(maxBytes);
+    lines.push(line);
+  };
+  const includeAnswers = questions.length > 0;
   for (let start = 0; start < uids.length; start += READ_CHUNK) {
     const chunk = uids.slice(start, start + READ_CHUNK);
     const refs = chunk.map((uid) => db.collection(USERS).doc(uid));
     const snaps = await db.getAll(...refs);
     const accounts = snaps.filter((snap) => snap.exists).map((snap) => ({ id: snap.id, data: snap.data() }));
-    const { names, records } = await readStaffRegistration({ db, accounts, includeAnswers: questions.length > 0 });
+    const { names, records, unclaimed } = await readStaffRegistration({ db, accounts, includeAnswers });
     const answers = answersByUid(records);
+    const claims = Map.groupBy(unclaimed, ({ uid }) => uid);
     for (const snap of snaps) {
       if (!snap.exists) {
         skipped += 1;
         continue;
       }
-      const line = csvLine(snap.data() || {}, config, questions, answers.get(snap.id) ?? null, names.get(snap.id) || '');
-      bytes += Buffer.byteLength(line) + 2;
-      if (bytes > maxBytes) throw new ExportTooLargeError(maxBytes);
-      lines.push(line);
+      add(csvLine(snap.data() || {}, config, questions, answers.get(snap.id) ?? null, names.get(snap.id) || '', ticketClaimLabel(claims.get(snap.id))));
+    }
+  }
+  // Holders with no account follow, one line for each unclaimed ticket. A
+  // ticket claimed or ended since the page read it is skipped and counted.
+  for (let start = 0; start < ticketIds.length; start += READ_CHUNK) {
+    const chunk = ticketIds.slice(start, start + READ_CHUNK);
+    const { records, unclaimed } = await readStaffRegistration({ db, accounts: [], ticketIds: chunk, includeAnswers });
+    const holders = new Map(unclaimed.map((ticket) => [ticket.id, ticket]));
+    const answers = new Map(records.map((record) => [record.id, record]));
+    for (const id of chunk) {
+      const holder = holders.get(id);
+      if (holder) add(csvLine({ email: holder.email }, config, questions, answers.get(id) ?? null, holder.name, ticketClaimLabel([holder])));
+      else skipped += 1;
     }
   }
   return { csv: joinCsv(lines), rowCount: lines.length - 1, skipped };
@@ -350,10 +372,10 @@ function createGetAttendeeRegistrationHandler({ db, auth, getConfig, log = conso
     const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
     if (!verdict.ok) return sendError(res, verdict.status, verdict.code, verdict.message);
     try {
-      const { names, records, unclaimedPaidUids } = await readStaffRegistration({ db });
+      const { names, records, unclaimed } = await readStaffRegistration({ db });
       const form = (await db.collection('config').doc('registration_form').get()).data() ?? null;
       res.set('Cache-Control', 'no-store');
-      return res.status(200).json({ names: Object.fromEntries(names), records, form, unclaimedPaidUids });
+      return res.status(200).json({ names: Object.fromEntries(names), records, form, unclaimed: unclaimed.map((ticket) => ({ ...ticket, label: ticketClaimLabel([ticket]) })) });
     } catch (err) {
       log.error('getAttendeeRegistration: registration details could not be read', err);
       return internal(res, 'Registration details could not be read. Try again.');
@@ -384,7 +406,7 @@ function createExportAttendeesHandler({
     try {
       const config = await getConfig();
       ({ csv, rowCount, skipped } = await buildExport({
-        db, uids: request.uids, config, maxBytes: maxExportBytes,
+        db, uids: request.uids, ticketIds: request.ticketIds, config, maxBytes: maxExportBytes,
       }));
     } catch (err) {
       // Refused before the audit row: no row, no file.

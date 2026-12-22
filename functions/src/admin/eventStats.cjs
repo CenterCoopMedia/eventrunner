@@ -7,8 +7,9 @@
  *   getEventStats {} → { readAt, registrations, tickets, speakers, content, funnel }
  *
  * The browser receives counts and a timestamp. Firestore aggregates supply
- * the collection totals. The unclaimed paid-ticket count joins admission,
- * payment and account records on the server through the staff read.
+ * the collection totals. The unclaimed ticket counts (#1776) join admission,
+ * payment and account records on the server through the staff read, so they
+ * count the same tickets the attendee page and its CSV list.
  *
  * The thirty-seven counts each use a whole collection or `==` filters only,
  * so the single-field indexes Firestore keeps by default serve every one
@@ -32,8 +33,8 @@
  * so each account figure is its count less the site team's share of it.
  *
  * THE FUNNEL (issue #181) is summed here from those counts, so the page
- * prints it and adds nothing: accounts (every account, revoked included),
- * then ticketed or approved, then approved. The stages nest because an
+ * prints it and adds nothing: accounts plus the unclaimed tickets that match
+ * no account, then accounts (every account, revoked included), then ticketed or approved, then approved. The stages nest because an
  * admin can approve a pending account directly (shared/registration
  * TRANSITIONS), so "ticketed" alone would not contain "approved".
  *
@@ -57,7 +58,7 @@ const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('../cms/blockTyp
 const { internals: { TICKETS, TICKET_STATUSES } } = require('../ticketing/index.cjs');
 const { REGISTRATION_STATUSES } = require('shared/registration');
 const { SPEAKER_STATUSES } = require('shared/speaker');
-const { readUnclaimedPaidUids } = require('../users/staffRegistration.cjs');
+const { readUnclaimedTickets } = require('../users/staffRegistration.cjs');
 const { SITE_TEAM } = require('../users/lifecycle.cjs');
 
 const STATS_UNAVAILABLE = 'The event figures are not available right now. Try again.';
@@ -135,10 +136,10 @@ async function readEventStats({ db, now = Date.now }) {
   // ticketed to approved between two counts was counted twice, and a funnel
   // stage could exceed its total (connector review of PR 272). A read-only
   // transaction takes no locks and never retries for contention.
-  const [snapshots, unclaimedPaidUids] = await db.runTransaction(
+  const [snapshots, unclaimed] = await db.runTransaction(
     (tx) => Promise.all([
       Promise.all(plan.map(({ query }) => tx.get(query.count()))),
-      readUnclaimedPaidUids({ db, tx }),
+      readUnclaimedTickets({ db, tx }),
     ]),
     { readOnly: true },
   );
@@ -148,20 +149,27 @@ async function readEventStats({ db, now = Date.now }) {
     const count = countOf(snapshots[index]);
     setPath(stats, path, subtract ? path.reduce((node, key) => node[key], stats) - count : count);
   });
-  stats.registrations.pendingPaidClaim = unclaimedPaidUids.length;
-  stats.funnel = funnelOf(stats.registrations);
+  const accounts = (tickets) => new Set(tickets.filter(({ uid }) => uid).map(({ uid }) => uid)).size;
+  stats.registrations.pendingClaim = accounts(unclaimed);
+  stats.registrations.pendingPaidClaim = accounts(unclaimed.filter(({ paid }) => paid));
+  stats.tickets.unclaimed = unclaimed.length;
+  stats.tickets.unclaimedNoAccount = unclaimed.filter(({ uid }) => !uid).length;
+  stats.funnel = funnelOf(stats.registrations, stats.tickets.unclaimedNoAccount);
   return stats;
 }
 
 /**
- * The registration funnel, three nested stages from the account counts.
+ * The registration funnel, four nested stages: the accounts and the tickets
+ * whose holder has no account yet, then three stages from the account counts.
  *
  * @param {{ total: number, byStatus: Record<string, number> }} registrations
+ * @param {number} holders unclaimed tickets that match no account
  * @returns {Array<{ id: string, count: number }>}
  */
-function funnelOf(registrations) {
+function funnelOf(registrations, holders) {
   const { ticketed, approved } = registrations.byStatus;
   return [
+    { id: 'people', count: registrations.total + holders },
     { id: 'accounts', count: registrations.total },
     { id: 'ticketed-or-approved', count: ticketed + approved },
     { id: 'approved', count: approved },

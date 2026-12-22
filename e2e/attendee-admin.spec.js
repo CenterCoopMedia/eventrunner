@@ -26,7 +26,7 @@ import {
 
 const HEADER = [
   'Name', 'Email', 'Organization', 'Role', 'Registration status', 'Badges',
-  'Past attendance', 'Social handles', 'Profile visibility', 'Name source',
+  'Past attendance', 'Social handles', 'Profile visibility', 'Name source', 'Ticket claim',
 ];
 
 const STAFF_EMAIL = 'e2e-attendee-staff@example.test';
@@ -169,6 +169,7 @@ test.describe.serial('attendee export and administration', () => {
         'bluesky: @rae.example.test; mastodon: @rae@example.social',
         'public',
         '',
+        '',
       ],
     ]);
     for (const secret of ['PRIVATE', uid]) expect(text).not.toContain(secret);
@@ -188,6 +189,23 @@ test.describe.serial('attendee export and administration', () => {
     });
     // The search text named the person; the row does not.
     expect(JSON.stringify(row)).not.toContain('Okonkwo');
+  });
+
+  test('a ticket holder with no account shows in the list and the export', async () => {
+    const ticket = adminDb().collection('tickets').doc('e2e-holder');
+    await ticket.set({ externalId: 'e2e-holder', orderId: 'e2e-holder', provider: 'manual', status: 'valid', claimedByUid: null, firstName: 'Gia', lastName: 'Holder', email: 'gia.holder@example.test' });
+    try {
+      await page.goto('/admin/attendees');
+      await page.getByLabel('Search').fill('gia.holder');
+      const row = page.getByRole('table').getByRole('row', { name: /Gia Holder/ });
+      await expect(row).toContainText('No account');
+      await expect(row).toContainText('Ticket not yet claimed');
+      const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download 1 attendee', exact: true }).click()]);
+      const [, line] = parseCsv(fs.readFileSync(await download.path(), 'utf8'));
+      expect(line).toEqual(['Gia Holder', 'gia.holder@example.test', '', '', '', '', '', '', '', 'Ticket holder', 'Ticket not yet claimed']);
+    } finally {
+      await ticket.delete();
+    }
   });
 
   test('a deleted account disappears from the directory, and every per-account store is cleared', async ({ browser }) => {

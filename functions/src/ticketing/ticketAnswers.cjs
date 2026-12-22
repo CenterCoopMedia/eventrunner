@@ -11,6 +11,10 @@
  * a form changed since then is refused (409), so an answer is never stored
  * against questions the attendee did not see.
  *
+ * Staff may also answer for a valid ticket nobody has claimed (#1776). Those
+ * answers wait in HOLDS under the holder's email, without the directory and
+ * photo questions, and the claim moves them to the holder's record.
+ *
  * The record carries `uid` so firestore.rules can let the holder read their
  * own answers, and so deleteAttendee removes them with the account
  * (users/records.cjs PER_ACCOUNT_STORES). Answers never reach users_public.
@@ -26,21 +30,36 @@
 
 const { createHash } = require('node:crypto');
 const { BOOTSTRAP_UNAVAILABLE, BootstrapUnavailableError, loadBootstrap, resolveAdminTier, verifyAuthToken } = require('../core/auth.cjs');
+const { normalizeEmail } = require('shared/email');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { isValidDocId, logAdminAction } = require('../cms/store.cjs');
 const { checkAnswers, readRegistrationForm, savedAnswerRecord } = require('shared/registrationForm');
 const { getEventPhase } = require('shared/config');
+const { isCommerceOrderId } = require('shared/ticketCommerce');
 const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
 
 const ANSWERS = 'ticket_answers';
-// Answers from the registration import wait here, server-only, until the
-// ticket is claimed (ADR 0008 §7); claimTicket moves them to ANSWERS.
+// Answers from the registration import, and answers staff enter for a ticket
+// nobody has claimed (#1776), wait here, server-only, until the ticket is
+// claimed (ADR 0008 §7); claimTicket moves them to ANSWERS.
 const HOLDS = 'ticket_answer_holds';
 
 // These choices require a response from the authenticated ticket holder.
 function holderAnswers(answers) {
   return Object.fromEntries(Object.entries(answers)
     .filter(([key]) => key !== 'directoryListing' && key !== 'photoConsent'));
+}
+
+/** A hold staff entered names the holder's email. After a new email it is another person's, so it counts for nothing. */
+function heldAnswers(hold, ticket) {
+  if (!hold?.answers || typeof hold.answers !== 'object') return null;
+  return hold.holderEmail === undefined || hold.holderEmail === normalizeEmail(ticket?.email) ? hold : null;
+}
+
+/** The form as staff may answer it for somebody else: without the questions only the holder can answer. */
+function staffForm(form) {
+  const off = (id) => ({ ...form.standard[id], enabled: false, required: false });
+  return { ...form, standard: { ...form.standard, directoryListing: off('directoryListing'), photoConsent: off('photoConsent') } };
 }
 const CLOSED_PHASES = Object.freeze(['registration_closed', 'in_progress', 'ended', 'archived']);
 const MAX_BODY_BYTES = 32 * 1024;
@@ -81,6 +100,7 @@ const ACCOUNT_PREFIX = 'account-';
 function ticketTarget(db, caller, ticketId) {
   return {
     recordId: ticketId,
+    // `hold: true` keeps the answers in HOLDS, for a ticket nobody has claimed.
     async load(tx) {
       const ticketSnap = await tx.get(db.collection('tickets').doc(ticketId));
       const ticket = ticketSnap.exists ? ticketSnap.data() : null;
@@ -88,10 +108,20 @@ function ticketTarget(db, caller, ticketId) {
       if (!caller.staff && (!ticket || ticket.claimedByUid !== caller.uid)) refuse(403, 'forbidden', 'You can answer only for a ticket you hold.');
       if (!ticket) refuse(404, 'not-found', 'No such ticket.');
       if (ticket.status !== 'valid') refuse(409, 'ticket-not-valid', 'This ticket is not valid, so it takes no answers.');
-      // Answers belong to an account: the holder reads them, the record and
-      // export show them, and deleteAttendee removes them by uid.
+      // Only staff get here for an unclaimed ticket. Their answers wait in a
+      // hold and join the account that claims the ticket.
       if (typeof ticket.claimedByUid !== 'string' || !ticket.claimedByUid) {
-        refuse(409, 'ticket-unclaimed', 'Nobody has claimed this ticket yet. Answers can be saved once the attendee claims it.');
+        const [holdSnap, orderSnap] = await Promise.all([
+          tx.get(db.collection(HOLDS).doc(ticketId)),
+          isCommerceOrderId(ticket.orderId) ? tx.get(db.collection('ticket_orders').doc(ticket.orderId)) : null,
+        ]);
+        const order = orderSnap?.exists ? orderSnap.data() : null;
+        const seat = order?.seats?.find((entry) => entry?.externalId === ticketId);
+        const held = heldAnswers(holdSnap.exists ? holdSnap.data() : null, ticket);
+        return {
+          uid: null, hold: true, fields: { ticketId, ticketStatus: ticket.status, holderEmail: normalizeEmail(ticket.email) },
+          previous: held ?? (seat?.answers ? { answers: holderAnswers(seat.answers), questions: order.registrationQuestions } : null),
+        };
       }
       // Kept in step with the ticket by syncAnswerStatus.
       return { uid: ticket.claimedByUid, fields: { ticketId, ticketStatus: ticket.status } };
@@ -110,29 +140,34 @@ function accountTarget(caller) {
 
 /** Check the answers against the current form and store them for `target`. One body for both kinds of record. */
 function saveAnswers({ db, config, caller, at, target, answers, formRevision, language, closed, request, expectedAnswerRevision, reanswered = [] }) {
-  const answersRef = db.collection(ANSWERS).doc(target.recordId);
   const formRef = db.collection('config').doc('registration_form');
   return db.runTransaction(async (tx) => {
-    const [owner, previousSnap, formSnap] = await Promise.all([target.load(tx), tx.get(answersRef), tx.get(formRef)]);
-    const previous = previousSnap.data();
+    const owner = await target.load(tx);
+    const answersRef = db.collection(owner.hold ? HOLDS : ANSWERS).doc(target.recordId);
+    const [previousSnap, formSnap] = await Promise.all([tx.get(answersRef), tx.get(formRef)]);
+    const previous = owner.hold ? owner.previous : previousSnap.data();
     // A missing record and an existing record from before versioned saves
     // have distinct baselines. Unkeyed saves also advance the revision.
-    const revision = previousSnap.exists ? (previous?.answerRevision ?? 0) : null;
+    const revision = previousSnap.exists ? (previousSnap.data()?.answerRevision ?? 0) : null;
     if (request && previous?.answerRequest?.id === request.id) {
-      if (previous.uid !== owner.uid || previous.ticketId !== owner.fields.ticketId || previous.answerRequest.hash !== request.hash) {
+      if ((previous.uid ?? null) !== owner.uid || previous.ticketId !== owner.fields.ticketId || previous.answerRequest.hash !== request.hash) {
         refuseChangedAnswers();
       }
       return { answers: previous.answers, answerRevision: revision, replay: true };
     }
     if (closed) refuse(409, 'registration-closed', CLOSED_MESSAGE);
     if ((request && revision !== expectedAnswerRevision) || revision === Number.MAX_SAFE_INTEGER) refuseChangedAnswers();
-    const form = readRegistrationForm(formSnap.exists ? formSnap.data() : null);
+    const asked = readRegistrationForm(formSnap.exists ? formSnap.data() : null);
+    const form = owner.hold ? staffForm(asked) : asked;
     if (form.revision !== formRevision) refuse(409, 'form-changed', 'The registration questions changed. Reload the page to see the current questions; your answers are still on the page.');
+    if (owner.hold && ['directoryListing', 'photoConsent'].some((id) => Object.hasOwn(answers ?? {}, id))) {
+      refuse(400, 'bad-request', 'Only the ticket holder can answer the directory and photo questions. They can do so after they claim the ticket.');
+    }
     const checked = checkAnswers(answers, form);
     if (!checked.ok) refuse(400, 'bad-request', Object.entries(checked.errors).map(([id, message]) => `answers.${id}: ${message}`).join('; '));
     const locale = owner.uid === caller.uid ? registrationLanguage(config?.event, language) : null;
-    const userRef = db.collection('users').doc(owner.uid);
-    const user = (await tx.get(userRef)).data();
+    const userRef = owner.uid ? db.collection('users').doc(owner.uid) : null;
+    const user = userRef ? (await tx.get(userRef)).data() : null;
     const recordedLocale = user?.registrationLanguage ?? (user ? locale : null);
     const answerRevision = (revision ?? 0) + 1;
     // The questions as the attendee saw them, so a later change to the form
@@ -141,7 +176,7 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
     // that question since, and an answer to a removed question stays.
     const stored = savedAnswerRecord(form, previous, checked.answers, reanswered);
     tx.set(answersRef, {
-      ...owner.fields, uid: owner.uid, answers: stored.answers, formRevision, answerRevision,
+      ...owner.fields, ...(owner.uid ? { uid: owner.uid } : {}), answers: stored.answers, formRevision, answerRevision,
       ...(request ? { answerRequest: request } : {}),
       questions: stored.questions,
       ...(recordedLocale ? { registrationLanguage: recordedLocale } : {}),
@@ -155,7 +190,7 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
     if (user && locale && !user.registrationLanguage) profile.registrationLanguage = locale;
     if (Object.keys(profile).length > 0) tx.set(userRef, { ...profile, updatedAt: at }, { merge: true });
     // The stored answers, as a replay of this save returns them.
-    return { answers: stored.answers, answerRevision };
+    return { answers: stored.answers, answerRevision, store: owner.hold ? HOLDS : ANSWERS };
   });
 }
 
@@ -205,7 +240,7 @@ function createSaveTicketAnswersHandler({ db, auth, getConfig, providerName = nu
       return internal(res, 'Your answers could not be saved. They are still on the page; try again.');
     }
     if (caller.staff && !forAccount && !saved.replay) {
-      await logAdminAction({ db, action: 'saveTicketAnswers', docPath: `${ANSWERS}/${ticketId}`, actor: { uid: caller.uid, email: caller.email }, now, log });
+      await logAdminAction({ db, action: 'saveTicketAnswers', docPath: `${saved.store}/${ticketId}`, actor: { uid: caller.uid, email: caller.email }, now, log });
     }
     const result = { answers: saved.answers, formRevision, ...(keyed ? { answerRevision: saved.answerRevision } : {}) };
     if (forAccount) return res.status(200).json({ account: true, ticketId: null, ...result });
@@ -254,4 +289,4 @@ function buildHandlers() {
   };
 }
 
-module.exports = { ANSWERS, HOLDS, holderAnswers, createSaveTicketAnswersHandler, syncAnswerStatus, get handlers() { return buildHandlers(); } };
+module.exports = { ANSWERS, HOLDS, heldAnswers, holderAnswers, createSaveTicketAnswersHandler, syncAnswerStatus, get handlers() { return buildHandlers(); } };

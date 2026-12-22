@@ -212,9 +212,10 @@ test('getEventStats returns the counts for the seeded demo event', async () => {
       total: 10,
       byStatus: { pending: 1, ticketed: 2, approved: 3, revoked: 4 },
       profileComplete: 6,
+      pendingClaim: 0,
       pendingPaidClaim: 0,
     },
-    tickets: { total: 26, byStatus: { valid: 5, refunded: 6, cancelled: 7, pending_info: 8 } },
+    tickets: { total: 26, byStatus: { valid: 5, refunded: 6, cancelled: 7, pending_info: 8 }, unclaimed: 5, unclaimedNoAccount: 5 },
     speakers: { total: 35, byStatus: { draft: 1, invited: 2, accepted: 3, approved: 25, removed: 4 } },
     content: {
       cmsContent: { published: 46, drafts: 0 },
@@ -227,6 +228,7 @@ test('getEventStats returns the counts for the seeded demo event', async () => {
       cmsEvents: { published: 0, drafts: 0 },
     },
     funnel: [
+      { id: 'people', count: 15 },
       { id: 'accounts', count: 10 },
       { id: 'ticketed-or-approved', count: 5 },
       { id: 'approved', count: 3 },
@@ -244,18 +246,19 @@ test('the funnel nests: an account approved straight from pending counts in both
   await db.collection('users').doc('gone').set({ registrationStatus: 'revoked' });
   const res = await call(db);
   assert.deepEqual(res.body.funnel, [
+    { id: 'people', count: 4 },
     { id: 'accounts', count: 4 },
     { id: 'ticketed-or-approved', count: 2 },
     { id: 'approved', count: 1 },
   ]);
-  const [accounts, later, approved] = res.body.funnel.map((stage) => stage.count);
+  const [, accounts, later, approved] = res.body.funnel.map((stage) => stage.count);
   assert.ok(accounts >= later && later >= approved);
 });
 
 test('getEventStats answers zero for every figure on an empty deployment', async () => {
   const res = await call(makeFakeDb(BOOTSTRAP));
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body.funnel.map((stage) => stage.count), [0, 0, 0]);
+  assert.deepEqual(res.body.funnel.map((stage) => stage.count), [0, 0, 0, 0]);
   for (const path of leafPaths(res.body)) {
     if (path === 'readAt' || path === 'funnel') continue;
     const value = path.split('.').reduce((node, key) => node[key], res.body);
@@ -265,11 +268,11 @@ test('getEventStats answers zero for every figure on an empty deployment', async
 
 test('getEventStats answers exactly these key paths, integers and a timestamp only', async () => {
   const res = await call(makeFakeDb(BOOTSTRAP));
-  // The funnel is the one list: three stages, each an id and an integer.
+  // The funnel is the one list: four stages, each an id and an integer.
   assert.deepEqual(res.body.funnel.map((stage) => Object.keys(stage).sort()), [
-    ['count', 'id'], ['count', 'id'], ['count', 'id'],
+    ['count', 'id'], ['count', 'id'], ['count', 'id'], ['count', 'id'],
   ]);
-  assert.deepEqual(res.body.funnel.map((stage) => stage.id), ['accounts', 'ticketed-or-approved', 'approved']);
+  assert.deepEqual(res.body.funnel.map((stage) => stage.id), ['people', 'accounts', 'ticketed-or-approved', 'approved']);
   assert.deepEqual(leafPaths(res.body), [
     'content.cmsContent.drafts', 'content.cmsContent.published',
     'content.cmsEvents.drafts', 'content.cmsEvents.published',
@@ -282,11 +285,12 @@ test('getEventStats answers exactly these key paths, integers and a timestamp on
     'readAt',
     'registrations.byStatus.approved', 'registrations.byStatus.pending',
     'registrations.byStatus.revoked', 'registrations.byStatus.ticketed',
-    'registrations.pendingPaidClaim', 'registrations.profileComplete', 'registrations.total',
+    'registrations.pendingClaim', 'registrations.pendingPaidClaim', 'registrations.profileComplete', 'registrations.total',
     'speakers.byStatus.accepted', 'speakers.byStatus.approved', 'speakers.byStatus.draft',
     'speakers.byStatus.invited', 'speakers.byStatus.removed', 'speakers.total',
     'tickets.byStatus.cancelled', 'tickets.byStatus.pending_info',
     'tickets.byStatus.refunded', 'tickets.byStatus.valid', 'tickets.total',
+    'tickets.unclaimed', 'tickets.unclaimedNoAccount',
   ]);
 });
 
@@ -304,10 +308,12 @@ test('Overview counts no site-team account with an unclaimed paid seat', async (
   const res = await call(db);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.registrations.total, 0);
-  assert.equal(res.body.registrations.pendingPaidClaim, 0);
+  assert.equal(res.body.registrations.pendingClaim, 0);
+  assert.equal(res.body.tickets.unclaimed, 0);
+  assert.deepEqual((await readStaffRegistration({ db })).unclaimed, []);
 });
 
-test('Overview and Attendees count each matching account with a valid unclaimed paid seat', async () => {
+test('Overview and Attendees read the same unclaimed tickets, paid or not, with an account or not', async () => {
   const orderId = `ord_${'a'.repeat(40)}`;
   const paidSeat = { provider: 'stripe', status: 'valid', orderId };
   const db = makeFakeDb({
@@ -319,6 +325,7 @@ test('Overview and Attendees count each matching account with a valid unclaimed 
     'tickets/ada-one': { ...paidSeat, email: 'ada@example.org' },
     'tickets/ada-two': { ...paidSeat, email: 'ada@example.org', claimedByUid: null },
     'tickets/bo-free': { ...paidSeat, email: 'bo@example.org' },
+    'tickets/no-account': { provider: 'manual', status: 'valid', orderId: 'csv-1', email: 'Guest@example.org', firstName: 'Gia', lastName: 'Guest' },
     'tickets/cy-refunded': { ...paidSeat, email: 'cy@example.org', status: 'refunded' },
     'tickets/dee-claimed': { ...paidSeat, email: 'dee@example.org', claimedByUid: 'dee' },
     [`ticket_orders/${orderId}`]: {
@@ -335,7 +342,16 @@ test('Overview and Attendees count each matching account with a valid unclaimed 
   const [res, registration] = await Promise.all([call(db), readStaffRegistration({ db })]);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.registrations.pendingPaidClaim, 1);
-  assert.deepEqual(registration.unclaimedPaidUids, ['ada']);
+  assert.equal(res.body.registrations.pendingClaim, 2);
+  assert.equal(res.body.tickets.unclaimed, 4);
+  assert.equal(res.body.tickets.unclaimedNoAccount, 1);
+  assert.deepEqual(registration.unclaimed.map(({ id, uid, paid }) => [id, uid, paid]).sort(), [
+    ['ada-one', 'ada', true], ['ada-two', 'ada', true], ['bo-free', 'bo', false], ['no-account', null, false],
+  ]);
+  assert.deepEqual(registration.unclaimed.find(({ id }) => id === 'no-account'), {
+    id: 'no-account', uid: null, name: 'Gia Guest', email: 'guest@example.org', paid: false,
+  });
+  assert.equal(res.body.funnel[0].count, 5);
   assert.equal(res.body.registrations.byStatus.pending, 2);
   assert.equal(res.body.funnel.find(({ id }) => id === 'ticketed-or-approved').count, 2);
 });
