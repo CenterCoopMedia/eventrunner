@@ -61,7 +61,11 @@ function eventNoticeTemplate(id) {
     tokens: [...GLOBAL_TOKEN_NAMES, 'event_title', 'event_when', 'event_start', 'event_where', 'event_url', 'event_month', 'event_day', 'event_line', 'event_date', 'event_hours', 'join_url', 'join_notes', 'cancel_url'],
     requiredTokens: ['event_title', 'event_when', 'cancel_url'],
     storeRendered: false,
-    slots: { opening: { html: leadHtml, text: lead }, closing: { html: cancelHtml, text: cancelText, keep: true } },
+    slots: {
+      // The html names the event page only in its lead; the text has a line for it.
+      opening: { html: leadHtml, text: lead, rest: { html: '<p><a href="{{event_url}}">Event page</a></p>' } },
+      closing: { html: cancelHtml, text: cancelText, rest: { html: cancelHtml, text: cancelText } },
+    },
     notice: { join: 'Join online', page: 'Event page', cancel: 'Cancel my sign-up', ...notice },
     html: wrap([
       leadHtml,

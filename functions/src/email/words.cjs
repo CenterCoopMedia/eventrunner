@@ -6,8 +6,8 @@ const { emailWordKey } = require('shared/emailDesign');
  * The words an organizer wrote for two emails (#2356), from config/email.
  *
  * A template names its `slots`: the paragraph that the opening words replace,
- * and the one that the closing words replace, or stand before when `keep` is
- * set. Everything else, such as the date, the order and the links, is not in
+ * and a later one that the closing words replace. `rest` is what stays after
+ * the words, such as a link that the paragraph holds. Everything else, such as the date, the order and the links, is not in
  * a slot and stays as shipped. The words are plain text. They go in before
  * the values do, so {{event_title}} works in them.
  */
@@ -30,7 +30,7 @@ function writtenWords(id, email, language) {
 
 /** What each field says while it is blank. */
 function shippedWords({ subject, slots }) {
-  return { subject, opening: slots.opening.text, closing: slots.closing.keep ? '' : slots.closing.text };
+  return { subject, opening: slots.opening.text, closing: slots.closing.rest ? '' : slots.closing.text };
 }
 
 /** Plain text as html, with its line breaks. Tokens stay as they are. */
@@ -43,11 +43,12 @@ function wordsHtml(words) {
 function withWords(template, words) {
   const { slots } = template;
   let { html, text, notice } = template;
-  for (const field of ['opening', 'closing']) {
+  // The later slot first: words that repeat a shipped paragraph are never taken for its slot.
+  for (const field of ['closing', 'opening']) {
     if (!words[field]) continue;
-    const { html: htmlSlot, text: textSlot, keep } = slots[field];
-    html = html.replace(htmlSlot, () => `<p>${wordsHtml(words[field])}</p>${keep ? `\n${htmlSlot}` : ''}`);
-    text = text.replace(textSlot, () => `${words[field]}${keep ? `\n\n${textSlot}` : ''}`);
+    const { html: htmlSlot, text: textSlot, rest } = slots[field];
+    html = html.replace(htmlSlot, () => `<p>${wordsHtml(words[field])}</p>${rest?.html ? `\n${rest.html}` : ''}`);
+    text = text.replace(textSlot, () => `${words[field]}${rest?.text ? `\n\n${rest.text}` : ''}`);
     if (notice) notice = { ...notice, [field]: wordsHtml(words[field]) };
   }
   return { ...template, subject: words.subject || template.subject, html, text, notice };

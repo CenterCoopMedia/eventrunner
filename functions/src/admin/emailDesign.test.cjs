@@ -94,7 +94,7 @@ test('a preview shows the unsaved header picture and colors, and says when no pi
 
 test('the organizer\'s words replace the shipped ones in every look, and the facts and links stay', async () => {
   const { call, sent } = setup({ languages: { available: ['en', 'es'], default: 'en' } });
-  const facts = { signup: ['cancel-signup', 'Online'], order: ['SAMPLE', '$90.00', '/tickets'] };
+  const facts = { signup: ['cancel-signup', '/events/sample', 'Online'], order: ['SAMPLE', '$90.00', '/tickets'] };
   const token = { signup: '{{event_title}}', order: '{{event_name}}' };
   const name = { signup: 'How to read a city budget', order: 'Example Press Club' };
   for (const sample of ['signup', 'order']) {
@@ -121,6 +121,20 @@ test('the organizer\'s words replace the shipped ones in every look, and the fac
       const shipped = (await call({ action: 'preview', sample, language: 'es', email: design ? { design } : {} })).body;
       assert.deepEqual([spanish.subject, spanish.html], [shipped.subject, shipped.html]);
     }
+  }
+});
+
+test('words that repeat a shipped paragraph stay where they were written, in both languages', async () => {
+  const { call } = setup({ languages: { available: ['en', 'es'], default: 'en' } });
+  for (const language of ['en', 'es']) {
+    const { words } = (await call({ action: 'preview', sample: 'order', language, email: {} })).body;
+    const { html } = (await call({ action: 'preview', sample: 'order', language, email: {
+      [`order_${language}_opening`]: words[language].closing, [`order_${language}_closing`]: words[language].opening,
+    } })).body;
+    const [opening, facts, closing] = [words[language].closing, 'SAMPLE', words[language].opening.split('{{')[0]].map((part) => html.lastIndexOf(part));
+    assert.ok(opening > -1 && opening < facts && facts < closing, `${language} ${opening} ${facts} ${closing}`);
+    const signup = (await call({ action: 'preview', sample: 'signup', language, email: { [`signup_${language}_opening`]: 'Hola.' } })).body.html;
+    assert.match(signup, /href="[^"]*\/events\/sample/);
   }
 });
 

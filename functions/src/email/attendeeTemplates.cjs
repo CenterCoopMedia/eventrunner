@@ -36,7 +36,10 @@ function eventNotice(subject, lead, cancel, notice) {
     notice: { join: 'Participar en línea', page: 'Página del evento', cancel: 'Cancelar mi inscripción', ...notice },
     ...spanish({
     subject,
-    slots: { opening: { html: leadHtml, text: lead }, closing: { html: cancelHtml, text: cancelText, keep: true } },
+    slots: {
+      opening: { html: leadHtml, text: lead, rest: { html: '<p><a href="{{event_url}}">Página del evento</a></p>' } },
+      closing: { html: cancelHtml, text: cancelText, rest: { html: cancelHtml, text: cancelText } },
+    },
     html: [
       leadHtml,
       '<p><strong>Cuándo:</strong> {{event_when}}{{#if event_where}}<br><strong>Dónde:</strong> {{event_where}}{{/if}}</p>',
