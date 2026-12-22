@@ -636,13 +636,13 @@ describe('AnnouncementEmailComposer', () => {
     const field = screen.getByRole('textbox', { name: 'Restore an unsubscribed address' });
     fireEvent.change(field, { target: { value: 'back@example.org' } });
     fireEvent.click(screen.getByRole('button', { name: 'Restore address' }));
-    expect(screen.getByRole('heading', { name: 'Send announcements to back@example.org again?' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Send announcements to back@example.org again?' })).toHaveFocus();
     expect(call).not.toHaveBeenCalledWith('removeEmailSuppression', expect.anything());
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Restore this address' })); });
     expect(call).toHaveBeenCalledWith('removeEmailSuppression', { email: 'back@example.org' });
     expect(showToast.mock.lastCall[0]).toMatch(words);
     expect(field).toHaveValue(left);
-    expect(screen.getByRole('button', { name: 'Restore address' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore address' })).toHaveFocus();
   });
 
   it('states every count it has and nothing it does not', () => {

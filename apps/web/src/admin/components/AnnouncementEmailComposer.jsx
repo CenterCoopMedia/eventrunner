@@ -406,6 +406,14 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
   const [restoreAsked, setRestoreAsked] = useState(false);
   const restoreHeadingRef = useRef(null);
   const restoreButtonRef = useRef(null);
+  // Set by a press that swaps the button and the question; typing in the
+  // field also closes the question, and keeps its focus.
+  const moveRestoreFocus = useRef(false);
+  useEffect(() => {
+    if (!moveRestoreFocus.current) return;
+    moveRestoreFocus.current = false;
+    (restoreAsked ? restoreHeadingRef : restoreButtonRef).current?.focus();
+  }, [restoreAsked]);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [focusSendId, setFocusSendId] = useState(null);
   const [openId, setOpenId] = useState(null);
@@ -697,13 +705,13 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
 
   function askRestore(event) {
     event.preventDefault();
+    moveRestoreFocus.current = true;
     setRestoreAsked(true);
-    requestAnimationFrame(() => restoreHeadingRef.current?.focus());
   }
 
   function closeRestore() {
+    moveRestoreFocus.current = true;
     setRestoreAsked(false);
-    requestAnimationFrame(() => restoreButtonRef.current?.focus());
   }
 
   async function restore() {
