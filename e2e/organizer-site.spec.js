@@ -13,6 +13,7 @@ const ORGANIZER = {
   links: [{ label: 'Newsletter', url: 'https://club.example.org/news' }], contactEmail: 'hello@club.example.org',
 };
 const ids = [];
+let savedEvent;
 let savedFeatures;
 let savedOrganizer;
 
@@ -57,6 +58,7 @@ async function slowNetwork(page) {
 
 test.describe.serial('an organization site', () => {
   test.beforeAll(async () => {
+    savedEvent = (await doc('config/event').get()).data();
     savedFeatures = (await doc('config/features').get()).data();
     savedOrganizer = (await doc('config/organizer').get()).data();
     await doc('config/features').set({ events: true }, { merge: true });
@@ -70,6 +72,7 @@ test.describe.serial('an organization site', () => {
   });
 
   test.afterAll(async () => {
+    await restore('config/event', savedEvent);
     await restore('config/features', savedFeatures);
     await restore('config/organizer', savedOrganizer);
     for (const id of ids) {
@@ -81,10 +84,11 @@ test.describe.serial('an organization site', () => {
     }
   });
 
-  for (const [width, height] of [[390, 844], [1440, 900]]) {
-    test(`the front page loads with no layout shift at ${width} pixels`, async ({ page }) => {
+  for (const [width, height, languages] of [[390, 844, ['en']], [1440, 900, ['en']], [390, 844, ['en', 'es']], [1440, 900, ['en', 'es']]]) {
+    test(`the front page in ${languages.join(' and ')} loads with no layout shift at ${width} pixels`, async ({ page }) => {
       // The dev server sends every module by itself, about 80 s of loading on Slow 4G.
       test.setTimeout(240_000);
+      await doc('config/event').set({ contentLanguages: { default: 'en', available: languages } }, { merge: true });
       await page.setViewportSize({ width, height });
       await page.addInitScript(watchShift);
       await slowNetwork(page);
@@ -94,18 +98,20 @@ test.describe.serial('an organization site', () => {
       await expect(page.getByRole('heading', { level: 1, name: ORGANIZER.name })).toBeVisible();
       await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Example Summit', 'Upcoming events', 'Past events', `About ${ORGANIZER.name}`]);
       await expect(page.getByRole('link', { name: 'Go to the event site' })).toHaveAttribute('href', SUMMIT.linkUrl);
+      await expect(page.getByRole('button', { name: 'Español' })).toHaveCount(languages.length - 1);
       if (width === 1440) await expect(row).toBeInViewport({ ratio: 1 });
       expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
       // Late fonts and pictures get time to land. The page never goes idle: it listens for changes.
       await page.waitForTimeout(4000);
       const shift = await page.evaluate(() => globalThis.__shift);
-      await page.screenshot({ path: `test-results/admin-visual-evidence/organizer-site-${width}.png`, fullPage: true });
-      console.log(`organizer front page layout shift at ${width}: ${shift.toFixed(4)}`);
+      await page.screenshot({ path: `test-results/admin-visual-evidence/organizer-site-${languages.join('-')}-${width}.png`, fullPage: true });
+      console.log(`organizer front page (${languages.join(' and ')}) layout shift at ${width}: ${shift.toFixed(4)}`);
       expect(shift).toBeLessThan(0.005);
     });
   }
 
   test('the keyboard reaches an event, the list and its older events', async ({ page }) => {
+    await restore('config/event', savedEvent);
     await page.goto('/');
     await expect(page.getByRole('link', { name: 'Records clinic' })).toBeVisible();
     await page.keyboard.press('Tab');
