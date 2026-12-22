@@ -185,6 +185,8 @@ test.describe.serial('an organization site', () => {
         await expect(page.getByLabel('Email')).toBeFocused();
         await page.getByLabel('Email').fill('ada@example.org');
         await page.keyboard.press('Tab');
+        await expect(page.getByRole('main').getByRole('link', { name: 'Privacy policy' })).toBeFocused();
+        await page.keyboard.press('Tab');
         await expect(page.getByRole('button', { name: 'Sign up' })).toBeFocused();
         await page.keyboard.press('Enter');
         await expect(page.getByText(/^You are signed up/)).toBeFocused({ timeout: 30_000 });
