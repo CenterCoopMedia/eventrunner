@@ -1,0 +1,182 @@
+// One new record per form (#1790): a second press after a lost answer, and
+// two sends at the same time, against real Firestore transactions and real
+// Storage objects. Authentication is the only fake.
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { deleteApp, initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
+
+const require = createRequire(import.meta.url);
+const { createSaveLiveUpdateHandler } = require('../functions/src/admin/liveUpdates.cjs');
+const { createSaveSessionPitchNoteHandler } = require('../functions/src/sessions/pitchNotes.cjs');
+const { addSessionMaterialLink, uploadSessionMaterialBytes } = require('../functions/src/materials/store.cjs');
+const { MAX_MATERIALS_PER_SESSION } = require('../functions/src/materials/store.cjs').internals ?? {};
+
+const PROJECT = 'demo-create-once';
+const ID = 'a'.repeat(32);
+const QUIET = { error() {}, warn() {}, info() {} };
+const SPEAKER = { uid: 'speaker-account', email: null, isAdmin: false, speakerId: 'ada' };
+const OTHER = { uid: 'other-account', email: null, isAdmin: false, speakerId: 'bo' };
+const ALREADY = { code: 'already-created', status: 409 };
+
+let testEnv;
+let app;
+let db;
+let bucket;
+let deps;
+
+const auth = { async verifyIdToken(token) { return { uid: token, email: `${token}@example.test`, email_verified: true }; } };
+
+async function press(handler, body, token = 'desk') {
+  const res = {
+    statusCode: 0, body: null,
+    set() { return res; }, status(code) { res.statusCode = code; return res; }, json(value) { res.body = value; return res; },
+  };
+  await handler({ method: 'POST', headers: { authorization: `Bearer ${token}` }, body }, res);
+  return res;
+}
+const rows = async (name) => (await db.collection(name).get()).docs;
+const count = async () => (await db.doc('cmsSchedule/s1').get()).data().materialCount;
+const objects = async () => (await bucket.getFiles({ prefix: 'session-materials/' }))[0];
+
+beforeAll(async () => {
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT,
+    firestore: { rules: readFileSync('firestore.rules', 'utf8') },
+    storage: { rules: readFileSync('storage.rules', 'utf8') },
+  });
+  app = initializeApp({ projectId: PROJECT, storageBucket: `${PROJECT}.appspot.com` }, `create-once-${process.pid}`);
+  db = getFirestore(app);
+  bucket = getStorage(app).bucket();
+});
+beforeEach(async () => {
+  await testEnv.clearFirestore();
+  await bucket.deleteFiles({ prefix: 'session-materials/' });
+  await db.doc('config/bootstrap').set({ adminEmails: [], staffEmails: ['desk@example.test', 'second@example.test'] });
+  await db.doc('cmsSchedule/s1').set({ title: 'Opening', visible: true, speakerIds: ['ada', 'bo'], materialCount: 0 });
+  await db.doc('session_pitches/p1').set({ title: 'Pitch' });
+  deps = { db, auth, log: QUIET, getConfig: async () => ({ bootstrap: (await db.doc('config/bootstrap').get()).data() }) };
+});
+afterAll(async () => {
+  await deleteApp(app);
+  await testEnv.cleanup();
+});
+
+describe('a live update', () => {
+  const update = { message: 'Doors open at 9am.', pinned: false, category: null, audience: 'everyone' };
+
+  it('is posted once by a second press and answers with the first post', async () => {
+    const save = createSaveLiveUpdateHandler(deps);
+    const first = await press(save, { createId: ID, update });
+    const posted = (await rows('live_updates'))[0].data();
+    const second = await press(save, { createId: ID, update });
+    expect([first.statusCode, second.statusCode]).toEqual([200, 200]);
+    expect(second.body).toEqual(first.body);
+    const after = await rows('live_updates');
+    expect(after.map((doc) => doc.data())).toEqual([posted]);
+    expect(await rows('admin_logs')).toHaveLength(1);
+  });
+
+  it('is posted once by five sends at the same time', async () => {
+    const save = createSaveLiveUpdateHandler(deps);
+    const answers = await Promise.all(Array.from({ length: 5 }, () => press(save, { createId: ID, update })));
+    expect(answers.map((res) => res.statusCode)).toEqual([200, 200, 200, 200, 200]);
+    expect(new Set(answers.map((res) => res.body.id))).toEqual(new Set([ID]));
+    expect(await rows('live_updates')).toHaveLength(1);
+    expect(await rows('admin_logs')).toHaveLength(1);
+  });
+
+  it('refuses changed text under the same id and keeps the post', async () => {
+    const save = createSaveLiveUpdateHandler(deps);
+    await press(save, { createId: ID, update });
+    const changed = await press(save, { createId: ID, update: { ...update, message: 'Doors open at 10am.' } });
+    expect([changed.statusCode, changed.body.error.code]).toEqual([409, 'already-created']);
+    expect((await rows('live_updates')).map((doc) => doc.data().message)).toEqual(['Doors open at 9am.']);
+  });
+
+  it('refuses an id the form did not make, and one sent with an edit', async () => {
+    const save = createSaveLiveUpdateHandler(deps);
+    expect((await press(save, { createId: 'short', update })).statusCode).toBe(400);
+    expect((await press(save, { createId: ID, id: 'x', update })).statusCode).toBe(400);
+    expect(await rows('live_updates')).toHaveLength(0);
+  });
+});
+
+describe('a pitch note', () => {
+  const note = { id: 'p1', action: 'add', text: 'Strong fit.', createId: ID };
+  const notes = async () => (await db.doc('session_pitches/p1').get()).data().reviewNotes;
+
+  it('is added once by repeated and concurrent sends', async () => {
+    const save = createSaveSessionPitchNoteHandler(deps);
+    const answers = await Promise.all([1, 2, 3].map(() => press(save, note)));
+    answers.push(await press(save, note));
+    expect(answers.map((res) => res.statusCode)).toEqual([200, 200, 200, 200]);
+    expect(new Set(answers.map((res) => JSON.stringify(res.body)))).toHaveProperty('size', 1);
+    expect(await notes()).toHaveLength(1);
+    expect(await rows('admin_logs')).toHaveLength(1);
+    // The author can still edit a note whose id came from the form.
+    const edited = await press(save, { id: 'p1', action: 'edit', noteId: ID, text: 'Strong fit for day 2.', baseText: note.text });
+    expect(edited.statusCode).toBe(200);
+  });
+
+  it('refuses changed text and another person under the same id', async () => {
+    const save = createSaveSessionPitchNoteHandler(deps);
+    await press(save, note);
+    expect((await press(save, { ...note, text: 'Weak fit.' })).body.error.code).toBe('already-created');
+    expect((await press(save, note, 'second')).body.error.code).toBe('already-created');
+    expect((await notes()).map((each) => each.text)).toEqual(['Strong fit.']);
+  });
+});
+
+describe('a material link', () => {
+  const link = { sessionId: 's1', url: 'https://example.org/slides', label: 'Slides', createId: ID, actor: SPEAKER };
+
+  it('is added and counted once by repeated and concurrent sends', async () => {
+    const answers = await Promise.all([1, 2, 3].map(() => addSessionMaterialLink({ db, ...link })));
+    answers.push(await addSessionMaterialLink({ db, ...link }));
+    expect(new Set(answers.map((answer) => answer.id))).toEqual(new Set([ID]));
+    expect(await rows('session_materials')).toHaveLength(1);
+    expect(await count()).toBe(1);
+  });
+
+  it('still answers a repeat when the first one filled the session', async () => {
+    await db.doc('cmsSchedule/s1').update({ materialCount: MAX_MATERIALS_PER_SESSION - 1 });
+    await addSessionMaterialLink({ db, ...link });
+    expect((await addSessionMaterialLink({ db, ...link })).id).toBe(ID);
+    await expect(addSessionMaterialLink({ db, ...link, createId: 'b'.repeat(32) })).rejects.toThrow(/maximum/);
+  });
+
+  it('refuses a changed address and another speaker under the same id', async () => {
+    await addSessionMaterialLink({ db, ...link });
+    await expect(addSessionMaterialLink({ db, ...link, url: 'https://example.org/other' })).rejects.toMatchObject(ALREADY);
+    await expect(addSessionMaterialLink({ db, ...link, actor: OTHER })).rejects.toMatchObject(ALREADY);
+    expect(await count()).toBe(1);
+  });
+});
+
+describe('a material file', () => {
+  const upload = (extra = {}) => uploadSessionMaterialBytes({
+    db, bucket, log: QUIET, sessionId: 's1', contentType: 'text/plain', filename: 'handout.txt',
+    data: Buffer.from('synthetic handout').toString('base64'), createId: ID, actor: SPEAKER, ...extra,
+  });
+
+  it('is stored, registered and counted once by repeated and concurrent sends', async () => {
+    const answers = await Promise.all([1, 2, 3].map(() => upload()));
+    answers.push(await upload());
+    expect(new Set(answers.map((answer) => answer.material.storagePath)).size).toBe(1);
+    const [stored, ...rest] = await rows('session_materials');
+    expect(rest).toEqual([]);
+    expect((await objects()).map((file) => file.name)).toEqual([stored.data().storagePath]);
+    expect(await count()).toBe(1);
+  });
+
+  it('refuses other bytes under the same id and stores none of them', async () => {
+    await upload();
+    await expect(upload({ data: Buffer.from('another handout').toString('base64') })).rejects.toMatchObject(ALREADY);
+    expect(await objects()).toHaveLength(1);
+    expect(await count()).toBe(1);
+  });
+});

@@ -16,9 +16,16 @@
  * when the session's title, time or room changed since the last one.
  */
 
-const { getDay } = require('shared/time');
+const { clock24, getDay } = require('shared/time');
 const { speakerDisplayName } = require('shared/speaker');
 const { sessionRoom } = require('shared/venue');
+
+// An old session can hold a full date and time. Its clock part is what the
+// schedule shows; the assigned day names the date.
+const clockText = (value) => {
+  if (typeof value !== 'string') return '';
+  return /^\d{4}-\d{2}-\d{2}T/.test(value) ? clock24(value) : value;
+};
 
 /**
  * `{{session_time}}` as plain copy: the day's date plus the session's
@@ -34,8 +41,8 @@ const { sessionRoom } = require('shared/venue');
 function formatSessionTime(eventConfig, session) {
   const day = getDay(eventConfig, session?.dayId);
   const date = day && typeof day.date === 'string' ? day.date : '';
-  const start = typeof session?.startTime === 'string' ? session.startTime : '';
-  const end = typeof session?.endTime === 'string' ? session.endTime : '';
+  const start = clockText(session?.startTime);
+  const end = clockText(session?.endTime);
   const clock = start && end ? `${start}–${end}` : start;
   return [date, clock].filter(Boolean).join(' · ');
 }

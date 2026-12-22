@@ -15,6 +15,7 @@ import { deliveryStateOf } from 'shared/delivery';
 import { sessionRoom } from 'shared/venue';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
+import { clock24 } from '../../lib/sessionTime.js';
 import { subscribeAdminCollection } from '../adminSource.js';
 import { useAdminSessions } from '../useAdminSessions.js';
 import { UNKNOWN_DAY_LABEL, resolveDayLabel } from '../sessionDoc.js';
@@ -34,6 +35,13 @@ const stateLabels = {
 };
 const stateTones = { none: 'neutral', queued: 'info', sent: 'ok', failed: 'caution', uncertain: 'caution' };
 
+// The clock part of an old full date and time, as the email shows it
+// (functions/src/speakers/confirmation.cjs).
+function clockText(value) {
+  if (typeof value !== 'string') return '';
+  return /^\d{4}-\d{2}-\d{2}T/.test(value) ? clock24(value) : value;
+}
+
 /** The published sessions whose live document names this speaker. */
 export function speakerSessions(rows, speakerId, eventConfig) {
   const { days = [], timezone: timeZone } = eventConfig ?? {};
@@ -45,8 +53,8 @@ export function speakerSessions(rows, speakerId, eventConfig) {
       const { live } = row;
       const title = typeof live.title === 'string' && live.title.trim() ? live.title : 'Untitled session';
       const dayLabel = !live.dayId ? 'Unscheduled' : (dayLabels.get(live.dayId) ?? UNKNOWN_DAY_LABEL);
-      const start = typeof live.startTime === 'string' ? live.startTime : '';
-      const end = typeof live.endTime === 'string' ? live.endTime : '';
+      const start = clockText(live.startTime);
+      const end = clockText(live.endTime);
       const clock = start && end ? `${start}–${end}` : start;
       return {
         id: row.id,

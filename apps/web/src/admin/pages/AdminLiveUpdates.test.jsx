@@ -34,7 +34,7 @@ function pushRows(rows) {
 }
 
 describe('AdminLiveUpdates', () => {
-  it('posts a new entry via saveLiveUpdate with no id', async () => {
+  it('posts a new entry via saveLiveUpdate with a new record id', async () => {
     callMock.mockResolvedValueOnce({ id: 'auto1' });
     render(<AdminLiveUpdates />);
     pushRows([]);
@@ -46,6 +46,7 @@ describe('AdminLiveUpdates', () => {
       await Promise.resolve();
     });
     expect(callMock).toHaveBeenCalledWith('saveLiveUpdate', {
+      createId: expect.stringMatching(/^[a-f0-9]{32}$/),
       update: { message: 'Doors open at 9am.', pinned: false, category: null, audience: 'everyone' },
     });
   });
@@ -125,6 +126,7 @@ describe('AdminLiveUpdates', () => {
       await Promise.resolve();
     });
     expect(callMock).toHaveBeenCalledWith('saveLiveUpdate', {
+      createId: expect.stringMatching(/^[a-f0-9]{32}$/),
       update: { message: 'Green room moved.', pinned: false, category: 'Rooms', audience: 'speakers' },
     });
   });
@@ -230,8 +232,26 @@ describe('live update action feedback', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Post as new update' }));
-    expect(callMock.mock.calls[1]).toEqual(['saveLiveUpdate', { update: callMock.mock.calls[0][1].update }]);
+    expect(callMock.mock.calls[1]).toEqual(['saveLiveUpdate', { createId: expect.stringMatching(/^[a-f0-9]{32}$/), update: callMock.mock.calls[0][1].update }]);
     expect(await screen.findByText('Live update posted.')).toBeInTheDocument();
+  });
+
+  it('sends the same record id when pressed again after a lost answer, and a new one after a success', async () => {
+    callMock.mockRejectedValueOnce(Object.assign(new Error('We did not hear back.'), { code: 'unconfirmed', status: 0 }))
+      .mockResolvedValue({ id: 'x' });
+    render(<AdminLiveUpdates />);
+    pushRows([]);
+    const post = async () => {
+      fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Doors open at 9am.' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Post update' }));
+      await act(async () => {});
+    };
+    await post();
+    await post();
+    await post();
+    const [lost, again, next] = callMock.mock.calls.map(([, body]) => body.createId);
+    expect(again).toBe(lost);
+    expect(next).not.toBe(lost);
   });
 
   it('keeps a delete failure beside its row after the toast disappears', async () => {

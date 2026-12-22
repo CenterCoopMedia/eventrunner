@@ -660,8 +660,22 @@ describe('AdminMaterialsTab: row actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
 
     expect(await screen.findByText('External link', { selector: 'td [data-material-name]' })).toBeInTheDocument();
-    expect(callsTo('addSessionMaterialLink')[0].body).toEqual({ sessionId: 's4', url: 'https://x.org', label: '' });
+    expect(callsTo('addSessionMaterialLink')[0].body).toEqual({ createId: expect.stringMatching(/^[a-f0-9]{32}$/), sessionId: 's4', url: 'https://x.org', label: '' });
     expect(callsTo('listAllSessionMaterials')).toHaveLength(2);
+  });
+
+  it('sends the same material id when pressed again, and reads the list when it was already added', async () => {
+    handlers.addSessionMaterialLink = () => refusal(409, 'already-created', 'This was already added.');
+    await renderLoaded();
+    fireEvent.change(screen.getByLabelText('Session'), { target: { value: 's4' } });
+    fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'https://x.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    expect(await screen.findByText('This was already added.')).toBeInTheDocument();
+    await waitFor(() => expect(callsTo('listAllSessionMaterials')).toHaveLength(2));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add link' }));
+    await waitFor(() => expect(callsTo('addSessionMaterialLink')).toHaveLength(2));
+    const [first, second] = callsTo('addSessionMaterialLink');
+    expect(second.body).toEqual(first.body);
   });
 
   it('approves a pending material via setMaterialReviewStatus', async () => {

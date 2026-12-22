@@ -19,6 +19,7 @@ const {
   sendError, badRequest, notFound, methodNotAllowed, internal,
 } = require('../core/errors.cjs');
 const { isValidDocId } = require('../cms/store.cjs');
+const { AlreadyCreatedError, isCreateId, requireFirstCreate } = require('../core/createOnce.cjs');
 
 const PITCHES = 'session_pitches';
 const ADMIN_LOGS = 'admin_logs';
@@ -28,7 +29,8 @@ const MAX_NOTES = 200;
 // this leaves room for the pitch itself and each note's other fields.
 const MAX_NOTES_BYTES = 400 * 1024;
 const MAX_BODY_BYTES = 32 * 1024;
-const NOTE_ID_RE = /^[a-f0-9]{16}$/;
+// 16 characters from the server, 32 from the form that added the note.
+const NOTE_ID_RE = /^(?:[a-f0-9]{16}){1,2}$/;
 
 /** @param {unknown} body */
 function readNoteRequest(body) {
@@ -40,6 +42,9 @@ function readNoteRequest(body) {
   if (source.action === 'edit' && !(typeof source.noteId === 'string' && NOTE_ID_RE.test(source.noteId))) {
     return { ok: false, message: 'noteId: must be a note id.' };
   }
+  if (!isCreateId(source.createId) || (source.action === 'edit' && source.createId !== undefined)) {
+    return { ok: false, message: 'createId: must be a new note id, for add only.' };
+  }
   const text = typeof source.text === 'string' ? source.text.trim() : '';
   if (!text) return { ok: false, message: 'Write the note first.' };
   if (text.length > MAX_NOTE_LENGTH) {
@@ -50,7 +55,7 @@ function readNoteRequest(body) {
   if (source.action === 'edit' && typeof source.baseText !== 'string') {
     return { ok: false, message: 'baseText: must be the note text the edit started from.' };
   }
-  return { ok: true, id: source.id, action: source.action, noteId: source.noteId ?? null, text, baseText: source.baseText ?? null };
+  return { ok: true, id: source.id, action: source.action, noteId: source.noteId ?? null, createId: source.createId, text, baseText: source.baseText ?? null };
 }
 
 /**
@@ -69,8 +74,13 @@ function applyNoteChange(stored, request, actor, at, newId) {
 function changeNotes(stored, request, actor, at, newId = () => crypto.randomBytes(8).toString('hex')) {
   const notes = Array.isArray(stored) ? stored.filter((note) => note && typeof note === 'object') : [];
   if (request.action === 'add') {
+    const first = request.createId === undefined ? undefined : notes.find((note) => note.id === request.createId);
+    if (first) {
+      requireFirstCreate({ uid: actor.uid, text: request.text }, first);
+      return { ok: true, notes, note: first, repeat: true };
+    }
     if (notes.length >= MAX_NOTES) return { ok: false, code: 'too-many-notes' };
-    const note = { id: newId(), uid: actor.uid, email: actor.email, text: request.text, createdAt: at, editedAt: null };
+    const note = { id: request.createId ?? newId(), uid: actor.uid, email: actor.email, text: request.text, createdAt: at, editedAt: null };
     return { ok: true, notes: [...notes, note], note };
   }
   const index = notes.findIndex((note) => note.id === request.noteId);
@@ -113,7 +123,7 @@ function createSaveSessionPitchNoteHandler({ db, auth, getConfig, now = Date.now
         if (!snap.exists) return { ok: false, code: 'missing' };
         const at = new Date(now());
         const change = applyNoteChange(snap.data()?.reviewNotes, request, gate, at);
-        if (!change.ok) return change;
+        if (!change.ok || change.repeat) return change;
         tx.update(ref, { reviewNotes: change.notes });
         tx.set(db.collection(ADMIN_LOGS).doc(), {
           action: request.action === 'add' ? 'addSessionPitchNote' : 'editSessionPitchNote',
@@ -126,6 +136,7 @@ function createSaveSessionPitchNoteHandler({ db, auth, getConfig, now = Date.now
         return { ok: true, note: change.note };
       });
     } catch (err) {
+      if (err instanceof AlreadyCreatedError) return sendError(res, err.status, err.code, err.message);
       log.error('saveSessionPitchNote failed', err);
       return internal(res, 'The note was not saved. Try again in a moment.');
     }

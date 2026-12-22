@@ -1,8 +1,9 @@
 'use strict';
 
 const { mergeOpenedFields, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { AlreadyCreatedError, isCreateId, requireFirstCreate } = require('../core/createOnce.cjs');
 
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 
 /**
  * Session materials — canonical CRUD (issue #23).
@@ -216,7 +217,7 @@ function isSpeakerOfSession(sessionData, speakerId) {
  *           now?: () => number }} args
  * @returns {Promise<{ id: string, material: object }>}
  */
-async function addSessionMaterialLink({ db, sessionId, url, label, actor, now = Date.now }) {
+async function addSessionMaterialLink({ db, sessionId, url, label, createId, actor, now = Date.now }) {
   // Server-side protocol allowlist (spec's isSafeUrl, shared/urlSafety) —
   // a client-only check would let javascript:/data:/file: through a
   // hand-crafted request, get stored, get approved, and eventually reach
@@ -228,6 +229,7 @@ async function addSessionMaterialLink({ db, sessionId, url, label, actor, now = 
     sessionId,
     actor,
     now,
+    createId,
     type: 'link',
     url,
     storagePath: null,
@@ -254,6 +256,7 @@ async function uploadSessionMaterial({
   sessionId,
   storagePath,
   filename,
+  createId,
   actor,
   now = Date.now,
   managedStorageObject = false,
@@ -279,6 +282,7 @@ async function uploadSessionMaterial({
     sessionId,
     actor,
     now,
+    createId,
     type: 'file',
     url: null,
     storagePath,
@@ -310,10 +314,11 @@ function decodeMaterialUpload(data) {
  * variant only, even if the extra field is empty.
  */
 async function uploadSessionMaterialRequest({ db, bucket, body, actor, now = Date.now, log = console }) {
-  const { sessionId, storagePath, filename, data, contentType } = body || {};
+  const { sessionId, storagePath, filename, data, contentType, createId } = body || {};
   if (typeof sessionId !== 'string' || !sessionId) {
     throw new InvalidMaterialUploadError('sessionId: must be a non-empty string.');
   }
+  if (!isCreateId(createId)) throw new InvalidMaterialUploadError('createId: must be a new material id.');
   const hasData = Object.prototype.hasOwnProperty.call(body || {}, 'data');
   const hasStoragePath = Object.prototype.hasOwnProperty.call(body || {}, 'storagePath');
   if (hasData && hasStoragePath) {
@@ -327,11 +332,13 @@ async function uploadSessionMaterialRequest({ db, bucket, body, actor, now = Dat
       data,
       contentType,
       filename: typeof filename === 'string' ? filename : '',
+      createId,
       actor,
       now,
       log,
     });
   }
+  if (createId !== undefined) throw new InvalidMaterialUploadError('createId: send it with data only.');
   if (typeof storagePath !== 'string' || !storagePath) {
     throw new InvalidMaterialUploadError('storagePath: must be a non-empty string.');
   }
@@ -361,13 +368,14 @@ async function uploadSessionMaterialBytes({
   data,
   contentType,
   filename,
+  createId,
   actor,
   now = Date.now,
   log = console,
 }) {
   // Refuse a foreign session before decoding or writing any supplied bytes.
   const sessionSnap = await db.collection(SESSIONS).doc(sessionId).get();
-  assertMaterialCreateAllowed({ sessionSnap, sessionId, actor });
+  assertMaterialAuthor({ sessionSnap, sessionId, actor });
 
   const normalizedType = typeof contentType === 'string' && contentType.trim()
     ? contentType.trim().toLowerCase()
@@ -377,6 +385,13 @@ async function uploadSessionMaterialBytes({
   }
   const normalizedFilename = normalizeFileMaterialFilename(filename);
   const buffer = decodeMaterialUpload(data);
+  // A repeat of an upload that is already registered stores no bytes, even
+  // when the first one filled the session's last place.
+  const first = createId === undefined ? null : await db.collection(MATERIALS).doc(createId).get();
+  if (first?.exists) {
+    return firstUpload({ bucket, id: createId, stored: first.data(), sessionId, filename: normalizedFilename, buffer, actor });
+  }
+  assertMaterialRoom({ sessionSnap, sessionId });
 
   const objectId = db.collection(MATERIALS).doc().id;
   const storagePath = `session-materials/${sessionId}/${objectId}`;
@@ -397,15 +412,22 @@ async function uploadSessionMaterialBytes({
       },
     });
     saveCompleted = true;
-    return await uploadSessionMaterial({
+    const result = await uploadSessionMaterial({
       db,
       bucket,
       sessionId,
       storagePath,
       filename: normalizedFilename,
+      createId,
       actor,
       now,
       managedStorageObject: true,
+    });
+    if (result.material.storagePath === storagePath) return result;
+    // The same upload, sent at the same time, was registered first.
+    await removeOwnedUpload({ file, uploadAttempt, log });
+    return await firstUpload({
+      bucket, id: result.id, stored: result.material, sessionId, filename: normalizedFilename, buffer, actor,
     });
   } catch (err) {
     // A 412 may be another object's create collision, or this upload's retry
@@ -434,17 +456,37 @@ async function uploadSessionMaterialBytes({
   }
 }
 
+/**
+ * The answer to a repeated upload: the material the first one registered,
+ * when it holds the same file. Storage's own checksum stands for the bytes.
+ */
+async function firstUpload({ bucket, id, stored, sessionId, filename, buffer, actor }) {
+  requireFirstCreate({ createdBy: actor.uid, sessionId, type: 'file', filename }, stored);
+  const [metadata] = await bucket.file(stored.storagePath).getMetadata();
+  requireFirstCreate({ md5Hash: createHash('md5').update(buffer).digest('base64') }, metadata);
+  return { id, material: stored };
+}
+
 function assertMaterialCreateAllowed({ sessionSnap, sessionId, actor }) {
+  assertMaterialAuthor({ sessionSnap, sessionId, actor });
+  return { currentCount: assertMaterialRoom({ sessionSnap, sessionId }) };
+}
+
+function assertMaterialAuthor({ sessionSnap, sessionId, actor }) {
   if (!sessionSnap.exists) throw new SessionNotFoundError(sessionId);
   const sessionData = sessionSnap.data() || {};
   if (!actor.isAdmin && !isSpeakerOfSession(sessionData, actor.speakerId)) {
     throw new NotAuthorizedError();
   }
-  const currentCount = typeof sessionData.materialCount === 'number' ? sessionData.materialCount : 0;
+}
+
+function assertMaterialRoom({ sessionSnap, sessionId }) {
+  const { materialCount } = sessionSnap.data() || {};
+  const currentCount = typeof materialCount === 'number' ? materialCount : 0;
   if (currentCount >= MAX_MATERIALS_PER_SESSION) {
     throw new MaterialCapExceededError(sessionId);
   }
-  return { sessionData, currentCount };
+  return currentCount;
 }
 
 async function createMaterial({
@@ -452,6 +494,7 @@ async function createMaterial({
   sessionId,
   actor,
   now,
+  createId,
   type,
   url,
   storagePath,
@@ -459,11 +502,17 @@ async function createMaterial({
   managedStorageObject = false,
 }) {
   const sessionRef = db.collection(SESSIONS).doc(sessionId);
-  const materialRef = db.collection(MATERIALS).doc();
+  const materialRef = createId === undefined ? db.collection(MATERIALS).doc() : db.collection(MATERIALS).doc(createId);
 
   const result = await db.runTransaction(async (tx) => {
     const sessionSnap = await tx.get(sessionRef);
-    const { currentCount } = assertMaterialCreateAllowed({ sessionSnap, sessionId, actor });
+    assertMaterialAuthor({ sessionSnap, sessionId, actor });
+    const first = createId === undefined ? null : await tx.get(materialRef);
+    if (first?.exists) {
+      requireFirstCreate({ createdBy: actor.uid, sessionId, type, url, filename }, first.data());
+      return { id: materialRef.id, material: first.data(), repeat: true };
+    }
+    const currentCount = assertMaterialRoom({ sessionSnap, sessionId });
 
     const at = new Date(now());
     const material = {
@@ -483,6 +532,7 @@ async function createMaterial({
     tx.update(sessionRef, { materialCount: currentCount + 1 });
     return { id: materialRef.id, material };
   });
+  if (result.repeat) return { id: result.id, material: result.material };
   const action = type === 'link' ? 'addSessionMaterialLink' : 'uploadSessionMaterial';
   await logAdminWrite({ db, action, materialId: result.id, sessionId, actor, now });
   return result;
@@ -592,6 +642,7 @@ async function deleteSessionMaterial({ db, materialId, seen, actor, now = Date.n
  * below so the error shape (spec: `{ error: { code, message } }`) stays
  * consistent across create/update/delete. */
 function sendStoreError(res, err, log) {
+  if (err instanceof AlreadyCreatedError) return sendError(res, err.status, err.code, err.message);
   if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message, err.details);
   if (err instanceof SessionNotFoundError || err instanceof MaterialNotFoundError) {
     return notFound(res, 'Not found.');
@@ -653,19 +704,21 @@ function buildHandlers() {
       { region },
       withEventCors(
         withActor(async (req, res, { db }, actor) => {
-          const { sessionId, url, label } = req.body || {};
+          const { sessionId, url, label, createId } = req.body || {};
           if (typeof sessionId !== 'string' || !sessionId) {
             return badRequest(res, 'sessionId: must be a non-empty string');
           }
           if (typeof url !== 'string' || !url) {
             return badRequest(res, 'url: must be a non-empty string');
           }
+          if (!isCreateId(createId)) return badRequest(res, 'createId: must be a new material id');
           try {
             const result = await addSessionMaterialLink({
               db,
               sessionId,
               url,
               label: typeof label === 'string' ? label : '',
+              createId,
               actor,
             });
             res.status(200).json(result);

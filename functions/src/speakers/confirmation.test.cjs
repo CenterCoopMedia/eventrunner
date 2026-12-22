@@ -29,6 +29,11 @@ test('formatSessionTime joins the configured day date with the clock range', () 
   assert.equal(formatSessionTime(CONFIG.event, SESSION), '2027-05-13 · 10:00 AM–10:45 AM');
 });
 
+test('formatSessionTime uses the assigned day and only the clock part of an old date and time', () => {
+  const session = { dayId: 'day-1', startTime: '2027-05-12T10:00:00', endTime: '2027-05-12T10:45:00' };
+  assert.equal(formatSessionTime(CONFIG.event, session), '2027-05-13 · 10:00–10:45');
+});
+
 test('formatSessionTime falls back gracefully when the day or times are missing', () => {
   assert.equal(formatSessionTime(CONFIG.event, { dayId: 'nope', startTime: '', endTime: '' }), '');
   assert.equal(formatSessionTime(CONFIG.event, { dayId: 'day-1', startTime: '9 AM' }), '2027-05-13 · 9 AM');

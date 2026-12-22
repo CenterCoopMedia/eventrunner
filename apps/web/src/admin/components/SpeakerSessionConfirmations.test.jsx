@@ -67,6 +67,14 @@ describe('speakerSessions', () => {
   });
 });
 
+describe('an old session time', () => {
+  it('shows only the clock part of a stored date and time', () => {
+    const live = { ...LIVE, startTime: '2027-05-12T10:00:00', endTime: '2027-05-12T10:45:00' };
+    expect(speakerSessions([{ id: 'a', live }], 'rae', { days: [{ id: 'day-1', label: 'Thursday' }] })[0].when)
+      .toBe('Thursday · 10:00–10:45');
+  });
+});
+
 describe('SpeakerSessionConfirmations', () => {
   it('shows the speaker’s published sessions and their state', () => {
     open();
