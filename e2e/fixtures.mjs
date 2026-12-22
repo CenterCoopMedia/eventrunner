@@ -48,25 +48,6 @@ async function removeLeftovers(file, atEnd) {
   if (counters) console.log(`[e2e-state] ${file} left ${counters} rate-limit documents; removed`);
 }
 
-// TEMPORARY (#2118 measurement; removed before merge): config fields that
-// differ from their value when this worker's first test started. A boundary
-// line names the file before the boundary, but the next file's beforeAll has
-// also run by then.
-const configStart = new Map();
-const configReported = new Set();
-async function reportConfig(file) {
-  for (const doc of (await adminDb().collection('config').get()).docs) {
-    for (const [field, value] of Object.entries(doc.data())) {
-      const key = `config/${doc.id}.${field}`;
-      if (!configStart.has(key)) configStart.set(key, file ? undefined : digest(value));
-      if (file && !configReported.has(key) && configStart.get(key) !== digest(value)) {
-        configReported.add(key);
-        console.log(`[e2e-config] ${file} left ${key} changed from the run start`);
-      }
-    }
-  }
-}
-
 // The fragment-landing run uses no emulator.
 const emulated = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 let lastFile = null;
@@ -79,19 +60,10 @@ export const test = base.extend({
     const file = path.basename(testInfo.file);
     if (emulated && file !== lastFile) {
       if (lastFile && atLastTestEnd) await removeLeftovers(lastFile, atLastTestEnd);
-      await reportConfig(lastFile);
       lastFile = file;
     }
     await use();
     // Auto fixtures tear down last, after the test's pages have closed.
     if (emulated) atLastTestEnd = await leftovers();
   }, { auto: true }],
-  // TEMPORARY (#2118 measurement): config fields still changed when the worker stops.
-  // eslint-disable-next-line no-empty-pattern
-  configAtEnd: [async ({}, use) => {
-    await use();
-    if (!emulated || !lastFile) return;
-    configReported.clear();
-    await reportConfig(`end of run (last ${lastFile})`);
-  }, { auto: true, scope: 'worker' }],
 });
