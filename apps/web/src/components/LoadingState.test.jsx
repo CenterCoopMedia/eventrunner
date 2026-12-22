@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import LoadingState, { LoadingStateView } from './LoadingState.jsx';
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -31,6 +32,16 @@ describe('LoadingState', () => {
     expect(status).not.toContainElement(activity);
     expect(screen.getByRole('status')).toBe(status);
     expect(status.textContent).toBe('Loading the schedule…');
+  });
+
+  it('says a late wait in Spanish on a Spanish page', () => {
+    render(<LanguageContext.Provider value={{ ...englishLanguage, language: 'es', text: (_en, es) => es }}>
+      <LoadingState label="Cargando…" rows={0} />
+    </LanguageContext.Provider>);
+    advance(1000);
+    advance(9000);
+    expect(screen.getByRole('status')).toHaveTextContent('Esto está tardando más de lo habitual.');
+    expect(document.body).not.toHaveTextContent('longer than usual');
   });
 
   it('drops the block padding for a status that stands in its result line', () => {

@@ -49,7 +49,7 @@ Staff access can end at a set time, for example for a demo account. Until that t
 
 ## Set up your event: The launch checklist
 
-Open **Set up your event**, under **Overview** on the rail. It is a stepper: one client task at a time, with the list of tasks beside it (on a phone, select **Show all 6 steps**). It opens on the first step that is not done. **Back** and **Next** move between steps, and each step has its own address, for example `/admin/setup/logos`. The progress count includes only your tasks and tasks you share with the Event Runner team:
+Open **Set up your event**, under **Overview** on the rail. It is a stepper: one client task at a time, with the list of tasks beside it (on a phone, select the line that ends with **Show all steps**). It opens on the first step that is not done. **Back** and **Next** move between steps, and each step has its own address, for example `/admin/setup/logos`. The progress count includes only your tasks and tasks you share with the Event Runner team:
 
 | Step | Who does it | Where |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ A site can open before the program exists. For example, it can sell early bird t
 1. **Turn off what is not ready.** On Settings → Features, switch off **Public schedule**, **Speaker directory**, **Sponsor list**, **Attendee directory** and **Written updates**. Their navigation links leave the header and footer. On **Pages**, hide any other page that is not ready.
 2. **Write the home page.** Open the home page in **Pages** and keep the opening section short: the event name, dates, place and one paragraph. To keep a section off the home page until it is ready, turn off **Show section on the site** for it and publish the page (see **Turn a section off until it is ready** below). The home page still shows the event name and dates at the top, from the event settings, and a dates summary in place of a switched-off key facts row. You can also hide or delete each block in it: open the block, select **Edit block settings**, clear **Visible**, and publish, or delete the block. A section with no visible block is not shown, and neither is its heading. Three home sections also draw from other lists: the key facts row shows the event dates unless you turn them off (see **Edit or hide the home page's dates** below), the sponsor strip shows while **Sponsor list** is on, and the history section shows the past editions in Timeline. To take one of those off, or to remove any section itself, open the home page in **Pages** and remove the section there. Check every seeded block before launch. Placeholder text that starts with "[Replace]", and the seeded **By the numbers** statistics (0 attendees expected, 0 sessions planned), show on the public site until you edit or hide them. A button or link that leads to a section you switched off, or to a page that is hidden or does not exist, is not shown. The block editor says so under **Destination** as you type. The save still succeeds, and the link appears when you switch the section on or make the page visible.
 3. **Open ticket sales.** Publish the reviewed Stripe catalog (see [Ticketing](#ticketing)). The home page lead and the header then show the ticket button, labelled **Get tickets** by default.
-4. **Open the call for sessions.** In **Session pitches**, an operator sets the deadline as a date and a time on the event's clock, or chooses **Open until I close it** and closes the call by hand later. The operator then chooses this site's form or an external form (for example, Airtable) and selects **Accept session pitches**. On **Session pitches → Call settings**, under **Pitch form options**, the operator lists the formats, lengths and tracks people choose from, and how many co-presenters a pitch may name. The public form is a five-step stepper that ends with a review of every answer. While the call is open, the home page lead shows **Pitch a session**. It appears in the home page lead only: the header, the navigation and the footer have no link to it.
+4. **Open the call for sessions.** In **Session pitches**, an operator sets the deadline as a date and a time on the event's clock, or chooses **Open until I close it** and closes the call by hand later. The operator then chooses this site's form or an external form (for example, Airtable) and selects **Accept session pitches**. On **Session pitches → Call settings**, under **Pitch form options**, the operator lists the formats, lengths and tracks people choose from, and how many co-presenters a pitch may name. The public form is a five-step stepper that ends with a review of every answer. While the call is open and until the event starts, the home page lead shows **Pitch a session**. It appears in the home page lead only: the header, the navigation and the footer have no link to it.
 
 Switch the features on again, and publish the pages, when the program is ready. No deploy is needed for any of these steps.
 
@@ -158,9 +158,9 @@ The admin opens here, for staff and operators alike. The page states how the eve
 
 | Sentence | What it counts |
 |---|---|
-| Accounts | Every account, then the accounts at each registration status: no ticket, ticketed, approved, and revoked. No ticket means the person signed in but holds no ticket and has no approval. |
+| Accounts | Every account, then the accounts at each registration status: no ticket, ticketed, approved, and revoked. No ticket means the person signed in but holds no ticket and has no approval. **Ticket not yet claimed** counts the accounts whose email matches a valid ticket nobody has claimed, and how many of those tickets are paid. |
 | Profiles complete | The accounts with a complete profile, out of all accounts. |
-| Tickets | Every stored ticket record, then valid, refunded, cancelled, and waiting for details. Native Stripe issues one record per seat; other providers retain their source ticket model. |
+| Tickets | Every stored ticket record, then valid, refunded, cancelled, and waiting for details. Native Stripe issues one record per seat; other providers retain their source ticket model. The line below counts the valid tickets nobody has claimed, and how many of them are for people with no account. |
 | Speakers | Every speaker record, by stage: Draft, invited, accepted, approved, and removed. |
 | Sessions | The sessions on the site, and the sessions with unpublished changes. A new session that was never published counts as one with unpublished changes. |
 
@@ -168,7 +168,7 @@ The admin opens here, for staff and operators alike. The page states how the eve
 
 **Read at.** The time under the title says when the server counted the figures, on the event's clock. The figures do not change by themselves. Select **Refresh figures** to count again. If a refresh fails, the page keeps the figures it has and says when they were read.
 
-**Registration funnel.** Three stages, each stated as a number of all accounts beside a bar: **Accounts**, then **Ticketed or approved**, then **Approved**. The middle stage counts approved accounts too, because an admin can approve an account that never held a ticket. Revoked accounts count as accounts and in no later stage, and the panel says how many there are. With no accounts, the panel says "No one has signed up yet." and draws no bar.
+**Registration funnel.** Four stages, each stated as a number of the first beside a bar: **Accounts, and tickets for people with no account**, then **Accounts**, then **Ticketed or approved**, then **Approved**. The middle stage counts approved accounts too, because an admin can approve an account that never held a ticket. Revoked accounts count as accounts and in no later stage, and the panel says how many there are. With no accounts and no such tickets, the panel says "No one has signed up yet." and draws no bar.
 
 **Content readiness.** A table with one row per collection: Pages, Content blocks, Sessions, Organizations, Timeline, and Updates. **On the site** counts the records attendees can see. **Unpublished changes** counts the records with a draft that is not published yet, including new records that were never published. A zero is printed as 0, and when nothing at all is on the site the panel says so.
 
@@ -562,7 +562,11 @@ The schedule does nothing on a historical demo, and nothing after the last event
 
 ## Attendees
 
-The attendee list has registration status, search and status tabs with counts. Accounts of addresses on the Owner or Editor list belong to the site team. They are left out of the list, its counts, the download and the overview figures. The list and record show a ticket holder name when a blank profile matches a ticket. They label the name **From ticket**. Select a person's row to open their record in a side panel. The current status determines the available action.
+The attendee list has registration status, search and status tabs with counts. Accounts of addresses on the Owner or Editor list belong to the site team. They are left out of the list, its counts, the download and the overview figures. The list and record show a ticket holder name when a blank profile matches a ticket. They label the name **From ticket**.
+
+Every valid ticket that nobody has claimed shows here, whoever sold it and whatever it cost. When its email matches an account, the account's row says **Ticket not yet claimed**, or **Paid ticket not yet claimed**. Any other has a row of its own that says **No account**, one row for each ticket, with the name, email and answers on the ticket. That row has no Approve or Revoke. The ticket joins the person's account when they sign in with that email address. The **Ticket not claimed** tab shows all of these rows.
+
+Select a person's row to open their record in a side panel. The current status determines the available action.
 
 - **No ticket** → Approve. The person signed in but holds no ticket and no approval. It is not a request waiting for you.
 - **Ticketed** → Approve or Revoke access
@@ -572,7 +576,7 @@ The attendee list has registration status, search and status tabs with counts. A
 
 Approve and revoke always go through the server endpoints. Every registration field involved is server-owned and not editable directly, even for the account's own owner.
 
-**Export the list.** Select **Download** in the title band to save the rows on screen after your search and status tab. The CSV has one row per account in the order the page lists it. Ten account columns come before the registration answer columns.
+**Export the list.** Select **Download** in the title band to save the rows on screen after your search and status tab. The CSV has one row per account in the order the page lists it. One row for each unclaimed ticket whose holder has no account comes after them. Eleven columns come before the registration answer columns.
 
 | Column | What it holds |
 |---|---|
@@ -586,8 +590,9 @@ Approve and revoke always go through the server endpoints. Every registration fi
 | Social handles | `label: handle` pairs, sorted by label |
 | Profile visibility | The stored value: `public`, `attendees_only`, or `private` |
 | Name source | `Ticket holder` when the name comes from a ticket |
+| Ticket claim | The page's label for a ticket nobody has claimed, such as `Ticket not yet claimed`, or blank |
 
-The remaining columns show the questions from **Registration and tickets → Registration form** in the order attendees see them. Their headers start with `Answer:`, as in `Answer: Dietary needs`. The file includes saved answers from unclaimed tickets that match an account by email. When an account has several tickets, the export prefers a valid ticket and then a claimed ticket. These columns include diet and access needs. Keep the file private.
+The remaining columns show the questions from **Registration and tickets → Registration form** in the order attendees see them. Their headers start with `Answer:`, as in `Answer: Dietary needs`. The file includes saved answers from unclaimed tickets. When an account has several tickets, the export prefers a valid ticket and then a claimed ticket. These columns include diet and access needs. Keep the file private.
 
 A cell with more than one entry joins them with a semicolon. The file carries no account id, pronouns, bio, photo, or dates. The status and visibility columns keep the stored words, so a spreadsheet filter on them stays stable.
 
@@ -649,7 +654,11 @@ The **Stripe sales** panel identifies **Test mode** or **Live payments**, the pu
 
 Keep **Ticket sales** off while configuring. Check **Commercial terms are approved for this event** only after the organizer approves the merchant, refund/support policy, tax treatment, and absorbed processing fees. Turn on **Publish tickets** and select **Save** after readiness is complete. **Reopen sales** and **Pause sales** show a confirmation and require a reason. Pausing stops new purchases while existing payments and tickets continue to reconcile. **Show public tickets before sign-in** is off by default. When it is on, visitors who are not signed in see each public, active ticket type's name, price, eligibility and availability on `/tickets`, and still sign in to buy. Hidden and inactive types are never sent to the page.
 
-**Show the price on the home page** is off by default. When it is on, the home page shows the name and price of one ticket beside the ticket button: the cheapest paid public ticket on sale that has no email-ending rule. When an early-bird sale ends, the next price on sale takes its place. A ticket type can also have a **Regular price**. The home page shows it struck out beside the price. It must be higher than the price, and it never changes what a buyer pays. Enter a price that you really charge outside the offer, and leave the field empty for no struck-out price.
+**Show the price on the home page** is off by default. When it is on, the home page shows the name and price of one ticket beside the ticket button: the cheapest paid public ticket on sale that has no email-ending rule. When an early-bird sale ends, the next price on sale takes its place. A ticket type can also have a **Regular price**. The home page and the ticket page show it struck out beside the price. It must be higher than the price, and it never changes what a buyer pays. Enter a price that you really charge outside the offer, and leave the field empty for no struck-out price.
+
+**Ticket group** puts ticket types under a heading on the ticket page, for example by kind of attendee. Every ticket type admits a person to the whole event: a group or a name such as “Friday” does not limit the days that a person can attend. Give each type in the group the same text; the field suggests the groups you already use. Types without a group come first, with no heading. When no type has a group, the page shows one plain list. Groups follow the order of the ticket types, and they never change a price or a limit.
+
+On the ticket page a buyer chooses a quantity with minus and plus buttons. The buttons stop at the type's limit, the limit per order and the tickets left. A type with no tickets left says **Sold out**. On a phone, the total and the button for the next step stay at the bottom of the screen.
 
 ### Orders, admission, and support
 
@@ -667,7 +676,7 @@ For complimentary seats, an operator opens **Issue complimentary admission**, en
 
 To issue many comps, choose **Upload attendees from CSV** and download the template. Each row issues one ticket. The `ticketType` column takes the name or ID of an active ticket type. When a value matches more than one ticket type, write the ID as `id:` followed by the ID, such as `id:speaker`. A blank cell uses the **Comp ticket type** chosen in the form. Correct every row error, then review the list. Rows go to the server in batches of 50. When the run ends, **Download complimentary ticket results** saves each row with its result: Issued, Already issued, Not issued (with the reason, such as a sold-out ticket type), Outcome unknown (the connection or the server failed before the row's result was confirmed) or Not sent. A row is Already issued when its email already holds a complimentary ticket of that type, however it was issued. A row whose complimentary ticket of that type was cancelled or refunded is Not issued; issue a replacement by hand if it is still needed. Uploading the same file again issues only the rows that have no ticket yet, so it is the way to finish an interrupted run, learn unknown outcomes or retry rows after a fix.
 
-At the door, staff enter or scan a human-readable code in **Ticket code for check-in**, then select **Check in attendee**. A repeat reports already checked in. Only an operator can use **Undo check-in → Undo recorded check-in**, with a reason.
+At the door, staff enter or scan a human-readable code in **Ticket code for check-in**, then select **Check in attendee**. A ticket is checked in once for each event day, so an attendee can come back the next day with the same ticket. A second scan on the same day reports already checked in. A one-day event admits a ticket once, also after midnight, and a check-in before the event counts for its first day. When two event days share a date, such as a main day and an evening event, the second one begins for check-in when the first one ends. The ticket list, the order and the admissions export show every arrival. Only an operator can use **Undo check-in → Undo recorded check-in**, with a reason. It removes the latest arrival and keeps earlier days.
 
 If a payment response is lost, the purchaser uses **Resume existing checkout** or **Recover existing checkout**. A declined attempt can continue through its existing open Stripe session. Returning from Stripe, closing its window, or seeing a local countdown does not fulfill or cancel an order. Use the [support matrix](operator/stripe-ticketing.md#6-support-the-payment-and-the-attendee-separately) before suggesting another payment, refund, resend, or admission change.
 
@@ -1118,9 +1127,9 @@ The **Stripe** ticket button stays hidden until an operator publishes the catalo
 
 **The home page counts down on its own.** Before the first day starts, the home page shows a live countdown to that moment, reading the dates and timezone set here. Once the first day begins, the countdown stops and the page states that the event is running, checking about once a minute so it moves on to stating the event has ended on its own once the last day is over — a reader does not have to reload the page for that. Setting the **archive date** states the same "event has ended" line; nothing looks different to a reader. The page always reads the same dates, timezone, and archive date this section sets.
 
-**Point the countdown at a deadline.** Under **Home page**, give **Countdown deadline** a name, such as "Early-bird price ends", and a date and time. Until then the home page counts down to it under that name. Once it passes, the page counts down to the event's start again by itself. Use a real deadline: the countdown does not change ticket sales, so set the same moment as the sales end in [Ticketing](#ticketing) or the registration close it names, and change both together. Leave both fields empty to count down to the event only.
+**Point the countdown at a deadline.** Under **Home page**, give **Countdown deadline** a name, such as "Early-bird price ends", and a date and time. Until then the home page counts down to it under that name. Once it passes, the page counts down to the event's start again by itself. Use a real deadline: the countdown does not change ticket sales, so set the same moment as the sales end in [Ticketing](#ticketing) or the registration close it names, and change both together. Leave both fields empty to count down to the event only. The home page shows no countdown until the **Announced** date, under **Going public**, has arrived.
 
-**The home page during and after the event.** The **During and after the event** panel, also under **Home page**, adds to the top of the home page, and each part appears by itself from the event dates. Every field starts empty, and an empty field changes nothing.
+**The home page during and after the event.** The **During and after the event** panel, also under **Home page**, adds to the top of the home page, and each part appears by itself from the event dates. Every field starts empty, and an empty field changes nothing. These parts need an **Announced** date too. **Pitch a session** leaves the home page when the first day starts, also when the call has no deadline.
 
 - **Watch live link.** From the start of the first day to the end of the last day, the page says "Happening now" and shows a **Watch live** button.
 - **Recap or recordings link.** After the last day, the page says "Thank you for joining us" and shows this link where the register button was. **Recap button text** changes its words from "See the recap".

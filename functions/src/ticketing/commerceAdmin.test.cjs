@@ -275,6 +275,16 @@ test('claimed identity cannot be transferred through the attendee correction for
   assert.equal((await db.collection('ticket_orders').doc('order-1').get()).data().seats[0].firstName, 'Corrected');
 });
 
+test('a new attendee email removes the answers staff entered for the first person', async () => {
+  const held = { 'ticket_answer_holds/ticket-1': { answers: { organization: 'First News' }, holderEmail: ticket.email } };
+  const db = dbFor(held);
+  const body = { action: 'updateAttendee', ticketId: 'ticket-1', firstName: 'New', lastName: 'Guest', reason: 'Correction' };
+  assert.equal((await call(admin(db), { ...body, email: ticket.email })).statusCode, 200);
+  assert.ok(db.read('ticket_answer_holds', 'ticket-1'));
+  assert.equal((await call(admin(db), { ...body, email: 'other@example.org' })).statusCode, 200);
+  assert.equal(db.read('ticket_answer_holds', 'ticket-1'), undefined);
+});
+
 test('two attendee corrections of different fields both keep their work', async () => {
   const db = dbFor();
   const expected = { email: ticket.email, firstName: ticket.firstName, lastName: ticket.lastName };
@@ -374,6 +384,97 @@ test('check-in correction refuses a new scan under the confirmed ticket ID', asy
   const expectedVersion = (await call(handler, scan)).body.ticket.confirmationVersion;
   assert.equal((await call(handler, { ...undo, expectedVersion }, 'operator')).statusCode, 200);
   assert.equal(db.read('tickets', 'ticket-1').checkedInAt, null);
+});
+
+const EVENT_DAYS = { historicalDemo: false, timezone: 'America/New_York', days: [{ id: 'one', date: '2027-05-13' }, { id: 'two', date: '2027-05-14' }] };
+/** Check-in at a moment of its own, for an event with these days. */
+function checkInAt(db, instant) {
+  return createTicketingCheckInHandler({ db, provider, auth, getConfig, now: () => new Date(instant), log: { error() {} } });
+}
+const SCAN = { action: 'checkIn', ticketId: 'ticket-1' };
+const arrivalTimes = (db) => (db.read('tickets', 'ticket-1').arrivals || []).map(({ at }) => new Date(at).toISOString());
+
+test('a ticket is checked in once for each event day', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS });
+  const scan = async (instant) => (await call(checkInAt(db, instant), SCAN)).body;
+  assert.equal((await scan('2027-05-13T13:00:00Z')).result, 'checked_in');
+  // 11:30 PM in New York is still day one, although it is May 14 in UTC.
+  assert.equal((await scan('2027-05-14T03:30:00Z')).result, 'already_checked_in');
+  const second = await scan('2027-05-14T13:00:00Z');
+  assert.equal(second.result, 'checked_in');
+  assert.deepEqual(second.ticket.arrivals, ['2027-05-13T13:00:00.000Z', '2027-05-14T13:00:00.000Z']);
+  assert.equal(second.ticket.checkedInAt, '2027-05-14T13:00:00.000Z');
+  // After midnight on the last day the event has no new day to admit for.
+  assert.equal((await scan('2027-05-15T05:00:00Z')).result, 'already_checked_in');
+  assert.deepEqual(arrivalTimes(db), ['2027-05-13T13:00:00.000Z', '2027-05-14T13:00:00.000Z']);
+  assert.equal((await db.collection('admin_logs').get()).size, 2);
+});
+
+test('a check-in before the event counts for its first day', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS });
+  assert.equal((await call(checkInAt(db, '2027-05-12T22:00:00Z'), SCAN)).body.result, 'checked_in');
+  assert.equal((await call(checkInAt(db, '2027-05-13T13:00:00Z'), SCAN)).body.result, 'already_checked_in');
+  assert.equal((await call(checkInAt(db, '2027-05-14T13:00:00Z'), SCAN)).body.result, 'checked_in');
+});
+
+test('a main day and an evening event on one date are two event days', async () => {
+  const days = [{ id: 'main', date: '2027-05-13', startTime: '08:30', endTime: '17:00' },
+    { id: 'evening', date: '2027-05-13', startTime: '17:30', endTime: '19:30' }, { id: 'two', date: '2027-05-14', startTime: '09:00', endTime: '17:00' }];
+  const db = dbFor({ 'config/event': { ...EVENT_DAYS, days } });
+  const results = [];
+  // New York: 8 AM, 4:59 PM, 5:10 PM before the evening starts, 7 PM, and 8 AM on day two, before its start.
+  for (const instant of ['2027-05-13T12:00:00Z', '2027-05-13T20:59:00Z', '2027-05-13T21:10:00Z', '2027-05-13T23:00:00Z', '2027-05-14T12:00:00Z']) {
+    results.push((await call(checkInAt(db, instant), SCAN)).body.result);
+  }
+  assert.deepEqual(results, ['checked_in', 'already_checked_in', 'checked_in', 'already_checked_in', 'checked_in']);
+});
+
+test('a day that opens inside the repeated autumn hour admits a ticket once', async () => {
+  const days = [{ id: 'late', date: '2027-11-07', startTime: '00:00', endTime: '01:30' }, { id: 'later', date: '2027-11-07', startTime: '01:30', endTime: '04:00' }];
+  const db = dbFor({ 'config/event': { ...EVENT_DAYS, days } });
+  const results = [];
+  // New York reads 1:10, 1:40, then 1:10 and 1:40 again.
+  for (const instant of ['2027-11-07T05:10:00Z', '2027-11-07T05:40:00Z', '2027-11-07T06:10:00Z', '2027-11-07T06:40:00Z']) {
+    results.push((await call(checkInAt(db, instant), SCAN)).body.result);
+  }
+  assert.deepEqual(results, ['checked_in', 'checked_in', 'already_checked_in', 'already_checked_in']);
+});
+
+test('a ticket checked in before arrivals were listed keeps its arrival', async () => {
+  const old = { ...ticket, checkedInAt: new Date('2027-05-13T13:00:00Z'), checkedInByUid: 'staff' };
+  const db = dbFor({ 'config/event': EVENT_DAYS, 'tickets/ticket-1': old });
+  const same = (await call(checkInAt(db, '2027-05-13T14:00:00Z'), SCAN)).body;
+  assert.equal(same.result, 'already_checked_in');
+  assert.deepEqual(same.ticket.arrivals, ['2027-05-13T13:00:00.000Z']);
+  assert.equal((await call(checkInAt(db, '2027-05-14T13:00:00Z'), SCAN)).body.result, 'checked_in');
+  assert.deepEqual(arrivalTimes(db), ['2027-05-13T13:00:00.000Z', '2027-05-14T13:00:00.000Z']);
+  assert.equal(db.read('tickets', 'ticket-1').arrivals[0].byUid, 'staff');
+});
+
+test('an undo removes the latest arrival, keeps the earlier day and lets the ticket in again', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS });
+  await call(checkInAt(db, '2027-05-13T13:00:00Z'), SCAN);
+  const dayTwo = checkInAt(db, '2027-05-14T13:00:00Z');
+  const { ticket: scanned } = (await call(dayTwo, SCAN)).body;
+  const undo = { ...SCAN, action: 'undo', reason: 'Scanned the wrong ticket.', confirmed: true, expectedVersion: scanned.confirmationVersion };
+  const undone = (await call(dayTwo, undo, 'operator')).body;
+  assert.equal(undone.result, 'corrected');
+  assert.deepEqual(undone.ticket.arrivals, ['2027-05-13T13:00:00.000Z']);
+  assert.equal(undone.ticket.checkedInAt, '2027-05-13T13:00:00.000Z');
+  // A repeated undo carries the old version, so it cannot remove day one.
+  assert.equal((await call(dayTwo, undo, 'operator')).statusCode, 409);
+  const log = (await db.collection('admin_logs').get()).docs.map((doc) => doc.data()).find((row) => row.action === 'ticketing.check-in-corrected');
+  assert.equal(log.details.arrival, '2027-05-14T13:00:00.000Z');
+  assert.equal((await call(dayTwo, SCAN)).body.result, 'checked_in');
+});
+
+test('two scans at the same moment on day two record one arrival', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS });
+  await call(checkInAt(db, '2027-05-13T13:00:00Z'), SCAN);
+  const dayTwo = checkInAt(db, '2027-05-14T13:00:00Z');
+  const results = await Promise.all([call(dayTwo, SCAN), call(dayTwo, SCAN)]);
+  assert.deepEqual(results.map((result) => result.body.result).sort(), ['already_checked_in', 'checked_in']);
+  assert.equal(arrivalTimes(db).length, 2);
 });
 
 test('staff cannot cancel a used ticket and demos cannot mutate admission', async () => {
@@ -502,7 +603,7 @@ test('My tickets preserves manual and Eventbrite claimed-ticket access', async (
 test('a concurrent demo switch prevents every transactional organizer mutation', async () => {
   const operations = [
     { action: 'saveCatalog', catalog: catalog(), expectedRevision: 1 },
-    { action: 'pauseSales', paused: true, reason: 'Pausing intake.' },
+    { action: 'pauseSales', paused: true, expectedRevision: 1, reason: 'Pausing intake.' },
     { action: 'updateAttendee', ticketId: 'ticket-1', firstName: 'Edited', lastName: 'Guest', email: ticket.email, reason: 'Correction.' },
     { action: 'cancelTickets', orderId: 'order-1', ticketIds: ['ticket-1'], reason: 'Requested.', confirmed: true },
     { action: 'allocateRefund', orderId: 'order-1', refundId: 're_synthetic', ticketIds: ['ticket-1'], reason: 'Requested.', confirmed: true },
@@ -563,7 +664,7 @@ test('catalog updates preserve sold capacity, original currency, revision, and i
 test('an operator comp uses the shared reservation and one ticket per assigned attendee', async () => {
   const db = dbFor({ 'ticket_catalog/current': catalog() });
   const body = {
-    action: 'issueComp', ticketTypeId: 'general', requestId: 'synthetic-comp-request-1',
+    action: 'issueComp', expectedRevision: 1, ticketTypeId: 'general', requestId: 'synthetic-comp-request-1',
     attendees: [{ firstName: 'Guest', lastName: 'One', email: 'guest@example.org' }],
     reason: 'Speaker invitation.', confirmed: true,
   };
@@ -592,7 +693,7 @@ test('a complimentary CSV batch issues each row once per email and ticket type, 
     { row: 4, ticketTypeId: 'speaker', attendee: guest('Three') },
     { row: 5, ticketTypeId: 'missing', attendee: guest('Four') },
   ];
-  const body = { action: 'issueCompCsv', rows, reason: 'Speaker invitation.', confirmed: true };
+  const body = { action: 'issueCompCsv', expectedRevision: 1, rows, reason: 'Speaker invitation.', confirmed: true };
   const handler = admin(db);
   const sold = async () => (await db.collection('ticket_inventory').doc('current').get()).data().sold;
   const before = await sold();
@@ -615,7 +716,7 @@ test('a complimentary CSV batch issues each row once per email and ticket type, 
 
   // A comp issued by hand, and a changed name on a row already issued, count
   // as the email's existing ticket of that type.
-  const manual = await call(handler, { action: 'issueComp', ticketTypeId: 'general', requestId: 'comp_manual_0001', attendees: [guest('Six')], reason: 'Invited by hand.', confirmed: true }, 'operator');
+  const manual = await call(handler, { action: 'issueComp', expectedRevision: 1, ticketTypeId: 'general', requestId: 'comp_manual_0001', attendees: [guest('Six')], reason: 'Invited by hand.', confirmed: true }, 'operator');
   assert.equal(manual.statusCode, 200);
   const later = await call(handler, { ...body, rows: [
     { row: 2, ticketTypeId: 'general', attendee: { ...guest('One'), firstName: 'Renamed' } },
@@ -792,4 +893,57 @@ test('the Orders list indexes (provider, createdAt) are declared in both directi
     assert.ok(indexes.some((ix) => ix.collectionGroup === 'ticket_orders' && JSON.stringify(ix.fields)
       === JSON.stringify([{ fieldPath: 'provider', order: 'ASCENDING' }, { fieldPath: 'createdAt', order }])), order);
   }
+});
+
+test('an old tab cannot reopen ticket sales someone paused again, and is told the state now', async () => {
+  const db = dbFor({ 'ticket_catalog/current': catalog({ salesPaused: true, revision: 5 }) });
+  const press = (paused, expectedRevision) => call(admin(db), { action: 'pauseSales', paused, expectedRevision, reason: 'Synthetic reason.' }, 'operator');
+  assert.equal((await press(false, 5)).statusCode, 200);
+  assert.equal((await press(true, 6)).statusCode, 200);
+  const logged = db.ids('admin_logs').length;
+
+  const old = await press(false, 5);
+  assert.equal(old.statusCode, 409);
+  assert.equal(old.body.error.code, 'stale-confirmation');
+  assert.match(old.body.error.message, /^Someone changed this since you opened it, so nothing was changed\. Ticket sales are paused now\./);
+  const unsaid = await press(false, undefined);
+  assert.equal(unsaid.statusCode, 409);
+  assert.match(unsaid.body.error.message, /This page is out of date/);
+  assert.equal(db.read('ticket_catalog', 'current').salesPaused, true);
+  assert.equal(db.read('ticket_catalog', 'current').revision, 7);
+
+  // The second press of a button that already did its work changes nothing more.
+  assert.equal((await press(true, 6)).statusCode, 200);
+  assert.equal(db.read('ticket_catalog', 'current').revision, 7);
+  assert.equal(db.ids('admin_logs').length, logged);
+});
+
+test('a sales change made while another is being saved is refused', async () => {
+  const db = dbFor({ 'ticket_catalog/current': catalog({ salesPaused: true, revision: 5 }) });
+  let raced = false;
+  db.beforeCommit = async () => {
+    if (raced) return;
+    raced = true;
+    await db.collection('ticket_catalog').doc('current').set({ capacity: 10, revision: 6 }, { merge: true });
+  };
+  const result = await call(admin(db), { action: 'pauseSales', paused: false, expectedRevision: 5, reason: 'Synthetic reason.' }, 'operator');
+  assert.equal(result.statusCode, 409);
+  assert.equal(db.read('ticket_catalog', 'current').salesPaused, true);
+});
+
+test('complimentary tickets reviewed against an older ticket setup are not issued', async () => {
+  const db = dbFor({ 'ticket_catalog/current': catalog({ revision: 2 }) });
+  const attendee = { firstName: 'Guest', lastName: 'One', email: 'guest@example.org' };
+  const single = await call(admin(db), {
+    action: 'issueComp', expectedRevision: 1, ticketTypeId: 'general', requestId: 'synthetic-comp-request-1',
+    attendees: [attendee], reason: 'Speaker invitation.', confirmed: true,
+  }, 'operator');
+  assert.equal(single.statusCode, 409);
+  assert.match(single.body.error.message, /Someone changed this since you opened it.*“Full event pass” has 20 places in all now/);
+  const csv = await call(admin(db), {
+    action: 'issueCompCsv', expectedRevision: 1, rows: [{ row: 2, ticketTypeId: 'general', attendee }], reason: 'Speaker invitation.', confirmed: true,
+  }, 'operator');
+  assert.equal(csv.body.results[0].status, 'failed');
+  assert.match(csv.body.results[0].message, /Someone changed this/);
+  assert.equal(db.ids('ticket_orders').length, 1);
 });

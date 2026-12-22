@@ -151,6 +151,21 @@ The answers file is JSON:
 }
 ```
 
+A site that runs only small events ([ADR 0012](../docs/adr/0012-organization-sites.md)) has an
+`organizer` in place of a conference. `config/event` then holds only the site's settings, so
+`event` takes `shortName`, `timezone`, `sender`, `legal` and `social`, and any other key is refused.
+The site's name comes from the organizer:
+
+```json
+{
+  "adminEmails": ["ops@example.org"],
+  "organizer": { "name": "Example Press Club", "summary": "…", "website": "https://example.org",
+                 "contactEmail": "hello@example.org" },
+  "event": { "timezone": "America/New_York", "sender": { "email": "hello@example.org" },
+             "legal": { "operatorName": "Example Press Club", "supportEmail": "hello@example.org" } }
+}
+```
+
 Provider selection is deliberately NOT read from the file: it is Tier A
 (`EVENT_EMAIL_PROVIDER`, `EVENT_TICKETING_PROVIDER`, `EVENT_OPERATOR_NOTIFIER`), and Tier A wins on
 conflict (§2.2). An answers file that sets one gets a warning.

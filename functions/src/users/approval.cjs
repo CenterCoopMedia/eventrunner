@@ -41,10 +41,30 @@ const { isValidTransition } = require('shared/registration');
 const { requireAdmin } = require('../core/auth.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { ConfirmationConflict, requireSeen } = require('../core/confirmation.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { internals: { GRANTS } } = require('../ticketing/resourceGrants.cjs');
 
 const USERS = 'users';
+
+const STATUS_NOW = {
+  pending: 'This person has no ticket and is not approved now.',
+  ticketed: 'This person has a ticket now.',
+  approved: 'This person is approved now.',
+  revoked: 'This person’s access is revoked now.',
+};
+
+/** Refuse a decision made from a screen that showed another status (#2265). */
+function requireSeenStatus(seen, data) {
+  const current = { registrationStatus: data.registrationStatus ?? null, approvalSource: data.approvalSource ?? null };
+  const ticketApproved = current.registrationStatus === 'approved' && current.approvalSource === 'ticket';
+  requireSeen({
+    seen,
+    current,
+    now: () => (ticketApproved ? 'This person is approved through a ticket now.'
+      : STATUS_NOW[current.registrationStatus] ?? 'This person has no registration status now.'),
+  });
+}
 
 /** Longest uid this endpoint will look up (Firebase uids are 28 chars). */
 const MAX_UID_LEN = 128;
@@ -76,7 +96,7 @@ function readUid(value) {
  *                     approvalSource: string, previousStatus: string|null } |
  *                    { ok: false, status: number, code: string, message: string }>}
  */
-async function applyApproveUser({ db, uid, now = () => new Date() }) {
+async function applyApproveUser({ db, uid, seen, now = () => new Date() }) {
   const ref = db.collection(USERS).doc(uid);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -107,6 +127,7 @@ async function applyApproveUser({ db, uid, now = () => new Date() }) {
         previousStatus: current,
       };
     }
+    requireSeenStatus(seen, data);
     tx.set(
       ref,
       { registrationStatus: 'approved', approvalSource: 'admin', updatedAt: now() },
@@ -136,7 +157,7 @@ async function applyApproveUser({ db, uid, now = () => new Date() }) {
  *
  * @param {{ db: object, uid: string, now?: () => Date }} deps
  */
-async function applyRevokeUser({ db, uid, now = () => new Date() }) {
+async function applyRevokeUser({ db, uid, seen, now = () => new Date() }) {
   const ref = db.collection(USERS).doc(uid);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -171,6 +192,7 @@ async function applyRevokeUser({ db, uid, now = () => new Date() }) {
         message: `An account with registration status "${current}" cannot be revoked.`,
       };
     }
+    requireSeenStatus(seen, data);
     tx.set(
       ref,
       { registrationStatus: 'revoked', approvalSource: null, revocationReason: 'admin_revocation', updatedAt: now() },
@@ -212,6 +234,9 @@ async function sendAttendeeApproved({ db, sendEmail, getConfig, uid, result, now
   const { loadTemplate } = require('../email/templates.cjs');
   const { activeQuestions } = require('shared/registrationForm');
   const config = await getConfig();
+  // The email says "You are registered", and an organization site has no
+  // conference to register for (ADR 0012).
+  if (config?.features?.events === true) return false;
   const language = attendeeLanguage(result.account, config?.event);
   const formSnap = await db.collection('config').doc('registration_form').get();
   const asksQuestions = activeQuestions(formSnap.exists ? formSnap.data() : null).length > 0;
@@ -258,8 +283,9 @@ function createApprovalHandler({ action, apply, notify }, { db, auth, getConfig,
 
     let result;
     try {
-      result = await apply({ db, uid, now });
+      result = await apply({ db, uid, seen: req.body?.expected, now });
     } catch (err) {
+      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error(`${action} failed`, err);
       return internal(res, 'The registration status could not be updated. Keep this page open and contact support for help.');
     }

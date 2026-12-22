@@ -265,8 +265,8 @@
   /* THE SEGMENTED CONTROL (expansion record §3.3): one choice from a short
      set, set as ONE RULED ROW of words. The chosen word sits on the filled
      ground and takes the bold weight, so the state is never colour alone.
-     The row is a rectangle on the theme radius. Options keep an xs gap
-     between their touch targets; the outer rule groups wrapped rows too.
+     The row is a rectangle on the theme radius. Options meet at one rule,
+     within a row and between wrapped rows; each is a full touch target.
      A segmented control is never a pill.
 
      The inner radius is the outer radius less the boundary it sits inside,
@@ -274,11 +274,18 @@
   .segmented {
     display: inline-flex;
     flex-wrap: wrap;
-    gap: var(--space-xs);
     border: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
     border-radius: var(--radius-base);
   }
+  /* The rule above a wrapped row; on the first row it lies on the boundary,
+     as the rule beside an option does at the start of a wrapped row. */
+  .segmented__option {
+    flex-grow: 1;
+    margin-block-start: calc(-1 * var(--rule-hairline-width));
+    border-block-start: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
+  }
   .segmented__option + .segmented__option {
+    margin-inline-start: calc(-1 * var(--rule-hairline-width));
     border-inline-start: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
   }
   .segmented__option:first-child {
@@ -799,6 +806,33 @@
     overflow: hidden;
     border-radius: var(--directory-portrait-radius);
     background-color: var(--directory-portrait-ground);
+  }
+  /* On a phone the frame sits small beside the name and the credit, and the
+     bio runs below both. From sm, the grid stacks the three, and the list
+     sets the name, the credit and the bio beside a larger frame. */
+  :is(.portrait-shelf--over, .portrait-shelf--beside) > .portrait-shelf__plate {
+    display: grid;
+    align-content: start;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: var(--space-xs) var(--space-sm);
+  }
+  .portrait-shelf__plate > p {
+    grid-column: 1 / -1;
+  }
+  @media (min-width: 640px) {
+    .portrait-shelf--over > .portrait-shelf__plate {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .portrait-shelf--beside > .portrait-shelf__plate {
+      grid-template: auto 1fr / 14rem minmax(0, 1fr);
+      column-gap: var(--space-lg);
+    }
+    .portrait-shelf--beside .portrait-shelf__frame {
+      grid-row: span 2;
+    }
+    .portrait-shelf--beside > .portrait-shelf__plate > p {
+      grid-column: 2;
+    }
   }
   /* Black and white speaker photos (theme.grayscalePortraits, #1737). */
   [data-theme-options~='grayscale-portraits'] .speaker-photo {

@@ -172,6 +172,17 @@ describe('catalog email endings', () => {
     expect(saved.ticketTypes[0].regularAmount).toBe(900050);
   });
 
+  it('saves a ticket group and suggests the groups already in use', async () => {
+    const call = vi.fn(async (_name, body) => ({ catalog: { ...body.catalog, revision: body.expectedRevision + 1 }, mode: 'test' }));
+    render(<CatalogSurface call={call} />);
+    const group = screen.getAllByLabelText('Ticket group')[0];
+    fireEvent.change(group, { target: { value: 'Student' } });
+    expect([...group.list.options].map((option) => option.value)).toEqual(['Student']);
+    fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' })));
+    expect(call.mock.calls.at(-1)[1].catalog.ticketTypes[0].group).toBe('Student');
+  });
+
   it('holds the save when an ending is not a domain ending', async () => {
     const call = vi.fn();
     render(<CatalogSurface call={call} />);

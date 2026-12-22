@@ -1,0 +1,228 @@
+'use strict';
+
+/**
+ * Deletes the sign-ups of a small event some days after the event ended
+ * (issue #675). It cannot be undone.
+ *
+ * OFF UNTIL SET. `config/retention` holds the number of `days`, and `since`,
+ * the time it was turned on. Only scripts/set-data-retention.cjs writes it.
+ * With no such record nothing is read, sent or deleted here. An event that
+ * ended before `since` is never touched: those need a decision of their own.
+ *
+ * THREE STEPS for each event, one at a time, on the hourly job
+ * (reminders/run.cjs):
+ *
+ *   first    30 days before the date, an email to the site's Owners with a
+ *            link to the page that downloads the list
+ *   second   7 days before the date, the same email again
+ *   delete   on the date, every sign-up of the event
+ *
+ * An event that comes late to this, such as one whose date was already near
+ * when the setting was turned on, still gets both emails, with 7 days after
+ * each. `deleteAfter` keeps the date the Owners were told, so a shorter
+ * window cannot move it closer.
+ *
+ * NO EMAIL, NO DELETE. A step counts only when the mail provider accepted
+ * the email to at least one Owner. Otherwise it is tried again the next day.
+ *
+ * THE RECORD. `retention_notices/{event id}` holds what was done, for the
+ * `endsAt` it was done for. An event whose end moved starts again. Each
+ * batch of deletes reads the setting, the event and this record in its own
+ * transaction, so a change to any of them stops the rest.
+ *
+ * WHAT STAYS. The number of people who held a place, as `people` in this
+ * record. It leaves `event_signup_totals` with the people, because that number
+ * holds places: an event that staff give a new date must not start full.
+ * What staff deleted by hand left request keys with a date
+ * (events/signupList.cjs), and those go after the same number of days. The
+ * limits on requests hold hashed addresses for one day (events/signup.cjs)
+ * and go after two.
+ */
+
+const crypto = require('node:crypto');
+const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
+const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
+const { eventPageUrl } = require('../core/config.cjs');
+const { SIGNUPS, RATE_LIMITS } = require('../events/signup.cjs');
+const { TOTALS } = require('../events/noticeChoice.cjs');
+const { transactionalStream } = require('../email/stream.cjs');
+const { render } = require('../email/render.cjs');
+const { getDefaultTemplate } = require('../email/templates.cjs');
+
+const NOTICES = 'retention_notices';
+const TEMPLATE_ID = 'admin.signup_deletion';
+const DAY_MS = 86_400_000;
+/** Room for both emails before the date. */
+const MIN_DAYS = 60;
+const FIRST_NOTICE_MS = 30 * DAY_MS;
+const SECOND_NOTICE_MS = 7 * DAY_MS;
+const BATCH = 200;
+
+const retentionRef = (db) => db.collection('config').doc('retention');
+
+/** The setting, or null when deletion is off. A record that is not whole is off. */
+function readSetting(data) {
+  const sinceMs = Date.parse(data?.since);
+  return Number.isSafeInteger(data?.days) && data.days >= MIN_DAYS && Number.isFinite(sinceMs) ? { days: data.days, sinceMs } : null;
+}
+
+/**
+ * What one event needs now.
+ *
+ * @returns {{ step: 'first'|'second'|'delete', deleteAfterMs: number }|null}
+ */
+function nextStep({ setting, event, record, nowMs }) {
+  const endedMs = Date.parse(event?.endsAt);
+  if (!setting || !(endedMs >= setting.sinceMs) || endedMs > nowMs) return null;
+  const done = record?.endsAt === event.endsAt ? record : {};
+  if (done.deletedAt) return null;
+  const dueMs = Math.max(endedMs + setting.days * DAY_MS, Date.parse(done.deleteAfter) || 0);
+  if (!done.firstNoticeAt) {
+    return nowMs >= dueMs - FIRST_NOTICE_MS ? { step: 'first', deleteAfterMs: Math.max(dueMs, nowMs + 2 * SECOND_NOTICE_MS) } : null;
+  }
+  if (!done.secondNoticeAt) {
+    return nowMs >= dueMs - SECOND_NOTICE_MS ? { step: 'second', deleteAfterMs: Math.max(dueMs, nowMs + SECOND_NOTICE_MS) } : null;
+  }
+  return nowMs >= dueMs ? { step: 'delete', deleteAfterMs: dueMs } : null;
+}
+
+/** The site's Owners, without the people who support the site. */
+function ownersOf(bootstrap) {
+  const listOf = (value) => (Array.isArray(value) ? value : [])
+    .filter((email) => typeof email === 'string').map((email) => email.trim().toLowerCase()).filter(Boolean);
+  const support = new Set(listOf(bootstrap?.supportAdminEmails));
+  return [...new Set(listOf(bootstrap?.adminEmails))].filter((email) => !support.has(email));
+}
+
+/** Email the Owners. True when the provider accepted at least one. */
+async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, step, deleteAfterMs }) {
+  const channel = transactionalStream(config);
+  const url = eventPageUrl(config, `/admin/events/${eventId}/signups`);
+  const owners = ownersOf(config?.bootstrap);
+  if (!channel.ok || !url || owners.length === 0) {
+    log.error('sign-up deletion notice cannot be sent', { eventId, reason: !channel.ok ? 'transactional-stream' : !url ? 'no-site-url' : 'no-owner' });
+    return false;
+  }
+  const rendered = render({
+    template: getDefaultTemplate(TEMPLATE_ID), override: null, config, now: () => new Date(nowMs),
+    tokenValues: {
+      event_title: event.title,
+      signups_url: url,
+      delete_date: new Intl.DateTimeFormat('en-US', { timeZone: event.timezone, dateStyle: 'long' }).format(new Date(deleteAfterMs)),
+    },
+  });
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  let accepted = false;
+  for (const to of owners) {
+    const owner = crypto.createHash('sha256').update(to).digest('hex').slice(0, 16);
+    const sent = await sendEmail({
+      ...rendered,
+      subject: rendered.subject.replace(/\s+/g, ' ').trim(),
+      to,
+      tag: TEMPLATE_ID,
+      source: 'data-retention',
+      // One try a day for each Owner, whatever two passes do.
+      onceKey: `signup-deletion:${eventId}:${event.endsAt}:${step}:${day}:${owner}`,
+      ...(channel.stream ? { messageStream: channel.stream } : {}),
+    }, { reportPreviousFailure: true });
+    if (sent?.status === 'sent' && sent.accepted !== false) accepted = true;
+    else log.warn('sign-up deletion notice was not accepted', { eventId, step });
+  }
+  return accepted;
+}
+
+/** Delete every sign-up of one event, and record it. */
+async function deleteSignups({ db, now, deadlineMs }, eventId) {
+  const eventRef = db.collection(SMALL_EVENTS_COLLECTION).doc(eventId);
+  const recordRef = db.collection(NOTICES).doc(eventId);
+  const totalRef = db.collection(TOTALS).doc(eventId);
+  const signups = db.collection(SIGNUPS).where('eventId', '==', eventId).limit(BATCH);
+  while (now() < deadlineMs) {
+    const more = await db.runTransaction(async (tx) => {
+      const [setting, event, record, total, batch] = await Promise.all([
+        tx.get(retentionRef(db)), tx.get(eventRef), tx.get(recordRef), tx.get(totalRef), tx.get(signups),
+      ]);
+      const next = nextStep({ setting: readSetting(setting.data()), event: event.data(), record: record.data(), nowMs: now() });
+      if (next?.step !== 'delete') return false;
+      for (const { ref } of batch.docs) tx.delete(ref);
+      const people = batch.docs.filter((doc) => doc.data().status === 'registered').length;
+      if (people > 0) tx.set(totalRef, { registered: Math.max(0, (total.data()?.registered ?? 0) - people) });
+      // A row for each batch: the event can move before the next one.
+      if (!batch.empty) {
+        tx.set(db.collection('admin_logs').doc(), {
+          action: 'delete-old-event-signups', docPath: `${SMALL_EVENTS_COLLECTION}/${eventId}`, uid: null, email: null, at: new Date(now()), details: { deleted: batch.size, people },
+        });
+      }
+      tx.update(recordRef, {
+        people: (record.data().people ?? 0) + people,
+        ...(batch.size < BATCH ? { deletedAt: new Date(now()).toISOString() } : {}),
+      });
+      return batch.size === BATCH;
+    });
+    if (!more) return;
+  }
+}
+
+/**
+ * Delete what a query finds, a batch at a time. The transaction keeps a
+ * record that changed meanwhile: a person can sign up again on the record
+ * that a delete by staff left, and a request can start a new limit.
+ */
+async function deleteAll({ db, now, deadlineMs }, query) {
+  let size = BATCH;
+  while (size === BATCH && now() < deadlineMs) {
+    size = await db.runTransaction(async (tx) => {
+      const found = await tx.get(query.limit(BATCH));
+      for (const { ref } of found.docs) tx.delete(ref);
+      return found.size;
+    });
+  }
+}
+
+/**
+ * One pass over the events that ended.
+ *
+ * @param {{ db, getConfig, sendEmail: Function, deadlineMs: number, now?: () => number, log?: Console }} deps
+ */
+async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = Date.now, log = console }) {
+  const setting = readSetting((await retentionRef(db).get()).data());
+  if (!setting) return { outcome: 'off' };
+  const policy = await checkDemoWrites({ db });
+  throwIfDemoPolicyUnavailable(policy);
+  if (!policy.ok) return { outcome: 'off' };
+  const deps = { db, now, deadlineMs };
+  const nowMs = now();
+  const ended = await db.collection(SMALL_EVENTS_COLLECTION)
+    .where('endsAt', '>=', new Date(setting.sinceMs).toISOString())
+    .where('endsAt', '<=', new Date(nowMs - setting.days * DAY_MS + FIRST_NOTICE_MS).toISOString())
+    .orderBy('endsAt').get();
+  let config = null;
+  for (const { id: eventId, ref } of ended.docs) {
+    if (now() >= deadlineMs) break;
+    try {
+      const recordRef = db.collection(NOTICES).doc(eventId);
+      const [event, record] = (await db.getAll(ref, recordRef)).map((snap) => (snap.exists ? snap.data() : null));
+      const next = nextStep({ setting, event, record, nowMs });
+      if (!next) continue;
+      if (next.step === 'delete') {
+        await deleteSignups(deps, eventId);
+        continue;
+      }
+      if ((await db.collection(SIGNUPS).where('eventId', '==', eventId).limit(1).get()).empty) continue;
+      config ??= await getConfig();
+      if (!await tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, ...next })) continue;
+      const at = new Date(nowMs).toISOString();
+      const deleteAfter = new Date(next.deleteAfterMs).toISOString();
+      await recordRef.set(next.step === 'first'
+        ? { endsAt: event.endsAt, firstNoticeAt: at, deleteAfter }
+        : { ...record, secondNoticeAt: at, deleteAfter });
+    } catch (err) {
+      log.error('sign-up retention failed', { eventId, error: String(err?.message || err) });
+    }
+  }
+  await deleteAll(deps, db.collection(SIGNUPS).where('deletedAt', '<', new Date(nowMs - setting.days * DAY_MS)));
+  await deleteAll(deps, db.collection(RATE_LIMITS).where('updatedAt', '<', new Date(nowMs - 2 * DAY_MS)));
+  return { outcome: 'done' };
+}
+
+module.exports = { runSignupRetention, NOTICES, MIN_DAYS, internals: { readSetting, nextStep, ownersOf } };

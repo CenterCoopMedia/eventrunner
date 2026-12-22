@@ -29,6 +29,7 @@ function stripeConnection(overrides = {}) {
 
 function validAnswers() {
   return {
+    site: { kind: 'conference' },
     organization: { name: 'NC Local', website: 'nclocal.org', address: '1 Main Street\nRaleigh, NC 27601' },
     event: {
       name: 'NC Local News Summit',
@@ -38,9 +39,25 @@ function validAnswers() {
       days: [{ date: '2027-05-13', startTime: '09:00', endTime: '17:00' }],
       venue: { name: 'City Hall', address: '2 Main Street' },
     },
+    organizer: { summary: '', description: '', contactEmail: '', timezone: '' },
     webAddress: { name: 'nclocal' },
     tickets: { choice: 'stripe' },
     email: { senderName: 'NC Local', replyTo: 'ops@nclocal.org' },
+  };
+}
+
+/** A site that starts with small events and no conference (ADR 0012). */
+function smallEventsAnswers() {
+  const { organization, webAddress, email } = validAnswers();
+  return {
+    site: { kind: 'smallEvents' },
+    organization,
+    organizer: {
+      summary: 'Training for local newsrooms.', description: 'A nonprofit in Raleigh.',
+      contactEmail: 'hello@nclocal.org', timezone: 'America/New_York',
+    },
+    webAddress,
+    email,
   };
 }
 
@@ -106,4 +123,4 @@ function quietLog() {
   return { errors: [], error(...args) { this.errors.push(args); } };
 }
 
-module.exports = { NOW, ana, applicationDoc, ben, cy, fakeMailer, ops, quietLog, seededDb, signupTerms, stripeConnection, validAnswers, zed };
+module.exports = { NOW, ana, applicationDoc, ben, cy, fakeMailer, ops, quietLog, seededDb, signupTerms, stripeConnection, smallEventsAnswers, validAnswers, zed };

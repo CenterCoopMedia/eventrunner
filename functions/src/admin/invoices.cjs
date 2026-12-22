@@ -43,6 +43,7 @@
 const { randomUUID } = require('node:crypto');
 const { requireAdmin } = require('../core/auth.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
+const { ConfirmationConflict } = require('../core/confirmation.cjs');
 const { sendError } = require('../core/errors.cjs');
 const {
   INVOICE_STATUSES, PAYMENT_METHODS, isInvoiceId, sanitizeInvoiceText, validateInvoiceDraft, validateInvoiceSettings,
@@ -865,7 +866,7 @@ function createInvoiceAdminHandler({
       }
       return res.status(200).json(result);
     } catch (error) {
-      if (error instanceof InvoiceError) return sendError(res, error.status, error.code, error.message);
+      if (error instanceof InvoiceError || error instanceof ConfirmationConflict) return sendError(res, error.status, error.code, error.message);
       log.error('invoice operation failed', { action, code: error?.code || 'internal' });
       return sendError(res, 503, 'unavailable', 'Invoices could not complete this action. Reload the invoice before trying again.');
     }

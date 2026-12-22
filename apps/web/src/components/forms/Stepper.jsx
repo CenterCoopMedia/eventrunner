@@ -111,7 +111,8 @@ function StepItems({ steps, current, hrefFor, label, tier, words }) {
  * @param {Array<{ slug: string, title: string, state?: 'done'|'todo'|'locked', stateLabel?: string }>} props.steps
  * @param {number} props.current the index of the open step
  * @param {(step: object) => string} props.hrefFor the address of a step
- * @param {boolean} props.wide beside the step (true) or folded above it
+ * @param {boolean} props.wide beside the step (true) or folded above it,
+ *   where its one line also says which step is open (stepper.css hides the heading's own line)
  * @param {string} [props.label] the list's accessible name
  * @param {'public'|'admin'} [props.tier]
  * @param {Record<string, string>} [props.words] state words
@@ -122,7 +123,7 @@ export function StepList({ steps, current, hrefFor, wide, label = 'Steps', tier 
   return (
     <details className={`stepper-fold${tierClass(tier)}`}>
       <summary className="stepper-fold-summary">
-        Show all {steps.length} steps
+        {`Step ${current + 1} of ${steps.length}: Show all steps`}
       </summary>
       {list}
     </details>

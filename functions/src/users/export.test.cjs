@@ -22,7 +22,7 @@ const T0 = new Date('2026-09-23T22:30:00.000Z');
 
 const HEADER = [
   'Name', 'Email', 'Organization', 'Role', 'Registration status', 'Badges',
-  'Past attendance', 'Social handles', 'Profile visibility', 'Name source',
+  'Past attendance', 'Social handles', 'Profile visibility', 'Name source', 'Ticket claim',
 ];
 
 const BADGES_CONFIG = {
@@ -150,7 +150,7 @@ async function run(db, request, { getConfig = configWith(), now = () => T0, maxE
 // The file: exactly the approved field set.
 // ---------------------------------------------------------------------------
 
-test('the columns are the approved fields and name source, in order', () => {
+test('the columns are the approved fields, name source and ticket claim, in order', () => {
   assert.deepEqual(EXPORT_COLUMNS.map((column) => column.header), HEADER);
 });
 
@@ -191,8 +191,9 @@ test('the real file carries exactly the approved fields: the header and every ro
       'bluesky: @ada.example.com; mastodon: @ada@example.social',
       'attendees_only',
       '',
+      '',
     ],
-    ['Bo Reyes', 'bo@example.com', '', '', 'pending', '', '', '', 'private', ''],
+    ['Bo Reyes', 'bo@example.com', '', '', 'pending', '', '', '', 'private', '', ''],
   ]);
 
   // Not one private value reaches the file, in any cell.
@@ -293,6 +294,7 @@ test('every exported field is escaped in the real file, and a list cell is escap
     `'=label: =handle`,
     `'\rpublic`,
     '',
+    '',
   ]);
 });
 
@@ -328,7 +330,9 @@ test('refuses an empty, oversized, or malformed uid list, a bad filter, and any 
     [{ uids: ['uid-ada', 7], filter: FILTER }, 'uids[1]: must be an account id.'],
     [{ uids: ['users/uid-ada'], filter: FILTER }, 'uids[0]: must be an account id.'],
     [{ uids: ['uid-ada'] }, 'filter: must be an object'],
-    [{ uids: ['uid-ada'], filter: { status: 'everyone', searched: false } }, 'filter.status: must be one of all, pending, ticketed, approved, revoked.'],
+    [{ uids: ['uid-ada'], filter: { status: 'everyone', searched: false } }, 'filter.status: must be one of all, pending, ticketed, approved, revoked, unclaimed.'],
+    [{ ticketIds: ['tickets/one'], filter: FILTER }, 'ticketIds[0]: must be a ticket id.'],
+    [{ uids: tooMany.slice(1), ticketIds: ['one'], filter: FILTER }, 'uids: at most 10,000 attendees per export. Narrow the filter.'],
     [{ uids: ['uid-ada'], filter: { status: 'all', searched: 'yes' } }, 'filter.searched: must be true or false.'],
     [{ uids: ['uid-ada'], filter: { status: 'all', searched: true, query: 'ada' } }, 'filter.query: is not accepted.'],
     [{ uids: ['uid-ada'], filter: FILTER, query: 'Ada Quill' }, 'query: is not accepted.'],
@@ -486,9 +490,22 @@ test('staff and the audited export share ticket names and unclaimed answers with
   assert.deepEqual(staff.body.records.find(({ id }) => id === ticketId).answers, { accessNeeds: 'Ramp request' });
   assert.equal(staff.body.records.find(({ id }) => id === 'import-no-account').uid, null);
 
-  const res = await run(db, req('admin', { uids: ['uid-ada', 'uid-bo'], filter: FILTER }));
+  assert.deepEqual(staff.body.unclaimed.map(({ id, uid, label }) => [id, uid, label]).sort(), [
+    ['import-bo', 'uid-bo', 'Ticket not yet claimed'],
+    ['import-no-account', null, 'Ticket not yet claimed'],
+    [ticketId, 'uid-ada', 'Ticket not yet claimed'],
+  ]);
+
+  const res = await run(db, req('admin', { uids: ['uid-ada', 'uid-bo'], ticketIds: ['import-no-account', 'gone'], filter: FILTER }));
   assert.equal(res.statusCode, 200);
-  const [header, ada, bo] = parseCsv(res.body.csv);
+  assert.equal(res.body.rowCount, 3);
+  assert.equal(res.body.skipped, 1);
+  const [header, ada, bo, guest] = parseCsv(res.body.csv);
+  const claim = header.indexOf('Ticket claim');
+  assert.deepEqual([ada[claim], bo[claim], guest[claim]], Array(3).fill('Ticket not yet claimed'));
+  assert.equal(guest[1], 'guest@example.com');
+  assert.equal(guest[header.indexOf('Registration status')], '');
+  assert.equal(guest[header.indexOf('Answer: Access needs')], 'Level access');
   assert.equal(ada[0], 'Ada Ticket Name');
   assert.equal(ada[header.indexOf('Name source')], 'Ticket holder');
   assert.equal(ada[header.indexOf('Answer: Access needs')], 'Ramp request');
@@ -496,6 +513,21 @@ test('staff and the audited export share ticket names and unclaimed answers with
   assert.equal(bo[0], 'Bo Reyes');
   assert.equal(bo[header.indexOf('Answer: Access needs')], 'Front row');
   assert.equal(adminLogs(db).length, 1);
+});
+
+test('a holder who has an account by the time of the export is skipped, and so is a site-team address', async () => {
+  const ticket = (email) => ({ email, status: 'valid', provider: 'manual' });
+  const db = makeFakeDb({
+    'users/uid-ada': fullAccount(),
+    'users/uid-owner': { email: 'owner@example.com', role: 'site_team' },
+    'tickets/joined': ticket('ada@example.com'),
+    'tickets/owner': ticket('owner@example.com'),
+    'tickets/guest': ticket('guest@example.com'),
+  });
+  const res = await run(db, req('admin', { uids: [], ticketIds: ['joined', 'owner', 'guest'], filter: FILTER }));
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.skipped, 2);
+  assert.deepEqual(parseCsv(res.body.csv).slice(1).map((line) => line[1]), ['guest@example.com']);
 });
 
 // ADR 0008 §4: each registration question the form asks is one column,

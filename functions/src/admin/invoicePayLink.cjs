@@ -60,9 +60,10 @@
  */
 const { createHash, randomBytes, randomUUID } = require('node:crypto');
 const {
-  isInvoiceId, invoiceDateIn, sanitizeInvoiceText, validateReviewNote, formatPayLinkEnd,
+  isInvoiceId, invoiceDateIn, sanitizeInvoiceText, validateReviewNote, formatPayLinkEnd, formatMoney,
 } = require('shared/invoice');
 const { CURRENCY_EXPONENTS, CURRENCY_MINIMUMS, MAX_AMOUNT } = require('shared/ticketCommerce');
+const { requireSeen } = require('../core/confirmation.cjs');
 const { INVOICE_PAYMENT_METHOD_TYPES } = require('../ticketing/providers/stripe.cjs');
 
 const INVOICES = 'invoices';
@@ -320,11 +321,13 @@ async function createPayLink({ db, actor, body, now, getPayments, log }) {
     if (!snap.exists) fail(404, 'not-found', 'Invoice not found. It may have been deleted.');
     const stored = snap.data();
     const revision = Number.isSafeInteger(stored.revision) && stored.revision >= 0 ? stored.revision : 0;
-    if (body.expectedRevision !== undefined && body.expectedRevision !== revision) {
-      fail(409, 'stale-confirmation', 'The invoice changed. Reload it before creating a payment link.');
-    }
     const refusal = linkRefusal(stored);
     if (refusal) fail(...refusal);
+    requireSeen({
+      seen: body.expectedRevision,
+      current: revision,
+      now: () => `The invoice total is ${formatMoney(stored.totals.total, stored.currency)} now. Check the invoice, then try again.`,
+    });
     // A card payment the invoice did not expect may mean a page it does not
     // know about is in use. No new link until an operator has reviewed it.
     if ((Array.isArray(stored.paymentReviews) ? stored.paymentReviews : []).some((entry) => entry?.resolved !== true)) {

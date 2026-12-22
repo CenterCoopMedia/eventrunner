@@ -1,7 +1,7 @@
 import { plannerMessage } from '../plannerErrors.js';
 import { ORDER_STATUSES, PAYMENT_STATUSES, REFUND_STATUSES, TICKET_STATUSES } from 'shared/ticketCommerce';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { addOnsText, formatTicketTime, orderStatusLabel, paymentStatusLabel, refundStateLabel, ticketStatusLabel } from '../../lib/ticketingDetails.js';
+import { addOnsText, checkInText, formatTicketTime, orderStatusLabel, paymentStatusLabel, refundStateLabel, ticketStatusLabel } from '../../lib/ticketingDetails.js';
 import { formatTicketMoney } from '../../lib/ticketMoney.js';
 import { AdminEmptyState, AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, secondaryButtonClass, SelectField, TextField, linkButtonClass } from './formControls.jsx';
@@ -125,7 +125,7 @@ export default function StripeTicketList({ call, kind, catalog, timezone, refres
             <td className={cellClass}>{addOnsText(row.addOns) || 'None'}</td>
             <td className={cellClass}><StatusBadge tone={row.status === 'valid' ? 'ok' : 'caution'}>{ticketStatusLabel(row.status)}</StatusBadge></td>
             <td className={cellClass}><div className="flex flex-wrap items-center gap-xs">{row.claimedByUid ? 'Claimed' : 'Unclaimed'}{canCreateAccountFromTicket(row) ? <CreateAccountFromTicket call={call} ticket={row} ticketId={row.externalId || row.id} onDone={onAccountDone} /> : null}</div></td>
-            <td className={cellClass}>{row.checkedInAt ? 'Checked in' : 'Not checked in'}</td>
+            <td className={cellClass}>{checkInText(row, timezone)}</td>
             <td className={cellClass}><button type="button" className={linkButtonClass} aria-label={`View order for ticket ${row.externalId || row.id}`} onClick={() => onOpenOrder(row.orderId)}>View order</button></td>
           </>}
         </tr>)}</tbody>

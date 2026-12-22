@@ -265,6 +265,40 @@ test('an unprovisioned Storage bucket is a warning, not a failed init', async ()
   assert.match(output, /EVENT_STORAGE_BUCKET is not set/);
 });
 
+const rowsOf = async (db, name) => (await db.collection(name).get()).docs.map((doc) => doc.data());
+const ORGANIZATION = {
+  organizer: { name: 'Example Press Club', summary: 'We train reporters.', website: 'https://club.example.org/' },
+  event: { timezone: 'UTC', sender: ANSWERS.event.sender, legal: ANSWERS.event.legal },
+};
+
+test('an organization site is seeded with a profile, small events on, and nothing about a conference', async () => {
+  const db = makeFakeDb();
+  const { value } = await quietly(() => runInit({
+    db, store, bucket: noBucket, args: initArgs({ answers: answersFile(ORGANIZATION) }), tierA: TIER_A, env: ENV, now: () => 0,
+  }));
+  assert.equal(value, 0);
+  assert.equal(db.read('config', 'organizer').name, 'Example Press Club');
+  assert.equal(db.read('config', 'event').name, 'Example Press Club');
+  assert.deepEqual(db.read('config', 'event').days, []);
+  assert.equal(db.read('config', 'features').events, true);
+  assert.deepEqual((await rowsOf(db, 'cmsPages')).map((page) => page.path).sort(), ['/conduct', '/contact', '/privacy', '/terms']);
+  assert.deepEqual(await rowsOf(db, 'email_templates'), []);
+  const copy = JSON.stringify(await rowsOf(db, 'cmsContent'));
+  assert.equal(copy.match(/event site|event code of conduct|sessions you|the event ends|venue|speaker/i)?.[0], undefined);
+});
+
+test('a forced seed of an organization site follows the profile that staff edited', async () => {
+  const db = makeFakeDb();
+  const run = (force) => quietly(() => runInit({
+    db, store, bucket: noBucket, args: initArgs({ answers: answersFile(ORGANIZATION), force }), tierA: TIER_A, env: ENV, now: () => 0,
+  }));
+  await run(false);
+  await db.collection('config').doc('organizer').update({ name: 'Renamed Press Club' });
+  assert.equal((await run(true)).value, 0);
+  assert.equal(db.read('config', 'organizer').name, 'Renamed Press Club');
+  assert.equal(db.read('config', 'event').name, 'Renamed Press Club');
+});
+
 test('a second init against the same project refuses before writing anything', async () => {
   const db = makeFakeDb();
   await quietly(() => runInit({ db, store, bucket: noBucket, args: initArgs(), tierA: TIER_A, env: ENV, now: () => 0 }));

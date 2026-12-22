@@ -152,8 +152,10 @@ export default function Home() {
   const { eventConfig, features, theme } = useEventConfig();
   const { pages, getPage, getSectionBlocks, getBlock, source, contentSource, pageHasTimelineBlock } = useContent();
   const registrationAction = useRegistrationLink();
-  const pitchOpen = usePitchCallOpen();
   const homePhase = useHomePhase();
+  // A call with no deadline stays open until staff close it. The home page
+  // stops asking for sessions once the event starts.
+  const pitchOpen = usePitchCallOpen() && !homePhase.started;
 
   const page = getPage('home') ?? getPage('/');
   const title = getBlock('hero', 'title');
@@ -187,7 +189,7 @@ export default function Home() {
   // public, is not drawn, and is not counted either, so a lead whose only
   // action leads there draws no empty action row (lib/linkTargets.js).
   const heroCtas = withoutSwitchedOffLinks(heroBlocks, features, pages).filter((block) => block.blockType === 'cta');
-  const [phaseCta] = withoutSwitchedOffLinks(homePhase?.cta ? [homePhase.cta] : [], features, pages);
+  const [phaseCta] = withoutSwitchedOffLinks(homePhase.cta ? [homePhase.cta] : [], features, pages);
   // Every hero text block the editor accepts is drawn (#1571): the title as
   // the heading, then the subtitle, then any other text in the editor's order.
   const heroTexts = [
@@ -355,7 +357,7 @@ export default function Home() {
           accentOwnLine={theme?.headlineAccentOwnLine}
           scrollCueTarget="home-content"
         >
-          {homePhase ? <p className="mt-md text-body font-semibold text-text-primary text-pretty">{homePhase.line}</p> : null}
+          {homePhase.line ? <p className="mt-md text-body font-semibold text-text-primary text-pretty">{homePhase.line}</p> : null}
           {heroTexts.map((block) => (
             <p key={`${block.section}__${block.field}`} lang={block.publicLanguage} className="mt-sm text-body text-text-secondary text-pretty">{block.value}</p>
           ))}

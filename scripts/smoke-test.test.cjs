@@ -283,3 +283,17 @@ test('buildSmokeUrls rejects missing region, project, or endpoints', () => {
   assert.throws(() => buildSmokeUrls({ region: 'r', projectId: 'p', endpoints: [] }));
   assert.throws(() => buildSmokeUrls({ region: 'r', projectId: 'p', endpoints: [''] }));
 });
+
+test('with --commit, a site that serves another build fails the smoke test', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'error', () => {});
+  const commit = 'a'.repeat(40);
+  const page = '<link href="/assets/index-a.js" data-app-entry><div id="root"></div>';
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.endsWith('/version.json')) return Response.json({ commit });
+    return new Response(url.endsWith('.js') ? 'export {}' : page);
+  });
+  const run = (sha) => main(['--region', 'us-central1', '--project-id', 'demo-run-of-show', '--public-url', PUBLIC_URL, '--commit', sha]);
+  assert.equal(await run(commit), 0);
+  assert.equal(await run('main'), 2);
+});

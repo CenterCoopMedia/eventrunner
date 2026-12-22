@@ -9,13 +9,14 @@
  * Uses `.github/smoke-endpoints.json` against the deployment's Cloud Functions
  * domain. Browser handlers answer
  * OPTIONS with 204; POST-only webhooks reject it with 405. Also GETs the
- * deployed site's public URL. Fails loudly (no
+ * deployed site's public URL. With --commit it then reads the live pages
+ * (lib/live-pages.cjs): the site must serve that commit. Fails loudly (no
  * `continue-on-error` anywhere) so a bad deploy is caught
  * before an operator finds out from a client.
  *
  * Usage:
  *   node scripts/smoke-test.cjs --region us-central1 --project-id cjs2027-prod \
- *     --public-url https://summit.example.org \
+ *     --public-url https://summit.example.org --commit <full sha> \
  *     --endpoints-file .github/smoke-endpoints.json
  */
 
@@ -26,6 +27,7 @@ const { setTimeout: sleep } = require('node:timers/promises');
 
 const { retryHttp, transportError } = require('../console/functions/src/retryHttp.cjs');
 const { parseArgv, unknownFlags } = require('./lib/args.cjs');
+const { checkLivePages } = require('./lib/live-pages.cjs');
 const { MAX_ATTEMPTS, FIRST_BACKOFF_MS } = require('./lib/google-fetch.cjs');
 
 /** @param {*} v @returns {boolean} */
@@ -54,7 +56,7 @@ function buildSmokeUrls({ region, projectId, endpoints }) {
   });
 }
 
-const FLAGS = ['region', 'project-id', 'public-url', 'endpoints-file', 'help'];
+const FLAGS = ['region', 'project-id', 'public-url', 'commit', 'endpoints-file', 'help'];
 const ROOT = path.resolve(__dirname, '..');
 
 // These method guards return 405 before authentication or writes:
@@ -68,7 +70,7 @@ const READINESS_INTERVAL_MS = 2_000;
 function usage() {
   return [
     'Usage: node scripts/smoke-test.cjs --region <region> --project-id <id>',
-    '         --public-url <url> [--endpoints-file <path>]',
+    '         --public-url <url> [--commit <full sha>] [--endpoints-file <path>]',
   ].join('\n');
 }
 
@@ -190,7 +192,7 @@ async function runChecks(checks, readinessOptions) {
 
 async function main(argv) {
   const args = parseArgv(argv, {
-    withValue: ['region', 'project-id', 'public-url', 'endpoints-file'],
+    withValue: ['region', 'project-id', 'public-url', 'commit', 'endpoints-file'],
   });
   const unknown = unknownFlags(args, FLAGS);
   if (args.help) {
@@ -206,6 +208,11 @@ async function main(argv) {
       console.error(`Missing --${required}\n\n${usage()}`);
       return 2;
     }
+  }
+
+  if ('commit' in args && !/^[0-9a-f]{40}$/.test(args.commit)) {
+    console.error(`--commit must be a full commit SHA\n\n${usage()}`);
+    return 2;
   }
 
   const endpointsFile = path.resolve(
@@ -228,7 +235,15 @@ async function main(argv) {
     })),
   ];
 
-  return runChecks(checks);
+  const code = await runChecks(checks);
+  if (code !== 0 || !args.commit) return code;
+  const problem = await checkLivePages({ publicUrl: args['public-url'], commit: args.commit });
+  if (problem) {
+    console.error(`smoke-test: live pages: ${problem}`);
+    return 1;
+  }
+  console.log('smoke-test: the site serves this commit and its main pages load');
+  return 0;
 }
 
 if (require.main === module) {

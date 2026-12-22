@@ -18,7 +18,8 @@
 
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed } = require('../core/errors.cjs');
-const { logAdminAction } = require('./store.cjs');
+const { ConfirmationConflict, requireSeen } = require('../core/confirmation.cjs');
+const { draftStamp, logAdminAction } = require('./store.cjs');
 const { publisherNotificationSecrets, requestSitePublish, withPublisherNotifier } = require('./publisher.cjs');
 
 /**
@@ -70,24 +71,37 @@ function createSetSiteLaunchHandler({ db, auth, getConfig, env, fetchImpl, notif
 
     const launchRef = db.collection('config').doc('launch');
     const queueRef = db.collection('cmsPublishQueue').doc();
-    const changed = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(launchRef);
-      if ((snap.exists && snap.data()?.comingSoon === true) === comingSoon) return false;
-      const at = new Date(now());
-      tx.set(launchRef, { comingSoon, [comingSoon ? 'closedAt' : 'openedAt']: at, updatedAt: at }, { merge: true });
-      tx.create(queueRef, {
-        status: 'done',
-        request: {},
-        launch: comingSoon ? 'coming-soon' : 'open',
-        progress: {},
-        plannedChunks: 0,
-        requestedBy: actor.email,
-        requestedAt: at,
-        updatedAt: at,
-        finishedAt: at,
+    let changed;
+    try {
+      changed = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(launchRef);
+        if ((snap.exists && snap.data()?.comingSoon === true) === comingSoon) return false;
+        // The state alone always differs from the one asked for, so the stamp
+        // tells whether it was opened and closed again since.
+        requireSeen({
+          seen: req.body?.expectedUpdatedAt,
+          current: draftStamp(snap.data()),
+          now: () => `Visitors see ${comingSoon ? 'the full site' : 'the coming-soon page'} now. Go back, then try again.`,
+        });
+        const at = new Date(now());
+        tx.set(launchRef, { comingSoon, [comingSoon ? 'closedAt' : 'openedAt']: at, updatedAt: at }, { merge: true });
+        tx.create(queueRef, {
+          status: 'done',
+          request: {},
+          launch: comingSoon ? 'coming-soon' : 'open',
+          progress: {},
+          plannedChunks: 0,
+          requestedBy: actor.email,
+          requestedAt: at,
+          updatedAt: at,
+          finishedAt: at,
+        });
+        return true;
       });
-      return true;
-    });
+    } catch (err) {
+      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
+      throw err;
+    }
     if (!changed) return res.status(200).json({ comingSoon, changed: false, queueId: null });
 
     await logAdminAction({

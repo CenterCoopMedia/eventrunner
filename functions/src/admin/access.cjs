@@ -75,6 +75,8 @@ const { sendError, badRequest, methodNotAllowed, internal } = require('../core/e
 const { randomUUID, createHash } = require('node:crypto');
 const { takeResendBudget, activeAccount, sendAccessInstructions, SEND_ID_RE } = require('./accessMail.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
+const { ConfirmationConflict, requireSeen } = require('../core/confirmation.cjs');
+const { formatPayLinkEnd: formatEndTime } = require('shared/invoice');
 
 const BOOTSTRAP = { collection: 'config', doc: 'bootstrap' };
 /** Every value setAdminAccess accepts for `tier`. */
@@ -249,6 +251,15 @@ function sameExpiryMap(storedMap, next) {
   });
 }
 
+/** The access an address has now, as a sentence for a refused change. */
+function standingNow({ email, tier, expiry, timeZone }) {
+  if (tier === null) return `${email} has no access now.`;
+  if (tier === 'operator') return `${email} has operator access now.`;
+  if (!expiry.temporary) return `${email} has staff access with no end time now.`;
+  if (expiry.expiresAtMs === null) return `${email} has staff access with an end time that cannot be read.`;
+  return `${email} has staff access until ${formatEndTime(new Date(expiry.expiresAtMs), timeZone)}.`;
+}
+
 /**
  * Apply one access change inside a transaction on config/bootstrap.
  *
@@ -257,13 +268,14 @@ function sameExpiryMap(storedMap, next) {
  * the document it writes, so no other field is lost.
  *
  * @param {{ db: object, email: string, tier: 'operator'|'staff'|'none',
- *           expiresAtMs?: number|null }} args
+ *           expiresAtMs?: number|null, seen?: { tier: string|null, expiresAt: string|null },
+ *           timeZone?: string }} args `seen` is the access the caller's screen showed
  * @returns {Promise<{ ok: true, changed: boolean, tierChanged: boolean, expiryChanged: boolean,
  *                     previousTier: 'operator'|'staff'|null,
  *                     previousExpiresAtMs: number|null, expiresAtMs: number|null } |
  *                    { ok: false, status: 409, code: string, message: string }>}
  */
-async function applyAccessChange({ db, email, tier, expiresAtMs = null }) {
+async function applyAccessChange({ db, email, tier, expiresAtMs = null, seen, timeZone }) {
   const ref = db.collection(BOOTSTRAP.collection).doc(BOOTSTRAP.doc);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -309,6 +321,13 @@ async function applyAccessChange({ db, email, tier, expiresAtMs = null }) {
       || listsChanged(Array.isArray(stored.adminEmails) ? stored.adminEmails : [], nextOperators)
       || listsChanged(Array.isArray(stored.staffEmails) ? stored.staffEmails : [], nextStaff)
       || !sameExpiryMap(stored[STAFF_EXPIRY_FIELD], nextExpiry);
+    if (previousTier !== nextTier || expiryChanged) {
+      requireSeen({
+        seen,
+        current: { tier: previousTier, expiresAt: isoOf(previousExpiresAtMs) },
+        now: () => standingNow({ email, tier: previousTier, expiry: previousExpiry, timeZone }),
+      });
+    }
     if (changed) {
       const next = { ...stored, adminEmails: nextOperators, staffEmails: nextStaff };
       if (Object.keys(nextExpiry).length > 0) next[STAFF_EXPIRY_FIELD] = nextExpiry;
@@ -373,8 +392,11 @@ function createSetAdminAccessHandler({ db, auth, getConfig, refreshConfig, sendE
 
     let result;
     try {
-      result = await applyAccessChange({ db, email, tier, expiresAtMs: expiry.expiresAtMs });
+      // Only a refusal's sentence uses it, so a failed read never stops a change.
+      const timeZone = await getConfig().then((config) => config?.event?.timezone, () => undefined);
+      result = await applyAccessChange({ db, email, tier, expiresAtMs: expiry.expiresAtMs, seen: req.body?.expected, timeZone });
     } catch (err) {
+      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('setAdminAccess write failed', err);
       return internal(res, 'The access change could not be saved. Keep this page open and contact support for help.');
     }

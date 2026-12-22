@@ -353,6 +353,7 @@ function buildHandlers() {
 module.exports = {
   get handlers() { return buildHandlers(); },
   SIGNUPS,
+  RATE_LIMITS,
   TOTALS,
   freshNews,
   createSubmitEventSignupHandler,

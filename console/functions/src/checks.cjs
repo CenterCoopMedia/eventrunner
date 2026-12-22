@@ -7,7 +7,8 @@
  * the answers are turned into the answers file init-event.cjs reads
  * (`toInitAnswers`), `config/event` is built from it with the shared
  * `buildEvent`, and the shared `validateEventConfig` checks it: the same
- * two calls `buildConfigDocs` makes for that document. Each error it
+ * two calls `buildConfigDocs` makes for that document. A small-events site
+ * has an organizer profile too, checked with the shared `validateOrganizer`. Each error it
  * returns is put back on the console field it came from, in plain words.
  *
  * The console adds only what init-event.cjs leaves to a person: which
@@ -21,7 +22,8 @@ const { buildEvent } = require('shared/answers');
 const { validateEventConfig } = require('shared/config');
 const { isEmailAddress } = require('shared/email');
 const { safeUrlHref } = require('shared/urlSafety');
-const { MAX_DAYS, TICKET_CHOICES, withDefaults } = require('./answers.cjs');
+const { validateOrganizer } = require('shared/organizer');
+const { MAX_DAYS, TICKET_CHOICES, applicableAnswers, isSmallEventsSite } = require('./answers.cjs');
 const { siteNameProblem, siteAddress } = require('./siteNames.cjs');
 const { connectionProblem } = require('./connectionState.cjs');
 
@@ -39,6 +41,8 @@ const LIMITS = Object.freeze({
   venueName: [0, 120],
   venueAddress: [0, 300],
   senderName: [1, 80],
+  organizerSummary: [1, 200],
+  organizerDescription: [0, 3000],
 });
 
 function escapeHtml(value) {
@@ -66,9 +70,30 @@ function senderAddress(name) {
  * provisioner hands the frozen answers to init-event.cjs in this shape.
  */
 function toInitAnswers(stored) {
-  const answers = withDefaults(stored);
-  const { organization, event, webAddress, email } = answers;
+  const answers = applicableAnswers(stored);
+  const { organization, event, organizer, webAddress, email } = answers;
   const name = siteNameProblem(webAddress.name) ? PLACEHOLDER_NAME : webAddress.name;
+  const settings = {
+    sender: { email: senderAddress(name), name: email.senderName, replyTo: email.replyTo || null },
+    legal: {
+      operatorName: organization.name,
+      postalAddressHtml: escapeHtml(organization.address).replace(/\r?\n/g, '<br>'),
+      supportEmail: email.replyTo,
+    },
+  };
+  const website = websiteHref(organization.website) || null;
+  if (isSmallEventsSite(answers)) {
+    return {
+      organizer: {
+        name: organization.name,
+        summary: organizer.summary,
+        description: organizer.description,
+        website,
+        contactEmail: organizer.contactEmail,
+      },
+      event: { timezone: organizer.timezone, ...settings },
+    };
+  }
   return {
     event: {
       name: event.name,
@@ -83,19 +108,14 @@ function toInitAnswers(stored) {
         endTime: day.endTime,
       })),
       venue: { name: event.venue.name, addressLine1: event.venue.address },
-      sender: { email: senderAddress(name), name: email.senderName, replyTo: email.replyTo || null },
-      legal: {
-        operatorName: organization.name,
-        postalAddressHtml: escapeHtml(organization.address).replace(/\r?\n/g, '<br>'),
-        supportEmail: email.replyTo,
-      },
-      seo: { organizerName: organization.name, organizerUrl: websiteHref(organization.website) || null },
+      ...settings,
+      seo: { organizerName: organization.name, organizerUrl: website },
     },
   };
 }
 
 /** Where a shared validator error goes, and what it says to the client. */
-function placeSharedError(message) {
+function placeSharedError(message, smallEvents = false) {
   const field = message.split(':')[0];
   const day = field.match(/^days\[(\d+)\](?:\.(\w+))?$/);
   if (day) {
@@ -124,6 +144,9 @@ function placeSharedError(message) {
     'legal.postalAddressHtml': ['organization.address', 'Check the mailing address.'],
     'seo.organizerUrl': ['organization.website', 'Enter a website address, for example https://example.org.'],
   };
+  // On a small-events site these two come from the organization and its profile.
+  if (smallEvents && (field === 'name' || field === 'shortName')) return places['legal.operatorName'];
+  if (smallEvents && field === 'timezone') return ['organizer.timezone', 'Choose a time zone.'];
   if (places[field]) return places[field];
   if (field.startsWith('venue')) return ['event.venue.name', 'Check the venue.'];
   return ['event', 'Check the answers on this step.'];
@@ -163,6 +186,25 @@ function checkEvent(errors, { event }) {
   checkLength(errors, 'event.venue.address', event.venue.address, LIMITS.venueAddress, '');
 }
 
+function checkOrganizer(errors, { organizer }) {
+  checkLength(errors, 'organizer.summary', organizer.summary, LIMITS.organizerSummary, 'Say in one sentence what your organization does.');
+  checkLength(errors, 'organizer.description', organizer.description, LIMITS.organizerDescription, '');
+  if (organizer.contactEmail && !isEmailAddress(organizer.contactEmail)) {
+    add(errors, 'organizer.contactEmail', 'Enter a valid email address.');
+  }
+  if (!organizer.timezone) add(errors, 'organizer.timezone', 'Choose a time zone.');
+}
+
+/** Put the shared profile check's errors back on the console fields they came from. */
+function checkProfile(errors, profile) {
+  for (const message of validateOrganizer(profile).errors) {
+    const field = message.split(':')[0];
+    if (field === 'name') add(errors, 'organization.name', 'Check the organization name.');
+    else if (field === 'website') add(errors, 'organization.website', 'Enter a website address, for example https://example.org.');
+    else add(errors, `organizer.${field}`, 'Check this answer.');
+  }
+}
+
 function checkWebAddressAnswer(errors, { webAddress }) {
   if (!webAddress.name) {
     add(errors, 'webAddress.name', 'Choose a name for your web address.');
@@ -197,19 +239,23 @@ function checkEmail(errors, { email }) {
  * @returns {Record<string, string>} errors by field path; empty when all pass
  */
 function checkAnswers(stored, connections, { testMode = false } = {}) {
-  const answers = withDefaults(stored);
+  const answers = applicableAnswers(stored);
+  const smallEvents = isSmallEventsSite(answers);
   const errors = {};
   checkOrganization(errors, answers);
-  checkEvent(errors, answers);
+  if (smallEvents) checkOrganizer(errors, answers);
+  else checkEvent(errors, answers);
   checkWebAddressAnswer(errors, answers);
-  checkTickets(errors, answers, connections, testMode);
+  if (!smallEvents) checkTickets(errors, answers, connections, testMode);
   checkEmail(errors, answers);
   // The shared rules last: a console message for a field wins over the
   // general one the shared error maps to.
-  const verdict = validateEventConfig(buildEvent({ answers: toInitAnswers(answers), tierA: {} }));
+  const init = toInitAnswers(answers);
+  if (smallEvents) checkProfile(errors, init.organizer);
+  const verdict = validateEventConfig(buildEvent({ answers: init, tierA: {} }));
   if (!verdict.ok) {
     for (const message of verdict.errors) {
-      const [path, words] = placeSharedError(message);
+      const [path, words] = placeSharedError(message, smallEvents);
       add(errors, path, words);
     }
   }

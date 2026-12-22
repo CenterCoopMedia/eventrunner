@@ -48,6 +48,9 @@
 
 .stepper-heading { display: flex; flex-direction: column; gap: var(--space-3xs, 0.25rem); }
 .stepper-place { margin: 0; font-size: 0.8125rem; color: rgb(var(--stepper-ink-secondary)); }
+/* The folded list's line already says "Step 2 of 5". */
+.stepper-fold ~ .stepper-heading .stepper-place,
+.stepper-fold ~ * .stepper-place { display: none; }
 .stepper-heading-title { margin: 0; font-family: var(--stepper-title-font); font-size: 1.25rem; font-weight: 700; color: rgb(var(--stepper-ink)); }
 
 .stepper-pager {

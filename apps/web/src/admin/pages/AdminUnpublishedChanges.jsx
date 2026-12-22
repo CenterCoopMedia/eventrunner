@@ -41,7 +41,7 @@ import { useAdminPages } from '../useAdminPages.js';
 import { formatPublishedAt } from '../versionHistory.js';
 import { versionAuthor, versionRecordName } from './versionDisplay.js';
 import { blockPlacements } from '../contentDoc.js';
-import { useComingSoon } from '../../lib/launchSource.js';
+import { useLaunchState } from '../../lib/launchSource.js';
 import { announce, prepareAnnouncer } from '../../lib/announce.js';
 import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
 import {
@@ -270,7 +270,9 @@ export default function AdminUnpublishedChanges() {
   // A new site shows visitors a coming-soon page until someone opens it
   // here; publishing never opens it (functions/src/cms/launch.cjs). The
   // same admins can put the coming-soon page back. Both ask first.
-  const comingSoon = useComingSoon();
+  const { comingSoon, updatedAt: launchUpdatedAt } = useLaunchState();
+  // The change the open question was asked about.
+  const launchSeen = useRef(null);
   const [launchDialog, setLaunchDialog] = useState(null);
   // A result line to say in the page's region once the launch dialog closes.
   const sayAfterClose = useRef(null);
@@ -449,7 +451,7 @@ export default function AdminUnpublishedChanges() {
     setBusyKey(key);
     setLaunchError(null);
     try {
-      await call('cmsSetSiteLaunch', { comingSoon: key === 'close' });
+      await call('cmsSetSiteLaunch', { comingSoon: key === 'close', expectedUpdatedAt: launchSeen.current });
     } catch (err) {
       if (err?.code === 'unconfirmed') {
         // The change may be stored, so it is not reported as failed. The
@@ -459,7 +461,7 @@ export default function AdminUnpublishedChanges() {
         setNotice({ key, tone: 'error', message: err.message });
         return;
       }
-      setLaunchError(key === 'open'
+      setLaunchError(err?.code === 'stale-confirmation' ? err.message : key === 'open'
         ? 'The site could not be opened. Try again.'
         : 'The coming-soon page could not be put back. Try again.');
       return;
@@ -488,6 +490,7 @@ export default function AdminUnpublishedChanges() {
       } else if (key === 'open' || key === 'close') {
         pressedRef.current = event.currentTarget;
         setLaunchError(null);
+        launchSeen.current = launchUpdatedAt;
         setLaunchDialog(key);
       } else if (key.startsWith('collection:')) {
         const group = groups.find((candidate) => `collection:${candidate.choice.id}` === key);

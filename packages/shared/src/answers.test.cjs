@@ -98,3 +98,46 @@ test('new sites leave field performance monitoring to the runtime default', () =
 test('a fresh client can explicitly disable field performance monitoring', () => {
   assert.equal(buildFeatures({ coreWebVitals: false }).features.coreWebVitals, false);
 });
+
+const ORGANIZATION = Object.freeze({
+  adminEmails: ['ops@example.org'],
+  organizer: { name: 'Example Press Club', summary: 'We train reporters.', website: 'https://club.example.org/' },
+  event: {
+    timezone: 'America/New_York',
+    sender: { email: 'hello@example.org' },
+    legal: { operatorName: 'Example Press Club', supportEmail: 'hello@example.org' },
+  },
+});
+const build = (answers) => buildConfigDocs({ answers, tierA: {}, baseTheme: { placeholderLogos: [] } });
+const answerErrors = (answers) => build(answers).errors.filter((error) => !error.startsWith('config/theme'));
+
+test('an organizer makes an organization site: settings from the profile, no days, small events on', () => {
+  assert.deepEqual(answerErrors(ORGANIZATION), []);
+  const { docs } = build(ORGANIZATION);
+  assert.equal(docs.organizer.name, 'Example Press Club');
+  assert.equal(docs.event.name, 'Example Press Club');
+  assert.equal(docs.event.shortName, 'Example Press Club');
+  assert.deepEqual(docs.event.days, []);
+  assert.equal(docs.event.seo.description, 'We train reporters.');
+  assert.equal(docs.event.seo.organizerUrl, 'https://club.example.org/');
+  assert.deepEqual(Object.keys(docs.features).filter((key) => docs.features[key]).sort(), ['changeRequests', 'events']);
+});
+
+test('an organization site refuses a conference, a second name and small events off', () => {
+  const answers = {
+    ...ORGANIZATION,
+    event: { ...ORGANIZATION.event, name: 'Summit', days: [{ id: 'day-1', date: '2027-05-13', startTime: '09:00', endTime: '17:00' }] },
+    features: { events: false },
+  };
+  assert.deepEqual(answerErrors(answers).map((error) => error.split(':')[0]), ['event.name', 'event.days', 'features.events']);
+});
+
+test('a blank organizer summary gives the site a description from its name', () => {
+  const { docs } = build({ ...ORGANIZATION, organizer: { name: 'Example Press Club', summary: '  ' } });
+  assert.equal(docs.event.seo.description, 'Events from Example Press Club.');
+});
+
+test('the shared profile rules apply to the organizer, and a conference has no profile document', () => {
+  assert.deepEqual(answerErrors({ ...ORGANIZATION, organizer: { name: 'Club', phone: '1' } }), ['config/organizer: phone: unknown field']);
+  assert.equal('organizer' in build({ ...ORGANIZATION, organizer: undefined }).docs, false);
+});

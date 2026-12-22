@@ -12,7 +12,7 @@ import { useContent } from '../contexts/ContentContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { CONTACT_PATH, contactInbox } from '../lib/contactRoute.js';
-import { snapshotComingSoon, useLaunch } from '../lib/launchSource.js';
+import { snapshotComingSoon, useLaunchState } from '../lib/launchSource.js';
 import { routePage } from '../lib/routePage.jsx';
 import DeferredPage from './DeferredPage.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
@@ -49,7 +49,7 @@ function staysOpen(pathname, hasContactForm) {
  * for them (lib/oldCopy.js).
  */
 export default function LaunchGate() {
-  const { comingSoon, answered } = useLaunch();
+  const { comingSoon, answered } = useLaunchState();
   const { liveDataReady: configReady } = useEventConfig();
   const { liveDataReady: contentReady } = useContent();
   const { text } = usePublicLanguage();

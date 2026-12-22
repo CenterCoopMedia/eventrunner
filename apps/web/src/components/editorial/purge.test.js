@@ -143,6 +143,9 @@ const DEVICE_CLASSES = [
   '.calling-points__marker',
   // The archival treatment (brief §2.1).
   '.back-issue',
+  // The phone rows of the Speakers page (#1737).
+  '.portrait-shelf--over',
+  '.portrait-shelf--beside',
   // The printed programme (brief §2.1, every visual story part 2).
   '.schedule-print',
   '.schedule-print__row',

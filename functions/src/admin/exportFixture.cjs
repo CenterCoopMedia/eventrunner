@@ -257,7 +257,7 @@ function exportSeed() {
       externalId: 'ord_fixture1_0_1', orderId: 'ord_fixture1', provider: 'stripe', eventId: 'evt-fixture', source: 'checkout',
       ticketTypeId: 'general', ticketClass: 'General', quantity: 1, email: 'cy@example.com', firstName: '=Cy', lastName: 'Park',
       status: 'valid', claimedByUid: 'uid-cy', claimedAt: AT, claimPromptSentAt: AT,
-      purchasedAt: '2026-03-27T14:00:00.000Z', checkedInAt: AT, checkedInByUid: STAFF_UID, createdAt: AT, updatedAt: AT,
+      purchasedAt: '2026-03-27T14:00:00.000Z', arrivals: [{ at: AT, byUid: STAFF_UID }], checkedInAt: AT, checkedInByUid: STAFF_UID, createdAt: AT, updatedAt: AT,
     },
     // An admission synced from an external source (ticketing/sync.cjs
     // normalizeTicket and upsertTicket), with the provider's raw record.

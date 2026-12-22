@@ -219,6 +219,8 @@ test('admissions: holder, status and check-in, an escaped name, and no raw provi
   assert.equal(two['First name'], '\'=Cy');
   assert.equal(two['Claimed by an account'], 'yes');
   assert.equal(two['Checked in'], '2026-03-27T14:00:00.000Z');
+  const twoDays = DATASETS.admissions.columns.find((column) => column.header === 'Checked in');
+  assert.equal(twoDays.value({ arrivals: ['2026-03-27T14:00:00.000Z', '2026-03-28T14:00:00.000Z'] }), '2026-03-27T14:00:00.000Z; 2026-03-28T14:00:00.000Z');
   assert.ok(!res.body.csv.includes('uid-cy'));
   const synced = rows.find((row) => row['Ticket ID'] === 'eb-ticket-7');
   assert.equal(synced.Provider, 'eventbrite');

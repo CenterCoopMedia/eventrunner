@@ -33,7 +33,7 @@ const {
 } = require('./index.cjs');
 const { upsertTickets } = require('./sync.cjs');
 const { recomputeEntitlement } = require('./entitlement.cjs');
-const { ANSWERS, HOLDS, holderAnswers } = require('./ticketAnswers.cjs');
+const { ANSWERS, HOLDS, heldAnswers, holderAnswers } = require('./ticketAnswers.cjs');
 const { ORDERS } = require('./stripeCommerce.cjs');
 
 const USERS = 'users';
@@ -122,17 +122,15 @@ async function claimTicket({ db, externalId, uid, email = null, language, automa
         move = { order, orderRef, answersRef, seats, seat, recordExists: answersSnap.exists };
       }
     }
-    // ADR 0008 §7: answers from the registration import wait in a hold.
-    let hold = null;
-    if (!move) {
-      const holdRef = db.collection(HOLDS).doc(id);
-      const answersRef = db.collection(ANSWERS).doc(id);
-      const [holdSnap, answersSnap] = await tx.getAll(holdRef, answersRef);
-      if (holdSnap.exists) {
-        // The import never carries the directory answer, so a hold sets no profile visibility.
-        hold = { holdRef, answersRef, data: holdSnap.data() || {}, recordExists: answersSnap.exists };
-      }
-    }
+    // ADR 0008 §7: answers from the registration import, or from staff
+    // (#1776), wait in a hold. Staff start from the checkout answers, so a
+    // hold is the newer copy and wins over the seat.
+    const holdRef = db.collection(HOLDS).doc(id);
+    const heldAnswersRef = db.collection(ANSWERS).doc(id);
+    const [holdSnap, heldAnswersSnap] = await tx.getAll(holdRef, heldAnswersRef);
+    // A hold never carries the directory answer, so it sets no profile visibility.
+    const hold = holdSnap.exists
+      ? { holdRef, answersRef: heldAnswersRef, data: heldAnswers(holdSnap.data(), data), recordExists: heldAnswersSnap.exists } : null;
     const event = language === 'es' && !purchaserLanguage && !userSnap.data()?.registrationLanguage
       ? (await tx.get(db.collection('config').doc('event'))).data() : null;
     const selected = purchaserLanguage || (language !== undefined ? registrationLanguage(event, language) : null);
@@ -142,7 +140,7 @@ async function claimTicket({ db, externalId, uid, email = null, language, automa
     if (move) {
       const { order, seat } = move;
       // An answer record already there is the attendee's own later answer; it wins.
-      if (!move.recordExists) {
+      if (!move.recordExists && !hold?.data) {
         // Privacy and consent require the holder's own authenticated answer.
         const answers = holderAnswers(seat.answers);
         const ids = Object.keys(answers);
@@ -165,11 +163,11 @@ async function claimTicket({ db, externalId, uid, email = null, language, automa
     }
     if (hold) {
       // An answer record already there is the attendee's own; it wins.
-      if (!hold.recordExists && hold.data.answers && typeof hold.data.answers === 'object') {
+      if (!hold.recordExists && hold.data) {
         tx.create(hold.answersRef, {
           ticketId: id, uid, answers: hold.data.answers, formRevision: hold.data.formRevision ?? null,
           questions: Array.isArray(hold.data.questions) ? hold.data.questions : [],
-          ticketStatus: data.status, updatedAt: at, updatedBy: 'import',
+          ticketStatus: data.status, updatedAt: at, updatedBy: hold.data.updatedBy ?? 'import',
         });
       }
       tx.delete(hold.holdRef);

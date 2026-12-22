@@ -1,5 +1,6 @@
 // One destination in the header and home lead. The public catalog selects
 // native ticketing; other providers keep the configured external action.
+import { useLocation } from 'react-router';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { useRegistrationLink } from '../lib/useRegistrationLink.js';
 import { ticketButtonClass } from './controlClasses.js';
@@ -24,5 +25,8 @@ export function RegistrationLink({ action, placement = 'lead' }) {
 
 export default function RegistrationAction({ placement = 'lead' }) {
   const action = useRegistrationLink();
+  const { pathname } = useLocation();
+  // The ticket page needs no button to itself, and a phone gives it a whole row.
+  if (placement === 'header' && action?.url === pathname) return null;
   return <RegistrationLink action={action} placement={placement} />;
 }

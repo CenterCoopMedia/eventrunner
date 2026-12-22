@@ -2110,7 +2110,7 @@ describe("contact_messages and contact_rate_limits stay deny-all", () => {
 // Event sign-ups (issue #683): names, addresses and cancel tokens.
 describe("event sign-up records stay deny-all", () => {
   it("denies all access, admin included", async () => {
-    for (const path of ["event_signups/s1", "event_signup_totals/webinar", "event_signup_rate_limits/h1"]) {
+    for (const path of ["event_signups/s1", "event_signup_totals/webinar", "event_signup_rate_limits/h1", "retention_notices/webinar"]) {
       await assertFails(getDoc(doc(anon(), path)));
       await assertFails(getDoc(doc(admin(), path)));
       await assertFails(setDoc(doc(admin(), path), { registered: 0 }));

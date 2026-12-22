@@ -9,6 +9,11 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
+/* A choice alone on a wrapped row also covers the hairline it starts back by
+   (.segmented__option, index.css). Here because the cap above is unlayered. */
+.segmented__option + .segmented__option {
+  max-inline-size: calc(100% + var(--rule-hairline-width));
+}
 
 .public-action > svg,
 .public-text-control > svg {

@@ -13,7 +13,7 @@ const { requireConfirmation } = require('./confirmation.cjs');
 
 const { ConsoleError } = require('./http.cjs');
 const { requireOwner, validOrgId } = require('./access.cjs');
-const { withDefaults } = require('./answers.cjs');
+const { applicableAnswers, requestTitle } = require('./answers.cjs');
 const { checkAnswers } = require('./checks.cjs');
 const { takeSlotIn } = require('./rateLimit.cjs');
 const { COLLECTION: SITE_NAMES, TAKEN, heldNames, releaseNames } = require('./siteNames.cjs');
@@ -145,7 +145,7 @@ function refuseIncomplete(errors) {
  * hold its web-address name.
  */
 async function answersToFreeze(tx, db, appId, data, { testMode = false } = {}) {
-  const answers = withDefaults(data.answers);
+  const answers = applicableAnswers(data.answers);
   const again = checkAnswers(answers, data.connections, { testMode });
   const siteName = answers.webAddress.name;
   const held = siteName ? await tx.get(db.collection(SITE_NAMES).doc(siteName)) : null;
@@ -198,7 +198,7 @@ async function withdrawApplication(deps, { body, user }) {
       updatedBy: user.uid,
       history: [...(Array.isArray(data.history) ? data.history : []), historyEntry('withdrawn', at, user.uid)],
     });
-    return withDefaults(data.answers).event.name;
+    return requestTitle(data.answers);
   });
   const emailed = await notifyOwners({ ...deps, log }, { orgId, appId, status: 'withdrawn', eventName });
   return { body: { status: 'withdrawn', emailed } };

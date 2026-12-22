@@ -32,6 +32,11 @@ import { plannerMessage } from '../plannerErrors.js';
 // the audit row. The server re-reads each account, writes the admin_logs
 // row, and only then returns the file (functions/src/users/export.cjs).
 //
+// Every valid ticket nobody has claimed shows here too (#1776), from the same
+// server read as the overview and the CSV. A ticket whose email matches an
+// account labels that account. Any other is a row of its own, with no account
+// action, until its holder signs in.
+//
 // The list is the shared RecordList: search, status tabs with counts, a
 // result sentence, then the table. A row's Approve and Revoke stay on the
 // row; everything else about one person (contact facts, custom badges,
@@ -72,7 +77,7 @@ import {
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import { activeQuestions } from 'shared/registrationForm';
-import { RegistrationSummary } from '../components/RegistrationAnswers.jsx';
+import { AttendeeAnswers, RegistrationSummary } from '../components/RegistrationAnswers.jsx';
 import AttendeeRecordPanel, { ENTITLEMENT_LOST_NOTE, attendeeName, refusedBeforeDelete } from '../components/AttendeeRecordPanel.jsx';
 import AdminPageHeader, {
   AdminEmptyState,
@@ -102,6 +107,13 @@ const REGISTRATION_LABELS = {
 const STATUS_FILTERS = Object.entries(REGISTRATION_LABELS).map(([id, label]) => ({
   id, label, match: (row) => row.registrationStatus === id,
 }));
+STATUS_FILTERS.push({ id: 'unclaimed', label: 'Ticket not claimed', match: (row) => Boolean(row.ticketClaim) });
+
+/** The row of a ticket holder with no account. Its id can match no account id. */
+const holderRow = (ticket) => ({
+  id: `ticket/${ticket.id}`, ticketId: ticket.id, email: ticket.email, organization: '',
+  ticketHolderName: ticket.name || null, ticketClaim: ticket.label,
+});
 
 /**
  * The account's registration status, as a word in a badge whose tint agrees
@@ -118,6 +130,13 @@ export function registrationState(status, reason) {
 export function approvedBy(row) {
   if (!row.approvalSource) return null;
   return row.approvalSource === 'admin' ? 'Approved by an organizer' : 'Approved by ticket';
+}
+
+/** The access word: a ticket that waits for a claim is not "No ticket". */
+function accessState(row) {
+  if (row.ticketId) return { id: 'no_account', label: 'No account' };
+  if (row.ticketClaim && row.registrationStatus === 'pending') return null;
+  return registrationState(row.registrationStatus, row.revocationReason);
 }
 
 /** Rows an organizer can act on, per the §3.4 table. */
@@ -252,17 +271,39 @@ export default function AdminAttendees() {
     setBlockedBadgesFailed(false);
   }, () => setBlockedBadgesFailed(true)), []);
 
+  // Holders whose account arrived after the ticket read: the account's own row
+  // takes over at once, and the tickets are read again to show the claim.
+  const joined = useMemo(() => {
+    const accounts = new Map();
+    for (const { email } of rows ?? []) {
+      const key = typeof email === 'string' ? email.trim().toLowerCase() : '';
+      accounts.set(key, (accounts.get(key) ?? 0) + 1);
+    }
+    return new Set((registration?.unclaimed ?? [])
+      .filter((ticket) => !ticket.uid && ticket.email && accounts.get(ticket.email) === 1).map((ticket) => ticket.id));
+  }, [rows, registration]);
+  const joinedKey = [...joined].join(' ');
+  useEffect(() => {
+    if (joinedKey) setRegistrationRun((run) => run + 1);
+  }, [joinedKey]);
+
   // Sorted by the name the row shows, so the list matches its "Name,
   // ascending" mark; unnamed accounts then go by email.
   const sorted = useMemo(() => {
-    const unclaimedPaid = new Set(registration?.unclaimedPaidUids);
-    return (rows ?? []).map((row) => ({
+    const holders = [];
+    const claims = new Map();
+    for (const ticket of registration?.unclaimed ?? []) {
+      if (!ticket.uid) {
+        if (!joined.has(ticket.id)) holders.push(holderRow(ticket));
+      } else if (ticket.paid || !claims.has(ticket.uid)) claims.set(ticket.uid, ticket.label);
+    }
+    return [...(rows ?? []).map((row) => ({
       ...row,
       ticketHolderName: !row.displayName?.trim() && Object.hasOwn(registration?.names ?? {}, row.id)
         ? registration.names[row.id] : null,
-      pendingPaidClaim: unclaimedPaid.has(row.id),
-    })).sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || (a.email || a.id).localeCompare(b.email || b.id));
-  }, [rows, registration]);
+      ticketClaim: claims.get(row.id) ?? null,
+    })), ...(rows ? holders : [])].sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || (a.email || a.id).localeCompare(b.email || b.id));
+  }, [rows, registration, joined]);
   // Unsaved past-attendance lists by uid; they outlast a closed panel.
   const pastAttendanceDrafts = useRef(new Map());
   const setPastAttendanceDraft = (uid, lines) => {
@@ -271,10 +312,10 @@ export default function AdminAttendees() {
   };
   const openRow = openUid ? sorted.find((row) => row.id === openUid) ?? null : null;
 
-  async function act(endpoint, uid) {
-    setBusyUid(uid);
+  async function act(endpoint, row) {
+    setBusyUid(row.id);
     try {
-      const result = await call(endpoint, { uid });
+      const result = await call(endpoint, { uid: row.id, expected: { registrationStatus: row.registrationStatus ?? null, approvalSource: row.approvalSource ?? null } });
       showToast(
         result?.changed === false
           ? 'That account was already in this state.'
@@ -296,13 +337,18 @@ export default function AdminAttendees() {
     setExportResult(null);
     try {
       const result = await call('exportAttendees', {
-        uids: view.shown.map((row) => row.id),
+        uids: view.shown.filter((row) => !row.ticketId).map((row) => row.id),
+        ticketIds: view.shown.filter((row) => row.ticketId).map((row) => row.ticketId),
         filter: { status: view.filter, searched: view.searched },
       });
       saveTextFile(result.filename, result.csv);
       const exported = `Exported ${attendeeCount(result.rowCount)} to ${result.filename}.`;
-      setExportResult(listStale
+      setExportResult(result.skipped > 0
         ? {
+          tone: 'caution',
+          message: `${exported} ${attendeeCount(result.skipped)} changed since the list loaded and ${result.skipped === 1 ? 'is' : 'are'} not in the file. Select Refresh registration, then download again.`,
+        }
+        : listStale ? {
           tone: 'caution',
           message: `${exported} The attendee list could not refresh, so this file may be missing people who registered since it last loaded. Reload the page and download again to include them.`,
         }
@@ -381,7 +427,7 @@ export default function AdminAttendees() {
             type="button"
             className={secondaryButtonClass}
             aria-label={ticketApproved ? `Keep after refund for ${name}` : `Approve ${name}`}
-            onClick={() => act('approveUser', row.id)}
+            onClick={() => act('approveUser', row)}
             disabled={busyUid === row.id}
           >
             {ticketApproved ? 'Keep after refund' : 'Approve'}
@@ -398,7 +444,7 @@ export default function AdminAttendees() {
               busy={busyUid === row.id}
               disabled={busyUid === row.id}
               consequence={`They lose access to the attendee-only pages.${row.approvalSource === 'ticket' ? ' Their ticket is not refunded.' : ''} A new ticket will not restore access. Their bookmarks and profile stay on the record. Approving them again restores access.`}
-              onConfirm={() => act('revokeUser', row.id)}
+              onConfirm={() => act('revokeUser', row)}
             />
           </span>
         ) : null}
@@ -417,8 +463,8 @@ export default function AdminAttendees() {
   );
   const accessCell = (row) => (
     <span className="flex flex-col items-start gap-3xs">
-      <RecordState state={registrationState(row.registrationStatus, row.revocationReason)} />
-      {row.pendingPaidClaim ? <StatusBadge tone="info">Ticket not yet claimed</StatusBadge> : null}
+      {accessState(row) ? <RecordState state={accessState(row)} /> : null}
+      {row.ticketClaim ? <StatusBadge tone="info">{row.ticketClaim}</StatusBadge> : null}
       {row.registrationStatus === 'revoked' && row.revocationReason === 'entitlement_lost'
         ? <span className="text-admin-sm text-admin-ink-secondary">{ENTITLEMENT_LOST_NOTE}</span>
         : approvedBy(row) ? <span className="text-admin-sm text-admin-ink-secondary">{approvedBy(row)}</span> : null}
@@ -441,7 +487,7 @@ export default function AdminAttendees() {
     <div className="flex flex-col gap-md">
       <AdminPageHeader
         title="Attendees"
-        identifiers={attendeesLoaded ? attendeeCount(rows.length) : 'Counting attendees…'}
+        identifiers={attendeesLoaded ? attendeeCount(sorted.length) : 'Counting attendees…'}
         description="Approve access, revoke it, and download the list. Organizer approvals stay in place after refunds. Downloads include private registration answers; keep these files secure."
         actions={(<>
           <button type="button" className={secondaryButtonClass} disabled={registrationLoading}
@@ -558,8 +604,8 @@ export default function AdminAttendees() {
           title={attendeeName(openRow)}
           status={(
             <span className="flex flex-wrap items-center gap-xs">
-              <RecordState state={registrationState(openRow.registrationStatus, openRow.revocationReason)} />
-              {openRow.pendingPaidClaim ? <StatusBadge tone="info">Ticket not yet claimed</StatusBadge> : null}
+              {accessState(openRow) ? <RecordState state={accessState(openRow)} /> : null}
+              {openRow.ticketClaim ? <StatusBadge tone="info">{openRow.ticketClaim}</StatusBadge> : null}
               {openRow.ticketHolderName ? <span>Name from ticket</span> : null}
               {approvedBy(openRow) ? <span>{approvedBy(openRow)}</span> : null}
             </span>
@@ -567,7 +613,16 @@ export default function AdminAttendees() {
           busy={panelBusy}
           onClose={() => { setRowDeleteError(null); setOpenUid(null); }}
         >
-          <AttendeeRecordPanel
+          {openRow.ticketId ? (
+            <section aria-label={`Record for ${attendeeName(openRow)}`} className="flex flex-col gap-lg">
+              <dl className="grid grid-cols-[auto_1fr] gap-x-md gap-y-xs text-admin-base">
+                <dt className="text-admin-ink-secondary">Email</dt>
+                <dd className="min-w-0 break-all">{openRow.email || 'Not given'}</dd>
+              </dl>
+              <p className="text-admin-base">This person has a ticket and no account. The ticket joins their account when they sign in with this email address.</p>
+              <AttendeeAnswers form={registrationForm} records={(registration?.records ?? []).filter((record) => record.id === openRow.ticketId)} />
+            </section>
+          ) : <AttendeeRecordPanel
             row={openRow}
             blockedBadges={blockedBadges.get(openRow.id)}
             blockedBadgesFailed={blockedBadgesFailed}
@@ -581,7 +636,7 @@ export default function AdminAttendees() {
             onDeleteStart={deleteStarted}
             onDeleted={deleted}
             onDeleteFailed={deleteFailed}
-          />
+          />}
         </SidePanel>
       ) : null}
     </div>

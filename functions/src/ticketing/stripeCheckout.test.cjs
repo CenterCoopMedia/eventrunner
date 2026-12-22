@@ -3,13 +3,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  createTicketingCatalogHandler, reserveCommerceOrder, recoverCheckoutAttempt, createCompOrder, readTicketingCatalog,
+  createTicketingCatalogHandler, reserveCommerceOrder, recoverCheckoutAttempt, createCompOrder: issueComp, readTicketingCatalog,
 } = require('./stripeCheckout.cjs');
 const { inventoryTransitionPatch, transitionOrderInventory, SAFE_RETRY_MS, checkoutRequestFor, priceSelections } = require('./stripeCommerce.cjs');
 const { claimTicketsForUser } = require('./registration.cjs');
 const { validateTicketCatalog } = require('shared/ticketCommerce');
 const { createStripeProvider } = require('./providers/stripe.cjs');
 const { drainTicketSyncQueue } = require('./sync.cjs');
+
+/** A comp issued from an up-to-date ticket setup, unless the caller says otherwise. */
+const createCompOrder = (args) => issueComp({
+  expectedRevision: validateTicketCatalog(args.db.read('ticket_catalog', 'current')).value?.revision, ...args,
+});
 
 const {
   START, ADA, BOB, PERSON, QUIET, catalog, request, response, setup, makeSession, checkout, status,
@@ -327,18 +332,19 @@ test('missing payment keys leave free sales and comps usable while paid types re
   assert.equal(db.read('ticket_inventory', 'current').sold, 2);
 });
 
-test('a regular price is shown and never charged', async () => {
+test('a regular price and a group are shown and never reach the order', async () => {
   const { deps, db } = setup({ catalogPatch: { showHomePrice: true, ticketTypes: [
-    { id: 'general', name: 'Early bird', unitAmount: 2000, regularAmount: 2500, capacity: 100 },
+    { id: 'general', name: 'Early bird', unitAmount: 2000, regularAmount: 2500, group: 'Whole event', capacity: 100 },
   ] } });
   const shown = await readTicketingCatalog(deps);
   assert.equal(shown.showHomePrice, true);
   assert.equal(shown.ticketTypes[0].regularAmount, 2500);
+  assert.equal(shown.ticketTypes[0].group, 'Whole event');
   assert.equal((await checkout(deps, request())).statusCode, 200);
   const [orderId] = db.ids('ticket_orders');
   const order = db.read('ticket_orders', orderId);
   assert.equal(order.totalAmount, 2000);
-  assert.equal(JSON.stringify(order).includes('regularAmount'), false);
+  assert.equal(/regularAmount|Whole event/.test(JSON.stringify(order)), false);
 });
 
 test('an absent catalog remains closed without requiring a Stripe client or payment key', async () => {

@@ -33,7 +33,7 @@ async function openFeedback(page) {
 }
 
 for (const width of [1440, 390, 320]) {
-  test(`segmented choices keep separated touch targets and keyboard access at ${width}px`, async ({ browser }) => {
+  test(`segmented choices keep full touch targets, meet at one rule and keep keyboard access at ${width}px`, async ({ browser }) => {
     const touch = width < 1440;
     const context = await browser.newContext({
       baseURL: APP_BASE_URL,
@@ -76,11 +76,11 @@ for (const width of [1440, 390, 320]) {
           expect(target.height).toBeGreaterThanOrEqual(44);
           expect(target.x).toBeGreaterThanOrEqual(0);
           expect(target.x + target.width).toBeLessThanOrEqual(width);
-          for (const other of bounds.slice(index + 1)) {
-            const horizontal = Math.max(other.x - target.x - target.width, target.x - other.x - other.width);
-            const vertical = Math.max(other.y - target.y - target.height, target.y - other.y - other.height);
-            expect(Math.max(horizontal, vertical)).toBeGreaterThanOrEqual(8);
-          }
+          const next = bounds[index + 1];
+          if (!next) continue;
+          // The next choice starts where this one ends, over one shared rule, or on the row below.
+          const wrapped = next.y > target.y;
+          expect(Math.abs(wrapped ? next.y - target.y - target.height : next.x - target.x - target.width)).toBeLessThanOrEqual(1.5);
         }
         if (width === 320) expect(new Set(bounds.map((target) => target.y)).size).toBeGreaterThan(1);
         await expect(group).toHaveCSS('border-top-style', 'solid');

@@ -145,6 +145,9 @@ function buildSocialLinksText(social) {
     .join('\n');
 }
 
+/** Whether the site has a schedule page to link to. */
+const hasSchedule = (config) => config?.features?.schedule !== false;
+
 /**
  * The fixed resolver map for `_html` tokens (ADR 0001, decision 9). Values come only
  * from config (admin-authored, rules-gated) or code constants.
@@ -157,7 +160,7 @@ const HTML_TOKEN_RESOLVERS = {
     const { publicBase } = eventPublicAddress(config?.tierA?.publicUrl);
     const base = publicBase ?? '/';
     const steps = [
-      `<li><a href="${escapeHtml(joinEventPath(base, '/schedule'))}">Browse the schedule</a></li>`,
+      ...(hasSchedule(config) ? [`<li><a href="${escapeHtml(joinEventPath(base, '/schedule'))}">Browse the schedule</a></li>`] : []),
       `<li><a href="${escapeHtml(joinEventPath(base, '/profile'))}">Complete your profile</a></li>`,
     ];
     return `<ul>${steps.join('')}</ul>`;
@@ -301,7 +304,7 @@ function buildGlobalTokens(config, { now = () => new Date() } = {}) {
     // Saved templates can append an app path to this token.
     site_url: publicBase?.slice(0, -1) ?? '',
     login_url: publicBase ? joinEventPath(publicBase, '/signin') : '',
-    schedule_url: publicBase ? joinEventPath(publicBase, '/schedule') : '',
+    schedule_url: publicBase && hasSchedule(config) ? joinEventPath(publicBase, '/schedule') : '',
     support_email: event.legal?.supportEmail || '',
     social_links_text: buildSocialLinksText(event.social),
     sender_name: event.sender?.name || '',

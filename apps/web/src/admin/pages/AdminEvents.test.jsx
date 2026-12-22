@@ -401,6 +401,15 @@ describe('sign-ups in the admin', () => {
 });
 
 describe('two sign-up lists', () => {
+  it('says when the sign-ups of an old event were deleted', async () => {
+    fetch.mockResolvedValueOnce(response({ signups: [], deletedAt: '2027-07-13T20:00:00.000Z', deletedPeople: 12 }));
+    await renderAt('/admin/events/Clinic/signups');
+    await pushEvents([event('Clinic', { timezone: 'America/New_York' })], []);
+    expect(await screen.findByText('These sign-ups were deleted')).toBeInTheDocument();
+    expect(screen.getByText(/It deleted these on Jul 13, 2027.*12 people had a place\.$/)).toBeInTheDocument();
+    expect(screen.queryByText('Nobody has signed up yet')).toBeNull();
+  });
+
   it('shows nobody from the event before, however late its answer comes', async () => {
     let first;
     const signups = (name) => response({ signups: [{ id: name, name, email: 'x@example.org', status: 'registered', registeredAt: '2026-12-01T15:00:00.000Z', cancelledAt: null }] });
@@ -422,7 +431,7 @@ describe('the organizer profile', () => {
     organizer = { name: 'Press Club', summary: null, updatedBy: 'x' };
     await renderAt('/admin/events/organizer/profile');
     const panel = await screen.findByRole('dialog', { name: 'Organizer profile' });
-    fireEvent.change(within(panel).getByLabelText('Name'), { target: { value: '' } });
+    fireEvent.change(await within(panel).findByLabelText('Name'), { target: { value: '' } });
     fireEvent.click(within(panel).getByRole('button', { name: 'Save and publish' }));
     expect(await within(panel).findByText('Enter a name.')).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();

@@ -55,8 +55,8 @@ const FORM = {
 const checkoutCalls = () => ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCheckout');
 function next(title) { fireEvent.click(screen.getByRole('button', { name: `Next: ${title}` })); }
 async function choose(quantity = 1) {
-  await screen.findByLabelText('Quantity — General admission');
-  fireEvent.change(screen.getByLabelText('Quantity — General admission'), { target: { value: String(quantity) } });
+  const add = await screen.findByRole('button', { name: 'Add 1 General admission ticket' });
+  for (let press = 0; press < quantity; press += 1) fireEvent.click(add);
 }
 function nameAttendees(quantity = 1) {
   for (let index = 0; index < quantity; index += 1) {
@@ -155,11 +155,11 @@ describe('attendee ticket selection', () => {
     mount();
     const list = (await screen.findByRole('heading', { name: 'Ticket types' })).closest('section');
     expect(within(list).getByRole('heading', { name: 'General admission' })).toBeInTheDocument();
-    expect(within(list).getByText('$25.00 per ticket')).toBeInTheDocument();
+    expect(within(list).getByText('$25')).toBeInTheDocument();
     expect(within(list).getByText('3 seats available')).toBeInTheDocument();
     expect(within(list).getByRole('heading', { name: 'Student pass' })).toBeInTheDocument();
     expect(within(list).getByText(/^Only for attendee email addresses ending in .*edu\.$/)).toBeInTheDocument();
-    expect(within(list).getByText('Unavailable')).toBeInTheDocument();
+    expect(within(list).getByText('Sold out')).toBeInTheDocument();
     // Read-only: no quantity choice before sign-in.
     expect(screen.queryByLabelText(/^Quantity/)).toBeNull();
     expect(screen.getByText(/You sign in to buy or manage tickets, not to see what they cost\./)).toBeInTheDocument();
@@ -172,7 +172,7 @@ describe('attendee ticket selection', () => {
     const open = mount();
     await screen.findByRole('heading', { name: 'Ticket sales are closed' });
     const list = screen.getByRole('heading', { name: 'Ticket types' }).closest('section');
-    expect(within(list).getByText('$25.00 per ticket')).toBeInTheDocument();
+    expect(within(list).getByText('$25')).toBeInTheDocument();
     expect(within(list).getByText(/^Sales open /)).toBeInTheDocument();
     open.unmount();
 
@@ -295,17 +295,17 @@ describe('attendee ticket selection', () => {
     fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
     await screen.findByText('Review the available tickets and try again.');
     // A capacity refusal returns the buyer to selection; the others stay on Review.
-    if (code === 'sold-out') expect(await screen.findByLabelText('Quantity — General admission')).toHaveValue('1');
+    if (code === 'sold-out') expect(await screen.findByLabelText('Quantity — General admission')).toHaveTextContent('1');
     await waitFor(() => { toReview(); expect(screen.getByText(changed.refundPolicy)).toBeInTheDocument(); });
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     const updatedCommits = state.consentCommits.filter(({ policy }) => policy === changed.refundPolicy);
     expect(updatedCommits.length).toBeGreaterThan(0);
     expect(updatedCommits.every(({ checked }) => checked === false)).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $35.00' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $35' }));
     expect(screen.getByRole('checkbox')).toHaveAttribute('aria-invalid', 'true');
     expect(ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCheckout')).toHaveLength(1);
     fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $35.00' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $35' }));
     await screen.findByText('Location: /tickets/status?orderId=order-synthetic');
     const calls = ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCheckout');
     expect(calls).toHaveLength(2);
@@ -326,7 +326,7 @@ describe('attendee ticket selection', () => {
     await screen.findByLabelText('Quantity — General admission');
     expect(screen.queryByText(/No payment is required/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Reserve tickets|Continue to Stripe/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Choose at least one ticket to continue.')).toBeInTheDocument();
+    expect(screen.getByText('Choose a ticket to continue')).toBeInTheDocument();
     // Next stays usable and explains itself rather than going silent.
     next('Attendees');
     expect(await screen.findByRole('alert')).toHaveTextContent('Choose at least one ticket.');
@@ -335,14 +335,47 @@ describe('attendee ticket selection', () => {
     expect(ticketingRequest).not.toHaveBeenCalledWith('ticketingCheckout', expect.anything());
     // A chosen paid ticket replaces the prompt with its total and clears the
     // empty-cart error; Review then offers the paid handoff.
-    fireEvent.change(screen.getByLabelText('Quantity — General admission'), { target: { value: '1' } });
-    expect(screen.queryByText('Choose at least one ticket to continue.')).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 1 General admission ticket' }));
+    expect(screen.queryByText('Choose a ticket to continue')).not.toBeInTheDocument();
     expect(screen.queryByText('Choose at least one ticket.')).not.toBeInTheDocument();
-    expect(screen.getByText('Total for 1 ticket: $25.00')).toBeInTheDocument();
+    expect(screen.getByText('Total for 1 ticket').parentElement).toHaveTextContent('Total for 1 ticket$25');
     next('Attendees');
     nameAttendees(1);
     next('Review');
-    expect(screen.getByRole('button', { name: 'Continue to Stripe — $25.00' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue to Stripe — $25' })).toBeInTheDocument();
+  });
+
+  it('stops fast presses across ticket types at the order limit and speaks the quantity and the total', async () => {
+    const [general] = CATALOG.ticketTypes;
+    ticketingRequest.mockImplementation(async () => ({ ...CATALOG, ticketTypes: [general, { ...general, id: 'student', name: 'Student', unitAmount: 1000, regularAmount: 1500 }] }));
+    mount();
+    const addGeneral = await screen.findByRole('button', { name: 'Add 1 General admission ticket' });
+    const addStudent = screen.getByRole('button', { name: 'Add 1 Student ticket' });
+    // One batch: no press sees the result of the one before it on screen.
+    act(() => { for (let press = 0; press < 4; press += 1) { addGeneral.click(); addStudent.click(); } });
+    expect(screen.getByLabelText('Quantity — General admission')).toHaveTextContent('2');
+    expect(screen.getByLabelText('Quantity — Student')).toHaveTextContent('1');
+    expect(addGeneral).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText('Total for 3 tickets').parentElement).toHaveTextContent('Total for 3 tickets$60');
+    expect(screen.getByText('Student: 1. Total for 3 tickets: $60')).toHaveAttribute('role', 'status');
+    // The regular price is shown and never added to the total.
+    expect(screen.getByText('$15').tagName).toBe('S');
+  });
+
+  it('lists types without a group first, then each group under its heading', async () => {
+    const [general] = CATALOG.ticketTypes;
+    ticketingRequest.mockImplementation(async () => ({ ...CATALOG, ticketTypes: [
+      { ...general, id: 'friday', name: 'Friday pass', group: 'One day' },
+      { ...general, group: '' },
+      { ...general, id: 'gone', name: 'Early bird', group: 'Whole event', available: false, remaining: 0 },
+      { ...general, id: 'saturday', name: 'Saturday pass', group: 'One day' },
+    ] }));
+    mount();
+    await screen.findByRole('heading', { name: 'One day', level: 3 });
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent).slice(-6))
+      .toEqual(['General admission', 'One day', 'Friday pass', 'Saturday pass', 'Whole event', 'Early bird']);
+    expect(screen.getByText('Sold out')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add 1 Early bird ticket' })).toBeNull();
   });
 
   it('keeps the free-order copy for a chosen free ticket', async () => {
@@ -374,7 +407,7 @@ describe('attendee ticket selection', () => {
     expect(nextBuyerCommits.length).toBeGreaterThan(0);
     expect(nextBuyerCommits.every(({ checked }) => checked === false)).toBe(true);
     // The cart resets for the new purchaser, so Review locks and selection opens.
-    expect(await screen.findByLabelText('Quantity — General admission')).toHaveValue('0');
+    expect(await screen.findByLabelText('Quantity — General admission')).toHaveTextContent('0');
     expect(screen.queryByRole('checkbox', { checked: true })).not.toBeInTheDocument();
     expect(ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCheckout')).toHaveLength(0);
   });
@@ -475,9 +508,26 @@ describe('attendee ticket selection', () => {
       ticketTypes: CATALOG.ticketTypes.map((type) => ({ ...type, ...typeWindow })),
     });
     mount();
-    expect(await screen.findByText('Sales open May 2, 2030, 10:00:00 AM GMT-5.')).toBeInTheDocument();
-    expect(screen.getByText('Sales close Jun 1, 2030, 1:00:00 PM GMT-5.')).toBeInTheDocument();
+    expect(await screen.findByText('Sales open May 2, 2030, 10:00 AM GMT-5')).toBeInTheDocument();
+    expect(screen.getByText('Sales close Jun 1, 2030, 1:00 PM GMT-5')).toBeInTheDocument();
     expect(screen.getAllByText(/^Sales (open|close) /)).toHaveLength(2);
+  });
+  it('leaves the year out of a sales time in the event year', async () => {
+    state.event.timezone = 'Etc/GMT+5';
+    state.event.days = [{ date: '2030-06-20', startTime: '09:00', endTime: '18:00' }];
+    ticketingRequest.mockResolvedValue({ ...CATALOG, ...NARROW_SALES_WINDOW });
+    mount();
+    expect(await screen.findByText('Sales open May 2, 10:00 AM GMT-5')).toBeInTheDocument();
+    expect(screen.getByText('Sales close Jun 1, 1:00 PM GMT-5')).toBeInTheDocument();
+  });
+  it('shows no sales times on a sold-out type', async () => {
+    ticketingRequest.mockResolvedValue({
+      ...CATALOG, ...NARROW_SALES_WINDOW,
+      ticketTypes: [{ ...CATALOG.ticketTypes[0], available: false, remaining: 0 }],
+    });
+    mount();
+    expect(await screen.findByText('Sold out')).toBeInTheDocument();
+    expect(screen.queryByText(/^Sales (open|close) /)).not.toBeInTheDocument();
   });
   it('validates attendee identity and refund terms, focusing the field that needs correction', async () => {
     mount();
@@ -498,17 +548,17 @@ describe('attendee ticket selection', () => {
   });
   it('sends a locked step address to the first step that needs work', async () => {
     render(<MemoryRouter initialEntries={['/tickets?step=review']}><Routes><Route path="/tickets" element={<Tickets />} /><Route path="*" element={<Location />} /></Routes></MemoryRouter>);
-    expect(await screen.findByLabelText('Quantity — General admission')).toHaveValue('0');
+    expect(await screen.findByLabelText('Quantity — General admission')).toHaveTextContent('0');
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
   it('shows a complete total and submits identities and quantities without trusting browser prices', async () => {
     mount();
     await fill(2);
-    expect(screen.getByRole('button', { name: 'Continue to Stripe — $50.00' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue to Stripe — $50' })).toBeInTheDocument();
     expect(screen.getByText(CATALOG.refundPolicy)).toBeInTheDocument();
     expect(screen.getByText('Ticket 2: General admission for Synthetic Attendee 2')).toBeInTheDocument();
     expect(screen.getByText('attendee-2@example.test')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $50.00' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $50' }));
     await screen.findByText('Location: /tickets/status?orderId=order-synthetic');
     const body = ticketingRequest.mock.calls.find(([name]) => name === 'ticketingCheckout')[1].body;
     expect(body).toEqual({ requestId: expect.any(String), lang: 'en', catalogRevision: 1, lines: [{ ticketTypeId: 'general', quantity: 2, attendees: [
@@ -575,11 +625,11 @@ describe('attendee ticket selection', () => {
     expect(screen.getByRole('alert')).toHaveFocus();
     expect(screen.getByText('attendee-1@example.test')).toBeInTheDocument();
     expect(screen.getByRole('checkbox')).not.toBeChecked();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $35.00' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $35' }));
     expect(screen.getByRole('checkbox')).toHaveAttribute('aria-invalid', 'true');
     expect(ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCheckout')).toHaveLength(1);
     fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $35.00' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $35' }));
     await screen.findByText('Location: /tickets/status?orderId=order-synthetic');
     const calls = ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCheckout');
     expect(calls).toHaveLength(2);
@@ -618,7 +668,7 @@ describe('attendee ticket selection', () => {
     expect(sessionStorage.getItem('eventrunner.ticket-checkout.purchaser-a')).toBeNull();
 
     view.unmount(); mount();
-    expect(await screen.findByLabelText('Quantity — General admission')).toHaveValue('0');
+    expect(await screen.findByLabelText('Quantity — General admission')).toHaveTextContent('0');
     expect(screen.queryByRole('button', { name: 'Resume existing checkout' })).not.toBeInTheDocument();
     expect(ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCheckout')).toHaveLength(1);
   });
@@ -633,7 +683,7 @@ describe('attendee ticket selection', () => {
     });
     mount();
     fireEvent.click(await screen.findByRole('button', { name: 'Resume existing checkout' }));
-    expect(await screen.findByLabelText('Quantity — General admission')).toHaveValue('0');
+    expect(await screen.findByLabelText('Quantity — General admission')).toHaveTextContent('0');
     expect(screen.getByRole('alert')).toHaveTextContent('Choose your tickets again.');
     await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
     expect(screen.queryByRole('button', { name: 'Resume existing checkout' })).not.toBeInTheDocument();
@@ -866,7 +916,7 @@ describe('registration questions in the ticket stepper', () => {
     expect(screen.getByText('Yes')).toBeInTheDocument();
     expect(screen.getByText('Not answered')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: 'I have read and accept the refund policy' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $50.00' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $50' }));
     await screen.findByText('Location: /tickets/status?orderId=order-synthetic');
     expect(checkoutCalls()[0][1].body).toEqual({ requestId: expect.any(String), lang: 'en', catalogRevision: 1, formRevision: 4, lines: [{ ticketTypeId: 'general', quantity: 2, attendees: [
       { firstName: 'Synthetic', lastName: 'Attendee 1', email: 'attendee-1@example.test', answers: { organization: 'Synthetic Org', phone: { entered: '+1 (201) 555-0123', normalized: '+12015550123' } } },
@@ -960,7 +1010,7 @@ describe('registration questions in the ticket stepper', () => {
     });
     mount();
     await screen.findByLabelText('Quantity — VIP');
-    fireEvent.change(screen.getByLabelText('Quantity — VIP'), { target: { value: '1' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 1 VIP ticket' }));
     await choose(2);
     next('Attendees');
     nameAttendees(3);
@@ -1020,8 +1070,8 @@ describe('promo codes on the review step', () => {
     await apply(' early ');
     expect(await screen.findByText('Promo code EARLY')).toBeInTheDocument();
     expect(previewCalls()[0][1].body).toEqual({ code: 'early', catalogRevision: 1, lines: [{ ticketTypeId: 'general', quantity: 2 }] });
-    expect(screen.getByText('−$10.00')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $40.00' }));
+    expect(screen.getByText('−$10')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $40' }));
     await screen.findByText('Location: /tickets/status?orderId=order-synthetic');
     expect(checkoutCalls()[0][1].body.promoCode).toBe('EARLY');
   });
@@ -1051,10 +1101,10 @@ describe('promo codes on the review step', () => {
     });
     mount(); await fill(2);
     await apply('EARLY');
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $50.00' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $50' }));
     expect(checkoutCalls()).toHaveLength(0);
     await act(async () => finish());
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue to Stripe — $40.00' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue to Stripe — $40' }));
     await screen.findByText('Location: /tickets/status?orderId=order-synthetic');
     expect(checkoutCalls()).toHaveLength(1);
     expect(checkoutCalls()[0][1].body.promoCode).toBe('EARLY');
@@ -1100,7 +1150,7 @@ describe('promo codes on the review step', () => {
     mount();
     await fill(2);
     await apply('EARLY');
-    const pay = await screen.findByRole('button', { name: 'Continue to Stripe — $40.00' });
+    const pay = await screen.findByRole('button', { name: 'Continue to Stripe — $40' });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     try {
       fireEvent.click(pay);
@@ -1125,7 +1175,7 @@ describe('promo codes on the review step', () => {
     await apply('GUESS');
     expect(await screen.findByText('This code is not valid.')).toBeInTheDocument();
     expect(screen.getByLabelText('Promo code')).toHaveAttribute('aria-invalid', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $25.00' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $25' }));
     await screen.findByText('Location: /tickets/status?orderId=order-synthetic');
     expect(checkoutCalls()[0][1].body).not.toHaveProperty('promoCode');
   });
@@ -1136,9 +1186,9 @@ describe('promo codes on the review step', () => {
     await screen.findByText('Promo code EARLY');
     fireEvent.click(screen.getByRole('link', { name: 'Back' }));
     fireEvent.click(screen.getByRole('link', { name: 'Back' }));
-    fireEvent.change(await screen.findByLabelText('Quantity — General admission'), { target: { value: '1' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove 1 General admission ticket' }));
     toReview();
-    await screen.findByRole('button', { name: 'Continue to Stripe — $25.00' });
+    await screen.findByRole('button', { name: 'Continue to Stripe — $25' });
     expect(screen.queryByText('Promo code EARLY')).not.toBeInTheDocument();
   });
 
@@ -1147,7 +1197,7 @@ describe('promo codes on the review step', () => {
     await apply('EARLY');
     await screen.findByText('Promo code EARLY');
     checkoutError = new TicketingRequestError('promo-exhausted', 'This code has no uses left.', 409);
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $40.00' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $40' }));
     expect(await screen.findAllByText('This code has no uses left.')).not.toHaveLength(0);
     expect(screen.queryByText('Promo code EARLY')).not.toBeInTheDocument();
     // A refused code is refused before any order, so no saved checkout is kept.
@@ -1163,7 +1213,7 @@ describe('promo codes on the review step', () => {
     next('Attendees');
     nameAttendees(1);
     expect(screen.getByText('Two drinks and appetizers.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Add Evening reception — $15.00' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Add Evening reception — $15' }));
     next('Review');
     expect(await screen.findByText('Confirm this statement to add Evening reception.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: 'I am 21 or older.' }));
@@ -1171,7 +1221,7 @@ describe('promo codes on the review step', () => {
     expect(await screen.findByText('Evening reception × 1')).toBeInTheDocument();
     expect(screen.getByText('Add-ons: Evening reception')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: 'I have read and accept the refund policy' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $40.00' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $40' }));
     await waitFor(() => expect(checkoutCalls()).toHaveLength(1));
     const [, { body }] = checkoutCalls()[0];
     expect(body.lines[0].attendees[0].addOns).toEqual([{ id: 'reception', acknowledged: true }]);
@@ -1192,18 +1242,18 @@ describe('promo codes on the review step', () => {
     await choose(1);
     next('Attendees');
     nameAttendees(1);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Add Evening reception — $15.00' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Add Evening reception — $15' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'I am 21 or older.' }));
     next('Review');
     fireEvent.click(await screen.findByRole('checkbox', { name: 'I have read and accept the refund policy' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $40.00' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $40' }));
     const statement = await screen.findByRole('checkbox', { name: 'I am 21 or older and will show ID.' });
     expect(statement).not.toBeChecked();
     expect(checkoutCalls()).toHaveLength(1);
     fireEvent.click(statement);
     next('Review');
     fireEvent.click(await screen.findByRole('checkbox', { name: 'I have read and accept the refund policy' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $40.00' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $40' }));
     await waitFor(() => expect(checkoutCalls()).toHaveLength(2));
     expect(checkoutCalls()[1][1].body.lines[0].attendees[0].addOns).toEqual([{ id: 'reception', acknowledged: true }]);
   });
@@ -1222,12 +1272,12 @@ describe('promo codes on the review step', () => {
     await choose(1);
     next('Attendees');
     nameAttendees(1);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Add Evening reception — $15.00' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Add Evening reception — $15' }));
     next('Review');
     await screen.findByText('Evening reception × 1');
     await apply('EARLY');
     await screen.findByText('Promo code EARLY');
     expect(previewCalls()[0][1].body.lines).toEqual([{ ticketTypeId: 'general', quantity: 1, addOns: [{ id: 'reception', quantity: 1 }] }]);
-    expect(screen.getByRole('button', { name: 'Continue to Stripe — $35.00' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue to Stripe — $35' })).toBeInTheDocument();
   });
 });

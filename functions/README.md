@@ -369,7 +369,7 @@ provider writes them to `E2E_MAIL_FILE`, content included, and logs only the nam
 **Stripe pay link.** `createPayLink` and `resolvePaymentReview`
 (`src/admin/invoicePayLink.cjs`, part 5, #519; scope in the
 [ADR 0004](../docs/adr/0004-stripe-ticket-commerce.md)).
-`createPayLink` takes `{ invoiceId }` only. It answers 409 `pay-links-unavailable`
+`createPayLink` takes `{ invoiceId, expectedRevision }`. It answers 409 `pay-links-unavailable`
 unless `EVENT_TICKETING_PROVIDER=stripe` and the provider builds with a mode-matching
 key (`getPayments`; no Stripe request). It refuses a draft, void or paid invoice, an
 unsupported currency, a total under Stripe's minimum or over `MAX_AMOUNT` (409

@@ -6,9 +6,11 @@ const { randomUUID } = require('node:crypto');
 const { requireAdmin, verifyAuthToken } = require('../core/auth.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { sendError } = require('../core/errors.cjs');
-const { confirmationVersion, requireConfirmation, mergeOpenedFields, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { confirmationVersion, requireConfirmation, mergeOpenedFields, requireSeen, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { internals: { safeDocId, TICKETS } } = require('./index.cjs');
+const { arrivalsOf, arrivalPatch, arrivedOnDay } = require('./ticketArrivals.cjs');
 const { listPromoCodes, savePromoCode, deletePromoCode, promoRef, releasedPromoUse } = require('./promoCodes.cjs');
+const { HOLDS } = require('./ticketAnswers.cjs');
 const { ORDERS, CATALOG, CONNECTION, INVENTORY, CommerceError, normalizeInventory, inventoryTransitionPatch, addOnViews } = require('./stripeCommerce.cjs');
 const { internals: { scopeMatches } } = require('./providers/stripe.cjs');
 
@@ -76,6 +78,7 @@ function publicTicket(ticket, id) {
     firstName: ticket.firstName || '', lastName: ticket.lastName || '', status: ticket.status,
     addOns: addOnViews(ticket),
     claimedByUid: ticket.claimedByUid || null, checkedInAt: iso(ticket.checkedInAt),
+    arrivals: arrivalsOf(ticket).map(({ at }) => iso(at)),
     createdAt: iso(ticket.createdAt), updatedAt: iso(ticket.updatedAt),
   };
 }
@@ -221,9 +224,12 @@ async function pauseSales({ db, provider, actor, body, now }) {
     const snap = await tx.get(ref);
     if (!snap.exists) fail(404, 'not-found', 'Set up the ticket catalog first.');
     const catalog = snap.data();
-    if (body.expectedRevision !== undefined && body.expectedRevision !== (catalog.revision || 0)) {
-      throw new ConfirmationConflict();
-    }
+    if ((catalog.salesPaused === true) === body.paused) return;
+    requireSeen({
+      seen: body.expectedRevision,
+      current: catalog.revision || 0,
+      now: () => `Ticket sales are ${catalog.salesPaused === true ? 'paused' : 'not paused'} now. Go back and check the ticket settings, then try again.`,
+    });
     tx.update(ref, { salesPaused: body.paused, revision: (catalog.revision || 0) + 1, updatedAt: now(), updatedBy: actor.uid });
     audit(tx, logRef, { action: body.paused ? 'sales-paused' : 'sales-resumed', actor, now, reason });
   });
@@ -385,6 +391,7 @@ async function correctAttendee({ db, provider, actor, body, now }) {
     // A new email is a new person: registration answers given for the first
     // one (ADR 0008 §5) never pass to them. A name fix keeps the answers.
     const newHolder = changes.email !== ticket.email;
+    if (newHolder) tx.delete(db.collection(HOLDS).doc(ticketId));
     tx.update(orderRef, {
       seats: (order.seats || []).map((seat) => {
         if (seat.externalId !== ticketId) return seat;
@@ -750,16 +757,18 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
         if (undo) {
           requireConfirmation(body.expectedVersion, ref.path, ticket);
           if (!ticket.checkedInAt) return { result: 'corrected', unchanged: true, ticket: dto };
-          const patch = { checkedInAt: null, checkedInByUid: null, updatedAt: now() };
+          // Only the latest arrival: an earlier day's arrival is a separate fact.
+          const patch = { ...arrivalPatch(arrivalsOf(ticket).slice(0, -1)), updatedAt: now() };
           tx.update(ref, patch);
-          audit(tx, logRef, { action: 'check-in-corrected', actor, now, orderId: ticket.orderId, ticketIds: [ticketId], reason });
+          audit(tx, logRef, { action: 'check-in-corrected', actor, now, orderId: ticket.orderId, ticketIds: [ticketId], reason, details: { arrival: iso(ticket.checkedInAt) } });
           return { result: 'corrected', ticket: reviewedTicket({ ...ticket, ...patch }) };
         }
         if (ticket.status !== 'valid' || !isOrderFulfilled(order) ||
             (account?.exists && account.data().registrationStatus === 'revoked')) return { result: 'invalid', ticket: dto };
-        if (ticket.checkedInAt) return { result: 'already_checked_in', ticket: dto };
-        const checkedInAt = now();
-        const patch = { checkedInAt, checkedInByUid: actor.uid, updatedAt: checkedInAt };
+        const at = now();
+        const event = (await tx.get(db.collection('config').doc('event'))).data();
+        if (arrivedOnDay(ticket, at, event)) return { result: 'already_checked_in', ticket: dto };
+        const patch = { ...arrivalPatch([...arrivalsOf(ticket), { at, byUid: actor.uid }]), updatedAt: at };
         tx.update(ref, patch);
         audit(tx, logRef, { action: 'checked-in', actor, now, orderId: ticket.orderId, ticketIds: [ticketId] });
         return { result: 'checked_in', ticket: reviewedTicket({ ...ticket, ...patch }) };

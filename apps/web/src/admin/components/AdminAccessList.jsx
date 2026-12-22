@@ -117,6 +117,7 @@ export default function AdminAccessList({ accounts, callerEmail, busy, onOpen, l
                         tier: otherTier,
                         previousTier: account.tier,
                         previousTemporary: isTemporary(account),
+                        previousExpiresAt: account.expiresAt ?? null,
                       },
                       event.currentTarget,
                     )}
@@ -138,7 +139,7 @@ export default function AdminAccessList({ accounts, callerEmail, busy, onOpen, l
                     name={`Remove access for ${account.email}`}
                     unavailable={busy}
                     onClick={(event) => onOpen(
-                      { email: account.email, tier: 'none', previousTier: account.tier },
+                      { email: account.email, tier: 'none', previousTier: account.tier, previousExpiresAt: account.expiresAt ?? null },
                       event.currentTarget,
                     )}
                   />

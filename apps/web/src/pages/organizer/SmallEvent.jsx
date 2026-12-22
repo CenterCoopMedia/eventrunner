@@ -78,9 +78,9 @@ export default function SmallEvent({ id }) {
         </div>
         {shown.eventType ? <div><dt>{text('Type', 'Tipo')}</dt><dd>{shown.eventType}</dd></div> : null}
       </dl>
-      {shown.signup === true && !shown.cancelled && !over ? <EventSignup id={id} event={shown} /> : null}
       {shown.image ? <AssetImage path={shown.image} alt={shown.alt ?? ''} decorative={!shown.alt} className="organizer-event__picture" sizes="(min-width: 76rem) 76rem, 92vw" priority /> : null}
       <PublicRichText value={shown.description} liftHeadings className="rich-text organizer-section" />
+      {shown.signup === true && !shown.cancelled && !over ? <EventSignup id={id} event={shown} /> : null}
       {people.length ? (
         <section className="organizer-section" aria-labelledby="people-title">
           <h2 id="people-title">{text('Who leads it', 'Quién lo dirige')}</h2>

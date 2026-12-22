@@ -462,6 +462,26 @@ describe('AdminEventSettings: live changes while editing', () => {
     expect(saveBar()).not.toBeNull();
   });
 
+  it('says the home page parts stay hidden only while the announce date is empty', () => {
+    eventConfig = storedEvent({ homePage: { deadline: { label: 'Early-bird price ends', at: '2026-12-01T17:00:00.000Z' } } });
+    render(page());
+    const links = screen.getAllByRole('link', { name: 'Set the Announced date' });
+    expect(links).toHaveLength(2);
+    expect(document.querySelector(links[0].getAttribute('href')).contains(dateTimeInputs('Announced').date)).toBe(true);
+    expect(within(dateTimeInputs('Deadline').group).queryByText(/Counts down to/)).toBeNull();
+    fireEvent.change(dateTimeInputs('Announced').date, { target: { value: '2026-11-01' } });
+    fireEvent.change(dateTimeInputs('Announced').time, { target: { value: '09:30' } });
+    expect(screen.queryByText(/Your site is in draft/)).toBeNull();
+    expect(within(dateTimeInputs('Deadline').group).getByText(/^Counts down to/)).toBeTruthy();
+  });
+
+  it('tells staff to ask an operator for the announce date', () => {
+    tier = 'staff';
+    render(page());
+    expect(screen.getAllByText(/Ask an operator to set the Announced date/)).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: 'Set the Announced date' })).toBeNull();
+  });
+
   it('keeps the deadline date staff typed without its time, and the deadline it will be checked against', async () => {
     tier = 'staff';
     eventConfig = storedEvent({ homePage: { deadline: { label: 'Early-bird price ends', at: '2026-12-01T17:00:00.000Z' } } });

@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { STAGES } from '../lib/useLoadingStage.js';
 
-export const WAITING_DETAILS = {
-  slow: 'This is taking longer than usual. We’re still waiting for a response.',
-  prolonged: 'We haven’t received a result after a minute. You can keep waiting.',
-};
+/** The line each waiting stage shows and says, in the page's language. */
+export function useWaitingDetails() {
+  const { text } = usePublicLanguage();
+  return {
+    slow: text('This is taking longer than usual. We’re still waiting for a response.', 'Esto está tardando más de lo habitual. Seguimos esperando una respuesta.'),
+    prolonged: text('We haven’t received a result after a minute. You can keep waiting.', 'No hemos recibido un resultado después de un minuto. Puedes seguir esperando.'),
+  };
+}
 
 export const COMPLETION_DELAY_MS = 300;
 
 export default function LoadingAnnouncement({
   label, stage, clock, result, resultClassName, prolongedAnnouncement, active = true, completion, onAnnounce,
 }) {
+  const detail = useWaitingDetails()[stage];
   const [announcement, setAnnouncement] = useState(null);
   const [completed, setCompleted] = useState('');
   const localClock = useRef({});
@@ -67,7 +73,7 @@ export default function LoadingAnnouncement({
       return undefined;
     }
     const message = stage === 'prolonged' && prolongedAnnouncement
-      ? `${prolongedAnnouncement} ${WAITING_DETAILS[stage]}` : WAITING_DETAILS[stage] ?? label;
+      ? `${prolongedAnnouncement} ${detail}` : detail ?? label;
     const announce = () => {
       primed.current = true;
       // A route's chunk and data loaders may mount separately on the same clock.
@@ -85,7 +91,7 @@ export default function LoadingAnnouncement({
     // paint before writing its first line so it is registered by the reader.
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(announce); });
     return () => cancelAnimationFrame(frame);
-  }, [active, clock, completion, label, prolongedAnnouncement, result, stage]);
+  }, [active, clock, completion, detail, label, prolongedAnnouncement, result, stage]);
 
   const waiting = announcement && stage !== 'initial' && announcement.label === label ? announcement.message : '';
   const settled = completed === completion ? completed : '';

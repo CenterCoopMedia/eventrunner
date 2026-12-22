@@ -605,7 +605,14 @@ dispatch this way again for any change. A merge to `main` deploys no client site
 - A `workflow_dispatch` run of `deploy.yml` with `client: <CLIENT_ENV>` **from `main`** should reach
   the `smoke` job and pass — it OPTIONS-preflights every endpoint in `.github/smoke-endpoints.json`
   against `https://<EVENT_FIREBASE_REGION>-<EVENT_FIREBASE_PROJECT_ID>.cloudfunctions.net` and GETs
-  `EVENT_PUBLIC_URL`.
+  `EVENT_PUBLIC_URL`. It then reads the live site: `version.json` must name the commit of the run,
+  the home page, `/schedule`, `/speakers` and `/admin` must load the app, and `/low-bandwidth` must
+  answer where the home page links to it. It does not sign in.
+- To release one commit to several sites, dispatch the rehearsal site first. Then, while `main` is
+  still at that commit, dispatch each client with `after_run: <the rehearsal's run ID>`. Each client
+  deploy waits for that run and starts only if it succeeded at the same commit. Any other result
+  stops the client deploy before it writes. A merge to `main` during the rehearsal changes nothing,
+  because each run keeps the commit it was dispatched with.
 - The Hosting predeploy (`scripts/prepare-hosting-shell.cjs`) reads `asset-files.json` from
   `EVENT_PUBLIC_URL` and ships the previous release's `assets/` files again for 48 hours
   (`scripts/lib/carry-assets.cjs`), so a tab opened before the deploy can still load its lazy

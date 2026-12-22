@@ -138,12 +138,15 @@ test.describe.serial('the event statistics endpoint', () => {
       // The site team (the signed-in admin among them) is not counted (issue #1850).
       const attendee = (data) => data.role !== 'site_team';
       const users = await byStatus('users', 'registrationStatus', REGISTRATION_STATUSES, attendee);
+      // This spec's valid ticket, and any other, whose email matches no account.
+      const waiting = (await adminDb().collection('tickets').where('status', '==', 'valid').get()).docs.map((doc) => doc.data()).filter((ticket) => !ticket.claimedByUid).length;
       expect(stats.registrations).toEqual({
         ...users,
         profileComplete: await countDocs('users', (data) => attendee(data) && data.profileComplete === true),
+        pendingClaim: 0,
         pendingPaidClaim: 0,
       });
-      expect(stats.tickets).toEqual(await byStatus('tickets', 'status', TICKET_STATUSES));
+      expect(stats.tickets).toEqual({ ...await byStatus('tickets', 'status', TICKET_STATUSES), unclaimed: waiting, unclaimedNoAccount: waiting });
       // At least the records this spec added: 1, 2, 3 and 4, one count per status.
       TICKET_STATUSES.forEach((status, index) => {
         expect(stats.tickets.byStatus[status], status).toBeGreaterThanOrEqual(index + 1);
@@ -159,6 +162,7 @@ test.describe.serial('the event statistics endpoint', () => {
       }
       // The funnel nests, summed by the server from the same counts.
       expect(stats.funnel).toEqual([
+        { id: 'people', count: users.total + waiting },
         { id: 'accounts', count: users.total },
         { id: 'ticketed-or-approved', count: users.byStatus.ticketed + users.byStatus.approved },
         { id: 'approved', count: users.byStatus.approved },
@@ -196,13 +200,14 @@ test.describe.serial('the event statistics endpoint', () => {
 
       // The funnel and the readiness table read the same answer (issue #181).
       const funnel = page.locator('section', { has: page.getByRole('heading', { name: 'Registration funnel' }) });
-      const [accounts, later, approved] = response.body.funnel.map((stage) => stage.count);
-      if (accounts === 0) {
+      const [people, accounts, later, approved] = response.body.funnel.map((stage) => stage.count);
+      if (people === 0) {
         await expect(funnel).toContainText('No one has signed up yet.');
       } else {
-        await expect(funnel.getByRole('progressbar')).toHaveCount(3);
-        await expect(funnel.getByRole('listitem').nth(1)).toHaveText(`Ticketed or approved: ${later} of ${accounts}`);
-        await expect(funnel.getByRole('listitem').nth(2)).toHaveText(`Approved: ${approved} of ${accounts}`);
+        await expect(funnel.getByRole('progressbar')).toHaveCount(4);
+        await expect(funnel.getByRole('listitem').nth(1)).toHaveText(`Accounts: ${accounts} of ${people}`);
+        await expect(funnel.getByRole('listitem').nth(2)).toHaveText(`Ticketed or approved: ${later} of ${people}`);
+        await expect(funnel.getByRole('listitem').nth(3)).toHaveText(`Approved: ${approved} of ${people}`);
       }
       const table = page.getByRole('table', { name: /by content type/ });
       const { content } = response.body;

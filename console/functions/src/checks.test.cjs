@@ -2,11 +2,11 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { buildEvent } = require('shared/answers');
+const { buildConfigDocs, buildEvent, parseAnswersFile } = require('shared/answers');
 const { validateEventConfig } = require('shared/config');
-const { cleanStep, emptyAnswers, withDefaults } = require('./answers.cjs');
+const { applicableAnswers, cleanStep, emptyAnswers, requestTitle, withDefaults } = require('./answers.cjs');
 const { checkAnswers, stepErrors, toInitAnswers } = require('./checks.cjs');
-const { validAnswers } = require('./testData.cjs');
+const { smallEventsAnswers, validAnswers } = require('./testData.cjs');
 
 test('a complete set of answers passes every check', () => {
   assert.deepEqual(checkAnswers(validAnswers(), { stripe: { connected: true } }), {});
@@ -126,4 +126,48 @@ test('a spreadsheet or no tickets needs no connection', () => {
   for (const choice of ['spreadsheet', 'none']) {
     assert.deepEqual(checkAnswers({ ...validAnswers(), tickets: { choice } }), {}, choice);
   }
+});
+
+test('a small-events site needs a profile and no conference, and init-event.cjs takes its answers', () => {
+  assert.deepEqual(checkAnswers(smallEventsAnswers()), {});
+  const file = parseAnswersFile(JSON.stringify(toInitAnswers(smallEventsAnswers())));
+  assert.equal(file.ok, true);
+  const built = buildConfigDocs({
+    answers: { ...file.answers, adminEmails: ['ops@nclocal.org'] }, tierA: {}, baseTheme: { placeholderLogos: [] },
+  });
+  assert.deepEqual(built.errors.filter((error) => !error.startsWith('config/theme')), []);
+  assert.deepEqual(built.docs.organizer, {
+    name: 'NC Local', logo: null, summary: 'Training for local newsrooms.', description: 'A nonprofit in Raleigh.',
+    website: 'https://nclocal.org/', links: [], contactEmail: 'hello@nclocal.org',
+  });
+  assert.equal(built.docs.event.sender.email, 'hello@nclocal.eventrunner.org');
+});
+
+test('empty small-events answers name only the steps that the client sees', () => {
+  const errors = checkAnswers({ site: { kind: 'smallEvents' } });
+  assert.deepEqual(Object.keys(errors).sort(), [
+    'email.replyTo', 'email.senderName', 'organization.address', 'organization.name',
+    'organizer.summary', 'organizer.timezone', 'webAddress.name',
+  ]);
+});
+
+test('the profile step says which answer is wrong', () => {
+  const answers = smallEventsAnswers();
+  Object.assign(answers.organizer, { summary: 'x'.repeat(201), contactEmail: 'nobody', timezone: 'Mars/Olympus' });
+  assert.deepEqual(checkAnswers(answers), {
+    'organizer.summary': 'Use 200 characters or fewer.',
+    'organizer.contactEmail': 'Enter a valid email address.',
+    'organizer.timezone': 'Choose a time zone.',
+  });
+});
+
+test('a conference typed before a change to small events is kept in the draft and never built', () => {
+  const stored = { ...validAnswers(), ...smallEventsAnswers() };
+  assert.equal(withDefaults(stored).event.name, 'NC Local News Summit');
+  assert.deepEqual(checkAnswers(stored), {});
+  const used = applicableAnswers(stored);
+  assert.equal(used.tickets.choice, 'none');
+  assert.deepEqual(used.event, emptyAnswers().event);
+  assert.equal(requestTitle(stored), 'NC Local');
+  assert.equal(requestTitle(validAnswers()), 'NC Local News Summit');
 });

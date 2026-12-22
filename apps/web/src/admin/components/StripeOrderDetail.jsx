@@ -4,7 +4,7 @@ import AdminIconControl from './AdminIconControl.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import ExternalLink from '../../components/ExternalLink.jsx';
 import { Checkbox } from '../../components/forms/Choice.jsx';
-import { addOnLabel, formatTicketTime, safeStripeDashboardUrl, disputeStatusLabel, paymentStatusLabel, refundLabel, refundStateLabel, ticketStatusLabel } from '../../lib/ticketingDetails.js';
+import { addOnLabel, checkInText, formatTicketTime, safeStripeDashboardUrl, disputeStatusLabel, paymentStatusLabel, refundLabel, refundStateLabel, ticketStatusLabel } from '../../lib/ticketingDetails.js';
 import { formatTicketMoney } from '../../lib/ticketMoney.js';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, secondaryButtonClass, dangerButtonClass, linkButtonClass, TextAreaField, TextField, SelectField } from './formControls.jsx';
@@ -289,7 +289,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
                 }} /> : addOnLabel(addOn)}</li>;
               })}</ul> : 'None'}</td>
               <td className={cellClass}>{ticket.claimedByUid ? 'Claimed' : 'Unclaimed'}</td>
-              <td className={cellClass}>{ticket.checkedInAt ? 'Checked in' : 'Not checked in'}</td>
+              <td className={cellClass}>{checkInText(ticket, timezone)}</td>
               <td className={cellClass}><AdminIconControl label="Correct attendee" icon="edit" className={linkButtonClass} onClick={() => { setEdit({ ticketId: id, ...attendeeOf(ticket), claimed: Boolean(ticket.claimedByUid), checkedIn: Boolean(ticket.checkedInAt) }); opened.adopt(ticket); setReason(''); setError(''); setConfirm('edit'); }} /></td>
             </tr>;
           })}</tbody></TicketingTable> : <p className="text-admin-sm text-admin-ink-secondary">No admission tickets have been issued for this order.</p>}

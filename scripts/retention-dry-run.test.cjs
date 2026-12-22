@@ -18,7 +18,7 @@ async function run(argv, collections = ['config']) {
       mode: 'emulator',
       db: {
         listCollections: async () => collections.map((id) => ({ id })),
-        collection: () => ({ ...query, doc: () => ({ get: async () => ({ data: () => event }) }) }),
+        collection: () => ({ ...query, where: () => ({ orderBy: () => ({ select: () => ({ get: async () => ({ docs: [] }) }) }) }), doc: () => ({ get: async () => ({ data: () => event }) }) }),
         collectionGroup: () => query,
       },
     }),

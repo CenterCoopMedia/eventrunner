@@ -84,6 +84,13 @@ describe('registration provider destination', () => {
     for (const link of screen.getAllByRole('link')) expect(link).toHaveClass('bg-accent');
   });
 
+  it('leaves the native action out of the header on the ticket page only', async () => {
+    ticketingRequest.mockResolvedValue(PUBLISHED);
+    render(<MemoryRouter initialEntries={['/tickets']}><RegistrationAction placement="header" /><RegistrationAction placement="lead" /></MemoryRouter>);
+    expect(await screen.findByRole('link', { name: 'Get tickets' })).toBeInTheDocument();
+    expect(document.querySelector('.site-header-cta')).toBeNull();
+  });
+
   it('shows the configured text and outline on both native ticket links', async () => {
     state.eventConfig.registration.ticketButtonLabel = '<b>Reserve a seat</b>';
     state.eventConfig.registration.ticketButtonStyle = 'outline';
