@@ -190,6 +190,22 @@ describe('a destructive moment', () => {
     expect(document.body.innerHTML).not.toMatch(/animate-|transition-|duration-/);
   });
 
+  it('asks about the version it opened with, and after a refusal about the one on screen', () => {
+    const onConfirm = vi.fn();
+    const question = (seen, busy = false) => <DestructiveConfirm {...props} seen={seen} busy={busy} onConfirm={onConfirm} />;
+    const { rerender } = render(question('first'));
+    rerender(question('second'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this page' }));
+    rerender(question('third'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this page' }));
+    expect(onConfirm).toHaveBeenLastCalledWith('second');
+    rerender(question('third', true));
+    rerender(question('third'));
+    rerender(question('fourth'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this page' }));
+    expect(onConfirm).toHaveBeenLastCalledWith('fourth');
+  });
+
   it('lets an operator back out', () => {
     const onConfirm = vi.fn();
     render(<DestructiveConfirm {...props} onConfirm={onConfirm} />);

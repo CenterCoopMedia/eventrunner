@@ -17,7 +17,7 @@
 // config/features is restored and the update deleted when the file is
 // done, because later specs read the flags and count the collection.
 import { test, expect } from './fixtures.mjs';
-import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn, shownRecord } from './helpers.mjs';
 
 // A post the demo seed publishes (scripts/lib/demo-updates.json). Waiting
 // for it proves the public page's live listener has reported.
@@ -51,7 +51,7 @@ test.describe.serial('the updates editor', () => {
 
   test.afterAll(async () => {
     if (updateId) {
-      const removed = await callFunction('cmsDeleteUpdate', { id: updateId }, await adminIdToken());
+      const removed = await callFunction('cmsDeleteUpdate', { id: updateId, expected: await shownRecord('cmsUpdates', updateId) }, await adminIdToken());
       expect(removed.status, `cmsDeleteUpdate answered 200 (${JSON.stringify(removed.body)})`).toBe(200);
     }
     const features = adminDb().collection('config').doc('features');

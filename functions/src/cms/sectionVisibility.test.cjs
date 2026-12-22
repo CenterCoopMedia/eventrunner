@@ -218,6 +218,7 @@ test('a block publish that read the page before it switched off commits held', a
 
 test('the last visible page that drops or deletes a shared section takes its blocks off', async () => {
   const { createDeletePageHandler } = require('./pages.cjs');
+  const { shownRecord } = require('./shownRecordFake.cjs');
   const store = require('./store.cjs');
   for (const how of ['remove', 'delete']) {
     const db = makeFakeDb({ 'config/bootstrap': { adminEmails: [ADMIN.email] } });
@@ -234,7 +235,7 @@ test('the last visible page that drops or deletes a shared section takes its blo
       await store.publishDocs({ db, collection: 'cmsPages', docIds: ['shows'], actor: ADMIN, now });
     } else {
       const res = { status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; }, set() { return this; } };
-      await createDeletePageHandler({ ...deps(db), store })({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { id: 'shows' } }, res);
+      await createDeletePageHandler({ ...deps(db), store })({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { id: 'shows', expected: await shownRecord(db, 'cmsPages', 'shows') } }, res);
       assert.equal(res.statusCode, 200, JSON.stringify(res.body));
     }
     assert.deepEqual(await publicContent(db), [], how);

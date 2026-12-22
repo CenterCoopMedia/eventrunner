@@ -338,13 +338,13 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
     setEditor({ form: latest, savedForm: latest });
   }
 
-  async function remove(soft) {
+  async function remove(soft, expected) {
     setAction('delete');
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
     try {
-      const response = await call('deleteSpeaker', { speakerId, soft });
+      const response = await call('deleteSpeaker', { speakerId, soft, expected });
       showToast(
         soft
           ? 'Speaker marked removed and hidden everywhere. They keep their attendee account.'
@@ -582,7 +582,8 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
               disabled={saving}
               consequence="The speaker record goes, and every session that references them is unlinked. Their profile disappears from the public directory. Their invitation records are also deleted."
               permanence="This cannot be undone. To keep the record and only hide it, mark the speaker removed instead."
-              onConfirm={() => remove(false)}
+              seen={{ updatedAt: toMillis(speaker.updatedAt) }}
+              onConfirm={(seen) => remove(false, seen)}
             />
             {deleteBlocked ? (
               <div className="flex flex-col items-start gap-sm">
@@ -599,7 +600,8 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
                   busy={action === 'delete'}
                   disabled={saving}
                   consequence="The record stays and keeps every field. The speaker listing disappears from the public directory and from every public surface, and the sessions that reference them are left alone. The person keeps their attendee account. Setting the speaker back to Draft gives their speaker access back without a new invitation."
-                  onConfirm={() => remove(true)}
+                  seen={{ updatedAt: toMillis(speaker.updatedAt) }}
+                  onConfirm={(seen) => remove(true, seen)}
                 />
               </div>
             ) : null}

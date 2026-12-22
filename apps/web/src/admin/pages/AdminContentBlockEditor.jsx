@@ -93,6 +93,7 @@ import { blockEditorPath, pageSectionPath } from '../../lib/adminPaths.js';
 import { useEditHoldCanSave, useShownWhenHeld } from '../editHoldContext.js';
 import { EditHold } from '../editHold.jsx';
 import { savedStamp } from '../publishStamps.js';
+import { recordSeen } from '../recordSeen.js';
 
 // Quill stays outside both the public entry and the general content-editor
 // route. It loads only when the registry says this particular field is rich
@@ -894,12 +895,12 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     }
   }
 
-  async function remove() {
+  async function remove(expected) {
     setBusy('delete');
     setError(null);
     setErrorTitle(undefined);
     try {
-      const deleted = await call('cmsDeleteContent', { section: sectionId, field: currentFieldId });
+      const deleted = await call('cmsDeleteContent', { section: sectionId, field: currentFieldId, expected });
       reportDeleted({ ...deleted, collection: 'cmsContent', docId: `${sectionId}__${currentFieldId}`, pageId, editorPath: blockEditorPath(pageId, sectionId, currentFieldId) }, pageSectionPath(pageId, sectionId));
     } catch (err) {
       setErrorTitle('Could not delete. Try again.');
@@ -1030,6 +1031,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
             disabled={busy !== null}
             consequence="This block and its saved draft will be deleted."
             permanence={<RecordRecovery collection="cmsContent" docId={`${sectionId}__${currentFieldId}`} />}
+            seen={recordSeen(existingRow)}
             onConfirm={remove}
           />
         ) : null}

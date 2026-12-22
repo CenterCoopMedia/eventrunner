@@ -4,12 +4,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
-  applyDeleteSpeaker,
+  applyDeleteSpeaker: deleteSpeaker,
   applySpeakerLinkInTx,
   createDeleteSpeakerHandler,
   internals,
 } = require('./lifecycle.cjs');
 const { makeSpeakersDb: makeBareSpeakersDb } = require('./speakersFake.cjs');
+const { draftStamp } = require('../cms/store.cjs');
+
+/** A delete from a screen that shows the speaker as stored now. */
+async function applyDeleteSpeaker({ db, speakerId, ...rest }) {
+  const stored = typeof speakerId === 'string' && speakerId && !speakerId.includes('/')
+    ? (await db.collection('speakers').doc(speakerId).get()).data() : null;
+  return deleteSpeaker({ db, speakerId, seen: { updatedAt: draftStamp(stored) }, ...rest });
+}
 
 // requireAdmin reads config/bootstrap LIVE from the db it is handed (issue
 // #186 review: it fails closed on an absent document), so every fake this
@@ -198,7 +206,7 @@ for (const soft of [false, true]) {
   test(`a repeated ${soft ? 'soft' : 'hard'} delete and two at once each delete and record once`, async () => {
     const press = async (db) => {
       const res = fakeRes();
-      await createDeleteSpeakerHandler(adminDeps(db))(adminReq({ speakerId: 's1', soft }), res);
+      await createDeleteSpeakerHandler(adminDeps(db))(adminReq({ speakerId: 's1', soft, expected: { updatedAt: null } }), res);
       return res;
     };
     const logs = (db) => db.ids('admin_logs').length;
@@ -387,7 +395,7 @@ test('the handler rejects anything but POST', async () => {
 test('a successful delete writes an admin_logs audit row', async () => {
   const db = makeSpeakersDb(baseWorld());
   const res = fakeRes();
-  await createDeleteSpeakerHandler(adminDeps(db))(adminReq({ speakerId: 's1' }), res);
+  await createDeleteSpeakerHandler(adminDeps(db))(adminReq({ speakerId: 's1', expected: { updatedAt: null } }), res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.mode, 'hard');
   const logs = db.ids('admin_logs').map((id) => db.read('admin_logs', id));
@@ -399,7 +407,7 @@ test('a successful delete writes an admin_logs audit row', async () => {
 test('a soft delete is audited under its own action name', async () => {
   const db = makeSpeakersDb(baseWorld());
   const res = fakeRes();
-  await createDeleteSpeakerHandler(adminDeps(db))(adminReq({ speakerId: 's1', soft: true }), res);
+  await createDeleteSpeakerHandler(adminDeps(db))(adminReq({ speakerId: 's1', soft: true, expected: { updatedAt: null } }), res);
   assert.equal(res.statusCode, 200);
   const logs = db.ids('admin_logs').map((id) => db.read('admin_logs', id));
   assert.equal(logs[0].action, 'softDeleteSpeaker');

@@ -6,9 +6,12 @@ const assert = require('node:assert/strict');
 const {
   validateUpdateDoc,
   createSaveUpdateHandler,
-  createDeleteUpdateHandler,
+  createDeleteUpdateHandler: createDeleteUpdate,
   internals,
 } = require('./updates.cjs');
+const { withShownRecord } = require('./shownRecordFake.cjs');
+
+const createDeleteUpdateHandler = withShownRecord(createDeleteUpdate, (body) => ['cmsUpdates', body.id]);
 const { makeFakeDb } = require('./firestoreFake.cjs');
 const realStore = require('./store.cjs');
 

@@ -899,19 +899,20 @@ function PageEditor({ mode, block, onCreated }) {
     }
   }
 
-  async function remove() {
+  async function remove(expected) {
     setBusy('delete');
     setError(null);
     setErrorTitle(undefined);
     try {
-      const deleted = await call('cmsDeletePage', { id: page.id });
+      const deleted = await call('cmsDeletePage', { id: page.id, expected });
       localDraft.discard();
       reportDeleted({ ...deleted, collection: 'cmsPages', docId: page.id, editorPath: `/admin/pages/${encodeURIComponent(page.id)}` }, '/admin/pages');
     } catch (err) {
       setErrorTitle('The page could not be deleted');
       setError({
         ...describeContentError(err, { fallback: 'Keep this page open and contact support for help.' }),
-        code: err?.code,
+        // Offers Load newer version, as a refused save does.
+        code: err?.code === 'stale-confirmation' ? 'page-revision-conflict' : err?.code,
       });
       setBusy(null);
     }
@@ -1596,6 +1597,8 @@ function PageEditor({ mode, block, onCreated }) {
                 page.path || 'its path'
               } stops resolving on the public site. The content blocks inside it are not deleted.`}
               permanence={<RecordRecovery collection="cmsPages" docId={page.id} />}
+              // The form keeps the page it opened, so a delete names that edit.
+              seen={{ edit: expectedRevision, live: storedRow?.live?.revision ?? null }}
               onConfirm={remove}
             />
           )

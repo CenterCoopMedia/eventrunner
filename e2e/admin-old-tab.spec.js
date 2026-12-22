@@ -83,4 +83,64 @@ test.describe.serial('a button pressed in an old tab', () => {
     await expect(page.getByText('The site is open. Visitors now see the full site.').first()).toBeVisible();
     expect((await launch.ref.get()).data().comingSoon).toBe(false);
   });
+
+  test('does not delete a page that someone edited, and offers the newer version', async ({ page }) => {
+    const id = 'old-tab-page';
+    const live = adminDb().doc(`cmsPages/${id}`);
+    const draft = adminDb().doc(`cmsPages_drafts/${id}`);
+    const stored = { id, label: 'Scholarships', path: id, visible: true, systemPage: false, order: 900, sections: [] };
+    try {
+      await live.set({ ...stored, revision: 1, publishedAt: new Date() });
+      await draft.set({ ...stored, status: 'clean', basedOnRevision: 1, draftRevision: 'opened', updatedAt: new Date(), updatedBy: ADMIN_EMAIL });
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await signIn(page, ADMIN_EMAIL);
+      await page.goto(`/admin/pages/${id}`);
+      await endTour(page);
+      await page.getByRole('button', { name: 'Delete this page' }).click();
+      const question = page.getByRole('region', { name: 'Delete Scholarships' });
+      await expect(question).toBeVisible();
+      await draft.update({ label: 'Travel grants', status: 'dirty', draftRevision: 'newer', updatedAt: new Date(), updatedBy: 'second@example.test' });
+
+      await question.getByRole('button', { name: 'Delete this page' }).click();
+      const refusal = page.getByText(`${STALE} “Travel grants” is published now, last saved by second@example.test. Check it, then try again.`);
+      await expect(refusal).toBeVisible();
+      expect((await live.get()).exists).toBe(true);
+      await pictures(page, 'page', refusal);
+
+      await page.getByRole('button', { name: 'Load newer version' }).click();
+      await expect(page.getByLabel('Navigation label', { exact: true })).toHaveValue('Travel grants');
+      await page.getByRole('region', { name: 'Delete Travel grants' }).getByRole('button', { name: 'Delete this page' }).click();
+      await expect.poll(async () => (await live.get()).exists).toBe(false);
+    } finally {
+      await live.delete();
+      await draft.delete();
+    }
+  });
+
+  test('does not delete a speaker who was published while the question was open', async ({ page }) => {
+    const speaker = adminDb().doc('speakers/old-tab-speaker');
+    try {
+      await speaker.set({
+        firstName: 'Rae', lastName: 'Example', slug: 'old-tab-speaker', status: 'draft', uid: null, updatedAt: new Date(), updatedBy: ADMIN_EMAIL,
+      });
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await signIn(page, ADMIN_EMAIL);
+      await page.goto('/admin/speakers/old-tab-speaker');
+      await endTour(page);
+      await page.getByRole('button', { name: 'Delete this speaker' }).click();
+      const question = page.getByRole('region', { name: /^Delete/ });
+      await speaker.update({ status: 'approved', updatedAt: new Date(), updatedBy: 'second@example.test' });
+      await question.getByRole('button', { name: 'Delete this speaker' }).click();
+      const refusal = page.getByText(`${STALE} Rae Example is published now, last saved by second@example.test. Check the record, then try again.`);
+      await expect(refusal).toBeVisible();
+      expect((await speaker.get()).exists).toBe(true);
+      await pictures(page, 'speaker', refusal);
+
+      // The person has read what is stored now, so the next press is about that.
+      await question.getByRole('button', { name: 'Delete this speaker' }).click();
+      await expect.poll(async () => (await speaker.get()).exists).toBe(false);
+    } finally {
+      await speaker.delete();
+    }
+  });
 });

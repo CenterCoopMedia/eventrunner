@@ -43,6 +43,7 @@ import {
   AdminLoadingState,
 } from '../components/adminChrome.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
+import { recordSeen } from '../recordSeen.js';
 
 const COLLECTION = 'cmsTimeline';
 const TIMELINE_LIST = '/admin/timeline';
@@ -263,12 +264,12 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
     }
   }
 
-  async function remove() {
+  async function remove(expected) {
     setAction('delete');
     setError(null);
     setErrorTitle(undefined);
     try {
-      const deleted = await call('cmsDeleteContent', { collection: COLLECTION, docId });
+      const deleted = await call('cmsDeleteContent', { collection: COLLECTION, docId, expected });
       if (!isCurrentRecord()) return;
       reportDeleted({ ...deleted, collection: COLLECTION, docId, editorPath: `${TIMELINE_LIST}/${encodeURIComponent(docId)}` }, TIMELINE_LIST);
     } catch (err) {
@@ -432,6 +433,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
               disabled={saving}
               consequence="The live entry and its draft are removed together. Its version history stays."
               permanence={<RecordRecovery collection="cmsTimeline" docId={docId} />}
+              seen={recordSeen(row)}
               onConfirm={remove}
             />
           </section>

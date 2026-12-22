@@ -6,11 +6,14 @@ const assert = require('node:assert/strict');
 const {
   validatePageDoc,
   createSavePageHandler,
-  createDeletePageHandler,
+  createDeletePageHandler: createDeletePage,
   PAGE_LAYOUT_VALUES,
   SECTION_SLOTS,
   SECTION_LAYOUTS,
 } = require('./pages.cjs');
+const { withShownRecord } = require('./shownRecordFake.cjs');
+
+const createDeletePageHandler = withShownRecord(createDeletePage, (body) => ['cmsPages', body.id]);
 const { PAGE_TEMPLATES, PAGE_TEMPLATE_IDS } = require('shared/pageTemplates');
 const { makeFakeDb } = require('./firestoreFake.cjs');
 const { writeDraft } = require('./store.cjs');
@@ -879,10 +882,10 @@ test('cmsDeletePage deletes both revisions of a non-system page and logs', async
   const res = fakeRes();
   await createDeletePageHandler(d)(adminReq({ id: 'extra' }), res);
   assert.equal(res.statusCode, 200);
-  const { tx, expectedVersion, ...target } = d.store.deletes[0];
+  const { tx, verify, ...target } = d.store.deletes[0];
   assert.deepEqual(target, { db, collection: 'cmsPages', docId: 'extra' });
   assert.equal(typeof tx.get, 'function');
-  assert.equal(expectedVersion, undefined);
+  assert.equal(typeof verify, 'function');
   assert.equal(d.store.logs[0].action, 'cmsDeletePage');
   assert.equal(d.store.logs[0].docPath, 'cmsPages/extra');
 });

@@ -78,7 +78,7 @@ import {
 } from '../components/formControls.jsx';
 import { activeQuestions } from 'shared/registrationForm';
 import { AttendeeAnswers, RegistrationSummary } from '../components/RegistrationAnswers.jsx';
-import AttendeeRecordPanel, { ENTITLEMENT_LOST_NOTE, attendeeName, refusedBeforeDelete } from '../components/AttendeeRecordPanel.jsx';
+import AttendeeRecordPanel, { ENTITLEMENT_LOST_NOTE, attendeeName, refusedBeforeDelete, seenStatus } from '../components/AttendeeRecordPanel.jsx';
 import AdminPageHeader, {
   AdminEmptyState,
   AdminLoadingState,
@@ -315,7 +315,7 @@ export default function AdminAttendees() {
   async function act(endpoint, row) {
     setBusyUid(row.id);
     try {
-      const result = await call(endpoint, { uid: row.id, expected: { registrationStatus: row.registrationStatus ?? null, approvalSource: row.approvalSource ?? null } });
+      const result = await call(endpoint, { uid: row.id, expected: seenStatus(row) });
       showToast(
         result?.changed === false
           ? 'That account was already in this state.'
@@ -367,13 +367,14 @@ export default function AdminAttendees() {
     setDeleteResult({ tone: 'ok', message: `Deleted the account for ${name}.` });
   }
 
-  function deleteUnfinished({ uid, name, error }) {
+  function deleteUnfinished({ uid, name, expected, error }) {
     setOpenUid(null);
     setRowDeleteError(null);
     setDeleteResult({
       tone: 'incomplete',
       uid,
       name,
+      expected,
       // The server's own words when it says what happened; otherwise the
       // call's own failure, with what it may mean.
       message: error?.code === 'delete-incomplete'
@@ -386,25 +387,25 @@ export default function AdminAttendees() {
     setRowDeleteError((current) => (current?.uid === uid ? null : current));
   }
 
-  function deleteFailed({ uid, name, error }) {
+  function deleteFailed({ uid, name, expected, error }) {
     const stillListed = (rowsRef.current ?? []).some((listed) => listed.id === uid);
     if (refusedBeforeDelete(error) && stillListed) {
       setOpenUid(uid);
       setRowDeleteError({ uid, error });
       return;
     }
-    deleteUnfinished({ uid, name, error });
+    deleteUnfinished({ uid, name, expected, error });
   }
 
   async function retryDelete() {
     if (deleteResult?.tone !== 'incomplete' || retrying) return;
-    const { uid, name } = deleteResult;
+    const { uid, name, expected } = deleteResult;
     setRetrying(true);
     try {
-      await call('deleteAttendee', { uid });
+      await call('deleteAttendee', { uid, expected });
       deleted({ name });
     } catch (err) {
-      deleteUnfinished({ uid, name, error: err });
+      deleteUnfinished({ uid, name, expected, error: err });
     } finally {
       setRetrying(false);
     }

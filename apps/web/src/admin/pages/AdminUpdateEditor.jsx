@@ -56,6 +56,7 @@ import {
   AdminEmptyState,
   AdminLoadingState,
 } from '../components/adminChrome.jsx';
+import { recordSeen } from '../recordSeen.js';
 
 /** A server field name → the form field it marks. */
 const SERVER_FIELD = Object.freeze({ title: 'title', body: 'body', publishAt: 'date', category: 'category' });
@@ -274,12 +275,12 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     }
   }
 
-  async function remove() {
+  async function remove(expected) {
     setAction('delete');
     setError(null);
     setErrorTitle(undefined);
     try {
-      const deleted = await call('cmsDeleteUpdate', { id: updateId });
+      const deleted = await call('cmsDeleteUpdate', { id: updateId, expected });
       if (!isCurrentRecord()) return;
       reportDeleted({ ...deleted, collection: 'cmsUpdates', docId: updateId, editorPath: `${UPDATES_ROOT}/${encodeURIComponent(updateId)}` }, UPDATES_ROOT);
     } catch (err) {
@@ -464,6 +465,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
               disabled={saving}
               consequence="The live update and its draft are removed together. Its version history stays."
               permanence={<RecordRecovery collection="cmsUpdates" docId={id} />}
+              seen={recordSeen(row)}
               onConfirm={remove}
             />
           </section>

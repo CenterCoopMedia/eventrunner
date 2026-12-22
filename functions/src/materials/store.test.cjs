@@ -223,6 +223,15 @@ function fakeErrorRes() {
 
 // --------------------------------------------------------- addSessionMaterialLink
 
+/** A delete from a screen that shows the material as it is stored now. */
+async function removeMaterial({ db, materialId, ...rest }) {
+  const stored = (await db.collection('session_materials').doc(materialId).get()).data();
+  const seen = stored && {
+    filename: stored.filename ?? '', url: stored.type === 'link' ? stored.url : null, reviewStatus: stored.reviewStatus ?? null,
+  };
+  return deleteSessionMaterial({ db, materialId, seen, ...rest });
+}
+
 test('addSessionMaterialLink: admin can add a link and materialCount increments in the same write', async () => {
   const db = fakeDb(seedSession('s1'));
   const { id, material } = await addSessionMaterialLink({
@@ -874,7 +883,7 @@ test('an admin create, update, and delete each write one audit row with no file 
     filename: 'deck.pdf', actor: ADMIN, now,
   });
   await updateSessionMaterial({ db, materialId: linkId, patch: { filename: 'Deck' }, actor: ADMIN, now });
-  await deleteSessionMaterial({ db, materialId: fileId, actor: ADMIN, now });
+  await removeMaterial({ db, materialId: fileId, actor: ADMIN, now });
 
   const row = (action, materialId) => ({
     action,
@@ -902,7 +911,7 @@ test('a speaker\'s own create, update, and delete write no audit row', async () 
     filename: 'deck.pdf', actor: speaker('spk-1'), now,
   });
   await updateSessionMaterial({ db, materialId: id, patch: { filename: 'Deck 2' }, actor: speaker('spk-1'), now });
-  await deleteSessionMaterial({ db, materialId: id, actor: speaker('spk-1'), now });
+  await removeMaterial({ db, materialId: id, actor: speaker('spk-1'), now });
   assert.deepEqual(adminLogs(db), []);
 });
 
@@ -912,7 +921,7 @@ test('a refused admin write, or a delete of nothing, leaves no audit row', async
     addSessionMaterialLink({ db, sessionId: 'nope', url: 'https://example.org', label: 'x', actor: ADMIN, now }),
     SessionNotFoundError,
   );
-  assert.deepEqual(await deleteSessionMaterial({ db, materialId: 'nope', actor: ADMIN, now }), { sessionId: null });
+  assert.deepEqual(await removeMaterial({ db, materialId: 'nope', actor: ADMIN, now }), { sessionId: null });
   assert.deepEqual(adminLogs(db), []);
 });
 
@@ -1039,7 +1048,7 @@ test('deleteSessionMaterial: admin delete decrements materialCount in the same t
   const db = fakeDb(seedSession('s1'));
   const { id } = await addSessionMaterialLink({ db, sessionId: 's1', url: 'https://x.org', label: 'Deck', actor: ADMIN, now });
   assert.equal(db.docs.get('cmsSchedule/s1').materialCount, 1);
-  await deleteSessionMaterial({ db, materialId: id, actor: ADMIN });
+  await removeMaterial({ db, materialId: id, actor: ADMIN });
   assert.equal(db.docs.get('cmsSchedule/s1').materialCount, 0);
   assert.equal(db.docs.has(`session_materials/${id}`), false);
 });
@@ -1055,7 +1064,7 @@ test('deleteSessionMaterial: a repeated press and two presses at once each delet
     const { id } = await addSessionMaterialLink({ db, sessionId: 's1', url: 'https://x.org', label: 'Deck', actor: ADMIN, now });
     await addSessionMaterialLink({ db, sessionId: 's1', url: 'https://y.org', label: 'Notes', actor: ADMIN, now });
     const logsBefore = db.ids('admin_logs').length;
-    const press = () => deleteSessionMaterial({ db, materialId: id, actor: ADMIN, now });
+    const press = () => removeMaterial({ db, materialId: id, actor: ADMIN, now });
     const results = together ? await Promise.all([press(), press()]) : [await press(), await press()];
     assert.deepEqual(results.map((result) => result.sessionId).sort(), [null, 's1'], `together=${together}`);
     assert.equal(db.read('cmsSchedule', 's1').materialCount, 1, `together=${together}`);
@@ -1067,7 +1076,7 @@ test('deleteSessionMaterial: materialCount never goes negative', async () => {
   const db = fakeDb(seedSession('s1', { materialCount: 0 }));
   const { id } = await addSessionMaterialLink({ db, sessionId: 's1', url: 'https://x.org', label: 'Deck', actor: ADMIN, now });
   db.docs.set('cmsSchedule/s1', { ...db.docs.get('cmsSchedule/s1'), materialCount: 0 });
-  await deleteSessionMaterial({ db, materialId: id, actor: ADMIN });
+  await removeMaterial({ db, materialId: id, actor: ADMIN });
   assert.equal(db.docs.get('cmsSchedule/s1').materialCount, 0);
 });
 
@@ -1077,7 +1086,7 @@ test('deleteSessionMaterial: the submitting speaker may withdraw their own mater
     db, sessionId: 's1', url: 'https://x.org', label: 'Deck', actor: speaker('spk-1'), now,
   });
   db.docs.set(`session_materials/${id}`, { ...db.docs.get(`session_materials/${id}`), reviewStatus: 'approved' });
-  await deleteSessionMaterial({ db, materialId: id, actor: speaker('spk-1') });
+  await removeMaterial({ db, materialId: id, actor: speaker('spk-1') });
   assert.equal(db.docs.has(`session_materials/${id}`), false);
 });
 
@@ -1087,14 +1096,14 @@ test('deleteSessionMaterial: a non-owning speaker cannot delete', async () => {
     db, sessionId: 's1', url: 'https://x.org', label: 'Deck', actor: speaker('spk-1'), now,
   });
   await assert.rejects(
-    deleteSessionMaterial({ db, materialId: id, actor: speaker('spk-2') }),
+    removeMaterial({ db, materialId: id, actor: speaker('spk-2') }),
     NotAuthorizedError,
   );
 });
 
 test('deleteSessionMaterial: an unknown material is already gone, so it succeeds', async () => {
   const db = fakeDb();
-  assert.deepEqual(await deleteSessionMaterial({ db, materialId: 'nope', actor: ADMIN }), { sessionId: null });
+  assert.deepEqual(await removeMaterial({ db, materialId: 'nope', actor: ADMIN }), { sessionId: null });
 });
 
 // --------------------------------------------------- unsafe URL rejection (P1)

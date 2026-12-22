@@ -32,6 +32,7 @@ import {
   CheckboxField, DestructiveConfirm, FieldError, Notice, SelectField, ServerErrorSummary, TextAreaField, TextField, secondaryButtonClass,
 } from '../components/formControls.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
+import { recordSeen } from '../recordSeen.js';
 
 const RichTextEditor = lazy(() => import('../components/RichTextEditor.jsx'));
 
@@ -255,12 +256,12 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     }
   }
 
-  async function remove() {
+  async function remove(expected) {
     setAction('delete');
     setError(null);
     setErrorTitle(undefined);
     try {
-      const deleted = await call('cmsDeleteContent', { collection: COLLECTION, docId });
+      const deleted = await call('cmsDeleteContent', { collection: COLLECTION, docId, expected });
       if (!isCurrentRecord()) return;
       reportDeleted({ ...deleted, collection: COLLECTION, docId, editorPath: `${LIST}/${docId}` }, LIST);
     } catch (err) {
@@ -377,7 +378,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
           <DestructiveConfirm trigger="Delete this event" triggerIcon="delete" title={`Delete ${form.title.trim() || 'Untitled event'}`}
             confirmLabel="Delete this event" busyLabel="Deleting the event…" busy={action === 'delete'} disabled={saving}
             consequence="The live event and its draft are removed together. Its version history stays."
-            permanence={<RecordRecovery collection={COLLECTION} docId={docId} />} onConfirm={remove} />
+            permanence={<RecordRecovery collection={COLLECTION} docId={docId} />} seen={recordSeen(row)} onConfirm={remove} />
         </section>
       ) : null}
       {emailDialog}

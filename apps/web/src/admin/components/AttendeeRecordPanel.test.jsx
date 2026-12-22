@@ -137,7 +137,7 @@ describe('AttendeeRecordPanel', () => {
     expect(screen.getByRole('button', { name: 'Deleting the attendee…' })).toBeDisabled();
     await flush();
 
-    expect(callMock).toHaveBeenCalledWith('deleteAttendee', { uid: 'uid-ada' });
+    expect(callMock).toHaveBeenCalledWith('deleteAttendee', { uid: 'uid-ada', expected: { registrationStatus: 'approved', approvalSource: null } });
     expect(onDeleted).toHaveBeenCalledWith({ uid: 'uid-ada', name: 'Ada Quill' });
   });
 
@@ -158,7 +158,7 @@ describe('AttendeeRecordPanel', () => {
       await flush();
 
       expect(onDeleteStart).toHaveBeenCalledWith('uid-ada');
-      expect(onDeleteFailed).toHaveBeenCalledWith({ uid: 'uid-ada', name: 'Ada Quill', error });
+      expect(onDeleteFailed).toHaveBeenCalledWith({ uid: 'uid-ada', name: 'Ada Quill', expected: { registrationStatus: 'approved', approvalSource: null }, error });
       unmount();
     }
   });

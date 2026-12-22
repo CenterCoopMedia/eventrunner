@@ -374,6 +374,7 @@ module.exports = {
   applyRevokeUser,
   createApproveUserHandler,
   createRevokeUserHandler,
+  requireSeenStatus,
   get handlers() {
     return buildHandlers();
   },

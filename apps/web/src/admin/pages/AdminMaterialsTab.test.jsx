@@ -324,7 +324,9 @@ describe('AdminMaterialsTab: selection and the archive', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete this material' }));
 
     await waitFor(() => expect(screen.queryByText('Slides.pdf', { selector: 'td [data-material-name]' })).toBeNull());
-    expect(callsTo('deleteSessionMaterial')[0].body).toEqual({ materialId: 'm1' });
+    expect(callsTo('deleteSessionMaterial')[0].body).toEqual({
+      materialId: 'm1', expected: { filename: 'Slides.pdf', url: null, reviewStatus: 'pending' },
+    });
     expect(countLine()).toHaveTextContent('1 selected');
   });
 

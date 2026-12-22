@@ -459,7 +459,7 @@ describe('speaker editor', () => {
     const deletes = api.mock.calls.filter(([url]) => String(url).endsWith('/deleteSpeaker'));
     expect(deletes).toHaveLength(1);
     expect(urlOf(0)).toMatch(/deleteSpeaker$/);
-    expect(bodyOf(0)).toEqual({ speakerId: 'rae-okonkwo', soft: false });
+    expect(bodyOf(0)).toEqual({ speakerId: 'rae-okonkwo', soft: false, expected: { updatedAt: null } });
   });
 
   it('offers the soft delete only after the server refuses the full unlink', async () => {
@@ -491,7 +491,7 @@ describe('speaker editor', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Speakers' })).toBeInTheDocument();
     const deletes = api.mock.calls.filter(([url]) => String(url).endsWith('/deleteSpeaker'));
     expect(deletes).toHaveLength(2);
-    expect(JSON.parse(deletes[1][1].body)).toEqual({ speakerId: 'rae-okonkwo', soft: true });
+    expect(JSON.parse(deletes[1][1].body)).toEqual({ speakerId: 'rae-okonkwo', soft: true, expected: { updatedAt: null } });
   });
 
   // `navigate('..')` resolves against the route tree, and the editor's route

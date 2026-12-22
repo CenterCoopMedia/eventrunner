@@ -669,7 +669,7 @@ describe('AdminAttendees record and delete', () => {
     await pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
 
     await deleteFromPanel();
-    expect(callMock).toHaveBeenCalledWith('deleteAttendee', { uid: 'uid-ada' });
+    expect(callMock).toHaveBeenCalledWith('deleteAttendee', { uid: 'uid-ada', expected: { registrationStatus: 'pending', approvalSource: null } });
 
     // The listener drops the row.
     await pushRows([row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
@@ -698,7 +698,7 @@ describe('AdminAttendees record and delete', () => {
     callMock.mockRejectedValueOnce(incompleteError());
     fireEvent.click(retry);
     await act(async () => { await Promise.resolve(); });
-    expect(callMock).toHaveBeenLastCalledWith('deleteAttendee', { uid: 'uid-ada' });
+    expect(callMock).toHaveBeenLastCalledWith('deleteAttendee', { uid: 'uid-ada', expected: { registrationStatus: 'pending', approvalSource: null } });
     expect(screen.getByRole('button', { name: 'Try the delete again' })).toBeInTheDocument();
 
     // A retry that succeeds replaces it with the stated result.
@@ -748,7 +748,7 @@ describe('AdminAttendees record and delete', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Try the delete again' }));
       await act(async () => { await Promise.resolve(); });
 
-      expect(callMock).toHaveBeenLastCalledWith('deleteAttendee', { uid: 'uid-ada' });
+      expect(callMock).toHaveBeenLastCalledWith('deleteAttendee', { uid: 'uid-ada', expected: { registrationStatus: 'pending', approvalSource: null } });
       expect(screen.getByText('Deleted the account for Ada Lovelace.')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Try the delete again' })).toBeNull();
     });

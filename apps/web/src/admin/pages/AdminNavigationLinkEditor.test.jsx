@@ -7,6 +7,7 @@ import { DeletionUndoProvider, DeletedRecordResult } from '../deletionUndo.jsx';
 const { call } = vi.hoisted(() => ({ call: vi.fn().mockResolvedValue({ status: 'dirty' }) }));
 const MAP_LINK = { id: 'map', label: 'Map', url: '/travel', order: 4, visible: true };
 let mapLink;
+let mapRevision;
 vi.mock('../adminApi.js', () => ({ useAdminApi: () => call }));
 vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 /** The list's rows, as AdminPagesList hands them to the panel. */
@@ -14,7 +15,7 @@ const pagesNow = () => ({
   ready: true, loading: false,
   rows: [
     { id: 'travel', current: { id: 'travel', label: 'Travel', path: '/travel', order: 5, visible: true } },
-    { id: 'map', current: mapLink, state: { id: 'live', label: 'Live' } },
+    { id: 'map', current: mapLink, live: { ...mapLink, revision: mapRevision }, draft: null, state: { id: 'live', label: 'Live' } },
   ],
 });
 function Panel() {
@@ -24,6 +25,7 @@ function Panel() {
 beforeEach(() => {
   call.mockClear();
   mapLink = MAP_LINK;
+  mapRevision = 3;
 });
 
 function renderEditor(id) {
@@ -117,8 +119,29 @@ it('removes a saved navigation link through the Pages recovery flow', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Delete this link' }));
   const confirm = await screen.findByRole('region', { name: 'Delete Map' });
   fireEvent.click(within(confirm).getByRole('button', { name: 'Delete this link' }));
-  await waitFor(() => expect(call).toHaveBeenCalledWith('cmsDeletePage', { id: 'map' }));
+  await waitFor(() => expect(call).toHaveBeenCalledWith('cmsDeletePage', { id: 'map', expected: { edit: 'live:3', live: 3 } }));
   expect(await screen.findByText('Navigation link deleted.')).toBeVisible();
+});
+
+it('names the link it opened in a delete, and the stored one after a refusal', async () => {
+  const update = renderEditor('map');
+  mapRevision = 4;
+  update();
+  const message = 'Someone changed this since you opened it, so nothing was changed. “Map” is published now. Check it, then try again.';
+  const refuse = Object.assign(new Error(message), { status: 409, code: 'stale-confirmation' });
+  call.mockImplementation((name) => (name === 'cmsDeletePage' ? Promise.reject(refuse) : Promise.resolve({ entries: [] })));
+  const press = async () => {
+    const confirm = screen.queryByRole('region', { name: 'Delete Map' });
+    if (!confirm) fireEvent.click(screen.getByRole('button', { name: 'Delete this link' }));
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Delete Map' })).getByRole('button', { name: 'Delete this link' }));
+  };
+  const sent = () => call.mock.calls.filter(([name]) => name === 'cmsDeletePage').map(([, body]) => body.expected);
+  await press();
+  expect(await screen.findByText(message)).toBeInTheDocument();
+  expect(sent()).toEqual([{ edit: 'live:3', live: 3 }]);
+  await press();
+  await waitFor(() => expect(sent()[1]).toEqual({ edit: 'live:4', live: 4 }));
+  call.mockReset().mockResolvedValue({ status: 'dirty' });
 });
 
 it('asks before closing with unsaved words, and closes at once when there are none', async () => {

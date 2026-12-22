@@ -41,7 +41,8 @@
 
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
-const { logAdminAction, isValidDocId } = require('../cms/store.cjs');
+const { ConfirmationConflict, requireSeen } = require('../core/confirmation.cjs');
+const { logAdminAction, isValidDocId, draftStamp } = require('../cms/store.cjs');
 const { SPEAKER_INVITES, invalidateInviteInTx } = require('./inviteTokens.cjs');
 
 const SPEAKERS = 'speakers';
@@ -114,8 +115,17 @@ async function readReferencingSessions({ tx, db, collection, speakerId }) {
   }));
 }
 
+const STATUS_NOW = { draft: 'a draft', invited: 'invited', accepted: 'accepted', approved: 'published', removed: 'removed' };
+
+function speakerNow(speaker) {
+  const name = [speaker.firstName, speaker.lastName].filter(Boolean).join(' ') || 'This speaker';
+  const by = typeof speaker.updatedBy === 'string' && speaker.updatedBy.includes('@') ? `, last saved by ${speaker.updatedBy}` : '';
+  return `${name} is ${STATUS_NOW[speaker.status] ?? 'on the speaker list'} now${by}. Check the record, then try again.`;
+}
+
 /**
- * Delete a speaker, or soft-delete them.
+ * Delete a speaker, or soft-delete them. `seen` holds the `updatedAt` of the
+ * record the person's screen showed, in milliseconds (#2265).
  *
  * The unlink writes each session's filtered `speakerIds` array rather than
  * an `arrayRemove` sentinel: the array was read inside this same
@@ -124,14 +134,14 @@ async function readReferencingSessions({ tx, db, collection, speakerId }) {
  * firebase-admin import (house rule — the injected db is the only Firestore
  * seam).
  *
- * @param {{ db: object, speakerId: unknown, soft?: boolean,
+ * @param {{ db: object, speakerId: unknown, soft?: boolean, seen?: { updatedAt: number|null },
  *           actor: { uid: string, email: string }, now?: () => number }} args
  * @returns {Promise<{ ok: true, mode: 'hard'|'soft', speakerId: string,
  *                     unlinkedSessions: string[], unlinkedDrafts: string[],
  *                     clearedUid: string|null, already?: true } |
  *                    { ok: false, status: number, code: string, message: string }>}
  */
-async function applyDeleteSpeaker({ db, speakerId, soft = false, actor, now = Date.now }) {
+async function applyDeleteSpeaker({ db, speakerId, soft = false, seen, actor, now = Date.now }) {
   if (!isValidDocId(speakerId)) {
     return { ok: false, status: 400, code: 'bad-request', message: 'speakerId: required' };
   }
@@ -150,6 +160,7 @@ async function applyDeleteSpeaker({ db, speakerId, soft = false, actor, now = Da
       if (!speakerSnap.exists) return nothingDone;
       const speaker = speakerSnap.data();
       if (soft && speaker.status === 'removed') return nothingDone;
+      requireSeen({ seen, current: { updatedAt: draftStamp(speaker) }, now: () => speakerNow(speaker) });
 
       if (soft) {
         // The soft delete deliberately does NOT touch sessions: the whole
@@ -385,10 +396,12 @@ function createDeleteSpeakerHandler({ db, auth, getConfig, now = Date.now, log =
         db,
         speakerId: req.body?.speakerId,
         soft: soft === true,
+        seen: req.body?.expected,
         actor,
         now,
       });
     } catch (err) {
+      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('deleteSpeaker failed', err);
       return internal(res, 'The speaker could not be deleted. Keep this page open and contact support for help.');
     }

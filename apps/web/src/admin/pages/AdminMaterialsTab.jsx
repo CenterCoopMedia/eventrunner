@@ -351,11 +351,12 @@ export default function AdminMaterialsTab() {
       note(material.id, { busy: false });
     }
   }
+  const seen = ({ filename, url, reviewStatus }) => ({ filename, url, reviewStatus });
   const review = (material, reviewStatus) => change(material, 'setMaterialReviewStatus',
-    { reviewStatus, expected: { filename: material.filename, url: material.url, reviewStatus: material.reviewStatus } },
+    { reviewStatus, expected: seen(material) },
     (rows) => rows.map((row) => (row.id === material.id ? { ...row, reviewStatus } : row)),
     `Marked ${REVIEW_LABEL[reviewStatus].toLowerCase()}.`, 'The review status was not updated. Try again.');
-  const remove = (material) => change(material, 'deleteSessionMaterial', {},
+  const remove = (material) => change(material, 'deleteSessionMaterial', { expected: seen(material) },
     (rows) => rows.filter((row) => row.id !== material.id), 'Material deleted.', 'The material was not deleted. Try again.');
 
   async function download(material) {

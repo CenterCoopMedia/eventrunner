@@ -58,6 +58,11 @@ function reviewedMaterial({ type, url, filename, reviewStatus }) {
 
 const STATUS_WORDS = { pending: 'waiting for review', approved: 'approved', rejected: 'rejected' };
 
+/** Refuse a review or a delete made from a screen that showed another material (#2265). */
+function requireSeenMaterial(seen, stored) {
+  requireSeen({ seen, current: reviewedMaterial(stored), now: () => materialNow(stored) });
+}
+
 function materialNow(stored) {
   const { filename, url, reviewStatus } = reviewedMaterial(stored);
   const name = filename ? `“${filename}”` : 'The material';
@@ -82,7 +87,7 @@ async function setMaterialReviewStatus({ db, materialId, reviewStatus, seen, act
     if (!snap.exists) throw new MaterialNotFoundError(materialId);
     const stored = snap.data();
     if (stored.reviewStatus !== reviewStatus) {
-      requireSeen({ seen, current: reviewedMaterial(stored), now: () => materialNow(stored) });
+      requireSeenMaterial(seen, stored);
     }
     const next = { reviewStatus, updatedAt: new Date(now()) };
     tx.update(ref, next);
@@ -150,6 +155,7 @@ function buildHandlers() {
 
 module.exports = {
   setMaterialReviewStatus,
+  requireSeenMaterial,
   get handlers() {
     return buildHandlers();
   },

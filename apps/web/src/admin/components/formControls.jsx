@@ -652,7 +652,10 @@ export function Notice({ tone = 'info', message, children, report = false }) {
  * @param {string} props.confirmLabel the verb-first label that does the work
  * @param {string} props.consequence what is lost, in one plain sentence
  * @param {string} [props.permanence] said the same way every time it applies
- * @param {() => void} props.onConfirm
+ * @param {(seen: unknown) => void} props.onConfirm gets the `seen` this question is about
+ * @param {unknown} [props.seen] the version of the record on screen, for the server to compare (#2265).
+ *   The question keeps the one it opened with. A press that did not succeed told the person what is
+ *   stored now, so the next press is about the version on screen.
  * @param {boolean} [props.disabled]
  * @param {string} [props.busyLabel] shown while the call is in flight
  * @param {boolean} [props.busy]
@@ -666,6 +669,7 @@ export function DestructiveConfirm({
   consequence,
   permanence,
   onConfirm,
+  seen,
   disabled = false,
   busy = false,
   busyLabel,
@@ -679,6 +683,15 @@ export function DestructiveConfirm({
   const headingRef = useRef(null);
   const triggerRef = useRef(null);
   const wasOpen = useRef(false);
+  // The version the question opened with, until a press has been answered.
+  const asked = useRef({ seen });
+  useEffect(() => {
+    if (busy) asked.current = null;
+  }, [busy]);
+  const ask = () => {
+    asked.current = { seen };
+    setOpen(true);
+  };
   useEffect(() => {
     if (open) headingRef.current?.focus();
     else if (wasOpen.current) triggerRef.current?.focus();
@@ -693,7 +706,7 @@ export function DestructiveConfirm({
         icon={triggerIcon}
         className={`${dangerButtonClass} ${className}`}
         disabled={disabled}
-        onClick={() => setOpen(true)}
+        onClick={ask}
       />
     );
     return (
@@ -702,7 +715,7 @@ export function DestructiveConfirm({
         type="button"
         className={`${dangerButtonClass} ${className}`}
         disabled={disabled}
-        onClick={() => setOpen(true)}
+        onClick={ask}
       >
         {trigger}
       </button>
@@ -732,7 +745,7 @@ export function DestructiveConfirm({
           className={dangerButtonClass}
           disabled={busy || disabled}
           aria-busy={busy || undefined}
-          onClick={() => { if (!busy && !disabled) onConfirm(); }}
+          onClick={() => { if (!busy && !disabled) onConfirm((asked.current ?? { seen }).seen); }}
         >
           {busyLabel ? <BusyLabel busy={busy} pending={busyLabel}>{confirmLabel}</BusyLabel> : confirmLabel}
         </button>

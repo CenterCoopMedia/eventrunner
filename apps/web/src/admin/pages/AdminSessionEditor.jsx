@@ -62,6 +62,7 @@ import {
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
+import { recordSeen } from '../recordSeen.js';
 
 const EMPTY = {
   id: '',
@@ -593,12 +594,12 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     return typeof value === 'string' && value.trim() ? value : 'Empty';
   }
 
-  async function remove() {
+  async function remove(expected) {
     setAction('delete');
     setError(null);
     setErrorTitle(undefined);
     try {
-      const deleted = await call('cmsDeleteContent', { collection: 'cmsSchedule', docId: currentId });
+      const deleted = await call('cmsDeleteContent', { collection: 'cmsSchedule', docId: currentId, expected });
       if (!isCurrentRecord()) return;
       reportDeleted({ ...deleted, collection: 'cmsSchedule', docId: currentId, editorPath: sessionPath(currentId) }, SESSIONS_LIST);
     } catch (err) {
@@ -885,6 +886,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
               disabled={saving}
               consequence="The live session and its draft are removed. A session that others are part of cannot be deleted until they are moved."
               permanence={<RecordRecovery collection="cmsSchedule" docId={currentId} />}
+              seen={recordSeen(row)}
               onConfirm={remove}
             />
           </section>

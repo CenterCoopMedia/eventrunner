@@ -59,6 +59,7 @@ import {
   AdminEmptyState,
   AdminLoadingState,
 } from '../components/adminChrome.jsx';
+import { recordSeen } from '../recordSeen.js';
 
 const COLLECTION = 'cmsOrganizations';
 const ORGANIZATIONS_LIST = '/admin/organizations';
@@ -324,12 +325,12 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
     }
   }
 
-  async function remove() {
+  async function remove(expected) {
     setAction('delete');
     setError(null);
     setErrorTitle(undefined);
     try {
-      const deleted = await call('cmsDeleteContent', { collection: COLLECTION, docId });
+      const deleted = await call('cmsDeleteContent', { collection: COLLECTION, docId, expected });
       if (!isCurrentRecord()) return;
       reportDeleted({ ...deleted, collection: COLLECTION, docId, editorPath: `${ORGANIZATIONS_LIST}/${encodeURIComponent(docId)}` }, ORGANIZATIONS_LIST);
     } catch (err) {
@@ -539,6 +540,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
               disabled={saving}
               consequence="The live organization and its draft are removed. Its page address is free again. The logo stays in the media library. Its representatives lose access, and an edit waiting for review is removed."
               permanence={<RecordRecovery collection="cmsOrganizations" docId={docId} />}
+              seen={recordSeen(row)}
               onConfirm={remove}
             />
           </section>
