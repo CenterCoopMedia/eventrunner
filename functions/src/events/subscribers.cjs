@@ -52,7 +52,7 @@ const {
 } = require('../announcements/suppression.cjs');
 const { internals: { csvFile, isoOf } } = require('./signupList.cjs');
 const { internals: { readWindow } } = require('./signup.cjs');
-const { frameTokens } = require('./eventEmail.cjs');
+const { organizerFrame } = require('./eventEmail.cjs');
 
 // Below a reserved address, so no page that a client made can be there.
 const CONFIRM_PATH = '/tickets/confirm-emails';
@@ -119,7 +119,7 @@ async function sendConfirmation({ sendEmail, config, log }, { id, token, email, 
     }
     const rendered = renderAttendeeTemplate({
       template: getDefaultTemplate(TEMPLATE_ID), override: null, config, language, now: () => new Date(nowMs),
-      tokenValues: { ...await frameTokens(config, { title: organizerName(config) }), confirm_url: `${url}?${new URLSearchParams({ r: id, t: token })}` },
+      tokenValues: { ...organizerFrame(config), confirm_url: `${url}?${new URLSearchParams({ r: id, t: token })}` },
     });
     const sent = await sendEmail({
       to: email,

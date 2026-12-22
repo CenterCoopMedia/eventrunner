@@ -220,8 +220,11 @@ async function seed(db, { people = PEOPLE, event = {} } = {}) {
 
 function makeConfig(db, providers = { email: { provider: 'console', messageStream: null } }, publicUrl = SITE) {
   return async () => {
-    const event = (await db.collection('config').doc('event').get()).data();
+    const read = async (id) => (await db.collection('config').doc(id).get()).data();
+    const event = await read('event');
     return {
+      features: await read('features') ?? {},
+      organizer: await read('organizer') ?? null,
       event: {
         ...event,
         name: 'Example Event',
@@ -616,6 +619,31 @@ for (const backend of backends) {
     assert.equal(preview.body.suppressedCount, 1);
     assert.equal(preview.body.spanish.recipientCount, 1);
     assert.deepEqual(h.mail.map(({ to }) => to).sort(), ['ada@example.org', 'lu@example.org', 'owner@example.org']);
+  });
+
+  t('an email to the event list is from the organizer, not from the conference of the site', async () => {
+    const event = { days: [{ date: '2027-03-15' }, { date: '2027-03-16' }], venue: { name: 'Community Hall' } };
+    const conference = /Example Event|March 15|Community Hall/;
+    const h = await harness({ backend, seedOptions: { event } });
+    await h.db.collection('config').doc('organizer').set({ name: 'Press Club' });
+    const before = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
+    assert.match(before.body.html, conference);
+    assert.equal(before.body.from, 'Example Event <events@example.org>');
+
+    await h.db.collection('config').doc('features').set(LIST_ON);
+    await joinList(h, 'ada@example.org');
+    const { preview } = await previewAndSend(h, { audience: 'subscribers' });
+    await call(h.testSend, { body: { draft: DRAFT } });
+    assert.equal(preview.body.from, 'Press Club <events@example.org>');
+    assert.equal(h.mail.length, 2);
+    for (const mail of h.mail) {
+      assert.deepEqual(mail.from, { email: 'events@example.org', name: 'Press Club' });
+      for (const body of [mail.html, mail.text]) {
+        assert.match(body, /Press Club/);
+        assert.match(body, /1 Example Street/);
+        assert.doesNotMatch(body, conference);
+      }
+    }
   });
 
   t('the event email list is an audience only while small events and event emails are both on', async () => {

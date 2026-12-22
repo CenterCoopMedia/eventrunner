@@ -41,6 +41,8 @@ const { renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
 const announcementTemplate = require('../email/templates/announcement.email.cjs');
 const { safeUrlHref } = require('shared/urlSafety');
 const { hasMailingAddress } = require('shared/email');
+const { organizerName } = require('shared/organizer');
+const { organizerFrame } = require('../events/eventEmail.cjs');
 const { testUnsubscribeUrl } = require('./suppression.cjs');
 
 const { escapeHtml } = renderInternals;
@@ -142,6 +144,9 @@ function messageHtml(message) {
     .join('\n');
 }
 
+/** With small events on, the only audience is the event email list, so the organizer writes, not a conference. */
+const fromOrganizer = (config) => config?.features?.events === true;
+
 /**
  * Render the draft once for a whole send. In app mode the bodies keep the
  * unsubscribe placeholder; personalize() puts each recipient's link in.
@@ -153,6 +158,7 @@ function renderAnnouncement({ config, draft, mode, now, language = 'en', english
   const rendered = renderAttendeeTemplate({
     template: announcementTemplate,
     tokenValues: {
+      ...(fromOrganizer(config) ? organizerFrame(config) : {}),
       announcement_subject: draft.subject,
       announcement_body: BODY_SLOT,
       cta_url: draft.link?.url || '',
@@ -218,12 +224,18 @@ function unsubscribeHeaders(url) {
   return { 'List-Unsubscribe': `<${url}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' };
 }
 
+/** The From address of every announcement: the site's sender, under the organizer's name where the organizer writes. */
+function announcementFrom(config) {
+  const { email, name } = config?.event?.sender || {};
+  return { email, name: fromOrganizer(config) ? organizerName(config) : name };
+}
+
 /** "Name <address>" for display, or the address alone. */
 function senderOf(config) {
-  const sender = config?.event?.sender || {};
+  const { email, name } = announcementFrom(config);
   return {
-    from: sender.email ? (sender.name ? `${sender.name} <${sender.email}>` : sender.email) : null,
-    replyTo: sender.replyTo || null,
+    from: email ? (name ? `${name} <${email}>` : email) : null,
+    replyTo: config?.event?.sender?.replyTo || null,
   };
 }
 
@@ -328,6 +340,7 @@ module.exports = {
   personalize,
   auditRedactFor,
   unsubscribeHeaders,
+  announcementFrom,
   senderOf,
   resolveChannel,
   unsubscribeNote,
