@@ -438,6 +438,31 @@ test('getMessageStream reads type, archive state, and unsubscribe handling with 
   assert.deepEqual(await provider.getMessageStream('missing'), { found: false, status: 404 });
 });
 
+test('removeSuppression frees an address on one stream, and never one with a spam complaint', async () => {
+  const row = (EmailAddress, SuppressionReason) => ({ EmailAddress, SuppressionReason, Origin: 'Recipient' });
+  const ask = async (...answers) => {
+    const fetchImpl = fakeFetch(answers.map((Suppressions) => fakeResponse({ jsonBody: { Suppressions } })));
+    const provider = createPostmarkProvider({ env: { EMAIL_PROVIDER_API_KEY: 'server-token' }, fetchImpl });
+    return { outcome: await provider.removeSuppression('news', 'a+b@example.org'), calls: fetchImpl.calls };
+  };
+  const manual = row('A+b@example.org', 'ManualSuppression');
+  const done = await ask([manual], [{ EmailAddress: 'a+b@example.org', Status: 'Deleted', Message: null }]);
+  assert.equal(done.outcome, 'removed');
+  assert.deepEqual(done.calls.map(({ url }) => url), [
+    'https://api.postmarkapp.com/message-streams/news/suppressions/dump?EmailAddress=a%2Bb%40example.org',
+    'https://api.postmarkapp.com/message-streams/news/suppressions/delete',
+  ]);
+  assert.deepEqual(done.calls[1].body, { Suppressions: [{ EmailAddress: 'a+b@example.org' }] });
+  for (const [found, outcome] of [[[row('a+b@example.org', 'SpamComplaint')], 'refused'], [[], 'none'], [[row('other@example.org', 'ManualSuppression')], 'none']]) {
+    const answer = await ask(found);
+    assert.deepEqual([answer.outcome, answer.calls.length], [outcome, 1], 'nothing is deleted');
+  }
+  assert.equal((await ask([manual], [{ EmailAddress: 'a+b@example.org', Status: 'Failed', Message: 'no' }])).outcome, 'refused');
+  await assert.rejects(ask([manual], []));
+  const down = createPostmarkProvider({ env: { EMAIL_PROVIDER_API_KEY: 't' }, fetchImpl: fakeFetch([fakeResponse({ status: 500, jsonBody: {} })]) });
+  await assert.rejects(down.removeSuppression('news', 'a@example.org'));
+});
+
 test('a batch with an attachment the provider cannot carry is refused before any claim', async () => {
   const db = fakeDb();
   const provider = { name: 'webhook', sendBatch: async () => { throw new Error('must not send'); } };

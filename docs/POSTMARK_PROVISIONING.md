@@ -105,9 +105,9 @@ or an unsubscribe on an announcement cannot hold back a sign-in code.
    Postmark-managed is the default; choose it for every client whose mail goes through Postmark.
    - **Postmark** (Postmark-managed, the default): Postmark adds an unsubscribe link at the end
      of every message and suppresses the address on this stream. The application adds no link of
-     its own. A staff restore on the Announcements page removes only the site's record:
-     reactivate the address on this stream's suppression list as well, or Postmark keeps
-     refusing it.
+     its own. A staff restore on the Announcements page, and a person who confirms again
+     for event emails, also take the address off this stream's suppression list. Postmark never
+     lets a spam complaint off that list.
    - **Custom**: The application adds a signed per-recipient link and the `List-Unsubscribe` and
      `List-Unsubscribe-Post` headers, and records the opt-out itself. Postmark adds nothing.
      Custom is for clients on another email provider, where the site must supply the link.
@@ -126,7 +126,9 @@ or an unsubscribe on an announcement cannot hold back a sign-in code.
    test announcement before staff turn them on.
 5. Register the delivery webhook on this stream too (section 5), with **SubscriptionChange** on as
    well, so a Postmark opt-out also becomes the application's suppression record and the next
-   recipient count leaves that address out.
+   recipient count leaves that address out. The same record takes a person off the event email
+   list. Without this trigger, a person who opts out stays on that list and in its file. The
+   provisioning script turns the trigger on; check it by hand on a stream that you made yourself.
 
 The webhook relay provider (`EVENT_EMAIL_PROVIDER=webhook`) has no batch or unsubscribe contract,
 so announcement email is refused on it. The console provider sends announcements with the

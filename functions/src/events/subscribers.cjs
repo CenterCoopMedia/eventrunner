@@ -22,7 +22,9 @@
  * LEAVING. The unsubscribe link of every announcement deletes both records and
  * leaves a suppression record. Only a request made after that has a working
  * link, so an old email cannot put a person back. Confirming it removes the
- * suppression record.
+ * suppression record, and then the email provider's own block. When that block
+ * stays, or nobody knows, `emailBlock` on the person says so to staff and the
+ * page says so to the person (#2323).
  *
  * WHAT A STRANGER CAN LEARN. Nothing about who is on the list: every address
  * takes the same path and gets the same email and the same answer. The address
@@ -46,7 +48,7 @@ const { internals: { extractClientIp, hashIp } } = require('../telemetry/clientE
 const { internals: { EMAIL_RE, SUBMISSION_KEY_RE, MAX_EMAIL_LEN, MAX_BODY_BYTES } } = require('../admin/feedback.cjs');
 const { rateBucketHash } = require('../auth/challenges.cjs');
 const {
-  SUPPRESSIONS, SUBSCRIBERS, SUBSCRIBER_REQUESTS, suppressionIdFor, internals: { page, sendPage, signaturesMatch },
+  SUPPRESSIONS, SUBSCRIBERS, SUBSCRIBER_REQUESTS, suppressionIdFor, liftProviderBlock, saveEmailBlock, internals: { page, sendPage, signaturesMatch },
 } = require('../announcements/suppression.cjs');
 const { internals: { csvFile, isoOf } } = require('./signupList.cjs');
 const { internals: { readWindow } } = require('./signup.cjs');
@@ -194,7 +196,8 @@ async function confirm({ db, id, token, nowMs }) {
     if (state !== 'waiting') return state;
     if (!isOn(features.data())) return 'off';
     const at = new Date(nowMs);
-    tx.set(refs[2], { ...request.data(), confirmedAt: at });
+    // Unknown until the provider has answered, so a crash here is not a silent block.
+    tx.set(refs[2], { ...request.data(), confirmedAt: at, emailBlock: 'unknown' });
     tx.delete(refs[1]);
     if (suppression.exists) {
       tx.delete(refs[3]);
@@ -206,8 +209,56 @@ async function confirm({ db, id, token, nowMs }) {
   });
 }
 
-/** @param {{ db, getConfig, now?: () => number, log?: Console }} deps */
-function createConfirmEventEmailsHandler({ db, getConfig, now = Date.now, log = console }) {
+/** What the page says, in the language of the person's request. */
+const pageText = (name, language) => {
+  const say = (en, es) => (language === 'es' ? es : en);
+  return {
+    waiting: { title: say('Confirm your email address', 'Confirma tu dirección de correo'), label: say('Get event emails', 'Recibir correos') },
+    off: { title: say('Nothing changed', 'Nada cambió'), body: say(`${name} does not send event emails now.`, `${name} no envía correos sobre eventos ahora.`) },
+    joined: {
+      title: say('You are on the list', 'Ya estás en la lista'),
+      body: say(`${name} will email you about its events. Every email has a link to unsubscribe.`,
+        `${name} te enviará correos sobre sus eventos. Cada correo tiene un enlace para dejar de recibirlos.`),
+    },
+    refused: {
+      title: say('You are on the list, but our emails may not reach you', 'Ya estás en la lista, pero es posible que no recibas nuestros correos'),
+      body: say('Our email service blocks your address. This can happen when an earlier email was reported as spam. For help, reply to the email with the link that you just opened.',
+        'Nuestro servicio de correo bloquea tu dirección. Esto puede pasar cuando un correo anterior se marcó como spam. Para pedir ayuda, responde al correo con el enlace que acabas de abrir.'),
+    },
+    unknown: {
+      title: say('You are on the list, but our emails may not reach you yet', 'Ya estás en la lista, pero es posible que todavía no recibas nuestros correos'),
+      body: say('We could not check whether our email service blocks your address. Try again in a few minutes. If you see this page again, reply to the email with the link that you just opened.',
+        'No pudimos comprobar si nuestro servicio de correo bloquea tu dirección. Inténtalo de nuevo en unos minutos. Si vuelves a ver esta página, responde al correo con el enlace que acabas de abrir.'),
+      label: say('Try again', 'Intentar de nuevo'),
+    },
+  };
+};
+
+/**
+ * After the person confirmed, and only then: remove the provider's block, and
+ * keep the outcome. A failure to keep it leaves `unknown`, which is safe.
+ */
+async function openDelivery({ db, config, getProvider, id, now, log }) {
+  let outcome = 'unknown';
+  try {
+    // A person who left meanwhile keeps the provider's block.
+    const email = (await db.collection(SUBSCRIBERS).doc(id).get()).data()?.email;
+    if (!email) return 'none';
+    outcome = await liftProviderBlock({ getProvider, config, email, log });
+    await saveEmailBlock({ db, id, outcome });
+    if (outcome === 'removed') {
+      await db.collection(ADMIN_LOGS).doc().set({
+        action: 'confirmEventEmails', docPath: `${SUPPRESSIONS}/${id}`, uid: null, email: null, at: new Date(now()), details: { provider: 'removed' },
+      });
+    }
+  } catch (err) {
+    log.error('event email delivery state was not saved', { error: String(err?.message || err) });
+  }
+  return outcome;
+}
+
+/** @param {{ db, getConfig, getProvider: () => object, now?: () => number, log?: Console }} deps */
+function createConfirmEventEmailsHandler({ db, getConfig, getProvider, now = Date.now, log = console }) {
   return async function confirmEventEmails(req, res) {
     if (req.method === 'OPTIONS') {
       // The deploy smoke job preflights every export; no CORS is granted.
@@ -231,24 +282,23 @@ function createConfirmEventEmailsHandler({ db, getConfig, now = Date.now, log = 
       let state = linkState({ request, subscriber, token, nowMs });
       if (!state) return invalid();
       if (state === 'waiting' && !isOn(features.data())) state = 'off';
-      const name = (await getConfig()).event.name;
-      if (state === 'waiting' && req.method === 'GET') {
-        return sendPage(res, 200, page({
-          title: 'Confirm your email address', body: request.data().consent,
-          // A query-only action posts back to the path this page came from.
-          form: { action: `?${new URLSearchParams({ r: id, t: token })}`, label: 'Get event emails' },
-        }));
-      }
-      if (state === 'waiting') {
+      const config = await getConfig();
+      const { language } = (subscriber.exists && state === 'joined' ? subscriber : request).data();
+      const words = pageText(config.event.name, language);
+      // A query-only action posts back to the path this page came from.
+      const action = `?${new URLSearchParams({ r: id, t: token })}`;
+      const show = (status, { label, ...content }) => sendPage(res, status, page({ ...content, language, form: label ? { action, label } : null }));
+      if (state === 'waiting' && req.method === 'GET') return show(200, { ...words.waiting, body: request.data().consent });
+      let block = subscriber.data()?.emailBlock;
+      if (state === 'waiting' || (req.method === 'POST' && state === 'joined' && block === 'unknown')) {
         const policy = await checkDemoWrites({ db });
         if (!policy.ok) return sendPage(res, policy.status || 503, page({ title: 'Nothing changed', body: policy.message }));
-        state = await confirm({ db, id, token, nowMs });
+        if (state === 'waiting') state = await confirm({ db, id, token, nowMs });
         if (!state) return invalid();
+        if (state === 'joined') block = await openDelivery({ db, config, getProvider, id, now, log });
       }
-      if (state === 'off') return sendPage(res, 409, page({ title: 'Nothing changed', body: `${name} does not send event emails now.` }));
-      return sendPage(res, 200, page({
-        title: 'You are on the list', body: `${name} will email you about its events. Every email has a link to unsubscribe.`,
-      }));
+      if (state === 'off') return show(409, words.off);
+      return show(200, words[block] ?? words.joined);
     } catch (err) {
       log.error('confirmEventEmails failed', { error: String(err?.message || err) });
       return sendPage(res, 500, page({ title: 'Nothing changed', body: 'The server could not add your address. Try the link again later.' }));
@@ -257,8 +307,8 @@ function createConfirmEventEmailsHandler({ db, getConfig, now = Date.now, log = 
 }
 
 async function readList(db) {
-  const snap = await db.collection(SUBSCRIBERS).select('email', 'confirmedAt').get();
-  return snap.docs.map((doc) => ({ id: doc.id, email: doc.data().email, confirmedAt: isoOf(doc.data().confirmedAt) }))
+  const snap = await db.collection(SUBSCRIBERS).select('email', 'confirmedAt', 'emailBlock').get();
+  return snap.docs.map((doc) => ({ id: doc.id, email: doc.data().email, confirmedAt: isoOf(doc.data().confirmedAt), emailBlock: doc.data().emailBlock ?? null }))
     .sort((a, b) => a.confirmedAt.localeCompare(b.confirmedAt) || a.id.localeCompare(b.id));
 }
 
@@ -368,8 +418,9 @@ function buildHandlers() {
       await createRequestEventEmailsHandler({ ...deps, sendEmail: send })(req, res);
     }, { admit: gated }),
     // Reached from a mail client through the site's rewrite, so no CORS.
-    confirmEventEmails: onRequest({ region }, async (req, res) => {
-      await createConfirmEventEmailsHandler(depsOf())(req, res);
+    confirmEventEmails: onRequest({ region, secrets }, async (req, res) => {
+      const { getEmailProvider } = require('../email/providers/index.cjs');
+      await createConfirmEventEmailsHandler({ ...depsOf(), getProvider: () => getEmailProvider({ env: process.env }) })(req, res);
     }),
     getEventEmailList: staff(createGetEventEmailListHandler),
     exportEventEmailList: staff(createExportEventEmailListHandler),

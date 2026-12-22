@@ -136,4 +136,61 @@ test.describe.serial('the event email list', () => {
     await page.getByRole('button', { name: 'Unsubscribe' }).click();
     await expect.poll(async () => (await adminDb().collection('event_email_subscribers').get()).size).toBe(0);
   });
+
+  test('a block that stays is said to the person and to staff, and a restore asks first', async ({ page }) => {
+    test.setTimeout(180_000);
+    const person = async (n, emailBlock, language) => {
+      const [id, token] = [String(n).repeat(64), 'a'.repeat(64)];
+      await doc(`event_email_subscribers/${id}`).set({
+        email: `person-${n}@example.test`, language, consent: 'Yes', token, requestedAt: new Date(), confirmedAt: new Date(), emailBlock,
+      });
+      return `${FUNCTIONS_ORIGIN}/confirmEventEmails?r=${id}&t=${token}`;
+    };
+    const links = [];
+    for (const [n, [block, language]] of [['refused', 'en'], ['refused', 'es'], ['unknown', 'en'], ['unknown', 'es']].entries()) {
+      links.push([await person(n + 1, block, language), `${block}-${language}`]);
+    }
+    for (const [link, name] of links) {
+      await page.goto(link);
+      for (const [width, height] of [[1440, 900], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        await evidence(page, `page-${name}-${width}`);
+        expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
+      }
+    }
+    // The console provider keeps no block, so another try finds none. By keyboard.
+    await page.goto(links[2][0]);
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'You are on the list', exact: true })).toBeVisible();
+
+    await signIn(page, ADMIN_EMAIL);
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      if (width === 1440) await endTourAt(page, '/admin/event-emails');
+      else await page.goto('/admin/event-emails');
+      await expect(page.getByText('Emails blocked', { exact: true }).filter({ visible: true })).toHaveCount(2);
+      await expect(page.getByText('Delivery not checked', { exact: true }).filter({ visible: true })).toHaveCount(1);
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme });
+        await evidence(page, `blocked-${width}-${colorScheme}`);
+      }
+      expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.goto('/admin/announcements');
+      await page.getByRole('tab', { name: 'Email' }).click();
+      const field = page.getByRole('textbox', { name: 'Restore an unsubscribed address' });
+      await field.fill('person-2@example.test');
+      await page.keyboard.press('Enter');
+      const question = page.getByRole('heading', { name: 'Send announcements to person-2@example.test again?' });
+      await expect(question).toBeFocused();
+      await question.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/admin-visual-evidence/event-emails-restore-${width}.png` });
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name: 'Restore this address' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.getByText('This address was not unsubscribed. Nothing changed.')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Restore address' })).toBeFocused();
+    }
+  });
 });

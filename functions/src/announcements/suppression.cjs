@@ -25,6 +25,11 @@
  * (events/subscribers.cjs), and a later confirmation by that person is what
  * removes the record there.
  *
+ * POSTMARK'S OWN BLOCK. Postmark keeps a second list for the announcement
+ * stream and refuses every address on it, whatever this site has recorded.
+ * liftProviderBlock takes an address off it, and only two things may call it:
+ * a person who confirmed again from the email, and staff who confirm a restore.
+ *
  * THE SIGNED LINK. The link names the send and the recipient's suppression
  * id, plus an HMAC-SHA256 of the two under a random key that lives only on
  * the server-only send record (`announcement_sends/{sendId}.unsubscribeKey`).
@@ -44,6 +49,7 @@ const { eventPageUrl } = require('../core/config.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
+const { transactionalStream } = require('../email/stream.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { internals: clientErrorInternals } = require('../telemetry/clientErrors.cjs');
 
@@ -152,6 +158,37 @@ async function recordSuppression({ db, id, via, sendId = null, now = Date.now, a
   });
 }
 
+/**
+ * Take an address off the email provider's own block list for announcements
+ * (#2323). `refused`: the provider keeps the block, as it does after a spam
+ * complaint. `unknown`: no clear answer, so a block may remain.
+ * @param {{ getProvider: () => object, config: object, email: string, log?: Pick<Console, 'error'> }} args
+ * @returns {Promise<'removed'|'none'|'refused'|'unknown'>}
+ */
+async function liftProviderBlock({ getProvider, config, email, log = console }) {
+  try {
+    const provider = getProvider();
+    const stream = String(config?.providers?.email?.announcementStream ?? '').trim();
+    // Only Postmark keeps such a list, and without a stream nothing is sent.
+    if (typeof provider.removeSuppression !== 'function' || !stream) return 'none';
+    // Never the stream that carries sign-in codes.
+    if (!transactionalStream(config).ok) return 'unknown';
+    return await provider.removeSuppression(stream, email);
+  } catch (err) {
+    log.error('the email provider block could not be checked', { error: String(err?.message || err) });
+    return 'unknown';
+  }
+}
+
+/** Keep what staff see about a person on the event email list: `refused`, `unknown` or null. */
+async function saveEmailBlock({ db, id, outcome }) {
+  const ref = db.collection(SUBSCRIBERS).doc(id);
+  await db.runTransaction(async (tx) => {
+    // The person can have left meanwhile.
+    if ((await tx.get(ref)).exists) tx.update(ref, { emailBlock: ['refused', 'unknown'].includes(outcome) ? outcome : null });
+  });
+}
+
 async function takeRateLimitSlot({ db, ipHash, now = Date.now }) {
   const ref = db.collection(RATE_LIMIT_COLLECTION).doc(ipHash);
   const nowMs = now();
@@ -189,7 +226,7 @@ function page({ title, body, form = null, language = 'en' }) {
     : '';
   return [
     '<!doctype html>',
-    `<html lang="${language}">`,
+    `<html lang="${language === 'es' ? 'es' : 'en'}">`,
     '<head>',
     '<meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}">`,
@@ -324,10 +361,12 @@ function createEmailUnsubscribeHandler({ db, getConfig, now = Date.now, log = co
 }
 
 /**
- * Staff removal path: delete the suppression record for one address, so
- * that address is in the next announcement audience again.
+ * Staff removal path: take one address off the provider's block list and
+ * delete its suppression record, so that address is in the next announcement
+ * audience again. The provider goes first: while it still blocks the address,
+ * the record stays, and the answer says why.
  */
-function createRemoveEmailSuppressionHandler({ db, auth, getConfig, now = Date.now, log = console }) {
+function createRemoveEmailSuppressionHandler({ db, auth, getConfig, getProvider, now = Date.now, log = console }) {
   return async function removeEmailSuppression(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
@@ -338,7 +377,12 @@ function createRemoveEmailSuppressionHandler({ db, auth, getConfig, now = Date.n
     }
     const id = suppressionIdFor(email);
     let removed = false;
+    let provider;
     try {
+      provider = await liftProviderBlock({ getProvider, config: await getConfig(), email, log });
+      await saveEmailBlock({ db, id, outcome: provider });
+      if (provider === 'refused' || provider === 'unknown') return res.status(200).json({ removed, provider });
+      removed = provider === 'removed';
       const ref = db.collection(SUPPRESSIONS).doc(id);
       const snap = await ref.get();
       if (snap.exists) {
@@ -355,11 +399,12 @@ function createRemoveEmailSuppressionHandler({ db, auth, getConfig, now = Date.n
         action: 'removeEmailSuppression',
         docPath: `${SUPPRESSIONS}/${id}`,
         actor: { uid: gate.uid, email: gate.email },
+        details: { provider },
         now,
         log,
       });
     }
-    return res.status(200).json({ removed });
+    return res.status(200).json({ removed, provider });
   };
 }
 
@@ -367,6 +412,10 @@ function createRemoveEmailSuppressionHandler({ db, auth, getConfig, now = Date.n
 function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
+  const { defineSecret } = require('firebase-functions/params');
+  const { SEND_SECRETS_BY_PROVIDER } = require('../email/send.cjs').internals;
+  const secrets = (SEND_SECRETS_BY_PROVIDER[(process.env.EVENT_EMAIL_PROVIDER || '').trim()] || []).map(defineSecret);
+  const getProvider = () => require('../email/providers/index.cjs').getEmailProvider({ env: process.env });
   const buildDeps = () => {
     const { getDb } = require('../core/firestore.cjs');
     const { getAuth } = require('firebase-admin/auth');
@@ -381,8 +430,8 @@ function buildHandlers() {
     emailUnsubscribe: onRequest({ region }, async (req, res) => {
       await createEmailUnsubscribeHandler(buildDeps())(req, res);
     }),
-    removeEmailSuppression: onRequest({ region }, withEventCors(async (req, res) => {
-      await createRemoveEmailSuppressionHandler(buildDeps())(req, res);
+    removeEmailSuppression: onRequest({ region, secrets }, withEventCors(async (req, res) => {
+      await createRemoveEmailSuppressionHandler({ ...buildDeps(), getProvider })(req, res);
     })),
   };
 }
@@ -400,6 +449,8 @@ module.exports = {
   testUnsubscribeUrl,
   readSuppressedIds,
   recordSuppression,
+  liftProviderBlock,
+  saveEmailBlock,
   createEmailUnsubscribeHandler,
   createRemoveEmailSuppressionHandler,
   internals: {

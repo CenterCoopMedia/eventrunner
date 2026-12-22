@@ -395,7 +395,9 @@ The list is on the rail while **Small events** is on. An operator turns on **Eve
 
 **Email the list.** The site sends nothing to the list by itself. Write each email in **Announcements → Announcement email** and choose **Event email list** as the audience. Every email has a link to unsubscribe. A person who unsubscribed gets no more of your announcements unless they ask again on your site and confirm.
 
-**The page** shows how many people are on the list, each address, and when the person confirmed. **Download the list** gives you a CSV file. **Delete** takes off a person who asks you to. An address that unsubscribes through Postmark's own link stays on this page, and Postmark sends it nothing more.
+**The page** shows how many people are on the list, each address, and when the person confirmed. **Download the list** gives you a CSV file. **Delete** takes off a person who asks you to. A person who unsubscribes leaves the list.
+
+**When emails may not arrive.** When a person confirms, the site also removes the block that Postmark keeps after an earlier unsubscribe. The person reads it on the page, and you see a mark on the list, when that does not work. **Emails blocked** means that Postmark keeps the block, for example after a spam report. Nobody can remove it here. **Delivery not checked** means that Postmark gave no clear answer. To check again, enter the address in **Announcements → Announcement email**, under **Restore an unsubscribed address**.
 
 If an operator turns **Event emails** off, nobody can join and you cannot start an email to the list. To finish a send that stopped part way, turn **Event emails** on again. The list stays on this page, so you can still download it or delete a person.
 
@@ -979,7 +981,7 @@ Saved messages stay until you remove them. The site keeps at most 100. Saving, l
 - **Postmark** handling (Postmark-managed), the default: Postmark adds the link and the `List-Unsubscribe` headers, and keeps the opt-out on its own list for the stream. The site copies each opt-out from the delivery webhook.
 - **Custom** handling, for clients on another email provider (and the console provider in development): the site adds a signed link and the `List-Unsubscribe` headers, and records the opt-out itself.
 
-With both types of handling, the site leaves that address out of every later announcement and out of the rest of a send in progress. Sign-in codes, receipts, and speaker mail still reach the person. To send announcements to that person again, only when they ask, enter the address under **Restore an unsubscribed address** and select **Restore address**. With Postmark handling, also reactivate the address on the broadcast stream's suppression list in Postmark; until then, Postmark refuses it and it shows under **Failed addresses**.
+With both types of handling, the site leaves that address out of every later announcement and out of the rest of a send in progress. Sign-in codes, receipts, and speaker mail still reach the person. To send announcements to that person again, only when they ask, enter the address under **Restore an unsubscribed address**, select **Restore address**, then **Restore this address**. The site also removes the block that Postmark keeps for the address. If Postmark keeps the block, as it does after a spam report, or gives no clear answer, nothing changes and the page says so.
 
 **When the composer cannot send.** A notice names the reason. The usual ones: The deployment uses the webhook relay, which has no batch send or unsubscribe support yet; the Postmark broadcast stream is not set up (see `docs/POSTMARK_PROVISIONING.md`, section 2a); or this is the historical demo, which is read-only. You can still preview.
 

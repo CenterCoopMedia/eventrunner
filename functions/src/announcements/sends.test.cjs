@@ -286,6 +286,7 @@ async function harness({ backend, providerKind = 'console', postmarkStream, seed
   const deps = { db, auth, getConfig, provider, emailCore, log: QUIET, newId: () => `send-${(ids += 1)}-abcdef` };
   return {
     db,
+    provider,
     mail,
     batches,
     fetchCalls: () => fetchCalls,
@@ -295,7 +296,7 @@ async function harness({ backend, providerKind = 'console', postmarkStream, seed
     send: createSendAnnouncementEmailHandler(deps),
     detail: createGetAnnouncementSendHandler(deps),
     unsubscribe: createEmailUnsubscribeHandler({ db, getConfig, log: QUIET }),
-    restore: createRemoveEmailSuppressionHandler({ db, auth, getConfig, log: QUIET }),
+    restore: createRemoveEmailSuppressionHandler({ db, auth, getConfig, getProvider: () => provider, log: QUIET }),
   };
 }
 
@@ -917,9 +918,29 @@ for (const backend of backends) {
 
     // The staff removal path restores the address.
     const restored = await call(h.restore, { body: { email: 'Ben@Example.org' } });
-    assert.deepEqual(restored.body, { removed: true });
+    assert.deepEqual(restored.body, { removed: true, provider: 'none' });
     assert.equal((await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } })).body.recipientCount, 2);
     assert.ok((await docsOf(h.db, 'admin_logs')).some((row) => row.action === 'removeEmailSuppression' && row.email === STAFF));
+  });
+
+  t('a staff restore lifts the provider block first, and changes nothing while that block stays', async () => {
+    const h = await harness({ backend });
+    const id = suppressionIdFor('ben@example.org');
+    const record = h.db.collection('email_suppressions').doc(id);
+    const person = h.db.collection('event_email_subscribers').doc(id);
+    await record.set({ scope: 'announcements', via: 'provider' });
+    await person.set({ email: 'ben@example.org', emailBlock: null });
+    const asked = [];
+    for (const [answer, removed, block] of [['refused', false, 'refused'], [new Error('offline'), false, 'unknown'], ['removed', true, null]]) {
+      h.provider.removeSuppression = async (...args) => { asked.push(args); if (answer instanceof Error) throw answer; return answer; };
+      const { body } = await call(h.restore, { body: { email: 'Ben@Example.org' } });
+      assert.deepEqual(body, { removed, provider: block ?? 'removed' });
+      assert.equal((await record.get()).exists, !removed);
+      assert.equal((await person.get()).data().emailBlock, block);
+    }
+    assert.deepEqual(asked, Array(3).fill(['announcements', 'ben@example.org']));
+    await call(h.restore, { token: 'attendee', body: { email: 'ben@example.org' } });
+    assert.equal(asked.length, 3, 'only staff reach the provider');
   });
 
   t('a preview whose audience all opted out says so instead of asking for approvals', async () => {

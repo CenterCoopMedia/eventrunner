@@ -11,8 +11,15 @@ import { saveTextFile } from '../downloadFile.js';
 import { describeError } from '../userMessage.js';
 import { ActionFeedback } from '../components/ActionFeedback.jsx';
 import RecordList from '../components/RecordList.jsx';
-import AdminPageHeader, { AdminEmptyState, AdminLoadingState } from '../components/adminChrome.jsx';
+import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import { DestructiveConfirm, Notice, secondaryButtonClass } from '../components/formControls.jsx';
+
+// Whether the email service lets emails through to a person (#2323).
+const BLOCKS = {
+  refused: { badge: 'Emails blocked', note: 'Emails blocked: The email service blocks this address, for example because an email was reported as spam. Your emails do not reach this person, and nobody can remove the block here.' },
+  unknown: { badge: 'Delivery not checked', note: 'Delivery not checked: The email service gave no clear answer when this person confirmed, so your emails may not reach them. To check again, enter the address in Announcements, under Restore an unsubscribed address.' },
+};
+const BlockMark = ({ person }) => (BLOCKS[person.emailBlock] ? <StatusBadge tone="caution">{BLOCKS[person.emailBlock].badge}</StatusBadge> : null);
 
 export default function AdminEventEmailList() {
   const call = useAdminApi();
@@ -102,7 +109,7 @@ export default function AdminEventEmailList() {
             getKey={(person) => person.id}
             itemName={(person) => person.email}
             columns={[
-              { id: 'email', header: 'Email', sort: (a, b) => a.email.localeCompare(b.email), cell: (person) => <b className="text-admin-base wrap-anywhere">{person.email}</b> },
+              { id: 'email', header: 'Email', sort: (a, b) => a.email.localeCompare(b.email), cell: (person) => <span className="flex flex-wrap items-center gap-xs"><b className="text-admin-base wrap-anywhere">{person.email}</b><BlockMark person={person} /></span> },
               { id: 'when', header: 'Confirmed', sort: (a, b) => a.confirmedAt.localeCompare(b.confirmedAt), sortWords: ['Oldest first', 'Newest first'], cell: (person) => <span className="tabular-nums">{when(person)}</span> },
             ]}
             search={{ placeholder: 'Search by email', text: (person) => person.email }}
@@ -117,15 +124,15 @@ export default function AdminEventEmailList() {
             card={(person) => (
               <span className="flex min-w-0 flex-col items-start gap-3xs">
                 <b className="wrap-anywhere">{person.email}</b>
+                <BlockMark person={person} />
                 <span className="text-admin-sm tabular-nums text-admin-ink-secondary">{when(person)}</span>
               </span>
             )}
             empty={<AdminEmptyState title="Nobody is on the list yet" description="People ask for event emails on your home page and your events page while Event emails is on." />}
           />
-          {/* #2323 */}
-          <p className="text-admin-sm text-admin-ink-secondary">
-            A person who unsubscribes leaves this list. If your emails go out through Postmark’s own unsubscribe link, Postmark stops the emails and the address stays on this list.
-          </p>
+          {Object.entries(BLOCKS).map(([id, { note }]) => (people.some(({ emailBlock }) => emailBlock === id)
+            ? <p key={id} className="text-admin-sm text-admin-ink">{note}</p> : null))}
+          <p className="text-admin-sm text-admin-ink-secondary">A person who unsubscribes leaves this list.</p>
         </>
       )}
     </div>
