@@ -31,7 +31,7 @@
 
 const { addressesToLink, linkSpeakerForEmail } = require('./accountLink.cjs');
 const {
-  publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier,
+  REBUILD_WAIT_MS, publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier,
 } = require('../cms/publisher.cjs');
 const { buildPublicSpeaker, isPubliclyVisibleSpeaker } = require('shared/speaker');
 
@@ -112,27 +112,27 @@ function createSyncSpeakerPublic({ db, now = () => new Date(), log = console }) 
   };
 }
 
-// A job that has not started this long after its request is not coming.
-const REBUILD_WAIT_MS = 10 * 60 * 1000;
-
 /**
  * Rebuild the site's built-in copy after the public list of speakers changed,
  * as a content publish does (cms/publish.cjs), so a first paint shows the new
- * speaker (#2253). A site without the publisher gets no row. A rebuild that
+ * speaker (#2253). A site without the publisher gets a row only for a removed
+ * speaker: the row marks the copy as old (public/oldCopy.cjs), which a written
+ * projection does by itself and a deleted one cannot. A rebuild that
  * was requested and has not started reads this change too, so a burst of
  * edits asks once: the job marks its row `running` before it reads
  * (scripts/publish-site.cjs). Never throws: a retry of the trigger would find
  * the projection unchanged, and visitors read the live document meanwhile.
  */
-async function rebuildForSpeaker({ db, env, now, log, requestPublish, ...deps }) {
-  if (!resolvePublisherConfig(env).configured) return;
+async function rebuildForSpeaker({ db, env, now, log, requestPublish, removed, ...deps }) {
+  const { configured } = resolvePublisherConfig(env);
+  if (!configured && !removed) return;
   try {
     const queue = db.collection('cmsPublishQueue');
     const ref = queue.doc();
     const requested = await db.runTransaction(async (tx) => {
       const latest = (await tx.get(queue.orderBy('requestedAt', 'desc').limit(1))).docs[0]?.data();
       const at = now();
-      const waiting = latest?.speakers === true && !latest.publisher?.status
+      const waiting = configured && latest?.speakers === true && !latest.publisher?.status
         && latest.publisher?.invoke?.status !== 'failed'
         && at.getTime() - (latest.requestedAt.toMillis?.() ?? latest.requestedAt.getTime()) < REBUILD_WAIT_MS;
       if (waiting) return false;
@@ -142,7 +142,7 @@ async function rebuildForSpeaker({ db, env, now, log, requestPublish, ...deps })
       });
       return true;
     });
-    if (requested) await requestPublish({ db, queueId: ref.id, env, now: () => now().getTime(), log, ...deps });
+    if (requested && configured) await requestPublish({ db, queueId: ref.id, env, now: () => now().getTime(), log, ...deps });
   } catch (err) {
     log.error('onSpeakerWritten could not request a site rebuild', err);
   }
@@ -161,8 +161,13 @@ function createOnSpeakerWritten({
   const syncSpeakerPublic = createSyncSpeakerPublic({ db, now, log });
   return async function onSpeakerWritten({ speakerId, before = null, after = null }) {
     const projected = await syncSpeakerPublic({ speakerId });
+    // A hard delete takes the public document with it (lifecycle.cjs), so the
+    // projection has nothing left to remove and reports no change.
+    const removed = projected.action === 'deleted' || (after === null && isPubliclyVisibleSpeaker(before));
     // Before the link: a retry after a failed link finds the projection unchanged.
-    if (projected.action !== 'unchanged') await rebuildForSpeaker({ db, env, now, log, requestPublish, notifyOperator });
+    if (removed || projected.action !== 'unchanged') {
+      await rebuildForSpeaker({ db, env, now, log, requestPublish, notifyOperator, removed });
+    }
     for (const email of addressesToLink(before, after)) await linkSpeakerForEmail({ db, auth, email, now });
     return projected;
   };

@@ -71,7 +71,9 @@ const { readOrganizationAccess, removeOrganizationAccess } = require('./organiza
 const { sanitizeRichTextFields, sanitizeRichTextHtml } = require('./richText.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { writePendingDelta } = require('./pendingCounts.cjs');
-const { publisherNotificationSecrets, requestSitePublish, withPublisherNotifier } = require('./publisher.cjs');
+const {
+  publisherNotificationSecrets, requestRemovalRebuild, requestSitePublish, withPublisherNotifier,
+} = require('./publisher.cjs');
 
 const SECTION_FIELD_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const PAGE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -1017,9 +1019,9 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
 }
 
 /**
- * @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps
+ * @param {{ db, auth, getConfig, env?: object, fetchImpl?: typeof fetch, notifyOperator?: Function, now?: () => number, log?: Console }} deps
  */
-function createCmsDeleteContentHandler({ db, auth, getConfig, now = Date.now, log = console }) {
+function createCmsDeleteContentHandler({ db, auth, getConfig, env, fetchImpl, notifyOperator, now = Date.now, log = console }) {
   return async function cmsDeleteContent(req, res) {
     const actor = await gateAdminPost({ auth, db, getConfig }, req, res);
     if (!actor) return;
@@ -1044,6 +1046,8 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, now = Date.now, lo
       collection: target.collection,
       docId: target.docId,
       verify: (stored) => requireSeenRecord({ seen: req.body.expected, ...stored }),
+      actor,
+      now,
     };
     let paths;
     try {
@@ -1104,6 +1108,7 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, now = Date.now, lo
     const { livePath, draftPath } = paths;
 
     if (paths.existed) await logAdminAction({ db, action: 'cms-delete-content', docPath: livePath, actor, now, log });
+    await requestRemovalRebuild({ db, queueId: paths.queueId, env, fetchImpl, notifyOperator, now, log });
     res.status(200).json({
       deleted: [livePath, draftPath],
       publishedRevision: paths.publishedRevision,
@@ -1139,8 +1144,8 @@ function buildHandlers() {
     cmsUpdateContent: onRequest({ region }, withCors(['POST'], async (req, res) => {
       await createCmsUpdateContentHandler(buildDeps())(req, res);
     })),
-    cmsDeleteContent: onRequest({ region }, withCors(['POST'], async (req, res) => {
-      await createCmsDeleteContentHandler(buildDeps())(req, res);
+    cmsDeleteContent: onRequest({ region, secrets: publisherNotificationSecrets() }, withCors(['POST'], async (req, res) => {
+      await createCmsDeleteContentHandler(withPublisherNotifier(buildDeps()))(req, res);
     })),
     cmsMoveContent: onRequest({ region, secrets: publisherNotificationSecrets() }, withCors(['POST'], async (req, res) => {
       await createCmsMoveContentHandler(withPublisherNotifier(buildDeps()))(req, res);

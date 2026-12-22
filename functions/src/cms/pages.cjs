@@ -36,6 +36,7 @@ const { ConfirmationConflict, mergeOpenedFields } = require('../core/confirmatio
 
 const { isKnownBlockType } = require('shared/blockTypes');
 const { isAlreadyExistsError, requireSeenRecord } = require('./store.cjs');
+const { publisherNotificationSecrets, requestRemovalRebuild, withPublisherNotifier } = require('./publisher.cjs');
 const { pageChangeHolds, sectionTokenRef, ensureSectionToken } = require('./sectionVisibility.cjs');
 const { PAGE_TEMPLATE_IDS, isKnownPageTemplate } = require('shared/pageTemplates');
 const { requireAdmin } = require('../core/auth.cjs');
@@ -529,7 +530,9 @@ function createSavePageHandler({ db, auth, getConfig, store, now = Date.now, log
  *           store: { deleteBoth: Function, logAdminAction: Function },
  *           now?: () => number, log?: Pick<Console, 'warn'|'error'> }} deps
  */
-function createDeletePageHandler({ db, auth, getConfig, store, now = Date.now, log = console }) {
+function createDeletePageHandler({
+  db, auth, getConfig, store, env = process.env, fetchImpl, notifyOperator, now = Date.now, log = console,
+}) {
   return async function cmsDeletePage(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
@@ -560,6 +563,8 @@ function createDeletePageHandler({ db, auth, getConfig, store, now = Date.now, l
         const result = await store.deleteBoth({
           db, tx, collection: PAGES_COLLECTION, docId: id,
           verify: (stored) => requireSeenRecord({ seen: req.body.expected, ...stored }),
+          actor: gate,
+          now,
         });
         for (const { doc, fields } of holds) tx.update(doc.ref, fields);
         tx.update(token.ref, { updatedAt: new Date(now()), ...(offSections ? { offSections } : {}) });
@@ -581,6 +586,7 @@ function createDeletePageHandler({ db, auth, getConfig, store, now = Date.now, l
       uid: gate.uid,
       email: gate.email,
     });
+    await requestRemovalRebuild({ db, queueId: deleted.queueId, env, fetchImpl, notifyOperator, now, log });
     res.status(200).json({ id, deleted: true, publishedRevision: deleted.publishedRevision });
   };
 }
@@ -605,8 +611,8 @@ function buildHandlers() {
     cmsSavePage: onRequest({ region }, withEventCors(async (req, res) => {
       await createSavePageHandler(buildDeps())(req, res);
     })),
-    cmsDeletePage: onRequest({ region }, withEventCors(async (req, res) => {
-      await createDeletePageHandler(buildDeps())(req, res);
+    cmsDeletePage: onRequest({ region, secrets: publisherNotificationSecrets() }, withEventCors(async (req, res) => {
+      await createDeletePageHandler(withPublisherNotifier(buildDeps()))(req, res);
     })),
   };
 }

@@ -882,8 +882,9 @@ test('cmsDeletePage deletes both revisions of a non-system page and logs', async
   const res = fakeRes();
   await createDeletePageHandler(d)(adminReq({ id: 'extra' }), res);
   assert.equal(res.statusCode, 200);
-  const { tx, verify, ...target } = d.store.deletes[0];
+  const { tx, verify, now: _now, actor, ...target } = d.store.deletes[0];
   assert.deepEqual(target, { db, collection: 'cmsPages', docId: 'extra' });
+  assert.equal(actor.email, 'admin@example.org');
   assert.equal(typeof tx.get, 'function');
   assert.equal(typeof verify, 'function');
   assert.equal(d.store.logs[0].action, 'cmsDeletePage');

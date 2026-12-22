@@ -1112,17 +1112,17 @@ job's own service account — no GitHub token, no `repository_dispatch`, no cros
 (ADR 0001, decision 4; the container is `publisher/Dockerfile`, the logic is
 `scripts/publish-site.cjs`).
 
-A save of the event, feature or branding settings, opening or closing the site, and a change to a
-speaker the public can see start the same job. Speaker edits made while a job has not started yet
-share that job.
+A save of the event, feature or branding settings, opening or closing the site, a change to a
+speaker the public can see, and the delete of a published record start the same job. Speaker edits
+and deletes made while a job has not started yet share that job.
 
 **Until a rebuild ends, or on a site without this job,** the snapshot is older than the site.
-`routeMeta` and `updatesMeta` compare the build time in `index.html` with the last publish, settings
-save and public speaker change, and mark the page they serve. A marked page keeps its loading frame
+`routeMeta` and `updatesMeta` compare the build time in `index.html` with the last publish, delete,
+settings save and public speaker change, and mark the page they serve. A marked page keeps its loading frame
 until the live content answers, so readers do not see old content that jumps. After four seconds, or
 with no connection, it shows the snapshot. A deploy or a rebuild ends this. The signed-in pages and
 `/schedule/mine` are static files and carry no mark. A copy the CDN stored before the change stays
-unmarked for up to five minutes. A speaker removed on a site without this job is not detected.
+unmarked for up to five minutes.
 
 **Sitemap, robots, and manifest do not wait for this job.** `scripts/publish-site.cjs` writes
 `sitemap.xml`, `robots.txt`, and the web manifest from a live Firestore read, but this job runs only
@@ -1362,7 +1362,7 @@ and a failed publisher row just means the snapshot is stale until the next publi
 
 ### 9.4 Cost
 
-The job runs on demand — once per CMS publish, plus whatever an operator starts by hand. There is
+The job runs on demand — once per CMS publish or other change named in §9, plus whatever an operator starts by hand. There is
 no idle cost: a Cloud Run job bills only while an execution is running, and it has no minimum
 instances and no request-serving footprint between executions. One execution is a few minutes of 2
 vCPU / 4 GiB, so a normal editing day costs cents. Each new publisher build pushes one tagged
