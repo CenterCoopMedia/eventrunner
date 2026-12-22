@@ -31,6 +31,7 @@ vi.mock('@generated/scheduleData.js', () => ({ default: [
 import { EventConfigProvider, useEventConfig } from './EventConfigContext.jsx';
 import { ContentProvider, useContent } from './ContentContext.jsx';
 import { PublicLanguageProvider, usePublicContent } from './PublicLanguageProvider.jsx';
+import { usePublicLanguage } from './PublicLanguageContext.jsx';
 import SectionBlocks from '../components/blocks/SectionBlocks.jsx';
 
 function Probe() {
@@ -105,4 +106,26 @@ it.each([
   expect(await screen.findByRole('link', { name: 'Find the room' })).toHaveAttribute('href', expected);
   expect(await screen.findByRole('link', { name: 'Read more' })).toHaveAttribute('href', expected);
   expect(screen.getByTestId('source-label')).toHaveTextContent('Visit');
+});
+
+it('a page served in Spanish draws nothing in English first (issue 2225)', async () => {
+  const drawn = [];
+  function Words() {
+    const { text } = usePublicLanguage();
+    drawn.push(text('Search', 'Buscar'));
+    return <p>{text('Search', 'Buscar')}</p>;
+  }
+  const show = () => render(<BrowserRouter><EventConfigProvider><ContentProvider pathname="/schedule">
+    <PublicLanguageProvider><Words /></PublicLanguageProvider>
+  </ContentProvider></EventConfigProvider></BrowserRouter>);
+  history.replaceState(null, '', '/schedule?lang=es');
+  document.documentElement.lang = 'es';
+  try {
+    show();
+    expect(await screen.findByText('Buscar')).toBeInTheDocument();
+    expect(drawn).not.toContain('Search');
+  } finally {
+    document.documentElement.lang = 'en';
+    history.replaceState(null, '', '/');
+  }
 });

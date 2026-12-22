@@ -1,5 +1,5 @@
 import HeldFigure from './HeldFigure.jsx';
-import LoadingAnnouncement, { WAITING_DETAILS } from './LoadingAnnouncement.jsx';
+import LoadingAnnouncement, { useWaitingDetails } from './LoadingAnnouncement.jsx';
 import './loadingState.css';
 
 const RING = (
@@ -19,7 +19,8 @@ const RING = (
 export default function LoadingStatus({
   label, stage = 'initial', figure = 'held', still = false, clock, announce = true, prolongedAnnouncement, active = true, completion, stalledMessage, onAnnounce,
 }) {
-  const detail = WAITING_DETAILS[stage];
+  const details = useWaitingDetails();
+  const detail = details[stage];
   const waiting = stage !== 'initial';
   return (
     <div className={active ? 'loading-status' : undefined} data-loading-stage={active ? stage : undefined}>
@@ -38,7 +39,7 @@ export default function LoadingStatus({
           {label ? (
             <span className="loading-status__detail-slot">
               {detail ? <span className="loading-status__detail">{detail}</span> : null}
-              {Object.values(WAITING_DETAILS).filter((text) => text !== detail).map((text) => (
+              {Object.values(details).filter((text) => text !== detail).map((text) => (
                 <span key={text} aria-hidden="true" className="loading-status__detail-reserve" data-reserve={text} />
               ))}
             </span>
