@@ -53,14 +53,14 @@ function fakeRes() {
   };
 }
 
-function setup(seed = world(), { email = STAFF.email, outcome = { status: 'sent' } } = {}) {
+function setup(seed = world(), { email = STAFF.email, outcome = { status: 'sent' }, getConfig = async () => CONFIG } = {}) {
   const db = makeSpeakersDb(seed);
   const sent = [];
   let clock = T0;
   const handler = createSendSessionConfirmationHandler({
     db,
     auth: { verifyIdToken: async () => ({ uid: STAFF.uid, email, email_verified: true }) },
-    getConfig: async () => CONFIG,
+    getConfig,
     sendEmail: async (message) => {
       sent.push(message);
       return typeof outcome === 'function' ? outcome(message) : outcome;
@@ -112,6 +112,28 @@ test('a preview renders the email and writes nothing', async () => {
   assert.equal(preview.blocked, null);
   assert.equal(t.db.writes.length, before);
   assert.equal(t.sent.length, 0);
+});
+
+test('a preview and a send use the event settings stored now, not the kept copy', async () => {
+  const stored = structuredClone(CONFIG);
+  let kept = null;
+  const getConfig = async ({ forceRefresh = false } = {}) => {
+    if (!kept || forceRefresh) kept = structuredClone(stored);
+    return kept;
+  };
+  const t = setup(world(), { getConfig });
+  const first = (await t.call({ ...BODY, preview: true })).body.preview;
+  assert.match(first.named.time, /^2027-05-13/);
+  stored.event.days[0].date = '2027-05-20';
+
+  // The old preview no longer matches, so the old day is not sent.
+  assert.equal((await t.call(send({ expectedContent: first.contentHash }))).statusCode, 409);
+  assert.equal(t.sent.length, 0);
+
+  const second = (await t.call({ ...BODY, preview: true })).body.preview;
+  assert.match(second.named.time, /^2027-05-20/);
+  assert.equal((await t.call(send({ expectedNamed: second.named, expectedContent: second.contentHash }))).statusCode, 200);
+  assert.equal(t.sent.length, 1);
 });
 
 test('a replacement recipient requires a new preview even if the wording is identical', async () => {
