@@ -457,6 +457,14 @@ test('removeSuppression frees an address on one stream, and never one with a spa
     const answer = await ask(found);
     assert.deepEqual([answer.outcome, answer.calls.length], [outcome, 1], 'nothing is deleted');
   }
+  const AT = '2027-01-10T12:00:00-05:00';
+  const timed = async (CreatedAt, ...rest) => {
+    const fetchImpl = fakeFetch([[{ ...manual, CreatedAt }], ...rest].map((Suppressions) => fakeResponse({ jsonBody: { Suppressions } })));
+    return createPostmarkProvider({ env: { EMAIL_PROVIDER_API_KEY: 't' }, fetchImpl }).removeSuppression('news', 'a+b@example.org', { askedAt: Date.parse(AT) });
+  };
+  assert.equal(await timed('2027-01-10T12:00:01-05:00'), 'newer');
+  assert.equal(await timed('2027-01-10T11:59:59-05:00', [{ EmailAddress: 'a+b@example.org', Status: 'Deleted' }]), 'removed');
+  await assert.rejects(timed(undefined));
   assert.equal((await ask([manual], [{ EmailAddress: 'a+b@example.org', Status: 'Failed', Message: 'no' }])).outcome, 'refused');
   await assert.rejects(ask([manual], []));
   const down = createPostmarkProvider({ env: { EMAIL_PROVIDER_API_KEY: 't' }, fetchImpl: fakeFetch([fakeResponse({ status: 500, jsonBody: {} })]) });

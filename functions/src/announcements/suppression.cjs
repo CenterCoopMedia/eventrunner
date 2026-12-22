@@ -161,11 +161,12 @@ async function recordSuppression({ db, id, via, sendId = null, now = Date.now, a
 /**
  * Take an address off the email provider's own block list for announcements
  * (#2323). `refused`: the provider keeps the block, as it does after a spam
- * complaint. `unknown`: no clear answer, so a block may remain.
- * @param {{ getProvider: () => object, config: object, email: string, log?: Pick<Console, 'error'> }} args
- * @returns {Promise<'removed'|'none'|'refused'|'unknown'>}
+ * complaint. `newer`: the person opted out there after `askedAt`, so the block
+ * stays. `unknown`: no clear answer, so a block may remain.
+ * @param {{ getProvider: () => object, config: object, email: string, askedAt?: number, log?: Pick<Console, 'error'> }} args
+ * @returns {Promise<'removed'|'none'|'refused'|'newer'|'unknown'>}
  */
-async function liftProviderBlock({ getProvider, config, email, log = console }) {
+async function liftProviderBlock({ getProvider, config, email, askedAt, log = console }) {
   try {
     const provider = getProvider();
     const stream = String(config?.providers?.email?.announcementStream ?? '').trim();
@@ -173,7 +174,7 @@ async function liftProviderBlock({ getProvider, config, email, log = console }) 
     if (typeof provider.removeSuppression !== 'function' || !stream) return 'none';
     // Never the stream that carries sign-in codes.
     if (!transactionalStream(config).ok) return 'unknown';
-    return await provider.removeSuppression(stream, email);
+    return await provider.removeSuppression(stream, email, { askedAt });
   } catch (err) {
     log.error('the email provider block could not be checked', { error: String(err?.message || err) });
     return 'unknown';

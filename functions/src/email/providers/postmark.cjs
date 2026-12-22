@@ -263,10 +263,12 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
    * this list itself, and refuses every message to an address on it. A spam
    * complaint is never taken off: the list is read first, and Postmark's
    * answer to the delete does not name the reason.
-   * @param {string} streamId @param {string} email
-   * @returns {Promise<'removed'|'none'|'refused'>} throws when the answer is unclear
+   * `askedAt` is when the person asked for the emails. An opt-out after that
+   * is their latest word, so it stays and the answer is `newer`.
+   * @param {string} streamId @param {string} email @param {{ askedAt?: number }} [options]
+   * @returns {Promise<'removed'|'none'|'refused'|'newer'>} throws when the answer is unclear
    */
-  async function removeSuppression(streamId, email) {
+  async function removeSuppression(streamId, email, { askedAt = Infinity } = {}) {
     const list = `${API_BASE}/message-streams/${encodeURIComponent(streamId)}/suppressions`;
     const headers = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Postmark-Server-Token': serverToken };
     const ask = async (url, init) => {
@@ -279,6 +281,11 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
     const found = await ask(`${list}/dump?${new URLSearchParams({ EmailAddress: email })}`, { method: 'GET' });
     if (found.length === 0) return 'none';
     if (found.some((row) => row.SuppressionReason === 'SpamComplaint')) return 'refused';
+    if (askedAt !== Infinity) {
+      const times = found.map((row) => Date.parse(row.CreatedAt));
+      if (times.some(Number.isNaN)) throw new Error('postmark suppressions gave no time');
+      if (times.some((time) => time > askedAt)) return 'newer';
+    }
     const [result] = await ask(`${list}/delete`, { method: 'POST', body: JSON.stringify({ Suppressions: [{ EmailAddress: email }] }) });
     if (!result) throw new Error('postmark suppressions gave no result for the address');
     return result.Status === 'Deleted' ? 'removed' : 'refused';

@@ -48,7 +48,7 @@ const { internals: { extractClientIp, hashIp } } = require('../telemetry/clientE
 const { internals: { EMAIL_RE, SUBMISSION_KEY_RE, MAX_EMAIL_LEN, MAX_BODY_BYTES } } = require('../admin/feedback.cjs');
 const { rateBucketHash } = require('../auth/challenges.cjs');
 const {
-  SUPPRESSIONS, SUBSCRIBERS, SUBSCRIBER_REQUESTS, suppressionIdFor, liftProviderBlock, saveEmailBlock, internals: { page, sendPage, signaturesMatch },
+  SUPPRESSIONS, SUBSCRIBERS, SUBSCRIBER_REQUESTS, suppressionIdFor, liftProviderBlock, recordSuppression, saveEmailBlock, internals: { page, sendPage, signaturesMatch },
 } = require('../announcements/suppression.cjs');
 const { internals: { csvFile, isoOf } } = require('./signupList.cjs');
 const { internals: { readWindow } } = require('./signup.cjs');
@@ -225,6 +225,11 @@ const pageText = (name, language) => {
       body: say('Our email service blocks your address. This can happen when an earlier email was reported as spam. For help, reply to the email with the link that you just opened.',
         'Nuestro servicio de correo bloquea tu dirección. Esto puede pasar cuando un correo anterior se marcó como spam. Para pedir ayuda, responde al correo con el enlace que acabas de abrir.'),
     },
+    newer: {
+      title: say('You are not on the list', 'No estás en la lista'),
+      body: say('You unsubscribed after you confirmed. To get event emails again, ask for them on the site.',
+        'Dejaste de recibir los correos después de confirmar. Para recibirlos otra vez, pídelos en el sitio.'),
+    },
     unknown: {
       title: say('You are on the list, but our emails may not reach you yet', 'Ya estás en la lista, pero es posible que todavía no recibas nuestros correos'),
       body: say('We could not check whether our email service blocks your address. Try again in a few minutes. If you see this page again, reply to the email with the link that you just opened.',
@@ -242,9 +247,15 @@ async function openDelivery({ db, config, getProvider, id, now, log }) {
   let outcome = 'unknown';
   try {
     // A person who left meanwhile keeps the provider's block.
-    const email = (await db.collection(SUBSCRIBERS).doc(id).get()).data()?.email;
-    if (!email) return 'none';
-    outcome = await liftProviderBlock({ getProvider, config, email, log });
+    const person = (await db.collection(SUBSCRIBERS).doc(id).get()).data();
+    if (!person) return 'none';
+    const askedAt = millisOf(person.confirmedAt);
+    outcome = await liftProviderBlock({ getProvider, config, email: person.email, askedAt, log });
+    if (outcome === 'newer') {
+      // The provider's own report of this opt-out has not arrived yet.
+      await recordSuppression({ db, id, via: 'provider', at: askedAt, now });
+      return outcome;
+    }
     await saveEmailBlock({ db, id, outcome });
     if (outcome === 'removed') {
       await db.collection(ADMIN_LOGS).doc().set({

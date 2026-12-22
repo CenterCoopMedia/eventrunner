@@ -938,7 +938,7 @@ for (const backend of backends) {
       assert.equal((await record.get()).exists, !removed);
       assert.equal((await person.get()).data().emailBlock, block);
     }
-    assert.deepEqual(asked, Array(3).fill(['announcements', 'ben@example.org']));
+    assert.deepEqual(asked, Array(3).fill(['announcements', 'ben@example.org', { askedAt: undefined }]));
     await call(h.restore, { token: 'attendee', body: { email: 'ben@example.org' } });
     assert.equal(asked.length, 3, 'only staff reach the provider');
   });

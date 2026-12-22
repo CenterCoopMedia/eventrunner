@@ -312,7 +312,7 @@ test('the block that Postmark keeps goes only after the person confirms again', 
   await site.open('GET', site.link());
   assert.deepEqual(site.lifted, [], 'neither the request nor opening the link lifts it');
   assert.match((await site.open('POST', site.link())).body, /<h1>You are on the list<\/h1>/);
-  assert.deepEqual(site.lifted, [['news', ADA]]);
+  assert.deepEqual(site.lifted, [['news', ADA, { askedAt: NOW }]]);
   assert.equal(site.person().emailBlock, null);
   await site.open('POST', site.link());
   assert.equal(site.lifted.length, 1, 'an old link lifts no later block');
@@ -366,4 +366,18 @@ test('an opt-out that Postmark reports takes the person off the list and out of 
   assert.equal(res.statusCode, 200);
   assert.deepEqual((await site.staff(createGetEventEmailListHandler)).body.subscribers, []);
   assert.equal((await site.staff(createExportEventEmailListHandler)).body.rowCount, 0);
+});
+
+test('trying again never undoes an unsubscribe made after the confirmation', async () => {
+  let answer = 'unknown';
+  const site = setup({ lift: async () => { if (answer === 'unknown') throw new Error('offline'); return answer; } });
+  await site.join();
+  answer = 'newer';
+  site.at(NOW + 5000);
+  await site.ask({ submissionKey: 'key-00000002' });
+  assert.match((await site.open('POST', site.link(site.sent[0]))).body, /You are not on the list/);
+  assert.deepEqual(site.lifted.at(-1)[2], { askedAt: NOW }, 'measured from the confirmation, not from this press');
+  assert.deepEqual([site.person(), site.suppressed()], [undefined, true]);
+  answer = 'removed';
+  assert.match((await site.open('POST', site.link())).body, /<h1>You are on the list<\/h1>/, 'a new confirmation still works');
 });
