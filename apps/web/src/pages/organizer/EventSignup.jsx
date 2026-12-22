@@ -1,10 +1,10 @@
 // The free sign-up for one small event (#683). functions/src/events/signup.cjs
 // takes the place and emails the meeting link.
 //
-// The form is drawn at once, with room for its longest message, so the answer
-// to "is it full?" moves nothing. A full event keeps the form: a person who
-// has a place can ask for the email again, and the server gives everybody the
-// same answer.
+// The form is drawn at once, with room for the answer that the event is
+// full, so the answer to "is it full?" moves nothing. A full event keeps the
+// form: a person who has a place can ask for the email again, and the server
+// gives everybody the same answer.
 //
 // `submissionKey` stays the same until the server answers (lib/submissionKey.js),
 // so a retry after a lost answer cannot take two places. `website` is a
@@ -62,12 +62,9 @@ export default function EventSignup({ id: eventId, event }) {
     'rate-limited': text('Too many sign-ups came from this address or network. Try again later.', 'Llegaron demasiadas inscripciones desde esta dirección o red. Inténtalo más tarde.'),
     unconfirmed: text('We could not confirm your sign-up. Check your connection and try again. You will not be signed up twice.', 'No pudimos confirmar tu inscripción. Comprueba tu conexión e inténtalo de nuevo. No quedarás inscrito dos veces.'),
   };
-  const fullNotice = online
-    ? text('This event is full. If you already have a place, enter your details to get the link by email again.', 'Este evento está completo. Si ya tienes un lugar, escribe tus datos para recibir el enlace otra vez.')
-    : text('This event is full. If you already have a place, enter your details to get the email again.', 'Este evento está completo. Si ya tienes un lugar, escribe tus datos para recibir el correo otra vez.');
+  const fullNotice = text('This event is full.', 'Este evento está completo.');
   const nameError = text('Enter your name.', 'Escribe tu nombre.');
   const emailError = text('Enter an email address, such as name@example.org.', 'Escribe un correo electrónico, como nombre@example.org.');
-  const longest = (list) => list.reduce((a, b) => (b.length > a.length ? b : a), '');
 
   async function onSubmit(submitted) {
     submitted.preventDefault();
@@ -136,8 +133,9 @@ export default function EventSignup({ id: eventId, event }) {
       {heading}
       <form ref={formRef} noValidate onSubmit={onSubmit} onFocus={prepareAppCheck} className="organizer-signup" aria-describedby={`${id}-about`}>
         <p id={`${id}-about`}>
-          {online ? text('It is free. We email you the meeting link.', 'Es gratis. Te enviamos por correo el enlace de la reunión.')
-            : text('It is free. We email you the details.', 'Es gratis. Te enviamos por correo los detalles.')}
+          {full ? text('Have a place? We can email you again.', '¿Tienes un lugar? Te escribimos otra vez.')
+            : online ? text('It is free. We email you the meeting link.', 'Es gratis. Te enviamos por correo el enlace de la reunión.')
+              : text('It is free. We email you the details.', 'Es gratis. Te enviamos por correo los detalles.')}
         </p>
         <div className="organizer-signup__fields grid">
           <TextField label={text('Name', 'Nombre')} autoComplete="name" required maxLength={MAX_NAME_LENGTH}
@@ -157,7 +155,8 @@ export default function EventSignup({ id: eventId, event }) {
           </span>
         </button>
         <div className="grid">
-          <p aria-hidden="true" className={`invisible ${QUIET_CLASS}`}>{longest([...Object.values(failures), fullNotice])}</p>
+          {/* The room of the usual answer: two lines on a phone. Only a longer failure moves the page. */}
+          <p aria-hidden="true" className={`invisible ${QUIET_CLASS}`}>{failures['event-full']}</p>
           {/* "Full" is the expected answer to a person who asks for the email again. */}
           {failure && failure.code !== 'event-full' ? <p role="alert" className={ALERT_CLASS}>{failure.message}</p>
             : failure || full ? <p role="status" className={QUIET_CLASS}>{failure ? failure.message : fullNotice}</p> : null}
