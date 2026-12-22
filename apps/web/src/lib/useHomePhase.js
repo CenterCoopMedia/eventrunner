@@ -1,7 +1,8 @@
 // What the home page's first screen adds during and after the event (#1731):
 // one line and at most one link, chosen by the event's own dates from the
-// fields the organizer filled in (config/event.homePage). Null when there is
-// nothing to add, so a site that set none of them stays as it was.
+// fields the organizer filled in (config/event.homePage). There is no line when
+// there is nothing to add, so a site that set none of them stays as it was.
+// `started` is true from the first day on, archived events included.
 import { getEventPhase } from 'shared/config/lifecycle';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -17,14 +18,15 @@ export function useHomePhase() {
   const phase = getEventPhase(eventConfig, useEventClock());
   const { liveUrl, recapUrl, recapLabel, nextDates } = eventConfig?.homePage ?? {};
   if (phase === 'in_progress' && liveUrl) {
-    return { line: text('Happening now', 'En curso ahora'), cta: cta(liveUrl, text('Watch live', 'Ver en vivo')) };
+    return { started: true, line: text('Happening now', 'En curso ahora'), cta: cta(liveUrl, text('Watch live', 'Ver en vivo')) };
   }
   if ((phase === 'ended' || phase === 'archived') && (recapUrl || nextDates)) {
     const thanks = text('Thank you for joining us.', 'Gracias por acompañarnos.');
     return {
+      started: true,
       line: nextDates ? `${thanks} ${text('Next event:', 'Próximo evento:')} ${nextDates}` : thanks,
       cta: cta(recapUrl, recapLabel || text('See the recap', 'Ver el resumen')),
     };
   }
-  return null;
+  return { started: ['in_progress', 'ended', 'archived'].includes(phase) };
 }

@@ -2,6 +2,6 @@
   "date": "2026-12-21",
   "title": "Home page during and after the event",
   "summary": "While your event runs, the home page shows “Happening now” and a Watch live button. Afterward it thanks people and can link to your recap and name your next dates.",
-  "setup": "The parts appear by themselves on your event dates. Fill in the links and dates in Event settings, under Home page. An empty field changes nothing.",
+  "setup": "Fill in the links and dates in Event settings, under Home page. The parts appear by themselves on your event dates, once your site has an Announced date under Going public. An empty field changes nothing.",
   "to": "settings"
 }

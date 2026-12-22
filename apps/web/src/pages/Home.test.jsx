@@ -248,6 +248,13 @@ describe('Home pitch action', () => {
     expect(screen.getByRole('link', { name: 'Pitch a session' })).toHaveAttribute('href', '/pitch');
   });
 
+  it.each([['2020-03-02', 'has ended'], [new Date().toISOString().slice(0, 10), 'is running']])('leaves once the event %s %s', (date) => {
+    eventConfig = { name: 'Demo Event', timezone: 'UTC', announcedAt: '2020-01-01T09:00', days: [{ id: 'd1', label: 'Day 1', date, startTime: '00:00', endTime: '23:59' }] };
+    pitchCall = { enabled: true, closesAt: null, externalFormUrl: null };
+    render(<Home />);
+    expect(screen.queryByRole('link', { name: 'Pitch a session' })).toBeNull();
+  });
+
   it('links to the same page when the call uses an external form', () => {
     pitchCall = { enabled: true, closesAt: '2999-01-31T23:59:59Z', externalFormUrl: 'https://airtable.com/shrExample' };
     render(<Home />);

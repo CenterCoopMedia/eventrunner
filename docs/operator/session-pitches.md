@@ -18,7 +18,7 @@ A call uses one intake at a time:
 - **This site's pitch form** (`externalFormUrl: null`). Proposals go directly into the private queue.
 - **An external form** (for example, Airtable). `/pitch` shows the call status, the deadline and one **Open the pitch form** link while the call is open. The site's own form and sign-in are hidden. `submitSessionPitch` refuses new pitches, so one call never has two queues. A retry of a pitch stored before the switch is still acknowledged; it creates nothing new. The external service stores the answers under its own terms. Bring them into the queue with the [reviewed CSV import](#reviewed-csv-import-and-private-export).
 
-The deadline (or no deadline) and the enabled state apply in both modes. While the call is open, the home page lead shows a **Pitch a session** action to `/pitch`. Share `/pitch`, not the external address, so closing the call also removes the link.
+The deadline (or no deadline) and the enabled state apply in both modes. While the call is open and until the event starts, the home page lead shows a **Pitch a session** action to `/pitch`. Share `/pitch`, not the external address, so closing the call also removes the link.
 
 ### Set up an Airtable form
 

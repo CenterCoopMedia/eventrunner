@@ -36,6 +36,7 @@ import {
   ServerErrorSummary,
   TextAreaField,
   TextField,
+  linkButtonClass,
 } from '../components/formControls.jsx';
 import SaveBar from '../components/SaveBar.jsx';
 import SettingsLayout, { SettingsErrorSummary, SettingsSection, saveBarCount } from '../components/SettingsLayout.jsx';
@@ -234,6 +235,16 @@ const PHASE_WORDS = {
   ended: 'The event has ended.',
   archived: 'Archived.',
 };
+
+/** The home page's countdown and phases need an announce date, so say so where they are filled in. */
+const DraftNote = ({ canEdit }) => (
+  <p className="mb-sm text-admin-sm font-medium text-admin-ink">
+    Your site is in draft, so the home page does not show this.{' '}
+    {canEdit
+      ? <a href="#announced-date" className={linkButtonClass}>Set the Announced date</a>
+      : 'Ask an operator to set the Announced date.'}
+  </p>
+);
 
 /** The date fields that stop a save. Staff see only the deadline's. */
 const heldStamps = (problems, canEditLifecycle) => Object.keys(problems)
@@ -1071,7 +1082,7 @@ export default function AdminEventSettings() {
               </p>
               {canEditLifecycle ? (
                 <>
-                  <div className="admin-settings-field--wide">
+                  <div id="announced-date" tabIndex={-1} className="admin-settings-field--wide">
                     <EventDateTimeField
                       label="Announced"
                       value={stampFieldValue('announcedAt')}
@@ -1128,6 +1139,7 @@ export default function AdminEventSettings() {
 
         <SettingsSection id="home-page" label="Home page">
           <Panel title="Countdown deadline" description="Before the event, the home page counts down to its start. Point the countdown at a real deadline instead, such as the end of an early-bird price. Once it passes, the page counts down to the event again.">
+            {form.announcedAt ? null : <DraftNote canEdit={canEditLifecycle} />}
             <div className="admin-settings-fields">
               <TextField
                 label="Deadline name"
@@ -1145,8 +1157,8 @@ export default function AdminEventSettings() {
                   onProblemChange={stampProblem('deadlineAt')}
                   showError={showStampErrors || Boolean(errorFor('homePage.deadline.at'))}
                   hint="Use the same moment as the ticket sales end or registration close it names."
-                  summaryPrefix="Counts down to"
-                  emptySummary="Not set. The page counts down to the event."
+                  summaryPrefix={form.announcedAt ? 'Counts down to' : 'Set for'}
+                  emptySummary={form.announcedAt ? 'Not set. The page counts down to the event.' : 'Not set.'}
                   clearable
                 />
                 <FieldError message={errorFor('homePage.deadline.at')} />
@@ -1154,6 +1166,7 @@ export default function AdminEventSettings() {
             </div>
           </Panel>
           <Panel title="During and after the event" description="What the top of the home page adds once the event starts and once it ends. It follows your event dates. Leave a field empty and it adds nothing.">
+            {form.announcedAt ? null : <DraftNote canEdit={canEditLifecycle} />}
             <div className="admin-settings-fields">
               <TextField
                 label="Watch live link"
