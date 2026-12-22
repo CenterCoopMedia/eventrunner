@@ -431,7 +431,7 @@ batch stops the later ones and the log lists the Functions done, in the failed b
 started. A rerun skips the batches that finished, because their Functions are unchanged.
 Batches, not a cap on running updates: a cap of 10 in one CLI run limits how many updates run
 at once, not how many start each minute. Each update took about 15 seconds there, so rehearsal
-started about 40 new copies a minute and Cloud Run refused 45 for CPU quota (run 51131490117).
+started about 40 new copies a minute and Cloud Run refused 63 for CPU quota (run 51131490117).
 Batches of 10 started 11 to 12 a minute with none refused, because each batch waits for its
 CLI child to start and finish.
 
