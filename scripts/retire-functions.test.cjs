@@ -81,7 +81,7 @@ test('by default the deploy names each removed function, says who checks its las
   const { code, deleted, lines } = await retire({ inventory: [fn('oldHttp')] });
   assert.deepEqual([code, deleted], [0, []]);
   assert.equal(lines[0], '::warning title=Function no longer in the code::oldHttp(us-central1) still runs its old code as the Cloud Run service oldhttp. It was not deleted.');
-  assert.match(lines[1], /does not check whether anybody still calls these functions\. An operator reads the last request of each one in the logs first/);
+  assert.match(lines[1], /does not check whether anybody still calls these functions\. An operator reads the last request of each one in the logs first, then runs Deploy with the exact names in retire_functions\.$/);
   assert.equal(lines.length, 2);
 });
 
@@ -151,4 +151,15 @@ test('the real client calls name one exact function and its own job', async (t) 
     'DELETE https://cloudfunctions.googleapis.com/projects/demo-project/locations/us-central1/functions/nightly',
     'poll operations/1',
   ]);
+});
+
+test('the Console warning points to deletion by hand, because its deploy has no input for it', async () => {
+  const lines = [];
+  const code = await retireFunctions({
+    projectId: PROJECT, names: [], inventory: [fn('old', undefined, { codebase: 'console' })], localFunctions: [], codebase: 'console',
+    log: { log: (line) => lines.push(line), error() {} }, google: {},
+  });
+  assert.equal(code, 0);
+  assert.match(lines[1], /then deletes it by hand \(runbook §11\.2\)\.$/);
+  assert.doesNotMatch(lines.join('\n'), /retire_functions/);
 });

@@ -82,7 +82,11 @@ async function retireFunctions({ projectId, names, inventory, localFunctions, co
   }
   if (kept.length > 0) {
     log.log('deploy-functions: this script does not check whether anybody still calls these functions. An operator reads the last '
-      + 'request of each one in the logs first, then runs Deploy with the exact names in retire_functions.');
+      + 'request of each one in the logs first, then '
+      // Only the client site's Deploy workflow has the input.
+      + (codebase === DEFAULT_CODEBASE
+        ? 'runs Deploy with the exact names in retire_functions.'
+        : 'deletes it by hand (runbook §11.2).'));
   }
   for (const name of names.filter((id) => !removed.some((fn) => fn.id === id))) {
     log.log(`::warning title=Function not deployed::${name} is not deployed, so there was nothing to delete.`);
