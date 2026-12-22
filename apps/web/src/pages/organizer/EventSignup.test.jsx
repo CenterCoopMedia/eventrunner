@@ -2,20 +2,25 @@
 // for each answer.
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 
 const post = vi.fn();
 const fetchSignupState = vi.fn();
 vi.mock('../../lib/feedbackApi.js', () => ({ postPublicForm: (...args) => post(...args) }));
 vi.mock('../../lib/organizerEvents.js', () => ({ fetchSignupState: (...args) => fetchSignupState(...args) }));
 vi.mock('../../lib/firebaseLoader.js', () => ({ prepareAppCheck: () => {} }));
+const site = vi.hoisted(() => ({ privacyPage: null }));
+vi.mock('../../contexts/ContentContext.jsx', () => ({ useContent: () => ({ getPublicPage: (path) => (path === '/privacy' ? site.privacyPage : null) }) }));
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features: {} }) }));
 import EventSignup from './EventSignup.jsx';
 
-const open = (event = {}) => render(<EventSignup id="clinic" event={{ format: 'online', ...event }} />);
+const open = (event = {}) => render(<MemoryRouter><EventSignup id="clinic" event={{ format: 'online', ...event }} /></MemoryRouter>);
 const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name = 'Sign up') => fireEvent.click(screen.getByRole('button', { name }));
 const keys = () => post.mock.calls.map(([, payload]) => payload.submissionKey);
 
 beforeEach(() => {
+  site.privacyPage = { path: '/privacy' };
   post.mockReset();
   fetchSignupState.mockReset().mockResolvedValue('open');
 });
@@ -99,4 +104,15 @@ it('works when the state cannot be read', async () => {
   open();
   await waitFor(() => expect(fetchSignupState).toHaveBeenCalled());
   expect(screen.getByRole('button', { name: 'Sign up' })).toBeInTheDocument();
+});
+
+it('says what the site stores and why, and links the privacy policy only while visitors can open it', () => {
+  const { unmount } = open();
+  expect(screen.getByText(/we store your name and email address to hold your place and to email you about this event\./)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy');
+  unmount();
+  site.privacyPage = null;
+  open();
+  expect(screen.getByText(/we store your name and email address/)).toBeInTheDocument();
+  expect(screen.queryByRole('link')).toBeNull();
 });

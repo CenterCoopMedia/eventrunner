@@ -12,6 +12,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { focusFirstError, TextField } from '../../components/forms/publicForm.jsx';
 import { primaryActionClass, secondaryActionClass } from '../../components/controlClasses.js';
+import { PublicLink } from '../../components/PublicLink.jsx';
+import { useContent } from '../../contexts/ContentContext.jsx';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { postPublicForm } from '../../lib/feedbackApi.js';
 import { prepareAppCheck } from '../../lib/firebaseLoader.js';
@@ -29,6 +32,9 @@ const ALERT_CLASS = `${MESSAGE_CLASS} border-danger/40 bg-danger/10 text-danger`
 /** @param {{ id: string, event: object }} props a published event that takes sign-ups */
 export default function EventSignup({ id: eventId, event }) {
   const { text } = usePublicLanguage();
+  const { features } = useEventConfig();
+  // No link to a page that visitors cannot open.
+  const privacyPage = useContent().getPublicPage('/privacy', features);
   const id = useId();
   const formRef = useRef(null);
   const doneRef = useRef(null);
@@ -143,6 +149,12 @@ export default function EventSignup({ id: eventId, event }) {
           <TextField label={text('Email', 'Correo electrónico')} type="email" autoComplete="email" required
             value={email} onChange={setEmail} readOnly={sending} error={errors.email} reserveError={emailError} />
         </div>
+        {/* What functions/src/events/signup.cjs keeps, and why. It names no end date: deletion after an event is off
+            until an operator sets it (maintenance/signupRetention.cjs). */}
+        <p className="organizer-quiet">
+          {text('When you sign up, we store your name and email address to hold your place and to email you about this event.', 'Cuando te inscribes, guardamos tu nombre y tu correo electrónico para reservar tu lugar y escribirte sobre este evento.')}
+          {privacyPage ? <>{' '}<PublicLink to="/privacy" className="underline underline-offset-2">{text('Privacy policy', 'Política de privacidad')}</PublicLink></> : null}
+        </p>
         <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, overflow: 'hidden' }}>
           <label htmlFor={`${id}-website`}>Leave this field blank</label>
           <input id={`${id}-website`} type="text" tabIndex={-1} autoComplete="off" value={website} onChange={(change) => setWebsite(change.target.value)} />
