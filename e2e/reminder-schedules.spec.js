@@ -12,7 +12,7 @@
 // speaker and the staff grant are removed at the end, so the speaker
 // reminders spec still sees the shipped wording.
 import { test, expect } from './fixtures.mjs';
-import { adminDb, clearEditHolds, openAdminGroups, signIn } from './helpers.mjs';
+import { adminDb, openAdminGroups, signIn } from './helpers.mjs';
 
 const STAFF_EMAIL = 'e2e-schedules-staff@example.test';
 
@@ -34,8 +34,6 @@ test.describe.serial('Scheduled reminders', () => {
     await db.collection('reminder_schedules').doc('speakers').delete();
     await db.collection('reminder_schedules').doc('attendees').delete();
     await db.collection('email_templates').doc('speaker.reminder').delete();
-    // Another spec's closed page can leave its hold on these records.
-    await clearEditHolds(['reminder_schedules/speakers', 'reminder_schedules/attendees', 'speaker_reminders/wording']);
     // Accepted, with no biography and no headshot.
     await db.collection('speakers').doc(speakerId).set({
       firstName: 'Aa', lastName: `Sched${stamp}`, email: `e2e-sched-${stamp}@example.test`, status: 'accepted',
