@@ -19,7 +19,7 @@ function world({ env = ENV, seed = {}, requestPublish } = {}) {
     db, auth: {}, env, now: () => time, log: { error: (...args) => errors.push(args) },
     requestPublish: requestPublish ?? (async ({ queueId }) => { asked.push(queueId); }),
   });
-  return { db, asked, errors, run: (speakerId) => run({ speakerId }), later: (ms) => { time = new Date(NOW.getTime() + ms); } };
+  return { db, asked, errors, run: (speakerId, change) => run({ speakerId, ...change }), later: (ms) => { time = new Date(NOW.getTime() + ms); } };
 }
 
 test('a public speaker change asks the publisher for one rebuild; no public change asks for none', async () => {
@@ -37,6 +37,18 @@ test('a public speaker change asks the publisher for one rebuild; no public chan
 test('removing a public speaker asks for a rebuild', async () => {
   const { asked, run } = world({ seed: { 'speakers/rae': speaker({ status: 'removed' }), 'speakers_public/rae': { displayName: 'Rae' } } });
   await run('rae');
+  assert.equal(asked.length, 1);
+});
+
+test('a hard delete, which takes the public document itself, asks for a rebuild', async () => {
+  const { db, asked, run } = world();
+  await db.collection('speakers').doc('rae').delete();
+  await run('rae', { before: speaker(), after: null });
+  assert.equal(asked.length, 1);
+  assert.equal((await db.collection('cmsPublishQueue').doc(asked[0]).get()).data().speakers, true);
+
+  // Never public, so no visitor saw it.
+  await run('rae', { before: speaker({ status: 'invited' }), after: null });
   assert.equal(asked.length, 1);
 });
 
@@ -68,6 +80,21 @@ test('a site without the publisher gets no row', async () => {
   assert.deepEqual(await run('rae'), { action: 'written' });
   assert.equal(asked.length, 0);
   assert.equal((await db.collection('cmsPublishQueue').get()).docs.length, 0);
+});
+
+test('a removed speaker marks the copy on a site without the publisher, each time', async () => {
+  const { db, asked, run, later } = world({
+    env: {},
+    seed: {
+      'speakers/rae': speaker({ status: 'removed' }), 'speakers_public/rae': { displayName: 'Rae' },
+      'speakers/lee': speaker({ status: 'removed' }), 'speakers_public/lee': { displayName: 'Lee' },
+    },
+  });
+  await run('rae');
+  later(1000);
+  await run('lee');
+  assert.equal(asked.length, 0);
+  assert.equal((await db.collection('cmsPublishQueue').get()).docs.length, 2);
 });
 
 test('a rebuild that cannot be requested keeps the published speaker', async () => {

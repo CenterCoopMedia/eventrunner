@@ -38,6 +38,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { internals: pagesInternals } = require('./pages.cjs');
 const { isAlreadyExistsError, requireSeenRecord } = require('./store.cjs');
+const { publisherNotificationSecrets, requestRemovalRebuild, withPublisherNotifier } = require('./publisher.cjs');
 
 const { writeAdminLog, DOC_ID_RE } = pagesInternals;
 
@@ -252,7 +253,9 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
  *           store: { deleteBoth: Function, logAdminAction: Function },
  *           now?: () => number, log?: Pick<Console, 'warn'|'error'> }} deps
  */
-function createDeleteUpdateHandler({ db, auth, getConfig, store, now = Date.now, log = console }) {
+function createDeleteUpdateHandler({
+  db, auth, getConfig, store, env = process.env, fetchImpl, notifyOperator, now = Date.now, log = console,
+}) {
   return async function cmsDeleteUpdate(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
@@ -270,6 +273,8 @@ function createDeleteUpdateHandler({ db, auth, getConfig, store, now = Date.now,
         const result = await store.deleteBoth({
           db, tx, collection: UPDATES_COLLECTION, docId: id,
           verify: (stored) => requireSeenRecord({ seen: req.body.expected, ...stored }),
+          actor: gate,
+          now,
         });
         if (!result.existed) return result;
         tx.set(db.collection(UPDATES_DELETED).doc(id), {
@@ -293,6 +298,7 @@ function createDeleteUpdateHandler({ db, auth, getConfig, store, now = Date.now,
       uid: gate.uid,
       email: gate.email,
     });
+    await requestRemovalRebuild({ db, queueId: deleted.queueId, env, fetchImpl, notifyOperator, now, log });
     res.status(200).json({ id, deleted: true, publishedRevision: deleted.publishedRevision });
   };
 }
@@ -317,8 +323,8 @@ function buildHandlers() {
     cmsSaveUpdate: onRequest({ region }, withEventCors(async (req, res) => {
       await createSaveUpdateHandler(buildDeps())(req, res);
     })),
-    cmsDeleteUpdate: onRequest({ region }, withEventCors(async (req, res) => {
-      await createDeleteUpdateHandler(buildDeps())(req, res);
+    cmsDeleteUpdate: onRequest({ region, secrets: publisherNotificationSecrets() }, withEventCors(async (req, res) => {
+      await createDeleteUpdateHandler(withPublisherNotifier(buildDeps()))(req, res);
     })),
   };
 }

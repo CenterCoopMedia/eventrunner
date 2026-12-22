@@ -288,7 +288,39 @@ async function requestSitePublish({
   }
 }
 
+/** A job that has not started this long after its request is not coming. */
+const REBUILD_WAIT_MS = 10 * 60 * 1000;
+// More rows than one job start (about two minutes) leaves behind.
+const WAITING_ROWS_READ = 20;
+
+/** Whether a row's rebuild was started and has not read the site yet: the job
+ *  marks its row `running` before it reads (scripts/publish-site.cjs). */
+function isWaitingToRead(row, nowMs) {
+  const requestedAt = row.requestedAt?.toMillis?.() ?? row.requestedAt?.getTime?.() ?? 0;
+  return row.publisher?.invoke?.status === 'invoked' && !row.publisher.status && nowMs - requestedAt < REBUILD_WAIT_MS;
+}
+
+/**
+ * Ask for the rebuild that takes a removed record out of the built-in copy
+ * (store.cjs writeRemoval). A rebuild that waits to start reads this removal
+ * too, so several deletes in a row share it. Never throws.
+ *
+ * @param {{ db: object, queueId: string|null|undefined, env?: object }} args as requestSitePublish
+ */
+async function requestRemovalRebuild({ db, queueId, env = process.env, now = Date.now, log = console, ...deps }) {
+  if (!queueId || !resolvePublisherConfig(env).configured) return;
+  try {
+    const recent = await db.collection('cmsPublishQueue').orderBy('requestedAt', 'desc').limit(WAITING_ROWS_READ).get();
+    if (recent.docs.some((doc) => isWaitingToRead(doc.data(), now()))) return;
+  } catch (err) {
+    log.warn('could not look for a waiting site rebuild; asking for one', err);
+  }
+  await requestSitePublish({ db, queueId, env, now, log, ...deps });
+}
+
 module.exports = {
+  REBUILD_WAIT_MS,
+  requestRemovalRebuild,
   publisherNotificationSecrets,
   withPublisherNotifier,
   requestSitePublish,

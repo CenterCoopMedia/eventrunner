@@ -187,6 +187,7 @@ describe('runSummary', () => {
       expect(runSummary({ id: `q-${config}`, status: 'done', request: {}, progress: {}, config }).sentence).toBe(sentence);
     }
     expect(runSummary({ id: 'q-speakers', status: 'done', request: {}, progress: {}, speakers: true }).sentence).toBe('Updated the public speakers.');
+    expect(runSummary({ id: 'q-removed', status: 'done', request: {}, progress: {}, removed: 'cmsUpdates/u1' }).sentence).toBe('Took one record off the site.');
   });
 
   const request = { cmsContent: ['a', 'b', 'c'], cmsPages: ['home'] };
