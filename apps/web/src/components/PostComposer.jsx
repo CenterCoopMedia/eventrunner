@@ -29,6 +29,8 @@ import {
   socialRequestBytes,
   socialTextLength,
 } from 'shared/socialPost';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
+import { postRefusalWords } from '../lib/socialSpanish.js';
 import { createSubmissionKey } from '../lib/submissionKey.js';
 import { createSocialPost } from '../lib/socialPostSource.js';
 import { TextAreaField, useFocusFirstError } from './forms/publicForm.jsx';
@@ -59,6 +61,7 @@ export function draftError(text, parentPostId) {
  * @param {{ text: string, keys: object|null }} [props.kept] the caller's memory for this key
  */
 export default function PostComposer({ user, parentPostId = null, onPosted, onUnavailable, kept = null }) {
+  const { text: words } = usePublicLanguage();
   const reply = parentPostId !== null;
   const formRef = useRef(null);
   const messageRef = useRef(null);
@@ -74,7 +77,8 @@ export default function PostComposer({ user, parentPostId = null, onPosted, onUn
   const [sending, setSending] = useState(false);
   // { field: string|null, message: string|null, focus: number }
   const [refusal, setRefusal] = useState({ field: null, message: null, focus: 0 });
-  const [status, setStatus] = useState('');
+  // [English, Spanish].
+  const [status, setStatus] = useState(null);
 
   useEffect(() => {
     // Set on every setup: Strict Mode runs setup, cleanup, setup.
@@ -93,7 +97,7 @@ export default function PostComposer({ user, parentPostId = null, onPosted, onUn
   async function submit(event) {
     event.preventDefault();
     if (sending) return;
-    setStatus('');
+    setStatus(null);
     const invalid = draftError(text, parentPostId);
     if (invalid) {
       refuse(invalid, null);
@@ -109,7 +113,7 @@ export default function PostComposer({ user, parentPostId = null, onPosted, onUn
     if (result.ok) {
       keys.current.reset();
       setText('');
-      setStatus(reply ? 'Reply posted.' : 'Posted. Your post is at the top of the feed.');
+      setStatus(reply ? ['Reply posted.', 'Tu respuesta se publicó.'] : ['Posted. Your post is at the top of the feed.', 'Se publicó. Tu publicación está al principio del muro.']);
       onPosted?.(result.postId);
       return;
     }
@@ -123,43 +127,44 @@ export default function PostComposer({ user, parentPostId = null, onPosted, onUn
     keys.current.reset();
     setText('');
     setRefusal((prev) => ({ field: null, message: null, focus: prev.focus }));
-    setStatus('Draft discarded.');
+    setStatus(['Draft discarded.', 'Borrador descartado.']);
     formRef.current?.querySelector('textarea')?.focus();
   }
 
   const length = socialTextLength(text);
-  const action = reply ? 'Post reply' : 'Post';
+  const action = reply ? words('Post reply', 'Publicar respuesta') : words('Post', 'Publicar');
   return (
     <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-xs">
       <TextAreaField
-        label={reply ? 'Your reply' : 'Write a post'}
-        hint={`Plain text. Up to ${LIMIT_TEXT} characters; ${length.toLocaleString('en-US')} used. Links that start with http:// or https:// open in a new tab.`}
+        label={reply ? words('Your reply', 'Tu respuesta') : words('Write a post', 'Escribe una publicación')}
+        hint={words(`Plain text. Up to ${LIMIT_TEXT} characters; ${length.toLocaleString('en-US')} used. Links that start with http:// or https:// open in a new tab.`,
+          `Texto sin formato. Hasta ${LIMIT_TEXT} caracteres; llevas ${length.toLocaleString('en-US')}. Los enlaces que empiezan por http:// o https:// se abren en otra pestaña.`)}
         value={text}
         onChange={(next) => {
           setText(next);
           if (refusal.field) setRefusal((prev) => ({ ...prev, field: null }));
         }}
-        error={refusal.field}
+        error={refusal.field ? words(...postRefusalWords(refusal.field)) : null}
         rows={reply ? 3 : 4}
         readOnly={sending}
       />
       {refusal.message ? (
         <p ref={messageRef} tabIndex={-1} role="alert" className="text-caption text-danger">
-          {refusal.message}
+          {words(...postRefusalWords(refusal.message))}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-xs">
         <button type="submit" className={primaryActionClass} aria-disabled={sending || undefined} aria-busy={sending || undefined}>
-          <BusyLabel busy={sending} pending={reply ? 'Sending your reply…' : 'Sending your post…'}>{action}</BusyLabel>
+          <BusyLabel busy={sending} pending={reply ? words('Sending your reply…', 'Enviando tu respuesta…') : words('Sending your post…', 'Enviando tu publicación…')}>{action}</BusyLabel>
         </button>
         {text && !sending ? (
           <button type="button" className={secondaryActionClass} onClick={discard}>
-            Discard draft
+            {words('Discard draft', 'Descartar borrador')}
           </button>
         ) : null}
       </div>
       <p role="status" className="text-caption text-text-secondary">
-        {status}
+        {status ? words(...status) : null}
       </p>
     </form>
   );

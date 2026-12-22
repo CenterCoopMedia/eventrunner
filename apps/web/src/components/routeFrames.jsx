@@ -207,6 +207,19 @@ function DashboardFrame({ children }) {
   return <article><header><h1 className={H1}>{text('Dashboard', 'Panel personal')}</h1><Line className="mt-xs text-body" /></header><Below gap="mt-xl">{children}</Below></article>;
 }
 
+function ThreadFrame({ children }) {
+  const { text } = usePublicLanguage();
+  return (
+    <div className="grid gap-xl lg:grid-cols-[2fr_1fr]">
+      <article>
+        <span className="touch-target inline-flex items-center font-data text-caption font-medium"><Label text={text('Back to the attendee feed', 'Volver al muro de asistentes')} /></span>
+        <h1 className={`mt-sm ${H1}`}>{text('Thread', 'Conversación')}</h1>
+        <div className="mt-md">{children}</div>
+      </article>
+    </div>
+  );
+}
+
 // `rows` and `inline` match the page's own wait, so its rows and padding
 // are the fallback's too. `feature` names the switches the page needs: with
 // one off, the page shows only its unavailable state, so its frame draws
@@ -244,15 +257,7 @@ export const ROUTE_FRAMES = {
     feature: 'attendeeDirectory',
   },
   thread: {
-    Frame: ({ children }) => (
-      <div className="grid gap-xl lg:grid-cols-[2fr_1fr]">
-        <article>
-          <span className="touch-target inline-flex items-center font-data text-caption font-medium"><Label text="Back to the attendee feed" /></span>
-          <h1 className={`mt-sm ${H1}`}>Thread</h1>
-          <div className="mt-md">{children}</div>
-        </article>
-      </div>
-    ),
+    Frame: ThreadFrame,
     feature: ['socialFeed', 'attendeeDirectory'],
   },
   sharedSchedule: { Frame: ({ children }) => <article><header><Title /><Line /></header><Below>{children}</Below></article>, feature: 'schedule' },

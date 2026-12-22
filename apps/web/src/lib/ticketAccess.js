@@ -37,8 +37,8 @@ const FEED_REFUSED = [
   'Tu entrada no incluye el muro de asistentes o tu acceso se está actualizando.',
 ];
 
-/** A feed or thread read refused while the account itself qualifies. */
-export const FEED_ACCESS_REFUSED_TEXT = `${FEED_REFUSED[0]} This page checks again in the background.`;
+/** A feed or thread read refused while the account itself qualifies: [English, Spanish]. */
+export const FEED_ACCESS_REFUSED = [`${FEED_REFUSED[0]} This page checks again in the background.`, `${FEED_REFUSED[1]} Esta página lo comprueba de nuevo.`];
 
 /**
  * The words for a feed refusal while the account itself qualifies: a server

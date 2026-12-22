@@ -14,11 +14,12 @@
 // a neutral, unlinked "An attendee".
 import { useEffect, useId, useRef } from 'react';
 import { PublicLink as Link } from './PublicLink.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
+import { reportRefusalWords } from '../lib/socialSpanish.js';
 import { safeUrlHref } from 'shared/urlSafety';
 import ExternalLink from './ExternalLink.jsx';
 import { primaryActionClass, secondaryActionClass, textControlStateClass } from './controlClasses.js';
 
-const AUTHOR_FALLBACK = 'An attendee';
 const ABSOLUTE_HTTP = /^https?:\/\//i;
 // Sentence punctuation after a URL belongs to the sentence, not the link.
 const SENTENCE_END = new Set(['.', ',', ';', ':', '!', '?', "'", '"']);
@@ -118,6 +119,7 @@ export function RemovedEntry({ children }) {
 export default function SocialPostEntry({
   post, author, report, threadHref, onReport, onConfirm, onCancel, as: Element = 'li',
 }) {
+  const { language, text } = usePublicLanguage();
   const headId = useId();
   const confirmRef = useRef(null);
   const doneRef = useRef(null);
@@ -148,11 +150,11 @@ export default function SocialPostEntry({
             {name}
           </Link>
         ) : (
-          <span className="font-heading text-body font-semibold text-text-primary">{AUTHOR_FALLBACK}</span>
+          <span className="font-heading text-body font-semibold text-text-primary">{text('An attendee', 'Asistente')}</span>
         )}
         {posted ? (
           <time dateTime={posted.toISOString()} className="font-mono text-caption text-text-secondary">
-            {posted.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+            {posted.toLocaleString(language === 'es' ? 'es-US' : undefined, { dateStyle: 'medium', timeStyle: 'short' })}
           </time>
         ) : null}
       </div>
@@ -164,7 +166,7 @@ export default function SocialPostEntry({
             className={`${textControlStateClass} touch-target inline-flex items-center font-data text-caption font-medium text-text-primary underline underline-offset-4`}
             aria-describedby={headId}
           >
-            View replies
+            {text('View replies', 'Ver respuestas')}
           </Link>
         ) : null}
         {phase === 'idle' ? (
@@ -175,18 +177,18 @@ export default function SocialPostEntry({
             aria-describedby={headId}
             onClick={onReport}
           >
-            Report post
+            {text('Report post', 'Reportar publicación')}
           </button>
         ) : null}
         {phase === 'confirm' || phase === 'sending' || phase === 'failed' ? (
           <div role="group" aria-labelledby={`${headId}-ask`} className="flex flex-col gap-xs">
             <p id={`${headId}-ask`} className="text-caption text-text-secondary">
-              Report this post to the event staff? Staff review every report. Other attendees do not see
-              who reported it.
+              {text('Report this post to the event staff? Staff review every report. Other attendees do not see who reported it.',
+                '¿Quieres reportar esta publicación al equipo del evento? El equipo revisa todos los reportes. Los demás asistentes no ven quién la reportó.')}
             </p>
             {phase === 'failed' ? (
               <p role="alert" className="text-caption text-danger">
-                {report.error}
+                {text(...reportRefusalWords(report.error))}
               </p>
             ) : null}
             <div className="flex flex-wrap gap-xs">
@@ -198,7 +200,7 @@ export default function SocialPostEntry({
                 aria-busy={phase === 'sending' || undefined}
                 onClick={onConfirm}
               >
-                {phase === 'sending' ? 'Sending report…' : phase === 'failed' ? 'Try again' : 'Send report'}
+                {phase === 'sending' ? text('Sending report…', 'Enviando reporte…') : phase === 'failed' ? text('Try again', 'Intentar de nuevo') : text('Send report', 'Enviar reporte')}
               </button>
               <button
                 type="button"
@@ -206,14 +208,14 @@ export default function SocialPostEntry({
                 disabled={phase === 'sending'}
                 onClick={onCancel}
               >
-                Cancel
+                {text('Cancel', 'Cancelar')}
               </button>
             </div>
           </div>
         ) : null}
         {phase === 'done' ? (
           <p ref={doneRef} tabIndex={-1} role="status" className="text-caption text-text-secondary">
-            Reported. Staff will review this post.
+            {text('Reported. Staff will review this post.', 'Reporte enviado. El equipo revisará esta publicación.')}
           </p>
         ) : null}
       </div>
