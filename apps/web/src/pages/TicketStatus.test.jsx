@@ -199,12 +199,14 @@ describe('recipient ticket page', () => {
     await waitFor(() => expect(ticketingRequest).toHaveBeenCalledTimes(2));
   });
   it('shows the tickets this tab read earlier, with their time, when a new read gets no answer', async () => {
-    vi.spyOn(Date, 'now').mockReturnValueOnce(new Date(2026, 4, 13, 8, 40).getTime());
-    saveTickets(state.auth.user.uid, { tickets: [{ ...TICKET, claimedByMe: true }], nextCursor: null });
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 4, 13, 8, 40).getTime());
     let fail;
     ticketingRequest.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
     const { unmount } = render(<MemoryRouter><MyTickets /></MemoryRouter>);
+    // The early read can end while the page waits for its own.
+    act(() => { saveTickets(state.auth.user.uid, { tickets: [{ ...TICKET, claimedByMe: true }], nextCursor: null }); });
     expect(screen.getByText(TICKET.externalId)).toBeInTheDocument();
+    clock.mockRestore();
     expect(screen.getByText('Saved at May 13, 8:40 AM.')).toBeInTheDocument();
     await act(async () => fail(Object.assign(new Error('We could not reach ticketing.'), { code: 'network' })));
     expect(screen.getByRole('alert')).toHaveTextContent('Saved at May 13, 8:40 AM. No connection.');

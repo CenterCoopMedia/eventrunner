@@ -12,7 +12,7 @@ import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { useRouteSignIn } from '../lib/routeResult.js';
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
-import { saveTickets, savedTicketsFor } from '../lib/savedTickets.js';
+import { saveTickets, useSavedTickets } from '../lib/savedTickets.js';
 import { refusalWords } from '../lib/ticketingSpanish.js';
 
 // The day is there only when it is not today.
@@ -30,7 +30,8 @@ export default function MyTickets() {
   const initialRead = useInitialMyTicketsRead();
   const [read, setLoaded] = useState(null);
   // Tickets read earlier in this tab show at once. At a door the new read can take long, or never end.
-  const loaded = read?.uid === user?.uid && read ? read : savedTicketsFor(user?.uid);
+  const saved = useSavedTickets(user?.uid);
+  const loaded = read?.uid === user?.uid && read ? read : saved;
   const [failure, setFailure] = useState(null);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
