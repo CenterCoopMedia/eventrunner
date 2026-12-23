@@ -30,6 +30,7 @@ function deployJobs(environment) {
     jobs: new Map([
       ['Validate deploy-time environment', ''],
       ['Provision Firestore rules/indexes and Storage rules', 'Deploy Firestore rules, Firestore indexes, and Storage rules'],
+      ['Deploy Firestore indexes', 'Deploy Firestore indexes'],
       ['Deploy functions', 'Deploy functions'], ['Update the site-publisher Cloud Run job', 'Update the Cloud Run job'],
       ['Generate content snapshot', ''], ['Build web app', ''], ['Deploy hosting', 'Deploy hosting'],
       ['Detect functions-affecting changes', ''], ['Post-deploy smoke test', ''],

@@ -19,7 +19,7 @@ on:
         required: false
         type: string
       provision:
-        description: Also (re)deploy firestore:rules, firestore:indexes, and storage. deploy-client.yml's provision job always runs this regardless — kept as an input for operator intent/logging only.
+        description: Also (re)deploy firestore:rules, firestore:indexes, and storage. deploy-client.yml's provision and indexes jobs decide this themselves — kept as an input for operator intent/logging only.
         required: false
         type: boolean
         default: false
