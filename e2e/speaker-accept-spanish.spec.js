@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
-import { adminAuth, adminDb, adminIdToken, callFunction, mailFileSize, waitForInviteToken, waitForOtpCode } from './helpers.mjs';
+import { adminAuth, adminDb, adminIdToken, callFunction, mailFileSize, waitForInviteToken, waitForOtpCode, waitForTaggedMail } from './helpers.mjs';
 
 const BILINGUAL = { default: 'en', available: ['en', 'es'] };
 const EVIDENCE = path.resolve('test-results/admin-visual-evidence');
@@ -41,6 +41,10 @@ for (const width of [390, 1440]) test(`a speaker accepts an invitation in Spanis
   made.push({ speakerId: created.body.speakerId, email });
   expect((await callFunction('sendSpeakerInvite', { speakerId: created.body.speakerId }, token)).status).toBe(200);
   const invite = await waitForInviteToken(since, email, 30_000);
+  // The site offers Spanish, so the invitation is in both languages, English first (#2216).
+  const invitation = await waitForTaggedMail(since, email, 'speaker.invite', 30_000);
+  expect(invitation.subject).toMatch(/^You are invited to speak at .+ \/ Te invitamos a participar en /);
+  expect(invitation.text).toContain(`/speaker/accept?token=${invite}&lang=es`);
 
   await page.route('**/src/generated/eventConfig.js*', async (route) => {
     const response = await route.fetch();
@@ -71,6 +75,7 @@ for (const width of [390, 1440]) test(`a speaker accepts an invitation in Spanis
   await check('speaker-invitation');
 
   const codeSince = mailFileSize();
+  const acceptedSince = codeSince;
   await main.getByLabel('Correo electrónico').focus();
   await page.keyboard.type(email);
   await page.keyboard.press('Enter');
@@ -86,6 +91,9 @@ for (const width of [390, 1440]) test(`a speaker accepts an invitation in Spanis
   await page.keyboard.press('Enter');
   await expect(main.getByRole('heading', { level: 1, name: 'Tu participación está confirmada' })).toBeVisible({ timeout: 20_000 });
   await page.screenshot({ path: path.join(EVIDENCE, `speaker-invitation-accepted-es-${width}.png`), fullPage: true, animations: 'disabled' });
+  // Accepted on the Spanish page: the confirmation is in Spanish, and so are the speaker's later emails.
+  expect((await waitForTaggedMail(acceptedSince, email, 'speaker.accepted', 30_000)).subject).toMatch(/^Tu participación en .+ está confirmada$/);
+  expect((await adminDb().doc(`speakers/${created.body.speakerId}`).get()).data().emailLanguage).toBe('es');
   await main.getByRole('link', { name: 'Escribir tu perfil de ponente' }).focus();
   await page.keyboard.press('Enter');
   await expect(main.getByRole('heading', { level: 2, name: 'Sobre ti' })).toBeVisible();

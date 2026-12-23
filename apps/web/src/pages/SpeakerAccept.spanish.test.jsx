@@ -65,6 +65,8 @@ describe('the invitation in Spanish', () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Aceptar la invitación' }));
     expect(await screen.findByRole('heading', { name: 'Tu participación está confirmada' })).toBeInTheDocument();
+    // The page's language goes with the answer: the speaker's emails use it.
+    expect(api.accept).toHaveBeenCalledWith(expect.objectContaining({ lang: 'es' }));
     expect(screen.getByRole('status')).toHaveTextContent('Gracias, Rae. Aceptaste la invitación, y quedó vinculada a esta cuenta.');
     expect(screen.getByRole('link', { name: 'Escribir tu perfil de ponente' })).toHaveAttribute('href', '/speaker/profile');
   });

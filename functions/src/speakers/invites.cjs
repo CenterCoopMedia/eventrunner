@@ -398,9 +398,11 @@ async function sendInviteEmail({
   const config = await getConfig();
   const tokenValues = inviteTokenValues({ config, speaker, token, inviteType, actor });
   const inviteUrl = tokenValues.invite_url;
+  const { renderInvite } = require('../email/templates/speakerSpanish.cjs');
   const template = getDefaultTemplate('speaker.invite');
   const { override } = await loadTemplate({ db, id: 'speaker.invite', now });
-  const rendered = render({ template, override, tokenValues, config });
+  // On a site that offers Spanish, both languages in one email (#2216).
+  const rendered = renderInvite({ render, template, override, tokenValues, config });
 
   if (!(rendered.html || '').includes(inviteUrl) || !(rendered.text || '').includes(inviteUrl)) {
     log.error('speaker.invite render lacks the invite URL in html and/or text; refusing to send');
@@ -563,7 +565,7 @@ async function resolveInvite({ db, token, now = Date.now }) {
  *                    { ok: false, status: number, code: string, message: string,
  *                      invitedEmailMasked?: string }>}
  */
-async function applyAcceptInvite({ db, token, uid, email, emailVerified = false, now = Date.now }) {
+async function applyAcceptInvite({ db, token, uid, email, emailVerified = false, language = null, now = Date.now }) {
   if (!isWellFormedToken(token)) {
     return { ok: false, ...INVALID_INVITE };
   }
@@ -665,6 +667,8 @@ async function applyAcceptInvite({ db, token, uid, email, emailVerified = false,
           // invited one by the check above, but storing it keeps the audit
           // self-contained if the speaker's email is later edited.
           acceptedEmail: accountEmail,
+          // The language of the page where the speaker accepted: their emails use it (#2216).
+          ...(language ? { emailLanguage: language } : {}),
           updatedAt: at,
           updatedBy: accountEmail || uid,
         },
@@ -721,14 +725,18 @@ async function sendAcceptedEmail({ db, sendEmail, getConfig, speakerId, speaker,
   try {
     const { render } = require('../email/render.cjs');
     const { getDefaultTemplate, loadTemplate } = require('../email/templates.cjs');
+    const { renderSpeakerEmail, speakerEmailLanguage } = require('../email/templates/speakerSpanish.cjs');
     const config = await getConfig();
     const template = getDefaultTemplate('speaker.accepted');
     const { override } = await loadTemplate({ db, id: 'speaker.accepted', now });
-    const rendered = render({
+    const rendered = renderSpeakerEmail({
+      render,
       template,
       override,
       tokenValues: acceptedTokenValues({ config, speaker }),
       config,
+      language: speakerEmailLanguage(speaker, config?.event),
+      links: ['profile_wizard_url'],
     });
     await sendEmail({
       to: speaker.email,
@@ -1028,10 +1036,19 @@ function createAcceptSpeakerInviteHandler({ db, auth, getConfig, sendEmail, now 
       return sendError(res, 401, 'unauthorized', 'Sign in first, then open your invitation link again.');
     }
 
+    // The page's language, when the site offers it, so the speaker's emails use it.
+    let language = null;
+    try {
+      const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
+      language = typeof getConfig === 'function' ? registrationLanguage((await getConfig())?.event, req.body?.lang) : null;
+    } catch (err) {
+      log.warn?.('acceptSpeakerInvite could not read the site languages', err);
+    }
     let result;
     const accept = () => applyAcceptInvite({
       db,
       token: req.body?.token,
+      language,
       uid: decoded.uid,
       email: typeof decoded.email === 'string' ? decoded.email : null,
       // Only a VERIFIED address may satisfy the invited-address check: an
@@ -1073,7 +1090,8 @@ function createAcceptSpeakerInviteHandler({ db, auth, getConfig, sendEmail, now 
     // onceKey-gated, so the retriable handler still mails once per speaker.
     if (typeof sendEmail === 'function' && typeof getConfig === 'function') {
       await sendAcceptedEmail({
-        db, sendEmail, getConfig, speakerId: result.speakerId, speaker: result.speaker, now, log,
+        db, sendEmail, getConfig, speakerId: result.speakerId,
+        speaker: language && !result.alreadyAccepted ? { ...result.speaker, emailLanguage: language } : result.speaker, now, log,
       });
     }
 

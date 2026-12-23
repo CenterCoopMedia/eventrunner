@@ -81,7 +81,11 @@ async function previewAction({ db, getConfig, now, actor, body }) {
   const draft = readDraft(id, body, { required: false });
   const config = await getConfig();
   const { values, link } = sampleValues(id, config, actor);
-  const rendered = await renderWording({ db, id, draft, tokenValues: values, config, now });
+  // The invitation's preview is rendered as it is sent: in both languages
+  // on a site that offers Spanish, unless staff wording is saved or drafted.
+  const { renderInvite } = require('../email/templates/speakerSpanish.cjs');
+  const renderWith = id === 'speaker.invite' ? renderInvite : null;
+  const rendered = await renderWording({ db, id, draft, tokenValues: values, config, now, renderWith });
   // Both links are built from the public site address. Without it the
   // message has no working link; the invite send refuses a body that lost
   // its link (invites.cjs sendInviteEmail).

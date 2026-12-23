@@ -255,12 +255,18 @@ async function resetWording({ db, id, actor, now = Date.now, log = console, expe
  *   overrideErrors: string[], warnings: string[], subject: string,
  *   html: string, text: string }}
  */
-async function renderWording({ db, id, draft = null, tokenValues, config, now = Date.now }) {
+/**
+ * `renderWith` renders as the send does, when that differs from the plain
+ * renderer: the invitation on a site that offers Spanish has both languages.
+ */
+async function renderWording({ db, id, draft = null, tokenValues, config, now = Date.now, renderWith = null }) {
   const { render } = require('./render.cjs');
   const { withLegalFooter } = require('./send.cjs');
   const template = getDefaultTemplate(id);
   const override = draft ?? (await loadTemplate({ db, id, now, fresh: true })).override;
-  const rendered = render({ template, override, tokenValues, config });
+  const rendered = renderWith
+    ? renderWith({ render, template, override, tokenValues, config })
+    : render({ template, override, tokenValues, config });
   const delivered = withLegalFooter(rendered, config);
   let source = 'shipped';
   if (override && !rendered.usedFallback) source = draft ? 'draft' : 'saved';

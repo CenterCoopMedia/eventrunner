@@ -95,3 +95,25 @@ test('a submit needs a name and the owner, and a failed email keeps the submit',
   assert.equal(failed.res.body.emailed, false);
   assert.ok(db.read('speakers', 'rae').profileSubmittedAt);
 });
+
+test('a profile sent from the Spanish page gets the Spanish email, and later emails keep that language', async () => {
+  const bilingual = { ...CONFIG, event: { ...CONFIG.event, contentLanguages: { default: 'en', available: ['en', 'es'] } } };
+  const submit = async (db, lang) => {
+    const sent = [];
+    const res = { statusCode: null, body: null, set() { return this; }, status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } };
+    await createSubmitOwnSpeakerProfileHandler({ db, auth, getConfig: async () => bilingual, now: NOW, log: { error() {}, warn() {} },
+      sendEmail: async (message) => { sent.push(message); return { status: 'sent' }; } })({
+      method: 'POST', headers: { authorization: 'Bearer u-rae' }, body: { speakerId: 'rae', lang },
+    }, res);
+    return sent;
+  };
+  const spanishDb = world({ 'speakers/rae': { firstName: 'Rae', lastName: 'Okonkwo', slug: 'rae-okonkwo', email: 'rae@example.org', status: 'accepted', uid: 'u-rae', emailLanguage: 'en' } });
+  const [spanish] = await submit(spanishDb, 'es');
+  assert.equal(spanish.subject, 'Recibimos tu perfil de ponente para Example Summit');
+  assert.ok(spanish.text.includes('https://summit.example.org/speaker/profile?lang=es'));
+  assert.equal(spanishDb.read('speakers', 'rae').emailLanguage, 'es');
+  // A speaker who accepted in Spanish and sends from a page with no language keeps Spanish.
+  const keptDb = world({ 'speakers/rae': { firstName: 'Rae', lastName: 'Okonkwo', slug: 'rae-okonkwo', email: 'rae@example.org', status: 'accepted', uid: 'u-rae', emailLanguage: 'es' } });
+  assert.equal((await submit(keptDb, undefined))[0].subject, 'Recibimos tu perfil de ponente para Example Summit');
+  assert.equal(keptDb.read('speakers', 'rae').emailLanguage, 'es');
+});

@@ -150,6 +150,9 @@ const SERVER_OWNED_SPEAKER_FIELDS = Object.freeze([
   // same treatment `inviteToken` gets, for the same reason.
   'acceptedAt',
   'acceptedEmail',
+  // The language of the speaker's emails: the page they accepted on, or last
+  // sent their profile from (#2216).
+  'emailLanguage',
   'inviteSends',
   'inviteResends',
   'createdAt',

@@ -366,3 +366,28 @@ test('Done when: edited acceptance wording is used by the next acceptance mail',
   assert.equal(sent[0].subject, 'Thanks, Rae Okonkwo');
   assert.equal(sent[0].text.split('\n')[0], 'Write your profile: https://summit.example.org/speaker/profile');
 });
+
+test('on a site that offers Spanish the invitation preview shows both languages, and a draft shows the draft alone', async () => {
+  const db = makeDb();
+  const preview = async (body) => {
+    const res = fakeRes();
+    await createSpeakerMailTemplatesHandler({
+      db,
+      auth: { verifyIdToken: async () => TOKENS.staff },
+      getConfig: async () => ({ ...CONFIG, event: { ...CONFIG.event, contentLanguages: { default: 'en', available: ['en', 'es'] } } }),
+      now: NOW,
+      log: QUIET,
+    })({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { action: 'preview', templateId: 'speaker.invite', ...body } }, res);
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    return res.body.preview;
+  };
+  const both = await preview({});
+  assert.equal(both.subject, 'You are invited to speak at Example Summit / Te invitamos a participar en Example Summit');
+  const link = `https://summit.example.org/speaker/accept?token=${internals.SAMPLE_INVITE_CODE}`;
+  assert.ok(hasLink(hrefsIn(both.html), `${link}&lang=en`));
+  assert.ok(hasLink(hrefsIn(both.html), `${link}&lang=es`));
+  assert.deepEqual(both.problems, []);
+  const draft = await preview({ subject: 'Join us at {{event_name}}' });
+  assert.equal(draft.subject, 'Join us at Example Summit');
+  assert.ok(!draft.text.includes('Hola'));
+});

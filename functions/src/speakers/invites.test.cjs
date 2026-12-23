@@ -1021,3 +1021,54 @@ test('the deployable definitions bind send secrets only to the mail-sending endp
     else process.env.EVENT_EMAIL_PROVIDER = previous;
   }
 });
+
+test('on a site that offers Spanish the invitation is in both languages, each half with its own link', async () => {
+  const db = makeSpeakersDb(world());
+  const { sent, deps: d } = deps(db);
+  const config = await d.getConfig();
+  d.getConfig = async () => ({ ...config, event: { ...config.event, contentLanguages: { default: 'en', available: ['en', 'es'] } } });
+  const res = fakeRes();
+  await createSendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae', inviteType: 'panelist' }), res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  const [mail] = sent;
+  assert.equal(mail.subject, 'You are invited to speak at Example Summit / Te invitamos a participar en Example Summit');
+  const token = mail.text.match(/\/speaker\/accept\?token=([0-9a-f]{64})/)[1];
+  const english = `https://summit.example.org/speaker/accept?token=${token}`;
+  assert.ok(mail.html.includes(`href="${english}&amp;lang=en"`));
+  assert.ok(mail.html.includes(`href="${english}&amp;lang=es"`));
+  assert.ok(mail.text.indexOf('Hi ') < mail.text.indexOf('Hola, '), 'the main language comes first');
+  assert.ok(mail.text.includes('Te invitamos a participar en un panel en Example Summit'));
+  assert.ok(mail.text.includes('as a panelist'));
+  assert.match(mail.html, /<div lang="es">/);
+});
+
+test('a speaker who accepts on the Spanish page gets the Spanish confirmation, and the language is kept', async () => {
+  const db = makeSpeakersDb(world());
+  const { sent, deps: d } = deps(db);
+  const config = await d.getConfig();
+  d.getConfig = async () => ({ ...config, event: { ...config.event, contentLanguages: { default: 'en', available: ['en', 'es'] } } });
+  const minted = await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'send', actor: ACTOR, now: NOW });
+  const res = fakeRes();
+  await createAcceptSpeakerInviteHandler({
+    ...d,
+    auth: { verifyIdToken: async () => ({ uid: 'u1', email: 'rae@example.org', email_verified: true }) },
+  })({ method: 'POST', body: { token: minted.token, lang: 'es' }, headers: { authorization: 'Bearer t' } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(db.read('speakers', 'rae').emailLanguage, 'es');
+  const mail = sent.find((m) => m.tag === 'speaker.accepted');
+  assert.equal(mail.subject, 'Tu participación en Example Summit está confirmada');
+  assert.match(mail.html, /<a href="https:\/\/summit\.example\.org\/speaker\/profile\?lang=es"[^>]*>Escribe tu perfil de ponente<\/a>/);
+});
+
+test('a Spanish page on a site that offers only English stores no language and sends English', async () => {
+  const db = makeSpeakersDb(world());
+  const { sent, deps: d } = deps(db);
+  const minted = await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'send', actor: ACTOR, now: NOW });
+  const res = fakeRes();
+  await createAcceptSpeakerInviteHandler({
+    ...d,
+    auth: { verifyIdToken: async () => ({ uid: 'u1', email: 'rae@example.org', email_verified: true }) },
+  })({ method: 'POST', body: { token: minted.token, lang: 'es' }, headers: { authorization: 'Bearer t' } }, res);
+  assert.equal(db.read('speakers', 'rae').emailLanguage, undefined);
+  assert.equal(sent.find((m) => m.tag === 'speaker.accepted').subject, 'You are confirmed for Example Summit');
+});

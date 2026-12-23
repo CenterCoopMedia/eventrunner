@@ -209,7 +209,7 @@ async function previewAction({ db, getConfig, now, actor, body }) {
     recipients: messages,
     skipped,
     usedFallback,
-    wordingVersion: wordingVersion(loaded.override),
+    wordingVersion: wordingVersion(loaded.override, null, config?.event),
     receipt: reminderReceipt(messages),
   };
 }
@@ -236,7 +236,7 @@ async function prepareBatch({ db, getConfig, now, actor, selection }) {
     items: recipient.items,
     ...rendered.delivered,
   })));
-  return { loaded, prepared, skipped, receipt };
+  return { loaded, prepared, skipped, receipt, config };
 }
 
 async function sendAction({ db, getConfig, sendEmail, now, log, actor, body }) {
@@ -256,8 +256,8 @@ async function sendAction({ db, getConfig, sendEmail, now, log, actor, body }) {
   }
   await requireWritable(db);
 
-  const { loaded, prepared, skipped, receipt } = await prepareBatch({ db, getConfig, now, actor, selection });
-  if (wordingVersion(loaded.override) !== body.wordingVersion) {
+  const { loaded, prepared, skipped, receipt, config } = await prepareBatch({ db, getConfig, now, actor, selection });
+  if (wordingVersion(loaded.override, null, config?.event) !== body.wordingVersion) {
     fail(409, 'stale-preview', 'The reminder wording changed after the preview. Preview again, then send.');
   }
   if (receipt !== body.receipt) {
@@ -380,16 +380,16 @@ async function templateAction({ db }) {
   };
 }
 
-async function saveTemplateAction({ db, now, log, actor, body }) {
+async function saveTemplateAction({ db, getConfig, now, log, actor, body }) {
   const wording = await saveWording({ db, id: TEMPLATE_ID, body, actor, now, log });
-  await pauseScheduleOnWordingChange({ db, now, actor, log });
+  await pauseScheduleOnWordingChange({ db, getConfig, now, actor, log });
   const { tokens, ...template } = wording;
   return { ...template, reminderTokens: tokens };
 }
 
-async function resetTemplateAction({ db, now, log, actor, body }) {
+async function resetTemplateAction({ db, getConfig, now, log, actor, body }) {
   const wording = await resetWording({ db, id: TEMPLATE_ID, actor, now, log, expectedVersion: body.expectedVersion });
-  await pauseScheduleOnWordingChange({ db, now, actor, log });
+  await pauseScheduleOnWordingChange({ db, getConfig, now, actor, log });
   const { tokens, ...template } = wording;
   return { ...template, reminderTokens: tokens };
 }

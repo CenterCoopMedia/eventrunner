@@ -167,6 +167,7 @@ describe('the speaker profile steps in Spanish', () => {
     api.submit.mockResolvedValueOnce({ emailed: true });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar el perfil' }));
     expect(await screen.findByText('Perfil enviado. Te mandamos un correo para confirmar que lo tenemos.')).toBeInTheDocument();
+    expect(api.submit).toHaveBeenCalledWith(expect.objectContaining({ lang: 'es' }));
   });
 });
 
