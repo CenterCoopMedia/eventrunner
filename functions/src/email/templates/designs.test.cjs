@@ -163,6 +163,21 @@ test('text holds 4.5:1 on its ground for any brand color, light or dark site', (
   }
 });
 
+test('a near-black button has an edge that shows on the page of a forced dark mode', () => {
+  const page = hexToRgb('#121212');
+  for (const primary of ['#0f5c4a', '#101010', '#7a1f1f', '#1b2a6b', '#f2c230']) {
+    const look = emailLook({ colors: { primary } });
+    for (const design of EMAIL_DESIGNS) {
+      const { ground, edge } = look[design].button;
+      if (contrastRatio(hexToRgb(ground), page) >= 2) assert.equal(edge, undefined, `${primary} ${design}`);
+      else assert.ok(contrastRatio(hexToRgb(edge), page) >= 3, `${primary} ${design} ${edge}`);
+      const { html } = render({ template: getDefaultTemplate('ticket.order_confirmation'), config: config(design, { colors: { primary } }), tokenValues: PICTURE });
+      assert.equal(html.includes(`background-color:${edge};border-radius:4px;padding:1px;`), Boolean(edge), `${primary} ${design}`);
+    }
+  }
+  assert.equal(emailLook({}, { buttonColor: '#0a0a0a' }).picture.button.edge !== undefined, true);
+});
+
 test('the colors and fonts chosen for email replace the ones of the site', () => {
   const theme = { colors: { primary: '#1a4f8b', accent: '#8b1a4f', ink: '#111111', surface: '#ffffff' } };
   const look = emailLook(theme, { design: 'color', brandColor: '#1b5e20', buttonColor: '#4a148c', headingFont: 'cabin', bodyFont: 'merriweather' });
