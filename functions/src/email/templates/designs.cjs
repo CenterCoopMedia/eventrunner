@@ -53,9 +53,14 @@ function build({ design, look, source, title: heading, notice, values, escapeHtm
 
   const link = (href, label, color) => `<a href="${href}" style="color:${color};text-decoration:underline;">${label}</a>`;
   const linkRow = (links) => links.filter(Boolean).join(' &nbsp;&nbsp; ');
-  const button = (href, label, below = 18) => table(
+  const buttonCell = (href, label) =>
     `<tr><td align="center" bgcolor="${c.button.ground}" style="background-color:${c.button.ground};border-radius:4px;mso-padding-alt:14px 18px;">`
-    + `<a href="${href}" style="display:block;padding:14px 18px;${text};font-size:16px;line-height:1.3;font-weight:bold;color:${c.button.text};text-decoration:none;border-radius:4px;">${label}</a></td></tr>`,
+    + `<a href="${href}" style="display:block;padding:14px 18px;${text};font-size:16px;line-height:1.3;font-weight:bold;color:${c.button.text};text-decoration:none;border-radius:4px;">${label}</a></td></tr>`;
+  // The edge is a ground, not a border: a forced dark mode keeps a middle ground and changes a border.
+  const button = (href, label, below = 18) => table(
+    c.button.edge
+      ? `<tr><td bgcolor="${c.button.edge}" style="background-color:${c.button.edge};border-radius:4px;padding:1px;">${table(buttonCell(href, label))}</td></tr>`
+      : buttonCell(href, label),
     `width="100%" style="margin:4px 0 ${below}px 0;"`,
   );
   const title = (color, size) =>

@@ -26,6 +26,12 @@ const TEXT_CONTRAST = 4.5;
 const LIGHT_GROUND = 205;
 // A logo keeps this much contrast with a ground it sits on directly.
 const LOGO_CONTRAST = 3;
+// The page of a mail app that forces a dark mode, about #121212.
+const DARK_PAGE = [18, 18, 18];
+// A button darker than this cannot be told from that page by its shape.
+const DARK_BUTTON_CONTRAST = 2;
+// The edge of such a button keeps this much contrast with that page.
+const EDGE_CONTRAST = 3;
 // Below this a tinted ground looks white.
 const TINT_CONTRAST = 1.08;
 
@@ -52,6 +58,13 @@ function darkEnough(rgb) {
     if (takesWhite(shade)) return shade;
   }
   return BLACK;
+}
+
+/** The color, or a lighter tone of it that shows on a dark page. A middle tone is what a mail app leaves as it is. */
+function edgeTone(rgb) {
+  let tone = rgb;
+  for (let share = 0.02; contrastRatio(tone, DARK_PAGE) < EDGE_CONTRAST; share += 0.02) tone = mix(rgb, WHITE, share);
+  return tone;
 }
 
 /**
@@ -89,7 +102,8 @@ function emailLook(theme, email) {
   const chosenButton = email?.buttonColor ? readableGround(hexToRgb(email.buttonColor)) : null;
   const button = (site) => {
     const ground = chosenButton ?? site;
-    return { ground, text: textOn(ground, [WHITE, ink]) };
+    const faint = contrastRatio(ground, DARK_PAGE) < DARK_BUTTON_CONTRAST;
+    return { ground, text: textOn(ground, [WHITE, ink]), ...(faint ? { edge: edgeTone(solid) } : {}) };
   };
 
   const looks = {
