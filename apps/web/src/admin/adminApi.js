@@ -105,12 +105,12 @@ const isReadCall = isSiteReadCall;
  * @param {string} name Deployed function name, e.g. 'cmsSavePage'.
  * @param {object} body JSON body.
  * @param {() => Promise<string>} getIdToken
- * @param {{ alreadyDone?: 'reload'|'resend'|'report'|'unconfirmed' }} [options] what a
- *   repeat of a write that already ran does (lib/authedWrite postAuthed);
- *   with `report` it throws code `already-done`
+ * @param {{ alreadyDone?: 'reload'|'resend'|'report'|'unconfirmed', signal?: AbortSignal }} [options]
+ *   `alreadyDone` picks what a repeat of a write that already ran does
+ *   (lib/authedWrite postAuthed); with `report` it throws code `already-done`
  * @returns {Promise<object>} the parsed JSON response
  */
-export async function callAdminEndpoint(name, body, getIdToken, { alreadyDone } = {}) {
+export async function callAdminEndpoint(name, body, getIdToken, { alreadyDone, signal } = {}) {
   let token;
   try {
     token = await getIdToken();
@@ -128,6 +128,7 @@ export async function callAdminEndpoint(name, body, getIdToken, { alreadyDone } 
     body,
     idempotent: !isReadCall(name, body),
     alreadyDone,
+    signal,
   });
   if (outcome === UNCONFIRMED && status === 0 && isReadCall(name, body)) {
     // A read changes nothing, so a lost answer is only a load failure.

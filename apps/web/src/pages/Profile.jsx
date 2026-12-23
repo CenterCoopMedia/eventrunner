@@ -39,7 +39,8 @@ import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { completesRegistration, saveRegistrationProfile } from '../lib/profileRegistration.js';
 import { confirmOwnProfileSave } from '../lib/profileSource.js';
 import { BADGES_OFF, badgeProblemWords, badgeSaveWords } from '../lib/profileSpanish.js';
-import { isUnconfirmedError, isUnconfirmedFirestoreError } from '../lib/authedWrite.js';
+import { isUnconfirmedError, isUnconfirmedFirestoreError, noConnection } from '../lib/authedWrite.js';
+import { answerInTime } from '../lib/timeLimit.js';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -324,6 +325,10 @@ export default function Profile() {
       showToast(text('Your profile could not be saved. Try again.', 'No se pudo guardar tu perfil. Inténtalo de nuevo.'), { tone: 'error' });
       return;
     }
+    if (navigator.onLine === false) {
+      showToast(text(...noConnection({ code: 'offline' })), { tone: 'error' });
+      return;
+    }
     if (review && !review.removalOnly) {
       // Added or changed labels go to the server before anything else is
       // written or uploaded. A refusal writes nothing and leaves every
@@ -378,6 +383,7 @@ export default function Profile() {
     setSaving(true);
     let uploadedPath = null;
     let fields = null;
+    let sent = null;
     try {
       let photoPath = form.photoPath ? form.photoPath : null;
       if (photoRef.current?.hasPending()) {
@@ -399,11 +405,14 @@ export default function Profile() {
         // projection coerces either to nothing rendered.
         photoPath,
       };
-      if (needsProfileSetup && !profile?.registrationLanguage && await completesRegistration(eventConfig?.id)) {
-        await saveRegistrationProfile(user.uid, fields, language);
-      } else {
-        await saveProfile(fields, badgeOptions);
-      }
+      sent = (async () => {
+        if (needsProfileSetup && !profile?.registrationLanguage && await completesRegistration(eventConfig?.id)) {
+          await saveRegistrationProfile(user.uid, fields, language);
+        } else {
+          await saveProfile(fields, badgeOptions);
+        }
+      })();
+      await answerInTime(sent);
       photoRef.current?.release();
       if (removal) savedCustomBadgesRef.current = removal;
       // The old photo object stays until syncUserPublic has published the
@@ -411,6 +420,16 @@ export default function Profile() {
       // directory image.
       showToast(text('Profile saved.', 'Perfil guardado.'));
     } catch (error) {
+      if (error?.code === 'waiting') {
+        // The write goes on, and may store a profile that names the new photo.
+        photoRef.current?.protect();
+        showToast(text('There is no answer yet. Keep this page open: your profile is saved when the signal is back.', 'Todavía no hay respuesta. Deja esta página abierta: tu perfil se guardará cuando vuelva la señal.'), { tone: 'error' });
+        sent.then(
+          () => showToast(text('Profile saved.', 'Perfil guardado.')),
+          () => showToast(text('Your profile could not be saved. Try again.', 'No se pudo guardar tu perfil. Inténtalo de nuevo.'), { tone: 'error' }),
+        );
+        return;
+      }
       // A lost answer may have stored the profile (#1525): read it back.
       const confirmed = fields && (isUnconfirmedError(error) || isUnconfirmedFirestoreError(error))
         ? await confirmOwnProfileSave(user.uid, fields)

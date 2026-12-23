@@ -6,6 +6,10 @@ import { emulatorPorts, useEmulators } from './firebaseSettings.js';
 import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_TYPES, checkFile, fileToBase64 } from './mediaUpload.js';
 
 import { callAdminEndpoint } from '../admin/adminApi.js';
+import { withTimeLimit } from './timeLimit.js';
+
+/** A photo has up to 2 MB, which a slow signal needs time to carry. */
+const UPLOAD_LIMIT_MS = 60_000;
 
 let client = null;
 
@@ -31,7 +35,7 @@ export async function uploadProfilePhoto({ uid, file }) {
   const data = await fileToBase64(file);
   // An upload that already ran is reported as unconfirmed, so the profile
   // form keeps its other edits (#1790).
-  const payload = await callAdminEndpoint('profilePhotoUpload', { contentType: file.type, data }, () => user.getIdToken(), { alreadyDone: 'unconfirmed' });
+  const payload = await withTimeLimit((signal) => callAdminEndpoint('profilePhotoUpload', { contentType: file.type, data }, () => user.getIdToken(), { alreadyDone: 'unconfirmed', signal }), undefined, UPLOAD_LIMIT_MS);
   return { path: payload.path, expiresAtMs: payload.expiresAtMs };
 }
 

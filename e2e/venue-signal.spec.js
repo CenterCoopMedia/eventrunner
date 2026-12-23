@@ -61,6 +61,34 @@ test('during the event a person with a ticket opens My schedule and My tickets f
   }
 });
 
+test('a profile saved with no signal says that nothing was sent, and saves when the signal is back', async ({ page, context }) => {
+  const email = `venue-profile-${Date.now()}@example.test`;
+  const uid = await ensureUser(email);
+  const account = adminDb().doc(`users/${uid}`);
+  await account.set({ email, displayName: 'Venue reader', registrationStatus: 'approved', role: 'attendee', profileVisibility: 'private' });
+  try {
+    await signIn(page, email);
+    await page.goto('/profile');
+    const name = page.getByLabel('Name', { exact: true });
+    await expect(name).toHaveValue('Venue reader');
+    await name.fill('Venue reader two');
+    await context.setOffline(true);
+    const save = page.getByRole('button', { name: 'Save profile' });
+    await save.click();
+    await expect(page.getByText('You have no connection, so nothing was sent. Try again when the signal is back.')).toBeVisible();
+    expect((await account.get()).data().displayName).toBe('Venue reader');
+    await context.setOffline(false);
+    await expect(name).toHaveValue('Venue reader two');
+    await save.click();
+    await expect(page.getByText('Profile saved.')).toBeVisible({ timeout: 20_000 });
+    expect((await account.get()).data().displayName).toBe('Venue reader two');
+  } finally {
+    await context.setOffline(false);
+    await adminAuth().deleteUser(uid);
+    await adminDb().recursiveDelete(account);
+  }
+});
+
 for (const [language, title, words, heading] of [
   ['en', 'This page could not be shown', 'You have no connection. This page loads when the signal is back.', 'My schedule'],
   ['es', 'No se pudo mostrar esta página', 'No tienes conexión. Esta página se cargará cuando vuelva la señal.', 'Mi programa'],

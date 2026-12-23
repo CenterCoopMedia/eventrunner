@@ -28,6 +28,7 @@ describe('profile photo upload', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-id-token', 'Idempotency-Key': expect.stringMatching(/^[0-9a-f]{32}$/) },
       body: JSON.stringify({ contentType: 'image/png', data: 'cGhvdG8=' }),
+      signal: expect.any(AbortSignal),
     });
   });
   it('refuses a signed-out or mismatched account before sending bytes', async () => {
@@ -48,5 +49,22 @@ describe('profile photo upload', () => {
     // A lost answer is retried with the same key before it is reported.
     request.mockRejectedValue(new Error('network'));
     await expect(uploadProfilePhoto({ uid: 'owner', file })).rejects.toMatchObject({ code: 'unconfirmed' });
+  });
+  it('ends an upload that gets no answer after a minute as unconfirmed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      request.mockImplementation((_url, { signal } = {}) => new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason));
+      }));
+      const failed = vi.fn();
+      uploadProfilePhoto({ uid: 'owner', file: new File(['photo'], 'a.png', { type: 'image/png' }) }).catch(failed);
+      await vi.waitFor(() => expect(request).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(failed).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(failed).toHaveBeenCalledWith(expect.objectContaining({ code: 'unconfirmed' }));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

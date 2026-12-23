@@ -21,4 +21,19 @@ describe('saveOwnCustomBadges', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(reloadPage).not.toHaveBeenCalled();
   });
+
+  it('ends a save that gets no answer after 20 seconds as unconfirmed', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('fetch', vi.fn((_url, { signal } = {}) => new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason));
+      })));
+      const failed = vi.fn();
+      saveOwnCustomBadges({ uid: 'u1', getIdToken: async () => 'id-token' }, ['Speaker']).catch(failed);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(failed).toHaveBeenCalledWith(expect.objectContaining({ code: 'unconfirmed' }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
