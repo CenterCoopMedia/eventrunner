@@ -56,7 +56,7 @@ async function previewPromoCode({ db, provider, actor, body, now = () => new Dat
     throw new CommerceError('catalog-changed', 'Ticket prices or terms have changed. Review the updated catalog before continuing.');
   }
   const priced = priceSelections({
-    catalog, at, request: { lines, promoCode: code }, promo: promoSnap.exists ? promoSnap.data() : null,
+    catalog, at, event: eventSnap.data(), request: { lines, promoCode: code }, promo: promoSnap.exists ? promoSnap.data() : null,
   });
   return {
     code,

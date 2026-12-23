@@ -557,6 +557,26 @@ async function removedPlaceReferences({ db, tx, stored, written }) {
 }
 
 /**
+ * What still admits people on an event day this save removes: the ticket
+ * types that name it and any ticket sold for it (#2454). A ticket holds the
+ * day's id, so without the day it would admit nobody.
+ */
+async function removedDayTickets({ db, tx, stored, written }) {
+  const next = new Set((written.days || []).map((day) => day.id));
+  const removed = (Array.isArray(stored.days) ? stored.days : []).filter((day) => day?.id && !next.has(day.id));
+  if (removed.length === 0) return [];
+  const catalog = (await tx.get(db.collection('ticket_catalog').doc('current'))).data();
+  const errors = [];
+  for (const day of removed) {
+    const types = (catalog?.ticketTypes || []).filter((type) => type.dayIds?.includes(day.id)).map((type) => type.name);
+    const sold = await tx.get(db.collection('tickets').where('dayIds', 'array-contains', day.id).limit(1));
+    const uses = [...(types.length ? [`the ticket type ${types.join(', ')}`] : []), ...(sold.empty ? [] : ['tickets already sold'])];
+    if (uses.length) errors.push(`days: cannot remove ${day.label || day.date} because it is used by ${uses.join(' and ')}`);
+  }
+  return errors;
+}
+
+/**
  * The addresses of site pages that the event list would cover. The `events`
  * feature takes /events when it is turned on, not before, so a site that
  * already has a page there keeps it until its staff choose. Drafts count: one
@@ -810,6 +830,8 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
         written.sender = { ...writtenSender, ...verification };
         const verdict = validate(written);
         if (!verdict.ok) throw new MergedConfigInvalidError(verdict.errors);
+        const dayErrors = await removedDayTickets({ db, tx, stored, written });
+        if (dayErrors.length > 0) throw new MergedConfigInvalidError(dayErrors);
         const references = await removedPlaceReferences({ db, tx, stored, written });
         if (references.length > 0) {
           const places = [...new Set(references.map((reference) => reference.placeId))];

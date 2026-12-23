@@ -30,6 +30,27 @@ function arrivalPatch(arrivals) {
   return { arrivals, checkedInAt: latest?.at ?? null, checkedInByUid: latest?.byUid ?? null };
 }
 
+/** The moment on the event's clock. A time zone nobody can read must not stop the door. */
+function localTime(at, event) {
+  const instant = at.toISOString();
+  return splitEventDateTime(instant, event?.timezone) ?? splitEventDateTime(instant, 'UTC');
+}
+
+function eventDays(event) {
+  return (Array.isArray(event?.days) ? event.days : []).filter((day) => day?.date);
+}
+
+/**
+ * Whether a ticket for these days still has a day to come or under way
+ * (#2454), so nobody buys admission to a day that is over. `dayIds` is null
+ * for the whole event; the event's own end closes those sales.
+ */
+function hasDayLeft(dayIds, at, event) {
+  if (!dayIds) return true;
+  const local = localTime(at, event);
+  return eventDays(event).some((day) => dayIds.includes(day.id) && `${day.date}T${day.endTime}` >= `${local.date}T${local.time}`);
+}
+
 /**
  * The event day a moment belongs to, named by the local time the day opens:
  * the latest day that has opened, or the first day before the event. So a
@@ -46,10 +67,8 @@ function arrivalPatch(arrivals) {
  * @returns {string} YYYY-MM-DDTHH:MM, or YYYY-MM-DD for an event without days
  */
 function arrivalDay(at, event) {
-  const instant = at.toISOString();
-  // A time zone nobody can read must not stop the door.
-  const local = splitEventDateTime(instant, event?.timezone) ?? splitEventDateTime(instant, 'UTC');
-  const days = (Array.isArray(event?.days) ? event.days : []).filter((day) => day?.date);
+  const local = localTime(at, event);
+  const days = eventDays(event);
   const opens = days.map((day, i) => {
     const time = days[i - 1]?.date === day.date ? days[i - 1].endTime : day.startTime < DAY_OPENS ? day.startTime : DAY_OPENS;
     return `${day.date}T${time}`;
@@ -68,4 +87,4 @@ function arrivedOnDay(ticket, at, event) {
   return arrivalsOf(ticket).some((arrival) => arrivalDay(dateOf(arrival.at), event) === day);
 }
 
-module.exports = { arrivalsOf, arrivalPatch, arrivedOnDay, internals: { arrivalDay } };
+module.exports = { arrivalsOf, arrivalPatch, arrivedOnDay, hasDayLeft, internals: { arrivalDay } };

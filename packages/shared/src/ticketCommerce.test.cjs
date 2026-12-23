@@ -252,3 +252,12 @@ test('email endings are stored as lowercase domain labels and match on whole lab
   assert.equal(emailEndingsText(['edu']), '.edu');
   assert.equal(emailEndingsText(['edu', 'org', 'ac.uk']), '.edu, .org or .ac.uk');
 });
+
+test('a ticket type names its event days, and none means the whole event', () => {
+  const typeWith = (dayIds) => validateTicketCatalog(catalog({ ticketTypes: [{ id: 'friday', name: 'Friday pass', unitAmount: 0, capacity: 10, dayIds }] }));
+  for (const whole of [undefined, null]) assert.equal(typeWith(whole).value.ticketTypes[0].dayIds, null);
+  assert.deepEqual(typeWith(['day-2', 'day-1', 'day-2']).value.ticketTypes[0].dayIds, ['day-2', 'day-1']);
+  for (const bad of [[], 'day-1', [1], ['']]) {
+    assert.deepEqual(typeWith(bad).issues.map((issue) => issue.path), ['ticketTypes.0.dayIds']);
+  }
+});

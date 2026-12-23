@@ -13,6 +13,7 @@ const { verifyAuthToken } = require('../core/auth.cjs');
 const { promoRef, takePromoCheck } = require('./promoCodes.cjs');
 const { requireSeen } = require('../core/confirmation.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
+const { hasDayLeft } = require('./ticketArrivals.cjs');
 const { stripeErrorDetails } = require('./stripeErrors.cjs');
 const { sendError, methodNotAllowed } = require('../core/errors.cjs');
 const {
@@ -42,6 +43,17 @@ function catalogValue(snap) {
   const result = validateTicketCatalog(snap?.exists ? snap.data() : null);
   if (!result.ok) throw new CommerceError('ticketing-unavailable', 'Ticket sales are not configured.', 503);
   return result.value;
+}
+
+/**
+ * One person's free admission with this seat added, or null when they already
+ * have a free ticket for one of its days. A claim without `dayIds` covers the
+ * whole event, so it never joins another free ticket (#2454).
+ */
+function addFreeClaim(held, { dayIds }) {
+  if (!held) return dayIds ? { dayIds } : {};
+  if (!held.dayIds || !dayIds || dayIds.some((id) => held.dayIds.includes(id))) return null;
+  return { dayIds: [...held.dayIds, ...dayIds] };
 }
 
 /** The ticket type a comp asks for, as the catalog has it now. */
@@ -169,9 +181,9 @@ async function readTicketingCatalog({ db, provider, getConfig, now = () => new D
     return {
       id: type.id, name: type.name, group: type.group, description: type.description, unitAmount: type.unitAmount, regularAmount: type.regularAmount,
       remaining, available: salesEnabled && (type.unitAmount === 0 || paidConfigured) &&
-        isSalesWindowOpen(type, at) && remaining >= type.minPerOrder,
+        isSalesWindowOpen(type, at) && hasDayLeft(type.dayIds, at, event) && remaining >= type.minPerOrder,
       minPerOrder: type.minPerOrder, maxPerOrder: type.maxPerOrder,
-      salesStartAt: type.salesStartAt, salesEndAt: type.salesEndAt, emailEndings: type.emailEndings ?? [],
+      salesStartAt: type.salesStartAt, salesEndAt: type.salesEndAt, emailEndings: type.emailEndings ?? [], dayIds: type.dayIds,
     };
   });
   const offered = new Set(ticketTypes.map((type) => type.id));
@@ -300,7 +312,7 @@ async function reserveCommerceOrder({
     }
     const rate = comp ? null : purchaserWindow(purchaserSnap?.data(), at);
     const promo = promoSnap?.exists ? promoSnap.data() : null;
-    const priced = priceSelections({ catalog, request, at, comp, promo });
+    const priced = priceSelections({ catalog, request, at, event: eventSnap.data(), comp, promo });
     // Staff comp orders choose their own recipients. Every other seat of a
     // type limited to email endings needs an attendee email at one of them.
     for (const line of comp ? [] : request.lines) {
@@ -323,15 +335,18 @@ async function reserveCommerceOrder({
     const freeSeats = comp ? [] : seats.filter((seat) => priced.lines[seat.lineIndex].unitAmount === 0);
     let freeBudgetRef;
     let freeBudget;
-    let recipientRefs = [];
+    let freeClaims = [];
     if (freeSeats.length) {
       const email = actor.email.trim().toLowerCase();
       freeBudgetRef = db.collection(INVENTORY).doc(`free_budget_${orderIdFor(scope.eventId, email).slice(4)}`);
-      const recipients = freeSeats.map((seat) => seat.email.trim().toLowerCase());
-      if (new Set(recipients).size !== recipients.length) {
-        throw new CommerceError('duplicate-free-recipient', 'Each free ticket needs a different attendee email.', 400);
+      const claimed = new Map();
+      for (const seat of freeSeats) {
+        const recipient = seat.email.trim().toLowerCase();
+        const claim = addFreeClaim(claimed.get(recipient), seat);
+        if (!claim) throw new CommerceError('duplicate-free-recipient', 'Each free ticket needs a different attendee email.', 400);
+        claimed.set(recipient, claim);
       }
-      recipientRefs = recipients.map((recipient) => db.collection(INVENTORY).doc(`free_recipient_${orderIdFor(scope.eventId, recipient).slice(4)}`));
+      const recipientRefs = [...claimed.keys()].map((recipient) => db.collection(INVENTORY).doc(`free_recipient_${orderIdFor(scope.eventId, recipient).slice(4)}`));
       const [budgetSnap, ...recipientSnaps] = await tx.getAll(freeBudgetRef, ...recipientRefs);
       const allocated = budgetSnap.exists ? budgetSnap.data().allocated : 0;
       if (!Number.isSafeInteger(allocated) || allocated < 0) {
@@ -340,7 +355,10 @@ async function reserveCommerceOrder({
       if (allocated + freeSeats.length > Math.min(MAX_PUBLIC_FREE_SEATS, catalog.maxPerOrder)) {
         throw new CommerceError('free-seat-limit', 'You have reached the free ticket limit for this event. Contact the organizer for help.', 403);
       }
-      if (recipientSnaps.some((snap) => snap.exists)) {
+      freeClaims = [...claimed.values()].map((claim, index) => ({
+        ref: recipientRefs[index], claim: addFreeClaim(recipientSnaps[index].exists ? recipientSnaps[index].data() : undefined, claim),
+      }));
+      if (freeClaims.some(({ claim }) => !claim)) {
         throw new CommerceError('duplicate-free-recipient', 'An attendee already has a free ticket allocation. Contact the organizer for help.');
       }
       freeBudget = { allocated: allocated + freeSeats.length, updatedAt: at };
@@ -418,7 +436,7 @@ async function reserveCommerceOrder({
     };
     if (freeBudgetRef) {
       tx.set(freeBudgetRef, freeBudget);
-      for (const ref of recipientRefs) tx.create(ref, { orderId: id, createdAt: at });
+      for (const { ref, claim } of freeClaims) tx.set(ref, { ...claim, orderId: id, createdAt: at });
     }
     if (priced.promo) {
       tx.set(promoRef(db, promoCode), { used: (promo.used || 0) + priced.promo.discountedSeats, updatedAt: at }, { merge: true });

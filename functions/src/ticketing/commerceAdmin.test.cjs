@@ -311,6 +311,14 @@ test('a new attendee email removes the answers staff entered for the first perso
   assert.equal(db.read('ticket_answer_holds', 'ticket-1'), undefined);
 });
 
+test('a ticket given to another person keeps its days', async () => {
+  const db = dbFor({ 'tickets/ticket-1': { ...ticket, dayIds: ['fri'] }, 'ticket_orders/order-1': { ...order, seats: [{ ...order.seats[0], dayIds: ['fri'] }, order.seats[1]] } });
+  const moved = await call(admin(db), { action: 'updateAttendee', ticketId: 'ticket-1', email: 'new@example.org', firstName: 'New', lastName: 'Guest', reason: 'Transfer' });
+  assert.equal(moved.statusCode, 200, JSON.stringify(moved.body));
+  assert.deepEqual([db.read('tickets', 'ticket-1').email, db.read('tickets', 'ticket-1').dayIds], ['new@example.org', ['fri']]);
+  assert.deepEqual(db.read('ticket_orders', 'order-1').seats[0].dayIds, ['fri']);
+});
+
 test('two attendee corrections of different fields both keep their work', async () => {
   const db = dbFor();
   const expected = { email: ticket.email, firstName: ticket.firstName, lastName: ticket.lastName };
@@ -703,6 +711,15 @@ test('catalog updates preserve sold capacity, original currency, revision, and i
   await db.collection('ticket_inventory').doc('current').set({ eventId: 'other-event', held: 0, sold: 0, types: {} });
   assert.equal((await call(admin(db), { action: 'saveCatalog', catalog: catalog(), expectedRevision: 2 }, 'operator')).statusCode, 503);
   assert.equal((await db.collection('ticket_catalog').doc('current').get()).data().revision, 2);
+});
+
+test('a ticket type is saved only with days of this event', async () => {
+  const db = dbFor({ 'ticket_catalog/current': catalog(), 'config/event': { historicalDemo: false, days: [{ id: 'fri', date: '2027-05-14' }] } });
+  const save = (dayIds) => call(admin(db), { action: 'saveCatalog', catalog: catalog({ ticketTypes: [{ ...catalog().ticketTypes[0], dayIds }] }), expectedRevision: 1 }, 'operator');
+  const refused = await save(['fri', 'gone']);
+  assert.equal(refused.statusCode, 400);
+  assert.match(refused.body.error.message, /ticketTypes\.0\.dayIds: /);
+  assert.deepEqual((await save(['fri'])).body.catalog.ticketTypes[0].dayIds, ['fri']);
 });
 
 test('an operator comp uses the shared reservation and one ticket per assigned attendee', async () => {
