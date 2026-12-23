@@ -117,6 +117,7 @@ describe('ProfilePhotoField', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-id-token', 'Idempotency-Key': expect.stringMatching(/^[0-9a-f]{32}$/) },
       body: JSON.stringify({ contentType: 'image/png', data: 'Y3JvcA==' }),
+      signal: expect.any(AbortSignal),
     });
     expect(first).not.toBe('profile-photos/attendee-1/photo.png');
     expect(onChange).toHaveBeenCalledWith(first);
