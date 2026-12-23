@@ -29,12 +29,12 @@ const nextCheck = () => list.mockReturnValueOnce(new Promise((resolve, reject) =
 const settle = (run) => act(async () => { run(); });
 const PROGRAMME = [{ id: 'one', title: 'Opening', visible: true, speakerIds: ['rae'] }];
 const materialsRow = () => screen.queryByText('Send materials for Opening')?.closest('li');
-const page = () => (
+const page = (address = '/speaker/dashboard') => (
   <RouteWaitContext.Provider value={() => null}>
-    <MemoryRouter initialEntries={['/speaker/dashboard']}><SpeakerDashboard /></MemoryRouter>
+    <MemoryRouter initialEntries={[address]}><SpeakerDashboard /></MemoryRouter>
   </RouteWaitContext.Provider>
 );
-const open = () => act(async () => { content.view = render(page()); });
+const open = (address) => act(async () => { content.view = render(page(address)); });
 
 beforeEach(() => {
   list.mockReset();
@@ -82,4 +82,10 @@ it('waits for the live programme only when the saved one has no session of the s
   await act(async () => { content.view.rerender(page()); });
   expect(screen.getByText('The sessions')).toBeVisible();
   expect(materialsRow()).not.toBeNull();
+});
+
+it('does not wait for the live programme when a link names the sessions', async () => {
+  content.value = { scheduleData: [], isPending: () => true, retry: vi.fn() };
+  await open('/speaker/dashboard#speaker-sessions-heading');
+  expect(screen.getByText('The sessions')).toBeVisible();
 });

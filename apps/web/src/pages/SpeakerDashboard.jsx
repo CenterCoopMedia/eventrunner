@@ -86,8 +86,11 @@ export default function SpeakerDashboard() {
 
   // A session that the page's own copy of the programme does not have yet
   // would add rows above the sessions, so the page waits for the live answer.
+  // A link to a place on this page does not wait: ScrollReset looks for that
+  // place for a short time only.
   const { pending: schedulePending, onRetry: retrySchedule } = useContentPending('cmsSchedule');
-  const waitsForSchedule = schedulePending && selectOwnSpeakerSessions(scheduleData, speakerId, eventConfig).length === 0;
+  const waitsForSchedule = schedulePending && !location.hash
+    && selectOwnSpeakerSessions(scheduleData, speakerId, eventConfig).length === 0;
   const ready = load.scope === scope && load.status === 'ready';
 
   useRouteResult(Boolean(user) && Boolean(speakerId) && ready && !waitsForSchedule);

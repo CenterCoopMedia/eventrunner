@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import Progress from '../Progress.jsx';
-import LoadingAnnouncement from '../LoadingAnnouncement.jsx';
+import LoadingAnnouncement, { useWaitingDetails } from '../LoadingAnnouncement.jsx';
 import { secondaryActionClass, textControlStateClass } from '../controlClasses.js';
 import useLoadingStage from '../../lib/useLoadingStage.js';
 import { speakerCompletion } from '../../lib/speakerCompletion.js';
@@ -59,10 +59,11 @@ export default function SpeakerActionItems({ speaker, scheduleData, eventConfig,
   const loading = !ready && !failed;
   const completion = speakerCompletion({ speaker, sessions, materialsBySession: ready ? load.materialsBySession : {} });
   const { stage, clock } = useLoadingStage({ active: loading, phase: `${list}:${attempt}`, report: false });
+  const waitingDetails = useWaitingDetails();
   const checking = text('Checking your next steps…', 'Comprobando tus próximos pasos…');
   let statement;
   if (loading) {
-    statement = checking;
+    statement = waitingDetails[stage] ?? checking;
   } else if (failed) {
     statement = (
       <>
@@ -87,7 +88,7 @@ export default function SpeakerActionItems({ speaker, scheduleData, eventConfig,
       <LoadingAnnouncement label={checking} stage={stage} clock={clock} active={loading}
         completion={ready ? text('Your next steps are ready.', 'Tus próximos pasos están listos.') : ''} />
       <div role="region" aria-label={text('Speaker checklist', 'Lista de tareas de ponente')} aria-busy={loading || load.scope !== scope}>
-        {/* On a phone the failure takes two lines, so the line under the bar always has room for two. */}
+        {/* On a phone the failure and a long wait take two lines, so the line under the bar always has room for two. */}
         <Progress value={completion.completed} max={completion.total} unit="items" done="complete" statement={statement}
           className="mt-sm max-sm:[&_.progress-label]:min-h-[2lh]" />
         <ul className="mt-2xs divide-y divide-rule-hairline sm:mt-md">

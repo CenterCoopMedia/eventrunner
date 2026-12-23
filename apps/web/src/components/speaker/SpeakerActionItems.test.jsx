@@ -73,6 +73,7 @@ describe('speaker action items', () => {
     expect(status).toHaveTextContent('Checking your next steps…');
     act(() => vi.advanceTimersByTime(9000));
     expect(status).toHaveTextContent('This is taking longer than usual.');
+    expect(screen.getByRole('progressbar', { name: /^This is taking longer than usual/ })).toBeVisible();
     act(() => vi.advanceTimersByTime(50000));
     expect(status).toHaveTextContent('We haven’t received a result after a minute.');
     expect(screen.queryByRole('button')).toBeNull();
