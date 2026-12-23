@@ -20,7 +20,7 @@ const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { acceptInvite, inviteMember } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
 const { getTeam } = require('../console/functions/src/organizations.cjs');
-const { COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
+const { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
 const { PUBLISHER_POLICIES } = require('./lib/release-retention.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
@@ -120,6 +120,7 @@ function fakeCloud(options = {}) {
     auditConfigs: {},
     publisherVersions: [],
     cleanupLog: [],
+    logRules: {},
     iamRefused: options.iamRefused || null,
   };
   const calls = [];
@@ -323,9 +324,22 @@ function fakeCloud(options = {}) {
       });
     }
     if (url.host === 'logging.googleapis.com') {
-      assert.equal(p, '/v2/entries:list');
       if (!state.services.has('logging.googleapis.com')) return answer({ error: { message: 'not enabled' } }, 403);
       assert.equal(headers['x-goog-user-project'], PROJECT);
+      const rules = `/v2/projects/${PROJECT}/exclusions`;
+      if (p === rules && method === 'POST') {
+        state.logRules[body.name] = body;
+        return answer(body);
+      }
+      if (p.startsWith(`${rules}/`)) {
+        const name = p.slice(rules.length + 1);
+        if (!state.logRules[name]) return answer({}, 404);
+        if (method === 'PATCH') {
+          for (const field of url.searchParams.get('updateMask').split(',')) state.logRules[name][field] = body[field];
+        }
+        return answer(state.logRules[name]);
+      }
+      assert.equal(p, '/v2/entries:list');
       assert.deepEqual(body.resourceNames, [`projects/${PROJECT}`]);
       assert.match(body.filter, /validateOnly=true/);
       assert.match(body.filter, /repositories\/run-of-show\/packages\//);
@@ -1509,6 +1523,78 @@ async function siteWithEditor({ lacks = null } = {}) {
   fake.state.policies[SIGNER_KEY] = [{ role: 'roles/iam.serviceAccountTokenCreator', members: [compute] }];
   return fake;
 }
+const logRule = (fake, action) => addressLogRule({ appId: 'a1', action, deps: fake.deps });
+
+test('a new site leaves private addresses out of the request log before its first deploy', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0, fake.deps.log.errors.at(-1));
+  assert.deepEqual(fake.state.logRules, { [ADDRESS_LOG_RULE.name]: ADDRESS_LOG_RULE });
+  const at = (match) => fake.calls.findIndex(match);
+  const rule = at(({ url, method }) => method === 'POST' && url.endsWith('/exclusions'));
+  const deployed = at(({ url, method }) => method === 'POST' && url.endsWith('/dispatches'));
+  assert.ok(rule >= 0 && deployed > rule, `rule ${rule}, first deploy ${deployed}`);
+});
+
+test('the address log rule covers the request entries of the five functions and nothing else', () => {
+  assert.equal(ADDRESS_LOG_RULE.filter, 'resource.type="cloud_run_revision" AND log_id("run.googleapis.com/requests")'
+    + ' AND resource.labels.service_name=("calendarfeed" OR "canceleventsignup" OR "confirmeventemails" OR "emailunsubscribe" OR "ticketingwebhook")');
+});
+
+test('the address log rule check writes nothing and fails until the rule is right', async () => {
+  const cases = [
+    ['missing', {}, 1],
+    ['off', { [ADDRESS_LOG_RULE.name]: { ...ADDRESS_LOG_RULE, disabled: true } }, 1],
+    ['different', { [ADDRESS_LOG_RULE.name]: { ...ADDRESS_LOG_RULE, filter: 'severity<ERROR' } }, 1],
+    ['right', { [ADDRESS_LOG_RULE.name]: ADDRESS_LOG_RULE }, 0],
+  ];
+  for (const [word, rules, code] of cases) {
+    const fake = setup();
+    await builtSite(fake);
+    fake.state.services.add('logging.googleapis.com');
+    fake.state.logRules = structuredClone(rules);
+    const lines = capture(fake);
+    // No action means check.
+    assert.equal(await main(['--application', 'a1', '--address-log-rule'], fake.deps.env, () => fake.deps), code, word);
+    assert.match(lines.join('\n'), new RegExp(`request a1 is ${word}\\.`));
+    assert.ok(!lines.join('\n').includes(PROJECT), 'the public run log does not name the project');
+    assert.deepEqual(writesOf(fake.calls), [], word);
+
+    assert.equal(await logRule(fake, 'apply'), 0, word);
+    const { disabled = false, ...rule } = fake.state.logRules[ADDRESS_LOG_RULE.name];
+    assert.deepEqual([disabled, rule], [false, { ...ADDRESS_LOG_RULE }], word);
+    const before = fake.calls.length;
+    assert.equal(await logRule(fake, 'apply'), 0);
+    assert.deepEqual(writesOf(fake.calls.slice(before)), [], 'a second run changes nothing');
+  }
+});
+
+test('the address log rule turns the API on for apply only, and refuses another request\'s project', async () => {
+  const fake = setup();
+  await builtSite(fake);
+  capture(fake);
+  assert.equal(await logRule(fake, 'check'), 1);
+  assert.equal(fake.state.services.has('logging.googleapis.com'), false);
+  assert.equal(await logRule(fake, 'apply'), 0);
+  assert.ok(fake.state.logRules[ADDRESS_LOG_RULE.name]);
+
+  const other = setup();
+  await builtSite(other);
+  other.state.project.labels = { 'eventrunner-request': 'other' };
+  const lines = capture(other);
+  assert.equal(await logRule(other, 'apply'), 1);
+  assert.match(lines.join('\n'), /not made for this request/);
+  assert.deepEqual(writesOf(other.calls), []);
+});
+
+test('the address log rule argument is check by default and runs alone', () => {
+  const base = ['--application', 'a1', '--address-log-rule'];
+  assert.equal(parseArgs(base).addressLogRule, 'check');
+  assert.equal(parseArgs([...base, 'apply']).addressLogRule, 'apply');
+  for (const extra of [['delete'], ['--test-mode'], ['check', '--sync-access'], ['apply', '--editor-removal', 'check']]) {
+    assert.equal(parseArgs([...base, ...extra]), null, extra.join(' '));
+  }
+});
+
 const removeEditor = (fake, action) => editorRemoval({ appId: 'a1', action, deps: fake.deps });
 
 test('the Editor removal check prints the plan and writes nothing', async () => {

@@ -12,6 +12,7 @@
  *   node scripts/provision-client.cjs --application <id> --sync-event-mount
  *   node scripts/provision-client.cjs --application <id> --sync-publisher
  *   node scripts/provision-client.cjs --application <id> --publisher-cleanup check|prepare|apply
+ *   node scripts/provision-client.cjs --application <id> --address-log-rule [check|apply]
  *   node scripts/provision-client.cjs --sync-teams
  *   node scripts/provision-client.cjs --sync-owners
  *
@@ -50,6 +51,7 @@ const { historyEntry } = require('../console/functions/src/applications.cjs');
 const { readTeam } = require('../console/functions/src/organizations.cjs');
 const { ConsoleError } = require('../console/functions/src/http.cjs');
 const { CONSOLE_REQUEST_GROUPS } = require('shared/consoleRequest');
+const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
 const { BUILD_COLLECTION } = require('../console/functions/src/buildRetry.cjs');
 const { GITHUB_HEADERS, installationToken } = require('../console/functions/src/buildDispatch.cjs');
 const { retryHttp, transientStatus, transportError } = require('../console/functions/src/retryHttp.cjs');
@@ -131,7 +133,7 @@ const SERVICES = Object.freeze([
   'artifactregistry', 'cloudbilling', 'cloudbuild', 'cloudfunctions', 'cloudresourcemanager',
   'cloudscheduler', 'compute', 'eventarc', 'fcm', 'firebase', 'firebaseextensions',
   'firebasehosting', 'firebaseinstallations', 'firebaserules', 'firebasestorage', 'firestore',
-  'iamcredentials', 'identitytoolkit', 'pubsub', 'run', 'runtimeconfig', 'secretmanager',
+  'iamcredentials', 'identitytoolkit', 'logging', 'pubsub', 'run', 'runtimeconfig', 'secretmanager',
   'securetoken', 'serviceusage', 'storage', 'sts',
 ].map((name) => `${name}.googleapis.com`));
 
@@ -208,6 +210,16 @@ const PUBLISHER_ROLES = Object.freeze([
 ]);
 const PUBLISHER_SERVICES = Object.freeze(['run.googleapis.com', 'artifactregistry.googleapis.com']);
 const EDITOR_REMOVAL_ACTIONS = Object.freeze(['check', 'apply']);
+const ADDRESS_LOG_RULE_ACTIONS = Object.freeze(['check', 'apply']);
+// Google's request log keeps the full address of each call, and these
+// functions' addresses hold a code (#2275). The rule leaves out only their
+// request entries. A Cloud Run service has its function's name in lower case.
+const ADDRESS_LOG_RULE = Object.freeze({
+  name: 'private-address-requests',
+  description: 'Request entries whose address holds a private code. Set by Event Runner.',
+  filter: `resource.type="cloud_run_revision" AND log_id("run.googleapis.com/requests") AND resource.labels.service_name=(${
+    PRIVATE_ADDRESS_FUNCTIONS.map((name) => `"${name.toLowerCase()}"`).join(' OR ')})`,
+});
 const PUBLISHER_CLEANUP_ACTIONS = Object.freeze(['check', 'prepare', 'apply']);
 const CLEANUP_LOG_SERVICE = 'artifactregistry.googleapis.com';
 // Google runs the cleanup about once a day, so three days hold at least one run.
@@ -634,6 +646,31 @@ async function stepProject(ctx) {
   return summary(notes);
 }
 
+/** Read the rule in the project's _Default log sink. @returns {Promise<'right'|'missing'|'different'|'off'>} */
+async function readAddressLogRule(ctx) {
+  const rule = await google(ctx, 'read the address log rule', `${LOGGING}/projects/${ctx.projectId}/exclusions/${ADDRESS_LOG_RULE.name}`, {
+    clientQuota: true, allow: [404],
+  });
+  if (!rule) return 'missing';
+  if (rule.disabled) return 'off';
+  return rule.filter === ADDRESS_LOG_RULE.filter ? 'right' : 'different';
+}
+
+/** Keep the private addresses out of the request log. @returns {Promise<boolean>} whether it changed the rule */
+async function setAddressLogRule(ctx) {
+  const state = await readAddressLogRule(ctx);
+  if (state === 'right') return false;
+  const rules = `${LOGGING}/projects/${ctx.projectId}/exclusions`;
+  const write = state === 'missing'
+    ? () => google(ctx, 'create the address log rule', rules, { method: 'POST', clientQuota: true, json: ADDRESS_LOG_RULE })
+    : () => google(ctx, 'correct the address log rule', `${rules}/${ADDRESS_LOG_RULE.name}?updateMask=description,filter,disabled`, {
+      method: 'PATCH', clientQuota: true, json: { ...ADDRESS_LOG_RULE, disabled: false },
+    });
+  const after = await createAndRead(write, () => readAddressLogRule(ctx));
+  if (after !== 'right') throw new Error('the address log rule is unconfirmed');
+  return true;
+}
+
 /** ADR §6.1: Firebase, Firestore, the bucket, the Hosting site, the web app, sign-in. */
 async function stepFirebase(ctx) {
   const { projectId, region } = ctx;
@@ -839,6 +876,7 @@ async function stepDeployIdentity(ctx) {
     });
     notes.push('set the image cleanup');
   }
+  if (await setAddressLogRule(ctx)) notes.push('kept private addresses out of the request log');
   return summary(notes);
 }
 
@@ -2807,6 +2845,32 @@ async function editorRemoval({ appId, action, deps }) {
 }
 
 /**
+ * The address log rule of one completed client (docs/DEPLOY_RUNBOOK.md §12.3).
+ * `check` only reads, and fails when the rule is not right. `apply` sets it.
+ * @returns {Promise<number>} the exit code
+ */
+async function addressLogRule({ appId, action, deps }) {
+  const { log } = deps;
+  const { code, ctx } = await builtClient('address log rule', appId, deps);
+  if (!ctx) return code;
+  const label = `address log rule: request ${appId}`;
+  try {
+    await requireOwnProject(ctx, 'address log rule');
+    if (action === 'apply') {
+      if (await enableService(ctx, 'logging.googleapis.com')) log.log(`${label} enabled logging.googleapis.com`);
+      log.log(`${label} ${await setAddressLogRule(ctx) ? 'set and read back' : 'already right'}`);
+      return 0;
+    }
+    const state = await readAddressLogRule(ctx);
+    log.log(`${label} is ${state}. It covers ${PRIVATE_ADDRESS_FUNCTIONS.join(', ')}.`);
+    return state === 'right' ? 0 : 1;
+  } catch (err) {
+    log.error(`${label} failed:`, err.message);
+    return 1;
+  }
+}
+
+/**
  * Turn on the publisher image cleanup for one completed client
  * (docs/DEPLOY_RUNBOOK.md §9.4). `check` only reads. `prepare` sets the policy
  * in dry-run mode and turns on the log of what it would delete. `apply` makes
@@ -2945,10 +3009,16 @@ function parseArgs(argv) {
       args.editorRemoval = argv[i + 1] || '';
       if (!EDITOR_REMOVAL_ACTIONS.includes(args.editorRemoval)) return null;
       i += 1;
+    } else if (argv[i] === '--address-log-rule') {
+      // With no action it only checks.
+      const named = argv[i + 1] !== undefined && !argv[i + 1].startsWith('--');
+      args.addressLogRule = named ? argv[i + 1] : 'check';
+      if (!ADDRESS_LOG_RULE_ACTIONS.includes(args.addressLogRule)) return null;
+      if (named) i += 1;
     }
     else return null;
   }
-  const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher, args.publisherCleanup, args.editorRemoval].filter(Boolean).length;
+  const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher, args.publisherCleanup, args.editorRemoval, args.addressLogRule].filter(Boolean).length;
   return APP_ID_RE.test(args.appId)
     && !(args.guardAttempt && (args.testMode || args.markStopped || syncs > 0))
     && !(args.checkCapacity && (args.guardAttempt || args.testMode || args.markStopped || syncs > 0))
@@ -3007,7 +3077,7 @@ function realDeps(env) {
 async function main(argv = process.argv.slice(2), env = process.env, makeDeps = realDeps) {
   const args = parseArgs(argv);
   if (!args) {
-    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --sync-access | --sync-event-mount | --sync-publisher | --publisher-cleanup check|prepare|apply | --editor-removal check|apply] | --sync-teams | --sync-owners');
+    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --sync-access | --sync-event-mount | --sync-publisher | --publisher-cleanup check|prepare|apply | --editor-removal check|apply | --address-log-rule [check|apply]] | --sync-teams | --sync-owners');
     return 2;
   }
   const deps = makeDeps(env);
@@ -3025,6 +3095,7 @@ async function main(argv = process.argv.slice(2), env = process.env, makeDeps = 
   if (args.syncPublisher) return syncPublisher({ appId: args.appId, deps });
   if (args.publisherCleanup) return publisherCleanup({ appId: args.appId, action: args.publisherCleanup, deps });
   if (args.editorRemoval) return editorRemoval({ appId: args.appId, action: args.editorRemoval, deps });
+  if (args.addressLogRule) return addressLogRule({ appId: args.appId, action: args.addressLogRule, deps });
   return provision({ appId: args.appId, testMode: args.testMode, deps });
 }
 
@@ -3038,4 +3109,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, requiredRecords, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams };
+module.exports = { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, requiredRecords, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams };

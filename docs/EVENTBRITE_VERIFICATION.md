@@ -67,8 +67,9 @@ sandbox:
 - **Capture:** the request headers of one delivery, to record whether Eventbrite sends any
   signature header at all. If it does, record its name and scheme as a corrected verdict.
 - **Know the log exposure:** Cloud Run request logs record the full request URL, query string
-  included. Event Runner code never logs the secret, but anyone who can read the project's request
-  logs can read it. Keep log access to operators. If the secret leaks, generate a new one, update
+  included. The address log rule (Deploy Runbook §12.3) keeps this function's requests out of that
+  log. Check that the project has the rule: without it, anyone who can read the project's request
+  logs can read the secret. Event Runner code never logs it. Keep log access to operators. If the secret leaks, generate a new one, update
   the secret, deploy, and run the registration script again; then delete the old webhook it names.
 - **Verdict:** confirmed, or corrected with what Eventbrite really sends.
 
