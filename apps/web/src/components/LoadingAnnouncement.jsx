@@ -16,6 +16,7 @@ export const COMPLETION_DELAY_MS = 300;
 export default function LoadingAnnouncement({
   label, stage, clock, result, resultClassName, prolongedAnnouncement, active = true, completion, onAnnounce,
 }) {
+  const { language } = usePublicLanguage();
   const detail = useWaitingDetails()[stage];
   const [announcement, setAnnouncement] = useState(null);
   const [completed, setCompleted] = useState('');
@@ -67,19 +68,23 @@ export default function LoadingAnnouncement({
 
     const attempt = clock ?? localClock.current;
     const stageNumber = STAGES.findIndex(([, name]) => name === stage) + 1;
+    const message = stage === 'prolonged' && prolongedAnnouncement
+      ? `${prolongedAnnouncement} ${detail}` : detail ?? label;
     if (stageNumber <= (attempt.announcedStage ?? 0)) {
-      if (previous && previous.label !== label) setAnnouncement(null);
+      // A language switch says the stage already heard again in the new language.
+      setAnnouncement((current) => {
+        if (current && current.language !== language) return { label, message, language };
+        return previous && previous.label !== label ? null : current;
+      });
       primed.current = true;
       return undefined;
     }
-    const message = stage === 'prolonged' && prolongedAnnouncement
-      ? `${prolongedAnnouncement} ${detail}` : detail ?? label;
     const announce = () => {
       primed.current = true;
       // A route's chunk and data loaders may mount separately on the same clock.
       if (stageNumber <= (attempt.announcedStage ?? 0)) return;
       attempt.announcedStage = stageNumber;
-      setAnnouncement({ label, message });
+      setAnnouncement({ label, message, language });
       announced.current?.();
     };
     if (primed.current) {
@@ -91,7 +96,7 @@ export default function LoadingAnnouncement({
     // paint before writing its first line so it is registered by the reader.
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(announce); });
     return () => cancelAnimationFrame(frame);
-  }, [active, clock, completion, detail, label, prolongedAnnouncement, result, stage]);
+  }, [active, clock, completion, detail, label, language, prolongedAnnouncement, result, stage]);
 
   const waiting = announcement && stage !== 'initial' && announcement.label === label ? announcement.message : '';
   const settled = completed === completion ? completed : '';
