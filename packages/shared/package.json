@@ -49,6 +49,7 @@
     "./speaker": { "require": "./src/speaker.cjs", "import": "./src/speaker.mjs" },
     "./theme": { "require": "./src/theme.cjs", "import": "./src/theme.mjs" },
     "./themeAppearance": { "require": "./src/themeAppearance.cjs", "import": "./src/themeAppearance.mjs" },
+    "./loadingScreen": { "require": "./src/loadingScreen.cjs", "import": "./src/loadingScreen.mjs" },
     "./presetRemapState": { "require": "./src/presetRemapState.cjs", "import": "./src/presetRemapState.mjs" },
     "./presetRemaps": { "require": "./src/presetRemaps.cjs", "import": "./src/presetRemaps.mjs" },
     "./urlSafety": { "require": "./src/urlSafety.cjs", "import": "./src/urlSafety.mjs" },

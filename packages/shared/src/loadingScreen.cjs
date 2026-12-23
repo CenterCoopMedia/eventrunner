@@ -1,9 +1,12 @@
-import { DEFAULT_MODE_POLICY, THEME_MODE_POLICIES, resolveSiteStyle } from 'shared/themeAppearance';
-import { STORAGE_ORIGIN } from '../../storagePreconnect.js';
+'use strict';
 
-// The loading screen's markup, shared by the build (loadingScreen.js writes
-// it into the served HTML) and the Branding preview, which plays the same
-// screen inside its frame. Nothing here touches Node or the DOM.
+const { DEFAULT_MODE_POLICY, THEME_MODE_POLICIES, resolveSiteStyle } = require('./themeAppearance.cjs');
+
+// The loading screen's markup, shared by the build (apps/web/loadingScreen.js),
+// the server, which writes the present one into each page (og.cjs), and the
+// Branding preview, which plays the same screen inside its frame.
+
+const STORAGE_ORIGIN = 'https://firebasestorage.googleapis.com';
 
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -112,7 +115,7 @@ const SCRIPT = `(() => {
 const MODE_LITERALS = Object.freeze({ light: "'light'", dark: "'dark'", system: "'system'" });
 
 /**
- * The intro markup for a build, or '' when the site has not turned it on.
+ * The intro markup for a site, or '' when the site has not turned it on.
  * It shows the event's uploaded logo, the one the header draws, with the
  * event's name under it.
  *
@@ -120,10 +123,10 @@ const MODE_LITERALS = Object.freeze({ light: "'light'", dark: "'dark'", system: 
  * frame runs no script and sets its own mode, so the editor plays and ends
  * the screen itself.
  *
- * @param {{ theme?: object, eventName?: string, bucket?: string, site?: string, preview?: boolean }} build
+ * @param {{ theme?: object, eventName?: string, bucket?: string, site?: string, preview?: boolean }} site
  * @returns {string}
  */
-export function loadingScreenHtml({ theme, eventName = '', bucket = '', site = '', preview = false }) {
+function loadingScreenHtml({ theme, eventName = '', bucket = '', site = '', preview = false }) {
   if (resolveSiteStyle(theme).loadingScreen !== 'logo') return '';
   const name = typeof eventName === 'string' ? eventName.trim() : '';
   // The uploaded primary logo, else the uploaded square mark, the order the
@@ -137,7 +140,7 @@ export function loadingScreenHtml({ theme, eventName = '', bucket = '', site = '
     : '';
   if (!src && !name) return '';
   const mark = src
-    // A logo deleted since the build shows no broken image: the name stays.
+    // A logo deleted since shows no broken image: the name stays.
     ? `<img class="site-intro__mark" src="${escapeHtml(src)}" alt="" decoding="async" fetchpriority="high" onerror="this.remove()">`
     : '';
   const label = name ? `<span class="site-intro__name">${escapeHtml(name)}</span>` : '';
@@ -150,3 +153,29 @@ export function loadingScreenHtml({ theme, eventName = '', bucket = '', site = '
   const mount = typeof site === 'string' && site.trim() ? ` data-site="${escapeHtml(site.trim())}"` : '';
   return `${mode}<div id="site-intro" aria-hidden="true"${mount}><style>${STYLE}</style>${mark}${label}</div><script>${SCRIPT}</script>`;
 }
+
+// The mode script and the screen that writeLoadingScreen put in a document.
+const MODE_SCRIPT_RE = /<script>\(\(\) => \{ const policy = [\s\S]*?<\/script>\s*/;
+const SCREEN_RE = /<div id="site-intro"[\s\S]*?<\/script>\s*/;
+
+/**
+ * The document with this site's loading screen in place of any screen it
+ * already has: the mode script at the end of <head>, so no paint can come
+ * before it, and the screen at the top of <body>.
+ *
+ * @param {string} html
+ * @param {Parameters<typeof loadingScreenHtml>[0]} site
+ * @returns {string}
+ */
+function writeLoadingScreen(html, site) {
+  const bare = html.replace(MODE_SCRIPT_RE, '').replace(SCREEN_RE, '');
+  const intro = loadingScreenHtml(site);
+  if (!intro) return bare;
+  const at = intro.indexOf('<div id="site-intro"');
+  // Callbacks, so `$&` in a name stays literal text.
+  return bare
+    .replace('</head>', () => `${intro.slice(0, at)}\n  </head>`)
+    .replace('<body>', () => `<body>\n    ${intro.slice(at)}\n    `);
+}
+
+module.exports = { loadingScreenHtml, writeLoadingScreen };

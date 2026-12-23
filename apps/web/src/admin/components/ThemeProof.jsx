@@ -65,7 +65,7 @@ import { projectContent } from '../../contexts/PublicLanguageRuntime.jsx';
 import EventConfigContext, { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import ContentContext, { useContent } from '../../contexts/ContentContext.jsx';
 import { themeFallbackWarnings } from '../../lib/themeRuntime.js';
-import { loadingScreenHtml } from '../../lib/loadingScreenMarkup.js';
+import { loadingScreenHtml } from 'shared/loadingScreen';
 import { ViewportProvider } from '../../lib/viewport.js';
 import {
   PREVIEW_COMPARE_SCOPE_ID,
