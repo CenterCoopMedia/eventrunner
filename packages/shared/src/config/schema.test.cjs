@@ -1126,6 +1126,20 @@ test('validateTheme takes each look switch as true or false only', () => {
   }
 });
 
+test('a site draws the phone header it has until its theme names another (issue 2055)', () => {
+  const { THEME_PHONE_HEADERS, resolvePhoneHeader } = require('../themeAppearance.cjs');
+  for (const theme of [undefined, {}, { phoneHeader: 'four-rows' }]) {
+    assert.equal(resolvePhoneHeader(theme, true), 'classic');
+    assert.equal(resolvePhoneHeader(theme, false), 'classic');
+  }
+  assert.equal(resolvePhoneHeader({ phoneHeader: 'auto' }, true), 'two-rows');
+  assert.equal(resolvePhoneHeader({ phoneHeader: 'auto' }, false), 'row-tickets');
+  // A named layout wins over the languages.
+  assert.equal(resolvePhoneHeader({ phoneHeader: 'row' }, true), 'row');
+  for (const phoneHeader of THEME_PHONE_HEADERS) assert.equal(validateTheme({ colors: {}, phoneHeader }).ok, true);
+  assert.ok(validateTheme({ colors: {}, phoneHeader: 'four-rows' }).errors.some((e) => e.startsWith('theme.phoneHeader:')));
+});
+
 test('the person stand-in is the initial unless a site picks a known drawn style', () => {
   const { resolveAvatarStyle } = require('../themeAppearance.cjs');
   assert.equal(resolveAvatarStyle({}), 'none');

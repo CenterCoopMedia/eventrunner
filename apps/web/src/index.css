@@ -2502,6 +2502,26 @@
       max-inline-size: 100%;
       object-position: left center;
     }
+    /* The phone headers of #2055 (PhoneHeaderControls.jsx). One wrapping row:
+       a name that needs its room, or 200% text, moves the controls to the
+       next line, and nothing is cut. The open menu is the last full row. */
+    [data-phone-header] > .site-header-bar { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+    [data-phone-header] > .site-header-bar > :first-child {
+      flex: 1 1 min-content;
+      margin-inline-end: 0;
+    }
+    [data-phone-header] .site-header-title { display: block; overflow: visible; overflow-wrap: break-word; }
+    [data-phone-header] .site-header-wordmark--both:not(:has(> .site-logo--banner)) { flex-direction: row; align-items: center; }
+    /* An image with a percentage limit counts as no width at all when the row
+       measures the name's longest word, and the word then broke. */
+    [data-phone-header] .site-header-icon { flex: none; max-inline-size: none; }
+    [data-phone-header] .site-logo { --logo-min-block: 1.5rem; --logo-max-block: 2.5rem; }
+    [data-phone-header] .site-logo.site-logo--banner { --logo-inline: calc(3rem * var(--logo-ratio)); max-block-size: 3rem; }
+    .site-header-treatment .site-header-menu--icon { min-inline-size: 2.75rem; padding-inline: var(--space-xs); }
+    .site-header-nav > .site-header-cta { padding-block: var(--space-xs); }
+    .site-header-second-row > .site-header-cta { flex: 1 1 auto; }
+    /* This holds the box's size before the language code has loaded. */
+    .site-header-language { min-block-size: calc(2.75rem + 2px); min-inline-size: 6.25rem; }
     .demo-toolbar > p { flex-basis: 100%; }
     .demo-toolbar > button { flex: 1 1 auto; }
 

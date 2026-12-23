@@ -262,6 +262,28 @@ const DEFAULT_HERO_LAYOUT = 'split';
 /** How much of the photograph shows through that layer, 0 to 100. */
 const DEFAULT_HERO_FADE = 50;
 
+/**
+ * What `config/theme.phoneHeader` may say (#2055): the public header below
+ * 640px. `classic` is first because it is what a site that never chose draws,
+ * so no launched site changes with a release. `auto` follows the site's
+ * languages. The rest name one layout: the ticket button in the menu, in the
+ * one row, or on a second row beside the languages.
+ */
+const THEME_PHONE_HEADERS = Object.freeze(['classic', 'auto', 'row', 'row-tickets', 'two-rows']);
+
+/**
+ * The phone header a site draws; never `auto`.
+ *
+ * @param {object} theme
+ * @param {boolean} [bilingual] the site offers more than one language
+ * @returns {'classic'|'row'|'row-tickets'|'two-rows'}
+ */
+function resolvePhoneHeader(theme, bilingual = false) {
+  const chosen = THEME_PHONE_HEADERS.includes(theme?.phoneHeader) ? theme.phoneHeader : THEME_PHONE_HEADERS[0];
+  if (chosen !== 'auto') return chosen;
+  return bilingual ? 'two-rows' : 'row-tickets';
+}
+
 /** The stored hero layout and fade, or the defaults for anything else. */
 function resolveHeroLayout(theme) {
   const layout = THEME_HERO_LAYOUTS.includes(theme?.heroLayout) ? theme.heroLayout : DEFAULT_HERO_LAYOUT;
@@ -533,6 +555,8 @@ module.exports = {
   THEME_HEADER_LOGOS,
   THEME_HERO_LOGOS,
   THEME_HERO_LAYOUTS,
+  THEME_PHONE_HEADERS,
+  resolvePhoneHeader,
   DEFAULT_HERO_FADE,
   resolveHeroLayout,
   resolveHeaderLogo,

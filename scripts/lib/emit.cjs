@@ -185,6 +185,8 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     logoAlt: theme.logoAlt,
     // The hero's layout, so a full-image hero is not first drawn split.
     heroLayout: theme.heroLayout,
+    // The phone header, so a phone does not first draw another one (#2055).
+    phoneHeader: theme.phoneHeader,
     heroFade: theme.heroFade,
   };
   // Keep configured overrides available to runtime resolution without raw

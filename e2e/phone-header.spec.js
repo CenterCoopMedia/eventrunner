@@ -1,0 +1,150 @@
+// The phone headers of #2055 on a Stripe site: what stands in the header, its
+// keyboard order, 200% text, and a load that moves nothing while the ticket
+// catalog and the language code arrive late.
+import fs from 'node:fs';
+import path from 'node:path';
+import { test, expect } from './fixtures.mjs';
+import { APP_BASE_URL, adminDb, setBuiltContent } from './helpers.mjs';
+
+test.use({ trace: 'off', screenshot: 'off' });
+
+const EVIDENCE = path.join('test-results', 'admin-visual-evidence');
+const CATALOG = {
+  provider: 'stripe', mode: 'test', salesEnabled: true, catalogRevision: 1, currency: 'usd', maxPerOrder: 4,
+  refundPolicy: '', taxTreatment: 'inclusive', salesStartAt: null, salesEndAt: null, showHomePrice: false, addOns: [],
+  ticketTypes: [{
+    id: 'general', name: 'General admission', unitAmount: 25000, description: '', available: true, remaining: 20, minPerOrder: 1,
+    maxPerOrder: 4, salesStartAt: null, salesEndAt: null, emailEndings: [], regularAmount: null,
+  }],
+};
+const event = () => adminDb().doc('config/event');
+const theme = () => adminDb().doc('config/theme');
+const BILINGUAL = { default: 'en', available: ['en', 'es'] };
+let saved;
+let savedTheme;
+let putContentBack;
+
+test.beforeAll(async () => {
+  putContentBack = await setBuiltContent();
+  saved = (await event().get()).data();
+  savedTheme = (await theme().get()).data();
+});
+test.afterAll(async () => {
+  await putContentBack?.();
+  await event().set(saved);
+  await theme().set(savedTheme);
+});
+
+const LAYOUTS = [
+  { choice: 'auto', bilingual: true, selling: true, order: ['Menu', 'Get tickets', 'English', 'Español'] },
+  { choice: 'auto', bilingual: false, selling: true, order: ['Tickets', 'Menu'] },
+  { choice: 'row', bilingual: true, selling: true, order: ['Menu'] },
+  { choice: 'two-rows', bilingual: true, selling: false, order: ['English', 'Español', 'Menu'] },
+];
+
+for (const { choice, bilingual, selling, order } of LAYOUTS) {
+  test(`${choice}, ${bilingual ? 'two languages' : 'one language'}, ${selling ? 'on sale' : 'not on sale'}`, async ({ page }) => {
+    const live = { historicalDemo: false, contentLanguages: bilingual ? BILINGUAL : { default: 'en', available: ['en'] } };
+    await event().set({ ...saved, ...live });
+    await theme().set({ ...savedTheme, phoneHeader: choice, mode: 'light' });
+    await page.addInitScript(() => {
+      globalThis.__shift = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) if (!entry.hadRecentInput) globalThis.__shift += entry.value;
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    await page.route('**/src/generated/eventConfig.js*', async (route) => {
+      const response = await route.fetch();
+      const built = { provider: 'stripe', catalogPublished: selling, homePrice: null };
+      await route.fulfill({ response, body: `${await response.text()}\nObject.assign(eventConfig, ${JSON.stringify(live)});\nObject.assign(ticketing, ${JSON.stringify(built)});\nObject.assign(theme, ${JSON.stringify({ phoneHeader: choice })});` });
+    });
+    const late = Promise.withResolvers();
+    await page.route('**/ticketingCatalog**', async (route) => {
+      const headers = { 'access-control-allow-origin': APP_BASE_URL, 'access-control-allow-headers': 'authorization, content-type, x-firebase-appcheck' };
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      await late.promise;
+      return route.fulfill({ status: 200, headers, json: selling ? CATALOG : { ...CATALOG, catalogRevision: null, ticketTypes: [] } });
+    });
+    await page.route('**/LanguageChoice.jsx*', async (route) => { await late.promise; await route.continue(); });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const header = page.locator('#site-top');
+    await expect(page.locator('.event-hero').getByRole('heading', { level: 1 })).toBeVisible();
+    await page.evaluate(() => globalThis.document.fonts.ready.then(() => null));
+    // The shift score leaves out a box that only changes its size, so the
+    // places are compared too: each header part, the held ones included.
+    const places = () => page.evaluate(() => [...globalThis.document.querySelectorAll(
+      '.site-header-bar > :not(nav), .site-header-controls > *, .site-header-second-row > *, .event-hero h1',
+    )].map((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return [x, y, width, height].map(Math.round);
+    }));
+    await expect(header.getByRole('button', { name: 'Español' })).toHaveCount(0);
+    const before = await places();
+    const answered = page.waitForResponse((response) => response.url().includes('ticketingCatalog') && response.request().method() === 'GET');
+    late.resolve();
+    await answered;
+    for (const name of order) await expect(header.getByRole(/tickets/i.test(name) ? 'link' : 'button', { name, exact: true })).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => globalThis.__shift), 'load shift').toBeLessThan(0.005);
+    expect(await places(), 'places after the late answers').toEqual(before);
+
+    // The order of the keyboard, and the size of each control.
+    await header.locator('.site-header-bar a:not([aria-hidden])').first().focus();
+    for (const name of order) {
+      await page.keyboard.press('Tab');
+      const control = header.getByRole(/tickets/i.test(name) ? 'link' : 'button', { name, exact: true });
+      await expect(control).toBeFocused();
+      const box = await control.boundingBox();
+      expect(box.height, name).toBeGreaterThanOrEqual(44);
+      expect(box.width, name).toBeGreaterThanOrEqual(44);
+    }
+    fs.mkdirSync(EVIDENCE, { recursive: true });
+    const shot = (state) => page.screenshot({ path: path.join(EVIDENCE, `phone-header-${choice}-${bilingual ? 'es' : 'en'}-${selling ? 'sale' : 'no-sale'}-${state}.png`), animations: 'disabled' });
+    await shot('light');
+    const menu = header.getByRole('button', { name: 'Menu', exact: true });
+    await menu.focus();
+    await page.keyboard.press('Enter');
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    await expect(nav.getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Get tickets' })).toHaveCount(choice === 'row' ? 1 : 0);
+    await expect(nav.getByRole('button', { name: 'Español' })).toHaveCount(choice === 'row' ? 1 : 0);
+    await shot('menu');
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+
+    if (bilingual) {
+      if (choice === 'row') await menu.click();
+      await header.getByRole('button', { name: 'Español' }).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+      await expect(header.getByRole('button', { name: 'Menú', exact: true })).toBeVisible();
+      await shot('spanish');
+    }
+    // A wider window redraws the ticket button; the keyboard stays in the header.
+    if (choice === 'auto') {
+      await header.locator('.site-header-cta > a').focus();
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await expect(header.locator('[data-phone-header]')).toHaveCount(0);
+      await expect(header.locator(':focus')).toHaveCount(1);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(header.locator('[data-phone-header]')).toHaveCount(1);
+      await expect(header.locator(':focus')).toHaveCount(1);
+    }
+    // 200% text, and the narrowest phone: whole words, nothing off the side.
+    for (const [width, text] of [[320, '100%'], [390, '200%']]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate((size) => { globalThis.document.documentElement.style.fontSize = size; }, text);
+      const beyond = await header.evaluate((root) => [...root.querySelectorAll('*')]
+        .filter((node) => node.getBoundingClientRect().right > globalThis.innerWidth + 1 && !node.closest('.sr-only')).map((node) => node.className));
+      expect(beyond, `${width}px at ${text}`).toEqual([]);
+      const title = header.locator('.site-header-title').filter({ visible: true }).first();
+      expect(await title.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    await theme().set({ ...savedTheme, phoneHeader: choice, mode: 'dark' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => { globalThis.document.documentElement.style.fontSize = ''; });
+    await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+    await shot('dark');
+  });
+}

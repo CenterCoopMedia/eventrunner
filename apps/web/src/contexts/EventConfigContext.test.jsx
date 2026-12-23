@@ -33,13 +33,14 @@ import { resolveShape } from 'shared/theme';
 const hex = (digits) => `#${digits}`;
 
 function Probe() {
-  const { eventConfig, source, features } = useEventConfig();
+  const { eventConfig, source, features, theme } = useEventConfig();
   return (
     <>
       <span data-testid="name">{eventConfig.name}</span>
       <span data-testid="source">{source}</span>
       <span data-testid="historical-demo">{String(eventConfig.historicalDemo === true)}</span>
       <span data-testid="schedule-feature">{String(features.schedule)}</span>
+      <span data-testid="phone-header">{theme.phoneHeader ?? 'not stored'}</span>
     </>
   );
 }
@@ -140,6 +141,15 @@ describe('EventConfigProvider', () => {
     );
     expect(document.title).toBe('[Demo] Renamed Gathering');
     expect(screen.getByTestId('schedule-feature')).toHaveTextContent('false');
+  });
+
+  it('drops the build’s phone header when the live theme stores none, so an undone choice reaches an open page (issue 2055)', () => {
+    render(<EventConfigProvider><Probe /></EventConfigProvider>);
+    expect(screen.getByTestId('phone-header')).toHaveTextContent(snapshotTheme.phoneHeader);
+    act(() => subscriptions.get('theme')({ colors: {}, phoneHeader: 'two-rows' }));
+    expect(screen.getByTestId('phone-header')).toHaveTextContent('two-rows');
+    act(() => subscriptions.get('theme')({ colors: {} }));
+    expect(screen.getByTestId('phone-header')).toHaveTextContent('not stored');
   });
 
   it('treats a live config/features doc as authoritative: an omitted flag is false, not the snapshot value', () => {

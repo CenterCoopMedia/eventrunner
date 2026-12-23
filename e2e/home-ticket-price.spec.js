@@ -119,7 +119,11 @@ for (const [name, published] of [['opened', true], ['closed', false]]) {
       const answered = page.waitForResponse((response) => response.url().includes('ticketingCatalog') && response.request().method() === 'GET');
       answer.resolve();
       await answered;
-      await expect(page.getByRole('link', { name: 'Get tickets' })).toHaveCount(published ? 2 : 0);
+      // One button in the hero and one in the header, where the phone header
+      // of a site with one language has the short label.
+      await expect(page.locator('.event-hero').getByRole('link', { name: 'Get tickets', exact: true })).toHaveCount(published ? 1 : 0);
+      await expect(page.locator('#site-top .site-header-cta').getByRole('link', { name: width < 640 ? 'Tickets' : 'Get tickets', exact: true })).toHaveCount(published ? 1 : 0);
+      await expect(page.locator('#main-content a[href="/tickets"], .site-header-cta a')).toHaveCount(published ? 2 : 0);
       await page.waitForTimeout(500);
       expect(await page.evaluate(() => globalThis.__shift), `load shift at ${width} px`).toBeLessThan(0.005);
     }

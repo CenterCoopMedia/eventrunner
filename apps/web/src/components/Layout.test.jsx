@@ -2184,6 +2184,87 @@ describe('Layout mobile navigation', () => {
 });
 
 
+describe('phone header (issue 2055)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const onPhone = (matches = true) => vi.stubGlobal('matchMedia', (query) => ({ matches: matches && query === '(max-width: 639px)', addEventListener() {}, removeEventListener() {} }));
+  const selling = { ...FIXTURE_EVENT, registration: { externalUrl: 'https://example.org/t', actionLabel: 'Get tickets' } };
+  const twoLanguages = { default: 'en', available: ['en', 'es'] };
+  const both = { ...englishLanguage, available: ['en', 'es'] };
+  const names = (root) => [...root.querySelectorAll('header .site-header-bar a:not([aria-hidden]), header .site-header-bar button')]
+    .filter((node) => !node.closest('nav'))
+    .map((node) => node.getAttribute('aria-label') ?? node.textContent.replace(' (opens in a new tab)', ''));
+  const NAME = FIXTURE_EVENT.name;
+
+  it('stays as it is on a site that chose nothing, and from 640px on every site', () => {
+    onPhone();
+    const { container, unmount } = renderShell({}, { event: selling });
+    expect(container.querySelector('[data-phone-header]')).toBeNull();
+    expect(container.querySelector('.site-header-actions .site-header-cta')).not.toBeNull();
+    unmount();
+    onPhone(false);
+    const { container: wide } = renderShell({}, { event: selling, themeDoc: { phoneHeader: 'auto' } });
+    expect(wide.querySelector('[data-phone-header]')).toBeNull();
+    expect(wide.querySelector('.site-header-actions .site-header-cta')).not.toBeNull();
+  });
+
+  it('Automatic on one language: a short ticket button, then the menu', () => {
+    onPhone();
+    const { container } = renderShell({}, { event: selling, themeDoc: { phoneHeader: 'auto' } });
+    expect(container.querySelector('[data-phone-header]')).toHaveAttribute('data-phone-header', 'row-tickets');
+    expect(names(container)).toEqual([NAME, 'Tickets', 'Menu']);
+  });
+
+  it.each(['Reserve a place', 'constructor'])('keeps the words staff wrote on the short button: %s', (actionLabel) => {
+    onPhone();
+    const { container } = renderShell({}, { event: { ...selling, registration: { ...selling.registration, actionLabel } }, themeDoc: { phoneHeader: 'row-tickets' } });
+    expect(names(container)).toEqual([NAME, actionLabel, 'Menu']);
+  });
+
+  it('Automatic on two languages: tickets and the languages under the menu', async () => {
+    onPhone();
+    const { container } = renderShell({}, { event: { ...selling, contentLanguages: twoLanguages }, publicLanguage: both, themeDoc: { phoneHeader: 'auto' } });
+    const spanish = await screen.findByRole('button', { name: 'Español' });
+    expect(spanish).toHaveTextContent('ES');
+    expect(spanish).toHaveAttribute('lang', 'es');
+    expect(names(container)).toEqual([NAME, 'Menu', 'Get tickets', 'English', 'Español']);
+    expect(screen.getAllByRole('group', { name: 'Site language' })).toHaveLength(1);
+  });
+
+  it('with no tickets the languages stand beside the menu, and one language leaves the menu alone', async () => {
+    onPhone();
+    const { container, unmount } = renderShell({}, { event: { ...FIXTURE_EVENT, contentLanguages: twoLanguages }, publicLanguage: both, themeDoc: { phoneHeader: 'two-rows' } });
+    await screen.findByRole('button', { name: 'Español' });
+    expect(names(container)).toEqual([NAME, 'English', 'Español', 'Menu']);
+    expect(container.querySelector('.site-header-second-row')).toBeNull();
+    unmount();
+    const { container: alone } = renderShell({}, { themeDoc: { phoneHeader: 'auto' } });
+    expect(names(alone)).toEqual([NAME, 'Menu']);
+  });
+
+  it('One row puts the languages first and the tickets last in the menu, before the account', async () => {
+    onPhone();
+    const { container } = renderShell({}, { event: { ...selling, contentLanguages: twoLanguages }, publicLanguage: both, themeDoc: { phoneHeader: 'row' } });
+    expect(names(container)).toEqual([NAME, 'Menu']);
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    await within(nav).findByRole('button', { name: 'Español' });
+    expect([...nav.querySelectorAll('a, button')].map((node) => node.textContent.replace(' (opens in a new tab)', '')))
+      .toEqual(['English', 'Español', 'Home', 'Schedule', 'Travel', 'FAQ', 'Get tickets', 'Sign in']);
+  });
+
+  it('says in the menu that some text is English when the short switch shows Spanish', () => {
+    onPhone();
+    renderShell({}, { event: { ...selling, contentLanguages: twoLanguages }, publicLanguage: { ...both, language: 'es', text: (_en, es) => es }, themeDoc: { phoneHeader: 'auto' } });
+    expect(within(screen.getByRole('navigation', { name: 'Principal' })).getByText('Puede haber textos en inglés.')).toBeInTheDocument();
+  });
+
+  it.each(['row', 'row-tickets', 'two-rows'])('%s keeps the event name on show beside the icon', (phoneHeader) => {
+    onPhone();
+    const { container } = renderShell({ mark: 'branding/mark.svg' }, { themeDoc: { phoneHeader } });
+    expect(container.querySelector('.site-header-title')).not.toHaveClass('site-header-title--with-mark');
+  });
+});
+
 describe('compact page navigation', () => {
   afterEach(() => vi.unstubAllGlobals());
   it.each(['top', 'side'])('lists all pages before the account action in the %s compact menu', (navPlacement) => {
@@ -2225,6 +2306,34 @@ describe('mobile Menu focus across breakpoints', () => {
     });
   }
   afterEach(() => vi.unstubAllGlobals());
+
+  it('hands focused Menu to the current desktop link when a phone header gives way to the wide one', () => {
+    const resize = viewport(639);
+    renderShell({}, { themeDoc: { phoneHeader: 'auto' } });
+    screen.getByRole('button', { name: 'Menu' }).focus();
+    resize(640);
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Home' })).toHaveFocus();
+  });
+
+  it.each(['row-tickets', 'two-rows'])('keeps focus on the ticket button and the languages when the width crosses the %s header', async (phoneHeader) => {
+    const resize = viewport(390);
+    renderShell({}, {
+      event: { ...FIXTURE_EVENT, contentLanguages: { default: 'en', available: ['en', 'es'] }, registration: { externalUrl: 'https://example.org/t', actionLabel: 'Get tickets' } },
+      publicLanguage: { ...englishLanguage, available: ['en', 'es'] },
+      themeDoc: { phoneHeader },
+    });
+    await screen.findByRole('button', { name: 'Español', hidden: true });
+    const tickets = () => screen.getByRole('link', { name: /tickets/i });
+    tickets().focus();
+    resize(1280);
+    expect(tickets()).toHaveFocus();
+    resize(390);
+    expect(tickets()).toHaveFocus();
+    if (phoneHeader === 'row-tickets') return;
+    screen.getByRole('button', { name: 'Español' }).focus();
+    resize(1280);
+    expect(screen.getByRole('button', { name: 'Español' })).toHaveFocus();
+  });
 
   it('hands focused Menu to the current desktop link before hiding the button', () => {
     const resize = viewport(639);

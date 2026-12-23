@@ -48,6 +48,10 @@ test('a fresh deployment paints a flat surface: a texture is a style\u2019s to s
   assert.equal(THEME_TEXTURES[0], DEFAULT_TEXTURE, 'the default is the first offered value');
 });
 
+test('a new site starts on the phone header that follows its languages (issue 2055)', () => {
+  assert.equal(defaultTheme().phoneHeader, 'auto');
+});
+
 test('the seed starts on the default preset, with its palette materialized', () => {
   const theme = defaultTheme();
   // Owner review 2026-08-27: Institutional is the style a new deployment

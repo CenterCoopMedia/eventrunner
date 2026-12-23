@@ -13,10 +13,16 @@ const SPANISH_LABELS = { [DEFAULT_TICKET_BUTTON_LABEL]: 'Obtén entradas', [DEFA
 
 export { DEFAULT_REGISTRATION_LABEL, resolveRegistrationLink, useRegistrationLink } from '../lib/useRegistrationLink.js';
 
-export function RegistrationLink({ action, placement = 'lead' }) {
+// The one-row phone header has room for one word. Only a default label gets
+// shorter: words that staff wrote show as written.
+const SHORT_LABEL = ['Tickets', 'Entradas'];
+
+export function RegistrationLink({ action, placement = 'lead', short = false }) {
   const { text } = usePublicLanguage();
   if (!action) return null;
-  const label = text(action.label, SPANISH_LABELS[action.label] ?? action.label);
+  const label = short && action.label === DEFAULT_TICKET_BUTTON_LABEL
+    ? text(...SHORT_LABEL)
+    : text(action.label, SPANISH_LABELS[action.label] ?? action.label);
   const className = ticketButtonClass(action.button, { native: Boolean(action.native || action.pending), header: placement === 'header' });
   // A pending action holds the button's place, unlabelled and inert, until the
   // catalog check answers (lib/useRegistrationLink.js).
@@ -30,10 +36,23 @@ export function RegistrationLink({ action, placement = 'lead' }) {
     : link;
 }
 
-export default function RegistrationAction({ placement = 'lead' }) {
+/** The header's ticket action, or null: the ticket page needs no button to
+ *  itself, and a phone gives it a whole row. */
+export function useHeaderRegistrationAction() {
   const action = useRegistrationLink();
   const { pathname } = useLocation();
-  // The ticket page needs no button to itself, and a phone gives it a whole row.
-  if (placement === 'header' && action?.url === pathname) return null;
+  return action?.url === pathname ? null : action;
+}
+
+function HeaderRegistrationAction() {
+  return <RegistrationLink action={useHeaderRegistrationAction()} placement="header" />;
+}
+
+export default function RegistrationAction({ placement = 'lead' }) {
+  return placement === 'header' ? <HeaderRegistrationAction /> : <LeadRegistrationAction placement={placement} />;
+}
+
+function LeadRegistrationAction({ placement }) {
+  const action = useRegistrationLink();
   return <RegistrationLink action={action} placement={placement} />;
 }
