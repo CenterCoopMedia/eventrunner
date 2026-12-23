@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { callApi } from '../../api.js';
-import { application, callsTo, emptyAnswers, serveApi } from '../../test/application.js';
+import { application, callsTo, emptyAnswers, serveApi, smallEventsAnswers } from '../../test/application.js';
 import { renderPage } from '../../test/renderPage.jsx';
 import { renderSetup } from '../../test/setupPage.jsx';
 import { keepAnswer, readKeptAnswer } from '../../setup/keptAnswers.js';
@@ -251,6 +251,18 @@ describe('Setup', () => {
     fireEvent.click(within(nav).getByRole('link', { name: /Review/ }));
     const problems = await screen.findByRole('region', { name: 'Answers that need attention' });
     expect(within(problems).getAllByRole('link').map((link) => link.textContent)).toEqual(['Say in one sentence what your organization does.']);
+  });
+
+  it('a change of site kind opens the agreement when that kind takes sign-ups', async () => {
+    serveApi({
+      getApplication: { application: application({ answers: { ...application().answers, site: smallEventsAnswers().site }, signups: { open: false } }) },
+      saveApplicationStep: (body) => ({ step: body.step, saved: true, errors: {}, signups: { open: body.answers.kind === 'conference' } }),
+    });
+    renderSetup('site');
+    fireEvent.click(await screen.findByRole('radio', { name: /^A conference/ }));
+    const nav = screen.getByRole('navigation', { name: 'Setup steps' });
+    fireEvent.click(within(nav).getByRole('link', { name: /Review/ }));
+    expect(await within(nav).findByRole('link', { name: /Agreement/ })).toBeInTheDocument();
   });
 
   it('Next and Back move between steps at their own addresses', async () => {

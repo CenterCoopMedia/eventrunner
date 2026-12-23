@@ -17,6 +17,7 @@ const { ANSWER_STEPS, MAX_DAYS, cleanStep, withDefaults } = require('./answers.c
 const { checkAnswers, stepErrors } = require('./checks.cjs');
 const { COLLECTION: SITE_NAMES, TAKEN, heldNames, releaseNames, siteAddress, siteNameProblem } = require('./siteNames.cjs');
 const { readApplication, requireMember } = require('./applications.cjs');
+const { agreementKind, readSignupTerms } = require('./consoleSettings.cjs');
 
 const LOCKED = 'You accepted the agreement or closed this request, so you cannot change it now.';
 const TOO_MANY_DAYS = `Add ${MAX_DAYS} days or fewer.`;
@@ -69,10 +70,12 @@ async function saveApplicationStep({ db, now = Date.now, consoleTestMode: testMo
       if (refusal) return { saved: false, errors: refusal };
     }
     const answers = { ...withDefaults(data.answers), [step]: clean };
+    // Each kind of site has its own agreement, so a change to it can open or close sign-ups.
+    const signups = step === 'site' ? { open: (await readSignupTerms((r) => tx.get(r), db, agreementKind(answers))).open } : null;
     tx.update(ref, { answers, updatedAt: at, updatedBy: user.uid });
     const errors = checkAnswers(answers, data.connections, { testMode });
     // The kind of site decides which of the other answers count, so a change to it returns every error.
-    return { saved: true, errors: step === 'site' ? errors : stepErrors(errors, step) };
+    return { saved: true, signups, errors: step === 'site' ? errors : stepErrors(errors, step) };
   });
 
   return {
@@ -81,6 +84,7 @@ async function saveApplicationStep({ db, now = Date.now, consoleTestMode: testMo
       saved: outcome.saved,
       answers: clean,
       errors: outcome.errors,
+      ...(outcome.signups ? { signups: outcome.signups } : {}),
       updatedAt: outcome.saved ? at.toISOString() : null,
     },
   };
