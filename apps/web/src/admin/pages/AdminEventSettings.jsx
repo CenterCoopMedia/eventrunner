@@ -26,6 +26,7 @@ import { contentLanguages } from 'shared/contentLanguages';
 import { ticketing } from '@generated/eventConfig.js';
 import { senderDomainVerified } from 'shared/readiness';
 import { getEventPhase } from 'shared/config';
+import { eventDaysInDateOrder } from 'shared/config/dayOrder';
 import { VENUE_MAP_RESETTABLE_KEYS } from 'shared/venue';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -767,7 +768,14 @@ export default function AdminEventSettings() {
     const sentLetters = submittedTrackLetters(form.tracks);
     const sentPlaceIds = new Set(form.venue.places.map((place) => String(place.id ?? '').trim()));
     const loaded = baseline.current;
-    const next = toPayload(form, payloadOptions);
+    // The days go in date order, as the server stores them (#2481), so the
+    // saved rows, an error's row number and the next save's check all agree.
+    // The rows take that order when the save starts, so an error for a row
+    // lands on the row it names, also when the save is refused.
+    const sentDays = eventDaysInDateOrder(form.days);
+    const dated = sentDays === form.days ? form : { ...form, days: sentDays };
+    if (dated !== form) setForm((current) => (current.days === form.days ? { ...current, days: sentDays } : current));
+    const next = toPayload(dated, payloadOptions);
     // A different map picture drops the old caption and credit unless they
     // were changed (imageReplacement.js); null resets a map field.
     const storedMap = loaded.stored?.venue?.map;
@@ -775,7 +783,7 @@ export default function AdminEventSettings() {
     if (replaced) next.venue = { ...next.venue, map: { ...next.venue.map, ...replaced } };
     // The form shows what the save leaves: a reset caption or credit is blank.
     const mapText = replaced ? Object.fromEntries(Object.entries(replaced).map(([key, value]) => [key, value ?? ''])) : null;
-    const sentForm = mapText ? { ...form, venue: { ...form.venue, map: { ...form.venue.map, ...mapText } } } : form;
+    const sentForm = mapText ? { ...dated, venue: { ...dated.venue, map: { ...dated.venue.map, ...mapText } } } : dated;
     const edit = settingsChanges(toPayload(loaded.form, payloadOptions), next, loaded.stored);
     // A map edit goes whole, with the whole stored map expected, so text or
     // markers written for one picture never land on another a teammate

@@ -1282,6 +1282,33 @@ test('buildEventJsonLd: eventStatus reflects archived and historicalDemo states 
   assert.equal('offers' in demo, false);
 });
 
+test('buildEventJsonLd: leaves out a ticket whose days are over, as checkout does', () => {
+  const [general] = SAMPLE_TICKET_CATALOG.ticketTypes;
+  const data = buildEventJsonLd({
+    event: SITE_EVENT,
+    url: 'https://example.org/conference',
+    publicBase: 'https://example.org/conference/',
+    ticketing: {
+      catalog: {
+        ...SAMPLE_TICKET_CATALOG,
+        salesEndAt: null,
+        ticketTypes: [
+          { ...general, dayIds: null },
+          { ...general, id: 'day-one', name: 'Day one pass', dayIds: ['day-1'] },
+          { ...general, id: 'day-two', name: 'Day two pass', dayIds: ['day-2'] },
+        ],
+      },
+      inventory: null,
+      eventId: 'evt-1',
+      connectionEnded: false,
+      paidConfigured: true,
+    },
+    // 10:00 in New York on day two.
+    now: () => Date.parse('2026-10-15T14:00:00Z'),
+  });
+  assert.deepEqual(data.offers.map((offer) => offer.name), ['General admission', 'Day two pass']);
+});
+
 test('buildEventJsonLd: emits offers from real published Stripe ticketing catalog and omits unknown offers', () => {
   const now = () => Date.parse('2026-09-01T12:00:00Z');
   const data = buildEventJsonLd({

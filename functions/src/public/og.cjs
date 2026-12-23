@@ -7,6 +7,7 @@ const { siteCoOrganizers } = require('shared/siteCoOrganizers');
 const { safeUrlHref } = require('shared/urlSafety');
 const { sessionPlainTitle } = require('shared/sessionCancelled');
 const { CURRENCY_EXPONENTS, publishedTicketCatalog } = require('shared/ticketCommerce');
+const { hasDayLeft } = require('../ticketing/ticketArrivals.cjs');
 
 /**
  * The two server-rendered metadata functions. `updatesMeta` (below) covers
@@ -952,6 +953,8 @@ function buildEventOffers({ event, ticketing, publicBase, at }) {
     const salesEnd = earlierIso(catalog.salesEndAt, type.salesEndAt);
     if (validFrom && salesEnd && Date.parse(validFrom) >= Date.parse(salesEnd)) continue;
     if (salesEnd && Date.parse(salesEnd) <= atMs) continue;
+    // A ticket for days that are over is not on sale (#2481), as at checkout.
+    if (!hasDayLeft(type.dayIds, at, event)) continue;
 
     const price = type.unitAmount === 0
       ? 0

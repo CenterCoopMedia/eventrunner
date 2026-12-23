@@ -667,6 +667,77 @@ describe('AdminEventSettings: an event day with day tickets moves', () => {
     expect(screen.getByRole('link', { name: 'Write to these ticket holders' }).getAttribute('href')).toBe('/admin/announcements');
   });
 
+  it('moves a day past another in one save; the count follows the day when the saved order comes back', async () => {
+    const thursday = { id: 'day-1', label: 'Thursday', date: '2027-05-13', startTime: '09:00', endTime: '17:00' };
+    const friday = { id: 'day-2', label: 'Friday', date: '2027-05-14', startTime: '09:00', endTime: '17:00' };
+    eventConfig = storedEvent({ days: [thursday, friday], updatedAt: new Date('2026-12-05T20:00:00.000Z') });
+    callMock.mockImplementation(async (name) => {
+      if (name === 'ticketingCommerceAdmin') return { count: 12 };
+      return name === 'updateEventConfig' ? { updatedAt: '2026-12-05T20:00:01.000Z' } : {};
+    });
+    const view = render(page());
+    move('2027-05-15');
+    await screen.findByText(/^12 day tickets for this day will move to Saturday, May 15, 2027 when you save\./);
+    fireEvent.click(within(saveBar()).getByRole('button', { name: /Save/ }));
+    await screen.findByText(/^12 day tickets for this day moved from Thursday, May 13, 2027 to Saturday, May 15, 2027\./);
+    // The page sends the days in date order, as the server stores them: the moved day is now Day 2.
+    expect(callMock.mock.calls.find(([name]) => name === 'updateEventConfig')[1].event.changes.days.map((day) => day.id)).toEqual(['day-2', 'day-1']);
+    expect(screen.getByLabelText('Day 1 date')).toHaveValue('2027-05-14');
+    expect(screen.getByLabelText('Day 2 date')).toHaveValue('2027-05-15');
+    eventConfig = storedEvent({ days: [friday, { ...thursday, date: '2027-05-15' }], updatedAt: new Date('2026-12-05T20:00:01.000Z') });
+    view.rerender(page());
+    expect(screen.getByLabelText('Day 1 date')).toHaveValue('2027-05-14');
+    expect(screen.getAllByText(/^12 day tickets for this day moved from Thursday, May 13, 2027 to Saturday, May 15, 2027\./)).toHaveLength(1);
+    expect(saveBar()).toBeNull();
+  });
+
+  it('shows the rows in the order it sent, so a refusal names the row it means', async () => {
+    // An evening listed first, the day before a main day that runs to 19:00.
+    const evening = { id: 'day-1', label: 'Evening', date: '2027-05-12', startTime: '18:00', endTime: '21:00' };
+    const main = { id: 'day-2', label: 'Main day', date: '2027-05-13', startTime: '09:00', endTime: '19:00' };
+    eventConfig = storedEvent({ days: [evening, main] });
+    const refusal = 'Day 2 starts before Day 1 ends on the same date. Start it at 7:00 PM or later, or give it a later date.';
+    callMock.mockImplementation(async (name) => {
+      if (name !== 'updateEventConfig') return { count: 0 };
+      throw new AdminApiError({ code: 'bad-request', status: 400, message: `Invalid event: days[1].startTime: ${refusal}` });
+    });
+    render(page());
+    // The evening moves to the main day's date: in date order it comes second, and it overlaps.
+    move('2027-05-13');
+    fireEvent.click(within(saveBar()).getByRole('button', { name: /Save/ }));
+    expect(callMock.mock.calls.find(([name]) => name === 'updateEventConfig')[1].event.changes.days.map((day) => day.id)).toEqual(['day-2', 'day-1']);
+    await waitFor(() => expect(screen.getByLabelText('Day 2 start')).toHaveAccessibleDescription(expect.stringContaining(refusal)));
+    // Day 2 is the evening the refusal names.
+    expect(screen.getByLabelText('Day 2 start')).toHaveValue('18:00');
+    expect(screen.getByLabelText('Day 1 start')).not.toHaveAccessibleDescription(expect.stringContaining(refusal));
+  });
+
+  it('keeps the saved order and the next save clean when the listener answers before the save', async () => {
+    const thursday = { id: 'day-1', label: 'Thursday', date: '2027-05-13', startTime: '09:00', endTime: '17:00' };
+    const friday = { id: 'day-2', label: 'Friday', date: '2027-05-14', startTime: '09:00', endTime: '17:00' };
+    eventConfig = storedEvent({ days: [thursday, friday], updatedAt: new Date('2026-12-05T20:00:00.000Z') });
+    let reply;
+    callMock.mockImplementation((name) => (name === 'updateEventConfig'
+      ? new Promise((resolve) => { reply = resolve; })
+      : Promise.resolve(name === 'ticketingCommerceAdmin' ? { count: 0 } : {})));
+    const view = render(page());
+    move('2027-05-15');
+    fireEvent.click(within(saveBar()).getByRole('button', { name: /Save/ }));
+    const moved = { ...thursday, date: '2027-05-15' };
+    eventConfig = storedEvent({ days: [friday, moved], updatedAt: new Date('2026-12-05T20:00:01.000Z') });
+    view.rerender(page());
+    await act(async () => reply({ updatedAt: '2026-12-05T20:00:01.000Z' }));
+    expect(screen.getByLabelText('Day 1 date')).toHaveValue('2027-05-14');
+    expect(saveBar()).toBeNull();
+    // The next day edit expects the stored order, so the server finds no conflict.
+    fireEvent.change(screen.getByLabelText('Day 2 date'), { target: { value: '2027-05-16' } });
+    fireEvent.click(within(saveBar()).getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(callMock.mock.calls.filter(([name]) => name === 'updateEventConfig')).toHaveLength(2));
+    const second = callMock.mock.calls.filter(([name]) => name === 'updateEventConfig')[1][1].event;
+    expect(second.expected.days.map((day) => [day.id, day.date])).toEqual([['day-2', '2027-05-14'], ['day-1', '2027-05-15']]);
+    expect(second.changes.days.map((day) => [day.id, day.date])).toEqual([['day-2', '2027-05-14'], ['day-1', '2027-05-16']]);
+  });
+
   it('says nothing for a day without day tickets, or on a site that does not sell with Stripe', async () => {
     callMock.mockResolvedValue({ count: 0 });
     const view = render(page());

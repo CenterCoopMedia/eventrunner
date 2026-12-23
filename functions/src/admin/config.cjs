@@ -76,6 +76,7 @@ const {
   validateBadgesConfig,
 } = require('shared/config');
 const { findThemeContrastFailures, resolveLegacyColors, themePresetId } = require('shared/theme');
+const { eventDaysInDateOrder } = require('shared/config/dayOrder');
 const { lifecycleStampErrors } = require('./lifecycleStamps.cjs');
 const { organizerSiteSettings, validateOrganizer } = require('shared/organizer');
 const { validateEmailDesign } = require('shared/emailDesign');
@@ -95,6 +96,7 @@ function validateEventWithStamps(event) {
   const errors = [...verdict.errors, ...lifecycleStampErrors(event)];
   return { ...verdict, ok: errors.length === 0, errors };
 }
+
 
 /** Panel-writable doc ids and their shared-schema validators. */
 const WRITABLE_CONFIG_DOCS = Object.freeze({
@@ -831,6 +833,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
           verification.domainVerifiedDomain = storedSender.domainVerifiedDomain ?? null;
         }
         written.sender = { ...writtenSender, ...verification };
+        written.days = eventDaysInDateOrder(written.days);
         const verdict = validate(written);
         if (!verdict.ok) throw new MergedConfigInvalidError(verdict.errors);
         const dayErrors = await removedDayTickets({ db, tx, stored, written });
