@@ -6,6 +6,7 @@ import Switch from './Switch.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Checkbox } from '../../components/forms/Choice.jsx';
 import { currencyDigits, formatTicketMoney } from '../../lib/ticketMoney.js';
+import TicketDaysField from './TicketDaysField.jsx';
 import EventDateTimeField from './EventDateTimeField.jsx';
 import { validateTicketCatalog, normalizeEmailEndings } from 'shared/ticketCommerce';
 import { FieldError, Notice, Panel, primaryButtonClass, secondaryButtonClass, TextAreaField, TextField, SelectField } from './formControls.jsx';
@@ -32,7 +33,7 @@ const FIELD_NAMES = {
     ticketTypes: 'Ticket types', addOns: 'Add-ons',
   },
   ticketTypes: {
-    id: 'Ticket name', name: 'Ticket name', group: 'Ticket group', description: 'Ticket description', unitAmount: 'Price', regularAmount: 'Regular price', capacity: 'Ticket-type capacity',
+    id: 'Ticket name', name: 'Ticket name', group: 'Ticket group', dayIds: 'Valid on', description: 'Ticket description', unitAmount: 'Price', regularAmount: 'Regular price', capacity: 'Ticket-type capacity',
     active: 'Ticket type is active', visibility: 'Availability', minPerOrder: 'Minimum per order', maxPerOrder: 'Maximum per order',
     salesStartAt: 'Ticket sales start', salesEndAt: 'Ticket sales end', emailEndings: 'Only these email endings',
   },
@@ -87,7 +88,7 @@ function sameEditorState(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-export default function StripeCatalogPanel({ call, data, isOperator, timezone, onSaved }) {
+export default function StripeCatalogPanel({ call, data, isOperator, timezone, days = [], onSaved }) {
   const groupListId = useId();
   const [baseline, setBaseline] = useState(() => editorState(data.catalog));
   const [draft, setDraft] = useState(() => structuredClone(baseline.draft));
@@ -226,7 +227,7 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
 
   if (!isOperator) return <Panel title="Ticket catalog"><p className="text-admin-sm text-admin-ink-secondary">An operator manages prices, capacity, and sales. You can manage individual tickets below.</p></Panel>;
   return (
-    <Panel title="Ticket catalog" description="One currency, full-event admission, and prices that include every amount the attendee will pay. Early-bird types share the event’s total capacity.">
+    <Panel title="Ticket catalog" description="One currency, and prices that include every amount the attendee will pay. Early-bird types share the event’s total capacity.">
       <form className="space-y-md" onSubmit={save} noValidate>
         <AdminPendingSave busy={busy && !reloading} to="/admin/ticketing" />
         {recoveryRequired || revisionChanged ? <div className="space-y-sm"><Notice tone="caution" message={recoveryRequired ? 'The save could not be confirmed. Your unsaved edits are still here. Reload the saved catalog to check the current version before saving again.' : 'The saved catalog has changed. Your unsaved edits are still here; reload to use the current saved version.'} /><button type="button" className={secondaryButtonClass} aria-busy={reloading} aria-disabled={busy} onClick={reloadCatalog}>{reloading ? 'Reloading saved catalog…' : 'Discard unsaved edits and reload catalog'}</button></div> : null}
@@ -275,7 +276,8 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
               <EventDateTimeField key={`salesEndAt-${loads}`} label="Ticket sales end" value={type.salesEndAt} timeZone={timezone} clearable showError={showTimeErrors} summaryPrefix="Sales end" emptySummary="Uses the event’s end restriction." onProblemChange={timeProblem(`${type.id}.salesEndAt`)} onChange={(value) => updateType(index, 'salesEndAt', value)} />
               <FieldError message={issue(`ticketTypes.${index}.salesEndAt`)} />
             </div>
-            <TextField label="Ticket group" list={groupListId} autoComplete="off" error={issue(`ticketTypes.${index}.group`)} value={type.group ?? ''} maxLength={80} hint="Optional. The ticket page lists types with the same group under one heading, such as a kind of attendee. A group does not limit the days a person can attend. Types without a group come first, with no heading." onChange={(value) => updateType(index, 'group', value)} />
+            <TicketDaysField days={days} value={type.dayIds} sold={data.inventory?.types?.[type.id]?.sold || 0} error={issue(`ticketTypes.${index}.dayIds`)} onChange={(value) => updateType(index, 'dayIds', value)} />
+            <TextField label="Ticket group" list={groupListId} autoComplete="off" error={issue(`ticketTypes.${index}.group`)} value={type.group ?? ''} maxLength={80} hint="Optional. The ticket page lists types with the same group under one heading, such as a kind of attendee. A group does not limit the days a person can attend: use Valid on for that. Types without a group come first, with no heading." onChange={(value) => updateType(index, 'group', value)} />
             <TextField label="Only these email endings" error={issue(`ticketTypes.${index}.emailEndings`)} value={(type.emailEndings || []).join(', ')} maxLength={600} hint="Leave empty to allow any email. Each attendee's email must end in one of these, such as .edu. Separate endings with commas. Comp tickets you issue are not checked." onChange={(value) => updateType(index, 'emailEndings', value.split(/,\s*/))} />
             <TextAreaField label="Ticket description" error={issue(`ticketTypes.${index}.description`)} value={type.description} maxLength={1000} onChange={(value) => updateType(index, 'description', value)} />
             <Switch label="Ticket type is active" checked={type.active} onChange={(value) => updateType(index, 'active', value)} />

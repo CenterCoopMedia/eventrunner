@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-23",
+  "title": "Day tickets",
+  "summary": "Sell a ticket that is valid on the event days you choose. Buyers see the days before they pay, and check-in stops a ticket on the wrong day.",
+  "to": "ticketing",
+  "needs": "stripe",
+  "conference": true
+}

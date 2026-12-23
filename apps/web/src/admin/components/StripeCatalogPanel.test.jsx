@@ -226,3 +226,50 @@ describe('catalog validation messages', () => {
     expect(saves).toBe(2);
   });
 });
+
+describe('the event days of a ticket type', () => {
+  const DAYS = [{ id: 'day-1', label: 'Workshops', date: '2027-05-13' }, { id: 'day-2', label: 'Main day', date: '2027-05-14' }, { id: 'day-3', label: 'Closing', date: '2027-05-15' }];
+  const panel = ({ days = DAYS, type = TYPE, sold = 0, call = vi.fn() } = {}) => {
+    function Surface() {
+      const [data, setData] = useState({ catalog: { ...CATALOG, ticketTypes: [type] }, inventory: { types: { general: { sold } } }, mode: 'test' });
+      return <StripeCatalogPanel call={call} data={data} isOperator timezone="UTC" days={days} onSaved={setData} />;
+    }
+    render(<Surface />);
+    return call;
+  };
+  const saved = (call) => call.mock.calls.filter(([, body]) => body.action === 'saveCatalog').map(([, body]) => body.catalog.ticketTypes[0].dayIds);
+  const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
+
+  it('saves the chosen days in event order, and the whole event again', async () => {
+    const call = panel({ call: vi.fn(async (_name, body) => ({ catalog: { ...body.catalog, revision: 2 }, mode: 'test' })) });
+    expect(screen.getByRole('radio', { name: 'The whole event' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: 'Only these days' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Saturday, May 15' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Thursday, May 13' }));
+    save();
+    await waitFor(() => expect(saved(call)).toEqual([['day-1', 'day-3']]));
+    await screen.findByText('Catalog saved. Existing orders keep the prices they were issued with.');
+    fireEvent.click(screen.getByRole('radio', { name: 'The whole event' }));
+    save();
+    await waitFor(() => expect(saved(call)).toEqual([['day-1', 'day-3'], null]));
+  });
+
+  it('does not save a day ticket without a day', () => {
+    const call = panel();
+    fireEvent.click(screen.getByRole('radio', { name: 'Only these days' }));
+    save();
+    expect(screen.getAllByText(/Choose at least one event day, or the whole event\./).length).toBeGreaterThan(0);
+    expect(saved(call)).toEqual([]);
+  });
+
+  it('says that sold tickets keep their days', () => {
+    panel({ type: { ...TYPE, dayIds: ['day-2'] }, sold: 12 });
+    expect(screen.getByRole('checkbox', { name: 'Friday, May 14' })).toBeChecked();
+    expect(screen.getByText(/the 12 tickets sold so far keep the days they were sold with\./)).toBeInTheDocument();
+  });
+
+  it('offers no choice for an event with one day', () => {
+    panel({ days: DAYS.slice(0, 1) });
+    expect(screen.queryByRole('group', { name: 'Valid on' })).not.toBeInTheDocument();
+  });
+});
