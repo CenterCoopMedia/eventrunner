@@ -986,7 +986,7 @@ The page has two parts: site banners and announcement email.
 
 ### Site banners
 
-Create, edit, and remove the ruled message bands shown across the public site. Choose **Notice** or **Urgent**, then set the start and end time. You can add one absolute `http` or `https` link and its visible label. A save is live immediately. The site shows the announcement only during that window, and a visitor who dismisses it does not see that same record again in that browser.
+Create, edit, and remove the messages shown at the bottom of the window on every public page. Choose **Notice** or **Urgent**, then set the start and end time. You can add one absolute `http` or `https` link and its visible label. A save is live immediately. The site shows the announcement only during that window, and a visitor who dismisses it does not see that same record again in that browser.
 
 **The same banner twice.** The site does not add a new banner when one that has not ended shows the same text and link for part of the same time. The page says so, and nothing changes. This happens when you type a banner again after a reload, or when a coworker posted it first. Edit the banner in the list to change its times. You can plan the same text again for a time after the first one ends.
 

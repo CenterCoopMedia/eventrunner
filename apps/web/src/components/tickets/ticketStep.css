@@ -79,7 +79,7 @@
   .ticket-buy-bar {
     position: sticky;
     z-index: 20;
-    bottom: 0;
+    bottom: var(--window-notices-height, 0px);
     padding-block: var(--space-sm) var(--ticket-buy-bar-end);
     border-top: 1px solid rgb(var(--rule-strong-rgb));
     background: rgb(var(--color-surface-rgb));
@@ -95,13 +95,13 @@
     --ticket-buy-bar-end: max(var(--space-md), env(safe-area-inset-bottom));
     --ticket-buy-bar-least: calc(3.75rem + var(--ticket-buy-bar-end));
     --ticket-buy-bar-height: var(--ticket-buy-bar-least);
-    scroll-padding-block-end: calc(var(--ticket-buy-bar-height) + var(--space-md));
+    scroll-padding-block-end: calc(var(--window-notices-height, 0px) + var(--ticket-buy-bar-height) + var(--space-md));
   }
 
   /* Back to top, notices and page alerts also sit at the bottom. They move
      above the bar, so they never cover the total or its button. */
   :root:has(.ticket-buy-bar) :is(.fixed.bottom-md, .focus-within\:bottom-md:focus-within) {
-    bottom: calc(var(--ticket-buy-bar-height) + var(--space-xs));
+    bottom: calc(var(--window-notices-height, 0px) + var(--ticket-buy-bar-height) + var(--space-xs));
   }
 }
 
@@ -115,8 +115,14 @@
     padding: var(--space-sm) calc(2.5% + var(--space-lg)) var(--ticket-buy-bar-end);
   }
 
+  /* A site notice that arrives lands above the bar, so the button under a
+     thumb stays where it is. */
+  :root:has(.ticket-buy-bar) .window-notices {
+    bottom: var(--ticket-buy-bar-height);
+  }
+
   /* The page keeps the bar's height free under the footer. */
   body:has(.ticket-buy-bar) {
-    padding-block-end: var(--ticket-buy-bar-height);
+    padding-block-end: calc(var(--window-notices-height, 0px) + var(--ticket-buy-bar-height));
   }
 }

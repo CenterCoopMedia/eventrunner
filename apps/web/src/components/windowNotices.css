@@ -1,0 +1,33 @@
+/* Site notices arrive after the first paint, so they lie over the end of the
+   window and move nothing (#2431). The page keeps their measured height free
+   below its last line (AnnouncementBanners.jsx). */
+.window-notices {
+  position: fixed;
+  z-index: 30;
+  inset: auto 0 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block-end: env(safe-area-inset-bottom);
+  background: var(--notice-bar-ground);
+}
+
+/* Closed notices leave no strip, not even the safe area of a phone. */
+.window-notices:empty {
+  display: none;
+}
+
+:where(:root) {
+  scroll-padding-block-end: calc(var(--window-notices-height, 0px) + var(--space-md));
+}
+
+:where(body) {
+  padding-block-end: var(--window-notices-height, 0px);
+}
+
+/* Toasts, page alerts and Back to top sit above them. The saved-copy notice
+   and the ticket bar do too, in their own styles. */
+.fixed.bottom-md,
+.focus-within\:bottom-md:focus-within {
+  bottom: calc(var(--window-notices-height, 0px) + var(--space-md));
+}
