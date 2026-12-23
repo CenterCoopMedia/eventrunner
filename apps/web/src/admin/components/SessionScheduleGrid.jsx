@@ -12,9 +12,9 @@ import { useState } from 'react';
 import { sessionClockMinutes } from 'shared/time';
 import { sessionCancelled } from 'shared/sessionCancelled';
 import { formatSessionTimeRange } from '../../lib/sessionTime.js';
-import { hiddenFromSite, sessionTimeText } from '../sessionDoc.js';
+import { sessionTimeText } from '../sessionDoc.js';
 import { clashWord, sessionSpan, shownRoomKey } from '../sessionWarnings.js';
-import { RecordState, StatusBadge } from './adminChrome.jsx';
+import { RecordListState, StatusBadge } from './adminChrome.jsx';
 import './sessionScheduleGrid.css';
 
 const SLOT = 15;
@@ -147,9 +147,8 @@ export default function SessionScheduleGrid({ groups, eventConfig, clashesOf, on
     const clashes = clashesOf(row);
     return (
       <>
-        {row.state.id !== 'live' ? <RecordState state={row.state} /> : null}
+        <RecordListState state={row.state} live={null} />
         {sessionCancelled(row.current) ? <StatusBadge tone="neutral">Cancelled</StatusBadge> : null}
-        {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
         {clashes.room.length ? <StatusBadge tone="caution">{clashWord(clashes.room, 'Room clash')}</StatusBadge> : null}
         {clashes.speaker.length ? <StatusBadge tone="caution">{clashWord(clashes.speaker, 'Speaker clash')}</StatusBadge> : null}
       </>

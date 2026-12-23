@@ -16,7 +16,8 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { summarizePublish } from '../publishResult.js';
-import { hiddenFromSite, publishSetForSession, sessionTimeText } from '../sessionDoc.js';
+import { HIDDEN_WORD } from '../recordState.js';
+import { publishSetForSession, sessionTimeText } from '../sessionDoc.js';
 import { clashWord, rowClashes } from '../sessionWarnings.js';
 import { useAdminSessions } from '../useAdminSessions.js';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
@@ -32,7 +33,7 @@ import {
 import AdminPageHeader, {
   AdminEmptyState,
   AdminLoadingState,
-  RecordState,
+  RecordListState,
   StatusBadge,
 } from '../components/adminChrome.jsx';
 import RecordList from '../components/RecordList.jsx';
@@ -202,9 +203,8 @@ export default function AdminSessionsList({ creating = false }) {
   const statusCell = (row) => {
     const clashes = facts.get(row.id)?.clashes ?? { room: [], speaker: [] };
     const words = [];
-    if (row.state.id !== 'live') words.push(<RecordState key="state" state={row.state} />);
+    if (row.state.id !== 'live' || row.state.hidden) words.push(<RecordListState key="state" state={row.state} />);
     if (sessionCancelled(row.current)) words.push(<StatusBadge key="cancelled" tone="neutral">Cancelled</StatusBadge>);
-    if (hiddenFromSite(row)) words.push(<StatusBadge key="hidden" tone="neutral">Hidden from site</StatusBadge>);
     if (clashes.room.length) words.push(<StatusBadge key="room" tone="caution">{clashWord(clashes.room, 'Room clash')}</StatusBadge>);
     if (clashes.speaker.length) words.push(<StatusBadge key="speaker" tone="caution">{clashWord(clashes.speaker, 'Speaker clash')}</StatusBadge>);
     return words.length
@@ -339,7 +339,7 @@ export default function AdminSessionsList({ creating = false }) {
               { id: 'unpublished', label: 'Not published', match: (row) => row.state.id !== 'live' },
               { id: 'clashes', label: 'Clashes', match: (row) => clashCount(row) > 0 },
               { id: 'cancelled', label: 'Cancelled', match: (row) => sessionCancelled(row.current) },
-              { id: 'hidden', label: 'Hidden', match: (row) => hiddenFromSite(row) },
+              { id: 'hidden', label: HIDDEN_WORD, match: (row) => row.state.hidden === true },
             ]}
             describe={({ shown, total, filter }) => {
               const of = shown === total ? `${total} ${total === 1 ? 'session' : 'sessions'}` : `${shown} of ${total} sessions`;

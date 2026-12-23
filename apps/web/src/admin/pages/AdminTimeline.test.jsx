@@ -229,7 +229,7 @@ describe('the timeline list', () => {
     expect(notice()).toBeNull();
   });
 
-  it('lists the entries oldest first, each state in words, a hidden one marked Hidden', async () => {
+  it('lists the entries oldest first, each state in words, a hidden one never called Live', async () => {
     await renderAt('/admin/timeline');
     await screen.findByRole('heading', { level: 1, name: 'Timeline' });
     await pushTimeline(LIVE, DRAFTS);
@@ -243,7 +243,7 @@ describe('the timeline list', () => {
     ]);
     expect(within(rows[0]).getByText('2019')).toBeInTheDocument();
     expect(within(rows[0]).getByText('Draft')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('Live')).toBeInTheDocument();
+    expect(within(rows[1]).queryByText(/Live/)).toBeNull();
     expect(within(rows[1]).getByText('Hidden from site')).toBeInTheDocument();
     expect(within(rows[2]).getByText('Live')).toBeInTheDocument();
     expect(within(rows[2]).queryByText('Hidden from site')).toBeNull();
@@ -251,7 +251,7 @@ describe('the timeline list', () => {
     // A live entry with nothing waiting shows no badge.
     expect(rows[2].querySelector('.admin-status-badge')).toBeNull();
     // The row tint (draftRows.css, pinned in RecordList.test.jsx) keys on these states.
-    expect(rows.map((row) => row.querySelector('[data-record-state]')?.dataset.recordState ?? null)).toEqual(['draft', null, null, 'dirty']);
+    expect(rows.map((row) => row.querySelector('[data-record-state]')?.dataset.recordState ?? null)).toEqual(['draft', 'live', null, 'dirty']);
     fireEvent.click(titles[2]);
     expect(screen.getByRole('dialog', { name: 'The first meeting' })).toBeInTheDocument();
   });

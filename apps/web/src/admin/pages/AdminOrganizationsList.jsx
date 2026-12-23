@@ -18,7 +18,7 @@ import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import { summarizePublish } from '../publishResult.js';
-import { hiddenFromSite } from '../siteVisibility.js';
+import { HIDDEN_WORD } from '../recordState.js';
 import { useAdminOrganizations } from '../useAdminOrganizations.js';
 import usePublishRun from '../usePublishRun.js';
 import { useOrganizationRepresentatives } from '../useOrganizationRepresentatives.js';
@@ -32,7 +32,7 @@ import { Notice, primaryButtonClass, secondaryButtonClass } from '../components/
 import AdminPageHeader, {
   AdminEmptyState,
   AdminLoadingState,
-  RecordState,
+  RecordListState,
   StatusBadge,
 } from '../components/adminChrome.jsx';
 import '../components/draftRows.css';
@@ -148,8 +148,7 @@ export default function AdminOrganizationsList({ creating = false }) {
 
   const statusCell = (row) => (
     <span className="flex flex-wrap items-center gap-2xs">
-      {row.state.id === 'live' ? <span className="sr-only">{row.state.label}</span> : <RecordState state={row.state} />}
-      {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
+      <RecordListState state={row.state} />
       {hasRequest(row.id) ? <StatusBadge tone="caution">Edit waiting for review</StatusBadge> : null}
     </span>
   );
@@ -240,7 +239,7 @@ export default function AdminOrganizationsList({ creating = false }) {
           filters={[
             { id: 'needs', label: 'Needs something', match: (row) => stillNeeded(row).length > 0 },
             { id: 'unpublished', label: 'Unpublished changes', match: (row) => row.state.id !== 'live' },
-            { id: 'hidden', label: 'Hidden', match: hiddenFromSite },
+            { id: 'hidden', label: HIDDEN_WORD, match: (row) => row.state.hidden === true },
             { id: 'review', label: 'To review', match: (row) => hasRequest(row.id) },
           ]}
           describe={({ shown, total, filter }) => {

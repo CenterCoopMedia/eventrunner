@@ -23,7 +23,7 @@ import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { contentError } from '../contentError.js';
 import { summarizePublish } from '../publishResult.js';
-import { hiddenFromSite } from '../siteVisibility.js';
+import { HIDDEN_WORD } from '../recordState.js';
 import { useAdminUpdates } from '../useAdminUpdates.js';
 import usePublishRun from '../usePublishRun.js';
 import PublishRunProgress from '../components/PublishRunProgress.jsx';
@@ -43,8 +43,7 @@ import FeatureSwitch from '../components/FeatureSwitch.jsx';
 import AdminPageHeader, {
   AdminEmptyState,
   AdminLoadingState,
-  RecordState,
-  StatusBadge,
+  RecordListState,
 } from '../components/adminChrome.jsx';
 import { ActionFeedback } from '../components/ActionFeedback.jsx';
 import RecordList from '../components/RecordList.jsx';
@@ -140,8 +139,7 @@ export default function AdminUpdatesList({ creating = false }) {
 
   const statusCell = (row) => (
     <span className="flex flex-wrap items-center gap-2xs">
-      {row.state.id === 'live' ? <span className="sr-only">{row.state.label}</span> : <RecordState state={row.state} />}
-      {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
+      <RecordListState state={row.state} />
     </span>
   );
   const dateCell = (row) => {
@@ -230,7 +228,7 @@ export default function AdminUpdatesList({ creating = false }) {
           filters={[
             { id: 'unpublished', label: 'Unpublished changes', match: (row) => row.state.id !== 'live' },
             { id: 'top', label: 'Pinned or featured', match: (row) => row.current?.pinned === true || row.current?.featured === true },
-            { id: 'hidden', label: 'Hidden', match: hiddenFromSite },
+            { id: 'hidden', label: HIDDEN_WORD, match: (row) => row.state.hidden === true },
           ]}
           onOpen={(row) => navigate(`${UPDATES_ROOT}/${encodeURIComponent(row.id)}`, { state: { keepScroll: true } })}
           openKey={openId}

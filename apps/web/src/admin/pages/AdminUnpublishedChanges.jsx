@@ -163,7 +163,7 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
   const recordState = (row) => (
     <span className="flex flex-wrap items-center gap-2xs">
       <RecordState state={row.state} />
-      {row.hidden ? <StatusBadge tone="neutral">Hidden</StatusBadge> : null}
+      {row.hidden ? <StatusBadge tone="neutral">Hidden once published</StatusBadge> : null}
     </span>
   );
   return (

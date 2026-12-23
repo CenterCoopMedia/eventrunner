@@ -219,9 +219,9 @@ describe('the organizations list', () => {
       { ...LIVE[1], visible: true, status: 'dirty' },
     ]);
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
-    expect(within(rows[0]).queryByText('Hidden from site')).toBeNull();
-    expect(within(rows[2]).getByText('Hidden from site')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Hidden 1' }));
+    expect(within(rows[0]).queryByText(/Hidden from site/)).toBeNull();
+    expect(within(rows[2]).getByText('Hidden from site with unpublished changes')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden from site 1' }));
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2);
   });
 

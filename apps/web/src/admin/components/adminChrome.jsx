@@ -18,7 +18,7 @@
 // with the word, and never colour alone (§8.1).
 import { Children, Fragment, createContext, isValidElement, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { RECORD_STATE_IDS, RECORD_STATE_WORDS } from '../recordState.js';
+import { HIDDEN_WORD, RECORD_STATE_IDS, RECORD_STATE_WORDS } from '../recordState.js';
 import LoadingStatus from '../../components/LoadingStatus.jsx';
 import ActionMenu from './ActionMenu.jsx';
 import useLoadingStage from '../../lib/useLoadingStage.js';
@@ -64,7 +64,7 @@ const STATE_TONE = Object.freeze({
 export function StatusBadge({ tone = 'neutral', className = '', children, ...rest }) {
   return (
     <span
-      className={`admin-status-badge inline-flex items-center rounded-admin-small px-xs py-3xs text-admin-xs ${rest['data-record-state'] === 'live' ? 'font-normal' : 'font-semibold'} leading-tight ${
+      className={`admin-status-badge inline-flex items-center rounded-admin-small px-xs py-3xs text-admin-xs ${tone === 'ok' && rest['data-record-state'] === 'live' ? 'font-normal' : 'font-semibold'} leading-tight ${
         BADGE_TONES[tone] ?? BADGE_TONES.neutral
       } ${className}`}
       {...rest}
@@ -82,9 +82,27 @@ export function StatusBadge({ tone = 'neutral', className = '', children, ...res
 export function RecordState({ state }) {
   if (!state) return null;
   return (
-    <StatusBadge tone={STATE_TONE[state.id] ?? 'neutral'} data-record-state={state.id}>
+    <StatusBadge tone={state.id === 'live' && state.hidden ? 'neutral' : STATE_TONE[state.id] ?? 'neutral'} data-record-state={state.id}>
       {state.label}
     </StatusBadge>
+  );
+}
+
+/**
+ * A record's state in a list, where a badge marks only the exception. A
+ * record that is on the site with nothing waiting shows `live`, by default
+ * its word for a screen reader. A hidden draft says so in a second
+ * badge.
+ *
+ * @param {{ state: { id: string, label: string, hidden?: boolean }, live?: React.ReactNode }} props
+ */
+export function RecordListState({ state, live = <span className="sr-only">{RECORD_STATE_WORDS.live}</span> }) {
+  if (state.id === 'live' && !state.hidden) return live;
+  return (
+    <>
+      <RecordState state={state} />
+      {state.id === 'draft' && state.hidden ? <StatusBadge>{HIDDEN_WORD}</StatusBadge> : null}
+    </>
   );
 }
 
