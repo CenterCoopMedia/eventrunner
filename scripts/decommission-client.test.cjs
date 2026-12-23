@@ -37,20 +37,32 @@ const RESOURCES = {
 const answer = (body, status = 200) => new Response(JSON.stringify(body), { status });
 const done = () => answer({ name: 'operations/delete', done: true });
 
-/** A site database that only counts: `records` maps a collection to its number, or to an answer. */
+/**
+ * A site database that only counts, in one read-only transaction. `records`
+ * maps a collection to its number, to an error, or to a function of the pass.
+ */
 function peopleDb(records = {}) {
-  const answerFor = (name) => ({ count: () => ({ get: async () => {
-    const value = records[name] ?? 0;
-    if (value instanceof Error) throw value;
-    return { data: () => ({ count: typeof value === 'function' ? value() : value }) };
-  } }) });
-  return { collection: (name) => ({
-    ...answerFor(name),
-    where: (field, operator, value) => {
-      assert.deepEqual([name, field, operator, value], ['users', 'role', '==', 'site_team']);
-      return answerFor('siteTeam');
+  let pass = 0;
+  const query = (name) => ({ count: () => name });
+  return {
+    collection: (name) => ({
+      ...query(name),
+      where: (field, operator, value) => {
+        assert.deepEqual([name, field, operator, value], ['users', 'role', '==', 'site_team']);
+        return query('siteTeam');
+      },
+    }),
+    runTransaction: async (run, options) => {
+      assert.deepEqual(options, { readOnly: true });
+      pass += 1;
+      const now = pass;
+      return run({ get: async (name) => {
+        const value = records[name] ?? 0;
+        if (value instanceof Error) throw value;
+        return { data: () => ({ count: typeof value === 'function' ? value(now) : value }) };
+      } });
     },
-  }) };
+  };
 }
 
 function setup(options = {}) {
@@ -639,8 +651,7 @@ test('purge-now never counts or changes a protected site without the exact site 
 
 test('a person who arrives at any point of the purge keeps the database, and protection ends up on', async () => {
   for (const arrival of [2, 3, 4]) {
-    let reads = 0;
-    const options = { protectedDatabase: true, clientDb: peopleDb({ event_signups: () => { reads += 1; return reads >= arrival ? 1 : 0; } }) };
+    const options = { protectedDatabase: true, clientDb: peopleDb({ event_signups: (pass) => (pass >= arrival ? 1 : 0) }) };
     const s = setup(options);
     assert.equal(await s.run('purge', true), 1, arrival);
     assert.ok(s.logs.some((line) => line.includes('delete protection stays on: the site is not empty (sign-ups: 1)')), arrival);
@@ -660,6 +671,11 @@ test('an error after the site is off says so, and names the next run', async () 
   assert.match(s.logs.at(-1), off);
   s.failures.clear();
   assert.equal(await s.run('purge', true), 0, s.logs.join('\n'));
+
+  const serving = setup({ protectedDatabase: true });
+  serving.failures.set(`POST firebasehosting.googleapis.com/v1beta1/sites/${SITE}/releases`, 400);
+  assert.equal(await serving.run('purge', true), 1);
+  assert.match(serving.logs.at(-1), /disable Hosting: HTTP 400$/, 'a site that still serves is not called off');
 
   const stuck = setup({ protectedDatabase: true, state: { functionsStay: true } });
   assert.equal(await stuck.run('purge', true), 1);
@@ -692,17 +708,6 @@ test('the database stays while a function of the site may still run', async () =
     assert.equal(options.protectedDatabase, true, reason);
     assert.equal(s.state.database, true, reason);
   }
-});
-
-test('the ticket queue is counted before the tickets its job writes', async () => {
-  // The job writes the ticket, then removes its queue row, between two counts.
-  let queued = 1;
-  const s = setup({ protectedDatabase: true, clientDb: peopleDb({
-    ticket_sync_queue: () => { const now = queued; queued = 0; return now; },
-    tickets: () => 1 - queued,
-  }) });
-  assert.equal(await s.run('purge', true), 1);
-  assert.equal(mutations(s).length, 0);
 });
 
 test('a failed database deletion turns protection on again, and every retry counts again', async () => {

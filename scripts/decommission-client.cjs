@@ -594,9 +594,7 @@ async function buckets(ctx) {
   }
 }
 
-// Records of people. A protected database that holds any of them stays. The
-// ticket queue is counted first: its scheduled job writes a ticket before it
-// removes the row, so an order in progress shows in one count or the other.
+// Records of people. A protected database that holds any of them stays.
 const PEOPLE_RECORDS = Object.freeze({
   orders: ['ticket_sync_queue', 'ticket_orders', 'ticket_payment_attempts', 'invoices'],
   attendees: ['users', 'tickets'],
@@ -607,31 +605,35 @@ const PEOPLE_RECORDS = Object.freeze({
 // deleted. The longest timeout in functions/src is 540 seconds, which a test
 // checks. One minute more covers the end of that request.
 const FUNCTION_DRAIN_MS = 10 * 60 * 1000;
-const SITE_OFF = 'The site is off: Hosting is stopped and its functions are deleted or partly deleted. It does not come back by itself. '
+const SITE_OFF = 'The site is off: Hosting is stopped and its functions may be deleted. It does not come back by itself. '
   + 'If the reason above is a count, read those records first. Then run Decommission client again with purge-now and the same confirm_site.';
 // Google limits function changes per minute.
 const FUNCTION_PAUSE_MS = 1500;
 
-/** Refuse unless the site's own database counts no records of people. */
+/**
+ * Refuse unless the site's own database counts no records of people. One
+ * read-only transaction holds every count to the same moment: a confirmed
+ * email request becomes a subscriber, and a queued order becomes a ticket, so
+ * counts taken one after the other could miss a person in both places.
+ */
 async function requireEmptySite(ctx) {
   const db = ctx.deps.clientDb(ctx.resources.projectId);
-  async function count(name, query) {
-    let value;
-    try { value = (await query.count().get()).data().count; } catch { /* refused below */ }
+  const queries = Object.entries(PEOPLE_RECORDS).flatMap(([kind, names]) => names.map((name) => ({ kind, name, sign: 1, query: db.collection(name) })));
+  // Owners and Editors run the site and do not attend (functions/src/admin/eventStats.cjs).
+  queries.push({ kind: 'attendees', name: 'site team users', sign: -1, query: db.collection('users').where('role', '==', 'site_team') });
+  let snapshots;
+  try {
+    snapshots = await db.runTransaction((tx) => Promise.all(queries.map(({ query }) => tx.get(query.count()))), { readOnly: true });
+  } catch {
+    throw new Error('database: delete protection stays on: cannot count the records of people');
+  }
+  const totals = {};
+  queries.forEach(({ kind, name, sign }, index) => {
+    const value = snapshots[index].data().count;
     if (!Number.isInteger(value) || value < 0) throw new Error(`database: delete protection stays on: cannot count ${name}`);
-    return value;
-  }
-  const held = [];
-  for (const [kind, names] of Object.entries(PEOPLE_RECORDS)) {
-    let total = 0;
-    for (const name of names) {
-      const records = db.collection(name);
-      total += await count(name, records);
-      // Owners and Editors run the site and do not attend (functions/src/admin/eventStats.cjs).
-      if (name === 'users') total -= await count('site team users', records.where('role', '==', 'site_team'));
-    }
-    if (total !== 0) held.push(`${kind}: ${total}`);
-  }
+    totals[kind] = (totals[kind] || 0) + sign * value;
+  });
+  const held = Object.entries(totals).filter(([, total]) => total !== 0).map(([kind, total]) => `${kind}: ${total}`);
   if (held.length) throw new Error(`database: delete protection stays on: the site is not empty (${held.join(', ')})`);
 }
 
@@ -694,11 +696,14 @@ async function database(ctx) {
     await deleteDatabase(ctx, base);
     return;
   }
-  // Saved first, so a run that dies from here on still says that the site is off.
-  await tombRef(ctx).update({ emptySiteOnly: true, updatedAt: instant(ctx.deps) });
-  ctx.tomb = { ...ctx.tomb, emptySiteOnly: true };
+  const mark = async (field) => {
+    await tombRef(ctx).update({ [field]: true, updatedAt: instant(ctx.deps) });
+    ctx.tomb = { ...ctx.tomb, [field]: true };
+  };
+  await mark('emptySiteOnly');
   // After this nothing can write to the site, and requests in progress have ended.
   await stopHosting(ctx, 'database');
+  await mark('siteOff');
   await deleteFunctions(ctx);
   await ctx.deps.sleep(FUNCTION_DRAIN_MS);
   await requireEmptySite(ctx);
@@ -1007,7 +1012,7 @@ async function decommission({ appId, mode, now = false, confirmSite = '', deps }
     else if (mode === 'purge') await purge(ctx, now, confirmSite);
     else throw new Error('setup: invalid mode');
   } catch (err) {
-    if (mode === 'purge' && ctx?.tomb?.emptySiteOnly) err.message += `. ${SITE_OFF}`;
+    if (mode === 'purge' && ctx?.tomb?.siteOff) err.message += `. ${SITE_OFF}`;
     deps.log.error(`decommission-client: ${err.message}`);
     // Do not recreate a console build after its final deletion.
     if (mode !== 'verify' && ctx && (await buildRef(ctx).get()).exists) await writeRun(ctx, mode, 'failed', { error: err.message });
