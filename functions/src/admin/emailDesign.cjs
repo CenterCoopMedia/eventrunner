@@ -8,7 +8,7 @@
  *   preview  the subject and the html, the colors of each design, whether a
  *            logo and a header picture were found, and the shipped words of an
  *            email that the organizer can write
- *   people   the names and addresses a test can go to (testRecipients.cjs)
+ *   list     the names and addresses a test can go to (testRecipients.cjs)
  *   test     the same email, sent to one of those people
  *
  * A sample is built with the templates and helpers the real sends use, so
@@ -126,16 +126,16 @@ function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, getBuc
     const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     const { action, email, sample, submissionKey, to } = req.body ?? {};
-    if (action === 'people') {
+    if (action === 'list') {
       try {
         const people = await listTeam({ db, auth, now });
         return res.status(200).json({ people: people.filter((person) => person.email !== gate.email) });
       } catch (err) {
-        log.error('emailDesignSample people failed', err);
+        log.error('emailDesignSample list failed', err);
         return internal(res, 'The list of people did not load. Try again.');
       }
     }
-    if (!['preview', 'test'].includes(action)) return badRequest(res, 'action: must be preview, people or test');
+    if (!['preview', 'test'].includes(action)) return badRequest(res, 'action: must be preview, list or test');
     const verdict = email && typeof email === 'object' && !Array.isArray(email) ? validateEmailDesign(email) : { errors: ['email: must be an email design'] };
     if (!verdict.ok) return badRequest(res, verdict.errors.join('; '));
     if (!Object.hasOwn(SAMPLES, sample)) return badRequest(res, `sample: must be one of ${Object.keys(SAMPLES).join(', ')}`);

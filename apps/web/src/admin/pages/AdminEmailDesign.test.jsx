@@ -41,7 +41,7 @@ beforeEach(() => {
   site = { eventConfig: { contentLanguages: { available: ['en', 'es'], default: 'en' } }, features: { events: true } };
   showToast.mockReset();
   call.mockReset();
-  call.mockImplementation(async (name, body) => (name === 'updateEmailDesign' ? { saved: body.email, updatedAt: '2026-10-09T12:00:00.000Z' } : body.action === 'people' ? { people: [{ email: 'dana@example.org', name: 'Dana Lee' }] } : body.action === 'test' ? { sentTo: body.to ?? 'me@example.org' } : { subject: `${body.sample} ${body.email?.design}`, html: '<p>Hi</p>',
+  call.mockImplementation(async (name, body) => (name === 'updateEmailDesign' ? { saved: body.email, updatedAt: '2026-10-09T12:00:00.000Z' } : body.action === 'list' ? { people: [{ email: 'dana@example.org', name: 'Dana Lee' }] } : body.action === 'test' ? { sentTo: body.to ?? 'me@example.org' } : { subject: `${body.sample} ${body.email?.design}`, html: '<p>Hi</p>',
     words: ['signup', 'order'].includes(body.sample) ? { en: { subject: 'Shipped subject', opening: 'Shipped opening', closing: '' }, es: { subject: 'Asunto', opening: 'Apertura', closing: '' }, earlier: false } : null }));
 });
 
@@ -73,7 +73,7 @@ describe('Email design', () => {
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'announcement' } });
     expect(await screen.findByText('announcement color')).toBeInTheDocument();
     expect(previews().at(-1)).toEqual({ action: 'preview', email: { design: 'color' }, sample: 'announcement', language: 'es' });
-    expect(call.mock.calls[1][1].action).toBe('preview');
+    expect(call.mock.calls.slice(0, 2).map(([, body]) => body.action)).toEqual(['list', 'preview']);
     await act(async () => answerFirst({ subject: 'late answer', html: '<p>Late</p>' }));
     expect(screen.queryByText('late answer')).toBeNull();
   });

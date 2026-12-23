@@ -234,8 +234,8 @@ test('a test goes to a person on the team only, and says who sent it', async () 
       'users/staff': { displayName: 'Sam <b>\nQuill</b>' },
     },
   });
-  assert.equal((await call({ action: 'people' }, 'attendee')).code, 403);
-  assert.deepEqual((await call({ action: 'people' })).body, {
+  assert.equal((await call({ action: 'list' }, 'attendee')).code, 403);
+  assert.deepEqual((await call({ action: 'list' })).body, {
     people: [{ email: 'dana@example.org', name: '' }, { email: OPERATOR, name: 'Olive Reyes' }],
   });
 
@@ -265,7 +265,7 @@ test('a test goes to a person on the team only, and says who sent it', async () 
 test('a test to the organizer does not need the list of the team', async () => {
   const { call, sent } = setup({ getUsers: async () => { throw new Error('auth is down'); } });
   const body = { action: 'test', sample: 'order', email: { design: 'color' } };
-  assert.equal((await call({ action: 'people' })).code, 500);
+  assert.equal((await call({ action: 'list' })).code, 500);
   assert.equal((await call({ ...body, submissionKey: 'other-0001', to: OPERATOR })).code, 500);
   assert.equal(sent.length, 0);
   assert.deepEqual((await call({ ...body, submissionKey: KEY })).body, { sentTo: STAFF });

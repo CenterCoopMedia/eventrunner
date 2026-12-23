@@ -13,7 +13,7 @@ export default function TestRecipientField({ value, onChange }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let current = true;
-    call('emailDesignSample', { action: 'people' }).then(
+    call('emailDesignSample', { action: 'list' }).then(
       (answer) => { if (current) setPeople(answer.people); },
       () => { if (current) setFailed(true); },
     );
