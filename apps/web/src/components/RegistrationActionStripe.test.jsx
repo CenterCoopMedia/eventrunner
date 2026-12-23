@@ -108,7 +108,7 @@ describe('registration provider destination', () => {
   it('shows no ticket action before a Stripe catalog is published', async () => {
     // The public catalog read answers catalogRevision null until staff publish.
     ticketingRequest.mockResolvedValue({
-      provider: 'stripe', salesEnabled: false, catalogRevision: null, closedReason: 'Ticket sales are not configured.',
+      provider: 'stripe', salesEnabled: false, catalogRevision: null, closedReason: 'Tickets are not on sale yet.',
     });
     render(surface());
     await waitFor(() => expect(ticketingRequest).toHaveBeenCalledExactlyOnceWith('ticketingCatalog'));

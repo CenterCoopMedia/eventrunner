@@ -355,7 +355,17 @@ test('an absent catalog remains closed without requiring a Stripe client or paym
   const catalog = await readTicketingCatalog(deps);
   assert.equal(catalog.salesEnabled, false);
   assert.deepEqual(catalog.ticketTypes, []);
+  assert.equal(catalog.closedReason, 'Tickets are not on sale yet.');
   assert.equal(db.ids('ticket_orders').length, 0);
+});
+
+test('a catalog that is not published tells visitors that tickets are not on sale yet', async () => {
+  const { deps, db } = setup();
+  await db.collection('ticket_catalog').doc('current').set({ published: false }, { merge: true });
+  const catalog = await readTicketingCatalog(deps);
+  assert.equal(catalog.salesEnabled, false);
+  assert.deepEqual(catalog.ticketTypes, []);
+  assert.equal(catalog.closedReason, 'Tickets are not on sale yet.');
 });
 
 test('public catalog availability never requests Stripe account or financial data', async () => {

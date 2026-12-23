@@ -185,7 +185,7 @@ export function useRegistrationLink() {
   // the native page presents the catalog error and its retry control.
   if (enabled && !LEGACY_PROVIDERS.includes(resolved?.provider)) {
     // A native action needs a published catalog. Until staff publish one, the
-    // page could only say that sales are not configured, so no action shows.
+    // page could only say that tickets are not on sale yet, so no action shows.
     // A published catalog keeps the action while sales are paused or every
     // window is closed, so a visitor can read when sales open. An outage
     // (published is null) keeps it too: the page carries the retry control.
