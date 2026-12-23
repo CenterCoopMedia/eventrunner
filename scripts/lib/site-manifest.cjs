@@ -25,7 +25,7 @@
 
 const { configuredThemeColor } = require('./shared-theme.cjs');
 const { assertNoPitchPageCollisions } = require('./pitch-route-check.cjs');
-const { SYSTEM_PAGE_ROUTES } = require('shared/routing');
+const { SYSTEM_PAGE_ROUTES, siteHasRoute } = require('shared/routing');
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
 const { isPublicPage, pageFeatureGate } = require('shared/page');
@@ -181,6 +181,9 @@ function routeAccess({ id, features }) {
  * `featureOn` are still reported separately here because robots.txt says
  * WHY each excluded route is excluded.
  *
+ * A site that runs small events has no conference pages (`siteHasRoute`),
+ * whatever their own features say.
+ *
  * `access` is this file's own extra question and stays here: a route that
  * renders a sign-in prompt to a signed-out visitor is still a page the
  * navigation links, but it is not a page to put in a sitemap.
@@ -194,7 +197,8 @@ function classifyPage({ page, features = {} }) {
   const id = page?.id;
   const routePath = page?.path;
   const gate = pageFeatureGate(page);
-  const featureOn = gate === null || features[gate] === true;
+  const onSite = siteHasRoute(routePath ?? '', features);
+  const featureOn = onSite && (gate === null || features[gate] === true);
   const access = routeAccess({ id, features });
   const visible = page?.visible === true;
   return {
@@ -203,7 +207,7 @@ function classifyPage({ page, features = {} }) {
     access,
     visible,
     featureOn,
-    publishable: isPublicPage(page, features) && access === 'public',
+    publishable: onSite && isPublicPage(page, features) && access === 'public',
     hasChildren: SYSTEM_PAGES_WITH_CHILDREN.has(id),
   };
 }

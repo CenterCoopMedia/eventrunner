@@ -28,10 +28,10 @@ import {
   firstPathSegment,
   isCanonicalPagePath,
   isReservedPathSegment,
+  siteHasRoute,
   systemPageIdForPath,
 } from 'shared/routing';
 import { isPublicPage } from 'shared/page';
-import { siteHasRoute } from './conferenceRoutes.js';
 
 /** The block types whose `url` is a link a reader follows. */
 // Where each block type keeps a link, and what goes when the link leads

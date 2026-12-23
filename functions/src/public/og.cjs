@@ -289,6 +289,7 @@ const {
   LIGHT_VIEW_PATH,
   SYSTEM_PAGE_ROUTES,
   isCanonicalPagePath,
+  siteHasRoute,
   systemPageIdForPath,
 } = require('shared/routing');
 const { pageHeading, isPublicPage } = require('shared/page');
@@ -514,6 +515,9 @@ async function resolveRouteSubject({ db, config, path }) {
   const [first, second] = segments;
   const features = (config && config.features) || {};
   if (path === '/schedule/mine' || (first === 'attendees' && features.publicAttendeeProfiles !== true)) return null;
+
+  // The app draws "Page not found" at a conference address of a small events site.
+  if (!siteHasRoute(path, features)) return null;
 
   // The feature gate belongs to the ROUTE, so it is read off the system
   // map and applied before any lookup. A route whose flag is off describes

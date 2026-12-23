@@ -6,5 +6,6 @@ export {
   firstPathSegment,
   isReservedPathSegment,
   isCanonicalPagePath,
+  siteHasRoute,
   systemPageIdForPath,
 } from './routing.cjs';

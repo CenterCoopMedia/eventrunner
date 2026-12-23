@@ -721,6 +721,19 @@ test('an organization site lists its front page, whatever the conference home pa
   assert.match(buildSiteArtifacts({ publicUrl: PUBLIC_URL, pages: hidden, features: FEATURES }).robotsTxt, /Disallow: \/\$/);
 });
 
+test('an organization site lists no conference page, whatever the features of the conference say', () => {
+  const all = { ...FEATURES, schedule: true, speakers: true, sponsors: true, updates: true };
+  const paths = (features) => [...buildSitemapXml({
+    publicUrl: PUBLIC_URL, pages: PAGES, features, sessions: [{ id: 's-1', visible: true }], speakers: [{ slug: 'rae' }],
+    organizations: [{ id: 'acme', visible: true }], updates: [{ id: 'u-1', visible: true }],
+  }).matchAll(/<loc>([^<?]+)/g)].map(([, url]) => url.slice(PUBLIC_URL.length));
+  for (const path of ['/schedule', '/schedule/s-1', '/speakers/rae', '/sponsors/acme', '/updates/u-1']) assert.ok(paths(all).includes(path), path);
+  const small = paths({ ...all, events: true });
+  assert.deepEqual(small.filter((path) => /^\/(schedule|speakers|sponsors|attendees)/.test(path)), []);
+  assert.ok(small.includes('/updates/u-1'));
+  assert.deepEqual(paths({ ...all, events: true, updates: false }).filter((path) => path.startsWith('/updates')), []);
+});
+
 test('small event pages join the sitemap only with the events feature on', () => {
   const events = [
     { id: 'webinar', visible: true, cancelled: false, linkUrl: null },
