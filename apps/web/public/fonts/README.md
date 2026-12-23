@@ -55,17 +55,17 @@ declares.
 | --- | --- | --- | --- | --- | --- |
 | `source-serif-4-latin.woff2` | Source Serif 4 | 400–700 var | `serif-editorial` | 34 KB | SIL OFL 1.1 |
 | `source-sans-3-latin.woff2` | Source Sans 3 | 400–700 var | `sans-humanist` | 27 KB | SIL OFL 1.1 |
-| `caveat-latin.woff2` | Caveat | 400 | `script-casual` | 44 KB | SIL OFL 1.1 |
+| `caveat-latin.woff2` | Caveat | 400 | `script-casual` | 47 KB | SIL OFL 1.1 |
 | `libre-caslon-display-latin.woff2` | Libre Caslon Display | 400 | `caslon-display` | 23 KB | SIL OFL 1.1 |
-| `libre-caslon-text-400-latin.woff2`, `libre-caslon-text-700-latin.woff2` | Libre Caslon Text | 400, 700 | `caslon-text` | 23 KB + 23 KB | SIL OFL 1.1 |
+| `libre-caslon-text-400-latin.woff2`, `libre-caslon-text-700-latin.woff2` | Libre Caslon Text | 400, 700 | `caslon-text` | 23 KB + 24 KB | SIL OFL 1.1 |
 | `libre-baskerville-latin.woff2` | Libre Baskerville | 400–700 var | `baskerville` | 30 KB | SIL OFL 1.1 |
 | `spectral-600-latin.woff2` | Spectral | 600 | `spectral` | 22 KB | SIL OFL 1.1 |
 | `fraunces-latin.woff2` | Fraunces | 400–700 var | `fraunces` | 32 KB | SIL OFL 1.1 |
-| `newsreader-latin.woff2` | Newsreader | 400–700 var | `newsreader` | 33 KB | SIL OFL 1.1 |
-| `ibm-plex-sans-latin.woff2` | IBM Plex Sans | 400–700 var | `plex-sans` | 28 KB | SIL OFL 1.1 |
+| `newsreader-latin.woff2` | Newsreader | 400–700 var | `newsreader` | 35 KB | SIL OFL 1.1 |
+| `ibm-plex-sans-latin.woff2` | IBM Plex Sans | 400–700 var | `plex-sans` | 32 KB | SIL OFL 1.1 |
 | `ibm-plex-mono-400-latin.woff2`, `ibm-plex-mono-600-latin.woff2` | IBM Plex Mono | 400, 600 | `plex-mono` | 14 KB + 15 KB | SIL OFL 1.1 |
-| `archivo-condensed-latin.woff2` | Archivo (width 75) | 400–700 var | `archivo-condensed` | 32 KB | SIL OFL 1.1 |
-| `merriweather-400-latin.woff2`, `merriweather-700-latin.woff2` | Merriweather | 400, 700 | `merriweather` | 31 KB + 32 KB | SIL OFL 1.1 |
+| `archivo-condensed-latin.woff2` | Archivo (width 75) | 400–700 var | `archivo-condensed` | 33 KB | SIL OFL 1.1 |
+| `merriweather-400-latin.woff2`, `merriweather-700-latin.woff2` | Merriweather | 400, 700 | `merriweather` | 34 KB + 34 KB | SIL OFL 1.1 |
 | `public-sans-latin.woff2` | Public Sans | 400–700 var | `public-sans` | 23 KB | SIL OFL 1.1 |
 | `cabin-latin.woff2` | Cabin | 400–700 var | `cabin` | 24 KB | SIL OFL 1.1; `OFL-cabin.txt` |
 | `karrik-latin.woff2` | Karrik | 400 | `karrik` | 15 KB | SIL OFL 1.1 |
@@ -76,9 +76,9 @@ declares.
 | `vollkorn-latin.woff2` | Vollkorn | 400–700 var | `vollkorn` | 40 KB | SIL OFL 1.1 |
 | `overpass-latin.woff2` | Overpass | 400–700 var | `overpass` | 27 KB | SIL OFL 1.1 |
 | `overpass-mono-latin.woff2` | Overpass Mono | 400–700 var | `overpass-mono` | 21 KB | SIL OFL 1.1 |
-| `libre-franklin-latin.woff2` | Libre Franklin | 400–700 var | `libre-franklin` | 26 KB | SIL OFL 1.1 |
+| `libre-franklin-latin.woff2` | Libre Franklin | 400–700 var | `libre-franklin` | 27 KB | SIL OFL 1.1 |
 | `young-serif-latin.woff2` | Young Serif | 400 700 (one 400 file) | `young-serif` | 18 KB | SIL OFL 1.1 |
-| `playfair-display-600-latin.woff2` | Playfair Display | 600 | `playfair` | 20 KB | SIL OFL 1.1 |
+| `playfair-display-600-latin.woff2` | Playfair Display | 600 | `playfair` | 21 KB | SIL OFL 1.1 |
 
 ## Who drew them, and where they came from
 
@@ -129,15 +129,23 @@ fresh build. A new face gets a row there and the same steps (#1877):
 
 1. Every character and every OpenType feature of the source stays. The build
    fails if one character is lost.
-2. Kerning stays between the characters English and Spanish text uses: ASCII,
-   the Spanish letters and signs, and the quotes, dashes and ellipsis both
-   languages set. A glyph-pair kerning pair with any other letter is dropped;
-   the letter itself stays, unkerned. Class kerning stays whole. Merriweather
-   kerned 20,156 glyph pairs, which was most of its 47 KB.
+2. Kerning stays between every glyph English and Spanish text can draw: the
+   glyphs of ASCII, the Spanish letters and signs and the quotes, dashes and
+   ellipsis both languages set, and every glyph the font's substitutions reach
+   from them (ligatures such as fi, contextual alternates such as Caveat's). A
+   glyph-pair kerning pair with any other glyph is dropped; the letter itself
+   stays, unkerned. Class kerning stays whole. Merriweather kerned 24,262 glyph
+   pairs, which was most of its 47 KB. The build shapes every pair of those
+   characters and running English and Spanish text with HarfBuzz, in the
+   source and in the result (at 400 and 700 for a variable face), and fails
+   unless every position is the same.
 3. Hinting stays. Windows at 100% scale uses it, and the hinted files looked
    a little crisper there than unhinted ones (headless Chrome on Windows,
    December 2026).
 4. A family with a Reserved Font Name is renamed inside the file (above).
+5. A cut that is no smaller than its source, with nothing to rename or clip,
+   ships the source bytes. Fragment Mono has no kerning to drop, and its
+   rewritten tables compressed 0.6 KB worse.
 
 The sources are the files first committed here:
 
@@ -161,7 +169,7 @@ The sources are the files first committed here:
   system uses ships as its own file, and `@font-face` declares that exact
   weight. Merriweather ships as two statics rather than one variable: Its
   variable Latin subset is 94 KB, over the 60 KB bar. Two statics clear it
-  (32 KB each after the build).
+  (34 KB each after the build).
 - **Not on Google Fonts.** Karrik, Bagnard, Avara, and Fragment Mono were
   subset from the foundry's own `woff2` with
   `pyftsubset --flavor=woff2 --layout-features='*' --no-hinting --desubroutinize`

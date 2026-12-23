@@ -17,10 +17,14 @@ through the same steps:
    OpenType feature stays.
 3. Hinting stays where `hinting` is true, which is every row today: Windows at 100%
    scale uses it, and unhinted text looked a little softer there.
-4. Kerning stays between the characters English and Spanish text uses. A pair with
-   any other letter is dropped; the letter itself stays, unkerned. Glyph-pair
-   kerning is most of a face like Merriweather (20,156 pairs), and an English or
-   Spanish page never draws most of those pairs.
+4. Kerning stays between every glyph English and Spanish text can draw: those
+   characters' glyphs and every glyph the substitutions reach from them. A pair
+   with any other glyph is dropped; the letter itself stays, unkerned. Glyph-pair
+   kerning is most of a face like Merriweather (24,262 pairs), and an English or
+   Spanish page never draws most of those pairs. The build fails unless HarfBuzz
+   (uharfbuzz) shapes English and Spanish text to the same positions as the source.
+   A cut that ends up no smaller than its source, with nothing to rename or clip,
+   ships the source bytes.
 5. A family with a Reserved Font Name gets the `rename` name inside the file (OFL
    1.1, condition 3). The CSS family name the theme uses does not change.
 6. Each family's licence travels as `licenses/<family>-OFL.txt`, with the source's
@@ -71,11 +75,27 @@ def source_bytes(row):
     return data
 
 
-def prune_kerning(font):
-    """Drop glyph-pair kerning with a glyph outside KERNED. Returns (kept, dropped)."""
+def shaped_glyphs(font):
+    """Every glyph English or Spanish text can draw: the KERNED characters' glyphs and
+    every glyph the font's substitutions reach from them (ligatures such as fi,
+    contextual alternates such as Caveat's), as the subsetter's closure finds them."""
+    copy = io.BytesIO()
+    font.save(copy)
+    probe = TTFont(io.BytesIO(copy.getvalue()), recalcTimestamp=False)
+    options = subset.Options()
+    options.layout_features = ['*']
+    options.notdef_outline = True
+    subsetter = subset.Subsetter(options)
+    subsetter.populate(unicodes=KERNED & set(probe.getBestCmap()))
+    subsetter.subset(probe)
+    return set(probe.getGlyphOrder())
+
+
+def prune_kerning(font, kerned):
+    """Drop glyph-pair kerning with a glyph English and Spanish text never draws.
+    Returns (kept, dropped)."""
     if 'GPOS' not in font:
         return 0, 0
-    kerned = {name for code, name in font.getBestCmap().items() if code in KERNED}
     gpos = font['GPOS'].table
     lookups = {i for record in gpos.FeatureList.FeatureRecord if record.FeatureTag == 'kern'
                for i in record.Feature.LookupListIndex}
@@ -129,6 +149,9 @@ def build(row):
         clipped = io.BytesIO()
         font.save(clipped)
         font = TTFont(io.BytesIO(clipped.getvalue()), recalcTimestamp=False)
+    # Before the subset below: it drops glyph names, and a copy saved after it
+    # would name the alternates differently from this font.
+    kerned = shaped_glyphs(font)
     options = subset.Options()
     options.layout_features = ['*']
     options.name_IDs = ['*']
@@ -142,7 +165,7 @@ def build(row):
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=before)
     subsetter.subset(font)
-    kept, dropped = prune_kerning(font)
+    kept, dropped = prune_kerning(font, kerned)
     if row.get('rename'):
         rename(font, row['rfn'], row['rename']['from'], row['rename']['to'])
     after = set(font.getBestCmap())
@@ -151,7 +174,62 @@ def build(row):
     out = io.BytesIO()
     font.flavor = 'woff2'
     font.save(out)
-    return out.getvalue(), len(data), kept, dropped, len(after)
+    same_shaping(row, data, out.getvalue())
+    built = out.getvalue()
+    # fontTools writes the same tables in another byte order, which can compress
+    # worse (Fragment Mono's GSUB, 0.6 KB). A cut that saves nothing ships the source.
+    if data[:4] == b'wOF2' and not row.get('rename') and not row.get('clip') and len(built) >= len(data):
+        built = data
+    return built, len(data), kept, dropped, len(after)
+
+
+def sample_text():
+    """Every pair of the KERNED characters, then running English and Spanish text,
+    so ligatures and contextual alternates meet their neighbours too."""
+    chars = sorted(chr(code) for code in KERNED if chr(code).strip())
+    pairs = ' '.join(a + b for a in chars for b in chars)
+    prose = (SAMPLE_PROSE + ' ' + SAMPLE_PROSE.upper()) * 2
+    return pairs + ' ' + prose
+
+
+SAMPLE_PROSE = ('Welcome to the community conference. Find sessions, speakers, and events for June 12 at '
+                '9:30 AM. Actually, confirm the office affiliations, fluffy waffles and offline effects first. '
+                'Bienvenidos a la conferencia. Consulta las sesiones y actividades del día. ¿Dónde está la sala? '
+                '¡Allí! «Información», “quotes” — 1st, 2nd, nº 3, 4ª fila… €45.00')
+
+
+def shaped(sfnt, text, weight):
+    import uharfbuzz as hb
+    face = hb.Face(sfnt)
+    font = hb.Font(face)
+    if weight is not None:
+        font.set_variations({'wght': weight})
+    buffer = hb.Buffer()
+    buffer.add_str(text)
+    buffer.guess_segment_properties()
+    hb.shape(font, buffer)
+    return [(info.cluster, pos.x_advance, pos.x_offset, pos.y_offset)
+            for info, pos in zip(buffer.glyph_infos, buffer.glyph_positions)]
+
+
+def same_shaping(row, source, built):
+    """Fail unless English and Spanish text shapes to the same positions as in the source."""
+    def sfnt(data):
+        font = TTFont(io.BytesIO(data), recalcTimestamp=False)
+        font.flavor = None
+        raw = io.BytesIO()
+        font.save(raw)
+        return raw.getvalue(), 'fvar' in font
+    old, variable = sfnt(source)
+    new, _ = sfnt(built)
+    text = sample_text()
+    for weight in ((400, 700) if variable else (None,)):
+        a, b = shaped(old, text, weight), shaped(new, text, weight)
+        if a != b:
+            first = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+            cluster = (a[first] if first < len(a) else b[first])[0]
+            sys.exit(f"{row['file']}: English or Spanish text shapes differently at weight {weight}, "
+                     f"near {text[max(cluster - 8, 0):cluster + 8]!r}")
 
 
 def licence(row, copyright_line):
