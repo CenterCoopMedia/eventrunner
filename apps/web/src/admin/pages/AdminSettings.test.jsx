@@ -1537,7 +1537,7 @@ describe('during and after the event', () => {
     saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes).toEqual({
-      homePage: { deadline: { label: 'Early-bird price ends', at: '2026-09-02T03:59:00.000Z' } },
+      homePage: { deadline: { label: 'Early-bird price ends', labelEs: null, at: '2026-09-02T03:59:00.000Z' } },
     });
 
     fireEvent.change(getByLabelText('Deadline name'), { target: { value: '' } });
@@ -1547,6 +1547,23 @@ describe('during and after the event', () => {
     saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(bodyOf(1).event.changes).toEqual({ homePage: { deadline: null } });
+  }, 20000);
+
+  it('asks for a Spanish deadline name only on a site that offers Spanish, and clears it alone', async () => {
+    operatorProbeShouldSucceed = false;
+    await renderAt('/admin/settings');
+    const homePage = { deadline: { label: 'Early-bird price ends', at: '2026-09-02T03:59:00.000Z' } };
+    await pushConfig('event', { ...LIVE_EVENT, homePage });
+    expect(screen.queryByLabelText(/Deadline name in Spanish/)).toBeNull();
+    await pushConfig('event', { ...LIVE_EVENT, homePage, contentLanguages: { default: 'en', available: ['en', 'es'] } });
+    const spanish = () => screen.getByLabelText(/Deadline name in Spanish/);
+    for (const [index, typed, sent] of [[0, 'Termina el precio anticipado', 'Termina el precio anticipado'], [1, '', null]]) {
+      fireEvent.change(spanish(), { target: { value: typed } });
+      fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
+      saveEventSettings();
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(index + 1));
+      expect(bodyOf(index).event.changes).toEqual({ homePage: { deadline: { labelEs: sent } } });
+    }
   }, 20000);
 
   it('sends only the changed field and clears it with null', async () => {

@@ -25,7 +25,7 @@ const PHASES = {
 const HOME_PAGE = {
   liveUrl: 'https://video.example.org/live', recapUrl: '/schedule',
   recapLabel: 'Watch the recordings', nextDates: 'October 13–15, 2027',
-  deadline: { label: 'Early-bird price ends', at: `${dayAt(9).date}T23:59:00Z` },
+  deadline: { label: 'Early-bird price ends', labelEs: 'Termina el precio anticipado', at: `${dayAt(9).date}T23:59:00Z` },
 };
 const LINES = {
   during: 'Happening now',
@@ -58,6 +58,7 @@ for (const [phase, offsets] of Object.entries(PHASES)) {
     const settings = {
       timezone: 'UTC', announcedAt: '2020-01-01T00:00', archivedAt: null,
       days: offsets.map(dayAt), homePage: HOME_PAGE,
+      ...(phase === 'before' ? { contentLanguages: { default: 'en', available: ['en', 'es'] } } : {}),
     };
     await event().set({ ...saved, ...settings });
     await page.addInitScript(watchShift);
@@ -89,6 +90,19 @@ for (const [phase, offsets] of Object.entries(PHASES)) {
         await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
         await page.screenshot({ path: path.join(EVIDENCE, `home-${phase}-${width}-${mode}.png`), animations: 'disabled' });
       }
+    }
+    // The Spanish page shows the deadline's Spanish name, and holds as still.
+    for (const width of phase === 'before' ? [390, 1280] : []) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/?lang=es');
+      await expect(page.getByRole('heading', { name: 'Termina el precio anticipado' })).toBeVisible();
+      await expect(page.getByText('Early-bird price ends')).toHaveCount(0);
+      await page.evaluate(() => globalThis.document.fonts.ready.then(() => null));
+      const shift = await page.evaluate(() => globalThis.__shift);
+      console.log(`Spanish home ${width}px CLS ${shift.toFixed(4)}`);
+      expect(shift, `Spanish load shift at ${width} px`).toBeLessThan(0.005);
+      await page.getByRole('heading', { name: 'Termina el precio anticipado' }).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(EVIDENCE, `home-before-${width}-es.png`), animations: 'disabled' });
     }
     if (phase === 'after') {
       await recap.click();

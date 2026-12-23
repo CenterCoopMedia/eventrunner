@@ -135,11 +135,11 @@ function Cell({ labelId, title, children }) {
 }
 
 export default function EventCountdown({ eventConfig }) {
-  const { text } = usePublicLanguage();
+  const { text, language } = usePublicLanguage();
   const labelId = useId();
   const [now, setNow] = useState(() => new Date());
   const phase = getEventPhase(eventConfig, now);
-  const deadline = openDeadline(eventConfig, now);
+  const deadline = openDeadline(eventConfig, now, language);
   const target = deadline ? deadline.at : resolveEventStart(eventConfig);
   const counting = COUNTING_PHASES.has(phase) && Boolean(target);
   const watchingRunning = phase === 'in_progress';
