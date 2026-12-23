@@ -207,6 +207,7 @@ const PUBLISHER_ROLES = Object.freeze([
   'roles/serviceusage.serviceUsageConsumer',
 ]);
 const PUBLISHER_SERVICES = Object.freeze(['run.googleapis.com', 'artifactregistry.googleapis.com']);
+const EDITOR_REMOVAL_ACTIONS = Object.freeze(['check', 'apply']);
 const PUBLISHER_CLEANUP_ACTIONS = Object.freeze(['check', 'prepare', 'apply']);
 const CLEANUP_LOG_SERVICE = 'artifactregistry.googleapis.com';
 // Google runs the cleanup about once a day, so three days hold at least one run.
@@ -2759,6 +2760,52 @@ async function readPublisherCleanup(ctx, region) {
   };
 }
 
+/** Every member of a policy, one line each, so two policies compare without their order. */
+const policyLines = (bindings) => bindings
+  .flatMap(({ role, condition, members = [] }) => members.map((member) => JSON.stringify([role, member, condition ?? null]))).sort();
+
+/**
+ * Take the automatic Editor role from the compute account of one finished
+ * client (issue #2489). A build never runs again on a finished site, so its
+ * own removal cannot reach one. `check` prints the plan. `apply` writes only
+ * when the plan is ready with nothing to add, and writes nothing but that one
+ * member of that one binding.
+ */
+async function editorRemoval({ appId, action, deps }) {
+  const { log } = deps;
+  const { code, ctx } = await builtClient('editor removal', appId, deps);
+  if (!ctx) return code;
+  const label = `editor removal: request ${appId}`;
+  // Here, because the plan reads COMPUTE_ROLES from this file.
+  const { EDITOR, readPlan, report } = require('./compute-editor-plan.cjs');
+  try {
+    const { region } = await publisherTarget(ctx, 'editor removal');
+    const request = (url, { method, body, allow404 = false } = {}) => google(ctx, 'editor removal: read', url, {
+      method, json: body, readOnly: true, allow: allow404 ? [404] : [],
+    });
+    const read = () => readPlan({ projectId: ctx.projectId, region, request });
+    const plan = await read();
+    report(log, label, plan);
+    if (action === 'check') return plan.ready ? 0 : 1;
+    if (!plan.ready || plan.add.length > 0) throw new Error('not applied: the account needs another role first');
+    if (plan.remove.length === 0) return 0;
+    const editor = { role: EDITOR, member: plan.member };
+    await grant(ctx, 'editor removal', projectResource(ctx), [], { readJson: { options: { requestedPolicyVersion: 3 } }, revoke: [editor] });
+    const after = await read();
+    const expected = policyLines(plan.projectBindings).filter((line) => line !== JSON.stringify([EDITOR, plan.member, null]));
+    if (after.remove.length > 0) throw new Error('the account still has the role');
+    if (JSON.stringify(policyLines(after.projectBindings)) !== JSON.stringify(expected)) {
+      throw new Error('the role is gone, but another project permission changed at the same time. Compare the project permissions by hand');
+    }
+    if (!after.ready) throw new Error('the role is gone, but the plan is not ready any more');
+    log.log(`${label} removed ${EDITOR} from the compute account and read it back. The ${expected.length} other project permissions are the same.`);
+    return 0;
+  } catch (err) {
+    log.error(`${label} failed:`, err.message);
+    return 1;
+  }
+}
+
 /**
  * Turn on the publisher image cleanup for one completed client
  * (docs/DEPLOY_RUNBOOK.md §9.4). `check` only reads. `prepare` sets the policy
@@ -2894,10 +2941,14 @@ function parseArgs(argv) {
       args.publisherCleanup = argv[i + 1] || '';
       if (!PUBLISHER_CLEANUP_ACTIONS.includes(args.publisherCleanup)) return null;
       i += 1;
+    } else if (argv[i] === '--editor-removal') {
+      args.editorRemoval = argv[i + 1] || '';
+      if (!EDITOR_REMOVAL_ACTIONS.includes(args.editorRemoval)) return null;
+      i += 1;
     }
     else return null;
   }
-  const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher, args.publisherCleanup].filter(Boolean).length;
+  const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher, args.publisherCleanup, args.editorRemoval].filter(Boolean).length;
   return APP_ID_RE.test(args.appId)
     && !(args.guardAttempt && (args.testMode || args.markStopped || syncs > 0))
     && !(args.checkCapacity && (args.guardAttempt || args.testMode || args.markStopped || syncs > 0))
@@ -2956,7 +3007,7 @@ function realDeps(env) {
 async function main(argv = process.argv.slice(2), env = process.env, makeDeps = realDeps) {
   const args = parseArgs(argv);
   if (!args) {
-    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --sync-access | --sync-event-mount | --sync-publisher | --publisher-cleanup check|prepare|apply] | --sync-teams | --sync-owners');
+    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --sync-access | --sync-event-mount | --sync-publisher | --publisher-cleanup check|prepare|apply | --editor-removal check|apply] | --sync-teams | --sync-owners');
     return 2;
   }
   const deps = makeDeps(env);
@@ -2973,6 +3024,7 @@ async function main(argv = process.argv.slice(2), env = process.env, makeDeps = 
   if (args.syncEventMount) return syncEventMount({ appId: args.appId, deps });
   if (args.syncPublisher) return syncPublisher({ appId: args.appId, deps });
   if (args.publisherCleanup) return publisherCleanup({ appId: args.appId, action: args.publisherCleanup, deps });
+  if (args.editorRemoval) return editorRemoval({ appId: args.appId, action: args.editorRemoval, deps });
   return provision({ appId: args.appId, testMode: args.testMode, deps });
 }
 
@@ -2986,4 +3038,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, requiredRecords, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams };
+module.exports = { COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, requiredRecords, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams };

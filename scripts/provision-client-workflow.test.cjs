@@ -26,7 +26,7 @@ test('the capacity check runs in the trusted guard before the job that creates s
   assert.match(guard, /environment: provisioning/);
   assert.match(guard, /Refuse to run outside refs\/heads\/main[\s\S]*Authenticate the capacity check[\s\S]*--check-capacity/);
   assert.match(guard, /prepare-functions\.cjs --copy[\s\S]*Install capacity check dependencies/);
-  assert.match(guard, /name: Check capacity before provisioning\n\s+if: \$\{\{ !inputs\.sync_access && !inputs\.sync_event_mount && !inputs\.sync_publisher && !inputs\.publisher_cleanup \}\}/);
+  assert.match(guard, /name: Check capacity before provisioning\n\s+if: \$\{\{ !inputs\.sync_access && !inputs\.sync_event_mount && !inputs\.sync_publisher && !inputs\.publisher_cleanup && !inputs\.editor_removal \}\}/);
   assert.match(workflow, /provision:\n\s+name: Build the site\n\s+needs: guard\n/);
 });
 
@@ -58,6 +58,20 @@ test('publisher image cleanup runs alone, with one of three known actions', () =
   assert.equal(run({ PUBLISHER_CLEANUP: 'delete' }), 1);
   for (const other of [{ TEST_MODE: 'true' }, { SYNC_ACCESS: 'true' }, { SYNC_EVENT_MOUNT: 'true' }, { SYNC_PUBLISHER: 'true' }, { PROVISION_ATTEMPT_ID: 'x' }]) {
     assert.equal(run({ PUBLISHER_CLEANUP: 'check', ...other }), 1, Object.keys(other)[0]);
+  }
+});
+
+test('the Editor role removal runs alone, with one of two known actions', () => {
+  assert.match(workflow, /editor_removal:\s+description: [^\n]+\s+required: false\s+type: string/);
+  assert.match(workflow, /elif \[ -n "\$EDITOR_REMOVAL" \]; then\s+node scripts\/provision-client\.cjs --application "\$APPLICATION_ID" --editor-removal "\$EDITOR_REMOVAL"/);
+  const stopped = workflow.match(/- name: Record a run that stopped([\s\S]*?)(?=\n\n {2}sync-owners:)/)?.[1] || '';
+  assert.ok(stopped.includes('!inputs.editor_removal'));
+  const guard = workflow.match(/- name: Check the application id[\s\S]*?run: \|\n([\s\S]*?)\n {6}- uses:/)[1];
+  const run = (env) => spawnSync('bash', ['-c', guard], { env: { PATH: process.env.PATH, APPLICATION_ID: 'a1', ...env } }).status;
+  for (const action of ['', 'check', 'apply']) assert.equal(run({ EDITOR_REMOVAL: action }), 0, action);
+  assert.equal(run({ EDITOR_REMOVAL: 'delete' }), 1);
+  for (const other of [{ TEST_MODE: 'true' }, { SYNC_ACCESS: 'true' }, { SYNC_EVENT_MOUNT: 'true' }, { SYNC_PUBLISHER: 'true' }, { PUBLISHER_CLEANUP: 'check' }, { PROVISION_ATTEMPT_ID: 'x' }]) {
+    assert.equal(run({ EDITOR_REMOVAL: 'check', ...other }), 1, Object.keys(other)[0]);
   }
 });
 

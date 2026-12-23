@@ -20,7 +20,7 @@ const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { acceptInvite, inviteMember } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
 const { getTeam } = require('../console/functions/src/organizations.cjs');
-const { PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
+const { COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
 const { PUBLISHER_POLICIES } = require('./lib/release-retention.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
@@ -1489,6 +1489,98 @@ async function builtSite(fake, { variables = {}, record = {} } = {}) {
 
 const writesOf = (calls) => calls.filter((call) => call.method !== 'GET' && !policyCall(call, 'get')
   && !call.url.endsWith('/access_tokens') && !call.url.includes(':testIamPermissions'));
+
+/** A finished site whose compute account kept Editor. `lacks` is a permission that no role gives. */
+async function siteWithEditor({ lacks = null } = {}) {
+  const fake = setup();
+  await builtSite(fake);
+  const { RUNTIME_CALLS } = require('./compute-editor-plan.cjs');
+  const { fetch } = fake.deps;
+  fake.deps.fetch = async (url, init) => (new URL(url).pathname.startsWith('/v1/roles/')
+    ? answer({ includedPermissions: RUNTIME_CALLS.flatMap(({ permissions }) => permissions).filter((name) => name !== lacks) })
+    : fetch(url, init));
+  const compute = `serviceAccount:${COMPUTE}`;
+  fake.state.policies[PROJECT_KEY] = [
+    ...COMPUTE_ROLES.map((role) => ({ role, members: [compute] })),
+    { role: 'roles/editor', members: [compute, 'user:support@example.org'] },
+    { role: 'roles/editor', members: [compute], condition: { title: 'one day', expression: 'request.time < timestamp("2027-01-01T00:00:00Z")' } },
+    { role: 'roles/viewer', members: ['user:ana@example.org'] },
+  ];
+  fake.state.policies[SIGNER_KEY] = [{ role: 'roles/iam.serviceAccountTokenCreator', members: [compute] }];
+  return fake;
+}
+const removeEditor = (fake, action) => editorRemoval({ appId: 'a1', action, deps: fake.deps });
+
+test('the Editor removal check prints the plan and writes nothing', async () => {
+  const fake = await siteWithEditor();
+  const lines = capture(fake);
+  assert.equal(await removeEditor(fake, 'check'), 0, lines.join('\n'));
+  assert.deepEqual(writesOf(fake.calls), []);
+  const text = lines.join('\n');
+  assert.match(text, /request a1: ready/);
+  assert.match(text, /remove {2}roles\/editor on project/);
+  assert.ok(!text.includes(PROJECT) && !text.includes('@'), 'the public run log names no project and no person');
+});
+
+test('the Editor removal writes one project policy without that one member, and nothing on a second run', async () => {
+  const fake = await siteWithEditor();
+  const lines = capture(fake);
+  const before = structuredClone(fake.state.policies[PROJECT_KEY]);
+  const app = fake.db.read('applications/a1');
+  const build = fake.db.read('console_builds/a1');
+  assert.equal(await main(['--application', 'a1', '--editor-removal', 'apply'], fake.deps.env, () => fake.deps), 0, lines.join('\n'));
+  before.find(({ role, condition }) => role === 'roles/editor' && !condition).members = ['user:support@example.org'];
+  assert.deepEqual(fake.state.policies[PROJECT_KEY], before);
+  assert.deepEqual(writesOf(fake.calls).map((call) => call.url), [`https://${PROJECT_KEY}:setIamPolicy`]);
+  assert.deepEqual([fake.db.read('applications/a1'), fake.db.read('console_builds/a1')], [app, build]);
+  const calls = fake.calls.length;
+  assert.equal(await removeEditor(fake, 'apply'), 0);
+  assert.deepEqual(writesOf(fake.calls.slice(calls)), []);
+});
+
+test('the Editor removal writes nothing when the account would lose a permission or needs another role', async () => {
+  const lacking = await siteWithEditor({ lacks: 'storage.objects.create' });
+  const missing = await siteWithEditor();
+  missing.state.policies[SIGNER_KEY] = [];
+  for (const fake of [lacking, missing]) {
+    const lines = capture(fake);
+    assert.equal(await removeEditor(fake, 'apply'), 1);
+    assert.deepEqual(writesOf(fake.calls), []);
+    assert.match(lines.join('\n'), /not applied/);
+  }
+});
+
+test('the Editor removal refuses a site that is not finished, and another project', async () => {
+  const building = await siteWithEditor();
+  await building.db.doc('applications/a1').update({ status: 'building' });
+  assert.equal(await removeEditor(building, 'apply'), 2);
+  const other = await siteWithEditor();
+  other.state.project.labels = {};
+  assert.equal(await removeEditor(other, 'apply'), 1);
+  for (const fake of [building, other]) assert.deepEqual(writesOf(fake.calls), []);
+});
+
+test('the Editor removal says so when another permission changed at the same time', async () => {
+  const fake = await siteWithEditor();
+  const { fetch } = fake.deps;
+  fake.deps.fetch = async (url, init) => {
+    const response = await fetch(url, init);
+    if (String(url).endsWith(`${PROJECT}:setIamPolicy`)) fake.state.policies[PROJECT_KEY] = fake.state.policies[PROJECT_KEY].filter(({ role }) => role !== 'roles/viewer');
+    return response;
+  };
+  const lines = capture(fake);
+  assert.equal(await removeEditor(fake, 'apply'), 1);
+  assert.match(lines.join('\n'), /another project permission changed/);
+});
+
+test('the Editor removal takes one known action and no other mode', () => {
+  assert.equal(parseArgs(['--application', 'a1', '--editor-removal', 'check']).editorRemoval, 'check');
+  assert.equal(parseArgs(['--application', 'a1', '--editor-removal', 'delete']), null);
+  assert.equal(parseArgs(['--application', 'a1', '--editor-removal']), null);
+  for (const other of ['--test-mode', '--sync-access', '--sync-publisher', '--check-capacity']) {
+    assert.equal(parseArgs(['--application', 'a1', '--editor-removal', 'check', other]), null, other);
+  }
+});
 
 test('publisher setup makes the runbook 9.1 account, grants, registry and job, then turns the publisher on', async () => {
   const fake = setup();
