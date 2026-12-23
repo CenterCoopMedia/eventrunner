@@ -85,6 +85,17 @@ describe('postAuthedOrThrow on a bad signal', () => {
     expect(settled).toHaveBeenCalledWith(expect.objectContaining({ code: 'unconfirmed', message: 'It may be saved.' }));
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+
+  it('does not take a body cut off by the limit for a finished write', async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn(async (_url, { signal }) => ({
+      status: 200, json: () => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); }),
+    }));
+    const settled = vi.fn();
+    save(fetchImpl).catch(settled);
+    await vi.advanceTimersByTimeAsync(REQUEST_LIMIT_MS);
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining({ code: 'unconfirmed' }));
+  });
 });
 
 describe('error checks', () => {

@@ -136,6 +136,8 @@ async function postOnce(url, { token, body, fetchImpl, headers, signal }) {
   try {
     parsed = await response.json();
   } catch {
+    // The time limit can end the reading of a body whose status already came.
+    if (signal?.aborted) return { outcome: UNCONFIRMED, status: 0, body: null };
     parsed = null;
   }
   // A Response always has a status; `ok` covers a minimal stand-in.
