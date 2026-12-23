@@ -27,6 +27,7 @@ test('a site with no stored design, or an unknown one, sends the present email',
     const present = render({ template, config: config(null) });
     assert.equal(render({ template, config: config('poster') }).html, present.html, id);
     assert.match(present.html, /border-top:18px solid/, id);
+    assert.match(present.html, /<body style="word-break:break-word/, id);
   }
 });
 
@@ -41,6 +42,7 @@ test('every template takes every design in both languages, with its footer and i
         });
         const at = `${id} ${language} ${design}`;
         assert.match(mail.html, /class="side foot"/, at);
+        assert.match(mail.html, /<body style="word-break:break-word/, at);
         assert.match(mail.html, new RegExp(`<html lang="${language}">`), at);
         assert.ok(mail.hasLegalFooterHtml && mail.html.includes('1 Normal Avenue'), at);
         assert.doesNotMatch(mail.html, /\{\{|undefined|\[object/, at);
