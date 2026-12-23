@@ -23,6 +23,7 @@ export default function AnnouncementBanners() {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const notices = ref.current;
+    if (!notices) return undefined;
     const root = document.documentElement.style;
     const keep = () => root.setProperty('--window-notices-height', `${notices.offsetHeight}px`);
     // At once as well, for a browser that cannot watch an element's size.
@@ -33,6 +34,7 @@ export default function AnnouncementBanners() {
       root.removeProperty('--window-notices-height');
     };
   }, [announcements]);
+  if (announcements.length === 0) return null;
   // Its place here, after the header, keeps the notice early for a keyboard
   // and a screen reader. It is drawn at the end of the window.
   const notices = announcements.map((announcement) => (

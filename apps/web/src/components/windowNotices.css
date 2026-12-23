@@ -12,6 +12,11 @@
   background: var(--notice-bar-ground);
 }
 
+/* Closed notices leave no strip, not even the safe area of a phone. */
+.window-notices:empty {
+  display: none;
+}
+
 :where(:root) {
   scroll-padding-block-end: calc(var(--window-notices-height, 0px) + var(--space-md));
 }

@@ -61,20 +61,21 @@ describe('AnnouncementBanners', () => {
     let resize;
     vi.stubGlobal('ResizeObserver', class { constructor(run) { resize = run; } observe() {} disconnect() {} });
     const kept = () => document.documentElement.style.getPropertyValue('--window-notices-height');
-    const { unmount } = render(<AnnouncementBanners />);
-    act(() => resize());
+    const late = { id: 'late', message: 'Late notice', level: 'info', startsAt: '2026-10-02T13:00:00.000Z', endsAt: '2026-10-02T15:00:00.000Z' };
+    const { container } = render(<AnnouncementBanners />);
+    expect(container).toBeEmptyDOMElement();
+    act(() => report([late]));
     expect(kept()).toBe('150px');
     height.mockReturnValue(0);
     act(() => resize());
     expect(kept()).toBe('0px');
-    unmount();
+    act(() => report([]));
     expect(kept()).toBe('');
 
     // A browser that cannot watch an element's size measures a notice on arrival.
     vi.stubGlobal('ResizeObserver', undefined);
-    render(<AnnouncementBanners />);
     height.mockReturnValue(120);
-    act(() => report([{ id: 'late', message: 'Late notice', level: 'info', startsAt: '2026-10-02T13:00:00.000Z', endsAt: '2026-10-02T15:00:00.000Z' }]));
+    act(() => report([late]));
     expect(kept()).toBe('120px');
     vi.unstubAllGlobals();
     height.mockRestore();
