@@ -2244,9 +2244,16 @@
     border: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
   }
   .tabular-nums { font-variant-numeric: tabular-nums; }
-  /* The footer's co-organizers (#2389): a fixed logo box, so a late logo moves no name. */
-  .footer-co-organizers { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); margin-block-start: var(--space-xs); }
-  .footer-co-organizers :is(a, span):has(> img) { display: grid; gap: .25rem; justify-items: start; }
+  /* The footer's co-organizers (#2389): even columns, each with a logo row and a
+     name row, so names line up with or without a logo, and a fixed logo box,
+     so a late or failed logo moves no name. With no logo set at all the logo
+     row goes. */
+  .footer-co-organizers { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--space-md) var(--space-lg); margin-block-start: var(--space-xs); }
+  .footer-co-organizers > li > :is(a, span) { display: grid; grid-template-rows: 3rem auto; gap: .25rem; justify-items: start; }
+  /* An entry with no website gets the link's padding, so its name lines up with linked ones. */
+  .footer-co-organizers > li > span { padding-block: var(--space-3xs); }
+  .footer-co-organizers:not(:has(.footer-co-organizers__logo)) > li > :is(a, span) { grid-template-rows: auto; }
+  .footer-co-organizers__name { grid-row: -2; overflow-wrap: anywhere; }
   .footer-co-organizers__logo { inline-size: 8rem; block-size: 3rem; object-fit: contain; object-position: left center; }
   :root[data-mode='dark'] img.footer-co-organizers__logo { padding: .25rem; background: white; border-radius: var(--radius-base); object-position: center; }
   /* The full-image layout: the photograph fills the hero behind the copy,

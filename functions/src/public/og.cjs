@@ -1078,7 +1078,12 @@ function buildEventJsonLd({
   }
   data.location = resolvedLocation.location;
 
-  const organizer = compactStrings({ name: event?.seo?.organizerName, url: event?.seo?.organizerUrl });
+  // Co-organizers are named after the organization that runs the event, so
+  // with them and no search organizer name the operator leads the list.
+  const organizer = compactStrings({
+    name: event?.seo?.organizerName || (coOrganizers.length > 0 ? event?.legal?.operatorName : null),
+    url: event?.seo?.organizerUrl,
+  });
   const organizerUrl = safeUrlHref(organizer.url);
   const organizers = organizerJsonLd(organizer.name ? {
     '@type': 'Organization',
