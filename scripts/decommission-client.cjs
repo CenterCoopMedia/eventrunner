@@ -25,7 +25,7 @@ const CRM = 'https://cloudresourcemanager.googleapis.com/v3';
 const HOSTING = 'https://firebasehosting.googleapis.com/v1beta1';
 const STORAGE = 'https://storage.googleapis.com/storage/v1';
 const FIRESTORE = 'https://firestore.googleapis.com/v1';
-const FUNCTIONS = 'https://cloudfunctions.googleapis.com';
+const FUNCTIONS = 'https://cloudfunctions.googleapis.com/';
 const SECRETS = 'https://secretmanager.googleapis.com/v1';
 const POSTMARK = 'https://api.postmarkapp.com';
 const STRIPE = 'https://api.stripe.com/v1';
@@ -657,7 +657,7 @@ async function readDeletableDatabase(ctx) {
  * and a browser calls them directly, so stopping Hosting alone stops nobody.
  */
 async function deleteFunctions(ctx) {
-  const list = () => pages(ctx, 'functions', `${FUNCTIONS}/v2/projects/${ctx.resources.projectId}/locations/-/functions?pageSize=500`, 'functions', async (url) => {
+  const list = () => pages(ctx, 'functions', `${FUNCTIONS}v2/projects/${ctx.resources.projectId}/locations/-/functions?pageSize=500`, 'functions', async (url) => {
     const page = await google(ctx, 'functions', url);
     if (page.unreachable?.length) throw new Error('functions: the list is incomplete');
     return page;
@@ -665,7 +665,7 @@ async function deleteFunctions(ctx) {
   const started = [];
   for (const { name, environment: generation } of await list()) {
     // The v2 list names both generations. Each is deleted through its own API version.
-    const origin = `${FUNCTIONS}/${generation === 'GEN_1' ? 'v1' : 'v2'}`;
+    const origin = `${FUNCTIONS}${generation === 'GEN_1' ? 'v1' : 'v2'}`;
     started.push([origin, await google(ctx, 'delete function', `${origin}/${name}`, { method: 'DELETE', allow: [404] })]);
     await ctx.deps.sleep(FUNCTION_PAUSE_MS);
   }
