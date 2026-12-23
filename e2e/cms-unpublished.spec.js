@@ -45,6 +45,9 @@ test.describe.serial('unpublished changes', () => {
     // Start from nothing unpublished, so every count below is this spec's.
     const published = await callFunction('cmsPublish', { all: true, reviewedAt: await dirtyDraftStamps() }, await adminIdToken());
     expect(published.status, JSON.stringify(published.body)).toBe(200);
+    // A spec that deletes its own draft in the database leaves the stored count one too high.
+    const counted = await callFunction('cmsEnsurePendingCounts', { force: true }, await adminIdToken());
+    expect(counted.status, JSON.stringify(counted.body)).toBe(200);
     pageId = await heroPageId();
   });
 
