@@ -221,13 +221,13 @@ test('a test goes to a person on the team only, and says who sent it', async () 
   const account = (uid, more = {}) => ({ uid, email: `${uid}@example.org`, emailVerified: true, disabled: false, ...more });
   const accounts = [
     account('operator'), account('staff'), account('dana'), account('new', { emailVerified: false }),
-    account('off', { disabled: true }), account('ended'), account('attendee'),
+    account('off', { disabled: true }), account('ended'), account('attendee'), account('helper'),
   ];
   const { db, call, sent } = setup({
     accounts, languages: { available: ['en', 'es'], default: 'en' },
     seed: {
       'config/bootstrap': {
-        adminEmails: [' Operator@Example.org'], staffEmails: ['staff', 'dana', 'new', 'off', 'ended', 'never'].map((name) => `${name}@example.org`),
+        adminEmails: [' Operator@Example.org', 'helper@example.org'], supportAdminEmails: ['Helper@example.org'], staffEmails: ['staff', 'dana', 'new', 'off', 'ended', 'never'].map((name) => `${name}@example.org`),
         staffExpiry: { 'ended@example.org': new Date(NOW - 1) },
       },
       'users/operator': { displayName: 'Olive Reyes' },
@@ -242,7 +242,7 @@ test('a test goes to a person on the team only, and says who sent it', async () 
   const body = { action: 'test', sample: 'order', email: { design: 'color' }, language: 'en' };
   let key = 0;
   const testTo = (to, more) => call({ ...body, submissionKey: `person-${(key += 1)}00`, to, ...more });
-  for (const name of ['attendee', 'new', 'off', 'ended', 'never']) {
+  for (const name of ['attendee', 'new', 'off', 'ended', 'never', 'helper']) {
     const refused = await testTo(`${name}@example.org`);
     assert.equal(refused.code, 409, name);
     assert.equal(refused.body.error.code, 'not-on-team');
@@ -257,8 +257,9 @@ test('a test goes to a person on the team only, and says who sent it', async () 
   assert.match(sent[0].html, /<body[^>]*><p [^>]*>Test sent by Sam &lt;b&gt; Quill&lt;\/b&gt;<\/p>/);
   assert.match(sent[0].text, /^Test sent by Sam <b> Quill<\/b>\n\n/);
   assert.match(sent[1].text, /^Prueba enviada por Sam/);
+  assert.deepEqual((await call({ ...body, submissionKey: 'helper-0001' }, 'helper')).body, { sentTo: 'helper@example.org' });
   const logs = (await db.collection('admin_logs').get()).docs.map((doc) => doc.data().details.sentTo);
-  assert.deepEqual(logs.sort(), ['dana@example.org', STAFF]);
+  assert.deepEqual(logs.sort(), ['dana@example.org', 'helper@example.org', STAFF]);
 });
 
 test('a test to the organizer does not need the list of the team', async () => {

@@ -3,7 +3,9 @@
 /**
  * Who a test email can go to: the people who can sign in to this site's admin
  * now. The Email design and Announcements test sends share it, and both ask
- * again at the moment of the send, so a removed person gets nothing.
+ * again at the moment of the send, so a removed person gets nothing. The
+ * support people of Event Runner are not on the team of the site: they are not
+ * offered, and one who is signed in can test to their own address.
  *
  * An address can be given access before its owner ever signs in. It is not
  * offered until Firebase Auth has confirmed it, because until then nobody has
@@ -29,8 +31,9 @@ async function profileName(db, uid) {
 async function listTeam({ db, auth, now = Date.now }) {
   const bootstrap = await loadBootstrap({ db });
   const listed = [bootstrap?.adminEmails, bootstrap?.staffEmails].flatMap((list) => (Array.isArray(list) ? list : []));
+  const support = new Set([bootstrap?.supportAdminEmails ?? []].flat().map(normalizeEmail));
   const emails = [...new Set(listed.map(normalizeEmail).filter(Boolean))]
-    .filter((email) => resolveAdminTier(bootstrap, email, now()) !== null);
+    .filter((email) => !support.has(email) && resolveAdminTier(bootstrap, email, now()) !== null);
   const accounts = [];
   for (let at = 0; at < emails.length; at += LOOKUP_MAX) {
     const { users } = await auth.getUsers(emails.slice(at, at + LOOKUP_MAX).map((email) => ({ email })));
