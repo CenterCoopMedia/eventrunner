@@ -5,14 +5,20 @@ const assert = require('node:assert/strict');
 const { orderWithoutNames, isOrderSettled, internals: { KEPT, REMOVED, KEPT_ON_SEAT } } = require('./orderNames.cjs');
 const { reconcileStripeOrder } = require('./stripeReconcile.cjs');
 const { sendOrderConfirmations } = require('./commerceEmail.cjs');
-const { setup, checkout, request, makeSession, PERSON } = require('./commerceTestKit.cjs');
+const { setup, catalog, checkout, request, makeSession, PERSON } = require('./commerceTestKit.cjs');
 
 const AT = new Date('2027-11-01T00:00:00.000Z');
 const NAMES = /ada@|"Ada"|"Example"|grace|hopper|uid-/i;
 
-/** A paid order for two people, made by the real checkout and the real reconcile. */
+/** A paid order of a Friday ticket for two people, made by the real checkout and the real reconcile. */
 async function paidOrder() {
-  const site = setup();
+  const site = setup({
+    catalogPatch: { ticketTypes: catalog().ticketTypes.map((type) => (type.id === 'general' ? { ...type, dayIds: ['fri'] } : type)) },
+    seed: { 'config/event': {
+      name: 'Example event', historicalDemo: false, timezone: 'America/New_York',
+      days: [{ id: 'fri', label: 'Friday', date: '2026-10-16', startTime: '09:00', endTime: '17:00' }],
+    } },
+  });
   const answer = await checkout(site.deps, request({
     lines: [{ ticketTypeId: 'general', quantity: 2, attendees: [PERSON, { firstName: 'Grace', lastName: 'Hopper', email: 'grace@example.com' }] }],
   }));
@@ -50,6 +56,7 @@ test('an order without names keeps its money, and later refunds and disputes bri
   await site.db.collection('ticket_orders').doc(site.id).set(orderWithoutNames(before, AT));
   for (const ticketId of before.ticketIds) await site.db.collection('tickets').doc(ticketId).delete();
   assert.doesNotMatch(JSON.stringify(site.order()), NAMES);
+  assert.deepEqual(site.order().seats.map(({ dayIds }) => dayIds), [['fri'], ['fri']]);
   for (const field of ['totalAmount', 'currency', 'lines', 'stripePaymentIntentId', 'stripeChargeId', 'paidAt', 'createdAt']) assert.deepEqual(site.order()[field], before[field], field);
 
   site.state.refunds = [refund('re_1', 1000)];

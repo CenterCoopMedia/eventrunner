@@ -243,7 +243,7 @@ async function recordNotice({ db, kind, key, round, actorUid, orderId, ticketIds
 
 /**
  * How an audit row's email can be sent again, or null: it did not fail, or
- * what it says is no longer true.
+ * what it says is no longer true, or the order has no address any more.
  *
  * @param {{ id: string, row: object, order: object, tickets: object[] }} args
  *   `order` with its `id`
@@ -251,7 +251,7 @@ async function recordNotice({ db, kind, key, round, actorUid, orderId, ticketIds
  */
 function noticeResend({ id, row, order, tickets }) {
   const kind = Object.keys(NOTICE_ROWS).find((name) => row.action === `${NOTICE_ROWS[name]}-needs-attention`);
-  if (!kind) return null;
+  if (!kind || order.namesDeletedAt) return null;
   const applies = kind === 'cancellation'
     ? tickets.some((ticket) => ticket.id === row.ticketIds?.[0] && ENDED.includes(ticket.status))
     : Boolean(paymentNoticeOf(order)) && id === hashOf(paymentKey(order.id, order, paymentNoticeOf(order)));
