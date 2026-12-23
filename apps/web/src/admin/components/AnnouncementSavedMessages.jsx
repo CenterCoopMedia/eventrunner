@@ -398,7 +398,7 @@ export default function AnnouncementSavedMessages({
                     ) : null}
                     {open?.kind === 'rename' ? (
                       <form ref={renameRef} className="mt-xs flex flex-col gap-xs" onSubmit={rename}>
-                        <TextField data-help-skip="The label directly names the requested detail; no further explanation needed." label="New name" value={newName} maxLength={MAX_NAME_LENGTH} onChange={setNewName} />
+                        <TextField label="New name" value={newName} maxLength={MAX_NAME_LENGTH} onChange={setNewName} />
                         <div className="flex flex-wrap gap-xs">
                           <button type="submit" className={secondaryButtonClass} aria-busy={busy === `rename:${message.id}` ? 'true' : undefined}>
                             <BusyLabel busy={busy === `rename:${message.id}`} pending="Saving the name…">Save name</BusyLabel>

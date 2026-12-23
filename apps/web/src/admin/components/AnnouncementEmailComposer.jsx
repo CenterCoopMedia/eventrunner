@@ -1,5 +1,4 @@
 import HelpDisclosure from './HelpDisclosure.jsx';
-import HelpTooltip from './HelpTooltip.jsx';
 // Announcement email (issues #202, #203, #490, #496, #497): write, preview,
 // test, confirm, send, saved messages, and the send history, on the
 // Announcements page.
@@ -199,7 +198,7 @@ function PreviewFrame({ html, text, title = 'Email preview' }) {
       ) : (
         <p className="text-admin-sm text-admin-ink">The formatted preview is unavailable. The text preview is shown below.</p>
       )}
-      <HelpDisclosure title="Text preview" help={"Read the email as plain text, without images or page styling."} defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+      <HelpDisclosure title="Text preview" defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
         <pre className="mt-2xs max-h-[24rem] overflow-auto whitespace-pre-wrap break-words font-admin-ui text-admin-sm text-admin-ink">
           {text}
         </pre>
@@ -252,7 +251,7 @@ function SendDetail({ send, state, regionId }) {
         {detail.failures.length > 0 ? (
           <HelpDisclosure title={failures.cut
             ? `Failed addresses (first ${failures.shown} of ${failures.all.toLocaleString('en-US')})`
-            : `Failed addresses (${failures.shown})`} help="Review addresses where delivery failed. The email log has the full delivery history." className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+            : `Failed addresses (${failures.shown})`} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
             {failures.cut ? (
               <p className="mt-2xs text-admin-ink-secondary">
                 {`This list keeps the first ${failures.shown} failures. The email log has every recipient message of this send.`}
@@ -772,7 +771,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
   return (
     <div className="admin-email-workspace flex flex-col gap-md">
       <div className="admin-email-workspace__compose">
-        <Panel help="Write your message, then review it before sending."
+        <Panel
           title="Write your email"
           className="admin-email-workspace__writer"
           description="Write your message, then review it before sending."
@@ -796,7 +795,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                   </div>
                 </div>
               ) : null}
-              <SelectField help="Choose the group that should receive this email."
+              <SelectField
                 label="Audience"
                 value={selectedAudience}
                 options={audienceOptions}
@@ -804,7 +803,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                 onChange={(value) => edit('audience', value)}
               />
               <div ref={subjectRef}>
-                <TextField data-help-skip="The label directly names the requested detail; no further explanation needed."
+                <TextField
                   label="Subject"
                   value={draft.subject}
                   maxLength={150}
@@ -813,7 +812,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                   onChange={(value) => edit('subject', value)}
                 />
               </div>
-              <TextAreaField help="Write the announcement recipients will receive. Review the preview before sending."
+              <TextAreaField
                 label="Email message"
                 value={draft.message}
                 rows={8}
@@ -823,7 +822,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                 onChange={(value) => edit('message', value)}
               />
               <div className="admin-email-workspace__link-fields">
-                <TextField help="Add the full web address for the email’s main button. Leave empty for no button."
+                <TextField hint="The full web address. Leave empty for no button."
                   label="Button link (optional)"
                   type="url"
                   value={draft.linkUrl}
@@ -831,7 +830,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                   error={problems.linkUrl}
                   onChange={(value) => edit('linkUrl', value)}
                 />
-                <TextField help="Use a short action phrase that explains where the email button leads."
+                <TextField
                   label="Button label (optional)"
                   value={draft.linkLabel}
                   maxLength={80}
@@ -843,9 +842,9 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                 <fieldset className="flex min-w-0 flex-col gap-sm border-t-admin-hairline border-admin-rule-hairline pt-sm">
                   <legend className="font-admin-ui text-admin-base font-bold text-admin-ink">Spanish version (optional)</legend>
                   <p className="text-admin-sm text-admin-ink-secondary">
-                    Recipients who use the site in Spanish get this version. Leave both fields empty to send the English email to everyone.
+                    Recipients who use the site in Spanish get this version. Fill in both the subject and the message, or leave both empty to send the English email to everyone.
                   </p>
-                  <TextField help="Write the subject that Spanish readers see. Fill it in together with the Spanish message."
+                  <TextField
                     label="Spanish subject"
                     lang="es"
                     value={draft.spanishSubject}
@@ -853,7 +852,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                     error={problems.spanishSubject}
                     onChange={(value) => edit('spanishSubject', value)}
                   />
-                  <TextAreaField help="Write the announcement for Spanish readers. Fill it in together with the Spanish subject."
+                  <TextAreaField
                     label="Spanish message"
                     lang="es"
                     value={draft.spanishMessage}
@@ -863,7 +862,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                     onChange={(value) => edit('spanishMessage', value)}
                   />
                   {hasLink || draft.spanishLinkLabel.trim() ? (
-                    <TextField help="The Spanish button opens the same web address as the English one."
+                    <TextField hint="The Spanish button opens the same web address as the English one."
                       label="Spanish button label"
                       lang="es"
                       value={draft.spanishLinkLabel}
@@ -883,11 +882,11 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
           ) : null}
         </Panel>
 
-        <Panel help="Check the audience and message preview before sending this email." title="Review before sending" className="admin-email-workspace__review">
+        <Panel title="Review before sending" className="admin-email-workspace__review">
           {preview ? (
             <section aria-labelledby="announcement-email-preview" className="flex flex-col gap-sm">
-              <div className="flex items-center gap-2xs"><h3 id="announcement-email-preview" ref={previewHeadingRef} tabIndex={-1} className="font-admin-ui text-admin-lg font-bold text-admin-ink focus:outline-none">
-                Preview</h3><HelpTooltip label="Preview">Review what the recipient will see before continuing.</HelpTooltip></div>
+              <h3 id="announcement-email-preview" ref={previewHeadingRef} tabIndex={-1} className="font-admin-ui text-admin-lg font-bold text-admin-ink focus:outline-none">
+                Preview</h3>
               <dl className="admin-email-workspace__envelope grid grid-cols-[max-content_1fr] gap-x-sm gap-y-3xs text-admin-sm">
                 <dt className="font-semibold text-admin-ink">To</dt>
                 <dd className="text-admin-ink">{`${recipients(count)}: ${preview.audienceLabel}`}</dd>
@@ -960,8 +959,8 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                   aria-labelledby="announcement-email-confirm"
                   className="flex flex-col gap-xs rounded-admin-panel border-admin-strong border-admin-rule-strong px-md py-sm"
                 >
-                  <div className="flex items-center gap-2xs"><h3 id="announcement-email-confirm" ref={confirmHeadingRef} tabIndex={-1} className="text-admin-base font-bold text-admin-ink focus:outline-none">
-                    {copies ? `Send this email again to ${recipients(count)}?` : `Send this email to ${recipients(count)}?`}</h3><HelpTooltip label="Send confirmation">Confirm the recipient count and preview before sending. Sending delivers real email.</HelpTooltip></div>
+                  <h3 id="announcement-email-confirm" ref={confirmHeadingRef} tabIndex={-1} className="text-admin-base font-bold text-admin-ink focus:outline-none">
+                    {copies ? `Send this email again to ${recipients(count)}?` : `Send this email to ${recipients(count)}?`}</h3>
                   <p className="text-admin-sm text-admin-ink">
                     {copies
                       ? `${plural(copies.count, 'person was', 'people were')} already sent this message${formatWhen(copies.at, timeZone) ? `, last on ${formatWhen(copies.at, timeZone)}` : ''}. ${copies.count === 1 ? 'That person gets' : 'They get'} a second copy. A sent email cannot be recalled.`
@@ -999,7 +998,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                 <path d="M40 4H12a8 8 0 0 0-8 8v56a8 8 0 0 0 8 8h40a8 8 0 0 0 8-8V24L40 4Z" />
                 <path d="M40 4v20h20M16 38h32M16 50h32M16 62h24" />
               </svg>
-              <div className="flex items-center gap-2xs"><h3 className="font-admin-ui text-admin-lg font-bold text-admin-ink">Review your email</h3><HelpTooltip label="Review your email">Check the message and recipients before returning to send it.</HelpTooltip></div>
+              <h3 className="font-admin-ui text-admin-lg font-bold text-admin-ink">Review your email</h3>
               <p className="text-admin-sm text-admin-ink-secondary">Write a message, then preview it before sending.</p>
               <button type="button" className={secondaryButtonClass} onClick={() => subjectRef.current?.querySelector('input')?.focus()}>Write email</button>
             </div>
@@ -1034,7 +1033,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
         />
       ) : null}
 
-      <Panel help="Announcement emails from the past 90 days, newest first."
+      <Panel
         title="Email send history"
         description="Announcement emails from the past 90 days, newest first."
       >
