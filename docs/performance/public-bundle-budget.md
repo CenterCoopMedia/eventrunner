@@ -43,7 +43,7 @@ A page other than home draws its own title and boxes while its code loads (`comp
 | Build | Initial gzip before | Initial gzip after |
 | --- | ---: | ---: |
 | Normal | 139,713 | 133,199 |
-| Demo | not measured | 133,196 |
+| Demo | 139,586 | 133,196 |
 
 The `page-frames` chunk is 24,160 raw / 7,284 gzip bytes, so a first visit to a page other than home downloads about 770 gzip bytes more than before, in parallel. The limits are unchanged.
 
