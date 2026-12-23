@@ -6,7 +6,7 @@
 // Only accepted and approved records enter. Every other signed-in account is
 // sent to the attendee dashboard; a failed request stays visible and retryable
 // because a network error is not evidence that the account is not a speaker.
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Navigate, useLocation, useOutletContext } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import AdminEntryLink from '../components/AdminEntryLink.jsx';
@@ -39,6 +39,9 @@ const SPEAKER_STATUS = Object.freeze({
   },
 });
 
+/** The longest the sessions wait for the checklist above them (#2396). */
+const CHECKLIST_WAIT_MS = 3_000;
+
 const statusCardClass =
   'rounded-brand-lg border-hairline border-rule-hairline bg-surface-alt p-md';
 
@@ -54,11 +57,16 @@ export default function SpeakerDashboard() {
   const [load, setLoad] = useState({ scope: '', status: 'idle', speaker: null, error: null });
   const [attempt, setAttempt] = useState(0);
   const [materialsRevision, setMaterialsRevision] = useState(0);
+  const [checklistWaiting, setChecklistWaiting] = useState(true);
+  // Whose sessions are drawn. Once drawn, no later check hides them again.
+  const [drawnScope, setDrawnScope] = useState(null);
 
   useEffect(() => {
     if (!user || accountStatus !== 'ready' || !speakerId) return undefined;
     let current = true;
     setLoad({ scope, status: 'loading', speaker: null, error: null });
+    setChecklistWaiting(true);
+    setDrawnScope(null);
     getOwnSpeakerProfile({ user, speakerId }).then(
       (speaker) => {
         if (current) setLoad({ scope, status: 'ready', speaker, error: null });
@@ -79,7 +87,22 @@ export default function SpeakerDashboard() {
     };
   }, [user, accountStatus, speakerId, scope, attempt]);
 
-  useRouteResult(Boolean(user) && Boolean(speakerId) && load.scope === scope && load.status === 'ready');
+  // The checklist grows when its answer arrives, so what is below it is drawn
+  // with that answer and does not move. A link to a place on this page does
+  // not wait: ScrollReset looks for that place for a short time only.
+  const ready = load.scope === scope && load.status === 'ready';
+  const drawn = drawnScope === scope;
+  useLayoutEffect(() => {
+    if (!ready || drawn) return undefined;
+    if (!checklistWaiting || location.hash) {
+      setDrawnScope(scope);
+      return undefined;
+    }
+    const timer = setTimeout(() => setDrawnScope(scope), CHECKLIST_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [ready, drawn, checklistWaiting, location.hash, scope]);
+
+  useRouteResult(Boolean(user) && Boolean(speakerId) && ready);
 
   if (user && (accountStatus === 'pending-account' || (!speakerId && linkPending))) {
     return (
@@ -121,7 +144,7 @@ export default function SpeakerDashboard() {
     );
   }
 
-  if (load.scope !== scope || load.status !== 'ready') {
+  if (!ready) {
     return (
       <div className="mt-lg">
         <LoadingState pageLoad label="Loading your speaker dashboard…" />
@@ -159,43 +182,47 @@ export default function SpeakerDashboard() {
         eventConfig={eventConfig}
         user={user}
         refreshKey={materialsRevision}
+        onWaitingChange={setChecklistWaiting}
       />
 
-      <SpeakerSessionHub
-        user={user}
-        eventConfig={eventConfig}
-        scheduleData={scheduleData}
-        speakerId={speakerId}
-        requestedSessionId={searchParams.get('session')}
-        requestedTab={searchParams.get('tab')}
-        navigationKey={location.key}
-        onMaterialsChanged={() => setMaterialsRevision((value) => value + 1)}
-      />
+      {/* While it is held, it marks the page as loading, so the footer stays back (index.css). */}
+      <div hidden={!drawn} data-page-load={drawn ? undefined : ''} data-loading-stage={drawn ? undefined : 'initial'}>
+        <SpeakerSessionHub
+          user={user}
+          eventConfig={eventConfig}
+          scheduleData={scheduleData}
+          speakerId={speakerId}
+          requestedSessionId={searchParams.get('session')}
+          requestedTab={searchParams.get('tab')}
+          navigationKey={location.key}
+          onMaterialsChanged={() => setMaterialsRevision((value) => value + 1)}
+        />
 
-      <SpeakerResourceCard />
+        <SpeakerResourceCard />
 
-      <div className="mt-xl grid items-start gap-lg lg:grid-cols-2">
-        <section aria-labelledby="speaker-status-heading" className={statusCardClass}>
-          <h2 id="speaker-status-heading" className="font-heading text-h3 font-semibold text-text-primary">
-            Your speaker profile
-          </h2>
-          <dl className="mt-md font-data text-caption">
-            <div>
-              <dt className="text-text-secondary">Speaker status</dt>
-              <dd className="text-text-primary">{status.label}</dd>
+        <div className="mt-xl grid items-start gap-lg lg:grid-cols-2">
+          <section aria-labelledby="speaker-status-heading" className={statusCardClass}>
+            <h2 id="speaker-status-heading" className="font-heading text-h3 font-semibold text-text-primary">
+              Your speaker profile
+            </h2>
+            <dl className="mt-md font-data text-caption">
+              <div>
+                <dt className="text-text-secondary">Speaker status</dt>
+                <dd className="text-text-primary">{status.label}</dd>
+              </div>
+            </dl>
+            <p className="mt-sm text-body text-text-secondary">{status.detail}</p>
+            <Link to="/speaker/profile" className={`${secondaryActionClass} mt-md`}>
+              Edit your speaker profile
+            </Link>
+          </section>
+
+          {features.liveUpdates ? (
+            <div className="min-w-0">
+              <LiveUpdatesCard />
             </div>
-          </dl>
-          <p className="mt-sm text-body text-text-secondary">{status.detail}</p>
-          <Link to="/speaker/profile" className={`${secondaryActionClass} mt-md`}>
-            Edit your speaker profile
-          </Link>
-        </section>
-
-        {features.liveUpdates ? (
-          <div className="min-w-0">
-            <LiveUpdatesCard />
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
     </article>
   );
