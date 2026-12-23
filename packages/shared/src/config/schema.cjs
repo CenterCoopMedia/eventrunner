@@ -113,7 +113,7 @@ const SPEAKER_RESOURCE_LINK_KEYS = Object.freeze(['label', 'url']);
 const MAX_SPEAKER_RESOURCE_LABEL_LENGTH = 80;
 /** Keys `config/event.homePage` may carry (issue #1731). */
 const HOME_PAGE_KEYS = Object.freeze(['liveUrl', 'recapUrl', 'recapLabel', 'nextDates', 'deadline']);
-const HOME_DEADLINE_KEYS = Object.freeze(['label', 'at']);
+const HOME_DEADLINE_KEYS = Object.freeze(['label', 'labelEs', 'at']);
 const MAX_HOME_PAGE_TEXT_LENGTH = 80;
 // A hashtag is one word. A space would end it wherever it is posted.
 const HASHTAG_RE = /^\S+$/;
@@ -266,6 +266,11 @@ function validateHomePage(homePage, errors) {
   }
   if (!isNonEmptyString(deadline.label) || deadline.label.length > MAX_HOME_PAGE_TEXT_LENGTH || /[\r\n]/u.test(deadline.label)) {
     errors.push(`homePage.deadline.label: name the deadline in a single line of 1 to ${MAX_HOME_PAGE_TEXT_LENGTH} characters`);
+  }
+  // The Spanish name is optional: without one, the Spanish page shows `label`.
+  if (deadline.labelEs != null
+    && (!isNonEmptyString(deadline.labelEs) || deadline.labelEs.length > MAX_HOME_PAGE_TEXT_LENGTH || /[\r\n]/u.test(deadline.labelEs))) {
+    errors.push(`homePage.deadline.labelEs: must be a single line of 1 to ${MAX_HOME_PAGE_TEXT_LENGTH} characters`);
   }
   if (!readClosesAt(deadline.at)) {
     errors.push('homePage.deadline.at: give the deadline a date and a time');

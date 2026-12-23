@@ -120,6 +120,24 @@ describe('EventCountdown', () => {
     expect(figures()).toEqual(['9', '00', '00', '00']);
   });
 
+  it('shows the Spanish deadline name on a Spanish page, and the one name where there is no Spanish', () => {
+    vi.setSystemTime(new Date('2026-06-01T08:00:00.000Z'));
+    const show = (deadline, language) => {
+      const { unmount } = render(
+        <LanguageContext.Provider value={{ ...englishLanguage, language, text: (en, es) => (language === 'es' ? es : en) }}>
+          <EventCountdown eventConfig={{ ...BASE_CONFIG, homePage: { deadline: { at: '2026-06-01T09:00:00Z', ...deadline } } }} />
+        </LanguageContext.Provider>,
+      );
+      const title = screen.getByRole('heading').textContent;
+      unmount();
+      return title;
+    };
+    const both = { label: 'Sales close', labelEs: 'Cierra la venta' };
+    expect(show(both, 'es')).toBe('Cierra la venta');
+    expect(show(both, 'en')).toBe('Sales close');
+    for (const labelEs of [undefined, null]) expect(show({ label: 'Sales close', labelEs }, 'es')).toBe('Sales close');
+  });
+
   it('keeps a deadline past the event start, and states the event once it runs', () => {
     vi.setSystemTime(new Date('2026-06-01T12:00:00.000Z'));
     const homePage = { deadline: { label: 'Sales close', at: '2026-06-20T13:00:00Z' } };

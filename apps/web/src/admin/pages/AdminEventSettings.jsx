@@ -22,6 +22,7 @@ import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingS
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
+import { contentLanguages } from 'shared/contentLanguages';
 import { senderDomainVerified } from 'shared/readiness';
 import { getEventPhase } from 'shared/config';
 import { VENUE_MAP_RESETTABLE_KEYS } from 'shared/venue';
@@ -329,6 +330,7 @@ function toForm(eventConfig) {
       recapLabel: homePage.recapLabel ?? '',
       nextDates: homePage.nextDates ?? '',
       deadlineLabel: homePage.deadline?.label ?? '',
+      deadlineLabelEs: homePage.deadline?.labelEs ?? '',
     },
     // Beside the other date fields' stamps, which are top-level form keys.
     deadlineAt: homePage.deadline?.at ?? '',
@@ -446,9 +448,9 @@ function toPayload(form, { includeSender = true, includeLifecycle = true } = {})
       recapUrl: orNull(form.homePage.recapUrl),
       recapLabel: orNull(form.homePage.recapLabel),
       nextDates: orNull(form.homePage.nextDates),
-      deadline: orNull(form.homePage.deadlineLabel) === null && orNull(form.deadlineAt) === null
+      deadline: [form.homePage.deadlineLabel, form.homePage.deadlineLabelEs, form.deadlineAt].every((value) => orNull(value) === null)
         ? null
-        : { label: orNull(form.homePage.deadlineLabel), at: orNull(form.deadlineAt) },
+        : { label: orNull(form.homePage.deadlineLabel), labelEs: orNull(form.homePage.deadlineLabelEs), at: orNull(form.deadlineAt) },
     },
     legal: {
       operatorName: orNull(form.legal.operatorName),
@@ -1175,6 +1177,18 @@ export default function AdminEventSettings() {
                   onChange={(value) => setGroup('homePage', { deadlineLabel: value })}
                   error={errorFor('homePage.deadline.label')}
                 />
+                {/* A stored Spanish name stays in reach after the site drops Spanish. */}
+                {contentLanguages(eventConfig).available.includes('es') || form.homePage.deadlineLabelEs ? (
+                  <TextField
+                    label="Deadline name in Spanish"
+                    optional
+                    lang="es"
+                    hint="Leave it empty to show the name above on the Spanish page too."
+                    value={form.homePage.deadlineLabelEs}
+                    onChange={(value) => setGroup('homePage', { deadlineLabelEs: value })}
+                    error={errorFor('homePage.deadline.labelEs')}
+                  />
+                ) : null}
                 <div className="admin-settings-field--wide">
                   <EventDateTimeField
                     label="Deadline"

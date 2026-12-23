@@ -912,6 +912,11 @@ test('validateEventConfig takes a countdown deadline with both a name and a time
   const NAME = 'homePage.deadline.label: name the deadline in a single line of 1 to 80 characters';
   const TIME = 'homePage.deadline.at: give the deadline a date and a time';
   for (const deadline of [undefined, null, { label, at }]) assert.deepEqual(errorsFor(deadline), []);
+  for (const labelEs of [undefined, null, 'Termina el precio anticipado']) assert.deepEqual(errorsFor({ label, labelEs, at }), []);
+  for (const labelEs of [' ', 'x'.repeat(81), 'a\nb', 1]) {
+    assert.deepEqual(errorsFor({ label, labelEs, at }), ['homePage.deadline.labelEs: must be a single line of 1 to 80 characters']);
+  }
+  assert.deepEqual(errorsFor({ labelEs: 'Termina el precio anticipado', at }), [NAME]);
   assert.deepEqual(errorsFor({ at }), [NAME]);
   assert.deepEqual(errorsFor({ label: 'x'.repeat(81), at }), [NAME]);
   for (const bad of [undefined, '2027-03-01', '2027-02-30T10:00:00Z', '2027-03-01T23:59']) assert.deepEqual(errorsFor({ label, at: bad }), [TIME]);

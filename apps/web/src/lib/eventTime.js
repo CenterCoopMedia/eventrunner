@@ -218,13 +218,15 @@ export function resolveEventStart(eventConfig) {
  *
  * @param {object} eventConfig
  * @param {Date} now
+ * @param {string} [language] the page's language. A Spanish page shows the
+ *   Spanish name when the organizer wrote one, else the same name as English.
  * @returns {{ label: string, at: Date } | null}
  */
-export function openDeadline(eventConfig, now) {
-  const { label, at } = eventConfig?.homePage?.deadline ?? {};
+export function openDeadline(eventConfig, now, language) {
+  const { label, labelEs, at } = eventConfig?.homePage?.deadline ?? {};
   if (typeof label !== 'string' || !label.trim() || typeof at !== 'string') return null;
   const instant = new Date(at);
-  return instant > now ? { label, at: instant } : null;
+  return instant > now ? { label: (language === 'es' && labelEs) || label, at: instant } : null;
 }
 
 /**
