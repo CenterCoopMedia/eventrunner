@@ -37,7 +37,7 @@ const CONSOLE_READ_ACTIONS = new Set([
   'checkWebAddress', 'listSignupLinks', 'getSignupLink', 'getInvite', 'getAgreement',
   'listApplicationsForReview', 'getApplicationForReview', 'getConsoleSettings',
   'listEventbriteEvents', 'stripeDisconnectContext',
-  'listDeployments', 'deploymentHistory',
+  'listDeployments', 'deploymentHistory', 'listSiteErrors',
   'getProblemReportReceipts', 'readProblemReportScreenshot',
 ]);
 

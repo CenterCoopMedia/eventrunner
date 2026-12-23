@@ -64,6 +64,7 @@ const { REPORT_ALLOWED_HEADERS, reportOriginAllowed, reportProblemHandler, sendR
 const { getProblemReportReceipts, readProblemReportScreenshot } = require('./problemReportReceipts.cjs');
 const { reportOutcomeHandler } = require('./problemReportOutcome.cjs');
 const { emailReconcileHandler } = require('./emailReconcile.cjs');
+const { checkSiteErrors, listSiteErrors, siteErrorsHandler } = require('./siteErrors.cjs');
 const { reportCheckHandler } = require('./problemReportCheck.cjs');
 const { freshScreenshotAuth } = require('shared/screenshots');
 const { STRIPE_WEBHOOK_FUNCTION, STRIPE_WEBHOOK_SECRET, stripeConnectWebhook } = require('./stripeWebhooks.cjs');
@@ -114,6 +115,8 @@ const ENDPOINTS = Object.freeze({
   deploymentHistory: { action: deploymentHistory, deployments: true },
   stopBuild: { action: stopBuild, deployments: true, timeoutSeconds: 300 },
   redeploySite: { action: redeploySite, deployments: true },
+  listSiteErrors: { action: listSiteErrors },
+  checkSiteErrors: { action: checkSiteErrors, github: true },
   deleteSpamApplication: { action: deleteSpamApplication, connect: true },
   getConsoleSettings: { action: getConsoleSettings },
   saveConsoleSettings: { action: saveConsoleSettings },
@@ -144,6 +147,8 @@ const REPORT_FUNCTION = 'reportProblem';
 const REPORT_OUTCOME_FUNCTION = 'reportOutcome';
 // Called by the email-reconcile workflow with a GitHub OIDC token (emailReconcile.cjs).
 const EMAIL_RECONCILE_FUNCTION = 'emailReconcile';
+// Called by the email-reconcile workflow with a GitHub OIDC token (siteErrors.cjs).
+const SITE_ERRORS_FUNCTION = 'siteErrors';
 // Called by deploy-console.yml's post-deploy report check with a GitHub OIDC token (problemReportCheck.cjs).
 const REPORT_CHECK_FUNCTION = 'reportCheck';
 
@@ -192,6 +197,7 @@ function buildHandlers({ startBuild } = {}) {
     fetch: globalThis.fetch,
   });
   const publicUrl = () => (process.env.CONSOLE_PUBLIC_URL || '').replace(/\/+$/, '');
+  const workflowDispatcher = () => createWorkflowDispatcher({ env: process.env, privateKey: githubAppKey.value(), fetch: globalThis.fetch });
   // Made per call: secret values exist only while a function that declares them runs.
   const connectDeps = () => {
     const { applicationDefault } = require('firebase-admin/app');
@@ -232,7 +238,7 @@ function buildHandlers({ startBuild } = {}) {
     const secrets = [...new Set([
       ...(spec.mail ? [postmarkToken] : []),
       ...(spec.connect ? connectSecrets : []),
-      ...(spec.build || spec.deployments ? [githubAppKey] : []),
+      ...(spec.build || spec.deployments || spec.github ? [githubAppKey] : []),
     ])];
     const options = { region, ...(secrets.length > 0 ? { secrets } : {}), ...(spec.timeoutSeconds ? { timeoutSeconds: spec.timeoutSeconds } : {}) };
     handlers[name] = onRequest(options, async (req, res) => {
@@ -252,6 +258,7 @@ function buildHandlers({ startBuild } = {}) {
       if (spec.mail) deps.mailer = lazyMailer();
       if (spec.build) deps.startBuild = buildStarter();
       if (spec.deployments) deps.deployments = createDeploymentRuns({ env: process.env, privateKey: githubAppKey.value(), fetch: globalThis.fetch });
+      if (spec.github) deps.dispatchWorkflow = workflowDispatcher();
       if (spec.action === manageEventMount) {
         deps.routeMaps = createRouteMapStore({
           bucket: process.env.CONSOLE_CLIENT_ROUTE_MAP_BUCKET,
@@ -342,6 +349,17 @@ function buildHandlers({ startBuild } = {}) {
       extraProjects: parseAllowedOrigins(process.env.CONSOLE_REPORT_PROJECTS),
     })(req, res);
   });
+  handlers[SITE_ERRORS_FUNCTION] = onRequest({ region, timeoutSeconds: 60 }, async (req, res) => {
+    const { db } = adminServices();
+    await siteErrorsHandler({
+      db,
+      fetch: globalThis.fetch,
+      now: Date.now,
+      log: console,
+      repository: (process.env.CONSOLE_GITHUB_REPOSITORY || '').trim(),
+      extraProjects: parseAllowedOrigins(process.env.CONSOLE_REPORT_PROJECTS),
+    })(req, res);
+  });
   handlers.onProblemReportOperatorAlert = onDocumentCreated({
     document: 'problem_report_receipts/{id}', region, secrets: [postmarkToken], timeoutSeconds: 30,
   }, async (event) => {
@@ -365,9 +383,7 @@ function buildHandlers({ startBuild } = {}) {
         log: console,
         ...(spec.connect ? connectDeps() : {}),
         ...(spec.mail ? { mailer: lazyMailer(), publicUrl: publicUrl() } : {}),
-        ...(spec.github ? {
-          dispatchWorkflow: createWorkflowDispatcher({ env: process.env, privateKey: githubAppKey.value(), fetch: globalThis.fetch }),
-        } : {}),
+        ...(spec.github ? { dispatchWorkflow: workflowDispatcher() } : {}),
         ...(spec.inspectRun ? {
           provisionRuns: createDeploymentRuns({ env: process.env, privateKey: githubAppKey.value(), fetch: globalThis.fetch, permissions: { actions: 'read' } }),
           startBuild: buildStarter(),
@@ -379,5 +395,5 @@ function buildHandlers({ startBuild } = {}) {
 }
 
 module.exports = {
-  EMAIL_RECONCILE_FUNCTION, ENDPOINTS, REGION, REPORT_CHECK_FUNCTION, REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, SCHEDULED, buildHandlers,
+  EMAIL_RECONCILE_FUNCTION, ENDPOINTS, REGION, REPORT_CHECK_FUNCTION, REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, SCHEDULED, SITE_ERRORS_FUNCTION, buildHandlers,
 };

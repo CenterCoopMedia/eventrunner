@@ -45,9 +45,9 @@
  */
 
 const { ActionsTokenError, verifyActionsToken } = require('shared/githubActionsToken');
-const { agentAlertEmails, configList } = require('./applicationStatus.cjs');
+const { agentAlertEmails } = require('./applicationStatus.cjs');
 const { toMillis } = require('./access.cjs');
-const { readBuiltSites } = require('./problemReports.cjs');
+const { clientSites } = require('./problemReports.cjs');
 
 const AUDIENCE = 'eventrunner-email-reconcile';
 const WORKFLOW = '.github/workflows/email-reconcile.yml';
@@ -93,8 +93,6 @@ function outcomeAttempts(doc, { floor, until }, misses) {
 }
 
 const ORDER_RE = /^[A-Za-z0-9_-]{1,128}$/;
-// Sites from before the console (CONSOLE_REPORT_PROJECTS) all run in the default region.
-const LEGACY_REGION = 'us-central1';
 const SITE_TIMEOUT_MS = 20000;
 
 /**
@@ -103,13 +101,10 @@ const SITE_TIMEOUT_MS = 20000;
  * again clears its earlier unanswered-check alert once every recipient has
  * it, so a later outage alerts again.
  */
-async function orderMisses({ db, fetch, extraProjects = [] }, orderCheckToken, dryRun = false) {
-  const regions = new Map(extraProjects.map((project) => [project, LEGACY_REGION]));
-  // A site whose first build has not finished has no orderEmailCheck yet.
-  for (const { projectId, region, deployed } of await readBuiltSites(db)) if (deployed) regions.set(projectId, region);
-  for (const project of await configList(db, 'alerts', 'skipOrderCheck')) regions.delete(project);
+async function orderMisses({ db, fetch, extraProjects }, orderCheckToken, dryRun = false) {
+  const sites = await clientSites({ db, extraProjects });
   const recipients = await agentAlertEmails(db);
-  const answers = await Promise.all([...regions].sort().map(async ([project, region]) => {
+  const answers = await Promise.all(sites.map(async ({ projectId: project, region }) => {
     try {
       if (typeof orderCheckToken !== 'string' || !orderCheckToken) throw new Error('the workflow sent no order check token');
       const response = await fetch(`https://${region}-${project}.cloudfunctions.net/orderEmailCheck`, {

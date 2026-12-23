@@ -104,7 +104,7 @@ older than 10 minutes, back to the earlier of two days ago and the end of
 the last run that left no alert owed (`email_reconcile_state/cursor`).
 Runs that never started are covered by the next one. Until the cursor
 exists every run is a dry run over every receipt still kept (30 days): it
-alerts nobody, writes a job summary ("dry run, no cursor, N misses would
+alerts nobody, writes a job summary ("dry run, no cursor, N entries would
 alert") and fails when N is above zero. A manual run with `start_from` (an
 ISO time) creates the cursor at that time and runs live from it; no run
 then looks at receipts, closes or outcome attempts from before that time.
@@ -129,8 +129,8 @@ more go in the next run's digest, and none are dropped. Delivery is at
 least once: when the record write after an accepted digest fails, the run
 fails and the next run sends the same digest again.
 
-A manual run with the `dry_run` input lists every miss and the errorIds
-that would alert (`wouldAlert`), and sends no alert, writes no alert record
+A manual run with the `dry_run` input lists the misses that would alert
+(`wouldAlert`), with misses on client sites as one entry per kind, and sends no alert, writes no alert record
 and leaves the cursor. Client sites still run their own order check, whose
 cursor moves only past confirmed orders.
 
@@ -218,3 +218,33 @@ Console project only:
 
 Until they are set, the form answers "Reports are not switched on yet."
 A client site can point at another console with `VITE_CONSOLE_ORIGIN`.
+
+## Errors on client sites
+
+Console → Review → Site errors shows, for every client site, how many errors
+are open, how many are new in 24 hours, and the kinds of error with the page
+they came from. It holds counts only: no message, name, email address or
+error ID. To read or resolve an error, open System errors in that site's
+admin panel.
+
+The second step of `email-reconcile.yml` calls the Console function
+`siteErrors` with the job's GitHub OIDC token (audience
+`eventrunner-site-errors-read`) and a second token for the client sites
+(audience `eventrunner-site-errors`). The Console asks `siteErrorCheck` on the
+same sites as the order check, about every 30 minutes, and keeps each answer in
+`site_error_checks/<project>`. **Check now** starts a run at once.
+
+- **Not available: this site needs a newer version** means the site was
+  deployed before the check existed. Deploy the site.
+- **Could not check this site** means it did not answer. The last good numbers
+  stay, with the time they were read.
+- **The check has not run since** means no run has read the site for more than
+  an hour. Look at the last `email-reconcile.yml` runs.
+
+The repository's run logs are public. The step logs one line,
+`site-errors attention=yes checked=<time>`, and never a site or a count. It is
+`yes` when any site has a new error in 24 hours or does not answer. A site
+deployed before the check existed counts only if it answered before. For the
+same reason a missed order email, or a site that did not answer the order check,
+is logged only as `order-confirmation` or `order-check: missed, see the Console`.
+The alert email names each site and order.

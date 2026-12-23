@@ -78,6 +78,7 @@ export default function ReviewQueue() {
 
       <p className="section"><Link to="/review/links">Signup links</Link></p>
       <p><Link to="/review/deployments">Deployments</Link></p>
+      <p><Link to="/review/site-errors">Site errors</Link></p>
       <p><Link to="/review/settings">Console settings</Link></p>
       <p><Link to="/review/problem-reports">Problem reports</Link></p>
     </section>

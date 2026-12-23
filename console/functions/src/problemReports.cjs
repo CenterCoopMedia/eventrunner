@@ -26,7 +26,7 @@ const {
 } = require('shared/screenshots');
 const { BUILD_COLLECTION } = require('./buildRetry.cjs');
 const { notifySubmissionOnce } = require('shared/operatorAlert');
-const { notifyProblemReport } = require('./applicationStatus.cjs');
+const { configList, notifyProblemReport } = require('./applicationStatus.cjs');
 
 const CATEGORIES = Object.freeze(['bug', 'suggestion', 'question']);
 const LEVELS = Object.freeze(['log', 'info', 'warn', 'error']);
@@ -133,7 +133,7 @@ let builtProjects = { at: -Infinity, ids: new Set(), db: null };
 const REGION_RE = /^[a-z]+-[a-z]+\d+$/;
 
 /**
- * Each client site this console started building: its project, functions
+ * Each client site this console started building: its request, project, functions
  * region, and whether its build finished (`deployed`), so its functions exist.
  */
 async function readBuiltSites(db) {
@@ -144,12 +144,28 @@ async function readBuiltSites(db) {
     const resources = record.resources || {};
     const region = resources.region || settings.region;
     return {
+      appId: doc.id,
       projectId: resources.projectId || settings.projectId,
       region: REGION_RE.test(region || '') ? region : 'us-central1',
       deployed: record.state === 'done',
     };
   }));
   return sites.filter(({ projectId }) => typeof projectId === 'string' && PROJECT_ID_RE.test(projectId));
+}
+
+// Sites from before the console (CONSOLE_REPORT_PROJECTS) all run in the default region.
+const LEGACY_REGION = 'us-central1';
+
+/**
+ * Every client site the email-reconcile workflow's checks ask, in project order.
+ * A site whose first build has not finished has no functions yet. One in
+ * `skipOrderCheck` is never deployed to again, so it can never have a new check.
+ */
+async function clientSites({ db, extraProjects = [] }) {
+  const sites = new Map(extraProjects.map((projectId) => [projectId, { projectId, region: LEGACY_REGION, appId: null }]));
+  for (const { deployed, ...site } of await readBuiltSites(db)) if (deployed) sites.set(site.projectId, site);
+  for (const projectId of await configList(db, 'alerts', 'skipOrderCheck')) sites.delete(projectId);
+  return [...sites.values()].sort((a, b) => a.projectId.localeCompare(b.projectId));
 }
 
 async function readBuiltProjects(db) {
@@ -378,5 +394,5 @@ const REPORT_ALLOWED_HEADERS = 'Content-Type, Authorization, Idempotency-Key';
 
 module.exports = {
   REPORT_ALLOWED_HEADERS,
-  cleanPageUrl, readBuiltSites, readReport, redact, reportOriginAllowed, reportProblemHandler, sendReportArrivalMail, sendReportReceived,
+  cleanPageUrl, clientSites, readReport, redact, reportOriginAllowed, reportProblemHandler, sendReportArrivalMail, sendReportReceived,
 };
