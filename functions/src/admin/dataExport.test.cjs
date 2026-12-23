@@ -94,10 +94,10 @@ test('readRequest names a missing dataset, an unknown one, and an extra key', ()
   assert.equal(readRequest([]).ok, false);
 });
 
-test('each dataset states its tier: orders and admissions are operator only', () => {
+test('each dataset states its tier: orders, admissions and contact messages are operator only', () => {
   assert.deepEqual(
     Object.fromEntries(DATASET_NAMES.map((name) => [name, DATASETS[name].tier])),
-    { sessions: 'staff', speakers: 'staff', speakerLogistics: 'staff', organizations: 'staff', orders: 'operator', admissions: 'operator', invoices: 'staff' },
+    { sessions: 'staff', speakers: 'staff', speakerLogistics: 'staff', organizations: 'staff', orders: 'operator', admissions: 'operator', contactMessages: 'operator', feedback: 'staff', invoices: 'staff' },
   );
 });
 
@@ -116,9 +116,9 @@ test('the gate: no token, a visitor, and a GET are refused before any read', asy
   assert.equal(res.statusCode, 405);
 });
 
-test('staff are refused orders and admissions by name, and no audit row is written', async () => {
+test('staff are refused orders, admissions and contact messages by name, and no audit row is written', async () => {
   const { db, handler } = setup();
-  for (const dataset of ['orders', 'admissions']) {
+  for (const dataset of ['orders', 'admissions', 'contactMessages']) {
     const res = await run(handler, 'staff', { dataset });
     assert.equal(res.statusCode, 403);
     assert.match(res.body.error.message, new RegExp(`only an operator can export ${dataset}`));
@@ -286,6 +286,19 @@ test('speaker logistics: staff get travel, access and audio and video needs, joi
   assert.equal(ada['Audio and video needs'], 'HDMI and a lapel mic');
   assert.ok(!res.body.csv.includes('uid-ada'), 'no account id');
   assertNoSecrets(res.body.csv);
+});
+
+test('contact messages and feedback: who wrote, when and what, and nothing about their device', async () => {
+  const { db, handler } = setup();
+  const device = { ipHash: 'hash-of-an-address', userAgent: 'A browser', createdAt: T0 };
+  await db.collection('contact_messages').doc('m-1').set({ email: 'ada@example.com', topic: 'press', message: '=1+1', ...device });
+  await db.collection('feedback').doc('feedback-1').set({ email: null, category: 'bug', status: 'reviewed', message: 'The map, too small', screenshotDigests: ['digest'], ...device });
+  const files = [await run(handler, 'admin', { dataset: 'contactMessages' }), await run(handler, 'staff', { dataset: 'feedback' })];
+  assert.deepEqual(files.map((res) => res.body.filename), ['contact-messages-2026-10-01.csv', 'feedback-2026-10-01.csv']);
+  assert.deepEqual(files.flatMap((res) => asObjects(parseCsv(res.body.csv))), [
+    { 'Message ID': 'm-1', Sent: T0.toISOString(), Email: 'ada@example.com', Topic: 'Press', Message: "'=1+1" },
+    { 'Feedback ID': 'feedback-1', Sent: T0.toISOString(), Email: '', Category: 'bug', Status: 'reviewed', Message: 'The map, too small' },
+  ]);
 });
 
 test('every export writes its admin_logs row with the dataset and the count', async () => {

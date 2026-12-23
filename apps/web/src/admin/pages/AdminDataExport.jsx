@@ -3,10 +3,10 @@
 //
 // SPREADSHEETS. Each row asks exportEventData (functions/src/admin/
 // dataExport.cjs) for one CSV file and saves it with the attendee export's
-// download code. Sessions, speakers, speaker logistics, organizations, and
-// invoices are staff tier.
-// Ticket orders and admissions name purchasers and amounts, so the server
-// gives them to an operator only, and this page does not draw those rows
+// download code. Sessions, speakers, speaker logistics, organizations,
+// feedback, and invoices are staff tier.
+// Ticket orders and admissions name purchasers and amounts, and no admin page
+// shows contact messages, so the server gives those to an operator only, and this page does not draw those rows
 // for staff. It says in one sentence who can reach them instead. Attendees
 // and session pitches keep their exports on their own pages, which apply the
 // page's filter; this page links to them.
@@ -90,6 +90,20 @@ export const SPREADSHEETS = Object.freeze([
     tier: 'operator',
     noun: ['admission', 'admissions'],
     description: 'Ticket holder, ticket type, status, and check-in of every ticket.',
+  },
+  {
+    dataset: 'contactMessages',
+    label: 'Contact messages',
+    tier: 'operator',
+    noun: ['message', 'messages'],
+    description: 'Email address, topic, and text of every message from the contact form.',
+  },
+  {
+    dataset: 'feedback',
+    label: 'Feedback',
+    tier: 'staff',
+    noun: ['message', 'messages'],
+    description: 'Email address when given, category, status, and text of all feedback.',
   },
   {
     dataset: 'invoices',
@@ -266,7 +280,7 @@ export default function AdminDataExport() {
             </>
           )}
           {isOperator ? null : (
-            <p>{organization ? 'An operator exports the data package.' : 'An operator exports ticket orders, admissions, and the event data package.'}</p>
+            <p>{organization ? 'An operator exports the data package.' : 'An operator exports ticket orders, admissions, contact messages, and the event data package.'}</p>
           )}
         </div>
       </Panel>
