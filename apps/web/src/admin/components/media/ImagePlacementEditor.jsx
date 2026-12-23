@@ -2,7 +2,7 @@ import { CAPTION_ALIGNMENTS, CAPTION_MODES } from 'shared/imageCaption';
 import EventHero from '../../../components/EventHero.jsx';
 import { useEventConfig } from '../../../contexts/EventConfigContext.jsx';
 import ImageBlock from '../../../components/blocks/ImageBlock.jsx';
-import { contentFieldHelp } from '../../contentFieldHelp.js';
+import { contentFieldHint } from '../../contentFieldHints.js';
 import { SelectField } from '../formControls.jsx';
 
 const displayLabels = {
@@ -25,7 +25,7 @@ export function ImagePlacementFields({ values, onChange, errorFor }) {
     <>
       <SelectField
         label="Caption display"
-        help={contentFieldHelp('image', 'captionMode')}
+        hint={contentFieldHint('image', 'captionMode')}
         value={values.captionMode}
         options={displayChoices}
         onChange={(value) => onChange('captionMode', value)}
@@ -33,7 +33,6 @@ export function ImagePlacementFields({ values, onChange, errorFor }) {
       />
       <SelectField
         label="Caption alignment"
-        help={contentFieldHelp('image', 'captionAlign')}
         value={values.captionAlign}
         options={alignmentChoices}
         onChange={(value) => onChange('captionAlign', value)}

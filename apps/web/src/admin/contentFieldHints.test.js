@@ -1,24 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_TYPES, BLOCK_TYPE_IDS } from 'shared/blockTypes';
+import { BLOCK_TYPES } from 'shared/blockTypes';
 import * as blockTypesCjs from '../../../../functions/src/cms/blockTypes.cjs';
-import { valueFieldsOf } from './contentDoc.js';
 import {
-  FACT_HINTS,
-  SPONSOR_PACKAGE_HINTS,
+  FIELD_HINTS,
   STAT_CONTRACT_HINTS,
-  contentFieldHelp,
-} from './contentFieldHelp.js';
+  destinationNote,
+} from './contentFieldHints.js';
 
-describe('content field tooltip coverage', () => {
-  it('gives every editable field of every block type nonempty help', () => {
-    for (const type of BLOCK_TYPE_IDS) {
-      for (const field of valueFieldsOf(type)) {
-        const help = contentFieldHelp(type, field.id);
-        expect(help?.text ?? help, `${type}.${field.id}`).toEqual(expect.stringMatching(/\S/));
-      }
-    }
-  });
-
+describe('content field hints', () => {
   // The stat contract (design brief §2.1.1) is enforced on write, so the
   // editor must ask for exactly the parts the server demands: no silent
   // extra prompt, and no part the operator is never told about.
@@ -30,10 +19,15 @@ describe('content field tooltip coverage', () => {
     }
   });
 
-  it('writes a hint only for a field the block type has', () => {
-    for (const [id, hints] of [['fact', FACT_HINTS], ['sponsor_package', SPONSOR_PACKAGE_HINTS]]) {
+  it('has a hint only for a field the block type has', () => {
+    for (const [id, hints] of Object.entries(FIELD_HINTS)) {
       const fields = BLOCK_TYPES[id].fields.map((field) => field.id);
       for (const key of Object.keys(hints)) expect(fields, `${id}.${key}`).toContain(key);
     }
+  });
+
+  it('says what a destination without its scheme is saved as', () => {
+    expect(destinationNote('example.org')).toBe('Saves as https://example.org/');
+    expect(destinationNote('/travel')).toBe('');
   });
 });

@@ -90,7 +90,7 @@ export default function UploadModal({ folder, onClose, onUploaded, upload, retur
           <label htmlFor="media-upload-file" className={fieldLabelClass}>
             File
           </label>
-          <input data-help-skip="File chooser; its existing file type and size guidance describes the upload."
+          <input
             id="media-upload-file"
             type="file"
             accept={accepted.join(',')}
@@ -107,7 +107,7 @@ export default function UploadModal({ folder, onClose, onUploaded, upload, retur
           ) : null}
         </div>
 
-        <TextAreaField help="What the image shows, for someone who cannot see it. Leave blank for a purely decorative image."
+        <TextAreaField hint="What the image shows, for someone who cannot see it. Leave blank for a purely decorative image."
           label="Image description"
           value={alt}
           onChange={setAlt}
@@ -115,7 +115,7 @@ export default function UploadModal({ folder, onClose, onUploaded, upload, retur
           disabled={busy}
           
         />
-        <TextField data-help-skip="The label directly names the requested detail; no further explanation needed."
+        <TextField
           label="Title (optional)"
           value={title}
           disabled={busy}
@@ -124,7 +124,7 @@ export default function UploadModal({ folder, onClose, onUploaded, upload, retur
         />
         {showsCaption ? (
           <>
-            <TextAreaField help="The event site shows this under the image wherever it is placed, unless a placement has its own caption."
+            <TextAreaField hint="The event site shows this under the image wherever it is placed, unless a placement has its own caption."
               label="Caption (optional)"
               value={caption}
               onChange={setCaption}
@@ -132,7 +132,7 @@ export default function UploadModal({ folder, onClose, onUploaded, upload, retur
               maxLength={MAX_CAPTION_LENGTH}
               disabled={busy}
             />
-            <TextField help="Name the photographer or source. The event site shows this as a credit under the image."
+            <TextField hint="The event site shows this under the image."
               label="Credit (optional)"
               value={credit}
               onChange={setCredit}

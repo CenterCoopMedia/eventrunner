@@ -43,7 +43,7 @@ import {
   BLOCK_TYPE_IDS,
   blockTypeFor,
 } from 'shared/blockTypes';
-import { contentFieldHelp } from '../contentFieldHelp.js';
+import { contentFieldHint, destinationNote } from '../contentFieldHints.js';
 import { mapEmbedInput } from '../mapEmbedInput.js';
 import {
   blankContent,
@@ -255,14 +255,14 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
         const value = values[field.id];
         const error = errorFor(field.id);
         const hint = blockTypeId === 'map' && field.id === 'address' && features?.events === true
-          ? 'Show a street address below the map.' : contentFieldHelp(blockTypeId, field.id);
+          ? 'Shown below the map.' : contentFieldHint(blockTypeId, field.id);
         if (field.choices) {
           // The home hero sizes its own picture.
           if (fixedHero && blockTypeId === 'image') return null;
           const choices = choicesFor(blockTypeId, field, values);
           if (choices.length === 0) return null;
           return (
-            <SelectField key={field.id} label={name} help={hint} error={error}
+            <SelectField key={field.id} label={name} hint={hint} error={error}
               value={choices.includes(value) ? value : choices[0]}
               options={choices.map((choice) => choiceOption(blockTypeId, field.id, choice, secondary))}
               warning={blockTypeId === 'cta' && field.id === 'color'
@@ -273,7 +273,7 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
         if (field.type === 'boolean') {
           return (
             <div key={field.id} className="flex items-center">
-              <CheckboxField help={hint}
+              <CheckboxField hint={hint}
                 label={label}
                 checked={Boolean(value)}
                 onChange={(checked) => onChange(field.id, checked)}
@@ -284,7 +284,7 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
         if (field.type === 'richtext') {
           return (
             <div key={field.id} className="sm:col-span-2">
-              <RichTextField help={hint}
+              <RichTextField
                 label={label}
                 value={value}
                 onChange={(next) => onChange(field.id, next)}
@@ -298,7 +298,7 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
         }
         if (field.type === 'number') {
           return (
-            <TextField help={hint}
+            <TextField hint={hint}
               key={field.id}
               label={label}
               type="number"
@@ -316,7 +316,6 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
                 <TextAreaField
                   label={label}
                   hint={hint}
-                  help={hint}
                   value={value}
                   required
                   onChange={(next) => onChange(field.id, mapEmbedInput(next) || next)}
@@ -332,7 +331,7 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
             if (!fixedHero) return null;
             return (
               <div key={field.id} className="sm:col-span-2">
-                <ImagePicker help={hint} label={label} folder="cms-images" value={droppedDark ? '' : value}
+                <ImagePicker hint={hint} label={label} folder="cms-images" value={droppedDark ? '' : value}
                   onChange={(next) => onChange(field.id, next)}
                   onSelectionChange={(next) => onChange(field.id, next)}
                   error={error} />
@@ -353,7 +352,7 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
           if ((blockTypeId === 'image' && field.id === 'url') || (blockTypeId === 'banner' && field.id === 'image')) {
             return (
               <div key={field.id} className="sm:col-span-2">
-                <ImagePicker help={hint}
+                <ImagePicker hint={hint}
                   label={label}
                   folder="cms-images"
                   value={value}
@@ -369,19 +368,19 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
             );
           }
           return (
-            <TextField help={hint}
+            <TextField hint={hint}
               key={field.id}
               label={label}
               type="url"
               value={value}
               onChange={(next) => onChange(field.id, next)}
               error={error}
-              warning={linkTargetWarning(blockTypeId, field.id, value, features, pageRows)}
+              warning={linkTargetWarning(blockTypeId, field.id, value, features, pageRows) || destinationNote(value)}
             />
           );
         }
         return (
-          <TextField help={hint}
+          <TextField hint={hint}
             key={field.id}
             label={label}
             value={value}
@@ -909,7 +908,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   }
 
   const settingsPanel = (
-    <Panel help="Choose this block’s content type and whether it appears after publishing."
+    <Panel
       key="settings"
       title={isExisting ? 'Block settings' : 'Content type'}
       className="admin-content-settings"
@@ -944,7 +943,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
             />
           ) : null}
           <div className="flex items-center">
-            <CheckboxField help="Include this content on the public site after publishing."
+            <CheckboxField
               label="Visible"
               checked={content.visible}
               onChange={(checked) => setContent((current) => ({ ...current, visible: checked }))}
@@ -955,7 +954,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     </Panel>
   );
   const valuePanel = (
-    <Panel help="Write the content attendees should see in this block." key="value" title="Content" className="admin-content-value">
+    <Panel key="value" title="Content" className="admin-content-value">
       {content.blockType === 'timeline' ? (
         <p className="text-admin-sm text-admin-ink-secondary">
           This block shows published entries from <Link to="/admin/timeline" className="underline">Timeline</Link>.{' '}
@@ -1051,7 +1050,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         save({ publish: false });
       }}
     >
-      <AdminPageHeader help="Edit one block of page content. Save a draft to keep working or publish to update the site."
+      <AdminPageHeader description="Save a draft to keep working or publish to update the site."
         title={mode === 'create'
           ? 'New content block'
           : contentBlockTitle({ ...content.values, blockType: content.blockType })}

@@ -1042,7 +1042,7 @@ function PageEditor({ mode, block, onCreated }) {
       {venueMapImage && !page.systemPage && (page.sections ?? []).some((section) => section.id === VENUE_MAP_SECTION_ID) ? (
         <img key={venueMapImage.attempt} src={venueMapImage.src} onError={venueMapImage.onError} alt="" hidden />
       ) : null}
-      <AdminPageHeader help="Save a draft to keep your changes. Publish to show them on the site."
+      <AdminPageHeader description="Save a draft to keep your changes. Publish to show them on the site."
         title={mode === 'create' ? 'New page' : page.label || 'Page'}
         recentTitle={row?.current?.label}
         state={(
@@ -1240,7 +1240,7 @@ function PageEditor({ mode, block, onCreated }) {
                       )}
                     </div>
                     <div className="admin-section-fields">
-                      <TextField help="Visitors see this as the section heading unless you hide it in Section settings."
+                      <TextField hint="Visitors see this as the section heading unless you hide it in Section settings."
                         label="Section name"
                         value={section.label}
                         onChange={(value) => updateSection(sectionIndex, { label: value })}
@@ -1280,7 +1280,7 @@ function PageEditor({ mode, block, onCreated }) {
                     </div>
                     <div id={`admin-page-outline-settings-${key}`} hidden={!settingsOpen} className="admin-page-outline__settings">
                       <div className="admin-section-fields">
-                        <TextField help="Limit how many content blocks staff can add to this section."
+                        <TextField
                           label="Most blocks in this section"
                           type="number"
                           min="1"
@@ -1293,7 +1293,7 @@ function PageEditor({ mode, block, onCreated }) {
                           error={errorFor(`${at}.maxBlocks`)}
                         />
                         <div className="flex items-center">
-                          <CheckboxField help="Allow staff to change the order of content blocks in this section."
+                          <CheckboxField
                             label="Staff can reorder its blocks"
                             checked={section.reorderable}
                             onChange={(checked) =>
@@ -1302,14 +1302,14 @@ function PageEditor({ mode, block, onCreated }) {
                           />
                         </div>
                         <div className="flex items-center">
-                          <CheckboxField help="Turn this off to keep the section saved and editable here but leave it off the site. Visitors get none of it. The change goes live when you publish the page."
+                          <CheckboxField hint="Off keeps the section here but takes it off the site when you publish the page."
                             label="Show this section on the site"
                             checked={section.visible !== false}
                             onChange={(checked) => updateSection(sectionIndex, { visible: checked })}
                           />
                         </div>
                         <div className="flex items-center">
-                          <CheckboxField help="The label stays for screen readers and in this editor."
+                          <CheckboxField hint="The label stays for screen readers and in this editor."
                             label="Hide the section name on the site"
                             checked={section.hideLabel}
                             onChange={(checked) => updateSection(sectionIndex, { hideLabel: checked })}
@@ -1319,7 +1319,7 @@ function PageEditor({ mode, block, onCreated }) {
                             there is nothing for a section to sit above or below
                             — the control only exists on a system page. */}
                         {isSystemPage ? (
-                          <SelectField help="Show this section before or after the main content."
+                          <SelectField
                             label="Place on the page"
                             value={slotValue(section.slot)}
                             options={SLOT_CHOICES}
@@ -1329,7 +1329,7 @@ function PageEditor({ mode, block, onCreated }) {
                           />
                         ) : null}
                         <div className="sm:col-span-2">
-                          <TextAreaField help="Guidance for whoever fills this section in."
+                          <TextAreaField hint="For the people who fill this section in. Visitors do not see it."
                             label="Guidance for staff"
                             value={section.description}
                             onChange={(value) =>
@@ -1389,9 +1389,9 @@ function PageEditor({ mode, block, onCreated }) {
         </h2>
         <div id="admin-page-settings-content" hidden={!pageSettingsOpen} className="admin-page-settings__content">
           <div className="admin-page-basics">
-          <Panel help="How the page is identified and linked." title="Page" description="How the page is identified and linked." className="admin-page-identity">
+          <Panel title="Page" description="How the page is identified and linked." className="admin-page-identity">
             <div className="admin-page-fields">
-              <TextField help="Shown in the header navigation and the footer page list. Keep it short — every page shares one row."
+              <TextField hint="Shown in the header navigation and the footer page list. Keep it short — every page shares one row."
                 label="Navigation label"
                 value={page.label}
                 onChange={(value) => update({ label: value })}
@@ -1420,7 +1420,7 @@ function PageEditor({ mode, block, onCreated }) {
                   <p className={`${fieldHintClass} admin-field__hint`}>This built-in page sets its own heading.</p>
                 </div>
               ) : (
-                <TextField help="Set the heading at the top of this page when it differs from the navigation label. Leave blank to use the navigation label."
+                <TextField hint="Leave blank to use the navigation label."
                   label="Page heading"
                   value={page.title}
                   onChange={(value) => update({ title: value })}
@@ -1441,13 +1441,12 @@ function PageEditor({ mode, block, onCreated }) {
                 error={pathError}
                 errorRole={addressOnlyError ? 'alert' : undefined}
                 readOnly={isSystemPage}
-                help={pathHelp}
                 hint={pathHelp}
               />
               <ContentTranslations kind="page" record={page} onChange={(translations) => update({ translations })}
                 labels={{ label: 'navigation label', title: 'page heading' }} errorFor={errorFor} />
               <div className="flex flex-col justify-center gap-xs">
-                <CheckboxField help="Include this content on the public site after publishing."
+                <CheckboxField
                   label="Visible"
                   checked={page.visible}
                   onChange={(checked) => update({ visible: checked })}
@@ -1462,7 +1461,7 @@ function PageEditor({ mode, block, onCreated }) {
             </div>
           </Panel>
 
-          <Panel help="Choose the page’s starting layout and adjust its presentation."
+          <Panel
             title="Page template"
             className="admin-page-template"
             description={
@@ -1471,7 +1470,7 @@ function PageEditor({ mode, block, onCreated }) {
                 : 'What kind of page this is.'
             }
           >
-            <SelectField help="Choose a prepared page layout. Review how it changes the page before saving."
+            <SelectField
               label="Template"
               value={page.template ?? CUSTOM_TEMPLATE}
               options={[
@@ -1515,7 +1514,7 @@ function PageEditor({ mode, block, onCreated }) {
                 </p>
                 <div className="grid gap-sm sm:grid-cols-2">
                   {EDITABLE_LAYOUT_KEYS.map((key) => (
-                    <SelectField help="Choose how this part of the page is arranged. Leave the default to follow the page template."
+                    <SelectField
                       key={key}
                       label={LAYOUT_LABELS[key]}
                       value={page.layout?.[key] ?? PAGE_LAYOUT_DEFAULTS[key]}
@@ -1532,7 +1531,7 @@ function PageEditor({ mode, block, onCreated }) {
                   ))}
                 </div>
                 <div className="mt-sm border-admin-rule-hairline border-t-admin-hairline pt-sm">
-                  <SelectField help="The site sets this once for every page, on the Branding tab. Change it here only for a page that genuinely needs to differ — the template above is unaffected either way."
+                  <SelectField hint="The site sets this for every page, on the Branding tab. Change it only for a page that must differ."
                     label="Navigation on this page"
                     value={page.layout?.navPlacement ?? SITE_NAV_PLACEMENT}
                     options={[
@@ -1570,12 +1569,12 @@ function PageEditor({ mode, block, onCreated }) {
               it lists config/event's days, so its words are edited in Event
               settings. Only whether it shows is the page's (issue #1574). */}
           {page.id === 'home' ? (
-            <Panel help="The dates beside the key facts on the home page come from the event days in Event settings."
+            <Panel
               title="Dates"
               description="The home page lists each event day, with its date and hours, beside the key facts."
               actions={<Link to="/admin/settings" className={linkButtonClass}>Edit event days</Link>}
             >
-              <CheckboxField help="Turn this off to take the dates off the home page. The event days, the schedule and the date under the event name stay. The change goes live when you publish the page."
+              <CheckboxField hint="Off takes only the dates off the home page. The change goes live when you publish the page."
                 label="Show the dates on the home page"
                 checked={page.hideDates !== true}
                 onChange={(checked) => update({ hideDates: !checked })}
@@ -1583,11 +1582,11 @@ function PageEditor({ mode, block, onCreated }) {
             </Panel>
           ) : null}
           {page.id === 'home' ? (
-            <Panel help="The sessions come from the published schedule. You enter nothing here."
+            <Panel
               title="On now and next"
-              description="While the event runs, the home page can list the sessions that are on now and the ones that start next."
+              description="While the event runs, the home page can list the sessions that are on now and the ones that start next. They come from the published schedule."
             >
-              <CheckboxField help="This shows only while the event runs, while the schedule is public and sessions are left that day. Cancelled sessions are not listed. The light version of the site shows it too. The change goes live when you publish the page."
+              <CheckboxField hint="Shows only while the schedule is public and sessions are left that day. The light version of the site shows it too. The change goes live when you publish the page."
                 label="Show what is on now and next"
                 checked={page.showNow === true}
                 onChange={(checked) => update({ showNow: checked })}

@@ -18,7 +18,7 @@ const recoveryCopy = {
     loadError: 'The blocks not on any page did not load. Trying again…',
     behind: 'The blocks not on any page have not caught up with your change yet. Trying again…',
     open: 'Move to section…', destination: 'Destination section', choose: 'Choose a section',
-    help: 'Only sections with room for this block are listed.',
+    hint: 'Only sections with room for this block are listed.',
     noRoom: 'Add a section with room for this block type.',
     draftOnly: 'You can move this block here as a draft.',
     savedEdits: 'Publishing now moves the published version. Its saved changes stay in a draft.',
@@ -35,7 +35,7 @@ const recoveryCopy = {
     loadError: 'No se cargaron los bloques sin página asignada. Lo intentamos de nuevo…',
     behind: 'Los bloques sin página asignada todavía no muestran tu cambio. Lo intentamos de nuevo…',
     open: 'Mover a una sección…', destination: 'Sección de destino', choose: 'Elige una sección',
-    help: 'Solo se muestran las secciones con espacio para este bloque.',
+    hint: 'Solo se muestran las secciones con espacio para este bloque.',
     noRoom: 'Añade una sección con espacio para este tipo de bloque.',
     draftOnly: 'Puedes mover este bloque aquí como borrador.',
     savedEdits: 'Si publicas ahora, se mueve la versión publicada. Los cambios guardados quedan en un borrador.',
@@ -120,7 +120,7 @@ function RecoveryRow({ row, destinations, copy, onMoved }) {
       <div id={formId} hidden={!open}>
         {open && (destinations.length ? (
           <form onSubmit={move} className="flex flex-col items-start gap-xs">
-            <SelectField label={copy.destination} help={copy.help}
+            <SelectField label={copy.destination} hint={copy.hint}
               value={destination} onChange={setDestination} disabled={busy}
               options={[{ value: '', label: copy.choose }, ...destinations]} />
             {target && !target.canPublish ? (

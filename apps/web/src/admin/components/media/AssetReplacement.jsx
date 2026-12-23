@@ -143,9 +143,9 @@ export default function AssetReplacement({ asset, scanUsage, replace, renderPick
             </p>
           ) : null}
           <CheckboxField label="Keep the current description" checked={keepDescription} onChange={setKeepDescription}
-            help="Keep the alt text, caption, and credit at each place. Clear the checkbox to use the replacement image’s description." disabled={busy || confirmed} />
+            hint="Keeps the alt text, caption and credit at each place. Clear it to use the replacement image’s description." disabled={busy || confirmed} />
           <CheckboxField label="Also delete the original file" checked={deleteOriginal} onChange={setDeleteOriginal}
-            help="The original stays in the library if this is unchecked or if it is still in use." disabled={busy || confirmed} />
+            hint="An original that is still in use stays in the library." disabled={busy || confirmed} />
         </>
       ) : null}
       {result?.changed?.length > 0 ? (

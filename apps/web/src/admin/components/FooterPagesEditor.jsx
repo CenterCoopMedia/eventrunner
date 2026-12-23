@@ -110,15 +110,14 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
     <Panel title="Footer pages">
       <div className="flex flex-col gap-sm">
         <TextField label="Group heading" value={group.heading ?? ''} placeholder="Site pages"
-          help="Leave blank to use Site pages."
+          hint="Leave blank to use Site pages."
           disabled={locked} onChange={(heading) => change({ heading })} />
         <CheckboxField label="Choose which pages appear" checked={selected !== null} disabled={locked}
-          help="With this off, the footer follows the order of your public pages."
+          hint="With this off, the footer follows the order of your public pages."
           onChange={(checked) => change({ pageIds: checked ? picks.map(({ id }) => id) : null })} />
         {selected ? (
           <>
             <SelectField label="Add a page" value="" disabled={locked}
-              help="Choose a published page to add at the end of the list."
               options={[{ value: '', label: 'Select a page' }, ...picks
                 .filter(({ id }) => !selected.includes(id))
                 .map(({ id, item }) => ({ value: id, label: item.label }))]}
