@@ -286,14 +286,15 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
     }
   }
 
-  async function send(message, { reportPreviousFailure = false } = {}) {
+  /** `onReadOnlySite`: only for the notice before a deletion, which a closed site still owes its Owners. */
+  async function send(message, { reportPreviousFailure = false, onReadOnlySite = false } = {}) {
     // The final boundary protects every mail caller, including delayed
     // triggers. Refusal must not itself create claims or audit records.
     const policy = await checkDemoWrites({ db });
     // Preserve retryable background-trigger semantics for a transient read
     // failure, rather than acknowledging mail that never reached a provider.
     throwIfDemoPolicyUnavailable(policy);
-    if (!policy.ok) {
+    if (!policy.ok && !(onReadOnlySite && policy.code === 'read-only-demo')) {
       return { providerMessageId: null, status: 'failed', error: policy.code, retries: 0 };
     }
 

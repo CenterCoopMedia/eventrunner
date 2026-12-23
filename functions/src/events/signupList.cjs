@@ -4,14 +4,15 @@
  * The people signed up for one small event, for staff.
  *
  *   getEventSignups     POST { eventId } → { signups, cannotEmail, deletedAt,
- *                       deletedPeople }, oldest first, with the ones who
- *                       cancelled. The last two say when the site deleted
- *                       the sign-ups of an old event, and how many people
- *                       held a place (maintenance/signupRetention.cjs), or
- *                       null. Each sign-up has a `notice` when its person
- *                       did not get the last email about the event
- *                       (notices.cjs), and `cannotEmail` says that this site
- *                       cannot send any.
+ *                       deletedPeople, waiting }, oldest first, with the
+ *                       ones who cancelled. deletedAt and deletedPeople say
+ *                       when the site deleted the sign-ups of an old event,
+ *                       and how many people held a place, or null. waiting
+ *                       says why a deletion that is due waits, or null
+ *                       (maintenance/signupRetention.cjs). Each sign-up has
+ *                       a `notice` when its person did not get the last
+ *                       email about the event (notices.cjs), and
+ *                       `cannotEmail` says that this site cannot send any.
  *   exportEventSignups  POST { eventId } → { filename, csv, rowCount }.
  *   deleteEventSignup   POST { eventId, signupId } → { ok }: remove one
  *                       person's name and address, for a person who asks.
@@ -45,7 +46,7 @@ const { SIGNUPS, TOTALS } = require('./signup.cjs');
 const { EVENT_PRIVATE } = require('./meeting.cjs');
 const { eventEmailProblem } = require('./eventEmail.cjs');
 const { noticeStatus, resendNotice } = require('./notices.cjs');
-const { NOTICES } = require('../maintenance/signupRetention.cjs');
+const { NOTICES, readWaiting } = require('../maintenance/signupRetention.cjs');
 
 const ADMIN_LOGS = 'admin_logs';
 const FIELDS = ['name', 'email', 'status', 'registeredAt', 'cancelledAt', 'told', 'missed'];
@@ -99,12 +100,17 @@ function staffHandler({ db, auth, getConfig, log = console }, failed, run) {
 function createGetEventSignupsHandler({ now = Date.now, ...deps }) {
   const { db, getConfig } = deps;
   return staffHandler(deps, 'The sign-ups could not be read. Try again.', async ({ res, eventId }) => {
-    const [record, eventSnap, meetingSnap] = await Promise.all([NOTICES, SMALL_EVENTS_COLLECTION, EVENT_PRIVATE].map((name) => db.collection(name).doc(eventId).get()));
+    const [config, record, eventSnap, meetingSnap] = await Promise.all([
+      getConfig(), ...[NOTICES, SMALL_EVENTS_COLLECTION, EVENT_PRIVATE].map((name) => db.collection(name).doc(eventId).get()),
+    ]);
     const [event, meeting] = [eventSnap.data() ?? null, meetingSnap.data() ?? null];
-    const signups = await readSignups(db, eventId, (signup) => event && noticeStatus(signup, event, meeting, now()));
-    const cannotEmail = Date.parse(event?.endsAt) > now() && eventEmailProblem(await getConfig()) !== null;
+    const [signups, waiting] = await Promise.all([
+      readSignups(db, eventId, (signup) => event && noticeStatus(signup, event, meeting, now())),
+      readWaiting({ db, eventId, bootstrap: config?.bootstrap }),
+    ]);
+    const cannotEmail = Date.parse(event?.endsAt) > now() && eventEmailProblem(config) !== null;
     const { deletedAt = null, people = null } = record.data() ?? {};
-    return res.status(200).json({ signups, cannotEmail, deletedAt, deletedPeople: deletedAt ? people : null });
+    return res.status(200).json({ signups, cannotEmail, deletedAt, deletedPeople: deletedAt ? people : null, waiting: signups.length > 0 ? waiting : null });
   });
 }
 

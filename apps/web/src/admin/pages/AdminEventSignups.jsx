@@ -17,7 +17,7 @@ import { ActionFeedback } from '../components/ActionFeedback.jsx';
 import SendAgain from '../components/SendAgain.jsx';
 import RecordList from '../components/RecordList.jsx';
 import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
-import { DestructiveConfirm, Notice, secondaryButtonClass } from '../components/formControls.jsx';
+import { DestructiveConfirm, Notice, linkButtonClass, secondaryButtonClass } from '../components/formControls.jsx';
 
 const holdsPlace = (signup) => signup.status === 'registered';
 
@@ -45,6 +45,13 @@ function NoticeStatus({ notice }) {
   return <StatusBadge tone={tone}>{words(ABOUT[notice.about])}</StatusBadge>;
 }
 
+/** Why the names are still here after the site should have deleted them. */
+function waitingWords({ since, owners }, day) {
+  const why = owners.length === 0 ? 'The site has no Owner it can email.'
+    : `The email about it did not reach ${owners.join(' and ')}.`;
+  return `The deletion of this list has waited since ${day.format(new Date(since))}. ${why} The site tries again each day and deletes nothing until every Owner has the email. Remove an Owner whose address no longer works. `;
+}
+
 /** Each event has its own page state, so a row never acts under another event's address. */
 export default function AdminEventSignups() {
   const { eventId } = useParams();
@@ -61,6 +68,7 @@ function EventSignups({ eventId }) {
   const [signups, setSignups] = useState(null);
   const [cannotEmail, setCannotEmail] = useState(false);
   const [deleted, setDeleted] = useState(null);
+  const [waiting, setWaiting] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -73,6 +81,7 @@ function EventSignups({ eventId }) {
       setSignups(answer.signups);
       setCannotEmail(answer.cannotEmail === true);
       setDeleted(answer.deletedAt ? { at: answer.deletedAt, people: answer.deletedPeople } : null);
+      setWaiting(answer.waiting ?? null);
       setLoadError(null);
     } catch (err) {
       setLoadError(describeError(err).message);
@@ -153,9 +162,10 @@ function EventSignups({ eventId }) {
           <button type="button" className={secondaryButtonClass} onClick={load}>Try again</button>
         </Notice>
       ) : !loaded ? <AdminLoadingState recover label="Loading sign-ups…" rows={4} /> : deleted && signups.length === 0 ? (
-        <AdminEmptyState title="These sign-ups were deleted" description={`The site deletes the names and email addresses some time after an event ends. It deleted these on ${day.format(new Date(deleted.at))}. ${deleted.people === 1 ? '1 person' : `${deleted.people} people`} had a place.`} />
+        <AdminEmptyState title="These sign-ups were deleted" description={`The site deletes the names and email addresses 365 days after an event ends. It deleted these on ${day.format(new Date(deleted.at))}. ${deleted.people === 1 ? '1 person' : `${deleted.people} people`} had a place.`} />
       ) : (
         <>
+          {waiting ? <Notice tone="caution" message={waitingWords(waiting, day)}><Link to="/admin/access" className={linkButtonClass}>Open Access</Link></Notice> : null}
           <h2 className="font-admin-ui text-admin-lg font-bold text-admin-ink wrap-anywhere">
             {event?.title?.trim() || 'This event'}: {count.toLocaleString('en-US')}{event?.capacity ? ` of ${event.capacity.toLocaleString('en-US')} places taken` : ' signed up'}
           </h2>
