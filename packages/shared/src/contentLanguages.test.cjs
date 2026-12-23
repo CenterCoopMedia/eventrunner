@@ -89,3 +89,30 @@ test('rich text, session descriptions and section names retain their whole-unit 
   const section = { id: 'intro', label: 'Introduction', translations: { es: { label: 'Introducción' } } };
   assert.equal(resolveContentVariant(section, 'section', 'es', BILINGUAL).value.id, 'intro');
 });
+
+test('a small event resolves each text field on its own, and never shows a blank field (issue 2440)', () => {
+  const { resolveEventText, publicRouteUrls } = require('./contentLanguages.cjs');
+  const bilingual = { contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  const record = {
+    title: 'Budget clinic', subtitle: 'Bring a page of your own budget.', eventType: 'Workshop', description: '<p>We read budgets together.</p>',
+    translations: { es: { title: 'Taller de presupuestos', subtitle: '', eventType: 'Taller', description: '<p></p>' } },
+  };
+  const spanish = resolveEventText(record, 'es', bilingual);
+  assert.deepEqual(
+    ['title', 'subtitle', 'eventType', 'description'].map((field) => [spanish.value[field], spanish.languages[field]]),
+    [['Taller de presupuestos', 'es'], ['Bring a page of your own budget.', 'en'], ['Taller', 'es'], ['<p>We read budgets together.</p>', 'en']],
+  );
+  assert.equal(spanish.language, 'en');
+  // English readers, and sites without Spanish, get the English text.
+  assert.equal(resolveEventText(record, 'en', bilingual).value.title, 'Budget clinic');
+  assert.equal(resolveEventText(record, 'es', {}).value.title, 'Budget clinic');
+  const complete = { ...record, translations: { es: { title: 'Taller', subtitle: 'Trae una página.', eventType: 'Taller', description: '<p>Leemos.</p>' } } };
+  assert.equal(resolveEventText(complete, 'es', bilingual).language, 'es');
+  // Only es, only the four fields, only text.
+  assert.deepEqual(collectionVariantErrors({ translations: { es: { venueName: 'x', title: 3 }, fr: {} } }, 'cmsEvents'), [
+    'translations.es.venueName: not a translatable field', 'translations.es.title: must be a string', 'translations.fr: only es is stored here; source fields are en',
+  ]);
+  // A Spanish address is listed once the title reads in Spanish.
+  assert.deepEqual(Object.keys(publicRouteUrls('/events/budget-clinic', record, 'event', bilingual)), ['en', 'es']);
+  assert.deepEqual(Object.keys(publicRouteUrls('/events/budget-clinic', { title: 'Budget clinic' }, 'event', bilingual)), ['en']);
+});

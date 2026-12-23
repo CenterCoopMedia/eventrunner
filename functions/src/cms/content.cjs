@@ -458,6 +458,13 @@ function checkSmallEventFields({ collection, fields }) {
     const html = sanitizeRichTextHtml(clean.description);
     clean.description = hasRichTextContent(html) ? html : null;
   }
+  // The Spanish description is rich text too, and is cleaned the same way.
+  const spanish = clean.translations?.es;
+  if (spanish && typeof spanish === 'object' && !Array.isArray(spanish) && typeof spanish.description === 'string') {
+    const html = sanitizeRichTextHtml(spanish.description);
+    const { description: _dropped, ...rest } = spanish;
+    clean.translations = { ...clean.translations, es: hasRichTextContent(html) ? { ...rest, description: html } : rest };
+  }
   const verdict = validateSmallEventFields(clean);
   if (!verdict.ok) return { ok: false, message: verdict.errors.join('; ') };
   return verdict;

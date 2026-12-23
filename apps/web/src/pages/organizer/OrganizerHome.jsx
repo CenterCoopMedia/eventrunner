@@ -8,20 +8,23 @@ import AssetImage from '../../components/media/AssetImage.jsx';
 import EventLink from '../../components/organizer/EventLink.jsx';
 import EventRows from '../../components/organizer/EventRows.jsx';
 import Flagship from '../../components/organizer/Flagship.jsx';
+import { useEventText } from '../../components/organizer/useEventText.js';
 import EventEmails from './EventEmails.jsx';
 
 const PAST_ON_HOME = 6;
 
-function PastCard({ event }) {
+function PastCard({ event: saved }) {
   const { language } = usePublicLanguage();
+  const { value, lang } = useEventText()(saved);
+  const event = { ...saved, ...value };
   const days = eventDays(event, language);
   return (
     <li>
       {event.image
         ? <AssetImage path={event.image} decorative className="organizer-cards__picture" sizes="(min-width: 64rem) 25rem, (min-width: 40rem) 46vw, 92vw" />
         : null}
-      <h3><EventLink event={event}>{event.title}</EventLink></h3>
-      <p className="organizer-quiet">{[event.eventType, days].filter(Boolean).join(', ')}</p>
+      <h3 lang={lang('title')}><EventLink event={event}>{event.title}</EventLink></h3>
+      <p className="organizer-quiet">{event.eventType ? <><span lang={lang('eventType')}>{event.eventType}</span>{days ? ', ' : ''}</> : null}{days}</p>
     </li>
   );
 }

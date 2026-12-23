@@ -341,7 +341,8 @@ function buildSmallEventRoutes({ events = [], features }) {
   return [
     { id: 'organizer', path: '/' },
     { id: 'events', path: EVENTS_PATH },
-    ...pages.map(({ id }) => ({ id, path: `${EVENTS_PATH}/${id}` })),
+    // An event whose title reads in Spanish lists its Spanish address too.
+    ...pages.map((event) => ({ id: event.id, path: `${EVENTS_PATH}/${event.id}`, kind: 'event', doc: event })),
   ];
 }
 

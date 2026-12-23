@@ -300,7 +300,7 @@ const {
 const { metaExcerpt: excerpt, eventMetaDescription } = require('shared/pageMetadata');
 const { homepageMetadata } = require('shared/homepageMetadata');
 const {
-  contentLanguages, resolveContentVariant, selectContentLanguage, publicRouteUrls, publishedSpanishSections,
+  contentLanguages, resolveContentVariant, resolveEventText, selectContentLanguage, publicRouteUrls, publishedSpanishSections,
 } = require('shared/contentLanguages');
 const { withContentLanguage } = require('shared/languageUrls');
 const { isValidDocId } = require('../cms/store.cjs');
@@ -1301,7 +1301,7 @@ function resolveRouteMeta({
     ? `/sponsors/${encodeURIComponent(path.slice('/sponsors/'.length))}`
     : path;
   if (SMALL_EVENT_KINDS.has(subject.kind)) {
-    // The address the sitemap lists: an event has no Spanish version of its own.
+    // The address the sitemap lists for the front page and the event list.
     const urlOf = (route) => joinEventPath(publicBase, publicRouteUrls(route, subject.doc, subject.kind, event).en);
     const url = urlOf(path);
     const bucket = config?.tierA?.storageBucket || null;
@@ -1318,13 +1318,21 @@ function resolveRouteMeta({
         jsonLd: organizer && { '@context': 'https://schema.org', ...organizer },
       };
     }
+    // An event whose title reads in Spanish has a Spanish address of its own.
+    const urls = publicRouteUrls(path, subject.doc, 'event', event);
+    const language = urls[selectedLanguage] ? selectedLanguage : 'en';
+    const { value: shown } = resolveEventText(subject.doc, language, event);
+    const pageUrl = joinEventPath(publicBase, urls[language] ?? urls.en);
     const own = resolveCardImage({ config, publicBase, own: subject.doc.image });
     return {
       ...route,
-      title: titled(subject.doc.title, site),
-      description: smallEventDescription(subject.doc) || eventDescription,
+      language,
+      url: pageUrl,
+      alternates: urls.es ? Object.entries(urls).map(([locale, href]) => ({ locale, href: joinEventPath(publicBase, href) })) : [],
+      title: titled(shown.title, site),
+      description: smallEventDescription(shown) || eventDescription,
       image: own,
-      jsonLd: buildSmallEventJsonLd({ event: subject.doc, url, imageUrl: own?.url, organizer, logoUrl: (path) => brandingObjectUrl(path, { publicBase, bucket }) }),
+      jsonLd: buildSmallEventJsonLd({ event: shown, url: pageUrl, imageUrl: own?.url, organizer, logoUrl: (path) => brandingObjectUrl(path, { publicBase, bucket }) }),
     };
   }
   const home = path === '/' ? homepageMetadata(event, homeBlocks) : null;

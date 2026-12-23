@@ -1,4 +1,4 @@
-import { resolveContentVariant, richVariantFields, variantFields } from 'shared/contentLanguages';
+import { resolveContentVariant, resolveEventText, richVariantFields, variantFields } from 'shared/contentLanguages';
 import EditorDisclosure from './EditorDisclosure.jsx';
 import { TextAreaField, TextField, secondaryButtonClass } from './formControls.jsx';
 import RichTextField from './RichTextField.jsx';
@@ -13,15 +13,21 @@ export default function ContentTranslations({ kind, record, onChange, onNormaliz
   const fields = variantFields(kind, record);
   if (!fields.length) return null;
   const spanish = record.translations?.es ?? {};
-  const rich = kind === 'block' ? richVariantFields(record) : [];
-  const complete = resolveContentVariant(record, kind, 'es', BILINGUAL).language === 'es';
+  const rich = kind === 'block' ? richVariantFields(record) : kind === 'event' ? ['description'] : [];
+  // A small event falls back one field at a time; other content as a whole item.
+  const complete = kind === 'event'
+    ? resolveEventText(record, 'es', BILINGUAL).language === 'es'
+    : resolveContentVariant(record, kind, 'es', BILINGUAL).language === 'es';
+  const fallback = kind === 'event'
+    ? 'A Spanish field left empty shows the English text.'
+    : 'Until every source field is translated, this whole item falls back to English.';
   const change = (field, value) => onChange({ es: { ...spanish, [field]: value } });
   return (
     <EditorDisclosure title="Spanish translation" className="sm:col-span-2" help="Save and publish the English source and Spanish translation together."
       reveal={fields.some((field) => errorFor?.(`translations.es.${field}`))}>
       <p className="text-admin-sm text-admin-ink-secondary">
         Save both languages as one draft. Publishing approves both together. English stays in the main fields.
-        {' '}{complete ? 'This translation is complete.' : 'Until every source field is translated, this whole item falls back to English.'}
+        {' '}{complete ? 'This translation is complete.' : fallback}
       </p>
       <div className="flex flex-col gap-sm">
         {fields.map((field) => {

@@ -389,6 +389,16 @@ test('a site whose default language is Spanish sends the Spanish email', async (
   assert.match(site.sent[0].text, /Cuándo: jueves, 14 de enero de 2027/);
 });
 
+test('a Spanish email names the event in Spanish, and keeps an English field that has no Spanish words', async () => {
+  const site = setup({
+    event: { translations: { es: { title: 'Registros y respuestas' } } },
+    siteConfig: config({ contentLanguages: { default: 'en', available: ['en', 'es'] } }),
+  });
+  await site.signUp({ language: 'es' });
+  assert.equal(site.sent[0].subject, 'Tienes tu lugar: Registros y respuestas');
+  assert.match(site.sent[0].logSubject, /Records, requests & replies$/);
+});
+
 test('every email uses the language of the first sign-up page, and a repeat by anybody does not change it', async () => {
   for (const [first, other, subject] of [['es', 'en', /^Tienes tu lugar: /], ['en', 'es', /^You are signed up: /]]) {
     const site = setup({ event: { capacity: 2 }, siteConfig: config({ contentLanguages: { default: other, available: ['en', 'es'] } }) });

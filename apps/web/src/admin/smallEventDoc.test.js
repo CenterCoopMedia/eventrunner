@@ -60,3 +60,13 @@ it('lists the events ahead, then undated ones, then past ones latest first', () 
   expect(rows.map((row) => row.id)).toEqual(['late', 'soon', 'idea', 'recent', 'old']);
   expect(rows[0].state.id).toBe('dirty');
 });
+
+describe('small event Spanish text', () => {
+  it('keeps the Spanish fields on the form and sends only those with words', () => {
+    const form = smallEventForm({ title: 'Budget clinic', translations: { es: { title: 'Taller', subtitle: 'Trae una página.' } } });
+    expect(form.translations).toEqual({ es: { title: 'Taller', subtitle: 'Trae una página.' } });
+    const sent = smallEventFields({ ...form, translations: { es: { title: 'Taller', subtitle: '  ', eventType: '' } } });
+    expect(sent.translations).toEqual({ es: { title: 'Taller' } });
+    expect(smallEventFields(smallEventForm({ title: 'Budget clinic' })).translations).toEqual({ es: {} });
+  });
+});

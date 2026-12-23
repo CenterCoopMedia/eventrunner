@@ -2387,6 +2387,23 @@ test('routeMeta: an event page claims the address the sitemap lists on a site wh
   }
 });
 
+test('routeMeta: a small event with a Spanish title has a Spanish card and both addresses', async () => {
+  const event = { ...SITE_EVENT, contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  const spanish = { ...SMALL_EVENT, translations: { es: { title: 'Solicitudes de registros' } } };
+  const handler = routeHandler({ ...EVENTS_ON, event }, { ...SITE_DOCS, 'config/organizer': ORGANIZER, 'cmsEvents/records': spanish });
+  const res = fakeRes();
+  await handler({ method: 'GET', path: '/events/records', query: { lang: 'es' }, url: '/events/records?lang=es', originalUrl: '/events/records?lang=es' }, res);
+  assert.match(res.sent, /<html lang="es"/);
+  assert.ok(res.sent.includes('<title>Solicitudes de registros · Example Press Club</title>'));
+  // The summary has no Spanish words, so the English one stays.
+  assert.ok(res.sent.includes('<meta name="description" content="Bring one, please. Q&amp;A after.">'));
+  assert.match(res.sent, /<link rel="canonical" href="[^"]+\/events\/records\?lang=es">/);
+  assert.match(res.sent, /hreflang="en" href="[^"]+\/events\/records\?lang=en"/);
+  assert.equal(jsonLdOf(res).name, 'Solicitudes de registros');
+  const plain = await getRoute(handler, '/events/records');
+  assert.ok(plain.sent.includes('<title>Records requests · Example Press Club</title>'));
+});
+
 test('routeMeta: hidden, external and unknown events have no page to index', async () => {
   const docs = {
     ...SITE_DOCS,

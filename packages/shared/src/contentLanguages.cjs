@@ -13,6 +13,8 @@ const BLOCK_FIELDS = Object.freeze({
   quote: ['text'], list_item: ['text'], faq_item: ['question', 'answer'],
   link_group: ['label'], latest_updates: ['label'], sponsor_package: ['benefits'],
 });
+// A small event's text (cmsEvents). Each field falls back on its own (#2440).
+const EVENT_FIELDS = Object.freeze(['title', 'subtitle', 'eventType', 'description']);
 const RICH_FIELDS = Object.freeze({ richtext: ['value'], faq_item: ['answer'], sponsor_package: ['benefits'] });
 
 function plainObject(value) {
@@ -24,6 +26,7 @@ function variantFields(kind, record = {}) {
   if (kind === 'page') return record?.systemPage === true ? ['label'] : ['label', 'title'];
   if (kind === 'section') return ['label', 'description'];
   if (kind === 'session') return ['title', 'description'];
+  if (kind === 'event') return [...EVENT_FIELDS];
   if (kind === 'block') return Object.hasOwn(BLOCK_FIELDS, record?.blockType) ? BLOCK_FIELDS[record.blockType] : [];
   return [];
 }
@@ -82,8 +85,8 @@ function variantErrors(record, kind, prefix = 'translations') {
 }
 
 function collectionVariantErrors(record, collection) {
-  const kind = { cmsPages: 'page', cmsContent: 'block', cmsSchedule: 'session' }[collection];
-  if (!['page', 'block', 'session'].includes(kind) && record && Object.hasOwn(record, 'translations')) {
+  const kind = { cmsPages: 'page', cmsContent: 'block', cmsSchedule: 'session', cmsEvents: 'event' }[collection];
+  if (!['page', 'block', 'session', 'event'].includes(kind) && record && Object.hasOwn(record, 'translations')) {
     return ['translations: not supported for this collection'];
   }
   const errors = variantErrors(record, kind);
@@ -114,13 +117,45 @@ function resolveContentVariant(record, kind, requestedLanguage, event = {}) {
   return { value, language: spanish ? 'es' : 'en', requestedLanguage: requested, fallback: requested !== (spanish ? 'es' : 'en') };
 }
 
+/**
+ * A small event's text for a reader of `requestedLanguage`, one field at a
+ * time: a Spanish field with text replaces its English field, and an empty
+ * one leaves the English text, so no field is ever blank. `languages` names
+ * the language of each field, for its lang mark. `language` is 'es' only when
+ * every filled English field has its Spanish.
+ *
+ * @returns {{ value: object, languages: Record<string, 'en'|'es'>, language: 'en'|'es' }}
+ */
+function resolveEventText(record, requestedLanguage, event = {}) {
+  const config = contentLanguages(event);
+  const requested = requestedLanguage ?? config.default;
+  const filled = (field, value) => typeof value === 'string'
+    && (field === 'description' ? hasRichTextContent(value) : value.trim().length > 0);
+  const variant = record?.translations?.es;
+  const spanishOn = requested === 'es' && config.available.includes('es')
+    && variantErrors(record, 'event').length === 0 && plainObject(variant);
+  const value = { ...(record ?? {}) };
+  const languages = {};
+  for (const field of EVENT_FIELDS) {
+    const spanish = spanishOn && filled(field, variant[field]);
+    if (spanish) value[field] = variant[field];
+    languages[field] = spanish ? 'es' : 'en';
+  }
+  const source = EVENT_FIELDS.filter((field) => filled(field, record?.[field]));
+  const language = source.length > 0 && source.every((field) => languages[field] === 'es') ? 'es' : 'en';
+  return { value, languages, language };
+}
+
 /** Canonical route paths for the approved page or session versions. */
 function publicRouteUrls(path, record, kind, event, spanishSections) {
   // The homepage uses its hero metadata. The attendee directory serves the shell.
   if (path === '/' || path === '/attendees') return { en: path };
   const config = contentLanguages(event);
   if (!config.available.includes('es')) return { en: path };
-  const approvedSpanish = (unit, unitKind) => resolveContentVariant(unit, unitKind, 'es', event).language === 'es';
+  // A small event has a Spanish version once its title reads in Spanish.
+  const approvedSpanish = (unit, unitKind) => (unitKind === 'event'
+    ? resolveEventText(unit, 'es', event).languages.title === 'es'
+    : resolveContentVariant(unit, unitKind, 'es', event).language === 'es');
   const hasSpanish = approvedSpanish(record, kind)
     || (kind === 'page' && Array.isArray(record?.sections)
       && record.sections.some((section) => spanishSections?.has(section?.id)
@@ -146,6 +181,6 @@ function publishedSpanishSections(blocks, event) {
 
 module.exports = {
   LANGUAGES, contentLanguages, languageConfigErrors, variantFields, richVariantFields,
-  variantErrors, collectionVariantErrors, resolveContentVariant, selectContentLanguage,
+  variantErrors, collectionVariantErrors, resolveContentVariant, resolveEventText, selectContentLanguage, EVENT_FIELDS,
   publicRouteUrls, publishedSpanishSections,
 };

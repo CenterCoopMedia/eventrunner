@@ -257,6 +257,26 @@ test.describe.serial('an organization site', () => {
     }
   });
 
+  test('in Spanish an event shows the Spanish words it has, and English ones marked as English', async ({ page }) => {
+    await doc('config/event').set({ contentLanguages: { default: 'en', available: ['en', 'es'] } }, { merge: true });
+    await put('e2e-spanish', event(12, {
+      title: 'Data workshop', subtitle: 'Read a spreadsheet together.', description: '<p>Bring a laptop.</p>', eventType: 'Workshop',
+      translations: { es: { title: 'Taller de datos', eventType: 'Taller' } },
+    }));
+    await page.goto('/events?lang=es');
+    const link = page.getByRole('link', { name: 'Taller de datos' });
+    await expect(link).toBeVisible();
+    const row = link.locator('xpath=ancestor::li');
+    await expect(row.getByText('Read a spreadsheet together.')).toHaveAttribute('lang', 'en');
+    await expect(row.getByText('Taller', { exact: true })).not.toHaveAttribute('lang');
+    await link.click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Taller de datos' })).not.toHaveAttribute('lang');
+    await expect(page.getByText('Bring a laptop.').locator('xpath=ancestor::*[@lang][1]')).toHaveAttribute('lang', 'en');
+    await expect(page).toHaveTitle(/^Taller de datos/);
+    await page.goto('/events/e2e-spanish?lang=en');
+    await expect(page.getByRole('heading', { level: 1, name: 'Data workshop' })).toBeVisible();
+  });
+
   test('an event opened with no signal is not called missing, and opens when the signal is back', async ({ page, context }) => {
     await put('e2e-no-signal', event(1, { title: 'Signal clinic' }));
     await page.goto('/events');

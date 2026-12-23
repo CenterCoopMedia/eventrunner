@@ -18,6 +18,7 @@ import { subscribeSmallEvent, subscribeSmallEventDraft } from '../../lib/organiz
 import { publicUrl } from '../../lib/publicUrl.js';
 import { eventDays, eventHours, eventPlace, eventReaderTime, isWideCrop } from '../../lib/smallEventText.js';
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js';
+import { useEventText } from '../../components/organizer/useEventText.js';
 import { smallEventCalendar } from '../../utils/calendar.js';
 import EventSignup from './EventSignup.jsx';
 
@@ -68,7 +69,8 @@ export default function SmallEvent({ id, organizer }) {
   const event = answer?.preview === preview ? answer.event : undefined;
   // An event hosted elsewhere has a card in the list and no page here.
   const shown = event && !event.linkUrl ? event : null;
-  useDocumentTitle(shown?.title);
+  const eventText = useEventText();
+  useDocumentTitle(shown ? eventText(shown).value.title : undefined);
 
   if (event === undefined) {
     return (
@@ -97,9 +99,12 @@ export default function SmallEvent({ id, organizer }) {
  * date or a place, and its form and links must not act on an event that
  * visitors cannot see.
  */
-export function SmallEventPage({ id, event, organizer = null, preview = false }) {
+export function SmallEventPage({ id, event: saved, organizer = null, preview = false }) {
   const { language, text, urlLanguage } = usePublicLanguage();
   const { eventConfig } = useEventConfig();
+  // The words in the reader's language: the calendar file and the share card use them too.
+  const { value: words, lang } = useEventText()(saved);
+  const event = { ...saved, ...words };
   const people = event.people ?? [];
   const coOrganizers = event.coOrganizers ?? [];
   const config = { organizer, event: eventConfig };
@@ -113,8 +118,8 @@ export function SmallEventPage({ id, event, organizer = null, preview = false })
     <article className="stage organizer-band organizer-event">
       {preview ? <p className="organizer-event__preview">{text('This is a preview of the saved draft. Only your team can open it. Sign-up, calendar and share do not work here.', 'Esta es una vista previa del borrador guardado. Solo tu equipo puede abrirla. La inscripción, el calendario y el enlace para compartir no funcionan aquí.')}</p> : null}
       <header>
-        <h1>{event.title}</h1>
-        {event.subtitle ? <p className="organizer-event__lead">{event.subtitle}</p> : null}
+        <h1 lang={lang('title')}>{event.title}</h1>
+        {event.subtitle ? <p className="organizer-event__lead" lang={lang('subtitle')}>{event.subtitle}</p> : null}
         {event.cancelled ? <p className="organizer-event__notice">{text('This event is cancelled.', 'Este evento está cancelado.')}</p>
           : over ? <p className="organizer-event__notice">{text('This event is over.', 'Este evento ya terminó.')}</p> : null}
       </header>
@@ -128,7 +133,7 @@ export function SmallEventPage({ id, event, organizer = null, preview = false })
           <dt>{text('Where', 'Dónde')}</dt>
           <dd className="whitespace-pre-line">{place || text('No place yet', 'Aún sin lugar')}</dd>
         </div>
-        {event.eventType ? <div><dt>{text('Type', 'Tipo')}</dt><dd>{event.eventType}</dd></div> : null}
+        {event.eventType ? <div><dt>{text('Type', 'Tipo')}</dt><dd lang={lang('eventType')}>{event.eventType}</dd></div> : null}
       </dl>
       <div className="organizer-event__actions" inert={preview ? '' : undefined}>
         {event.cancelled || over || !dated ? null : (
@@ -144,7 +149,7 @@ export function SmallEventPage({ id, event, organizer = null, preview = false })
             ? { className: 'organizer-event__picture organizer-event__picture--whole', sizes: '(min-width: 57rem) 52rem, 92vw' }
             : { className: 'organizer-event__picture', sizes: '(min-width: 76rem) 76rem, 92vw' })} />
       ) : null}
-      <PublicRichText value={event.description} liftHeadings className="rich-text organizer-section" />
+      <PublicRichText value={event.description} liftHeadings className="rich-text organizer-section" lang={lang('description')} />
       {preview && signup ? <div inert="">{signup}</div> : signup}
       {coOrganizers.length ? (
         <section className="organizer-section" aria-labelledby="hosts-title">

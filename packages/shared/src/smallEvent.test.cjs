@@ -166,3 +166,14 @@ test('sign-up is open until the event is full, cancelled or over', () => {
     assert.equal(smallEventSignupState(event, 0, before), null);
   }
 });
+
+test('a small event keeps Spanish text for its title, subtitle, type and description (issue 2440)', () => {
+  const { validateSmallEventFields } = require('./smallEvent.cjs');
+  const assert = require('node:assert/strict');
+  const ok = validateSmallEventFields({ title: 'Budget clinic', translations: { es: { title: ' Taller de presupuestos ', subtitle: '', eventType: 'Taller', description: '<p>Leemos.</p>' } } });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.fields.translations, { es: { title: 'Taller de presupuestos', eventType: 'Taller', description: '<p>Leemos.</p>' } });
+  assert.deepEqual(validateSmallEventFields({ title: 'Budget clinic' }).fields.translations, { es: {} });
+  const bad = validateSmallEventFields({ title: 'Budget clinic', translations: { fr: {}, es: { venueName: 'Sala', title: 'x'.repeat(121) } } });
+  assert.deepEqual(bad.errors, ['translations.fr: unknown field', 'translations.es.venueName: unknown field', 'translations.es.title: use 120 characters or fewer']);
+});

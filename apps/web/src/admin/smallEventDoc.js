@@ -59,7 +59,14 @@ export function smallEventForm(event, timezone = '') {
     signup: event?.signup === true,
     capacity: String(event?.capacity ?? ''),
     visible: event?.visible !== false,
+    translations: { es: { ...(event?.translations?.es ?? {}) } },
   };
+}
+
+/** The Spanish text a save sends: only the fields that have words (#2440). */
+function spanishFields(translations) {
+  const spanish = translations?.es ?? {};
+  return { es: Object.fromEntries(Object.entries(spanish).filter(([, value]) => typeof value === 'string' && value.trim() !== '')) };
 }
 
 /**
@@ -95,6 +102,7 @@ export function smallEventFields(form) {
       links: person.links,
     })),
     coOrganizers: coOrganizersPayload(form.coOrganizers),
+    translations: spanishFields(form.translations),
   };
 }
 
