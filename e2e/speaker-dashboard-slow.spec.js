@@ -1,5 +1,5 @@
-// The speaker dashboard on a slow network (Refs #2396): the checklist and the
-// sessions below it draw together, so the sessions do not move.
+// The speaker dashboard on a slow network (Refs #2396): the checklist has all
+// its rows from the start, so the sessions below it do not move.
 /* global window, document, MutationObserver */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -34,7 +34,7 @@ test.afterAll(async () => {
   await adminAuth().deleteUser(uid);
 });
 
-for (const width of [390, 1440]) test(`the checklist and the sessions draw together at ${width}px`, async ({ page }) => {
+for (const width of [390, 1440]) test(`the sessions do not move under the checklist at ${width}px`, async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width, height: 844 });
   await signIn(page, email);
@@ -83,7 +83,7 @@ for (const width of [390, 1440]) test(`the checklist and the sessions draw toget
   await page.evaluate(() => {
     window.emptied = false;
     const region = document.querySelector('[aria-label="Speaker checklist"]');
-    new MutationObserver(() => { if (!region.querySelector('li, p')) window.emptied = true; }).observe(region, { childList: true, subtree: true });
+    new MutationObserver(() => { if (!region.querySelector('li')) window.emptied = true; }).observe(region, { childList: true, subtree: true });
   });
   await page.getByRole('button', { name: 'Send link' }).click();
   await expect(page.getByText('Link sent for organizer review.')).toBeVisible({ timeout: 20_000 });

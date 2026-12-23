@@ -126,8 +126,7 @@ describe('the speaker dashboard shell', () => {
     expect(await screen.findByRole('heading', { name: 'Speaker dashboard' })).toBeInTheDocument();
     expect(screen.getByText(/Welcome back, Rae Okonkwo/)).toBeInTheDocument();
     expect(screen.getByText('Accepted')).toBeInTheDocument();
-    // Hidden until the checklist has its answer.
-    expect(await screen.findByRole('link', { name: 'Edit your speaker profile' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Edit your speaker profile' })).toHaveAttribute(
       'href',
       '/speaker/profile',
     );

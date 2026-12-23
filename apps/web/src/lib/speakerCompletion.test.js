@@ -8,6 +8,8 @@ const speaker = {
   headshotPath: 'speaker-photos/rae/photo.png',
 };
 
+const outstanding = (result) => result.requirements.filter((item) => !item.complete);
+
 describe('speaker completion requirements', () => {
   it('names each missing profile field once and has no materials task without a session', () => {
     const result = speakerCompletion({
@@ -18,8 +20,8 @@ describe('speaker completion requirements', () => {
 
     expect(result.total).toBe(2);
     expect(result.completed).toBe(0);
-    expect(result.outstanding.map((item) => item.id)).toEqual(['bio', 'headshot']);
-    expect(result.total - result.completed).toBe(result.outstanding.length);
+    expect(outstanding(result).map((item) => item.id)).toEqual(['bio', 'headshot']);
+    expect(result.total - result.completed).toBe(outstanding(result).length);
   });
 
   it('counts submitted profile edits and pending or approved materials as complete', () => {
@@ -37,7 +39,8 @@ describe('speaker completion requirements', () => {
       },
     });
 
-    expect(result).toMatchObject({ completed: 4, total: 4, outstanding: [] });
+    expect(result).toMatchObject({ completed: 4, total: 4 });
+    expect(outstanding(result)).toEqual([]);
   });
 
   it('keeps rejected-only sessions outstanding and deduplicates repeated session rows', () => {
@@ -56,14 +59,14 @@ describe('speaker completion requirements', () => {
 
     expect(result.total).toBe(4);
     expect(result.completed).toBe(3);
-    expect(result.outstanding).toEqual([{
+    expect(outstanding(result)).toEqual([{
       id: 'materials:s/2',
       label: 'Send materials for Second session',
       labelEs: 'Envía los materiales de Second session',
       to: '/speaker/dashboard?session=s%2F2&tab=materials#speaker-sessions-heading',
       complete: false,
     }]);
-    expect(result.total - result.completed).toBe(result.outstanding.length);
+    expect(result.total - result.completed).toBe(outstanding(result).length);
   });
 
   it('asks for no materials for a session that needs none, and still asks for the others', () => {
@@ -77,6 +80,6 @@ describe('speaker completion requirements', () => {
     });
 
     expect(result.total).toBe(3);
-    expect(result.outstanding.map((item) => item.id)).toEqual(['materials:talk']);
+    expect(outstanding(result).map((item) => item.id)).toEqual(['materials:talk']);
   });
 });

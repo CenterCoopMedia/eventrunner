@@ -64,13 +64,16 @@ describe('speaker action items', () => {
     const region = screen.getByRole('region', { name: 'Speaker checklist' });
     expect(status.closest('[aria-busy="true"]')).toBeNull();
     expect(region).toHaveAttribute('aria-busy', 'true');
-    expect(status.closest('.loading-state')).toHaveAttribute('data-loading-stage', 'initial');
+    // Every row is there before the answer, and none is marked for its materials.
+    const rows = screen.getAllByRole('listitem').map((item) => item.textContent);
+    expect(rows).toHaveLength(4);
     act(() => vi.advanceTimersByTime(999));
-    expect(status.closest('.loading-state')).toHaveAttribute('data-loading-stage', 'initial');
+    expect(status).toBeEmptyDOMElement();
     act(() => vi.advanceTimersByTime(1));
-    expect(status.closest('.loading-state')).toHaveAttribute('data-loading-stage', 'active');
+    expect(status).toHaveTextContent('Checking your next steps…');
     act(() => vi.advanceTimersByTime(9000));
     expect(status).toHaveTextContent('This is taking longer than usual.');
+    expect(screen.getByRole('progressbar', { name: /^This is taking longer than usual/ })).toBeVisible();
     act(() => vi.advanceTimersByTime(50000));
     expect(status).toHaveTextContent('We haven’t received a result after a minute.');
     expect(screen.queryByRole('button')).toBeNull();
@@ -78,7 +81,7 @@ describe('speaker action items', () => {
 
     await act(async () => finish([{ reviewStatus: 'approved' }]));
     expect(status).toHaveTextContent('Your next steps are ready.');
-    expect(status.closest('.loading-state')).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(4);
     expect(region).toHaveAttribute('aria-busy', 'false');
     expect(screen.getByRole('progressbar', { name: '2 of 4 items complete' })).toBeInTheDocument();
   });
@@ -101,11 +104,11 @@ describe('speaker action items', () => {
     rerender(view({ user: { uid: 'account-three' } }));
     const status = screen.getByRole('status');
     expect(screen.getByText('Checking your next steps…')).toBeVisible();
-    expect(status.closest('.loading-state')).toHaveAttribute('data-loading-stage', 'initial');
-    expect(status).not.toHaveTextContent('This is taking longer than usual.');
-    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(status).toBeEmptyDOMElement();
+    // The marks of the last account are gone.
+    expect(screen.getByRole('progressbar', { name: 'Checking your next steps…' })).toHaveAttribute('value', '0');
     act(() => vi.advanceTimersByTime(1000));
-    expect(status.closest('.loading-state')).toHaveAttribute('data-loading-stage', 'active');
+    expect(status).toHaveTextContent('Checking your next steps…');
   });
 
   it('checks only assigned visible sessions and links each actual gap to its fixer', async () => {
@@ -116,12 +119,14 @@ describe('speaker action items', () => {
     expect(screen.getByText('Add your biography')).toBeInTheDocument();
     expect(screen.getByText('Add your headshot')).toBeInTheDocument();
     expect(screen.getByText('Send materials for Opening')).toBeInTheDocument();
-    expect(screen.queryByText('Send materials for Closing')).toBeNull();
+    expect(screen.getByText('Send materials for Closing')).toHaveTextContent('Send materials for Closing (done)');
+    expect(screen.getAllByText('(done)', { exact: false, selector: '.sr-only' })).toHaveLength(1);
     expect(screen.queryByText('Another session')).toBeNull();
     const links = screen.getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/speaker/profile/bio',
       '/speaker/profile/bio',
+      '/speaker/dashboard?session=two&tab=materials#speaker-sessions-heading',
       '/speaker/dashboard?session=one&tab=materials#speaker-sessions-heading',
     ]);
   });
@@ -157,20 +162,20 @@ describe('speaker action items', () => {
     }
   });
 
-  it('shows no outstanding items when every requirement is met', async () => {
+  it('marks every item when every requirement is met', async () => {
     listMaterials.mockResolvedValue([{ reviewStatus: 'approved' }]);
     render(view({ speaker: { ...speaker, bio: 'A biography.', headshotPath: 'speaker-photos/rae/photo.png' } }));
 
     expect(await screen.findByRole('progressbar', { name: '4 of 4 items complete' })).toHaveAttribute('value', '4');
-    expect(screen.getByText('Your speaker checklist is complete.')).toBeInTheDocument();
-    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getAllByText('(done)', { exact: false, selector: '.sr-only' })).toHaveLength(4);
   });
 
   it('withholds a completion claim when materials fail to load, then retries', async () => {
     listMaterials.mockRejectedValueOnce(new Error('offline'));
     render(view());
-    expect(await screen.findByText('Your materials could not be checked.')).toBeInTheDocument();
-    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your materials could not be checked.');
+    expect(screen.getByRole('progressbar', { name: /could not be checked/ })).toHaveAttribute('value', '0');
+    expect(screen.queryByText(/items complete/)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(listMaterials).toHaveBeenCalledTimes(4));
