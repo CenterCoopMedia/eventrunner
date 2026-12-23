@@ -68,7 +68,7 @@ function serverError(status, code, text) {
  * an Error entry is thrown, and a null entry hangs. getSentEmail answers
  * from `details` by id.
  */
-function serve({ lists = [{ rows: ROWS, nextCursor: null, scanned: ROWS.length }], details = {} } = {}) {
+function serve({ lists = [{ rows: ROWS, nextCursor: null, scanned: ROWS.length }], details = {}, resend } = {}) {
   let n = 0;
   callMock.mockImplementation((name, body) => {
     if (name === 'listSentEmails') {
@@ -78,6 +78,7 @@ function serve({ lists = [{ rows: ROWS, nextCursor: null, scanned: ROWS.length }
       if (answer instanceof Error) return Promise.reject(answer);
       return Promise.resolve(answer);
     }
+    if (name === 'resendFailedEmail' && resend) return resend();
     if (name === 'getSentEmail') {
       const answer = details[body.id];
       if (answer instanceof Error) return Promise.reject(answer);
@@ -289,6 +290,45 @@ describe('AdminEmailLog', () => {
     await renderPage('/admin/email-log?send=a%2Fb');
     expect(listCalls()[0]).toEqual({ limit: 25 });
     expect(screen.queryByText(/one announcement send/)).toBeNull();
+  });
+
+  it('sends a failed email again once, says what came of it, and reads the log again', async () => {
+    const failed = message({ id: 'w1', to: 'ada@example.test', status: 'failed', source: 'account-welcome', resend: { round: 0, mayHaveArrived: false } });
+    const after = [message({ id: 'w2', to: 'ada@example.test' }), { ...failed, resend: null, triedAgain: true }];
+    let answer;
+    await renderPage(undefined, {
+      lists: [{ rows: [failed], nextCursor: null, scanned: 1 }, { rows: after, nextCursor: null, scanned: 2 }],
+      resend: () => new Promise((resolve) => { answer = resolve; }),
+    });
+    const send = await screen.findByRole('button', { name: 'Send again to ada@example.test' });
+    fireEvent.click(send);
+    fireEvent.click(send);
+    await act(async () => answer({ outcome: 'sent' }));
+    expect(callMock.mock.calls.filter(([name]) => name === 'resendFailedEmail')).toEqual([['resendFailedEmail', { id: 'w1', seenRound: 0, confirmed: false }]]);
+    const result = screen.getByText('The email to ada@example.test was sent.');
+    expect(document.activeElement).toContainElement(result);
+    expect(await screen.findByText('Tried again. The new try has its own row.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Send again/ })).toBeNull();
+  });
+
+  it('does not say that a try that only started was sent', async () => {
+    await renderPage(undefined, { lists: [{ rows: [message({ id: 'w1', status: 'failed', source: 'account-welcome', resend: null, triedAgain: false, tryStarted: true })], nextCursor: null, scanned: 1 }] });
+    expect(screen.getByText(/^A new try has started\./)).toBeInTheDocument();
+    expect(screen.queryByText(/^Tried again/)).toBeNull();
+  });
+
+  it('asks first when the email may have arrived, and says when another tab was first', async () => {
+    const failed = message({ id: 'w1', to: 'ada@example.test', status: 'failed', source: 'account-welcome', resend: { round: 1, mayHaveArrived: true } });
+    await renderPage(undefined, {
+      lists: [{ rows: [failed], nextCursor: null, scanned: 1 }],
+      resend: () => Promise.reject(serverError(409, 'resend-nothing', 'server text')),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send again to ada@example.test' }));
+    expect(screen.getByText(/they can get it twice\.$/)).toHaveFocus();
+    expect(callMock.mock.calls.some(([name]) => name === 'resendFailedEmail')).toBe(false);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send it again to ada@example.test' })));
+    expect(callMock).toHaveBeenCalledWith('resendFailedEmail', { id: 'w1', seenRound: 1, confirmed: true });
+    expect(screen.getByText('This email was already sent again. The newest try is at the top of the log.')).toBeInTheDocument();
   });
 
   it('says what Complained and Suppressed mean under the word', async () => {

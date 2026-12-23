@@ -6,6 +6,7 @@ import HelpDisclosure from './HelpDisclosure.jsx';
 import { Notice, linkButtonClass, secondaryButtonClass } from './formControls.jsx';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import AdminTableScroll from './AdminTableScroll.jsx';
+import SendAgain from './SendAgain.jsx';
 
 /** Every `source` a sender stamps on its row, in the words staff read. */
 export const SOURCE_LABELS = Object.freeze({
@@ -137,7 +138,7 @@ function SourceCell({ source }) {
  * word "Sent"; an exception is a word in a badge whose tint agrees with it.
  * The reason, when the row stores one, sits under the word as text.
  */
-function StatusCell({ row }) {
+function StatusCell({ row, sending, onSendAgain }) {
   const delivery = known(DELIVERY_WORDS, row.deliveryStatus) ? DELIVERY_WORDS[row.deliveryStatus] : null;
   let word;
   if (row.status === 'failed') word = <StatusBadge tone="error">Failed</StatusBadge>;
@@ -152,6 +153,14 @@ function StatusCell({ row }) {
       {gloss ? <p className="mt-3xs max-w-[28ch] text-admin-xs text-admin-ink-secondary">{gloss}</p> : null}
       {reason ? (
         <p className="mt-3xs max-w-[28ch] break-words text-admin-xs text-admin-ink-secondary">{reason}</p>
+      ) : null}
+      {row.triedAgain ? <p className="mt-3xs text-admin-xs text-admin-ink-secondary">Tried again. The new try has its own row.</p> : null}
+      {row.tryStarted && !row.resend ? <p className="mt-3xs max-w-[28ch] text-admin-xs text-admin-ink-secondary">A new try has started. If no new row appears within 10 minutes, refresh the log to send it again.</p> : null}
+      {row.resend && onSendAgain ? (
+        <div className="mt-xs max-w-[28ch]">
+          <SendAgain to={row.to} mayHaveArrived={row.resend.mayHaveArrived} busy={sending === row.id} disabled={sending !== null}
+            onSend={(confirmed) => onSendAgain(row, confirmed)} />
+        </div>
       ) : null}
     </>
   );
@@ -240,7 +249,7 @@ export function EmailLogFigure({ count, scanned, searched, readAt, timeZone }) {
 }
 
 /** Rows and sanitized previews; the controller owns every read and focus move. */
-export default function EmailLogTable({ rows, timeZone, openId, details, previewRefs, onToggle, onRetry }) {
+export default function EmailLogTable({ rows, timeZone, openId, details, previewRefs, onToggle, onRetry, sending = null, onSendAgain }) {
   const baseId = useId();
   return (
     <AdminTableScroll
@@ -285,7 +294,7 @@ export default function EmailLogTable({ rows, timeZone, openId, details, preview
                     <SourceCell source={row.source} />
                   </td>
                   <td className={cellClass}>
-                    <StatusCell row={row} />
+                    <StatusCell row={row} sending={sending} onSendAgain={onSendAgain} />
                   </td>
                   <td className={cellClass}>
                     <button
