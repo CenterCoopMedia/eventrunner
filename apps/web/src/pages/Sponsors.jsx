@@ -35,6 +35,7 @@ export default function Sponsors() {
   if (!features.sponsors) {
     return (
       <EmptyState
+        page
         title={text('This event doesn’t have public sponsors', 'Este evento no tiene patrocinadores públicos')}
         description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={

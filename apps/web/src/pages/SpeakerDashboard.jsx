@@ -136,6 +136,7 @@ export default function SpeakerDashboard() {
   if (load.scope === scope && load.status === 'error') {
     return (
       <EmptyState
+        page
         title={text('Your speaker dashboard could not be loaded', 'No se pudo cargar tu panel de ponente')}
         description={text(...load.error)}
         action={

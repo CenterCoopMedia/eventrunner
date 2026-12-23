@@ -114,6 +114,7 @@ export default function SharedSchedule() {
   if (!features.schedule) {
     return (
       <EmptyState
+        page
         title={text('This event doesn’t have a public schedule', 'Este evento no tiene un programa público')}
         description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={
@@ -147,6 +148,7 @@ export default function SharedSchedule() {
   if (denied || share === undefined) {
     return (
       <EmptyState
+        page
         title={text('This schedule is private', 'Este programa es privado')}
         description={text('The person who shared this link has kept their schedule private.', 'La persona que compartió este enlace mantiene su programa en privado.')}
       />
@@ -162,6 +164,7 @@ export default function SharedSchedule() {
   if (!permitted) {
     return (
       <EmptyState
+        page
         title={visibility === 'attendees_only' ? text('This schedule is shared with attendees', 'Este programa se comparte con asistentes') : text('This schedule is private', 'Este programa es privado')}
         description={
           visibility === 'attendees_only'

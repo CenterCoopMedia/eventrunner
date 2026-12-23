@@ -39,6 +39,7 @@ export default function Dashboard() {
   if (!user) {
     return (
       <EmptyState
+        page
         title={text('Sign in to see your dashboard', 'Inicia sesión para ver tu panel')}
         description={features.events === true
           ? text('Your dashboard holds your account details.', 'Tu panel reúne los datos de tu cuenta.')

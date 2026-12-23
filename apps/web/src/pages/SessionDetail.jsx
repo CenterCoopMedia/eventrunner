@@ -33,6 +33,7 @@ function NotFoundState({ search }) {
   const { text } = usePublicLanguage();
   return (
     <EmptyState
+      page
       title={text('This session is not available', 'Esta sesión no está disponible')}
       description={text('It may not be published yet, or the link may be out of date.', 'Es posible que aún no se haya publicado o que el enlace ya no esté vigente.')}
       action={
@@ -81,6 +82,7 @@ export default function SessionDetail() {
   if (!features.schedule) {
     return (
       <EmptyState
+        page
         title={text('This event doesn’t have a public schedule', 'Este evento no tiene un programa público')}
         description={text('Everything else about the event is on the home page.', 'El resto de la información del evento está en la página de inicio.')}
         action={

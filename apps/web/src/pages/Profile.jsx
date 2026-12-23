@@ -214,6 +214,7 @@ export default function Profile() {
   if (!user) {
     return (
       <EmptyState
+        page
         title={text('Sign in to set up your profile', 'Inicia sesión para completar tu perfil')}
         description={text('Your profile is part of your account, so it lives behind sign-in.', 'Tu perfil es parte de tu cuenta, así que necesitas iniciar sesión para verlo.')}
         action={

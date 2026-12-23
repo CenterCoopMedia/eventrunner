@@ -252,7 +252,7 @@ test.describe.serial('an organization site', () => {
     await put('e2e-hidden', event(20, { title: 'Hidden event', visible: false }));
     for (const id of ['e2e-hidden', 'e2e-nothing']) {
       await page.goto(`/events/${id}`);
-      await expect(page.getByRole('heading', { name: 'This event is not available' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'This event is not available' })).toBeVisible();
       await expect(page.getByText('Hidden event')).toHaveCount(0);
     }
   });

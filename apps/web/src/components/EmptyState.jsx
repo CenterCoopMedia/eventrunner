@@ -19,18 +19,22 @@
 // with the label line blank and one plain sentence under it". The plate
 // draws no frame and takes no space in the other five presets, so this is
 // the same empty state they already had.
+//
+// `page` says that the block is the whole page, so its title is the page's one
+// h1. Inside a page with its own h1 the title is an h2. Both look the same.
 import Motif, { useMotifArt } from './editorial/Motif.jsx';
 import Plate from './editorial/Plate.jsx';
 import Rule from './editorial/Rule.jsx';
 
-export default function EmptyState({ title, description, action = null }) {
+export default function EmptyState({ title, description, action = null, page = false }) {
+  const Title = page ? 'h1' : 'h2';
   const art = useMotifArt('empty-state');
   return (
     <div className="py-lg">
       <Rule />
       <Plate className="mt-lg">
         <Motif slot="empty-state" src={art} />
-        <h2 className="mt-lg font-heading text-h3 font-semibold text-text-primary">{title}</h2>
+        <Title className="mt-lg font-heading text-h3 font-semibold text-text-primary">{title}</Title>
         {description ? (
           <p className="mt-xs text-body text-text-secondary">{description}</p>
         ) : null}

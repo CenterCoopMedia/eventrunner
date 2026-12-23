@@ -50,6 +50,7 @@ function NotFoundState() {
   const { text: translate } = usePublicLanguage();
   return (
     <EmptyState
+      page
       title={translate('This speaker isn’t available', 'Este perfil no está disponible')}
       description={translate('They may not have been announced yet, or the link may be out of date.', 'Puede que todavía no se haya anunciado o que el enlace sea antiguo.')}
       action={
@@ -85,6 +86,7 @@ export default function SpeakerDetail() {
   if (!features.speakers) {
     return (
       <EmptyState
+        page
         title={translate('This event doesn’t have a public speaker directory', 'Este evento no tiene un directorio público de ponentes')}
         description={translate('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={

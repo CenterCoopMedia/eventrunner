@@ -97,6 +97,7 @@ export default function AttendeeProfile() {
   if (!features.attendeeDirectory) {
     return (
       <EmptyState
+        page
         title={text('This event doesn’t have an attendee directory', 'Este evento no tiene un directorio de asistentes')}
         description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={
@@ -113,6 +114,7 @@ export default function AttendeeProfile() {
   if (state.status === 'unavailable') {
     return (
       <EmptyState
+        page
         title={text('This profile isn’t available', 'Este perfil no está disponible')}
         description={text('It may be private, or the attendee may not have set one up.', 'Puede que sea privado o que la persona no lo haya creado.')}
         action={

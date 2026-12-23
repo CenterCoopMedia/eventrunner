@@ -516,6 +516,7 @@ export default function Schedule() {
   if (!features.schedule) {
     return (
       <EmptyState
+        page
         title={text('This event doesn’t have a public schedule', 'Este evento no tiene un programa público')}
         description={text('Everything else about the event is on the home page.', 'El resto de la información del evento está en la página de inicio.')}
         action={

@@ -203,6 +203,7 @@ export default function CompleteRegistration() {
   if (data.status === 'error') {
     return (
       <EmptyState
+        page
         title={text('Your registration could not be loaded', 'No se pudo cargar tu inscripción')}
         description={text(data.error, 'Comprueba tu conexión e inténtalo de nuevo. Si continúa, comunícate con los organizadores.')}
         action={<button type="button" className={primaryActionClass} onClick={data.retry}>{text('Try again', 'Inténtalo de nuevo')}</button>}
@@ -218,6 +219,7 @@ export default function CompleteRegistration() {
   if (!targets.length) {
     return (
       <EmptyState
+        page
         title={text('You need a ticket first', 'Primero necesitas una entrada')}
         description={text('The questions are answered for each ticket you hold. Claim or buy a ticket, then come back here.', 'Las preguntas se responden para cada entrada que tienes. Reclama o compra una entrada y vuelve aquí.')}
         action={<Link to="/tickets/mine" className={primaryActionClass}>{text('Go to your tickets', 'Ir a tus entradas')}</Link>}
@@ -474,6 +476,7 @@ function NothingToAnswer() {
   const { text } = usePublicLanguage();
   return (
     <EmptyState
+      page
       title={text('Nothing to answer', 'No hay nada que responder')}
       description={text('The organizers have not asked any registration questions.', 'Los organizadores no tienen preguntas de inscripción.')}
       action={<Link to="/dashboard" className={primaryActionClass}>{text('Go to your dashboard', 'Ir a tu panel')}</Link>}

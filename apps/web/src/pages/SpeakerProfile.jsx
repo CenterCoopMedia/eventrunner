@@ -321,6 +321,7 @@ export default function SpeakerProfile() {
   if (!speakerId) {
     return (
       <EmptyState
+        page
         title={text('This account is not linked to a speaker', 'Esta cuenta no está vinculada a un ponente')}
         description={text(
           'Sign in with the email address the organizers have for you. If they sent you an invitation, accept it first. Ask the organizers if you are not sure which address they use.',
@@ -338,6 +339,7 @@ export default function SpeakerProfile() {
   if (load.status === 'error') {
     return (
       <EmptyState
+        page
         title={text('Your speaker profile could not be loaded', 'No se pudo cargar tu perfil de ponente')}
         description={text(...load.error)}
         action={

@@ -48,7 +48,7 @@ export default function SponsorDetail() {
 
   if (!org && features.sponsors && waiting) return waiting;
   if (!org) return (
-    <EmptyState title={text('This sponsor is not available', 'Este patrocinador no está disponible')}
+    <EmptyState page title={text('This sponsor is not available', 'Este patrocinador no está disponible')}
       description={text('It may not be published yet, or the link may be out of date.', 'Puede que todavía no se haya publicado o que el enlace sea antiguo.')}
       action={<Link to={{ pathname: "/sponsors", search }} className={primaryActionClass}>{backLabel}</Link>} />
   );
