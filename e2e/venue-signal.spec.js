@@ -81,3 +81,35 @@ for (const [language, title, words, heading] of [
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
   });
 }
+
+test('Home opened with no signal has no page file warning, and its live updates load when the signal is back', async ({ page, context }) => {
+  const update = adminDb().doc(`live_updates/venue-${Date.now()}`);
+  await update.set({ message: 'Doors are open at the venue.', audience: 'everyone', category: 'general', pinned: false, postedAt: new Date() });
+  try {
+    await page.goto('/schedule');
+    await live(page);
+    await context.setOffline(true);
+    await follow(page, '/');
+    await expect(page.locator('#home-content')).toBeAttached();
+    // A page file warning comes only after the site was asked for its build.
+    await page.waitForTimeout(2000);
+    await expect(page.getByText('A page file did not load.')).toHaveCount(0);
+    await context.setOffline(false);
+    await expect(page.getByText('Doors are open at the venue.')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('A page file did not load.')).toHaveCount(0);
+  } finally {
+    await context.setOffline(false);
+    await update.delete();
+  }
+});
+
+test('a page file that is gone when the signal is back still offers a reload', async ({ page, context }) => {
+  await page.goto('/schedule');
+  await live(page);
+  await context.setOffline(true);
+  await follow(page, '/');
+  await expect(page.locator('#home-content')).toBeAttached();
+  await page.route(/\/LiveUpdatesFeed-[^/]*\.js/, (route) => route.abort());
+  await context.setOffline(false);
+  await expect(page.getByRole('alert').filter({ hasText: 'A page file did not load.' })).toBeVisible();
+});
