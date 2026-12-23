@@ -430,6 +430,18 @@ test('an approval email that may have arrived is sent again only when staff conf
   assert.equal(site.sent.length, 2);
 });
 
+test('a refusal does not take back that an earlier approval email may have arrived', async () => {
+  const site = mailSite();
+  const refused = site.answer;
+  site.answer = new Error('timeout');
+  await site.approve();
+  site.answer = refused;
+  assert.equal(await site.resend(0, true), 'refused');
+  assert.deepEqual(site.stored(), { state: 'unknown', round: 1 });
+  assert.equal(await site.resend(1), 'resend-confirm');
+  assert.equal(site.sent.length, 2);
+});
+
 test('a person approved again after a failed email still shows the failure', async () => {
   const site = mailSite();
   await site.approve();

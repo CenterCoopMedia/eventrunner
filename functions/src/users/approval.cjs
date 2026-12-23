@@ -309,7 +309,8 @@ async function sendAttendeeApproved({ db, sendEmail, getConfig, uid, result, now
  * Send a failed approval email again, for staff. The new round is taken in a
  * transaction before the email leaves, so of two presses from the same view
  * one sends. The account says `unknown` until the result is stored, so a call
- * that stops half way stays visible.
+ * that stops half way stays visible. It stays `unknown` when an earlier round
+ * may have arrived and this one is refused: the refusal says nothing about it.
  *
  * @returns {Promise<'nothing'|'confirm'|'cannot-send'|'sent'|'refused'|'unknown'>}
  */
@@ -327,14 +328,16 @@ async function resendApprovalEmail({ db, sendEmail, getConfig, uid, seenRound, c
   const message = await approvedEmail({ db, getConfig, account, now });
   if (!message) return 'cannot-send';
   const round = seenRound + 1;
-  const refusal = await db.runTransaction(async (tx) => {
-    const current = refusalFor((await tx.get(ref)).data());
-    if (!current) tx.update(ref, { approvalEmail: { state: 'unknown', round } });
-    return current;
+  const { refusal, doubt } = await db.runTransaction(async (tx) => {
+    const current = (await tx.get(ref)).data();
+    const refused = refusalFor(current);
+    if (refused) return { refusal: refused };
+    tx.update(ref, { approvalEmail: { state: 'unknown', round } });
+    return { doubt: current.approvalEmail.state === 'unknown' };
   });
   if (refusal) return refusal;
   const state = await sendRound({ sendEmail, uid, message, round });
-  await recordEmail({ db, uid, state, round });
+  await recordEmail({ db, uid, state: state === 'refused' && doubt ? 'unknown' : state, round });
   return state;
 }
 
