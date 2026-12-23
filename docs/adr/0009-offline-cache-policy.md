@@ -12,9 +12,13 @@
   are never silently dropped.
 - A build is installed only as a complete, hash-checked set, and the previous set stays usable
   until open tabs leave it.
-- Saved content is always labeled as a saved copy, with its save and snapshot times. A warning to
-  check with event staff appears when the device is offline or a dataset has no current server
-  read for five minutes.
+- A page from the saved copy says so, with the time of its information and the advice to check with
+  event staff, when the device is offline or a dataset has no current server read. A device that
+  opens the page gets fifteen seconds for the first server read, and a read counts for five
+  minutes. A page with current data has no label, because its data is the data of the live site.
+  When a new build is ready, the page offers it. The notice lies over the end of the window, so it
+  never moves the page.
+- A device with Save-Data on saves nothing and drops the copy it has.
 - A served policy file is the kill switch. It ships disabled, and a setting of each
   client turns it on. When it is disabled, the worker deletes its own caches and unregisters.
 - Signed-in attendee data, limited to the reader's own `users/{uid}` record and bookmarks, is
@@ -30,7 +34,7 @@ Venue networks fail when attendees most need the schedule. Serving a saved shell
 network-first timeout avoids a blank or stale page while the network stalls. The size limit
 bounds a venue download. A partial set could mix chunks from different builds, so only complete
 sets count as saved. A saved build proves neither current logistics nor a consistent publication,
-so readers must see that it may be out of date; five minutes is a conservative product choice for
+so readers must see when it may be out of date; five minutes is a conservative product choice for
 changing logistics. The kill switch stops a bad build or a privacy fault for every device that can
 still reach the site.
 
@@ -52,3 +56,7 @@ and the trusted-device question leaves shared devices on memory-only reads. Tick
 - **Light view as the offline copy:** rejected because the light view requires live logistics.
 - **Retention guarantees:** browsers, especially Safari, may evict saved storage. A saved copy is
   a convenience, not a durable ticket or emergency plan.
+- **A label on every saved page:** rejected. Each repeat visit opens from the saved copy, so the
+  label also stood above current data and moved the page.
+- **A button that asks for a copy with Save-Data on:** left out. The worker would need its own
+  approval step, and each new build another one. Such a device reads the site from the network.

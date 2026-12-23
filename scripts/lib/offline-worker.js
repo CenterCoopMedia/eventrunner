@@ -11,8 +11,6 @@ const routes = new Set(BUILD.routes);
 const clientBuilds = new Map();
 let policyCheck;
 let disabled = false;
-let approveDownload;
-let downloadApproved = false;
 
 const owned = async () => (await caches.keys()).filter((key) => key.startsWith(cachePrefix));
 
@@ -37,6 +35,11 @@ async function readPolicy() {
   return policy.enabled;
 }
 
+// A phone with Save-Data keeps no copy: it could not get a new build for it.
+function savesData() {
+  return self.navigator?.connection?.saveData === true;
+}
+
 async function windows() {
   return (await clients.matchAll({ type: 'window' })).filter((client) => inScope(new URL(client.url)));
 }
@@ -45,9 +48,6 @@ async function turnOff() {
   disabled = true;
   await self.registration.unregister();
   await Promise.all((await owned()).map((key) => caches.delete(key)));
-  for (const client of await clients.matchAll({ type: 'window', includeUncontrolled: true })) {
-    if (inScope(new URL(client.url))) client.postMessage({ type: 'public-offline-disabled' });
-  }
 }
 
 async function receipt(name) {
@@ -71,19 +71,7 @@ async function install() {
   }
   if (!await readPolicy()) throw new Error('Public offline copies are disabled');
   if (await receipt(cacheName)) return;
-  if (self.navigator?.connection?.saveData && !downloadApproved) {
-    await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        approveDownload = undefined;
-        reject(new Error('Save-Data requires a download request'));
-      }, 10_000);
-      approveDownload = () => {
-        clearTimeout(timeout);
-        approveDownload = undefined;
-        resolve();
-      };
-    });
-  }
+  if (savesData()) throw new Error('Save-Data is on');
   // A revision uses a separate cache. Publish its receipt only after every
   // file matches the bytes from the same deployment.
   const cache = await caches.open(cacheName);
@@ -120,8 +108,8 @@ async function install() {
 function revalidate() {
   if (!policyCheck) {
     policyCheck = readPolicy().then(async (enabled) => {
-      if (!enabled) await turnOff();
-      else if (!self.navigator?.connection?.saveData) await self.registration.update();
+      if (!enabled || savesData()) await turnOff();
+      else await self.registration.update();
     }).catch(() => {
       // An unavailable policy or an interrupted update leaves the active set.
     }).finally(() => { policyCheck = undefined; });
@@ -188,10 +176,6 @@ self.addEventListener('fetch', (event) => {
 });
 self.addEventListener('message', (event) => {
   if (disabled || !event.source?.url || !inScope(new URL(event.source.url))) return;
-  if (event.data?.type === 'public-offline-download') {
-    downloadApproved = true;
-    approveDownload?.();
-  }
   if (event.data?.type === 'public-offline-use-update') {
     event.ports[0]?.postMessage({ keepRoute: publicNavigation(new URL(event.source.url)) });
     event.waitUntil(self.skipWaiting());

@@ -1,0 +1,26 @@
+/* The saved-copy notice comes after the first paint, so it lies over the end
+   of the window and moves nothing. At the end of the page it has its own
+   place below the footer, and on a very low window only that place. */
+.saved-notice {
+  display: grid;
+  align-content: center;
+  min-height: 4rem;
+  padding-block-end: max(var(--notice-bar-pad-block), env(safe-area-inset-bottom));
+}
+
+@media screen and (height >= 24rem) {
+  .saved-notice {
+    position: sticky;
+    z-index: 30;
+    bottom: 0;
+  }
+
+  /* Focus, toasts, page alerts and Back to top stay clear of it. */
+  :root:has(.saved-notice) {
+    scroll-padding-block-end: 6rem;
+  }
+
+  :root:has(.saved-notice) :is(.fixed.bottom-md, .focus-within\:bottom-md:focus-within) {
+    bottom: calc(4rem + env(safe-area-inset-bottom) + var(--space-md));
+  }
+}
