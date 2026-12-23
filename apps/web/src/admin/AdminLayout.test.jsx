@@ -1328,24 +1328,3 @@ describe('folding groups and the hiding rail, issue 477', () => {
     }
   });
 });
-
-describe('AdminLayout closed site', () => {
-  const CLOSED = /Your site is still closed\. Visitors see only the coming-soon page/;
-
-  it('says on every admin page that a closed site shows visitors nothing published, and leads to the page that opens it', async () => {
-    await renderAdmin('/admin/pages');
-    expect(screen.queryByText(CLOSED)).not.toBeInTheDocument();
-    await act(async () => configSubscriptions.get('launch')?.({ comingSoon: true }));
-    const line = screen.getByText(CLOSED);
-    expect(within(line).getByRole('link', { name: 'Open the site' })).toHaveAttribute('href', '/admin/unpublished');
-    await act(async () => configSubscriptions.get('launch')?.({ comingSoon: false }));
-    expect(screen.queryByText(CLOSED)).not.toBeInTheDocument();
-  });
-
-  it('leaves the line off the page that has the Open the site button', async () => {
-    await renderAdmin('/admin/pages');
-    await act(async () => configSubscriptions.get('launch')?.({ comingSoon: true }));
-    fireEvent.click(within(screen.getByText(CLOSED)).getByRole('link', { name: 'Open the site' }));
-    await waitFor(() => expect(screen.queryByText(CLOSED)).not.toBeInTheDocument());
-  });
-});

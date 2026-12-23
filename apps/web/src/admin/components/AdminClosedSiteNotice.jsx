@@ -2,16 +2,21 @@
 // every editor says "Published." and every record list says "Live" (#2434).
 // One line on every admin page says so and leads to the one place that
 // opens the site. That page has the button itself, so the line stays off it.
+//
+// The line shows only when the build snapshot and the live document both say
+// closed. It is drawn in the first frame or never, so it cannot push the page
+// down when the live value arrives. A deploy rebuilds the snapshot when the
+// site opens or closes. Once the live document says open, the line goes.
 import { Link, useLocation } from 'react-router';
-import { useLaunchState } from '../../lib/launchSource.js';
+import { snapshotComingSoon, useLaunchState } from '../../lib/launchSource.js';
 import { Notice } from './formControls.jsx';
 
 const OPEN_PAGE = '/admin/unpublished';
 
 export default function AdminClosedSiteNotice() {
-  const { comingSoon: closed } = useLaunchState();
+  const { comingSoon } = useLaunchState();
   const { pathname } = useLocation();
-  if (!closed || pathname === OPEN_PAGE) return null;
+  if (!snapshotComingSoon() || !comingSoon || pathname === OPEN_PAGE) return null;
   return (
     <div className="px-md py-sm">
       <Notice message="Your site is still closed. Visitors see only the coming-soon page, not what you publish, until you open it. ">
