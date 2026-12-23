@@ -211,8 +211,8 @@ describe('AdminContentBlockEditor value fields', () => {
     const content = within(screen.getByRole('heading', { name: 'Content', level: 2 }).closest('section'));
     // The home hero's picture has a second picker, for dark mode (#2055).
     expect(content.getAllByRole('button', { name: /choose or upload/i })).toHaveLength(2);
-    expect(content.getByRole('textbox', { name: 'Image for dark mode (optional)' })).toHaveValue('');
-    const urlInput = content.getByRole('textbox', { name: 'Image' });
+    expect(content.getByLabelText('Image for dark mode (optional)')).toHaveValue('');
+    const urlInput = content.getByLabelText('Image');
     expect(urlInput).not.toHaveAttribute('type', 'url');
     expect(screen.queryByLabelText('Image size')).not.toBeInTheDocument();
     fireEvent.change(urlInput, { target: { value: 'cms-images/banner.jpg' } });
@@ -242,7 +242,7 @@ describe('AdminContentBlockEditor value fields', () => {
     choose('Pick stage');
     expect(alt).toHaveValue('A speaker on stage');
     choose('Pick plain');
-    expect(content.getByRole('textbox', { name: 'Image' })).toHaveValue('cms-images/b/plain.jpg');
+    expect(content.getByLabelText('Image')).toHaveValue('cms-images/b/plain.jpg');
     expect(alt).toHaveValue('');
   });
 
@@ -253,7 +253,7 @@ describe('AdminContentBlockEditor value fields', () => {
     const alignment = screen.getByLabelText('Image alignment');
     expect(size).toHaveValue('full');
     expect(alignment).toHaveValue('left');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Image' }), { target: { value: 'cms-images/banner.jpg' } });
+    fireEvent.change(screen.getByLabelText('Image'), { target: { value: 'cms-images/banner.jpg' } });
     fireEvent.change(screen.getByLabelText('Alt text'), { target: { value: 'Banner' } });
     fireEvent.change(size, { target: { value: 'medium' } });
     fireEvent.change(alignment, { target: { value: 'right' } });
@@ -332,7 +332,7 @@ describe('AdminContentBlockEditor value fields', () => {
     await renderAt('/admin/pages/home/sections/welcome/blocks/_new');
     await chooseBlockType('Banner');
     fireEvent.change(screen.getByLabelText('Heading'), { target: { value: 'Join us this spring' } });
-    expect(screen.getByRole('textbox', { name: 'Picture' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Picture')).toBeInTheDocument();
     expect(screen.getByLabelText('Alt text')).toBeInTheDocument();
     // The gradient beside the picture is on unless an organizer turns it off.
     expect(screen.getByRole('checkbox', { name: /^Gradient/ })).toBeChecked();
@@ -794,15 +794,15 @@ describe('the home hero’s picture for dark mode (issue 2055)', () => {
       url: 'cms-images/old.jpg', darkUrl: 'cms-images/old-night.jpg', alt: 'The stage',
     }];
     await renderAt('/admin/pages/home/sections/hero/blocks/photo');
-    const dark = () => screen.getByRole('textbox', { name: 'Image for dark mode (optional)' });
+    const dark = () => screen.getByLabelText('Image for dark mode (optional)');
     expect(dark()).toHaveValue('cms-images/old-night.jpg');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Image' }), { target: { value: 'cms-images/new.jpg' } });
+    fireEvent.change(screen.getByLabelText('Image'), { target: { value: 'cms-images/new.jpg' } });
     expect(screen.getByText(/The picture for dark mode was removed with the old picture/)).toBeInTheDocument();
     expect(dark()).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: 'Put the old picture back' }));
-    expect(screen.getByRole('textbox', { name: 'Image' })).toHaveValue('cms-images/old.jpg');
+    expect(screen.getByLabelText('Image')).toHaveValue('cms-images/old.jpg');
     expect(dark()).toHaveValue('cms-images/old-night.jpg');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Image' }), { target: { value: 'cms-images/new.jpg' } });
+    fireEvent.change(screen.getByLabelText('Image'), { target: { value: 'cms-images/new.jpg' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('cmsUpdateContent'))).toBe(true));
     const call = fetch.mock.calls.find(([url]) => String(url).includes('cmsUpdateContent'));
@@ -937,7 +937,7 @@ describe('content editing workspace', () => {
     expect(screen.getByRole('group', { name: 'Block type' })).toBeVisible();
     expect(screen.queryByLabelText('Field id')).not.toBeInTheDocument();
     await chooseBlockType('Image');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Image' }), { target: { value: 'cms-images/banner.jpg' } });
+    fireEvent.change(screen.getByLabelText('Image'), { target: { value: 'cms-images/banner.jpg' } });
     fireEvent.change(screen.getByLabelText('Alt text'), { target: { value: 'Event banner' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await screen.findByText('Draft saved. It is not public until you publish.');

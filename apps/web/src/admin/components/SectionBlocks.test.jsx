@@ -431,7 +431,7 @@ describe('the Home hero image slot', () => {
     const blocks = await openSection('home', 'hero');
     expect(screen.queryByLabelText('Hero image')).not.toBeInTheDocument();
     fireEvent.click(blocks.getByRole('link', { name: 'The old picture' }));
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Image' }), { target: { value: 'cms-images/new.jpg' } });
+    fireEvent.change(await screen.findByLabelText('Image'), { target: { value: 'cms-images/new.jpg' } });
     fireEvent.change(screen.getByLabelText('Alt text'), { target: { value: 'The new picture' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));

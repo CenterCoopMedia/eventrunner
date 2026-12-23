@@ -1581,7 +1581,7 @@ describe('page editor', () => {
     choose('Pick stage');
     expect(alt).toHaveValue('A speaker on stage');
     choose('Pick plain');
-    expect(screen.getByRole('textbox', { name: 'Hero image' })).toHaveValue('cms-images/b/plain.jpg');
+    expect(screen.getByLabelText('Hero image')).toHaveValue('cms-images/b/plain.jpg');
     expect(alt).toHaveValue('');
   });
 
