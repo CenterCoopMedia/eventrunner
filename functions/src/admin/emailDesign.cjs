@@ -8,7 +8,8 @@
  *   preview  the subject and the html, the colors of each design, whether a
  *            logo and a header picture were found, and the shipped words of an
  *            email that the organizer can write
- *   test     the same email, sent to the signed-in organizer and nobody else
+ *   people   the names and addresses a test can go to (testRecipients.cjs)
+ *   test     the same email, sent to one of those people
  *
  * A sample is built with the templates and helpers the real sends use, so
  * words that an organizer saved show here too. Only its people, order and
@@ -24,12 +25,14 @@ const { sendError, badRequest, methodNotAllowed, internal } = require('../core/e
 const { logAdminAction } = require('../cms/store.cjs');
 const { renderAttendeeTemplate, spanishTemplateVariant } = require('../email/attendeeTemplates.cjs');
 const { resolveTemplateSource } = require('../email/render.cjs');
+const { NOT_ON_TEAM, listTeam, testRecipient } = require('./testRecipients.cjs');
 const { shippedWords, writtenWords } = require('../email/words.cjs');
 const { requestLanguage } = require('../email/attendeeLanguage.cjs');
 const { loadEmailImages } = require('../email/images.cjs');
 const { emailLook } = require('../email/look.cjs');
 const { transactionalStream } = require('../email/stream.cjs');
 const { loadTemplate } = require('../email/templates.cjs');
+const { withTestNote } = require('../email/templates/testNote.cjs');
 const { announcementFrom, renderAnnouncement, personalize } = require('../announcements/compose.cjs');
 const { testUnsubscribeUrl } = require('../announcements/suppression.cjs');
 const { cancelUrl, eventEmailFrom, eventTokens, frameTokens } = require('../events/eventEmail.cjs');
@@ -122,8 +125,17 @@ function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, getBuc
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
-    const { action, email, sample, submissionKey } = req.body ?? {};
-    if (!['preview', 'test'].includes(action)) return badRequest(res, 'action: must be preview or test');
+    const { action, email, sample, submissionKey, to } = req.body ?? {};
+    if (action === 'people') {
+      try {
+        const people = await listTeam({ db, auth, now });
+        return res.status(200).json({ people: people.filter((person) => person.email !== gate.email) });
+      } catch (err) {
+        log.error('emailDesignSample people failed', err);
+        return internal(res, 'The list of people did not load. Try again.');
+      }
+    }
+    if (!['preview', 'test'].includes(action)) return badRequest(res, 'action: must be preview, people or test');
     const verdict = email && typeof email === 'object' && !Array.isArray(email) ? validateEmailDesign(email) : { errors: ['email: must be an email design'] };
     if (!verdict.ok) return badRequest(res, verdict.errors.join('; '));
     if (!Object.hasOwn(SAMPLES, sample)) return badRequest(res, `sample: must be one of ${Object.keys(SAMPLES).join(', ')}`);
@@ -132,6 +144,7 @@ function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, getBuc
     }
 
     let result;
+    let recipient;
     try {
       const site = await getConfig();
       const config = { ...site, email, ...await loadEmailImages({ db, theme: site.theme, email, getBucket }) };
@@ -152,12 +165,15 @@ function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, getBuc
       if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
       const channel = transactionalStream(config);
       if (!channel.ok) return sendError(res, 409, 'transactional-stream', 'Email is not set up to send this test. Contact support for help.');
+      recipient = await testRecipient({ db, auth, now }, gate, to);
+      if (!recipient) return sendError(res, 409, 'not-on-team', NOT_ON_TEAM);
+      const bodies = withTestNote(rendered, recipient.sentBy, language);
       result = await sendEmail({
-        to: gate.email,
+        to: recipient.email,
         ...(rendered.from ? { from: rendered.from } : {}),
         subject: `${WORDS[language].test}: ${rendered.subject}`,
-        html: rendered.html,
-        text: rendered.text,
+        html: bodies.html,
+        text: bodies.text,
         hasLegalFooterHtml: rendered.hasLegalFooterHtml,
         hasLegalFooterText: rendered.hasLegalFooterText,
         tag: 'email.design_test',
@@ -170,18 +186,19 @@ function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, getBuc
       log.error(`emailDesignSample ${action} failed`, err);
       return internal(res, action === 'test' ? 'The test email could not be sent. Try again.' : 'The preview could not be made. Try again.');
     }
-    if (result.accepted === false) return sendError(res, 409, 'send-pending', 'The test email is still on its way out. Look in your inbox in a minute.');
+    if (result.accepted === false) return sendError(res, 409, 'send-pending', 'The test email is still on its way out. Look in the inbox in a minute.');
     // The provider may have accepted it before the connection failed.
     if (result.ambiguous || result.uncertain) {
-      return sendError(res, 409, 'send-uncertain', 'We could not tell if the test email was sent. Look in your inbox before you send another.');
+      return sendError(res, 409, 'send-uncertain', 'We could not tell if the test email was sent. Look in the inbox before you send another.');
     }
     if (result.status !== 'sent') return sendError(res, 502, 'send-failed', 'The test email was not sent. Try again in a minute.');
     if (!result.skipped) {
       await logAdminAction({
         db, action: 'emailDesignTest', docPath: 'config/email', actor: { uid: gate.uid, email: gate.email }, now, log,
+        details: { sentTo: recipient.email },
       });
     }
-    return res.status(200).json({ sentTo: gate.email });
+    return res.status(200).json({ sentTo: recipient.email });
   };
 }
 

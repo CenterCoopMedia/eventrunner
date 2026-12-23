@@ -16,7 +16,7 @@ const QUIET = { error() {}, warn() {}, info() {} };
 const KEY = 'click-0001';
 const PLUM = rgbToHex([122, 31, 92]);
 
-function setup({ languages, seed = {}, provider, files = {}, site = {} } = {}) {
+function setup({ languages, seed = {}, provider, files = {}, site = {}, accounts = [] } = {}) {
   resetTemplateCacheForTest();
   const event = {
     name: 'Example Press Club', timezone: 'America/New_York', historicalDemo: false,
@@ -37,7 +37,10 @@ function setup({ languages, seed = {}, provider, files = {}, site = {} } = {}) {
   const handler = createEmailDesignSampleHandler({
     db, getConfig, sendEmail: core.send, now: () => NOW, log: QUIET,
     getBucket: () => ({ file: (name) => ({ download: async () => [Buffer.from(JSON.stringify(files[name]))] }) }),
-    auth: { verifyIdToken: async (token) => ({ uid: token, email: `${token}@example.org`, email_verified: true }) },
+    auth: {
+      verifyIdToken: async (token) => ({ uid: token, email: `${token}@example.org`, email_verified: true }),
+      getUsers: async (ids) => ({ users: accounts.filter(({ email }) => ids.some((id) => id.email === email)) }),
+    },
   });
   const call = async (body, token = 'staff') => {
     const res = { set() { return this; }, status(code) { this.code = code; return this; }, json(value) { this.body = value; return this; } };
@@ -165,12 +168,15 @@ test('a preview of saved wording that has no footer is the email that is sent', 
   const { body } = await call({ action: 'preview', sample: 'code', email: { design: 'color' } });
   assert.match(body.html, /1 Main St/);
   await call({ action: 'test', sample: 'code', email: { design: 'color' }, submissionKey: KEY });
-  assert.equal(sent[0].html, body.html);
+  // The test has one line more, which says who sent it.
+  const note = sent[0].html.slice(0, sent[0].html.indexOf('</p>') + 4);
+  assert.match(note, /Test sent by staff@example\.org/);
+  assert.equal(sent[0].html, note + body.html);
 });
 
-test('a test goes once to the signed-in organizer, whatever address the request names', async () => {
+test('a test goes once to the signed-in organizer when the request names nobody else', async () => {
   const { call, sent, db } = setup();
-  const body = { action: 'test', sample: 'signup', email: { design: 'color' }, submissionKey: KEY, to: 'someone@example.org', recipient: 'someone@example.org' };
+  const body = { action: 'test', sample: 'signup', email: { design: 'color' }, submissionKey: KEY, recipient: 'someone@example.org' };
   const answers = await Promise.all([call(body), call(body)]);
   answers.push(await call(body));
   assert.equal(sent.length, 1);
@@ -209,4 +215,47 @@ test('a refused test says so, also when the same request comes again', async () 
   const body = { action: 'test', sample: 'code', email: { design: 'color' }, submissionKey: KEY };
   assert.equal((await call(body)).code, 502);
   assert.equal((await call(body)).code, 502);
+});
+
+test('a test goes to a person on the team only, and says who sent it', async () => {
+  const account = (uid, more = {}) => ({ uid, email: `${uid}@example.org`, emailVerified: true, disabled: false, ...more });
+  const accounts = [
+    account('operator', { displayName: 'Olive Reyes' }), account('staff'), account('dana'), account('new', { emailVerified: false }),
+    account('off', { disabled: true }), account('ended'), account('attendee'),
+  ];
+  const { db, call, sent } = setup({
+    accounts, languages: { available: ['en', 'es'], default: 'en' },
+    seed: {
+      'config/bootstrap': {
+        adminEmails: [' Operator@Example.org'], staffEmails: ['staff', 'dana', 'new', 'off', 'ended', 'never'].map((name) => `${name}@example.org`),
+        staffExpiry: { 'ended@example.org': new Date(NOW - 1) },
+      },
+      'users/staff': { displayName: 'Sam <b>\nQuill</b>' },
+    },
+  });
+  assert.equal((await call({ action: 'people' }, 'attendee')).code, 403);
+  assert.deepEqual((await call({ action: 'people' })).body, {
+    people: [{ email: 'dana@example.org', name: '' }, { email: OPERATOR, name: 'Olive Reyes' }],
+  });
+
+  const body = { action: 'test', sample: 'order', email: { design: 'color' }, language: 'en' };
+  let key = 0;
+  const testTo = (to, more) => call({ ...body, submissionKey: `person-${(key += 1)}00`, to, ...more });
+  for (const name of ['attendee', 'new', 'off', 'ended', 'never']) {
+    const refused = await testTo(`${name}@example.org`);
+    assert.equal(refused.code, 409, name);
+    assert.equal(refused.body.error.code, 'not-on-team');
+  }
+  assert.equal((await testTo({ email: 'dana@example.org' })).code, 409);
+  assert.equal(sent.length, 0);
+
+  assert.deepEqual((await testTo('Dana@example.org')).body, { sentTo: 'dana@example.org' });
+  assert.deepEqual((await testTo(undefined, { language: 'es' })).body, { sentTo: STAFF });
+  assert.deepEqual(sent.map((mail) => mail.to), ['dana@example.org', STAFF]);
+  assert.match(sent[0].subject, /^Test: /);
+  assert.match(sent[0].html, /<body[^>]*><p [^>]*>Test sent by Sam &lt;b&gt; Quill&lt;\/b&gt;<\/p>/);
+  assert.match(sent[0].text, /^Test sent by Sam <b> Quill<\/b>\n\n/);
+  assert.match(sent[1].text, /^Prueba enviada por Sam/);
+  const logs = (await db.collection('admin_logs').get()).docs.map((doc) => doc.data().details.sentTo);
+  assert.deepEqual(logs.sort(), ['dana@example.org', STAFF]);
 });
