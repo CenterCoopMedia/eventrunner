@@ -29,6 +29,11 @@ const ACTION_RE = /<p(?: style="[^"]*")?>\s*<a href="([^"]*)"(?: style="[^"]*")?
 
 const ASIDE = '<!--aside-->';
 
+// Outlook for Windows reads only the first font of a list. A site font is not
+// on the reader's computer, so Outlook would draw Times New Roman.
+const OUTLOOK_FONTS = { 'sans-serif': 'Arial', serif: 'Georgia', monospace: 'Consolas', cursive: "'Segoe Script'" };
+const outlookFont = (stack) => OUTLOOK_FONTS[stack.split(',').at(-1).trim()];
+
 /** The parts of a document wrap() wrote, or null for any other document. */
 function readFrame(html) {
   const body = BODY_RE.exec(html)?.[1];
@@ -71,8 +76,10 @@ function build({ design, look, source, title: heading, notice, values, escapeHtm
     const wide = width / height > 1.6;
     const scale = Math.min(1, 40 / height);
     const [w, h] = [Math.round(width * scale), Math.round(height * scale)];
-    const image = `<img src="{{logo_url}}" alt="${wide ? '{{logo_alt}}' : ''}" width="${w}" height="${h}" style="display:block;width:${w}px;height:${h}px;border:0;${text};font-size:15px;font-weight:bold;color:${design === 'color' ? look.color.body.link : c.head.text};">`;
-    const cell = design === 'color' && values.framed_logo
+    const framed = design === 'color' && values.framed_logo;
+    // With pictures blocked the name reads in place of the logo, on the ground the logo has.
+    const image = `<img src="{{logo_url}}" alt="${wide ? '{{logo_alt}}' : ''}" width="${w}" height="${h}" style="display:block;width:${w}px;height:${h}px;border:0;${text};font-size:15px;font-weight:bold;color:${framed ? c.body.link : c.head.text};">`;
+    const cell = framed
       ? `<td bgcolor="#ffffff" style="background-color:#ffffff;padding:3px;">${image}</td>`
       : `<td>${image}</td>`;
     return table(`<tr>${cell}${wide ? '' : `<td style="padding-left:10px;">${name}</td>`}</tr>`, '');
@@ -182,6 +189,7 @@ function build({ design, look, source, title: heading, notice, values, escapeHtm
     '<meta name="color-scheme" content="light">',
     '<meta name="supported-color-schemes" content="light">',
     `<style>a{color:${body.link};}.foot a{color:${c.foot.text};}@media (max-width:480px){.side{padding-left:24px!important;padding-right:24px!important;}}</style>`,
+    `<!--[if mso]><style>.side,.side td,.side div,.side p,.side a,.side span{font-family:${outlookFont(look.text)}!important;}.side h1{font-family:${outlookFont(look.heading)}!important;}</style><![endif]-->`,
     '</head>',
     `<body style="margin:0;padding:0;background-color:${look.canvas};">`,
     source.preheader ? `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${source.preheader}</div>` : '',
