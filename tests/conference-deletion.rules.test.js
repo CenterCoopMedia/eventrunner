@@ -186,6 +186,9 @@ it('is off without the switch, deletes nothing before the date, and never withou
 it('deletes the attendees, keeps the program, the team and the money, and lets an open dispute wait', async () => {
   await toTheDate();
   await run(due(0));
+  // The receipt of an order that was cleared just now can still be on its way.
+  expect(await idsOf('email_claims')).toEqual(['new', 'old', 'order', 'settled', 'ticket']);
+  await run(due(0) + HOUR / 2);
 
   expect(await read('config/event')).toMatchObject({ accountsDeletedOn: '2028-03-12' });
   expect([...accounts.keys()]).toEqual(['cy', 'desk']);
@@ -216,6 +219,8 @@ it('deletes the attendees, keeps the program, the team and the money, and lets a
   expect(await idsOf('contact_messages')).toEqual(['later']);
 
   await db.doc('ticket_orders/disputed').update({ disputes: [{ id: 'dp_1', status: 'lost' }] });
+  await run(due(3) - HOUR);
+  expect([await idsOf('email_claims'), (await record()).deletedAt]).toEqual([['new', 'order', 'ticket'], undefined]);
   await run(due(3));
   const done = await record();
   expect(done).toMatchObject({
@@ -241,6 +246,9 @@ it('goes on after a run that was cut off, and after an account that failed', asy
   broken.add('ada');
   await run(due(0));
   expect([accounts.has('ada'), accounts.has('never-finished'), (await record()).deletedAt]).toEqual([true, false, undefined]);
+  expect((await alerts()).filter(({ resolved }) => !resolved).map(({ step }) => step).sort()).toEqual(['failed', 'orders']);
+  // A run that ends before the step cannot say that the failure is over.
+  await run(due(0) + HOUR / 2, { deadlineMs: 0 });
   expect((await alerts()).filter(({ resolved }) => !resolved).map(({ step }) => step).sort()).toEqual(['failed', 'orders']);
   broken.clear();
   await run(due(0) + HOUR);

@@ -147,7 +147,8 @@ function close(deps) {
  * Take the names off every settled order, with its tickets and its payment
  * attempt in the same transaction.
  *
- * @returns {Promise<Set<string>>} the ids of the orders that wait
+ * @returns {Promise<{ waiting: Set<string>, cleared: number }>} the ids of the
+ *   orders that wait, and how many this run cleared
  */
 async function clearOrders(deps) {
   const { db, now } = deps;
@@ -155,7 +156,8 @@ async function clearOrders(deps) {
   const named = orders.docs.filter((doc) => !doc.data().namesDeletedAt);
   // An order that waits costs no time here, however many there are.
   const waiting = new Set(named.filter((doc) => !isOrderSettled(doc.data())).map(({ id }) => id));
-  for (const { id, ref } of named.filter((doc) => !waiting.has(doc.id))) {
+  const settled = named.filter((doc) => !waiting.has(doc.id));
+  for (const { id, ref } of settled) {
     requireTime(deps);
     await db.runTransaction(async (tx) => {
       waiting.delete(id);
@@ -172,7 +174,7 @@ async function clearOrders(deps) {
       if (data.attemptId) tx.delete(db.collection('ticket_payment_attempts').doc(data.attemptId));
     });
   }
-  return waiting;
+  return { waiting, cleared: settled.length };
 }
 
 /** Change known records, a batch at a time. */
@@ -336,7 +338,8 @@ function save(deps, change) {
  *
  * @param {{ db, auth, getBucket: () => object, now: () => number, deadlineMs: number, log: Console, count: Function }} deps
  * @param {object} subject what deletionNotices.cjs needs for an alert
- * @returns {Promise<{ failed: boolean }>}
+ * @returns {Promise<{ failed: boolean, cutOff: boolean }>} `cutOff` when the
+ *   deadline came first, so this run cannot say that an earlier failure is over
  */
 async function deleteConference(deps, subject) {
   const { db, now, log, count } = deps;
@@ -349,10 +352,11 @@ async function deleteConference(deps, subject) {
       // Another run can have saved them, and begun to delete, while this one counted.
       await save(deps, (stored) => ({ ...stored, counts: stored.counts ?? counts }));
     }
-    const waiting = await clearOrders(deps);
+    const { waiting, cleared } = await clearOrders(deps);
     const done = new Set(record.done);
     for (const [name, run] of STEPS) {
-      if (done.has(name)) continue;
+      // An email of an order that was cleared just now can be on its way, so its marks go in the next run.
+      if (done.has(name) || (name === EMAIL_CLAIMS && cleared > 0)) continue;
       try {
         await run({ ...deps, step: name }, waiting);
         // The marks of an order that waits go when it is settled.
@@ -372,13 +376,13 @@ async function deleteConference(deps, subject) {
       await save(deps, (stored) => ({ ...stored, waiting: { since: stored.waiting?.since ?? at.toISOString(), orders: waiting.size } }));
     } else {
       if (record.waiting) await save(deps, ({ waiting: _settled, ...stored }) => stored);
-      if (!failed) await finish(deps);
+      if (!failed && cleared === 0) await finish(deps);
     }
   } catch (err) {
-    if (err instanceof Stopped || err instanceof OutOfTime) return { failed };
+    if (err instanceof Stopped || err instanceof OutOfTime) return { failed, cutOff: err instanceof OutOfTime };
     throw err;
   }
-  return { failed };
+  return { failed, cutOff: false };
 }
 
 /** Everything is gone. */

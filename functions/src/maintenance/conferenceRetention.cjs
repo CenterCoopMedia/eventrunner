@@ -137,9 +137,9 @@ async function runConferenceRetention({ db, auth, getBucket, getConfig, sendEmai
           await raiseAlert({ db, nowMs }, subject, TWO_EVENTS, 'This site held two events. The deletion a year after an event would take the attendees and orders of both, so it does nothing. Decide by hand what goes and when.');
         }
       } else if (next?.step === 'delete') {
-        const { failed: incomplete } = await deleteConference({ db, auth, getBucket, now, deadlineMs, log, count: countConference }, subject);
+        const { failed: incomplete, cutOff } = await deleteConference({ db, auth, getBucket, now, deadlineMs, log, count: countConference }, subject);
+        if (incomplete || cutOff) failed.add(CONFERENCE);
         if (incomplete) {
-          failed.add(CONFERENCE);
           await alertFailure({ db, nowMs }, subject);
         }
       } else if (next) await giveNotice({ db, sendEmail, config: await getConfig(), log, nowMs }, subject, next, record);

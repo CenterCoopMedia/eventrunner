@@ -177,6 +177,7 @@ EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/set-data-retention.cjs --act
 - **What stays:** the program, the speaker pages, the accounts of speakers and of people on the Access page, invoices, unsubscribe choices, the event email list, and each order without its names. An order keeps its amounts, refunds, disputes and Stripe ids.
 - An order with an open payment, refund or dispute keeps its names until that is settled. **Data export** says so, and the site raises one system error that closes by itself.
 - From the first day of the deletion, the site makes no new attendee account and takes no import of tickets, registrations or session pitches, and no ticket sync. It opens again when the event gets a later date.
+- The deletion runs once. Speakers and the team keep their accounts, so they can still send travel needs, session pitches and change requests afterwards, and visitors can still send contact messages and feedback. Nothing deletes these later records by itself.
 - A large site can need several hourly runs. **Data export** shows when the deletion began, when it finished, and how many accounts, orders and admissions there were.
 - `--off` stops it at once, also halfway. Then `--on` goes on with the same deletion. The admin log records each change, the start and the end.
 - Copies outside the site stay: files that someone downloaded, backups, and the records at Stripe and Eventbrite. Delete the managed export and the Storage copy of this handoff on the same date.
