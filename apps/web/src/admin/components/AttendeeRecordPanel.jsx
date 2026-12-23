@@ -116,13 +116,15 @@ export default function AttendeeRecordPanel({
   const badgeRows = new Map(handledBadges);
   // A listener can deliver a change before the call that made it answers, so
   // the row of a call in flight stays, and with it the focus target.
-  for (const badge of removingBadges) badgeRows.set(foldCustomBadgeLabel(badge), { label: badge, state: 'stored' });
   if (reversingBadge !== null) {
     badgeRows.set(reversingBadge, { label: handledBadges.get(reversingBadge)?.label ?? reversingBadge, state: 'removed' });
   }
   for (const key of Array.isArray(blockedBadges) ? blockedBadges : []) {
     if (typeof key === 'string' && key) badgeRows.set(key, { label: badgeRows.get(key)?.label ?? key, state: 'removed' });
   }
+  // After the blocks: the row offers a reversal only once the removal has
+  // answered, because that answer moves focus to the badge.
+  for (const badge of removingBadges) badgeRows.set(foldCustomBadgeLabel(badge), { label: badge, state: 'stored' });
   for (const badge of badges) badgeRows.set(foldCustomBadgeLabel(badge), { label: badge, state: 'stored' });
   const badgeList = [...badgeRows].sort(([a], [b]) => a.localeCompare(b));
 
@@ -167,10 +169,12 @@ export default function AttendeeRecordPanel({
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 
   // The control that was pressed leaves with the old state, so focus goes to
-  // the badge it acted on.
+  // the badge it acted on. Focus that staff moved outside the row stays there.
   function badgeHandled(key, label, state, message) {
     setHandledBadges((current) => new Map(current).set(key, { label, state }));
-    badgeLabelRefs.current.get(key)?.focus();
+    const badge = badgeLabelRefs.current.get(key);
+    const focused = document.activeElement;
+    if (focused === document.body || badge?.closest('li').contains(focused)) badge?.focus();
     showToast(message);
   }
 
