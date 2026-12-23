@@ -1,6 +1,7 @@
 // NoticeBar — a site-wide message with a level (expansion record §3.2).
 //
-// A RULED BAND UNDER THE HEADER. `role="status"` for information and
+// A RULED BAND. The site draws its announcements at the end of the window
+// (AnnouncementBanners.jsx). `role="status"` for information and
 // `role="alert"` for something urgent, so the level is what assistive
 // technology announces as well as what the reader sees. The level is a
 // word and a rule weight — "Notice" on the hairline, "Urgent" on the strong
@@ -14,7 +15,7 @@
 // device); the bar then shows every time, which is the safe failure.
 //
 // THE KEY IS THE CURRENT ID, NOT THE ONE AT MOUNT (adversarial review of the
-// 2026-09-10 wave). The slot under the header stays mounted while the
+// 2026-09-10 wave). The slot stays mounted while the
 // notice inside it changes, so the answer to "has this reader dismissed
 // this notice" is asked of the id the bar is showing now, on every render:
 // a dismissal is remembered as the id it dismissed, and storage is read

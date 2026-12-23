@@ -269,7 +269,7 @@ export default function FeedbackSection({ folio }) {
         name="Notice bar"
         file="components/NoticeBar.jsx"
         contract="notice-bar"
-        note="A site-wide message with a level, as a ruled band under the header. The level is a word and a rule weight: Notice on the hairline as a status region, Urgent on the strong rule as an alert. The dismiss control is remembered per browser on the site; the book forgets it and redraws the bar after a press, so the figure is always here."
+        note="A site-wide message with a level, as a ruled band at the end of the window, over the page, until the reader dismisses it. The level is a word and a rule weight: Notice on the hairline as a status region, Urgent on the strong rule as an alert. The dismiss control is remembered per browser on the site; the book forgets it and redraws the bar after a press, so the figure is always here."
       >
         <div className="flex flex-col gap-md">
           {Object.keys(NOTICE_LEVELS).map((level) => (

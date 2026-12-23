@@ -55,6 +55,24 @@ describe('AnnouncementBanners', () => {
     expect(screen.queryByText('Later')).toBeNull();
   });
 
+  it('keeps its height free at the end of the page, and gives it back', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(150);
+    vi.stubGlobal('requestAnimationFrame', (run) => { run(); return 0; });
+    let resize;
+    vi.stubGlobal('ResizeObserver', class { constructor(run) { resize = run; } observe() {} disconnect() {} });
+    const kept = () => document.documentElement.style.getPropertyValue('--window-notices-height');
+    const { unmount } = render(<AnnouncementBanners />);
+    act(() => resize());
+    expect(kept()).toBe('150px');
+    height.mockReturnValue(0);
+    act(() => resize());
+    expect(kept()).toBe('0px');
+    unmount();
+    expect(kept()).toBe('');
+    vi.unstubAllGlobals();
+    height.mockRestore();
+  });
+
   it('stays dismissed in this browser while another active row remains visible', () => {
     render(<AnnouncementBanners />);
     act(() => report([

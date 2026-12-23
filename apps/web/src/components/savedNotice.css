@@ -12,15 +12,15 @@
   .saved-notice {
     position: sticky;
     z-index: 30;
-    bottom: 0;
+    bottom: var(--window-notices-height, 0px);
   }
 
   /* Focus, toasts, page alerts and Back to top stay clear of it. */
   :root:has(.saved-notice) {
-    scroll-padding-block-end: 6rem;
+    scroll-padding-block-end: calc(6rem + var(--window-notices-height, 0px));
   }
 
   :root:has(.saved-notice) :is(.fixed.bottom-md, .focus-within\:bottom-md:focus-within) {
-    bottom: calc(4rem + env(safe-area-inset-bottom) + var(--space-md));
+    bottom: calc(var(--window-notices-height, 0px) + 4rem + env(safe-area-inset-bottom) + var(--space-md));
   }
 }
