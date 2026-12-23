@@ -744,7 +744,7 @@ function createDeliveryWebhookHandler({ db, provider, now = Date.now, log = cons
       // Postmark also puts a bounced address on its suppression list and
       // reports that as a second, later event. The row keeps what happened to
       // the message, or a bounce would stop counting as a failed email.
-      const deliveryStatus = (event.type === 'suppressed' && SUPPRESSED_AFTER.get(event.reason)) || event.type;
+      const deliveryStatus = (provider.name === 'postmark' && event.type === 'suppressed' && SUPPRESSED_AFTER.get(event.reason)) || event.type;
       // Providers retry and deliver out of order; a replayed older event
       // must not overwrite a newer bounce/complaint. The compare-and-set
       // runs in a transaction so two concurrent deliveries cannot
