@@ -100,7 +100,6 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
   const [newId] = useState(() => (mode === 'create' ? mintId() : null));
   // The id this form created, once it has. From then on it only updates.
   const [createdId, setCreatedId] = useState(null);
-  const [touched, setTouched] = useState(() => new Set());
   const [attempted, setAttempted] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
   const [error, setError] = useState(null);
@@ -159,7 +158,6 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
     adopt(row.current);
     openVersion(row);
     setEditor({ form: incoming, savedForm: incoming });
-    setTouched(new Set());
     setAttempted(false);
     setError(null);
     setErrorTitle(undefined);
@@ -180,10 +178,8 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
     }
     return map;
   }, [error]);
-  // A field's own check shows once the operator has typed in it or pressed
-  // save, so a blank new form does not open on a column of errors.
-  const errorFor = (field) =>
-    ((attempted || touched.has(field)) ? localErrors.get(field) : undefined) ?? serverErrors.get(field);
+  // A field's own check shows only after a save attempt.
+  const errorFor = (field) => (attempted ? localErrors.get(field) : undefined) ?? serverErrors.get(field);
   const editedFields = changedTimelineFields(form, savedForm);
   const missing = mode === 'edit' && createdId !== docId && ready && !row;
   // A record that is gone has nothing to save, so leaving it never asks.
@@ -193,7 +189,6 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
   useCommandRecent(row?.current?.title);
   const setForm = (update) => setEditor((current) => ({ ...current, form: update(current.form) }));
   const set = (field, value) => {
-    setTouched((current) => (current.has(field) ? current : new Set(current).add(field)));
     setForm((current) => ({ ...current, [field]: value }));
   };
 
@@ -208,6 +203,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
       return;
     }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
+    setAttempted(false);
     lastPublishRef.current = publish;
     setError(null);
     setErrorTitle(undefined);

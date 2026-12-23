@@ -602,13 +602,17 @@ describe('admin Sessions workspace', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('names a wrong time span at once, before any save', async () => {
+  it('names a wrong time span after a save attempt, not while someone types', async () => {
     await renderAt('/admin/sessions/new/session');
     await screen.findByRole('heading', { name: 'New session' });
     fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '10:00' } });
     fireEvent.change(screen.getByLabelText('End time'), { target: { value: '09:00' } });
+    expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
+    expect(screen.queryByText(/End time must be after start time\./)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(screen.getByText(/End time must be after start time\./)).toBeInTheDocument();
-    expect(screen.queryByText(/Enter a public title\./)).not.toBeInTheDocument();
+    expect(screen.getByText(/Enter a public title\./)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('reuses the first session id when a save fails and the title changes', async () => {
@@ -731,12 +735,12 @@ describe('admin Sessions workspace', () => {
     // server does, and with the same wording.
     for (const bad of ['javascript:alert(1)', 'https:video.example.org/watch', '//video.example.org/x']) {
       fireEvent.change(field, { target: { value: bad } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
       expect(
         await screen.findByText('Enter a link that starts with http:// or https://.'),
         `accepted ${bad}`,
       ).toBeInTheDocument();
       expect(field).toHaveAttribute('aria-invalid', 'true');
-      fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
       fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
       expect(fetch).not.toHaveBeenCalled();
     }

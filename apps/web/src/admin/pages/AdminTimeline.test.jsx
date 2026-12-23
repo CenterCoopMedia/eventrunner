@@ -446,10 +446,19 @@ describe('the timeline entry editor', () => {
     fillNewEntry({ year: '20245' });
     expect(screen.getByLabelText('Year')).toHaveValue('20245');
     expect(screen.getByLabelText('Year')).not.toHaveAttribute('maxlength');
+    // No field is marked while someone types.
+    expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
     expect(fetch).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Year')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText('Enter a year as four digits.')).toBeInTheDocument();
+    // A save that is sent ends the check until the next refused one.
+    fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
+    fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2024' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText('Year'), { target: { value: '20' } });
+    expect(screen.getByLabelText('Year')).not.toHaveAttribute('aria-invalid');
   });
 
   it('saves a draft when Enter is pressed in the title', async () => {
