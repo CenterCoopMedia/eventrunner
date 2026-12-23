@@ -240,7 +240,7 @@ describe('event settings', () => {
     // The index names every section, in page order.
     const index = screen.getByRole('navigation', { name: 'Event settings sections' });
     expect(within(index).getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Basics', 'Days and tracks', 'Venue and rooms', 'Registration', 'Going public',
+      'Basics', 'Languages', 'Days and tracks', 'Venue and rooms', 'Registration', 'Going public',
       'Home page', 'Email and contacts', 'Search and sharing', 'Speaker resources',
     ]);
     const form = getByLabelText('Event name').form;
