@@ -19,5 +19,7 @@ export const {
   readPitchNoticeSettings,
   PITCH_CONSENT_VERSION,
   PITCH_CONSENT_WORDS,
+  PITCH_CONSENT_NOTE,
+  PITCH_NOTICE_SPANISH,
   pitchConsentRecord,
 } = pitch;

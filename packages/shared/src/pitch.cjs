@@ -152,6 +152,41 @@ const PITCH_CONSENT_WORDS = Object.freeze({
   es: 'Acepto que los organizadores guarden mi propuesta y el correo con el que inicio sesión para revisar esta propuesta y comunicarse conmigo sobre ella.',
 });
 
+// The sentence under the consent checkbox. The Spanish was approved for #2216.
+const PITCH_CONSENT_NOTE = Object.freeze({
+  en: 'Your proposal stays private until staff explicitly create, edit, and publish event content.',
+  es: 'Tu propuesta se mantiene privada hasta que el equipo organizador cree, edite y publique de forma expresa contenido del evento.',
+});
+
+// The shipped pitch emails in Spanish, approved for #2216. They go to a person
+// who sent the pitch from the Spanish form, while staff keep the shipped wording.
+const PITCH_NOTICE_SPANISH = Object.freeze({
+  'pitch.receipt': Object.freeze({
+    subject: 'Recibimos tu propuesta de sesión para {{event_name}}',
+    wording: [
+      'Hola:',
+      'Gracias por tu propuesta de sesión para {{event_name}}. Recibimos “{{pitch_title}}”.',
+      'El equipo organizador revisa cada propuesta y se comunicará contigo en esta dirección.',
+    ].join('\n\n'),
+  }),
+  'pitch.accepted': Object.freeze({
+    subject: 'Aceptamos tu propuesta de sesión para {{event_name}}',
+    wording: [
+      'Hola:',
+      'El equipo organizador aceptó tu propuesta de sesión “{{pitch_title}}” para {{event_name}}.',
+      'Se comunicará contigo en esta dirección para contarte los próximos pasos.',
+    ].join('\n\n'),
+  }),
+  'pitch.declined': Object.freeze({
+    subject: 'Sobre tu propuesta de sesión para {{event_name}}',
+    wording: [
+      'Hola:',
+      'Gracias por tu propuesta de sesión “{{pitch_title}}” para {{event_name}}.',
+      'El equipo organizador la revisó y no puede incluirla en el programa.',
+    ].join('\n\n'),
+  }),
+});
+
 /** The consent a pitch stores: its version, when, and the words shown in `language`. */
 function pitchConsentRecord(language, at) {
   const shown = language === 'es' ? 'es' : 'en';
@@ -178,5 +213,7 @@ module.exports = {
   readPitchNoticeSettings,
   PITCH_CONSENT_VERSION,
   PITCH_CONSENT_WORDS,
+  PITCH_CONSENT_NOTE,
+  PITCH_NOTICE_SPANISH,
   pitchConsentRecord,
 };

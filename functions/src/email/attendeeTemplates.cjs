@@ -340,4 +340,4 @@ function attendeeUrl(url, language) {
   }
 }
 
-module.exports = { renderAttendeeTemplate, attendeeBodyLanguage, attendeeUrl, greetingName, spanishTemplateVariant };
+module.exports = { renderAttendeeTemplate, attendeeBodyLanguage, attendeeUrl, greetingName, spanishTemplateVariant, spanishTokens };

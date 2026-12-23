@@ -45,7 +45,9 @@ const { sendError, badRequest, methodNotAllowed, internal } = require('../core/e
 const { isValidDocId } = require('../cms/store.cjs');
 const { render } = require('../email/render.cjs');
 const { getDefaultTemplate, validateOverridePayload } = require('../email/templates.cjs');
-const { pitchNoticeOverride } = require('../email/templates/pitchNotice.cjs');
+const { pitchNoticeOverride, pitchNoticeTemplate } = require('../email/templates/pitchNotice.cjs');
+const { spanishTokens } = require('../email/attendeeTemplates.cjs');
+const { requestLanguage } = require('../email/attendeeLanguage.cjs');
 const { QUEUED_STALE_MS, noticeRetryState } = require('../email/noticeRetry.cjs');
 const {
   PITCH_NOTICE_TEMPLATE_IDS,
@@ -118,11 +120,15 @@ function queuedRecord({ pitchId, slot, templateId, previous, to, feedback, revis
  * this render (render.cjs), so the email still goes.
  */
 function renderNotice({ config, settings, templateId, pitch, feedback }) {
-  const template = getDefaultTemplate(templateId);
   const entry = settings.templates[templateId];
   const override = entry.custom ? pitchNoticeOverride(templateId, entry) : null;
-  const tokenValues = { pitch_title: pitch.title || '' };
+  // The language of the form the person sent the pitch from, when the site
+  // still offers it. Wording staff changed is English and stays English.
+  const spanish = !override && requestLanguage(config?.event, pitch.consent?.language) === 'es';
+  const template = spanish ? pitchNoticeTemplate(templateId, 'es') : getDefaultTemplate(templateId);
+  let tokenValues = { pitch_title: pitch.title || '' };
   if (templateId !== 'pitch.receipt') tokenValues.submitter_feedback = feedback || '';
+  if (spanish) tokenValues = spanishTokens(tokenValues, config);
   const rendered = render({ template, override, tokenValues, config });
   // A subject is one line. A pitch title or note with a line break must not
   // break it, so every run of whitespace becomes one space.

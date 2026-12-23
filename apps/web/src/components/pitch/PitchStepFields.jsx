@@ -12,7 +12,7 @@ import { Checkbox } from '../forms/Choice.jsx';
 import Repeater from '../forms/Repeater.jsx';
 import { audienceLevels, pitchWords } from '../../lib/pitchSpanish.js';
 import { newRowId } from '../../lib/pitchDraft.js';
-import { PITCH_CONSENT_WORDS } from 'shared/pitch';
+import { PITCH_CONSENT_NOTE, PITCH_CONSENT_WORDS } from 'shared/pitch';
 
 export const PITCH_STEPS = Object.freeze(['session', 'format', 'presenters', 'access', 'review']
   .map((slug) => Object.freeze({ slug })));
@@ -161,7 +161,7 @@ function ReviewFields({ draft, edit, errors, options, text, hrefFor, email }) {
         error={errors.consent}
         // What the person agrees to, in the approved words of each language (#2216).
         label={text(PITCH_CONSENT_WORDS.en, PITCH_CONSENT_WORDS.es)}
-        description={<span lang="en">Your proposal stays private until staff explicitly create, edit, and publish event content.</span>}
+        description={text(PITCH_CONSENT_NOTE.en, PITCH_CONSENT_NOTE.es)}
       />
     </>
   );
