@@ -1,6 +1,6 @@
 // The words of the private note in both languages. The hook that saves the
 // note has its own tests; here it only names the state.
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { englishLanguage, LanguageContext } from '../../contexts/PublicLanguageContext.jsx';
 import SessionNote from './SessionNote.jsx';
@@ -34,4 +34,15 @@ it('says nothing for a note with no news', () => {
   note.state = 'idle';
   render(<SessionNote uid="u1" sessionId="s1" />);
   expect(screen.getByRole('status')).toBeEmptyDOMElement();
+});
+
+it('says that a note waits for the signal, and goes back when it returns', () => {
+  note.state = 'saving';
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  render(<SessionNote uid="u1" sessionId="s1" />);
+  expect(screen.getByRole('status')).toHaveTextContent('No connection. Saves when the signal is back.');
+  onLine.mockReturnValue(true);
+  fireEvent(window, new Event('online'));
+  expect(screen.getByRole('status')).toHaveTextContent('Saving your note…');
+  onLine.mockRestore();
 });

@@ -18,6 +18,7 @@
 
 import { IDEMPOTENCY_HEADER, newKey, runIntent } from 'shared/requestIntent';
 import { reloadPage } from '@/lib/pageReload.js';
+import { withTimeLimit } from '@/lib/timeLimit.js';
 
 export const CONFIRMED = 'confirmed';
 export const REFUSED = 'refused';
@@ -135,6 +136,8 @@ async function postOnce(url, { token, body, fetchImpl, headers, signal }) {
   try {
     parsed = await response.json();
   } catch {
+    // The time limit can end the reading of a body whose status already came.
+    if (signal?.aborted) return { outcome: UNCONFIRMED, status: 0, body: null };
     parsed = null;
   }
   // A Response always has a status; `ok` covers a minimal stand-in.
@@ -169,12 +172,32 @@ export function isUnconfirmedError(error) {
   return error?.code === UNCONFIRMED || error?.code === 'network';
 }
 
+// [English, Spanish]
+const NO_CONNECTION = [
+  'You have no connection, so nothing was sent. Try again when the signal is back.',
+  'No tienes conexión, así que no se envió nada. Inténtalo de nuevo cuando vuelva la señal.',
+];
+
+/**
+ * The words for a write that never left this device, or null. Firebase's own
+ * code is the same case: the sign-in token was too old to use, and no signal
+ * brought a new one.
+ *
+ * @param {unknown} error
+ * @returns {[string, string]|null} [English, Spanish]
+ */
+export function noConnection(error) {
+  return error?.code === 'offline' || error?.code === 'auth/network-request-failed' ? NO_CONNECTION : null;
+}
+
 /**
  * {@link postAuthed} for a module with its own error class: returns the
  * confirmed answer's body, or throws `toError({ code, status, message })`.
  * An unconfirmed write throws code `unconfirmed` with `unconfirmed` as its
  * message; a refusal keeps the server's code and message, or `refusal`
- * when the answer carries none.
+ * when the answer carries none. A person at an event waits for this answer
+ * on a phone, so with no connection it says so at once (`offline`), and with
+ * no answer it ends after the time limit, its retries included.
  *
  * @param {string} url
  * @param {{ token: string|null, body?: object, fetchImpl?: typeof fetch,
@@ -185,7 +208,8 @@ export function isUnconfirmedError(error) {
  * @returns {Promise<any>}
  */
 export async function postAuthedOrThrow(url, { token, body, fetchImpl, headers, toError, refusal, unconfirmed = UNCONFIRMED_MESSAGE, alreadyDone, intent }) {
-  const { outcome, status, body: answer } = await postAuthed(url, { token, body, fetchImpl, headers, alreadyDone, intent });
+  if (globalThis.navigator?.onLine === false) throw toError({ code: 'offline', status: 0, message: NO_CONNECTION[0], error: {} });
+  const { outcome, status, body: answer } = await withTimeLimit((signal) => postAuthed(url, { token, body, fetchImpl, headers, signal, alreadyDone, intent }));
   if (outcome === CONFIRMED) return answer;
   if (outcome === UNCONFIRMED) throw toError({ code: UNCONFIRMED, status, message: unconfirmed, error: {} });
   const error = answer?.error ?? {};

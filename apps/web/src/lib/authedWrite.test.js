@@ -1,9 +1,10 @@
 // The three outcomes of an authenticated write (#1525).
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CONFIRMED, REFUSED, UNCONFIRMED,
-  isUnconfirmedError, isUnconfirmedFirestoreError, postAuthed, responseOutcome,
+  isUnconfirmedError, isUnconfirmedFirestoreError, noConnection, postAuthed, postAuthedOrThrow, responseOutcome,
 } from './authedWrite.js';
+import { REQUEST_LIMIT_MS } from './timeLimit.js';
 
 describe('responseOutcome', () => {
   it('confirms a 2xx', () => {
@@ -53,6 +54,47 @@ describe('postAuthed', () => {
     const fetchImpl = vi.fn().mockResolvedValue({ status: 204, json: async () => { throw new Error('empty'); } });
     await expect(postAuthed('https://fn.example/save', { token: 't', fetchImpl }))
       .resolves.toEqual({ outcome: CONFIRMED, status: 204, body: null });
+  });
+});
+
+describe('postAuthedOrThrow on a bad signal', () => {
+  const save = (fetchImpl) => postAuthedOrThrow('https://fn.example/save', {
+    token: 't', fetchImpl, toError: (fields) => Object.assign(new Error(fields.message), fields), refusal: 'Refused.', unconfirmed: 'It may be saved.',
+  });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it('sends nothing with no connection, and says so at once', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const fetchImpl = vi.fn();
+    const error = await save(fetchImpl).catch((failure) => failure);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(error.code).toBe('offline');
+    expect(noConnection(error)[0]).toBe(error.message);
+    expect(isUnconfirmedError(error)).toBe(false);
+  });
+
+  it('ends a request that gets no answer, with no more tries after the limit', async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn((_url, { signal }) => new Promise((_resolve, reject) => {
+      if (signal.aborted) reject(signal.reason);
+      signal.addEventListener('abort', () => reject(signal.reason));
+    }));
+    const settled = vi.fn();
+    save(fetchImpl).catch(settled);
+    await vi.advanceTimersByTimeAsync(REQUEST_LIMIT_MS);
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining({ code: 'unconfirmed', message: 'It may be saved.' }));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not take a body cut off by the limit for a finished write', async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn(async (_url, { signal }) => ({
+      status: 200, json: () => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); }),
+    }));
+    const settled = vi.fn();
+    save(fetchImpl).catch(settled);
+    await vi.advanceTimersByTimeAsync(REQUEST_LIMIT_MS);
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining({ code: 'unconfirmed' }));
   });
 });
 

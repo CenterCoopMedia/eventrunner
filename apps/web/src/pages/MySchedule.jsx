@@ -4,9 +4,10 @@
 // Editorial base restyle (design brief §2.1, §5.1): the day head is the same
 // folio-on-a-rule SectionHead device Schedule.jsx uses, and the page actions
 // are ruled rectangles rather than filled pill buttons.
-import { Fragment, useMemo, useState, useSyncExternalStore } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { useOnline } from '../hooks/useOnline.js';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
 import { usePublicContent as useContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
@@ -41,15 +42,6 @@ import { primaryActionClass, quietActionClass } from '../components/controlClass
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 import { useContentPending } from '../components/useContentWait.jsx';
 
-function subscribeOnline(onChange) {
-  globalThis.addEventListener('online', onChange);
-  globalThis.addEventListener('offline', onChange);
-  return () => {
-    globalThis.removeEventListener('online', onChange);
-    globalThis.removeEventListener('offline', onChange);
-  };
-}
-
 // THIS IS THE ONE LIST A TRANSFER BELONGS IN (design brief §4.6;
 // shared/venue.cjs).
 //
@@ -83,7 +75,7 @@ export default function MySchedule() {
   const available = features.schedule && features.sessionBookmarks;
   const materialsSettled = useMaterialsSettled(Boolean(available && features.sessionMaterials));
   const checkingAccount = authLoading || profileLoading;
-  const offline = useSyncExternalStore(subscribeOnline, () => navigator.onLine === false, () => false);
+  const offline = !useOnline();
   const loadingSchedule = !deviceOnly && bookmarksLoading;
   // The schedule, or the empty state that says nothing is bookmarked, is the content.
   // A signed-out reader whose browser keeps no bookmarks sees a sign-in

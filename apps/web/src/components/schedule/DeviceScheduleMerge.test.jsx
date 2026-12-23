@@ -191,4 +191,13 @@ describe('browser save import in Spanish', () => {
     expect(screen.getByRole('alert')).not.toHaveTextContent('English');
     expect(saved()).toEqual(['one']);
   });
+
+  it('says that some sessions were added when the signal goes in the middle', async () => {
+    setDeviceBookmarked('one', true);
+    setDeviceBookmarked('two', true);
+    state.write.mockResolvedValueOnce({ bookmarked: true, count: 1 }).mockRejectedValue({ code: 'offline', message: 'x' });
+    render(view(SPANISH));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Algunas sesiones ya están en tu cuenta. Las demás siguen aquí.');
+    expect(saved()).toEqual(['two']);
+  });
 });

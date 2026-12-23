@@ -7,7 +7,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useDeviceBookmarks } from '../../hooks/useDeviceBookmarks.js';
 import { readBookmarkImportVisibility, setSessionBookmarked } from '../../lib/bookmarksSource.js';
 import { bookmarkRefusalSpanish } from '../../lib/bookmarkSpanish.js';
-import { isUnconfirmedError } from '../../lib/authedWrite.js';
+import { isUnconfirmedError, noConnection } from '../../lib/authedWrite.js';
 import { getDeviceBookmarks } from '../../lib/deviceBookmarks.js';
 import { removeDeviceBookmarks, setDeviceMergePending } from '../../lib/deviceBookmarkChanges.js';
 import { quietActionClass } from '../controlClasses.js';
@@ -49,6 +49,7 @@ export default function DeviceScheduleMerge() {
         setError(null);
         setDeviceMergePending(ids);
         const completed = [];
+        let added = false;
         const uncovered = [];
         const cancelled = [];
         try {
@@ -59,6 +60,7 @@ export default function DeviceScheduleMerge() {
               await setSessionBookmarked({ user, sessionId, bookmarked: true,
                 expectedScheduleVisibility: visibility });
               completed.push(sessionId);
+              added = true;
             } catch (err) {
               if (err.code === 'session-unavailable') completed.push(sessionId);
               // The ticket does not include this session: keep it here and
@@ -82,7 +84,12 @@ export default function DeviceScheduleMerge() {
         } catch (err) {
           if (current) {
             failedForUid.current = uid;
-            setError([
+            const offline = noConnection(err);
+            // The signal can go after some of the sessions were added.
+            setError(offline && added ? [
+              'You have no connection. Some sessions are in your account. The others are still here. Try again when the signal is back.',
+              'No tienes conexión. Algunas sesiones ya están en tu cuenta. Las demás siguen aquí. Inténtalo de nuevo cuando vuelva la señal.',
+            ] : offline ?? [
               err.message || 'Your browser saves could not be added. They are still here. Try again.',
               isUnconfirmedError(err)
                 ? 'El servidor no confirmó todas las sesiones. Es posible que alguna ya esté en tu cuenta. Tu programa muestra lo que está guardado.'

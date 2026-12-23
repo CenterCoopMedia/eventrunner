@@ -13,12 +13,14 @@
 // a keystroke.
 import { useRef } from 'react';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
+import { useOnline } from '../../hooks/useOnline.js';
 import { useSessionNote } from '../../hooks/useSessionNote.js';
 import { inputClass, quietActionClass } from '../controlClasses.js';
 
 // [English, Spanish]. A state with no words here says nothing.
 const STATE_TEXT = {
   saving: ['Saving your note…', 'Guardando tu nota…'],
+  waiting: ['No connection. Saves when the signal is back.', 'Sin conexión. Se guarda cuando vuelva la señal.'],
   saved: ['Saved.', 'Guardada.'],
   error: ['The note could not be saved. Try again.', 'No se pudo guardar la nota. Inténtalo de nuevo.'],
   unconfirmed: ['The server did not confirm your note. It may be saved. Your text is still here: save it now to be sure.', 'El servidor no confirmó tu nota. Es posible que esté guardada. Tu texto sigue aquí: guárdalo ahora para no perderlo.'],
@@ -35,6 +37,8 @@ export default function SessionNote({ uid, sessionId, noteId }) {
   const labelId = `note-${noteId ?? sessionId}`;
   const actionsRef = useRef(null);
   const busy = state === 'saving';
+  const online = useOnline();
+  const words = STATE_TEXT[busy && !online ? 'waiting' : state];
   // Moving to Save now or Discard must not save the text first.
   const onBlur = (event) => {
     if (!actionsRef.current?.contains(event.relatedTarget)) flush();
@@ -62,7 +66,7 @@ export default function SessionNote({ uid, sessionId, noteId }) {
         role={state === 'error' || state === 'denied' || state === 'unconfirmed' ? 'alert' : 'status'}
         className="mt-3xs min-h-[1lh] font-data text-caption text-text-secondary"
       >
-        {STATE_TEXT[state] ? text(...STATE_TEXT[state]) : ''}
+        {words ? text(...words) : ''}
       </p>
       {/* Unsaved text is kept in this browser until it saves or the reader drops it (#1007). */}
       {unsaved ? (

@@ -17,7 +17,7 @@
 // disappears and never lies about what a visitor would receive.
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
-import { isUnconfirmedError } from '../../lib/authedWrite.js';
+import { isUnconfirmedError, noConnection } from '../../lib/authedWrite.js';
 import {
   SCHEDULE_VISIBILITIES,
   setScheduleVisibility,
@@ -93,7 +93,7 @@ export default function ShareSchedule({ uid }) {
         scheduleVisibility: result?.scheduleVisibility ?? next,
       }));
     } catch (err) {
-      setError([
+      setError(noConnection(err) ?? [
         err.message || 'The schedule visibility could not be saved. Try again.',
         isUnconfirmedError(err)
           ? 'El servidor no confirmó quién puede ver tu programa. Es posible que el cambio esté guardado. La opción muestra lo que está guardado.'
