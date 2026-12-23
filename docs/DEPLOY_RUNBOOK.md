@@ -1398,8 +1398,30 @@ vCPU / 4 GiB, so a normal editing day costs cents. Each new publisher build push
 manifest. The `run-of-show` repository keeps the current publisher image and three earlier images
 when cleanup is active. Artifact Registry removes older versions in its background cleanup.
 Existing repositories start in dry-run mode because earlier builds pushed multiple manifests per
-tag. Inspect the provider's dry-run deletion log and verify it preserves the four newest published
-tags and the current job image before applying cleanup without `--dry-run`. To inspect the images:
+tag. The cleanup deletes for real only after an operator applies it.
+
+For a client the site builder made, use the **Provision client** workflow on `main`, one client per
+run, with the request ID as `application_id` and one word in `publisher_cleanup`:
+
+| `publisher_cleanup` | What it does |
+|---|---|
+| `check` | Reads only. Reports the mode, the number of images, the four images the policy keeps, the image the job uses, and each problem that would stop `apply`. |
+| `prepare` | Sets the policy in dry-run mode if it is missing, and turns on the Artifact Registry data write audit log. Google records a dry run's deletions only there, and the log is off by default. |
+| `apply` | Does the same reads as `check`. With no problem, it makes the policy delete and reads it back. |
+
+1. Run `check`. If the policy or the log is missing, run `prepare` and wait at least a day. Google
+   runs the cleanup about once a day.
+2. Run `check` again. It must report no problem.
+3. Run `apply`. Run `check` again a day later for the new number of images.
+
+`apply` stops when the job uses an image that is not among the newest four, for example after a
+rollback, because the policy protects only the newest uploads. It also stops when a kept image has
+no tag or is an index, when a dry run from the last three days names an image that was among the
+newest four at that time, or when the log is empty or unread.
+
+For a project the site builder did not make, inspect the same log and images by hand. Verify that
+the log preserves the four newest published tags and the current job image before applying cleanup
+without `--dry-run` (§9.1). To inspect the images:
 
 ```sh
 gcloud artifacts docker images list \

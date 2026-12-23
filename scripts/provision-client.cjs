@@ -11,6 +11,7 @@
  *   node scripts/provision-client.cjs --application <id> --sync-access
  *   node scripts/provision-client.cjs --application <id> --sync-event-mount
  *   node scripts/provision-client.cjs --application <id> --sync-publisher
+ *   node scripts/provision-client.cjs --application <id> --publisher-cleanup check|prepare|apply
  *   node scripts/provision-client.cjs --sync-teams
  *   node scripts/provision-client.cjs --sync-owners
  *
@@ -62,7 +63,10 @@ const { internals: { stampVerification } } = require('./verify-sender-domain.cjs
 const { internals: { stampWebhookRegistration } } = require('./register-ticketing-webhook.cjs');
 const { EMAIL_ADDRESS_RE } = require('shared/email');
 const { readLiveSiteSHA } = require('./guard-deploy.cjs');
-const { PUBLISHER_REPOSITORY, PUBLISHER_POLICIES, hasPublisherRetention, retainHostingReleases, retainPublisherImages } = require('./lib/release-retention.cjs');
+const {
+  PUBLISHER_IMAGE, PUBLISHER_POLICIES, PUBLISHER_REPOSITORY, hasPublisherRetention, retainHostingReleases,
+  retainPublisherImages, reviewPublisherCleanup,
+} = require('./lib/release-retention.cjs');
 const { SEED_ACTOR } = require('shared/seed');
 const { STRIPE_WEBHOOK_SECRET, deleteStripeRoutes, registerStripeRoute, routeSecretId, stripeRoutes } = require('../console/functions/src/stripeWebhooks.cjs');
 const { isDeepStrictEqual } = require('node:util');
@@ -80,6 +84,7 @@ const IDENTITY = 'https://identitytoolkit.googleapis.com';
 const IAM = 'https://iam.googleapis.com/v1';
 const ARTIFACTS = 'https://artifactregistry.googleapis.com/v1';
 const RUN = 'https://run.googleapis.com/v2';
+const LOGGING = 'https://logging.googleapis.com/v2';
 const CLOUDFLARE = 'https://api.cloudflare.com/client/v4';
 const POSTMARK = 'https://api.postmarkapp.com';
 const STRIPE = 'https://api.stripe.com/v1';
@@ -202,6 +207,10 @@ const PUBLISHER_ROLES = Object.freeze([
   'roles/serviceusage.serviceUsageConsumer',
 ]);
 const PUBLISHER_SERVICES = Object.freeze(['run.googleapis.com', 'artifactregistry.googleapis.com']);
+const PUBLISHER_CLEANUP_ACTIONS = Object.freeze(['check', 'prepare', 'apply']);
+const CLEANUP_LOG_SERVICE = 'artifactregistry.googleapis.com';
+// Google runs the cleanup about once a day, so three days hold at least one run.
+const CLEANUP_LOG_MS = 3 * 24 * 60 * MINUTE;
 const PLACEHOLDER_IMAGE = 'us-docker.pkg.dev/cloudrun/container/job:latest';
 const DEFAULT_REGION = 'us-central1';
 
@@ -2544,6 +2553,29 @@ async function syncAccess({ appId, deps }) {
   }
 }
 
+/** @returns {Promise<boolean>} whether the API was off before */
+async function enableService(ctx, service) {
+  const url = `${USAGE}/projects/${ctx.projectNumber}/services/${service}`;
+  if ((await google(ctx, `read ${service}`, url)).state === 'ENABLED') return false;
+  await finish(ctx, `enable ${service}`, USAGE, await google(ctx, `enable ${service}`, `${url}:enable`, { method: 'POST', json: {} }));
+  return true;
+}
+
+/** The client's own project, GitHub Environment and region, checked against the request. */
+async function publisherTarget(ctx, label) {
+  const environment = ctx.resources?.environment;
+  if (!environment) throw new Error('the build record names no deployment environment');
+  await requireOwnProject(ctx, label);
+  const target = await readEnvironment(ctx, environment);
+  const { existing, stored } = target;
+  if (!existing || stored.get(OWNER_VARIABLE) !== ctx.appId || stored.get('EVENT_FIREBASE_PROJECT_ID') !== ctx.projectId) {
+    throw new Error('the deployment environment does not match the request and project');
+  }
+  const region = stored.get('EVENT_FIREBASE_REGION') || DEFAULT_REGION;
+  if (!/^[a-z]+-[a-z]+\d+$/.test(region)) throw new Error('EVENT_FIREBASE_REGION is not a region');
+  return { environment, target, stored, region };
+}
+
 /**
  * Turn the site publisher on for one completed client (docs/DEPLOY_RUNBOOK.md
  * §9.1). Only the provisioner owns a client project, so only it can make the
@@ -2557,18 +2589,9 @@ async function syncPublisher({ appId, deps }) {
   const { code, ctx } = await builtClient('publisher setup', appId, deps);
   if (!ctx) return code;
   const { projectId } = ctx;
-  const environment = ctx.resources?.environment;
   try {
-    if (!environment) throw new Error('the build record names no deployment environment');
-    await requireOwnProject(ctx, 'publisher setup');
-    const target = await readEnvironment(ctx, environment);
-    const { existing, stored } = target;
-    if (!existing || stored.get(OWNER_VARIABLE) !== appId || stored.get('EVENT_FIREBASE_PROJECT_ID') !== projectId) {
-      throw new Error('the deployment environment does not match the request and project');
-    }
-    const region = stored.get('EVENT_FIREBASE_REGION') || DEFAULT_REGION;
+    const { environment, target, stored, region } = await publisherTarget(ctx, 'publisher setup');
     const runtime = stored.get('EVENT_FUNCTIONS_SERVICE_ACCOUNT') || computeAccount(ctx);
-    if (!/^[a-z]+-[a-z]+\d+$/.test(region)) throw new Error('EVENT_FIREBASE_REGION is not a region');
     if (!/^[a-z0-9-]+@[a-z0-9.-]+\.gserviceaccount\.com$/.test(runtime)) throw new Error('EVENT_FUNCTIONS_SERVICE_ACCOUNT is not a service account');
     const deployEmail = `${DEPLOY_ACCOUNT}@${projectId}.iam.gserviceaccount.com`;
     if (stored.get('WIF_SERVICE_ACCOUNT') !== deployEmail) throw new Error('the environment does not deploy as this project\'s deploy account');
@@ -2576,10 +2599,7 @@ async function syncPublisher({ appId, deps }) {
     const notes = [];
 
     for (const service of PUBLISHER_SERVICES) {
-      const url = `${USAGE}/projects/${ctx.projectNumber}/services/${service}`;
-      if ((await google(ctx, `read ${service}`, url)).state === 'ENABLED') continue;
-      await finish(ctx, `enable ${service}`, USAGE, await google(ctx, `enable ${service}`, `${url}:enable`, { method: 'POST', json: {} }));
-      notes.push(`enabled ${service}`);
+      if (await enableService(ctx, service)) notes.push(`enabled ${service}`);
     }
 
     const account = accountResource(ctx, publisherEmail);
@@ -2649,6 +2669,135 @@ async function syncPublisher({ appId, deps }) {
     return 0;
   } catch (err) {
     log.error(`publisher setup: request ${appId} failed:`, err.message);
+    return 1;
+  }
+}
+
+const cleanupLogOn = (policy) => (policy.auditConfigs || []).some(({ service, auditLogConfigs = [] }) => (
+  [CLEANUP_LOG_SERVICE, 'allServices'].includes(service)
+  && auditLogConfigs.some(({ logType, exemptedMembers = [] }) => logType === 'DATA_WRITE' && exemptedMembers.length === 0)
+));
+
+/** Google writes a dry run's deletions only to this log, which is off by default. */
+async function turnOnCleanupLog(ctx) {
+  const resource = projectResource(ctx);
+  const read = { readJson: { options: { requestedPolicyVersion: 3 } } };
+  const policy = await readPolicy(ctx, 'cleanup log', resource, read);
+  if (cleanupLogOn(policy)) return false;
+  const entry = { logType: 'DATA_WRITE' };
+  const configs = structuredClone(policy.auditConfigs || []);
+  const own = configs.find(({ service }) => service === CLEANUP_LOG_SERVICE);
+  if (own) own.auditLogConfigs = [...(own.auditLogConfigs || []).filter(({ logType }) => logType !== entry.logType), entry];
+  else configs.push({ service: CLEANUP_LOG_SERVICE, auditLogConfigs: [entry] });
+  // Without a mask Google ignores auditConfigs. With this one it leaves the grants alone.
+  await google(ctx, 'cleanup log: write', `${resource}:setIamPolicy`, {
+    method: 'POST', json: { policy: { ...policy, auditConfigs: configs }, updateMask: 'auditConfigs,etag' },
+  });
+  if (!cleanupLogOn(await readPolicy(ctx, 'cleanup log readback', resource, read))) throw new Error('the cleanup log setting is unconfirmed');
+  return true;
+}
+
+/** What the cleanup would have deleted lately, from the provider's own log. */
+async function readDryRunDeletions(ctx, repositoryName) {
+  const filter = [
+    `logName="projects/${ctx.projectId}/logs/cloudaudit.googleapis.com%2Fdata_access"`,
+    `protoPayload.serviceName="${CLEANUP_LOG_SERVICE}"`,
+    `protoPayload.request.parent:"${repositoryName}/packages/"`,
+    'protoPayload.request.validateOnly=true',
+    `timestamp>="${new Date(ctx.deps.now() - CLEANUP_LOG_MS).toISOString()}"`,
+  ].join(' AND ');
+  const entries = [];
+  let pageToken = '';
+  do {
+    const page = await google(ctx, 'read the dry-run deletion log', `${LOGGING}/entries:list`, {
+      method: 'POST', readOnly: true, clientQuota: true,
+      json: { resourceNames: [`projects/${ctx.projectId}`], filter, orderBy: 'timestamp desc', pageSize: 1000, ...(pageToken ? { pageToken } : {}) },
+    });
+    entries.push(...(page.entries || []));
+    pageToken = page.nextPageToken || '';
+  } while (pageToken);
+  return entries;
+}
+
+async function readPublisherCleanup(ctx, region) {
+  const parent = `projects/${ctx.projectId}/locations/${region}`;
+  const repositoryName = `${parent}/repositories/${PUBLISHER_REPOSITORY}`;
+  const repository = await google(ctx, 'read the publisher repository', `${ARTIFACTS}/${repositoryName}`, { allow: [404] });
+  if (!repository) throw new Error('the client has no publisher repository');
+
+  const versions = [];
+  let pageToken = '';
+  do {
+    const query = new URLSearchParams({ view: 'FULL', pageSize: '1000', ...(pageToken ? { pageToken } : {}) });
+    const page = await google(ctx, 'read the publisher images', `${ARTIFACTS}/${repositoryName}/packages/${PUBLISHER_IMAGE}/versions?${query}`);
+    versions.push(...(page.versions || []));
+    pageToken = page.nextPageToken || '';
+  } while (pageToken);
+
+  const job = await google(ctx, 'read the publisher job', `${RUN}/${parent}/jobs/${PUBLISHER_JOB}`);
+
+  let deletions = [];
+  if (!hasPublisherRetention(repository)) {
+    try {
+      deletions = await readDryRunDeletions(ctx, repositoryName);
+    } catch (err) {
+      // The mode and the images are worth reporting without the log.
+      if (!err.status) throw err;
+      deletions = null;
+    }
+  }
+
+  return {
+    count: versions.length,
+    logEntries: deletions ? deletions.length : 'unread',
+    ...reviewPublisherCleanup({
+      repository,
+      versions,
+      jobImage: job.template?.template?.containers?.[0]?.image,
+      imageBase: `${region}-docker.pkg.dev/${ctx.projectId}/${PUBLISHER_REPOSITORY}/${PUBLISHER_IMAGE}`,
+      deletions,
+    }),
+  };
+}
+
+/**
+ * Turn on the publisher image cleanup for one completed client
+ * (docs/DEPLOY_RUNBOOK.md §9.4). `check` only reads. `prepare` sets the policy
+ * in dry-run mode and turns on the log of what it would delete. `apply` makes
+ * the policy delete, and refuses unless the check finds no problem.
+ * @returns {Promise<number>} the exit code
+ */
+async function publisherCleanup({ appId, action, deps }) {
+  const { log } = deps;
+  const { code, ctx } = await builtClient('publisher cleanup', appId, deps);
+  if (!ctx) return code;
+  const label = `publisher cleanup: request ${appId}`;
+  try {
+    const { region } = await publisherTarget(ctx, 'publisher cleanup');
+    const repositories = `${ARTIFACTS}/projects/${ctx.projectId}/locations/${region}/repositories`;
+    if (action === 'prepare') {
+      const notes = [];
+      const { before, changed } = await retainPublisherImages(google.bind(null, ctx), repositories, { apply: true, dryRun: true });
+      if (!before) throw new Error('the client has no publisher repository');
+      if (changed) notes.push('set the policy in dry-run mode');
+      if (await enableService(ctx, 'logging.googleapis.com')) notes.push('enabled logging.googleapis.com');
+      if (await turnOnCleanupLog(ctx)) notes.push('turned on the cleanup log');
+      log.log(`${label} ${summary(notes)}. Google writes the first dry run within about a day.`);
+      return 0;
+    }
+    const state = await readPublisherCleanup(ctx, region);
+    const describe = ({ digest, tags }) => `${digest.slice(0, 19)} (${tags.join(', ') || 'no tag'})`;
+    log.log(`${label} mode: ${state.active ? 'active' : 'not active'}; images: ${state.count}; dry-run log entries: ${state.logEntries}`);
+    log.log(`${label} keeps: ${state.kept.map(describe).join('; ') || 'nothing'}`);
+    log.log(`${label} image in use: ${state.current ? describe(state.current) : 'not found'}`);
+    for (const problem of state.problems) log.log(`${label} problem: ${problem}`);
+    if (action === 'check') return 0;
+    if (state.problems.length > 0) throw new Error('not applied');
+    const { changed } = await retainPublisherImages(google.bind(null, ctx), repositories, { apply: true });
+    log.log(`${label} ${changed ? 'policy applied and read back' : 'policy already active'}. Google deletes the older images within about a day.`);
+    return 0;
+  } catch (err) {
+    log.error(`${label} failed:`, err.message);
     return 1;
   }
 }
@@ -2742,9 +2891,14 @@ function parseArgs(argv) {
     else if (argv[i] === '--sync-access') args.syncAccess = true;
     else if (argv[i] === '--sync-event-mount') args.syncEventMount = true;
     else if (argv[i] === '--sync-publisher') args.syncPublisher = true;
+    else if (argv[i] === '--publisher-cleanup') {
+      args.publisherCleanup = argv[i + 1] || '';
+      if (!PUBLISHER_CLEANUP_ACTIONS.includes(args.publisherCleanup)) return null;
+      i += 1;
+    }
     else return null;
   }
-  const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher].filter(Boolean).length;
+  const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher, args.publisherCleanup].filter(Boolean).length;
   return APP_ID_RE.test(args.appId)
     && !(args.guardAttempt && (args.testMode || args.markStopped || syncs > 0))
     && !(args.checkCapacity && (args.guardAttempt || args.testMode || args.markStopped || syncs > 0))
@@ -2803,7 +2957,7 @@ function realDeps(env) {
 async function main(argv = process.argv.slice(2), env = process.env, makeDeps = realDeps) {
   const args = parseArgs(argv);
   if (!args) {
-    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --sync-access | --sync-event-mount | --sync-publisher] | --sync-teams | --sync-owners');
+    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --sync-access | --sync-event-mount | --sync-publisher | --publisher-cleanup check|prepare|apply] | --sync-teams | --sync-owners');
     return 2;
   }
   const deps = makeDeps(env);
@@ -2819,6 +2973,7 @@ async function main(argv = process.argv.slice(2), env = process.env, makeDeps = 
   if (args.syncAccess) return syncAccess({ appId: args.appId, deps });
   if (args.syncEventMount) return syncEventMount({ appId: args.appId, deps });
   if (args.syncPublisher) return syncPublisher({ appId: args.appId, deps });
+  if (args.publisherCleanup) return publisherCleanup({ appId: args.appId, action: args.publisherCleanup, deps });
   return provision({ appId: args.appId, testMode: args.testMode, deps });
 }
 
@@ -2832,4 +2987,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, requiredRecords, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams };
+module.exports = { COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, requiredRecords, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams };

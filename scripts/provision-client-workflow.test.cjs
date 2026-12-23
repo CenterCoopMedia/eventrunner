@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
 const read = (name) => fs.readFileSync(path.join(__dirname, '..', '.github/workflows', name), 'utf8').replace(/\r\n/g, '\n');
 const workflow = read('provision-client.yml');
@@ -25,7 +26,7 @@ test('the capacity check runs in the trusted guard before the job that creates s
   assert.match(guard, /environment: provisioning/);
   assert.match(guard, /Refuse to run outside refs\/heads\/main[\s\S]*Authenticate the capacity check[\s\S]*--check-capacity/);
   assert.match(guard, /prepare-functions\.cjs --copy[\s\S]*Install capacity check dependencies/);
-  assert.match(guard, /name: Check capacity before provisioning\n\s+if: \$\{\{ !inputs\.sync_access && !inputs\.sync_event_mount && !inputs\.sync_publisher \}\}/);
+  assert.match(guard, /name: Check capacity before provisioning\n\s+if: \$\{\{ !inputs\.sync_access && !inputs\.sync_event_mount && !inputs\.sync_publisher && !inputs\.publisher_cleanup \}\}/);
   assert.match(workflow, /provision:\n\s+name: Build the site\n\s+needs: guard\n/);
 });
 
@@ -44,6 +45,20 @@ test('publisher setup runs alone as the provisioner, without capacity or build r
   const stopped = workflow.match(/- name: Record a run that stopped([\s\S]*?)(?=\n\n {2}sync-owners:)/)?.[1] || '';
   assert.ok(stopped.includes('!inputs.sync_publisher'));
   assert.match(workflow, /Set up the site publisher \{0\}/);
+});
+
+test('publisher image cleanup runs alone, with one of three known actions', () => {
+  assert.match(workflow, /publisher_cleanup:\s+description: [^\n]+\s+required: false\s+type: string/);
+  assert.match(workflow, /elif \[ -n "\$PUBLISHER_CLEANUP" \]; then\s+node scripts\/provision-client\.cjs --application "\$APPLICATION_ID" --publisher-cleanup "\$PUBLISHER_CLEANUP"/);
+  const stopped = workflow.match(/- name: Record a run that stopped([\s\S]*?)(?=\n\n {2}sync-owners:)/)?.[1] || '';
+  assert.ok(stopped.includes('!inputs.publisher_cleanup'));
+  const guard = workflow.match(/- name: Check the application id[\s\S]*?run: \|\n([\s\S]*?)\n {6}- uses:/)[1];
+  const run = (env) => spawnSync('bash', ['-c', guard], { env: { PATH: process.env.PATH, APPLICATION_ID: 'a1', ...env } }).status;
+  for (const action of ['', 'check', 'prepare', 'apply']) assert.equal(run({ PUBLISHER_CLEANUP: action }), 0, action);
+  assert.equal(run({ PUBLISHER_CLEANUP: 'delete' }), 1);
+  for (const other of [{ TEST_MODE: 'true' }, { SYNC_ACCESS: 'true' }, { SYNC_EVENT_MOUNT: 'true' }, { SYNC_PUBLISHER: 'true' }, { PROVISION_ATTEMPT_ID: 'x' }]) {
+    assert.equal(run({ PUBLISHER_CLEANUP: 'check', ...other }), 1, Object.keys(other)[0]);
+  }
 });
 
 test('an owner sync runs alone on main as the provisioner, with no application id', () => {
