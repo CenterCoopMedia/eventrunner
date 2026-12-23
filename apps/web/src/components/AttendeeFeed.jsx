@@ -16,7 +16,8 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { own, useAuthorNames, useSocialAccess, useSocialReports } from '../hooks/useSocialFeed.js';
 import { FEED_PAGE_SIZE, fetchOlderPage, subscribeRootFeed } from '../lib/socialFeedSource.js';
-import { FEED_ACCESS_REFUSED_TEXT } from '../lib/ticketAccess.js';
+import { FEED_ACCESS_REFUSED } from '../lib/ticketAccess.js';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from './EmptyState.jsx';
 import LoadingState from './LoadingState.jsx';
 import SocialPostEntry from './SocialPostEntry.jsx';
@@ -29,6 +30,7 @@ const NO_OLDER = Object.freeze({ through: null, more: false, loading: false, fai
 const NO_FEED = Object.freeze({ posts: null, last: null, size: 0, range: null, failed: false, denied: false });
 
 export default function AttendeeFeed({ onFailedChange }) {
+  const { text } = usePublicLanguage();
   const { access, compose, feedKey, user, activeKey } = useSocialAccess();
 
   // How far back the feed is loaded: `through` is the oldest loaded document
@@ -111,29 +113,29 @@ export default function AttendeeFeed({ onFailedChange }) {
 
   let body;
   if (access === 'checking') {
-    body = <LoadingState pageLoad shape="rows" label="Loading the attendee feed…" />;
+    body = <LoadingState pageLoad shape="rows" label={text('Loading the attendee feed…', 'Cargando el muro…')} />;
   } else if (access === 'denied') {
     body = (
       <p className="text-body text-text-secondary">
-        The attendee feed is open to approved attendees and speakers. It opens for you once your
-        registration is approved.
+        {text('The attendee feed is open to approved attendees and speakers. It opens for you once your registration is approved.',
+          'El muro está abierto a asistentes con inscripción aprobada y a ponentes. Se abrirá para ti cuando se apruebe tu inscripción.')}
       </p>
     );
   } else if (feed.denied) {
     // The account qualifies, so the rules refused the ticket grant (#1006).
     // The listener keeps retrying and reopens the feed when the grant allows it.
-    body = <p className="text-body text-text-secondary">{FEED_ACCESS_REFUSED_TEXT}</p>;
+    body = <p className="text-body text-text-secondary">{text(...FEED_ACCESS_REFUSED)}</p>;
   } else if (feed.failed) {
     body = (
       <EmptyState
-        title="The feed is unavailable right now"
-        description="This is usually temporary. The page keeps trying in the background."
+        title={text('The feed is unavailable right now', 'El muro no está disponible en este momento')}
+        description={text('This is usually temporary. The page keeps trying in the background.', 'Suele ser temporal. La página sigue intentándolo.')}
       />
     );
   } else if (posts === null) {
-    body = <LoadingState pageLoad key={feedKey} shape="rows" label="Loading the attendee feed…" recover onRetry={() => setFeedRead((value) => value + 1)} />;
+    body = <LoadingState pageLoad key={feedKey} shape="rows" label={text('Loading the attendee feed…', 'Cargando el muro…')} recover onRetry={() => setFeedRead((value) => value + 1)} />;
   } else if (posts.length === 0 && !(through !== null && loaded.more)) {
-    body = <EmptyState title="No posts yet" description="Posts from attendees appear here." />;
+    body = <EmptyState title={text('No posts yet', 'Aún no hay publicaciones')} description={text('Posts from attendees appear here.', 'Las publicaciones de los asistentes aparecerán aquí.')} />;
   } else {
     const more = through === null ? feed.size >= FEED_PAGE_SIZE : loaded.more;
     body = (
@@ -154,7 +156,7 @@ export default function AttendeeFeed({ onFailedChange }) {
         </ul>
         {loaded.failed ? (
           <p role="alert" className="mt-sm text-caption text-danger">
-            Older posts could not be loaded. Try again.
+            {text('Older posts could not be loaded. Try again.', 'No se pudieron cargar las publicaciones anteriores. Inténtalo de nuevo.')}
           </p>
         ) : null}
         {more ? (
@@ -165,7 +167,7 @@ export default function AttendeeFeed({ onFailedChange }) {
             aria-busy={loaded.loading || undefined}
             onClick={loadOlder}
           >
-            {loaded.loading ? 'Loading older posts…' : 'Show older posts'}
+            {loaded.loading ? text('Loading older posts…', 'Cargando publicaciones anteriores…') : text('Show older posts', 'Ver publicaciones anteriores')}
           </button>
         ) : null}
       </>
@@ -174,10 +176,10 @@ export default function AttendeeFeed({ onFailedChange }) {
 
   return (
     <section aria-labelledby="attendee-feed-title" className="mt-lg">
-      <SectionHead id="attendee-feed-title" title="Attendee feed" level={2} rule="hairline" />
+      <SectionHead id="attendee-feed-title" title={text('Attendee feed', 'Muro de asistentes')} level={2} rule="hairline" />
       {compose && !feed.denied && feedKey !== null ? (
         <div className="mt-sm">
-          <Suspense fallback={<LoadingState label="Loading the post form…" />}>
+          <Suspense fallback={<LoadingState label={text('Loading the post form…', 'Cargando el formulario…')} />}>
             <PostComposer key={feedKey} user={user} kept={kept.current.value} />
           </Suspense>
         </div>

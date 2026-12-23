@@ -23,6 +23,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import { PageWait } from '../components/routeFrames.jsx';
@@ -33,7 +34,7 @@ import { own, useAuthorNames, useSocialAccess, useSocialReports } from '../hooks
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { THREAD_PAGE_SIZE, isPostId, subscribeReplies, subscribeThreadRoot } from '../lib/socialThreadSource.js';
 import NotFound from './NotFound.jsx';
-import { FEED_ACCESS_REFUSED_TEXT } from '../lib/ticketAccess.js';
+import { FEED_ACCESS_REFUSED } from '../lib/ticketAccess.js';
 import { useRouteResult } from '../lib/routeResult.js';
 
 const PostComposer = lazy(() => import('../components/PostComposer.jsx'));
@@ -58,14 +59,16 @@ const backLinkClass =
   `${textControlStateClass} touch-target inline-flex items-center font-data text-caption font-medium text-text-primary underline underline-offset-4`;
 
 function BackToFeed() {
+  const { text } = usePublicLanguage();
   return (
     <Link to="/attendees" className={backLinkClass}>
-      Back to the attendee feed
+      {text('Back to the attendee feed', 'Volver al muro de asistentes')}
     </Link>
   );
 }
 
 export default function AttendeeThread() {
+  const { text } = usePublicLanguage();
   const { postId: rawId } = useParams();
   const postId = isPostId(rawId) ? rawId : null;
   const { access, resolving, compose, feedKey: readerKey, user } = useSocialAccess();
@@ -84,7 +87,7 @@ export default function AttendeeThread() {
   const thread = own(replyState, feedKey, NO_REPLIES);
   const pages = own(pageState, feedKey, 1);
 
-  useDocumentTitle(access === 'closed' ? null : 'Attendee feed');
+  useDocumentTitle(access === 'closed' ? null : text('Attendee feed', 'Muro de asistentes'));
 
   useEffect(() => {
     if (feedKey === null) return undefined;
@@ -136,40 +139,40 @@ export default function AttendeeThread() {
     && root.root !== undefined && entries !== null);
 
   if (access === 'closed') {
-    if (resolving) return <PageWait label="Loading the page…" />;
+    if (resolving) return <PageWait label={text('Loading the page…', 'Cargando la página…')} />;
     return <NotFound />;
   }
 
   let content;
   if (access === 'checking') {
-    content = <LoadingState pageLoad shape="rows" label="Loading the thread…" />;
+    content = <LoadingState pageLoad shape="rows" label={text('Loading the thread…', 'Cargando la conversación…')} />;
   } else if (access === 'denied') {
     content = (
       <p className="text-body text-text-secondary">
-        The attendee feed is open to approved attendees and speakers. It opens for you once your
-        registration is approved.
+        {text('The attendee feed is open to approved attendees and speakers. It opens for you once your registration is approved.',
+          'El muro está abierto a asistentes con inscripción aprobada y a ponentes. Se abrirá para ti cuando se apruebe tu inscripción.')}
       </p>
     );
   } else if (root.denied || thread.denied) {
     // The account qualifies, so the rules refused the ticket grant (#1006).
-    content = <p className="text-body text-text-secondary">{FEED_ACCESS_REFUSED_TEXT}</p>;
+    content = <p className="text-body text-text-secondary">{text(...FEED_ACCESS_REFUSED)}</p>;
   } else if (postId === null) {
     content = (
       <EmptyState
-        title="This post link is not valid"
-        description="Go back to the attendee feed to find the post."
-        action={<Link to="/attendees" className={primaryActionClass}>Go to the attendee feed</Link>}
+        title={text('This post link is not valid', 'El enlace a esta publicación no es válido')}
+        description={text('Go back to the attendee feed to find the post.', 'Vuelve al muro de asistentes para encontrarla.')}
+        action={<Link to="/attendees" className={primaryActionClass}>{text('Go to the attendee feed', 'Ir al muro de asistentes')}</Link>}
       />
     );
   } else if ((root.root === undefined && root.failed) || (entries === null && thread.failed)) {
     content = (
       <EmptyState
-        title="The thread is unavailable right now"
-        description="This is usually temporary. The page keeps trying in the background."
+        title={text('The thread is unavailable right now', 'La conversación no está disponible en este momento')}
+        description={text('This is usually temporary. The page keeps trying in the background.', 'Suele ser temporal. La página sigue intentándolo.')}
       />
     );
   } else if (root.root === undefined || entries === null) {
-    content = <LoadingState pageLoad key={feedKey} shape="rows" label="Loading the thread…" recover onRetry={() => setThreadRead((value) => value + 1)} />;
+    content = <LoadingState pageLoad key={feedKey} shape="rows" label={text('Loading the thread…', 'Cargando la conversación…')} recover onRetry={() => setThreadRead((value) => value + 1)} />;
   } else {
     const rootActive = root.root !== null;
     // Full for the pages it was read for: there may be more.
@@ -187,27 +190,27 @@ export default function AttendeeThread() {
       <>
         {root.failed || thread.failed ? (
           <p role="status" className="mb-sm text-caption text-text-secondary">
-            The thread stopped updating. The page keeps trying in the background.
+            {text('The thread stopped updating. The page keeps trying in the background.', 'La conversación dejó de actualizarse. La página sigue intentándolo.')}
           </p>
         ) : null}
-        <ul aria-label="Original post">
+        <ul aria-label={text('Original post', 'Publicación original')}>
           {root.root ? (
             <SocialPostEntry {...entryProps(root.root)} />
           ) : (
-            <RemovedEntry>{root.failed ? 'Original post unavailable' : 'Original post removed'}</RemovedEntry>
+            <RemovedEntry>{root.failed ? text('Original post unavailable', 'La publicación original no está disponible') : text('Original post removed', 'Se eliminó la publicación original')}</RemovedEntry>
           )}
         </ul>
         <section aria-labelledby="thread-replies-title" className="mt-lg">
-          <SectionHead id="thread-replies-title" title="Replies" level={2} rule="hairline" />
+          <SectionHead id="thread-replies-title" title={text('Replies', 'Respuestas')} level={2} rule="hairline" />
           {entries.length === 0 ? (
             <p className="mt-sm text-body text-text-secondary">
-              {rootActive ? 'No replies yet.' : 'There are no replies.'}
+              {rootActive ? text('No replies yet.', 'Aún no hay respuestas.') : text('There are no replies.', 'No hay respuestas.')}
             </p>
           ) : (
             <ul className="mt-sm">
               {entries.map((entry) =>
                 entry.removed ? (
-                  <RemovedEntry key={entry.id}>Reply removed</RemovedEntry>
+                  <RemovedEntry key={entry.id}>{text('Reply removed', 'Se eliminó la respuesta')}</RemovedEntry>
                 ) : (
                   <SocialPostEntry key={entry.id} {...entryProps(entry)} />
                 ),
@@ -222,16 +225,17 @@ export default function AttendeeThread() {
               aria-busy={loading || undefined}
               onClick={() => setPageState({ key: feedKey, value: pages + 1 })}
             >
-              {loading ? 'Loading more replies…' : 'Show more replies'}
+              {loading ? text('Loading more replies…', 'Cargando más respuestas…') : text('Show more replies', 'Ver más respuestas')}
             </button>
           ) : null}
           <div className="mt-md">
             {!rootActive ? (
               <p className="text-body text-text-secondary">
-                {root.failed ? 'Replies are closed right now.' : 'Replies are closed because the original post was removed.'}
+                {root.failed ? text('Replies are closed right now.', 'Las respuestas están cerradas en este momento.')
+                  : text('Replies are closed because the original post was removed.', 'Las respuestas están cerradas porque se eliminó la publicación original.')}
               </p>
             ) : compose ? (
-              <Suspense fallback={<LoadingState label="Loading the reply form…" />}>
+              <Suspense fallback={<LoadingState label={text('Loading the reply form…', 'Cargando el formulario…')} />}>
                 <PostComposer
                   key={feedKey}
                   user={user}
@@ -242,7 +246,7 @@ export default function AttendeeThread() {
               </Suspense>
             ) : (
               <p className="text-body text-text-secondary">
-                Replies are open to approved attendees and speakers.
+                {text('Replies are open to approved attendees and speakers.', 'Pueden responder los asistentes con inscripción aprobada y los ponentes.')}
               </p>
             )}
           </div>
@@ -255,7 +259,7 @@ export default function AttendeeThread() {
     <div className="grid gap-xl lg:grid-cols-[2fr_1fr]">
       <article>
         <BackToFeed />
-        <h1 className="mt-sm font-heading text-h1 font-semibold text-text-primary">Thread</h1>
+        <h1 className="mt-sm font-heading text-h1 font-semibold text-text-primary">{text('Thread', 'Conversación')}</h1>
         <div className="mt-md">{content}</div>
       </article>
     </div>
