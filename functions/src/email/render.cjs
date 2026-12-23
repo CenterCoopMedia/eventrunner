@@ -561,7 +561,11 @@ function render({ template, override = null, tokenValues = {}, config, now }) {
   values.host_label_es = organizedBy(values.operator_name, coOrganizers, 'es')
     || (values.operator_name ? `Organiza ${values.operator_name}` : '');
   values.brand_name ??= values.event_name;
-  const html = chosenSource({ template, source: effective, values, config });
+  // A long link in the text wraps. Without this it sets the width of the email
+  // on a phone. It is added here and not in the frame, because saved wording
+  // is matched to the frame, and old saved wording needs it too.
+  const html = chosenSource({ template, source: effective, values, config })
+    .replace('<body style="', '<body style="word-break:break-word;');
 
   return {
     subject: substitute(effective.subject, 'text', values, config, warnings),
