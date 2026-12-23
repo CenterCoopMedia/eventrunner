@@ -30,7 +30,8 @@ function functionsEnv(env, projectNumber) {
     ['EVENT_STRIPE_ACCOUNT_ID', env.EVENT_STRIPE_ACCOUNT_ID],
     ['EVENT_STRIPE_MODE', env.EVENT_STRIPE_MODE],
     ['EVENT_OPERATOR_NOTIFIER', env.EVENT_OPERATOR_NOTIFIER],
-    // The repository whose email-reconcile workflow may call orderEmailCheck.
+    // The repository whose email-reconcile workflow may call orderEmailCheck
+    // and siteErrorCheck.
     ['EVENT_GITHUB_REPOSITORY', env.EVENT_GITHUB_REPOSITORY],
     // Read by auth/otp.cjs (§3.1). An unset variable lands as the documented
     // safe value rather than a blank the runtime has to reinterpret.
