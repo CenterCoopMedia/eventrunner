@@ -16,7 +16,7 @@ const QUIET = { error() {}, warn() {}, info() {} };
 const KEY = 'click-0001';
 const PLUM = rgbToHex([122, 31, 92]);
 
-function setup({ languages, seed = {}, provider, files = {}, site = {}, accounts = [] } = {}) {
+function setup({ languages, seed = {}, provider, files = {}, site = {}, accounts = [], getUsers } = {}) {
   resetTemplateCacheForTest();
   const event = {
     name: 'Example Press Club', timezone: 'America/New_York', historicalDemo: false,
@@ -39,7 +39,7 @@ function setup({ languages, seed = {}, provider, files = {}, site = {}, accounts
     getBucket: () => ({ file: (name) => ({ download: async () => [Buffer.from(JSON.stringify(files[name]))] }) }),
     auth: {
       verifyIdToken: async (token) => ({ uid: token, email: `${token}@example.org`, email_verified: true }),
-      getUsers: async (ids) => ({ users: accounts.filter(({ email }) => ids.some((id) => id.email === email)) }),
+      getUsers: getUsers ?? (async (ids) => ({ users: accounts.filter(({ email }) => ids.some((id) => id.email === email)) })),
     },
   });
   const call = async (body, token = 'staff') => {
@@ -220,7 +220,7 @@ test('a refused test says so, also when the same request comes again', async () 
 test('a test goes to a person on the team only, and says who sent it', async () => {
   const account = (uid, more = {}) => ({ uid, email: `${uid}@example.org`, emailVerified: true, disabled: false, ...more });
   const accounts = [
-    account('operator', { displayName: 'Olive Reyes' }), account('staff'), account('dana'), account('new', { emailVerified: false }),
+    account('operator'), account('staff'), account('dana'), account('new', { emailVerified: false }),
     account('off', { disabled: true }), account('ended'), account('attendee'),
   ];
   const { db, call, sent } = setup({
@@ -230,6 +230,7 @@ test('a test goes to a person on the team only, and says who sent it', async () 
         adminEmails: [' Operator@Example.org'], staffEmails: ['staff', 'dana', 'new', 'off', 'ended', 'never'].map((name) => `${name}@example.org`),
         staffExpiry: { 'ended@example.org': new Date(NOW - 1) },
       },
+      'users/operator': { displayName: 'Olive Reyes' },
       'users/staff': { displayName: 'Sam <b>\nQuill</b>' },
     },
   });
@@ -258,4 +259,13 @@ test('a test goes to a person on the team only, and says who sent it', async () 
   assert.match(sent[1].text, /^Prueba enviada por Sam/);
   const logs = (await db.collection('admin_logs').get()).docs.map((doc) => doc.data().details.sentTo);
   assert.deepEqual(logs.sort(), ['dana@example.org', STAFF]);
+});
+
+test('a test to the organizer does not need the list of the team', async () => {
+  const { call, sent } = setup({ getUsers: async () => { throw new Error('auth is down'); } });
+  const body = { action: 'test', sample: 'order', email: { design: 'color' } };
+  assert.equal((await call({ action: 'people' })).code, 500);
+  assert.equal((await call({ ...body, submissionKey: 'other-0001', to: OPERATOR })).code, 500);
+  assert.equal(sent.length, 0);
+  assert.deepEqual((await call({ ...body, submissionKey: KEY })).body, { sentTo: STAFF });
 });

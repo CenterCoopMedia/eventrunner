@@ -425,6 +425,13 @@ describe('AnnouncementEmailComposer', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Send the test to' }), { target: { value: 'dana@example.org' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send test' })); });
     expect(call).toHaveBeenLastCalledWith('sendAnnouncementTest', { draft: { subject: 'Doors open at nine', message: 'Doors open at nine.' }, to: 'dana@example.org' });
+    // Back from the confirmation, the field shows the person the test goes to, also when the list does not load.
+    call.mockImplementation(async () => { throw new Error('offline'); });
+    fireEvent.click(screen.getByRole('button', { name: /^Send to \d+ recipients?$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+    expect(screen.getByRole('combobox', { name: 'Send the test to' })).toHaveDisplayValue('dana@example.org');
+    await screen.findByRole('option', { name: 'The other people did not load' });
+    expect(screen.getByRole('combobox', { name: 'Send the test to' })).toHaveDisplayValue('dana@example.org');
   });
 
   it('still sends a test to the organizer when the other people do not load', async () => {

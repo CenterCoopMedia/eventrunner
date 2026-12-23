@@ -16,6 +16,12 @@ const { normalizeEmail } = require('shared/email');
 // The most identifiers Firebase Auth takes in one getUsers call.
 const LOOKUP_MAX = 100;
 
+/** The name on the person's profile, on one line; '' where there is none. */
+async function profileName(db, uid) {
+  const name = (await db.collection('users').doc(uid).get()).data()?.displayName;
+  return typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '';
+}
+
 /**
  * @param {{ db: object, auth: object, now?: () => number }} deps
  * @returns {Promise<Array<{ email: string, name: string }>>} by name; `name` is '' where the person gave none
@@ -30,27 +36,26 @@ async function listTeam({ db, auth, now = Date.now }) {
     const { users } = await auth.getUsers(emails.slice(at, at + LOOKUP_MAX).map((email) => ({ email })));
     accounts.push(...users.filter((user) => user.emailVerified === true && !user.disabled));
   }
-  const team = await Promise.all(accounts.map(async (account) => {
-    const profile = (await db.collection('users').doc(account.uid).get()).data();
-    const name = [profile?.displayName, account.displayName].find((value) => typeof value === 'string' && value.trim());
-    return { email: normalizeEmail(account.email), name: (name ?? '').replace(/\s+/g, ' ').trim() };
-  }));
+  const team = await Promise.all(accounts.map(async (account) => ({
+    email: normalizeEmail(account.email), name: await profileName(db, account.uid),
+  })));
   return team.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
 }
 
 /**
- * The address a test goes to, and the name of the person who sends it.
+ * The address a test goes to, and the name of the person who sends it. The
+ * organizer's own test needs no other read to succeed: the gate has already
+ * confirmed that address.
  *
  * @param {{ db: object, auth: object, now?: () => number }} deps
- * @param {{ email: string }} gate the signed-in organizer
+ * @param {{ uid: string, email: string }} gate the signed-in organizer
  * @param {unknown} to a team address, or nothing for the organizer's own
  * @returns {Promise<{ email: string, sentBy: string }|null>} null when `to` is not on the team
  */
 async function testRecipient(deps, gate, to) {
-  const team = await listTeam(deps);
   const email = to ? normalizeEmail(to) : gate.email;
-  if (email !== gate.email && !team.some((person) => person.email === email)) return null;
-  return { email, sentBy: team.find((person) => person.email === gate.email)?.name || gate.email };
+  if (email !== gate.email && !(await listTeam(deps)).some((person) => person.email === email)) return null;
+  return { email, sentBy: await profileName(deps.db, gate.uid).catch(() => '') || gate.email };
 }
 
 const NOT_ON_TEAM = 'This person cannot sign in to the admin now, so the test was not sent. Choose somebody else.';

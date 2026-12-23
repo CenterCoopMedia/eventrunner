@@ -19,6 +19,8 @@ export default function TestRecipientField({ value, onChange }) {
     );
     return () => { current = false; };
   }, [call]);
+  // The chosen person stays shown while the list loads again, or cannot.
+  const chosen = value && !people.some(({ email }) => email === value) ? [{ email: value, name: '' }] : [];
   return (
     <div className="w-full sm:w-80">
       <SelectField
@@ -28,7 +30,7 @@ export default function TestRecipientField({ value, onChange }) {
         className="w-full"
         options={[
           { value: '', label: 'You' },
-          ...people.map(({ email, name }) => ({ value: email, label: name ? `${name} (${email})` : email })),
+          ...[...chosen, ...people].map(({ email, name }) => ({ value: email, label: name ? `${name} (${email})` : email })),
           ...(failed ? [{ value: 'failed', label: 'The other people did not load', disabled: true }] : []),
         ]}
       />

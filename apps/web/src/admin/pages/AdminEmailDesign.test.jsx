@@ -65,12 +65,15 @@ describe('Email design', () => {
 
   it('previews the chosen email in the chosen language, and ignores a late answer', async () => {
     let answerFirst;
+    // The list of people is asked for first, then the first preview.
+    call.mockImplementationOnce(async () => ({ people: [] }));
     call.mockImplementationOnce(() => new Promise((resolve) => { answerFirst = resolve; }));
     await open({ design: 'color' });
     fireEvent.click(screen.getByRole('button', { name: 'Español' }));
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'announcement' } });
     expect(await screen.findByText('announcement color')).toBeInTheDocument();
     expect(previews().at(-1)).toEqual({ action: 'preview', email: { design: 'color' }, sample: 'announcement', language: 'es' });
+    expect(call.mock.calls[1][1].action).toBe('preview');
     await act(async () => answerFirst({ subject: 'late answer', html: '<p>Late</p>' }));
     expect(screen.queryByText('late answer')).toBeNull();
   });
