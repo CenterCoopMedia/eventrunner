@@ -19,6 +19,7 @@ import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { mayHaveSpanish, usePublicContent } from '../../contexts/PublicLanguageProvider.jsx';
 import { useComingSoon } from '../../lib/launchSource.js';
 import { useDocumentSite } from '../../lib/useDocumentTitle.js';
+import { storedImageSize } from '../../lib/storedImageSize.js';
 import { fetchEventList } from '../../lib/organizerEvents.js';
 import { useRouteResult } from '../../lib/routeResult.js';
 import { buildNavItems } from '../../lib/siteNavigation.js';
@@ -33,14 +34,17 @@ const REREAD_MAX_MS = 24 * 60 * 60 * 1000;
 
 const FOOTER_LINK = 'footer-link underline underline-offset-2 hover:text-text-primary';
 
-function Header({ organizer, home }) {
+function Header({ organizer, logoSize, home }) {
   const { eventConfig } = useEventConfig();
   const { text } = usePublicLanguage();
   const name = organizerName({ organizer, event: eventConfig });
   const Name = home ? 'h1' : 'p';
   const brand = (
     <>
-      {organizer?.logo ? <AssetImage path={organizer.logo} decorative priority className="organizer-header__logo" /> : null}
+      {organizer?.logo ? (
+        <AssetImage path={organizer.logo} decorative priority size={logoSize}
+          className={`organizer-header__logo${logoSize || storedImageSize(organizer.logo) ? '' : ' organizer-header__logo--unsized'}`} />
+      ) : null}
       <Name className="organizer-header__name">{name}</Name>
     </>
   );
@@ -130,11 +134,11 @@ export default function OrganizerSite() {
       </main>
     );
   }
-  const { organizer } = answer;
+  const { organizer, logoSize } = answer;
   return (
     <>
       <a href="#main-content" className="skip-link">{text('Skip to main content', 'Saltar al contenido principal')}</a>
-      <Header organizer={organizer} home={home} />
+      <Header organizer={organizer} logoSize={logoSize} home={home} />
       {/* The row holds its height before the language code has loaded. */}
       {mayHaveSpanish(eventConfig) ? <div className="stage no-print pb-md"><div className="touch-target"><LanguageChoice /></div></div> : null}
       <AnnouncementBanners />

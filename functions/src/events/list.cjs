@@ -7,8 +7,10 @@
  * its stored end time. Nothing runs at the end time and nothing is stored
  * about it, so an event moves by itself with no deploy.
  *
- * The answer is `{ organizer, flagship, upcoming, nextUpcoming, past, nextPast }`.
+ * The answer is `{ organizer, logoSize, flagship, upcoming, nextUpcoming, past, nextPast }`.
  * `organizer` is the public profile, `config/organizer`, or null when none is stored.
+ * `logoSize` is the width and height of its logo, so the page can draw the
+ * logo's box before the file arrives, or null when no size is known.
  * `upcoming` holds one page of the events that have not ended, soonest end
  * first, and `past` one page of the others, latest end first. The end time
  * orders both, because an order by start would need a composite index on
@@ -33,6 +35,7 @@ const { SMALL_EVENTS_COLLECTION, EVENTS_PATH, smallEventSlugError, smallEventSig
 const { badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { readComingSoon } = require('../cms/launch.cjs');
+const { loadImageSize } = require('../media/imageManifest.cjs');
 const { TOTALS } = require('./noticeChoice.cjs');
 
 const PAGE_SIZE = 24;
@@ -68,6 +71,12 @@ function readCursor(value) {
   const time = Date.parse(endsAt ?? '');
   if (rest.length > 0 || !Number.isFinite(time) || new Date(time).toISOString() !== endsAt) return null;
   return smallEventSlugError(id) ? null : { endsAt, id };
+}
+
+/** The organizer's public profile with the size of its logo. */
+async function readOrganizer({ db, getBucket }) {
+  const organizer = (await db.collection('config').doc('organizer').get()).data() ?? null;
+  return { organizer, logoSize: await loadImageSize(organizer?.logo, getBucket) };
 }
 
 /**
@@ -109,9 +118,9 @@ function maxAge(upcoming, now) {
  * The settings are read here and not through core/config.cjs, whose copy can
  * be five minutes old: a switch turned off would show late.
  *
- * @param {{ db: FirebaseFirestore.Firestore, auth: object, getConfig: () => Promise<object>, now?: () => number, log?: Pick<Console, 'error'> }} deps
+ * @param {{ db: FirebaseFirestore.Firestore, auth: object, getConfig: () => Promise<object>, getBucket: () => object, now?: () => number, log?: Pick<Console, 'error'> }} deps
  */
-function createListEventsHandler({ db, auth, getConfig, now = Date.now, log = console }) {
+function createListEventsHandler({ db, auth, getConfig, getBucket, now = Date.now, log = console }) {
   return async function listEvents(req, res) {
     if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
     try {
@@ -128,8 +137,8 @@ function createListEventsHandler({ db, auth, getConfig, now = Date.now, log = co
       if (only && !after) return badRequest(res, `${only}: use the next value of the page before.`);
       const time = now();
       const at = new Date(time).toISOString();
-      const [organizer, flagship, upcoming, past] = await Promise.all([
-        only ? null : db.collection('config').doc('organizer').get(),
+      const [profile, flagship, upcoming, past] = await Promise.all([
+        only ? null : readOrganizer({ db, getBucket }),
         only ? null : readFlagship({ db, at }),
         only === 'past' ? null : readPage({ db, at, after, past: false }),
         only === 'upcoming' ? null : readPage({ db, at, after, past: true }),
@@ -138,7 +147,8 @@ function createListEventsHandler({ db, auth, getConfig, now = Date.now, log = co
       const card = (doc) => eventItem(doc.id, doc.data(), full.has(doc.id));
       res.set('Cache-Control', comingSoon ? 'private, no-store' : `public, max-age=${maxAge(upcoming?.page, time)}`);
       return res.status(200).json({
-        organizer: organizer?.data() ?? null,
+        organizer: profile?.organizer ?? null,
+        logoSize: profile?.logoSize ?? null,
         flagship: flagship && card(flagship),
         upcoming: upcoming?.page.map(card) ?? null,
         nextUpcoming: upcoming?.next ?? null,
@@ -161,8 +171,9 @@ function buildHandlers() {
       const { getDb } = require('../core/firestore.cjs');
       const { getAuth } = require('firebase-admin/auth');
       const { getEventConfig } = require('../core/config.cjs');
+      const { getBucket } = require('../core/storage.cjs');
       const db = getDb();
-      await createListEventsHandler({ db, auth: getAuth(), getConfig: () => getEventConfig({ db }) })(req, res);
+      await createListEventsHandler({ db, auth: getAuth(), getConfig: () => getEventConfig({ db }), getBucket })(req, res);
     }, ['GET'])),
   };
 }
