@@ -50,8 +50,6 @@ function slotSrc(folder, value) {
   return folder === 'branding' ? brandingSrc(value) : assetUrl(value);
 }
 
-// The frame clips the picture only. The status sentence is a sibling below the row.
-// Its cap keeps it inside a narrow pane when large text scales the rem width.
 /** The file name at the end of a stored path, as a person reads it. */
 export function pictureName(path) {
   const last = String(path ?? '').trim().split('/').filter(Boolean).pop() ?? '';
@@ -62,6 +60,8 @@ export function pictureName(path) {
   }
 }
 
+// The frame clips the picture only. The status sentence is a sibling below the row.
+// Its cap keeps it inside a narrow pane when large text scales the rem width.
 const frameClass =
   'asset-slot-frame flex h-24 w-24 max-w-[40%] shrink-0 items-center justify-center overflow-hidden rounded-admin border-admin-hairline border-admin-rule-hairline bg-admin-ground-soft';
 

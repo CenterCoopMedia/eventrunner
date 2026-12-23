@@ -46,15 +46,15 @@ describe('ImagePicker library alt text', () => {
 });
 
 describe('ImagePicker file name', () => {
-  it('names the picture by its file name and keeps the stored path out of sight (#2434)', () => {
-    render(<ImagePicker label="Picture" value="cms-images/d4704/budget%20clinic.png" onChange={() => {}} />);
+  it('names the picture by its file name and keeps the stored path out of sight', () => {
+    render(<ImagePicker label="Picture" value="cms-images/clinic/budget%20clinic.png" onChange={() => {}} />);
     expect(screen.getByText('budget clinic.png')).toBeVisible();
     expect(screen.getByLabelText('Picture')).not.toBeVisible();
     const typed = screen.getByRole('button', { name: 'Type a file address' });
     expect(typed).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(typed);
     expect(typed).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('textbox', { name: 'Picture' })).toHaveValue('cms-images/d4704/budget%20clinic.png');
+    expect(screen.getByRole('textbox', { name: 'Picture' })).toHaveValue('cms-images/clinic/budget%20clinic.png');
   });
 
   it('says that no image is chosen in an empty slot', () => {
