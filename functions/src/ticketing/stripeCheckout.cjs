@@ -1,6 +1,6 @@
 'use strict';
 
-const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
+const { registrationLanguage, requestLanguage } = require('../email/attendeeLanguage.cjs');
 
 /** Server-authoritative catalog, reservations, Checkout, and purchaser recovery. */
 const {
@@ -398,7 +398,7 @@ async function reserveCommerceOrder({
       // answers to ticket_answers when that attendee claims the ticket.
       ...(hasAnswers ? {
         registrationFormRevision: form.revision,
-        registrationQuestions: answeredQuestions(form, Object.assign({}, ...seats.map((seat) => seat.answers || {}))),
+        registrationQuestions: answeredQuestions(form, Object.assign({}, ...seats.map((seat) => seat.answers || {})), requestLanguage(eventSnap.data(), request.lang)),
       } : {}),
     };
     const inventory = reserveInventory({

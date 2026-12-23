@@ -99,3 +99,13 @@ describe('pitch review statuses', () => {
     assert.deepEqual(pitchNoticesOf(undefined), {});
   });
 });
+
+test('a pitch consent keeps the words shown and their language under one version (issue 2216)', () => {
+  const { pitchConsentRecord, PITCH_CONSENT_WORDS } = require('./pitch.cjs');
+  const assert = require('node:assert/strict');
+  const at = new Date('2026-12-23T12:00:00Z');
+  assert.deepEqual(pitchConsentRecord('es', at), { version: 'session-pitch-review-v1', at, language: 'es', words: PITCH_CONSENT_WORDS.es });
+  assert.equal(PITCH_CONSENT_WORDS.es, 'Acepto que los organizadores guarden mi propuesta y el correo con el que inicio sesión para revisar esta propuesta y comunicarse conmigo sobre ella.');
+  // Any other value is the English form.
+  assert.deepEqual(pitchConsentRecord('fr', at), { version: 'session-pitch-review-v1', at, language: 'en', words: PITCH_CONSENT_WORDS.en });
+});

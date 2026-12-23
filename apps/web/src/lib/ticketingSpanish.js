@@ -3,7 +3,7 @@
 // The server answers English only, so a message with no Spanish here reads as
 // a general sentence, never as English on a Spanish page.
 
-import { answerText } from 'shared/registrationForm';
+import { answerText, DIRECTORY_CHOICES, DIRECTORY_CHOICES_SPANISH, standardWords } from 'shared/registrationForm';
 import { paymentStatusLabel, refundStateLabel, ticketStatusLabel } from './ticketingDetails.js';
 
 const REVIEW = 'Los organizadores tienen que revisar este pedido. Comunícate con ellos.';
@@ -132,25 +132,6 @@ export function answerRefusal(reason, text) {
   return text(reason, (Object.hasOwn(ANSWERS, reason) && ANSWERS[reason]) || 'Revisa esta respuesta.');
 }
 
-// The default words of the standard questions. Wording that staff wrote stays
-// as written. Photo consent and the directory listing are consents, stored
-// with the words the person saw, so their Spanish waits for approval (#2216).
-const DEFAULT_WORDS = Object.freeze({
-  organization: { Organization: 'Organización' },
-  jobTitle: { 'Job title': 'Cargo' },
-  phone: {
-    'Phone number': 'Número de teléfono',
-    'Private to event staff. Include the country code for an international number.': 'Solo lo ve el equipo del evento. Incluye el código de país si el número es internacional.',
-  },
-  dietary: {
-    'Dietary needs': 'Necesidades alimentarias',
-    'Choose any that apply. Choose Other to describe something else.': 'Elige todas las que correspondan. Elige Otra para describir algo más.',
-  },
-  accessNeeds: {
-    'Access needs': 'Necesidades de accesibilidad',
-    'Anything the organizers should arrange so you can take part.': 'Lo que los organizadores deban preparar para que puedas participar.',
-  },
-});
 const DIETARY = Object.freeze({
   Vegetarian: 'Vegetariana', Vegan: 'Vegana', Halal: 'Halal', Kosher: 'Kosher', 'Gluten-free': 'Sin gluten',
   'Dairy-free': 'Sin lácteos', 'Nut allergy': 'Alergia a los frutos secos', Other: 'Otra',
@@ -159,8 +140,11 @@ const translated = (words, english, text) => text(english, Object.hasOwn(words, 
 
 /** A question's label or help in the page's language, when it is that standard question's own default. */
 export const questionWords = (question, words, text) => (
-  question.standard && Object.hasOwn(DEFAULT_WORDS, question.id) ? translated(DEFAULT_WORDS[question.id], words, text) : words
+  question.standard ? text(words, standardWords(question.id, words, 'es')) : words
 );
+
+/** A directory choice in the page's language. The stored value is its id. */
+export const directoryWords = (choice, text) => text(choice.label, DIRECTORY_CHOICES_SPANISH[choice.id] ?? choice.label);
 
 /** A dietary choice in the page's language. The stored value stays English. */
 export const dietaryWords = (choice, text) => translated(DIETARY, choice, text);
@@ -169,6 +153,10 @@ export const dietaryWords = (choice, text) => translated(DIETARY, choice, text);
 export function answerWords(question, value, text, answered = null) {
   const { kind } = answered ?? question;
   if (kind === 'yes_no' && value === true) return text('Yes', 'Sí');
+  if (kind === 'directory') {
+    const choice = DIRECTORY_CHOICES.find((entry) => entry.id === value);
+    if (choice) return directoryWords(choice, text);
+  }
   if (kind === 'dietary' && Array.isArray(value?.choices)) {
     return value.choices.map((choice) => `${dietaryWords(choice, text)}${choice === 'Other' && value.other ? `: ${value.other}` : ''}`).join('; ');
   }

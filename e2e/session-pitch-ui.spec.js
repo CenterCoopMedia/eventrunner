@@ -98,7 +98,7 @@ test('pitch entries survive the steps, sign-in, keyboard validation, a lost resp
   expect(submitted.docs[0].data()).toMatchObject({
     ...fixture,
     status: 'new',
-    consent: { version: 'session-pitch-review-v1' },
+    consent: { version: 'session-pitch-review-v1', language: 'en', words: 'I agree that organizers may store my pitch and sign-in email to review this proposal and contact me about it.' },
     presenters: [{ name: 'Synthetic presenter', email, organization: fixture.organization, role: null, lead: true }],
   });
   // Issue #324: one receipt for the stored pitch, although the form sent it twice.

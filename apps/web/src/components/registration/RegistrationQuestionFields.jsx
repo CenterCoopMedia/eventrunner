@@ -10,7 +10,7 @@ import { DIRECTORY_CHOICES, LIMITS, activeQuestions, answerText } from 'shared/r
 import { Checkbox, Radio } from '../forms/Choice.jsx';
 import { TextAreaField, TextField } from '../forms/publicForm.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
-import { answerRefusal, dietaryWords, questionWords } from '../../lib/ticketingSpanish.js';
+import { answerRefusal, dietaryWords, directoryWords, questionWords } from '../../lib/ticketingSpanish.js';
 import QuestionHelp from './QuestionHelp.jsx';
 
 // An organizer's own words stay as written. The words around them follow the page.
@@ -73,7 +73,7 @@ function Question({ question, value, onChange, error, note, clearable }) {
     case 'yes_no':
       return <ChoiceGroup question={question} options={[{ value: true, label: text('Yes', 'Sí') }, { value: false, label: 'No' }]} value={value} onChange={onChange} error={error} note={note}>{clear}</ChoiceGroup>;
     case 'directory':
-      return <ChoiceGroup question={question} options={DIRECTORY_CHOICES.map((choice) => ({ value: choice.id, label: choice.label }))} value={value} onChange={onChange} error={error} note={note}>{clear}</ChoiceGroup>;
+      return <ChoiceGroup question={question} options={DIRECTORY_CHOICES.map((choice) => ({ value: choice.id, label: directoryWords(choice, text) }))} value={value} onChange={onChange} error={error} note={note}>{clear}</ChoiceGroup>;
     case 'one_choice':
       return <ChoiceGroup question={question} options={plain(question.choices)} value={value} onChange={onChange} error={error} />;
     case 'many_choices':

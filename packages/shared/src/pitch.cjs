@@ -142,6 +142,22 @@ function readPitchNoticeSettings(raw) {
   return { receiptMode, templates };
 }
 
+// What a person agrees to when they send a pitch, in each language the form
+// shows it in. The Spanish was approved for #2216. A stored consent keeps the
+// words shown and their language; a later visit in the other language is the
+// same consent, so the version names the agreement, not the language.
+const PITCH_CONSENT_VERSION = 'session-pitch-review-v1';
+const PITCH_CONSENT_WORDS = Object.freeze({
+  en: 'I agree that organizers may store my pitch and sign-in email to review this proposal and contact me about it.',
+  es: 'Acepto que los organizadores guarden mi propuesta y el correo con el que inicio sesión para revisar esta propuesta y comunicarse conmigo sobre ella.',
+});
+
+/** The consent a pitch stores: its version, when, and the words shown in `language`. */
+function pitchConsentRecord(language, at) {
+  const shown = language === 'es' ? 'es' : 'en';
+  return { version: PITCH_CONSENT_VERSION, at, language: shown, words: PITCH_CONSENT_WORDS[shown] };
+}
+
 module.exports = {
   readClosesAt,
   readPitchDeadline,
@@ -160,4 +176,7 @@ module.exports = {
   MAX_SUBMITTER_FEEDBACK_LENGTH,
   PITCH_NOTICE_DEFAULTS,
   readPitchNoticeSettings,
+  PITCH_CONSENT_VERSION,
+  PITCH_CONSENT_WORDS,
+  pitchConsentRecord,
 };

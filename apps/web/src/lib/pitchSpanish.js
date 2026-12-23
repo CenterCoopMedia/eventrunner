@@ -1,8 +1,7 @@
 // The Spanish of the session pitch form. Its default wording, its checks
 // (shared/pitchForm) and the endpoint's refusals (functions/src/sessions/
 // pitches.cjs) are English. Wording that a site saved shows as written. The
-// consent statement has no Spanish here: it stays in English until its
-// Spanish is approved.
+// consent statement's words in each language live in shared/pitch.
 import { AUDIENCE_LEVELS, pitchText } from 'shared/pitchForm';
 
 export const WORDING = Object.freeze({

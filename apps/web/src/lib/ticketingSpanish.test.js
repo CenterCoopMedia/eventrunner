@@ -63,14 +63,12 @@ describe('Spanish for messages the server and shared checks give in English', ()
     expect(closedReasonWords(null)).toEqual(['The organizers are not accepting new ticket orders right now.', 'Los organizadores no aceptan pedidos nuevos en este momento.']);
   });
 
-  it('translates the default standard questions, and leaves staff wording and consents alone', () => {
+  it('translates the default standard questions, consents included, and leaves staff wording alone', () => {
     const ids = ['organization', 'jobTitle', 'phone', 'dietary', 'accessNeeds', 'photoConsent', 'directoryListing'];
     const form = (extra = {}) => ({ standard: Object.fromEntries(ids.map((id) => [id, { enabled: true, required: false, ...extra }])), custom: [] });
     for (const question of activeQuestions(form())) {
-      const consent = ['yes_no', 'directory'].includes(question.kind);
       for (const words of [question.label, question.help].filter(Boolean)) {
-        if (consent) expect(questionWords(question, words, spanish), words).toBe(words);
-        else expect(questionWords(question, words, spanish), words).not.toBe(words);
+        expect(questionWords(question, words, spanish), words).not.toBe(words);
       }
       if (question.kind === 'dietary') for (const choice of question.choices.filter((each) => !['Halal', 'Kosher'].includes(each))) expect(dietaryWords(choice, spanish), choice).not.toBe(choice);
     }
@@ -82,5 +80,7 @@ describe('Spanish for messages the server and shared checks give in English', ()
     }
     expect(questionWords({ standard: false }, 'Organization', spanish)).toBe('Organization');
     expect(answerWords({ kind: 'dietary' }, { choices: ['Vegan', 'Other'], other: 'Sin sal' }, spanish)).toBe('Vegana; Otra: Sin sal');
+    expect(answerWords({ kind: 'directory' }, 'attendees_only', spanish)).toBe('Quiero aparecer solo para otros asistentes');
+    expect(answerWords({ kind: 'directory' }, 'attendees_only', (english) => english)).toBe('List me only for other attendees');
   });
 });

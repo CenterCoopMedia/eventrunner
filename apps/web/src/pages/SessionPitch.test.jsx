@@ -486,7 +486,7 @@ describe('the pitch form in Spanish', () => {
   const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
   const forward = () => fireEvent.click(screen.getByRole('button', { name: /^Siguiente:/ }));
 
-  it('checks, reviews and answers in Spanish, with the consent statement in English', async () => {
+  it('checks, reviews and answers in Spanish, with the approved Spanish consent', async () => {
     pitchCall = WITH_LISTS;
     user = SIGNED_IN;
     render(pitchRoute('/pitch', SPANISH));
@@ -510,8 +510,7 @@ describe('the pitch form in Spanish', () => {
     forward();
     expect(stepHeading()).toHaveTextContent('Revisar y enviar');
     expect(screen.getByRole('link', { name: 'Editar tu sesión' })).toBeInTheDocument();
-    const consent = screen.getByRole('checkbox', { name: /^I agree that organizers may store my pitch/ });
-    expect(screen.getByText(/^I agree that organizers/)).toHaveAttribute('lang', 'en');
+    const consent = screen.getByRole('checkbox', { name: /^Acepto que los organizadores guarden mi propuesta y el correo con el que inicio sesión/ });
     fireEvent.click(consent);
     call.mockRejectedValueOnce(Object.assign(new Error('English from the server.'), { code: 'rate-limited' }));
     fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }));
@@ -519,6 +518,7 @@ describe('the pitch form in Spanish', () => {
     call.mockResolvedValueOnce({ id: 'p1' });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }));
     expect(await screen.findByRole('heading', { name: 'Tu propuesta está guardada' })).toBeInTheDocument();
+    expect(call).toHaveBeenLastCalledWith('submitSessionPitch', expect.objectContaining({ lang: 'es', consent: true }), expect.anything());
     expect(document.body).not.toHaveTextContent(/Submit|Deadline|pitch|organizers/);
   });
 

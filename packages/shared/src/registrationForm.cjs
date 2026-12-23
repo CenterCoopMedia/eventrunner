@@ -58,6 +58,55 @@ const STANDARD_QUESTIONS = Object.freeze([
 ]);
 const STANDARD_IDS = Object.freeze(STANDARD_QUESTIONS.map((question) => question.id));
 
+// The Spanish of each standard question's own words. Wording that staff wrote
+// stays as written. The photo and directory words are consents; their Spanish
+// was approved for #2216, and an answer keeps the words and language it saw.
+const STANDARD_SPANISH = Object.freeze({
+  organization: { Organization: 'Organización' },
+  jobTitle: { 'Job title': 'Cargo' },
+  phone: {
+    'Phone number': 'Número de teléfono',
+    'Private to event staff. Include the country code for an international number.': 'Solo lo ve el equipo del evento. Incluye el código de país si el número es internacional.',
+  },
+  dietary: {
+    'Dietary needs': 'Necesidades alimentarias',
+    'Choose any that apply. Choose Other to describe something else.': 'Elige todas las que correspondan. Elige Otra para describir algo más.',
+  },
+  accessNeeds: {
+    'Access needs': 'Necesidades de accesibilidad',
+    'Anything the organizers should arrange so you can take part.': 'Lo que los organizadores deban preparar para que puedas participar.',
+  },
+  photoConsent: {
+    'May the organizers photograph you and use the photos?': '¿Autorizas a los organizadores a tomarte fotos y a usarlas?',
+  },
+  directoryListing: {
+    'Attendee directory': 'Directorio de asistentes',
+    'You can change this later on your profile.': 'Puedes cambiarlo más adelante en tu perfil.',
+  },
+});
+const DIRECTORY_CHOICES_SPANISH = Object.freeze({
+  public: 'Sí, quiero aparecer en el directorio público de asistentes',
+  attendees_only: 'Quiero aparecer solo para otros asistentes',
+  private: 'No quiero aparecer',
+});
+
+/** A standard question's own words in `language`; any other words stay as written. */
+function standardWords(id, words, language) {
+  if (language !== 'es' || !Object.hasOwn(STANDARD_SPANISH, id)) return words;
+  return Object.hasOwn(STANDARD_SPANISH[id], words) ? STANDARD_SPANISH[id][words] : words;
+}
+
+/** A question from activeQuestions as a person reading `language` ('en' or 'es') sees it. */
+function questionIn(question, language) {
+  if (language !== 'es' || !question?.standard) return question;
+  return {
+    ...question,
+    label: standardWords(question.id, question.label, language),
+    help: question.help ? standardWords(question.id, question.help, language) : question.help,
+    choices: question.kind === 'directory' ? DIRECTORY_CHOICES.map((choice) => DIRECTORY_CHOICES_SPANISH[choice.id]) : question.choices,
+  };
+}
+
 const CUSTOM_KINDS = Object.freeze(['short_text', 'long_text', 'one_choice', 'many_choices', 'yes_no']);
 const CUSTOM_ID_RE = /^q_[a-z0-9]{4,24}$/;
 
@@ -519,17 +568,20 @@ function afterOther(part) {
 /**
  * The questions an answer record keeps, as the attendee saw them: enough to
  * read each answer later, whatever the form becomes. `label` and `help` are
- * the wording the attendee answered; `name` stays the staff name exports
- * use.
+ * the words the attendee answered, in `language`, the language the page
+ * showed them in; `name` stays the staff name exports use. A snapshot with no
+ * `language` was saved in English.
  *
  * A save keeps the earlier snapshot for an answer the attendee did not
  * change (`keepAnsweredQuestions`), so a reworded question never relabels
- * an old answer.
+ * an old answer, and a switch of language is not a new answer.
  */
-function answeredQuestions(form, answers) {
+function answeredQuestions(form, answers, language = 'en') {
+  const shown = language === 'es' ? 'es' : 'en';
   return activeQuestions(form)
     .filter((question) => Object.prototype.hasOwnProperty.call(answers || {}, question.id))
-    .map(({ id, name, label, help, kind, choices }) => ({ id, name, label, help, kind, choices: [...choices] }));
+    .map((question) => questionIn(question, shown))
+    .map(({ id, name, label, help, kind, choices }) => ({ id, name, label, help, kind, choices: [...choices], language: shown }));
 }
 
 /**
@@ -591,10 +643,10 @@ function keepAnsweredQuestions(current, previous, answers, reanswered = []) {
  * The answers and snapshots a save stores: `answers` (checked against the
  * current form) with their snapshots from keepAnsweredQuestions, plus each
  * answer in `previous` to a question the form no longer asks, with its
- * earlier snapshot. Staff still read those as "No longer on the form", so a
+ * earlier snapshot. `language` is the language the page showed the questions in. Staff still read those as "No longer on the form", so a
  * save never drops them (#1845).
  */
-function savedAnswerRecord(form, previous, answers, reanswered = []) {
+function savedAnswerRecord(form, previous, answers, reanswered = [], language = 'en') {
   const asked = new Set(activeQuestions(form).map((question) => question.id));
   const earlierAnswers = isPlainObject(previous?.answers) ? previous.answers : {};
   const removed = Object.fromEntries(Object.entries(earlierAnswers).filter(([id]) => !asked.has(id)));
@@ -602,7 +654,7 @@ function savedAnswerRecord(form, previous, answers, reanswered = []) {
   return {
     answers: { ...removed, ...answers },
     questions: [
-      ...keepAnsweredQuestions(answeredQuestions(form, answers), previous, answers, reanswered),
+      ...keepAnsweredQuestions(answeredQuestions(form, answers, language), previous, answers, reanswered),
       ...earlierQuestions.filter((question) => question && Object.prototype.hasOwnProperty.call(removed, question.id)),
     ],
   };
@@ -616,7 +668,9 @@ const CONSENT_KINDS = Object.freeze(['yes_no', 'directory']);
  * The consent questions in `record` (a stored answer record) whose wording
  * staff have changed since the attendee answered (#1520), or whose wording
  * was not recorded (#1519). The edit form asks these again, so agreeing to
- * the current words is a choice the attendee makes.
+ * the current words is a choice the attendee makes. Each answer is compared
+ * with the current words in the language it was given in, so reading the
+ * form in another language never asks for the consent again.
  */
 function rewordedConsent(form, record) {
   const answers = isPlainObject(record?.answers) ? record.answers : {};
@@ -624,10 +678,12 @@ function rewordedConsent(form, record) {
   return activeQuestions(form)
     .filter((question) => CONSENT_KINDS.includes(question.kind) && Object.prototype.hasOwnProperty.call(answers, question.id))
     .filter((question) => {
-      const wording = askedWording(question, asked.get(question.id), true);
+      const snapshot = asked.get(question.id);
+      const wording = askedWording(question, snapshot, true);
+      const current = questionIn(question, snapshot?.language);
       // helpRecorded is false with a label only for a snapshot with no help
       // field; every custom snapshot has one since #589.
-      return !wording.labelRecorded || wording.label !== question.label || (wording.helpRecorded && wording.help !== (question.help || ''));
+      return !wording.labelRecorded || wording.label !== current.label || (wording.helpRecorded && wording.help !== (current.help || ''));
     })
     .map((question) => question.id);
 }
@@ -698,7 +754,10 @@ module.exports = {
   LIMITS,
   DIETARY_CHOICES,
   DIRECTORY_CHOICES,
+  DIRECTORY_CHOICES_SPANISH,
   STANDARD_QUESTIONS,
+  standardWords,
+  questionIn,
   STANDARD_IDS,
   CUSTOM_KINDS,
   emptyForm,
