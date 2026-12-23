@@ -26,6 +26,7 @@
  */
 
 const { randomBytes } = require('node:crypto');
+const { Filter } = require('firebase-admin/firestore');
 
 /** Structured clone that keeps Date instances as Dates. */
 function clone(value) {
@@ -175,6 +176,8 @@ function makeFakeDb(seed = {}) {
       // transaction that writes the account).
       _kind: 'query',
       where(field, op, value) {
+        // Filter.or(...) of equality filters, the one composite the server code uses.
+        if (field instanceof Filter) return query(col, [...filters, { any: field._getFilters() }], order, limitN, startAfterValue, fields);
         if (!['==', '!=', '<', '>', '>=', '<=', 'in', 'array-contains'].includes(op)) {
           throw new Error(`fake supports only '==', '!=', '<', '>', '>=', '<=', 'in' and 'array-contains', got ${op}`);
         }
@@ -199,6 +202,7 @@ function makeFakeDb(seed = {}) {
         let rows = [...colMap(col).entries()]
           .map(([id, data]) => ({ id, data }))
           .filter(({ data }) => filters.every((f) => {
+            if (f.any) return f.any.some((one) => data[one._getField()] === one._getValue());
             const actual = readPath(data, f.field);
             if (f.op === '!=') return actual !== undefined && actual !== null && actual !== f.value;
             if (f.op === '<') return orderValue(actual) < orderValue(f.value);

@@ -17,6 +17,11 @@
  * THE COUNT is for the overview: a failed email that nobody looks for stays
  * unseen (issue #2446). It covers FAILED_DAYS and reads no row.
  *
+ * FAILED MEANS NOT DELIVERED: the mail service refused the email, or took it
+ * and reported later that it bounced. The second kind keeps `status: 'sent'`
+ * and has `deliveryStatus: 'bounced'`. The failed filter and the count use the
+ * same condition, so the number and the rows it links to agree.
+ *
  * A LIST AND A ROW, APART. A list never carries a body: the query selects
  * LIST_FIELDS, which holds neither `html` nor `text`, so a body never leaves
  * Firestore for a list. Each body can be 100 KB, and a page of 25 with both
@@ -48,6 +53,7 @@
  * boundary are neither skipped nor repeated.
  */
 
+const { Filter } = require('firebase-admin/firestore');
 const { requireAdmin } = require('../core/auth.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
@@ -229,6 +235,9 @@ function matches(row, q) {
   return [row.to, row.subject].some((field) => typeof field === 'string' && field.toLowerCase().includes(q));
 }
 
+/** Refused by the mail service, or bounced after it was accepted. Each half has its own indexes. */
+const notDelivered = () => Filter.or(Filter.where('status', '==', 'failed'), Filter.where('deliveryStatus', '==', 'bounced'));
+
 const cursorOf = (row) => ({ sentAt: row.sentAt, id: row.id });
 
 /**
@@ -256,7 +265,7 @@ function createListSentEmailsHandler({ db, auth, getConfig, now = Date.now, log 
       let query = db.collection(COLLECTION);
       if (sendId) query = query.where('sendId', '==', sendId);
       if (source) query = query.where('source', '==', source);
-      if (status) query = query.where('status', '==', status);
+      if (status) query = status === 'failed' ? query.where(notDelivered()) : query.where('status', '==', status);
       query = query.orderBy('sentAt', 'desc').orderBy('__name__', 'desc');
       if (cursor) query = query.startAfter(new Date(cursor.sentAt), cursor.id);
       snap = await query.select(...LIST_FIELDS).limit(asked).get();
@@ -338,9 +347,9 @@ function createCountFailedEmailsHandler({ db, auth, getConfig, now = Date.now, l
     const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     try {
-      const failed = await db.collection(COLLECTION).where('status', '==', 'failed')
+      const failed = await db.collection(COLLECTION).where(notDelivered())
         .where('sentAt', '>=', new Date(now() - FAILED_DAYS * 24 * 60 * 60 * 1000))
-        // The order of the (status, sentAt) index; without it Firestore asks for another one.
+        // The order of the (status, sentAt) and (deliveryStatus, sentAt) indexes; without it Firestore asks for others.
         .orderBy('sentAt', 'desc').count().get();
       return res.status(200).json({ count: failed.data().count, days: FAILED_DAYS });
     } catch (err) {

@@ -654,6 +654,9 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
  */
 const UNMATCHED_RETRY_MS = 15 * 60 * 1000;
 
+/** What happened to the message, by Postmark's reason for suppressing its address. */
+const SUPPRESSED_AFTER = new Map([['HardBounce', 'bounced'], ['SpamComplaint', 'complained']]);
+
 /**
  * Delivery-event ingest (ADR 0001, decision 6): authenticates through the adapter,
  * parses events, and patches matching sent_emails rows. Writes nothing
@@ -738,6 +741,10 @@ function createDeliveryWebhookHandler({ db, provider, now = Date.now, log = cons
         }
       }
       const occurredAt = event.occurredAt || new Date().toISOString();
+      // Postmark also puts a bounced address on its suppression list and
+      // reports that as a second, later event. The row keeps what happened to
+      // the message, or a bounce would stop counting as a failed email.
+      const deliveryStatus = (event.type === 'suppressed' && SUPPRESSED_AFTER.get(event.reason)) || event.type;
       // Providers retry and deliver out of order; a replayed older event
       // must not overwrite a newer bounce/complaint. The compare-and-set
       // runs in a transaction so two concurrent deliveries cannot
@@ -755,7 +762,7 @@ function createDeliveryWebhookHandler({ db, provider, now = Date.now, log = cons
         if (isOptOut && !repeated) tx.update(ref, { optOutSavedAt: occurredAt });
         if (!Number.isNaN(existingMs) && existingMs >= incomingMs) return false;
         tx.update(ref, {
-          deliveryStatus: event.type,
+          deliveryStatus,
           deliveryUpdatedAt: occurredAt,
           bounceReason: event.reason || null,
         });

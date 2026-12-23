@@ -16,6 +16,8 @@ const { safeEqual, header, retryAfterMsFrom } = require('./httpHelpers.cjs');
 
 const API_BASE = 'https://api.postmarkapp.com';
 const TEST_MESSAGE_ID = '00000000-0000-0000-0000-000000000000';
+/** Postmark reports these replies as bounces, but a mailbox that replies has the message. */
+const REPLY_TYPES = new Set(['AutoResponder', 'Subscribe', 'Unsubscribe', 'AddressChange']);
 
 /**
  * Postmark's batch endpoint limits (developer docs, "Send batch emails"):
@@ -337,6 +339,7 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
         };
         break;
       case 'Bounce':
+        if (REPLY_TYPES.has(record.Type)) return [];
         event = {
           type: 'bounced',
           recipient: record.Email,
