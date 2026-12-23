@@ -2694,6 +2694,9 @@
     white-space: normal;
     max-inline-size: 16rem;
   }
+  .site-header-bar .nameplate__meta[data-fit='two'] {
+    max-inline-size: 10rem;
+  }
 }
 
 /* The page's one divider ornament (lib/openingDivider.js). Layout.jsx names
