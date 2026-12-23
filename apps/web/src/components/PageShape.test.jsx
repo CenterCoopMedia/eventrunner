@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { LanguageContext, englishLanguage } from '../contexts/PublicLanguageContext.jsx';
@@ -36,8 +36,11 @@ vi.mock('../contexts/EventConfigContext.jsx', () => ({
 }));
 
 import PageShape from './PageShape.jsx';
+import { loadPageFrames } from '../lib/pageFrames.js';
 import { eventStorageKey } from '../lib/eventBrowserState.js';
 import DeferredPage from './DeferredPage.jsx';
+
+beforeAll(loadPageFrames);
 
 const spanish = { ...englishLanguage, language: 'es', available: ['en', 'es'], text: (english, spanish) => spanish ?? english };
 const STATUS = <div data-testid="status" role="status">Loading…</div>;

@@ -43,6 +43,7 @@ const reactRouterProduction = path.join(
 const generatedDir = resolveGeneratedDir(process.env, path.resolve(here, 'src/generated'));
 const entryModule = normalizePath(path.resolve(here, 'src/main.jsx'));
 const firebaseModule = normalizePath(path.resolve(here, 'src/firebase.js'));
+const pageFramesModule = normalizePath(path.resolve(here, 'src/components/routeFrames.jsx'));
 const scheduleModule = normalizePath(path.resolve(here, 'src/pages/Schedule.jsx'));
 const speakersModule = normalizePath(path.resolve(here, 'src/pages/Speakers.jsx'));
 
@@ -88,12 +89,17 @@ function eventMount(mode) {
 }
 
 function nonBlockingEntry() {
+  let base;
   return {
     name: 'non-blocking-entry',
     apply: 'build',
+    configResolved(config) { base = config.base; },
     transformIndexHtml: {
       order: 'post',
-      handler(html) {
+      handler(html, { bundle }) {
+        // A page other than home first draws its wait in its own frame
+        // (src/main.jsx), so it fetches the frames beside the entry.
+        const frames = Object.values(bundle).find((file) => file.moduleIds?.includes(pageFramesModule));
         // A held parser-inserted entry script keeps the document loading and
         // Chrome can withhold its accessibility updates. Fetch the same entry
         // from the head and import it without holding the document open.
@@ -105,6 +111,9 @@ function nonBlockingEntry() {
             attrs: { 'data-app-entry': true },
             children: `for (const entry of document.querySelectorAll("link[data-app-entry]")) {
   import(entry.href).catch((error) => console.error(error));
+}
+if (location.pathname.startsWith(${JSON.stringify(base)}) && !/^(admin(\\/|$)|$)/.test(location.pathname.slice(${base.length}))) {
+  document.head.append(Object.assign(document.createElement("link"), { rel: "modulepreload", crossOrigin: "", href: ${JSON.stringify(base + frames.fileName)} }));
 }`,
             injectTo: 'body',
           }],
@@ -237,6 +246,13 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
               debugName: 'initial',
               name: (id, context) =>
                 !/\.css(\?|$)/.test(id) && staticImportGraph(context).has(id) ? 'initial' : null,
+            },
+            {
+              // What a page draws while it loads (src/lib/pageFrames.js), less
+              // what the group above already holds.
+              debugName: 'page-frames',
+              name: (id, context) => !/\.css(\?|$)/.test(id)
+                && staticImportGraph(context, pageFramesModule).has(id) ? 'page-frames' : null,
             },
             {
               debugName: 'firebase-sdk',

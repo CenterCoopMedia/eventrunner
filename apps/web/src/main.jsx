@@ -20,6 +20,8 @@ import { fieldVitalsRoute } from './lib/fieldVitalsRoute.js';
 import { isFirebaseLoading } from './lib/firebaseLoader.js';
 import { snapshotViewport } from './lib/snapshotViewport.js';
 import { publicRoutes } from './routes.jsx';
+import { eventAppPath } from './lib/eventPath.js';
+import { loadPageFrames } from './lib/pageFrames.js';
 import { preloadPublicTools } from './components/Layout.jsx';
 import { ADMIN_SPECIMEN_PATH, loadAdminSpecimenPage } from './pages/specimen/specimenRoute.js';
 import { LIVE_RELOAD_PARAM } from './lib/savedPublicBuild.js';
@@ -62,6 +64,10 @@ function RouteRoot() {
   );
 }
 
+// Home draws no page frame, and the admin has its own shell.
+const openingPath = IS_DEMO ? location.hash.slice(1).split('?')[0] || '/' : eventAppPath(location.pathname) ?? '/';
+const opensWithoutFrames = openingPath === '/' || /^\/admin(\/|$)/.test(openingPath);
+
 const app = (
   <React.StrictMode>
     <EventRouter>
@@ -85,6 +91,10 @@ if (matchesSnapshot()) {
     publicRoutes.find(({ path }) => `/${path}` === root.dataset.snapshotRoute)?.prefetch(),
     preloadPublicTools(),
   ])).then(mount, mount);
-} else {
+} else if (opensWithoutFrames) {
   mount();
+} else {
+  // This page's first render is its own wait, inside its frame. index.html
+  // already asked for the frames beside the entry (vite.config.js).
+  loadPageFrames().then(mount);
 }

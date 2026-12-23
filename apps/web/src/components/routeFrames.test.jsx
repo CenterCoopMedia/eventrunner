@@ -2,12 +2,13 @@
 // draws its chunk fallback in that frame, so the held-up figure does not
 // jump when the page takes over. The whole app renders each route; the
 // page module is held so the fallback can be read first.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { onAuthStateChanged } from 'firebase/auth';
 import App from '../App.jsx';
 import { activeWait, frameSignature } from '../test/frameSignature.js';
+import { loadPageFrames } from '../lib/pageFrames.js';
 
 const { gates, held } = vi.hoisted(() => {
   const make = () => { let open; const promise = new Promise((resolve) => { open = resolve; }); return { promise, open }; };
@@ -38,6 +39,9 @@ vi.mock('../lib/configSource.js', () => ({
 }));
 // The call for sessions never answers, so the pitch page stays on its check.
 vi.mock('../lib/pitchSource.js', () => ({ subscribePitchCall: () => () => {} }));
+
+// A direct visit has the frames before its first render (main.jsx).
+beforeAll(loadPageFrames);
 
 let signIn;
 beforeEach(() => {
