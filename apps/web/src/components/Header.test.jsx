@@ -197,13 +197,15 @@ describe('Header treatments', () => {
     // as `wrapsUntil`.
     const FIT_ORDER = [undefined, 'step', 'two'];
     let wrapsUntil;
-    function renderFitting({ wide = true } = {}) {
+    let needsDateLines;
+    const dateFit = () => document.querySelector('.nameplate__meta')?.dataset.fit;
+    function renderFitting({ wide = true, ...props } = {}) {
       vi.stubGlobal('matchMedia', (query) => ({
         matches: wide && query === '(min-width: 1024px)', media: query, addEventListener() {}, removeEventListener() {},
       }));
       render(
         <MemoryRouter>
-          <Header {...PROPS}>
+          <Header {...PROPS} {...props}>
             <nav className="site-header-nav" aria-label="Main">
               <ul>
                 <li><a href="/schedule">Schedule</a></li>
@@ -221,7 +223,8 @@ describe('Header treatments', () => {
         const title = bar?.querySelector('.site-header-title');
         const step = title?.dataset.fit;
         const wrapped = this.matches('li') && this.previousElementSibling
-          && (wrapsUntil === 'always' || FIT_ORDER.indexOf(step) < FIT_ORDER.indexOf(wrapsUntil));
+          && ((needsDateLines && bar.querySelector('.nameplate__meta')?.dataset.fit !== 'two')
+            || wrapsUntil === 'always' || FIT_ORDER.indexOf(step) < FIT_ORDER.indexOf(wrapsUntil));
         const top = wrapped ? 40 : 0;
         return { top, bottom: top + 20, height: 20, left: 0, right: 80, width: 80, x: 0, y: top };
       });
@@ -230,6 +233,7 @@ describe('Header treatments', () => {
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
       wrapsUntil = undefined;
+      needsDateLines = false;
     });
 
     it('leaves a name that fits at its own size', () => {
@@ -252,6 +256,35 @@ describe('Header treatments', () => {
     it('keeps the name at its own size when no step stops the navigation wrapping', () => {
       wrapsUntil = 'always';
       renderFitting();
+      expect(document.querySelector('.site-header-title').dataset.fit).toBeUndefined();
+    });
+
+    it('gives the compact date line two lines when the name’s steps are not enough', () => {
+      needsDateLines = true;
+      renderFitting({ variant: 'compact' });
+      expect(dateFit()).toBe('two');
+      expect(document.querySelector('.site-header-title').dataset.fit).toBeUndefined();
+    });
+
+    it('keeps the date line on one line where a step of the name is enough', () => {
+      wrapsUntil = 'two';
+      renderFitting({ variant: 'compact' });
+      expect(dateFit()).toBeUndefined();
+      expect(document.querySelector('.site-header-title').dataset.fit).toBe('two');
+    });
+
+    it('steps the name too when the date line is not enough by itself', () => {
+      needsDateLines = true;
+      wrapsUntil = 'step';
+      renderFitting({ variant: 'compact' });
+      expect(dateFit()).toBe('two');
+      expect(document.querySelector('.site-header-title').dataset.fit).toBe('step');
+    });
+
+    it('keeps the date line on one line when nothing stops the navigation wrapping', () => {
+      wrapsUntil = 'always';
+      renderFitting({ variant: 'compact' });
+      expect(dateFit()).toBeUndefined();
       expect(document.querySelector('.site-header-title').dataset.fit).toBeUndefined();
     });
 

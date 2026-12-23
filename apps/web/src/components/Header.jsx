@@ -44,7 +44,10 @@ function navWraps(bar) {
 // bar taller. Where that happens the name steps down to the lead size, and
 // if the navigation still wraps, takes two lines at that size (index.css,
 // .site-header-title[data-fit]). A name that fits is not touched, and nor is
-// one whose size is not what wraps the navigation. This runs
+// one whose size is not what wraps the navigation. In the compact bar the
+// date line sits beside the name, so where the name's steps are not enough
+// the date line takes two lines (#2073), alone first and then with the
+// name's steps. This runs
 // in a layout effect before the first paint, then on a window resize, on a
 // change to the bar's content (the account control settling, a language
 // switch), and once the web fonts have loaded and changed the name's width.
@@ -56,20 +59,24 @@ function useNameFit(barRef, name) {
     const wide = globalThis.matchMedia('(min-width: 1024px)');
     const fit = () => {
       const titles = [...bar.querySelectorAll('.site-header-title')];
-      const set = (step) => {
-        for (const title of titles) {
-          if (step) title.dataset.fit = step;
-          else delete title.dataset.fit;
+      const datelines = [...bar.querySelectorAll('.nameplate__meta')];
+      const mark = (nodes, step) => {
+        for (const node of nodes) {
+          if (step) node.dataset.fit = step;
+          else delete node.dataset.fit;
         }
       };
-      for (const step of wide.matches ? [null, 'step', 'two'] : [null]) {
-        set(step);
-        if (!navWraps(bar)) return;
+      for (const dateStep of wide.matches && datelines.length ? [null, 'two'] : [null]) {
+        mark(datelines, dateStep);
+        for (const step of wide.matches ? [null, 'step', 'two'] : [null]) {
+          mark(titles, step);
+          if (!navWraps(bar)) return;
+        }
       }
-      // Something other than the name holds the navigation back (a date
-      // line wider than the name, in the compact bar): a smaller name would
-      // not help, so it keeps its own size.
-      set(null);
+      // Something else holds the navigation back (too many links): smaller
+      // text would not help, so the name and the date line keep their size.
+      mark(titles, null);
+      mark(datelines, null);
     };
     fit();
     const changes = typeof MutationObserver === 'function' ? new MutationObserver(fit) : null;

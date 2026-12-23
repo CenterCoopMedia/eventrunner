@@ -97,7 +97,7 @@ A public page renders one of four headers (design brief §2.5.1). `config/theme.
 |---|---|
 | `standard` | The event name or logo at heading size with the dates and place under it in the body face, then the navigation and the header actions. The base. |
 | `masthead` | A compact event identity beside the navigation. |
-| `compact` | The nameplate device at running-header size: Short name and dates on one baseline. |
+| `compact` | The nameplate device at running-header size: Short name and dates on one baseline. From 1024px, where they would push the navigation onto a second row, the dates and place take two lines beside the name. |
 | `minimal` | The client's mark and the navigation, and nothing else. |
 
 - Every treatment carries the site identity **and** the navigation. Dropping either fails review.
