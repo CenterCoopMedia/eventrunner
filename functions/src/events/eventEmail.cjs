@@ -243,7 +243,7 @@ async function sendEventEmail({ sendEmail, canAttach, config, log, getBucket }, 
   });
   return sendEmail({
     to: signup.email,
-    from: { email: config.event?.sender?.email, name: organizerName(config) },
+    from: eventEmailFrom(config),
     subject: rendered.subject,
     html: rendered.html,
     text: rendered.text,
@@ -259,4 +259,9 @@ async function sendEventEmail({ sendEmail, canAttach, config, log, getBucket }, 
   }, sendOptions);
 }
 
-module.exports = { CANCEL_PATH, eventNews, newsKey, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, organizerFrame, frameTokens, eventTokens, sendEventEmail };
+/** The From address of an email about one event: the site's sender, under the name of the organizer. */
+function eventEmailFrom(config) {
+  return { email: config?.event?.sender?.email, name: organizerName(config) };
+}
+
+module.exports = { CANCEL_PATH, eventNews, newsKey, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, organizerFrame, frameTokens, eventTokens, eventEmailFrom, sendEventEmail };

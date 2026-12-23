@@ -162,7 +162,7 @@ Choose how the emails from your site look. Pick one of three designs by its pict
 - **Picture header** puts a picture above the title. An email with no picture uses the color header.
 - **Detail card** puts the details on a white card, on a page tinted with your color.
 
-Everyone on the event team can use this screen. **Announcements** has a link to it. The emails take the colors, the fonts and the logo of your site, and change when the site changes, unless you set your own here. The words stay the same, including any wording you saved before. A sign-in code email stays short and takes only the logo and the colors.
+Everyone on the event team can use this screen. **Announcements** has a link to it. The emails take the colors, the fonts and the logo of your site, and change when the site changes, unless you set your own here. The words change only where you write your own. A sign-in code email stays short and takes only the logo and the colors.
 
 **Adjust for email only.** You can change the look of your emails and leave your site as it is. A field that you leave blank follows your site.
 
@@ -171,15 +171,23 @@ Everyone on the event team can use this screen. **Announcements** has a link to 
 - **Title font** and **Text font**. Many mail apps cannot load a font and show a similar one.
 - **Logo**. Choose a PNG, JPEG or WebP image from the media library.
 
-**Use the look of your site** clears all of these. Save the design to use the change.
+**Use the look of your site** clears all of these and keeps your words. Save your changes to use it.
 
-You write the words of an email where you send it: in **Announcements**, or in **Scheduled reminders**.
+**Words.** You can write the subject, the opening words and the closing words of one email: the ticket order email, or the sign-up email on a site with small events. A site in English and Spanish has fields for both.
+
+- A blank field sends the words you see in it.
+- The date, the place, the order and the links are always in the email.
+- Write `{{event_name}}` in the ticket order email to show the name of your event. Write `{{event_title}}` in the sign-up email to show the title of the small event.
+- Text that you saved earlier for the whole ticket order email stays in use until you write opening or closing words here.
+- Words need no design. A site that has not chosen one can still write them.
+
+The sign-in code email has fixed words. You write the words of other emails where you send them: in **Announcements**, or in **Scheduled reminders**.
 
 **Preview.** Choose an email, then **Phone** or **Laptop**. On a site in English and Spanish, choose the language too. The people, the order and the event in the preview are made up.
 
-**Send a test to yourself.** The email in the preview goes to the address you signed in with, and to nobody else. You can test a design before you save it.
+**Send a test to yourself.** The email in the preview goes to the address you signed in with, and to nobody else. You can test your changes before you save them.
 
-**Save design.** Every email uses the design within five minutes. A new site starts with **Picture header**. A site that is older than these designs keeps its present emails until somebody saves a design.
+**Save changes.** Every email uses them within five minutes. A new site starts with **Picture header**. A site that is older than these designs keeps its present emails until somebody saves a design.
 
 ## Overview
 

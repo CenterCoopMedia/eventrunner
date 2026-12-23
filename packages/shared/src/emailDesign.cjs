@@ -35,23 +35,53 @@ const EMAIL_OVERRIDES = Object.freeze({
   logo: picture,
 });
 
-/** @param {object} email config/email without its stamps */
+/**
+ * The emails whose words an organizer can write (#2356), and the one value
+ * each can name in them. An absent key uses the shipped words.
+ */
+const EMAIL_WORDS = Object.freeze({ signup: 'event_title', order: 'event_name' });
+const WORD_LIMITS = Object.freeze({ subject: 150, opening: 1000, closing: 1000 });
+
+/** The config/email key of one text: `signup_en_subject`. */
+const emailWordKey = (email, language, field) => `${email}_${language}_${field}`;
+
+function wordProblem(value, field, token) {
+  if (value.trim() === '') return 'write some words, or leave it blank';
+  if (value.length > WORD_LIMITS[field]) return `use ${WORD_LIMITS[field]} characters or fewer`;
+  if ((field === 'subject' ? /\p{Cc}/u : /[^\P{Cc}\n]/u).test(value)) return field === 'subject' ? 'use plain text on one line' : 'use plain text';
+  return /\{\{|\}\}/.test(value.replaceAll(`{{${token}}}`, ' ')) ? `use only {{${token}}} between double braces` : null;
+}
+
+const WORD_CHECKS = Object.freeze(Object.fromEntries(Object.entries(EMAIL_WORDS).flatMap(([email, token]) => (
+  ['en', 'es'].flatMap((language) => Object.keys(WORD_LIMITS).map((field) => (
+    [emailWordKey(email, language, field), (value) => wordProblem(value, field, token)]
+  )))))));
+
+/**
+ * A choice with no design keeps the present look of the emails, so it can
+ * hold words and nothing else.
+ *
+ * @param {object} email config/email without its stamps
+ */
 function validateEmailDesign(email) {
   const errors = [];
   for (const [key, value] of Object.entries(email)) {
     if (key === 'design') continue;
-    if (!Object.hasOwn(EMAIL_OVERRIDES, key)) errors.push(`${key}: is not an email design setting`);
+    const check = Object.hasOwn(EMAIL_OVERRIDES, key) ? EMAIL_OVERRIDES[key] : Object.hasOwn(WORD_CHECKS, key) ? WORD_CHECKS[key] : null;
+    if (!check) errors.push(`${key}: is not an email design setting`);
     else {
-      const problem = typeof value === 'string' ? EMAIL_OVERRIDES[key](value) : 'must be text';
+      const problem = typeof value === 'string' ? check(value) : 'must be text';
       if (problem) errors.push(`${key}: ${problem}`);
     }
   }
-  if (!EMAIL_DESIGNS.includes(email.design)) errors.push(`design: must be one of ${EMAIL_DESIGNS.join(', ')}`);
+  const needsDesign = email.design !== undefined || EMAIL_OVERRIDE_KEYS.some((key) => email[key] !== undefined);
+  if (needsDesign && !EMAIL_DESIGNS.includes(email.design)) errors.push(`design: must be one of ${EMAIL_DESIGNS.join(', ')}`);
   if (email.headerImage !== undefined && email.alt === undefined) errors.push('alt: describe the picture');
   if (email.headerImage === undefined && email.alt !== undefined) errors.push('alt: needs a picture');
   return { ok: errors.length === 0, errors };
 }
 
 const EMAIL_OVERRIDE_KEYS = Object.freeze(Object.keys(EMAIL_OVERRIDES));
+const EMAIL_WORD_KEYS = Object.freeze(Object.keys(WORD_CHECKS));
 
-module.exports = { EMAIL_DESIGNS, EMAIL_OVERRIDE_KEYS, validateEmailDesign };
+module.exports = { EMAIL_DESIGNS, EMAIL_OVERRIDE_KEYS, EMAIL_WORDS, EMAIL_WORD_KEYS, emailWordKey, validateEmailDesign };

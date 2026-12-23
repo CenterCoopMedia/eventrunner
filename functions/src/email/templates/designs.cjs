@@ -111,6 +111,7 @@ function build({ design, look, source, title: heading, notice, values, escapeHtm
     values.join_url && link('{{event_url}}', notice.page, color),
     link('{{cancel_url}}', notice.cancel, color),
   ])}</p>`;
+  const closing = (color) => (notice.closing ? paragraph(notice.closing, color) : '');
   const siteDate = () => (values.site_date
     ? dateBlock(values.site_date.month, values.site_date.day, `<strong>{{event_dates}}</strong>${values.venue_name ? '<br>{{venue_name}}' : ''}`)
     : '');
@@ -125,12 +126,13 @@ function build({ design, look, source, title: heading, notice, values, escapeHtm
     rows.push(row(c.head.ground, '24px 32px 0 32px', brandRow()));
     if (notice) {
       rows.push(
-        row(c.body.ground, '26px 32px 0 32px', paragraph(notice.kicker, c.body.text, '0 0 8px 0') + title(c.body.text, 27)),
+        row(c.body.ground, '26px 32px 0 32px', (notice.opening ? '' : paragraph(notice.kicker, c.body.text, '0 0 8px 0')) + title(c.body.text, 27)
+          + (notice.opening ? paragraph(notice.opening, c.body.text, '14px 0 0 0') : '')),
         row(c.body.ground, '20px 32px 0 32px', card(
           cell('<strong style="font-size:18px;">{{event_date}}</strong>{{#if event_hours}}<br>{{event_hours}}{{/if}}', dashed)
           + cell(`<p style="margin:0 0 14px 0;"><strong>{{event_where}}</strong>{{#if join_notes}}<br><span style="white-space:pre-line;">{{join_notes}}</span>{{/if}}</p>${noticeButton(0)}`),
         )),
-        row(c.body.ground, '20px 32px 24px 32px', (notice.lead && notice.leadInTicket ? paragraph(notice.lead, c.body.text) : '') + noticeLinks(c.body.link)),
+        row(c.body.ground, '20px 32px 24px 32px', (notice.lead && notice.leadInTicket ? paragraph(notice.lead, c.body.text) : '') + closing(c.body.text) + noticeLinks(c.body.link)),
       );
     } else {
       rows.push(
@@ -143,9 +145,9 @@ function build({ design, look, source, title: heading, notice, values, escapeHtm
     }
   } else {
     const content = notice
-      ? paragraph(notice.lead, body.text)
+      ? paragraph(notice.opening ?? notice.lead, body.text)
         + dateBlock('{{event_month}}', '{{event_day}}', `<strong>{{event_line}}</strong><br>${where}`)
-        + noticeButton() + noticeLinks(body.link)
+        + noticeButton() + closing(body.text) + noticeLinks(body.link)
       : wrapped(dress(source.body, siteDate()), body.text);
     if (design === 'color') {
       rows.push(row(c.head.ground, '22px 32px 26px 32px', `${brandRow()}<div style="height:28px;line-height:28px;">&nbsp;</div>${title(c.head.text, 29)}`));

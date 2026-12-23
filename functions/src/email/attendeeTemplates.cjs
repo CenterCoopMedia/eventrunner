@@ -2,11 +2,13 @@
 
 const { buildGlobalTokens, formatEventDates, render } = require('./render.cjs');
 const { TEXT_FOOTER_ES, codeHtml, wrap } = require('./templates/layout.cjs');
+const { paragraphSlots, withWords, withoutReplaced, writtenWords } = require('./words.cjs');
 
-function spanish({ subject, title, html, text, preheader = '' }) {
+function spanish({ subject, title, html, text, slots, preheader = '' }) {
   return {
     subject,
     title,
+    slots,
     html: wrap(html.join('\n'), { language: 'es', preheader }),
     text: [...text, '', TEXT_FOOTER_ES].join('\n'),
   };
@@ -27,22 +29,29 @@ function changeNotice(subject, lead) {
 
 /** The Spanish form of ./templates/eventNotice.cjs. */
 function eventNotice(subject, lead, cancel, notice) {
+  const leadHtml = `<p>${lead.replace('{{event_title}}', '<a href="{{event_url}}">{{event_title}}</a>')}</p>`;
+  const cancelHtml = `<p>${cancel} <a href="{{cancel_url}}">cancela esta inscripción</a>.</p>`;
+  const cancelText = `${cancel} cancela esta inscripción: {{cancel_url}}`;
   return {
     notice: { join: 'Participar en línea', page: 'Página del evento', cancel: 'Cancelar mi inscripción', ...notice },
     ...spanish({
     subject,
+    slots: {
+      opening: { html: leadHtml, text: lead, rest: { html: '<p><a href="{{event_url}}">Página del evento</a></p>' } },
+      closing: { html: cancelHtml, text: cancelText, rest: { html: cancelHtml, text: cancelText } },
+    },
     html: [
-      `<p>${lead.replace('{{event_title}}', '<a href="{{event_url}}">{{event_title}}</a>')}</p>`,
+      leadHtml,
       '<p><strong>Cuándo:</strong> {{event_when}}{{#if event_where}}<br><strong>Dónde:</strong> {{event_where}}{{/if}}</p>',
       '{{#if join_url}}<p><a href="{{join_url}}">Participa en línea</a></p><p>Si el enlace no funciona, copia esta dirección en tu navegador:<br>{{join_url}}</p>{{/if}}',
       '{{#if join_notes}}<p style="white-space:pre-line;">{{join_notes}}</p>{{/if}}',
-      `<p>${cancel} <a href="{{cancel_url}}">cancela esta inscripción</a>.</p>`,
+      cancelHtml,
     ],
     text: [
       lead, '',
       'Cuándo: {{event_when}}{{#if event_where}}\nDónde: {{event_where}}{{/if}}',
       'Página del evento: {{event_url}}', '',
-      `{{#if join_url}}Participa en línea: {{join_url}}\n\n{{/if}}{{#if join_notes}}{{join_notes}}\n\n{{/if}}${cancel} cancela esta inscripción: {{cancel_url}}`,
+      `{{#if join_url}}Participa en línea: {{join_url}}\n\n{{/if}}{{#if join_notes}}{{join_notes}}\n\n{{/if}}${cancelText}`,
     ],
     }),
   };
@@ -79,6 +88,10 @@ const SPANISH = {
   'ticket.order_confirmation': spanish({
     subject: 'Tu pedido de entradas para {{event_name}}',
     title: 'Gracias por tu pedido',
+    slots: paragraphSlots(
+      'Tu pedido para {{event_name}} está confirmado.',
+      'Cada asistente debe iniciar sesión con el correo asociado a su entrada para reclamarla. Si hubo un pago, Stripe envía el recibo por separado.',
+    ),
     html: [
       '<p>Tu pedido para {{event_name}} está confirmado.</p>',
       '<p>Pedido: {{order_reference}}<br>Entradas: {{ticket_count}}{{#if add_ons}}<br>Extras: {{add_ons}}{{/if}}<br>Total: {{total_amount}}</p>',
@@ -295,9 +308,12 @@ function attendeeBodyLanguage({ template, override, language }) {
 }
 
 function renderAttendeeTemplate({ template, override, language, tokenValues = {}, ...context }) {
+  const words = writtenWords(template.id, context.config?.email, language);
+  if (words) override = withoutReplaced(override, words);
   const variant = language === 'es' ? spanishTemplateVariant(template.id) : null;
   const spanishBody = attendeeBodyLanguage({ template, override, language }) === 'es';
-  const localized = spanishBody ? { ...template, ...variant } : { ...template, subject: variant?.subject ?? template.subject };
+  let localized = spanishBody ? { ...template, ...variant } : { ...template, subject: variant?.subject ?? template.subject };
+  if (words) localized = withWords(localized, words);
   if (spanishBody) tokenValues = spanishTokens(tokenValues, context.config);
   if (!spanishBody) {
     const nameToken = { 'attendee.approved': 'attendee_name', 'ticket.attendee_confirmation': 'first_name' }[template.id];

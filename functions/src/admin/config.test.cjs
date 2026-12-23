@@ -1847,7 +1847,7 @@ test('staff save the email design; another value and a stale editor are refused'
     return res.statusCode;
   };
   assert.equal(await save({ email: { design: 'other' } }), 400);
-  for (const wrong of [{ extra: 1 }, { buttonColor: 'red' }, { headingFont: 'comic' }, { logo: 'branding/logo.svg' }, { headerImage: 'cms-images/abc/room.jpg' }, { alt: 'No picture' }]) {
+  for (const wrong of [{ extra: 1 }, { buttonColor: 'red' }, { headingFont: 'comic' }, { logo: 'branding/logo.svg' }, { headerImage: 'cms-images/abc/room.jpg' }, { alt: 'No picture' }, { signup_en_subject: 'a\nb' }, { signup_en_opening: 'Hi {{event_name}}' }, { order_en_opening: '{{#if add_ons}}' }, { order_es_closing: ' ' }, { order_en_opening: 'x'.repeat(1001) }, { reminder_en_subject: 'Hi' }]) {
     assert.equal(await save({ email: { design: 'color', ...wrong } }), 400, JSON.stringify(wrong));
   }
   assert.equal(deps.db.docs.get('config/email'), undefined);
@@ -1863,6 +1863,12 @@ test('staff save the email design; another value and a stale editor are refused'
   assert.deepEqual(merged.body.saved, { ...own, alt: 'A hall', bodyFont: 'merriweather' });
   assert.equal(merged.body.updatedAt, deps.db.docs.get('config/email').updatedAt.toISOString());
   assert.equal(await save({ email: own, expected: merged.body.saved }), 200);
+  // Words need no design, and a choice can go back to nothing.
+  const words = { signup_en_subject: 'See you at {{event_title}}', signup_en_opening: 'Hi.\n\nWelcome.', order_es_closing: 'Gracias.' };
+  assert.equal(await save({ email: words, expected: own }, { token: 'staff-token' }), 200);
+  assert.equal(await save({ email: {}, expected: words }), 200);
+  assert.equal(await save({ email: { buttonColor: own.buttonColor }, expected: {} }), 400);
+  assert.equal(await save({ email: own, expected: {} }), 200);
   // Back to the look of the site: the save replaces the whole choice.
   assert.equal(await save({ email: { design: 'ticket' }, expected: own }), 200);
   const { updatedAt, updatedBy, ...stored } = deps.db.docs.get('config/email');

@@ -52,7 +52,7 @@ const {
 } = require('../announcements/suppression.cjs');
 const { internals: { csvFile, isoOf } } = require('./signupList.cjs');
 const { internals: { readWindow } } = require('./signup.cjs');
-const { organizerFrame } = require('./eventEmail.cjs');
+const { eventEmailFrom, organizerFrame } = require('./eventEmail.cjs');
 
 // Below a reserved address, so no page that a client made can be there.
 const CONFIRM_PATH = '/tickets/confirm-emails';
@@ -123,7 +123,7 @@ async function sendConfirmation({ sendEmail, config, log }, { id, token, email, 
     });
     const sent = await sendEmail({
       to: email,
-      from: { email: config.event.sender?.email, name: organizerName(config) },
+      from: eventEmailFrom(config),
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,
