@@ -22,6 +22,7 @@
  */
 
 const { nowInZone } = require('../zoneClock.cjs');
+const { isCalendarDate, resolveEventDateTime, splitEventDateTime } = require('../eventDateTime.cjs');
 
 // Full naive ISO datetime, minute precision or better.
 const ISO_MINUTE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -154,4 +155,48 @@ function accountsDeletedSentence(on, language = 'en') {
     : `This event is over, and the accounts were deleted on ${day}.`;
 }
 
-module.exports = { getEventPhase, accountsDeletedOn, accountsDeletedSentence };
+/** How long after an event its attendee data stays (issue #675). One rule for every site. */
+const RETENTION_DAYS = 365;
+
+/** The local date and the instant RETENTION_DAYS after an event ended. */
+function deletionDue(endsAt, timeZone) {
+  const at = new Date(Date.parse(endsAt) + RETENTION_DAYS * 86_400_000);
+  return { at, on: splitEventDateTime(at.toISOString(), timeZone).date };
+}
+
+/**
+ * When a conference ends: the midnight after its last event day, on its own
+ * clock. Null for a site with no event days, or when a day or the time zone
+ * cannot be read, because one unreadable date could be the last one.
+ *
+ * @param {object} eventConfig
+ * @returns {{ lastDay: string, endsAt: string }|null} endsAt is an ISO instant
+ */
+function conferenceEnd(eventConfig) {
+  const days = Array.isArray(eventConfig?.days) ? eventConfig.days.map((day) => day?.date) : [];
+  if (days.length === 0 || !days.every(isCalendarDate)) return null;
+  const lastDay = [...days].sort().at(-1);
+  const next = new Date(`${lastDay}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  const midnight = resolveEventDateTime(next.toISOString().slice(0, 10), '00:00', eventConfig.timezone);
+  if (midnight.status === 'invalid') return null;
+  // Some zones change their clocks at midnight. The later reading never cuts the day short.
+  const instant = midnight.instant ?? midnight.candidates?.[1].instant ?? new Date(next.getTime() - midnight.offsetBefore * 60_000);
+  return { lastDay, endsAt: instant.toISOString() };
+}
+
+/**
+ * When the deletion a year after a conference was turned on for this site
+ * (`config/event.conferenceDeletionSince`), or null while it is off. The admin
+ * panel cannot set it.
+ *
+ * @returns {number|null} milliseconds
+ */
+function conferenceDeletionSince(eventConfig) {
+  const since = Date.parse(eventConfig?.conferenceDeletionSince);
+  return Number.isFinite(since) ? since : null;
+}
+
+module.exports = {
+  RETENTION_DAYS, getEventPhase, accountsDeletedOn, accountsDeletedSentence, conferenceEnd, conferenceDeletionSince, deletionDue,
+};

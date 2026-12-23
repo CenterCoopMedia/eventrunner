@@ -21,10 +21,16 @@
 // why. A running export carries aria-busy and aria-disabled and ignores a
 // second press. Its words stay put; the status line under it names the work.
 //
+// THE DELETION. On a site that deletes its attendee data a year after the
+// event (issue #675), the emails to the Owners lead here, so the first panel
+// says when, or why it waits. The event's own settings say whether the panel
+// is there, and it keeps its height while the date loads, so nothing moves.
+//
 // Every download control is an icon beside a word. A spreadsheet's control
 // reads "Export" and names its spreadsheet to assistive technology.
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { accountsDeletedOn, conferenceDeletionSince, conferenceEnd } from 'shared/config/lifecycle';
 import { lateWords, useBusyLate } from '../../components/BusyLabel.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -164,6 +170,48 @@ function SpreadsheetRow({ sheet, busy, result, onExport }) {
   );
 }
 
+/** Whether this conference has a deletion ahead. It ended, or will end, after the deletion was turned on. */
+function hasDeletionAhead(event) {
+  const since = conferenceDeletionSince(event);
+  return since !== null && Date.parse(conferenceEnd(event)?.endsAt) >= since && accountsDeletedOn(event) === null;
+}
+
+function DeletionPanel({ call, timeZone }) {
+  const [answer, setAnswer] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    setFailed(false);
+    try {
+      setAnswer(await call('getConferenceDeletion', {}));
+    } catch {
+      setFailed(true);
+    }
+  }, [call]);
+  useEffect(() => { load(); }, [load]);
+
+  const day = (iso) => new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone }).format(new Date(iso));
+  const waiting = answer?.waiting;
+  return (
+    <Panel title="Deletion after the event">
+      <div className="min-h-[5lh] text-admin-base text-admin-ink sm:min-h-[2.25lh]" aria-live="polite" aria-busy={!answer && !failed ? 'true' : undefined}>
+        {failed ? (
+          <p>The deletion date could not be read. <button type="button" className={linkButtonClass} onClick={load}>Try again</button></p>
+        ) : !answer ? <p>Reading the date…</p> : waiting ? (
+          <p>
+            <strong>The deletion has waited since {day(waiting.since)}.</strong>{' '}
+            {waiting.owners.length === 0 ? 'The site has no Owner it can email.' : `Our email did not reach ${waiting.owners.join(' and ')}.`}{' '}
+            Nothing is deleted until every Owner has it. <Link className={linkButtonClass} to="/admin/access">Open Access</Link>
+          </p>
+        ) : answer.deleteAfter ? (
+          <p>
+            <strong>On {day(answer.deleteAfter)}</strong>, this site deletes its attendee accounts, tickets, answers, session pitches, feedback, contact messages, and speaker logistics. Download what you need before that day.
+          </p>
+        ) : null}
+      </div>
+    </Panel>
+  );
+}
+
 export default function AdminDataExport() {
   const { user, adminTier } = useAuth();
   const call = useAdminApi();
@@ -174,7 +222,8 @@ export default function AdminDataExport() {
   const [results, setResults] = useState({});
 
   // A site that runs only small events (ADR 0012) has no records of a conference.
-  const organization = useEventConfig().features.events === true;
+  const { eventConfig, features } = useEventConfig();
+  const organization = features.events === true;
   const parts = PACKAGE_SECTIONS.filter((section) => !organization || ORGANIZATION_PARTS.has(section.id));
   const [chosen, setChosen] = useState(() => new Set(parts.map((section) => section.id)));
   const [includeStaffNotes, setIncludeStaffNotes] = useState(false);
@@ -253,6 +302,8 @@ export default function AdminDataExport() {
         title="Data export"
         description={organization ? 'Download spreadsheets or a package of your site’s records.' : 'Download spreadsheets or a package of your event’s records.'}
       />
+
+      {hasDeletionAhead(eventConfig) ? <DeletionPanel call={call} timeZone={eventConfig.timezone} /> : null}
 
       <Panel
         flush

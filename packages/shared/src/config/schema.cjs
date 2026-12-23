@@ -327,6 +327,9 @@ function validateEventConfig(event) {
   if (event.accountsDeletedOn != null && !isValidCalendarDate(event.accountsDeletedOn)) {
     errors.push('accountsDeletedOn: must match YYYY-MM-DD and name a real calendar date');
   }
+  if (event.conferenceDeletionSince != null && !Number.isFinite(Date.parse(event.conferenceDeletionSince))) {
+    errors.push('conferenceDeletionSince: must be an ISO time or absent');
+  }
   validateFooterPageGroup(event.footerPageGroup, errors);
   validatePageIds(event.lightViewPageIds, 'lightViewPageIds', errors);
   errors.push(...comingSoonPageErrors(event.comingSoonPage));

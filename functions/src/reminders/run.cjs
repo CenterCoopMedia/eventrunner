@@ -17,15 +17,16 @@
  *
  * The small event branch (events/notices.cjs) has no schedule and no lease:
  * the claim on each email keeps two passes from sending it twice. The
- * retention branch (maintenance/signupRetention.cjs) works the same way. It
- * emails the Owners before it deletes old sign-ups, and it is off until an
- * operator turns it on.
+ * retention branches (maintenance/signupRetention.cjs and
+ * conferenceRetention.cjs) work the same way. They email the Owners before
+ * old personal data goes, and each is off until an operator turns it on.
  */
 
 const { runSpeakerSchedule } = require('./speakerSchedule.cjs');
 const { runAttendeeSchedule } = require('./attendeeSchedule.cjs');
 const { runEventNotices } = require('../events/notices.cjs');
 const { runSignupRetention } = require('../maintenance/signupRetention.cjs');
+const { runConferenceRetention } = require('../maintenance/conferenceRetention.cjs');
 
 /** Each schedule the runner serves, in run order. */
 const BRANCHES = Object.freeze([
@@ -33,6 +34,7 @@ const BRANCHES = Object.freeze([
   { id: 'attendees', run: runAttendeeSchedule },
   { id: 'events', run: ({ provider, ...deps }) => runEventNotices({ ...deps, canAttach: provider?.capabilities?.attachments === true }) },
   { id: 'retention', run: runSignupRetention },
+  { id: 'conference', run: runConferenceRetention },
 ]);
 
 /**

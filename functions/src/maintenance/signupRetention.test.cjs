@@ -2,6 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const { runSignupRetention, readWaiting } = require('./signupRetention.cjs');
 const { createEmailCore } = require('../email/send.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
@@ -156,6 +157,33 @@ test('a site closed as read-only still gets its emails and its deletion', async 
   const site = setup({ docs: { 'config/event': { name: 'Example site', historicalDemo: true } } });
   for (const day of [-30, -7, 0]) await site.run(due(day));
   assert.deepEqual([site.sent.length, site.people()], [2, []]);
+});
+
+test('a run that was cut off before it sent an email is not silent', async () => {
+  const site = setup();
+  const cutOff = { sendEmail: async (message) => {
+    await site.db.collection('email_claims').doc(createHash('sha256').update(message.onceKey).digest('hex')).create({ onceKey: message.onceKey, createdAt: new Date(due(-30)) });
+    throw new Error('cut off');
+  } };
+  await site.run(due(-30), cutOff);
+  await site.run(due(-30) + 60_000);
+  assert.equal(site.record(), undefined, 'the first run can still be sending');
+  await site.run(due(-30) + 3_600_000);
+  assert.deepEqual([site.sent.length, site.record().waiting], [0, { since: new Date(due(-30) + 3_600_000).toISOString() }]);
+  await site.run(due(-29));
+  assert.deepEqual([site.sent.length, Boolean(site.record().firstNoticeAt), site.record().waiting], [1, true, undefined]);
+});
+
+test('turning it off and on leaves an event that ended before alone, and nothing says that it waits', async () => {
+  const bootstrap = { adminEmails: ['owner@example.org'] };
+  const site = setup({ bootstrap, accept: () => false });
+  await site.run(due(-30));
+  const waiting = () => readWaiting({ db: site.db, eventId: 'clinic', bootstrap });
+  assert.ok(await waiting());
+  await site.db.collection('config').doc('retention').set({ since: new Date(due(-29)).toISOString() });
+  assert.equal(await waiting(), null);
+  await site.run(due(-29));
+  assert.deepEqual((await site.db.collection('system_errors').get()).docs.map((doc) => doc.data().resolved), [true]);
 });
 
 test('two passes that each reached one Owner record both', async () => {

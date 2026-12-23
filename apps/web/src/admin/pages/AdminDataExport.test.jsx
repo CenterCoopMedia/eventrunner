@@ -9,7 +9,8 @@ import * as dataExportCjs from '../../../../../functions/src/admin/dataExport.cj
 
 let tier = 'staff';
 let features = {};
-vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features }) }));
+let eventConfig = {};
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features, eventConfig }) }));
 vi.mock('../../contexts/AuthContext.jsx', () => ({
   useAuth: () => ({ adminTier: tier, user: { getIdToken: async () => 'id-token' } })
 }));
@@ -50,6 +51,7 @@ beforeEach(() => {
   downloadMock.mockReset();
   tier = 'staff';
   features = {};
+  eventConfig = {};
 });
 
 describe('AdminDataExport', () => {
@@ -227,5 +229,46 @@ describe('AdminDataExport', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Download event data package' }));
     await settle();
     expect(screen.getByRole('alert')).toHaveTextContent(/too large for one download/);
+  });
+
+  describe('the deletion a year after the conference', () => {
+    const CONFERENCE = { timezone: 'America/New_York', days: [{ date: '2027-03-12' }], conferenceDeletionSince: '2027-01-01T00:00:00.000Z' };
+    const panel = () => screen.queryByRole('heading', { name: 'Deletion after the event' });
+
+    it('has no panel and asks nothing while it is off, after it ran, or for an event that ended before', () => {
+      for (const event of [{}, { ...CONFERENCE, conferenceDeletionSince: undefined }, { ...CONFERENCE, conferenceDeletionSince: '2027-04-01T00:00:00.000Z' }, { ...CONFERENCE, accountsDeletedOn: '2028-03-12' }]) {
+        eventConfig = event;
+        const { unmount } = renderPage();
+        expect(panel()).toBeNull();
+        unmount();
+      }
+      expect(callMock).not.toHaveBeenCalled();
+    });
+
+    it('says when the data goes', async () => {
+      eventConfig = CONFERENCE;
+      callMock.mockResolvedValueOnce({ deleteAfter: '2028-03-12T05:00:00.000Z', waiting: null });
+      renderPage();
+      expect(panel()).toBeInTheDocument();
+      expect(callMock).toHaveBeenCalledWith('getConferenceDeletion', {});
+      expect(await screen.findByText('On March 12, 2028')).toBeInTheDocument();
+    });
+
+    it('says why it waits, and leads to the Owners', async () => {
+      eventConfig = CONFERENCE;
+      callMock.mockResolvedValueOnce({ deleteAfter: '2028-03-12T05:00:00.000Z', waiting: { since: '2028-02-11T05:00:00.000Z', owners: ['a@example.org', 'b@example.org'] } });
+      renderPage();
+      expect(await screen.findByText('The deletion has waited since February 11, 2028.')).toBeInTheDocument();
+      expect(screen.getByText(/did not reach a@example.org and b@example.org/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Open Access' })).toHaveAttribute('href', '/admin/access');
+    });
+
+    it('offers another try when the date cannot be read', async () => {
+      eventConfig = CONFERENCE;
+      callMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ deleteAfter: '2028-03-12T05:00:00.000Z', waiting: null });
+      renderPage();
+      fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText('On March 12, 2028')).toBeInTheDocument();
+    });
   });
 });
