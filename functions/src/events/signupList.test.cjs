@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  createGetEventSignupsHandler, createExportEventSignupsHandler, createDeleteEventSignupHandler,
+  createGetEventSignupsHandler, createExportEventSignupsHandler, createDeleteEventSignupHandler, createResendEventNoticeHandler,
 } = require('./signupList.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
@@ -15,7 +15,7 @@ const person = (fields) => ({
   eventId: 'clinic', name: 'Ada', email: 'ada@example.org', status: 'registered', submissions: ['key-00000001'],
   cancelToken: 'secret-token', registeredAt: new Date('2027-01-02T10:00:00.000Z'), cancelledAt: null, noticeKey: 'n', told: 't', noticeTries: 0, ...fields,
 });
-const ALL = [createGetEventSignupsHandler, createExportEventSignupsHandler, createDeleteEventSignupHandler];
+const ALL = [createGetEventSignupsHandler, createExportEventSignupsHandler, createDeleteEventSignupHandler, createResendEventNoticeHandler];
 
 function setup() {
   const db = makeFakeDb({
@@ -47,9 +47,9 @@ test('staff read one event’s sign-ups, oldest first, with no token or request 
   const res = await site.call(createGetEventSignupsHandler);
   assert.equal(res.statusCode, 200);
   assert.equal(res.headers['Cache-Control'], 'no-store');
-  assert.deepEqual(res.body, { deletedAt: null, deletedPeople: null, signups: [
-    { id: BO, name: '=HYPERLINK("x")', email: 'bo@example.org', status: 'cancelled', registeredAt: '2027-01-01T10:00:00.000Z', cancelledAt: '2027-01-03T10:00:00.000Z' },
-    { id: ADA, name: 'Ada', email: 'ada@example.org', status: 'registered', registeredAt: '2027-01-02T10:00:00.000Z', cancelledAt: null },
+  assert.deepEqual(res.body, { cannotEmail: false, deletedAt: null, deletedPeople: null, signups: [
+    { id: BO, name: '=HYPERLINK("x")', email: 'bo@example.org', status: 'cancelled', registeredAt: '2027-01-01T10:00:00.000Z', cancelledAt: '2027-01-03T10:00:00.000Z', notice: null },
+    { id: ADA, name: 'Ada', email: 'ada@example.org', status: 'registered', registeredAt: '2027-01-02T10:00:00.000Z', cancelledAt: null, notice: null },
   ] });
 });
 
@@ -60,7 +60,9 @@ test('nobody below staff can read, export or delete, and bad ids are refused', a
     assert.equal((await site.call(create, {}, { method: 'GET' })).statusCode, 405);
     assert.equal((await site.call(create, { eventId: 'A/b' })).statusCode, 400);
   }
-  for (const signupId of [undefined, 'x', [ADA], `${ADA}/x`]) assert.equal((await site.call(createDeleteEventSignupHandler, { signupId })).statusCode, 400);
+  for (const signupId of [undefined, 'x', [ADA], `${ADA}/x`]) {
+    for (const create of [createDeleteEventSignupHandler, createResendEventNoticeHandler]) assert.equal((await site.call(create, { signupId })).statusCode, 400);
+  }
   assert.deepEqual([site.total(), (await site.logs()).length], [1, 0]);
 });
 

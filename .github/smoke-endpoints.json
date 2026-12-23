@@ -27,6 +27,7 @@
     "getEventSignups",
     "exportEventSignups",
     "deleteEventSignup",
+    "resendEventNotice",
     "requestEventEmails",
     "confirmEventEmails",
     "getEventEmailList",

@@ -3,15 +3,21 @@
 /**
  * The people signed up for one small event, for staff.
  *
- *   getEventSignups     POST { eventId } → { signups, deletedAt,
+ *   getEventSignups     POST { eventId } → { signups, cannotEmail, deletedAt,
  *                       deletedPeople }, oldest first, with the ones who
  *                       cancelled. The last two say when the site deleted
  *                       the sign-ups of an old event, and how many people
  *                       held a place (maintenance/signupRetention.cjs), or
- *                       null.
+ *                       null. Each sign-up has a `notice` when its person
+ *                       did not get the last email about the event
+ *                       (notices.cjs), and `cannotEmail` says that this site
+ *                       cannot send any.
  *   exportEventSignups  POST { eventId } → { filename, csv, rowCount }.
  *   deleteEventSignup   POST { eventId, signupId } → { ok }: remove one
  *                       person's name and address, for a person who asks.
+ *   resendEventNotice   POST { eventId, signupId, confirmed } → { outcome }:
+ *                       send that last email again. `confirmed` is needed when
+ *                       the first one may have arrived.
  *
  * WHAT LEAVES. Each answer names its fields, so a field added to the record
  * later stays private until it is added here. The cancel token acts for the
@@ -30,22 +36,29 @@
  */
 
 const { requireAdmin } = require('../core/auth.cjs');
+const { checkDemoWrites } = require('../core/demoWrites.cjs');
+const { logAdminAction } = require('../cms/store.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { internals: { escapeCell } } = require('../users/export.cjs');
 const { SMALL_EVENTS_COLLECTION, smallEventSlugError } = require('shared/smallEvent');
 const { SIGNUPS, TOTALS } = require('./signup.cjs');
+const { EVENT_PRIVATE } = require('./meeting.cjs');
+const { eventEmailProblem } = require('./eventEmail.cjs');
+const { noticeStatus, resendNotice } = require('./notices.cjs');
 const { NOTICES } = require('../maintenance/signupRetention.cjs');
 
 const ADMIN_LOGS = 'admin_logs';
-const FIELDS = ['name', 'email', 'status', 'registeredAt', 'cancelledAt'];
+const FIELDS = ['name', 'email', 'status', 'registeredAt', 'cancelledAt', 'told', 'missed'];
+const SIGNUP_ID_RE = /^[0-9a-f]{64}$/;
 
 const isoOf = (value) => (value ? (value.toDate?.() ?? value).toISOString() : null);
 
-async function readSignups(db, eventId) {
+/** @param {(signup: object) => object|null} [noticeOf] */
+async function readSignups(db, eventId, noticeOf = () => null) {
   const snap = await db.collection(SIGNUPS).where('eventId', '==', eventId).select(...FIELDS).get();
   return snap.docs.map((doc) => {
     const { name, email, status, registeredAt, cancelledAt } = doc.data();
-    return { id: doc.id, name, email, status, registeredAt: isoOf(registeredAt), cancelledAt: isoOf(cancelledAt) };
+    return { id: doc.id, name, email, status, registeredAt: isoOf(registeredAt), cancelledAt: isoOf(cancelledAt), notice: noticeOf(doc.data()) };
   }).sort((a, b) => a.registeredAt.localeCompare(b.registeredAt) || a.id.localeCompare(b.id));
 }
 
@@ -83,11 +96,15 @@ function staffHandler({ db, auth, getConfig, log = console }, failed, run) {
 }
 
 /** @param {{ db, auth, getConfig, log?: Console }} deps */
-function createGetEventSignupsHandler(deps) {
+function createGetEventSignupsHandler({ now = Date.now, ...deps }) {
+  const { db, getConfig } = deps;
   return staffHandler(deps, 'The sign-ups could not be read. Try again.', async ({ res, eventId }) => {
-    const [signups, record] = await Promise.all([readSignups(deps.db, eventId), deps.db.collection(NOTICES).doc(eventId).get()]);
+    const [record, eventSnap, meetingSnap] = await Promise.all([NOTICES, SMALL_EVENTS_COLLECTION, EVENT_PRIVATE].map((name) => db.collection(name).doc(eventId).get()));
+    const [event, meeting] = [eventSnap.data() ?? null, meetingSnap.data() ?? null];
+    const signups = await readSignups(db, eventId, (signup) => event && noticeStatus(signup, event, meeting, now()));
+    const cannotEmail = Date.parse(event?.endsAt) > now() && eventEmailProblem(await getConfig()) !== null;
     const { deletedAt = null, people = null } = record.data() ?? {};
-    return res.status(200).json({ signups, deletedAt, deletedPeople: deletedAt ? people : null });
+    return res.status(200).json({ signups, cannotEmail, deletedAt, deletedPeople: deletedAt ? people : null });
   });
 }
 
@@ -111,7 +128,7 @@ function createDeleteEventSignupHandler({ now = Date.now, ...deps }) {
   const { db } = deps;
   return staffHandler(deps, 'The sign-up was not deleted. Try again.', async ({ req, res, gate, eventId }) => {
     const { signupId } = req.body;
-    if (typeof signupId !== 'string' || !/^[0-9a-f]{64}$/.test(signupId)) return badRequest(res, 'signupId: must be the id of a sign-up.');
+    if (typeof signupId !== 'string' || !SIGNUP_ID_RE.test(signupId)) return badRequest(res, 'signupId: must be the id of a sign-up.');
     const ref = db.collection(SIGNUPS).doc(signupId);
     const totalRef = db.collection(TOTALS).doc(eventId);
     await db.runTransaction(async (tx) => {
@@ -128,22 +145,54 @@ function createDeleteEventSignupHandler({ now = Date.now, ...deps }) {
   });
 }
 
+const RESEND_REFUSALS = Object.freeze({
+  nothing: 'There is no email to send again. It was sent since this list was read, or it is no longer needed.',
+  confirm: 'This email may have arrived. Confirm that you want to send it again.',
+  'cannot-send': 'This site cannot send email about its events yet. Contact support for help.',
+});
+
+/** @param {{ db, auth, getConfig, sendEmail: Function, canAttach?: boolean, now?: () => number, log?: Console }} deps */
+function createResendEventNoticeHandler({ now = Date.now, ...deps }) {
+  const { db, getConfig, sendEmail, canAttach, log } = deps;
+  return staffHandler(deps, 'The email was not sent yet. Reload the list to see if it left.', async ({ req, res, gate, eventId }) => {
+    const { signupId, confirmed } = req.body;
+    if (typeof signupId !== 'string' || !SIGNUP_ID_RE.test(signupId)) return badRequest(res, 'signupId: must be the id of a sign-up.');
+    const policy = await checkDemoWrites({ db });
+    if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
+    const outcome = await resendNotice({ db, getConfig, sendEmail, canAttach, now, log }, { eventId, signupId, confirmed: confirmed === true });
+    if (RESEND_REFUSALS[outcome]) return sendError(res, 409, `resend-${outcome}`, RESEND_REFUSALS[outcome]);
+    await logAdminAction({
+      db, action: 'resend-event-notice', docPath: `${SIGNUPS}/${signupId}`, actor: { uid: gate.uid, email: gate.email }, details: { eventId, outcome }, now, log,
+    });
+    return res.status(200).json({ outcome });
+  });
+}
+
 /** Deployable exports. */
 function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
   const { withEventCors } = require('../core/http.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
-  const deploy = (create) => onRequest({ region }, withEventCors(async (req, res) => {
+  const { defineSecret } = require('firebase-functions/params');
+  const { createEmailCore, internals: { SEND_SECRETS_BY_PROVIDER } } = require('../email/send.cjs');
+  const mailDeps = ({ db, getConfig }) => {
+    const provider = require('../email/providers/index.cjs').getEmailProvider({ env: process.env });
+    return { sendEmail: createEmailCore({ db, provider, getConfig }).send, canAttach: provider.capabilities?.attachments === true };
+  };
+  const secrets = (SEND_SECRETS_BY_PROVIDER[(process.env.EVENT_EMAIL_PROVIDER || '').trim()] || []).map(defineSecret);
+  const deploy = (create, { mails = false } = {}) => onRequest({ region, ...(mails ? { secrets } : {}) }, withEventCors(async (req, res) => {
     const { getDb } = require('../core/firestore.cjs');
     const { getAuth } = require('firebase-admin/auth');
     const { getEventConfig } = require('../core/config.cjs');
     const db = getDb();
-    await create({ db, auth: getAuth(), getConfig: () => getEventConfig({ db }) })(req, res);
+    const getConfig = () => getEventConfig({ db });
+    await create({ db, auth: getAuth(), getConfig, ...(mails ? mailDeps({ db, getConfig }) : {}) })(req, res);
   }, ['POST']));
   return {
     getEventSignups: deploy(createGetEventSignupsHandler),
     exportEventSignups: deploy(createExportEventSignupsHandler),
     deleteEventSignup: deploy(createDeleteEventSignupHandler),
+    resendEventNotice: deploy(createResendEventNoticeHandler, { mails: true }),
   };
 }
 
@@ -152,5 +201,6 @@ module.exports = {
   createGetEventSignupsHandler,
   createExportEventSignupsHandler,
   createDeleteEventSignupHandler,
+  createResendEventNoticeHandler,
   internals: { csvFile, isoOf },
 };

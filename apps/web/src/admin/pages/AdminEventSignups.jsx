@@ -1,6 +1,10 @@
 // The people signed up for one small event (#683): the list, its file, and
 // the delete for a person who asks. The names come from a staff call, not a
-// listener, so the list is read when the page opens and after each delete.
+// listener, so the list is read when the page opens and after each send.
+//
+// A person whose last email about the event failed is marked, and staff can
+// send it again. An email with an unknown result may have arrived, so that
+// one asks first: the answer decides whether the person can get two.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import BusyLabel from '../../components/BusyLabel.jsx';
@@ -16,6 +20,67 @@ import { DestructiveConfirm, Notice, secondaryButtonClass } from '../components/
 
 const holdsPlace = (signup) => signup.status === 'registered';
 
+const ABOUT = Object.freeze({
+  'event.changed': 'the change',
+  'event.cancelled': 'the cancellation',
+  'event.reminder': 'the reminder',
+});
+const NOTICE_WORDS = Object.freeze({
+  missed: { tone: 'error', words: (about) => `Did not get the email about ${about}` },
+  unknown: { tone: 'caution', words: (about) => `May not have the email about ${about}` },
+  pending: { tone: 'neutral', words: (about) => `Waiting for the email about ${about}` },
+});
+const SENT_WORDS = Object.freeze({
+  sent: { tone: 'ok', message: (who) => `The email to ${who} was sent.` },
+  sending: { tone: 'ok', message: (who) => `The email to ${who} is being sent.` },
+  refused: { tone: 'error', message: (who) => `The email to ${who} was refused again. Check the address, or tell them another way.` },
+  unknown: { tone: 'caution', message: (who) => `The email to ${who} may not have arrived. Ask them before you send it again.` },
+});
+const missedEmail = (signup) => ['missed', 'unknown'].includes(signup.notice?.state);
+
+function NoticeStatus({ notice }) {
+  if (!notice) return null;
+  const { tone, words } = NOTICE_WORDS[notice.state];
+  return <StatusBadge tone={tone}>{words(ABOUT[notice.about])}</StatusBadge>;
+}
+
+/** Send the last email again. One that may have arrived asks first. */
+function SendAgain({ signup, busy, disabled, onSend }) {
+  const [asking, setAsking] = useState(false);
+  const question = useRef(null);
+  const trigger = useRef(null);
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    if (asking) question.current?.focus();
+    else if (wasAsking.current) trigger.current?.focus();
+    wasAsking.current = asking;
+  }, [asking]);
+  const send = async () => {
+    await onSend(true);
+    // The page has moved the focus to the result.
+    wasAsking.current = false;
+    setAsking(false);
+  };
+  const button = (label, onClick) => (
+    <button ref={trigger} type="button" className={secondaryButtonClass} aria-label={`${label} to ${signup.name}`} disabled={disabled} aria-busy={busy || undefined} onClick={onClick}>
+      <BusyLabel busy={busy} pending="Sending the email…">{label}</BusyLabel>
+    </button>
+  );
+  if (signup.notice.state === 'missed') return button('Send again', () => onSend(false));
+  if (!asking) return button('Send again', () => setAsking(true));
+  return (
+    <span role="group" className="flex flex-col items-start gap-xs whitespace-normal">
+      <span ref={question} tabIndex={-1} className="text-admin-sm text-admin-ink">
+        The first email to {signup.name} may have arrived. If you send it again, they can get it twice.
+      </span>
+      <span className="flex flex-wrap gap-xs">
+        {button('Send it again', send)}
+        <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => setAsking(false)}>Do not send</button>
+      </span>
+    </span>
+  );
+}
+
 /** Each event has its own page state, so a row never acts under another event's address. */
 export default function AdminEventSignups() {
   const { eventId } = useParams();
@@ -30,6 +95,7 @@ function EventSignups({ eventId }) {
   const row = findRow(eventId);
   const event = row?.live ?? row?.current ?? null;
   const [signups, setSignups] = useState(null);
+  const [cannotEmail, setCannotEmail] = useState(false);
   const [deleted, setDeleted] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -41,6 +107,7 @@ function EventSignups({ eventId }) {
     try {
       const answer = await call('getEventSignups', { eventId });
       setSignups(answer.signups);
+      setCannotEmail(answer.cannotEmail === true);
       setDeleted(answer.deletedAt ? { at: answer.deletedAt, people: answer.deletedPeople } : null);
       setLoadError(null);
     } catch (err) {
@@ -55,7 +122,8 @@ function EventSignups({ eventId }) {
     setBusy(key);
     setNotice(null);
     try {
-      setNotice({ tone: 'ok', message: await run() });
+      const done = await run();
+      setNotice(typeof done === 'string' ? { tone: 'ok', message: done } : done);
     } catch (err) {
       setNotice({ tone: 'error', message: describeError(err).message });
     } finally {
@@ -76,10 +144,29 @@ function EventSignups({ eventId }) {
     return `${signup.name} was deleted from the list.`;
   });
 
+  const sendAgain = (signup, confirmed) => act(signup.id, async () => {
+    try {
+      const { outcome } = await call('resendEventNotice', { eventId, signupId: signup.id, confirmed });
+      const { tone, message } = SENT_WORDS[outcome];
+      return { tone, message: message(signup.name) };
+    } finally {
+      // The row says what the person has now, also after a refusal. Its
+      // button can leave with the answer.
+      noticeRef.current?.focus();
+      await load();
+    }
+  });
+
   const day = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: event?.timezone || eventConfig?.timezone || undefined });
   const when = (signup) => day.format(new Date(signup.registeredAt));
-  const statusCell = (signup) => <StatusBadge tone={holdsPlace(signup) ? 'ok' : 'neutral'}>{holdsPlace(signup) ? 'Signed up' : 'Cancelled'}</StatusBadge>;
+  const statusCell = (signup) => (
+    <span className="flex flex-col items-start gap-3xs">
+      <StatusBadge tone={holdsPlace(signup) ? 'ok' : 'neutral'}>{holdsPlace(signup) ? 'Signed up' : 'Cancelled'}</StatusBadge>
+      <NoticeStatus notice={signup.notice} />
+    </span>
+  );
   const count = signups?.filter(holdsPlace).length ?? 0;
+  const missed = signups?.filter(missedEmail).length ?? 0;
   const loaded = signups !== null && (ready || listenerError);
 
   return (
@@ -108,6 +195,8 @@ function EventSignups({ eventId }) {
           <h2 className="font-admin-ui text-admin-lg font-bold text-admin-ink wrap-anywhere">
             {event?.title?.trim() || 'This event'}: {count.toLocaleString('en-US')}{event?.capacity ? ` of ${event.capacity.toLocaleString('en-US')} places taken` : ' signed up'}
           </h2>
+          {cannotEmail ? <Notice tone="error" message="This site cannot send email about its events yet, so nobody here gets a reminder or a change. Contact support for help." /> : null}
+          {missed > 0 ? <Notice tone="caution" message={`${missed === 1 ? '1 person did' : `${missed.toLocaleString('en-US')} people did`} not get the last email about this event, or may not have it. They are marked in the list.`} /> : null}
           <RecordList
             name="Sign-ups"
             noun={{ one: 'person', other: 'people' }}
@@ -131,9 +220,11 @@ function EventSignups({ eventId }) {
             filters={[
               { id: 'registered', label: 'Signed up', match: holdsPlace },
               { id: 'cancelled', label: 'Cancelled', match: (signup) => !holdsPlace(signup) },
+              { id: 'missed', label: 'Email failed', match: missedEmail },
             ]}
             rowActions={(signup) => (
-              <span className="inline-block text-start align-top [&>section]:w-72 [&>section]:max-w-full">
+              <span className="inline-flex flex-wrap items-start gap-xs text-start align-top [&>section]:w-72 [&>section]:max-w-full">
+                {missedEmail(signup) ? <SendAgain signup={signup} busy={busy === signup.id} disabled={busy !== null} onSend={(confirmed) => sendAgain(signup, confirmed)} /> : null}
                 <DestructiveConfirm trigger={`Delete ${signup.name}`} triggerIcon="delete" confirmLabel="Delete this person" busyLabel="Deleting this person…"
                   busy={busy === signup.id} disabled={busy !== null}
                   consequence={`Their name and email address leave this list.${holdsPlace(signup) ? ' Their place opens for someone else.' : ''} They get no email about it.`}

@@ -2,8 +2,11 @@
 // staff add an event with the keyboard and publish it, a visitor sees it, the
 // row control makes it the flagship event, and the organizer profile saves
 // straight to the site. Layout shift is measured on Slow 4G with the cache off.
+import { createRequire } from 'node:module';
 import { editAsAgent, test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
+
+const { newsKey } = createRequire(import.meta.url)('../functions/src/events/eventEmail.cjs');
 
 // Slow-network checks run on the built bundle, as visitors get the app.
 test.use({ bundled: true });
@@ -171,11 +174,15 @@ test.describe.serial('the events admin', () => {
     await page.screenshot({ path: `${EVIDENCE}/events-meeting-1440.png` });
     expect((await doc(`event_private/${ID}`).get()).data()).toMatchObject({ joinUrl: 'https://meet.example.org/clinic' });
 
-    // Three people hold a place, and one cancelled.
+    // Three people hold a place, and one cancelled. Each was told what the
+    // event says now, as the sign-up itself stores it.
+    const [event, link] = await adminDb().getAll(doc(`cmsEvents/${ID}`), doc(`event_private/${ID}`));
+    const told = newsKey(event.data(), link.data(), Date.now());
     for (const [index, name] of ['Ada Lin', 'Bo Reyes', 'Cy Park', 'Dee Osei'].entries()) {
       const at = new Date(Date.UTC(2026, 11, 1 + index, 15));
       await doc(`event_signups/${String(index).repeat(64)}`).set({
         eventId: ID, name, email: `person${index}@example.org`, registeredAt: at, submissions: [`e2e-key-${index}`],
+        told, noticeKey: `e2e-notice-${index}`, noticeTries: 0,
         ...(index === 3 ? { status: 'cancelled', cancelledAt: at } : { status: 'registered', cancelledAt: null }),
       });
     }

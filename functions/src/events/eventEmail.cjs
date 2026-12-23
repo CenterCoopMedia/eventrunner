@@ -216,6 +216,12 @@ function eventTokens({ config, eventId, event, meeting, language = 'en', nowMs }
   };
 }
 
+/** Why this site cannot email people about its events, or null when it can. */
+function eventEmailProblem(config) {
+  if (!require('../email/stream.cjs').transactionalStream(config).ok) return 'transactional-stream';
+  return eventPageUrl(config, CANCEL_PATH) ? null : 'no-site-url';
+}
+
 /**
  * Email one person about the event they signed up for.
  *
@@ -232,13 +238,14 @@ async function sendEventEmail({ sendEmail, canAttach, config, log, getBucket }, 
   const { getDefaultTemplate } = require('../email/templates.cjs');
   const { transactionalStream } = require('../email/stream.cjs');
   const { templateId, onceKey, signupId, signup, event, meeting, nowMs } = email;
+  const problem = eventEmailProblem(config);
+  if (problem) {
+    log.error('event email cannot be sent', { reason: problem });
+    return null;
+  }
   const channel = transactionalStream(config);
   const language = requestLanguage(config?.event, signup.language);
   const cancel = cancelUrl(config, signupId, signup.cancelToken, language);
-  if (!channel.ok || !cancel) {
-    log.error('event email cannot be sent', { reason: channel.ok ? 'no-site-url' : 'transactional-stream' });
-    return null;
-  }
   const about = { config, eventId: signup.eventId, event, language, meeting, nowMs };
   const rendered = renderAttendeeTemplate({
     template: getDefaultTemplate(templateId), override: null, config, language, now: () => new Date(nowMs),
@@ -267,4 +274,4 @@ function eventEmailFrom(config) {
   return { email: config?.event?.sender?.email, name: organizerName(config) };
 }
 
-module.exports = { CANCEL_PATH, eventNews, newsKey, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, organizerFrame, frameTokens, eventTokens, eventEmailFrom, sendEventEmail };
+module.exports = { CANCEL_PATH, eventNews, newsKey, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, organizerFrame, frameTokens, eventTokens, eventEmailFrom, eventEmailProblem, sendEventEmail };

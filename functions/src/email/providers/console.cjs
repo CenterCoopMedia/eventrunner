@@ -50,8 +50,15 @@ function createConsoleProvider({
   // login-smoke still reads the emulator log.
   const mailFile = typeof env.E2E_MAIL_FILE === 'string' ? env.E2E_MAIL_FILE.trim() : '';
 
+  // Mail to this domain is refused while the e2e suite captures mail, so a
+  // browser test can prove what a failed email shows.
+  const REFUSED_DOMAIN = '@refused.example.test';
+
   /** @param {object} message EmailMessage @returns {Promise<object>} EmailSendResult */
   async function send(message) {
+    if (mailFile && String(message.to?.email ?? message.to).endsWith(REFUSED_DOMAIN)) {
+      return { providerMessageId: null, status: 'failed', providerStatus: 422, error: 'The test mail provider refuses this domain.' };
+    }
     const captured = {
       to: message.to,
       from: message.from,

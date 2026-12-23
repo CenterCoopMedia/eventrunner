@@ -518,6 +518,45 @@ describe('sign-ups in the admin', () => {
   });
 });
 
+describe('an email about an event that failed', () => {
+  const person = (id, name, notice) => ({ id, name, email: `${id}@example.org`, status: 'registered', registeredAt: '2026-12-01T15:00:00.000Z', cancelledAt: null, notice });
+  const missed = { state: 'missed', about: 'event.cancelled' };
+
+  it('is marked in the list and sent again once', async () => {
+    fetch.mockResolvedValueOnce(response({ signups: [person('a', 'Ada Lin', missed), person('b', 'Bo Reyes', null)] }));
+    await renderAt('/admin/events/Clinic/signups');
+    await pushEvents([event('Clinic')]);
+    expect(await screen.findByText(/^1 person did not get the last email/)).toBeInTheDocument();
+    expect(screen.getAllByText('Did not get the email about the cancellation').length).toBeGreaterThan(0);
+    fetch.mockResolvedValueOnce(response({ outcome: 'sent' }))
+      .mockResolvedValueOnce(response({ signups: [person('a', 'Ada Lin', null), person('b', 'Bo Reyes', null)] }));
+    const send = screen.getAllByRole('button', { name: 'Send again to Ada Lin' })[0];
+    fireEvent.click(send);
+    fireEvent.click(send);
+    expect(await screen.findByText('The email to Ada Lin was sent.')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect([endpointOf(1), bodyOf(1)]).toEqual(['resendEventNotice', { eventId: 'Clinic', signupId: 'a', confirmed: false }]);
+    expect(screen.queryByText('Did not get the email about the cancellation')).toBeNull();
+    expect(document.activeElement).toContainElement(screen.getByText('The email to Ada Lin was sent.'));
+  });
+
+  it('asks first when the email may have arrived, and says when it is refused again', async () => {
+    const unknown = { state: 'unknown', about: 'event.changed' };
+    fetch.mockResolvedValueOnce(response({ signups: [person('a', 'Ada Lin', unknown)], cannotEmail: true }));
+    await renderAt('/admin/events/Clinic/signups');
+    await pushEvents([event('Clinic')]);
+    expect(await screen.findByText(/^This site cannot send email about its events yet/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Send again to Ada Lin' })[0]);
+    expect(screen.getByText(/they can get it twice\.$/)).toHaveFocus();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fetch.mockResolvedValueOnce(response({ outcome: 'refused' }))
+      .mockResolvedValueOnce(response({ signups: [person('a', 'Ada Lin', missed)] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send it again to Ada Lin' }));
+    expect(await screen.findByText(/^The email to Ada Lin was refused again\./)).toBeInTheDocument();
+    expect(bodyOf(1).confirmed).toBe(true);
+  });
+});
+
 describe('the event email list', () => {
   it('shows who confirmed and that the switch is off, and deletes one person once', async () => {
     const person = (name) => ({ id: name, email: `${name}@example.org`, confirmedAt: '2026-12-01T15:00:00.000Z' });

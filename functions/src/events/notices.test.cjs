@@ -5,6 +5,7 @@ const { runEventNotices, internals: { MAX_TRIES, eventChanged, linkChanged } } =
 const { runScheduledReminders, internals: { BRANCHES } } = require('../reminders/run.cjs');
 const { eventNews } = require('./eventEmail.cjs');
 const { createSubmitEventSignupHandler, createCancelEventSignupHandler, internals: { signupIdFor } } = require('./signup.cjs');
+const { createGetEventSignupsHandler, createResendEventNoticeHandler } = require('./signupList.cjs');
 const { createEmailCore } = require('../email/send.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
@@ -454,4 +455,163 @@ test('only a new time, place, link or cancellation starts a pass', () => {
   assert.equal(linkChanged(undefined, MEETING), true);
   assert.equal(linkChanged(MEETING, { ...MEETING, joinUrl: null }), true);
   assert.equal(linkChanged(MEETING, undefined), false);
+});
+
+const REFUSED = Object.freeze({ status: 'failed', providerStatus: 422, error: 'refused', providerMessageId: null });
+const ACCEPTED = Object.freeze({ status: 'sent', providerMessageId: 'm' });
+
+/** The two staff calls on the sign-up list, on the site from setup(). */
+function staffOf(site) {
+  const call = async (create, body = {}) => {
+    const bootstrap = { adminEmails: [], staffEmails: ['staff@example.test'] };
+    const res = { set() { return this; }, status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } };
+    await create({
+      ...site.deps,
+      getConfig: async () => ({ ...await site.deps.getConfig(), bootstrap }),
+      auth: { verifyIdToken: async () => ({ uid: 'staff', email: 'staff@example.test', email_verified: true }) },
+    })({ method: 'POST', headers: { authorization: 'Bearer staff' }, body: { eventId: 'clinic', signupId: signupIdFor('clinic', 'ada@example.org'), ...body } }, res);
+    return res;
+  };
+  return {
+    notice: async () => (await call(createGetEventSignupsHandler)).body.signups[0].notice,
+    list: async () => (await call(createGetEventSignupsHandler)).body,
+    resend: async (body) => { const { statusCode, body: answer } = await call(createResendEventNoticeHandler, body); return [statusCode, answer.outcome ?? answer.error.code]; },
+  };
+}
+
+/** Everybody's email about a cancelled event is refused until the pass gives up. */
+async function missedCancellation() {
+  const site = await setup();
+  await site.db.collection('config').doc('bootstrap').set({ adminEmails: [], staffEmails: ['staff@example.test'] });
+  await site.edit({ cancelled: true });
+  site.provider(REFUSED);
+  for (let run = 0; run < MAX_TRIES; run += 1) await site.run();
+  site.sent.length = 0;
+  return { site, staff: staffOf(site) };
+}
+
+test('staff see who did not get the cancellation, and one press sends it once', async () => {
+  const { site, staff } = await missedCancellation();
+  assert.deepEqual(await staff.notice(), { state: 'missed', about: 'event.cancelled' });
+  assert.deepEqual(await site.run(), [], 'the hourly pass gave up');
+
+  assert.deepEqual(await staff.resend(), [200, 'refused']);
+  assert.deepEqual(await staff.notice(), { state: 'missed', about: 'event.cancelled' }, 'another refusal stays visible at once');
+
+  site.provider(ACCEPTED);
+  site.sent.length = 0;
+  const answers = await Promise.all([staff.resend(), staff.resend()]);
+  assert.deepEqual(answers.map(([, outcome]) => outcome).sort(), ['resend-nothing', 'sent']);
+  assert.deepEqual(site.sent.map((mail) => mail.subject), ['Cancelled: Records clinic']);
+  assert.equal(await staff.notice(), null);
+  assert.deepEqual(await site.run(), []);
+  assert.deepEqual(await staff.resend(), [409, 'resend-nothing']);
+  const audit = (await site.db.collection('admin_logs').get()).docs.map((doc) => doc.data());
+  assert.deepEqual(audit.map(({ action, details }) => [action, details.outcome]), [['resend-event-notice', 'refused'], ['resend-event-notice', 'sent']]);
+  assert.ok(!JSON.stringify(audit).includes('ada@example.org'));
+});
+
+test('a press while the hourly pass runs still sends one email', async () => {
+  const { site, staff } = await missedCancellation();
+  let left;
+  site.provider(new Promise((resolve) => { left = resolve; }));
+  const press = staff.resend();
+  while (site.sent.length === 0) await new Promise((resolve) => { setImmediate(resolve); });
+  await site.pass();
+  left(ACCEPTED);
+  assert.deepEqual(await press, [200, 'sent']);
+  await site.pass();
+  assert.equal(site.sent.length, 1);
+  assert.equal(await staff.notice(), null);
+});
+
+test('a press while the email about newer news is leaving does not send that email twice', async () => {
+  const site = await setup();
+  await site.db.collection('config').doc('bootstrap').set({ adminEmails: [], staffEmails: ['staff@example.test'] });
+  const staff = staffOf(site);
+  await site.edit({ venueName: 'Library', format: 'hybrid' });
+  site.provider(REFUSED);
+  for (let run = 0; run < MAX_TRIES; run += 1) await site.run();
+  await site.meeting({ joinUrl: 'https://meet.example.org/two' });
+  let left;
+  site.provider(new Promise((resolve) => { left = resolve; }));
+  const pass = site.run();
+  while (site.sent.length === 0) await new Promise((resolve) => { setImmediate(resolve); });
+  const answer = await staff.resend();
+  left(ACCEPTED);
+  assert.deepEqual(await pass, ['Changed: Records clinic']);
+  assert.deepEqual(answer, [200, 'sending']);
+  assert.equal(site.sent.length, 1);
+  assert.equal(await staff.notice(), null);
+});
+
+test('a press sends the newer news that no pass has started, and the pass then has nothing to send', async () => {
+  const { site, staff } = await missedCancellation();
+  await site.edit({ cancelled: false, venueName: 'Library', format: 'hybrid' });
+  site.provider(ACCEPTED);
+  assert.deepEqual(await staff.resend(), [200, 'sent']);
+  assert.deepEqual(site.sent.map((mail) => mail.subject), ['Changed: Records clinic']);
+  assert.equal(await staff.notice(), null);
+  assert.deepEqual(await site.run(), []);
+});
+
+test('an email that may have arrived is sent again only when staff confirm', async () => {
+  const site = await setup();
+  await site.db.collection('config').doc('bootstrap').set({ adminEmails: [], staffEmails: ['staff@example.test'] });
+  const staff = staffOf(site);
+  await site.meeting({ joinUrl: 'https://meet.example.org/two' });
+  site.provider(new Error('timeout'));
+  await site.run();
+  assert.deepEqual(await staff.notice(), { state: 'unknown', about: 'event.changed' });
+  site.provider(ACCEPTED);
+  site.sent.length = 0;
+  assert.deepEqual(await staff.resend(), [409, 'resend-confirm']);
+  assert.equal(site.sent.length, 0);
+  assert.deepEqual(await staff.resend({ confirmed: true }), [200, 'sent']);
+  assert.deepEqual(site.sent.map((mail) => mail.subject), ['Changed: Records clinic']);
+});
+
+test('a reminder that is refused does not say that the earlier change never arrived', async () => {
+  const site = await setup();
+  await site.db.collection('config').doc('bootstrap').set({ adminEmails: [], staffEmails: ['staff@example.test'] });
+  const staff = staffOf(site);
+  await site.meeting({ joinUrl: 'https://meet.example.org/two' });
+  site.provider(new Error('timeout'));
+  await site.run();
+  site.provider(REFUSED);
+  site.at(START - DAY);
+  for (let run = 0; run < MAX_TRIES; run += 1) await site.run();
+  assert.deepEqual(await staff.notice(), { state: 'unknown', about: 'event.changed' });
+  assert.deepEqual(await staff.resend(), [409, 'resend-confirm']);
+});
+
+test('a later email that arrives, or the end of the event, clears the mark', async () => {
+  const site = await setup();
+  await site.db.collection('config').doc('bootstrap').set({ adminEmails: [], staffEmails: ['staff@example.test'] });
+  const staff = staffOf(site);
+  await site.meeting({ joinUrl: 'https://meet.example.org/two' });
+  assert.deepEqual(await staff.notice(), { state: 'pending', about: 'event.changed' });
+  site.provider(REFUSED);
+  for (let run = 0; run < MAX_TRIES; run += 1) await site.run();
+  // A refused reminder does not hide the change that came before it.
+  site.at(START - DAY);
+  for (let run = 0; run < MAX_TRIES; run += 1) await site.run();
+  assert.deepEqual(await staff.notice(), { state: 'missed', about: 'event.changed' });
+  site.at(START + 2 * HOUR);
+  assert.equal(await staff.notice(), null);
+  assert.deepEqual(await staff.resend(), [409, 'resend-nothing']);
+  site.at(START - HOUR);
+  site.provider(ACCEPTED);
+  assert.deepEqual(await site.run(), ['Reminder: Records clinic']);
+  assert.equal(await staff.notice(), null);
+});
+
+test('a site that cannot send says so on the list, and keeps the mark', async () => {
+  const { site, staff } = await missedCancellation();
+  assert.equal((await staff.list()).cannotEmail, false);
+  const { getConfig } = site.deps;
+  site.deps.getConfig = async () => ({ ...await getConfig(), tierA: {} });
+  assert.equal((await staff.list()).cannotEmail, true);
+  assert.deepEqual(await staff.resend(), [409, 'resend-cannot-send']);
+  assert.deepEqual(await staff.notice(), { state: 'missed', about: 'event.cancelled' });
 });
