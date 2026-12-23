@@ -15,8 +15,8 @@
 - Saved content is always labeled as a saved copy, with its save and snapshot times. A warning to
   check with event staff appears when the device is offline or a dataset has no current server
   read for five minutes.
-- A served policy file is the kill switch. It ships disabled; when disabled, the worker deletes
-  its own caches and unregisters.
+- A served policy file is the kill switch. It ships disabled, and a setting of each
+  client turns it on. When it is disabled, the worker deletes its own caches and unregisters.
 - Signed-in attendee data, limited to the reader's own `users/{uid}` record and bookmarks, is
   kept offline through a separate read-only Firestore client with a persistent cache, scoped to
   the current account. Persistence starts only after the reader says the device is trusted. Sign-out

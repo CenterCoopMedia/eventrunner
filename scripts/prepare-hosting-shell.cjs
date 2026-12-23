@@ -22,9 +22,21 @@ function googleVerificationFiles(value) {
   return [...new Set(files)];
 }
 
-function prepareHostingShell(directory, googleFiles = process.env.EVENT_GOOGLE_SITE_VERIFICATION_FILES) {
+// Only the exact word turns the saved copies on. A wrong value stops the
+// deploy: an operator who switches them off must not leave them on by a typo.
+function offlineCopy(value) {
+  const word = value?.trim() ?? '';
+  if (!['', 'true', 'false'].includes(word)) throw new Error('EVENT_OFFLINE_COPY must be true, false or empty');
+  return word === 'true';
+}
+
+function prepareHostingShell(directory, {
+  googleFiles = process.env.EVENT_GOOGLE_SITE_VERIFICATION_FILES,
+  offline = process.env.EVENT_OFFLINE_COPY,
+} = {}) {
   if (!directory) throw new Error('Hosting resource directory is required.');
   const verificationFiles = googleVerificationFiles(googleFiles);
+  const offlineEnabled = offlineCopy(offline);
   const index = path.join(directory, 'index.html');
   const shell = path.join(directory, 'app-shell.html');
   // Hosting gives a root index precedence over rewrites. The renamed file
@@ -34,8 +46,8 @@ function prepareHostingShell(directory, googleFiles = process.env.EVENT_GOOGLE_S
   } catch (error) {
     if (error.code !== 'ENOENT' || !statSync(shell, { throwIfNoEntry: false })?.isFile()) throw error;
   }
-  const bytes = writeOfflinePublic(directory);
-  if (bytes !== undefined) console.log(`Public offline assets: ${bytes} decoded bytes`);
+  const bytes = writeOfflinePublic(directory, offlineEnabled);
+  if (bytes !== undefined) console.log(`Public offline assets: ${bytes} decoded bytes, saved copies ${offlineEnabled ? 'on' : 'off'}`);
   for (const file of verificationFiles) {
     writeFileSync(path.join(directory, file), `google-site-verification: ${file}`);
   }

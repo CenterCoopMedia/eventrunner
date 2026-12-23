@@ -240,6 +240,7 @@ the normal main push can start client deployments. Do not print the value or put
 | `EVENT_TICKETING_EVENT_ID` | Eventbrite event ID or stable internal event ID for Stripe; required for either provider |
 | `EVENT_STRIPE_MODE` | explicit `test` or `live` when using Stripe; begin onboarding in `test` |
 | `EVENT_OPERATOR_NOTIFIER` | `webhook` \| `email` \| `none` |
+| `EVENT_OFFLINE_COPY` | `false` by default. `true` lets phones keep a saved copy of the public pages (§8, saved copies) |
 | `EVENT_APP_CHECK_ENFORCED` | `false` by default. Set and verify the App Check site key before enabling enforcement for email-code sign-in, ticket checkout and event sign-up. |
 | `EVENT_OTP_SEND_CEILING_PER_HOUR` | positive integer; defaults to `500` |
 | `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID` | from Firebase Console → Project settings → your web app's SDK config |
@@ -891,6 +892,19 @@ gcloud auth print-access-token |
 ```
 
 The output gives the previous and confirmed count and the live release before and after the change.
+
+### Saved copies of the public pages
+
+`EVENT_OFFLINE_COPY` in the client's GitHub Environment decides whether phones keep a saved copy of
+the public pages (ADR 0009). The Hosting predeploy writes the answer into `offline-policy.json`.
+
+- To turn it on, set the variable to `true` and deploy the client. The site publisher job gets the
+  variable in the same deploy, so a later content publish keeps the setting.
+- To turn it off, set the variable to `false` or delete it, and deploy the client. Each phone deletes
+  its saved copy the next time it opens or uses the site with a connection.
+- Any other word stops the deploy.
+- A Hosting rollback also brings back the `offline-policy.json` of that release. Read
+  `<EVENT_PUBLIC_URL>/offline-policy.json` after a rollback.
 
 ### Functions
 

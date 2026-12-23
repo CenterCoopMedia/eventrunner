@@ -14,7 +14,7 @@ function sha256(contents) {
   return createHash('sha256').update(contents).digest('hex');
 }
 
-function writeOfflinePublic(directory) {
+function writeOfflinePublic(directory, enabled = false) {
   const inputs = path.join(directory, OFFLINE_INPUTS_FILE);
   if (!statSync(inputs, { throwIfNoEntry: false })?.isFile()) return;
   const { project, base, routes, generatedAt, files } = JSON.parse(readFileSync(inputs, 'utf8'));
@@ -30,7 +30,7 @@ function writeOfflinePublic(directory) {
   const id = sha256(JSON.stringify(build) + code);
   writeFileSync(path.join(directory, 'sw.js'), `const BUILD = ${JSON.stringify({ ...build, id, maxBytes: MAX_BYTES })};\n${code}`);
   writeFileSync(path.join(directory, 'offline-policy.json'),
-    `${JSON.stringify({ enabled: false, routes })}\n`);
+    `${JSON.stringify({ enabled, routes })}\n`);
   return bytes;
 }
 

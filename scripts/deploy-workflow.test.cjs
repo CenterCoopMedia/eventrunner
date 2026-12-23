@@ -278,8 +278,7 @@ test('the job environment is written with jq, because EVENT_ALLOWED_ORIGINS cont
   assert.doesNotMatch(deploy, /--set-env-vars/);
 });
 
-test('Google verification files reach workflow and publisher Hosting deploys', () => {
-  const name = 'EVENT_GOOGLE_SITE_VERIFICATION_FILES';
+for (const name of ['EVENT_GOOGLE_SITE_VERIFICATION_FILES', 'EVENT_OFFLINE_COPY']) test(`${name} reaches workflow and publisher Hosting deploys`, () => {
   assert.ok(step('Deploy hosting').includes(`${name}: \${{ vars.${name} }}`));
   const publisher = step('Write the Cloud Run job environment');
   assert.ok(publisher.includes(`${name}: \${{ vars.${name} }}`));

@@ -296,6 +296,9 @@ each file with the content `google-site-verification: <file-name>`. Only `google
 made from letters, numbers, underscores and hyphens are accepted; invalid config stops the deploy.
 Leave the variable unset for clients that do not need it.
 
+The same step writes `offline-policy.json`. `EVENT_OFFLINE_COPY=true` turns on the saved copies of the
+public pages; an empty value or `false` turns them off, and any other word stops the deploy.
+
 ### `write-site-files.cjs`
 
 Writes sitemap.xml, robots.txt, and the web manifest from a generated content snapshot rather than

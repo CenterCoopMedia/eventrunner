@@ -83,12 +83,12 @@ test('Hosting writes only valid Google verification files from client config', (
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, 'index.html'), '<div id="root"></div>');
   const files = ['google123abc.html', 'google_other-file.html'];
-  prepareHostingShell(dir, JSON.stringify(files));
+  prepareHostingShell(dir, { googleFiles: JSON.stringify(files) });
   for (const file of files) {
     assert.equal(fs.readFileSync(path.join(dir, file), 'utf8'), `google-site-verification: ${file}`);
   }
   for (const value of ['not json', '{}', '["../google123.html"]', '["other.html"]', '[1]']) {
-    assert.throws(() => prepareHostingShell(dir, value), /must be a JSON array of google\*\.html file names/);
+    assert.throws(() => prepareHostingShell(dir, { googleFiles: value }), /must be a JSON array of google\*\.html file names/);
   }
 });
 
@@ -115,10 +115,15 @@ test('Hosting builds the worker and disable endpoint from an artifact without hi
     project: 'offline-fixture', base: '/', routes: ['/'], generatedAt: null, files: ['app-shell.html'],
   }));
   assert.ok(fs.readdirSync(dist).every((file) => !file.startsWith('.')));
-  prepareHostingShell(dist);
-  assert.match(fs.readFileSync(path.join(dist, 'sw.js'), 'utf8'), /^const BUILD = /);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dist, 'offline-policy.json'), 'utf8')), {
-    enabled: false, routes: ['/'],
-  });
+  // Saved copies are off until the environment of the site turns them on, and
+  // the next deploy without the word turns them off again.
+  for (const [offline, enabled] of [[undefined, false], ['', false], ['true', true], ['false', false]]) {
+    prepareHostingShell(dist, { offline });
+    assert.match(fs.readFileSync(path.join(dist, 'sw.js'), 'utf8'), /^const BUILD = /);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dist, 'offline-policy.json'), 'utf8')), {
+      enabled, routes: ['/'],
+    });
+  }
+  assert.throws(() => prepareHostingShell(dist, { offline: 'on' }), /EVENT_OFFLINE_COPY must be true, false or empty/);
   assert.ok(config.hosting.ignore.includes(OFFLINE_INPUTS_FILE));
 });
