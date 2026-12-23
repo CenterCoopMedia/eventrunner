@@ -127,7 +127,7 @@ test.describe.serial('links to a switched-off section, page visibility, and the 
     await context.close();
   });
 
-  test('the Pages list says Visible or Hidden on every row, and why a built-in page is hidden', async ({ page }) => {
+  test('the Pages list says Visible or Hidden from site on every row, and why a built-in page is hidden', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/pages');
@@ -138,10 +138,10 @@ test.describe.serial('links to a switched-off section, page visibility, and the 
     const count = await rows.count();
     expect(count).toBeGreaterThan(3);
     for (let i = 0; i < count; i += 1) {
-      await expect(rows.nth(i).getByText(/^(Visible|Hidden)$/)).toHaveCount(1);
+      await expect(rows.nth(i).getByText(/^(Visible|Hidden from site( with unpublished changes)?)$/)).toHaveCount(1);
     }
     const schedule = rows.filter({ has: page.getByRole('link', { name: /^(Schedule|Program)$/ }) }).first();
-    await expect(schedule.getByText('Hidden', { exact: true })).toBeVisible();
+    await expect(schedule.getByText('Hidden from site', { exact: true })).toBeVisible();
     await expect(schedule.getByText('Public schedule is off. This page is hidden.')).toBeVisible();
   });
 

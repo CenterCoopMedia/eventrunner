@@ -149,10 +149,10 @@ describe('the record list', () => {
     report('cmsContent', [{ ...CONTENT_LIVE[0], visible: false }, CONTENT_LIVE[1]]);
     report('cmsContent_drafts', []);
     const hidden = within(table()).getByRole('link', { name: 'Hello' }).closest('tr');
-    expect(within(hidden).getByText('Live')).toBeInTheDocument();
-    expect(within(hidden).getByText('Hidden')).toBeInTheDocument();
+    expect(within(hidden).queryByText('Live')).toBeNull();
+    expect(within(hidden).getByText('Hidden from site')).toBeInTheDocument();
     const shown = within(table()).getByRole('link', { name: 'Where do I park?' }).closest('tr');
-    expect(within(shown).queryByText('Hidden')).toBeNull();
+    expect(within(shown).queryByText('Hidden from site')).toBeNull();
   });
 
   it('links each name to its record’s versions, the id encoded', () => {

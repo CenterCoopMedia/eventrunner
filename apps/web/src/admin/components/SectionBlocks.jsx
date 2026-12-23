@@ -40,7 +40,7 @@ import {
   bindReorderDrop,
 } from './ReorderControls.jsx';
 import { ActionFeedback, useActionResultFocus } from './ActionFeedback.jsx';
-import { AdminLoadingState, RecordState, StatusBadge, proofRowClass } from './adminChrome.jsx';
+import { AdminLoadingState, RecordListState, StatusBadge, proofRowClass } from './adminChrome.jsx';
 import { reviewedAt } from '../publishStamps.js';
 import { recordSeen } from '../recordSeen.js';
 
@@ -399,9 +399,9 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
                     <Link to={blockEditorPath(pageId, sectionId, row.current.field)} className="admin-block-row__link">{label}</Link>
                   </p>
                   <div className="admin-block-row__actions">
-                    {row.state.id !== 'live' ? <RecordState state={row.state} /> : null}
+                    <RecordListState state={row.state} live={null} />
                     {row.current.visible === false ? (
-                      <StatusBadge tone="neutral">Hidden</StatusBadge>
+                      row.state.hidden ? null : <StatusBadge tone="neutral">Hidden once published</StatusBadge>
                     ) : isStarterContent(row.current) ? (
                       <StatusBadge tone="caution">Hidden until filled in</StatusBadge>
                     ) : null}

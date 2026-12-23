@@ -10,13 +10,12 @@ import { contentError } from '../contentError.js';
 import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { summarizePublish } from '../publishResult.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
-import { hiddenFromSite } from '../siteVisibility.js';
 import { isOver, needsMeetingLink } from '../smallEventDoc.js';
 import { useAdminEvents, useMeetingLinks } from '../useAdminEvents.js';
 import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { ActionFeedback } from '../components/ActionFeedback.jsx';
 import RecordList from '../components/RecordList.jsx';
-import AdminPageHeader, { AdminEmptyState, AdminLoadingState, RecordState, StatusBadge } from '../components/adminChrome.jsx';
+import AdminPageHeader, { AdminEmptyState, AdminLoadingState, RecordListState, RecordState, StatusBadge } from '../components/adminChrome.jsx';
 import { Notice, ghostButtonClass, primaryButtonClass, secondaryButtonClass } from '../components/formControls.jsx';
 import '../components/draftRows.css';
 import AdminEventEditor from './AdminEventEditor.jsx';
@@ -77,9 +76,8 @@ export default function AdminEventsList({ creating = false, profile = false }) {
   const addLink = <Link to="/admin/events/new/event" state={{ keepScroll: true }} className={primaryButtonClass}>Add an event</Link>;
   const statusCell = (row) => (
     <span className="flex flex-wrap items-center gap-2xs">
-      <RecordState state={row.state} />
+      <RecordListState state={row.state} live={<RecordState state={row.state} />} />
       {row.current.cancelled ? <StatusBadge tone="neutral">Cancelled</StatusBadge> : null}
-      {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
       {isOver(row.current) ? <StatusBadge tone="neutral">Past</StatusBadge> : null}
       {needsMeetingLink(row.live, row.current) && links.lacksLink(row.id) ? <StatusBadge tone="caution">No meeting link</StatusBadge> : null}
     </span>

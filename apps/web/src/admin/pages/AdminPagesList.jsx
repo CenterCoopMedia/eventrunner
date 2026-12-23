@@ -60,9 +60,11 @@ import {
   useRowDrag,
 } from '../components/ReorderControls.jsx';
 import { reviewedAt, reviewedOrder } from '../publishStamps.js';
+import { hiddenState } from '../recordState.js';
 import AdminPageHeader, {
   AdminEmptyState,
   AdminLoadingState,
+  RecordListState,
   RecordState,
   StatusBadge,
   proofRowClass,
@@ -141,11 +143,11 @@ function PageRow({ row, index, count, moveRow, disabled, resolved, features, vis
             <Link to={editPath} state={custom ? { keepScroll: true } : undefined} className={rowTitleLinkClass} data-reorder-block="">
               {label}
             </Link>
-            <RecordState state={row.state} />
+            <RecordListState state={visibility.word === 'Hidden' ? hiddenState(row.state) : row.state} live={<RecordState state={row.state} />} />
             {custom ? <StatusBadge tone="neutral">Navigation link</StatusBadge> : row.current?.systemPage ? (
               <StatusBadge tone="neutral">Built-in page</StatusBadge>
             ) : null}
-            <StatusBadge tone="neutral">{visibility.word}</StatusBadge>
+            {visibility.word === 'Visible' ? <StatusBadge tone="neutral">Visible</StatusBadge> : null}
           </div>
           <p className={`mt-3xs wrap-anywhere ${rowMetaClass}`} data-reorder-block="">
             {custom ? row.current.url : `${sections.length} section${sections.length === 1 ? '' : 's'}`}

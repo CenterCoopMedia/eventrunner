@@ -25,6 +25,16 @@ describe('the three words', () => {
     expect(recordStateOf({ live: {}, draft: null }).label).toBe('Live');
   });
 
+  it('never calls a published record Live while its switch keeps it off the site', () => {
+    const hidden = { visible: false };
+    expect(recordStateOf({ live: hidden, draft: null })).toEqual({ id: 'live', label: 'Hidden from site', hidden: true });
+    expect(recordStateOf({ live: hidden, draft: { status: 'dirty', visible: true } }))
+      .toEqual({ id: 'dirty', label: 'Hidden from site with unpublished changes', hidden: true });
+    expect(recordStateOf({ live: { visible: true }, draft: { status: 'dirty', visible: false } }))
+      .toEqual({ id: 'dirty', label: 'Live with unpublished changes' });
+    expect(recordStateOf({ live: null, draft: hidden })).toEqual({ id: 'draft', label: 'Draft', hidden: true });
+  });
+
   it('names a state directly for a flow that has no draft revision', () => {
     expect(state('live')).toEqual({ id: 'live', label: 'Live' });
   });

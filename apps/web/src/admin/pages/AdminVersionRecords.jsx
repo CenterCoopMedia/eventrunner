@@ -23,7 +23,6 @@ import AdminPageHeader, {
   AdminEmptyState,
   AdminLoadingState,
   RecordState,
-  StatusBadge,
 } from '../components/adminChrome.jsx';
 import {
   Notice,
@@ -161,14 +160,7 @@ export default function AdminVersionRecords() {
   const recordName = (row) => (
     <Link to={versionRecordPath(collection, row.id, searchParams)} data-version-record={row.id} className={`${rowTitleLinkClass} wrap-anywhere`}>{row.name}</Link>
   );
-  // A hidden live version is on no public page, so the list says so beside
-  // the state, as the Pages list does.
-  const recordState = (row) => (
-    <span className="flex flex-wrap items-center gap-2xs">
-      <RecordState state={row.state} />
-      {row.live?.visible === false ? <StatusBadge tone="neutral">Hidden</StatusBadge> : null}
-    </span>
-  );
+  const recordState = (row) => <RecordState state={row.state} />;
   const liveVersion = (row) => (typeof row.live?.revision === 'number'
     ? <span className="tabular-nums">{row.live.revision}</span>
     : <span className="text-admin-ink-secondary">Not published</span>);

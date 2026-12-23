@@ -9,6 +9,9 @@
 //   Live                           on the public site, nothing pending
 //   Live with unpublished changes  on the public site, with a newer draft
 //
+// A published record that its own switch keeps off the site never reads Live.
+// It says Hidden from site in place of that word, and keeps its state id.
+//
 // One term per flow (§8.5). Every surface reads its words from here, so a
 // fifth spelling cannot appear by accident, and the word is ALWAYS rendered
 // beside the tint — a state is never signalled by colour alone (§8.1).
@@ -23,13 +26,34 @@ export const RECORD_STATE_WORDS = Object.freeze({
   dirty: 'Live with unpublished changes',
 });
 
+export const HIDDEN_WORD = 'Hidden from site';
+
 /**
- * One record's state from its two revisions.
+ * The state of a record that visitors do not get. A draft keeps its word:
+ * it is not on the site either way.
+ *
+ * @param {{ id: string, label: string }} recordState
+ * @returns {{ id: string, label: string, hidden: true }}
+ */
+export function hiddenState({ id, label }) {
+  const words = { live: HIDDEN_WORD, dirty: `${HIDDEN_WORD} with unpublished changes` };
+  return { id, label: words[id] ?? label, hidden: true };
+}
+
+/**
+ * One record's state from its two revisions. The published revision says
+ * whether visitors get the record; the draft only when nothing is published.
  *
  * @param {{ live: object|null, draft: object|null }} revisions
- * @returns {{ id: string, label: string }}
+ * @param {boolean} [hidden] for a kind of record with its own rule
+ * @returns {{ id: string, label: string, hidden?: true }}
  */
-export function recordStateOf({ live, draft }) {
+export function recordStateOf({ live, draft }, hidden = (live ?? draft)?.visible === false) {
+  const found = revisionState({ live, draft });
+  return hidden ? hiddenState(found) : found;
+}
+
+function revisionState({ live, draft }) {
   if (!live && draft) return state('draft');
   if (live && draft && draft.status === 'dirty') return state('dirty');
   if (live) return state('live');

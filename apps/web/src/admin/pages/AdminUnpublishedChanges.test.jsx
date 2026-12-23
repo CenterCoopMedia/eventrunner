@@ -1209,7 +1209,7 @@ describe('the Unpublished changes page', () => {
       'href',
       '/admin/sessions/s1',
     );
-    expect(within(sessions).getByText('Hidden')).toBeInTheDocument();
+    expect(within(sessions).getByText('Hidden once published')).toBeInTheDocument();
     expect(within(sessions).getByText('Draft')).toBeInTheDocument();
     const updates = screen.getByRole('table', { name: /^Updates with unpublished changes/ });
     expect(within(updates).queryByRole('link')).toBeNull();

@@ -34,15 +34,6 @@ export function sessionTimeText(eventConfig, session) {
   return end ? `${start}–${end}` : start;
 }
 
-/**
- * The public schedule lists only a session stored with visible true. A
- * published session is read from its published revision, since a draft
- * changes nothing on the site until it is published.
- *
- * @param {{ live: object|null, current: object }} row
- */
-export const hiddenFromSite = (row) => (row.live ?? row.current).visible !== true;
-
 export const UNKNOWN_DAY_LABEL = 'Not on a configured day';
 
 /**
@@ -92,7 +83,9 @@ export function mergeSessionRevisions(liveDocs, draftDocs, days = [], timeZone) 
   const rows = [...new Set([...liveById.keys(), ...draftById.keys()])].map((id) => {
     const live = liveById.get(id) ?? null;
     const draft = draftById.get(id) ?? null;
-    return { id, live, draft, current: draft ?? live, state: recordStateOf({ live, draft }) };
+    // The public schedule lists only a session stored with visible true.
+    const hidden = (live ?? draft).visible !== true;
+    return { id, live, draft, current: draft ?? live, state: recordStateOf({ live, draft }, hidden) };
   });
   const rowsById = new Map(rows.map((row) => [row.id, row]));
   const dayOrder = new Map(days.map((day, index) => [day.id, index]));

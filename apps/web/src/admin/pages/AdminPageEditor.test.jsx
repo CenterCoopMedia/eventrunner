@@ -269,11 +269,11 @@ describe('page list', () => {
     await renderAt('/admin/pages');
     const row = async (name) => (await within(screen.getByRole('main')).findByRole('link', { name })).closest('li');
     expect(within(await row('FAQ')).getByText('Visible')).toBeInTheDocument();
-    expect(within(await row('FAQ')).queryByText('Hidden')).toBeNull();
-    expect(within(await row('Recap')).getByText('Hidden')).toBeInTheDocument();
+    expect(within(await row('FAQ')).queryByText('Hidden from site')).toBeNull();
+    expect(within(await row('Recap')).getByText('Hidden from site')).toBeInTheDocument();
     expect(within(await row('Recap')).queryByText('Visible')).toBeNull();
     const attendees = await row('Attendees');
-    expect(within(attendees).getByText('Hidden')).toBeInTheDocument();
+    expect(within(attendees).getByText('Hidden from site')).toBeInTheDocument();
     expect(within(attendees).getByText(/Attendee directory is off/)).toBeInTheDocument();
   });
 
@@ -296,10 +296,10 @@ describe('page list', () => {
     expect(within(faq).getByText('Visible')).toBeInTheDocument();
     expect(within(faq).getByText('Your unpublished changes hide this page. Publish to hide it.')).toBeInTheDocument();
     const recap = await row('Recap');
-    expect(within(recap).getByText('Hidden')).toBeInTheDocument();
+    expect(within(recap).getByText('Hidden from site with unpublished changes')).toBeInTheDocument();
     expect(within(recap).getByText('Your unpublished changes show this page. Publish to show it.')).toBeInTheDocument();
     const press = await row('Press');
-    expect(within(press).getByText('Hidden')).toBeInTheDocument();
+    expect(within(press).getByText('Hidden from site')).toBeInTheDocument();
     expect(within(press).queryByText('Visible')).toBeNull();
   });
 
