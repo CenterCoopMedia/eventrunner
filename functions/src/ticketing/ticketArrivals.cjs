@@ -6,6 +6,8 @@
 // `checkedInByUid` repeat the latest one, so a query, a filter and every rule
 // about a "checked-in ticket" read one field. A ticket checked in before
 // arrivals existed has only those two fields, and counts as one arrival.
+// An arrival that staff allowed on a day the ticket is not for also holds
+// `wrongDay: { day, reason }` (#2454). Only staff may read it.
 
 const { splitEventDateTime } = require('shared/eventDateTime');
 
@@ -64,17 +66,22 @@ function hasDayLeft(dayIds, at, event) {
  *
  * @param {Date} at
  * @param {{ timezone?: string, days?: Array<{ date?: string, startTime?: string, endTime?: string }> }} [event] config/event, days in time order
- * @returns {string} YYYY-MM-DDTHH:MM, or YYYY-MM-DD for an event without days
+ * @returns {{ opens: string, id: string|null }} when it opens, YYYY-MM-DDTHH:MM, or the date for an event without days
  */
-function arrivalDay(at, event) {
+function openDay(at, event) {
   const local = localTime(at, event);
   const days = eventDays(event);
   const opens = days.map((day, i) => {
     const time = days[i - 1]?.date === day.date ? days[i - 1].endTime : day.startTime < DAY_OPENS ? day.startTime : DAY_OPENS;
-    return `${day.date}T${time}`;
+    return { opens: `${day.date}T${time}`, id: day.id ?? null };
   });
-  return opens.filter((open) => open <= `${local.date}T${local.time}`).at(-1) ?? opens[0] ?? local.date;
+  return opens.filter((day) => day.opens <= `${local.date}T${local.time}`).at(-1) ?? opens[0] ?? { opens: local.date, id: null };
 }
+
+const arrivalDay = (at, event) => openDay(at, event).opens;
+
+/** The id of the event day a moment belongs to, or null for an event without days. */
+const eventDayId = (at, event) => openDay(at, event).id;
 
 /** A stored moment, whether Firestore returned a Timestamp, a Date or text. */
 function dateOf(value) {
@@ -87,4 +94,4 @@ function arrivedOnDay(ticket, at, event) {
   return arrivalsOf(ticket).some((arrival) => arrivalDay(dateOf(arrival.at), event) === day);
 }
 
-module.exports = { arrivalsOf, arrivalPatch, arrivedOnDay, hasDayLeft, internals: { arrivalDay } };
+module.exports = { arrivalsOf, arrivalPatch, arrivedOnDay, eventDayId, hasDayLeft, internals: { arrivalDay } };

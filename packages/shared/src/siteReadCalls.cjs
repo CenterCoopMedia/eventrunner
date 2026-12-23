@@ -11,7 +11,7 @@
 const SITE_READ_ENDPOINT = /^(get|list|read|preview|scan|export|cmsGet|countFailedEmails|ticketingList|webMcpCheck)/;
 const SITE_READ_ACTIONS = new Set([
   'catalog', 'export', 'get', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
-  'promoCodes', 'promoRedemptions', 'reviewCount', 'settings', 'status', 'template', 'templates', 'tickets',
+  'promoCodes', 'promoRedemptions', 'reviewCount', 'settings', 'status', 'template', 'templates', 'tickets', 'today',
 ]);
 
 // The action an endpoint runs when the body names none (admin/invoices.cjs,

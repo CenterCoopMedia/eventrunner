@@ -28,6 +28,7 @@
     "./registration": { "require": "./src/registration.cjs", "import": "./src/registration.mjs" },
     "./ticketCommerce": { "require": "./src/ticketCommerce.cjs", "import": "./src/ticketCommerce.mjs" },
     "./ticketAccess": { "require": "./src/ticketAccess.cjs", "import": "./src/ticketAccess.mjs" },
+    "./ticketDays": { "require": "./src/ticketDays.cjs", "import": "./src/ticketDays.mjs" },
     "./promoCodes": { "require": "./src/promoCodes.cjs", "import": "./src/promoCodes.mjs" },
     "./invoice": { "require": "./src/invoice.cjs", "import": "./src/invoice.mjs" },
     "./badges": { "require": "./src/badges.cjs", "import": "./src/badges.mjs" },

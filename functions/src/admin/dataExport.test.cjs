@@ -210,6 +210,20 @@ test('orders: an operator gets amounts in major units and no provider ids, check
   assertNoSecrets(res.body.csv);
 });
 
+test('admissions: the days a ticket is for, and an arrival on the wrong day with its reason', async () => {
+  const tickets = [
+    { externalId: 'a', provider: 'stripe', dayIds: ['two'], checkedInAt: '2027-05-13T13:00:00.000Z',
+      arrivals: [{ at: '2027-05-13T13:00:00.000Z', byUid: 'staff', wrongDay: { day: 'one', reason: 'Workshop was full.' } }] },
+    { externalId: 'b', provider: 'stripe' },
+  ];
+  const db = makeFakeDb(Object.fromEntries(tickets.map((ticket) => [`tickets/${ticket.externalId}`, ticket])));
+  const config = { event: { days: [{ id: 'one', date: '2027-05-13' }, { id: 'two', date: '2027-05-14' }] } };
+  const rows = await DATASETS.admissions.read({ db, config, counter: { read: 0 }, maxDocs: 10 });
+  const cells = (header) => rows.map((row) => DATASETS.admissions.columns.find((column) => column.header === header).value(row));
+  assert.deepEqual(cells('Valid on'), ['Friday, May 14', 'Whole event']);
+  assert.deepEqual(cells('Admitted on the wrong day'), ['2027-05-13T13:00:00.000Z: Workshop was full.', '']);
+});
+
 test('admissions: holder, status and check-in, an escaped name, and no raw provider record', async () => {
   const { handler } = setup();
   const res = await run(handler, 'admin', { dataset: 'admissions' });

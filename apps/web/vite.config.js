@@ -222,6 +222,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/comingSoonPageSchema',
       'shared/buttonStyle',
       'shared/ticketCommerce',
+      'shared/ticketDays',
       'shared/recentMessages',
       'shared/webVitals',
       'shared/contentLanguages',

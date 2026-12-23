@@ -1,3 +1,4 @@
+import { ticketDaysText } from 'shared/ticketDays';
 import { eventStorageKey } from './eventBrowserState.js';
 import { TICKETING_ID_RE } from './ticketingCommerce.js';
 
@@ -30,10 +31,18 @@ export function ticketArrivals(ticket) {
   return ticket.checkedInAt ? [ticket.checkedInAt] : [];
 }
 
-/** The days of every arrival, "May 13, May 14", or "Not checked in". */
+/** What staff read under "Valid on": the ticket's event days, or the whole event. */
+export function validOnText(dayIds, days) {
+  if (!dayIds) return 'Whole event';
+  return ticketDaysText(dayIds, days) || 'Not available';
+}
+
+/** The days of every arrival, "May 13, May 14 (wrong day)", or "Not checked in". Only staff get `wrongDays`. */
 export function checkInText(ticket, timezone = 'UTC') {
-  const days = ticketArrivals(ticket).map((at) =>
-    new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: timezone }).format(new Date(at)));
+  const days = ticketArrivals(ticket).map((at) => {
+    const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: timezone }).format(new Date(at));
+    return ticket.wrongDays?.some((wrong) => wrong.at === at) ? `${day} (wrong day)` : day;
+  });
   return days.join(', ') || 'Not checked in';
 }
 

@@ -8,7 +8,7 @@ const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { sendError } = require('../core/errors.cjs');
 const { confirmationVersion, requireConfirmation, mergeOpenedFields, requireSeen, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { internals: { safeDocId, TICKETS } } = require('./index.cjs');
-const { arrivalsOf, arrivalPatch, arrivedOnDay } = require('./ticketArrivals.cjs');
+const { arrivalsOf, arrivalPatch, arrivedOnDay, eventDayId } = require('./ticketArrivals.cjs');
 const { listPromoCodes, savePromoCode, deletePromoCode, promoRef, releasedPromoUse } = require('./promoCodes.cjs');
 const { HOLDS } = require('./ticketAnswers.cjs');
 const { ORDERS, CATALOG, CONNECTION, INVENTORY, CommerceError, normalizeInventory, inventoryTransitionPatch, addOnViews } = require('./stripeCommerce.cjs');
@@ -68,7 +68,7 @@ function auditRef(db) { return db.collection(AUDIT).doc(randomUUID()); }
 function audit(tx, ref, { action, actor, now, orderId = null, ticketIds = [], reason = null, details = {} }) {
   tx.create(ref, {
     action: `ticketing.${action}`, docPath: orderId ? `${ORDERS}/${orderId}` : `${CATALOG}/current`,
-    uid: actor.uid, actorUid: actor.uid, at: now(), orderId, ticketIds, reason, details,
+    uid: actor.uid, actorUid: actor.uid, actorEmail: actor.email || null, at: now(), orderId, ticketIds, reason, details,
   });
 }
 function publicTicket(ticket, id) {
@@ -79,7 +79,16 @@ function publicTicket(ticket, id) {
     addOns: addOnViews(ticket),
     claimedByUid: ticket.claimedByUid || null, checkedInAt: iso(ticket.checkedInAt),
     arrivals: arrivalsOf(ticket).map(({ at }) => iso(at)),
+    dayIds: ticket.dayIds || null,
     createdAt: iso(ticket.createdAt), updatedAt: iso(ticket.updatedAt),
+  };
+}
+/** The ticket for staff, with the arrivals they allowed on the wrong day. An attendee never gets these. */
+function staffTicket(ticket, id) {
+  return {
+    ...publicTicket(ticket, id),
+    wrongDays: arrivalsOf(ticket).filter(({ wrongDay }) => wrongDay)
+      .map(({ at, wrongDay }) => ({ at: iso(at), day: wrongDay.day, reason: wrongDay.reason })),
   };
 }
 /**
@@ -157,11 +166,12 @@ async function readOrderDetail({ db, provider, orderId }) {
   return {
     confirmationVersion: confirmationVersion(reviewedOrder(order), tickets),
     order: publicOrder(order),
-    tickets: tickets.map((ticket) => publicTicket(ticket, ticket.id)),
+    tickets: tickets.map((ticket) => staffTicket(ticket, ticket.id)),
     audit: logs.docs.map((snap) => {
       const row = snap.data();
       return {
-        id: snap.id, action: row.action, actorUid: row.actorUid || row.uid, at: iso(row.at), reason: row.reason || null, ticketIds: row.ticketIds || [],
+        id: snap.id, action: row.action, actorUid: row.actorUid || row.uid, actorEmail: row.actorEmail || null, at: iso(row.at), reason: row.reason || null, ticketIds: row.ticketIds || [],
+        ...(row.action === 'ticketing.admitted-wrong-day' ? { dayIds: row.details.dayIds, day: row.details.day } : {}),
         resend: noticeResend({ id: snap.id, row, order, tickets }),
       };
     }),
@@ -313,7 +323,7 @@ async function listCommerce({ db, provider, body, kind }) {
       }
       inScope = orderCache.get(row.orderId);
     }
-    if (inScope && matchesFilters(row, body, kind)) rows.push(isOrders ? publicOrder(row) : publicTicket(row, doc.id));
+    if (inScope && matchesFilters(row, body, kind)) rows.push(isOrders ? publicOrder(row) : staffTicket(row, doc.id));
     if (rows.length >= limit) break;
   }
   return { [kind]: rows, nextCursor: snap.docs.length > examined ? last : null };
@@ -752,6 +762,21 @@ function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, no
   };
 }
 
+/**
+ * Another ticket this person can use today, for the door to offer (#2454).
+ * One buyer can use one address for several people, so the name must match
+ * too. It is only a hint: its own check-in checks it in full.
+ */
+async function ticketForDay(db, tx, ticket, today, arrived) {
+  if (!ticket.email) return null;
+  const nameOf = (row) => `${row.firstName} ${row.lastName}`.trim().toLowerCase();
+  const rows = await tx.get(db.collection(TICKETS).where('email', '==', ticket.email).limit(MAX_PAGE));
+  const other = rows.docs.map((snap) => ({ ...snap.data(), id: snap.id })).find((row) => row.id !== ticket.externalId
+    && row.provider === 'stripe' && row.eventId === ticket.eventId && row.status === 'valid' && nameOf(row) === nameOf(ticket)
+    && (!row.dayIds || row.dayIds.includes(today)) && !arrived(row));
+  return other ? { id: other.id, ticketClass: other.ticketClass || '' } : null;
+}
+
 function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = () => new Date(), log = console }) {
   return async function ticketingCheckIn(req, res) {
     res.set('Cache-Control', 'private, no-store');
@@ -764,6 +789,9 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
     const policy = await checkDemoWrites({ db });
     if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
     try {
+      if (body.action === 'today') {
+        return res.status(200).json({ today: eventDayId(now(), (await db.collection('config').doc('event').get()).data()) });
+      }
       if (body.action !== 'checkIn' && !undo) fail(400, 'bad-request', 'Choose check-in or correction.');
       const ticketId = idOf(body.ticketId, 'Ticket');
       const reason = undo ? reasonOf(body) : null;
@@ -781,7 +809,7 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
         if (!scopeMatches(order, provider) || !order.ticketIds?.includes(ticketId)) return { result: 'invalid', ticket: null };
         const account = ticket.claimedByUid ? await tx.get(db.collection('users').doc(ticket.claimedByUid)) : null;
         const reviewedTicket = (value) => ({
-          ...publicTicket(value, ticketId), confirmationVersion: confirmationVersion(ref.path, value),
+          ...staffTicket(value, ticketId), confirmationVersion: confirmationVersion(ref.path, value),
         });
         const dto = reviewedTicket(ticket);
         if (undo) {
@@ -797,11 +825,23 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
             (account?.exists && account.data().registrationStatus === 'revoked')) return { result: 'invalid', ticket: dto };
         const at = now();
         const event = (await tx.get(db.collection('config').doc('event'))).data();
-        if (arrivedOnDay(ticket, at, event)) return { result: 'already_checked_in', ticket: dto };
-        const patch = { ...arrivalPatch([...arrivalsOf(ticket), { at, byUid: actor.uid }]), updatedAt: at };
+        const today = eventDayId(at, event);
+        // First, so a repeat of any check-in, also one on the wrong day, adds no arrival.
+        if (arrivedOnDay(ticket, at, event)) return { result: 'already_checked_in', ticket: dto, today };
+        const wrongDay = Boolean(ticket.dayIds) && !ticket.dayIds.includes(today);
+        if (wrongDay && body.reason === undefined) {
+          return { result: 'wrong_day', ticket: dto, today, otherTicket: await ticketForDay(db, tx, ticket, today, (row) => arrivedOnDay(row, at, event)) };
+        }
+        if (wrongDay) requireConfirmation(body.expectedVersion, ref.path, ticket);
+        const wrongDayReason = wrongDay ? reasonOf(body) : null;
+        const arrival = { at, byUid: actor.uid, ...(wrongDay ? { wrongDay: { day: today, reason: wrongDayReason } } : {}) };
+        const patch = { ...arrivalPatch([...arrivalsOf(ticket), arrival]), updatedAt: at };
         tx.update(ref, patch);
-        audit(tx, logRef, { action: 'checked-in', actor, now, orderId: ticket.orderId, ticketIds: [ticketId] });
-        return { result: 'checked_in', ticket: reviewedTicket({ ...ticket, ...patch }) };
+        audit(tx, logRef, {
+          action: wrongDay ? 'admitted-wrong-day' : 'checked-in', actor, now, orderId: ticket.orderId, ticketIds: [ticketId],
+          reason: wrongDayReason, details: wrongDay ? { dayIds: ticket.dayIds, day: today } : {},
+        });
+        return { result: 'checked_in', today, ticket: reviewedTicket({ ...ticket, ...patch }) };
       });
       return res.status(200).json(result);
     } catch (error) {
