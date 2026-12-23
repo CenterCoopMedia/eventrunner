@@ -18,8 +18,9 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
-import { contentError } from '../contentError.js';
+import { contentError, isFieldRefusal } from '../contentError.js';
 import { summarizePublish } from '../publishResult.js';
 import { nowhereNote } from '../siteVisibility.js';
 import { timelineFields, validateTimelineForm } from '../timelineDoc.js';
@@ -199,6 +200,8 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
     // sends nothing.
     if (localErrors.size > 0) {
       setAttempted(true);
+      // The page's own list replaces the server's list of fields. A notice of what was stored stays.
+      if (isFieldRefusal(error) && !errorTitle) setError(null);
       setFocusRequest((count) => count + 1);
       return;
     }
@@ -329,6 +332,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/timeline' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <FormErrorSummary formRef={formRef} active={attempted} />
         <EditConflictNotice
           conflict={editConflict.conflict}
           latest={row?.current}

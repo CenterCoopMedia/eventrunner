@@ -576,7 +576,25 @@ describe('the organization editor', () => {
     await settle();
     expect(fetch).not.toHaveBeenCalled();
     await waitFor(() => expect(document.activeElement).toBe(address));
-    expect(screen.getByText('Another organization already uses this address.')).toBeInTheDocument();
+    expect(screen.getByText('Another organization already uses this address.', { selector: 'p' })).toBeInTheDocument();
+  });
+
+  it.each([
+    [400, false],
+    [500, true],
+  ])('after a %i on a draft save, a save that the page refuses keeps the server notice: %s', async (status, kept) => {
+    await openNewOrganization();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Tide Media' } });
+    fetch.mockResolvedValueOnce(refusal(status, 'url: is not valid'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const heading = status === 500 ? 'This did not finish' : 'This was not saved';
+    expect(await screen.findByText(heading)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/^Fix \d things? before saving\.$/)).toBeInTheDocument();
+    expect(screen.queryAllByText(heading)).toHaveLength(kept ? 1 : 0);
   });
 
   it('answers a save with a blank name by moving to it, and sends nothing', async () => {
@@ -588,7 +606,9 @@ describe('the organization editor', () => {
     expect(fetch).not.toHaveBeenCalled();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Name')));
     expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Enter the organization’s name.')).toBeInTheDocument();
+    expect(screen.getByText('Enter the organization’s name.', { selector: 'p' })).toBeInTheDocument();
+    const summary = screen.getByText('Fix 2 things before saving.').closest('[role="alert"]');
+    expect(within(summary).getAllByRole('button').map((link) => link.textContent)).toEqual(['Enter the organization’s name.', 'Enter a page address.']);
   });
 
   it('edits a stored organization as an update and keeps its address fixed', async () => {

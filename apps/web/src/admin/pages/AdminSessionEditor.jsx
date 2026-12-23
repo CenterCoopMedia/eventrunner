@@ -9,8 +9,10 @@
 // panel ends with "Where this shows" and Delete.
 import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import { isFieldRefusal } from '../contentError.js';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import Switch from '../components/Switch.jsx';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
@@ -500,7 +502,11 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     // value and presses Save would get silence. Pressing it now moves the
     // operator to the field that stopped the save, and sends nothing.
     if (localErrors.size > 0) {
-      flushSync(() => setSaveAttempted(true));
+      // The page's own list replaces the server's list of fields. A notice of what was stored stays.
+      flushSync(() => {
+        setSaveAttempted(true);
+        if (isFieldRefusal(error) && !errorTitle) setError(null);
+      });
       focusFirstError(formRef.current);
       return;
     }
@@ -727,6 +733,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? SESSIONS_LIST : '.'} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <FormErrorSummary formRef={formRef} active={saveAttempted} />
         <EditConflictNotice
           conflict={editConflict.conflict}
           latest={row?.current}
