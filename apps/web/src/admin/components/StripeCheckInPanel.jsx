@@ -141,12 +141,12 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
   const recovered = result?.recovered && result.result === 'already_checked_in';
   const tone = result?.result === 'invalid' ? 'error' : wrongDay || result?.result === 'already_checked_in' ? 'caution' : 'ok';
   const todayText = today ? validOnText([today], days) : null;
-  return <Panel help="Scan or enter a ticket code to check in an attendee." title="Online check-in" description="Scan or enter a ticket code to check in an attendee.">
+  return <Panel title="Online check-in" description="Scan or enter a ticket code to check in an attendee.">
     {severalDays ? <p className="mb-sm text-admin-sm text-admin-ink-secondary">{today === null
       ? 'Today’s event day could not be loaded. Check-in still uses the event’s own clock.'
       : <>Today counts as <span className="font-semibold text-admin-ink">{todayText || '…'}</span>.</>}</p> : null}
     <form ref={formRef} className="space-y-sm" onSubmit={(event) => { event.preventDefault(); check(); }}>
-      <TextField help="Scan or enter the code on the attendee’s ticket to record their arrival." label="Ticket code for check-in" value={ticketId} autoComplete="off" autoCapitalize="none" spellCheck={false} error={error && !correction && !ticketId.trim() ? error : undefined} onChange={(value) => { setTicketId(value); setResult(null); clearWrongDay(); }} />
+      <TextField label="Ticket code for check-in" value={ticketId} autoComplete="off" autoCapitalize="none" spellCheck={false} error={error && !correction && !ticketId.trim() ? error : undefined} onChange={(value) => { setTicketId(value); setResult(null); clearWrongDay(); }} />
       <button type="submit" className={primaryButtonClass} aria-busy={busy} aria-disabled={busy}>{busy ? 'Checking ticket…' : 'Check in attendee'}</button>
     </form>
     {error && !correction ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}
@@ -188,7 +188,7 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
       <p>{correction.firstName} {correction.lastName} — {correction.ticketClass}.</p>
       <p className="wrap-anywhere font-admin-data text-admin-sm">Ticket: {correction.externalId || correction.id}</p>
       <p>This removes only the check-in recorded at {formatTicketTime(correction.checkedInAt, timezone)}. A valid ticket can then be admitted again. It does not refund or change ticket ownership.</p>
-      <TextAreaField help="Explain why this arrival record needs changing. The reason stays in the ticket history." label="Reason for check-in correction" value={reason} onChange={setReason} required maxLength={500} />
+      <TextAreaField hint="The reason stays in the ticket history." label="Reason for check-in correction" value={reason} onChange={setReason} required maxLength={500} />
     </TicketingConfirmation> : null}
   </Panel>;
 }

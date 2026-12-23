@@ -248,7 +248,7 @@ function SyncAllTickets({ call, providerLabel, onSynced }) {
 
 function StatusCard({ status, error, onRefresh, busy, call }) {
   return (
-    <Panel help="Connection and recent ticket updates."
+    <Panel
       title="Ticket updates"
       description="Connection and recent ticket updates."
       actions={
@@ -321,7 +321,7 @@ function MappingForm({ headers, mapping, onChange, disabled }) {
   return (
     <div className="planner-fields grid grid-cols-1 gap-sm sm:grid-cols-2">
       {MAPPING_FIELDS.map((field) => (
-        <SelectField help="Choose the CSV column that supplies this ticket detail."
+        <SelectField
           key={field.id}
           label={field.required ? `${field.label} (required)` : field.label}
           value={mapping[field.id] ?? ''}
@@ -488,7 +488,7 @@ function ImportPanel({ call, onImported }) {
   }
 
   return (
-    <Panel help="Choose a CSV file and match its columns, then review the tickets before importing."
+    <Panel
       title="Import tickets from a CSV"
       description="Choose a CSV file and match its columns, then review the tickets before importing."
     >
@@ -497,7 +497,7 @@ function ImportPanel({ call, onImported }) {
           <label htmlFor="ticketing-csv-file" className={fieldLabelClass}>
             CSV file
           </label>
-          <input data-help-skip="File chooser; the import section describes the CSV and column-matching step."
+          <input
             id="ticketing-csv-file"
             type="file"
             accept=".csv,text/csv"
@@ -645,7 +645,7 @@ function TicketList({ call, refreshToken }) {
     : <span className="text-admin-ink-secondary">{t.claimedByUid ? 'Has an account' : 'Not available'}</span>);
 
   return (
-    <Panel help="Find tickets by email address and status." title="Tickets" description="Find tickets by email address and status.">
+    <Panel title="Tickets" description="Find tickets by email address and status.">
       <div className="mb-md flex flex-wrap items-center gap-xs">
         <form
           role="search"
@@ -658,7 +658,7 @@ function TicketList({ call, refreshToken }) {
         >
           <div className="admin-record-list__search grow">
             <AdminIcon name="search" className="admin-record-list__search-icon" />
-            <input data-help-skip="Search field; its label names the email search."
+            <input
               type="email"
               aria-label="Email"
               placeholder="attendee@example.com"
