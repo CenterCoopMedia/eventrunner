@@ -95,7 +95,7 @@ const SAMPLES = Object.freeze({
     return { ...rendered, from: eventEmailFrom(config) };
   },
   order: (context) => savedOrShipped(context, 'ticket.order_confirmation', {
-    order_reference: 'SAMPLE', ticket_count: '2', add_ons: '', total_amount: '$90.00',
+    order_reference: 'SAMPLE', ticket_count: '2', add_ons: '', ticket_days: '', total_amount: '$90.00',
     cta_url: eventPageUrl(context.config, '/tickets') ?? '', profile_url: eventPageUrl(context.config, '/profile') ?? '',
   }),
   code: (context) => savedOrShipped(context, 'auth.otp', { code: '123456', expiry_minutes: '10' }),

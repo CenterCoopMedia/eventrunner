@@ -54,6 +54,7 @@ import { WHOLE_WITHOUT_CENTS, formatTicketMoney } from '../lib/ticketMoney.js';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
 import { orderLimit, pressedQuantity } from '../lib/ticketQuantity.js';
 import { emailEndingsText, emailMatchesEndings } from 'shared/ticketCommerce';
+import { ticketDaysSentence } from 'shared/ticketDays';
 
 // Kept as [English, Spanish] so a message on screen follows the language choice.
 const EMPTY_CART = ['Choose at least one ticket.', 'Elige al menos una entrada.'];
@@ -276,6 +277,8 @@ export default function Tickets() {
   const termsAccepted = validCatalogRevision && acceptedCatalogRevision === catalog.catalogRevision && acceptedByUid === user?.uid;
 
   const types = catalog?.ticketTypes || [];
+  // A type for certain days says its days, so no sentence may call every type full-event.
+  const dayTickets = types.some((type) => type.dayIds);
   const eventYear = eventConfig.days?.at(-1)?.date?.slice(0, 4);
   const money = (amount) => formatTicketMoney(amount, catalog.currency, WHOLE_WITHOUT_CENTS);
   const lines = types.filter((type) => Number(quantities[type.id]) > 0).map((type) => ({
@@ -698,7 +701,7 @@ export default function Tickets() {
               {step.slug === 'tickets' ? (
                 <div className="space-y-md">
                   {types.length === 0 ? <p>{text('No ticket types are currently available.', 'No hay entradas disponibles en este momento.')}</p> : null}
-                  <TicketTypeList catalog={catalog} timezone={eventConfig.timezone} eventYear={eventYear} renderControl={(type) => {
+                  <TicketTypeList catalog={catalog} timezone={eventConfig.timezone} eventYear={eventYear} days={eventConfig.days} renderControl={(type) => {
                     const quantity = quantities[type.id] || 0;
                     // A type that sold out after it was chosen keeps its counter, so the buyer can remove it.
                     if (!type.available && !quantity) return null;
@@ -707,7 +710,7 @@ export default function Tickets() {
                       error={say(errors[`${type.id}.quantity`])} onStep={(change) => pressQuantity(type, change)} />;
                   }} />
                   {/* The list comes first, so a phone shows a ticket and its counter without a scroll. */}
-                  <p>{text('All ticket types include full-event admission.', 'Todas las entradas dan acceso al evento completo.')} {limit === 1 ? text('One order can hold up to 1 ticket.', 'Cada pedido puede incluir 1 entrada.') : text(`One order can hold up to ${limit} tickets.`, `Cada pedido puede incluir hasta ${limit} entradas.`)}</p>
+                  <p>{dayTickets ? null : `${text('All ticket types include full-event admission.', 'Todas las entradas dan acceso al evento completo.')} `}{limit === 1 ? text('One order can hold up to 1 ticket.', 'Cada pedido puede incluir 1 entrada.') : text(`One order can hold up to ${limit} tickets.`, `Cada pedido puede incluir hasta ${limit} entradas.`)}</p>
                   {buyer}
                   {errors.cart ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{say(errors.cart)}</p> : null}
                   <p role="status" className="sr-only">{pressedType ? `${pressedType.name}: ${quantities[pressedType.id] || 0}. ${count ? `${text('Total for', 'Total de')} ${countText}: ${money(payable)}` : say(EMPTY_CART)}` : ''}</p>
@@ -794,6 +797,7 @@ export default function Tickets() {
                     {seats.map(({ key, label, attendee, type }) => (
                       <li key={key} className="min-w-0 space-y-2xs border-hairline border-rule-hairline p-sm">
                         <p className="font-medium">{label}</p>
+                        {dayTickets ? <p>{ticketDaysSentence(type.dayIds, eventConfig.days, language)}</p> : null}
                         <p className="wrap-anywhere text-caption text-text-secondary">{(attendee.email || '').trim()}</p>
                         {chosenAddOns(attendee, type.id, offeredAddOns).length ? <p className="text-caption">{text('Add-ons', 'Extras')}: {chosenAddOns(attendee, type.id, offeredAddOns).map(({ addOn }) => addOn.name).join(', ')}</p> : null}
                         {questions.length ? (
@@ -875,8 +879,8 @@ export default function Tickets() {
     const publicTypes = !authLoading && !user && catalog.showBeforeSignIn && types.length ? (
       <section aria-labelledby="ticket-types-heading" className="space-y-md">
         <SectionHead title={text('Ticket types', 'Tipos de entrada')} id="ticket-types-heading" />
-        <p>{text('All ticket types include full-event admission.', 'Todas las entradas dan acceso al evento completo.')}</p>
-        <TicketTypeList catalog={catalog} timezone={eventConfig.timezone} eventYear={eventYear} />
+        {dayTickets ? null : <p>{text('All ticket types include full-event admission.', 'Todas las entradas dan acceso al evento completo.')}</p>}
+        <TicketTypeList catalog={catalog} timezone={eventConfig.timezone} eventYear={eventYear} days={eventConfig.days} />
       </section>
     ) : null;
     return <>

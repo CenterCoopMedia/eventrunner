@@ -1342,6 +1342,35 @@ describe('the ticket page in Spanish', () => {
     expect(ownWords(container).replace('May the organizers photograph you and use the photos?', '')).not.toMatch(ENGLISH);
   });
 
+  it('says which days each type is for once one type is a day ticket, on the list and before payment', async () => {
+    const [general] = CATALOG.ticketTypes;
+    state.event = { ...state.event, days: [{ id: 'fri', date: '2030-05-10' }, { id: 'sat', date: '2030-05-11' }] };
+    ticketingRequest.mockResolvedValue({ ...CATALOG, ticketTypes: [{ ...general, dayIds: ['fri'] }, { ...general, id: 'full', name: 'Full pass', dayIds: null }] });
+    const { rerender } = render(page(englishLanguage));
+    expect(await screen.findByText('Valid only on Friday, May 10')).toBeInTheDocument();
+    expect(screen.getByText('Valid on all event days')).toBeInTheDocument();
+    expect(screen.queryByText(/include full-event admission/)).not.toBeInTheDocument();
+    rerender(page(spanish));
+    expect(screen.getByText('Acceso todos los días del evento')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar 1 entrada de General admission' }));
+    press('Siguiente: Asistentes');
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana' } });
+    fireEvent.change(screen.getByLabelText('Apellido'), { target: { value: 'Prueba' } });
+    fireEvent.change(screen.getByLabelText('Correo electrónico de la persona'), { target: { value: 'ana@example.test' } });
+    press('Siguiente: Preguntas');
+    fireEvent.click(screen.getByRole('radio', { name: 'Sí' }));
+    fireEvent.change(screen.getByLabelText('Organización (obligatoria)'), { target: { value: 'Redacción' } });
+    press('Siguiente: Resumen');
+    expect(screen.getByText('Acceso solo el viernes 10 de mayo')).toBeInTheDocument();
+  });
+
+  it('adds no day line while every type is for the whole event', async () => {
+    render(page(englishLanguage));
+    await screen.findByRole('button', { name: 'Add 1 General admission ticket' });
+    expect(screen.queryByText(/Valid on/)).not.toBeInTheDocument();
+    expect(screen.getByText(/All ticket types include full-event admission/)).toBeInTheDocument();
+  });
+
   it('changes a message that is already on screen when the reader changes the language', async () => {
     const { rerender } = render(page(englishLanguage));
     await screen.findByRole('button', { name: 'Add 1 General admission ticket' });

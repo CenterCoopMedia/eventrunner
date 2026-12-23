@@ -3,6 +3,7 @@
 // Firestore is a wake-up only. Re-read current financial and admission state,
 // then use the existing managed-email send-once contract. No email work queue.
 const { isOrderFulfilled, isSettlingPayment } = require('shared/ticketCommerce');
+const { ticketDaysSentence } = require('shared/ticketDays');
 const { joinEventPath } = require('shared/config/publicPath');
 const { eventPublicAddress } = require('../core/config.cjs');
 const { createHash } = require('node:crypto');
@@ -25,6 +26,20 @@ function receiptAmount(order, language = 'en') {
 /** "2 × Reception" per add-on line; empty when the order has none. */
 function addOnSummary(lines) {
   return (lines || []).map((line) => `${line.quantity} × ${line.name}`).join(', ');
+}
+
+/**
+ * "Friday pass: valid only on Friday, May 14. Full pass: valid on all event
+ * days." Empty when every ticket is for the whole event. The days come from
+ * the ticket, their dates from the event, so a moved day reads right.
+ */
+function ticketDaysSummary(tickets, days, language) {
+  if (!tickets.some((ticket) => ticket.dayIds)) return '';
+  const lines = tickets.map((ticket) => {
+    const sentence = ticketDaysSentence(ticket.dayIds, days, language);
+    return sentence && `${ticket.ticketClass}: ${sentence[0].toLowerCase()}${sentence.slice(1)}.`;
+  });
+  return [...new Set(lines.filter(Boolean))].join(' ');
 }
 
 function confirmationPublicBase(env) {
@@ -87,7 +102,7 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
   if (order.purchaserEmail) {
     recipients.push({
       to: order.purchaserEmail, templateId: 'ticket.order_confirmation', language: purchaserLanguage,
-      tokens: { order_reference: orderId, ticket_count: String(order.ticketIds.length), total_amount: receiptAmount(order, purchaserLanguage), add_ons: addOnSummary(order.addOnLines), cta_url: joinEventPath(publicBase, `/tickets/status?orderId=${encodeURIComponent(orderId)}`) },
+      tokens: { order_reference: orderId, ticket_count: String(order.ticketIds.length), total_amount: receiptAmount(order, purchaserLanguage), add_ons: addOnSummary(order.addOnLines), ticket_days: ticketDaysSummary(tickets, event?.days, purchaserLanguage), cta_url: joinEventPath(publicBase, `/tickets/status?orderId=${encodeURIComponent(orderId)}`) },
     });
   }
   const attendees = new Map();
@@ -100,8 +115,9 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
     // link tells them nothing. A staff resend skips seats already claimed.
     const claimed = ticket.claimedByUid || linked.has(ticket.externalId);
     if (claimed && (email === purchaserEmail || resendKey)) continue;
-    const existing = attendees.get(email) || { firstName: ticket.firstName || '', count: 0, addOns: new Map() };
+    const existing = attendees.get(email) || { firstName: ticket.firstName || '', count: 0, addOns: new Map(), tickets: [] };
     existing.count += 1;
+    existing.tickets.push(ticket);
     for (const addOn of ticket.addOns || []) {
       if (addOn.status === 'valid') existing.addOns.set(addOn.name, (existing.addOns.get(addOn.name) || 0) + 1);
     }
@@ -122,7 +138,7 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
       to: email, templateId: 'ticket.attendee_confirmation', language,
       tokens: {
         first_name: attendee.firstName, order_reference: orderId, ticket_count: String(attendee.count),
-        add_ons: addOnSummary([...attendee.addOns].map(([name, quantity]) => ({ name, quantity }))), cta_url: joinEventPath(publicBase, `/ticket/claim?order=${encodeURIComponent(orderId)}`),
+        add_ons: addOnSummary([...attendee.addOns].map(([name, quantity]) => ({ name, quantity }))), ticket_days: ticketDaysSummary(attendee.tickets, event?.days, language), cta_url: joinEventPath(publicBase, `/ticket/claim?order=${encodeURIComponent(orderId)}`),
       },
     });
   }

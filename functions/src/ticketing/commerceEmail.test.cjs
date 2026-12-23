@@ -126,6 +126,26 @@ test('an unavailable purchaser lookup preserves the receipt and manual claim inv
   ]);
 });
 
+test('both ticket emails say the days of each day ticket, in the language of the reader', async () => {
+  const days = [{ id: 'fri', date: '2027-05-14' }, { id: 'sat', date: '2027-05-15' }];
+  const dayConfig = { ...config, event: { ...config.event, days } };
+  const texts = async ({ language, dayIds }) => {
+    const sent = [];
+    const db = fixture({
+      'ticket_orders/order-1': { ...order, registrationLanguage: language },
+      'users/recipient': { email: 'attendee@example.org', registrationLanguage: language },
+      'tickets/ticket-1': { externalId: 'ticket-1', orderId: 'order-1', status: 'valid', email: 'attendee@example.org', ticketClass: 'Friday pass', ...(dayIds ? { dayIds } : {}) },
+      'tickets/ticket-2': { externalId: 'ticket-2', orderId: 'order-1', status: 'valid', email: 'attendee@example.org', ticketClass: 'Full pass' },
+    });
+    await sendOrderConfirmations({ db, getConfig: async () => dayConfig, orderId: 'order-1', env, sendEmail: async (message) => { sent.push(message); return { status: 'sent' }; } });
+    assert.equal(sent.length, 2);
+    return sent.flatMap(({ text, html }) => [text, html]);
+  };
+  for (const body of await texts({ language: 'en', dayIds: ['fri'] })) assert.match(body, /Friday pass: valid only on Friday, May 14\. Full pass: valid on all event days\./);
+  for (const body of await texts({ language: 'es', dayIds: ['fri'] })) assert.match(body, /Friday pass: acceso solo el viernes 14 de mayo\. Full pass: acceso todos los días del evento\./);
+  for (const body of await texts({ language: 'en' })) assert.doesNotMatch(body, /valid on|Full pass/);
+});
+
 test('ticket confirmations use the purchaser and assigned attendee languages separately', async () => {
   const db = fixture({
     'ticket_orders/order-1': { ...order, registrationLanguage: 'es' },

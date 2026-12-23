@@ -2,6 +2,7 @@
 // then what the ticket includes. Types the organizer put in a group sit under
 // its heading, after the types without one.
 import { emailEndingsText } from 'shared/ticketCommerce';
+import { ticketDaysSentence } from 'shared/ticketDays';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { formatSaleTime } from '../../lib/ticketingDetails.js';
 import { PriceWithRegular } from '../TicketPrice.jsx';
@@ -16,7 +17,7 @@ function groupTypes(types) {
   return [...groups].filter(([, members]) => members.length);
 }
 
-function TicketType({ type, catalog, timezone, eventYear, heading: Heading, control }) {
+function TicketType({ type, catalog, timezone, eventYear, days, heading: Heading, control }) {
   const { text, language } = usePublicLanguage();
   const salesStartAt = [catalog.salesStartAt, type.salesStartAt].filter(Boolean).sort((left, right) => Date.parse(right) - Date.parse(left))[0];
   const salesEndAt = [catalog.salesEndAt, type.salesEndAt].filter(Boolean).sort((left, right) => Date.parse(left) - Date.parse(right))[0];
@@ -33,6 +34,7 @@ function TicketType({ type, catalog, timezone, eventYear, heading: Heading, cont
         </div>
         {control ?? (type.available ? null : <p className="font-semibold">{soldOut ? text('Sold out', 'Agotadas') : text('Unavailable', 'No disponible')}</p>)}
       </div>
+      {days ? <p className="font-medium">{ticketDaysSentence(type.dayIds, days, language)}</p> : null}
       {type.description ? <p className="wrap-anywhere whitespace-pre-line">{type.description}</p> : null}
       {type.emailEndings?.length ? <p>{text(`Only for attendee email addresses ending in ${emailEndingsText(type.emailEndings)}.`, `Solo para asistentes cuyo correo electrónico termine en ${emailEndingsText(type.emailEndings, 'o')}.`)}</p> : null}
       <div className="flex flex-wrap gap-x-md gap-y-2xs text-caption text-text-secondary">
@@ -47,7 +49,9 @@ function TicketType({ type, catalog, timezone, eventYear, heading: Heading, cont
 }
 
 /** `renderControl` returns a type's quantity control, or null to say why it cannot be chosen. */
-export default function TicketTypeList({ catalog, timezone, eventYear, renderControl }) {
+export default function TicketTypeList({ catalog, timezone, eventYear, days, renderControl }) {
+  // Said only when a type on sale is for certain days: otherwise every ticket is for the whole event.
+  const typeDays = catalog.ticketTypes.some((type) => type.dayIds) ? days : null;
   return (
     <div className="space-y-lg">
       {groupTypes(catalog.ticketTypes).map(([group, members]) => (
@@ -56,7 +60,7 @@ export default function TicketTypeList({ catalog, timezone, eventYear, renderCon
           {/* The space above the first row is smaller: a heading, with its own space, comes before it. */}
           <ul className="ticket-types">
             {members.map((type) => (
-              <TicketType key={type.id} type={type} catalog={catalog} timezone={timezone} eventYear={eventYear} heading={group ? 'h4' : 'h3'} control={renderControl?.(type)} />
+              <TicketType key={type.id} type={type} catalog={catalog} timezone={timezone} eventYear={eventYear} days={typeDays} heading={group ? 'h4' : 'h3'} control={renderControl?.(type)} />
             ))}
           </ul>
         </div>

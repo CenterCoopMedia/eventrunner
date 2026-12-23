@@ -1,3 +1,4 @@
+import { ticketDaysText } from 'shared/ticketDays';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { secondaryActionClass } from './controlClasses.js';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
@@ -6,7 +7,7 @@ import { ticketStateWords } from '../lib/ticketingSpanish.js';
 import './ticketDocuments.css';
 
 /** The printed credential is an opaque admission ID. It contains no embedded personal data. */
-export default function TicketDocuments({ tickets, eventName, timezone }) {
+export default function TicketDocuments({ tickets, eventName, timezone, days }) {
   const { text, language } = usePublicLanguage();
   const stateOf = (status) => ticketStateWords(status, text);
   return (
@@ -23,6 +24,7 @@ export default function TicketDocuments({ tickets, eventName, timezone }) {
             <h3 className="wrap-anywhere font-heading text-h3 font-semibold">{eventName}</h3>
             <p className="font-semibold">{ticket.ticketClass || text('Event admission', 'Entrada al evento')} · {stateOf(ticket.status)}</p>
             <dl className="grid min-w-0 gap-sm sm:grid-cols-2">
+              {ticket.dayIds ? <div><dt className="font-semibold">{text('Valid on', 'Días de acceso')}</dt><dd>{ticketDaysText(ticket.dayIds, days, language)}</dd></div> : null}
               <div><dt className="font-semibold">{text('Attendee', 'Asistente')}</dt><dd className="wrap-anywhere">{[ticket.firstName, ticket.lastName].filter(Boolean).join(' ') || text('Not provided', 'Sin nombre')}</dd></div>
               <div><dt className="font-semibold">{text('Ticket code', 'Código de la entrada')}</dt><dd className="wrap-anywhere font-data text-body">{id}</dd></div>
               {ticket.addOns?.length ? <div><dt className="font-semibold">{text('Add-ons', 'Extras')}</dt><dd className="wrap-anywhere">{addOnsText(ticket.addOns, stateOf)}</dd></div> : null}

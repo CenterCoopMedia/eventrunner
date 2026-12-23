@@ -26,10 +26,19 @@ function ticketDayNames(dayIds, days, language) {
   return all.filter((day) => dayIds.includes(day.id)).map((day) => eventDayName(day, all, language));
 }
 
+const joinDays = (names, language) => [names.slice(0, -1).join('; '), names.at(-1)].filter(Boolean).join(language === 'es' ? ' y ' : ' and ');
+
 /** The names as one text: "Thursday, May 13 and Saturday, May 15". Each name can hold a comma, so three or more take semicolons. */
 function ticketDaysText(dayIds, days, language) {
-  const names = ticketDayNames(dayIds, days, language);
-  return [names.slice(0, -1).join('; '), names.at(-1)].filter(Boolean).join(language === 'es' ? ' y ' : ' and ');
+  return joinDays(ticketDayNames(dayIds, days, language), language);
 }
 
-module.exports = { ticketDayNames, ticketDaysText };
+/** What a buyer reads: "Valid only on Friday, May 14". `dayIds` is null for the whole event. */
+function ticketDaysSentence(dayIds, days, language) {
+  if (!dayIds) return language === 'es' ? 'Acceso todos los días del evento' : 'Valid on all event days';
+  const names = ticketDayNames(dayIds, days, language);
+  if (!names.length) return '';
+  return language === 'es' ? `Acceso solo ${joinDays(names.map((name) => `el ${name}`), language)}` : `Valid only on ${joinDays(names, language)}`;
+}
+
+module.exports = { ticketDayNames, ticketDaysText, ticketDaysSentence };
