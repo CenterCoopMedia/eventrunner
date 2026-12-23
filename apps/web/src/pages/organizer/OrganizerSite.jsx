@@ -2,7 +2,7 @@
 // One read answers the header, the front page and the event list, so moving
 // between them loads nothing. The shell is the organizer's own: no event
 // navigation, and staff sign in from the footer.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { matchPath, useLocation } from 'react-router';
 import { organizerName } from 'shared/organizer';
 import AnnouncementBanners from '../../components/AnnouncementBanners.jsx';
@@ -95,27 +95,28 @@ export default function OrganizerSite() {
   const { user } = useAuth();
   const team = comingSoon ? user : null;
   const fetchPage = useCallback((query, signal) => fetchEventList(query, signal, team), [team]);
-  const load = useCallback((signal) => {
-    fetchPage({}, signal).then(setAnswer, (error) => {
-      if (!signal?.aborted) {
-        console.warn('The events could not be loaded.', error);
-        setFailed(error);
-      }
+  // One read at a time: a new one ends the last, so an older answer never replaces a newer one.
+  const reading = useRef(null);
+  const load = useCallback(() => {
+    reading.current?.abort();
+    const { signal } = reading.current = new AbortController();
+    fetchPage({}, signal).then((list) => { if (!signal.aborted) setAnswer(list); }, (error) => {
+      if (signal.aborted) return;
+      console.warn('The events could not be loaded.', error);
+      setFailed(error);
     });
   }, [fetchPage]);
   useEffect(() => {
-    const controller = new AbortController();
-    load(controller.signal);
-    return () => controller.abort();
+    load();
+    return () => reading.current?.abort();
   }, [load]);
   // With no list yet, the page tries again by itself, and at once when the
   // signal is back. The message stays while it does.
   useEffect(() => {
     if (answer || !failed) return undefined;
-    const again = () => load();
-    const timer = setTimeout(again, RETRY_DELAY_MS);
-    globalThis.addEventListener('online', again);
-    return () => { clearTimeout(timer); globalThis.removeEventListener('online', again); };
+    const timer = setTimeout(load, RETRY_DELAY_MS);
+    globalThis.addEventListener('online', load);
+    return () => { clearTimeout(timer); globalThis.removeEventListener('online', load); };
   }, [answer, failed, load]);
   // The server moves an event to the past ones at its end, so a page left
   // open reads the list again then. A failed read keeps the list it has and

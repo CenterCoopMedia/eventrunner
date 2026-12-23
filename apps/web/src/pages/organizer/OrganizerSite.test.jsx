@@ -49,13 +49,19 @@ it('offers another try after a failed load', async () => {
 
 it('loads by itself when the signal is back, and keeps its message until then', async () => {
   let load;
-  fetchEventList.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(new Promise((resolve) => { load = resolve; }));
+  let last;
+  fetchEventList.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(new Promise((resolve) => { load = resolve; }))
+    .mockReturnValueOnce(new Promise((resolve) => { last = resolve; }));
   open('/');
   await screen.findByRole('button', { name: 'Try again' });
   fireEvent(window, new Event('online'));
   expect(fetchEventList).toHaveBeenCalledTimes(2);
   expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
-  await act(async () => load(answer()));
+  // A newer read ends this one, so its late answer changes nothing.
+  fireEvent(window, new Event('online'));
+  await act(async () => load(answer({ organizer: { name: 'Old name' } })));
+  expect(screen.queryByText('Old name')).toBeNull();
+  await act(async () => last(answer()));
   expect(screen.getByRole('heading', { level: 1, name: 'Press Club' })).toBeInTheDocument();
 });
 
