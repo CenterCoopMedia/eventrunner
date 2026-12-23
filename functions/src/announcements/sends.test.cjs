@@ -1397,6 +1397,28 @@ for (const backend of backends) {
     assert.equal(again.body.alreadySent.count, 1);
   });
 
+  t('a person who got the email and unsubscribed before a lost progress write was replayed still counts as sent to', async () => {
+    const h = await harness({ backend });
+    const realTransaction = h.db.runTransaction.bind(h.db);
+    let transactions = 0;
+    h.db.runTransaction = (fn) => {
+      transactions += 1;
+      return transactions === 3 ? Promise.reject(new Error('deadline exceeded')) : realTransaction(fn);
+    };
+    const { preview, sent } = await previewAndSend(h);
+    assert.equal(sent.status, 500);
+    assert.equal(h.mail.length, 2);
+    const optOut = h.db.collection('email_suppressions').doc(suppressionIdFor('ada@example.org'));
+    await optOut.set({ via: 'one-click' });
+    await h.db.collection('announcement_sends').doc(preview.body.sendId).update({ lease: null });
+    const resumed = await call(h.send, { body: { sendId: preview.body.sendId } });
+    assert.equal(resumed.body.send.status, 'sent');
+    assert.equal(resumed.body.send.counts.suppressed, 1);
+    await optOut.delete();
+    const again = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
+    assert.equal(again.body.alreadySent.count, 2);
+  });
+
   t('postmark: a message the provider refused for everyone was sent to nobody, so a new send needs no choice', async () => {
     let refuse = true;
     const h = await harness({
