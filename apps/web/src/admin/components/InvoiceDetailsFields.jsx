@@ -36,7 +36,7 @@ export default function InvoiceDetailsFields({
         <legend className="sr-only">Invoice details </legend>
         <Panel title="Bill to" description="Who pays this invoice. Choose an organization to fill the name and its sponsor package.">
           <div className="flex flex-col gap-sm">
-            <SelectField data-help-skip="The label directly names the requested detail; no further explanation needed."
+            <SelectField
               label="Organization"
               hint={organizations.loading ? 'Loading organizations…' : 'Optional. The name and the first line can still be edited.'}
               value={form.organizationId}

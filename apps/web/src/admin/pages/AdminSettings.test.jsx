@@ -629,12 +629,9 @@ describe('event settings', () => {
     // own budget rather than failing as a flake on a busy machine.
   }, 20000);
 
-  it('refuses a blank place name at submit and puts the keyboard on it', async () => {
-    // The places and the movements mark their fields as they are typed, and
-    // the save control stays live, which is the rule. What was missing is
-    // the other half of it: submit sent the invalid payload anyway, so the
-    // refusal came back from the server a round trip later instead of from
-    // the form.
+  it('marks a blank place name only at submit and puts the keyboard on it', async () => {
+    // A field says nothing while it is typed in. Save stays live and refuses here,
+    // so the wrong payload never reaches the server.
     await renderAt('/admin/settings');
     await pushConfig('event', {
       ...LIVE_EVENT,
@@ -646,6 +643,8 @@ describe('event settings', () => {
     });
 
     fireEvent.change(getByLabelText('Place 1 name'), { target: { value: '  ' } });
+    expect(getByLabelText('Place 1 name')).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText(/Enter a place name/)).not.toBeInTheDocument();
     const save = screen.getByRole('button', { name: 'Save changes' });
     expect(save).toBeEnabled();
     save.focus();
@@ -1687,8 +1686,7 @@ describe('milestones and the registration goal', () => {
     const date = getByLabelText('Milestone 1 date');
     await expectRefusalLeadsTo(date);
     expect(date).toHaveAttribute('aria-invalid', 'true');
-    // The help is the hint above the field now, so it reads before the error below it.
-    expect(date).toHaveAccessibleDescription('Choose the date of this event milestone for the overview countdown. Enter the date of this milestone.');
+    expect(date).toHaveAccessibleDescription('Enter the date of this milestone.');
     expect(fetch).not.toHaveBeenCalled();
   });
 

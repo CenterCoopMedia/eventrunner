@@ -1,4 +1,3 @@
-import HelpTooltip from '../components/HelpTooltip.jsx';
 // Version history, one record (issue #195): every version the record has
 // had, newest first, each with when it was published, by which account, and
 // what changed from the version before it.
@@ -67,8 +66,8 @@ function RestoreConfirm({ entry, removed, collection, busy, disabled, error, onC
       aria-labelledby={headingId}
       className="flex flex-col gap-xs rounded-admin-panel border-admin-hairline border-admin-rule-strong bg-admin-ground-soft px-md py-sm"
     >
-      <div className="flex items-center gap-2xs"><h3 id={headingId} ref={headingRef} tabIndex={-1} className="font-admin-ui text-admin-base font-bold text-admin-ink">
-        {`Restore version ${entry.revision}?`}</h3><HelpTooltip label={`Restore version ${entry.revision}`}>Restore this published version as a draft. Review and publish the draft to change the site.</HelpTooltip></div>
+      <h3 id={headingId} ref={headingRef} tabIndex={-1} className="font-admin-ui text-admin-base font-bold text-admin-ink">
+        {`Restore version ${entry.revision}?`}</h3>
       <p className="text-admin-sm text-admin-ink">
         {`Version ${entry.revision} becomes the draft of this record.`}
         {removed ? ' The record is saved again as a draft.' : ''}

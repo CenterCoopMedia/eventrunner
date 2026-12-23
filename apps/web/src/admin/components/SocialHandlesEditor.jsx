@@ -151,7 +151,7 @@ export default function SocialHandlesEditor({ social, onChange, errorFor, organi
     >
       <div className="flex flex-col gap-sm">
         <div className="grid gap-sm sm:grid-cols-2">
-          <TextField help="One word, such as #EventName. The site and its email do not show it."
+          <TextField hint="One word, such as #EventName. The site and its email do not show it."
             label="Social hashtag"
             value={social.hashtag}
             onChange={(value) => onChange({ hashtag: value })}
@@ -174,7 +174,7 @@ export default function SocialHandlesEditor({ social, onChange, errorFor, organi
                 className="mt-sm border-admin-rule-hairline border-t-admin-hairline pt-sm first:mt-0 first:border-t-0 first:pt-0"
               >
                 <div className="grid gap-sm sm:grid-cols-3">
-                  <TextField help="The name readers see, such as Mastodon."
+                  <TextField hint="The name readers see, such as Mastodon."
                     label={`Account ${index + 1} service`}
                     value={entry.platform}
                     onChange={(value) => changeHandle(index, { platform: value })}
@@ -185,7 +185,7 @@ export default function SocialHandlesEditor({ social, onChange, errorFor, organi
                     maxLength={MAX_SOCIAL_LABEL_LENGTH}
                     
                   />
-                  <TextField help="Optional, such as @eventname. It tells two accounts on one service apart."
+                  <TextField hint="Optional, such as @eventname. It tells two accounts on one service apart."
                     label={`Account ${index + 1} handle`}
                     value={entry.handle}
                     onChange={(value) => changeHandle(index, { handle: value })}
@@ -193,7 +193,7 @@ export default function SocialHandlesEditor({ social, onChange, errorFor, organi
                     maxLength={MAX_SOCIAL_LABEL_LENGTH}
                     
                   />
-                  <TextField help="The full address of the account, starting with https://."
+                  <TextField hint="The full address of the account, starting with https://."
                     label={`Account ${index + 1} link`}
                     type="url"
                     value={entry.url}

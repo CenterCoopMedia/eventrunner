@@ -157,7 +157,7 @@ function BadgeReport({ report, row, isOperator, call, outcome, onOutcome, onStat
             <div className="w-full max-w-xs sm:w-auto">
               <SelectField
                 label="Removal reason"
-                help="Recorded on the private removal decision. Choose the policy reason that applies."
+                hint="Recorded on the private removal decision."
                 value={reason}
                 onChange={setReason}
                 options={REASONS}

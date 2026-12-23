@@ -161,7 +161,7 @@ export default function EventDaysEditor({ days, onChange, errorFor, dayUsage, us
                   />
                 </div>
                 <div className="admin-settings-fields">
-                  <TextField help="Name this day as attendees should see it in the schedule."
+                  <TextField hint="The name of this day in the schedule."
                     label={`Day ${n} label`}
                     value={day.label}
                     onChange={(value) => setDay(index, { label: value })}

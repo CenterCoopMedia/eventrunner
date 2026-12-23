@@ -1,6 +1,5 @@
 import { formatPublishedAt } from '../versionHistory.js';
 import { versionAuthor, versionFieldLabel, versionValue } from '../pages/versionDisplay.js';
-import HelpTooltip from './HelpTooltip.jsx';
 import AdminTableScroll from './AdminTableScroll.jsx';
 
 /** A value longer than this shows its start, and the rest behind a disclosure. */
@@ -20,7 +19,7 @@ function ValueCell({ value, time, timeZone, path }) {
     <>
       <span className="whitespace-pre-wrap">{`${text.slice(0, SHOWN_CHARACTERS)}…`}</span>
       <details className="mt-3xs">
-        <summary data-help-skip="The disclosure label directly states that it shows the complete saved value." className="admin-target cursor-pointer font-semibold text-admin-ink-link">
+        <summary className="admin-target cursor-pointer font-semibold text-admin-ink-link">
           {`Show all ${text.length.toLocaleString('en-US')} characters`}
          </summary>
         <span className="mt-2xs block whitespace-pre-wrap">{text}</span>
@@ -103,12 +102,12 @@ export default function VersionEntry({ entry, timeZone, current, liveVisible, he
       className="flex flex-col gap-sm border-b-admin-hairline border-admin-rule-hairline px-md py-md last:border-b-0"
     >
       <div className="flex flex-col gap-3xs">
-        <div className="flex items-center gap-2xs"><h2
+        <h2
           ref={headingRef}
           tabIndex={-1}
           className="font-admin-ui text-admin-lg font-bold text-admin-ink"
         >
-          Version <span className="font-admin-data">{entry.revision}</span></h2><HelpTooltip label={`Version ${entry.revision}`}>Review the content saved at this published version.</HelpTooltip></div>
+          Version <span className="font-admin-data">{entry.revision}</span></h2>
         <p className="text-admin-sm text-admin-ink-secondary wrap-anywhere">
           {'Published '}
           {published ? (

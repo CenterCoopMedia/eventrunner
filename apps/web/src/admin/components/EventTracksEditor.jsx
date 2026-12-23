@@ -172,7 +172,7 @@ export default function EventTracksEditor({ tracks, onChange, errorFor, trackUsa
                   />
                 </div>
                 <div className="admin-settings-fields">
-                  <TextField help="One letter, A to Z. It is how a reader tells the lines apart."
+                  <TextField hint="One letter, A to Z. It is how a reader tells the lines apart."
                     label={`Track ${n} letter`}
                     value={track.letter}
                     onChange={(value) => setTrack(index, { letter: value })}
@@ -188,7 +188,7 @@ export default function EventTracksEditor({ tracks, onChange, errorFor, trackUsa
                         : '',
                     ].filter(Boolean).join(' ')}
                   />
-                  <TextField help="Shown beside the letter, e.g. Practice."
+                  <TextField hint="Shown beside the letter, e.g. Practice."
                     label={`Track ${n} name`}
                     value={track.name}
                     onChange={(value) => setTrack(index, { name: value })}

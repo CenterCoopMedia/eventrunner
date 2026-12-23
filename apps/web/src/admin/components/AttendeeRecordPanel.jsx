@@ -328,7 +328,7 @@ export default function AttendeeRecordPanel({
         ref={formRef}
       >
         <ServerErrorSummary error={error} errorRef={errorRef} />
-        <AddOneListField help="Add past events this person attended, such as 2024."
+        <AddOneListField hint="Add past events this person attended, such as 2024."
           label="Past attendance"
           itemName="edition"
           

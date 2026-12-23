@@ -603,27 +603,20 @@ export default function AdminEventSettings() {
     }
     return map;
   }, [error]);
-  const localVenueErrors = useMemo(
-    () => validateVenueReferences(form.venue),
-    [form.venue],
-  );
-  // THE MAP IS CHECKED AT SUBMIT, NOT WHILE TYPING (issue #219). The places
-  // and movements above mark their fields as they are typed; the map's
-  // fields say nothing until a save is attempted, because until then there
-  // is no map to be wrong about. Neither set disables the save control — a
-  // dead button is a form telling somebody "no" without telling them which
-  // field said it — so both are refused in submit instead. They clear
-  // themselves as the fields are fixed, so nobody is arguing with a stale
-  // message.
-  const [mapChecked, setMapChecked] = useState(false);
+  // THE VENUE IS CHECKED AT SUBMIT, NOT WHILE TYPING (issues #219, #1594): a
+  // place, a route or a map just added has nothing to be wrong about until a
+  // save is attempted. No check disables the save control — a dead button is a
+  // form telling somebody "no" without telling them which field said it — so
+  // submit refuses instead. The marks clear themselves as the fields are fixed.
+  const [venueChecked, setVenueChecked] = useState(false);
   // Counts saves refused for a marked field. The linked summary at the top
   // shows from the first one, and each takes the focus there again.
   const [refusedSave, setRefusedSave] = useState(0);
   // Discard mounts the fields again, so none keeps a part-typed value.
   const [generation, setGeneration] = useState(0);
-  const mapErrors = useMemo(
-    () => (mapChecked ? validateVenueMap(form.venue) : NO_ERRORS),
-    [mapChecked, form.venue],
+  const venueErrors = useMemo(
+    () => (venueChecked ? new Map([...validateVenueReferences(form.venue), ...validateVenueMap(form.venue)]) : NO_ERRORS),
+    [venueChecked, form.venue],
   );
   // The social accounts are checked at submit too, for the same reason: a
   // blank row just added has nothing to be wrong about until a save is
@@ -670,8 +663,7 @@ export default function AdminEventSettings() {
     if (message) scheduleErrors.set(`days[${index}].endTime`, message);
   });
   const errorFor = (field) =>
-    localVenueErrors.get(field)
-    ?? mapErrors.get(field)
+    venueErrors.get(field)
     ?? socialErrors.get(field)
     ?? milestoneErrors.get(field)
     ?? (refusedSave > 0 ? scheduleErrors.get(field) : undefined)
@@ -726,21 +718,13 @@ export default function AdminEventSettings() {
     if (saving) return;
     // Nothing is sent while the venue is wrong, and the person is put in
     // front of the field that is wrong rather than left to hunt for it.
-    //
-    // BOTH validators refuse here, for one reason each. The places and the
-    // movements are checked as they are typed, so their fields are already
-    // marked — but the save control stays live (interface guidelines: a
-    // submit control is never disabled for a validation state), and without
-    // this the marked form was still sent and the refusal came back from the
-    // server a round trip later. The map is checked only from here, because
-    // its fields say nothing until a save is attempted.
-    setMapChecked(true);
+    setVenueChecked(true);
     setSocialChecked(true);
     setMilestonesChecked(true);
     const stampsHeld = heldStamps(stampProblems, canEditLifecycle).length > 0;
     setShowStampErrors(stampsHeld);
     if (
-      localVenueErrors.size > 0
+      validateVenueReferences(form.venue).size > 0
       || validateVenueMap(form.venue).size > 0
       || validateSocialHandles(form.social.handles).size > 0
       || validateMilestoneRows(form.milestones).size > 0
@@ -873,7 +857,7 @@ export default function AdminEventSettings() {
     setError(null);
     setStatus('');
     setRefusedSave(0);
-    setMapChecked(false);
+    setVenueChecked(false);
     setSocialChecked(false);
     setMilestonesChecked(false);
     setShowStampErrors(false);

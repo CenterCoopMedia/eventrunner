@@ -87,7 +87,7 @@ export default function SessionPopularityPanel({ groups }) {
   }
 
   return (
-    <Panel help="How many attendees saved each session to their schedule."
+    <Panel
       title="Most saved"
       description="How many attendees saved each session to their schedule."
     >

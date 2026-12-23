@@ -114,7 +114,7 @@ export function MaterialRowView({ material, sessionTitle, selected, onToggle, bu
       <td className="p-0 align-top">
         {isFile ? (
           <label className={CHECK_LABEL_CLASS}>
-            <input data-help-skip="Row selection checkbox; its accessible name identifies the material."
+            <input
               type="checkbox"
               className={CHECKBOX_CLASS}
               checked={selected}
@@ -213,17 +213,17 @@ export function filterMaterials(materials, { sessionFilter, reviewFilter, sort, 
 
 export function MaterialsFilters({ sessionFilter, reviewFilter, sessionOptions, changeSessionFilter, changeReviewFilter, sessionFieldRef }) {
   return (
-    <Panel help="Narrow the materials list by session and review status." title="Show">
+    <Panel title="Show">
       <div className="planner-fields grid gap-sm sm:grid-cols-2">
         <div ref={sessionFieldRef}>
-          <SelectField help="Show materials attached to the selected session."
+          <SelectField
             label="Session"
             value={sessionFilter}
             onChange={changeSessionFilter}
             options={sessionOptions}
           />
         </div>
-        <SelectField help="Show materials by whether staff have approved them for attendees." label="Review" value={reviewFilter} onChange={changeReviewFilter} options={REVIEW_FILTERS} />
+        <SelectField label="Review" value={reviewFilter} onChange={changeReviewFilter} options={REVIEW_FILTERS} />
       </div>
     </Panel>
   );
@@ -266,7 +266,7 @@ export default function MaterialsTable({ shown, sort, onSort, selectedIds, shown
             <tr>
               <th scope="col" className={`${HEAD_BASE_CLASS} w-11`}>
                 <label className={CHECK_LABEL_CLASS}>
-                  <input data-help-skip="Select-all checkbox; its accessible name describes the selection."
+                  <input
                     ref={headCheckboxRef}
                     type="checkbox"
                     className={CHECKBOX_CLASS}
