@@ -592,8 +592,10 @@ describe('admin route gating', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Change requests' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Change requests' })).toHaveAttribute('aria-current', 'page');
-    // The mocked listener answers with no rows.
-    expect(await screen.findByText('No one has sent a change request yet.')).toBeInTheDocument();
+    // The mocked listener answers with no rows. While the page waits, it holds a
+    // hidden copy of this empty state, which a role query passes over.
+    expect(await screen.findByRole('heading', { name: 'No change requests' })).toBeInTheDocument();
+    expect(screen.getByText('No one has sent a change request yet.')).toBeInTheDocument();
     // The flag is off in the build-time snapshot: no form, and the notice.
     expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull();
     expect(screen.getByText('Change requests: Off. Only an operator can change this setting.')).toBeInTheDocument();
