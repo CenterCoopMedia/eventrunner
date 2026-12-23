@@ -1,16 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useListenerFailureReport } from '../useListenerFailureReport.js';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/pageEditing';
 import { useAdminApi } from '../adminApi.js';
 import { BLOCK_TYPE_IDS } from 'shared/blockTypes';
-import { pageSectionPath } from '../../lib/adminPaths.js';
+import { fragmentId } from '../../components/ScrollReset.jsx';
+import { pageSectionPath, unplacedBlockAnchor } from '../../lib/adminPaths.js';
 import { contentBlockTitle } from '../contentDoc.js';
 import { RECORD_STATE_WORDS } from '../recordState.js';
 import { useAdminContent } from '../useAdminContent.js';
 import { recordSeen } from '../recordSeen.js';
 import { RecordState, StatusBadge } from './adminChrome.jsx';
-import { Notice, Panel, SelectField, primaryButtonClass, secondaryButtonClass } from './formControls.jsx';
+import { DestructiveConfirm, Notice, Panel, SelectField, primaryButtonClass, secondaryButtonClass } from './formControls.jsx';
 
 const recoveryCopy = {
   en: {
@@ -29,6 +30,12 @@ const recoveryCopy = {
     publishPage: 'Publish the page to show this section.',
     openSection: 'Open',
     untitledPage: 'Untitled page', untitledSection: 'Untitled section',
+    remove: 'Delete this block…', removeConfirm: 'Delete this block', keep: 'Keep it', removing: 'Deleting the block…',
+    removeTitle: (title) => <>Delete “{title}”</>,
+    removeWhat: 'The block and its saved changes are deleted. Visitors see no change, because it is on no page.',
+    removeLive: 'Its published version can come back from Version history only after its section is on a page again.',
+    removeDraft: 'If it was never published, it cannot come back.',
+    removed: (title) => <>Deleted “{title}”.</>,
   },
   es: {
     heading: 'Sin página asignada', hidden: 'Oculto', draft: 'Borrador',
@@ -46,6 +53,12 @@ const recoveryCopy = {
     publishPage: 'Publica la página para mostrar esta sección.',
     openSection: 'Abrir',
     untitledPage: 'Página sin título', untitledSection: 'Sección sin título',
+    remove: 'Eliminar este bloque…', removeConfirm: 'Eliminar este bloque', keep: 'Conservarlo', removing: 'Eliminando el bloque…',
+    removeTitle: (title) => <>Eliminar «{title}»</>,
+    removeWhat: 'Se eliminan el bloque y sus cambios guardados. Los visitantes no ven ningún cambio, porque no está en ninguna página.',
+    removeLive: 'Su versión publicada solo puede volver desde el historial de versiones cuando su sección esté de nuevo en una página.',
+    removeDraft: 'Si nunca se publicó, no puede volver.',
+    removed: (title) => <>Se eliminó «{title}».</>,
   },
 };
 
@@ -71,9 +84,12 @@ function canMoveTo(row, { pageId, sectionId, allowed, hasRoom, occupied }, asDra
   return !(pageId === 'home' && sectionId === 'sponsors' && occupied.some((block) => block.blockType === 'text'));
 }
 
-function RecoveryRow({ row, destinations, copy, onMoved }) {
+function RecoveryRow({ row, destinations, copy, onDone }) {
   const call = useAdminApi();
-  const [open, setOpen] = useState(false);
+  const anchor = unplacedBlockAnchor(row.id);
+  // A link that names this row (the setup step, the publish queue) opens its move form.
+  const { hash } = useLocation();
+  const [open, setOpen] = useState(() => fragmentId(hash) === anchor);
   const [destination, setDestination] = useState('');
   const [busyAction, setBusyAction] = useState(null);
   const [error, setError] = useState('');
@@ -95,7 +111,7 @@ function RecoveryRow({ row, destinations, copy, onMoved }) {
       await call(asDraft ? 'cmsMoveContentAsDraft' : 'cmsMoveContent', {
         docId: row.id, pageId: target.pageId, section: target.sectionId, expected: recordSeen(row),
       });
-      onMoved({ title: contentBlockTitle(contentToMove(row, asDraft)), target, asDraft });
+      onDone({ title: contentBlockTitle(contentToMove(row, asDraft)), target, asDraft });
       // The authoritative content listener removes this row once it sees the move.
     } catch (err) {
       setError(err.message);
@@ -104,19 +120,45 @@ function RecoveryRow({ row, destinations, copy, onMoved }) {
     }
   }
 
+  const { section, field } = row.current;
+  async function remove(expected) {
+    if (requestPending.current) return;
+    requestPending.current = true;
+    setBusyAction('delete');
+    setError('');
+    try {
+      await call('cmsDeleteContent', { section, field, expected, unplaced: true });
+      onDone({ title, deleted: true });
+      // The content listener removes this row once it sees the delete.
+    } catch (err) {
+      setError(err.message);
+      requestPending.current = false;
+      setBusyAction(null);
+    }
+  }
+
   return (
-    <li className="flex flex-col gap-xs">
+    <li id={anchor} tabIndex={-1} className="flex scroll-mt-3xl flex-col gap-xs">
       <div className="flex flex-wrap items-center justify-between gap-xs">
         <div className="min-w-0">
           <p className="break-words font-semibold" lang="">{title}</p>
           {row.live ? <StatusBadge tone="neutral">{copy.hidden}</StatusBadge>
             : <RecordState state={{ ...row.state, label: copy.draft }} />}
         </div>
-        <button type="button" className={secondaryButtonClass} aria-expanded={open} aria-controls={formId}
-          disabled={busy} onClick={() => setOpen(!open)}>
-          {copy.open}
-        </button>
+        <div className="flex flex-wrap items-start gap-xs">
+          <button type="button" className={secondaryButtonClass} aria-expanded={open} aria-controls={formId}
+            disabled={busy} onClick={() => setOpen(!open)}>
+            {copy.open}
+          </button>
+          {row.id === `${section}__${field}` ? (
+            <DestructiveConfirm trigger={copy.remove} title={copy.removeTitle(<span lang="">{title}</span>)}
+              consequence={copy.removeWhat} permanence={row.live ? copy.removeLive : copy.removeDraft}
+              confirmLabel={busyAction === 'delete' ? copy.removing : copy.removeConfirm} keepLabel={copy.keep}
+              busy={busyAction === 'delete'} disabled={busy} seen={recordSeen(row)} onConfirm={remove} />
+          ) : null}
+        </div>
       </div>
+      {error ? <Notice tone="error" message={<span lang="en">{error}</span>} /> : null}
       <div id={formId} hidden={!open}>
         {open && (destinations.length ? (
           <form onSubmit={move} className="flex flex-col items-start gap-xs">
@@ -130,7 +172,6 @@ function RecoveryRow({ row, destinations, copy, onMoved }) {
                 {row.live ? copy.savedEdits : copy.publishesDraft}
               </p>
             ) : null}
-            {error ? <Notice tone="error" message={<span lang="en">{error}</span>} /> : null}
             {/* BusyLabel's late words are English; this section is bilingual, so it keeps its own named pending words. */}
             <div className="flex flex-wrap gap-xs">
               <button type="submit" value="draft" className={secondaryButtonClass} disabled={busy || !target?.canDraft}>
@@ -191,7 +232,7 @@ export default function OrphanedContent({ pages, pagesReady }) {
       {loadFailed ? <div lang={language}><Notice tone="caution" message={loadFailed === 'behind' ? copy.behind : copy.loadError} /></div> : null}
       {result ? (
         <div ref={resultRef} tabIndex={-1} lang={language}>
-          <Notice tone="ok" message={<>
+          <Notice tone="ok" message={result.deleted ? copy.removed(movedTitle) : <>
             {result.asDraft ? copy.movedDraft(movedTitle) : copy.movedPublish(movedTitle)}{' '}
             {!result.asDraft && result.target.pageNeedsPublish ? `${copy.publishPage} ` : ''}
             <Link to={result.target.value} className="underline">
@@ -206,7 +247,7 @@ export default function OrphanedContent({ pages, pagesReady }) {
             <h2 id={headingId} className="font-admin-ui">{copy.heading}</h2>
             <ul className="flex flex-col gap-sm" role="list">
               {orphans.map((row) => (
-                <RecoveryRow key={row.id} row={row} copy={copy} onMoved={setResult}
+                <RecoveryRow key={row.id} row={row} copy={copy} onDone={setResult}
                   destinations={destinations.map((option) => ({
                     ...option, canDraft: canMoveTo(row, option, true), canPublish: canMoveTo(row, option, false),
                   })).filter(({ canDraft, canPublish }) => canDraft || canPublish)} />

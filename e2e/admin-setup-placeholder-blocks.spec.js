@@ -58,7 +58,7 @@ for (const { name, width, height } of [
       const rows = list.getByRole('listitem');
       // The demo drops the stats section from every page, so its seeded
       // stats are on no page: still counted, and listed after the placed ones.
-      const unplaced = 'On no page: visitors do not see it';
+      const unplaced = 'Not on any page';
       await expect(rows.filter({ hasText: 'attendees expected' })).toContainText(unplaced);
       await expect(rows.last()).toContainText(unplaced);
       const placed = rows.filter({ hasText: '›' }).first();

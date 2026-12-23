@@ -4,9 +4,10 @@
 // count always agree. A save writes a draft without the flag, and the flag
 // leaves the live block when that draft is published, so each block says
 // whether it waits for an edit or only for Publish. Each links to its editor
-// and names every page and section it is on (blockPlacements). A block on
+// and names every page and section it is on (BlockPlacement). A block on
 // no page still counts, since a section put back later would show its
-// starter text; it is listed after the placed ones. The list opens on
+// starter text; it is listed after the placed ones and links to its row on
+// the Pages list, where it can be moved to a section or deleted (#2060). The list opens on
 // request, so its late arrival moves nothing.
 import { Link } from 'react-router';
 import { countsAsSeeded } from 'shared/seedCount';
@@ -14,15 +15,13 @@ import { useAdminRecords } from '../useAdminRecords.js';
 import { useAdminPages } from '../useAdminPages.js';
 import { blockPlacements, contentBlockTitle } from '../contentDoc.js';
 import { editorPathFor } from '../pendingChanges.js';
-
-function placeWords(places) {
-  if (places.length === 0) return 'On no page: visitors do not see it';
-  return places.map((place) => `${place.page} › ${place.section}`).join('; ');
-}
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
+import BlockPlacement from './BlockPlacement.jsx';
 
 export default function SetupPlaceholderBlocks() {
   const blocks = useAdminRecords('cmsContent');
   const pages = useAdminPages();
+  const { features } = useEventConfig();
   const failed = Boolean(blocks.error || pages.error);
   const ready = blocks.ready && pages.ready;
   const seeded = ready ? blocks.rows
@@ -30,18 +29,17 @@ export default function SetupPlaceholderBlocks() {
     .map((row) => {
       const doc = row.current ?? row.live;
       const block = { id: row.id, section: doc.section, field: doc.field };
-      const places = blockPlacements(block, pages.rows);
+      const places = blockPlacements(block, pages.rows, features);
       return {
         id: row.id,
         title: contentBlockTitle(doc),
-        placed: places.length > 0,
-        places: placeWords(places),
+        places,
         to: editorPathFor('cmsContent', block, pages.rows) ?? '/admin/pages',
         edited: row.state?.id === 'dirty',
       };
     })
     // Placed first; the sort is stable, so each group keeps the rows' order.
-    .sort((a, b) => Number(b.placed) - Number(a.placed)) : [];
+    .sort((a, b) => Number(b.places.length > 0) - Number(a.places.length > 0)) : [];
   // The list arrives after the step, so it opens on request: the one line
   // that names it holds its place while the blocks load (layout shift 0).
   let summary = 'Finding the blocks…';
@@ -63,7 +61,7 @@ export default function SetupPlaceholderBlocks() {
               <li key={block.id} className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-3xs py-xs">
                 <span className="flex min-w-0 flex-col">
                   <Link to={block.to} className="font-semibold text-admin-ink underline wrap-anywhere">{block.title}</Link>
-                  <span className="text-admin-ink-secondary wrap-anywhere">{block.places}</span>
+                  <BlockPlacement placements={block.places} />
                 </span>
                 <span className="text-admin-ink-secondary">
                   {block.edited ? 'Edited. Publish it to clear this.' : 'Not edited yet.'}
