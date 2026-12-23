@@ -459,12 +459,14 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
   await page.getByLabel('Main brand color').fill(populatedBrandColor);
   await expect(page.getByLabel('Main brand color picker')).toBeVisible();
   await page.getByRole('button', { name: 'Identity', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Primary logo' }).fill(
-    'branding/a-populated-logo-path-with-a-long-unbroken-file-name-for-phone-width.svg',
-  );
-  await page.getByRole('textbox', { name: 'Square icon' }).fill(
-    'branding/a-populated-square-icon-path-with-a-long-unbroken-file-name.png',
-  );
+  // A picker names its file and keeps the typed address one press away.
+  for (const [label, address] of [
+    ['Primary logo', 'branding/a-populated-logo-path-with-a-long-unbroken-file-name-for-phone-width.svg'],
+    ['Square icon', 'branding/a-populated-square-icon-path-with-a-long-unbroken-file-name.png'],
+  ]) {
+    await page.getByLabel(label, { exact: true }).locator('../..').getByRole('button', { name: 'Type a file address' }).click();
+    await page.getByRole('textbox', { name: label }).fill(address);
+  }
   // Each task owns a separate view. Check the populated identity fields as
   // well as the advanced controls, rather than measuring them while hidden.
   for (const task of ['Identity', 'Page style', 'Workspace', 'Advanced']) {
